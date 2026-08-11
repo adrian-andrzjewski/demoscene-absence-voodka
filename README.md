@@ -262,6 +262,15 @@ Using a different NASM version can silently break `[rel X]` references in
 high-address data and produce convincing but corrupted failures. The build
 script avoids that trap.
 
+### Tagged releases
+
+Pushing a tag named `voodka-port-v<major>.<minor>.<patch>` starts the GitHub
+Actions release workflow. It performs a clean Release x64 build, runs the full
+CTest and production playback gates, validates the executable's imports and
+the isolated runtime package, then publishes `VOODKA-<tag>.zip` to the matching
+GitHub Release. The workflow runs on `windows-2022` and uses the vendored NASM;
+no local tag or commit is created by CI.
+
 ### Build output
 
 `port/bin/Release/` contains:
@@ -278,8 +287,17 @@ music/amnezja2.mod         the original soundtrack
 frames2img.exe             recorded-frame converter
 ```
 
-The demo directory is self-contained. To distribute a playable build, copy
-`VOODKA.exe`, `data/vodka.dat`, and `music/amnezja2.mod` together.
+The demo directory is self-contained. To reproduce the release package after
+building, run:
+
+```powershell
+.\port\package_release.ps1 -Config Release -Version voodka-port-v1.1.0
+```
+
+This creates `port/release/VOODKA-voodka-port-v1.1.0.zip`. The archive keeps
+`VOODKA.exe`, `data/vodka.dat`, and `music/amnezja2.mod` in the same release
+directory layout expected by the application and includes the root README plus
+the reconstruction and migration documentation under `docs/`.
 
 ## Running the demo
 

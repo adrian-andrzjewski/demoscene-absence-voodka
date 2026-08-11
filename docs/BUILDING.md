@@ -73,8 +73,45 @@ audio_live_wasapi_probe.exe --longrun sustained 15-second live handoff gate
 
 `bin/<Config>` is self-contained: `VOODKA.exe` finds `data\vodka.dat` and
 `music\amnezja2.mod` next to itself (dev-tree fallbacks exist for running
-from elsewhere). To distribute, zip those three files (add `VIRTUAL.exe` +
-`data\world` for the viewer).
+from elsewhere). For the playable release bundle, use
+`port\package_release.ps1`; the standalone VIRTUAL viewer remains a
+development/validation tool and is not included in the demo release.
+
+## Tagged release workflow
+
+The canonical release tag is `voodka-port-v<major>.<minor>.<patch>`, for
+example `voodka-port-v1.1.0`. Pushing such a tag starts
+`.github/workflows/release.yml` on a Windows x64 runner. The workflow performs
+a clean Release build, runs CTest, validates the no-CRT production PE and
+imports, runs the complete demo from an isolated runtime directory, and then
+publishes the ZIP only if every gate succeeds.
+
+The local packaging command is equivalent to the CI packaging step:
+
+```powershell
+.\port\package_release.ps1 -Config Release -Version voodka-port-v1.1.0
+```
+
+The resulting archive is named `VOODKA-voodka-port-v1.1.0.zip` and contains:
+
+```text
+VOODKA-voodka-port-v1.1.0/
+  VOODKA.exe
+  data/vodka.dat
+  music/amnezja2.mod
+  README.md
+  docs/*.md
+```
+
+The executable and its two repository-owned runtime inputs are the only files
+required from the release bundle. Windows system libraries such as Win32,
+COM, D3D11, DXGI, and WASAPI are supplied by the supported Windows platform;
+the shipped executable does not intentionally depend on the C/C++ runtime,
+STL, exception runtime, or libxmp. The packaging script starts the staged P4
+scene with the package as its working directory, checks the exact file set,
+and expands the final ZIP again to verify that the archive preserves the same
+self-contained layout. Development tools, reference binaries, source trees,
+and test executables are not included.
 
 For a release audit on the build host or on a Windows 11 validation machine,
 run the PE/source/import checks and the live P4 smoke with:

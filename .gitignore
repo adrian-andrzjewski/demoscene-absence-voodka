@@ -1,1 +1,4 @@
 .DS_Store
+
+# Local simulation, capture, and reverse-engineering scratch output
+.sim/

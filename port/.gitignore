@@ -25,6 +25,12 @@ build_vs_env.cmd
 /out/
 /out_*.log
 
+# Local simulation and capture scratch output
+/.sim/
+
+# Locally generated release staging and ZIP archives
+/release/
+
 # Dev helper scripts (machine-specific paths)
 /.mon_voodka.ps1
 /.run_voodka.ps1
