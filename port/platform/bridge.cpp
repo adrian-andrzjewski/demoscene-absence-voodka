@@ -38,7 +38,8 @@ extern "C" const char* asm_voodka_resolve_music_path(const char*, const char*);
 extern "C" {
 #if !defined(VOODKA_ASSEMBLY_PLATFORM)
 // public table NASM can index:  sel_base_table[handle*8] = base pointer.
-// size matches EOS_MAX_SELECTORS in eos_dispatch.asm.
+// size matches EOS_MAX_SELECTORS in core/inc/our.inc, which bridge_services.asm
+// includes. Keep the two in sync.
 uint64_t sel_base_table[512];
 
 uint64_t vk_arena_get(void)             { return (uint64_t)(uintptr_t)vk::arena(); }

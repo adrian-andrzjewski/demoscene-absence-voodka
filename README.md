@@ -199,7 +199,7 @@ The C++ sources intentionally retained under `port/platform/` and
 `VOODKA_REFERENCE.exe`, asset packers, viewers, and differential validators.
 They provide migration evidence and cannot be linked into the shipped image.
 The complete migration record is in
-[`docs/ASSEMBLY_MIGRATION_PHASE3.md`](docs/ASSEMBLY_MIGRATION_PHASE3.md).
+[`docs/history/ASSEMBLY_MIGRATION_PHASE3.md`](docs/history/ASSEMBLY_MIGRATION_PHASE3.md).
 
 ## What is preserved
 
@@ -297,12 +297,14 @@ For a clean rebuild:
 
 The script initializes the Visual Studio environment, configures CMake for
 x64, explicitly selects the vendored NASM, builds the demo and tools, and can
-run the complete CTest suite. The finished port has **89 tests** covering
+run the complete CTest suite. The finished port has **90 tests** covering
 assembly/reference equivalence, archive and palette reproducibility, real
 V3D/V3M decoding, water tables, tracker/mixer PCM, WASAPI lifecycle, A/V
 timeline behavior, shutdown, relocation hygiene, and asset-viewer parsing.
 
-If configuring CMake manually, pass the vendored assembler explicitly:
+If configuring CMake manually, pass the vendored assembler explicitly, and
+use the generator that matches your Visual Studio major version
+(`Visual Studio 17 2022` for VS2022, `Visual Studio 18 2026` for VS2026):
 
 ```powershell
 cmake -S . -B build\Release -G "Visual Studio 17 2022" -A x64 `
@@ -311,7 +313,8 @@ cmake -S . -B build\Release -G "Visual Studio 17 2022" -A x64 `
 
 Using a different NASM version can silently break `[rel X]` references in
 high-address data and produce convincing but corrupted failures. The build
-script avoids that trap.
+script avoids that trap by selecting the vendored copy and deriving the
+generator from the detected Visual Studio installation.
 
 ### Tagged releases
 

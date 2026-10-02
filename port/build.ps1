@@ -1,11 +1,12 @@
-# build.ps1 - reproducible VS2022 x64 build for the VOODKA Windows port.
+# build.ps1 - reproducible VS2022/VS2026 x64 build for the VOODKA Windows port.
 #
-# Locates a Visual Studio installation (2022 preferred, 2026 accepted),
-# imports its x64 dev environment via VsDevCmd.bat, then configures and
-# builds with CMake using the vendored NASM. The C++ compiler is needed only
-# for host tools and the non-shipped reference oracle; VOODKA.exe itself is a
-# no-CRT native image with a small embedded XZ decoder. No external package
-# manager or DOS toolchain is required.
+# Locates a Visual Studio installation that carries the x64 VC++ toolset,
+# prefers 2022 but accepts 2026, imports its x64 dev environment via
+# VsDevCmd.bat, then configures and builds with CMake using a generator that
+# matches the chosen instance and the vendored NASM. The C++ compiler is needed
+# only for host tools and the non-shipped reference oracle; VOODKA.exe itself
+# is a no-CRT native image with a small embedded XZ decoder. No external
+# package manager or DOS toolchain is required.
 #
 # Usage:
 #   .\build.ps1                # configure + build Debug
@@ -63,19 +64,41 @@ $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer
 if (-not (Test-Path $vswhere)) {
     throw "vswhere.exe not found - Visual Studio Build Tools / Community required (2022 or 2026)."
 }
-$vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-if (-not $vsPath) {
+
+# Ask for every instance that actually carries the x64 VC++ toolset, with the
+# metadata needed to pick both a usable toolset and a matching CMake generator.
+$vsJson = & $vswhere -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -format json
+if (-not $vsJson) {
     throw "No Visual Studio with the VC++ x64 toolset detected."
 }
-Write-Host "Using Visual Studio at: $vsPath"
-
-# Prefer VS2022 over VS2026 when both are present (task targets VS2022).
-$vs2022 = & $vswhere -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
-    -version "[17,18)" -property installationPath
-if ($vs2022) {
-    $vsPath = ($vs2022 | Select-Object -First 1)
-    Write-Host "Preferring VS2022: $vsPath"
+$vsInstances = @($vsJson | ConvertFrom-Json | Where-Object { $_.isComplete })
+if ($vsInstances.Count -eq 0) {
+    throw "No complete Visual Studio installation with the VC++ x64 toolset detected."
 }
+
+# Prefer VS2022 (v17) when present because the port is validated against it,
+# but do not require it: a VS2026-only machine must still build. The CMake
+# generator must match the chosen instance, otherwise MSBuild fails with
+# MSB8020 for a missing v143 toolset.
+$vs2022 = @($vsInstances | Where-Object { $_.installationVersion -match '^17\.' })
+if ($vs2022.Count -gt 0) {
+    $vsInstance = $vs2022[0]
+} else {
+    $vsInstance = @($vsInstances | Sort-Object { [version]$_.installationVersion } -Descending)[0]
+}
+$vsPath = $vsInstance.installationPath
+$vsMajor = [int]($vsInstance.installationVersion.Split('.')[0])
+Write-Host ("Using Visual Studio at: {0} (v{1})" -f $vsPath, $vsMajor)
+
+switch ($vsMajor) {
+    17 { $cmakeGenerator = "Visual Studio 17 2022" }
+    18 { $cmakeGenerator = "Visual Studio 18 2026" }
+    default {
+        throw ("Visual Studio v{0} at {1} has no known CMake generator. " +
+               "Install VS2022 (v17) or VS2026 (v18), or pass a supported toolset." -f $vsMajor, $vsPath)
+    }
+}
+Write-Host "CMake generator: $cmakeGenerator"
 
 $devcmd = Join-Path $vsPath "Common7\Tools\VsDevCmd.bat"
 if (-not (Test-Path $devcmd)) {
@@ -107,7 +130,7 @@ $scriptLines = @(
     "call `"$importFile`""
     'if errorlevel 1 exit /b 1'
     "set `"NASM=$nasmpath`""
-    "cmake -S `"$port`" -B `"$cmakeD`" -G `"Visual Studio 17 2022`" -A x64 `"-DCMAKE_ASM_NASM_COMPILER=$nasmpath`" `"-DPython3_EXECUTABLE=$pythonExecutable`""
+    "cmake -S `"$port`" -B `"$cmakeD`" -G `"$cmakeGenerator`" -A x64 `"-DCMAKE_ASM_NASM_COMPILER=$nasmpath`" `"-DPython3_EXECUTABLE=$pythonExecutable`""
     'if errorlevel 1 exit /b 1'
     "cmake --build `"$cmakeD`" --config $Config --parallel"
 )

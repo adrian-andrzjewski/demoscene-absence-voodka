@@ -16,7 +16,6 @@ holds the reconstruction and validation notes for the active port.
 | [`P4_P8_SCENES.md`](P4_P8_SCENES.md) | processorek Nevosolek and nad czerwonym lampa scene reconstruction |
 | [`KNOWN_DIFFERENCES.md`](KNOWN_DIFFERENCES.md) | measured port differences and validation notes |
 | [`FLASH_EFFECTS.md`](FLASH_EFFECTS.md) | palette/DAC flash timing |
-| [`ASSEMBLY_MIGRATION_PHASE3.md`](ASSEMBLY_MIGRATION_PHASE3.md) | migration record |
 | [`RECONSTRUCTION_PLAN.md`](RECONSTRUCTION_PLAN.md) | audit conclusions, decisions, and work ledger |
 
 ## Historical records
@@ -27,9 +26,11 @@ not active references; the authoritative state lives in the active documents
 above and the release notes in the repository root.
 
 - `history/ASSEMBLY_MIGRATION_BASELINE.md` — Phase 0 baseline
+- `history/ASSEMBLY_MIGRATION_PLAN.md` — the migration plan and risk ledger
 - `history/ASSEMBLY_MIGRATION_PHASE1.md` — Phase 1 (D3D11/COM)
 - `history/ASSEMBLY_MIGRATION_PHASE2.md` — Phase 2 (audio/tracker)
-- `history/ASSEMBLY_MIGRATION_PLAN.md` — the migration plan and risk ledger
+- `history/ASSEMBLY_MIGRATION_PHASE3.md` — Phase 3 (Win32/threads, callback
+  integration)
 - `history/RELEASE_COMPLETION.md` — migration completion record
 - `history/EMBEDDED_COMPRESSION.md` — VPK1/XZ runtime payload design
 

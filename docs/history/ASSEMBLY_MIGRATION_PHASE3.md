@@ -6,7 +6,7 @@ Snapshot date: **2026-08-11**
 
 This document is a historical phase record. The local release gate is now
 closed; final build, playback, synchronization, shutdown, and import evidence
-is recorded in [`history/RELEASE_COMPLETION.md`](history/RELEASE_COMPLETION.md).
+is recorded in [`RELEASE_COMPLETION.md`](RELEASE_COMPLETION.md).
 
 The detailed sections below are chronological records of the migration gates.
 The current production result and remaining release gate are summarized at the
@@ -21,7 +21,7 @@ reference executable.
 
 ## Phase 3A scope
 
-[`win32_runtime_probe.asm`](../port/core/eos_replace/win32_runtime_probe.asm)
+[`win32_runtime_probe.asm`](../../port/core/eos_replace/win32_runtime_probe.asm)
 is a standalone `WIN32` executable with a custom `/ENTRY` and
 `/NODEFAULTLIB`. It owns:
 
@@ -77,7 +77,7 @@ in C++.
 
 ## Phase 3B callback integration
 
-[`win32_app_wndproc.asm`](../port/core/eos_replace/win32_app_wndproc.asm) is
+[`win32_app_wndproc.asm`](../../port/core/eos_replace/win32_app_wndproc.asm) is
 now linked into the production core. `VOODKA.exe` registers this native x64
 callback; `VOODKA_REFERENCE.exe` continues to register the original C++
 `WndProc` for differential validation.
@@ -113,7 +113,7 @@ Win32, D3D11, and dedicated assembly-audio checks.
 
 ## Phase 3B.2 window bootstrap
 
-[`win32_app_window.asm`](../port/core/eos_replace/win32_app_window.asm) now
+[`win32_app_window.asm`](../../port/core/eos_replace/win32_app_window.asm) now
 owns the production window bootstrap and teardown. It implements:
 
 - `WNDCLASSW` construction and registration with the assembly callback;
@@ -145,7 +145,7 @@ shutdown regressions were observed.
 
 ## Phase 3B.3 assembly host handoff
 
-[`win32_app_entry.asm`](../port/core/eos_replace/win32_app_entry.asm) is now
+[`win32_app_entry.asm`](../../port/core/eos_replace/win32_app_entry.asm) is now
 the production handoff immediately after the CRT invokes the trivial C++
 `WinMain` shim. It:
 

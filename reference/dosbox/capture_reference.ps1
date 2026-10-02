@@ -7,29 +7,57 @@
 #
 # Usage:
 #   .\capture_reference.ps1 [-IntervalSec 2.0] [-MaxMinutes 12] [-NoVideo]
+#                           [-DosboxPath <DOSBox.exe>]
 #
-# DOSBox 0.74-3 must be installed (default path below). The demo runs in
-# real time (retrace/ModPos synced), so a capture takes as long as the demo.
+# All repository paths are derived from this script's location, so the
+# reference tree can live anywhere. DOSBox 0.74-3 or newer must be installed
+# (pass -DosboxPath if it is not in one of the default locations). The demo
+# runs in real time (retrace/ModPos synced), so a capture takes as long as
+# the demo.
 
 param(
     [double]$IntervalSec = 2.0,
     [int]$MaxMinutes = 12,
-    [switch]$NoVideo
+    [switch]$NoVideo,
+    [string]$DosboxPath
 )
 
 $ErrorActionPreference = "Stop"
-$dosbox = "C:\Program Files (x86)\DOSBox-0.74-3\DOSBox.exe"
-if (-not (Test-Path $dosbox)) { throw "DOSBox not found at $dosbox" }
+if (-not $DosboxPath) {
+    foreach ($candidate in @(
+            "C:\Program Files (x86)\DOSBox-0.74-3\DOSBox.exe",
+            "C:\Program Files\DOSBox-0.74-3\DOSBox.exe")) {
+        if (Test-Path $candidate) { $DosboxPath = $candidate; break }
+    }
+}
+if (-not $DosboxPath -or -not (Test-Path $DosboxPath)) {
+    throw "DOSBox not found; pass -DosboxPath <path to DOSBox.exe>"
+}
+$dosbox = $DosboxPath
 
 $here   = $PSScriptRoot
 $conf   = Join-Path $here "dosbox_voodka.conf"
-$rawDir = "D:\Project\voodka2\reference\captures\raw"
+
+# DOSBox cannot resolve relative paths, so derive every absolute path from the
+# repository location and bake it into a temporary copy of the conf template.
+$repoRoot    = (Resolve-Path (Join-Path $here "..\..")).Path
+$rawDir      = Join-Path $repoRoot "reference\captures\raw"
+$releaseDir  = Join-Path $repoRoot "reference\release\abc_voda"
+if (-not (Test-Path (Join-Path $releaseDir "VOODKA.EXE"))) {
+    throw "Original release not found at $releaseDir\VOODKA.EXE"
+}
+
+$runConf = Join-Path ([System.IO.Path]::GetTempPath()) "dosbox_voodka_run.conf"
+(Get-Content -Raw $conf).
+    Replace("%VOODKA_CAPTURES%", $rawDir).
+    Replace("%VOODKA_RELEASE%",  $releaseDir) |
+    Set-Content -Encoding ASCII $runConf
 
 if (Test-Path $rawDir) { Remove-Item "$rawDir\*" -Force -Recurse }
 else { New-Item -ItemType Directory -Force $rawDir | Out-Null }
 
-Write-Host "Launching DOSBox with $conf ..."
-$proc = Start-Process -FilePath $dosbox -ArgumentList "-conf `"$conf`"" -PassThru
+Write-Host "Launching DOSBox with $runConf ..."
+$proc = Start-Process -FilePath $dosbox -ArgumentList "-conf `"$runConf`"" -PassThru
 $shell = New-Object -ComObject WScript.Shell
 $start = Get-Date
 
@@ -64,4 +92,5 @@ if (-not $proc.HasExited) {
 }
 $proc.WaitForExit()
 $shots | Export-Csv (Join-Path $rawDir "shots.csv") -NoTypeInformation
+Remove-Item $runConf -Force -ErrorAction SilentlyContinue
 Write-Host ("DOSBox exited after {0:N1}s; {1} shots -> {2}" -f ((Get-Date)-$start).TotalSeconds, $shots.Count, $rawDir)

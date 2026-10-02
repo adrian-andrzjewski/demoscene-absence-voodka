@@ -12,7 +12,7 @@ behavior. Nothing in that reference graph is required at runtime by the demo.
 | Requirement | Notes |
 |---|---|
 | Windows 10/11 x64 | the only supported target |
-| Visual Studio 2022 (Build Tools suffice) | 2026 also accepted; `build.ps1` prefers 2022 |
+| Visual Studio 2022 (Build Tools suffice) | 2026 also accepted; `build.ps1` prefers 2022 and picks a matching CMake generator |
 | CMake >= 3.24 | on PATH |
 | PowerShell 7+ | for `build.ps1` |
 | Python 3 | build-time standard-library compressor used to generate the deterministic payload |
@@ -33,9 +33,13 @@ cd port
 ```
 
 The script locates VS via `vswhere`, imports the x64 dev environment, then
-configures (`Visual Studio 17 2022`, x64) with the vendored NASM and builds
-in parallel. Repo paths are derived from the script location, so the
-checkout is relocatable.
+configures with a CMake generator that **matches the detected Visual Studio
+major version** (`Visual Studio 17 2022` for v17, `Visual Studio 18 2026` for
+v18), x64, with the vendored NASM, and builds in parallel. The generator is
+derived rather than hardcoded because a mismatch fails with `MSB8020` (a
+v17 generator on a v18-only machine looks for the missing v143 toolset).
+Repo paths are derived from the script location, so the checkout is
+relocatable.
 
 > **Gotcha:** if you ever run `cmake -B` by hand, pass
 > `-DCMAKE_ASM_NASM_COMPILER=<repo>/modules/nasm/nasm.exe`. A system NASM
@@ -439,14 +443,14 @@ Python-based tests skip cleanly if no interpreter is found.
 | `VOODKA` mode/entry dispatcher | Phase 3B.6.7B.2 production NASM selector precedence, part-start ModPos table, self-test/audio-check modes, crash-filter handoff, and DemoStart32 result propagation |
 | `VOODKA` startup coordinator | Phase 3B.6.7B.3 production NASM progress/input/arena/timing/audio/presenter/diagnostic/automation order and ordinary-failure rollback; reference retains C++ behavior |
 | `VOODKA --scene nad-czerwonym-lampa --auto-close-ms 30000` | Phase 1C shipped production assembly presenter later-scene lifecycle witness |
-| `d3d11_dispatch.cpp` | Phase 3B.6.7B.7 reference-only historical dispatch; production uses `win32_d3d_dispatch.asm` |
+| `win32_d3d_dispatch.asm` | Phase 3B.6.7B.7 production namespace-vk presenter/recording/readback dispatch (supersedes the now-removed `d3d11_dispatch.cpp`) |
 | `VOODKA_REFERENCE --asm-present` | Phase 1C reference-target comparison path using the NASM presenter |
 | `VOODKA --asm-audio --scene oko-szklo` | Phase 2R real demo oko + szklo (P1) integration with assembly tracker/mixer/WASAPI and clean shutdown (CTest `audio.assembly_demo_oko_szklo`) |
 | `VOODKA --asm-audio` | Phase 2T full eight-part assembly producer service witness: scene progression, seek/timeline behavior, and clean WASAPI teardown |
 | `VOODKA --scene oko-szklo` | Phase 2W production-default assembly-audio oko + szklo (P1) integration and clean shutdown (CTest `audio.assembly_demo_oko_szklo`) |
 | `VOODKA_REFERENCE --libxmp-audio --scene oko-szklo --auto-close-ms 2000` | Phase 2X non-shipped C++/libxmp reference-path initialization and teardown (CTest `audio.reference_demo_close`) |
 | `VOODKA --libxmp-audio --scene oko-szklo` | Phase 2X production dependency-boundary rejection (CTest `audio.production_reference_rejected`) |
-| `audio_dispatch.asm` | Phase 3B.6.7B.8 production namespace-vk audio ABI dispatch into the dedicated assembly player |
+| `audio_dispatch.asm` | Phase 3B.6.7B.8 production namespace-vk audio ABI dispatch into the dedicated assembly player (supersedes the now-removed `audio_dispatch.cpp`) |
 | `VOODKA_REFERENCE` | Phase 2X non-shipped host target retaining `audio.cpp` and `xmp_static` for differential validation |
 | `asm_audio_ring_thread_entry` | Phase 2U assembly-owned CreateThread entry for the live WASAPI worker (exercised by the production assembly-audio CTests) |
 | `asm_audio_service_storage_init` | Phase 2V assembly-owned MOD loading, fixed tracker/timeline storage, PCM ring buffers, producer scratch, and mixer history initialization |

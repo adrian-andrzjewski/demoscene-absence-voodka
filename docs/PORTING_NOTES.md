@@ -249,7 +249,8 @@ pointer advancement.**
   `-DCMAKE_ASM_NASM_COMPILER=...` explicitly; if you reconfigure by hand,
   verify `CMakeCache.txt`.
 - `tools/validate/audit_addr32.py` audits COFF relocations for unwanted
-  ADDR32 (run manually; a CTest wrapper is planned).
+  ADDR32. It is registered as the `build.addr32` CTest and is skipped
+  automatically when no Python interpreter is found.
 - Frame capture: `VOODKA.exe --record <dir>` dumps per-frame
   320x200-index + 768-palette to `frames.raw`; `frames2img` converts to PNG.
   `--diag <dir>` does a GPU readback comparison.

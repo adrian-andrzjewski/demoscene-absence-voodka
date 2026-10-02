@@ -175,17 +175,32 @@ p2draw.asm + `prep_sort` in the swiatynia city / torus ustep village (P2/P5) ini
   `asset_viewer_selftest` (CTest `v3d.viewer_parse`) validates all 27
   (headers/counts/indexes/spin + the DATAS inventory counts + the world
   objects).
-- **Tests:** 27 CTests (`port/build.ps1 -Config Release -Test`), sources in
-  `port/tools/validate/` (the old empty `port/tests/` was removed): 17
-  NASM-vs-C++ cross-checks + `vodka.golden_hash` + `v3d.crosscheck` (real
-  .V3D/.V3M decode via the ported loader) + `tablica3.crosscheck` (generated
-  NASM tables vs original TASM text, all five water/drop tables) +
-  `pal.integrity` + `pal.repro`
-  (OBJ-extraction reproducibility) + `jjdj.repro` (swiatynia city (P2) world-palette
-  provenance vs `CODE/P2/WORLD.P!`) + `build.addr32` (COFF reloc hygiene) +
-  `v3d.viewer_parse` (the asset_viewer's own parse selftest: every V3D/V3M
-  header/count/index/spin verified); the Python ones are skipped if no
-  interpreter is found.
+- **Tests:** 90 CTests (`port/build.ps1 -Config Release -Test`), sources in
+  `port/tools/validate/` (the old empty `port/tests/` was removed). Every
+  test carries an explicit `unit` or `integration` label, set from the
+  `VOODKA_UNIT_TESTS` / `VOODKA_INTEGRATION_TESTS` lists at the bottom of
+  `port/CMakeLists.txt`; adding a test requires an intentional suite
+  decision. 34 unit + 55 integration + 1 unlabelled (`presentation.layout`,
+  only run under `-TestSuite All`).
+  - **Unit (34):** 16 NASM-vs-C++ engine cross-checks (`engine`, `txtr`,
+    `palette`, `toonel`, `mrotate`, `cammat`, `persp`, `v2d`, `normals`,
+    `loader`, `vrot`, `vvis`, `vprep`, `vr_object_draw`,
+    `vr_world_loop`) + `processorek_nevosolek.raster` + 4 audio
+    (`audio.dispatch`, `audio.lookup`, `audio.seek_controller`) + 7
+    `win32.*` ABI + 6 `bridge.*` + `embedded.payload` (the VPK1 payload
+    decodes to the expected sizes/identities).
+  - **Integration (55):** archive/asset reproducibility
+    (`vodka.golden_hash`, `virtual.world_golden`, `pal.integrity`,
+    `pal.repro`, `jjdj.repro`, `tablica3.crosscheck`, `v3d.crosscheck`,
+    `v3d.viewer_parse`, `virtual.load`, `build.addr32`), the audio engine
+    (`audio.oracle`, `audio.mod_*`, `audio.live_*`, `audio.wasapi_*`,
+    `audio.*_controller/lifecycle/workers/sync/seek`), Win32 platform
+    services (`win32.*`), D3D11 (`d3d11.asm_*`), and full `VOODKA.exe`
+    runs (`audio.assembly_demo_*`, `render.assembly_p4_scene`,
+    `win32.production_entry`). Labelled further with `requires-desktop` /
+    `requires-d3d11` / `requires-wasapi`.
+  The three Python-driven ones (`pal.repro`, `jjdj.repro`, `build.addr32`)
+  are skipped if no interpreter is found.
 
 ## Original DOS build (reference only)
 
@@ -194,7 +209,7 @@ in this repo**. Source includes absolute machine paths like
 `D:\TASM\EOS\EOS.INC`, `c:\TASM\EOS\EOS.INC`, `\TASM\EOS\EOS.INC`
 (inconsistent across files) — you must have EOS.INC reachable at each path.
 Flow:
-1. Assemble each part `P1..nad czerwonym lampa (P8)` to `.OBJ` (e.g. `CODE/P2/P2.BAT` runs
+1. Assemble each part `P1..P8` to `.OBJ` (e.g. `CODE/P2/P2.BAT` runs
    `tasmx /kh32768 p2.as^`; `P5/M.BAT`, `P6/M.BAT`, `COMS/M.BAT` exist; others
    assemble with plain `tasmx part.as(^)`).
 2. Link everything from `CODE/`:
