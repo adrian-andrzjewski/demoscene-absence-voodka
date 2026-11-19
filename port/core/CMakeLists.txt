@@ -40,6 +40,7 @@ set(VOODKA_CORE_ASM
     engine/persp.asm
     engine/v2d.asm
     engine/mrotate.asm
+    engine/simd_dispatch.asm
     engine/vrot.asm
     engine/cammat.asm
     engine/vvis.asm
@@ -57,6 +58,7 @@ set(VOODKA_CORE_ASM
     parts/p5.asm
     parts/p6.asm
     parts/p7.asm
+    parts/p7_mix.asm
     parts/p8.asm
   )
 

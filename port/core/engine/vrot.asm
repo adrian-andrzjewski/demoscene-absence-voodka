@@ -19,9 +19,41 @@ extern cam_matrix
 extern vk_prep_rot_matrix
 extern vk_mrotate
 extern vk_mrotate_normals
+extern vk_simd_transform_enabled
+
+%macro TRANSFORM_AXIS 3
+        vpbroadcastd ymm3, [r8 + %1]
+        vpmulld ymm3, ymm0, ymm3
+        vpsrad  ymm3, ymm3, 15
+        vpbroadcastd ymm4, [r8 + %2]
+        vpmulld ymm4, ymm1, ymm4
+        vpsrad  ymm4, ymm4, 15
+        vpaddd  ymm3, ymm3, ymm4
+        vpbroadcastd ymm4, [r8 + %3]
+        vpmulld ymm4, ymm2, ymm4
+        vpsrad  ymm4, ymm4, 15
+        vpaddd  ymm3, ymm3, ymm4
+        vpextrd eax, xmm3, 0
+        mov     [r10 + %1], eax
+        vpextrd eax, xmm3, 1
+        mov     [r10 + 12 + %1], eax
+        vextracti128 xmm4, ymm3, 1
+        vpextrd eax, xmm4, 0
+        mov     [r10 + 24 + %1], eax
+        vpextrd eax, xmm4, 1
+        mov     [r10 + 36 + %1], eax
+%endmacro
 
 global vk_transform
 vk_transform:
+        cmp     dword [rel vk_simd_transform_enabled], 0
+        je      vk_transform_scalar
+        cmp     edx, 4
+        jb      vk_transform_scalar
+        jmp     vk_transform_avx2
+
+global vk_transform_scalar
+vk_transform_scalar:
         push    rbx
         push    rsi
         push    rdi
@@ -30,6 +62,8 @@ vk_transform:
         mov     rsi, rcx
         mov     ecx, edx
         lea     r12, [rel cam_matrix]
+        test    ecx, ecx
+        jle     .done
 .loop:
         mov     ebx, [rsi]              ; x
         mov     edi, [rsi + 4]          ; y
@@ -79,12 +113,58 @@ vk_transform:
         add     rsi, 12
         dec     ecx
         jnz     .loop
+.done:
         pop     r12
         pop     rbp
         pop     rdi
         pop     rsi
         pop     rbx
         ret
+
+; Four AoS vertices are gathered into lanes, transformed in parallel, then
+; written back as dwords. The scalar tail keeps the legacy 12-byte layout and
+; its low-32-bit multiply/wrap behavior exactly.
+global vk_transform_avx2
+vk_transform_avx2:
+        test    edx, edx
+        jle     .empty
+        mov     r10, rcx
+        mov     r11d, edx
+        lea     r8, [rel cam_matrix]
+        vmovdqa ymm5, [rel transform_xyz_indices]
+.block:
+        cmp     r11d, 4
+        jb      .tail
+        vpcmpeqd ymm4, ymm4, ymm4
+        vpgatherdd ymm0, [r10 + ymm5*4], ymm4 ; x
+        vpcmpeqd ymm4, ymm4, ymm4
+        vpgatherdd ymm1, [r10 + ymm5*4 + 4], ymm4 ; y
+        vpcmpeqd ymm4, ymm4, ymm4
+        vpgatherdd ymm2, [r10 + ymm5*4 + 8], ymm4 ; z
+
+        TRANSFORM_AXIS 0, 16, 32
+        TRANSFORM_AXIS 4, 20, 36
+        TRANSFORM_AXIS 8, 24, 40
+
+        add     r10, 48
+        sub     r11d, 4
+        jmp     .block
+.tail:
+        vzeroupper
+        test    r11d, r11d
+        jz      .return
+        mov     rcx, r10
+        mov     edx, r11d
+        jmp     vk_transform_scalar
+.empty:
+        vzeroupper
+.return:
+        ret
+
+section .rdata align=32
+transform_xyz_indices: dd 0, 3, 6, 9, 6, 9, 6, 9
+
+section .text
 
 global vk_rotate_object
 vk_rotate_object:

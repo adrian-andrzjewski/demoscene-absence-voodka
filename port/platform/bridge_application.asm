@@ -53,6 +53,7 @@ global vk_app_present_frame
 global vk_app_log_audio_check
 global vk_app_audio_self_check
 global vk_app_log_demo_start
+global vk_app_log_cpu_renderer
 global vk_app_progress_init
 global vk_app_input_init
 global vk_app_platform_init
@@ -106,6 +107,13 @@ app_no_seek_format: db '[app] no entry seek (module starts at beginning)', 10, 0
 app_selftest_format: db '[app] SELF-TEST: rendering known pattern', 10, 0
 app_audio_check_format: db '[app] AUDIO CHECK: running %d s', 10, 0
 app_demo_start_format: db '[app] arena=%p starting demo core', 10, 0
+app_cpu_renderer_format: db '[app] CPU renderer: %s', 10, 0
+app_cpu_renderer_scalar_auto: db 'scalar (auto fallback)', 0
+app_cpu_renderer_scalar_forced: db 'scalar (forced)', 0
+app_cpu_renderer_avx2_auto: db 'AVX2 P7 mix (auto; transforms/visibility scalar)', 0
+app_cpu_renderer_avx2_forced: db 'AVX2 candidate kernels (forced)', 0
+app_cpu_renderer_invalid: db 'invalid --cpu-renderer (expected auto|scalar|avx2)', 0
+app_cpu_renderer_unavailable: db 'AVX2 requested but unavailable with OS YMM state', 0
 app_music_format: db "[app] music module: '%s'", 10, 0
 app_input_failure_format: db '[app] input watcher init failed', 10, 0
 app_arena_failure_format: db '[app] arena init failed', 10, 0
@@ -445,6 +453,40 @@ vk_app_log_demo_start:
         sub     rsp, 0x28
         mov     rdx, rcx
         lea     rcx, [rel app_demo_start_format]
+        call    vk_log_printf
+        add     rsp, 0x28
+        ret
+
+; void vk_app_log_cpu_renderer(int selectedOrError, int requestedMode)
+vk_app_log_cpu_renderer:
+        sub     rsp, 0x28
+        test    ecx, ecx
+        js      .error
+        jz      .scalar
+        cmp     edx, 2
+        je      .avx2_forced
+        lea     rdx, [rel app_cpu_renderer_avx2_auto]
+        jmp     .log
+.avx2_forced:
+        lea     rdx, [rel app_cpu_renderer_avx2_forced]
+        jmp     .log
+.scalar:
+        cmp     edx, 1
+        je      .scalar_forced
+        lea     rdx, [rel app_cpu_renderer_scalar_auto]
+        jmp     .log
+.scalar_forced:
+        lea     rdx, [rel app_cpu_renderer_scalar_forced]
+        jmp     .log
+.error:
+        cmp     ecx, -2
+        jne     .invalid
+        lea     rdx, [rel app_cpu_renderer_unavailable]
+        jmp     .log
+.invalid:
+        lea     rdx, [rel app_cpu_renderer_invalid]
+.log:
+        lea     rcx, [rel app_cpu_renderer_format]
         call    vk_log_printf
         add     rsp, 0x28
         ret

@@ -306,6 +306,7 @@ add_test(NAME loader.crosscheck COMMAND loader_selftest)
 # vrot.asm) reusing units 1 (mrotate) + 2 (camera matrix). Transform verified
 # byte-exact vs a matrix-multiply reference; RotateObj vs unit-1 directly.
 add_library(vrot_core_objects STATIC
+    core/engine/simd_dispatch.asm
     core/engine/vrot.asm
     core/engine/mrotate.asm
     core/engine/cammat.asm
@@ -323,6 +324,7 @@ add_test(NAME vrot.crosscheck COMMAND vrot_selftest)
 # -> vvis.asm, reusing unit 2 (camera matrix/globals). Visibility exact;
 # sort checked for valid permutation + ascending zet.
 add_library(vvis_core_objects STATIC
+    core/engine/simd_dispatch.asm
     core/engine/vvis.asm
     core/engine/cammat.asm
     core/inc/sin_tables.asm
@@ -335,11 +337,29 @@ target_include_directories(vvis_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(vvis_selftest PRIVATE vvis_core_objects)
 add_test(NAME vvis.crosscheck COMMAND vvis_selftest)
 
+# CPU renderer validation calls the exact scalar and AVX2 NASM entry points.
+# The frame replay is test-only and hashes the 64,000 indexed pixels plus the
+# 768-byte palette independently for every deterministic frame.
+add_executable(cpu_renderer_selftest tools/validate/cpu_renderer_selftest.cpp)
+target_include_directories(cpu_renderer_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/platform")
+target_link_libraries(cpu_renderer_selftest PRIVATE voodka_core kernel32)
+add_test(NAME cpu_renderer.crosscheck COMMAND cpu_renderer_selftest)
+set_tests_properties(cpu_renderer.crosscheck PROPERTIES SKIP_RETURN_CODE 77)
+
+# QPC microbenchmark for paired scalar/AVX2 timings. Run in Release after build;
+# it does not gate correctness tests or change backend policy automatically.
+add_executable(cpu_renderer_bench tools/validate/cpu_renderer_bench.cpp)
+target_include_directories(cpu_renderer_bench PRIVATE "${CMAKE_SOURCE_DIR}/core/engine")
+target_link_libraries(cpu_renderer_bench PRIVATE voodka_core kernel32)
+
 # vprep_selftest: VR object-prepare pipeline (PrepareObjectVirtual ->
 # vprep.asm) over the verified rotate/transform primitives. Verifies copy,
 # angle setup, rotation, world/camera offset, transform sequencing.
 add_library(vprep_core_objects STATIC
     core/engine/vprep.asm
+    core/engine/simd_dispatch.asm
     core/engine/vrot.asm
     core/engine/mrotate.asm
     core/engine/cammat.asm
@@ -373,6 +393,7 @@ add_test(NAME swiatynia_city.path.crosscheck COMMAND swiatynia_city_path_selftes
 # CalculateVisiblating against a reference (integration).
 add_library(swiatynia_city_world_core_objects STATIC
     core/engine/p2world.asm
+    core/engine/simd_dispatch.asm
     core/engine/vvis.asm
     core/engine/cammat.asm
     core/inc/sin_tables.asm
@@ -399,6 +420,7 @@ add_library(vr_object_draw_core_objects STATIC
 target_include_directories(vr_object_draw_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/core/inc"
+    "${CMAKE_SOURCE_DIR}/core/engine"
 )
 add_executable(vr_object_draw_selftest tools/validate/p2draw_selftest.cpp)
 target_compile_definitions(vr_object_draw_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -415,6 +437,7 @@ add_test(NAME vr_object_draw.crosscheck COMMAND vr_object_draw_selftest)
 # CTest exercises only the trace branch.)
 add_library(vr_world_loop_core_objects STATIC
     core/engine/p2loop.asm
+    core/engine/simd_dispatch.asm
     core/engine/vvis.asm
     core/engine/cammat.asm
     core/inc/sin_tables.asm
@@ -431,6 +454,7 @@ add_dependencies(vr_world_loop_core_objects voodka_sin)
 target_include_directories(vr_world_loop_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/core/inc"
+    "${CMAKE_SOURCE_DIR}/core/engine"
 )
 add_executable(vr_world_loop_selftest tools/validate/p2loop_selftest.cpp)
 target_compile_definitions(vr_world_loop_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -1151,6 +1175,7 @@ set(VOODKA_UNIT_TESTS
     loader.crosscheck
     vrot.crosscheck
     vvis.crosscheck
+    cpu_renderer.crosscheck
     vprep.crosscheck
     vr_object_draw.crosscheck
     vr_world_loop.crosscheck

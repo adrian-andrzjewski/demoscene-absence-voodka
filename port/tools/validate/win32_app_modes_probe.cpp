@@ -6,6 +6,7 @@
 extern "C" int asm_parse_command_line(const char* commandLine);
 extern "C" int asm_voodka_apply_entry_seek(void);
 extern "C" int asm_voodka_run_mode(void* arenaBase, uint64_t arenaSize);
+extern "C" int asm_voodka_arg_cpu_renderer(void);
 
 namespace {
 
@@ -21,6 +22,8 @@ struct State {
     int audioLogSeconds = 0;
     int audioCheckSeconds = 0;
     int crashFilter = 0;
+    int cpuRendererLog = 99;
+    int cpuRendererRequest = 99;
     uint64_t demoArena = 0;
     uint64_t demoSize = 0;
 };
@@ -101,6 +104,11 @@ extern "C" void vk_app_log_demo_start(uint64_t arenaBase) {
     g.demoArena = arenaBase;
 }
 
+extern "C" void vk_app_log_cpu_renderer(int selectedOrError, int requestedMode) {
+    g.cpuRendererLog = selectedOrError;
+    g.cpuRendererRequest = requestedMode;
+}
+
 extern "C" void asm_install_crash_filter() {
     g.crashFilter++;
 }
@@ -166,6 +174,11 @@ int main() {
     resetState();
     if (asm_voodka_apply_entry_seek() != 0 || !g.noEntrySeek) return 12;
 
+    if (!parse("--cpu-renderer=auto") || asm_voodka_arg_cpu_renderer() != 0) return 25;
+    if (!parse("--cpu-renderer=scalar") || asm_voodka_arg_cpu_renderer() != 1) return 26;
+    if (!parse("--cpu-renderer=avx2") || asm_voodka_arg_cpu_renderer() != 2) return 27;
+    if (!parse("--cpu-renderer=bogus") || asm_voodka_arg_cpu_renderer() != 3) return 28;
+
     if (!parse("--selftest --audiocheck 7")) return 13;
     resetState();
     if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), 0x04000000) != 0 ||
@@ -185,7 +198,18 @@ int main() {
     if (!parse("")) return 19;
     resetState();
     if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), 0x04000000) != 73 ||
-        g.crashFilter != 1 || g.demoArena != 0x1234 ||
-        g.demoSize != 0x04000000) return 20;
+        g.cpuRendererLog < 0 || g.crashFilter != 1 || g.demoArena != 0x1234 ||
+        g.demoSize != 0x04000000 || g.cpuRendererRequest != 0) return 20;
+
+    if (!parse("--cpu-renderer=scalar")) return 31;
+    resetState();
+    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), 0x04000000) != 73 ||
+        g.cpuRendererLog != 0 || g.cpuRendererRequest != 1 ||
+        g.crashFilter != 1) return 32;
+
+    if (!parse("--cpu-renderer=bogus")) return 29;
+    resetState();
+    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), 0x04000000) != 1 ||
+        g.cpuRendererLog != -1 || g.crashFilter != 0 || g.demoSize != 0) return 30;
     return 0;
 }

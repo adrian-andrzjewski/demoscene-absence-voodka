@@ -19,6 +19,7 @@ extern asm_voodka_arg_scene
 extern asm_voodka_arg_selftest
 extern asm_voodka_arg_audiocheck
 extern asm_voodka_arg_audiocheck_seconds
+extern asm_voodka_arg_cpu_renderer
 
 extern vk_app_seek_modpos
 extern vk_app_seek_ms
@@ -35,6 +36,8 @@ extern vk_app_present_frame
 extern vk_app_log_audio_check
 extern vk_app_audio_self_check
 extern vk_app_log_demo_start
+extern vk_app_log_cpu_renderer
+extern vk_simd_init
 extern asm_install_crash_filter
 extern DemoStart32
 extern Sleep
@@ -179,12 +182,26 @@ asm_voodka_run_mode:
         jmp     .done
 
 .run_demo:
+        call    asm_voodka_arg_cpu_renderer
+        mov     ecx, eax
+        call    vk_simd_init
+        mov     r14d, eax
+        mov     ecx, eax
+        call    asm_voodka_arg_cpu_renderer
+        mov     edx, eax
+        mov     ecx, r14d
+        call    vk_app_log_cpu_renderer
+        test    r14d, r14d
+        js      .cpu_renderer_failed
         mov     rcx, r12
         call    vk_app_log_demo_start
         call    asm_install_crash_filter
         mov     rcx, r12
         mov     rdx, r13
         call    DemoStart32
+        jmp     .done
+.cpu_renderer_failed:
+        mov     eax, 1
 .done:
         add     rsp, 0x28
         pop     r14

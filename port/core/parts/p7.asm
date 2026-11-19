@@ -26,6 +26,7 @@ extern GetModPos
 extern Code32_addr
 extern eos_dispatch
 extern white
+extern vk_p7_mix
 
 section .data
 ; Shared legacy offsets used by the P2/P5 water adapters.
@@ -96,22 +97,13 @@ mieszanie:
         add     rdi, qword [rel Code32_addr]
         mov     esi, [rel _pulse]
         add     rsi, qword [rel Code32_addr]
-        mov     ecx, 160*100
-.mm_loop:
-        movzx   eax, byte [rsi]
-        test    al, al
-        jz      .mm_opa
-        mov     [rdi], al
-        jmp     .mm_kop
-.mm_opa:
-        movzx   ebx, byte [r13]
-        mov     [rdi], bl
-.mm_kop:
-        inc     rsi
-        inc     rdi
-        inc     r13
-        dec     ecx
-        jnz     .mm_loop
+        mov     rcx, rdi
+        mov     rdx, rsi
+        mov     r8, r13
+        mov     r9d, 160*100
+        sub     rsp, 0x20
+        call    vk_p7_mix
+        add     rsp, 0x20
         pop     r13
         pop     rbx
         pop     rdi

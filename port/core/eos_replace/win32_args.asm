@@ -24,6 +24,7 @@ DEFAULT REL
 %define ARG_PART                   0x00001000
 %define ARG_SCENE                  0x00002000
 %define ARG_FULLSCREEN_1080P       0x00004000
+%define ARG_CPU_RENDERER           0x00008000
 
 extern asm_find_command_flag
 extern asm_copy_command_value
@@ -43,6 +44,7 @@ global asm_voodka_arg_ms
 global asm_voodka_arg_order
 global asm_voodka_arg_part
 global asm_voodka_arg_scene
+global asm_voodka_arg_cpu_renderer
 global asm_voodka_arg_audiocheck_seconds
 global asm_voodka_arg_fullscreen
 
@@ -56,6 +58,8 @@ asm_arg_ms_v:           resd 1
 asm_arg_order_v:        resd 1
 asm_arg_part_v:         resd 1
 asm_arg_scene_buf:      resb 1024
+asm_arg_cpu_renderer_v: resd 1
+asm_arg_cpu_renderer_buf: resb 16
 asm_arg_audiocheck_v:   resd 1
 asm_arg_record_buf:     resb 1024
 asm_arg_diag_buf:       resb 1024
@@ -77,6 +81,7 @@ arg_ms_s:           db "--ms", 0
 arg_order_s:        db "--order", 0
 arg_part_s:         db "--part", 0
 arg_scene_s:        db "--scene", 0
+arg_cpu_renderer_s: db "--cpu-renderer", 0
 arg_fullscreen_s:   db "--fullscreen-1920x1080", 0
 
 section .text
@@ -98,6 +103,8 @@ asm_parse_command_line:
         mov     dword [rel asm_arg_order_v], -1
         mov     dword [rel asm_arg_part_v], -1
         mov     byte [rel asm_arg_scene_buf], 0
+        mov     dword [rel asm_arg_cpu_renderer_v], 0 ; auto by default
+        mov     byte [rel asm_arg_cpu_renderer_buf], 0
         mov     dword [rel asm_arg_audiocheck_v], -1
         mov     byte [rel asm_arg_record_buf], 0
         mov     byte [rel asm_arg_diag_buf], 0
@@ -263,13 +270,71 @@ asm_parse_command_line:
         lea     rdx, [rel arg_scene_s]
         call    asm_find_command_flag
         test    rax, rax
-        jz      .part
+        jz      .cpu_renderer
         mov     rcx, rax
         lea     rdx, [rel asm_arg_scene_buf]
         call    asm_copy_command_value
         test    eax, eax
-        jz      .part
+        jz      .cpu_renderer
         or      dword [rel asm_arg_flags], ARG_SCENE
+
+.cpu_renderer:
+        mov     rcx, r12
+        lea     rdx, [rel arg_cpu_renderer_s]
+        call    asm_find_command_flag
+        test    rax, rax
+        jz      .part
+        mov     rcx, rax
+        lea     rdx, [rel asm_arg_cpu_renderer_buf]
+        call    asm_copy_command_value
+        test    eax, eax
+        jz      .cpu_renderer_invalid
+        cmp     byte [rel asm_arg_cpu_renderer_buf], 'a'
+        jne     .cpu_renderer_scalar
+        cmp     byte [rel asm_arg_cpu_renderer_buf + 1], 'u'
+        jne     .cpu_renderer_avx2
+        cmp     byte [rel asm_arg_cpu_renderer_buf + 2], 't'
+        jne     .cpu_renderer_invalid
+        cmp     byte [rel asm_arg_cpu_renderer_buf + 3], 'o'
+        jne     .cpu_renderer_invalid
+        cmp     byte [rel asm_arg_cpu_renderer_buf + 4], 0
+        jne     .cpu_renderer_invalid
+        mov     dword [rel asm_arg_cpu_renderer_v], 0
+        jmp     .cpu_renderer_parsed
+.cpu_renderer_scalar:
+        cmp     byte [rel asm_arg_cpu_renderer_buf], 's'
+        jne     .cpu_renderer_avx2
+        cmp     byte [rel asm_arg_cpu_renderer_buf + 1], 'c'
+        jne     .cpu_renderer_invalid
+        cmp     byte [rel asm_arg_cpu_renderer_buf + 2], 'a'
+        jne     .cpu_renderer_invalid
+        cmp     byte [rel asm_arg_cpu_renderer_buf + 3], 'l'
+        jne     .cpu_renderer_invalid
+        cmp     byte [rel asm_arg_cpu_renderer_buf + 4], 'a'
+        jne     .cpu_renderer_invalid
+        cmp     byte [rel asm_arg_cpu_renderer_buf + 5], 'r'
+        jne     .cpu_renderer_invalid
+        cmp     byte [rel asm_arg_cpu_renderer_buf + 6], 0
+        jne     .cpu_renderer_invalid
+        mov     dword [rel asm_arg_cpu_renderer_v], 1
+        jmp     .cpu_renderer_parsed
+.cpu_renderer_avx2:
+        cmp     byte [rel asm_arg_cpu_renderer_buf], 'a'
+        jne     .cpu_renderer_invalid
+        cmp     byte [rel asm_arg_cpu_renderer_buf + 1], 'v'
+        jne     .cpu_renderer_invalid
+        cmp     byte [rel asm_arg_cpu_renderer_buf + 2], 'x'
+        jne     .cpu_renderer_invalid
+        cmp     byte [rel asm_arg_cpu_renderer_buf + 3], '2'
+        jne     .cpu_renderer_invalid
+        cmp     byte [rel asm_arg_cpu_renderer_buf + 4], 0
+        jne     .cpu_renderer_invalid
+        mov     dword [rel asm_arg_cpu_renderer_v], 2
+        jmp     .cpu_renderer_parsed
+.cpu_renderer_invalid:
+        mov     dword [rel asm_arg_cpu_renderer_v], 3
+.cpu_renderer_parsed:
+        or      dword [rel asm_arg_flags], ARG_CPU_RENDERER
 
 .part:
         mov     rcx, r12
@@ -335,6 +400,8 @@ asm_copy_command_value:
         cmp     al, ' '
         je      .skip_one
         cmp     al, 9
+        je      .skip_one
+        cmp     al, '='
         je      .skip_one
         cmp     al, '"'
         jne     .copy_start
@@ -513,6 +580,10 @@ asm_voodka_arg_scene:
         ret
 .scene_none:
         xor     eax, eax
+        ret
+
+asm_voodka_arg_cpu_renderer:
+        mov     eax, [rel asm_arg_cpu_renderer_v]
         ret
 
 section .note.GNU-stack noalloc noexec nowrite progbits

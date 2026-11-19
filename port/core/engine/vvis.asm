@@ -26,9 +26,18 @@ extern cam_cameraX
 extern cam_cameraY
 extern cam_cameraZ
 extern cam_matrix
+extern vk_simd_visibility_enabled
 
 global vk_calc_visibility
 vk_calc_visibility:
+        cmp     dword [rel vk_simd_visibility_enabled], 0
+        je      vk_calc_visibility_scalar
+        cmp     edx, 4
+        jb      vk_calc_visibility_scalar
+        jmp     vk_calc_visibility_avx2
+
+global vk_calc_visibility_scalar
+vk_calc_visibility_scalar:
         push    rbp
         push    rbx
         push    rsi
@@ -45,6 +54,8 @@ vk_calc_visibility:
         mov     r14d, [cam_cameraX]
         mov     r15d, [cam_cameraY]
         mov     ebx, [cam_cameraZ]
+        test    ecx, ecx
+        jle     .done
 .next:
         mov     eax, [rsi]
         sub     eax, r14d
@@ -71,6 +82,7 @@ vk_calc_visibility:
         inc     r12
         dec     ecx
         jnz     .next
+.done:
         pop     r15
         pop     r14
         pop     r13
@@ -80,6 +92,87 @@ vk_calc_visibility:
         pop     rbx
         pop     rbp
         ret
+
+; Four camera-space depth values are accumulated as signed 64-bit products.
+; Duplicated gather lanes place one vertex in every even dword lane consumed
+; by VPMULDQ. The low dwords match the legacy SHRD/add wrap exactly. Only
+; YMM0-YMM5 are used because Windows x64 preserves XMM6-XMM15.
+global vk_calc_visibility_avx2
+vk_calc_visibility_avx2:
+        test    edx, edx
+        jle     .empty
+        mov     r10, rcx
+        mov     r11d, edx
+        vmovdqa ymm5, [rel visibility_xyz_indices]
+.block:
+        cmp     r11d, 4
+        jb      .tail
+
+        vpcmpeqd ymm4, ymm4, ymm4
+        vpgatherdd ymm0, [r10 + ymm5*4], ymm4
+        vpbroadcastd ymm4, [rel cam_cameraX]
+        vpsubd  ymm0, ymm0, ymm4
+        vpbroadcastd ymm4, [rel cam_matrix + 8]
+        vpmuldq ymm3, ymm0, ymm4
+        ; The low dword of a logical qword shift is the same bits 15..46 as
+        ; SHRD; higher sign-fill bits are discarded by the painter depth add.
+        vpsrlq  ymm3, ymm3, 15
+
+        vpaddd  ymm5, ymm5, [rel visibility_index_one]
+        vpcmpeqd ymm4, ymm4, ymm4
+        vpgatherdd ymm1, [r10 + ymm5*4], ymm4
+        vpbroadcastd ymm4, [rel cam_cameraY]
+        vpsubd  ymm1, ymm1, ymm4
+        vpbroadcastd ymm4, [rel cam_matrix + 24]
+        vpmuldq ymm4, ymm1, ymm4
+        vpsrlq  ymm4, ymm4, 15
+        vpaddq  ymm3, ymm3, ymm4
+
+        vpaddd  ymm5, ymm5, [rel visibility_index_one]
+        vpcmpeqd ymm4, ymm4, ymm4
+        vpgatherdd ymm2, [r10 + ymm5*4], ymm4
+        vpbroadcastd ymm4, [rel cam_cameraZ]
+        vpsubd  ymm2, ymm2, ymm4
+        vpbroadcastd ymm4, [rel cam_matrix + 40]
+        vpmuldq ymm4, ymm2, ymm4
+        vpsrlq  ymm4, ymm4, 15
+        vpaddq  ymm3, ymm3, ymm4
+
+        vmovdqa ymm5, [rel visibility_low_dwords]
+        vpermd  ymm4, ymm5, ymm3
+        vmovdqu [r8], xmm4
+        vpxor   ymm0, ymm0, ymm0
+        vpcmpgtd ymm0, ymm4, ymm0
+        vpsrld  ymm0, ymm0, 31
+        vpackssdw ymm0, ymm0, ymm0
+        vpackuswb ymm0, ymm0, ymm0
+        vmovd   eax, xmm0
+        mov     [r9], eax
+
+        add     r10, 48
+        add     r8, 16
+        add     r9, 4
+        sub     r11d, 4
+        vmovdqa ymm5, [rel visibility_xyz_indices]
+        jmp     .block
+.tail:
+        vzeroupper
+        test    r11d, r11d
+        jz      .return
+        mov     rcx, r10
+        mov     edx, r11d
+        jmp     vk_calc_visibility_scalar
+.empty:
+        vzeroupper
+.return:
+        ret
+
+section .rdata align=32
+visibility_xyz_indices: dd 0, 0, 3, 3, 6, 6, 9, 9
+visibility_index_one:   dd 1, 1, 1, 1, 1, 1, 1, 1
+visibility_low_dwords:  dd 0, 2, 4, 6, 0, 0, 0, 0
+
+section .text
 
 global vk_virsort
 vk_virsort:
