@@ -152,6 +152,13 @@ public:
 
     bool start(uint32_t backgroundThreads) {
         stop();
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            // Workers start with observedGeneration == 0. Reset the dispatch
+            // sequence before releasing them so a first frame cannot race a
+            // late-starting thread that would otherwise skip that dispatch.
+            generation_ = 0;
+        }
         try {
             for (uint32_t i = 0; i < backgroundThreads; ++i)
                 threads_.emplace_back([this] { workerLoop(); });
@@ -217,7 +224,7 @@ private:
 
     void workerLoop() {
         std::unique_lock<std::mutex> lock(mutex_);
-        uint64_t observedGeneration = generation_;
+        uint64_t observedGeneration = 0;
         while (true) {
             startCv_.wait(lock, [this, observedGeneration] {
                 return stopping_ || generation_ != observedGeneration;

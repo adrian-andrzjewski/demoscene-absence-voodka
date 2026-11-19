@@ -348,6 +348,18 @@ target_link_libraries(cpu_renderer_selftest PRIVATE voodka_core kernel32)
 add_test(NAME cpu_renderer.crosscheck COMMAND cpu_renderer_selftest)
 set_tests_properties(cpu_renderer.crosscheck PROPERTIES SKIP_RETURN_CODE 77)
 
+# Enhanced CPU renderer acceptance: near/frustum clipping, edge ownership,
+# perspective UVs, depth, palette filtering, supersampling, and worker stability.
+add_executable(enhanced_renderer_selftest
+    tools/validate/enhanced_renderer_selftest.cpp
+    platform/enhanced_renderer.cpp)
+target_include_directories(enhanced_renderer_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/core/engine")
+add_test(NAME enhanced_renderer.unit COMMAND enhanced_renderer_selftest --serial)
+add_test(NAME enhanced_renderer.parallel
+    COMMAND enhanced_renderer_selftest --parallel)
+
 # QPC microbenchmark for paired scalar/AVX2 timings. Run in Release after build;
 # it does not gate correctness tests or change backend policy automatically.
 add_executable(cpu_renderer_bench tools/validate/cpu_renderer_bench.cpp)
@@ -1150,6 +1162,14 @@ set_tests_properties(audio.assembly_audio_fail_device PROPERTIES
 add_test(NAME audio.reference_demo_close
          COMMAND VOODKA_REFERENCE --libxmp-audio --scene oko-szklo --auto-close-ms 2000)
 set_tests_properties(audio.reference_demo_close PROPERTIES TIMEOUT 30)
+add_test(NAME render.enhanced_p2_scene
+         COMMAND VOODKA_REFERENCE --libxmp-audio --renderer=enhanced
+                 --enhanced-workers=4 --part 2 --auto-close-ms 2500)
+set_tests_properties(render.enhanced_p2_scene PROPERTIES TIMEOUT 30)
+add_test(NAME render.enhanced_p5_scene
+         COMMAND VOODKA_REFERENCE --libxmp-audio --renderer=enhanced
+                 --part 5 --auto-close-ms 2500)
+set_tests_properties(render.enhanced_p5_scene PROPERTIES TIMEOUT 30)
 
 add_test(NAME audio.production_reference_rejected
          COMMAND VOODKA --libxmp-audio --scene oko-szklo)
@@ -1178,6 +1198,7 @@ set(VOODKA_UNIT_TESTS
     vrot.crosscheck
     vvis.crosscheck
     cpu_renderer.crosscheck
+    enhanced_renderer.unit
     vprep.crosscheck
     vr_object_draw.crosscheck
     vr_world_loop.crosscheck
@@ -1206,6 +1227,7 @@ set(VOODKA_UNIT_TESTS
 # target; they are deliberately not part of the release CI unit gate.
 set(VOODKA_INTEGRATION_TESTS
     virtual.world_golden
+    enhanced_renderer.parallel
     swiatynia_city.path.crosscheck
     swiatynia_city.world.crosscheck
     vodka.golden_hash
@@ -1254,6 +1276,8 @@ set(VOODKA_INTEGRATION_TESTS
     win32.production_entry
     audio.assembly_audio_fail_device
     audio.reference_demo_close
+    render.enhanced_p2_scene
+    render.enhanced_p5_scene
     audio.production_reference_rejected)
 if(Python3_Interpreter_FOUND)
     list(APPEND VOODKA_INTEGRATION_TESTS pal.repro jjdj.repro build.addr32)
@@ -1300,6 +1324,8 @@ set_property(TEST
     win32.production_entry
     audio.assembly_audio_fail_device
     audio.reference_demo_close
+    render.enhanced_p2_scene
+    render.enhanced_p5_scene
     APPEND PROPERTY LABELS "requires-desktop")
 
 set_property(TEST
@@ -1311,6 +1337,8 @@ set_property(TEST
     audio.assembly_demo_close
     win32.production_entry
     audio.reference_demo_close
+    render.enhanced_p2_scene
+    render.enhanced_p5_scene
     APPEND PROPERTY LABELS "requires-d3d11")
 
 # These probes activate the machine's default WASAPI render endpoint and
@@ -1331,6 +1359,8 @@ set_property(TEST
     audio.assembly_demo_close
     win32.production_entry
     audio.reference_demo_close
+    render.enhanced_p2_scene
+    render.enhanced_p5_scene
     APPEND PROPERTY LABELS "requires-wasapi")
 
 message(STATUS "VOODKA x64 port configured. NASM: ${CMAKE_ASM_NASM_COMPILER}")

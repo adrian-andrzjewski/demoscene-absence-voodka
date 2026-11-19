@@ -32,6 +32,17 @@ reproduce the exact renderer's coverage, filtering, or appearance. A bounded
 allocation or tile-bin failure falls back to the exact rasterizer for commands
 that satisfy the exact path's original visibility checks.
 
+The synthetic contract test is part of the unit suite. The parallel worker test
+and P2/P5 scene smokes are integration tests because they create threads or
+require a desktop, D3D11, and WASAPI:
+
+```powershell
+ctest --test-dir port\build\Release -C Release --output-on-failure `
+  -R "^enhanced_renderer\.unit$"
+ctest --test-dir port\build\Release -C Release --output-on-failure `
+  -R "^(enhanced_renderer\.parallel|render\.enhanced_p[25]_scene)$"
+```
+
 The renderer is implemented in `port/platform/enhanced_renderer.cpp` and is
 linked only into `VOODKA_REFERENCE`. `p2draw.asm` submits camera-space triangle
 records through the C ABI. `port/core/engine/enhanced_renderer_stub.asm` keeps
