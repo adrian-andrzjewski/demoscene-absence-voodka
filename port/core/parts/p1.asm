@@ -35,6 +35,7 @@ DEFAULT REL
 %include "video.inc"
 %include "pal.inc"
 %include "vodka.inc"
+%include "render_state.inc"
 
 
 
@@ -66,10 +67,8 @@ extern sort
 extern prep_sort
 
 ; texture mapper surfaces (txtr.asm)
-extern tm_face
-extern x_1, y_1, x_2, y_2, x_3, y_3
-extern p_1, p_2, p_3
-extern fs_sel, gs_sel
+extern vk_tm_face
+extern sel_base_table
 
 p_num   EQU 602
 f_num   EQU 1156
@@ -149,7 +148,8 @@ scene_oko_szklo:
         push    r13
         push    r14
         push    r15
-        sub     rsp, 0x28
+        sub     rsp, 0x38
+        VK_RENDER_SAVE_STACK_CONTEXT
 
         mov     word [rel zoomx], zoom+30
         mov     word [rel zoomy], zoom
@@ -318,6 +318,8 @@ scene_oko_szklo:
         add     word [r_x], 3
 
         call    GetModPos
+        mov     rcx, [rsp + 0x20]
+        mov     rdx, [rsp + 0x28]
         call    show
 
         cmp     word [rel ModPos], 0x0200
@@ -378,7 +380,7 @@ scene_oko_szklo:
         movzx   ebx, word [rel map_sel]
         call    eos_dispatch
 
-        add     rsp, 0x28
+        add     rsp, 0x38
         pop     r15
         pop     r14
         pop     r13
@@ -808,11 +810,16 @@ show:
         push    r15
         sub     rsp, 0x28
 
-        ; selectors for tm_face (handles are 16-bit)
-        movzx   eax, word [rel map_sel]
-        mov     [fs_sel], eax
-        movzx   eax, word [rel scr_sel]
-        mov     [gs_sel], eax
+        ; Explicit renderer inputs occupy the Win64 home area. Per-triangle
+        ; mutation and material resolution live in the serial worker scratch.
+        VK_RENDER_SAVE_CONTEXT
+        mov     rax, [rbp + 24]
+        lea     r10, [rax + RW_SCRATCH + RWS_P1 + P1_MATERIAL]
+        movzx   ecx, word [rel map_sel]
+        lea     rdx, [rel sel_base_table]
+        mov     rdx, [rdx + rcx*8]
+        mov     [r10 + RM_TEXTURE0], rdx
+        mov     dword [r10 + RM_KIND], 1
 
         mov     eax, [rel zet_tab]
         add     rax, qword [rel Code32_addr]
@@ -829,66 +836,72 @@ show:
 
         mov     ecx, [faces]
 .lop:
+        mov     rax, [rbp + 24]
+        lea     r11, [rax + RW_SCRATCH + RWS_P1 + P1_TRIANGLE]
         movzx   edi, word [r12+2]       ; high word = 6*face -> con byte offset
 
         movzx   ebx, word [r13 + rdi]           ; con[6f] = 2*v
         movsx   eax, word [r14 + rbx*2]         ; plane[4v] = x
-        mov     [x_1], eax
+        mov     [r11 + RT_XY + 0], eax
         movsx   eax, word [r14 + rbx*2 + 2]
-        mov     [y_1], eax
+        mov     [r11 + RT_XY + 4], eax
         mov     ax, [r15 + rbx*2]
         add     ax, 128
         shl     ax, 8
-        mov     [p_1], ax
+        mov     [r11 + RT_ATTR0 + 0], ax
         mov     ax, [r15 + rbx*2 + 2]
         add     ax, 108
         shl     ax, 8
-        mov     [p_1+2], ax
+        mov     [r11 + RT_ATTR0 + 2], ax
 
         movzx   ebx, word [r13 + rdi + 2]
         movsx   eax, word [r14 + rbx*2]
-        mov     [x_2], eax
+        mov     [r11 + RT_XY + 8], eax
         movsx   eax, word [r14 + rbx*2 + 2]
-        mov     [y_2], eax
+        mov     [r11 + RT_XY + 12], eax
         mov     ax, [r15 + rbx*2]
         add     ax, 128
         shl     ax, 8
-        mov     [p_2], ax
+        mov     [r11 + RT_ATTR0 + 4], ax
         mov     ax, [r15 + rbx*2 + 2]
         add     ax, 108
         shl     ax, 8
-        mov     [p_2+2], ax
+        mov     [r11 + RT_ATTR0 + 6], ax
 
         movzx   ebx, word [r13 + rdi + 4]
         movsx   eax, word [r14 + rbx*2]
-        mov     [x_3], eax
+        mov     [r11 + RT_XY + 16], eax
         movsx   eax, word [r14 + rbx*2 + 2]
-        mov     [y_3], eax
+        mov     [r11 + RT_XY + 20], eax
         mov     ax, [r15 + rbx*2]
         add     ax, 128
         shl     ax, 8
-        mov     [p_3], ax
+        mov     [r11 + RT_ATTR0 + 8], ax
         mov     ax, [r15 + rbx*2 + 2]
         add     ax, 108
         shl     ax, 8
-        mov     [p_3+2], ax
+        mov     [r11 + RT_ATTR0 + 10], ax
 
         ; backface cull: sign of (y3-y2)*(x1-x2) - (y2-y1)*(x2-x3)
         push    rcx
-        mov     ax, [x_1]
-        sub     ax, [x_2]
-        mov     bx, [y_3]
-        sub     bx, [y_2]
+        mov     ax, [r11 + RT_XY + 0]
+        sub     ax, [r11 + RT_XY + 8]
+        mov     bx, [r11 + RT_XY + 20]
+        sub     bx, [r11 + RT_XY + 12]
         imul    bx, ax
-        mov     ax, [x_2]
-        sub     ax, [x_3]
-        mov     cx, [y_2]
-        sub     cx, [y_1]
+        mov     ax, [r11 + RT_XY + 8]
+        sub     ax, [r11 + RT_XY + 16]
+        mov     cx, [r11 + RT_XY + 12]
+        sub     cx, [r11 + RT_XY + 4]
         imul    cx, ax
         sub     bx, cx
         jge     .hide
 
-        call    tm_face
+        mov     rcx, [rbp + 24]
+        mov     rdx, r11
+        mov     rax, [rbp + 24]
+        lea     r8, [rax + RW_SCRATCH + RWS_P1 + P1_MATERIAL]
+        call    vk_tm_face
 
 .hide:
         pop     rcx

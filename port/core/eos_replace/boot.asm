@@ -19,6 +19,7 @@ DEFAULT REL
 %include "eos.inc"
 %include "video.inc"
 %include "vodka.inc"
+%include "render_state.inc"
 
 section .text
 
@@ -60,16 +61,62 @@ DemoStart32:
         push    rsi
         push    rdi
         push    r12
-        ; 5 pushes (40): entry RSP%16==8 -> after pushes ==0; sub 0x20 keeps 0.
+        push    r13
+        push    r14
+        ; 7 pushes (56): entry RSP%16==8 -> after pushes ==0; sub 0x20 keeps 0.
         sub     rsp, 0x20
+        mov     r12, rcx                ; preserve arenaBase before zeroing context storage
 
-        ; preserve arenaBase (rcx = first arg) in r12 across all calls
-        mov     r12, rcx
+        ; One caller-owned frame and one serial worker live for the complete
+        ; demo call. The worker carries per-renderer scratch; 64-byte alignment
+        ; is established explicitly inside this stack allocation.
+        ; Probe one page at a time so Windows commits the stack guard pages
+        ; before the large frame/worker reservation is initialized below.
+        mov     rax, rsp
+        mov     ecx, 0x20400
+.probe_context_stack:
+        sub     rax, 0x1000
+        mov     byte [rax], 0
+        sub     ecx, 0x1000
+        ja      .probe_context_stack
+        sub     rsp, 0x20400
+        mov     r13, rsp
+        lea     r14, [rsp + RF_SIZE + 63]
+        and     r14, -64
+        xor     eax, eax
+        mov     rdi, r13
+        mov     ecx, RF_SIZE / 8
+        rep stosq
+        mov     rdi, r14
+        mov     ecx, (RW_SCRATCH + VK_RENDER_WORKER_SCRATCH_BYTES) / 8
+        rep stosq
+        mov     [r14 + RW_FRAME], r13
+        mov     dword [r14 + RW_WORKER_INDEX], 0
+        mov     dword [r14 + RW_SCRATCH_BYTES], VK_RENDER_WORKER_SCRATCH_BYTES
+        lea     r10, [r14 + RW_SCRATCH + RWS_SORT_BUCKETS]
+        lea     r11, [r14 + RW_SCRATCH + RWS_SORT_ADDRS]
+        xor     ecx, ecx
+.sortScratch:
+        mov     [r11 + rcx*8], r10
+        add     r10, RWS_SORT_BUCKET_BYTES
+        inc     ecx
+        cmp     ecx, 16
+        jne     .sortScratch
+
+        ; preserve arenaBase in the shared compatibility symbol.
         mov     [rel Code32_addr], r12
+        mov     [r13 + RF_ARENA_BASE], r12
+        mov     dword [r13 + RF_WIDTH], VK_RENDER_WIDTH
+        mov     dword [r13 + RF_HEIGHT], VK_RENDER_HEIGHT
+        mov     dword [r13 + RF_PITCH], VK_RENDER_PITCH
 
         ; framebuffer_off = platform offset
         call    vk_framebuffer_offset
         mov     [rel framebuffer_off], eax
+        mov     rdx, r12
+        mov     eax, [rel framebuffer_off]
+        add     rdx, rax
+        mov     [r13 + RF_FRAMEBUFFER], rdx
 
         ; load the packed archive (name passed via dispatch)
         lea     rdx, [rel archive_name]
@@ -80,6 +127,11 @@ DemoStart32:
         ; _scr_Addr = kBackbufferOffset
         call    vk_backbuffer_offset
         mov     [rel _scr_Addr], eax
+        mov     rdx, r12
+        mov     eax, [rel _scr_Addr]
+        add     rdx, rax
+        mov     [r13 + RF_BACKBUFFER], rdx
+        mov     [r13 + RF_CURRENT_TARGET], rdx
 
         ; _scrSel = selector over the backbuffer (DEMO.AS^ allocates the
         ; screen selector at Start32; the tunnel and object scenes read _scrSel
@@ -131,27 +183,43 @@ DemoStart32:
         jmp     .full_sequence
 
 .single_oko_szklo:
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_oko_szklo
         jmp     .done
 .single_swiatynia_city:
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_swiatynia_city
         jmp     .done
 .single_tunel_wygibasy:
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_tunel_wygibasy
         jmp     .done
 .single_processorek_nevosolek:
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_processorek_nevosolek
         jmp     .done
 .single_torus_ustep_village:
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_torus_ustep_village
         jmp     .done
 .single_gratki:
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_gratki
         jmp     .done
 .single_gratki_woda:
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_gratki_woda
         jmp     .done
 .single_nad_czerwonym_lampa:
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_nad_czerwonym_lampa
         jmp     .done
 
@@ -162,18 +230,36 @@ DemoStart32:
         ; (0x0D40..0x1400) and hands off to torus ustep village (P5) at 0x1400.
         ; (run progress is reported centrally by the platform via the ModPos
         ; timeline; see port/platform/progress.cpp)
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_oko_szklo
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_swiatynia_city
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_tunel_wygibasy
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_processorek_nevosolek
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_torus_ustep_village
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_gratki
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_gratki_woda
+        mov     rcx, r13
+        mov     rdx, r14
         call    scene_nad_czerwonym_lampa
 
 .done:
         xor     eax, eax
-        add     rsp, 0x20
+        add     rsp, 0x20420
+        pop     r14
+        pop     r13
         pop     r12
         pop     rdi
         pop     rsi

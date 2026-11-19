@@ -20,11 +20,10 @@
 ; (arena). draw_tab (sort_addr) is arena. rcalc/check live in module .bss
 ; (small, only this part touches them).
 ;
-; selectors: map1_sel..processorek_nevosolek_map4_sel = textures (fs),
-; scr_sel = screen (es). con3
-; stores the texture MAP INDEX (0..3) instead of a runtime selector handle;
-; show() resolves mapN_sel -> sel_base_table and keeps the texture base in fsq
-; (per face) and the screen base in esq (once) - mirrors txtr.asm / p8.
+; selectors: map1_sel..processorek_nevosolek_map4_sel = textures. con3 stores the
+; texture MAP INDEX (0..3), resolved into a worker material for each face.
+; Screen output comes from the frame's current_target; triangle/material records
+; and the P4 bridge arguments live in worker-owned scratch.
 ;
 ; ABI: 8-push prologue + sub 0x28 -> RSP%16==0 at every NASM->platform call.
 
@@ -35,6 +34,7 @@ DEFAULT REL
 %include "video.inc"
 %include "pal.inc"
 %include "vodka.inc"
+%include "render_state.inc"
 
 extern _screen
 extern _scr_Addr
@@ -213,13 +213,7 @@ processorek_nevosolek_s1: resw 81*3
 processorek_nevosolek_s2: resw (8+256)*3
 processorek_nevosolek_render_shape: resw p_len*3
 align 8
-global processorek_nevosolek_draw_args
-processorek_nevosolek_draw_args:
-        resd 6
-        resd 3
-        resd 1
-        resq 2
-        resd 1
+; Per-face P4 raster submission now lives in the caller's worker scratch.
 
 ; --------------------------------------------------------------------- .data
 section .data align=16
@@ -363,7 +357,9 @@ scene_processorek_nevosolek:
         push    r13
         push    r14
         push    r15
-        sub     rsp, 0x28
+        sub     rsp, 0x38
+        mov     [rsp + 0x20], rcx
+        mov     [rsp + 0x28], rdx
 
         ; The DOS entry begins with CLD; keep all REP copies and string
         ; operations independent of the direction flag left by the prior part.
@@ -657,6 +653,8 @@ mov     [rel processorek_nevosolek_map4_sel], ax
         neg     word [r_y]
         neg     word [r_z]
         call    bit_sort
+        mov     rcx, [rsp + 0x20]
+        mov     rdx, [rsp + 0x28]
         call    show
         call    show_logo
 
@@ -766,7 +764,7 @@ mov     [rel processorek_nevosolek_map4_sel], ax
 movzx   ebx, word [rel processorek_nevosolek_map4_sel]
         call    eos_dispatch
 
-        add     rsp, 0x28
+        add     rsp, 0x38
         pop     r15
         pop     r14
         pop     r13
@@ -1773,15 +1771,22 @@ bit_sort:
 ; selector, gather the 3 vertices (rcalc) + texels (pkt / n_rot / pos) and
 ; call face. Backface culled for the visibility-flagged faces.
 show:
+        push    rbp
+        mov     rbp, rsp
+        push    rbx
+        push    rsi
+        push    rdi
+        push    r12
+        push    r13
+        push    r14
+        push    r15
+        sub     rsp, 0x28
+
+        mov     r12, rdx
+        add     r12, RW_SCRATCH + RWS_P4
+        mov     [r12 + P4_FRAME], rcx
         cmp     dword [rel ile], 0
         je      .zexit
-
-        ; es = scr_sel : resolve the screen base once
-        lea     rbx, [rel sel_base_table]
-        movzx   eax, word [rel scr_sel]
-        and     eax, 0x1ff
-        mov     r12, [rbx + rax*8]
-        mov     [rel esq], r12
 
         ; r13 = con block base
         mov     eax, [rel con_a8]
@@ -1813,7 +1818,7 @@ show:
         lea     rbx, [rel sel_base_table]
         and     eax, 0x1ff
         mov     r14, [rbx + rax*8]          ; texture base (fs)
-        mov     [rel fsq], r14
+        mov     [r12 + P4_MATERIAL + RM_TEXTURE0], r14
 
         movzx   edi, word [rsi+2]           ; face byte offset into con table
 
@@ -1824,7 +1829,7 @@ show:
         shl     eax, 3
         lea     rbx, [rel con3]
         movzx   edx, word [rbx+rax+4]       ; {plane hi, color lo}
-        mov     [rel col], dx
+        mov     [r12 + P4_MATERIAL + RM_COLOR_OFFSET], edx
         movzx   ecx, byte [rbx+rax+6]       ; vis
         mov     r9, rcx
         movzx   r10d, byte [rbx+rax+7]      ; phong
@@ -1835,28 +1840,28 @@ show:
         lea     rbp, [rel pkt]
         movzx   ebx, word [r13+rdi]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_1], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 0], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_1], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 4], eax
         sub     ebx, 222*2
         mov     eax, dword [rbp + rbx*2]
-        mov     [rel p_1], eax
+        mov     [r12 + P4_TRIANGLE + RT_ATTR0 + 0], eax
         movzx   ebx, word [r13+rdi+2]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_2], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 8], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_2], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 12], eax
         sub     ebx, 222*2
         mov     eax, dword [rbp + rbx*2]
-        mov     [rel p_2], eax
+        mov     [r12 + P4_TRIANGLE + RT_ATTR0 + 4], eax
         movzx   ebx, word [r13+rdi+4]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_3], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 16], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_3], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 20], eax
         sub     ebx, 222*2
         mov     eax, dword [rbp + rbx*2]
-        mov     [rel p_3], eax
+        mov     [r12 + P4_TRIANGLE + RT_ATTR0 + 8], eax
         jmp     .drawing
 .no_plane:
         or      r10b, r10b
@@ -1867,46 +1872,46 @@ show:
         mov     rbp, rax
         movzx   ebx, word [r13+rdi]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_1], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 0], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_1], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 4], eax
         sub     ebx, (222+81+8)*2
         movzx   eax, word [rbp + rbx*2]
         add     ax, 128
         shl     ax, 8
-        mov     [rel p_1], ax
+        mov     [r12 + P4_TRIANGLE + RT_ATTR0 + 0], ax
         movzx   eax, word [rbp + rbx*2 + 2]
         add     ax, 108
         shl     ax, 8
-        mov     [rel p_1+2], ax
+        mov     [r12 + P4_TRIANGLE + RT_ATTR0 + 2], ax
         movzx   ebx, word [r13+rdi+2]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_2], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 8], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_2], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 12], eax
         sub     ebx, (222+81+8)*2
         movzx   eax, word [rbp + rbx*2]
         add     ax, 128
         shl     ax, 8
-        mov     [rel p_2], ax
+        mov     [r12 + P4_TRIANGLE + RT_ATTR0 + 4], ax
         movzx   eax, word [rbp + rbx*2 + 2]
         add     ax, 108
         shl     ax, 8
-        mov     [rel p_2+2], ax
+        mov     [r12 + P4_TRIANGLE + RT_ATTR0 + 6], ax
         movzx   ebx, word [r13+rdi+4]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_3], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 16], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_3], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 20], eax
         sub     ebx, (222+81+8)*2
         movzx   eax, word [rbp + rbx*2]
         add     ax, 128
         shl     ax, 8
-        mov     [rel p_3], ax
+        mov     [r12 + P4_TRIANGLE + RT_ATTR0 + 8], ax
         movzx   eax, word [rbp + rbx*2 + 2]
         add     ax, 108
         shl     ax, 8
-        mov     [rel p_3+2], ax
+        mov     [r12 + P4_TRIANGLE + RT_ATTR0 + 10], ax
         jmp     .drawing
 .nshading:
         ; ---- standard (map1 + map2 + map3 faces: pos UVs from con2) ----
@@ -1914,88 +1919,98 @@ show:
         lea     r11, [rel pos]
         movzx   ebx, word [r13+rdi]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_1], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 0], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_1], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 4], eax
         movzx   ebx, word [r10 + rdi]
         mov     eax, dword [r11 + rbx*2]
-        mov     [rel p_1], eax
+        mov     [r12 + P4_TRIANGLE + RT_ATTR0 + 0], eax
         movzx   ebx, word [r13+rdi+2]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_2], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 8], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_2], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 12], eax
         movzx   ebx, word [r10 + rdi+2]
         mov     eax, dword [r11 + rbx*2]
-        mov     [rel p_2], eax
+        mov     [r12 + P4_TRIANGLE + RT_ATTR0 + 4], eax
         movzx   ebx, word [r13+rdi+4]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_3], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 16], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_3], eax
+        mov     [r12 + P4_TRIANGLE + RT_XY + 20], eax
         movzx   ebx, word [r10 + rdi+4]
         mov     eax, dword [r11 + rbx*2]
-        mov     [rel p_3], eax
+        mov     [r12 + P4_TRIANGLE + RT_ATTR0 + 8], eax
 .drawing:
         or      r9b, r9b
         jz      .draw
         ; backface cull (16-bit cross product), negative = hidden
-        mov     ax, word [rel x_1]
-        sub     ax, word [rel x_2]
-        mov     bx, word [rel y_3]
-        sub     bx, word [rel y_2]
+        mov     ax, word [r12 + P4_TRIANGLE + RT_XY + 0]
+        sub     ax, word [r12 + P4_TRIANGLE + RT_XY + 8]
+        mov     bx, word [r12 + P4_TRIANGLE + RT_XY + 20]
+        sub     bx, word [r12 + P4_TRIANGLE + RT_XY + 12]
         imul    bx, ax
-        mov     ax, word [rel x_2]
-        sub     ax, word [rel x_3]
-        mov     cx, word [rel y_2]
-        sub     cx, word [rel y_1]
+        mov     ax, word [r12 + P4_TRIANGLE + RT_XY + 8]
+        sub     ax, word [r12 + P4_TRIANGLE + RT_XY + 16]
+        mov     cx, word [r12 + P4_TRIANGLE + RT_XY + 12]
+        sub     cx, word [r12 + P4_TRIANGLE + RT_XY + 4]
         imul    cx, ax
         sub     bx, cx
         js      .hide
 .draw:
-        lea     rax, [rel processorek_nevosolek_draw_args]
-        mov     edx, [rel x_1]
+        lea     rax, [r12 + P4_DRAW_ARGS]
+        mov     edx, [r12 + P4_TRIANGLE + RT_XY + 0]
         mov     [rax], edx
-        mov     edx, [rel y_1]
+        mov     edx, [r12 + P4_TRIANGLE + RT_XY + 4]
         mov     [rax + 4], edx
-        mov     edx, [rel x_2]
+        mov     edx, [r12 + P4_TRIANGLE + RT_XY + 8]
         mov     [rax + 8], edx
-        mov     edx, [rel y_2]
+        mov     edx, [r12 + P4_TRIANGLE + RT_XY + 12]
         mov     [rax + 12], edx
-        mov     edx, [rel x_3]
+        mov     edx, [r12 + P4_TRIANGLE + RT_XY + 16]
         mov     [rax + 16], edx
-        mov     edx, [rel y_3]
+        mov     edx, [r12 + P4_TRIANGLE + RT_XY + 20]
         mov     [rax + 20], edx
-        mov     edx, [rel p_1]
+        mov     edx, [r12 + P4_TRIANGLE + RT_ATTR0 + 0]
         mov     [rax + 24], edx
-        mov     edx, [rel p_2]
+        mov     edx, [r12 + P4_TRIANGLE + RT_ATTR0 + 4]
         mov     [rax + 28], edx
-        mov     edx, [rel p_3]
+        mov     edx, [r12 + P4_TRIANGLE + RT_ATTR0 + 8]
         mov     [rax + 32], edx
-        mov     rdx, [rel fsq]
+        mov     rdx, [r12 + P4_MATERIAL + RM_TEXTURE0]
         mov     [rax + 40], rdx
-        mov     rdx, [rel esq]
+        mov     rdx, [r12 + P4_FRAME]
+        mov     rdx, [rdx + RF_CURRENT_TARGET]
         mov     [rax + 48], rdx
-        movzx   edx, byte [rel col]
+        mov     edx, [r12 + P4_MATERIAL + RM_COLOR_OFFSET]
         mov     [rax + 56], edx
         mov     rcx, rax
-        ; show() has one per-face push active here; it already restores the
-        ; entry alignment, so reserve the normal 32-byte shadow space.
-        sub     rsp, 0x20
+        ; One per-face push is active, so reserve 0x28 to keep RSP aligned.
+        sub     rsp, 0x28
         call    vk_processorek_nevosolek_draw_triangle
-        add     rsp, 0x20
+        add     rsp, 0x28
 .hide:
         pop     rsi
         sub     rsi, 4
         dec     dword [rel ile]
         jne     .lop
 .zexit:
+        add     rsp, 0x28
+        pop     r15
+        pop     r14
+        pop     r13
+        pop     r12
+        pop     rdi
+        pop     rsi
+        pop     rbx
+        pop     rbp
         ret
 
 ; ===================================================================== face
-; Textured-triangle rasterizer (processorek Nevosolek (P4)'s own, identical shape to txtr.asm's
-; tm_face). x_1..3/y_1..3 + p_1..3 from show; low byte of `col` offset added
-; to every texel; texture base in fsq, screen base in esq. The production
+; Legacy fixed-point textured-triangle rasterizer. The production path now uses
+; the bounded P4 scan converter above. The old module scratch remains here as
+; a source reference; x_1..3/y_1..3 + p_1..3, fsq/esq, and col were its inputs.
+; The production
 ; show path uses vk_processorek_nevosolek_draw_triangle for bounded edge coverage; this original
 ; fixed-point routine remains below as a source reference.
 face:

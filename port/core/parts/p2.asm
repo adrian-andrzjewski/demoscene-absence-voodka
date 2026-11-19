@@ -26,6 +26,7 @@ DEFAULT REL
 %include "video.inc"
 %include "pal.inc"
 %include "vodka.inc"
+%include "render_state.inc"
 %include "water.p2.inc"
 
 ; WaitVbl + store ramki. EOS wait_vbl returns the per-frame retrace DELTA
@@ -50,8 +51,6 @@ extern cam_cameraZ
 extern cam_eyeAX
 extern cam_eyeAY
 extern cam_eyeAZ
-extern fs_sel
-extern gs_sel
 
 ; p2 render loop + camera path
 extern vk_vr_world_render_frame
@@ -140,7 +139,8 @@ scene_swiatynia_city:
         push    r13
         push    r14
         push    r15
-        sub     rsp, 0x28
+        sub     rsp, 0x38
+        VK_RENDER_SAVE_STACK_CONTEXT
 
         ; ---- screen setup: _screen = _scr_Addr, clear backbuffer ----
         mov     eax, [rel _scr_Addr]
@@ -150,17 +150,6 @@ scene_swiatynia_city:
         xor     eax, eax
         mov     ecx, 16000
         rep stosd
-
-        ; ---- screen selector (gs for tm_face): backbuffer base ----
-        ; tm_face writes pixels through sel_base_table[gs_sel]; without this
-        ; the 3D raster writes to a stale/null screen base and is invisible.
-        mov     eax, EOS_ALLOCATE_SELECTOR
-        mov     esi, [rel _scr_Addr]
-        add     rsi, qword [rel Code32_addr]
-        mov     edi, 320*200
-        call    eos_dispatch                 ; -> ax = handle
-        movzx   edx, ax
-        mov     [rel gs_sel], edx
 
         ; ---- sort scratch for the per-face painter sort (P2.AS^ SortMem) ----
         extern prep_sort
@@ -443,7 +432,7 @@ scene_swiatynia_city:
         mov     [rel swiatynia_city_tex_tmp], rax
         ; vk_vr_world_render_frame(base, world, count, zet, kol, objects, textury, trace=0)
         ; 5th..8th args at [rsp+0x20..0x38] (callee reads they at +0x20/+0x28/+0x30/+0x38).
-        sub     rsp, 0x20
+        sub     rsp, 0x50
         mov     rax, [rel swiatynia_city_kol_tmp]
         mov     [rsp+0x20], rax
         mov     rax, [rel swiatynia_city_obj_tmp]
@@ -451,8 +440,12 @@ scene_swiatynia_city:
         mov     rax, [rel swiatynia_city_tex_tmp]
         mov     [rsp+0x30], rax
         mov     qword [rsp+0x38], 0
+        mov     rax, [rsp + 0x70]
+        mov     [rsp+0x40], rax
+        mov     rax, [rsp + 0x78]
+        mov     [rsp+0x48], rax
         call    vk_vr_world_render_frame
-        add     rsp, 0x20
+        add     rsp, 0x50
 
         ; ---- sun sprite ----
         call    sloneczko
@@ -569,7 +562,7 @@ scene_swiatynia_city:
         call    vk_make_camera_matrix
 
         ; ---- render ----
-        sub     rsp, 0x20
+        sub     rsp, 0x50
         mov     rax, [rel swiatynia_city_kol_tmp]
         mov     [rsp+0x20], rax
         mov     rax, [rel swiatynia_city_obj_tmp]
@@ -577,12 +570,16 @@ scene_swiatynia_city:
         mov     rax, [rel swiatynia_city_tex_tmp]
         mov     [rsp+0x30], rax
         mov     qword [rsp+0x38], 0
+        mov     rax, [rsp + 0x70]
+        mov     [rsp+0x40], rax
+        mov     rax, [rsp + 0x78]
+        mov     [rsp+0x48], rax
         mov     rcx, [rel Code32_addr]
         lea     rdx, [rel vk_swiatynia_city_world]
         mov     r8d, [rel vk_swiatynia_city_worldsobjects]
         lea     r9, [rel worldzet]
         call    vk_vr_world_render_frame
-        add     rsp, 0x20
+        add     rsp, 0x50
 
         ; ---- bolek toggle (sun sweep direction) ----
         movzx   eax, word [rel ModPos]
@@ -622,7 +619,7 @@ scene_swiatynia_city:
         jle     .main2_loop
 
         ; ---- teardown: free selectors/memory (no-op in port) ----
-        add     rsp, 0x28
+        add     rsp, 0x38
         pop     r15
         pop     r14
         pop     r13

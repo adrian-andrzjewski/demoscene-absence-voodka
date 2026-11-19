@@ -25,6 +25,7 @@ DEFAULT REL
 %include "video.inc"
 %include "pal.inc"
 %include "vodka.inc"
+%include "render_state.inc"
 
 extern _screen
 extern _scr_Addr
@@ -181,29 +182,6 @@ shf:       resd 1
 sin:       resd 1
 cos:       resd 1
 Key_Map:   resb 128
-
-x_1: resd 1
-x_s: resd 1
-y_1: resd 1
-p_1: resw 2
-x_2: resd 1
-y_2: resd 1
-p_2: resw 2
-x_3: resd 1
-y_3: resd 1
-p_3: resw 2
-
-dx_1: resd 1
-dy_1: resd 1
-dx_2: resd 1
-dy_2: resd 1
-dy_3: resd 1
-pd_1: resw 2
-pd_2: resw 2
-
-pom: resw 1
-mem: resw 2
-col: resw 1
 
 ; --------------------------------------------------------------------- .data
 section .data align=16
@@ -384,8 +362,8 @@ scene_nad_czerwonym_lampa:
         push    r13
         push    r14
         push    r15
-        sub     rsp, 0x28
-
+        sub     rsp, 0x38
+        VK_RENDER_SAVE_STACK_CONTEXT
 
 
         ; original .data initializers
@@ -663,6 +641,8 @@ scene_nad_czerwonym_lampa:
         neg     word [r_y]
         neg     word [r_z]
         call    bit_sort
+        mov     rcx, [rsp + 0x20]
+        mov     rdx, [rsp + 0x28]
         call    show
         call    sloneczko
         call    control
@@ -860,7 +840,7 @@ section .text
         movzx   ebx, word [rel map2_sel]
         call    eos_dispatch
 
-        add     rsp, 0x28
+        add     rsp, 0x38
         pop     r15
         pop     r14
         pop     r13

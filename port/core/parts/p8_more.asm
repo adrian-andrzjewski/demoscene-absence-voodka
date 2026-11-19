@@ -224,23 +224,26 @@ bit_sort:
         ret
 
 ; ===================== show ==================================================
-; Iterates the sorted faces; for each sets x_1..3/y_1..3 + p_1..3 then calls
-; face (which needs the resolved screen/texture bases in globals esq/fsq).
-
-section .bss
-esq:   resq 1        ; screen (scr) base pointer
-fsq:   resq 1        ; current texture base pointer
-
-section .text
+; Iterates sorted faces into the worker's triangle/material records, then calls
+; the serial fixed-point rasterizer with that worker's private edge-walk state.
 show:
+        push    rbp
+        push    rbx
+        push    rsi
+        push    rdi
+        push    r12
+        push    r13
+        push    r14
+        push    r15
+        sub     rsp, 0x28
+
+        mov     rbp, rdx
+        add     rbp, RW_SCRATCH + RWS_P8
+        mov     [rbp + P8_FRAME], rcx
+        mov     [rbp + P8_WORKER], rdx
         cmp     dword [rel ile], 0
         je      .zexit
-        ; es = scr_sel : resolve screen base once
-        lea     rbx, [rel sel_base_table]
-        movzx   eax, word [rel scr_sel]
-        and     eax, 0x1ff
-        mov     r12, [rbx + rax*8]
-        mov     [rel esq], r12
+        mov     dword [rbp + P8_MATERIAL + RM_KIND], 1
         ; con base in r13 (arena)
         mov     eax, [rel con_a8]
         add     rax, qword [rel Code32_addr]
@@ -264,10 +267,10 @@ show:
         lea     rbx, [rel sel_base_table]
         and     eax, 0x1ff
         mov     r14, [rbx + rax*8]        ; texture base (fs)
-        mov     [rel fsq], r14
+        mov     [rbp + P8_MATERIAL + RM_TEXTURE0], r14
         mov     r15d, [rel rcalc_a8]
         add     r15, qword [rel Code32_addr]   ; rcalc arena base
-        lea     rbp, [rel pkt]            ; pkt module base
+        lea     r11, [rel pkt]            ; pkt module base
         movzx   edi, word [rsi+2]         ; face index (byte offset into con)
 .als:
         ; vis/phong from con3 once more (idempotent per record)
@@ -278,7 +281,7 @@ show:
         shl     eax, 3
         lea     rbx, [rel con3]
         movzx   edx, word [rbx+rax+4]      ; dx = {byte5=plane flag, byte4=color lo}
-        mov     [rel col], dx
+        mov     [rbp + P8_MATERIAL + RM_COLOR_OFFSET], edx
         movzx   ecx, byte [rbx+rax+6]
         mov     r9, rcx                    ; vis (cull gate, P8.ASM:1406)
         movzx   r10d, byte [rbx+rax+7]     ; phong (P8.ASM:1407)
@@ -287,28 +290,28 @@ show:
         ; ---- plane (sw object, map via pkt) ----
         movzx   ebx, word [r13+rdi]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_1], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 0], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_1], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 4], eax
         sub     ebx, 40*2
-        mov     eax, dword [rbp + rbx*2]
-        mov     [rel p_1], eax
+        mov     eax, dword [r11 + rbx*2]
+        mov     [rbp + P8_TRIANGLE + RT_ATTR0 + 0], eax
         movzx   ebx, word [r13+rdi+2]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_2], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 8], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_2], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 12], eax
         sub     ebx, 40*2
-        mov     eax, dword [rbp + rbx*2]
-        mov     [rel p_2], eax
+        mov     eax, dword [r11 + rbx*2]
+        mov     [rbp + P8_TRIANGLE + RT_ATTR0 + 4], eax
         movzx   ebx, word [r13+rdi+4]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_3], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 16], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_3], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 20], eax
         sub     ebx, 40*2
-        mov     eax, dword [rbp + rbx*2]
-        mov     [rel p_3], eax
+        mov     eax, dword [r11 + rbx*2]
+        mov     [rbp + P8_TRIANGLE + RT_ATTR0 + 8], eax
         jmp     .drawing
 .no_plane:
         or      r10b, r10b
@@ -316,300 +319,310 @@ show:
         ; ---- phong shading (ob object, n_rot) ----
         mov     eax, [rel n_rot_a]
         add     rax, qword [rel Code32_addr]
-        mov     rbp, rax
+        mov     r10, rax
         movzx   ebx, word [r13+rdi]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_1], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 0], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_1], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 4], eax
         sub     ebx, (40+33)*2
-        movzx   eax, word [rbp + rbx*2]
+        movzx   eax, word [r10 + rbx*2]
         add     ax, 128
         shl     ax, 8
-        mov     [rel p_1], ax
-        movzx   eax, word [rbp + rbx*2 + 2]
+        mov     [rbp + P8_TRIANGLE + RT_ATTR0 + 0], ax
+        movzx   eax, word [r10 + rbx*2 + 2]
         add     ax, 108
         shl     ax, 8
-        mov     [rel p_1+2], ax
+        mov     [rbp + P8_TRIANGLE + RT_ATTR0 + 2], ax
         movzx   ebx, word [r13+rdi+2]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_2], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 8], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_2], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 12], eax
         sub     ebx, (40+33)*2
-        movzx   eax, word [rbp + rbx*2]
+        movzx   eax, word [r10 + rbx*2]
         add     ax, 128
         shl     ax, 8
-        mov     [rel p_2], ax
-        movzx   eax, word [rbp + rbx*2 + 2]
+        mov     [rbp + P8_TRIANGLE + RT_ATTR0 + 4], ax
+        movzx   eax, word [r10 + rbx*2 + 2]
         add     ax, 108
         shl     ax, 8
-        mov     [rel p_2+2], ax
+        mov     [rbp + P8_TRIANGLE + RT_ATTR0 + 6], ax
         movzx   ebx, word [r13+rdi+4]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_3], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 16], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_3], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 20], eax
         sub     ebx, (40+33)*2
-        movzx   eax, word [rbp + rbx*2]
+        movzx   eax, word [r10 + rbx*2]
         add     ax, 128
         shl     ax, 8
-        mov     [rel p_3], ax
-        movzx   eax, word [rbp + rbx*2 + 2]
+        mov     [rbp + P8_TRIANGLE + RT_ATTR0 + 8], ax
+        movzx   eax, word [r10 + rbx*2 + 2]
         add     ax, 108
         shl     ax, 8
-        mov     [rel p_3+2], ax
+        mov     [rbp + P8_TRIANGLE + RT_ATTR0 + 10], ax
         jmp     .drawing
 .nshading:
         ; flat shading (con2 + pos)
         movzx   ebx, word [r13+rdi]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_1], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 0], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_1], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 4], eax
         lea     r10, [rel con2]
 movzx   ebx, word [r10 + rdi]
         lea     r11, [rel pos]
 mov     eax, dword [r11 + rbx*2]
-        mov     [rel p_1], eax
+        mov     [rbp + P8_TRIANGLE + RT_ATTR0 + 0], eax
         movzx   ebx, word [r13+rdi+2]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_2], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 8], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_2], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 12], eax
         lea     r10, [rel con2]
 movzx   ebx, word [r10 + rdi+2]
         lea     r11, [rel pos]
 mov     eax, dword [r11 + rbx*2]
-        mov     [rel p_2], eax
+        mov     [rbp + P8_TRIANGLE + RT_ATTR0 + 4], eax
         movzx   ebx, word [r13+rdi+4]
         movsx   eax, word [r15 + rbx*2]
-        mov     [rel x_3], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 16], eax
         movsx   eax, word [r15 + rbx*2 + 2]
-        mov     [rel y_3], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 20], eax
         lea     r10, [rel con2]
 movzx   ebx, word [r10 + rdi+4]
         lea     r11, [rel pos]
 mov     eax, dword [r11 + rbx*2]
-        mov     [rel p_3], eax
+        mov     [rbp + P8_TRIANGLE + RT_ATTR0 + 8], eax
 .drawing:
         or      r9b, r9b
         jz      .draw
         ; backface cull (w x_1..y_3, 16-bit math)
-        mov     ax, word [rel x_1]
-        sub     ax, word [rel x_2]
-        mov     bx, word [rel y_3]
-        sub     bx, word [rel y_2]
+        mov     ax, word [rbp + P8_TRIANGLE + RT_XY + 0]
+        sub     ax, word [rbp + P8_TRIANGLE + RT_XY + 8]
+        mov     bx, word [rbp + P8_TRIANGLE + RT_XY + 20]
+        sub     bx, word [rbp + P8_TRIANGLE + RT_XY + 12]
         imul    bx, ax
-        mov     ax, word [rel x_2]
-        sub     ax, word [rel x_3]
-        mov     cx, word [rel y_2]
-        sub     cx, word [rel y_1]
+        mov     ax, word [rbp + P8_TRIANGLE + RT_XY + 8]
+        sub     ax, word [rbp + P8_TRIANGLE + RT_XY + 16]
+        mov     cx, word [rbp + P8_TRIANGLE + RT_XY + 12]
+        sub     cx, word [rbp + P8_TRIANGLE + RT_XY + 4]
         imul    cx, ax
         sub     bx, cx
         jle     .hide
 .draw:
+        sub     rsp, 0x28
         call    face
+        add     rsp, 0x28
 .hide:
         pop     rsi
         add     rsi, 4
         dec     dword [rel ile]
         jne     .lop
 .zexit:
+        add     rsp, 0x28
+        pop     r15
+        pop     r14
+        pop     r13
+        pop     r12
+        pop     rdi
+        pop     rsi
+        pop     rbx
+        pop     rbp
         ret
 
 ; ===================== face ==================================================
-; Textured triangle rasterizer.  n_* / p_* come from show; fsq = texture base,
-; esq = screen base.  Uses bp (16-bit) as span counter, si = texel step (16.16),
+; Textured triangle rasterizer. Triangle/material records and the frame target
+; come from the worker context. Uses bp (16-bit) as span counter, si = texel step (16.16),
 ; di = screen offset, cx = col like the original TASM.
-; NOTE: original did `mov es,scr_sel` once in show and per-face `mov fs,[bx]` -
-; we keep resolved bases in esq/fsq globals set by show.
+; Texture and destination pointers are resolved once for each face.
 face:
         push    rbp
-        mov     rbp, rsp
         push    rbx
         push    rsi
         push    rdi
         push    r12
         push    r13
         sub     rsp, 0x20
-        mov     r12, [rel esq]          ; screen base (es)
-        mov     r13, [rel fsq]          ; texture base (fs)
-        mov     word [rel pom], 0
-        mov     eax, [rel y_1]
-        cmp     eax, [rel y_2]
+        mov     rax, [rbp + P8_FRAME]
+        mov     r12, [rax + RF_CURRENT_TARGET]
+        mov     r13, [rbp + P8_MATERIAL + RM_TEXTURE0]
+        mov     word [rbp + P8_POM], 0
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 4]
+        cmp     eax, [rbp + P8_TRIANGLE + RT_XY + 12]
         jle     .pr_1
-        mov     eax, [rel x_1]
-        xchg    [rel x_2], eax
-        mov     [rel x_1], eax
-        mov     eax, [rel y_1]
-        xchg    [rel y_2], eax
-        mov     [rel y_1], eax
-        mov     eax, dword [rel p_1]
-        xchg    dword [rel p_2], eax
-        mov     dword [rel p_1], eax
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 0]
+        xchg    [rbp + P8_TRIANGLE + RT_XY + 8], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 0], eax
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 4]
+        xchg    [rbp + P8_TRIANGLE + RT_XY + 12], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 4], eax
+        mov     eax, dword [rbp + P8_TRIANGLE + RT_ATTR0 + 0]
+        xchg    dword [rbp + P8_TRIANGLE + RT_ATTR0 + 4], eax
+        mov     dword [rbp + P8_TRIANGLE + RT_ATTR0 + 0], eax
 .pr_1:
-        mov     eax, [rel y_1]
-        cmp     eax, [rel y_3]
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 4]
+        cmp     eax, [rbp + P8_TRIANGLE + RT_XY + 20]
         jle     .pr_2
-        mov     eax, [rel x_1]
-        xchg    [rel x_3], eax
-        mov     [rel x_1], eax
-        mov     eax, [rel y_1]
-        xchg    [rel y_3], eax
-        mov     [rel y_1], eax
-        mov     eax, dword [rel p_1]
-        xchg    dword [rel p_3], eax
-        mov     dword [rel p_1], eax
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 0]
+        xchg    [rbp + P8_TRIANGLE + RT_XY + 16], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 0], eax
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 4]
+        xchg    [rbp + P8_TRIANGLE + RT_XY + 20], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 4], eax
+        mov     eax, dword [rbp + P8_TRIANGLE + RT_ATTR0 + 0]
+        xchg    dword [rbp + P8_TRIANGLE + RT_ATTR0 + 8], eax
+        mov     dword [rbp + P8_TRIANGLE + RT_ATTR0 + 0], eax
 .pr_2:
-        mov     eax, [rel y_2]
-        cmp     eax, [rel y_3]
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 12]
+        cmp     eax, [rbp + P8_TRIANGLE + RT_XY + 20]
         jle     .pr_3
-        mov     eax, [rel x_2]
-        xchg    [rel x_3], eax
-        mov     [rel x_2], eax
-        mov     eax, [rel y_2]
-        xchg    [rel y_3], eax
-        mov     [rel y_2], eax
-        mov     eax, dword [rel p_2]
-        xchg    dword [rel p_3], eax
-        mov     dword [rel p_2], eax
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 8]
+        xchg    [rbp + P8_TRIANGLE + RT_XY + 16], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 8], eax
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 12]
+        xchg    [rbp + P8_TRIANGLE + RT_XY + 20], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 12], eax
+        mov     eax, dword [rbp + P8_TRIANGLE + RT_ATTR0 + 4]
+        xchg    dword [rbp + P8_TRIANGLE + RT_ATTR0 + 8], eax
+        mov     dword [rbp + P8_TRIANGLE + RT_ATTR0 + 4], eax
 .pr_3:
-        cmp     word [rel y_1], y2_max-1
+        cmp     word [rbp + P8_TRIANGLE + RT_XY + 4], y2_max-1
         jge     .sk
-        cmp     word [rel y_3], y2_min
+        cmp     word [rbp + P8_TRIANGLE + RT_XY + 20], y2_min
         jl      .sk
-        mov     eax, [rel y_2]
-        sub     eax, [rel y_1]
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 12]
+        sub     eax, [rbp + P8_TRIANGLE + RT_XY + 4]
         jne     .pr_4
         inc     eax
-        mov     word [rel pom], 1
+        mov     word [rbp + P8_POM], 1
 .pr_4:
-        mov     [rel dy_1], eax
-        mov     eax, [rel y_3]
-        sub     eax, [rel y_2]
+        mov     [rbp + P8_DY1], eax
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 20]
+        sub     eax, [rbp + P8_TRIANGLE + RT_XY + 12]
         jne     .pr_5
         inc     eax
 .pr_5:
-        mov     [rel dy_2], eax
-        mov     eax, [rel y_3]
-        sub     eax, [rel y_1]
+        mov     [rbp + P8_DY2], eax
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 20]
+        sub     eax, [rbp + P8_TRIANGLE + RT_XY + 4]
         jne     .pr_6
         inc     eax
 .pr_6:
-        mov     [rel dy_3], eax
-        mov     eax, [rel x_3]
-        sub     eax, [rel x_1]
+        mov     [rbp + P8_DY3], eax
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 16]
+        sub     eax, [rbp + P8_TRIANGLE + RT_XY + 0]
         shl     eax, 16
         cdq
-        idiv    dword [rel dy_3]
-        mov     [rel dx_2], eax
-        movzx   ebx, word [rel p_1]
-        movzx   eax, word [rel p_3]
+        idiv    dword [rbp + P8_DY3]
+        mov     [rbp + P8_DX2], eax
+        movzx   ebx, word [rbp + P8_TRIANGLE + RT_ATTR0 + 0]
+        movzx   eax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 8]
         sub     eax, ebx
         cdq
-        idiv    dword [rel dy_3]
-        mov     [rel pd_1], ax
-        movzx   ebx, word [rel p_1+2]
-        movzx   eax, word [rel p_3+2]
+        idiv    dword [rbp + P8_DY3]
+        mov     [rbp + P8_PD1], ax
+        movzx   ebx, word [rbp + P8_TRIANGLE + RT_ATTR0 + 2]
+        movzx   eax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 10]
         sub     eax, ebx
         cdq
-        idiv    dword [rel dy_3]
-        mov     [rel pd_2], ax
-        cmp     word [rel pom], 1
+        idiv    dword [rbp + P8_DY3]
+        mov     [rbp + P8_PD2], ax
+        cmp     word [rbp + P8_POM], 1
         jne     .no
-        mov     eax, [rel x_1]
-        mov     word [rel pom], ax
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 0]
+        mov     word [rbp + P8_POM], ax
         shl     eax, 16
-        mov     [rel x_s], eax
-        mov     eax, [rel x_2]
+        mov     [rbp + P8_XS], eax
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 8]
         shl     eax, 16
-        mov     [rel x_1], eax
-        mov     eax, dword [rel p_1]
-        mov     dword [rel mem], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 0], eax
+        mov     eax, dword [rbp + P8_TRIANGLE + RT_ATTR0 + 0]
+        mov     dword [rbp + P8_MEM], eax
         jmp     .go
 .no:
-        mov     eax, [rel x_2]
-        sub     eax, [rel x_1]
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 8]
+        sub     eax, [rbp + P8_TRIANGLE + RT_XY + 0]
         shl     eax, 16
         cdq
-        idiv    dword [rel dy_1]
-        mov     [rel dx_1], eax
-        mov     eax, [rel dy_1]
-        imul    dword [rel dx_2]
+        idiv    dword [rbp + P8_DY1]
+        mov     [rbp + P8_DX1], eax
+        mov     eax, [rbp + P8_DY1]
+        imul    dword [rbp + P8_DX2]
         shr     eax, 16
-        add     eax, [rel x_1]
-        mov     word [rel pom], ax
-        mov     eax, [rel dy_1]
-        imul    dword [rel pd_1]
-        add     ax, word [rel p_1]
-        mov     word [rel mem], ax
-        mov     eax, [rel dy_1]
-        imul    dword [rel pd_2]
-        add     ax, word [rel p_1+2]
-        mov     word [rel mem+2], ax
-        mov     eax, [rel x_1]
+        add     eax, [rbp + P8_TRIANGLE + RT_XY + 0]
+        mov     word [rbp + P8_POM], ax
+        mov     eax, [rbp + P8_DY1]
+        imul    dword [rbp + P8_PD1]
+        add     ax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 0]
+        mov     word [rbp + P8_MEM], ax
+        mov     eax, [rbp + P8_DY1]
+        imul    dword [rbp + P8_PD2]
+        add     ax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 2]
+        mov     word [rbp + P8_MEM + 2], ax
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 0]
         shl     eax, 16
-        mov     [rel x_1], eax
-        mov     [rel x_s], eax
+        mov     [rbp + P8_TRIANGLE + RT_XY + 0], eax
+        mov     [rbp + P8_XS], eax
 .go:
-        mov     eax, [rel y_1]
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 4]
         imul    eax, 320
-        mov     [rel y_1], eax
-        mov     eax, [rel y_2]
+        mov     [rbp + P8_TRIANGLE + RT_XY + 4], eax
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 12]
         imul    eax, 320
-        mov     [rel y_2], eax
-        mov     ax, word [rel p_1]
-        xchg    word [rel p_1+2], ax
-        mov     word [rel p_1], ax
-        cmp     dword [rel y_3], y2_max-1
+        mov     [rbp + P8_TRIANGLE + RT_XY + 12], eax
+        mov     ax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 0]
+        xchg    word [rbp + P8_TRIANGLE + RT_ATTR0 + 2], ax
+        mov     word [rbp + P8_TRIANGLE + RT_ATTR0 + 0], ax
+        cmp     dword [rbp + P8_TRIANGLE + RT_XY + 20], y2_max-1
         jl      .no_da
-        sub     dword [rel y_3], y2_max-1
-        mov     eax, [rel y_3]
-        sub     [rel dy_3], eax
+        sub     dword [rbp + P8_TRIANGLE + RT_XY + 20], y2_max-1
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 20]
+        sub     [rbp + P8_DY3], eax
 .no_da:
         xor     ebx, ebx
-        mov     bx, word [rel x_2]
-        sub     bx, word [rel pom]
+        mov     bx, word [rbp + P8_TRIANGLE + RT_XY + 8]
+        sub     bx, word [rbp + P8_POM]
         jnz     .okay
         inc     bx
 .okay:
         jg      .norm
         neg     bx
-        movzx   ecx, word [rel mem]
-        movzx   eax, word [rel p_2]
+        movzx   ecx, word [rbp + P8_MEM]
+        movzx   eax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 4]
         sub     eax, ecx
         cdq
         idiv    ebx
         mov     si, ax
         shl     esi, 16
-        movzx   ecx, word [rel mem+2]
-        movzx   eax, word [rel p_2+2]
+        movzx   ecx, word [rbp + P8_MEM + 2]
+        movzx   eax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 6]
         sub     eax, ecx
         cdq
         idiv    ebx
         mov     si, ax
-        mov     cx, word [rel col]
+        mov     cx, word [rbp + P8_MATERIAL + RM_COLOR_OFFSET]
 .draw_1:
-        mov     ebx, [rel y_1]
-        cmp     [rel y_2], ebx
+        mov     ebx, [rbp + P8_TRIANGLE + RT_XY + 4]
+        cmp     [rbp + P8_TRIANGLE + RT_XY + 12], ebx
         jne     .no_1
-        mov     eax, [rel x_3]
-        sub     eax, [rel x_2]
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 16]
+        sub     eax, [rbp + P8_TRIANGLE + RT_XY + 8]
         shl     eax, 16
         cdq
-        idiv    dword [rel dy_2]
-        mov     [rel dx_1], eax
+        idiv    dword [rbp + P8_DY2]
+        mov     [rbp + P8_DX1], eax
 .no_1:
         cmp     ebx, y2_min*320
         jl      .go_1
-        movsx   edi, word [rel x_1+2]
-        movsx   r14d, word [rel x_s+2]
+        movsx   edi, word [rbp + P8_TRIANGLE + RT_XY + 2]
+        movsx   r14d, word [rbp + P8_XS + 2]
         cmp     edi, x2_max
         jge     .go_1
         cmp     r14d, x2_min
         jl      .go_1
-        mov     edx, dword [rel p_1]
+        mov     edx, dword [rbp + P8_TRIANGLE + RT_ATTR0 + 0]
         cmp     r14d, x2_max-1
         jl      .no_c3
 .add_2:
@@ -625,7 +638,7 @@ face:
         sub     r14d, edi
         jl      .go_1
         add     edi, r14d
-        add     edi, [rel y_1]
+        add     edi, [rbp + P8_TRIANGLE + RT_XY + 4]
         inc     r14d
 .fo_1:
         mov     bl, dh
@@ -640,16 +653,16 @@ face:
         dec     r14d
         jnz     .fo_1
 .go_1:
-        mov     eax, [rel dx_1]
-        add     [rel x_1], eax
-        mov     eax, [rel dx_2]
-        add     [rel x_s], eax
-        mov     ax, word [rel pd_2]
-        add     word [rel p_1], ax
-        mov     ax, word [rel pd_1]
-        add     word [rel p_1+2], ax
-        add     dword [rel y_1], 320
-        dec     dword [rel dy_3]
+        mov     eax, [rbp + P8_DX1]
+        add     [rbp + P8_TRIANGLE + RT_XY + 0], eax
+        mov     eax, [rbp + P8_DX2]
+        add     [rbp + P8_XS], eax
+        mov     ax, word [rbp + P8_PD2]
+        add     word [rbp + P8_TRIANGLE + RT_ATTR0 + 0], ax
+        mov     ax, word [rbp + P8_PD1]
+        add     word [rbp + P8_TRIANGLE + RT_ATTR0 + 2], ax
+        add     dword [rbp + P8_TRIANGLE + RT_XY + 4], 320
+        dec     dword [rbp + P8_DY3]
         jne     .draw_1
 .sk:
         add     rsp, 0x20
@@ -661,40 +674,40 @@ face:
         pop     rbp
         ret
 .norm:
-        movzx   ecx, word [rel mem]
-        movzx   eax, word [rel p_2]
+        movzx   ecx, word [rbp + P8_MEM]
+        movzx   eax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 4]
         sub     eax, ecx
         cdq
         idiv    ebx
         mov     si, ax
         shl     esi, 16
-        movzx   ecx, word [rel mem+2]
-        movzx   eax, word [rel p_2+2]
+        movzx   ecx, word [rbp + P8_MEM + 2]
+        movzx   eax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 6]
         sub     eax, ecx
         cdq
         idiv    ebx
         mov     si, ax
-        mov     cx, word [rel col]
+        mov     cx, word [rbp + P8_MATERIAL + RM_COLOR_OFFSET]
 .draw_2:
-        mov     ebx, [rel y_1]
-        cmp     [rel y_2], ebx
+        mov     ebx, [rbp + P8_TRIANGLE + RT_XY + 4]
+        cmp     [rbp + P8_TRIANGLE + RT_XY + 12], ebx
         jne     .no_2
-        mov     eax, [rel x_3]
-        sub     eax, [rel x_2]
+        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 16]
+        sub     eax, [rbp + P8_TRIANGLE + RT_XY + 8]
         shl     eax, 16
         cdq
-        idiv    dword [rel dy_2]
-        mov     [rel dx_1], eax
+        idiv    dword [rbp + P8_DY2]
+        mov     [rbp + P8_DX1], eax
 .no_2:
         cmp     ebx, y2_min*320
         jl      .go_2
-        movsx   edi, word [rel x_s+2]
-        movsx   r14d, word [rel x_1+2]
+        movsx   edi, word [rbp + P8_XS + 2]
+        movsx   r14d, word [rbp + P8_TRIANGLE + RT_XY + 2]
         cmp     edi, x2_max
         jge     .go_2
         cmp     r14d, x2_min
         jl      .go_2
-        mov     edx, dword [rel p_1]
+        mov     edx, dword [rbp + P8_TRIANGLE + RT_ATTR0 + 0]
         cmp     edi, x2_min
         jge     .no_c1
 .add_1:
@@ -708,7 +721,7 @@ face:
 .no_c2:
         sub     r14d, edi
         jl      .go_2
-        add     edi, [rel y_1]
+        add     edi, [rbp + P8_TRIANGLE + RT_XY + 4]
         inc     r14d
 .fo_2:
         mov     bl, dh
@@ -723,16 +736,16 @@ face:
         dec     r14d
         jnz     .fo_2
 .go_2:
-        mov     eax, [rel dx_1]
-        add     [rel x_1], eax
-        mov     eax, [rel dx_2]
-        add     [rel x_s], eax
-        mov     ax, word [rel pd_2]
-        add     word [rel p_1], ax
-        mov     ax, word [rel pd_1]
-        add     word [rel p_1+2], ax
-        add     dword [rel y_1], 320
-        dec     dword [rel dy_3]
+        mov     eax, [rbp + P8_DX1]
+        add     [rbp + P8_TRIANGLE + RT_XY + 0], eax
+        mov     eax, [rbp + P8_DX2]
+        add     [rbp + P8_XS], eax
+        mov     ax, word [rbp + P8_PD2]
+        add     word [rbp + P8_TRIANGLE + RT_ATTR0 + 0], ax
+        mov     ax, word [rbp + P8_PD1]
+        add     word [rbp + P8_TRIANGLE + RT_ATTR0 + 2], ax
+        add     dword [rbp + P8_TRIANGLE + RT_XY + 4], 320
+        dec     dword [rbp + P8_DY3]
         jne     .draw_2
         add     rsp, 0x20
         pop     r13

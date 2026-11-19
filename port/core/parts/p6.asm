@@ -16,6 +16,7 @@ DEFAULT REL
 %include "video.inc"
 %include "pal.inc"
 %include "vodka.inc"
+%include "render_state.inc"
 
 extern _screen
 extern _scr_Addr
@@ -38,10 +39,6 @@ _jaszczur:   dd 0
 plee:        dd 0
 licznik:     dd 40
 znika:       dd 0
-bump_x:      dd 0
-bump_y:      dd 0
-bump_x_base: dd 0
-bump_y_base: dd 0
 
 section .text
 
@@ -57,7 +54,9 @@ scene_gratki:
         push    r13
         push    r14
         push    r15
-        sub     rsp, 0x28
+        sub     rsp, 0x38
+        mov     [rsp + 0x20], rcx
+        mov     [rsp + 0x28], rdx
 
         ; _screen = _scr_Addr  (arena offset of the backbuffer)
         extern _scr_Addr
@@ -68,6 +67,20 @@ scene_gratki:
         vodka   50, _pic
         vodka   51, _pal
         vodka   53, _jaszczur
+
+        ; Explicit effect resources live in the serial worker's effect record.
+        mov     r10, [rsp + 0x28]
+        add     r10, RW_SCRATCH + RWS_EFFECT
+        mov     dword [r10 + RE_KIND], 6
+        mov     eax, [rel _bump]
+        add     rax, qword [rel Code32_addr]
+        mov     [r10 + RE_RESOURCE0], rax
+        mov     eax, [rel _pic]
+        add     rax, qword [rel Code32_addr]
+        mov     [r10 + RE_RESOURCE1], rax
+        mov     eax, [rel _jaszczur]
+        add     rax, qword [rel Code32_addr]
+        mov     [r10 + RE_RESOURCE2], rax
 
         ; palette = white, set once
         lea     rsi, [rel white]
@@ -104,12 +117,18 @@ scene_gratki:
         extern tablica3
         lea     rsi, [rel tablica3]
         mov     eax, [rsi + rbx*8]
-        mov     [rel bump_x_base], eax
-        mov     [rel bump_y], eax
+        mov     r10, [rsp + 0x28]
+        add     r10, RW_SCRATCH + RWS_EFFECT
+        mov     [r10 + RE_PARAM], eax
         mov     eax, [rsi + rbx*8 + 4]
-        mov     [rel bump_y_base], eax
+        mov     [r10 + RE_PARAM + 4], eax
 
+        mov     rcx, [rsp + 0x20]
+        mov     rdx, [rsp + 0x28]
+        mov     r8, r10
+        sub     rsp, 0x20
         call    CalculateBump
+        add     rsp, 0x20
 
         WaitVbl
         mov     [rel ramki], eax        ; wait_vbl returns counter in eax
@@ -119,7 +138,7 @@ scene_gratki:
         cmp     word [rel ModPos], 0x1c3f   ; word var (a dword cmp reads the
         jle     .keye                       ; low half of framebuffer_off too)
 
-        add     rsp, 0x28
+        add     rsp, 0x38
         pop     r15
         pop     r14
         pop     r13
@@ -132,46 +151,53 @@ scene_gratki:
 
 ; --------------------------------------------------------- CalculateBump ---
 CalculateBump:
-        ; resolve all stored offsets to real pointers once.
-        ; NOTE: stored offsets are dwords; load 32-bit (zero-extends) so the
-        ; high 32 bits of the 64-bit pointer are clean before adding base.
-        mov     edi, [rel _screen]
-        add     rdi, qword [rel Code32_addr]   ; rdi = screen real ptr
-        mov     r13, rdi
+        push    rbp
+        push    rbx
+        push    rsi
+        push    rdi
+        push    r12
+        push    r13
+        push    r14
+        push    r15
+
+        mov     rbp, rdx
+        add     rbp, RW_SCRATCH + RWS_EFFECT + P6_STATE
+        mov     r13, [rcx + RF_CURRENT_TARGET]
+        mov     r14, [r8 + RE_RESOURCE0]
+        mov     r15, [r8 + RE_RESOURCE1]
+        mov     r12, [r8 + RE_RESOURCE2]
+        mov     eax, [r8 + RE_PARAM]
+        mov     [rbp + P6_BUMP_X_BASE], eax
+        mov     eax, [r8 + RE_PARAM + 4]
+        mov     [rbp + P6_BUMP_Y_BASE], eax
+        mov     rdi, r13
 
         xor     esi, esi               ; esi = linear index (0..)
-        mov     r14d, [rel _bump]
-        add     r14, qword [rel Code32_addr]   ; r14 = bump map (128*128)
-        mov     r15d, [rel _pic]
-        add     r15, qword [rel Code32_addr]   ; r15 = pic (320*200)
-        mov     r12d, [rel _jaszczur]
-        add     r12, qword [rel Code32_addr]   ; r12 = jaszczur mask
-
         add     rdi, 321
         add     rsi, 321
 
         ; bump_y starts at bump_y_base each CalculateBump call; bump_x is
         ; re-initialized to bump_x_base at each row (mirrors the original's
         ; per-row immediate reset); both then increment as in the original.
-        mov     eax, [rel bump_y_base]
-        mov     [rel bump_y], eax
+        mov     eax, [rbp + P6_BUMP_Y_BASE]
+        mov     [rbp + P6_BUMP_Y], eax
         mov     ecx, 197
 .yloop:
         push    rcx
-        mov     eax, [rel bump_x_base]
-        mov     [rel bump_x], eax
+        mov     eax, [rbp + P6_BUMP_X_BASE]
+        mov     [rbp + P6_BUMP_X], eax
         mov     ecx, 318
 .xloop:
         push    rcx
 
         ; clipping
-        cmp     dword [rel bump_x], -128
+        cmp     dword [rbp + P6_BUMP_X], -128
         jl      .nbump
-        cmp     dword [rel bump_x], +128
+        cmp     dword [rbp + P6_BUMP_X], +128
         jg      .nbump
-        cmp     dword [rel bump_y], -128
+        cmp     dword [rbp + P6_BUMP_Y], -128
         jl      .nbump
-        cmp     dword [rel bump_y], +128
+        cmp     dword [rbp + P6_BUMP_Y], +128
         jg      .nbump
 
         xor     ebx, ebx
@@ -183,11 +209,11 @@ CalculateBump:
         movzx   edx, byte [r15 + rsi - 320]
         sub     eax, ebx
         sub     ecx, edx
-        sub     eax, [rel bump_x]
+        sub     eax, [rbp + P6_BUMP_X]
         jge     .oke1
         neg     eax
 .oke1:
-        sub     ecx, [rel bump_y]
+        sub     ecx, [rbp + P6_BUMP_Y]
         jge     .oke2
         neg     ecx
 .oke2:
@@ -213,17 +239,25 @@ CalculateBump:
 .nbump:
         inc     rdi
         inc     rsi
-        inc     dword [rel bump_x]
+        inc     dword [rbp + P6_BUMP_X]
         pop     rcx
         dec     ecx
         jnz     .xloop
 
-        inc     dword [rel bump_y]
+        inc     dword [rbp + P6_BUMP_Y]
         pop     rcx
         add     rdi, 2
         add     rsi, 2
         dec     ecx
         jnz     .yloop
+        pop     r15
+        pop     r14
+        pop     r13
+        pop     r12
+        pop     rdi
+        pop     rsi
+        pop     rbx
+        pop     rbp
         ret
 
 section .data

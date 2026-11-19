@@ -11,6 +11,8 @@
 #include <cstdlib>
 #include <vector>
 
+#include "../../core/engine/render_state.h"
+
 // ---- MS-x64 wrappers into the NASM txtr.asm --------------------------------
 extern "C" void  ts_txtr_set_bases(uint64_t tex, uint64_t scr);
 extern "C" void  ts_txtr_face(void);

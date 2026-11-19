@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include "../../core/engine/render_state.h"
 
 extern "C" void vk_make_camera_matrix(int ax,int ay,int az);
 extern "C" int32_t cam_matrix[16];
@@ -27,8 +28,18 @@ extern "C" int32_t cam_cameraX, cam_cameraY, cam_cameraZ;
 extern "C" void vk_vr_world_render_frame(uint8_t* base, const int32_t* world, int count,
                                    int32_t* worldZet, int32_t* worldKol,
                                    const uint32_t* objects, const uint16_t* textury,
-                                   int32_t* trace);
+                                   int32_t* trace,
+                                   VoodkaRenderFrameContext* frame,
+                                   VoodkaRenderWorkerContext* worker);
 extern "C" int32_t virsort_shift;
+
+static VoodkaRenderFrameContext testFrame{};
+alignas(64) static VoodkaRenderWorkerContext testWorker{};
+
+static void init_worker() {
+    testWorker.frame = &testFrame;
+    testWorker.scratch_bytes = VK_RENDER_WORKER_SCRATCH_BYTES;
+}
 
 static int failures = 0;
 static void ck(const char* w, int32_t got, int32_t want){
@@ -112,7 +123,8 @@ static void run_case(){
 
         // ---- run port ----
         std::vector<int32_t> got(n*3);
-        vk_vr_world_render_frame(base, world, n, worldZet, worldKol, objects, textury, got.data());
+        vk_vr_world_render_frame(base, world, n, worldZet, worldKol, objects, textury,
+                                 got.data(), &testFrame, &testWorker);
 
         for (int i=0;i<n*3;i++) ck("loop", got[i], eref[i]);
         free(base);
@@ -120,6 +132,7 @@ static void run_case(){
 }
 
 int main(){
+    init_worker();
     virsort_shift = 0;   // swiatynia city (P2) mode (torus ustep village (P5) would be 4)
     // also exercise the zero-count / all-invisible edge: n=1 behind camera
     {
@@ -133,7 +146,8 @@ int main(){
         uint16_t textury[4]={1,2,3,4};
         int32_t got[3]={-1,-1,-1};
         world[0]=0; world[1]=0;world[2]=0;world[3]=-100;world[4]=1; world[11]=3;
-        vk_vr_world_render_frame(base, world, 1, zet, kol, objects, textury, got);
+        vk_vr_world_render_frame(base, world, 1, zet, kol, objects, textury,
+                                 got, &testFrame, &testWorker);
         ck("edge.drawn", got[0], 0);
         ck("edge.idx", got[1], 0);
         ck("edge.obj", got[2], 0);

@@ -16,6 +16,7 @@ DEFAULT REL
 %include "video.inc"
 %include "pal.inc"
 %include "vodka.inc"
+%include "render_state.inc"
 %include "water.inc"
 
 extern _screen
@@ -27,6 +28,8 @@ extern eos_dispatch
 extern white
 
 section .data
+; Shared legacy offsets used by the P2/P5 water adapters.
+global _obrazek, _bufor1, _bufor2, nPage
 ramki:      dd 0
 _obrazek:   dd 0
 _paleta:    dd 0
@@ -48,6 +51,14 @@ znikanie:   dd 0
 phase_exit: dd 0
 
 section .text
+
+%macro P7_RENDER_ARGS 0
+        mov     rcx, [rsp + 0x20]
+        mov     rdx, [rsp + 0x28]
+        lea     r8, [rdx + RW_SCRATCH + RWS_EFFECT]
+        mov     eax, [rel nPage]
+        mov     [r8 + RE_PARAM], eax
+%endmacro
 
 ; ------------------------------------------------------------------ woda ----
 %macro woda 0
@@ -123,8 +134,14 @@ mieszanie:
         call    pal_flash
 %%.frame_loop:
         woda
+        P7_RENDER_ARGS
+        sub     rsp, 0x20
         call    drawWater
+        add     rsp, 0x20
+        P7_RENDER_ARGS
+        sub     rsp, 0x20
         call    calculateWater
+        add     rsp, 0x20
         inc     dword [rel nPage]
         WaitVbl
         mov     [rel ramki], eax
@@ -145,7 +162,9 @@ scene_gratki_woda:
         push    r13
         push    r14
         push    r15
-        sub     rsp, 0x28
+        sub     rsp, 0x38
+        mov     [rsp + 0x20], rcx
+        mov     [rsp + 0x28], rdx
 
         mov     eax, [rel _scr_Addr]
         mov     [rel _screen], eax
@@ -161,6 +180,21 @@ scene_gratki_woda:
         ; guard pages fault instead.
         AllocateMemoryFree 32000 + 640, _bufor1
         AllocateMemoryFree 32000 + 640, _bufor2
+
+        ; The water effect receives resolved resources and its page index
+        ; through the worker-owned effect record.
+        mov     r10, [rsp + 0x28]
+        add     r10, RW_SCRATCH + RWS_EFFECT
+        mov     dword [r10 + RE_KIND], 7
+        mov     eax, [rel _obrazek]
+        add     rax, qword [rel Code32_addr]
+        mov     [r10 + RE_RESOURCE0], rax
+        mov     eax, [rel _bufor1]
+        add     rax, qword [rel Code32_addr]
+        mov     [r10 + RE_RESOURCE1], rax
+        mov     eax, [rel _bufor2]
+        add     rax, qword [rel Code32_addr]
+        mov     [r10 + RE_RESOURCE2], rax
 
         WaitVbl
 
@@ -188,8 +222,14 @@ scene_gratki_woda:
         call    pal_flash
 .seven_loop:
         woda
+        P7_RENDER_ARGS
+        sub     rsp, 0x20
         call    drawWater
+        add     rsp, 0x20
+        P7_RENDER_ARGS
+        sub     rsp, 0x20
         call    calculateWater
+        add     rsp, 0x20
         inc     dword [rel nPage]
         WaitVbl
         mov     [rel ramki], eax
@@ -216,7 +256,7 @@ scene_gratki_woda:
         jmp     .seven_loop
 .seven_done:
 
-        add     rsp, 0x28
+        add     rsp, 0x38
         pop     r15
         pop     r14
         pop     r13

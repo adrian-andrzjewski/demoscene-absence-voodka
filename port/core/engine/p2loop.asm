@@ -22,7 +22,9 @@
 ;       int32_t* worldKol,            [rbp+0x10]  sorted index output
 ;       const uint32_t* objects,      [rbp+0x18]  object struct offset table
 ;       const uint16_t* textury,      [rbp+0x20]  type -> texture-sel table
-;       int32_t* trace)               [rbp+0x28]  0 = real render, else record
+;       int32_t* trace,               [rbp+0x28]  0 = real render, else record
+;       VoodkaRenderFrameContext*,    [rbp+0x30]
+;       VoodkaRenderWorkerContext*)   [rbp+0x38]
 ;
 ; Trace (trace != 0): per record in WorldKol order writes 3 dwords
 ;   { drawn(0/1), recordIndex, objNumber } so the CTest can verify the
@@ -39,27 +41,28 @@ BITS 64
 DEFAULT REL
 
 %include "eos.inc"
+%include "render_state.inc"
 
 extern vk_calc_visibility
 extern vk_virsort
 extern vk_prepare_object
 extern vk_draw_object
-extern fs_sel
-extern gs_sel
+extern sel_base_table
 
-section .bss align=16
-pl_base:    resq 1
-pl_world:   resq 1
-pl_zet:     resq 1
-pl_kol:     resq 1
-pl_objects: resq 1
-pl_textury: resq 1
-pl_trace:   resq 1
-pl_count:   resd 1
-pl_xyz:     resd 768         ; packed xyz scratch (255*3)
-pl_vis:     resb 256         ; visibility flags scratch
-pl_recno:   resd 1           ; obj# for the current record
-pl_typ:     resd 1           ; type for the current record
+%define pl_base       r12 + PLS_BASE
+%define pl_world      r12 + PLS_WORLD
+%define pl_zet        r12 + PLS_ZET
+%define pl_kol        r12 + PLS_KOL
+%define pl_objects    r12 + PLS_OBJECTS
+%define pl_textury    r12 + PLS_TEXTURY
+%define pl_trace      r12 + PLS_TRACE
+%define pl_count      r12 + PLS_COUNT
+%define pl_recno      r12 + PLS_RECNO
+%define pl_typ        r12 + PLS_TYPE
+%define pl_frame      r12 + PLS_FRAME
+%define pl_worker     r12 + PLS_WORKER
+%define pl_xyz        r12 + RWLS_XYZ - RWLS_STATE
+%define pl_vis        r12 + RWLS_VIS - RWLS_STATE
 
 section .text
 
@@ -76,6 +79,10 @@ vk_vr_world_render_frame:
         push    r15
         sub     rsp, 0x28
 
+        mov     r12, [rbp + 0x58]      ; worker (10th arg)
+        mov     rax, r12
+        add     r12, RW_SCRATCH + RWS_WORLD_STATE + RWLS_STATE
+        mov     [pl_worker], rax
         mov     [pl_base], rcx
         mov     [pl_world], rdx
         mov     [pl_count], r8d
@@ -88,43 +95,45 @@ vk_vr_world_render_frame:
         mov     [pl_textury], rax
         mov     rax, [rbp + 0x48]      ; trace
         mov     [pl_trace], rax
+        mov     rax, [rbp + 0x50]      ; frame
+        mov     [pl_frame], rax
 
         ; ---- pack World records (48B) -> contiguous xyz (12B) ----
-        mov     r12, [pl_world]
-        lea     r13, [rel pl_xyz]
+        mov     rsi, [pl_world]
+        lea     rdi, [pl_xyz]
         xor     ecx, ecx
 .pack:
         cmp     ecx, [pl_count]
         jae     .packdone
-        mov     eax, [r12 + 4]          ; X
-        mov     [r13 + 0*4], eax
-        mov     eax, [r12 + 8]          ; Y
-        mov     [r13 + 1*4], eax
-        mov     eax, [r12 + 12]         ; Z
-        mov     [r13 + 2*4], eax
-        add     r12, 48
-        add     r13, 12
+        mov     eax, [rsi + 4]          ; X
+        mov     [rdi + 0*4], eax
+        mov     eax, [rsi + 8]          ; Y
+        mov     [rdi + 1*4], eax
+        mov     eax, [rsi + 12]         ; Z
+        mov     [rdi + 2*4], eax
+        add     rsi, 48
+        add     rdi, 12
         inc     ecx
         jmp     .pack
 .packdone:
 
         ; ---- visibility: zet + vis flags ----
-        lea     rcx, [rel pl_xyz]
+        lea     rcx, [pl_xyz]
         mov     edx, [pl_count]
         mov     r8, [pl_zet]
-        lea     r9, [rel pl_vis]
+        lea     r9, [pl_vis]
         call    vk_calc_visibility
 
         ; ---- write visible flag into each World record +0 ----
-        mov     r12, [pl_world]
-        lea     r13, [rel pl_vis]
+        mov     rsi, [pl_world]
+        lea     rdi, [pl_vis]
         xor     ecx, ecx
 .visback:
         cmp     ecx, [pl_count]
         jae     .visdone
-        movzx   eax, byte [r13 + rcx]
-        mov     [r12], eax              ; record +0
-        add     r12, 48
+        movzx   eax, byte [rdi + rcx]
+        mov     [rsi], eax              ; record +0
+        add     rsi, 48
         inc     ecx
         jmp     .visback
 .visdone:
@@ -145,8 +154,8 @@ vk_vr_world_render_frame:
         inc     r14
         lea     rdx, [rbx + rbx*2]      ; *3
         shl     rdx, 4                  ; *48
-        mov     r12, [pl_world]
-        lea     r13, [r12 + rdx]        ; r13 = this record (48B)
+        mov     rsi, [pl_world]
+        lea     r13, [rsi + rdx]        ; r13 = this record (48B)
 
         ; visible flag at +0
         mov     eax, [r13]
@@ -166,25 +175,30 @@ vk_vr_world_render_frame:
         jnz     .trace
 
         ; ---- real render ----
-        ; fs_sel = textury[type]
+        ; Resolve the world-type selector into the worker-owned material.
         mov     rdi, [pl_textury]
         mov     ecx, [pl_typ]
         movzx   ecx, word [rdi + rcx*2]
-        mov     [fs_sel], ecx
+        lea     rax, [rel sel_base_table]
+        mov     rax, [rax + rcx*8]
+        mov     rdi, [pl_worker]
+        mov     [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_MATERIAL_RECORD + RM_TEXTURE0], rax
         ; vk_prepare_object(base, objects[obj], &rec[+4], &rec[+20])
-        mov     r12, [pl_objects]
+        mov     rdi, [pl_objects]
         mov     ecx, [pl_recno]
-        mov     edx, [r12 + rcx*4]      ; objects[obj] = arena offset
+        mov     edx, [rdi + rcx*4]      ; objects[obj] = arena offset
         ; r8 = &rec[+4], r9 = &rec[+20]
         lea     r8, [r13 + 4]
         lea     r9, [r13 + 20]
         mov     rcx, [pl_base]
         call    vk_prepare_object
-        ; vk_draw_object(base, objects[obj])
-        mov     r12, [pl_objects]
+        ; vk_draw_object(frame, worker, base, objects[obj])
+        mov     rdi, [pl_objects]
         mov     ecx, [pl_recno]
-        mov     edx, [r12 + rcx*4]
-        mov     rcx, [pl_base]
+        mov     r9d, [rdi + rcx*4]
+        mov     rcx, [pl_frame]
+        mov     rdx, [pl_worker]
+        mov     r8, [pl_base]
         call    vk_draw_object
         jmp     .next
 

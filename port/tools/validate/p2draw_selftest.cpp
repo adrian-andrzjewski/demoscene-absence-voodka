@@ -20,9 +20,26 @@
 #include <cstdlib>
 #include <vector>
 #include <algorithm>
+#include "../../core/engine/render_state.h"
 
-extern "C" void vk_draw_object_trace(uint8_t* base, uint32_t objOff, int32_t* rec);
+extern "C" void vk_draw_object_trace(VoodkaRenderFrameContext* frame,
+                                       VoodkaRenderWorkerContext* worker,
+                                       uint8_t* base, uint32_t objOff,
+                                       int32_t* rec);
 extern "C" void ts_vr_object_draw_set_base(uint8_t* base, void* rec);
+
+static VoodkaRenderFrameContext testFrame{};
+alignas(64) static VoodkaRenderWorkerContext testWorker{};
+
+static void init_worker() {
+    testWorker.frame = &testFrame;
+    testWorker.scratch_bytes = VK_RENDER_WORKER_SCRATCH_BYTES;
+    auto* addrs = reinterpret_cast<uint64_t*>(
+        testWorker.scratch + VK_RENDER_SCRATCH_SORT_ADDRS);
+    auto* buckets = testWorker.scratch + VK_RENDER_SCRATCH_SORT_BUCKETS;
+    for (unsigned i = 0; i < 16; ++i)
+        addrs[i] = reinterpret_cast<uint64_t>(buckets + i * VK_RENDER_SCRATCH_SORT_BUCKET_BYTES);
+}
 
 static int failures = 0;
 static void ck2(int idx, int32_t got, int32_t want){
@@ -157,7 +174,7 @@ static void run_case(bool phong, int NV, int NOF){
     // run trace
     std::vector<int32_t> got(NOF*10);
     ts_vr_object_draw_set_base(base, got.data());
-    vk_draw_object_trace(base, OBJ, got.data());
+    vk_draw_object_trace(&testFrame, &testWorker, base, OBJ, got.data());
 
     int nrec = NOF*10;
     for (int i=0;i<nrec;i++) ck2(i, got[i], ref[i]);
@@ -166,6 +183,7 @@ static void run_case(bool phong, int NV, int NOF){
 
 int main(){
     srand(1234);
+    init_worker();
     for (int t=0;t<400 && failures<20;t++){
         run_case(t&1, 8+(rand()%20), 6+(rand()%16));
     }

@@ -17,9 +17,6 @@
 BITS 64
 DEFAULT REL
 
-section .bss align=64
-vvis_order: resd 4096
-
 section .data align=4
 global virsort_shift
 virsort_shift: dd 0             ; sort-key shift: 0 = swiatynia city (P2) (INC/VIRSORT.PM), 4 = torus ustep village (P5)
@@ -94,9 +91,11 @@ vk_virsort:
         push    r14
         push    r15
         mov     r12, rcx            ; zet
-        lea     r13, [rel vvis_order]
+        mov     r13, r8             ; caller-owned output is also the sort workspace
         mov     r14d, edx           ; n
         mov     r9b, [rel virsort_shift] ; key shift (0=swiatynia city (P2), 4=torus ustep village (P5))
+        test    r14d, r14d
+        jz      .done
         ; order[i] = i
         xor     ecx, ecx
 .init:
@@ -139,10 +138,6 @@ vk_virsort:
         inc     r15
         jmp     .outer
 .done:
-        mov     rdi, r8
-        mov     ecx, r14d
-        lea     rsi, [rel vvis_order]
-        rep movsd
         pop     r15
         pop     r14
         pop     r13

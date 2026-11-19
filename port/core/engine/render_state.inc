@@ -1,0 +1,223 @@
+; render_state.inc - C ABI offsets shared with render_state.h.
+; All pointers are qwords. Asset archive offsets remain 32-bit and are resolved
+; by scene adapters before the renderer enters its hot path.
+
+%define VK_RENDER_WIDTH                     320
+%define VK_RENDER_HEIGHT                    200
+%define VK_RENDER_PITCH                     320
+%define VK_RENDER_WORKER_SCRATCH_BYTES      131072
+
+; VoodkaRenderFrameContext
+%define RF_ARENA_BASE                       0
+%define RF_BACKBUFFER                       8
+%define RF_FRAMEBUFFER                      16
+%define RF_PALETTE                          24
+%define RF_MATERIALS                        32
+%define RF_EFFECTS                          40
+%define RF_MATERIAL_COUNT                   48
+%define RF_WIDTH                            52
+%define RF_HEIGHT                           56
+%define RF_PITCH                            60
+%define RF_CAMERA_POSITION                  64
+%define RF_FLAGS                            76
+%define RF_CAMERA_MATRIX                    80
+%define RF_TRACE_BUFFER                     144
+%define RF_TRACE_CAPACITY                   152
+%define RF_CURRENT_TARGET                   160
+%define RF_SIZE                             168
+
+; VoodkaRenderWorkerContext
+%define RW_FRAME                            0
+%define RW_WORKER_INDEX                     8
+%define RW_SCRATCH_BYTES                    12
+%define RW_SCRATCH                          64
+
+; VoodkaRenderTriangle
+%define RT_XY                               0
+%define RT_ATTR0                            24
+%define RT_ATTR1                            36
+%define RT_MATERIAL_INDEX                   48
+%define RT_RASTER_KIND                     52
+%define RT_DRAW_SEQUENCE                   56
+%define RT_FLAGS                            60
+%define RT_SIZE                             64
+
+; VoodkaRenderMaterial
+%define RM_TEXTURE0                         0
+%define RM_TEXTURE1                         8
+%define RM_LOOKUP                           16
+%define RM_KIND                             24
+%define RM_FLAGS                            28
+%define RM_SHADE_OFFSET                     32
+%define RM_COLOR_OFFSET                     36
+%define RM_SIZE                             48
+
+; VoodkaRenderEffect
+%define RE_KIND                             0
+%define RE_FLAGS                            4
+%define RE_RESOURCE0                        8
+%define RE_RESOURCE1                        16
+%define RE_RESOURCE2                        24
+%define RE_RESOURCE3                        32
+%define RE_PARAM                             40
+%define RE_SIZE                              88
+
+; Scene-entry helper: after establishing RBP, save the incoming frame and
+; worker pointers in the caller-provided Win64 home area.
+%macro VK_RENDER_SAVE_CONTEXT 0
+        mov     [rbp + 16], rcx
+        mov     [rbp + 24], rdx
+%endmacro
+
+%macro VK_RENDER_LOAD_CONTEXT 0
+        mov     rcx, [rbp + 16]
+        mov     rdx, [rbp + 24]
+%endmacro
+
+; Scene adapters keep their incoming pointers beyond helpers that may use RBP.
+; Call this after reserving at least 0x38 bytes; +0x20/+0x28 are outside the
+; Win64 32-byte home area and remain stable for the scene's lifetime.
+%macro VK_RENDER_SAVE_STACK_CONTEXT 0
+        mov     [rsp + 0x20], rcx
+        mov     [rsp + 0x28], rdx
+%endmacro
+
+; Scratch regions are caller-owned by the worker. Regions with disjoint scene
+; lifetimes may share the common prefix; P4 has its own larger scene workspace.
+%define RWS_WORLD_ORDER                     0
+%define RWS_WORLD_ORDER_BYTES               16384
+%define RWS_WORLD_STATE                     0
+%define RWLS_XYZ                             0
+%define RWLS_VIS                             3072
+%define RWLS_STATE                          3328
+%define PLS_BASE                             0
+%define PLS_WORLD                            8
+%define PLS_ZET                              16
+%define PLS_KOL                              24
+%define PLS_OBJECTS                          32
+%define PLS_TEXTURY                          40
+%define PLS_TRACE                            48
+%define PLS_COUNT                            56
+%define PLS_RECNO                            60
+%define PLS_TYPE                             64
+%define PLS_LOOP_INDEX                       68
+%define PLS_FRAME                            72
+%define PLS_WORKER                           80
+%define RWS_SORT_ADDRS                      16384
+%define RWS_SORT_BUCKETS                    16512
+%define RWS_SORT_BUCKET_BYTES               4800
+%define RWS_P4                              81920
+%define RWS_P4_BYTES                        24576
+%define RWS_P8                              106496
+%define RWS_P8_BYTES                        16384
+%define RWS_COMMON                          122880
+%define RWS_COMMON_BYTES                    8192
+%define RWS_P2DRAW                          122880
+%define RWS_TXTR                            123648
+%define RWS_P3                              124672
+%define RWS_EFFECT                          122880
+%define RWS_EFFECT_BYTES                    8192
+
+; P4's bounded raster bridge keeps the original 64-byte draw-argument ABI,
+; alongside standard triangle/material records in worker-owned storage.
+%define P4_TRIANGLE                         0
+%define P4_MATERIAL                         64
+%define P4_DRAW_ARGS                        112
+%define P4_FRAME                            176
+
+; P8's original fixed-point scan converter mutates its submitted triangle.
+; Keep that triangle, material, and edge-walk scratch private to the worker.
+%define P8_TRIANGLE                         0
+%define P8_MATERIAL                         64
+%define P8_FRAME                            112
+%define P8_WORKER                           120
+%define P8_XS                               128
+%define P8_DX1                              132
+%define P8_DY1                              136
+%define P8_DX2                              140
+%define P8_DY2                              144
+%define P8_DY3                              148
+%define P8_PD1                              152
+%define P8_PD2                              156
+%define P8_POM                              160
+%define P8_MEM                              164
+
+; P6 bump-map and P7 water effects append worker-local loop state after the
+; common effect record. Scene-owned animation values remain part-owned.
+%define P6_STATE                            88
+%define P6_BUMP_X                           0
+%define P6_BUMP_Y                           4
+%define P6_BUMP_X_BASE                      8
+%define P6_BUMP_Y_BASE                      12
+%define P7_STATE                            88
+%define P7_WATER_X                          0
+%define P7_WATER_Y                          2
+%define P7_INNER_WATER                      4
+
+; P2/P5 object draw state, relative to RWS_P2DRAW.
+%define P2D_BASE                            0
+%define P2D_REC                             8
+%define P2D_TEX                             16
+%define P2D_COPY                            24
+%define P2D_WSP                             32
+%define P2D_MODE                            40
+%define P2D_SKIP                            44
+%define P2D_VIS                             45
+%define P2D_COUNT                           48
+%define P2D_AFACE                           56
+%define P2D_ORDER                           64
+%define P2D_WORKER                          72
+%define P2D_MATERIAL                        80
+%define P2D_FRAME                           88
+%define P2D_SORT_ADDRS                      96
+%define P2D_TRIANGLE                        128
+%define P2D_BUCKET_COUNTS                   192
+%define P2D_MATERIAL_RECORD                 256
+%define P2D_STATE_BYTES                     320
+
+; P1 textured head triangle/material submission state.
+%define RWS_P1                              123392
+%define P1_TRIANGLE                         0
+%define P1_MATERIAL                         64
+
+; P3 dual-texture triangle/material submission state.
+%define RWS_P3_TRIANGLE                     RWS_P3
+%define P3_TRIANGLE                         0
+%define P3_MATERIAL                         64
+%define P3_DX1                              112
+%define P3_DY1                              116
+%define P3_DX2                              120
+%define P3_DY2                              124
+%define P3_DY3                              128
+%define P3_PSTEP                            132
+%define P3_ESTEP                            136
+%define P3_PD1                              140
+%define P3_MD1                              144
+%define P3_PD2                              148
+%define P3_MD2                              152
+%define P3_POM                              156
+%define P3_MEM                              160
+%define P3_XS                               176
+%define P3_STATE_BYTES                      180
+
+; Legacy tm_face working state, relative to RWS_TXTR in worker scratch.
+%define TX_X1                               0
+%define TX_XS                               4
+%define TX_Y1                               8
+%define TX_P1                               12
+%define TX_X2                               16
+%define TX_Y2                               20
+%define TX_P2                               24
+%define TX_X3                               28
+%define TX_Y3                               32
+%define TX_P3                               36
+%define TX_DX1                              40
+%define TX_DY1                              44
+%define TX_DX2                              48
+%define TX_DY2                              52
+%define TX_DY3                              56
+%define TX_PD1                              60
+%define TX_PD2                              64
+%define TX_POM                              68
+%define TX_MEM                              70
+%define TX_STATE_BYTES                     80

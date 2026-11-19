@@ -40,6 +40,7 @@ DEFAULT REL
 %include "video.inc"
 %include "pal.inc"
 %include "vodka.inc"
+%include "render_state.inc"
 
 extern _screen
 extern _scr_Addr
@@ -85,27 +86,27 @@ y2_max   EQU 200
 
 ; ------------------------------------------------------------ swap macro ----
 ; swap two vertices' (y, x, p, m) when sorting by Y.
-%macro p3_yswap 8   ; y_a,y_b,x_a,x_b,p_a,p_b,m_a,m_b
-        mov     eax, [%1]
+%macro p3_yswap 8   ; memory operands: y_a,y_b,x_a,x_b,p_a,p_b,m_a,m_b
+        mov     eax, %1
         push    rax
-        mov     eax, [%2]
-        mov     [%1], eax
+        mov     eax, %2
+        mov     %1, eax
         pop     rax
-        mov     [%2], eax
-        mov     eax, [%3]
+        mov     %2, eax
+        mov     eax, %3
         push    rax
-        mov     eax, [%4]
-        mov     [%3], eax
+        mov     eax, %4
+        mov     %3, eax
         pop     rax
-        mov     [%4], eax
-        mov     edx, dword [%6]
-        mov     eax, dword [%5]
-        mov     dword [%5], edx
-        mov     dword [%6], eax
-        mov     edx, dword [%8]
-        mov     eax, dword [%7]
-        mov     dword [%7], edx
-        mov     dword [%8], eax
+        mov     %4, eax
+        mov     edx, dword %6
+        mov     eax, dword %5
+        mov     dword %5, edx
+        mov     dword %6, eax
+        mov     edx, dword %8
+        mov     eax, dword %7
+        mov     dword %7, edx
+        mov     dword %8, eax
 %endmacro
 
 section .data align=16
@@ -200,39 +201,6 @@ con_a:    dq 0
 section .bss align=16
 scr_tab: resd ile
 
-; face globals (module; not arena)
-x_1: resd 1
-x_s: resd 1
-y_1: resd 1
-p_1: resw 2
-m_1: resw 2
-x_2: resd 1
-y_2: resd 1
-p_2: resw 2
-m_2: resw 2
-x_3: resd 1
-y_3: resd 1
-p_3: resw 2
-m_3: resw 2
-dx_1: resd 1
-dy_1: resd 1
-dx_2: resd 1
-dy_2: resd 1
-dy_3: resd 1
-pd_1: resw 2
-md_1: resw 2
-pd_2: resw 2
-md_2: resw 2
-pom:  resw 1
-mem:  resw 8
-
-; resolved bases for face + span steps
-esq: resq 1    ; screen base (real)
-fsq: resq 1    ; map texture base (real)
-gsq: resq 1    ; lgmap texture base (real)
-f_pstep: resd 1 ; edx (p) span step
-f_estep: resd 1 ; ecx (m) span step
-
 section .data align=16
 
 section .bss align=16
@@ -251,7 +219,8 @@ scene_tunel_wygibasy:
         push    r13
         push    r14
         push    r15
-        sub     rsp, 0x28
+        sub     rsp, 0x38
+        VK_RENDER_SAVE_STACK_CONTEXT
 
         mov     eax, [rel _scr_Addr]
         mov     [rel _screen], eax
@@ -279,6 +248,8 @@ scene_tunel_wygibasy:
         jnz     .makl
 
         ; engine tables + texture selectors + anim pre-roll
+        mov     rcx, [rsp + 0x20]
+        mov     rdx, [rsp + 0x28]
         call    prepare_twist
 
         ; orientation from or_*
@@ -364,6 +335,8 @@ scene_tunel_wygibasy:
         neg     word [rel r_z]
         call    bit_sort
         call    p_calc
+        mov     rcx, [rsp + 0x20]
+        mov     rdx, [rsp + 0x28]
         call    show
         call    roll
 
@@ -396,7 +369,7 @@ scene_tunel_wygibasy:
         jmp     .main_loop
 
 .done:
-        add     rsp, 0x28
+        add     rsp, 0x38
         pop     r15
         pop     r14
         pop     r13
@@ -419,7 +392,8 @@ prepare_twist:
         push    r13
         push    r14
         push    r15
-        sub     rsp, 0x28
+        sub     rsp, 0x38
+        VK_RENDER_SAVE_STACK_CONTEXT
 
         vodka   20, map
         vodka   21, lgmap
@@ -480,6 +454,8 @@ prepare_twist:
         neg     word [rel r_z]
         call    bit_sort
         call    p_calc
+        mov     rcx, [rsp + 0x20]
+        mov     rdx, [rsp + 0x28]
         call    show
         call    roll
 
@@ -500,7 +476,7 @@ prepare_twist:
         mov     ax, word [rel r_z]
         mov     [rel or_z], ax
 
-        add     rsp, 0x28
+        add     rsp, 0x38
         pop     r15
         pop     r14
         pop     r13
@@ -955,23 +931,29 @@ show:
         push    r14
         push    r15
         sub     rsp, 0x28
+        VK_RENDER_SAVE_CONTEXT
 
-        ; resolve selector bases
+        ; Resolve both texture inputs into this worker's material record.
+        mov     rax, [rbp + 24]
+        lea     r10, [rax + RW_SCRATCH + RWS_P3]
+        lea     r11, [r10 + P3_MATERIAL]
+        lea     rbx, [rel sel_base_table]
+        movzx   eax, word [rel map_sel]
+        and     eax, 0x1ff
+        mov     rdi, [rbx + rax*8]
+        mov     [r11 + RM_TEXTURE0], rdi
+        movzx   eax, word [rel lgmap_sel]
+        and     eax, 0x1ff
+        mov     rdi, [rbx + rax*8]
+        mov     [r11 + RM_TEXTURE1], rdi
+
         ; draw target = the rolling ring's head screen (scr_tab[0]); the
         ; original patches scr_tab into face's store (P3.ASM:1007/1122).
         mov     r15, [rel Code32_addr]
         mov     eax, [rel scr_tab]
         lea     rdi, [rax + r15]
-        mov     [rel esq], rdi
-        lea     rbx, [rel sel_base_table]
-        movzx   eax, word [rel map_sel]
-        and     eax, 0x1ff
-        mov     rdi, [rbx + rax*8]
-        mov     [rel fsq], rdi
-        movzx   eax, word [rel lgmap_sel]
-        and     eax, 0x1ff
-        mov     rdi, [rbx + rax*8]
-        mov     [rel gsq], rdi
+        mov     rax, [rbp + 16]
+        mov     [rax + RF_CURRENT_TARGET], rdi
 
         ; arena bases for tables
         mov     rbx, [rel con_a]
@@ -994,6 +976,8 @@ show:
         push    rcx
         push    rsi
         movzx   edi, word [rsi+2]      ; face byte offset
+        mov     rax, [rbp + 24]
+        lea     r11, [rax + RW_SCRATCH + RWS_P3 + P3_TRIANGLE]
 
         mov     r12, [rel .conB]
         mov     r13, [rel .plB]
@@ -1002,65 +986,69 @@ show:
 
         movzx   ebx, word [r12 + rdi]
         movsx   eax, word [r13 + rbx*2]
-        mov     [rel x_1], eax
+        mov     [r11 + RT_XY + 0], eax
         movsx   eax, word [r13 + rbx*2 + 2]
-        mov     [rel y_1], eax
+        mov     [r11 + RT_XY + 4], eax
         mov     ax, word [r14 + rbx*2]
         add     ax, 128
         shl     ax, 8
-        mov     [rel p_1], ax
+        mov     [r11 + RT_ATTR0 + 0], ax
         mov     ax, word [r14 + rbx*2 + 2]
         add     ax, 108
         shl     ax, 8
-        mov     [rel p_1+2], ax
+        mov     [r11 + RT_ATTR0 + 2], ax
         mov     eax, dword [r15 + rbx*2]
-        mov     [rel m_1], eax
+        mov     [r11 + RT_ATTR1 + 0], eax
 
         movzx   ebx, word [r12 + rdi + 2]
         movsx   eax, word [r13 + rbx*2]
-        mov     [rel x_2], eax
+        mov     [r11 + RT_XY + 8], eax
         movsx   eax, word [r13 + rbx*2 + 2]
-        mov     [rel y_2], eax
+        mov     [r11 + RT_XY + 12], eax
         mov     ax, word [r14 + rbx*2]
         add     ax, 128
         shl     ax, 8
-        mov     [rel p_2], ax
+        mov     [r11 + RT_ATTR0 + 4], ax
         mov     ax, word [r14 + rbx*2 + 2]
         add     ax, 108
         shl     ax, 8
-        mov     [rel p_2+2], ax
+        mov     [r11 + RT_ATTR0 + 6], ax
         mov     eax, dword [r15 + rbx*2]
-        mov     [rel m_2], eax
+        mov     [r11 + RT_ATTR1 + 4], eax
 
         movzx   ebx, word [r12 + rdi + 4]
         movsx   eax, word [r13 + rbx*2]
-        mov     [rel x_3], eax
+        mov     [r11 + RT_XY + 16], eax
         movsx   eax, word [r13 + rbx*2 + 2]
-        mov     [rel y_3], eax
+        mov     [r11 + RT_XY + 20], eax
         mov     ax, word [r14 + rbx*2]
         add     ax, 128
         shl     ax, 8
-        mov     [rel p_3], ax
+        mov     [r11 + RT_ATTR0 + 8], ax
         mov     ax, word [r14 + rbx*2 + 2]
         add     ax, 108
         shl     ax, 8
-        mov     [rel p_3+2], ax
+        mov     [r11 + RT_ATTR0 + 10], ax
         mov     eax, dword [r15 + rbx*2]
-        mov     [rel m_3], eax
+        mov     [r11 + RT_ATTR1 + 8], eax
 
         ; backface cull
-        mov     ax, word [rel x_1]
-        sub     ax, word [rel x_2]
-        mov     bx, word [rel y_3]
-        sub     bx, word [rel y_2]
+        mov     ax, word [r11 + RT_XY + 0]
+        sub     ax, word [r11 + RT_XY + 8]
+        mov     bx, word [r11 + RT_XY + 20]
+        sub     bx, word [r11 + RT_XY + 12]
         imul    bx, ax
-        mov     ax, word [rel x_2]
-        sub     ax, word [rel x_3]
-        mov     cx, word [rel y_2]
-        sub     cx, word [rel y_1]
+        mov     ax, word [r11 + RT_XY + 8]
+        sub     ax, word [r11 + RT_XY + 16]
+        mov     cx, word [r11 + RT_XY + 12]
+        sub     cx, word [r11 + RT_XY + 4]
         imul    cx, ax
         sub     bx, cx
         jge     .hide
+        mov     rcx, [rbp + 24]
+        mov     rdx, r11
+        mov     rax, [rbp + 24]
+        lea     r8, [rax + RW_SCRATCH + RWS_P3 + P3_MATERIAL]
         call    face
 .hide:
         pop     rsi
@@ -1091,6 +1079,32 @@ section .text
 ; ---------------------------------------------------------------- face ------
 ; Dual-texture rasterizer. Port of tunel + wygibasy (P3)'s face with self-modifying steps ->
 ; explicit f_pstep/f_estep and resolved register bases.
+%define p3_x_1       r12 + RT_XY + 0
+%define p3_y_1       r12 + RT_XY + 4
+%define p3_x_2       r12 + RT_XY + 8
+%define p3_y_2       r12 + RT_XY + 12
+%define p3_x_3       r12 + RT_XY + 16
+%define p3_y_3       r12 + RT_XY + 20
+%define p3_p_1       r12 + RT_ATTR0 + 0
+%define p3_p_2       r12 + RT_ATTR0 + 4
+%define p3_p_3       r12 + RT_ATTR0 + 8
+%define p3_m_1       r12 + RT_ATTR1 + 0
+%define p3_m_2       r12 + RT_ATTR1 + 4
+%define p3_m_3       r12 + RT_ATTR1 + 8
+%define p3_x_s       r15 + P3_XS
+%define p3_dx_1      r15 + P3_DX1
+%define p3_dy_1      r15 + P3_DY1
+%define p3_dx_2      r15 + P3_DX2
+%define p3_dy_2      r15 + P3_DY2
+%define p3_dy_3      r15 + P3_DY3
+%define p3_pd_1      r15 + P3_PD1
+%define p3_md_1      r15 + P3_MD1
+%define p3_pd_2      r15 + P3_PD2
+%define p3_md_2      r15 + P3_MD2
+%define p3_pom       r15 + P3_POM
+%define p3_mem       r15 + P3_MEM
+%define p3_f_pstep   r15 + P3_PSTEP
+%define p3_f_estep   r15 + P3_ESTEP
 face:
         push    rbp
         mov     rbp, rsp
@@ -1103,154 +1117,158 @@ face:
         push    r15
         sub     rsp, 0x28
 
-        mov     r9,  [rel esq]     ; screen base
-        mov     r13, [rel fsq]     ; map base
-        mov     r14, [rel gsq]     ; lgmap base
+        mov     r12, rdx           ; immutable triangle record
+        mov     r15, rcx
+        add     r15, RW_SCRATCH + RWS_P3
+        mov     rax, [rcx + RW_FRAME]
+        mov     r9, [rax + RF_CURRENT_TARGET]
+        mov     r13, [r8 + RM_TEXTURE0]
+        mov     r14, [r8 + RM_TEXTURE1]
 
-        mov     word [rel pom], 0
+        mov     word [p3_pom], 0
         ; ---- Y-sort (inline swap) ----
-        mov     eax, [rel y_1]
-        cmp     eax, [rel y_2]
+        mov     eax, [p3_y_1]
+        cmp     eax, [p3_y_2]
         jle     .pr1
-        p3_yswap y_1,y_2,x_1,x_2,p_1,p_2,m_1,m_2
+        p3_yswap [p3_y_1],[p3_y_2],[p3_x_1],[p3_x_2],[p3_p_1],[p3_p_2],[p3_m_1],[p3_m_2]
 .pr1:
-        mov     eax, [rel y_1]
-        cmp     eax, [rel y_3]
+        mov     eax, [p3_y_1]
+        cmp     eax, [p3_y_3]
         jle     .pr2
-        p3_yswap y_1,y_3,x_1,x_3,p_1,p_3,m_1,m_3
+        p3_yswap [p3_y_1],[p3_y_3],[p3_x_1],[p3_x_3],[p3_p_1],[p3_p_3],[p3_m_1],[p3_m_3]
 .pr2:
-        mov     eax, [rel y_2]
-        cmp     eax, [rel y_3]
+        mov     eax, [p3_y_2]
+        cmp     eax, [p3_y_3]
         jle     .pr3
-        p3_yswap y_2,y_3,x_2,x_3,p_2,p_3,m_2,m_3
+        p3_yswap [p3_y_2],[p3_y_3],[p3_x_2],[p3_x_3],[p3_p_2],[p3_p_3],[p3_m_2],[p3_m_3]
 .pr3:
-        cmp     word [rel y_1], y2_max-1
+        cmp     word [p3_y_1], y2_max-1
         jge     .sk
-        cmp     word [rel y_3], y2_min
+        cmp     word [p3_y_3], y2_min
         jl      .sk
-        mov     eax, [rel y_2]
-        sub     eax, [rel y_1]
+        mov     eax, [p3_y_2]
+        sub     eax, [p3_y_1]
         jne     .pr4
         inc     eax
-        mov     word [rel pom], 1
+        mov     word [p3_pom], 1
 .pr4:
-        mov     [rel dy_1], eax
-        mov     eax, [rel y_3]
-        sub     eax, [rel y_2]
+        mov     [p3_dy_1], eax
+        mov     eax, [p3_y_3]
+        sub     eax, [p3_y_2]
         jne     .pr5
         inc     eax
 .pr5:
-        mov     [rel dy_2], eax
-        mov     eax, [rel y_3]
-        sub     eax, [rel y_1]
+        mov     [p3_dy_2], eax
+        mov     eax, [p3_y_3]
+        sub     eax, [p3_y_1]
         jne     .pr6
         inc     eax
 .pr6:
-        mov     [rel dy_3], eax
+        mov     [p3_dy_3], eax
 
-        mov     eax, [rel x_3]
-        sub     eax, [rel x_1]
+        mov     eax, [p3_x_3]
+        sub     eax, [p3_x_1]
         shl     eax, 16
         cdq
-        idiv    dword [rel dy_3]
-        mov     [rel dx_2], eax
+        idiv    dword [p3_dy_3]
+        mov     [p3_dx_2], eax
 
-        movzx   ebx, word [rel p_1]
-        movzx   eax, word [rel p_3]
+        movzx   ebx, word [p3_p_1]
+        movzx   eax, word [p3_p_3]
         sub     eax, ebx
         cdq
-        idiv    dword [rel dy_3]
-        mov     [rel pd_1], ax
-        movzx   ebx, word [rel p_1+2]
-        movzx   eax, word [rel p_3+2]
+        idiv    dword [p3_dy_3]
+        mov     [p3_pd_1], ax
+        movzx   ebx, word [p3_p_1+2]
+        movzx   eax, word [p3_p_3+2]
         sub     eax, ebx
         cdq
-        idiv    dword [rel dy_3]
-        mov     [rel pd_2], ax
-        movzx   ebx, word [rel m_1]
-        movzx   eax, word [rel m_3]
+        idiv    dword [p3_dy_3]
+        mov     [p3_pd_2], ax
+        movzx   ebx, word [p3_m_1]
+        movzx   eax, word [p3_m_3]
         sub     eax, ebx
         cdq
-        idiv    dword [rel dy_3]
-        mov     [rel md_1], ax
-        movzx   ebx, word [rel m_1+2]
-        movzx   eax, word [rel m_3+2]
+        idiv    dword [p3_dy_3]
+        mov     [p3_md_1], ax
+        movzx   ebx, word [p3_m_1+2]
+        movzx   eax, word [p3_m_3+2]
         sub     eax, ebx
         cdq
-        idiv    dword [rel dy_3]
-        mov     [rel md_2], ax
+        idiv    dword [p3_dy_3]
+        mov     [p3_md_2], ax
 
-        cmp     word [rel pom], 1
+        cmp     word [p3_pom], 1
         jne     .no
-        mov     eax, [rel x_1]
-        mov     [rel pom], ax
+        mov     eax, [p3_x_1]
+        mov     [p3_pom], ax
         shl     eax, 16
-        mov     [rel x_s], eax
-        mov     eax, [rel x_2]
+        mov     [p3_x_s], eax
+        mov     eax, [p3_x_2]
         shl     eax, 16
-        mov     [rel x_1], eax
-        mov     eax, dword [rel p_1]
-        mov     [rel mem], eax
-        mov     eax, dword [rel m_1]
-        mov     [rel mem+4], eax
+        mov     [p3_x_1], eax
+        mov     eax, dword [p3_p_1]
+        mov     [p3_mem], eax
+        mov     eax, dword [p3_m_1]
+        mov     [p3_mem+4], eax
         jmp     .go
 .no:
-        mov     eax, [rel x_2]
-        sub     eax, [rel x_1]
+        mov     eax, [p3_x_2]
+        sub     eax, [p3_x_1]
         shl     eax, 16
         cdq
-        idiv    dword [rel dy_1]
-        mov     [rel dx_1], eax
-        mov     eax, [rel dy_1]
-        imul    dword [rel dx_2]
+        idiv    dword [p3_dy_1]
+        mov     [p3_dx_1], eax
+        mov     eax, [p3_dy_1]
+        imul    dword [p3_dx_2]
         shr     eax, 16
-        add     eax, [rel x_1]
-        mov     [rel pom], ax
-        mov     eax, [rel dy_1]
-        imul    dword [rel pd_1]
-        add     ax, word [rel p_1]
-        mov     [rel mem], ax
-        mov     eax, [rel dy_1]
-        imul    dword [rel pd_2]
-        add     ax, word [rel p_1+2]
-        mov     [rel mem+2], ax
-        mov     eax, [rel dy_1]
-        imul    dword [rel md_1]
-        add     ax, word [rel m_1]
-        mov     [rel mem+4], ax
-        mov     eax, [rel dy_1]
-        imul    dword [rel md_2]
-        add     ax, word [rel m_1+2]
-        mov     [rel mem+6], ax
-        mov     eax, [rel x_1]
+        add     eax, [p3_x_1]
+        mov     [p3_pom], ax
+        mov     eax, [p3_dy_1]
+        imul    dword [p3_pd_1]
+        add     ax, word [p3_p_1]
+        mov     [p3_mem], ax
+        mov     eax, [p3_dy_1]
+        imul    dword [p3_pd_2]
+        add     ax, word [p3_p_1+2]
+        mov     [p3_mem+2], ax
+        mov     eax, [p3_dy_1]
+        imul    dword [p3_md_1]
+        add     ax, word [p3_m_1]
+        mov     [p3_mem+4], ax
+        mov     eax, [p3_dy_1]
+        imul    dword [p3_md_2]
+        add     ax, word [p3_m_1+2]
+        mov     [p3_mem+6], ax
+        mov     eax, [p3_x_1]
         shl     eax, 16
-        mov     [rel x_1], eax
-        mov     [rel x_s], eax
+        mov     [p3_x_1], eax
+        mov     [p3_x_s], eax
 .go:
-        mov     eax, [rel y_1]
+        mov     eax, [p3_y_1]
         imul    eax, 320
-        mov     [rel y_1], eax
-        mov     eax, [rel y_2]
+        mov     [p3_y_1], eax
+        mov     eax, [p3_y_2]
         imul    eax, 320
-        mov     [rel y_2], eax
-        mov     ax, word [rel p_1]
-        xchg    ax, word [rel p_1+2]
-        mov     word [rel p_1], ax
-        mov     ax, word [rel m_1]
-        xchg    ax, word [rel m_1+2]
-        mov     word [rel m_1], ax
+        mov     [p3_y_2], eax
+        mov     ax, word [p3_p_1]
+        xchg    ax, word [p3_p_1+2]
+        mov     word [p3_p_1], ax
+        mov     ax, word [p3_m_1]
+        xchg    ax, word [p3_m_1+2]
+        mov     word [p3_m_1], ax
 
-        cmp     dword [rel y_3], y2_max-1
+        cmp     dword [p3_y_3], y2_max-1
         jl      .no_da
-        sub     dword [rel y_3], y2_max-1
-        mov     eax, [rel y_3]
-        mov     ebx, [rel dy_3]
+        sub     dword [p3_y_3], y2_max-1
+        mov     eax, [p3_y_3]
+        mov     ebx, [p3_dy_3]
         sub     ebx, eax
-        mov     [rel dy_3], ebx
+        mov     [p3_dy_3], ebx
 .no_da:
         xor     ebx, ebx
-        mov     bx, word [rel x_2]
-        sub     bx, word [rel pom]
+        mov     bx, word [p3_x_2]
+        sub     bx, word [p3_pom]
         jnz     .okay
         inc     bx
 .okay:
@@ -1269,16 +1287,15 @@ face:
         jmp     .draw_2
 
 .draw_1:
-        mov     r12, [rel esq]     ; screen base (reload)
-        mov     ebx, [rel y_1]
-        cmp     [rel y_2], ebx
+        mov     ebx, [p3_y_1]
+        cmp     [p3_y_2], ebx
         jne     .no_1
-        mov     eax, [rel x_3]
-        sub     eax, [rel x_2]
+        mov     eax, [p3_x_3]
+        sub     eax, [p3_x_2]
         shl     eax, 16
         cdq
-        idiv    dword [rel dy_2]
-        mov     [rel dx_1], eax
+        idiv    dword [p3_dy_2]
+        mov     [p3_dx_1], eax
 .no_1:
         cmp     ebx, y2_min*320
         jl      .go_1
@@ -1287,19 +1304,19 @@ face:
         ; a negative integer part, which the signed compare keeps in the row
         ; (clamped to 0 below); movzx turned it into ~65000 and `je .go_1`
         ; dropped the whole row - visible missing geometry on the left side.
-        movsx   edi, word [rel x_1+2]
-        movsx   ebp, word [rel x_s+2]
+        movsx   edi, word [p3_x_1+2]
+        movsx   ebp, word [p3_x_s+2]
         cmp     edi, x2_max
         jge     .go_1
         cmp     ebp, x2_min
         jl      .go_1
-        mov     edx, dword [rel p_1]
-        mov     ecx, dword [rel m_1]
+        mov     edx, dword [p3_p_1]
+        mov     ecx, dword [p3_m_1]
         cmp     ebp, x2_max-1
         jl      .no_c3
 .add_2:
-        add     edx, [rel f_pstep]
-        add     ecx, [rel f_estep]
+        add     edx, [p3_f_pstep]
+        add     ecx, [p3_f_estep]
         dec     ebp
         cmp     ebp, x2_max-1
         jg      .add_2
@@ -1311,7 +1328,7 @@ face:
         sub     ebp, edi
         jl      .go_1
         add     edi, ebp
-        add     edi, [rel y_1]
+        add     edi, [p3_y_1]
         inc     ebp
 .fo_1:
         ; original fo_1/fo_2 (P3.ASM:1055/1168): al = lgmap[edx>>16] (es),
@@ -1331,25 +1348,25 @@ face:
         mov     r10, rdi
         mov     byte [r9 + r10], al
         dec     edi
-        add     edx, [rel f_pstep]
-        add     ecx, [rel f_estep]
+        add     edx, [p3_f_pstep]
+        add     ecx, [p3_f_estep]
         dec     ebp
         jnz     .fo_1
 .go_1:
-        mov     eax, [rel dx_1]
-        add     [rel x_1], eax
-        mov     eax, [rel dx_2]
-        add     [rel x_s], eax
-        mov     ax, word [rel pd_2]
-        add     word [rel p_1], ax
-        mov     ax, word [rel pd_1]
-        add     word [rel p_1+2], ax
-        mov     ax, word [rel md_2]
-        add     word [rel m_1], ax
-        mov     ax, word [rel md_1]
-        add     word [rel m_1+2], ax
-        add     dword [rel y_1], 320
-        dec     dword [rel dy_3]
+        mov     eax, [p3_dx_1]
+        add     [p3_x_1], eax
+        mov     eax, [p3_dx_2]
+        add     [p3_x_s], eax
+        mov     ax, word [p3_pd_2]
+        add     word [p3_p_1], ax
+        mov     ax, word [p3_pd_1]
+        add     word [p3_p_1+2], ax
+        mov     ax, word [p3_md_2]
+        add     word [p3_m_1], ax
+        mov     ax, word [p3_md_1]
+        add     word [p3_m_1+2], ax
+        add     dword [p3_y_1], 320
+        dec     dword [p3_dy_3]
         jne     .draw_1
         jmp     .sk
 
@@ -1365,33 +1382,32 @@ face:
 ; because the slope immediates/screen base were self-modifying.
 ; ABI: same 8-push prologue as face - so .sk (shared exit) is reachable.
 .draw_2:
-        mov     r12, [rel esq]     ; screen base (reload; keep in sync w/ draw_1)
-        mov     ebx, [rel y_1]
-        cmp     [rel y_2], ebx
+        mov     ebx, [p3_y_1]
+        cmp     [p3_y_2], ebx
         jne     .no_2
-        mov     eax, [rel x_3]
-        sub     eax, [rel x_2]
+        mov     eax, [p3_x_3]
+        sub     eax, [p3_x_2]
         shl     eax, 16
         cdq
-        idiv    dword [rel dy_2]
-        mov     [rel dx_1], eax
+        idiv    dword [p3_dy_2]
+        mov     [p3_dx_1], eax
 .no_2:
         cmp     ebx, y2_min*320
         jl      .go_2
-        movsx   edi, word [rel x_s+2]
-        movsx   ebp, word [rel x_1+2]
+        movsx   edi, word [p3_x_s+2]
+        movsx   ebp, word [p3_x_1+2]
         cmp     edi, x2_max
         jge     .go_2
         cmp     ebp, x2_min
         jl      .go_2
-        mov     edx, dword [rel p_1]
-        mov     ecx, dword [rel m_1]
+        mov     edx, dword [p3_p_1]
+        mov     ecx, dword [p3_m_1]
         cmp     edi, x2_min
         jge     .no_c1
 .add_1:
         ; virtual scan: step texture while the left edge is off-screen left
-        add     edx, [rel f_pstep]
-        add     ecx, [rel f_estep]
+        add     edx, [p3_f_pstep]
+        add     ecx, [p3_f_estep]
         inc     edi
         cmp     edi, x2_min
         jl      .add_1
@@ -1402,7 +1418,7 @@ face:
 .no_c2:
         sub     ebp, edi
         jl      .go_2
-        add     edi, [rel y_1]
+        add     edi, [p3_y_1]
         inc     ebp
 .fo_2:
         ; fo_2 (P3.ASM:1168): same sample order as fo_1 -
@@ -1419,25 +1435,25 @@ face:
         mov     r10, rdi
         mov     byte [r9 + r10], al
         inc     edi
-        add     edx, [rel f_pstep]
-        add     ecx, [rel f_estep]
+        add     edx, [p3_f_pstep]
+        add     ecx, [p3_f_estep]
         dec     ebp
         jnz     .fo_2
 .go_2:
-        mov     eax, [rel dx_1]
-        add     [rel x_1], eax
-        mov     eax, [rel dx_2]
-        add     [rel x_s], eax
-        mov     ax, word [rel pd_2]
-        add     word [rel p_1], ax
-        mov     ax, word [rel pd_1]
-        add     word [rel p_1+2], ax
-        mov     ax, word [rel md_2]
-        add     word [rel m_1], ax
-        mov     ax, word [rel md_1]
-        add     word [rel m_1+2], ax
-        add     dword [rel y_1], 320
-        dec     dword [rel dy_3]
+        mov     eax, [p3_dx_1]
+        add     [p3_x_1], eax
+        mov     eax, [p3_dx_2]
+        add     [p3_x_s], eax
+        mov     ax, word [p3_pd_2]
+        add     word [p3_p_1], ax
+        mov     ax, word [p3_pd_1]
+        add     word [p3_p_1+2], ax
+        mov     ax, word [p3_md_2]
+        add     word [p3_m_1], ax
+        mov     ax, word [p3_md_1]
+        add     word [p3_m_1+2], ax
+        add     dword [p3_y_1], 320
+        dec     dword [p3_dy_3]
         jne     .draw_2
         jmp     .sk
 .sk:
@@ -1461,15 +1477,15 @@ p3_slope:
         push    rdi
         push    r9
         sub     rsp, 0x20
-        movzx   ecx, word [rel mem]
-        movzx   eax, word [rel p_2]
+        movzx   ecx, word [p3_mem]
+        movzx   eax, word [p3_p_2]
         sub     eax, ecx
         cdq
         idiv    ebx
         mov     si, ax
         shl     esi, 16
-        movzx   ecx, word [rel mem+2]
-        movzx   eax, word [rel p_2+2]
+        movzx   ecx, word [p3_mem+2]
+        movzx   eax, word [p3_p_2+2]
         sub     eax, ecx
         cdq
         idiv    ebx
@@ -1477,22 +1493,22 @@ p3_slope:
         ; the original packs (first_slope<<16) | second_slope here; the port
         ; had an extra `shl esi,16` + `or esi,edi` that dropped the first
         ; slope and ORed a stale face offset into the sub-pixel step.
-        mov     [rel f_pstep], esi
-        movzx   ecx, word [rel mem+4]
-        movzx   eax, word [rel m_2]
+        mov     [p3_f_pstep], esi
+        movzx   ecx, word [p3_mem+4]
+        movzx   eax, word [p3_m_2]
         sub     eax, ecx
         cdq
         idiv    ebx
         mov     bp, ax
         shl     ebp, 16
-        movzx   ecx, word [rel mem+6]
-        movzx   eax, word [rel m_2+2]
+        movzx   ecx, word [p3_mem+6]
+        movzx   eax, word [p3_m_2+2]
         sub     eax, ecx
         cdq
         idiv    ebx
         mov     bp, ax
         ; same packing fix as f_pstep above.
-        mov     [rel f_estep], ebp
+        mov     [p3_f_estep], ebp
         add     rsp, 0x20
         pop     r9
         pop     rdi

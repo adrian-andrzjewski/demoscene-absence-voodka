@@ -25,49 +25,48 @@ BITS 64
 DEFAULT REL
 
 %include "eos.inc"
+%include "render_state.inc"
 
 extern vk_persp
-extern x_1, y_1, x_2, y_2, x_3, y_3
-extern p_1, p_2, p_3
-extern tm_face
-extern fs_sel, gs_sel
-extern Code32_addr
-extern addr_tab
+extern vk_tm_face
 
-section .bss align=16
-pz_base:  resq 1
-pz_rec:   resq 1          ; record cursor (0 = real mode)
-pz_tex:   resq 1          ; real texel table ptr
-pz_copy:  resq 1          ; real copy-vert ptr
-pz_wsp:   resq 1          ; real wsp2d ptr
-pz_mode:  resd 1          ; 1=texture(shl8), 0=phong(/2+128)
-pz_skip:  resb 1          ; face abort flag (z-clip fail)
-pz_vis:   resb 1          ; isvisible result
-pz_cnt:   resq 1          ; face loop counter
-pz_aface: resq 1          ; real aFaces ptr
-pz_order: resq 1          ; real order ptr
-pz_slen:  resd 16         ; pz_sort bucket counters
+; Mutable draw state and the current triangle are aliases into the worker.
+%define pz_base       rbp + P2D_BASE
+%define pz_rec        rbp + P2D_REC
+%define pz_tex        rbp + P2D_TEX
+%define pz_copy       rbp + P2D_COPY
+%define pz_wsp        rbp + P2D_WSP
+%define pz_mode       rbp + P2D_MODE
+%define pz_skip       rbp + P2D_SKIP
+%define pz_vis        rbp + P2D_VIS
+%define pz_cnt        rbp + P2D_COUNT
+%define pz_aface      rbp + P2D_AFACE
+%define pz_order      rbp + P2D_ORDER
+%define x_1           rbp + P2D_TRIANGLE + RT_XY + 0
+%define y_1           rbp + P2D_TRIANGLE + RT_XY + 4
+%define x_2           rbp + P2D_TRIANGLE + RT_XY + 8
+%define y_2           rbp + P2D_TRIANGLE + RT_XY + 12
+%define x_3           rbp + P2D_TRIANGLE + RT_XY + 16
+%define y_3           rbp + P2D_TRIANGLE + RT_XY + 20
+%define p_1           rbp + P2D_TRIANGLE + RT_ATTR0 + 0
+%define p_2           rbp + P2D_TRIANGLE + RT_ATTR0 + 4
+%define p_3           rbp + P2D_TRIANGLE + RT_ATTR0 + 8
 
 section .text
 
 ; ---------------------------------------------------------------------------
 global vk_draw_object
-; void vk_draw_object(uint8_t* base, uint32_t objOff)
+; void vk_draw_object(frame*, worker*, uint8_t* base, uint32_t objOff)
 vk_draw_object:
-        push    rbx
-        push    rsi
-        push    rdi
-        push    r12
-        push    r13
-        push    r14
-        push    r15
-        sub     rsp, 0x28
-        mov     qword [pz_rec], 0
-        jmp     pz_common
+        xor     r10d, r10d
+        jmp     pz_entry
 
 global vk_draw_object_trace
-; void vk_draw_object_trace(uint8_t* base, uint32_t objOff, int32_t* rec)
+; test shim: void(frame*, worker*, uint8_t* base, uint32_t objOff, int32_t* rec)
 vk_draw_object_trace:
+        mov     r10, [rsp + 40]
+pz_entry:
+        push    rbp
         push    rbx
         push    rsi
         push    rdi
@@ -76,13 +75,25 @@ vk_draw_object_trace:
         push    r14
         push    r15
         sub     rsp, 0x28
-        mov     [pz_rec], r8
-        ; fall through
+        mov     rbp, rdx
+        add     rbp, RW_SCRATCH + RWS_P2DRAW
+        mov     [rbp + P2D_FRAME], rcx
+        mov     [rbp + P2D_WORKER], rdx
+        mov     [rbp + P2D_BASE], r8
+        mov     rax, [rcx + RF_TRACE_BUFFER]
+        test    r10, r10
+        cmovnz  rax, r10
+        mov     [rbp + P2D_REC], rax
+        lea     rax, [rbp + P2D_MATERIAL_RECORD]
+        mov     [rbp + P2D_MATERIAL], rax
+        mov     rax, [rbp + P2D_WORKER]
+        lea     rax, [rax + RW_SCRATCH + RWS_SORT_ADDRS]
+        mov     [rbp + P2D_SORT_ADDRS], rax
 
 pz_common:
-        mov     [pz_base], rcx
-        mov     eax, edx
-        lea     r13, [rcx + rax]        ; r13 = real object ptr
+        mov     rax, [rbp + P2D_BASE]
+        movsxd  rdx, r9d
+        lea     r13, [rax + rdx]        ; r13 = real object ptr
 
         ; ---- project copy-vert(nov) -> wsp2d ----
         ; vk_persp(src, dst, count): rcx=copy-vert real, rdx=wsp2d real, r8d=nov
@@ -108,8 +119,8 @@ pz_common:
 
 ; ------------------------------------------------------------ type 0 --------
 pz_zpierniczkow:
-        mov     rdi, [pz_base]
-        add     rdi, 0x10000            ; backbuffer screen base
+        mov     rax, [rbp + P2D_FRAME]
+        mov     rdi, [rax + RF_BACKBUFFER]
         mov     esi, [r13 + 76]
         add     rsi, [pz_base]
         mov     ecx, [r13 + 4]          ; nov
@@ -236,12 +247,12 @@ pz_walk:
         mov     [pz_rec], rdi
         jmp     .next
 .dotm:
-        ; NOTE: fs_sel was already set by the caller (vk_vr_world_render_frame sets it
-        ; from the world record's type -> textury[type]). The original
-        ; DrawObject does not set fs here; the render loop does, per object.
-        ; We must NOT override it with the object's own +72 tex-sel, or the
-        ; texture selector chosen by the world type would be lost.
-        call    tm_face
+        ; Submit an immutable triangle and the per-object material to the
+        ; shared exact scan converter.
+        mov     rcx, [rbp + P2D_WORKER]
+        lea     rdx, [rbp + P2D_TRIANGLE]
+        mov     r8, [rbp + P2D_MATERIAL]
+        call    vk_tm_face
         jmp     .next
 .notdrawn:
         mov     rdi, [pz_rec]
@@ -272,15 +283,14 @@ pz_walk:
 ;   indices far->near. Uses the engine's addr_tab/sort_mem scratch, so
 ;   prep_sort must have run at part init (P2.AS^ calls SortMem likewise).
 %macro PZ_SORT_PASS 1
-        lea     rdi, [rel pz_slen]
+        lea     rdi, [rbp + P2D_BUCKET_COUNTS]
         xor     eax, eax
         mov     ecx, 16
         rep stosd
-        mov     esi, [r13 + 80]         ; order offset
-        add     rsi, qword [rel Code32_addr]
+        mov     rsi, [rbp + P2D_ORDER]
         mov     ecx, [r13 + 8]          ; nof
-        lea     r14, [rel pz_slen]
-        lea     r15, [rel addr_tab]
+        lea     r14, [rbp + P2D_BUCKET_COUNTS]
+        mov     r15, [rbp + P2D_SORT_ADDRS]
 %%scatter:
         lodsd
         mov     ebx, eax
@@ -293,15 +303,14 @@ pz_walk:
         dec     ecx
         jnz     %%scatter
         ; gather buckets 15..0 back into the order table (descending keys)
-        mov     edi, [r13 + 80]
-        add     rdi, qword [rel Code32_addr]
+        mov     rdi, [rbp + P2D_ORDER]
         mov     r12d, 15
 %%gather:
-        lea     rax, [rel pz_slen]
+        lea     rax, [rbp + P2D_BUCKET_COUNTS]
         mov     ecx, [rax + r12*4]
         or      ecx, ecx
         jz      %%gnext
-        lea     rax, [rel addr_tab]
+        mov     rax, [rbp + P2D_SORT_ADDRS]
         mov     rsi, [rax + r12*8]
         rep movsd
 %%gnext:
@@ -353,8 +362,7 @@ pz_sort:
         PZ_SORT_PASS 12
 
         ; ---- NaGut: plain face indices far->near ----
-        mov     esi, [r13 + 80]
-        add     rsi, qword [rel Code32_addr]
+        mov     rsi, [rbp + P2D_ORDER]
         mov     rdi, rsi
         mov     ecx, [r13 + 8]
 .nagut:
@@ -390,19 +398,19 @@ pz_vertex:
         je      .v1
         cmp     rcx, 2
         je      .v2
-        lea     rsi, [rel x_1]
-        lea     rdi, [rel y_1]
-        lea     r8, [rel p_1]
+        lea     rsi, [rbp + P2D_TRIANGLE + RT_XY + 0]
+        lea     rdi, [rbp + P2D_TRIANGLE + RT_XY + 4]
+        lea     r8, [rbp + P2D_TRIANGLE + RT_ATTR0 + 0]
         jmp     .have
 .v1:
-        lea     rsi, [rel x_2]
-        lea     rdi, [rel y_2]
-        lea     r8, [rel p_2]
+        lea     rsi, [rbp + P2D_TRIANGLE + RT_XY + 8]
+        lea     rdi, [rbp + P2D_TRIANGLE + RT_XY + 12]
+        lea     r8, [rbp + P2D_TRIANGLE + RT_ATTR0 + 4]
         jmp     .have
 .v2:
-        lea     rsi, [rel x_3]
-        lea     rdi, [rel y_3]
-        lea     r8, [rel p_3]
+        lea     rsi, [rbp + P2D_TRIANGLE + RT_XY + 16]
+        lea     rdi, [rbp + P2D_TRIANGLE + RT_XY + 20]
+        lea     r8, [rbp + P2D_TRIANGLE + RT_ATTR0 + 8]
 .have:
         ; x,y from wsp2d[v*8]
         mov     r9, [pz_wsp]
@@ -503,6 +511,7 @@ pz_end:
         pop     rdi
         pop     rsi
         pop     rbx
+        pop     rbp
         ret
 
 section .data align=16

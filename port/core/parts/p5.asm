@@ -20,6 +20,7 @@ DEFAULT REL
 %include "video.inc"
 %include "pal.inc"
 %include "vodka.inc"
+%include "render_state.inc"
 %include "water.p5.inc"
 
 extern _screen
@@ -44,8 +45,7 @@ extern vk_load_object
 extern vk_vr_world_render_frame
 extern vk_prepare_object
 extern vk_draw_object
-extern gs_sel
-extern fs_sel
+extern sel_base_table
 
 ; water consumers (defined in p7.asm / here)
 extern _bufor1
@@ -150,7 +150,8 @@ scene_torus_ustep_village:
         push    r13
         push    r14
         push    r15
-        sub     rsp, 0x28
+        sub     rsp, 0x38
+        VK_RENDER_SAVE_STACK_CONTEXT
 
         lea     rsi, [rel white]
         call    pal_set
@@ -159,7 +160,6 @@ scene_torus_ustep_village:
         mov     [rel _screen], eax
         movzx   ebx, word [rel _scrSel]
         mov     [rel scr_selw], bx
-        mov     [gs_sel], ebx
 
         ; ---- sort scratch for the per-face painter sort (P2.AS^ SortMem) ----
         extern prep_sort
@@ -476,7 +476,7 @@ scene_torus_ustep_village:
         ; [rsp+0x38]=trace (the callee reads them at [rbp+0x30..0x48]).
         ; (An earlier +8-shifted layout made the callee see trace=textury:
         ;  it traced into the texture table instead of drawing.)
-        sub     rsp, 0x40
+        sub     rsp, 0x50
         mov     rax, [rel r_tmp_kol]
         mov     [rsp+0x20], rax
         mov     rax, [rel r_tmp_obj]
@@ -484,12 +484,16 @@ scene_torus_ustep_village:
         mov     rax, [rel r_tmp_tex]
         mov     [rsp+0x30], rax
         mov     qword [rsp+0x38], 0
+        mov     rax, [rsp + 0x70]
+        mov     [rsp+0x40], rax
+        mov     rax, [rsp + 0x78]
+        mov     [rsp+0x48], rax
         mov     rcx, [rel Code32_addr]
         lea     rdx, [rel torus_ustep_village_world]
         mov     r8d, [rel torus_ustep_village_worldsobjects]
         lea     r9, [rel worldzet]
         call    vk_vr_world_render_frame
-        add     rsp, 0x40
+        add     rsp, 0x50
 
         call    drawWaterTorusUstepVillage
         call    calculateWaterTorusUstepVillage
@@ -562,7 +566,10 @@ rysujCiulusa:
         mov     eax, [rbx + 44]
         lea     r9, [rel textury]
         movzx   ecx, word [r9 + rax*2]
-        mov     [fs_sel], ecx
+        lea     rax, [rel sel_base_table]
+        mov     rax, [rax + rcx*8]
+        mov     r10, [rsp + 0x28]
+        mov     [r10 + RW_SCRATCH + RWS_P2DRAW + P2D_MATERIAL_RECORD + RM_TEXTURE0], rax
         mov     eax, [rbx + 16]
         lea     r12, [rel lo_objects]
         mov     edx, [r12 + rax*4]
@@ -572,8 +579,10 @@ rysujCiulusa:
         call    vk_prepare_object
         mov     eax, [rbx + 16]
         lea     r12, [rel lo_objects]
-        mov     edx, [r12 + rax*4]
-        mov     rcx, [rel Code32_addr]
+        mov     r9d, [r12 + rax*4]
+        mov     rcx, [rsp + 0x20]
+        mov     rdx, [rsp + 0x28]
+        mov     r8, [rel Code32_addr]
         call    vk_draw_object
 .noVis:
         mov     eax, [rel cam_save+0]
@@ -589,7 +598,7 @@ rysujCiulusa:
         mov     eax, [rel cam_save+20]
         mov     [rel cam_eyeAZ], eax
 
-        add     rsp, 0x28
+        add     rsp, 0x38
         pop     r15
         pop     r14
         pop     r13

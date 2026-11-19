@@ -13,48 +13,7 @@ BITS 64
 DEFAULT REL
 
 %include "eos.inc"
-
-extern Code32_addr
-extern sel_base_table
-
-section .bss
-; per-face inputs (dword coords / dword texel packed 16.16)
-global x_1
-global y_1
-global x_2
-global y_2
-global x_3
-global y_3
-global p_1
-global p_2
-global p_3
-x_1:  resd 1
-x_s:  resd 1
-y_1:  resd 1
-p_1:  resw 2
-x_2:  resd 1
-y_2:  resd 1
-p_2:  resw 2
-x_3:  resd 1
-y_3:  resd 1
-p_3:  resw 2
-
-dx_1: resd 1
-dy_1: resd 1
-dx_2: resd 1
-dy_2: resd 1
-dy_3: resd 1
-pd_1: resw 2
-pd_2: resw 2
-
-pom:  resw 1
-mem:  resw 2
-
-; selector handles the caller sets before calling tm_face (fitch "mov fs,sel").
-global fs_sel
-global gs_sel
-fs_sel: resd 1
-gs_sel: resd 1
+%include "render_state.inc"
 
 x_min EQU 0
 y_min EQU 0
@@ -63,28 +22,49 @@ y_max EQU 200
 
 section .text
 
-; tm_face - texture-mapped face (triangle)
-; in (globals): x_1/y_1/p_1, x_2/y_2/p_2, x_3/y_3/p_3  (p = texel 16.16)
-;               fs_sel = texture selector, gs_sel = screen selector
-global tm_face
-tm_face:
+; vk_tm_face(worker, triangle, material)
+; Triangle and material inputs are immutable; all scan-conversion state lives
+; in this worker's RWS_TXTR scratch slice.
+global vk_tm_face
+vk_tm_face:
         push    rbp
         mov     rbp, rsp
         push    rbx
         push    rsi
         push    rdi
+        push    r12
+        push    r13
         push    r14
         push    r15
         sub     rsp, 0x20
 
-        ; resolve selector bases once (fs = texture, gs = screen)
-        lea     rbx, [rel sel_base_table]
-        mov     eax, [rel fs_sel]
-        and     eax, 0x1ff
-        mov     r14, [rbx + rax*8]                  ; texture base
-        mov     eax, [rel gs_sel]
-        and     eax, 0x1ff
-        mov     r15, [rbx + rax*8]                  ; screen base
+        mov     r12, rcx
+        add     r12, RW_SCRATCH + RWS_TXTR
+        mov     r13, rdx
+        mov     rbx, r8
+        mov     rax, [rcx + RW_FRAME]
+        mov     r15, [rax + RF_BACKBUFFER]
+        mov     r14, [rbx + RM_TEXTURE0]
+
+        ; Copy the submitted triangle into private mutable scan state.
+        mov     eax, [r13 + RT_XY + 0]
+        mov     [r12 + TX_X1], eax
+        mov     eax, [r13 + RT_XY + 4]
+        mov     [r12 + TX_Y1], eax
+        mov     eax, [r13 + RT_ATTR0 + 0]
+        mov     [r12 + TX_P1], eax
+        mov     eax, [r13 + RT_XY + 8]
+        mov     [r12 + TX_X2], eax
+        mov     eax, [r13 + RT_XY + 12]
+        mov     [r12 + TX_Y2], eax
+        mov     eax, [r13 + RT_ATTR0 + 4]
+        mov     [r12 + TX_P2], eax
+        mov     eax, [r13 + RT_XY + 16]
+        mov     [r12 + TX_X3], eax
+        mov     eax, [r13 + RT_XY + 20]
+        mov     [r12 + TX_Y3], eax
+        mov     eax, [r13 + RT_ATTR0 + 8]
+        mov     [r12 + TX_P3], eax
 
         ; the original kept EDI/ESI high words zero across the raster (caller
         ; zero-extended them); reproduce that so partial-word fills are safe.
@@ -92,165 +72,165 @@ tm_face:
         xor     esi, esi
         xor     ebx, ebx
 
-        mov     word [rel pom], 0
+        mov     word [r12 + TX_POM], 0
 
-        mov     eax, [rel y_1]
-        cmp     eax, [rel y_2]
+        mov     eax, [r12 + TX_Y1]
+        cmp     eax, [r12 + TX_Y2]
         jle     .pr_1
 
-        mov     eax, [rel x_1]
-        xchg    [rel x_2], eax
-        mov     [rel x_1], eax
-        mov     eax, [rel y_1]
-        xchg    [rel y_2], eax
-        mov     [rel y_1], eax
-        mov     eax, [rel p_1]
-        xchg    [rel p_2], eax
-        mov     [rel p_1], eax
+        mov     eax, [r12 + TX_X1]
+        xchg    [r12 + TX_X2], eax
+        mov     [r12 + TX_X1], eax
+        mov     eax, [r12 + TX_Y1]
+        xchg    [r12 + TX_Y2], eax
+        mov     [r12 + TX_Y1], eax
+        mov     eax, [r12 + TX_P1]
+        xchg    [r12 + TX_P2], eax
+        mov     [r12 + TX_P1], eax
 
-.pr_1:  mov     eax, [rel y_1]
-        cmp     eax, [rel y_3]
+.pr_1:  mov     eax, [r12 + TX_Y1]
+        cmp     eax, [r12 + TX_Y3]
         jle     .pr_2
 
-        mov     eax, [rel x_1]
-        xchg    [rel x_3], eax
-        mov     [rel x_1], eax
-        mov     eax, [rel y_1]
-        xchg    [rel y_3], eax
-        mov     [rel y_1], eax
-        mov     eax, [rel p_1]
-        xchg    [rel p_3], eax
-        mov     [rel p_1], eax
+        mov     eax, [r12 + TX_X1]
+        xchg    [r12 + TX_X3], eax
+        mov     [r12 + TX_X1], eax
+        mov     eax, [r12 + TX_Y1]
+        xchg    [r12 + TX_Y3], eax
+        mov     [r12 + TX_Y1], eax
+        mov     eax, [r12 + TX_P1]
+        xchg    [r12 + TX_P3], eax
+        mov     [r12 + TX_P1], eax
 
-.pr_2:  mov     eax, [rel y_2]
-        cmp     eax, [rel y_3]
+.pr_2:  mov     eax, [r12 + TX_Y2]
+        cmp     eax, [r12 + TX_Y3]
         jle     .pr_3
 
-        mov     eax, [rel x_2]
-        xchg    [rel x_3], eax
-        mov     [rel x_2], eax
-        mov     eax, [rel y_2]
-        xchg    [rel y_3], eax
-        mov     [rel y_2], eax
-        mov     eax, [rel p_2]
-        xchg    [rel p_3], eax
-        mov     [rel p_2], eax
+        mov     eax, [r12 + TX_X2]
+        xchg    [r12 + TX_X3], eax
+        mov     [r12 + TX_X2], eax
+        mov     eax, [r12 + TX_Y2]
+        xchg    [r12 + TX_Y3], eax
+        mov     [r12 + TX_Y2], eax
+        mov     eax, [r12 + TX_P2]
+        xchg    [r12 + TX_P3], eax
+        mov     [r12 + TX_P2], eax
 
-.pr_3:  cmp     word [rel y_1], y_max-1
+.pr_3:  cmp     word [r12 + TX_Y1], y_max-1
         jge     .sk
-        cmp     word [rel y_3], y_min
+        cmp     word [r12 + TX_Y3], y_min
         jl      .sk
 
-        mov     eax, [rel y_2]
-        sub     eax, [rel y_1]
+        mov     eax, [r12 + TX_Y2]
+        sub     eax, [r12 + TX_Y1]
         jne     .pr_4
         inc     eax
-        mov     word [rel pom], 1
-.pr_4:  mov     [rel dy_1], eax
+        mov     word [r12 + TX_POM], 1
+.pr_4:  mov     [r12 + TX_DY1], eax
 
-        mov     eax, [rel y_3]
-        sub     eax, [rel y_2]
+        mov     eax, [r12 + TX_Y3]
+        sub     eax, [r12 + TX_Y2]
         jne     .pr_5
         inc     eax
-.pr_5:  mov     [rel dy_2], eax
+.pr_5:  mov     [r12 + TX_DY2], eax
 
-        mov     eax, [rel y_3]
-        sub     eax, [rel y_1]
+        mov     eax, [r12 + TX_Y3]
+        sub     eax, [r12 + TX_Y1]
         jne     .pr_6
         inc     eax
-.pr_6:  mov     [rel dy_3], eax
+.pr_6:  mov     [r12 + TX_DY3], eax
 
-        mov     eax, [rel x_3]
-        sub     eax, [rel x_1]
+        mov     eax, [r12 + TX_X3]
+        sub     eax, [r12 + TX_X1]
         shl     eax, 16
         cdq
-        idiv    dword [rel dy_3]
-        mov     [rel dx_2], eax
+        idiv    dword [r12 + TX_DY3]
+        mov     [r12 + TX_DX2], eax
 
-        movzx   ebx, word [rel p_1]
-        movzx   eax, word [rel p_3]
+        movzx   ebx, word [r12 + TX_P1]
+        movzx   eax, word [r12 + TX_P3]
         sub     eax, ebx
         cdq
-        idiv    dword [rel dy_3]
-        mov     [rel pd_1], ax
+        idiv    dword [r12 + TX_DY3]
+        mov     [r12 + TX_PD1], ax
 
-        movzx   ebx, word [rel p_1+2]
-        movzx   eax, word [rel p_3+2]
+        movzx   ebx, word [r12 + TX_P1 + 2]
+        movzx   eax, word [r12 + TX_P3 + 2]
         sub     eax, ebx
         cdq
-        idiv    dword [rel dy_3]
-        mov     [rel pd_2], ax
+        idiv    dword [r12 + TX_DY3]
+        mov     [r12 + TX_PD2], ax
 
-        cmp     word [rel pom], 1
+        cmp     word [r12 + TX_POM], 1
         jne     .no
 
-        mov     eax, [rel x_1]
-        mov     [rel pom], ax
+        mov     eax, [r12 + TX_X1]
+        mov     [r12 + TX_POM], ax
         shl     eax, 16
-        mov     [rel x_s], eax
-        mov     eax, [rel x_2]
+        mov     [r12 + TX_XS], eax
+        mov     eax, [r12 + TX_X2]
         shl     eax, 16
-        mov     [rel x_1], eax
-        mov     eax, [rel p_1]
-        mov     [rel mem], eax
+        mov     [r12 + TX_X1], eax
+        mov     eax, [r12 + TX_P1]
+        mov     [r12 + TX_MEM], eax
         jmp     .go
 
-.no:    mov     eax, [rel x_2]
-        sub     eax, [rel x_1]
+.no:    mov     eax, [r12 + TX_X2]
+        sub     eax, [r12 + TX_X1]
         shl     eax, 16
         cdq
-        idiv    dword [rel dy_1]
-        mov     [rel dx_1], eax
+        idiv    dword [r12 + TX_DY1]
+        mov     [r12 + TX_DX1], eax
 
-        mov     eax, [rel dy_1]
-        imul    dword [rel dx_2]
+        mov     eax, [r12 + TX_DY1]
+        imul    dword [r12 + TX_DX2]
         shr     eax, 16
-        add     eax, [rel x_1]
-        mov     [rel pom], ax
+        add     eax, [r12 + TX_X1]
+        mov     [r12 + TX_POM], ax
 
-        mov     eax, [rel dy_1]
-        imul    dword [rel pd_1]
-        add     ax, [rel p_1]
-        mov     [rel mem], ax
+        mov     eax, [r12 + TX_DY1]
+        imul    dword [r12 + TX_PD1]
+        add     ax, [r12 + TX_P1]
+        mov     [r12 + TX_MEM], ax
 
-        mov     eax, [rel dy_1]
-        imul    dword [rel pd_2]
-        add     ax, [rel p_1+2]
-        mov     [rel mem+2], ax
+        mov     eax, [r12 + TX_DY1]
+        imul    dword [r12 + TX_PD2]
+        add     ax, [r12 + TX_P1 + 2]
+        mov     [r12 + TX_MEM + 2], ax
 
-        mov     eax, [rel x_1]
+        mov     eax, [r12 + TX_X1]
         shl     eax, 16
-        mov     [rel x_1], eax
-        mov     [rel x_s], eax
+        mov     [r12 + TX_X1], eax
+        mov     [r12 + TX_XS], eax
 
-.go:    mov     eax, [rel y_1]
+.go:    mov     eax, [r12 + TX_Y1]
         imul    eax, 320
-        mov     [rel y_1], eax
-        mov     eax, [rel y_2]
+        mov     [r12 + TX_Y1], eax
+        mov     eax, [r12 + TX_Y2]
         imul    eax, 320
-        mov     [rel y_2], eax
+        mov     [r12 + TX_Y2], eax
 
-        mov     ax, [rel p_1]
-        xchg    word [rel p_1+2], ax
-        mov     [rel p_1], ax
+        mov     ax, [r12 + TX_P1]
+        xchg    word [r12 + TX_P1 + 2], ax
+        mov     [r12 + TX_P1], ax
 
-        cmp     dword [rel y_3], y_max-1
+        cmp     dword [r12 + TX_Y3], y_max-1
         jl      .no_da
-        sub     dword [rel y_3], y_max-1
-        mov     eax, [rel y_3]
-        sub     [rel dy_3], eax
+        sub     dword [r12 + TX_Y3], y_max-1
+        mov     eax, [r12 + TX_Y3]
+        sub     [r12 + TX_DY3], eax
 
 .no_da: xor     ebx, ebx
 
-        mov     bx, [rel x_2]
-        sub     bx, [rel pom]
+        mov     bx, [r12 + TX_X2]
+        sub     bx, [r12 + TX_POM]
         jnz     .okay
         inc     bx
 .okay:  jg      .norm
         neg     bx
 
-        movzx   ecx, word [rel mem]
-        movzx   eax, word [rel p_2]
+        movzx   ecx, word [r12 + TX_MEM]
+        movzx   eax, word [r12 + TX_P2]
         sub     eax, ecx
         cdq
         idiv    ebx
@@ -258,36 +238,36 @@ tm_face:
 
         shl     esi, 16
 
-        movzx   ecx, word [rel mem+2]
-        movzx   eax, word [rel p_2+2]
+        movzx   ecx, word [r12 + TX_MEM + 2]
+        movzx   eax, word [r12 + TX_P2 + 2]
         sub     eax, ecx
         cdq
         idiv    ebx
         mov     si, ax
 
-.draw_1:mov     ebx, [rel y_1]
-        cmp     [rel y_2], ebx
+.draw_1:mov     ebx, [r12 + TX_Y1]
+        cmp     [r12 + TX_Y2], ebx
         jne     .no_1
 
-        mov     eax, [rel x_3]
-        sub     eax, [rel x_2]
+        mov     eax, [r12 + TX_X3]
+        sub     eax, [r12 + TX_X2]
         shl     eax, 16
         cdq
-        idiv    dword [rel dy_2]
-        mov     [rel dx_1], eax
+        idiv    dword [r12 + TX_DY2]
+        mov     [r12 + TX_DX1], eax
 
 .no_1:  cmp     ebx, y_min*320
         jl      .go_1
 
-        mov     di, [rel x_1+2]
-        mov     cx, [rel x_s+2]
+        mov     di, [r12 + TX_X1 + 2]
+        mov     cx, [r12 + TX_XS + 2]
 
         cmp     di, x_max
         jge     .go_1
         cmp     cx, x_min
         jl      .go_1
 
-        mov     edx, [rel p_1]
+        mov     edx, [r12 + TX_P1]
 
         cmp     cx, x_max-1
         jl      .no_c3
@@ -305,7 +285,7 @@ tm_face:
         jl      .go_1
 
         add     di, cx
-        add     di, [rel y_1]
+        add     di, [r12 + TX_Y1]
         inc     cx
 
 .fo_1:  mov     bl, dh
@@ -318,22 +298,22 @@ tm_face:
         dec     cx
         jnz     .fo_1
 
-.go_1:  mov     eax, [rel dx_1]
-        add     [rel x_1], eax
-        mov     eax, [rel dx_2]
-        add     [rel x_s], eax
-        mov     ax, [rel pd_2]
-        add     [rel p_1], ax
-        mov     ax, [rel pd_1]
-        add     [rel p_1+2], ax
-        add     dword [rel y_1], 320
+.go_1:  mov     eax, [r12 + TX_DX1]
+        add     [r12 + TX_X1], eax
+        mov     eax, [r12 + TX_DX2]
+        add     [r12 + TX_XS], eax
+        mov     ax, [r12 + TX_PD2]
+        add     [r12 + TX_P1], ax
+        mov     ax, [r12 + TX_PD1]
+        add     [r12 + TX_P1 + 2], ax
+        add     dword [r12 + TX_Y1], 320
 
-        dec     dword [rel dy_3]
+        dec     dword [r12 + TX_DY3]
         jne     .draw_1
         jmp     .sk
 
-.norm:  movzx   ecx, word [rel mem]
-        movzx   eax, word [rel p_2]
+.norm:  movzx   ecx, word [r12 + TX_MEM]
+        movzx   eax, word [r12 + TX_P2]
         sub     eax, ecx
         cdq
         idiv    ebx
@@ -341,36 +321,36 @@ tm_face:
 
         shl     esi, 16
 
-        movzx   ecx, word [rel mem+2]
-        movzx   eax, word [rel p_2+2]
+        movzx   ecx, word [r12 + TX_MEM + 2]
+        movzx   eax, word [r12 + TX_P2 + 2]
         sub     eax, ecx
         cdq
         idiv    ebx
         mov     si, ax
 
-.draw_2:mov     ebx, [rel y_1]
-        cmp     [rel y_2], ebx
+.draw_2:mov     ebx, [r12 + TX_Y1]
+        cmp     [r12 + TX_Y2], ebx
         jne     .no_2
 
-        mov     eax, [rel x_3]
-        sub     eax, [rel x_2]
+        mov     eax, [r12 + TX_X3]
+        sub     eax, [r12 + TX_X2]
         shl     eax, 16
         cdq
-        idiv    dword [rel dy_2]
-        mov     [rel dx_1], eax
+        idiv    dword [r12 + TX_DY2]
+        mov     [r12 + TX_DX1], eax
 
 .no_2:  cmp     ebx, y_min*320
         jl      .go_2
 
-        mov     di, [rel x_s+2]
-        mov     cx, [rel x_1+2]
+        mov     di, [r12 + TX_XS + 2]
+        mov     cx, [r12 + TX_X1 + 2]
 
         cmp     di, x_max
         jge     .go_2
         cmp     cx, x_min
         jl      .go_2
 
-        mov     edx, [rel p_1]
+        mov     edx, [r12 + TX_P1]
 
         cmp     di, x_min
         jge     .no_c1
@@ -386,7 +366,7 @@ tm_face:
 .no_c2: sub     cx, di
         jl      .go_2
 
-        add     di, [rel y_1]
+        add     di, [r12 + TX_Y1]
         inc     cx
 
 .fo_2:  mov     bl, dh
@@ -399,22 +379,24 @@ tm_face:
         dec     cx
         jnz     .fo_2
 
-.go_2:  mov     eax, [rel dx_1]
-        add     [rel x_1], eax
-        mov     eax, [rel dx_2]
-        add     [rel x_s], eax
-        mov     ax, [rel pd_2]
-        add     [rel p_1], ax
-        mov     ax, [rel pd_1]
-        add     [rel p_1+2], ax
-        add     dword [rel y_1], 320
+.go_2:  mov     eax, [r12 + TX_DX1]
+        add     [r12 + TX_X1], eax
+        mov     eax, [r12 + TX_DX2]
+        add     [r12 + TX_XS], eax
+        mov     ax, [r12 + TX_PD2]
+        add     [r12 + TX_P1], ax
+        mov     ax, [r12 + TX_PD1]
+        add     [r12 + TX_P1 + 2], ax
+        add     dword [r12 + TX_Y1], 320
 
-        dec     dword [rel dy_3]
+        dec     dword [r12 + TX_DY3]
         jne     .draw_2
 
 .sk:    add     rsp, 0x20
         pop     r15
         pop     r14
+        pop     r13
+        pop     r12
         pop     rdi
         pop     rsi
         pop     rbx
