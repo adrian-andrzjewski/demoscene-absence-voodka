@@ -29,6 +29,8 @@ DEFAULT REL
 
 extern vk_persp
 extern vk_tm_face
+extern vk_enhanced_submit_triangle
+extern vk_enhanced_submit_point
 
 ; Mutable draw state and the current triangle are aliases into the worker.
 %define pz_base       rbp + P2D_BASE
@@ -42,6 +44,7 @@ extern vk_tm_face
 %define pz_cnt        rbp + P2D_COUNT
 %define pz_aface      rbp + P2D_AFACE
 %define pz_order      rbp + P2D_ORDER
+%define pz_render_mode rbp + P2D_RENDER_MODE
 %define x_1           rbp + P2D_TRIANGLE + RT_XY + 0
 %define y_1           rbp + P2D_TRIANGLE + RT_XY + 4
 %define x_2           rbp + P2D_TRIANGLE + RT_XY + 8
@@ -51,6 +54,22 @@ extern vk_tm_face
 %define p_1           rbp + P2D_TRIANGLE + RT_ATTR0 + 0
 %define p_2           rbp + P2D_TRIANGLE + RT_ATTR0 + 4
 %define p_3           rbp + P2D_TRIANGLE + RT_ATTR0 + 8
+
+%macro PZ_ENHANCED_VERTEX 3
+        mov     ebx, [r14 + r12 + %1]
+        movsxd  rcx, ebx
+        lea     rcx, [rcx + rcx*2]
+        shl     rcx, 2
+        mov     rax, [pz_copy]
+        mov     edx, [rax + rcx + 0]
+        mov     [rdi + %2 + ERV_CAMERA_X], edx
+        mov     edx, [rax + rcx + 4]
+        mov     [rdi + %2 + ERV_CAMERA_Y], edx
+        mov     edx, [rax + rcx + 8]
+        mov     [rdi + %2 + ERV_CAMERA_Z], edx
+        mov     eax, [rbp + P2D_TRIANGLE + RT_ATTR0 + %3]
+        mov     [rdi + %2 + ERV_UV_8_8], eax
+%endmacro
 
 section .text
 
@@ -80,6 +99,9 @@ pz_entry:
         mov     [rbp + P2D_FRAME], rcx
         mov     [rbp + P2D_WORKER], rdx
         mov     [rbp + P2D_BASE], r8
+        mov     eax, [rcx + RF_FLAGS]
+        and     eax, VK_RENDER_FLAG_ENHANCED_ACTIVE
+        mov     [pz_render_mode], eax
         mov     rax, [rcx + RF_TRACE_BUFFER]
         test    r10, r10
         cmovnz  rax, r10
@@ -95,7 +117,17 @@ pz_common:
         movsxd  rdx, r9d
         lea     r13, [rax + rdx]        ; r13 = real object ptr
 
+        ; Point objects use copy-vert too, although their exact path only
+        ; consumes wsp2d. Resolve it before dispatch for enhanced clipping.
+        mov     rax, [rbp + P2D_BASE]
+        mov     ebx, [r13 + 60]
+        lea     rax, [rax + rbx]
+        mov     [pz_copy], rax
+
         ; ---- project copy-vert(nov) -> wsp2d ----
+        ; Keep the legacy projection for exact fallback eligibility and point
+        ; coordinates. The enhanced triangles are clipped and projected again
+        ; in the modern renderer.
         ; vk_persp(src, dst, count): rcx=copy-vert real, rdx=wsp2d real, r8d=nov
         mov     rax, [pz_base]
         mov     ebx, [r13 + 60]         ; copy-vert offset
@@ -126,10 +158,13 @@ pz_zpierniczkow:
         mov     ecx, [r13 + 4]          ; nov
         mov     al, 64                  ; colorPixla
         lea     r10, [rel pz_pom]
+        xor     r12d, r12d
 .pL:
         push    rcx
         mov     ebx, [rsi]
         mov     edx, [rsi + 4]
+        cmp     dword [pz_render_mode], 0
+        jne     .submit_enhanced_point
         cmp     ebx, 0
         jl      .skip
         cmp     ebx, 319
@@ -141,9 +176,23 @@ pz_zpierniczkow:
         mov     r11d, [r10 + rdx*4]
         add     r11d, ebx
         mov     byte [rdi + r11], al
+        jmp     .skip
+.submit_enhanced_point:
+        movsxd  rax, r12d
+        lea     rdx, [rax + rax*2]
+        shl     rdx, 2                  ; vertex * 12
+        mov     rax, [pz_copy]
+        add     rdx, rax                ; camera-space XYZ
+        mov     rcx, [rbp + P2D_WORKER]
+        mov     r8, rsi                 ; projected screen XY (fallback)
+        mov     r9d, 64
+        sub     rsp, 0x28
+        call    vk_enhanced_submit_point
+        add     rsp, 0x28
 .skip:
         pop     rcx
         add     rsi, 8
+        inc     r12d
         dec     ecx
         jnz     .pL
         jmp     pz_end
@@ -197,6 +246,7 @@ pz_walk:
         mov     r12d, edx               ; keep face byte offset (callee-preserved r12)
 
         mov     byte [pz_skip], 0
+        mov     dword [rbp + P2D_EXACT_FALLBACK], 1
 
         ; ---- vertex 0 ----
         mov     ebx, [r14 + r12]
@@ -216,11 +266,22 @@ pz_walk:
         jnz     .notdrawn
 
         ; ---- backface (isvisible); skip when visible==1 ----
+        cmp     dword [pz_render_mode], 0
+        jne     .enhanced_visibility
         call    pz_isvisible
         cmp     byte [pz_vis], 1
         je      .notdrawn
+        jmp     .emit_triangle
+.enhanced_visibility:
+        ; The enhanced renderer is two-sided, but a failure fallback must
+        ; reproduce the exact path's legacy 16-bit backface decision.
+        call    pz_isvisible
+        cmp     byte [pz_vis], 1
+        jne     .emit_triangle
+        mov     dword [rbp + P2D_EXACT_FALLBACK], 0
 
         ; ---- emit (record or tm_face) ----
+.emit_triangle:
         mov     rdi, [pz_rec]
         test    rdi, rdi
         jz      .dotm
@@ -249,10 +310,25 @@ pz_walk:
 .dotm:
         ; Submit an immutable triangle and the per-object material to the
         ; shared exact scan converter.
+        cmp     dword [pz_render_mode], 0
+        jne     .do_enhanced
         mov     rcx, [rbp + P2D_WORKER]
         lea     rdx, [rbp + P2D_TRIANGLE]
         mov     r8, [rbp + P2D_MATERIAL]
         call    vk_tm_face
+        jmp     .next
+.do_enhanced:
+        mov     eax, [rbp + P2D_EXACT_FALLBACK]
+        mov     [rbp + P2D_TRIANGLE + RT_FLAGS], eax
+        lea     rdi, [rbp + P2D_ENHANCED_INPUT]
+        PZ_ENHANCED_VERTEX 0, ERT_VERTEX0, 0
+        PZ_ENHANCED_VERTEX 4, ERT_VERTEX1, 4
+        PZ_ENHANCED_VERTEX 8, ERT_VERTEX2, 8
+        mov     rcx, [rbp + P2D_WORKER]
+        lea     rdx, [rbp + P2D_TRIANGLE]
+        mov     r8, [rbp + P2D_MATERIAL]
+        lea     r9, [rbp + P2D_ENHANCED_INPUT]
+        call    vk_enhanced_submit_triangle
         jmp     .next
 .notdrawn:
         mov     rdi, [pz_rec]
@@ -458,7 +534,6 @@ pz_vertex:
         or      edx, eax
         mov     [r8], edx
 .zclip:
-        ; copy-vert[v*12 + 8] < 1 -> skip
         mov     r9, [pz_copy]
         movsxd  rcx, ebx
         lea     rcx, [rcx + rcx*2]
@@ -466,7 +541,12 @@ pz_vertex:
         mov     eax, [r9 + rcx + 8]     ; z
         cmp     eax, 1
         jge     .keep
+        cmp     dword [pz_render_mode], 0
+        jne     .enhanced_near_clip
         mov     byte [pz_skip], 1
+        jmp     .keep
+.enhanced_near_clip:
+        mov     dword [rbp + P2D_EXACT_FALLBACK], 0
 .keep:
         pop     rcx
         pop     r9

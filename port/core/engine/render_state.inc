@@ -25,6 +25,7 @@
 %define RF_TRACE_CAPACITY                   152
 %define RF_CURRENT_TARGET                   160
 %define RF_SIZE                             168
+%define VK_RENDER_FLAG_ENHANCED_ACTIVE      0x80000000
 
 ; VoodkaRenderWorkerContext
 %define RW_FRAME                            0
@@ -103,6 +104,8 @@
 %define PLS_LOOP_INDEX                       68
 %define PLS_FRAME                            72
 %define PLS_WORKER                           80
+%define PLS_RENDER_FLAGS                     88
+%define PLS_ENHANCED_ACTIVE                  92
 %define RWS_SORT_ADDRS                      16384
 %define RWS_SORT_BUCKETS                    16512
 %define RWS_SORT_BUCKET_BYTES               4800
@@ -173,7 +176,19 @@
 %define P2D_TRIANGLE                        128
 %define P2D_BUCKET_COUNTS                   192
 %define P2D_MATERIAL_RECORD                 256
-%define P2D_STATE_BYTES                     320
+%define P2D_RENDER_MODE                     304
+%define P2D_EXACT_FALLBACK                  308
+%define P2D_ENHANCED_INPUT                  320
+%define P2D_STATE_BYTES                     368
+
+; VoodkaEnhancedTriangleInput / VoodkaEnhancedVertexInput C ABI.
+%define ERT_VERTEX0                           0
+%define ERT_VERTEX1                          16
+%define ERT_VERTEX2                          32
+%define ERV_CAMERA_X                           0
+%define ERV_CAMERA_Y                           4
+%define ERV_CAMERA_Z                           8
+%define ERV_UV_8_8                            12
 
 ; P1 textured head triangle/material submission state.
 %define RWS_P1                              123392

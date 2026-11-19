@@ -9,6 +9,7 @@ holds the reconstruction and validation notes for the active port.
 | Document | Topic |
 | --- | --- |
 | [`BUILDING.md`](BUILDING.md) | Build, run, test, and tool reference for `port/` |
+| [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) | opt-in tiled CPU renderer for the reference executable |
 | [`PORTING_NOTES.md`](PORTING_NOTES.md) | Architecture, ABI, memory model, and hard-won invariants |
 | [`ASSET_FORMATS.md`](ASSET_FORMATS.md) | reconstructed binary formats and color pipeline |
 | [`ASSETS.md`](ASSETS.md) | the 76-entry archive inventory |

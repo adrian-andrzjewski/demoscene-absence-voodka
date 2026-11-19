@@ -27,6 +27,7 @@ set(VOODKA_PLATFORM_SOURCES
     bridge_log.asm
     p4_raster.asm
     win32_d3d_dispatch.asm
+    ../core/engine/enhanced_renderer_stub.asm
 )
 
 # The shipped platform is deliberately assembly-only. Keep this invariant at
@@ -50,6 +51,7 @@ set(VOODKA_REFERENCE_SOURCES
     pause.cpp
     progress.cpp
     bridge.cpp
+    enhanced_renderer.cpp
     ${VOODKA_PLATFORM_COMMON_SOURCES}
     d3d11_present.cpp
     audio.cpp

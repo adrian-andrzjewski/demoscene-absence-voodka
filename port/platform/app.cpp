@@ -10,6 +10,9 @@
 #include "demo_entry.h"
 #include "scene_names.h"
 #include "window_title.h"
+#if defined(VOODKA_REFERENCE_BUILD)
+#include "enhanced_renderer.h"
+#endif
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
@@ -355,6 +358,71 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         };
         autoPauseMs = parseMs("--auto-pause-ms");
         autoCloseMs = parseMs("--auto-close-ms");
+
+        // The high-quality tiled path is opt-in and exists only in the C++
+        // reference executable. The shipped assembly target remains exact.
+        auto optionValue = [&](const char* flag) -> std::string {
+            const auto p = cmd.find(flag);
+            if (p == std::string::npos) return {};
+            const std::string rest = cmd.substr(p + std::strlen(flag));
+            const size_t start = rest.find_first_not_of(" \t\"=");
+            if (start == std::string::npos) return {};
+            const size_t end = rest.find_first_of(" \t\"", start);
+            return rest.substr(start, end == std::string::npos
+                                        ? std::string::npos : end - start);
+        };
+        auto parseRendererNumber = [&](const char* flag, uint32_t fallback,
+                                       uint32_t maximum, uint32_t& value) {
+            const std::string token = optionValue(flag);
+            if (token.empty()) {
+                value = fallback;
+                return true;
+            }
+            char* end = nullptr;
+            const unsigned long parsed = std::strtoul(token.c_str(), &end, 0);
+            if (end == token.c_str() || *end != '\0' || parsed > maximum)
+                return false;
+            value = static_cast<uint32_t>(parsed);
+            return true;
+        };
+        const std::string renderer = optionValue("--renderer");
+        if (renderer.empty() || renderer == "exact") {
+            vk::logPrint("[app] renderer=exact (default)\n");
+        } else if (renderer == "enhanced") {
+            VoodkaEnhancedRendererOptions options{
+                VK_ENHANCED_RENDERER_TILED, 2, 1,
+                VK_ENHANCED_FILTER_BILINEAR, 0};
+            const std::string depth = optionValue("--enhanced-depth");
+            const std::string filter = optionValue("--enhanced-filter");
+            bool valid =
+                parseRendererNumber("--enhanced-scale", 2,
+                                    VK_ENHANCED_MAX_SCALE, options.scale) &&
+                parseRendererNumber("--enhanced-workers", 0,
+                                    VK_ENHANCED_MAX_WORKERS, options.workers);
+            if (!depth.empty()) {
+                if (depth == "on") options.zbuffer = 1;
+                else if (depth == "off") options.zbuffer = 0;
+                else valid = false;
+            }
+            if (!filter.empty()) {
+                if (filter == "nearest") options.filter = VK_ENHANCED_FILTER_NEAREST;
+                else if (filter == "bilinear") options.filter = VK_ENHANCED_FILTER_BILINEAR;
+                else valid = false;
+            }
+            if (valid && vk_enhanced_configure(&options)) {
+                vk::logPrint("[app] renderer=enhanced scale=%u depth=%s filter=%s workers=%u\n",
+                             options.scale, options.zbuffer ? "on" : "off",
+                             options.filter == VK_ENHANCED_FILTER_BILINEAR
+                                 ? "bilinear" : "nearest",
+                             options.workers);
+                vk::logPrint("[app] enhanced rendering applies to P2/P5 world geometry in VOODKA_REFERENCE\n");
+            } else {
+                vk::logPrint("[app] invalid or unavailable enhanced renderer options; using exact renderer\n");
+            }
+        } else {
+            vk::logPrint("[app] unknown --renderer value '%s'; using exact renderer\n",
+                         renderer.c_str());
+        }
 #endif
         if (recDir) vk::logPrint("[app] recording to '%s'\n", recDir);
         else vk::logPrint("[app] no --record\n");

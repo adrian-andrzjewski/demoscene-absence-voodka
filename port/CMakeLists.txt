@@ -411,6 +411,7 @@ add_test(NAME swiatynia_city.world.crosscheck COMMAND swiatynia_city_world_selft
 # vk_draw_object_trace over synthetic TEXTURE/PHONG objects and cross-checks
 # every record {drawn,x1..y3,p1..p3} against a C++ reference.
 add_library(vr_object_draw_core_objects STATIC
+    core/engine/enhanced_renderer_stub.asm
     core/engine/p2draw.asm
     core/engine/p2draw_selftest.asm
     core/engine/txtr.asm
@@ -436,6 +437,7 @@ add_test(NAME vr_object_draw.crosscheck COMMAND vr_object_draw_selftest)
 # (Real-render path links the full prepare/draw dependency set even though the
 # CTest exercises only the trace branch.)
 add_library(vr_world_loop_core_objects STATIC
+    core/engine/enhanced_renderer_stub.asm
     core/engine/p2loop.asm
     core/engine/simd_dispatch.asm
     core/engine/vvis.asm

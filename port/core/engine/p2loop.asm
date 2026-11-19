@@ -47,6 +47,8 @@ extern vk_calc_visibility
 extern vk_virsort
 extern vk_prepare_object
 extern vk_draw_object
+extern vk_enhanced_begin_frame
+extern vk_enhanced_end_frame
 extern sel_base_table
 
 %define pl_base       r12 + PLS_BASE
@@ -61,6 +63,8 @@ extern sel_base_table
 %define pl_typ        r12 + PLS_TYPE
 %define pl_frame      r12 + PLS_FRAME
 %define pl_worker     r12 + PLS_WORKER
+%define pl_render_flags r12 + PLS_RENDER_FLAGS
+%define pl_enhanced_active r12 + PLS_ENHANCED_ACTIVE
 %define pl_xyz        r12 + RWLS_XYZ - RWLS_STATE
 %define pl_vis        r12 + RWLS_VIS - RWLS_STATE
 
@@ -97,6 +101,21 @@ vk_vr_world_render_frame:
         mov     [pl_trace], rax
         mov     rax, [rbp + 0x50]      ; frame
         mov     [pl_frame], rax
+
+        mov     dword [pl_enhanced_active], 0
+        mov     eax, [rax + RF_FLAGS]
+        mov     [pl_render_flags], eax
+        cmp     qword [pl_trace], 0
+        jne     .no_enhanced_frame
+        mov     rcx, [pl_frame]
+        mov     rdx, [pl_worker]
+        call    vk_enhanced_begin_frame
+        test    eax, eax
+        jz      .no_enhanced_frame
+        mov     dword [pl_enhanced_active], 1
+        mov     rax, [pl_frame]
+        or      dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+.no_enhanced_frame:
 
         ; ---- pack World records (48B) -> contiguous xyz (12B) ----
         mov     rsi, [pl_world]
@@ -222,6 +241,15 @@ vk_vr_world_render_frame:
 .next:
         jmp     .walk
 .done:
+        cmp     dword [pl_enhanced_active], 0
+        je      .return
+        mov     rcx, [pl_frame]
+        mov     rdx, [pl_worker]
+        call    vk_enhanced_end_frame
+        mov     rax, [pl_frame]
+        mov     ecx, [pl_render_flags]
+        mov     [rax + RF_FLAGS], ecx
+.return:
         add     rsp, 0x28
         pop     r15
         pop     r14

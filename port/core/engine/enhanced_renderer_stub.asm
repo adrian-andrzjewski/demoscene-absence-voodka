@@ -1,0 +1,27 @@
+; Production/test stub for the optional C++ enhanced renderer.
+; VOODKA's shipped target remains exact and assembly-only. The C++ reference
+; target supplies the real symbols from platform/enhanced_renderer.cpp.
+
+BITS 64
+DEFAULT REL
+
+section .text
+
+global vk_enhanced_begin_frame
+vk_enhanced_begin_frame:
+        xor     eax, eax
+        ret
+
+global vk_enhanced_submit_triangle
+vk_enhanced_submit_triangle:
+        ret
+
+global vk_enhanced_submit_point
+vk_enhanced_submit_point:
+        ret
+
+global vk_enhanced_end_frame
+vk_enhanced_end_frame:
+        ret
+
+section .note.GNU-stack noalloc noexec nowrite progbits
