@@ -3,23 +3,12 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-
-struct ProcessorekNevosolekDrawArgs {
-    int32_t xy[6];
-    uint32_t uv[3];
-    const uint8_t* texture;
-    uint8_t* screen;
-    uint32_t color;
-};
-
-static_assert(offsetof(ProcessorekNevosolekDrawArgs, texture) == 40);
-static_assert(offsetof(ProcessorekNevosolekDrawArgs, screen) == 48);
-static_assert(offsetof(ProcessorekNevosolekDrawArgs, color) == 56);
+#include "p4_raster_reference.h"
 
 extern "C" void vk_processorek_nevosolek_draw_triangle_asm(const ProcessorekNevosolekDrawArgs* args);
 
@@ -28,50 +17,24 @@ namespace {
 constexpr int kWidth = 320;
 constexpr int kHeight = 200;
 constexpr size_t kPixels = static_cast<size_t>(kWidth) * kHeight;
+constexpr size_t kGuardBytes = 32;
 
-void referenceTriangle(const ProcessorekNevosolekDrawArgs* a) {
-    struct V { double x, y, u, v; } v[3] = {
-        {double(a->xy[0]), double(a->xy[1]),
-         double((a->uv[0] >> 8) & 0xff), double((a->uv[0] >> 24) & 0xff)},
-        {double(a->xy[2]), double(a->xy[3]),
-         double((a->uv[1] >> 8) & 0xff), double((a->uv[1] >> 24) & 0xff)},
-        {double(a->xy[4]), double(a->xy[5]),
-         double((a->uv[2] >> 8) & 0xff), double((a->uv[2] >> 24) & 0xff)}
-    };
-    if (v[1].y < v[0].y) std::swap(v[0], v[1]);
-    if (v[2].y < v[0].y) std::swap(v[0], v[2]);
-    if (v[2].y < v[1].y) std::swap(v[1], v[2]);
-    const int y0 = (std::max)(0, (int)std::ceil(v[0].y));
-    const int y1 = (std::min)(199, (int)std::floor(v[2].y));
-    if (y0 > y1) return;
-    const double area = (v[2].x - v[0].x) * (v[1].y - v[0].y) -
-                        (v[2].y - v[0].y) * (v[1].x - v[0].x);
-    if (area == 0.0) return;
-    auto edge = [](const V& a, const V& b, double y) {
-        const double t = (b.y == a.y) ? 0.0 : (y - a.y) / (b.y - a.y);
-        return V{a.x + (b.x - a.x) * t, y,
-                 a.u + (b.u - a.u) * t, a.v + (b.v - a.v) * t};
-    };
-    for (int y = y0; y <= y1; ++y) {
-        const double yy = double(y);
-        const V longEdge = edge(v[0], v[2], yy);
-        const V shortEdge = (yy < v[1].y) ? edge(v[0], v[1], yy)
-                                          : edge(v[1], v[2], yy);
-        V left = longEdge, right = shortEdge;
-        if (left.x > right.x) std::swap(left, right);
-        const int xa = (std::max)(0, (int)std::ceil(left.x));
-        const int xb = (std::min)(319, (int)std::floor(right.x));
-        if (xa > xb) continue;
-        const double width = right.x - left.x;
-        for (int x = xa; x <= xb; ++x) {
-            const double t = width == 0.0 ? 0.0 :
-                (double(x) - left.x) / width;
-            const int u = (int)(left.u + (right.u - left.u) * t);
-            const int vv = (int)(left.v + (right.v - left.v) * t);
-            const uint8_t texel = a->texture[((vv & 0xff) << 8) | (u & 0xff)];
-            a->screen[y * kWidth + x] = uint8_t(texel + a->color);
-        }
-    }
+struct GuardedFrame {
+    std::array<uint8_t, kGuardBytes> before{};
+    std::array<uint8_t, kPixels> pixels{};
+    std::array<uint8_t, kGuardBytes> after{};
+};
+
+void initFrame(GuardedFrame& frame) {
+    frame.before.fill(0x6d);
+    frame.pixels.fill(0xa5);
+    frame.after.fill(0x6d);
+}
+
+bool guardsIntact(const GuardedFrame& frame) {
+    for (uint8_t value : frame.before) if (value != 0x6d) return false;
+    for (uint8_t value : frame.after) if (value != 0x6d) return false;
+    return true;
 }
 
 uint32_t packedUv(uint8_t u, uint8_t v) {
@@ -79,9 +42,92 @@ uint32_t packedUv(uint8_t u, uint8_t v) {
            (static_cast<uint32_t>(v) << 24);
 }
 
+uint32_t packedUv88(uint16_t u, uint16_t v) {
+    return static_cast<uint32_t>(u) | (static_cast<uint32_t>(v) << 16);
+}
+
+bool checkTriangle(const ProcessorekNevosolekDrawArgs& input,
+                   const std::array<uint8_t, 65536>& texture,
+                   size_t caseIndex) {
+    GuardedFrame reference{};
+    GuardedFrame assembly{};
+    initFrame(reference);
+    initFrame(assembly);
+
+    ProcessorekNevosolekDrawArgs ref = input;
+    ref.texture = texture.data();
+    ref.screen = reference.pixels.data();
+    ProcessorekNevosolekDrawArgs asmArgs = ref;
+    asmArgs.screen = assembly.pixels.data();
+    p4_raster_reference::drawTriangle(&ref);
+    vk_processorek_nevosolek_draw_triangle_asm(&asmArgs);
+
+    if (!guardsIntact(reference) || !guardsIntact(assembly)) {
+        std::fprintf(stderr, "processorek Nevosolek (P4) raster guard overwrite case=%zu\n",
+                     caseIndex);
+        return false;
+    }
+    if (std::memcmp(reference.pixels.data(), assembly.pixels.data(), kPixels) == 0)
+        return true;
+
+    size_t mismatch = 0;
+    while (mismatch < kPixels && reference.pixels[mismatch] == assembly.pixels[mismatch])
+        ++mismatch;
+    std::fprintf(stderr,
+                 "processorek Nevosolek (P4) raster mismatch case=%zu pixel=%zu ref=%u asm=%u\n",
+                 caseIndex, mismatch,
+                 static_cast<unsigned>(reference.pixels[mismatch]),
+                 static_cast<unsigned>(assembly.pixels[mismatch]));
+    return false;
+}
+
+bool checkRtlBoundaryCoverage() {
+    std::array<uint8_t, 65536> texture{};
+    texture.fill(1);
+    GuardedFrame frame{};
+    initFrame(frame);
+    ProcessorekNevosolekDrawArgs args = {
+        {319, 0, 100, 100, 319, 198},
+        {packedUv88(0x1000, 0x2000), packedUv88(0x5000, 0x6000),
+         packedUv88(0x1000, 0x2000)}, texture.data(), frame.pixels.data(), 41};
+    vk_processorek_nevosolek_draw_triangle_asm(&args);
+    if (!guardsIntact(frame) || frame.pixels[319] != 0xa5 ||
+        frame.pixels[kWidth + 319] != 0xa5 || frame.pixels[kWidth + 318] != 42) {
+        std::fprintf(stderr,
+                     "processorek Nevosolek (P4) RTL edge coverage changed at x=319/318\n");
+        return false;
+    }
+    return true;
+}
+
+int runBenchmark(const ProcessorekNevosolekDrawArgs* cases, size_t caseCount,
+                 const uint8_t* texture, int repetitions) {
+    std::array<uint8_t, kPixels> screen{};
+    std::array<double, 7> samples{};
+    for (size_t batch = 0; batch < samples.size(); ++batch) {
+        const auto begin = std::chrono::steady_clock::now();
+        for (int repetition = 0; repetition < repetitions; ++repetition) {
+            for (size_t i = 0; i < caseCount; ++i) {
+                ProcessorekNevosolekDrawArgs args = cases[i];
+                args.texture = texture;
+                args.screen = screen.data();
+                vk_processorek_nevosolek_draw_triangle_asm(&args);
+            }
+        }
+        const auto end = std::chrono::steady_clock::now();
+        samples[batch] = std::chrono::duration<double, std::nano>(end - begin).count() /
+                         (repetitions * caseCount);
+    }
+    std::sort(samples.begin(), samples.end());
+    std::fprintf(stderr,
+                 "p4 raster median: %.1f ns/triangle (%d repetitions x %zu cases)\n",
+                 samples[samples.size() / 2], repetitions, caseCount);
+    return 0;
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     std::array<uint8_t, 65536> texture{};
     for (size_t i = 0; i < texture.size(); ++i)
         texture[i] = static_cast<uint8_t>((i * 37u + (i >> 8) * 11u) & 0xff);
@@ -105,30 +151,77 @@ int main() {
          {packedUv(240, 240), packedUv(120, 120), packedUv(8, 8)}, nullptr, nullptr, 201},
     };
 
-    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
-        std::array<uint8_t, kPixels> reference{};
-        std::array<uint8_t, kPixels> assembly{};
-        reference.fill(0xa5);
-        assembly.fill(0xa5);
+    if (argc >= 2 && std::strcmp(argv[1], "--bench") == 0) {
+        const int repetitions = argc >= 3 ? (std::max)(1, std::atoi(argv[2])) : 256;
+        return runBenchmark(cases, sizeof(cases) / sizeof(cases[0]),
+                            texture.data(), repetitions);
+    }
 
-        ProcessorekNevosolekDrawArgs ref = cases[i];
-        ref.texture = texture.data();
-        ref.screen = reference.data();
-        ProcessorekNevosolekDrawArgs asmArgs = ref;
-        asmArgs.screen = assembly.data();
-        referenceTriangle(&ref);
-        vk_processorek_nevosolek_draw_triangle_asm(&asmArgs);
-        if (std::memcmp(reference.data(), assembly.data(), kPixels) != 0) {
-            size_t mismatch = 0;
-            while (mismatch < kPixels && reference[mismatch] == assembly[mismatch])
-                ++mismatch;
-            std::fprintf(stderr,
-                         "processorek Nevosolek (P4) raster mismatch case=%zu pixel=%zu ref=%u asm=%u\n",
-                         i, mismatch,
-                         static_cast<unsigned>(reference[mismatch]),
-                         static_cast<unsigned>(assembly[mismatch]));
-            return 1;
-        }
+    size_t caseIndex = 0;
+    for (const auto& triangle : cases) {
+        if (!checkTriangle(triangle, texture, caseIndex++)) return 1;
+    }
+
+    // Source-rule edges: flat top/bottom, all-horizontal, vertical/zero-width,
+    // signed viewport clips, byte-wrap UVs, and 32-bit slope overflow cases.
+    const ProcessorekNevosolekDrawArgs edgeCases[] = {
+        {{20, 30, 200, 30, 100, 100},
+         {packedUv88(0x00ff, 0x00ff), packedUv88(0xff01, 0x0100),
+          packedUv88(0x7fff, 0x8000)}, nullptr, nullptr, 255},
+        {{30, 10, 200, 100, 100, 100},
+         {packedUv88(0xff80, 0x0080), packedUv88(0x8080, 0xff80),
+          packedUv88(0x0101, 0x0101)}, nullptr, nullptr, 129},
+        {{10, 60, 200, 60, 100, 60},
+         {packedUv88(0x8001, 0x7fff), packedUv88(0x0001, 0xffff),
+          packedUv88(0xffff, 0x0001)}, nullptr, nullptr, 255},
+        {{160, 0, 160, 100, 160, 198},
+         {packedUv88(0x00ff, 0xff00), packedUv88(0x0100, 0x00ff),
+          packedUv88(0xffff, 0xffff)}, nullptr, nullptr, 250},
+        // Original RTL clipping advances past x=319, unlike the LTR path.
+        {{319, 0, 100, 100, 319, 198},
+         {packedUv88(0x1000, 0x2000), packedUv88(0x5000, 0x6000),
+          packedUv88(0x1000, 0x2000)}, nullptr, nullptr, 41},
+        {{0, 0, 160, 100, 319, 199},
+         {packedUv88(0x0001, 0x0002), packedUv88(0x0101, 0x0202),
+          packedUv88(0x0201, 0x0302)}, nullptr, nullptr, 7},
+        {{-120, -90, 120, 20, 400, 210},
+         {packedUv88(0xffff, 0x8000), packedUv88(0x7fff, 0x0101),
+          packedUv88(0x00ff, 0xff01)}, nullptr, nullptr, 63},
+        {{-500, 0, -100, 100, -300, 198},
+         {packedUv88(1, 2), packedUv88(3, 4), packedUv88(5, 6)}, nullptr, nullptr, 9},
+        {{500, 0, 900, 100, 700, 198},
+         {packedUv88(1, 2), packedUv88(3, 4), packedUv88(5, 6)}, nullptr, nullptr, 9},
+        {{0, -32768, 160, 0, 319, 32767},
+         {packedUv88(0x8000, 0x7fff), packedUv88(0x7fff, 0x8000),
+          packedUv88(0xffff, 0xffff)}, nullptr, nullptr, 251},
+        {{-32768, -100, 32767, 0, 100, 100},
+         {packedUv88(0xaaaa, 0x5555), packedUv88(0x5555, 0xaaaa),
+          packedUv88(0xffff, 0x0001)}, nullptr, nullptr, 127},
+        {{0, 199, 319, 200, 160, 250},
+         {packedUv88(0, 0), packedUv88(0xffff, 0xffff),
+          packedUv88(0x7fff, 0x8000)}, nullptr, nullptr, 33},
+        {{0, -20, 100, -10, 200, -1},
+         {packedUv88(1, 2), packedUv88(3, 4), packedUv88(5, 6)}, nullptr, nullptr, 77},
+    };
+    for (const auto& triangle : edgeCases) {
+        if (!checkTriangle(triangle, texture, caseIndex++)) return 1;
+    }
+    if (!checkRtlBoundaryCoverage()) return 1;
+
+    // Deterministic random signed-word coordinates and full 8.8 attributes.
+    uint32_t random = 0x4d595df4u;
+    auto nextRandom = [&random]() {
+        random = random * 1664525u + 1013904223u;
+        return random;
+    };
+    for (int i = 0; i < 600; ++i) {
+        auto coordinate = [&nextRandom]() {
+            return static_cast<int32_t>(nextRandom() % 1401u) - 700;
+        };
+        ProcessorekNevosolekDrawArgs triangle = {
+            {coordinate(), coordinate(), coordinate(), coordinate(), coordinate(), coordinate()},
+            {nextRandom(), nextRandom(), nextRandom()}, nullptr, nullptr, nextRandom()};
+        if (!checkTriangle(triangle, texture, caseIndex++)) return 1;
     }
     return 0;
 }

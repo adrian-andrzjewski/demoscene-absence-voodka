@@ -13,6 +13,7 @@
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
+#include <array>
 
 extern "C" void vk_make_camera_matrix(int ax, int ay, int az);
 extern "C" int32_t cam_matrix[16];
@@ -22,13 +23,89 @@ extern "C" void vk_virsort(const int32_t* zet, int c, int32_t* order);
 extern "C" int32_t virsort_shift;
 
 static int failures = 0;
+static constexpr int kVirSortMax = 64;
+
 static inline int32_t shrd15(int32_t a, int32_t b) {
     return (int32_t)(((uint64_t)((int64_t)a * b)) >> 15);
 }
 
+static uint16_t originalVirSortKey(int32_t value, int shift) {
+    const uint16_t low = static_cast<uint16_t>(static_cast<uint32_t>(value));
+    if (shift == 0) return low;
+    const int32_t signedLow = low < 0x8000u ? static_cast<int32_t>(low)
+                                             : static_cast<int32_t>(low) - 0x10000;
+    // P5/VIRSORT.PM uses 16-bit SAR, which rounds negative values down.
+    const int32_t shifted = signedLow >= 0 ? signedLow / 16
+                                           : -((-signedLow + 15) / 16);
+    return static_cast<uint16_t>(shifted);
+}
+
+static void originalVirSortReference(const int32_t* values, int count, int shift,
+                                     int32_t* order) {
+    // Test-only model of the original four stable 4-bit passes. Each pass
+    // scatters in input order and gathers buckets 15..0 for far-to-near order.
+    std::array<uint32_t, kVirSortMax> records{};
+    std::array<uint32_t, kVirSortMax * 16> next{};
+    for (int i = 0; i < count; ++i)
+        records[i] = (static_cast<uint32_t>(i) << 16) |
+                     originalVirSortKey(values[i], shift);
+
+    for (int bit = 0; bit < 16; bit += 4) {
+        std::array<int, 16> counts{};
+        for (int i = 0; i < count; ++i) {
+            const unsigned bucket = (records[i] >> bit) & 15u;
+            next[static_cast<std::size_t>(bucket) * kVirSortMax + counts[bucket]++] = records[i];
+        }
+        int out = 0;
+        for (int bucket = 15; bucket >= 0; --bucket) {
+            const uint32_t* first = next.data() + static_cast<std::size_t>(bucket) * kVirSortMax;
+            for (int i = 0; i < counts[bucket]; ++i) records[out++] = first[i];
+        }
+    }
+    for (int i = 0; i < count; ++i) order[i] = static_cast<int32_t>(records[i] >> 16);
+}
+
+static bool checkVirSort(const int32_t* keys, int count, int shift, int trial) {
+    std::array<int32_t, kVirSortMax> order{};
+    std::array<int32_t, kVirSortMax> reference{};
+    vk_virsort(keys, count, order.data());
+    originalVirSortReference(keys, count, shift, reference.data());
+    for (int i = 0; i < count; ++i) {
+        if (order[i] != reference[i]) {
+            std::printf("FAIL virsort t=%d shift=%d order[%d]: nasm=%d radix=%d\n",
+                        trial, shift, i, order[i], reference[i]);
+            return false;
+        }
+    }
+    return true;
+}
+
 int main() {
     srand(2024);
-    const int NTRIALS = 4000, N = 64;
+    const int NTRIALS = 4000, N = kVirSortMax;
+
+    // Explicit tie and sign boundaries for P2's low16 key and P5's 16-bit SAR.
+    {
+        const uint16_t pattern[] = {
+            0x0000, 0x0001, 0x000f, 0x0010, 0x7fff, 0x8000, 0x8001, 0x800f,
+            0x8010, 0xfff0, 0xffff, 0x8000, 0x7fff, 0x0000, 0xffff, 0x0001
+        };
+        int32_t keys[N];
+        for (int i = 0; i < N; ++i) {
+            const uint32_t high = static_cast<uint32_t>((i * 977 + 0x531) & 0xffff) << 16;
+            keys[i] = static_cast<int32_t>(high | pattern[i % (sizeof(pattern) / sizeof(pattern[0]))]);
+        }
+        const int shifts[] = {0, 4};
+        for (int shift : shifts) {
+            virsort_shift = shift;
+            if (!checkVirSort(keys, N, shift, -1)) ++failures;
+        }
+        virsort_shift = 0;
+        if (!checkVirSort(keys, 1, 0, -2)) ++failures;
+        virsort_shift = 4;
+        if (!checkVirSort(keys, 1, 4, -3)) ++failures;
+        vk_virsort(nullptr, 0, nullptr);
+    }
 
     for (int t = 0; t < NTRIALS && failures < 20; t++) {
         int ax = rand() & 1023, ay = rand() & 1023, az = rand() & 1023;
@@ -47,25 +124,12 @@ int main() {
             if (vis[i] != v) { std::printf("FAIL vis t=%d flag[%d]: nasm=%d ref=%d\n",t,i,vis[i],v); if(++failures>=20)break; }
         }
 
-        // virsort on a shuffled zet array, in both key-shift modes (swiatynia city (P2)=0, torus ustep village (P5)=4)
+        // VirSort on a shuffled zet array, compared to original radix buckets
+        // in both modes (P2 shift=0, P5 signed 16-bit shift=4).
         int32_t keys[N]; for (int i=0;i<N;i++) keys[i]=(int32_t)((rand()%70000)-1000);
         for (int shift = 0; shift <= 4 && failures < 20; shift += 4) {
             virsort_shift = shift;
-            int32_t order[N];
-            vk_virsort(keys, N, order);
-            bool seen[256]={}; bool okperm=true;
-            for (int i=0;i<N;i++){ if(order[i]<0||order[i]>=N||seen[order[i]]){okperm=false;break;} seen[order[i]]=true; }
-            if(!okperm){ std::printf("FAIL virsort t=%d shift=%d not a permutation\n",t,shift); if(++failures>=20)break; }
-            // reference: stable DESCENDING by key (far->near)
-            int ref[N]; for (int i=0;i<N;i++) ref[i]=i;
-            for (int i=1;i<N;i++){
-                int k=ref[i];
-                uint16_t kz=(uint16_t)((int16_t)(keys[k]&0xffff)>>shift); int j=i-1;
-                while(j>=0 && (uint16_t)((int16_t)(keys[ref[j]]&0xffff)>>shift) < kz){ ref[j+1]=ref[j]; j--; }
-                ref[j+1]=k;
-            }
-            for (int i=0;i<N;i++){ if(order[i]!=ref[i]){
-                std::printf("FAIL virsort t=%d shift=%d order[%d]: nasm=%d ref=%d\n",t,shift,i,order[i],ref[i]); if(++failures>=20)break; } }
+            if (!checkVirSort(keys, N, shift, t)) ++failures;
         }
         virsort_shift = 0;
     }

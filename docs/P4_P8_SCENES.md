@@ -146,12 +146,15 @@ forwards. This traversal is part of the original implementation and must be
 kept with the sorter’s key ordering to reproduce overlap.
 
 face sorts the three vertices by y, computes 16.16 edge slopes, computes
-16-bit UV slopes, clips the vertical span to rows 0..199, and fills one
-scanline at a time. Horizontal middle-edge handling is selected by pom.
-The source rasterizer writes directly to the indexed framebuffer and is
-opaque. The port retains the same projected/cull/sort decisions; its processorek
-Nevosolek (P4) bounded NASM triangle helper is the production scan conversion.
-The C++ triangle implementation remains only as a differential oracle.
+16-bit UV slopes, clips the vertical span, and fills one scanline at a time.
+Horizontal middle-edge handling is selected by pom. The source rasterizer
+writes directly to the indexed framebuffer and is opaque. The production NASM
+helper and the C++ reference now use this fixed-point scan conversion: integer
+division is limited to edge and span setup, row bases advance by 320 bytes, and
+the original packed-UV, byte-wrap, span-coverage, and overflow rules are kept.
+The NASM helper clips each row before writing and has no floating-point work
+in its pixel loop. `processorek_nevosolek.raster` compares complete frame
+buffers against the C++ source model, including clipped and overflow cases.
 
 ## 3. processorek Nevosolek (P4): tunnel, plate, CPU detail, and chrome object
 
