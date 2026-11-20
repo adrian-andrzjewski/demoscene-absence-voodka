@@ -59,13 +59,50 @@ require a desktop, D3D11, and WASAPI:
 ctest --test-dir port\build\Release -C Release --output-on-failure `
   -R "^enhanced_renderer\.unit$"
 ctest --test-dir port\build\Release -C Release --output-on-failure `
-  -R "^(enhanced_renderer\.parallel|render\.enhanced_p[25]_scene)$"
+  -R "^(enhanced_renderer\.parallel|win32\.production_entry|render\.enhanced_p[25]_scene)$"
 ```
 
 The unit suite includes a texture-repeat seam check: nearest sampling at
 U=255.5 selects texel 255, while bilinear sampling blends the 255/0 texels
 across the U=256 boundary. On 2026-11-20, both renderer unit tests and both P2
 and P5 scene smokes passed in the Release build.
+
+## Versioned texture views and samplers
+
+`port/platform/enhanced_renderer.h` defines `VoodkaEnhancedTextureViewV1`,
+`VoodkaEnhancedMipLevelV1`, and `VoodkaEnhancedSamplerStateV1`, submitted through
+`vk_enhanced_submit_triangle_v1`. The records are enhanced-path extensions; the
+48-byte exact material ABI and the existing assembly submit symbol are
+unchanged. The legacy submit wrapper constructs a 256x256 INDEX8, 256-byte
+stride, repeat-on-both-axes view to preserve existing behavior.
+
+V1 validates struct size/version, the INDEX8 base format, nonzero dimensions,
+row stride, overflow-safe required storage bytes, optional mip count and
+successive half-size dimensions, and sampler filter/wrap values before
+queueing the triangle. The sampler supports inherited/nearest/bilinear filtering
+and independent repeat/clamp addressing. An optional index offset is applied
+modulo 256 before palette lookup. Null sampler state inherits the renderer-wide
+filter and repeats both axes. Texture and mip pointers and their storage must
+remain immutable and alive through `vk_enhanced_end_frame`; invalid descriptors
+trigger the existing exact fallback.
+
+The current sampler reads only the base INDEX8 level. RGB8 is accepted only for
+optional mip metadata; mip levels are validated and retained but not sampled.
+Palette identity and epoch are likewise retained as opaque metadata, with no
+cache invalidation behavior yet. The P2/P5 assembly callers still use the legacy
+entry point, so production scene submissions do not yet provide their asset
+dimensions. The V1 path is currently exercised by unit tests.
+
+On 2026-11-20, `enhanced_renderer.unit` tested padded rows and 256x128, 256x152,
+256x172, 256x200, and 128x152 images; U/V repeat and clamp edges; bilinear
+override; index wrapping; optional mip metadata; truncated storage; and invalid
+versions, formats, flags, dimensions, and sampler values. Unit, parallel
+determinism, production-entry, and enhanced P2/P5 scene tests passed 5/5. The
+capture harness produced identical repeat hashes for 473/473 P2 frames and
+223/223 P5 frames in both exact and enhanced modes. Sampled P2 palette-transition
+and P5 water-motion PNGs were inspected; the frames rendered without obvious
+artifacts. These scene captures use the legacy submit entry point and validate
+compatibility, not the V1 generic sampler.
 
 ## Synthetic filter quality oracle
 
@@ -166,7 +203,7 @@ bilinear counts are successful texture samples; `indexed_texel_reads` counts
 the indexed texture loads (four per bilinear sample); `fallback` indicates an
 exact-renderer fallback. Tile-local counters are summed after workers finish.
 
-## Measurement snapshot
+## Historical measurement snapshot before V1 texture views
 
 On the AMD Ryzen 5 3600 host (12 logical processors), the Release benchmark
 reported the following medians. Timing covers renderer setup, preparation,
@@ -179,10 +216,29 @@ region.
 | 640x400 | 31.7163 ms | 7.5148 ms | 4.1685x |
 | 1280x800 | 132.3075 ms | 29.7085 ms | 4.4663x |
 
-All worker-count checksums remained identical. Against the pre-instrumentation
-snapshot, serial results changed by -0.3%, -6.0%, and +5.0% at these sizes, with
-no consistent direction across one-run comparisons. Treat these host timings as
-a baseline, not a performance claim; repeat the benchmark before tuning.
+All worker-count checksums remained identical. This earlier snapshot predates
+the V1 descriptor work; the same-run comparison below is the relevant timing
+check for this change.
+
+### V1 descriptor change comparison
+
+On the same AMD Ryzen 5 3600 host, a one-run Release benchmark before and after
+the descriptor change produced these p50 frame times. The benchmark workload
+uses the existing legacy 256x256 submit path, so it checks compatibility-path
+overhead and does not measure generic V1 sampling performance.
+
+| Output | Serial before → after | Change | 8 workers before → after | Change |
+|---|---:|---:|---:|---:|
+| 320x200 | 8.3556 → 8.6163 ms | +3.1% | 1.7903 → 1.9506 ms | +8.9% |
+| 640x400 | 32.8680 → 35.7881 ms | +8.9% | 7.8076 → 8.9405 ms | +14.5% |
+| 1280x800 | 126.0107 → 128.2732 ms | +1.8% | 27.8416 → 28.6212 ms | +2.8% |
+
+Checksums matched before/after at each scale and across worker counts. This
+single-run comparison showed +1.8% to +14.5% changes, with noticeable variance
+at 640x400. Because this workload exercises the legacy view and the sample count
+is limited, the timing does not establish whether the descriptor change caused
+the differences. Benchmark the V1 generic path with representative scene
+descriptors after wiring asset loaders before making a filtering-cost claim.
 
 The renderer is implemented in `port/platform/enhanced_renderer.cpp` and is
 linked only into `VOODKA_REFERENCE`. `p2draw.asm` submits camera-space triangle

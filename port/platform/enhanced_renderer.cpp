@@ -51,6 +51,8 @@ struct Command {
     VoodkaEnhancedTriangleInput input{};
     VoodkaRenderTriangle exactTriangle{};
     VoodkaRenderMaterial material{};
+    VoodkaEnhancedTextureViewV1 textureView{};
+    VoodkaEnhancedSamplerStateV1 samplerState{};
     int32_t pointCamera[3]{};
     int32_t pointScreen[2]{};
     uint32_t pointColor = 0;
@@ -72,10 +74,26 @@ struct ScreenVertex {
     double vOverDepth = 0.0;
 };
 
+struct TextureSamplingState {
+    const uint8_t* pixels = nullptr;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t rowStride = 0;
+    int32_t indexOffset = 0;
+    uint8_t filter = VK_ENHANCED_FILTER_NEAREST;
+    uint8_t wrapU = VK_ENHANCED_WRAP_REPEAT;
+    uint8_t wrapV = VK_ENHANCED_WRAP_REPEAT;
+    uint8_t flags = 0;
+};
+static_assert(sizeof(TextureSamplingState) == 32);
+
+constexpr uint8_t kTextureSamplingIndexOffset = 0x01;
+constexpr uint8_t kTextureSamplingFast256Repeat = 0x02;
+
 struct PreparedPrimitive {
     PrimitiveKind kind = PrimitiveKind::Triangle;
     ScreenVertex vertex[3]{};
-    const uint8_t* texture = nullptr;
+    TextureSamplingState texture{};
     int minX = 0;
     int minY = 0;
     int maxX = -1;
@@ -93,6 +111,69 @@ struct TileRenderStats {
     uint64_t bilinearSamples = 0;
     uint64_t indexedTexelReads = 0;
 };
+
+bool hasValidImageStorage(const uint8_t* pixels, uint64_t byteLength,
+                          uint32_t width, uint32_t height,
+                          uint32_t rowStride, uint32_t format) {
+    if (!pixels || width == 0 || height == 0) return false;
+    uint64_t bytesPerPixel = 0;
+    if (format == VK_ENHANCED_TEXEL_INDEX8) bytesPerPixel = 1;
+    else if (format == VK_ENHANCED_TEXEL_RGB8) bytesPerPixel = 3;
+    else return false;
+    const uint64_t rowBytes = static_cast<uint64_t>(width) * bytesPerPixel;
+    if (rowStride < rowBytes) return false;
+    const uint64_t priorRows = static_cast<uint64_t>(height - 1);
+    if (priorRows != 0 && rowStride >
+        (std::numeric_limits<uint64_t>::max() - rowBytes) / priorRows)
+        return false;
+    const uint64_t requiredBytes = priorRows * rowStride + rowBytes;
+    return requiredBytes <= byteLength;
+}
+
+bool isValidTextureViewV1(const VoodkaEnhancedTextureViewV1& view) {
+    if (view.struct_size < sizeof(VoodkaEnhancedTextureViewV1) ||
+        view.version != VK_ENHANCED_TEXTURE_VIEW_VERSION_1 ||
+        view.format != VK_ENHANCED_TEXEL_INDEX8 || view.reserved != 0 ||
+        (view.transform_flags & ~VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET) != 0 ||
+        (!(view.transform_flags & VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET) &&
+         view.index_offset != 0) ||
+        !hasValidImageStorage(view.pixels, view.byte_length, view.width,
+                              view.height, view.row_stride, view.format))
+        return false;
+    if (view.mip_level_count > VK_ENHANCED_MAX_MIP_LEVELS ||
+        ((view.mip_level_count == 0) != (view.mip_levels == nullptr)))
+        return false;
+
+    uint32_t expectedWidth = view.width;
+    uint32_t expectedHeight = view.height;
+    for (uint32_t i = 0; i < view.mip_level_count; ++i) {
+        expectedWidth = std::max(1u, expectedWidth / 2);
+        expectedHeight = std::max(1u, expectedHeight / 2);
+        const VoodkaEnhancedMipLevelV1& level = view.mip_levels[i];
+        if (level.width != expectedWidth || level.height != expectedHeight ||
+            !hasValidImageStorage(level.pixels, level.byte_length,
+                                  level.width, level.height,
+                                  level.row_stride, level.format))
+            return false;
+    }
+    return true;
+}
+
+bool isValidSamplerStateV1(const VoodkaEnhancedSamplerStateV1& sampler) {
+    return sampler.struct_size >= sizeof(VoodkaEnhancedSamplerStateV1) &&
+           sampler.version == VK_ENHANCED_SAMPLER_STATE_VERSION_1 &&
+           sampler.filter <= VK_ENHANCED_SAMPLER_FILTER_BILINEAR &&
+           sampler.wrap_u <= VK_ENHANCED_WRAP_CLAMP &&
+           sampler.wrap_v <= VK_ENHANCED_WRAP_CLAMP;
+}
+
+VoodkaEnhancedSamplerStateV1 defaultSamplerState() {
+    return {sizeof(VoodkaEnhancedSamplerStateV1),
+            VK_ENHANCED_SAMPLER_STATE_VERSION_1,
+            VK_ENHANCED_SAMPLER_FILTER_INHERIT,
+            VK_ENHANCED_WRAP_REPEAT,
+            VK_ENHANCED_WRAP_REPEAT};
+}
 
 int64_t edge(const ScreenVertex& a, const ScreenVertex& b,
              int64_t px, int64_t py) {
@@ -396,6 +477,33 @@ public:
         command.input = *input;
         command.exactTriangle = *exactTriangle;
         command.material = *material;
+        command.textureView = legacyTextureView(material->texture0);
+        command.samplerState = defaultSamplerState();
+        submit(command);
+    }
+
+    void submitTriangleV1(VoodkaRenderWorkerContext* worker,
+                          const VoodkaRenderTriangle* exactTriangle,
+                          const VoodkaRenderMaterial* material,
+                          const VoodkaEnhancedTriangleInput* input,
+                          const VoodkaEnhancedTextureViewV1* textureView,
+                          const VoodkaEnhancedSamplerStateV1* samplerState) {
+        if (!activeFrame_ || worker != worker_ || !exactTriangle ||
+            !material || !input)
+            return;
+        Command command{};
+        command.kind = PrimitiveKind::Triangle;
+        command.input = *input;
+        command.exactTriangle = *exactTriangle;
+        command.material = *material;
+        if (!textureView || !isValidTextureViewV1(*textureView) ||
+            (samplerState && !isValidSamplerStateV1(*samplerState))) {
+            fallbackAll();
+            drawExact(command);
+            return;
+        }
+        command.textureView = *textureView;
+        command.samplerState = samplerState ? *samplerState : defaultSamplerState();
         submit(command);
     }
 
@@ -453,6 +561,21 @@ public:
     }
 
 private:
+    static VoodkaEnhancedTextureViewV1 legacyTextureView(const uint8_t* pixels) {
+        VoodkaEnhancedTextureViewV1 view{};
+        view.struct_size = sizeof(VoodkaEnhancedTextureViewV1);
+        view.version = VK_ENHANCED_TEXTURE_VIEW_VERSION_1;
+        view.pixels = pixels;
+        if (pixels) {
+            view.byte_length = 256u * 256u;
+            view.width = 256;
+            view.height = 256;
+            view.row_stride = 256;
+        }
+        view.format = VK_ENHANCED_TEXEL_INDEX8;
+        return view;
+    }
+
     static uint32_t backgroundThreadCount(uint32_t requestedTotal) {
         uint32_t total = requestedTotal;
         if (total == 0) {
@@ -675,7 +798,28 @@ private:
                                 p.vertex[2].x, p.vertex[2].y);
             if (area == 0) continue;
             if (area < 0) std::swap(p.vertex[1], p.vertex[2]);
-            p.texture = command.material.texture0;
+            const VoodkaEnhancedTextureViewV1& view = command.textureView;
+            const VoodkaEnhancedSamplerStateV1& sampler = command.samplerState;
+            const uint32_t filter = sampler.filter == VK_ENHANCED_SAMPLER_FILTER_INHERIT
+                ? options_.filter
+                : (sampler.filter == VK_ENHANCED_SAMPLER_FILTER_NEAREST
+                       ? VK_ENHANCED_FILTER_NEAREST
+                       : VK_ENHANCED_FILTER_BILINEAR);
+            p.texture.pixels = view.pixels;
+            p.texture.width = view.width;
+            p.texture.height = view.height;
+            p.texture.rowStride = view.row_stride;
+            p.texture.indexOffset = view.index_offset;
+            p.texture.filter = static_cast<uint8_t>(filter);
+            p.texture.wrapU = static_cast<uint8_t>(sampler.wrap_u);
+            p.texture.wrapV = static_cast<uint8_t>(sampler.wrap_v);
+            if (view.transform_flags & VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET)
+                p.texture.flags |= kTextureSamplingIndexOffset;
+            if (view.width == 256 && view.height == 256 &&
+                view.row_stride == 256 && sampler.wrap_u == VK_ENHANCED_WRAP_REPEAT &&
+                sampler.wrap_v == VK_ENHANCED_WRAP_REPEAT &&
+                !(view.transform_flags & VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET))
+                p.texture.flags |= kTextureSamplingFast256Repeat;
             p.exactCommand = commandIndex;
             p.shade = shade;
             if (!setTriangleBounds(p)) continue;
@@ -772,10 +916,14 @@ private:
                                       static_cast<int>(height_) - 1);
         for (uint32_t i = tileOffsets_[tile]; i < tileOffsets_[tile + 1]; ++i) {
             const PreparedPrimitive& p = prepared_[refs_[i]];
-            if (p.kind == PrimitiveKind::Triangle)
-                rasterTriangle(p, tileMinX, tileMinY, tileMaxX, tileMaxY, stats);
-            else
+            if (p.kind == PrimitiveKind::Triangle) {
+                if (p.texture.flags & kTextureSamplingFast256Repeat)
+                    rasterTriangle<true>(p, tileMinX, tileMinY, tileMaxX, tileMaxY, stats);
+                else
+                    rasterTriangle<false>(p, tileMinX, tileMinY, tileMaxX, tileMaxY, stats);
+            } else {
                 rasterPoint(p, stats);
+            }
         }
     }
 
@@ -791,19 +939,37 @@ private:
         color_[pixel] = shadeMap_[p.shade][static_cast<uint8_t>(command.pointColor)];
     }
 
-    uint8_t sampleColor(const uint8_t* texture, double u, double v,
-                        uint8_t shade, TileRenderStats* stats) const {
-        if (!texture) return shadeMap_[shade][0];
+    static double normalizeCoordinate(double coordinate, uint32_t extent,
+                                     double inverseExtent,
+                                     uint32_t wrapMode) {
+        if (wrapMode == VK_ENHANCED_WRAP_REPEAT) {
+            coordinate -= std::floor(coordinate * inverseExtent) * extent;
+            return coordinate;
+        }
+        return std::clamp(coordinate, 0.0, static_cast<double>(extent - 1));
+    }
+
+    static uint8_t transformIndex(uint8_t index,
+                                  const TextureSamplingState& texture) {
+        if (!(texture.flags & kTextureSamplingIndexOffset))
+            return index;
+        return static_cast<uint8_t>(static_cast<uint32_t>(index) +
+                                    static_cast<uint32_t>(texture.indexOffset));
+    }
+
+    uint8_t sampleColor256(const uint8_t* pixels, double u, double v,
+                           uint8_t shade, uint32_t filter,
+                           TileRenderStats* stats) const {
         u -= std::floor(u / 256.0) * 256.0;
         v -= std::floor(v / 256.0) * 256.0;
-        if (options_.filter == VK_ENHANCED_FILTER_NEAREST) {
+        if (filter == VK_ENHANCED_FILTER_NEAREST) {
             const uint32_t x = static_cast<uint32_t>(std::floor(u)) & 255u;
             const uint32_t y = static_cast<uint32_t>(std::floor(v)) & 255u;
             if (stats) {
                 ++stats->nearestSamples;
                 ++stats->indexedTexelReads;
             }
-            return shadeMap_[shade][texture[y * 256u + x]];
+            return shadeMap_[shade][pixels[y * 256u + x]];
         }
 
         const uint32_t x0 = static_cast<uint32_t>(std::floor(u)) & 255u;
@@ -812,10 +978,10 @@ private:
         const uint32_t y1 = (y0 + 1) & 255u;
         const double fx = u - std::floor(u);
         const double fy = v - std::floor(v);
-        const uint8_t i00 = texture[y0 * 256u + x0];
-        const uint8_t i10 = texture[y0 * 256u + x1];
-        const uint8_t i01 = texture[y1 * 256u + x0];
-        const uint8_t i11 = texture[y1 * 256u + x1];
+        const uint8_t i00 = pixels[y0 * 256u + x0];
+        const uint8_t i10 = pixels[y0 * 256u + x1];
+        const uint8_t i01 = pixels[y1 * 256u + x0];
+        const uint8_t i11 = pixels[y1 * 256u + x1];
         if (stats) {
             ++stats->bilinearSamples;
             stats->indexedTexelReads += 4;
@@ -837,8 +1003,79 @@ private:
             static_cast<uint8_t>(std::clamp(std::lround(rgb[2]), 0l, 255l)));
     }
 
+    uint8_t sampleColorGeneric(const TextureSamplingState& texture,
+                               double u, double v, uint8_t shade,
+                               double inverseWidth, double inverseHeight,
+                               TileRenderStats* stats) const {
+        if (!texture.pixels) return shadeMap_[shade][0];
+        u = normalizeCoordinate(u, texture.width, inverseWidth,
+                                texture.wrapU);
+        v = normalizeCoordinate(v, texture.height, inverseHeight,
+                                texture.wrapV);
+        const uint32_t x0 = static_cast<uint32_t>(std::floor(u));
+        const uint32_t y0 = static_cast<uint32_t>(std::floor(v));
+        if (texture.filter == VK_ENHANCED_FILTER_NEAREST) {
+            if (stats) {
+                ++stats->nearestSamples;
+                ++stats->indexedTexelReads;
+            }
+            uint8_t index = texture.pixels[
+                static_cast<size_t>(y0) * texture.rowStride + x0];
+            if (texture.flags & kTextureSamplingIndexOffset)
+                index = transformIndex(index, texture);
+            return shadeMap_[shade][index];
+        }
+
+        const uint32_t x1 = texture.wrapU == VK_ENHANCED_WRAP_REPEAT
+            ? (x0 + 1 < texture.width ? x0 + 1 : 0)
+            : std::min(x0 + 1, texture.width - 1);
+        const uint32_t y1 = texture.wrapV == VK_ENHANCED_WRAP_REPEAT
+            ? (y0 + 1 < texture.height ? y0 + 1 : 0)
+            : std::min(y0 + 1, texture.height - 1);
+        const double fx = u - std::floor(u);
+        const double fy = v - std::floor(v);
+        uint8_t i00 = texture.pixels[static_cast<size_t>(y0) * texture.rowStride + x0];
+        uint8_t i10 = texture.pixels[static_cast<size_t>(y0) * texture.rowStride + x1];
+        uint8_t i01 = texture.pixels[static_cast<size_t>(y1) * texture.rowStride + x0];
+        uint8_t i11 = texture.pixels[static_cast<size_t>(y1) * texture.rowStride + x1];
+        if (texture.flags & kTextureSamplingIndexOffset) {
+            i00 = transformIndex(i00, texture);
+            i10 = transformIndex(i10, texture);
+            i01 = transformIndex(i01, texture);
+            i11 = transformIndex(i11, texture);
+        }
+        if (stats) {
+            ++stats->bilinearSamples;
+            stats->indexedTexelReads += 4;
+        }
+        double rgb[3]{};
+        for (int c = 0; c < 3; ++c) {
+            const double c00 = palette_[i00 * 3 + c];
+            const double c10 = palette_[i10 * 3 + c];
+            const double c01 = palette_[i01 * 3 + c];
+            const double c11 = palette_[i11 * 3 + c];
+            const double top = c00 + (c10 - c00) * fx;
+            const double bottom = c01 + (c11 - c01) * fx;
+            const double factor = 0.25 + 0.75 * shade / 15.0;
+            rgb[c] = (top + (bottom - top) * fy) * factor;
+        }
+        return colorCubeLookup(
+            static_cast<uint8_t>(std::clamp(std::lround(rgb[0]), 0l, 255l)),
+            static_cast<uint8_t>(std::clamp(std::lround(rgb[1]), 0l, 255l)),
+            static_cast<uint8_t>(std::clamp(std::lround(rgb[2]), 0l, 255l)));
+    }
+
+    template<bool FastTexture>
     void rasterTriangle(const PreparedPrimitive& p, int tileMinX, int tileMinY,
                         int tileMaxX, int tileMaxY, TileRenderStats* stats) {
+        double inverseWidth = 0.0;
+        double inverseHeight = 0.0;
+        if constexpr (!FastTexture) {
+            if (p.texture.width != 0 && p.texture.height != 0) {
+                inverseWidth = 1.0 / p.texture.width;
+                inverseHeight = 1.0 / p.texture.height;
+            }
+        }
         const ScreenVertex& v0 = p.vertex[0];
         const ScreenVertex& v1 = p.vertex[1];
         const ScreenVertex& v2 = p.vertex[2];
@@ -902,7 +1139,15 @@ private:
                                                   w2 * v2.vOverDepth;
                         const double u = uOverDepth / invDepth;
                         const double v = vOverDepth / invDepth;
-                        color_[pixel] = sampleColor(p.texture, u, v, p.shade, stats);
+                        if constexpr (FastTexture) {
+                            color_[pixel] = sampleColor256(
+                                p.texture.pixels, u, v, p.shade,
+                                p.texture.filter, stats);
+                        } else {
+                            color_[pixel] = sampleColorGeneric(
+                                p.texture, u, v, p.shade,
+                                inverseWidth, inverseHeight, stats);
+                        }
                     }
                 }
                 e0 += stepX0;
@@ -1029,6 +1274,17 @@ extern "C" void vk_enhanced_submit_triangle(
     const VoodkaRenderMaterial* material,
     const VoodkaEnhancedTriangleInput* input) {
     g_renderer.submitTriangle(worker, exactTriangle, material, input);
+}
+
+extern "C" void vk_enhanced_submit_triangle_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exactTriangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedTriangleInput* input,
+    const VoodkaEnhancedTextureViewV1* textureView,
+    const VoodkaEnhancedSamplerStateV1* samplerState) {
+    g_renderer.submitTriangleV1(worker, exactTriangle, material, input,
+                                textureView, samplerState);
 }
 
 extern "C" void vk_enhanced_submit_point(

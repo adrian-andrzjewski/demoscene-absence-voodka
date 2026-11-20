@@ -205,6 +205,48 @@ bool render(const std::vector<TriangleJob>& triangles,
     return surface.guardsIntact();
 }
 
+bool renderWithView(const std::vector<TriangleJob>& triangles,
+                    const VoodkaEnhancedTextureViewV1& textureView,
+                    const VoodkaEnhancedSamplerStateV1* samplerState,
+                    const Options& options, Surface& surface) {
+    const VoodkaEnhancedRendererOptions config = rendererOptions(options);
+    if (!vk_enhanced_configure(&config) ||
+        !vk_enhanced_begin_frame(&surface.frame, surface.worker.get()))
+        return false;
+    for (const TriangleJob& job : triangles) {
+        VoodkaRenderTriangle exactTriangle{};
+        exactTriangle.flags = 1;
+        VoodkaRenderMaterial material{};
+        material.texture0 = job.texture;
+        vk_enhanced_submit_triangle_v1(surface.worker.get(), &exactTriangle,
+                                       &material, &job.input, &textureView,
+                                       samplerState);
+    }
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    return surface.guardsIntact();
+}
+
+VoodkaEnhancedTextureViewV1 makeTextureView(
+    const uint8_t* pixels, uint64_t byteLength, uint32_t width,
+    uint32_t height, uint32_t rowStride) {
+    VoodkaEnhancedTextureViewV1 view{};
+    view.struct_size = sizeof(VoodkaEnhancedTextureViewV1);
+    view.version = VK_ENHANCED_TEXTURE_VIEW_VERSION_1;
+    view.pixels = pixels;
+    view.byte_length = byteLength;
+    view.width = width;
+    view.height = height;
+    view.row_stride = rowStride;
+    view.format = VK_ENHANCED_TEXEL_INDEX8;
+    return view;
+}
+
+VoodkaEnhancedSamplerStateV1 makeSampler(uint32_t filter, uint32_t wrapU,
+                                         uint32_t wrapV) {
+    return {sizeof(VoodkaEnhancedSamplerStateV1),
+            VK_ENHANCED_SAMPLER_STATE_VERSION_1, filter, wrapU, wrapV};
+}
+
 bool check(bool condition, const char* name, const char* message) {
     if (condition) return true;
     std::fprintf(stderr, "[enhanced_renderer] %s: %s\n", name, message);
@@ -381,6 +423,196 @@ bool testTextureWrapSeam() {
     return check(bilinearSurface.at(160, 100) >= 90 &&
                  bilinearSurface.at(160, 100) <= 110, "bilinear wrap seam",
                  "bilinear sampling did not blend texels across U=256");
+}
+
+bool testTextureViewDimensionsAndSamplers() {
+    setGrayPalette();
+    struct Dimensions { uint32_t width; uint32_t height; };
+    constexpr Dimensions dimensions[] = {
+        {256, 128}, {256, 152}, {256, 172}, {256, 200}, {128, 152},
+    };
+    const auto nearestSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_NEAREST, VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_WRAP_REPEAT);
+    for (const Dimensions size : dimensions) {
+        const uint32_t stride = size.width + 13;
+        std::vector<uint8_t> texture(static_cast<size_t>(stride) * size.height, 0xee);
+        for (uint32_t y = 0; y < size.height; ++y)
+            std::fill_n(texture.data() + static_cast<size_t>(y) * stride,
+                        size.width, static_cast<uint8_t>(y));
+        const VoodkaEnhancedTextureViewV1 view = makeTextureView(
+            texture.data(), texture.size(), size.width, size.height, stride);
+        const TriangleJob job{simpleTriangle(5550, 20.0, size.height - 0.5),
+                              texture.data()};
+        Surface nearest(0), repeated(0), clamped(0);
+        if (!check(renderWithView({job}, view, &nearestSampler,
+                                 {1, 0, VK_ENHANCED_FILTER_NEAREST, 1}, nearest),
+                   "texture view dimensions", "nearest padded-stride render failed"))
+            return false;
+        const auto repeatSampler = makeSampler(
+            VK_ENHANCED_SAMPLER_FILTER_BILINEAR, VK_ENHANCED_WRAP_REPEAT,
+            VK_ENHANCED_WRAP_REPEAT);
+        const auto clampSampler = makeSampler(
+            VK_ENHANCED_SAMPLER_FILTER_BILINEAR, VK_ENHANCED_WRAP_REPEAT,
+            VK_ENHANCED_WRAP_CLAMP);
+        if (!check(renderWithView({job}, view, &repeatSampler,
+                                 {1, 0, VK_ENHANCED_FILTER_NEAREST, 1}, repeated) &&
+                   renderWithView({job}, view, &clampSampler,
+                                 {1, 0, VK_ENHANCED_FILTER_NEAREST, 1}, clamped),
+                   "texture V sampler", "repeat/clamp edge render failed"))
+            return false;
+        const uint8_t nearestValue = nearest.at(160, 100);
+        const uint8_t repeatedValue = repeated.at(160, 100);
+        const uint8_t clampedValue = clamped.at(160, 100);
+        if (!check(nearestValue > size.height * 0.75 &&
+                   repeatedValue > size.height * 0.30 &&
+                   repeatedValue < size.height * 0.65 &&
+                   clampedValue > repeatedValue + size.height * 0.25,
+                   "texture view dimensions",
+                   "height, stride, repeat seam, or clamp edge was ignored"))
+            return false;
+    }
+
+    constexpr uint32_t width = 128;
+    constexpr uint32_t height = 152;
+    constexpr uint32_t stride = width + 9;
+    std::vector<uint8_t> horizontal(static_cast<size_t>(stride) * height, 0xee);
+    for (uint32_t y = 0; y < height; ++y)
+        for (uint32_t x = 0; x < width; ++x)
+            horizontal[static_cast<size_t>(y) * stride + x] =
+                static_cast<uint8_t>(x);
+    VoodkaEnhancedTextureViewV1 horizontalView = makeTextureView(
+        horizontal.data(), horizontal.size(), width, height, stride);
+    const TriangleJob horizontalJob{
+        simpleTriangle(5550, width - 0.5, 32.0), horizontal.data()};
+    const auto repeatU = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_BILINEAR, VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_WRAP_CLAMP);
+    const auto clampU = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_BILINEAR, VK_ENHANCED_WRAP_CLAMP,
+        VK_ENHANCED_WRAP_CLAMP);
+    Surface repeatSurface(0), clampSurface(0);
+    if (!check(renderWithView({horizontalJob}, horizontalView, &repeatU,
+                              {1, 0, VK_ENHANCED_FILTER_NEAREST, 1}, repeatSurface) &&
+               renderWithView({horizontalJob}, horizontalView, &clampU,
+                              {1, 0, VK_ENHANCED_FILTER_NEAREST, 1}, clampSurface),
+               "texture U sampler", "repeat/clamp U rendering failed"))
+        return false;
+    if (!check(clampSurface.at(160, 100) > repeatSurface.at(160, 100) + 40,
+               "texture U sampler", "bilinear U repeat did not cross the texture seam"))
+        return false;
+
+    std::vector<uint8_t> blend = solidTexture(0);
+    blend[10u * 256u + 11u] = 200;
+    blend[11u * 256u + 11u] = 200;
+    const auto blendView = makeTextureView(
+        blend.data(), blend.size(), 256, 256, 256);
+    const TriangleJob blendJob{simpleTriangle(5550, 10.5, 10.5), blend.data()};
+    const auto forcedBilinear = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_BILINEAR, VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_WRAP_REPEAT);
+    Surface bilinearOverride(0);
+    if (!check(renderWithView({blendJob}, blendView, &forcedBilinear,
+                              {1, 0, VK_ENHANCED_FILTER_NEAREST, 1}, bilinearOverride),
+               "sampler filter override", "explicit bilinear state failed to render"))
+        return false;
+    if (!check(bilinearOverride.at(160, 100) >= 90 &&
+               bilinearOverride.at(160, 100) <= 110,
+               "sampler filter override", "sampler state did not override global nearest"))
+        return false;
+
+    auto shiftedTexture = solidTexture(250);
+    auto shiftedView = makeTextureView(
+        shiftedTexture.data(), shiftedTexture.size(), 256, 256, 256);
+    shiftedView.index_offset = 10;
+    shiftedView.transform_flags = VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET;
+    const TriangleJob shiftedJob{
+        simpleTriangle(5550, 20.0, 20.0), shiftedTexture.data()};
+    Surface shifted(0);
+    if (!check(renderWithView({shiftedJob}, shiftedView, &nearestSampler,
+                              {1, 0, VK_ENHANCED_FILTER_NEAREST, 1}, shifted),
+               "palette index transform", "modulo index offset failed to render"))
+        return false;
+    if (!check(shifted.at(160, 100) < 20,
+               "palette index transform", "index offset did not wrap 250 + 10 to 4"))
+        return false;
+
+    std::vector<uint8_t> rgbMip(64u * 76u * 3u, 127);
+    const VoodkaEnhancedMipLevelV1 mip{
+        rgbMip.data(), rgbMip.size(), 64, 76, 64u * 3u,
+        VK_ENHANCED_TEXEL_RGB8};
+    VoodkaEnhancedTextureViewV1 mipView = horizontalView;
+    mipView.palette_identity = 0x766f6f646b61ull;
+    mipView.palette_epoch = 17;
+    mipView.mip_levels = &mip;
+    mipView.mip_level_count = 1;
+    Surface mipSurface(0), baseSurface(0);
+    if (!check(renderWithView({horizontalJob}, mipView, &nearestSampler,
+                              {1, 0, VK_ENHANCED_FILTER_NEAREST, 1}, mipSurface) &&
+               renderWithView({horizontalJob}, horizontalView, &nearestSampler,
+                              {1, 0, VK_ENHANCED_FILTER_NEAREST, 1}, baseSurface),
+               "mip metadata", "optional RGB8 mip metadata was rejected"))
+        return false;
+    return check(mipSurface.logicalPixels() == baseSurface.logicalPixels(),
+                 "mip metadata", "base-only filters unexpectedly sampled an unused mip");
+}
+
+bool testInvalidTextureViewsFallBack() {
+    setGrayPalette();
+    constexpr uint32_t width = 128;
+    constexpr uint32_t height = 152;
+    constexpr uint32_t stride = width + 9;
+    std::vector<uint8_t> texture(static_cast<size_t>(stride) * height, 80);
+    const VoodkaEnhancedTextureViewV1 baseView = makeTextureView(
+        texture.data(), texture.size(), width, height, stride);
+    const TriangleJob job{simpleTriangle(5550, 20.0, 20.0), texture.data()};
+    const auto sampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_NEAREST, VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_WRAP_REPEAT);
+    auto expectFallback = [&](const char* name,
+                              const VoodkaEnhancedTextureViewV1& view,
+                              const VoodkaEnhancedSamplerStateV1& state) {
+        const int before = g_exactFallbackCalls;
+        Surface surface(0);
+        const bool rendered = renderWithView({job}, view, &state,
+                                             {1, 0, VK_ENHANCED_FILTER_NEAREST, 1},
+                                             surface);
+        return check(rendered && g_exactFallbackCalls == before + 1,
+                     name, "invalid descriptor did not select exact fallback safely");
+    };
+
+    VoodkaEnhancedTextureViewV1 invalid = baseView;
+    invalid.byte_length = static_cast<uint64_t>(height - 1) * stride + width - 1;
+    if (!expectFallback("truncated texture", invalid, sampler)) return false;
+    invalid = baseView;
+    invalid.row_stride = width - 1;
+    if (!expectFallback("short texture stride", invalid, sampler)) return false;
+    invalid = baseView;
+    invalid.version = VK_ENHANCED_TEXTURE_VIEW_VERSION_1 + 1;
+    if (!expectFallback("texture view version", invalid, sampler)) return false;
+    invalid = baseView;
+    invalid.struct_size = sizeof(VoodkaEnhancedTextureViewV1) - 1;
+    if (!expectFallback("texture view size", invalid, sampler)) return false;
+    invalid = baseView;
+    invalid.format = VK_ENHANCED_TEXEL_RGB8;
+    if (!expectFallback("texture view format", invalid, sampler)) return false;
+    invalid = baseView;
+    invalid.transform_flags = 0x80000000u;
+    if (!expectFallback("texture transform flags", invalid, sampler)) return false;
+    const VoodkaEnhancedMipLevelV1 badMip{
+        texture.data(), texture.size(), 63, 76, 63, VK_ENHANCED_TEXEL_INDEX8};
+    invalid = baseView;
+    invalid.mip_levels = &badMip;
+    invalid.mip_level_count = 1;
+    if (!expectFallback("invalid mip dimensions", invalid, sampler)) return false;
+    VoodkaEnhancedSamplerStateV1 invalidSampler = sampler;
+    invalidSampler.filter = VK_ENHANCED_SAMPLER_FILTER_BILINEAR + 1;
+    if (!expectFallback("invalid sampler filter", baseView, invalidSampler)) return false;
+
+    const bool expectedFallbacks = g_exactFallbackCalls == 8;
+    g_exactFallbackCalls = 0;
+    return check(expectedFallbacks, "invalid texture fallback",
+                 "fallback count did not match rejected descriptor cases");
 }
 
 bool testDepthBufferAndPainterOrder() {
@@ -1278,6 +1510,8 @@ int main(int argc, char** argv) {
           testTopLeftCoverage() &&
           testPerspectiveCorrectUv() &&
           testTextureWrapSeam() &&
+          testTextureViewDimensionsAndSamplers() &&
+          testInvalidTextureViewsFallBack() &&
           testDepthBufferAndPainterOrder() &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&
@@ -1288,7 +1522,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "[enhanced_renderer] unexpected exact fallback in synthetic cases\n");
         return 2;
     }
-    std::puts("[enhanced_renderer] clipping, coverage, UVs, depth, palette, statistics, scale, "
-              "synthetic quality, and workers passed");
+    std::puts("[enhanced_renderer] clipping, coverage, UVs, texture views, samplers, depth, "
+              "palette, statistics, scale, synthetic quality, and workers passed");
     return 0;
 }

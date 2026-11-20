@@ -16,6 +16,17 @@ enum {
     VK_ENHANCED_FILTER_BILINEAR = 1,
     VK_ENHANCED_MAX_SCALE = 4,
     VK_ENHANCED_MAX_WORKERS = 8,
+    VK_ENHANCED_TEXTURE_VIEW_VERSION_1 = 1,
+    VK_ENHANCED_SAMPLER_STATE_VERSION_1 = 1,
+    VK_ENHANCED_TEXEL_INDEX8 = 1,
+    VK_ENHANCED_TEXEL_RGB8 = 2,
+    VK_ENHANCED_SAMPLER_FILTER_INHERIT = 0,
+    VK_ENHANCED_SAMPLER_FILTER_NEAREST = 1,
+    VK_ENHANCED_SAMPLER_FILTER_BILINEAR = 2,
+    VK_ENHANCED_WRAP_REPEAT = 0,
+    VK_ENHANCED_WRAP_CLAMP = 1,
+    VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET = 1,
+    VK_ENHANCED_MAX_MIP_LEVELS = 16,
     VK_RENDER_FLAG_ENHANCED_ACTIVE = 0x80000000u,
 };
 
@@ -37,6 +48,48 @@ typedef struct VoodkaEnhancedVertexInput {
 typedef struct VoodkaEnhancedTriangleInput {
     VoodkaEnhancedVertexInput vertex[3];
 } VoodkaEnhancedTriangleInput;
+
+/* Optional mip metadata is retained by the enhanced command for future LOD
+ * filters. The current nearest/bilinear sampler reads only the base level. */
+typedef struct VoodkaEnhancedMipLevelV1 {
+    const uint8_t* pixels;
+    uint64_t byte_length;
+    uint32_t width;
+    uint32_t height;
+    uint32_t row_stride;
+    uint32_t format;
+} VoodkaEnhancedMipLevelV1;
+
+/* Versioned enhanced-only texture view. All pointers and backing bytes must
+ * remain valid and immutable through vk_enhanced_end_frame. row_stride and
+ * byte_length are measured in bytes. Palette identity/epoch are opaque cache
+ * keys; index_offset adds to each sampled index modulo 256 when its flag is set. */
+typedef struct VoodkaEnhancedTextureViewV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    const uint8_t* pixels;
+    uint64_t byte_length;
+    uint32_t width;
+    uint32_t height;
+    uint32_t row_stride;
+    uint32_t format;
+    uint64_t palette_identity;
+    uint64_t palette_epoch;
+    int32_t index_offset;
+    uint32_t transform_flags;
+    const VoodkaEnhancedMipLevelV1* mip_levels;
+    uint32_t mip_level_count;
+    uint32_t reserved;
+} VoodkaEnhancedTextureViewV1;
+
+/* INHERIT uses the renderer-wide filter selected in VoodkaEnhancedRendererOptions. */
+typedef struct VoodkaEnhancedSamplerStateV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t filter;
+    uint32_t wrap_u;
+    uint32_t wrap_v;
+} VoodkaEnhancedSamplerStateV1;
 
 /* Optional diagnostics for one completed enhanced frame. Counters stay off
  * unless explicitly enabled so normal rendering has no per-pixel accounting. */
@@ -70,6 +123,16 @@ void vk_enhanced_submit_triangle(VoodkaRenderWorkerContext* worker,
                                  const VoodkaRenderTriangle* exact_triangle,
                                  const VoodkaRenderMaterial* material,
                                  const VoodkaEnhancedTriangleInput* input);
+/* Explicit descriptor entry point. Invalid descriptors cause the same exact
+ * fallback used for enhanced resource failures; sampler_state may be null to
+ * inherit the configured filter and repeat wrapping. */
+void vk_enhanced_submit_triangle_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exact_triangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedTriangleInput* input,
+    const VoodkaEnhancedTextureViewV1* texture_view,
+    const VoodkaEnhancedSamplerStateV1* sampler_state);
 void vk_enhanced_submit_point(VoodkaRenderWorkerContext* worker,
                               const int32_t camera_xyz[3],
                               const int32_t screen_xy[2], uint32_t color);
@@ -82,6 +145,9 @@ void vk_enhanced_end_frame(VoodkaRenderFrameContext* frame,
 static_assert(sizeof(VoodkaEnhancedRendererOptions) == 20);
 static_assert(sizeof(VoodkaEnhancedVertexInput) == 16);
 static_assert(sizeof(VoodkaEnhancedTriangleInput) == 48);
+static_assert(sizeof(VoodkaEnhancedMipLevelV1) == 32);
+static_assert(sizeof(VoodkaEnhancedTextureViewV1) == 80);
+static_assert(sizeof(VoodkaEnhancedSamplerStateV1) == 20);
 static_assert(sizeof(VoodkaEnhancedRendererStats) == 80);
 #endif
 

@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-This document defines an iterative texture-filtering architecture for the Voodka Windows x64 port, based on the source reviewed on 2026-11-20. The Phase 0 capture-oracle item is implemented; unchecked checklist items remain proposed work. The original DOS source and release assets remain outside this effort.
+This document defines an iterative texture-filtering architecture for the Voodka Windows x64 port, based on the source reviewed on 2026-11-20. The Phase 0 capture-oracle item and the first Phase 1 texture-view contract are implemented; unchecked checklist items remain proposed work. The original DOS source and release assets remain outside this effort.
 
 The target is a high-quality CPU software renderer for P2/P5 world geometry, with a path to other triangle materials after their semantics are characterized. The shipped exact renderer remains available for historical appearance, deterministic comparisons, and constrained hardware.
 
@@ -26,7 +26,7 @@ The D3D11 assembly and C++ presenters use point sampling with clamp addressing t
 
 ### Optional enhanced path
 
-VOODKA_REFERENCE can select the tiled CPU renderer for P2/P5. It supports internal scale 1–4, depth on/off, nearest/bilinear filtering, and up to eight workers. The default is scale 2, depth on, and bilinear filtering. Other scenes continue through their existing paths. See [ENHANCED_RENDERER.md](ENHANCED_RENDERER.md).
+VOODKA_REFERENCE can select the tiled CPU renderer for P2/P5. It supports internal scale 1–4, depth on/off, nearest/bilinear filtering, and up to eight workers. The default is scale 2, depth on, and bilinear filtering. Other scenes continue through their existing paths. An enhanced-only V1 texture-view API now supports explicit image dimensions, byte stride, repeat/clamp modes, and per-material nearest/bilinear selection. The existing assembly bridge still uses its legacy 256x256 repeat descriptor; production asset-loader wiring is follow-up work. See [ENHANCED_RENDERER.md](ENHANCED_RENDERER.md).
 
 The enhanced renderer clips in camera space, stores 1/depth, U/depth, and V/depth at vertices, and reconstructs perspective-correct U/V during rasterization. It currently performs two floating-point divisions for each covered pixel. Its bilinear sampler reads four indexed texels, converts them through the current palette, interpolates color, and quantizes back to an index. It does not compute texture gradients, choose mip levels, or perform anisotropic filtering. See [enhanced_renderer.cpp](../port/platform/enhanced_renderer.cpp#L618) and [sampleColor](../port/platform/enhanced_renderer.cpp#L740).
 
@@ -34,7 +34,7 @@ The enhanced renderer clips in camera space, stores 1/depth, U/depth, and V/dept
 
 1. The framebuffer is 320x200 with 8-bit palette indices. Display expansion is point-sampled.
 2. The shared material record carries texture pointers, lookup data, flags, and offsets, but no texture dimensions, stride, format, wrap mode, filter state, or mip-chain reference. See [render_state.h](../port/core/engine/render_state.h#L21).
-3. The enhanced sampler wraps U/V at 256 and addresses rows with a 256-byte stride. The asset set also contains 256x128, 256x152, 256x172, and 256x200 images. Texture descriptors are required before generalizing sampling. See [ASSET_FORMATS.md](ASSET_FORMATS.md#3-raw-bitmaps-textures-dat-inc-in-dane).
+3. The legacy enhanced submit entry still assumes a 256x256 image and 256-byte stride. The V1 entry accepts validated dimensions and strides, including the asset set's 256x128, 256x152, 256x172, and 256x200 images. P2/P5 assembly call sites have not yet been migrated to supply descriptors. See [ASSET_FORMATS.md](ASSET_FORMATS.md#3-raw-bitmaps-textures-dat-inc-in-dane).
 4. VGA palette components are stored as 6-bit values in the presenter. The enhanced color cube indexes inputs as 8-bit RGB and uses a 16x16x16 lookup. Normalize and validate this color domain before treating current bilinear output as the quality baseline. See [d3d11_present.cpp](../port/platform/d3d11_present.cpp#L248) and [enhanced_renderer.cpp](../port/platform/enhanced_renderer.cpp#L478).
 5. The enhanced renderer uses 16x16 tiles and a bounded worker pool. Runtime AVX2 dispatch exists for selected kernels, while texture sampling remains scalar C++ code. See [cpu_renderer.h](../port/core/engine/cpu_renderer.h#L26).
 6. Internal scale multiplies shaded pixels: scale 2 shades four times as many positions as scale 1; scale 4 shades sixteen times as many. Supersampling helps spatial coverage but does not replace texture-footprint filtering.
@@ -45,7 +45,7 @@ Point sampling can alias high-frequency textures into moiré patterns and frame-
 
 ### Texture and palette contracts
 
-Introduce a versioned texture view with:
+The enhanced path now exposes `VoodkaEnhancedTextureViewV1` and `VoodkaEnhancedSamplerStateV1` in `port/platform/enhanced_renderer.h`. The versioned view carries:
 
 - Base pointer, byte length, width, height, row stride, and texel format.
 - U/V wrapping modes such as repeat and clamp.
@@ -53,7 +53,9 @@ Introduce a versioned texture view with:
 - Optional mip-chain pointer, level count, and per-level dimensions/strides.
 - Optional quality hints such as pixel-art, color texture, light map, or lookup texture.
 
-Keep the existing ABI usable by the exact renderer. The enhanced path can reference descriptors through a side table or versioned extension. Resolve descriptors once per material or prepared triangle, not per pixel.
+`vk_enhanced_submit_triangle_v1` validates structure size/version, the INDEX8 base format, overflow-safe byte extent, stride, optional mip count and dimensions, and sampler enums before queueing work. Mip metadata allows INDEX8 or RGB8 levels and is validated/retained, but current nearest/bilinear filtering samples only the base INDEX8 image. Palette identity and epoch are retained as opaque metadata and are not yet used for cache invalidation. The index-offset transform adds modulo 256 before palette lookup. Sampling uses the declared row stride and dimensions, with independent repeat/clamp behavior on U and V; a null sampler inherits the global nearest/bilinear filter and repeats both axes.
+
+Texture and mip pointers must remain immutable and valid through `vk_enhanced_end_frame`. Invalid descriptors invoke the existing exact fallback. The exact material ABI and legacy assembly submit symbol remain unchanged; its wrapper synthesizes the prior 256x256 repeat view. The new API is groundwork only until scene asset loaders pass real descriptors. Resolve descriptors once per triangle, not per pixel.
 
 A frame palette snapshot should contain normalized RGB values, a defined transfer function, and a changing epoch. Texture resources remain immutable during tile execution. A palette change invalidates palette-dependent derived data before the next frame barrier.
 
@@ -215,11 +217,11 @@ Completed items include their evidence below. Unchecked items are future impleme
 
 ### Phase 1 — make texture and palette data explicit
 
-- [ ] Add a versioned texture-view and sampler-state contract for the enhanced path.
+- [x] Add a versioned texture-view and sampler-state contract for the enhanced path.
   - **Dependencies:** Phase 0 captures.
-  - **Steps:** Carry pointer, byte length, dimensions, stride, format, wrap modes, palette identity/epoch, material transforms, and optional mip data. Preserve the existing exact ABI and fallback.
-  - **Benefit:** Removes hard-coded 256x256 assumptions and supports current asset dimensions safely.
-  - **Validation:** Unit-test 256x128, 256x152, 256x172, 256x200, truncated exports, repeat/clamp edges, and invalid descriptors under memory checking.
+  - **Implemented:** Added V1 texture and sampler records plus `vk_enhanced_submit_triangle_v1`; validates descriptor versions, storage extents, dimensions, stride, optional mip metadata, and sampler modes. Generic sampling supports nearest/bilinear, repeat/clamp, and modulo index offset. The legacy assembly API and exact ABI remain unchanged and retain 256x256 repeat behavior.
+  - **Benefit:** The V1 path no longer assumes 256x256 storage and rejects truncated/invalid views before raster access. Scene-loader migration is still required to use real V1 descriptors in production P2/P5 submissions.
+  - **Validation:** Release unit tests covered 256x128, 256x152, 256x172, 256x200, padded rows, repeat/clamp edges, explicit filter override, index wrapping, optional mip validation, truncated storage, and invalid versions/formats. The focused unit, parallel, production-entry, and enhanced P2/P5 tests passed 5/5 on 2026-11-20. Repeated capture hashes matched for 473/473 P2 and 223/223 P5 frames in both exact and enhanced modes; inspected P2 palette-transition and P5 water-motion captures. The legacy workload benchmark showed +1.8% to +14.5% p50 changes in one before/after run with matching checksums; it does not exercise V1 sampling and is insufficient to attribute timing changes. Results and limits are in [ENHANCED_RENDERER.md](ENHANCED_RENDERER.md#v1-descriptor-change-comparison).
 
 - [ ] Normalize palette domains and define filter color space.
   - **Dependencies:** Texture-view contract; Phase 0 palette captures.
