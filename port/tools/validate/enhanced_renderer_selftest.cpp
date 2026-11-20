@@ -135,7 +135,15 @@ struct Options {
     uint32_t filter = VK_ENHANCED_FILTER_NEAREST;
     uint32_t workers = 1;
     bool failWorkerStart = false;
+    bool scalarUvOracle = false;
     uint32_t colorSpace = VK_ENHANCED_COLOR_SPACE_COMPATIBILITY;
+};
+
+struct ScalarUvOracleScope {
+    explicit ScalarUvOracleScope(bool enabled) {
+        vk_enhanced_test_set_scalar_uv_oracle(enabled ? 1 : 0);
+    }
+    ~ScalarUvOracleScope() { vk_enhanced_test_set_scalar_uv_oracle(0); }
 };
 
 struct RendererStatsScope {
@@ -191,6 +199,7 @@ bool render(const std::vector<TriangleJob>& triangles,
             const std::vector<PointJob>& points,
             const Options& options, Surface& surface,
             bool configureRenderer = true) {
+    ScalarUvOracleScope scalarOracleScope(options.scalarUvOracle);
     if (configureRenderer) {
         if (options.failWorkerStart)
             vk_enhanced_test_fail_next_worker_start();
@@ -745,6 +754,83 @@ bool testPaletteNormalizationEpochAndQuantizer() {
         return false;
     g_palette = original;
     return true;
+}
+
+bool testPerspectivePlaneRecovery() {
+    return check(vk_enhanced_test_verify_perspective_math() != 0,
+                 "perspective plane math",
+                 "quotient-rule derivatives or bounded block UV recovery failed");
+}
+
+bool testPerspectiveBlockErrorBudget() {
+    setVgaPalette();
+    size_t changedTotal = 0;
+    size_t changedCases = 0;
+    size_t changedByMode[3][2]{};
+    std::vector<uint8_t> texture(256u * 256u);
+    for (uint32_t y = 0; y < 256; ++y) {
+        for (uint32_t x = 0; x < 256; ++x) {
+            texture[y * 256u + x] = static_cast<uint8_t>(
+                (x * 13u + y * 29u + ((x ^ y) & 31u)) & 255u);
+        }
+    }
+
+    for (uint32_t colorSpace : {VK_ENHANCED_COLOR_SPACE_COMPATIBILITY,
+                                VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB,
+                                VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT}) {
+        for (uint32_t filter : {VK_ENHANCED_FILTER_NEAREST,
+                                VK_ENHANCED_FILTER_BILINEAR}) {
+            for (uint32_t caseIndex = 0; caseIndex < 24; ++caseIndex) {
+                const int depth0 = caseIndex % 6 == 0
+                    ? 2700
+                    : 3300 + static_cast<int>(caseIndex * 29);
+                const int depth1 = 5000 + static_cast<int>(caseIndex * 211);
+                const int depth2 = 10000 + static_cast<int>(caseIndex * 307);
+                const auto triangle = makeTriangle(
+                    {50 + static_cast<int>(caseIndex % 17),
+                     30 + static_cast<int>(caseIndex % 11), depth0,
+                     caseIndex * 0.75, caseIndex * 1.25},
+                    {278 - static_cast<int>(caseIndex % 19),
+                     42 + static_cast<int>(caseIndex % 7), depth1,
+                     220.0 - caseIndex * 0.5, 15.0 + caseIndex},
+                    {120 + static_cast<int>(caseIndex % 23),
+                     187 - static_cast<int>(caseIndex % 13), depth2,
+                     12.0 + caseIndex * 1.5, 245.0 - caseIndex * 0.75});
+                const TriangleJob job{triangle, texture.data()};
+                Options fastOptions{1, 0, filter, 1};
+                fastOptions.colorSpace = colorSpace;
+                Surface fastSurface(0);
+                if (!render({job}, {}, fastOptions, fastSurface))
+                    return check(false, "perspective block render",
+                                 "optimized renderer failed or damaged guards");
+
+                Options scalarOptions = fastOptions;
+                scalarOptions.scalarUvOracle = true;
+                Surface scalarSurface(0);
+                if (!render({job}, {}, scalarOptions, scalarSurface))
+                    return check(false, "scalar UV oracle",
+                                 "scalar reference failed or damaged guards");
+                const auto fastPixels = fastSurface.logicalPixels();
+                const auto scalarPixels = scalarSurface.logicalPixels();
+                size_t changedPixels = 0;
+                for (size_t i = 0; i < fastPixels.size(); ++i)
+                    if (fastPixels[i] != scalarPixels[i]) ++changedPixels;
+                changedTotal += changedPixels;
+                changedCases += changedPixels != 0;
+                changedByMode[colorSpace][filter] += changedPixels;
+            }
+        }
+    }
+    std::printf("[enhanced_renderer] perspective block oracle: %zu changed pixels in %zu cases; compat=%zu/%zu display=%zu/%zu linear=%zu/%zu (nearest/bilinear)\n",
+                changedTotal, changedCases,
+                changedByMode[VK_ENHANCED_COLOR_SPACE_COMPATIBILITY][0],
+                changedByMode[VK_ENHANCED_COLOR_SPACE_COMPATIBILITY][1],
+                changedByMode[VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB][0],
+                changedByMode[VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB][1],
+                changedByMode[VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT][0],
+                changedByMode[VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT][1]);
+    return check(changedTotal <= 128, "perspective scalar comparison",
+                 "bounded block recovery changed too many framebuffer indices");
 }
 
 bool testDisplayAndLinearFiltering() {
@@ -1637,6 +1723,8 @@ int main(int argc, char** argv) {
           testInvalidTextureViewsFallBack() &&
           testDepthBufferAndPainterOrder() &&
           testPaletteNormalizationEpochAndQuantizer() &&
+          testPerspectivePlaneRecovery() &&
+          testPerspectiveBlockErrorBudget() &&
           testDisplayAndLinearFiltering() &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&

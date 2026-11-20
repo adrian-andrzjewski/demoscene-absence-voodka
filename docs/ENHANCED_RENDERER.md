@@ -189,6 +189,47 @@ powershell -ExecutionPolicy Bypass -File port\tools\validate\filter_capture.ps1 
   -OutputDirectory port\build\filter-linear -EnhancedColorSpace linear
 ```
 
+## Incremental perspective planes
+
+Triangle setup derives screen-space planes for Q=1/depth, UQ, and VQ. The
+scanline rasterizer advances these values with X/Y increments instead of
+recombining barycentric weights for all three attributes at each sample. It
+processes aligned two-pixel blocks. At the first visible, depth-passing sample
+it computes U/V and quotient-rule X/Y gradients with one shared reciprocal.
+The adjacent sample uses a second-order quotient correction only when a
+conservative bound predicts at most 1/4096 texel of UV error. High-curvature
+samples and nearest-filter samples close to integer texel boundaries use the
+unapproximated per-sample reciprocal path. The test build retains a direct
+UQ/Q and VQ/Q oracle.
+
+`enhanced_renderer.unit` checks the derivative formula against finite
+differences for 50,000 deterministic perspective planes. It also compares the
+block path to the original barycentric UQ/Q and VQ/Q division oracle over 144
+cases: three color spaces, both filters, and 24 triangles with varied vertex
+depths and UVs, including near-plane clipping. The current run changed 73
+palette indices among 9,216,000 compared pixels (0.0008%); all were bilinear
+results at palette-quantization boundaries. Nearest output matched
+pixel-for-pixel. The test limits total changed indices to 128. Repeated
+display-mode captures matched all 153 P2 and 218 P5 frames in each run pair.
+P2 palette-transition and P5 water-motion samples were inspected; no span
+seams were visible.
+
+One Release benchmark run on the AMD Ryzen 5 3600 compared the prior committed
+display-mode path with this implementation. It uses 153 mixed-size triangles
+and nine alternating timing batches; p50 times are milliseconds per frame:
+
+| Output | Serial before -> after | 8 workers before -> after |
+|---|---:|---:|
+| 320x200 | 9.79 -> 9.42 (-3.8%) | 2.17 -> 1.95 (-10.3%) |
+| 640x400 | 36.67 -> 36.75 (+0.2%) | 8.60 -> 8.57 (-0.3%) |
+| 1280x800 | 150.33 -> 150.22 (-0.1%) | 34.60 -> 34.16 (-1.3%) |
+
+Checksums matched across worker counts in each run. The 320x200 parallel case
+improved; larger-scale changes are within measurement variance. The change
+reduces repeated attribute arithmetic and division count, but this workload
+does not show a consistent large-frame-time gain. The next optimization should
+be profile-driven.
+
 ## Synthetic filter quality oracle
 
 The `enhanced_renderer.unit` test also renders deterministic 256x256

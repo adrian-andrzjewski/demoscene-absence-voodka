@@ -28,7 +28,7 @@ The D3D11 assembly and C++ presenters use point sampling with clamp addressing t
 
 VOODKA_REFERENCE can select the tiled CPU renderer for P2/P5. It supports internal scale 1–4, depth on/off, nearest/bilinear filtering, up to eight workers, and compatibility, display-RGB, or linear-light color reconstruction. The app selects display-RGB mode by default; API callers that zero-initialize options retain compatibility mode. Other scenes continue through their existing paths. An enhanced-only V1 texture-view API now supports explicit image dimensions, byte stride, repeat/clamp modes, and per-material nearest/bilinear selection. The existing assembly bridge still uses its legacy 256x256 repeat descriptor; production asset-loader wiring is follow-up work. See [ENHANCED_RENDERER.md](ENHANCED_RENDERER.md).
 
-The enhanced renderer clips in camera space, stores 1/depth, U/depth, and V/depth at vertices, and reconstructs perspective-correct U/V during rasterization. It currently performs two floating-point divisions for each covered pixel. Its bilinear sampler reads four indexed texels, converts them through the current palette, interpolates color, and quantizes back to an index. It does not compute texture gradients, choose mip levels, or perform anisotropic filtering. See [enhanced_renderer.cpp](../port/platform/enhanced_renderer.cpp#L618) and [sampleColor](../port/platform/enhanced_renderer.cpp#L740).
+The enhanced renderer clips in camera space, stores Q=1/depth, UQ, and VQ at vertices, and reconstructs perspective-correct U/V during rasterization. The rasterizer now steps those planes across scanlines and uses two-pixel blocks. At each block anchor it shares one reciprocal across U/V and evaluates quotient-rule derivatives; the adjacent sample uses a second-order correction only when its predicted UV error is at most 1/4096 texel, otherwise it uses the unapproximated per-sample reciprocal path. Nearest sampling also uses that path near texel boundaries. The bilinear sampler reads four indexed texels, converts them through the current palette, interpolates color, and quantizes back to an index. The local derivatives are not yet used to choose mip levels or anisotropy. See [enhanced_renderer.cpp](../port/platform/enhanced_renderer.cpp#L618) and [sampleColor](../port/platform/enhanced_renderer.cpp#L740).
 
 ### Constraints that shape the design
 
@@ -237,11 +237,17 @@ Completed items include their evidence below. Unchecked items are future impleme
 
 ### Phase 2 — optimize perspective setup before adding filter work
 
-- [ ] Move enhanced UV recovery and derivative work from per-pixel division to incremental planes and short blocks.
+- [x] Move enhanced UV recovery and derivative work from per-pixel division to incremental planes and short blocks.
   - **Dependencies:** Phase 1 descriptors and Phase 0 image oracles.
   - **Steps:** Step Q/UQ/VQ across spans; estimate reciprocals per lane or short block; compute quotient-rule derivatives; retain a scalar division oracle.
   - **Benefit:** Establishes footprint information while reducing the current per-covered-pixel arithmetic cost.
   - **Validation:** Compare U/V and final indices against scalar reference over randomized triangles, near-plane clips, and steep perspective; report reciprocal error and frame time.
+
+  **Completed 2026-11-20:** Triangle setup now derives screen-space Q, UQ, and VQ plane increments. The rasterizer advances those values per sample instead of recomputing all three from barycentric weights. Two-pixel blocks share the anchor reciprocal for U/V, evaluate quotient-rule X/Y gradients, and apply a second-order X correction to the adjacent sample only when a conservative error bound is at most 1/4096 texel. Higher-curvature spans and nearest samples near integer texel boundaries use the reciprocal path. A test-only direct-division oracle remains available.
+
+  **Validation and results:** The unit suite finite-differences the four quotient-rule derivatives over 50,000 deterministic random plane cases and checks every accepted correction against the original barycentric UQ/Q and VQ/Q division oracle. Its 144-frame comparison spans three color spaces, both filters, 24 varied-perspective triangles, and near-plane-clipped cases. It produced 73 differing indices (0.0008% of 9.2 million pixels); all differences were bilinear palette quantization at tiny UV deltas, while nearest output was pixel-identical. Repeated display-mode P2/P5 captures matched frame-for-frame in both renderer modes: 153 P2 and 218 P5 frames. Palette-transition and water-motion images were inspected without visible span seams.
+
+  **Performance snapshot:** One AMD Ryzen 5 3600 Release run compared the display-mode mixed-triangle workload with the previous committed renderer. Serial/eight-worker p50 at 320x200 changed 9.79/2.17 to 9.42/1.95 ms; at 640x400, 36.67/8.60 to 36.75/8.57 ms; at 1280x800, 150.33/34.60 to 150.22/34.16 ms. The 320x200 parallel case improved 10.3%; larger-scale changes were within run variance, so this change establishes the incremental path without a broad frame-time speedup claim. Checksums matched across worker counts. The focused unit, parallel, production-entry, and enhanced P2/P5 tests passed 5/5 on the final rerun.
 
 ### Phase 3 — add palette-aware mipmapping
 

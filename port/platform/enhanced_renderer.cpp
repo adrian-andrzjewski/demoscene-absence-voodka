@@ -39,6 +39,8 @@ constexpr size_t kMaximumTileReferences = 8u * 1024u * 1024u;
 constexpr uint32_t kColorCubeSide = 32;
 constexpr size_t kColorCubeEntries =
     static_cast<size_t>(kColorCubeSide) * kColorCubeSide * kColorCubeSide;
+constexpr int kPerspectiveBlockSize = 2;
+constexpr double kPerspectiveUvErrorTolerance = 1.0 / 4096.0;
 
 uint8_t normalizeVga6ToRgb8(uint8_t value) {
     const uint32_t clamped = std::min<uint32_t>(value, 63);
@@ -62,6 +64,7 @@ const std::array<uint16_t, 256>& srgbToLinearQ16() {
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 std::atomic<bool> g_failNextWorkerStart{false};
+std::atomic<bool> g_scalarUvOracle{false};
 #endif
 
 enum class PrimitiveKind : uint32_t {
@@ -96,6 +99,141 @@ struct ScreenVertex {
     double uOverDepth = 0.0;
     double vOverDepth = 0.0;
 };
+
+struct PerspectiveUv {
+    double u = 0.0;
+    double v = 0.0;
+    double dudx = 0.0;
+    double dvdx = 0.0;
+    double dudy = 0.0;
+    double dvdy = 0.0;
+    double inverseQ = 0.0;
+};
+
+bool recoverPerspectiveUv(double q, double uOverQ, double vOverQ,
+                          double dqdx, double dqdy,
+                          double duOverQdx, double duOverQdy,
+                          double dvOverQdx, double dvOverQdy,
+                          PerspectiveUv& result) {
+    if (!(q > 0.0) || !std::isfinite(q)) return false;
+    const double inverseQ = 1.0 / q;
+    result.u = uOverQ * inverseQ;
+    result.v = vOverQ * inverseQ;
+    result.dudx = (duOverQdx - result.u * dqdx) * inverseQ;
+    result.dvdx = (dvOverQdx - result.v * dqdx) * inverseQ;
+    result.dudy = (duOverQdy - result.u * dqdy) * inverseQ;
+    result.dvdy = (dvOverQdy - result.v * dqdy) * inverseQ;
+    result.inverseQ = inverseQ;
+    return std::isfinite(result.u) && std::isfinite(result.v) &&
+           std::isfinite(result.dudx) && std::isfinite(result.dvdx) &&
+           std::isfinite(result.dudy) && std::isfinite(result.dvdy);
+}
+
+bool approximateNextPerspectiveUv(const PerspectiveUv& start, double qNext,
+                                 double dqdx, double& u, double& v) {
+    if (!(qNext > 0.0) || !std::isfinite(qNext)) return false;
+    const double relativeQ = dqdx * start.inverseQ;
+    const double absoluteRelativeQ = std::abs(relativeQ);
+    if (!std::isfinite(relativeQ) || absoluteRelativeQ >= 1.0) return false;
+    const double errorScale = (relativeQ * relativeQ) /
+                              (1.0 - absoluteRelativeQ);
+    const double errorBound = errorScale *
+        std::max(std::abs(start.dudx), std::abs(start.dvdx));
+    if (!std::isfinite(errorBound) ||
+        errorBound > kPerspectiveUvErrorTolerance)
+        return false;
+
+    // The quotient-rule derivative gives the first-order step. The -relativeQ
+    // term is its second-order correction for the linear Q plane.
+    const double correctedStep = 1.0 - relativeQ;
+    u = start.u + start.dudx * correctedStep;
+    v = start.v + start.dvdx * correctedStep;
+    return std::isfinite(u) && std::isfinite(v);
+}
+
+void resolvePerspectiveUvExact(double q, double uOverQ, double vOverQ,
+                               bool scalarOracle, double& u, double& v) {
+    if (scalarOracle) {
+        u = uOverQ / q;
+        v = vOverQ / q;
+    } else {
+        const double inverseQ = 1.0 / q;
+        u = uOverQ * inverseQ;
+        v = vOverQ * inverseQ;
+    }
+}
+
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+uint32_t verifyPerspectiveRecoveryMath() {
+    uint32_t state = 0x7f4a7c15u;
+    auto signedUnit = [&state]() {
+        state = state * 1664525u + 1013904223u;
+        return static_cast<double>(state >> 8) / 16777215.0 * 2.0 - 1.0;
+    };
+    uint32_t approximated = 0;
+    for (uint32_t test = 0; test < 50000; ++test) {
+        const double q = 1e-5 + (signedUnit() + 1.0) * 0.05;
+        const double dqdx = q * signedUnit() * 0.2;
+        const double dqdy = q * signedUnit() * 0.2;
+        const double u = (signedUnit() + 1.0) * 128.0;
+        const double v = (signedUnit() + 1.0) * 128.0;
+        const double dudx = signedUnit() * 8.0;
+        const double dvdx = signedUnit() * 8.0;
+        const double dudy = signedUnit() * 8.0;
+        const double dvdy = signedUnit() * 8.0;
+        const double uOverQ = u * q;
+        const double vOverQ = v * q;
+        const double duOverQdx = dudx * q + u * dqdx;
+        const double dvOverQdx = dvdx * q + v * dqdx;
+        const double duOverQdy = dudy * q + u * dqdy;
+        const double dvOverQdy = dvdy * q + v * dqdy;
+        PerspectiveUv recovered{};
+        if (!recoverPerspectiveUv(q, uOverQ, vOverQ, dqdx, dqdy,
+                                 duOverQdx, duOverQdy,
+                                 dvOverQdx, dvOverQdy, recovered))
+            return 0;
+
+        constexpr double step = 1e-5;
+        const double finiteDifferenceU =
+            ((uOverQ + step * duOverQdx) / (q + step * dqdx) -
+             (uOverQ - step * duOverQdx) / (q - step * dqdx)) / (2.0 * step);
+        const double finiteDifferenceV =
+            ((vOverQ + step * dvOverQdx) / (q + step * dqdx) -
+             (vOverQ - step * dvOverQdx) / (q - step * dqdx)) / (2.0 * step);
+        const double finiteDifferenceUy =
+            ((uOverQ + step * duOverQdy) / (q + step * dqdy) -
+             (uOverQ - step * duOverQdy) / (q - step * dqdy)) / (2.0 * step);
+        const double finiteDifferenceVy =
+            ((vOverQ + step * dvOverQdy) / (q + step * dqdy) -
+             (vOverQ - step * dvOverQdy) / (q - step * dqdy)) / (2.0 * step);
+        const auto derivativeMatches = [](double actual, double expected) {
+            return std::abs(actual - expected) <=
+                   2e-5 * std::max(1.0, std::abs(expected));
+        };
+        if (!derivativeMatches(recovered.dudx, finiteDifferenceU) ||
+            !derivativeMatches(recovered.dvdx, finiteDifferenceV) ||
+            !derivativeMatches(recovered.dudy, finiteDifferenceUy) ||
+            !derivativeMatches(recovered.dvdy, finiteDifferenceVy))
+            return 0;
+
+        const double qNext = q + dqdx;
+        double approximateU = 0.0;
+        double approximateV = 0.0;
+        if (approximateNextPerspectiveUv(recovered, qNext, dqdx,
+                                         approximateU, approximateV)) {
+            const double exactU = (uOverQ + duOverQdx) / qNext;
+            const double exactV = (vOverQ + dvOverQdx) / qNext;
+            if (std::abs(approximateU - exactU) >
+                    kPerspectiveUvErrorTolerance + 1e-10 ||
+                std::abs(approximateV - exactV) >
+                    kPerspectiveUvErrorTolerance + 1e-10)
+                return 0;
+            ++approximated;
+        }
+    }
+    return approximated > 1000 ? 1u : 0u;
+}
+#endif
 
 struct TextureSamplingState {
     const uint8_t* pixels = nullptr;
@@ -1557,6 +1695,12 @@ private:
         const int64_t stepY2 = static_cast<int64_t>(v1.x - v0.x) * 256;
 
         const double invArea = 1.0 / static_cast<double>(area);
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+        const bool scalarUvOracle =
+            g_scalarUvOracle.load(std::memory_order_acquire);
+#else
+        constexpr bool scalarUvOracle = false;
+#endif
         const double dw0dx = stepX0 * invArea;
         const double dw1dx = stepX1 * invArea;
         const double dw2dx = stepX2 * invArea;
@@ -1566,58 +1710,148 @@ private:
         double rowW0 = edge(v1, v2, startX, startY) * invArea;
         double rowW1 = edge(v2, v0, startX, startY) * invArea;
         double rowW2 = edge(v0, v1, startX, startY) * invArea;
+        const double dqdx = dw0dx * v0.invDepth + dw1dx * v1.invDepth +
+                            dw2dx * v2.invDepth;
+        const double dqdy = dw0dy * v0.invDepth + dw1dy * v1.invDepth +
+                            dw2dy * v2.invDepth;
+        const double duOverQdx = dw0dx * v0.uOverDepth +
+                                 dw1dx * v1.uOverDepth +
+                                 dw2dx * v2.uOverDepth;
+        const double duOverQdy = dw0dy * v0.uOverDepth +
+                                 dw1dy * v1.uOverDepth +
+                                 dw2dy * v2.uOverDepth;
+        const double dvOverQdx = dw0dx * v0.vOverDepth +
+                                 dw1dx * v1.vOverDepth +
+                                 dw2dx * v2.vOverDepth;
+        const double dvOverQdy = dw0dy * v0.vOverDepth +
+                                 dw1dy * v1.vOverDepth +
+                                 dw2dy * v2.vOverDepth;
+        double rowQ = rowW0 * v0.invDepth + rowW1 * v1.invDepth +
+                      rowW2 * v2.invDepth;
+        double rowUOverQ = rowW0 * v0.uOverDepth + rowW1 * v1.uOverDepth +
+                           rowW2 * v2.uOverDepth;
+        double rowVOverQ = rowW0 * v0.vOverDepth + rowW1 * v1.vOverDepth +
+                           rowW2 * v2.vOverDepth;
         for (int y = minY; y <= maxY; ++y) {
-            double w0 = rowW0;
-            double w1 = rowW1;
-            double w2 = rowW2;
+            double q = rowQ;
+            double uOverQ = rowUOverQ;
+            double vOverQ = rowVOverQ;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+            double oracleW0 = rowW0;
+            double oracleW1 = rowW1;
+            double oracleW2 = rowW2;
+#endif
             const int64_t py = static_cast<int64_t>(y) * 256 + 128;
             int64_t e0 = edge(v1, v2, startX, py);
             int64_t e1 = edge(v2, v0, startX, py);
             int64_t e2 = edge(v0, v1, startX, py);
-            for (int x = minX; x <= maxX; ++x) {
-                const bool inside = (e0 > 0 || (e0 == 0 && tl0)) &&
-                                    (e1 > 0 || (e1 == 0 && tl1)) &&
-                                    (e2 > 0 || (e2 == 0 && tl2));
-                if (inside) {
-                    if (stats) ++stats->coveredSamples;
-                    const double invDepth = w0 * v0.invDepth +
-                                            w1 * v1.invDepth +
-                                            w2 * v2.invDepth;
-                    const size_t pixel = static_cast<size_t>(y) * pitch_ + x;
-                    if (invDepth > 0.0 &&
-                        (!options_.zbuffer || invDepth > depth_[pixel])) {
-                        if (stats) ++stats->shadedSamples;
-                        if (options_.zbuffer) depth_[pixel] = static_cast<float>(invDepth);
-                        const double uOverDepth = w0 * v0.uOverDepth +
-                                                  w1 * v1.uOverDepth +
-                                                  w2 * v2.uOverDepth;
-                        const double vOverDepth = w0 * v0.vOverDepth +
-                                                  w1 * v1.vOverDepth +
-                                                  w2 * v2.vOverDepth;
-                        const double u = uOverDepth / invDepth;
-                        const double v = vOverDepth / invDepth;
-                        if constexpr (FastTexture &&
-                                      ColorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
-                            color_[pixel] = sampleColor256(
-                                p.texture.pixels, u, v, p.shade,
-                                p.texture.filter, stats);
-                        } else {
-                            color_[pixel] = sampleColorGeneric<ColorSpace>(
-                                p.texture, u, v, p.shade,
-                                inverseWidth, inverseHeight, stats);
+            for (int blockX = minX; blockX <= maxX;) {
+                const int alignedBlockCount =
+                    kPerspectiveBlockSize - (blockX % kPerspectiveBlockSize);
+                const int blockCount = std::min(alignedBlockCount,
+                                                maxX - blockX + 1);
+                PerspectiveUv blockStart{};
+                bool hasApproximateNext = false;
+                double nextU = 0.0;
+                double nextV = 0.0;
+                for (int offset = 0; offset < blockCount; ++offset) {
+                    const int x = blockX + offset;
+                    const bool inside = (e0 > 0 || (e0 == 0 && tl0)) &&
+                                        (e1 > 0 || (e1 == 0 && tl1)) &&
+                                        (e2 > 0 || (e2 == 0 && tl2));
+                    if (inside) {
+                        if (stats) ++stats->coveredSamples;
+                        const size_t pixel = static_cast<size_t>(y) * pitch_ + x;
+                        double sampleQ = q;
+                        double sampleUOverQ = uOverQ;
+                        double sampleVOverQ = vOverQ;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+                        if (scalarUvOracle) {
+                            sampleQ = oracleW0 * v0.invDepth +
+                                      oracleW1 * v1.invDepth +
+                                      oracleW2 * v2.invDepth;
+                            sampleUOverQ = oracleW0 * v0.uOverDepth +
+                                           oracleW1 * v1.uOverDepth +
+                                           oracleW2 * v2.uOverDepth;
+                            sampleVOverQ = oracleW0 * v0.vOverDepth +
+                                           oracleW1 * v1.vOverDepth +
+                                           oracleW2 * v2.vOverDepth;
+                        }
+#endif
+                        if (sampleQ > 0.0 &&
+                            (!options_.zbuffer || sampleQ > depth_[pixel])) {
+                            if (stats) ++stats->shadedSamples;
+                            if (options_.zbuffer)
+                                depth_[pixel] = static_cast<float>(sampleQ);
+                            double u = 0.0;
+                            double v = 0.0;
+                            if (scalarUvOracle) {
+                                u = sampleUOverQ / sampleQ;
+                                v = sampleVOverQ / sampleQ;
+                            } else if (offset == 0 && recoverPerspectiveUv(
+                                    q, uOverQ, vOverQ, dqdx, dqdy,
+                                    duOverQdx, duOverQdy,
+                                    dvOverQdx, dvOverQdy, blockStart)) {
+                                u = blockStart.u;
+                                v = blockStart.v;
+                                if (blockCount > 1)
+                                    hasApproximateNext =
+                                        approximateNextPerspectiveUv(
+                                            blockStart, q + dqdx, dqdx,
+                                            nextU, nextV);
+                            } else if (offset == 1 && !scalarUvOracle &&
+                                       hasApproximateNext) {
+                                const bool nearestBoundaryRisk =
+                                    p.texture.filter == VK_ENHANCED_FILTER_NEAREST &&
+                                    (std::abs(nextU - std::round(nextU)) <=
+                                         kPerspectiveUvErrorTolerance ||
+                                     std::abs(nextV - std::round(nextV)) <=
+                                         kPerspectiveUvErrorTolerance);
+                                if (nearestBoundaryRisk) {
+                                    resolvePerspectiveUvExact(
+                                        q, uOverQ, vOverQ, scalarUvOracle, u, v);
+                                } else {
+                                    u = nextU;
+                                    v = nextV;
+                                }
+                            } else {
+                                resolvePerspectiveUvExact(
+                                    q, uOverQ, vOverQ, scalarUvOracle, u, v);
+                            }
+                            if constexpr (FastTexture &&
+                                          ColorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
+                                color_[pixel] = sampleColor256(
+                                    p.texture.pixels, u, v, p.shade,
+                                    p.texture.filter, stats);
+                            } else {
+                                color_[pixel] = sampleColorGeneric<ColorSpace>(
+                                    p.texture, u, v, p.shade,
+                                    inverseWidth, inverseHeight, stats);
+                            }
                         }
                     }
+                    e0 += stepX0;
+                    e1 += stepX1;
+                    e2 += stepX2;
+                    q += dqdx;
+                    uOverQ += duOverQdx;
+                    vOverQ += dvOverQdx;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+                    oracleW0 += dw0dx;
+                    oracleW1 += dw1dx;
+                    oracleW2 += dw2dx;
+#endif
                 }
-                e0 += stepX0;
-                e1 += stepX1;
-                e2 += stepX2;
-                w0 += dw0dx;
-                w1 += dw1dx;
-                w2 += dw2dx;
+                blockX += blockCount;
             }
+            rowQ += dqdy;
+            rowUOverQ += duOverQdy;
+            rowVOverQ += dvOverQdy;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
             rowW0 += dw0dy;
             rowW1 += dw1dy;
             rowW2 += dw2dy;
+#endif
         }
     }
 
@@ -1745,6 +1979,10 @@ extern "C" uint32_t vk_enhanced_test_active_tasks(void) {
     return g_renderer.activeTaskCount();
 }
 
+extern "C" void vk_enhanced_test_set_scalar_uv_oracle(int enabled) {
+    g_scalarUvOracle.store(enabled != 0, std::memory_order_release);
+}
+
 extern "C" void vk_enhanced_test_get_palette_entry(
     uint32_t index, uint8_t displayRgb[3], uint16_t linearRgb[3]) {
     g_renderer.testGetPaletteEntry(index, displayRgb, linearRgb);
@@ -1752,6 +1990,10 @@ extern "C" void vk_enhanced_test_get_palette_entry(
 
 extern "C" uint32_t vk_enhanced_test_verify_palette_quantizer(void) {
     return g_renderer.testVerifyPaletteQuantizer();
+}
+
+extern "C" uint32_t vk_enhanced_test_verify_perspective_math(void) {
+    return verifyPerspectiveRecoveryMath();
 }
 #endif
 
