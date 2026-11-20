@@ -58,6 +58,23 @@ constexpr double kTrilinearBlockRelativeQThreshold = 1.0 / 256.0;
 constexpr double kAnisotropicTwoTapStart = 1.5;
 constexpr double kAnisotropicTwoTapEnd = 2.5;
 constexpr double kAnisotropicFourTapEnd = 4.5;
+constexpr uint32_t kEwaWeightTableSize = 256;
+constexpr uint32_t kEwaMaximumTaps = VK_ENHANCED_EWA_MAX_TAPS;
+constexpr uint32_t kEwaMaximumCandidates = 256;
+
+constexpr std::array<uint16_t, kEwaWeightTableSize> makeEwaWeightTable() {
+    std::array<uint16_t, kEwaWeightTableSize> result{};
+    for (uint32_t i = 0; i < result.size(); ++i) {
+        const double radiusSquared =
+            static_cast<double>(i) / (result.size() - 1);
+        const double remainder = 1.0 - radiusSquared;
+        result[i] = static_cast<uint16_t>(
+            remainder * remainder * 65535.0 + 0.5);
+    }
+    return result;
+}
+
+constexpr auto kEwaWeightTable = makeEwaWeightTable();
 
 uint8_t normalizeVga6ToRgb8(uint8_t value) {
     const uint32_t clamped = std::min<uint32_t>(value, 63);
@@ -735,6 +752,7 @@ constexpr uint8_t kTextureSamplingIndexOffset = 0x01;
 constexpr uint8_t kTextureSamplingFast256Repeat = 0x02;
 constexpr uint8_t kTextureFilterTrilinear = 2;
 constexpr uint8_t kTextureFilterAnisotropic = 3;
+constexpr uint8_t kTextureFilterEwa = 4;
 
 struct GeneratedMipCacheKey {
     uint64_t byteLength = 0;
@@ -809,6 +827,10 @@ struct TileRenderStats {
     uint64_t nearestSamples = 0;
     uint64_t bilinearSamples = 0;
     uint64_t indexedTexelReads = 0;
+    uint64_t ewaSamples = 0;
+    uint64_t ewaTexelTaps = 0;
+    uint64_t ewaFallbackSamples = 0;
+    uint32_t maximumEwaTaps = 0;
 };
 
 struct PaletteSearchNode {
@@ -883,7 +905,7 @@ bool isValidTextureViewV1(const VoodkaEnhancedTextureViewV1& view) {
 bool isValidSamplerStateV1(const VoodkaEnhancedSamplerStateV1& sampler) {
     return sampler.struct_size >= sizeof(VoodkaEnhancedSamplerStateV1) &&
            sampler.version == VK_ENHANCED_SAMPLER_STATE_VERSION_1 &&
-           sampler.filter <= VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC &&
+           sampler.filter <= VK_ENHANCED_SAMPLER_FILTER_EWA &&
            sampler.wrap_u <= VK_ENHANCED_WRAP_CLAMP &&
            sampler.wrap_v <= VK_ENHANCED_WRAP_CLAMP;
 }
@@ -891,7 +913,7 @@ bool isValidSamplerStateV1(const VoodkaEnhancedSamplerStateV1& sampler) {
 bool isValidSamplerStateV2(const VoodkaEnhancedSamplerStateV2& sampler) {
     return sampler.struct_size >= sizeof(VoodkaEnhancedSamplerStateV2) &&
            sampler.version == VK_ENHANCED_SAMPLER_STATE_VERSION_2 &&
-           sampler.filter <= VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC &&
+           sampler.filter <= VK_ENHANCED_SAMPLER_FILTER_EWA &&
            sampler.wrap_u <= VK_ENHANCED_WRAP_CLAMP &&
            sampler.wrap_v <= VK_ENHANCED_WRAP_CLAMP &&
            sampler.material_hint <= VK_ENHANCED_MATERIAL_HINT_LOOKUP_LIGHTMAP;
@@ -1175,6 +1197,13 @@ public:
         return hasLastStats_ ? 1u : 0u;
     }
 
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+    void getLastEwaStats(VoodkaEnhancedEwaStatsV1* stats) const {
+        if (stats) *stats = lastEwaStats_;
+    }
+#endif
+
     uint64_t paletteEpoch() const { return paletteEpoch_; }
 
     uint32_t activeWorkerCount() const { return executor_.workerCount(); }
@@ -1310,6 +1339,10 @@ public:
         }
         fallback_ = false;
         frameStats_ = {};
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+        frameEwaStats_ = {};
+#endif
         activeFrame_ = true;
         return 1;
     }
@@ -1437,11 +1470,23 @@ public:
                 frameStats_.nearest_samples = 0;
                 frameStats_.bilinear_samples = 0;
                 frameStats_.indexed_texel_reads = 0;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+                frameEwaStats_ = {};
+#endif
             }
             lastStats_ = frameStats_;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+            lastEwaStats_ = frameEwaStats_;
+#endif
             hasLastStats_ = true;
         } else {
             hasLastStats_ = false;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+            lastEwaStats_ = {};
+#endif
         }
         activeFrame_ = false;
         frame_ = nullptr;
@@ -2339,9 +2384,12 @@ private:
                            ? kTextureFilterTrilinear
                            : sampler.filter == VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC
                                ? kTextureFilterAnisotropic
-                               : VK_ENHANCED_FILTER_BILINEAR);
+                               : sampler.filter == VK_ENHANCED_SAMPLER_FILTER_EWA
+                                   ? kTextureFilterEwa
+                                   : VK_ENHANCED_FILTER_BILINEAR);
             if ((filter == kTextureFilterTrilinear ||
-                 filter == kTextureFilterAnisotropic) &&
+                 filter == kTextureFilterAnisotropic ||
+                 filter == kTextureFilterEwa) &&
                 (!generatedMips || generatedMips->levels.empty()) &&
                 view.mip_level_count == 0)
                 filter = VK_ENHANCED_FILTER_BILINEAR;
@@ -2466,6 +2514,15 @@ private:
                 frameStats_.nearest_samples += tile.nearestSamples;
                 frameStats_.bilinear_samples += tile.bilinearSamples;
                 frameStats_.indexed_texel_reads += tile.indexedTexelReads;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+                frameEwaStats_.ewa_samples += tile.ewaSamples;
+                frameEwaStats_.source_texel_taps += tile.ewaTexelTaps;
+                frameEwaStats_.fallback_samples += tile.ewaFallbackSamples;
+                frameEwaStats_.max_taps_per_sample = std::max(
+                    frameEwaStats_.max_taps_per_sample,
+                    tile.maximumEwaTaps);
+#endif
             }
         }
         return true;
@@ -2722,6 +2779,60 @@ private:
     }
 
     template<uint32_t ColorSpace>
+    void sampleMipTexelWorking(const TextureSamplingState& texture,
+                               const GeneratedMipChain* mipChain,
+                               const VoodkaEnhancedMipLevelV1* authoredMips,
+                               uint32_t authoredMipCount,
+                               uint32_t levelIndex, uint32_t x, uint32_t y,
+                               double rgb[3]) const {
+        const bool baseLevel = levelIndex == 0;
+        const bool generated = !baseLevel && mipChain;
+        const GeneratedMipLevel* generatedMip = generated
+            ? &mipChain->levels[levelIndex - 1] : nullptr;
+        const VoodkaEnhancedMipLevelV1* authoredMip =
+            !baseLevel && !generated && levelIndex <= authoredMipCount
+                ? &authoredMips[levelIndex - 1] : nullptr;
+        if (baseLevel || (authoredMip &&
+                          authoredMip->format == VK_ENHANCED_TEXEL_INDEX8)) {
+            const uint8_t* source = baseLevel ? texture.pixels
+                                               : authoredMip->pixels;
+            const uint32_t stride = baseLevel ? texture.rowStride
+                                               : authoredMip->row_stride;
+            uint8_t index = source[static_cast<size_t>(y) * stride + x];
+            if (texture.flags & kTextureSamplingIndexOffset)
+                index = transformIndex(index, texture);
+            for (uint32_t channel = 0; channel < 3; ++channel)
+                rgb[channel] = paletteWorkingComponentFor<ColorSpace>(
+                    index, channel);
+            return;
+        }
+
+        if (generated) {
+            const size_t component =
+                (static_cast<size_t>(y) * generatedMip->width + x) * 3u;
+            for (uint32_t channel = 0; channel < 3; ++channel) {
+                if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT)
+                    rgb[channel] = generatedMip->linearQ16[component + channel];
+                else
+                    rgb[channel] = generatedMip->rgb8[component + channel];
+            }
+            return;
+        }
+
+        const size_t component = static_cast<size_t>(y) * authoredMip->row_stride +
+                                 static_cast<size_t>(x) * 3u;
+        for (uint32_t channel = 0; channel < 3; ++channel) {
+            const uint8_t encoded = authoredMip->pixels[component + channel];
+            if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY)
+                rgb[channel] = (static_cast<uint32_t>(encoded) * 63u + 127u) / 255u;
+            else if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB)
+                rgb[channel] = encoded;
+            else
+                rgb[channel] = srgbToLinearQ16()[encoded];
+        }
+    }
+
+    template<uint32_t ColorSpace>
     void sampleMipFilteredWorking(const TextureSamplingState& texture,
                                   const GeneratedMipChain* mipChain,
                                   const VoodkaEnhancedMipLevelV1* authoredMips,
@@ -2953,6 +3064,260 @@ private:
     }
 
     template<uint32_t ColorSpace>
+    uint8_t sampleColorEwa(
+        const TextureSamplingState& texture, const GeneratedMipChain* mipChain,
+        const VoodkaEnhancedMipLevelV1* authoredMips,
+        uint32_t authoredMipCount, const PerspectiveUv& footprint,
+        const TextureFootprint* selectedFootprint, double u, double v,
+        uint8_t shade, double inverseWidth, double inverseHeight,
+        TileRenderStats* stats) const {
+        const uint32_t maxLevel = mipChain
+            ? static_cast<uint32_t>(mipChain->levels.size())
+            : authoredMipCount;
+        const auto fallbackToTrilinear = [&] {
+            if (stats) ++stats->ewaFallbackSamples;
+            return sampleColorTrilinear<ColorSpace>(
+                texture, mipChain, authoredMips, authoredMipCount,
+                footprint, nullptr, u, v, shade, inverseWidth,
+                inverseHeight, stats);
+        };
+
+        const TextureFootprint localFootprint =
+            selectedFootprint && selectedFootprint->valid
+                ? *selectedFootprint : analyzeTextureFootprint(footprint);
+        if (!localFootprint.valid || localFootprint.major <= 1.0)
+            return fallbackToTrilinear();
+
+        // Choose LOD from the short axis so the EWA ellipse retains the long
+        // axis footprint instead of collapsing it into an isotropic mip.
+        const double lodValue = std::log2(std::max(localFootprint.minor, 1.0));
+        const MipLodSelection lod =
+            selectMipLevelsFromLod(lodValue, maxLevel);
+        if (!lod.valid) return fallbackToTrilinear();
+
+        struct EwaRegion {
+            uint32_t level = 0;
+            uint32_t width = 0;
+            uint32_t height = 0;
+            double centerU = 0.0;
+            double centerV = 0.0;
+            double coefficientA = 0.0;
+            double coefficientB = 0.0;
+            double coefficientC = 0.0;
+            int64_t minX = 0;
+            int64_t maxX = -1;
+            int64_t minY = 0;
+            int64_t maxY = -1;
+            uint64_t candidateCount = 0;
+        };
+        struct EwaTexelTap {
+            uint32_t x;
+            uint32_t y;
+            uint16_t weight;
+            uint8_t region;
+        };
+
+        const uint32_t levelIndices[2]{lod.lowerLevel, lod.upperLevel};
+        const uint32_t activeLevels = lod.lowerLevel == lod.upperLevel ? 1u : 2u;
+        EwaRegion regions[2]{};
+        uint64_t candidateCount = 0;
+        u = normalizeCoordinate(u, texture.width, inverseWidth, texture.wrapU);
+        v = normalizeCoordinate(v, texture.height, inverseHeight, texture.wrapV);
+        for (uint32_t regionIndex = 0; regionIndex < activeLevels;
+             ++regionIndex) {
+            EwaRegion& region = regions[regionIndex];
+            region.level = levelIndices[regionIndex];
+            const bool baseLevel = region.level == 0;
+            const bool generated = !baseLevel && mipChain;
+            const GeneratedMipLevel* generatedMip = generated
+                ? &mipChain->levels[region.level - 1] : nullptr;
+            const VoodkaEnhancedMipLevelV1* authoredMip =
+                !baseLevel && !generated && region.level <= authoredMipCount
+                    ? &authoredMips[region.level - 1] : nullptr;
+            region.width = baseLevel ? texture.width
+                : generated ? generatedMip->width : authoredMip->width;
+            region.height = baseLevel ? texture.height
+                : generated ? generatedMip->height : authoredMip->height;
+            const double scaleU = region.width * inverseWidth;
+            const double scaleV = region.height * inverseHeight;
+            region.centerU = (u + 0.5) * scaleU - 0.5;
+            region.centerV = (v + 0.5) * scaleV - 0.5;
+            region.centerU = normalizeCoordinate(
+                region.centerU, region.width, 1.0 / region.width,
+                texture.wrapU);
+            region.centerV = normalizeCoordinate(
+                region.centerV, region.height, 1.0 / region.height,
+                texture.wrapV);
+
+            PerspectiveUv levelFootprint = footprint;
+            levelFootprint.dudx *= scaleU;
+            levelFootprint.dudy *= scaleU;
+            levelFootprint.dvdx *= scaleV;
+            levelFootprint.dvdy *= scaleV;
+            const TextureFootprint ellipse =
+                analyzeTextureFootprint(levelFootprint);
+            if (!ellipse.valid) return fallbackToTrilinear();
+
+            // The one-texel reconstruction support accounts for the source
+            // texel footprint and guarantees coverage for every sample phase.
+            const double radiusMajor = std::max(1.0, ellipse.major * 0.5);
+            const double radiusMinor = std::max(1.0, ellipse.minor * 0.5);
+            const double inverseMajorSquared = 1.0 / (radiusMajor * radiusMajor);
+            const double inverseMinorSquared = 1.0 / (radiusMinor * radiusMinor);
+            const double majorU = ellipse.majorU;
+            const double majorV = ellipse.majorV;
+            region.coefficientA = majorU * majorU * inverseMajorSquared +
+                                  majorV * majorV * inverseMinorSquared;
+            region.coefficientB = majorU * majorV *
+                (inverseMajorSquared - inverseMinorSquared);
+            region.coefficientC = majorV * majorV * inverseMajorSquared +
+                                  majorU * majorU * inverseMinorSquared;
+            const double extentU = std::hypot(
+                majorU * radiusMajor, majorV * radiusMinor);
+            const double extentV = std::hypot(
+                majorV * radiusMajor, majorU * radiusMinor);
+            if (!std::isfinite(extentU) || !std::isfinite(extentV) ||
+                extentU > kEwaMaximumCandidates ||
+                extentV > kEwaMaximumCandidates)
+                return fallbackToTrilinear();
+
+            const double minX = std::ceil(region.centerU - extentU);
+            const double maxX = std::floor(region.centerU + extentU);
+            const double minY = std::ceil(region.centerV - extentV);
+            const double maxY = std::floor(region.centerV + extentV);
+            if (!std::isfinite(minX) || !std::isfinite(maxX) ||
+                !std::isfinite(minY) || !std::isfinite(maxY) ||
+                maxX < minX || maxY < minY)
+                return fallbackToTrilinear();
+            region.minX = static_cast<int64_t>(minX);
+            region.maxX = static_cast<int64_t>(maxX);
+            region.minY = static_cast<int64_t>(minY);
+            region.maxY = static_cast<int64_t>(maxY);
+            const uint64_t candidateWidth =
+                static_cast<uint64_t>(region.maxX - region.minX + 1);
+            const uint64_t candidateHeight =
+                static_cast<uint64_t>(region.maxY - region.minY + 1);
+            if (candidateWidth > kEwaMaximumCandidates ||
+                candidateHeight > kEwaMaximumCandidates ||
+                candidateWidth * candidateHeight >
+                    kEwaMaximumCandidates - candidateCount)
+                return fallbackToTrilinear();
+            region.candidateCount = candidateWidth * candidateHeight;
+            candidateCount += region.candidateCount;
+        }
+
+        std::array<EwaTexelTap, kEwaMaximumTaps> taps;
+        uint32_t tapCount = 0;
+        for (uint32_t regionIndex = 0; regionIndex < activeLevels;
+             ++regionIndex) {
+            const EwaRegion& region = regions[regionIndex];
+            const double levelWeight = regionIndex == 0
+                ? static_cast<double>(kTrilinearLodWeightScale - lod.weightQ12) /
+                      kTrilinearLodWeightScale
+                : static_cast<double>(lod.weightQ12) /
+                      kTrilinearLodWeightScale;
+            if (levelWeight == 0.0) continue;
+            for (int64_t y = region.minY; y <= region.maxY; ++y) {
+                const double deltaY = static_cast<double>(y) - region.centerV;
+                double deltaX =
+                    static_cast<double>(region.minX) - region.centerU;
+                double q = region.coefficientA * deltaX * deltaX +
+                    2.0 * region.coefficientB * deltaX * deltaY +
+                    region.coefficientC * deltaY * deltaY;
+                double qStep = 2.0 * region.coefficientA * deltaX +
+                    2.0 * region.coefficientB * deltaY +
+                    region.coefficientA;
+                for (int64_t x = region.minX; x <= region.maxX; ++x) {
+                    if (q >= 0.0 && q < 1.0) {
+                        const uint32_t weightIndex = std::min(
+                            kEwaWeightTableSize - 1,
+                            static_cast<uint32_t>(q *
+                                (kEwaWeightTableSize - 1)));
+                        const uint16_t weight = kEwaWeightTable[weightIndex];
+                        if (weight != 0) {
+                            if (tapCount == taps.size())
+                                return fallbackToTrilinear();
+                            const auto wrapCoordinate = [](int64_t coordinate,
+                                                           uint32_t extent,
+                                                           uint32_t wrapMode) {
+                                if (wrapMode == VK_ENHANCED_WRAP_CLAMP)
+                                    return static_cast<uint32_t>(std::clamp<int64_t>(
+                                        coordinate, 0, extent - 1));
+                                int64_t wrapped = coordinate % extent;
+                                if (wrapped < 0) wrapped += extent;
+                                return static_cast<uint32_t>(wrapped);
+                            };
+                            taps[tapCount++] = {
+                                wrapCoordinate(x, region.width, texture.wrapU),
+                                wrapCoordinate(y, region.height, texture.wrapV),
+                                weight, static_cast<uint8_t>(regionIndex)};
+                        }
+                    }
+                    q += qStep;
+                    qStep += 2.0 * region.coefficientA;
+                    deltaX += 1.0;
+                }
+            }
+        }
+        if (tapCount == 0) return fallbackToTrilinear();
+
+        double levelRgb[2][3]{};
+        double levelWeightSum[2]{};
+        uint64_t indexedTexelTaps = 0;
+        for (uint32_t tapIndex = 0; tapIndex < tapCount; ++tapIndex) {
+            const EwaTexelTap& tap = taps[tapIndex];
+            const EwaRegion& region = regions[tap.region];
+            double texelRgb[3]{};
+            sampleMipTexelWorking<ColorSpace>(
+                texture, mipChain, authoredMips, authoredMipCount,
+                region.level, tap.x, tap.y, texelRgb);
+            const double weight = static_cast<double>(tap.weight) / 65535.0;
+            for (uint32_t channel = 0; channel < 3; ++channel)
+                levelRgb[tap.region][channel] += texelRgb[channel] * weight;
+            levelWeightSum[tap.region] += weight;
+            const bool indexedLevel = region.level == 0 || (!mipChain &&
+                authoredMips[region.level - 1].format == VK_ENHANCED_TEXEL_INDEX8);
+            if (indexedLevel) ++indexedTexelTaps;
+        }
+        if (!(levelWeightSum[0] > 0.0) ||
+            (activeLevels == 2 && !(levelWeightSum[1] > 0.0)))
+            return fallbackToTrilinear();
+        for (uint32_t channel = 0; channel < 3; ++channel) {
+            levelRgb[0][channel] /= levelWeightSum[0];
+            if (activeLevels == 2)
+                levelRgb[1][channel] /= levelWeightSum[1];
+        }
+
+        double rgb[3]{};
+        if (activeLevels == 1) {
+            std::copy_n(levelRgb[0], 3, rgb);
+        } else if (filterKernels_ && filterKernels_->backend !=
+                                         VK_ENHANCED_SIMD_BACKEND_SCALAR) {
+            double filtered[4]{};
+            filterTrilinear(
+                filterKernels_, levelRgb[0], levelRgb[1],
+                kTrilinearLodWeightScale - lod.weightQ12, lod.weightQ12,
+                1.0 / kTrilinearLodWeightScale, filtered);
+            std::copy_n(filtered, 3, rgb);
+        } else {
+            const double upperWeight = static_cast<double>(lod.weightQ12) /
+                                       kTrilinearLodWeightScale;
+            for (uint32_t channel = 0; channel < 3; ++channel)
+                rgb[channel] = levelRgb[0][channel] * (1.0 - upperWeight) +
+                               levelRgb[1][channel] * upperWeight;
+        }
+        if (stats) {
+            ++stats->bilinearSamples;
+            stats->indexedTexelReads += indexedTexelTaps;
+            ++stats->ewaSamples;
+            stats->ewaTexelTaps += tapCount;
+            stats->maximumEwaTaps = std::max(
+                stats->maximumEwaTaps, tapCount);
+        }
+        return shadeAndQuantizeWorkingColor<ColorSpace>(rgb, shade);
+    }
+
+    template<uint32_t ColorSpace>
     uint8_t sampleColorGeneric(const TextureSamplingState& texture,
                                double u, double v, uint8_t shade,
                                double inverseWidth, double inverseHeight,
@@ -2965,12 +3330,18 @@ private:
                                const TextureFootprint* anisotropicFootprint = nullptr) const {
         if (!texture.pixels) return shadeMap_[shade][0];
         if (texture.filter == kTextureFilterTrilinear ||
-            texture.filter == kTextureFilterAnisotropic) {
+            texture.filter == kTextureFilterAnisotropic ||
+            texture.filter == kTextureFilterEwa) {
             const bool hasMipChain =
                 (mipChain && !mipChain->levels.empty()) || authoredMipCount > 0;
             if (hasMipChain && footprint) {
                 if (texture.filter == kTextureFilterAnisotropic)
                     return sampleColorAnisotropic<ColorSpace>(
+                        texture, mipChain, authoredMips, authoredMipCount,
+                        *footprint, anisotropicFootprint, u, v, shade,
+                        inverseWidth, inverseHeight, stats);
+                if (texture.filter == kTextureFilterEwa)
+                    return sampleColorEwa<ColorSpace>(
                         texture, mipChain, authoredMips, authoredMipCount,
                         *footprint, anisotropicFootprint, u, v, shade,
                         inverseWidth, inverseHeight, stats);
@@ -3176,11 +3547,13 @@ private:
                     p.texture.filter == kTextureFilterTrilinear;
                 const bool anisotropicPrimitive =
                     p.texture.filter == kTextureFilterAnisotropic;
+                const bool ewaPrimitive = p.texture.filter == kTextureFilterEwa;
                 const bool hasMips =
                     (p.generatedMips && !p.generatedMips->levels.empty()) ||
                     p.authoredMipCount > 0;
                 const bool needsPerPixelFootprint =
-                    (trilinearPrimitive || anisotropicPrimitive) && hasMips &&
+                    (trilinearPrimitive || anisotropicPrimitive || ewaPrimitive) &&
+                    hasMips &&
                     q > 0.0 && std::isfinite(q) &&
                     std::abs(dqdx * (1.0 / q)) >
                         kTrilinearBlockRelativeQThreshold;
@@ -3233,7 +3606,8 @@ private:
                 TextureFootprint blockAnisotropicFootprint{};
                 TextureFootprint anisotropicFootprintPair[2]{};
                 bool reuseBlockAnisotropicFootprint = false;
-                if ((trilinearPrimitive || anisotropicPrimitive) && hasMips) {
+                if ((trilinearPrimitive || anisotropicPrimitive || ewaPrimitive) &&
+                    hasMips) {
                     const bool hasRecoveredBlockStart = hasPerspectivePair ||
                         recoverPerspectiveUv(
                             q, uOverQ, vOverQ, dqdx, dqdy,
@@ -3256,7 +3630,7 @@ private:
                             std::abs(dqdx * blockStart.inverseQ) <=
                                 kTrilinearBlockRelativeQThreshold;
                     } else if (hasRecoveredBlockStart &&
-                               anisotropicPrimitive) {
+                               (anisotropicPrimitive || ewaPrimitive)) {
                         if (hasPerspectivePair) {
                             analyzeTextureFootprintPair(
                                 perspectiveUvPair,
@@ -3311,11 +3685,11 @@ private:
                             PerspectiveUv mipFilterFootprint{};
                             bool hasMipFilterFootprint = false;
                             const bool mipFiltered = trilinearPrimitive ||
-                                                     anisotropicPrimitive;
+                                anisotropicPrimitive || ewaPrimitive;
                             if (mipFiltered) {
                                 if (offset == 0 && !scalarUvOracle &&
                                     ((trilinearPrimitive && blockMipLod.valid) ||
-                                     (anisotropicPrimitive &&
+                                     ((anisotropicPrimitive || ewaPrimitive) &&
                                       blockAnisotropicFootprint.valid))) {
                                     mipFilterFootprint = blockStart;
                                     hasMipFilterFootprint = true;
@@ -3411,7 +3785,8 @@ private:
                                 }
                                 const TextureFootprint* selectedFootprint = nullptr;
                                 if (!scalarUvOracle && hasPerspectivePair &&
-                                    anisotropicPrimitive && hasMips) {
+                                    (anisotropicPrimitive || ewaPrimitive) &&
+                                    hasMips) {
                                     selectedFootprint =
                                         offset == 1 &&
                                                 reuseBlockAnisotropicFootprint
@@ -3419,6 +3794,7 @@ private:
                                             : &anisotropicFootprintPair[offset];
                                 } else if (blockAnisotropicFootprint.valid &&
                                            !scalarUvOracle &&
+                                           (anisotropicPrimitive || ewaPrimitive) &&
                                            (offset == 0 ||
                                             reuseBlockAnisotropicFootprint)) {
                                     selectedFootprint =
@@ -3527,6 +3903,11 @@ private:
     uint64_t renderFrameSerial_ = 0;
     VoodkaEnhancedRendererStats frameStats_{};
     VoodkaEnhancedRendererStats lastStats_{};
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+    VoodkaEnhancedEwaStatsV1 frameEwaStats_{};
+    VoodkaEnhancedEwaStatsV1 lastEwaStats_{};
+#endif
     uint64_t paletteEpoch_ = 0;
     uint32_t paletteTablesColorSpace_ = std::numeric_limits<uint32_t>::max();
     bool hasPaletteSnapshot_ = false;
@@ -3584,6 +3965,11 @@ extern "C" uint32_t vk_enhanced_get_last_stats(
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+extern "C" void vk_enhanced_get_last_ewa_stats(
+    VoodkaEnhancedEwaStatsV1* stats) {
+    g_renderer.getLastEwaStats(stats);
+}
+
 extern "C" uint32_t vk_enhanced_active_workers(void) {
     return g_renderer.activeWorkerCount();
 }

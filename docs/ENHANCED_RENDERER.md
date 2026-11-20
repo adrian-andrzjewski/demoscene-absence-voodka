@@ -32,6 +32,9 @@ single-threaded 3x path with painter ordering and nearest texture samples.
 filtering. The command-line default is `display`. C/C++ callers that leave the
 new `color_space` option at zero keep compatibility behavior. These settings
 apply only to the enhanced renderer; the exact assembly renderer is unchanged.
+The command-line `--enhanced-filter` remains a renderer-wide nearest/bilinear
+choice. Trilinear, anisotropic, and EWA are opt-in per-material V1/V2 sampler
+filters; EWA has no global default or command-line preset.
 Other scenes continue to use their existing renderer. Material shading in the
 enhanced path is a palette-aware flat diffuse approximation; it does not
 reproduce the exact renderer's coverage, filtering, or appearance. A bounded
@@ -43,7 +46,9 @@ fails, the enhanced renderer keeps its selected output and runs tiles serially.
 
 The reference renderer has bit-exact SSE2 and AVX2 kernels for four-tap color
 interpolation, trilinear mip blending, and shade scaling. Indexed texture reads
-and palette lookup remain scalar. A separate opt-in perspective backend batches
+and palette lookup remain scalar; EWA's bounded indexed/RGB texel gather is
+also scalar, while its final mip blend and shade can use the existing kernels.
+A separate opt-in perspective backend batches
 two adjacent samples on steep-Q V1 mip-filtered spans: it steps Q/UQ/VQ,
 recovers U/V and quotient-rule derivatives, then vectorizes paired derivative
 products used by LOD and footprint analysis. It only runs when both samples
@@ -67,13 +72,13 @@ Run the exact-pixel parity test and the warm/cold backend benchmark with:
 ```
 
 The parity fixture compares all 320x200 indices for nearest, bilinear,
-trilinear, and anisotropic sampling in compatibility, display-RGB, and
+trilinear, anisotropic, and EWA sampling in compatibility, display-RGB, and
 linear-light spaces. With `--quality-report <existing-dir>`, it also writes
 `simd_filter_parity.raw` (scalar, SSE2, and AVX2 display-RGB trilinear frames)
 for conversion with `frames2img.exe`; the three images were visually inspected
-and pixel-identical. The manual benchmark reports per-filter p50/p95 timings,
-checksums, mip-build time, and warm versus 64-MiB cache-flushed samples. It is
-not a CTest timing gate.
+and pixel-identical. The `--simd` and `--perspective` manual benchmarks report
+per-filter p50/p95 timings, checksums, mip-build time, and warm versus 64-MiB
+cache-flushed samples. These are not CTest timing gates.
 
 On the AMD Ryzen 5 3600 Release host, the display-RGB warm p50 times in
 milliseconds (scalar / SSE2 / AVX2) were:
@@ -215,8 +220,9 @@ V1 validates struct size/version, the INDEX8 base format, nonzero dimensions,
 row stride, overflow-safe required storage bytes, optional mip count and
 successive half-size dimensions, and sampler filter/wrap values before
 queueing the triangle. The sampler supports inherited/nearest/bilinear and
-opt-in trilinear and anisotropic filtering with independent repeat/clamp
-addressing. An optional index offset is applied modulo 256 before palette
+opt-in trilinear, anisotropic, and EWA filtering with independent repeat/clamp
+addressing. The EWA enum extends the filter values without changing sampler
+record sizes. An optional index offset is applied modulo 256 before palette
 lookup. Null sampler state inherits the renderer-wide nearest/bilinear filter
 and repeats both axes. Texture and mip pointers and their storage must remain
 immutable and alive through `vk_enhanced_end_frame`; invalid descriptors trigger
@@ -231,12 +237,13 @@ budget. The older `vk_enhanced_begin_frame` and a null policy remain unlimited,
 so existing callers retain their previous output.
 
 Nearest and bilinear continue to sample only the base INDEX8 level. V1
-trilinear samples caller-provided INDEX8/RGB8 levels, or generated palette-aware
-levels when no authored chain is supplied. INDEX8 mips use the base palette and
-index-offset transform; RGB8 mips are display-encoded, converted to 6-bit VGA
-components in compatibility mode, used directly in display-RGB mode, and
-sRGB-decoded in linear-light mode. If no usable mip chain exists, trilinear and
-anisotropic filters fall back to base bilinear during primitive preparation.
+trilinear, anisotropic, and EWA sample caller-provided INDEX8/RGB8 levels, or
+generated palette-aware levels when no authored chain is supplied. INDEX8 mips
+use the base palette and index-offset transform. RGB8 mips are display-encoded,
+converted to 6-bit VGA components in compatibility mode, used directly in
+display-RGB mode, and sRGB-decoded in linear-light mode. If no usable mip chain
+exists, all three mip filters fall back to base bilinear during primitive
+preparation.
 
 For V1 views without authored mip levels, a nonzero `palette_identity` opts
 into generated mip preparation. It must uniquely identify the current texture
@@ -274,7 +281,8 @@ base remains authoritative. Each level uses a rounded 2x2 box and ceil-halved
 dimensions, retaining odd edge texels. The final tap repeats across an odd
 repeat seam or duplicates the edge for clamp. The material index offset is
 applied modulo 256 before palette lookup; shading and nearest-palette output
-conversion happen after mip reconstruction in the trilinear or anisotropic sampler.
+conversion happen after mip reconstruction in the trilinear, anisotropic, or
+EWA sampler.
 
 The cache key includes texture identity, descriptor shape/stride, producer and
 renderer palette epochs, index transform, U/V wrap modes, and color space.
@@ -284,8 +292,8 @@ to fit is skipped without selecting exact-renderer fallback. Palette changes
 use epoch-keyed lazy rebuilds and retain old entries until LRU pressure. This
 keeps palette-fade work bounded by active texture use, though a texture sampled
 on every changed-palette frame still rebuilds each frame. Caller-provided mip
-metadata suppresses automatic generation and is sampled directly by trilinear
-or anisotropic V1 filters.
+metadata suppresses automatic generation and is sampled directly by trilinear,
+anisotropic, or EWA V1 filters.
 
 Run the manual cache benchmark in each working space with:
 
@@ -401,6 +409,66 @@ and rendering. This dense synthetic workload is a stress bound, not a
 scene-frame prediction. A deterministic per-frame work budget is now available
 below. Anisotropic submission remains opt-in: P2/P5 still use the legacy
 assembly submit entry, and the scalar stress case does not meet 70 Hz.
+
+## Elliptical weighted average sampling
+
+`VK_ENHANCED_SAMPLER_FILTER_EWA` is an opt-in V1/V2 material sampler mode. It
+uses the perspective-correct UV Jacobian to construct the texture-space ellipse,
+selects mip LOD from the minor singular value, and blends adjacent mip results
+with the existing Q12 weight. At each selected level, the renderer center-aligns
+U/V to that level's normalized extent and rescales the derivatives before
+building the ellipse. It directly gathers INDEX8 or RGB8 texel colors in the
+active working space; per-sample bilinear reconstruction is not performed.
+The 256-entry constexpr radial table uses `weight(q) = (1-q)^2` for `q < 1`,
+and a row-wise incremental quadratic evaluates the ellipse without repeated
+matrix products. Shading and nearest-palette quantization happen once after
+the weighted result is reconstructed.
+
+The hard cap is 64 source texels per output sample across both mip levels. A
+separate 256-candidate bound limits ellipse traversal before gathering. Invalid,
+magnified, oversized, or over-cap ellipses use the existing trilinear sampler;
+no usable mip chain retains the base bilinear fallback. Repeat and clamp apply
+to each mip texel coordinate. This mode is available through explicit V1/V2
+sampler descriptors; it does not change the global nearest/bilinear options,
+sampler record sizes, legacy submit path, or shipped exact renderer.
+
+EWA increments the existing `bilinear_samples` count once per filtered output
+pixel. The production statistics ABI is unchanged. Test and benchmark builds
+also expose `VoodkaEnhancedEwaStatsV1` for successful EWA samples, source taps,
+fallback samples, and maximum taps per sample.
+
+The `enhanced_renderer.unit` fixture compares a 5.0:0.4 oblique checker with
+four-probe Feline anisotropy and a 128-sample line reference. In display RGB,
+mean absolute palette error was 3.001 for EWA, 3.799 for Feline, and 6.395 for
+trilinear. Across eight major-axis UV phases, palette-index variance was 1.0900
+for EWA, 11.4303 for Feline, and 55.1799 for bilinear. The measured footprint
+averaged 7.69 source taps and reached 10; a stress footprint exercised the cap
+fallback and matched trilinear output. Generated and authored INDEX8/RGB8 mip
+paths, repeat/clamp edges, all three color spaces, absent-mip behavior,
+serial/four-worker determinism, and scalar/SSE2/AVX2 parity are covered. The
+trilinear, Feline, EWA, and dense-reference PNGs were converted and inspected.
+
+Run the EWA comparison in each working color space with:
+
+```powershell
+port\bin\Release\enhanced_renderer_bench.exe --ewa --color-space display
+```
+
+On the AMD Ryzen 5 3600 Release host, five batches of eight measured frames per
+mode used 24 overlapping 64x64 oblique-checker triangles, one worker, and scalar
+arithmetic. Median p50/p95 milliseconds were:
+
+| Color space | Trilinear p50/p95 ms | Feline p50/p95 ms | EWA p50/p95 ms | EWA mean/max taps |
+|---|---:|---:|---:|---:|
+| Compatibility | 24.31 / 26.29 | 57.15 / 68.42 | 35.77 / 43.28 | 7.69 / 10 |
+| Display RGB | 25.11 / 28.62 | 56.20 / 60.25 | 36.41 / 39.44 | 7.69 / 10 |
+| Linear light | 25.11 / 27.87 | 58.59 / 62.93 | 37.22 / 38.85 | 7.69 / 10 |
+
+EWA took 45-48% more time than trilinear and 35-37% less than Feline in this
+dense synthetic workload. Its p50 remains above a 70 Hz frame budget; these
+numbers are not a P2/P5 prediction. The cap and fallback bound worst-case
+sampling work, but they do not impose a wall-clock deadline. Keep EWA opt-in
+until representative material and whole-scene captures are profiled.
 
 ## Deterministic anisotropic quality budget
 

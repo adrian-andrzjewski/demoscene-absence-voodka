@@ -1555,6 +1555,399 @@ bool testAnisotropicMipSampling(const std::string& reportDirectory) {
                  "valid anisotropic input selected exact fallback");
 }
 
+bool testEwaMipSampling(const std::string& reportDirectory) {
+    setGrayPalette();
+    constexpr uint32_t textureSize = 256;
+    std::vector<uint8_t> acrossMinor(textureSize * textureSize);
+    for (uint32_t y = 0; y < textureSize; ++y)
+        for (uint32_t x = 0; x < textureSize; ++x)
+            acrossMinor[static_cast<size_t>(y) * textureSize + x] =
+                ((static_cast<int>(x) - static_cast<int>(y)) & 1) ? 63 : 0;
+    auto view = makeTextureView(
+        acrossMinor.data(), acrossMinor.size(), textureSize, textureSize,
+        textureSize);
+    view.palette_identity = 0x564f4f444b414557ull;
+    view.palette_epoch = 1;
+    const auto ewaSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_EWA,
+        VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT);
+    const auto anisotropicSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC,
+        VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT);
+    const auto trilinearSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_TRILINEAR,
+        VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT);
+    const auto bilinearSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_BILINEAR,
+        VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT);
+    const Options displayOptions{
+        1, 0, VK_ENHANCED_FILTER_BILINEAR, 1, false, false,
+        VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB};
+    const auto makeObliqueJob = [&](const uint8_t* texture, double phase) {
+        const double u = 20.0 + phase;
+        const double v = 20.0 + phase;
+        return TriangleJob{
+            makeTriangle({120, 60, 5550, u, v},
+                         {200, 60, 5550, u + 216.0, v + 184.0},
+                         {120, 140, 5550, u + 184.0, v + 216.0}),
+            texture};
+    };
+    const TriangleJob job = makeObliqueJob(acrossMinor.data(), 0.0);
+    Surface ewaSurface(0), anisotropicSurface(0), trilinearSurface(0);
+    if (!check(renderWithView({job}, view, &ewaSampler, displayOptions, ewaSurface) &&
+               renderWithView({job}, view, &anisotropicSampler, displayOptions,
+                              anisotropicSurface) &&
+               renderWithView({job}, view, &trilinearSampler, displayOptions,
+                              trilinearSurface),
+               "EWA quality reference", "oblique checker failed to render"))
+        return false;
+    const auto ewaSamplerV2 = makeSamplerV2(
+        VK_ENHANCED_SAMPLER_FILTER_EWA,
+        VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_MATERIAL_HINT_ORDINARY_COLOR);
+    Surface ewaV2Surface(0);
+    if (!check(renderWithQualityPolicy(
+                   {job}, {ewaSamplerV2}, view,
+                   std::numeric_limits<uint64_t>::max(), displayOptions,
+                   ewaV2Surface) &&
+               ewaV2Surface.logicalPixels() == ewaSurface.logicalPixels(),
+               "EWA sampler V2", "V2 material submission changed EWA output"))
+        return false;
+
+    VoodkaEnhancedEwaStatsV1 ewaStats{};
+    {
+        RendererStatsScope statsScope;
+        Surface statsSurface(0);
+        if (!check(renderWithView({job}, view, &ewaSampler, displayOptions,
+                                  statsSurface),
+                   "EWA diagnostics", "diagnostic frame failed to render"))
+            return false;
+        vk_enhanced_get_last_ewa_stats(&ewaStats);
+    }
+    if (!check(ewaStats.ewa_samples > 0 &&
+               ewaStats.max_taps_per_sample > 0 &&
+               ewaStats.max_taps_per_sample <= VK_ENHANCED_EWA_MAX_TAPS &&
+               ewaStats.source_texel_taps <=
+                   ewaStats.ewa_samples * VK_ENHANCED_EWA_MAX_TAPS &&
+               ewaStats.fallback_samples == 0,
+               "EWA tap cap", "normal EWA footprint exceeded its cap or fell back"))
+        return false;
+
+    const auto interior = [](int x, int y) {
+        return x >= 128 && x < 192 && y >= 68 && y < 132 && x + y < 258;
+    };
+    const auto sampleCheckerDisplay = [&](double u, double v) {
+        u -= std::floor(u / textureSize) * textureSize;
+        v -= std::floor(v / textureSize) * textureSize;
+        const double floorU = std::floor(u);
+        const double floorV = std::floor(v);
+        const uint32_t x0 = static_cast<uint32_t>(floorU) & 255u;
+        const uint32_t y0 = static_cast<uint32_t>(floorV) & 255u;
+        const uint32_t x1 = (x0 + 1u) & 255u;
+        const uint32_t y1 = (y0 + 1u) & 255u;
+        const double fx = u - floorU;
+        const double fy = v - floorV;
+        const auto value = [&](uint32_t x, uint32_t y) {
+            return acrossMinor[static_cast<size_t>(y) * textureSize + x]
+                ? 255.0 : 0.0;
+        };
+        const double top = value(x0, y0) + (value(x1, y0) - value(x0, y0)) * fx;
+        const double bottom = value(x0, y1) + (value(x1, y1) - value(x0, y1)) * fx;
+        return top + (bottom - top) * fy;
+    };
+    constexpr uint32_t referenceTaps = 128;
+    const double axis = 1.0 / std::sqrt(2.0);
+    const double shadeFactor = 0.25 + 0.75 * 14.0 / 15.0;
+    uint64_t ewaError = 0;
+    uint64_t anisotropicError = 0;
+    uint64_t trilinearError = 0;
+    uint64_t comparisonPixels = 0;
+    Surface referenceSurface(0);
+    for (int y = 68; y < 132; ++y) {
+        for (int x = 128; x < 192; ++x) {
+            if (!interior(x, y)) continue;
+            double reference = 0.0;
+            const double centerU = 20.0 + 2.7 * (x + 0.5 - 120.0) +
+                                   2.3 * (y + 0.5 - 60.0);
+            const double centerV = 20.0 + 2.3 * (x + 0.5 - 120.0) +
+                                   2.7 * (y + 0.5 - 60.0);
+            for (uint32_t tap = 0; tap < referenceTaps; ++tap) {
+                const double position =
+                    (static_cast<double>(tap) + 0.5) / referenceTaps - 0.5;
+                reference += sampleCheckerDisplay(
+                    centerU + axis * 5.0 * position,
+                    centerV + axis * 5.0 * position) / referenceTaps;
+            }
+            const uint8_t referenceIndex = static_cast<uint8_t>(std::clamp(
+                std::lround(reference * shadeFactor * 63.0 / 255.0), 0l, 63l));
+            referenceSurface.pixels[static_cast<size_t>(y) * kPitch + x] =
+                referenceIndex;
+            ewaError += static_cast<uint64_t>(std::abs(
+                static_cast<int>(ewaSurface.at(x, y)) - referenceIndex));
+            anisotropicError += static_cast<uint64_t>(std::abs(
+                static_cast<int>(anisotropicSurface.at(x, y)) - referenceIndex));
+            trilinearError += static_cast<uint64_t>(std::abs(
+                static_cast<int>(trilinearSurface.at(x, y)) - referenceIndex));
+            ++comparisonPixels;
+        }
+    }
+    const double ewaMae = static_cast<double>(ewaError) / comparisonPixels;
+    const double anisotropicMae =
+        static_cast<double>(anisotropicError) / comparisonPixels;
+    const double trilinearMae = static_cast<double>(trilinearError) / comparisonPixels;
+    std::fprintf(stdout,
+        "[enhanced_renderer] EWA 5.0:0.4 footprint mean_taps=%.2f max_taps=%u high_sample_MAE(EWA/Feline/trilinear)=%.3f/%.3f/%.3f\n",
+        static_cast<double>(ewaStats.source_texel_taps) / ewaStats.ewa_samples,
+        ewaStats.max_taps_per_sample,
+        ewaMae, anisotropicMae, trilinearMae);
+    if (!check(comparisonPixels > 100 && ewaMae < 12.0 &&
+               ewaMae <= anisotropicMae * 0.95 && ewaMae < trilinearMae,
+               "EWA quality reference",
+               "EWA did not preserve minor-axis detail against Feline and the 128-sample reference"))
+        return false;
+
+    std::vector<uint8_t> acrossMajor(textureSize * textureSize);
+    for (uint32_t y = 0; y < textureSize; ++y)
+        for (uint32_t x = 0; x < textureSize; ++x)
+            acrossMajor[static_cast<size_t>(y) * textureSize + x] =
+                ((x + y) & 1u) ? 63 : 0;
+    auto majorView = makeTextureView(
+        acrossMajor.data(), acrossMajor.size(), textureSize, textureSize,
+        textureSize);
+    majorView.palette_identity = 0x564f4f444b41454dull;
+    majorView.palette_epoch = 1;
+    auto majorBaseView = majorView;
+    majorBaseView.palette_identity = 0;
+    constexpr uint32_t phaseCount = 8;
+    std::array<std::vector<uint8_t>, phaseCount> bilinearPhaseFrames{};
+    std::array<std::vector<uint8_t>, phaseCount> anisotropicPhaseFrames{};
+    std::array<std::vector<uint8_t>, phaseCount> ewaPhaseFrames{};
+    for (uint32_t phase = 0; phase < phaseCount; ++phase) {
+        const TriangleJob phaseJob = makeObliqueJob(
+            acrossMajor.data(), static_cast<double>(phase) / phaseCount);
+        Surface bilinearPhase(0), anisotropicPhase(0), ewaPhase(0);
+        if (!check(renderWithView({phaseJob}, majorBaseView, &bilinearSampler,
+                                  displayOptions, bilinearPhase) &&
+                   renderWithView({phaseJob}, majorView, &anisotropicSampler,
+                                  displayOptions, anisotropicPhase) &&
+                   renderWithView({phaseJob}, majorView, &ewaSampler,
+                                  displayOptions, ewaPhase),
+                   "EWA phase stability", "translated checker frame failed to render"))
+            return false;
+        bilinearPhaseFrames[phase] = bilinearPhase.logicalPixels();
+        anisotropicPhaseFrames[phase] = anisotropicPhase.logicalPixels();
+        ewaPhaseFrames[phase] = ewaPhase.logicalPixels();
+    }
+    const auto phaseVariance = [&](const auto& frames) {
+        double sum = 0.0;
+        uint64_t count = 0;
+        for (int y = 68; y < 132; ++y) {
+            for (int x = 128; x < 192; ++x) {
+                if (!interior(x, y)) continue;
+                double mean = 0.0;
+                for (const auto& frame : frames)
+                    mean += frame[static_cast<size_t>(y) * kWidth + x];
+                mean /= frames.size();
+                for (const auto& frame : frames) {
+                    const double delta =
+                        frame[static_cast<size_t>(y) * kWidth + x] - mean;
+                    sum += delta * delta;
+                }
+                count += frames.size();
+            }
+        }
+        return sum / count;
+    };
+    const double bilinearPhaseVariance = phaseVariance(bilinearPhaseFrames);
+    const double anisotropicPhaseVariance =
+        phaseVariance(anisotropicPhaseFrames);
+    const double ewaPhaseVariance = phaseVariance(ewaPhaseFrames);
+    std::fprintf(stdout,
+        "[enhanced_renderer] EWA major-axis phase variance bilinear=%.4f Feline=%.4f EWA=%.4f\n",
+        bilinearPhaseVariance, anisotropicPhaseVariance, ewaPhaseVariance);
+    if (!check(bilinearPhaseVariance > 0.0 &&
+               ewaPhaseVariance < bilinearPhaseVariance * 0.25 &&
+               ewaPhaseVariance <= anisotropicPhaseVariance * 1.2,
+               "EWA phase stability",
+               "EWA did not reduce phase shimmer relative to bilinear and Feline sampling"))
+        return false;
+
+    if (!reportDirectory.empty()) {
+        std::ofstream capture(reportDirectory + "/ewa_mip_comparison.raw",
+                              std::ios::binary | std::ios::trunc);
+        for (const Surface* surface : {&trilinearSurface, &anisotropicSurface,
+                                       &ewaSurface, &referenceSurface}) {
+            if (!capture)
+                return check(false, "EWA visual capture",
+                             "could not open comparison capture");
+            const std::vector<uint8_t> pixels = surface->logicalPixels();
+            capture.write(reinterpret_cast<const char*>(pixels.data()),
+                          static_cast<std::streamsize>(pixels.size()));
+            for (uint8_t channel : g_palette) {
+                const uint8_t sixBit = static_cast<uint8_t>(
+                    (channel * 63u + 127u) / 255u);
+                capture.put(static_cast<char>(sixBit));
+            }
+        }
+        if (!capture)
+            return check(false, "EWA visual capture", "capture write failed");
+    }
+
+    const TriangleJob capJob{
+        makeTriangle({158, 98, 5550, 0.0, 0.0},
+                     {161, 98, 5550, 240.0, 0.0},
+                     {158, 101, 5550, 0.0, 0.0}),
+        acrossMinor.data()};
+    Surface capEwaSurface(0), capTrilinearSurface(0);
+    VoodkaEnhancedEwaStatsV1 capStats{};
+    {
+        RendererStatsScope statsScope;
+        if (!renderWithView({capJob}, view, &ewaSampler, displayOptions,
+                            capEwaSurface))
+            return check(false, "EWA cap fallback", "stress footprint failed to render");
+        vk_enhanced_get_last_ewa_stats(&capStats);
+    }
+    if (!check(capStats.fallback_samples > 0 &&
+               capStats.max_taps_per_sample <= VK_ENHANCED_EWA_MAX_TAPS &&
+               renderWithView({capJob}, view, &trilinearSampler, displayOptions,
+                              capTrilinearSurface) &&
+               capEwaSurface.logicalPixels() == capTrilinearSurface.logicalPixels(),
+               "EWA cap fallback",
+               "oversized ellipse did not use bounded deterministic trilinear fallback"))
+        return false;
+
+    const auto clampEwaSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_EWA,
+        VK_ENHANCED_WRAP_CLAMP, VK_ENHANCED_WRAP_CLAMP);
+    const TriangleJob clampEdgeJob{
+        makeTriangle({158, 98, 5550, 250.0, 250.0},
+                     {161, 98, 5550, 255.0, 250.0},
+                     {158, 101, 5550, 250.0, 255.0}),
+        acrossMinor.data()};
+    Surface clampEdgeSurface(0);
+    VoodkaEnhancedEwaStatsV1 clampStats{};
+    {
+        RendererStatsScope statsScope;
+        if (!check(renderWithView({clampEdgeJob}, view, &clampEwaSampler,
+                                  displayOptions, clampEdgeSurface) &&
+                   clampEdgeSurface.guardsIntact(),
+                   "EWA clamp edge", "clamped footprint damaged or failed to render"))
+            return false;
+        vk_enhanced_get_last_ewa_stats(&clampStats);
+    }
+    if (!check(clampStats.ewa_samples > 0 &&
+               clampStats.max_taps_per_sample <= VK_ENHANCED_EWA_MAX_TAPS,
+               "EWA clamp edge", "clamped edge samples exceeded the fixed tap cap"))
+        return false;
+
+    auto baseOnlyView = view;
+    baseOnlyView.palette_identity = 0;
+    const TriangleJob minifiedJob{
+        makeTriangle({128, 68, 5550, 16.0, 16.0},
+                     {192, 68, 5550, 240.0, 16.0},
+                     {128, 132, 5550, 16.0, 240.0}),
+        acrossMinor.data()};
+    std::array<VoodkaEnhancedMipLevelV1, 2> generatedRgbMips{};
+    for (uint32_t level = 0; level < generatedRgbMips.size(); ++level) {
+        uint32_t mipWidth = 0;
+        uint32_t mipHeight = 0;
+        uint32_t componentBytes = 0;
+        uint64_t mipBytes = 0;
+        const void* mipData = nullptr;
+        if (!check(vk_enhanced_test_get_mip_level(
+                       view.palette_identity, level, &mipWidth, &mipHeight,
+                       &componentBytes, &mipData, &mipBytes) &&
+                   mipWidth == (level == 0 ? 128u : 64u) &&
+                   mipHeight == mipWidth && componentBytes == 1 && mipData &&
+                   mipBytes == static_cast<uint64_t>(mipWidth) * mipHeight * 3u,
+                   "EWA generated mip chain",
+                   "the display RGB mip chain did not expose two valid levels"))
+            return false;
+        generatedRgbMips[level] = {
+            static_cast<const uint8_t*>(mipData), mipBytes,
+            mipWidth, mipHeight, mipWidth * 3u, VK_ENHANCED_TEXEL_RGB8};
+    }
+    auto authoredRgbView = baseOnlyView;
+    authoredRgbView.mip_levels = generatedRgbMips.data();
+    authoredRgbView.mip_level_count = generatedRgbMips.size();
+    Surface generatedMipSurface(0), authoredRgbSurface(0);
+    if (!check(renderWithView({minifiedJob}, view, &ewaSampler,
+                              displayOptions, generatedMipSurface) &&
+               renderWithView({minifiedJob}, authoredRgbView, &ewaSampler,
+                              displayOptions, authoredRgbSurface) &&
+               generatedMipSurface.logicalPixels() ==
+                   authoredRgbSurface.logicalPixels(),
+               "EWA authored RGB mips",
+               "generated and caller-provided RGB levels produced different EWA output"))
+        return false;
+
+    std::vector<uint8_t> authoredIndex0(128u * 128u, 63);
+    std::vector<uint8_t> authoredIndex1(64u * 64u, 63);
+    std::array<VoodkaEnhancedMipLevelV1, 2> authoredIndexMips{{
+        {authoredIndex0.data(), authoredIndex0.size(), 128, 128, 128,
+         VK_ENHANCED_TEXEL_INDEX8},
+        {authoredIndex1.data(), authoredIndex1.size(), 64, 64, 64,
+         VK_ENHANCED_TEXEL_INDEX8}}};
+    auto authoredIndexView = baseOnlyView;
+    authoredIndexView.mip_levels = authoredIndexMips.data();
+    authoredIndexView.mip_level_count = authoredIndexMips.size();
+    auto whiteTexture = solidTexture(63);
+    const auto whiteView = makeTextureView(
+        whiteTexture.data(), whiteTexture.size(), 256, 256, 256);
+    const TriangleJob whiteJob{minifiedJob.input, whiteTexture.data()};
+    Surface authoredIndexSurface(0), whiteBilinearSurface(0);
+    if (!check(renderWithView({minifiedJob}, authoredIndexView, &ewaSampler,
+                              displayOptions, authoredIndexSurface) &&
+               renderWithView({whiteJob}, whiteView, &bilinearSampler,
+                              displayOptions, whiteBilinearSurface) &&
+               authoredIndexSurface.logicalPixels() ==
+                   whiteBilinearSurface.logicalPixels(),
+               "EWA authored INDEX8 mips",
+               "indexed mip texels did not use the captured palette and shade"))
+        return false;
+
+    Surface missingMipEwa(0), baseBilinear(0);
+    if (!check(renderWithView({job}, baseOnlyView, &ewaSampler,
+                              displayOptions, missingMipEwa) &&
+               renderWithView({job}, baseOnlyView, &bilinearSampler,
+                              displayOptions, baseBilinear) &&
+               missingMipEwa.logicalPixels() == baseBilinear.logicalPixels(),
+               "EWA base fallback", "missing mip data changed bilinear output"))
+        return false;
+
+    for (uint32_t colorSpace = VK_ENHANCED_COLOR_SPACE_COMPATIBILITY;
+         colorSpace <= VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT; ++colorSpace) {
+        Surface colorSurface(0);
+        const Options colorOptions{
+            1, 0, VK_ENHANCED_FILTER_BILINEAR, 1, false, false, colorSpace};
+        if (!check(renderWithView({job}, view, &ewaSampler,
+                                  colorOptions, colorSurface),
+                   "EWA color spaces", "a working color space failed"))
+            return false;
+    }
+
+    std::vector<TriangleJob> repeatedJobs(64, job);
+    Surface serialSurface(0), parallelSurface(0);
+    Options serialOptions = displayOptions;
+    Options parallelOptions = displayOptions;
+    parallelOptions.workers = 4;
+    VoodkaEnhancedEwaStatsV1 parallelStats{};
+    {
+        RendererStatsScope statsScope;
+        if (!renderWithView(repeatedJobs, view, &ewaSampler,
+                            serialOptions, serialSurface) ||
+            !renderWithView(repeatedJobs, view, &ewaSampler,
+                            parallelOptions, parallelSurface))
+            return check(false, "EWA worker determinism", "serial or parallel render failed");
+        vk_enhanced_get_last_ewa_stats(&parallelStats);
+    }
+    return check(serialSurface.logicalPixels() == parallelSurface.logicalPixels() &&
+                 parallelStats.max_taps_per_sample <= VK_ENHANCED_EWA_MAX_TAPS &&
+                 parallelStats.ewa_samples > 0 && g_exactFallbackCalls == 0,
+                 "EWA worker determinism",
+                 "parallel output, bounded taps, or enhanced-path routing changed");
+}
+
 bool testAnisotropicQualityBudgets(const std::string& reportDirectory) {
     setVgaPalette();
     std::vector<uint8_t> texture(256u * 256u);
@@ -1808,7 +2201,7 @@ bool testInvalidTextureViewsFallBack() {
     invalid.mip_level_count = 1;
     if (!expectFallback("invalid mip dimensions", invalid, sampler)) return false;
     VoodkaEnhancedSamplerStateV1 invalidSampler = sampler;
-    invalidSampler.filter = VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC + 1;
+    invalidSampler.filter = VK_ENHANCED_SAMPLER_FILTER_EWA + 1;
     if (!expectFallback("invalid sampler filter", baseView, invalidSampler)) return false;
 
     VoodkaEnhancedSamplerStateV2 invalidHint = makeSamplerV2(
@@ -2997,6 +3390,7 @@ bool testFilterKernelBackendParity(const std::string& reportDirectory) {
         VK_ENHANCED_SAMPLER_FILTER_BILINEAR,
         VK_ENHANCED_SAMPLER_FILTER_TRILINEAR,
         VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC,
+        VK_ENHANCED_SAMPLER_FILTER_EWA,
     };
     const auto imageChecksum = [](const std::vector<uint8_t>& pixels) {
         uint64_t hash = 1469598103934665603ull;
@@ -3050,7 +3444,8 @@ bool testFilterKernelBackendParity(const std::string& reportDirectory) {
                            "SIMD render", "filter fixture failed to render"))
                     return false;
                 if ((filter == VK_ENHANCED_SAMPLER_FILTER_TRILINEAR ||
-                     filter == VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC) &&
+                     filter == VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC ||
+                     filter == VK_ENHANCED_SAMPLER_FILTER_EWA) &&
                     !check(vk_enhanced_test_perspective_pair_batches() >
                                batchesBefore,
                            "SIMD perspective batch",
@@ -3071,7 +3466,8 @@ bool testFilterKernelBackendParity(const std::string& reportDirectory) {
             }
             if (colorSpace == VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB &&
                 (filter == VK_ENHANCED_SAMPLER_FILTER_TRILINEAR ||
-                 filter == VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC)) {
+                 filter == VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC ||
+                 filter == VK_ENHANCED_SAMPLER_FILTER_EWA)) {
                 for (uint32_t backend : backends) {
                     if (!vk_enhanced_filter_backend_available(backend)) continue;
                     if (!check(vk_enhanced_set_filter_backend(
@@ -3115,7 +3511,7 @@ bool testFilterKernelBackendParity(const std::string& reportDirectory) {
         return false;
     if (parityCapture.is_open() && !parityCapture)
         return check(false, "SIMD visual capture", "capture write failed");
-    std::puts("[enhanced_renderer] scalar/SSE2/AVX2 perspective batches and filter outputs match for nearest, bilinear, trilinear, and anisotropic modes in all color spaces");
+    std::puts("[enhanced_renderer] scalar/SSE2/AVX2 perspective batches and filter outputs match for nearest, bilinear, trilinear, anisotropic, and EWA modes in all color spaces");
     return true;
 }
 
@@ -3160,6 +3556,7 @@ int main(int argc, char** argv) {
           testPaletteAwareMipGeneration() &&
           testTrilinearMipSampling(reportDirectory) &&
           testAnisotropicMipSampling(reportDirectory) &&
+          testEwaMipSampling(reportDirectory) &&
           testAnisotropicQualityBudgets(reportDirectory) &&
           testInvalidTextureViewsFallBack() &&
           testDepthBufferAndPainterOrder() &&
@@ -3177,7 +3574,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "[enhanced_renderer] unexpected exact fallback in synthetic cases\n");
         return 2;
     }
-    std::puts("[enhanced_renderer] clipping, coverage, UVs, texture views, mip generation/cache, trilinear/anisotropic sampling and budgets, samplers, depth, "
+    std::puts("[enhanced_renderer] clipping, coverage, UVs, texture views, mip generation/cache, trilinear/anisotropic/EWA sampling and budgets, samplers, depth, "
               "palette spaces/epochs/quantization, statistics, scale, synthetic quality, "
               "and workers passed");
     return 0;

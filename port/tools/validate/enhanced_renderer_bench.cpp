@@ -137,6 +137,7 @@ const char* filterName(uint32_t filter) {
     case VK_ENHANCED_SAMPLER_FILTER_BILINEAR: return "bilinear";
     case VK_ENHANCED_SAMPLER_FILTER_TRILINEAR: return "trilinear";
     case VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC: return "anisotropic";
+    case VK_ENHANCED_SAMPLER_FILTER_EWA: return "ewa";
     default: return "unknown";
     }
 }
@@ -1062,6 +1063,131 @@ bool measureAnisotropicFiltering() {
            budgetedP50 < anisotropicP50;
 }
 
+bool measureEwaFiltering() {
+    constexpr uint32_t triangleRepeats = 24;
+    constexpr uint32_t sampleBatches = 5;
+    const VoodkaEnhancedRendererOptions options{
+        VK_ENHANCED_RENDERER_TILED, 1, 0,
+        VK_ENHANCED_FILTER_BILINEAR, 1, g_colorSpace};
+    if (!vk_enhanced_configure(&options)) return false;
+
+    std::vector<uint8_t> texture(256u * 256u);
+    for (uint32_t y = 0; y < 256; ++y)
+        for (uint32_t x = 0; x < 256; ++x)
+            texture[y * 256u + x] = ((x - y) & 1u) ? 63 : 0;
+    VoodkaEnhancedTextureViewV1 view{};
+    view.struct_size = sizeof(view);
+    view.version = VK_ENHANCED_TEXTURE_VIEW_VERSION_1;
+    view.pixels = texture.data();
+    view.byte_length = texture.size();
+    view.width = 256;
+    view.height = 256;
+    view.row_stride = 256;
+    view.format = VK_ENHANCED_TEXEL_INDEX8;
+    view.palette_identity = 0x564f4f444b414557ull;
+    view.palette_epoch = 1;
+
+    VoodkaEnhancedTriangleInput input{};
+    input.vertex[0] = makeVertex(120, 60, 5550, 20, 20);
+    input.vertex[1] = makeVertex(200, 60, 5550, 236, 204);
+    input.vertex[2] = makeVertex(120, 140, 5550, 204, 236);
+    const auto makeSampler = [](uint32_t filter) {
+        return VoodkaEnhancedSamplerStateV1{
+            sizeof(VoodkaEnhancedSamplerStateV1),
+            VK_ENHANCED_SAMPLER_STATE_VERSION_1,
+            filter,
+            VK_ENHANCED_WRAP_REPEAT,
+            VK_ENHANCED_WRAP_REPEAT};
+    };
+    const auto trilinearSampler =
+        makeSampler(VK_ENHANCED_SAMPLER_FILTER_TRILINEAR);
+    const auto anisotropicSampler =
+        makeSampler(VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC);
+    const auto ewaSampler = makeSampler(VK_ENHANCED_SAMPLER_FILTER_EWA);
+
+    Surface trilinearSurface;
+    Surface anisotropicSurface;
+    Surface ewaSurface;
+    std::vector<double> trilinearTimes;
+    std::vector<double> anisotropicTimes;
+    std::vector<double> ewaTimes;
+    uint64_t trilinearChecksum = 0;
+    uint64_t anisotropicChecksum = 0;
+    uint64_t ewaChecksum = 0;
+    const auto runTrilinear = [&] {
+        return measureAnisotropicBatch(
+            trilinearSurface, view, input, trilinearSampler,
+            triangleRepeats, trilinearTimes, trilinearChecksum);
+    };
+    const auto runAnisotropic = [&] {
+        return measureAnisotropicBatch(
+            anisotropicSurface, view, input, anisotropicSampler,
+            triangleRepeats, anisotropicTimes, anisotropicChecksum);
+    };
+    const auto runEwa = [&] {
+        return measureAnisotropicBatch(
+            ewaSurface, view, input, ewaSampler,
+            triangleRepeats, ewaTimes, ewaChecksum);
+    };
+    for (uint32_t batch = 0; batch < sampleBatches; ++batch) {
+        bool measured = false;
+        switch (batch % 3u) {
+        case 0:
+            measured = runTrilinear() && runAnisotropic() && runEwa();
+            break;
+        case 1:
+            measured = runAnisotropic() && runEwa() && runTrilinear();
+            break;
+        default:
+            measured = runEwa() && runTrilinear() && runAnisotropic();
+            break;
+        }
+        if (!measured) return false;
+    }
+
+    VoodkaEnhancedEwaStatsV1 ewaStats{};
+    vk_enhanced_set_stats_enabled(1);
+    ewaSurface.reset();
+    const bool statsFrame = renderFilterBenchmarkFrame(
+        ewaSurface, view, input, ewaSampler, triangleRepeats);
+    VoodkaEnhancedRendererStats renderStats{};
+    const bool haveRenderStats = vk_enhanced_get_last_stats(&renderStats) != 0;
+    vk_enhanced_get_last_ewa_stats(&ewaStats);
+    vk_enhanced_set_stats_enabled(0);
+    if (!statsFrame || !haveRenderStats) return false;
+
+    char cpu[128]{};
+    cpuBrand(cpu, sizeof(cpu));
+    const double trilinearP50 = median(trilinearTimes);
+    const double anisotropicP50 = median(anisotropicTimes);
+    const double ewaP50 = median(ewaTimes);
+    std::fprintf(stderr,
+        "ewa_filter cpu=%s color_space=%s backend=%s workload=24x64px_oblique_checker sample_batches=%u measured_frames_per_mode=%u tap_cap=%u ewa_mean_taps_per_sample=%.2f ewa_max_taps=%u ewa_fallback_samples=%llu trilinear_p50_ms=%.4f trilinear_p95_ms=%.4f anisotropic_p50_ms=%.4f anisotropic_p95_ms=%.4f ewa_p50_ms=%.4f ewa_p95_ms=%.4f ewa_overhead_vs_anisotropic_percent=%.2f shaded_samples=%llu trilinear_checksum=%016llx anisotropic_checksum=%016llx ewa_checksum=%016llx\n",
+        cpu, colorSpaceName(g_colorSpace),
+        filterBackendName(vk_enhanced_get_filter_backend()), sampleBatches,
+        sampleBatches * 8u, VK_ENHANCED_EWA_MAX_TAPS,
+        ewaStats.ewa_samples
+            ? static_cast<double>(ewaStats.source_texel_taps) /
+                  ewaStats.ewa_samples
+            : 0.0,
+        ewaStats.max_taps_per_sample,
+        static_cast<unsigned long long>(ewaStats.fallback_samples),
+        trilinearP50, percentile(trilinearTimes, 0.95),
+        anisotropicP50, percentile(anisotropicTimes, 0.95),
+        ewaP50, percentile(ewaTimes, 0.95),
+        anisotropicP50 > 0.0
+            ? (ewaP50 / anisotropicP50 - 1.0) * 100.0 : 0.0,
+        static_cast<unsigned long long>(renderStats.shaded_samples),
+        static_cast<unsigned long long>(trilinearChecksum),
+        static_cast<unsigned long long>(anisotropicChecksum),
+        static_cast<unsigned long long>(ewaChecksum));
+    return trilinearChecksum != 0 && anisotropicChecksum != 0 &&
+           ewaChecksum != 0 && ewaStats.ewa_samples > 0 &&
+           ewaStats.max_taps_per_sample <= VK_ENHANCED_EWA_MAX_TAPS &&
+           ewaStats.source_texel_taps <=
+               ewaStats.ewa_samples * VK_ENHANCED_EWA_MAX_TAPS;
+}
+
 struct SimdFilterMetrics {
     std::vector<double> warmTimes;
     std::vector<double> coldTimes;
@@ -1351,6 +1477,7 @@ int main(int argc, char** argv) {
     bool mipCacheOnly = false;
     bool trilinearOnly = false;
     bool anisotropicOnly = false;
+    bool ewaOnly = false;
     bool simdOnly = false;
     bool perspectiveOnly = false;
     bool tileSweep = false;
@@ -1364,6 +1491,8 @@ int main(int argc, char** argv) {
             trilinearOnly = true;
         } else if (argument == "--anisotropic") {
             anisotropicOnly = true;
+        } else if (argument == "--ewa") {
+            ewaOnly = true;
         } else if (argument == "--simd") {
             simdOnly = true;
         } else if (argument == "--perspective") {
@@ -1384,7 +1513,7 @@ int main(int argc, char** argv) {
             }
         } else {
             std::fprintf(stderr,
-                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear|--anisotropic|--simd|--perspective|--tile-sweep]\n");
+                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear|--anisotropic|--ewa|--simd|--perspective|--tile-sweep]\n");
             return 2;
         }
     }
@@ -1393,6 +1522,7 @@ int main(int argc, char** argv) {
     if (mipCacheOnly) return measureGeneratedMipCache() ? 0 : 1;
     if (trilinearOnly) return measureTrilinearFiltering() ? 0 : 1;
     if (anisotropicOnly) return measureAnisotropicFiltering() ? 0 : 1;
+    if (ewaOnly) return measureEwaFiltering() ? 0 : 1;
     if (simdOnly) return measureSimdFiltering(false) ? 0 : 1;
     if (perspectiveOnly) return measureSimdFiltering(true) ? 0 : 1;
     Workload workload = makeWorkload();

@@ -27,6 +27,8 @@ enum {
     VK_ENHANCED_SAMPLER_FILTER_BILINEAR = 2,
     VK_ENHANCED_SAMPLER_FILTER_TRILINEAR = 3,
     VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC = 4,
+    VK_ENHANCED_SAMPLER_FILTER_EWA = 5,
+    VK_ENHANCED_EWA_MAX_TAPS = 64,
     /* Quality allocation order when a finite frame budget is active. */
     VK_ENHANCED_MATERIAL_HINT_ORDINARY_COLOR = 0,
     VK_ENHANCED_MATERIAL_HINT_PIXEL_ART = 1,
@@ -107,9 +109,11 @@ typedef struct VoodkaEnhancedTextureViewV1 {
 } VoodkaEnhancedTextureViewV1;
 
 /* INHERIT uses the renderer-wide nearest/bilinear filter selected in
- * VoodkaEnhancedRendererOptions. TRILINEAR and ANISOTROPIC are V1-only opt-ins
- * and require a generated or caller-provided mip chain; without one they fall
- * back to base-level bilinear. ANISOTROPIC adaptively uses at most four probes. */
+ * VoodkaEnhancedRendererOptions. TRILINEAR, ANISOTROPIC, and EWA are V1-only
+ * opt-ins and require a generated or caller-provided mip chain; without one
+ * they fall back to base-level bilinear. ANISOTROPIC adaptively uses at most
+ * four probes. EWA uses at most VK_ENHANCED_EWA_MAX_TAPS source texels per
+ * pixel and falls back to trilinear when its bounded ellipse does not fit. */
 typedef struct VoodkaEnhancedSamplerStateV1 {
     uint32_t struct_size;
     uint32_t version;
@@ -158,6 +162,15 @@ typedef struct VoodkaEnhancedRendererStats {
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+typedef struct VoodkaEnhancedEwaStatsV1 {
+    uint64_t ewa_samples;
+    uint64_t source_texel_taps;
+    uint64_t fallback_samples;
+    uint32_t max_taps_per_sample;
+    uint32_t reserved;
+} VoodkaEnhancedEwaStatsV1;
+void vk_enhanced_get_last_ewa_stats(VoodkaEnhancedEwaStatsV1* stats);
+
 typedef struct VoodkaEnhancedMipCacheStats {
     uint64_t entries;
     uint64_t bytes;
