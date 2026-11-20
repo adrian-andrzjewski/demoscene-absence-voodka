@@ -1127,6 +1127,392 @@ bool testTrilinearMipSampling(const std::string& reportDirectory) {
                  "valid trilinear descriptors selected exact fallback");
 }
 
+bool testAnisotropicMipSampling(const std::string& reportDirectory) {
+    setGrayPalette();
+    constexpr uint32_t textureSize = 256;
+    std::vector<uint8_t> acrossMinor(textureSize * textureSize);
+    std::vector<uint8_t> acrossMajor(textureSize * textureSize);
+    for (uint32_t y = 0; y < textureSize; ++y) {
+        for (uint32_t x = 0; x < textureSize; ++x) {
+            acrossMinor[static_cast<size_t>(y) * textureSize + x] =
+                ((static_cast<int>(x) - static_cast<int>(y)) & 1) ? 63 : 0;
+            acrossMajor[static_cast<size_t>(y) * textureSize + x] =
+                ((x + y) & 1u) ? 63 : 0;
+        }
+    }
+    auto minorView = makeTextureView(
+        acrossMinor.data(), acrossMinor.size(), textureSize, textureSize,
+        textureSize);
+    minorView.palette_identity = 0x564f4f444b414e4full;
+    minorView.palette_epoch = 1;
+    auto majorView = makeTextureView(
+        acrossMajor.data(), acrossMajor.size(), textureSize, textureSize,
+        textureSize);
+    majorView.palette_identity = 0x564f4f444b414e50ull;
+    majorView.palette_epoch = 1;
+    auto baseMinorView = minorView;
+    baseMinorView.palette_identity = 0;
+    auto baseMajorView = majorView;
+    baseMajorView.palette_identity = 0;
+
+    const auto anisotropicSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC,
+        VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT);
+    const auto trilinearSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_TRILINEAR,
+        VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT);
+    const auto bilinearSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_BILINEAR,
+        VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT);
+    const Options displayOptions{
+        1, 0, VK_ENHANCED_FILTER_BILINEAR, 1, false, false,
+        VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB};
+
+    const auto makeObliqueJob = [](const uint8_t* texture, double phase) {
+        // The UV Jacobian columns are (2.7, 2.3) and (2.3, 2.7), giving
+        // major/minor singular values 5.0/0.4 and a diagonal major axis.
+        const double u = 20.0 + phase;
+        const double v = 20.0 + phase;
+        return TriangleJob{
+            makeTriangle({120, 60, 5550, u, v},
+                         {200, 60, 5550, u + 216.0, v + 184.0},
+                         {120, 140, 5550, u + 184.0, v + 216.0}),
+            texture};
+    };
+    const TriangleJob minorJob = makeObliqueJob(acrossMinor.data(), 0.0);
+    Surface trilinearSurface(0), anisotropicSurface(0);
+    if (!check(renderWithView({minorJob}, minorView, &trilinearSampler,
+                              displayOptions, trilinearSurface) &&
+               renderWithView({minorJob}, minorView, &anisotropicSampler,
+                              displayOptions, anisotropicSurface),
+               "anisotropic detail retention", "oblique checker failed to render"))
+        return false;
+
+    uint32_t authoredWidth = 0;
+    uint32_t authoredHeight = 0;
+    uint32_t authoredComponentBytes = 0;
+    uint64_t authoredBytes = 0;
+    const void* authoredData = nullptr;
+    if (!check(vk_enhanced_test_get_mip_level(
+                   minorView.palette_identity, 0, &authoredWidth,
+                   &authoredHeight, &authoredComponentBytes,
+                   &authoredData, &authoredBytes) &&
+               authoredWidth == 128 && authoredHeight == 128 &&
+               authoredComponentBytes == 1 && authoredData && authoredBytes,
+               "anisotropic generated mip", "first generated level was unavailable"))
+        return false;
+    VoodkaEnhancedMipLevelV1 authoredLevel{
+        static_cast<const uint8_t*>(authoredData), authoredBytes,
+        authoredWidth, authoredHeight, authoredWidth * 3u,
+        VK_ENHANCED_TEXEL_RGB8};
+    auto authoredView = baseMinorView;
+    authoredView.mip_levels = &authoredLevel;
+    authoredView.mip_level_count = 1;
+    Surface authoredAnisotropicSurface(0);
+    if (!check(renderWithView({minorJob}, authoredView, &anisotropicSampler,
+                              displayOptions, authoredAnisotropicSurface) &&
+               authoredAnisotropicSurface.logicalPixels() ==
+                   anisotropicSurface.logicalPixels(),
+               "anisotropic authored mip",
+               "caller RGB8 mip output differs from its generated-level equivalent"))
+        return false;
+
+    VoodkaEnhancedRendererStats anisotropicStats{};
+    {
+        RendererStatsScope statsScope;
+        Surface statsSurface(0);
+        if (!check(renderWithView({minorJob}, minorView, &anisotropicSampler,
+                                  displayOptions, statsSurface) &&
+                   vk_enhanced_get_last_stats(&anisotropicStats),
+                   "anisotropic sample stats", "diagnostic render did not complete"))
+            return false;
+    }
+    if (!check(anisotropicStats.shaded_samples > 0 &&
+               anisotropicStats.bilinear_samples == anisotropicStats.shaded_samples &&
+               anisotropicStats.indexed_texel_reads ==
+                   anisotropicStats.shaded_samples * 16u,
+               "anisotropic sample stats",
+               "output samples or four-probe indexed reads were miscounted"))
+        return false;
+
+    const auto interior = [](int x, int y) {
+        return x >= 128 && x < 192 && y >= 68 && y < 132 && x + y < 258;
+    };
+    uint64_t trilinearDetail = 0;
+    uint64_t anisotropicDetail = 0;
+    uint64_t trilinearError = 0;
+    uint64_t anisotropicError = 0;
+    uint64_t comparisonPixels = 0;
+    constexpr uint32_t referenceTaps = 32;
+    const double axis = 1.0 / std::sqrt(2.0);
+    const auto sampleCheckerDisplay = [&](double u, double v) {
+        u -= std::floor(u / textureSize) * textureSize;
+        v -= std::floor(v / textureSize) * textureSize;
+        const double floorU = std::floor(u);
+        const double floorV = std::floor(v);
+        const uint32_t x0 = static_cast<uint32_t>(floorU) & 255u;
+        const uint32_t y0 = static_cast<uint32_t>(floorV) & 255u;
+        const uint32_t x1 = (x0 + 1u) & 255u;
+        const uint32_t y1 = (y0 + 1u) & 255u;
+        const double fx = u - floorU;
+        const double fy = v - floorV;
+        const auto value = [&](uint32_t x, uint32_t y) {
+            return acrossMinor[static_cast<size_t>(y) * textureSize + x]
+                ? 255.0 : 0.0;
+        };
+        const double top = value(x0, y0) + (value(x1, y0) - value(x0, y0)) * fx;
+        const double bottom = value(x0, y1) + (value(x1, y1) - value(x0, y1)) * fx;
+        return top + (bottom - top) * fy;
+    };
+    const double shadeFactor = 0.25 + 0.75 * 14.0 / 15.0;
+    for (int y = 68; y < 132; ++y) {
+        for (int x = 128; x < 192; ++x) {
+            if (!interior(x, y)) continue;
+            double reference = 0.0;
+            const double centerU = 20.0 + 2.7 * (x + 0.5 - 120.0) +
+                                   2.3 * (y + 0.5 - 60.0);
+            const double centerV = 20.0 + 2.3 * (x + 0.5 - 120.0) +
+                                   2.7 * (y + 0.5 - 60.0);
+            for (uint32_t tap = 0; tap < referenceTaps; ++tap) {
+                const double position =
+                    (static_cast<double>(tap) + 0.5) / referenceTaps - 0.5;
+                reference += sampleCheckerDisplay(
+                    centerU + axis * 5.0 * position,
+                    centerV + axis * 5.0 * position) / referenceTaps;
+            }
+            const uint8_t referenceIndex = static_cast<uint8_t>(std::clamp(
+                std::lround(reference * shadeFactor * 63.0 / 255.0), 0l, 63l));
+            const uint8_t tri = trilinearSurface.at(x, y);
+            const uint8_t aniso = anisotropicSurface.at(x, y);
+            trilinearError += static_cast<uint64_t>(std::abs(
+                static_cast<int>(tri) - referenceIndex));
+            anisotropicError += static_cast<uint64_t>(std::abs(
+                static_cast<int>(aniso) - referenceIndex));
+            if (interior(x + 1, y)) {
+                trilinearDetail += static_cast<uint64_t>(std::abs(
+                    static_cast<int>(tri) - trilinearSurface.at(x + 1, y)));
+                anisotropicDetail += static_cast<uint64_t>(std::abs(
+                    static_cast<int>(aniso) - anisotropicSurface.at(x + 1, y)));
+            }
+            ++comparisonPixels;
+        }
+    }
+    const double trilinearMae = static_cast<double>(trilinearError) / comparisonPixels;
+    const double anisotropicMae = static_cast<double>(anisotropicError) / comparisonPixels;
+    std::fprintf(stdout,
+        "[enhanced_renderer] anisotropic 5.0:0.4 footprint detail=%llu/%llu high_sample_MAE=%.3f/%.3f (trilinear/anisotropic)\n",
+        static_cast<unsigned long long>(trilinearDetail),
+        static_cast<unsigned long long>(anisotropicDetail),
+        trilinearMae, anisotropicMae);
+    if (!check(comparisonPixels > 100 && anisotropicDetail > trilinearDetail * 4 &&
+               anisotropicMae < trilinearMae * 0.65 && anisotropicMae < 12.0,
+               "anisotropic detail retention",
+               "four-tap output did not retain detail or approach the 32-tap reference"))
+        return false;
+
+    if (!reportDirectory.empty()) {
+        Surface referenceSurface(0);
+        for (int y = 68; y < 132; ++y) {
+            for (int x = 128; x < 192; ++x) {
+                if (!interior(x, y)) continue;
+                double reference = 0.0;
+                const double centerU = 20.0 + 2.7 * (x + 0.5 - 120.0) +
+                                       2.3 * (y + 0.5 - 60.0);
+                const double centerV = 20.0 + 2.3 * (x + 0.5 - 120.0) +
+                                       2.7 * (y + 0.5 - 60.0);
+                for (uint32_t tap = 0; tap < referenceTaps; ++tap) {
+                    const double position =
+                        (static_cast<double>(tap) + 0.5) / referenceTaps - 0.5;
+                    reference += sampleCheckerDisplay(
+                        centerU + axis * 5.0 * position,
+                        centerV + axis * 5.0 * position) / referenceTaps;
+                }
+                referenceSurface.pixels[static_cast<size_t>(y) * kPitch + x] =
+                    static_cast<uint8_t>(std::clamp(std::lround(
+                        reference * shadeFactor * 63.0 / 255.0), 0l, 63l));
+            }
+        }
+        std::ofstream capture(
+            reportDirectory + "/anisotropic_mip_comparison.raw",
+            std::ios::binary | std::ios::trunc);
+        for (const Surface* surface : {&trilinearSurface,
+                                       &anisotropicSurface,
+                                       &referenceSurface}) {
+            if (!capture)
+                return check(false, "anisotropic visual capture",
+                             "could not open comparison capture");
+            const std::vector<uint8_t> pixels = surface->logicalPixels();
+            capture.write(reinterpret_cast<const char*>(pixels.data()),
+                          static_cast<std::streamsize>(pixels.size()));
+            for (uint8_t channel : g_palette) {
+                const uint8_t sixBit = static_cast<uint8_t>(
+                    (channel * 63u + 127u) / 255u);
+                capture.put(static_cast<char>(sixBit));
+            }
+        }
+        if (!capture)
+            return check(false, "anisotropic visual capture",
+                         "failed writing comparison frames");
+    }
+
+    std::array<std::vector<uint8_t>, 8> bilinearMajorFrames{};
+    std::array<std::vector<uint8_t>, 8> trilinearMajorFrames{};
+    std::array<std::vector<uint8_t>, 8> anisotropicMajorFrames{};
+    for (uint32_t phase = 0; phase < bilinearMajorFrames.size(); ++phase) {
+        const TriangleJob job = makeObliqueJob(
+            acrossMajor.data(), static_cast<double>(phase) / 8.0);
+        Surface bilinear(0), trilinear(0), anisotropic(0);
+        if (!check(renderWithView({job}, baseMajorView, &bilinearSampler,
+                                  displayOptions, bilinear) &&
+                   renderWithView({job}, majorView, &trilinearSampler,
+                                  displayOptions, trilinear) &&
+                   renderWithView({job}, majorView, &anisotropicSampler,
+                                  displayOptions, anisotropic),
+                   "anisotropic phase sweep", "translated oblique checker failed to render"))
+            return false;
+        bilinearMajorFrames[phase] = bilinear.logicalPixels();
+        trilinearMajorFrames[phase] = trilinear.logicalPixels();
+        anisotropicMajorFrames[phase] = anisotropic.logicalPixels();
+    }
+    const auto phaseVariance = [&](const auto& frames) {
+        double sum = 0.0;
+        uint64_t count = 0;
+        for (int y = 68; y < 132; ++y) {
+            for (int x = 128; x < 192; ++x) {
+                if (!interior(x, y)) continue;
+                double mean = 0.0;
+                for (const auto& frame : frames)
+                    mean += frame[static_cast<size_t>(y) * kWidth + x];
+                mean /= frames.size();
+                for (const auto& frame : frames) {
+                    const double delta =
+                        frame[static_cast<size_t>(y) * kWidth + x] - mean;
+                    sum += delta * delta;
+                }
+                count += frames.size();
+            }
+        }
+        return sum / count;
+    };
+    const double bilinearVariance = phaseVariance(bilinearMajorFrames);
+    const double trilinearVariance = phaseVariance(trilinearMajorFrames);
+    const double anisotropicVariance = phaseVariance(anisotropicMajorFrames);
+    std::fprintf(stdout,
+        "[enhanced_renderer] anisotropic major-axis phase variance bilinear=%.4f trilinear=%.4f anisotropic=%.4f\n",
+        bilinearVariance, trilinearVariance, anisotropicVariance);
+    if (!check(bilinearVariance > 0.0 &&
+               anisotropicVariance < bilinearVariance * 0.25,
+               "anisotropic phase stability",
+               "four-tap major-axis integration did not suppress phase shimmer"))
+        return false;
+
+    constexpr double minorFootprint = 1.2;
+    uint8_t centerSamples[41]{};
+    for (uint32_t i = 0; i < 41; ++i) {
+        const double ratio = 1.0 + i * 0.1;
+        const double major = minorFootprint * ratio;
+        const double u0 = 128.0 - major * 16.0;
+        const double v0 = 127.7 - major * 16.0;
+        const double duDx = (major + minorFootprint) * 0.5;
+        const double dvDx = (major - minorFootprint) * 0.5;
+        const double duDy = dvDx;
+        const double dvDy = duDx;
+        const TriangleJob job{
+            makeTriangle({144, 84, 5550, u0, v0},
+                         {176, 84, 5550, u0 + duDx * 32.0,
+                          v0 + dvDx * 32.0},
+                         {144, 116, 5550, u0 + duDy * 32.0,
+                          v0 + dvDy * 32.0}),
+            acrossMajor.data()};
+        Surface surface(0);
+        if (!check(renderWithView({job}, majorView, &anisotropicSampler,
+                                  displayOptions, surface),
+                   "anisotropic quality transition", "ratio sweep failed to render"))
+            return false;
+        centerSamples[i] = surface.at(152, 96);
+    }
+    uint32_t maxTransitionDelta = 0;
+    for (size_t i = 1; i < 41; ++i) {
+        const uint32_t delta = static_cast<uint32_t>(std::abs(
+            static_cast<int>(centerSamples[i]) - centerSamples[i - 1]));
+        maxTransitionDelta = std::max(maxTransitionDelta, delta);
+    }
+    std::fprintf(stdout,
+        "[enhanced_renderer] anisotropic tap-class sweep ratio=1.0..5.0 max_adjacent_palette_delta=%u\n",
+        maxTransitionDelta);
+    if (!check(maxTransitionDelta <= 12,
+               "anisotropic quality transition",
+               "output jumped across the one/two/four-probe transitions"))
+        return false;
+
+    const TriangleJob perspectiveJob{
+        makeTriangle({120, 60, 5350, 20.0, 20.0},
+                     {200, 60, 5550, 236.0, 204.0},
+                     {120, 140, 5750, 204.0, 236.0}),
+        acrossMinor.data()};
+    Surface blockSurface(0), scalarSurface(0);
+    if (!check(renderWithView({perspectiveJob}, minorView,
+                              &anisotropicSampler, displayOptions, blockSurface),
+               "anisotropic perspective oracle", "block footprint failed to render"))
+        return false;
+    {
+        ScalarUvOracleScope scalarOracle(true);
+        if (!check(renderWithView({perspectiveJob}, minorView,
+                                  &anisotropicSampler, displayOptions, scalarSurface),
+                   "anisotropic perspective oracle", "per-sample oracle failed to render"))
+            return false;
+    }
+    const auto blockPixels = blockSurface.logicalPixels();
+    const auto scalarPixels = scalarSurface.logicalPixels();
+    size_t perspectiveDifferences = 0;
+    for (size_t i = 0; i < blockPixels.size(); ++i)
+        perspectiveDifferences += blockPixels[i] != scalarPixels[i];
+    std::fprintf(stdout,
+        "[enhanced_renderer] anisotropic perspective block/scalar differences=%zu\n",
+        perspectiveDifferences);
+    if (!check(perspectiveDifferences <= 64,
+               "anisotropic perspective oracle",
+               "block footprint diverged excessively from per-sample evaluation"))
+        return false;
+
+    const std::vector<TriangleJob> parallelJobs(64, minorJob);
+    Surface serialSurface(0), parallelSurface(0);
+    if (!check(renderWithView(parallelJobs, minorView, &anisotropicSampler,
+                              {1, 0, VK_ENHANCED_FILTER_BILINEAR, 1}, serialSurface) &&
+               renderWithView(parallelJobs, minorView, &anisotropicSampler,
+                              {1, 0, VK_ENHANCED_FILTER_BILINEAR, 4}, parallelSurface),
+               "anisotropic worker determinism", "serial/worker render failed"))
+        return false;
+    if (!check(serialSurface.logicalPixels() == parallelSurface.logicalPixels() &&
+               vk_enhanced_active_workers() == 4,
+               "anisotropic worker determinism",
+               "parallel output changed or failed to activate four workers"))
+        return false;
+
+    Surface noMipAnisotropic(0), noMipBilinear(0);
+    if (!check(renderWithView({minorJob}, baseMinorView, &anisotropicSampler,
+                              displayOptions, noMipAnisotropic) &&
+               renderWithView({minorJob}, baseMinorView, &bilinearSampler,
+                              displayOptions, noMipBilinear) &&
+               noMipAnisotropic.logicalPixels() == noMipBilinear.logicalPixels(),
+               "anisotropic base fallback",
+               "missing mips did not preserve the base bilinear fallback"))
+        return false;
+
+    for (uint32_t colorSpace = VK_ENHANCED_COLOR_SPACE_COMPATIBILITY;
+         colorSpace <= VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT; ++colorSpace) {
+        Surface surface(0);
+        const Options colorOptions{
+            1, 0, VK_ENHANCED_FILTER_BILINEAR, 1, false, false, colorSpace};
+        if (!check(renderWithView({minorJob}, minorView, &anisotropicSampler,
+                                  colorOptions, surface),
+                   "anisotropic color space", "a working color space failed"))
+            return false;
+    }
+    return check(g_exactFallbackCalls == 0, "anisotropic filtering",
+                 "valid anisotropic input selected exact fallback");
+}
+
 bool testInvalidTextureViewsFallBack() {
     setGrayPalette();
     constexpr uint32_t width = 128;
@@ -1176,7 +1562,7 @@ bool testInvalidTextureViewsFallBack() {
     invalid.mip_level_count = 1;
     if (!expectFallback("invalid mip dimensions", invalid, sampler)) return false;
     VoodkaEnhancedSamplerStateV1 invalidSampler = sampler;
-    invalidSampler.filter = VK_ENHANCED_SAMPLER_FILTER_TRILINEAR + 1;
+    invalidSampler.filter = VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC + 1;
     if (!expectFallback("invalid sampler filter", baseView, invalidSampler)) return false;
 
     const bool expectedFallbacks = g_exactFallbackCalls == 8;
@@ -2274,6 +2660,7 @@ int main(int argc, char** argv) {
           testTextureViewDimensionsAndSamplers() &&
           testPaletteAwareMipGeneration() &&
           testTrilinearMipSampling(reportDirectory) &&
+          testAnisotropicMipSampling(reportDirectory) &&
           testInvalidTextureViewsFallBack() &&
           testDepthBufferAndPainterOrder() &&
           testPaletteNormalizationEpochAndQuantizer() &&
@@ -2289,7 +2676,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "[enhanced_renderer] unexpected exact fallback in synthetic cases\n");
         return 2;
     }
-    std::puts("[enhanced_renderer] clipping, coverage, UVs, texture views, mip generation/cache, trilinear, samplers, depth, "
+    std::puts("[enhanced_renderer] clipping, coverage, UVs, texture views, mip generation/cache, trilinear/anisotropic sampling, samplers, depth, "
               "palette spaces/epochs/quantization, statistics, scale, synthetic quality, "
               "and workers passed");
     return 0;

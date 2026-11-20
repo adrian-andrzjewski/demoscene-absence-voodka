@@ -278,6 +278,15 @@ double median(std::vector<double> values) {
     return (values[middle - 1] + values[middle]) * 0.5;
 }
 
+double percentile(std::vector<double> values, double fraction) {
+    if (values.empty()) return 0.0;
+    std::sort(values.begin(), values.end());
+    const double rank = std::clamp(fraction, 0.0, 1.0) * values.size();
+    const size_t index = std::min(values.size() - 1,
+        static_cast<size_t>(std::ceil(rank)) - (rank > 0.0 ? 1u : 0u));
+    return values[index];
+}
+
 double medianAbsoluteDeviation(const std::vector<double>& values, double center) {
     std::vector<double> deviations;
     deviations.reserve(values.size());
@@ -648,6 +657,136 @@ bool measureTrilinearFiltering() {
            coldChecksum == trilinearChecksum;
 }
 
+bool measureAnisotropicBatch(
+    Surface& surface, const VoodkaEnhancedTextureViewV1& view,
+    const VoodkaEnhancedTriangleInput& input,
+    const VoodkaEnhancedSamplerStateV1& sampler, uint32_t repeats,
+    std::vector<double>& frameTimes, uint64_t& expectedChecksum) {
+    constexpr uint32_t warmupFrames = 2;
+    constexpr uint32_t measuredFrames = 8;
+    for (uint32_t i = 0; i < warmupFrames; ++i) {
+        surface.reset();
+        if (!renderFilterBenchmarkFrame(surface, view, input, sampler, repeats))
+            return false;
+    }
+    for (uint32_t i = 0; i < measuredFrames; ++i) {
+        surface.reset();
+        LARGE_INTEGER start{}, stop{};
+        QueryPerformanceCounter(&start);
+        if (!renderFilterBenchmarkFrame(surface, view, input, sampler, repeats))
+            return false;
+        QueryPerformanceCounter(&stop);
+        frameTimes.push_back(
+            static_cast<double>(stop.QuadPart - start.QuadPart) * 1000.0 /
+            static_cast<double>(g_qpcFrequency.QuadPart));
+        const uint64_t frameChecksum = checksum(surface.pixels);
+        if (expectedChecksum == 0)
+            expectedChecksum = frameChecksum;
+        else if (frameChecksum != expectedChecksum)
+            return false;
+    }
+    return true;
+}
+
+bool measureAnisotropicFiltering() {
+    constexpr uint32_t triangleRepeats = 48;
+    constexpr uint32_t sampleBatches = 9;
+    constexpr uint32_t framesPerBatch = 8;
+    const VoodkaEnhancedRendererOptions options{
+        VK_ENHANCED_RENDERER_TILED, 1, 0,
+        VK_ENHANCED_FILTER_BILINEAR, 1, g_colorSpace};
+    if (!vk_enhanced_configure(&options)) return false;
+
+    std::vector<uint8_t> texture(256u * 256u);
+    for (uint32_t y = 0; y < 256; ++y)
+        for (uint32_t x = 0; x < 256; ++x)
+            texture[y * 256u + x] = ((x - y) & 1u) ? 63 : 0;
+    VoodkaEnhancedTextureViewV1 view{};
+    view.struct_size = sizeof(view);
+    view.version = VK_ENHANCED_TEXTURE_VIEW_VERSION_1;
+    view.pixels = texture.data();
+    view.byte_length = texture.size();
+    view.width = 256;
+    view.height = 256;
+    view.row_stride = 256;
+    view.format = VK_ENHANCED_TEXEL_INDEX8;
+    view.palette_identity = 0x564f4f444b414e42ull;
+    view.palette_epoch = 1;
+
+    VoodkaEnhancedTriangleInput input{};
+    input.vertex[0] = makeVertex(128, 68, 5550, 20, 20);
+    input.vertex[1] = makeVertex(192, 68, 5550, 236, 204);
+    input.vertex[2] = makeVertex(128, 132, 5550, 204, 236);
+    const VoodkaEnhancedSamplerStateV1 trilinearSampler{
+        sizeof(VoodkaEnhancedSamplerStateV1),
+        VK_ENHANCED_SAMPLER_STATE_VERSION_1,
+        VK_ENHANCED_SAMPLER_FILTER_TRILINEAR,
+        VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_WRAP_REPEAT};
+    const VoodkaEnhancedSamplerStateV1 anisotropicSampler{
+        sizeof(VoodkaEnhancedSamplerStateV1),
+        VK_ENHANCED_SAMPLER_STATE_VERSION_1,
+        VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC,
+        VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_WRAP_REPEAT};
+
+    Surface coldSurface;
+    coldSurface.reset();
+    LARGE_INTEGER coldStart{}, coldStop{};
+    QueryPerformanceCounter(&coldStart);
+    if (!renderFilterBenchmarkFrame(coldSurface, view, input,
+                                    anisotropicSampler, triangleRepeats))
+        return false;
+    QueryPerformanceCounter(&coldStop);
+    const double coldFirstUseMs =
+        static_cast<double>(coldStop.QuadPart - coldStart.QuadPart) * 1000.0 /
+        static_cast<double>(g_qpcFrequency.QuadPart);
+    const uint64_t coldChecksum = checksum(coldSurface.pixels);
+
+    Surface trilinearSurface;
+    Surface anisotropicSurface;
+    std::vector<double> trilinearTimes;
+    std::vector<double> anisotropicTimes;
+    trilinearTimes.reserve(sampleBatches * framesPerBatch);
+    anisotropicTimes.reserve(sampleBatches * framesPerBatch);
+    uint64_t trilinearChecksum = 0;
+    uint64_t anisotropicChecksum = coldChecksum;
+    for (uint32_t batch = 0; batch < sampleBatches; ++batch) {
+        const bool anisotropicFirst = (batch & 1u) != 0;
+        const bool measured = anisotropicFirst
+            ? measureAnisotropicBatch(
+                  anisotropicSurface, view, input, anisotropicSampler,
+                  triangleRepeats, anisotropicTimes, anisotropicChecksum) &&
+              measureAnisotropicBatch(
+                  trilinearSurface, view, input, trilinearSampler,
+                  triangleRepeats, trilinearTimes, trilinearChecksum)
+            : measureAnisotropicBatch(
+                  trilinearSurface, view, input, trilinearSampler,
+                  triangleRepeats, trilinearTimes, trilinearChecksum) &&
+              measureAnisotropicBatch(
+                  anisotropicSurface, view, input, anisotropicSampler,
+                  triangleRepeats, anisotropicTimes, anisotropicChecksum);
+        if (!measured) return false;
+    }
+
+    char cpu[128]{};
+    cpuBrand(cpu, sizeof(cpu));
+    const double trilinearP50 = median(trilinearTimes);
+    const double anisotropicP50 = median(anisotropicTimes);
+    std::fprintf(stderr,
+        "anisotropic_filter cpu=%s color_space=%s workload=48x64px_oblique_checker samples=%u frames_per_sample=%u probes=adaptive_1_2_4 cold_first_use_ms=%.4f trilinear_p50_ms=%.4f trilinear_p95_ms=%.4f anisotropic_p50_ms=%.4f anisotropic_p95_ms=%.4f anisotropic_overhead_percent=%.2f trilinear_checksum=%016llx anisotropic_checksum=%016llx\n",
+        cpu, colorSpaceName(g_colorSpace), sampleBatches, framesPerBatch,
+        coldFirstUseMs, trilinearP50, percentile(trilinearTimes, 0.95),
+        anisotropicP50, percentile(anisotropicTimes, 0.95),
+        trilinearP50 > 0.0
+            ? (anisotropicP50 / trilinearP50 - 1.0) * 100.0 : 0.0,
+        static_cast<unsigned long long>(trilinearChecksum),
+        static_cast<unsigned long long>(anisotropicChecksum));
+    return trilinearChecksum != 0 && anisotropicChecksum != 0 &&
+           trilinearChecksum != anisotropicChecksum &&
+           anisotropicChecksum == coldChecksum;
+}
+
 bool measureGeneratedMipCache() {
     const VoodkaEnhancedRendererOptions options{
         VK_ENHANCED_RENDERER_TILED, 1, 0,
@@ -747,6 +886,7 @@ int main(int argc, char** argv) {
     bool paletteOnly = false;
     bool mipCacheOnly = false;
     bool trilinearOnly = false;
+    bool anisotropicOnly = false;
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
         if (argument == "--palette-only") {
@@ -755,6 +895,8 @@ int main(int argc, char** argv) {
             mipCacheOnly = true;
         } else if (argument == "--trilinear") {
             trilinearOnly = true;
+        } else if (argument == "--anisotropic") {
+            anisotropicOnly = true;
         } else if (argument == "--color-space" && i + 1 < argc) {
             const std::string value = argv[++i];
             if (value == "compatibility")
@@ -769,7 +911,7 @@ int main(int argc, char** argv) {
             }
         } else {
             std::fprintf(stderr,
-                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear]\n");
+                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear|--anisotropic]\n");
             return 2;
         }
     }
@@ -777,6 +919,7 @@ int main(int argc, char** argv) {
     if (paletteOnly) return measurePaletteRebuild() ? 0 : 1;
     if (mipCacheOnly) return measureGeneratedMipCache() ? 0 : 1;
     if (trilinearOnly) return measureTrilinearFiltering() ? 0 : 1;
+    if (anisotropicOnly) return measureAnisotropicFiltering() ? 0 : 1;
     Workload workload = makeWorkload();
     for (TriangleJob& job : workload.triangles)
         job.material.texture0 = workload.texture.data();

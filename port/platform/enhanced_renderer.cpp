@@ -46,6 +46,9 @@ constexpr int kPerspectiveBlockSize = 2;
 constexpr double kPerspectiveUvErrorTolerance = 1.0 / 4096.0;
 constexpr uint32_t kTrilinearLodWeightScale = 1u << 12;
 constexpr double kTrilinearBlockRelativeQThreshold = 1.0 / 256.0;
+constexpr double kAnisotropicTwoTapStart = 1.5;
+constexpr double kAnisotropicTwoTapEnd = 2.5;
+constexpr double kAnisotropicFourTapEnd = 4.5;
 
 uint8_t normalizeVga6ToRgb8(uint8_t value) {
     const uint32_t clamped = std::min<uint32_t>(value, 63);
@@ -122,6 +125,14 @@ struct MipLodSelection {
     bool valid = false;
 };
 
+struct TextureFootprint {
+    double major = 0.0;
+    double minor = 0.0;
+    double majorU = 1.0;
+    double majorV = 0.0;
+    bool valid = false;
+};
+
 bool recoverPerspectiveUv(double q, double uOverQ, double vOverQ,
                           double dqdx, double dqdy,
                           double duOverQdx, double duOverQdy,
@@ -167,6 +178,71 @@ MipLodSelection selectTrilinearMipLevels(const PerspectiveUv& footprint,
             weightQ12 == 0 ? lowerLevel : std::min(lowerLevel + 1, maxLevel),
             weightQ12,
             true};
+}
+
+TextureFootprint analyzeTextureFootprint(const PerspectiveUv& footprint) {
+    // J * transpose(J) is expressed in texture coordinates, so its leading
+    // eigenvector gives the direction along which anisotropic probes advance.
+    const double uu = footprint.dudx * footprint.dudx +
+                      footprint.dudy * footprint.dudy;
+    const double vv = footprint.dvdx * footprint.dvdx +
+                      footprint.dvdy * footprint.dvdy;
+    const double uv = footprint.dudx * footprint.dvdx +
+                      footprint.dudy * footprint.dvdy;
+    const double majorSquared = 0.5 * (
+        uu + vv + std::hypot(uu - vv, 2.0 * uv));
+    if (!std::isfinite(majorSquared) || majorSquared < 0.0) return {};
+
+    TextureFootprint result{};
+    result.major = std::sqrt(majorSquared);
+    if (result.major > 0.0) {
+        const double determinant =
+            footprint.dudx * footprint.dvdy -
+            footprint.dudy * footprint.dvdx;
+        result.minor = std::abs(determinant) / result.major;
+    }
+    const double eigenvectorU = majorSquared - vv;
+    const double eigenvectorV = uv;
+    const double eigenvectorLength = std::hypot(eigenvectorU, eigenvectorV);
+    if (eigenvectorLength > std::numeric_limits<double>::epsilon() &&
+        std::isfinite(eigenvectorLength)) {
+        result.majorU = eigenvectorU / eigenvectorLength;
+        result.majorV = eigenvectorV / eigenvectorLength;
+    } else if (uu < vv) {
+        result.majorU = 0.0;
+        result.majorV = 1.0;
+    }
+    if (result.majorU < 0.0 ||
+        (result.majorU == 0.0 && result.majorV < 0.0)) {
+        result.majorU = -result.majorU;
+        result.majorV = -result.majorV;
+    }
+    result.valid = std::isfinite(result.major) &&
+                   std::isfinite(result.minor) &&
+                   std::isfinite(result.majorU) &&
+                   std::isfinite(result.majorV);
+    return result;
+}
+
+MipLodSelection selectMipLevelsFromLod(double lod, uint32_t maxLevel) {
+    if (!std::isfinite(lod)) return {};
+    lod = std::clamp(lod, 0.0, static_cast<double>(maxLevel));
+    uint32_t lowerLevel = static_cast<uint32_t>(std::floor(lod));
+    uint32_t weightQ12 = static_cast<uint32_t>(std::lround(
+        (lod - lowerLevel) * kTrilinearLodWeightScale));
+    if (weightQ12 == kTrilinearLodWeightScale && lowerLevel < maxLevel) {
+        ++lowerLevel;
+        weightQ12 = 0;
+    }
+    return {lowerLevel,
+            weightQ12 == 0 ? lowerLevel : std::min(lowerLevel + 1, maxLevel),
+            weightQ12,
+            true};
+}
+
+double smoothUnitInterval(double value) {
+    value = std::clamp(value, 0.0, 1.0);
+    return value * value * (3.0 - 2.0 * value);
 }
 
 bool approximateNextPerspectiveUv(const PerspectiveUv& start, double qNext,
@@ -291,6 +367,7 @@ static_assert(sizeof(TextureSamplingState) == 32);
 constexpr uint8_t kTextureSamplingIndexOffset = 0x01;
 constexpr uint8_t kTextureSamplingFast256Repeat = 0x02;
 constexpr uint8_t kTextureFilterTrilinear = 2;
+constexpr uint8_t kTextureFilterAnisotropic = 3;
 
 struct GeneratedMipCacheKey {
     uint64_t byteLength = 0;
@@ -438,7 +515,7 @@ bool isValidTextureViewV1(const VoodkaEnhancedTextureViewV1& view) {
 bool isValidSamplerStateV1(const VoodkaEnhancedSamplerStateV1& sampler) {
     return sampler.struct_size >= sizeof(VoodkaEnhancedSamplerStateV1) &&
            sampler.version == VK_ENHANCED_SAMPLER_STATE_VERSION_1 &&
-           sampler.filter <= VK_ENHANCED_SAMPLER_FILTER_TRILINEAR &&
+           sampler.filter <= VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC &&
            sampler.wrap_u <= VK_ENHANCED_WRAP_CLAMP &&
            sampler.wrap_v <= VK_ENHANCED_WRAP_CLAMP;
 }
@@ -1721,8 +1798,11 @@ private:
                        ? VK_ENHANCED_FILTER_NEAREST
                        : sampler.filter == VK_ENHANCED_SAMPLER_FILTER_TRILINEAR
                            ? kTextureFilterTrilinear
-                           : VK_ENHANCED_FILTER_BILINEAR);
-            if (filter == kTextureFilterTrilinear &&
+                           : sampler.filter == VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC
+                               ? kTextureFilterAnisotropic
+                               : VK_ENHANCED_FILTER_BILINEAR);
+            if ((filter == kTextureFilterTrilinear ||
+                 filter == kTextureFilterAnisotropic) &&
                 (!generatedMips || generatedMips->levels.empty()) &&
                 view.mip_level_count == 0)
                 filter = VK_ENHANCED_FILTER_BILINEAR;
@@ -1743,7 +1823,7 @@ private:
                 view.row_stride == 256 && sampler.wrap_u == VK_ENHANCED_WRAP_REPEAT &&
                 sampler.wrap_v == VK_ENHANCED_WRAP_REPEAT &&
                 !(view.transform_flags & VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET) &&
-                p.texture.filter != kTextureFilterTrilinear)
+                p.texture.filter <= VK_ENHANCED_FILTER_BILINEAR)
                 p.texture.flags |= kTextureSamplingFast256Repeat;
             p.exactCommand = commandIndex;
             p.shade = shade;
@@ -2065,67 +2145,42 @@ private:
     }
 
     template<uint32_t ColorSpace>
-    uint8_t sampleColorTrilinear(const TextureSamplingState& texture,
-                                 const GeneratedMipChain* mipChain,
-                                 const VoodkaEnhancedMipLevelV1* authoredMips,
-                                 uint32_t authoredMipCount,
-                                 const PerspectiveUv& footprint,
-                                 const MipLodSelection* selectedLod,
-                                 double u, double v, uint8_t shade,
-                                 double inverseWidth, double inverseHeight,
-                                 TileRenderStats* stats) const {
-        const uint32_t maxLevel = mipChain
-            ? static_cast<uint32_t>(mipChain->levels.size())
-            : authoredMipCount;
-        const MipLodSelection localLod = selectedLod && selectedLod->valid
-            ? *selectedLod : selectTrilinearMipLevels(footprint, maxLevel);
-        if (!localLod.valid) {
-            TextureSamplingState bilinear = texture;
-            bilinear.filter = VK_ENHANCED_FILTER_BILINEAR;
-            return sampleColorGeneric<ColorSpace>(
-                bilinear, u, v, shade, inverseWidth, inverseHeight, stats);
-        }
-        const uint32_t lowerLevel = localLod.lowerLevel;
-        const uint32_t upperLevel = localLod.upperLevel;
-        const uint32_t weightQ12 = localLod.weightQ12;
+    void sampleMipFilteredWorking(const TextureSamplingState& texture,
+                                  const GeneratedMipChain* mipChain,
+                                  const VoodkaEnhancedMipLevelV1* authoredMips,
+                                  uint32_t authoredMipCount,
+                                  const MipLodSelection& lod,
+                                  double u, double v,
+                                  double inverseWidth, double inverseHeight,
+                                  double rgb[3]) const {
         u = normalizeCoordinate(u, texture.width, inverseWidth, texture.wrapU);
         v = normalizeCoordinate(v, texture.height, inverseHeight, texture.wrapV);
-
         double lowerRgb[3]{};
         double upperRgb[3]{};
         sampleMipLevel<ColorSpace>(
             texture, mipChain, authoredMips, authoredMipCount,
-            lowerLevel, u, v,
-            inverseWidth, inverseHeight, lowerRgb);
-        if (upperLevel == lowerLevel) {
+            lod.lowerLevel, u, v, inverseWidth, inverseHeight, lowerRgb);
+        if (lod.upperLevel == lod.lowerLevel) {
             std::copy_n(lowerRgb, 3, upperRgb);
         } else {
             sampleMipLevel<ColorSpace>(
                 texture, mipChain, authoredMips, authoredMipCount,
-                upperLevel, u, v,
-                inverseWidth, inverseHeight, upperRgb);
+                lod.upperLevel, u, v, inverseWidth, inverseHeight, upperRgb);
         }
-        if (stats) {
-            ++stats->bilinearSamples;
-            const auto indexedLevel = [&](uint32_t level) {
-                return level == 0 || (!mipChain &&
-                    authoredMips[level - 1].format == VK_ENHANCED_TEXEL_INDEX8);
-            };
-            if (indexedLevel(lowerLevel)) stats->indexedTexelReads += 4;
-            if (upperLevel != lowerLevel && indexedLevel(upperLevel))
-                stats->indexedTexelReads += 4;
-        }
-
         const double inverseWeightScale =
             1.0 / static_cast<double>(kTrilinearLodWeightScale);
-        const double lowerWeight = kTrilinearLodWeightScale - weightQ12;
-        const double shadeFactor = 0.25 + 0.75 * shade / 15.0;
-        double rgb[3]{};
-        for (uint32_t channel = 0; channel < 3; ++channel) {
+        const double lowerWeight = kTrilinearLodWeightScale - lod.weightQ12;
+        for (uint32_t channel = 0; channel < 3; ++channel)
             rgb[channel] = (lowerRgb[channel] * lowerWeight +
-                            upperRgb[channel] * weightQ12) *
-                           inverseWeightScale * shadeFactor;
-        }
+                            upperRgb[channel] * lod.weightQ12) *
+                           inverseWeightScale;
+    }
+
+    template<uint32_t ColorSpace>
+    uint8_t shadeAndQuantizeWorkingColor(double rgb[3], uint8_t shade) const {
+        const double shadeFactor = 0.25 + 0.75 * shade / 15.0;
+        for (uint32_t channel = 0; channel < 3; ++channel)
+            rgb[channel] *= shadeFactor;
         if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
             return colorCubeLookupCompatibility(
                 static_cast<uint8_t>(std::clamp(std::lround(rgb[0]), 0l, 255l)),
@@ -2147,6 +2202,139 @@ private:
         }
     }
 
+    static bool indexedMipLevel(const GeneratedMipChain* mipChain,
+                                const VoodkaEnhancedMipLevelV1* authoredMips,
+                                uint32_t level) {
+        return level == 0 || (!mipChain &&
+            authoredMips[level - 1].format == VK_ENHANCED_TEXEL_INDEX8);
+    }
+
+    static void countFilteredSamples(TileRenderStats* stats,
+                                     const GeneratedMipChain* mipChain,
+                                     const VoodkaEnhancedMipLevelV1* authoredMips,
+                                     const MipLodSelection& lod,
+                                     uint32_t tapCount) {
+        if (!stats) return;
+        ++stats->bilinearSamples;
+        uint32_t indexedLevels = indexedMipLevel(
+            mipChain, authoredMips, lod.lowerLevel) ? 1u : 0u;
+        if (lod.upperLevel != lod.lowerLevel && indexedMipLevel(
+                mipChain, authoredMips, lod.upperLevel))
+            ++indexedLevels;
+        stats->indexedTexelReads += static_cast<uint64_t>(tapCount) *
+                                    indexedLevels * 4u;
+    }
+
+    template<uint32_t ColorSpace>
+    uint8_t sampleColorTrilinear(const TextureSamplingState& texture,
+                                 const GeneratedMipChain* mipChain,
+                                 const VoodkaEnhancedMipLevelV1* authoredMips,
+                                 uint32_t authoredMipCount,
+                                 const PerspectiveUv& footprint,
+                                 const MipLodSelection* selectedLod,
+                                 double u, double v, uint8_t shade,
+                                 double inverseWidth, double inverseHeight,
+                                 TileRenderStats* stats) const {
+        const uint32_t maxLevel = mipChain
+            ? static_cast<uint32_t>(mipChain->levels.size())
+            : authoredMipCount;
+        const MipLodSelection localLod = selectedLod && selectedLod->valid
+            ? *selectedLod : selectTrilinearMipLevels(footprint, maxLevel);
+        if (!localLod.valid) {
+            TextureSamplingState bilinear = texture;
+            bilinear.filter = VK_ENHANCED_FILTER_BILINEAR;
+            return sampleColorGeneric<ColorSpace>(
+                bilinear, u, v, shade, inverseWidth, inverseHeight, stats);
+        }
+        double rgb[3]{};
+        sampleMipFilteredWorking<ColorSpace>(
+            texture, mipChain, authoredMips, authoredMipCount, localLod,
+            u, v, inverseWidth, inverseHeight, rgb);
+        countFilteredSamples(stats, mipChain, authoredMips, localLod, 1);
+        return shadeAndQuantizeWorkingColor<ColorSpace>(rgb, shade);
+    }
+
+    template<uint32_t ColorSpace>
+    uint8_t sampleColorAnisotropic(
+        const TextureSamplingState& texture, const GeneratedMipChain* mipChain,
+        const VoodkaEnhancedMipLevelV1* authoredMips,
+        uint32_t authoredMipCount, const PerspectiveUv& footprint,
+        const TextureFootprint* selectedFootprint, double u, double v,
+        uint8_t shade, double inverseWidth, double inverseHeight,
+        TileRenderStats* stats) const {
+        const uint32_t maxLevel = mipChain
+            ? static_cast<uint32_t>(mipChain->levels.size())
+            : authoredMipCount;
+        const TextureFootprint localFootprint =
+            selectedFootprint && selectedFootprint->valid
+                ? *selectedFootprint : analyzeTextureFootprint(footprint);
+        if (!localFootprint.valid) {
+            TextureSamplingState bilinear = texture;
+            bilinear.filter = VK_ENHANCED_FILTER_BILINEAR;
+            return sampleColorGeneric<ColorSpace>(
+                bilinear, u, v, shade, inverseWidth, inverseHeight, stats);
+        }
+
+        const double major = localFootprint.major;
+        const double minor = std::max(localFootprint.minor, 1.0);
+        const double ratio = std::max(major, 1.0) / minor;
+        const double lodMajor = std::log2(std::max(major, 1.0));
+        const double lodTwo = std::log2(std::max({minor, major * 0.5, 1.0}));
+        const double lodFour = std::log2(std::max({minor, major * 0.25, 1.0}));
+        std::array<double, 4> positions{};
+        uint32_t tapCount = 1;
+        double lod = lodMajor;
+        if (ratio > kAnisotropicTwoTapStart && ratio < kAnisotropicTwoTapEnd) {
+            const double blend = smoothUnitInterval(
+                (ratio - kAnisotropicTwoTapStart) /
+                (kAnisotropicTwoTapEnd - kAnisotropicTwoTapStart));
+            const double offset = 0.25 * blend;
+            positions[0] = -offset;
+            positions[1] = offset;
+            tapCount = 2;
+            lod = lodMajor + (lodTwo - lodMajor) * blend;
+        } else if (ratio >= kAnisotropicTwoTapEnd &&
+                   ratio < kAnisotropicFourTapEnd) {
+            const double blend = smoothUnitInterval(
+                (ratio - kAnisotropicTwoTapEnd) /
+                (kAnisotropicFourTapEnd - kAnisotropicTwoTapEnd));
+            constexpr std::array<double, 4> twoTapPositions{
+                -0.25, -0.25, 0.25, 0.25};
+            constexpr std::array<double, 4> fourTapPositions{
+                -0.375, -0.125, 0.125, 0.375};
+            for (uint32_t tap = 0; tap < positions.size(); ++tap)
+                positions[tap] = twoTapPositions[tap] +
+                    (fourTapPositions[tap] - twoTapPositions[tap]) * blend;
+            tapCount = 4;
+            lod = lodTwo + (lodFour - lodTwo) * blend;
+        } else if (ratio >= kAnisotropicFourTapEnd) {
+            positions = {-0.375, -0.125, 0.125, 0.375};
+            tapCount = 4;
+            lod = lodFour;
+        }
+
+        const MipLodSelection localLod = selectMipLevelsFromLod(lod, maxLevel);
+        if (!localLod.valid) {
+            TextureSamplingState bilinear = texture;
+            bilinear.filter = VK_ENHANCED_FILTER_BILINEAR;
+            return sampleColorGeneric<ColorSpace>(
+                bilinear, u, v, shade, inverseWidth, inverseHeight, stats);
+        }
+        double rgb[3]{};
+        for (uint32_t tap = 0; tap < tapCount; ++tap) {
+            double sampleRgb[3]{};
+            sampleMipFilteredWorking<ColorSpace>(
+                texture, mipChain, authoredMips, authoredMipCount, localLod,
+                u + localFootprint.majorU * major * positions[tap],
+                v + localFootprint.majorV * major * positions[tap],
+                inverseWidth, inverseHeight, sampleRgb);
+            for (uint32_t channel = 0; channel < 3; ++channel)
+                rgb[channel] += sampleRgb[channel] / tapCount;
+        }
+        countFilteredSamples(stats, mipChain, authoredMips, localLod, tapCount);
+        return shadeAndQuantizeWorkingColor<ColorSpace>(rgb, shade);
+    }
+
     template<uint32_t ColorSpace>
     uint8_t sampleColorGeneric(const TextureSamplingState& texture,
                                double u, double v, uint8_t shade,
@@ -2156,12 +2344,19 @@ private:
                                const VoodkaEnhancedMipLevelV1* authoredMips = nullptr,
                                uint32_t authoredMipCount = 0,
                                const PerspectiveUv* footprint = nullptr,
-                               const MipLodSelection* selectedLod = nullptr) const {
+                               const MipLodSelection* selectedLod = nullptr,
+                               const TextureFootprint* anisotropicFootprint = nullptr) const {
         if (!texture.pixels) return shadeMap_[shade][0];
-        if (texture.filter == kTextureFilterTrilinear) {
+        if (texture.filter == kTextureFilterTrilinear ||
+            texture.filter == kTextureFilterAnisotropic) {
             const bool hasMipChain =
                 (mipChain && !mipChain->levels.empty()) || authoredMipCount > 0;
             if (hasMipChain && footprint) {
+                if (texture.filter == kTextureFilterAnisotropic)
+                    return sampleColorAnisotropic<ColorSpace>(
+                        texture, mipChain, authoredMips, authoredMipCount,
+                        *footprint, anisotropicFootprint, u, v, shade,
+                        inverseWidth, inverseHeight, stats);
                 return sampleColorTrilinear<ColorSpace>(
                     texture, mipChain, authoredMips, authoredMipCount,
                     *footprint, selectedLod, u, v, shade,
@@ -2341,6 +2536,8 @@ private:
                 double nextV = 0.0;
                 const bool trilinearPrimitive =
                     p.texture.filter == kTextureFilterTrilinear;
+                const bool anisotropicPrimitive =
+                    p.texture.filter == kTextureFilterAnisotropic;
                 MipLodSelection blockMipLod{};
                 bool reuseBlockMipLod = false;
                 if (trilinearPrimitive &&
@@ -2355,6 +2552,22 @@ private:
                         : p.authoredMipCount;
                     blockMipLod = selectTrilinearMipLevels(blockStart, maxLevel);
                     reuseBlockMipLod = blockMipLod.valid &&
+                        std::abs(dqdx * blockStart.inverseQ) <=
+                            kTrilinearBlockRelativeQThreshold;
+                }
+                TextureFootprint blockAnisotropicFootprint{};
+                bool reuseBlockAnisotropicFootprint = false;
+                if (anisotropicPrimitive &&
+                    ((p.generatedMips && !p.generatedMips->levels.empty()) ||
+                     p.authoredMipCount > 0) &&
+                    recoverPerspectiveUv(
+                        q, uOverQ, vOverQ, dqdx, dqdy,
+                        duOverQdx, duOverQdy, dvOverQdx, dvOverQdy,
+                        blockStart)) {
+                    blockAnisotropicFootprint =
+                        analyzeTextureFootprint(blockStart);
+                    reuseBlockAnisotropicFootprint =
+                        blockAnisotropicFootprint.valid &&
                         std::abs(dqdx * blockStart.inverseQ) <=
                             kTrilinearBlockRelativeQThreshold;
                 }
@@ -2389,25 +2602,27 @@ private:
                                 depth_[pixel] = static_cast<float>(sampleQ);
                             double u = 0.0;
                             double v = 0.0;
-                            PerspectiveUv trilinearFootprint{};
-                            bool hasTrilinearFootprint = false;
-                            const bool trilinear =
-                                p.texture.filter == kTextureFilterTrilinear;
-                            if (trilinear) {
+                            PerspectiveUv mipFilterFootprint{};
+                            bool hasMipFilterFootprint = false;
+                            const bool mipFiltered = trilinearPrimitive ||
+                                                     anisotropicPrimitive;
+                            if (mipFiltered) {
                                 if (offset == 0 && !scalarUvOracle &&
-                                    blockMipLod.valid) {
-                                    trilinearFootprint = blockStart;
-                                    hasTrilinearFootprint = true;
+                                    ((trilinearPrimitive && blockMipLod.valid) ||
+                                     (anisotropicPrimitive &&
+                                      blockAnisotropicFootprint.valid))) {
+                                    mipFilterFootprint = blockStart;
+                                    hasMipFilterFootprint = true;
                                 } else {
-                                    hasTrilinearFootprint = recoverPerspectiveUv(
+                                    hasMipFilterFootprint = recoverPerspectiveUv(
                                         sampleQ, sampleUOverQ, sampleVOverQ,
                                         dqdx, dqdy, duOverQdx, duOverQdy,
                                         dvOverQdx, dvOverQdy,
-                                        trilinearFootprint);
+                                        mipFilterFootprint);
                                 }
-                                if (hasTrilinearFootprint) {
-                                    u = trilinearFootprint.u;
-                                    v = trilinearFootprint.v;
+                                if (hasMipFilterFootprint) {
+                                    u = mipFilterFootprint.u;
+                                    v = mipFilterFootprint.v;
                                 } else {
                                     resolvePerspectiveUvExact(
                                         sampleQ, sampleUOverQ, sampleVOverQ,
@@ -2457,11 +2672,16 @@ private:
                                     inverseWidth, inverseHeight, stats,
                                     p.generatedMips,
                                     p.authoredMips, p.authoredMipCount,
-                                    hasTrilinearFootprint
-                                        ? &trilinearFootprint : nullptr,
+                                    hasMipFilterFootprint
+                                        ? &mipFilterFootprint : nullptr,
                                     blockMipLod.valid && !scalarUvOracle &&
                                         (offset == 0 || reuseBlockMipLod)
-                                        ? &blockMipLod : nullptr);
+                                        ? &blockMipLod : nullptr,
+                                    blockAnisotropicFootprint.valid &&
+                                        !scalarUvOracle &&
+                                        (offset == 0 ||
+                                         reuseBlockAnisotropicFootprint)
+                                        ? &blockAnisotropicFootprint : nullptr);
                             }
                         }
                     }

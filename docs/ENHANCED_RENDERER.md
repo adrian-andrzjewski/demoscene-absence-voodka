@@ -93,20 +93,20 @@ V1 validates struct size/version, the INDEX8 base format, nonzero dimensions,
 row stride, overflow-safe required storage bytes, optional mip count and
 successive half-size dimensions, and sampler filter/wrap values before
 queueing the triangle. The sampler supports inherited/nearest/bilinear and
-opt-in trilinear filtering with independent repeat/clamp addressing. An
-optional index offset is applied modulo 256 before palette lookup. Null sampler
-state inherits the renderer-wide nearest/bilinear filter and repeats both axes.
-Texture and mip pointers and their storage must remain immutable and alive
-through `vk_enhanced_end_frame`; invalid descriptors trigger the existing exact
-fallback.
+opt-in trilinear and anisotropic filtering with independent repeat/clamp
+addressing. An optional index offset is applied modulo 256 before palette
+lookup. Null sampler state inherits the renderer-wide nearest/bilinear filter
+and repeats both axes. Texture and mip pointers and their storage must remain
+immutable and alive through `vk_enhanced_end_frame`; invalid descriptors trigger
+the existing exact fallback.
 
 Nearest and bilinear continue to sample only the base INDEX8 level. V1
 trilinear samples caller-provided INDEX8/RGB8 levels, or generated palette-aware
 levels when no authored chain is supplied. INDEX8 mips use the base palette and
 index-offset transform; RGB8 mips are display-encoded, converted to 6-bit VGA
 components in compatibility mode, used directly in display-RGB mode, and
-sRGB-decoded in linear-light mode. If no usable mip chain exists, trilinear
-falls back to base bilinear during primitive preparation.
+sRGB-decoded in linear-light mode. If no usable mip chain exists, trilinear and
+anisotropic filters fall back to base bilinear during primitive preparation.
 
 For V1 views without authored mip levels, a nonzero `palette_identity` opts
 into generated mip preparation. It must uniquely identify the current texture
@@ -144,7 +144,7 @@ base remains authoritative. Each level uses a rounded 2x2 box and ceil-halved
 dimensions, retaining odd edge texels. The final tap repeats across an odd
 repeat seam or duplicates the edge for clamp. The material index offset is
 applied modulo 256 before palette lookup; shading and nearest-palette output
-conversion happen after mip reconstruction in the trilinear sampler.
+conversion happen after mip reconstruction in the trilinear or anisotropic sampler.
 
 The cache key includes texture identity, descriptor shape/stride, producer and
 renderer palette epochs, index transform, U/V wrap modes, and color space.
@@ -154,7 +154,8 @@ to fit is skipped without selecting exact-renderer fallback. Palette changes
 use epoch-keyed lazy rebuilds and retain old entries until LRU pressure. This
 keeps palette-fade work bounded by active texture use, though a texture sampled
 on every changed-palette frame still rebuilds each frame. Caller-provided mip
-metadata suppresses automatic generation and is sampled directly by trilinear.
+metadata suppresses automatic generation and is sampled directly by trilinear
+or anisotropic V1 filters.
 
 Run the manual cache benchmark in each working space with:
 
@@ -222,6 +223,54 @@ SIMD kernels are profiled. The selftest also wrote bilinear/trilinear checker
 frames and `frames2img` output was inspected: the
 bilinear frame retained phase-dependent checker detail, while trilinear
 resolved it to a stable average.
+
+## Anisotropic sampling
+
+`VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC` is an opt-in V1 sampler mode. It
+analyzes the perspective-correct UV Jacobian in texel space, uses the major
+singular vector as the probe direction, and chooses mip detail from the minor
+singular value. The effective ratio is `max(major, 1) / max(minor, 1)`. Ratios
+through 1.5 use one trilinear probe at the major LOD; the mode transitions to
+two probes from ratio 1.5 to 2.5, then to four probes from 2.5 to 4.5. Probe
+positions and LOD move smoothly between these classes. Four probes are the
+hard cap; above 4.5 the LOD also accounts for `major / 4` to keep the
+unrepresented footprint bounded. Every probe samples adjacent mip levels in
+the active working space, and the renderer averages probe colors before one
+shade and one palette quantization. If the mip chain is absent or unavailable,
+primitive preparation selects the unchanged base bilinear path.
+
+The default sampler and legacy assembly wrapper do not opt in. `bilinear_samples`
+still counts one filtered output pixel, while `indexed_texel_reads` includes
+the actual INDEX8 fetches across all probes; generated RGB/Q16 mip fetches are
+not counted.
+
+The selftest compares an oblique 5.0:0.4 footprint against a 32-probe line
+reference. Mean absolute error fell from 6.395 to 3.799 palette indices versus
+trilinear, while horizontal detail energy rose from 0 to 18,158 index steps in
+the tested region. Across eight subpixel phases along the major axis, temporal
+variance was 55.1799 for base bilinear, 0.0000 for trilinear, and 11.4303 for
+anisotropic (79.3% lower than bilinear). A tap-class scale sweep had a maximum
+adjacent output delta of 8 indices. The two-pixel footprint path differed from
+the per-sample oracle at 20 pixels; serial and four-worker output matched, and
+the generated RGB8 mip path matched caller-provided equivalent data. Converted
+trilinear, anisotropic, and 32-probe reference PNGs were inspected: anisotropic
+retained diagonal detail and visually tracked the dense reference, while
+trilinear reduced the region to an average tone.
+
+Run the warmed stress comparison with:
+
+```powershell
+port\bin\Release\enhanced_renderer_bench.exe --anisotropic --color-space display
+```
+
+Across four AMD Ryzen 5 3600 Release runs, 48 overlapping 64x64 oblique-checker
+triangles (9 batches of 8 timed frames per run, one worker) had median run-level
+trilinear p50/p95 of 29.04/33.06 ms and anisotropic p50/p95 of 62.15/75.76 ms.
+The anisotropic p50 was 114.0% higher; median cold first-use was 69.40 ms,
+including chain generation and rendering. This dense synthetic workload is a
+stress bound, not a scene-frame prediction. The mode remains opt-in until
+representative material coverage, SIMD kernels, and a per-frame quality budget
+are measured.
 
 ## Palette domains and color space
 
@@ -430,11 +479,12 @@ null statistics pointer at covered pixels.
 The counter meanings are: `primitive_count` is prepared primitives;
 `tile_count` is the full screen tile grid; `covered_samples` passes edge
 coverage before depth rejection; `shaded_samples` passes depth; nearest and
-bilinear counts are successful texture samples (trilinear contributes one
-bilinear sample); `indexed_texel_reads` counts actual INDEX8 loads (four for a
-base bilinear sample, and only indexed levels for trilinear); generated RGB/Q16
-mip reads are not counted; `fallback` indicates an exact-renderer fallback.
-Tile-local counters are summed after workers finish.
+bilinear counts are successful texture samples (trilinear and anisotropic each
+contribute one bilinear sample per output pixel); `indexed_texel_reads` counts
+actual INDEX8 loads (four for a base bilinear sample, and all indexed levels
+across trilinear/anisotropic probes); generated RGB/Q16 mip reads are not
+counted; `fallback` indicates an exact-renderer fallback. Tile-local counters
+are summed after workers finish.
 
 ## Historical measurement snapshot before V1 texture views
 

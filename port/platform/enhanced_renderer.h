@@ -24,6 +24,7 @@ enum {
     VK_ENHANCED_SAMPLER_FILTER_NEAREST = 1,
     VK_ENHANCED_SAMPLER_FILTER_BILINEAR = 2,
     VK_ENHANCED_SAMPLER_FILTER_TRILINEAR = 3,
+    VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC = 4,
     VK_ENHANCED_WRAP_REPEAT = 0,
     VK_ENHANCED_WRAP_CLAMP = 1,
     VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET = 1,
@@ -95,9 +96,9 @@ typedef struct VoodkaEnhancedTextureViewV1 {
 } VoodkaEnhancedTextureViewV1;
 
 /* INHERIT uses the renderer-wide nearest/bilinear filter selected in
- * VoodkaEnhancedRendererOptions. TRILINEAR is a V1-only opt-in and requires
- * a generated or caller-provided mip chain; without one it falls back to
- * base-level bilinear. */
+ * VoodkaEnhancedRendererOptions. TRILINEAR and ANISOTROPIC are V1-only opt-ins
+ * and require a generated or caller-provided mip chain; without one they fall
+ * back to base-level bilinear. ANISOTROPIC adaptively uses at most four probes. */
 typedef struct VoodkaEnhancedSamplerStateV1 {
     uint32_t struct_size;
     uint32_t version;
