@@ -244,6 +244,33 @@ bool renderWithView(const std::vector<TriangleJob>& triangles,
     return surface.guardsIntact();
 }
 
+bool renderWithQualityPolicy(
+    const std::vector<TriangleJob>& triangles,
+    const std::vector<VoodkaEnhancedSamplerStateV2>& samplers,
+    const VoodkaEnhancedTextureViewV1& textureView, uint64_t probeBudget,
+    const Options& options, Surface& surface) {
+    if (triangles.size() != samplers.size()) return false;
+    const VoodkaEnhancedRendererOptions config = rendererOptions(options);
+    const VoodkaEnhancedFrameQualityV1 quality{
+        sizeof(VoodkaEnhancedFrameQualityV1),
+        VK_ENHANCED_FRAME_QUALITY_VERSION_1, probeBudget};
+    if (!vk_enhanced_configure(&config) ||
+        !vk_enhanced_begin_frame_v1(&surface.frame, surface.worker.get(),
+                                    &quality))
+        return false;
+    for (size_t i = 0; i < triangles.size(); ++i) {
+        VoodkaRenderTriangle exactTriangle{};
+        exactTriangle.flags = 1;
+        VoodkaRenderMaterial material{};
+        material.texture0 = triangles[i].texture;
+        vk_enhanced_submit_triangle_v2(
+            surface.worker.get(), &exactTriangle, &material,
+            &triangles[i].input, &textureView, &samplers[i]);
+    }
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    return surface.guardsIntact();
+}
+
 VoodkaEnhancedTextureViewV1 makeTextureView(
     const uint8_t* pixels, uint64_t byteLength, uint32_t width,
     uint32_t height, uint32_t rowStride) {
@@ -263,6 +290,14 @@ VoodkaEnhancedSamplerStateV1 makeSampler(uint32_t filter, uint32_t wrapU,
                                          uint32_t wrapV) {
     return {sizeof(VoodkaEnhancedSamplerStateV1),
             VK_ENHANCED_SAMPLER_STATE_VERSION_1, filter, wrapU, wrapV};
+}
+
+VoodkaEnhancedSamplerStateV2 makeSamplerV2(uint32_t filter, uint32_t wrapU,
+                                           uint32_t wrapV,
+                                           uint32_t materialHint) {
+    return {sizeof(VoodkaEnhancedSamplerStateV2),
+            VK_ENHANCED_SAMPLER_STATE_VERSION_2, filter, wrapU, wrapV,
+            materialHint};
 }
 
 bool check(bool condition, const char* name, const char* message) {
@@ -1513,6 +1548,210 @@ bool testAnisotropicMipSampling(const std::string& reportDirectory) {
                  "valid anisotropic input selected exact fallback");
 }
 
+bool testAnisotropicQualityBudgets(const std::string& reportDirectory) {
+    setVgaPalette();
+    std::vector<uint8_t> texture(256u * 256u);
+    std::vector<uint8_t> mip(128u * 128u);
+    for (uint32_t y = 0; y < 256; ++y)
+        for (uint32_t x = 0; x < 256; ++x)
+            texture[static_cast<size_t>(y) * 256 + x] =
+                ((x ^ y) & 1u) ? 200 : 24;
+    for (uint32_t y = 0; y < 128; ++y)
+        for (uint32_t x = 0; x < 128; ++x)
+            mip[static_cast<size_t>(y) * 128 + x] =
+                texture[static_cast<size_t>(y * 2) * 256 + x * 2];
+
+    VoodkaEnhancedTextureViewV1 view = makeTextureView(
+        texture.data(), texture.size(), 256, 256, 256);
+    const VoodkaEnhancedMipLevelV1 mipLevel{
+        mip.data(), mip.size(), 128, 128, 128, VK_ENHANCED_TEXEL_INDEX8};
+    view.mip_levels = &mipLevel;
+    view.mip_level_count = 1;
+
+    const auto makeScreenJob = [&](int topY) {
+        return TriangleJob{
+            makeTriangle({80, topY, 4000, 20.0, 20.0},
+                         {100, topY, 4000, 74.0, 66.0},
+                         {80, topY + 12, 4000, 47.6, 52.4}),
+            texture.data()};
+    };
+    const std::vector<TriangleJob> jobs{
+        makeScreenJob(30), makeScreenJob(30), makeScreenJob(30)};
+    const std::vector<VoodkaEnhancedSamplerStateV2> samplers{
+        makeSamplerV2(VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC,
+                     VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT,
+                     VK_ENHANCED_MATERIAL_HINT_ORDINARY_COLOR),
+        makeSamplerV2(VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC,
+                     VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT,
+                     VK_ENHANCED_MATERIAL_HINT_PIXEL_ART),
+        makeSamplerV2(VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC,
+                     VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT,
+                     VK_ENHANCED_MATERIAL_HINT_LOOKUP_LIGHTMAP)};
+    const Options serialOptions{
+        1, 0, VK_ENHANCED_FILTER_BILINEAR, 1, false, false,
+        VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB};
+    const VoodkaEnhancedRendererOptions config = rendererOptions(serialOptions);
+    Surface rejectedQualitySurface(0);
+    const VoodkaEnhancedFrameQualityV1 invalidQuality{
+        sizeof(VoodkaEnhancedFrameQualityV1),
+        VK_ENHANCED_FRAME_QUALITY_VERSION_1 + 1, 0};
+    if (!vk_enhanced_configure(&config) ||
+        !check(vk_enhanced_begin_frame_v1(
+                   &rejectedQualitySurface.frame,
+                   rejectedQualitySurface.worker.get(), &invalidQuality) == 0,
+               "frame quality validation",
+               "unsupported quality policy version was accepted"))
+        return false;
+    const VoodkaEnhancedSamplerStateV1 trilinearSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_TRILINEAR,
+        VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT);
+    const VoodkaEnhancedSamplerStateV1 anisotropicSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC,
+        VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT);
+
+    RendererStatsScope statsScope;
+    const auto renderBudget = [&](uint64_t budget, uint32_t workers,
+                                  Surface& surface,
+                                  VoodkaEnhancedRendererStats& stats) {
+        Options options = serialOptions;
+        options.workers = workers;
+        const bool rendered = renderWithQualityPolicy(
+            jobs, samplers, view, budget, options, surface);
+        return rendered && vk_enhanced_get_last_stats(&stats) != 0;
+    };
+    const auto checkReads = [&](const char* label, uint64_t budget,
+                                uint64_t probesPerPixel,
+                                VoodkaEnhancedRendererStats& stats) {
+        Surface surface(0);
+        if (!renderBudget(budget, 1, surface, stats) ||
+            stats.shaded_samples == 0 || stats.shaded_samples % jobs.size() != 0)
+            return check(false, label, "budgeted frame or stats failed");
+        const uint64_t samplesPerMaterial =
+            stats.shaded_samples / jobs.size();
+        return check(stats.bilinear_samples == stats.shaded_samples &&
+                     stats.indexed_texel_reads ==
+                         samplesPerMaterial * probesPerPixel,
+                     label,
+                     "probe budget did not select the expected deterministic tap tier");
+    };
+
+    VoodkaEnhancedRendererStats zeroBudgetStats{};
+    if (!checkReads("zero filter budget", 0, 12, zeroBudgetStats))
+        return false;
+    Surface zeroBudgetSurface(0), trilinearSurface(0);
+    if (!renderBudget(0, 1, zeroBudgetSurface, zeroBudgetStats) ||
+        !renderWithView(jobs, view, &trilinearSampler,
+                        serialOptions, trilinearSurface) ||
+        !check(zeroBudgetSurface.logicalPixels() ==
+                   trilinearSurface.logicalPixels(),
+               "zero filter budget",
+               "trilinear budget fallback changed the selected filter output"))
+        return false;
+
+    VoodkaEnhancedRendererStats priorityStats{};
+    if (!checkReads("material budget priority", 720, 40, priorityStats))
+        return false;
+    VoodkaEnhancedRendererStats pixelArtStats{};
+    if (!checkReads("pixel-art budget tier", 960, 44, pixelArtStats))
+        return false;
+    VoodkaEnhancedRendererStats lookupStats{};
+    if (!checkReads("lookup budget tier", 1200, 48, lookupStats))
+        return false;
+
+    Surface unlimitedSurface(0), legacyAnisotropicSurface(0);
+    VoodkaEnhancedRendererStats unlimitedStats{};
+    if (!renderBudget(std::numeric_limits<uint64_t>::max(), 1,
+                      unlimitedSurface, unlimitedStats) ||
+        !renderWithView(jobs, view, &anisotropicSampler,
+                        serialOptions, legacyAnisotropicSurface) ||
+        !check(unlimitedSurface.logicalPixels() ==
+                   legacyAnisotropicSurface.logicalPixels(),
+               "unlimited filter budget",
+               "the versioned quality path changed legacy anisotropic output"))
+        return false;
+
+    Surface serialBudgetSurface(0), parallelBudgetSurface(0);
+    VoodkaEnhancedRendererStats serialBudgetStats{};
+    VoodkaEnhancedRendererStats parallelBudgetStats{};
+    if (!renderBudget(960, 1, serialBudgetSurface, serialBudgetStats) ||
+        !renderBudget(960, 4, parallelBudgetSurface, parallelBudgetStats) ||
+        !check(serialBudgetSurface.logicalPixels() ==
+                   parallelBudgetSurface.logicalPixels() &&
+               sameRenderCounts(serialBudgetStats, parallelBudgetStats) &&
+               parallelBudgetStats.worker_count == 4,
+               "budget worker determinism",
+               "quality allocation or output changed across worker counts"))
+        return false;
+
+    if (!reportDirectory.empty()) {
+        std::vector<uint8_t> visualTexture(256u * 256u);
+        std::vector<uint8_t> visualMip(128u * 128u);
+        for (uint32_t y = 0; y < 256; ++y)
+            for (uint32_t x = 0; x < 256; ++x)
+                visualTexture[static_cast<size_t>(y) * 256 + x] =
+                    (((x / 8) + (y / 8)) & 1u) ? 200 : 24;
+        for (uint32_t y = 0; y < 128; ++y)
+            for (uint32_t x = 0; x < 128; ++x)
+                visualMip[static_cast<size_t>(y) * 128 + x] =
+                    visualTexture[static_cast<size_t>(y * 2) * 256 + x * 2];
+        VoodkaEnhancedTextureViewV1 visualView = makeTextureView(
+            visualTexture.data(), visualTexture.size(), 256, 256, 256);
+        const VoodkaEnhancedMipLevelV1 visualMipLevel{
+            visualMip.data(), visualMip.size(), 128, 128, 128,
+            VK_ENHANCED_TEXEL_INDEX8};
+        visualView.mip_levels = &visualMipLevel;
+        visualView.mip_level_count = 1;
+        const TriangleJob visualJob{
+            makeTriangle({10, 20, 4000, 20.0, 20.0},
+                         {110, 20, 4000, 240.0, 200.0},
+                         {10, 80, 4000, 128.0, 152.0}),
+            visualTexture.data()};
+        Surface oneTapSurface(0), twoTapSurface(0), fourTapSurface(0);
+        if (!renderWithQualityPolicy({visualJob}, {samplers[0]}, visualView, 0,
+                                     serialOptions, oneTapSurface) ||
+            !renderWithQualityPolicy({visualJob}, {samplers[0]}, visualView,
+                                     8000,
+                                     serialOptions, twoTapSurface) ||
+            !renderWithQualityPolicy(
+                {visualJob}, {samplers[0]}, visualView,
+                std::numeric_limits<uint64_t>::max(), serialOptions,
+                fourTapSurface))
+            return check(false, "quality budget visual capture",
+                         "could not render one/two/four probe comparison");
+        std::ofstream capture(
+            reportDirectory + "/anisotropic_budget_comparison.raw",
+            std::ios::binary | std::ios::trunc);
+        for (const Surface* surface : {&oneTapSurface, &twoTapSurface,
+                                       &fourTapSurface}) {
+            if (!capture)
+                return check(false, "quality budget visual capture",
+                             "could not open comparison capture");
+            const std::vector<uint8_t> pixels = surface->logicalPixels();
+            capture.write(reinterpret_cast<const char*>(pixels.data()),
+                          static_cast<std::streamsize>(pixels.size()));
+            for (uint8_t channel : g_palette) {
+                const uint8_t sixBit = static_cast<uint8_t>(
+                    (channel * 63u + 127u) / 255u);
+                capture.put(static_cast<char>(sixBit));
+            }
+        }
+        if (!capture)
+            return check(false, "quality budget visual capture",
+                         "failed writing comparison capture");
+    }
+
+    std::fprintf(stdout,
+        "[enhanced_renderer] quality budget shaded=%llu reads zero/4x/priority/pixel-art/lookup=%llu/%llu/%llu/%llu/%llu\n",
+        static_cast<unsigned long long>(zeroBudgetStats.shaded_samples),
+        static_cast<unsigned long long>(zeroBudgetStats.indexed_texel_reads),
+        static_cast<unsigned long long>(unlimitedStats.indexed_texel_reads),
+        static_cast<unsigned long long>(priorityStats.indexed_texel_reads),
+        static_cast<unsigned long long>(pixelArtStats.indexed_texel_reads),
+        static_cast<unsigned long long>(lookupStats.indexed_texel_reads));
+    return check(g_exactFallbackCalls == 0, "quality budget",
+                 "valid budget or material hint selected exact fallback");
+}
+
 bool testInvalidTextureViewsFallBack() {
     setGrayPalette();
     constexpr uint32_t width = 128;
@@ -1565,7 +1804,23 @@ bool testInvalidTextureViewsFallBack() {
     invalidSampler.filter = VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC + 1;
     if (!expectFallback("invalid sampler filter", baseView, invalidSampler)) return false;
 
-    const bool expectedFallbacks = g_exactFallbackCalls == 8;
+    VoodkaEnhancedSamplerStateV2 invalidHint = makeSamplerV2(
+        VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC,
+        VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_MATERIAL_HINT_LOOKUP_LIGHTMAP + 1);
+    Surface invalidHintSurface(0);
+    const int beforeInvalidHint = g_exactFallbackCalls;
+    if (!check(renderWithQualityPolicy(
+                   {job}, {invalidHint}, baseView,
+                   std::numeric_limits<uint64_t>::max(),
+                   {1, 0, VK_ENHANCED_FILTER_NEAREST, 1},
+                   invalidHintSurface) &&
+               g_exactFallbackCalls == beforeInvalidHint + 1,
+               "invalid material hint",
+               "unsupported V2 material hint did not select exact fallback"))
+        return false;
+
+    const bool expectedFallbacks = g_exactFallbackCalls == 9;
     g_exactFallbackCalls = 0;
     return check(expectedFallbacks, "invalid texture fallback",
                  "fallback count did not match rejected descriptor cases");
@@ -2661,6 +2916,7 @@ int main(int argc, char** argv) {
           testPaletteAwareMipGeneration() &&
           testTrilinearMipSampling(reportDirectory) &&
           testAnisotropicMipSampling(reportDirectory) &&
+          testAnisotropicQualityBudgets(reportDirectory) &&
           testInvalidTextureViewsFallBack() &&
           testDepthBufferAndPainterOrder() &&
           testPaletteNormalizationEpochAndQuantizer() &&
@@ -2676,7 +2932,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "[enhanced_renderer] unexpected exact fallback in synthetic cases\n");
         return 2;
     }
-    std::puts("[enhanced_renderer] clipping, coverage, UVs, texture views, mip generation/cache, trilinear/anisotropic sampling, samplers, depth, "
+    std::puts("[enhanced_renderer] clipping, coverage, UVs, texture views, mip generation/cache, trilinear/anisotropic sampling and budgets, samplers, depth, "
               "palette spaces/epochs/quantization, statistics, scale, synthetic quality, "
               "and workers passed");
     return 0;

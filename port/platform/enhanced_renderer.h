@@ -18,6 +18,8 @@ enum {
     VK_ENHANCED_MAX_WORKERS = 8,
     VK_ENHANCED_TEXTURE_VIEW_VERSION_1 = 1,
     VK_ENHANCED_SAMPLER_STATE_VERSION_1 = 1,
+    VK_ENHANCED_SAMPLER_STATE_VERSION_2 = 2,
+    VK_ENHANCED_FRAME_QUALITY_VERSION_1 = 1,
     VK_ENHANCED_TEXEL_INDEX8 = 1,
     VK_ENHANCED_TEXEL_RGB8 = 2,
     VK_ENHANCED_SAMPLER_FILTER_INHERIT = 0,
@@ -25,6 +27,10 @@ enum {
     VK_ENHANCED_SAMPLER_FILTER_BILINEAR = 2,
     VK_ENHANCED_SAMPLER_FILTER_TRILINEAR = 3,
     VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC = 4,
+    /* Quality allocation order when a finite frame budget is active. */
+    VK_ENHANCED_MATERIAL_HINT_ORDINARY_COLOR = 0,
+    VK_ENHANCED_MATERIAL_HINT_PIXEL_ART = 1,
+    VK_ENHANCED_MATERIAL_HINT_LOOKUP_LIGHTMAP = 2,
     VK_ENHANCED_WRAP_REPEAT = 0,
     VK_ENHANCED_WRAP_CLAMP = 1,
     VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET = 1,
@@ -107,6 +113,29 @@ typedef struct VoodkaEnhancedSamplerStateV1 {
     uint32_t wrap_v;
 } VoodkaEnhancedSamplerStateV1;
 
+/* V2 adds a scheduling hint. It preserves V1 filtering semantics and remains
+ * opt-in through vk_enhanced_submit_triangle_v2. Lower hint values receive
+ * deterministic budget priority first; the hint never changes texture color
+ * interpretation or the caller-selected filter. */
+typedef struct VoodkaEnhancedSamplerStateV2 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t filter;
+    uint32_t wrap_u;
+    uint32_t wrap_v;
+    uint32_t material_hint;
+} VoodkaEnhancedSamplerStateV2;
+
+/* Optional deterministic work budget for one frame. The budget counts extra
+ * anisotropic probes above the first probe, estimated conservatively from
+ * each prepared primitive's screen-space bounding box. UINT64_MAX means no
+ * cap; zero reduces anisotropic requests to trilinear. */
+typedef struct VoodkaEnhancedFrameQualityV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint64_t additional_probe_pixel_budget;
+} VoodkaEnhancedFrameQualityV1;
+
 /* Optional diagnostics for one completed enhanced frame. Counters stay off
  * unless explicitly enabled so normal rendering has no per-pixel accounting. */
 typedef struct VoodkaEnhancedRendererStats {
@@ -159,6 +188,10 @@ uint32_t vk_enhanced_test_verify_perspective_math(void);
 #endif
 int vk_enhanced_begin_frame(VoodkaRenderFrameContext* frame,
                             VoodkaRenderWorkerContext* worker);
+/* Versioned frame entry point. A null quality policy is unlimited. */
+int vk_enhanced_begin_frame_v1(
+    VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
+    const VoodkaEnhancedFrameQualityV1* quality);
 void vk_enhanced_submit_triangle(VoodkaRenderWorkerContext* worker,
                                  const VoodkaRenderTriangle* exact_triangle,
                                  const VoodkaRenderMaterial* material,
@@ -173,6 +206,13 @@ void vk_enhanced_submit_triangle_v1(
     const VoodkaEnhancedTriangleInput* input,
     const VoodkaEnhancedTextureViewV1* texture_view,
     const VoodkaEnhancedSamplerStateV1* sampler_state);
+void vk_enhanced_submit_triangle_v2(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exact_triangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedTriangleInput* input,
+    const VoodkaEnhancedTextureViewV1* texture_view,
+    const VoodkaEnhancedSamplerStateV2* sampler_state);
 void vk_enhanced_submit_point(VoodkaRenderWorkerContext* worker,
                               const int32_t camera_xyz[3],
                               const int32_t screen_xy[2], uint32_t color);
@@ -188,6 +228,8 @@ static_assert(sizeof(VoodkaEnhancedTriangleInput) == 48);
 static_assert(sizeof(VoodkaEnhancedMipLevelV1) == 32);
 static_assert(sizeof(VoodkaEnhancedTextureViewV1) == 80);
 static_assert(sizeof(VoodkaEnhancedSamplerStateV1) == 20);
+static_assert(sizeof(VoodkaEnhancedSamplerStateV2) == 24);
+static_assert(sizeof(VoodkaEnhancedFrameQualityV1) == 16);
 static_assert(sizeof(VoodkaEnhancedRendererStats) == 80);
 #endif
 

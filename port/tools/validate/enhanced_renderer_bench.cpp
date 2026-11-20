@@ -527,6 +527,28 @@ bool renderFilterBenchmarkFrame(
     return true;
 }
 
+bool renderBudgetedFilterBenchmarkFrame(
+    Surface& surface, const VoodkaEnhancedTextureViewV1& view,
+    const VoodkaEnhancedTriangleInput& input,
+    const VoodkaEnhancedSamplerStateV2& sampler, uint64_t probeBudget,
+    uint32_t repeats) {
+    const VoodkaEnhancedFrameQualityV1 quality{
+        sizeof(VoodkaEnhancedFrameQualityV1),
+        VK_ENHANCED_FRAME_QUALITY_VERSION_1, probeBudget};
+    if (!vk_enhanced_begin_frame_v1(
+            &surface.frame, surface.worker.get(), &quality))
+        return false;
+    VoodkaRenderTriangle exact{};
+    exact.flags = 1;
+    VoodkaRenderMaterial material{};
+    material.texture0 = view.pixels;
+    for (uint32_t i = 0; i < repeats; ++i)
+        vk_enhanced_submit_triangle_v2(
+            surface.worker.get(), &exact, &material, &input, &view, &sampler);
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    return true;
+}
+
 bool measureFilterBatch(
     Surface& surface, const VoodkaEnhancedTextureViewV1& view,
     const VoodkaEnhancedTriangleInput& input,
@@ -688,6 +710,40 @@ bool measureAnisotropicBatch(
     return true;
 }
 
+bool measureBudgetedAnisotropicBatch(
+    Surface& surface, const VoodkaEnhancedTextureViewV1& view,
+    const VoodkaEnhancedTriangleInput& input,
+    const VoodkaEnhancedSamplerStateV2& sampler, uint64_t probeBudget,
+    uint32_t repeats, std::vector<double>& frameTimes,
+    uint64_t& expectedChecksum) {
+    constexpr uint32_t warmupFrames = 2;
+    constexpr uint32_t measuredFrames = 8;
+    for (uint32_t i = 0; i < warmupFrames; ++i) {
+        surface.reset();
+        if (!renderBudgetedFilterBenchmarkFrame(
+                surface, view, input, sampler, probeBudget, repeats))
+            return false;
+    }
+    for (uint32_t i = 0; i < measuredFrames; ++i) {
+        surface.reset();
+        LARGE_INTEGER start{}, stop{};
+        QueryPerformanceCounter(&start);
+        if (!renderBudgetedFilterBenchmarkFrame(
+                surface, view, input, sampler, probeBudget, repeats))
+            return false;
+        QueryPerformanceCounter(&stop);
+        frameTimes.push_back(
+            static_cast<double>(stop.QuadPart - start.QuadPart) * 1000.0 /
+            static_cast<double>(g_qpcFrequency.QuadPart));
+        const uint64_t frameChecksum = checksum(surface.pixels);
+        if (expectedChecksum == 0)
+            expectedChecksum = frameChecksum;
+        else if (frameChecksum != expectedChecksum)
+            return false;
+    }
+    return true;
+}
+
 bool measureAnisotropicFiltering() {
     constexpr uint32_t triangleRepeats = 48;
     constexpr uint32_t sampleBatches = 9;
@@ -729,6 +785,14 @@ bool measureAnisotropicFiltering() {
         VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC,
         VK_ENHANCED_WRAP_REPEAT,
         VK_ENHANCED_WRAP_REPEAT};
+    constexpr uint64_t qualityBudget = 300000;
+    const VoodkaEnhancedSamplerStateV2 budgetSampler{
+        sizeof(VoodkaEnhancedSamplerStateV2),
+        VK_ENHANCED_SAMPLER_STATE_VERSION_2,
+        VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC,
+        VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_MATERIAL_HINT_ORDINARY_COLOR};
 
     Surface coldSurface;
     coldSurface.reset();
@@ -745,27 +809,44 @@ bool measureAnisotropicFiltering() {
 
     Surface trilinearSurface;
     Surface anisotropicSurface;
+    Surface budgetedSurface;
     std::vector<double> trilinearTimes;
     std::vector<double> anisotropicTimes;
+    std::vector<double> budgetedTimes;
     trilinearTimes.reserve(sampleBatches * framesPerBatch);
     anisotropicTimes.reserve(sampleBatches * framesPerBatch);
+    budgetedTimes.reserve(sampleBatches * framesPerBatch);
     uint64_t trilinearChecksum = 0;
     uint64_t anisotropicChecksum = coldChecksum;
+    uint64_t budgetedChecksum = 0;
+    const auto runTrilinear = [&] {
+        return measureAnisotropicBatch(
+            trilinearSurface, view, input, trilinearSampler,
+            triangleRepeats, trilinearTimes, trilinearChecksum);
+    };
+    const auto runAnisotropic = [&] {
+        return measureAnisotropicBatch(
+            anisotropicSurface, view, input, anisotropicSampler,
+            triangleRepeats, anisotropicTimes, anisotropicChecksum);
+    };
+    const auto runBudgeted = [&] {
+        return measureBudgetedAnisotropicBatch(
+            budgetedSurface, view, input, budgetSampler, qualityBudget,
+            triangleRepeats, budgetedTimes, budgetedChecksum);
+    };
     for (uint32_t batch = 0; batch < sampleBatches; ++batch) {
-        const bool anisotropicFirst = (batch & 1u) != 0;
-        const bool measured = anisotropicFirst
-            ? measureAnisotropicBatch(
-                  anisotropicSurface, view, input, anisotropicSampler,
-                  triangleRepeats, anisotropicTimes, anisotropicChecksum) &&
-              measureAnisotropicBatch(
-                  trilinearSurface, view, input, trilinearSampler,
-                  triangleRepeats, trilinearTimes, trilinearChecksum)
-            : measureAnisotropicBatch(
-                  trilinearSurface, view, input, trilinearSampler,
-                  triangleRepeats, trilinearTimes, trilinearChecksum) &&
-              measureAnisotropicBatch(
-                  anisotropicSurface, view, input, anisotropicSampler,
-                  triangleRepeats, anisotropicTimes, anisotropicChecksum);
+        bool measured = false;
+        switch (batch % 3u) {
+        case 0:
+            measured = runTrilinear() && runAnisotropic() && runBudgeted();
+            break;
+        case 1:
+            measured = runAnisotropic() && runBudgeted() && runTrilinear();
+            break;
+        default:
+            measured = runBudgeted() && runTrilinear() && runAnisotropic();
+            break;
+        }
         if (!measured) return false;
     }
 
@@ -773,18 +854,23 @@ bool measureAnisotropicFiltering() {
     cpuBrand(cpu, sizeof(cpu));
     const double trilinearP50 = median(trilinearTimes);
     const double anisotropicP50 = median(anisotropicTimes);
+    const double budgetedP50 = median(budgetedTimes);
     std::fprintf(stderr,
-        "anisotropic_filter cpu=%s color_space=%s workload=48x64px_oblique_checker samples=%u frames_per_sample=%u probes=adaptive_1_2_4 cold_first_use_ms=%.4f trilinear_p50_ms=%.4f trilinear_p95_ms=%.4f anisotropic_p50_ms=%.4f anisotropic_p95_ms=%.4f anisotropic_overhead_percent=%.2f trilinear_checksum=%016llx anisotropic_checksum=%016llx\n",
+        "anisotropic_filter cpu=%s color_space=%s workload=48x64px_oblique_checker samples=%u frames_per_sample=%u probes=adaptive_1_2_4 quality_budget_extra_probe_pixels=%llu quality_budget_class=ordinary_color cold_first_use_ms=%.4f trilinear_p50_ms=%.4f trilinear_p95_ms=%.4f anisotropic_p50_ms=%.4f anisotropic_p95_ms=%.4f budgeted_p50_ms=%.4f budgeted_p95_ms=%.4f budgeted_overhead_vs_trilinear_percent=%.2f trilinear_checksum=%016llx anisotropic_checksum=%016llx budgeted_checksum=%016llx\n",
         cpu, colorSpaceName(g_colorSpace), sampleBatches, framesPerBatch,
-        coldFirstUseMs, trilinearP50, percentile(trilinearTimes, 0.95),
+        static_cast<unsigned long long>(qualityBudget), coldFirstUseMs,
+        trilinearP50, percentile(trilinearTimes, 0.95),
         anisotropicP50, percentile(anisotropicTimes, 0.95),
+        budgetedP50, percentile(budgetedTimes, 0.95),
         trilinearP50 > 0.0
-            ? (anisotropicP50 / trilinearP50 - 1.0) * 100.0 : 0.0,
+            ? (budgetedP50 / trilinearP50 - 1.0) * 100.0 : 0.0,
         static_cast<unsigned long long>(trilinearChecksum),
-        static_cast<unsigned long long>(anisotropicChecksum));
+        static_cast<unsigned long long>(anisotropicChecksum),
+        static_cast<unsigned long long>(budgetedChecksum));
     return trilinearChecksum != 0 && anisotropicChecksum != 0 &&
            trilinearChecksum != anisotropicChecksum &&
-           anisotropicChecksum == coldChecksum;
+           budgetedChecksum != 0 && anisotropicChecksum == coldChecksum &&
+           budgetedP50 < anisotropicP50;
 }
 
 bool measureGeneratedMipCache() {

@@ -100,6 +100,14 @@ and repeats both axes. Texture and mip pointers and their storage must remain
 immutable and alive through `vk_enhanced_end_frame`; invalid descriptors trigger
 the existing exact fallback.
 
+`VoodkaEnhancedSamplerStateV2` adds a material scheduling hint without changing
+filter, wrap, palette, or color-space semantics. Submit it with
+`vk_enhanced_submit_triangle_v2`. V2 hints are `ORDINARY_COLOR`, `PIXEL_ART`,
+and `LOOKUP_LIGHTMAP`; V1 submissions default to ordinary-color priority.
+`vk_enhanced_begin_frame_v1` accepts an optional `VoodkaEnhancedFrameQualityV1`
+budget. The older `vk_enhanced_begin_frame` and a null policy remain unlimited,
+so existing callers retain their previous output.
+
 Nearest and bilinear continue to sample only the base INDEX8 level. V1
 trilinear samples caller-provided INDEX8/RGB8 levels, or generated palette-aware
 levels when no authored chain is supplied. INDEX8 mips use the base palette and
@@ -264,13 +272,63 @@ port\bin\Release\enhanced_renderer_bench.exe --anisotropic --color-space display
 ```
 
 Across four AMD Ryzen 5 3600 Release runs, 48 overlapping 64x64 oblique-checker
-triangles (9 batches of 8 timed frames per run, one worker) had median run-level
-trilinear p50/p95 of 29.04/33.06 ms and anisotropic p50/p95 of 62.15/75.76 ms.
-The anisotropic p50 was 114.0% higher; median cold first-use was 69.40 ms,
-including chain generation and rendering. This dense synthetic workload is a
-stress bound, not a scene-frame prediction. The mode remains opt-in until
-representative material coverage, SIMD kernels, and a per-frame quality budget
-are measured.
+triangles (9 batches of 8 timed frames per mode, one worker) had median run-level
+trilinear p50/p95 of 30.55/34.22 ms and unlimited anisotropic p50/p95 of
+70.57/79.68 ms. Median cold first-use was 73.65 ms, including chain generation
+and rendering. This dense synthetic workload is a stress bound, not a
+scene-frame prediction. A deterministic per-frame work budget is now available
+below. Anisotropic submission remains opt-in: P2/P5 still use the legacy
+assembly submit entry, and the scalar stress case does not meet 70 Hz.
+
+## Deterministic anisotropic quality budget
+
+The frame policy's `additional_probe_pixel_budget` counts extra anisotropic
+probes beyond the first. The renderer estimates cost conservatively as the sum
+of each prepared anisotropic primitive's clipped screen-space bounding-box
+pixels; this is a deterministic work estimate, not a wall-clock deadline.
+`UINT64_MAX` or a null policy is unlimited; zero reduces anisotropic materials
+with usable mips to trilinear. If no mip chain is available, the existing base
+bilinear fallback still applies.
+
+Finite budgets allocate whole hint classes in priority order: ordinary color,
+pixel-art, then lookup/light-map. Each class first receives two-probe filtering
+at one extra probe per estimated pixel, then four-probe filtering at two more
+per estimated pixel. If a tier does not fit, that class retains its current
+tier and the remaining budget can serve a lower-priority class. Material hints
+affect only this allocation; callers still choose the sampler filter. Decisions
+are made after primitive preparation and before tile dispatch, so workers do
+not compete for budget and output is worker-count deterministic. The renderer's
+current maximum is four probes, so budgeting degrades 4x to 2x to trilinear.
+
+The unit test uses three identical oblique primitives with indexed authored
+mips. For 354 shaded samples, indexed reads were 1,416 at zero budget, 11,328
+unlimited, 4,720 at budget 720, 5,192 at 960, and 5,664 at 1,200. These counts
+verify the class priority and one/two/four-probe tiers. Zero budget matched the
+V1 trilinear image; unlimited V2 matched V1 anisotropic exactly; serial and
+four-worker budgeted output and sample counts matched. The test also rejects an
+unsupported frame-policy version and an invalid V2 hint. One/two/four-probe raw
+captures were converted with `frames2img` and inspected; whole-frame
+one/two, one/four, and two/four comparisons differed at 764, 679, and 385
+pixels respectively, with mean palette-index differences below 0.05. The
+changes stayed within the test triangle and showed no new edge artifacts.
+
+Run the warmed stress comparison with:
+
+```powershell
+port\bin\Release\enhanced_renderer_bench.exe --anisotropic --color-space display
+```
+
+Across four Ryzen 5 3600 Release runs, the 48-overlapping-triangle 64x64
+checker workload (9 batches of 8 frames per mode, one worker) had median
+run-level p50/p95 of 30.55/34.22 ms for trilinear, 70.57/79.68 ms for unlimited
+anisotropy, and 50.44/55.47 ms with a 300,000 extra-probe-pixel budget. The
+budget reduced p50 by 28.5% versus unlimited anisotropy, while remaining 65.1%
+above trilinear. The synthetic budgeted checksum matched trilinear for this
+checker; the authored-index unit fixture independently confirms the two-probe
+tier. Even trilinear exceeded the 14.29 ms 70 Hz target in this dense stress
+case, so the budget bounds incremental anisotropic work but does not meet a
+frame-time guarantee. Calibrate against real V1 materials after scalar
+throughput work; do not apply a blanket budget to the legacy scenes.
 
 ## Palette domains and color space
 

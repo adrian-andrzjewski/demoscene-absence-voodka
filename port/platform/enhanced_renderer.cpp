@@ -87,6 +87,7 @@ struct Command {
     VoodkaRenderMaterial material{};
     VoodkaEnhancedTextureViewV1 textureView{};
     VoodkaEnhancedSamplerStateV1 samplerState{};
+    uint32_t materialHint = VK_ENHANCED_MATERIAL_HINT_ORDINARY_COLOR;
     int32_t pointCamera[3]{};
     int32_t pointScreen[2]{};
     uint32_t pointColor = 0;
@@ -361,6 +362,7 @@ struct TextureSamplingState {
     uint8_t wrapU = VK_ENHANCED_WRAP_REPEAT;
     uint8_t wrapV = VK_ENHANCED_WRAP_REPEAT;
     uint8_t flags = 0;
+    uint8_t anisotropicTapCap = 4;
 };
 static_assert(sizeof(TextureSamplingState) == 32);
 
@@ -430,6 +432,7 @@ struct PreparedPrimitive {
     int maxX = -1;
     int maxY = -1;
     uint32_t exactCommand = 0;
+    uint32_t materialHint = VK_ENHANCED_MATERIAL_HINT_ORDINARY_COLOR;
     uint8_t shade = 15;
     uint8_t pointColor = 0;
     double pointInvDepth = 0.0;
@@ -518,6 +521,20 @@ bool isValidSamplerStateV1(const VoodkaEnhancedSamplerStateV1& sampler) {
            sampler.filter <= VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC &&
            sampler.wrap_u <= VK_ENHANCED_WRAP_CLAMP &&
            sampler.wrap_v <= VK_ENHANCED_WRAP_CLAMP;
+}
+
+bool isValidSamplerStateV2(const VoodkaEnhancedSamplerStateV2& sampler) {
+    return sampler.struct_size >= sizeof(VoodkaEnhancedSamplerStateV2) &&
+           sampler.version == VK_ENHANCED_SAMPLER_STATE_VERSION_2 &&
+           sampler.filter <= VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC &&
+           sampler.wrap_u <= VK_ENHANCED_WRAP_CLAMP &&
+           sampler.wrap_v <= VK_ENHANCED_WRAP_CLAMP &&
+           sampler.material_hint <= VK_ENHANCED_MATERIAL_HINT_LOOKUP_LIGHTMAP;
+}
+
+bool isValidFrameQualityV1(const VoodkaEnhancedFrameQualityV1& quality) {
+    return quality.struct_size >= sizeof(VoodkaEnhancedFrameQualityV1) &&
+           quality.version == VK_ENHANCED_FRAME_QUALITY_VERSION_1;
 }
 
 VoodkaEnhancedSamplerStateV1 defaultSamplerState() {
@@ -824,6 +841,23 @@ public:
 
     int beginFrame(VoodkaRenderFrameContext* frame,
                    VoodkaRenderWorkerContext* worker) {
+        return beginFrameWithQualityBudget(
+            frame, worker, std::numeric_limits<uint64_t>::max());
+    }
+
+    int beginFrameV1(VoodkaRenderFrameContext* frame,
+                     VoodkaRenderWorkerContext* worker,
+                     const VoodkaEnhancedFrameQualityV1* quality) {
+        if (quality && !isValidFrameQualityV1(*quality)) return 0;
+        return beginFrameWithQualityBudget(
+            frame, worker,
+            quality ? quality->additional_probe_pixel_budget
+                    : std::numeric_limits<uint64_t>::max());
+    }
+
+    int beginFrameWithQualityBudget(VoodkaRenderFrameContext* frame,
+                                    VoodkaRenderWorkerContext* worker,
+                                    uint64_t additionalProbePixelBudget) {
         if (options_.renderer != VK_ENHANCED_RENDERER_TILED || activeFrame_ ||
             !frame || !worker || !frame->backbuffer ||
             frame->width != kLogicalWidth || frame->height != kLogicalHeight ||
@@ -847,6 +881,7 @@ public:
 
         frame_ = frame;
         worker_ = worker;
+        additionalProbePixelBudget_ = additionalProbePixelBudget;
         width_ = width;
         height_ = height;
         pitch_ = width;
@@ -921,6 +956,43 @@ public:
         submit(command);
     }
 
+    void submitTriangleV2(VoodkaRenderWorkerContext* worker,
+                          const VoodkaRenderTriangle* exactTriangle,
+                          const VoodkaRenderMaterial* material,
+                          const VoodkaEnhancedTriangleInput* input,
+                          const VoodkaEnhancedTextureViewV1* textureView,
+                          const VoodkaEnhancedSamplerStateV2* samplerState) {
+        if (!activeFrame_ || worker != worker_ || !exactTriangle ||
+            !material || !input)
+            return;
+        Command command{};
+        command.kind = PrimitiveKind::Triangle;
+        command.input = *input;
+        command.exactTriangle = *exactTriangle;
+        command.material = *material;
+        if (!textureView || !isValidTextureViewV1(*textureView) ||
+            (samplerState && !isValidSamplerStateV2(*samplerState))) {
+            fallbackAll();
+            drawExact(command);
+            return;
+        }
+        command.textureView = *textureView;
+        command.materialHint = samplerState
+            ? samplerState->material_hint
+            : VK_ENHANCED_MATERIAL_HINT_ORDINARY_COLOR;
+        if (samplerState) {
+            command.samplerState = {
+                sizeof(VoodkaEnhancedSamplerStateV1),
+                VK_ENHANCED_SAMPLER_STATE_VERSION_1,
+                samplerState->filter,
+                samplerState->wrap_u,
+                samplerState->wrap_v};
+        } else {
+            command.samplerState = defaultSamplerState();
+        }
+        submit(command);
+    }
+
     void submitPoint(VoodkaRenderWorkerContext* worker,
                      const int32_t cameraXYZ[3], const int32_t screenXY[2],
                      uint32_t color) {
@@ -939,10 +1011,15 @@ public:
         if (!activeFrame_ || frame != frame_ || worker != worker_) return;
         if (!fallback_) {
             try {
-                if (!preparePrimitives() || !buildTileBins() || !rasterizeTiles())
+                if (!preparePrimitives()) {
                     fallbackAll();
-                else
-                    resolveToLogicalFramebuffer();
+                } else {
+                    applyAnisotropicQualityBudget();
+                    if (!buildTileBins() || !rasterizeTiles())
+                        fallbackAll();
+                    else
+                        resolveToLogicalFramebuffer();
+                }
             } catch (...) {
                 fallbackAll();
             }
@@ -1708,6 +1785,67 @@ private:
         return true;
     }
 
+    void applyAnisotropicQualityBudget() {
+        if (additionalProbePixelBudget_ ==
+            std::numeric_limits<uint64_t>::max())
+            return;
+
+        std::array<uint64_t, 3> classArea{};
+        const auto saturatingAdd = [](uint64_t a, uint64_t b) {
+            const uint64_t maximum = std::numeric_limits<uint64_t>::max();
+            return b > maximum - a ? maximum : a + b;
+        };
+        for (PreparedPrimitive& primitive : prepared_) {
+            if (primitive.kind != PrimitiveKind::Triangle ||
+                primitive.texture.filter != kTextureFilterAnisotropic)
+                continue;
+            primitive.texture.anisotropicTapCap = 1;
+            const uint64_t width = static_cast<uint64_t>(
+                primitive.maxX - primitive.minX + 1);
+            const uint64_t height = static_cast<uint64_t>(
+                primitive.maxY - primitive.minY + 1);
+            const uint64_t maximum = std::numeric_limits<uint64_t>::max();
+            const uint64_t boundsArea =
+                width != 0 && height > maximum / width
+                    ? maximum : width * height;
+            const uint32_t hint = std::min<uint32_t>(
+                primitive.materialHint,
+                VK_ENHANCED_MATERIAL_HINT_LOOKUP_LIGHTMAP);
+            classArea[hint] = saturatingAdd(classArea[hint], boundsArea);
+        }
+
+        uint64_t remaining = additionalProbePixelBudget_;
+        for (uint32_t hint = VK_ENHANCED_MATERIAL_HINT_ORDINARY_COLOR;
+             hint <= VK_ENHANCED_MATERIAL_HINT_LOOKUP_LIGHTMAP; ++hint) {
+            const uint64_t area = classArea[hint];
+            if (area == 0 || remaining < area) continue;
+            for (PreparedPrimitive& primitive : prepared_)
+                if (primitive.kind == PrimitiveKind::Triangle &&
+                    primitive.texture.filter == kTextureFilterAnisotropic &&
+                    primitive.materialHint == hint)
+                    primitive.texture.anisotropicTapCap = 2;
+            remaining -= area;
+
+            const uint64_t fourTapUpgradeCost =
+                area > std::numeric_limits<uint64_t>::max() / 2
+                    ? std::numeric_limits<uint64_t>::max()
+                    : area * 2;
+            if (remaining < fourTapUpgradeCost) continue;
+            for (PreparedPrimitive& primitive : prepared_)
+                if (primitive.kind == PrimitiveKind::Triangle &&
+                    primitive.texture.filter == kTextureFilterAnisotropic &&
+                    primitive.materialHint == hint)
+                    primitive.texture.anisotropicTapCap = 4;
+            remaining -= fourTapUpgradeCost;
+        }
+
+        for (PreparedPrimitive& primitive : prepared_)
+            if (primitive.kind == PrimitiveKind::Triangle &&
+                primitive.texture.filter == kTextureFilterAnisotropic &&
+                primitive.texture.anisotropicTapCap == 1)
+                primitive.texture.filter = kTextureFilterTrilinear;
+    }
+
     bool preparePoint(const Command& command, uint32_t commandIndex) {
         const double depth = static_cast<double>(command.pointCamera[2]) +
                              kProjectionDepthOffset;
@@ -1826,6 +1964,7 @@ private:
                 p.texture.filter <= VK_ENHANCED_FILTER_BILINEAR)
                 p.texture.flags |= kTextureSamplingFast256Repeat;
             p.exactCommand = commandIndex;
+            p.materialHint = command.materialHint;
             p.shade = shade;
             if (!setTriangleBounds(p)) continue;
             prepared_.push_back(p);
@@ -2281,10 +2420,34 @@ private:
         const double lodMajor = std::log2(std::max(major, 1.0));
         const double lodTwo = std::log2(std::max({minor, major * 0.5, 1.0}));
         const double lodFour = std::log2(std::max({minor, major * 0.25, 1.0}));
+        if (texture.anisotropicTapCap <= 1)
+            return sampleColorTrilinear<ColorSpace>(
+                texture, mipChain, authoredMips, authoredMipCount,
+                footprint, nullptr, u, v, shade, inverseWidth,
+                inverseHeight, stats);
+
         std::array<double, 4> positions{};
         uint32_t tapCount = 1;
         double lod = lodMajor;
-        if (ratio > kAnisotropicTwoTapStart && ratio < kAnisotropicTwoTapEnd) {
+        if (texture.anisotropicTapCap == 2) {
+            if (ratio > kAnisotropicTwoTapStart) {
+                tapCount = 2;
+                if (ratio < kAnisotropicTwoTapEnd) {
+                    const double blend = smoothUnitInterval(
+                        (ratio - kAnisotropicTwoTapStart) /
+                        (kAnisotropicTwoTapEnd - kAnisotropicTwoTapStart));
+                    const double offset = 0.25 * blend;
+                    positions[0] = -offset;
+                    positions[1] = offset;
+                    lod = lodMajor + (lodTwo - lodMajor) * blend;
+                } else {
+                    positions[0] = -0.25;
+                    positions[1] = 0.25;
+                    lod = lodTwo;
+                }
+            }
+        } else if (ratio > kAnisotropicTwoTapStart &&
+                   ratio < kAnisotropicTwoTapEnd) {
             const double blend = smoothUnitInterval(
                 (ratio - kAnisotropicTwoTapStart) /
                 (kAnisotropicTwoTapEnd - kAnisotropicTwoTapStart));
@@ -2767,6 +2930,8 @@ private:
     bool fallback_ = false;
     bool statsEnabled_ = false;
     bool hasLastStats_ = false;
+    uint64_t additionalProbePixelBudget_ =
+        std::numeric_limits<uint64_t>::max();
     uint64_t renderFrameSerial_ = 0;
     VoodkaEnhancedRendererStats frameStats_{};
     VoodkaEnhancedRendererStats lastStats_{};
@@ -2876,6 +3041,12 @@ extern "C" int vk_enhanced_begin_frame(VoodkaRenderFrameContext* frame,
     return g_renderer.beginFrame(frame, worker);
 }
 
+extern "C" int vk_enhanced_begin_frame_v1(
+    VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
+    const VoodkaEnhancedFrameQualityV1* quality) {
+    return g_renderer.beginFrameV1(frame, worker, quality);
+}
+
 extern "C" void vk_enhanced_submit_triangle(
     VoodkaRenderWorkerContext* worker,
     const VoodkaRenderTriangle* exactTriangle,
@@ -2892,6 +3063,17 @@ extern "C" void vk_enhanced_submit_triangle_v1(
     const VoodkaEnhancedTextureViewV1* textureView,
     const VoodkaEnhancedSamplerStateV1* samplerState) {
     g_renderer.submitTriangleV1(worker, exactTriangle, material, input,
+                                textureView, samplerState);
+}
+
+extern "C" void vk_enhanced_submit_triangle_v2(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exactTriangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedTriangleInput* input,
+    const VoodkaEnhancedTextureViewV1* textureView,
+    const VoodkaEnhancedSamplerStateV2* samplerState) {
+    g_renderer.submitTriangleV2(worker, exactTriangle, material, input,
                                 textureView, samplerState);
 }
 
