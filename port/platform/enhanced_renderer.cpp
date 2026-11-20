@@ -82,11 +82,14 @@ const std::array<uint16_t, 256>& srgbToLinearQ16() {
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 std::atomic<bool> g_failNextWorkerStart{false};
 std::atomic<bool> g_scalarUvOracle{false};
+std::atomic<uint64_t> g_perspectivePairBatchCount{0};
 #endif
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 std::atomic<uint32_t> g_filterBackendRequest{
+    VK_ENHANCED_SIMD_BACKEND_AUTO};
+std::atomic<uint32_t> g_perspectiveBackendRequest{
     VK_ENHANCED_SIMD_BACKEND_AUTO};
 #endif
 
@@ -135,6 +138,55 @@ VOODKA_FORCEINLINE void scaleColorSse2(double color[4], double scale) {
     for (int channel = 0; channel < 4; channel += 2)
         _mm_storeu_pd(color + channel,
                       _mm_mul_pd(_mm_loadu_pd(color + channel), factor));
+}
+
+bool perspectivePairSse2(
+    double q, double uOverQ, double vOverQ,
+    double dqdx, double dqdy,
+    double duOverQdx, double duOverQdy,
+    double dvOverQdx, double dvOverQdy,
+    voodka::PerspectiveUvPair& output) {
+    const __m128d qValues = _mm_set_pd(q + dqdx, q);
+    const __m128d uOverQValues = _mm_set_pd(uOverQ + duOverQdx, uOverQ);
+    const __m128d vOverQValues = _mm_set_pd(vOverQ + dvOverQdx, vOverQ);
+    const __m128d inverseQ = _mm_div_pd(_mm_set1_pd(1.0), qValues);
+    const __m128d u = _mm_mul_pd(uOverQValues, inverseQ);
+    const __m128d v = _mm_mul_pd(vOverQValues, inverseQ);
+    const __m128d dqdxValues = _mm_set1_pd(dqdx);
+    const __m128d dqdyValues = _mm_set1_pd(dqdy);
+    const __m128d dudx = _mm_mul_pd(
+        _mm_sub_pd(_mm_set1_pd(duOverQdx), _mm_mul_pd(u, dqdxValues)),
+        inverseQ);
+    const __m128d dvdx = _mm_mul_pd(
+        _mm_sub_pd(_mm_set1_pd(dvOverQdx), _mm_mul_pd(v, dqdxValues)),
+        inverseQ);
+    const __m128d dudy = _mm_mul_pd(
+        _mm_sub_pd(_mm_set1_pd(duOverQdy), _mm_mul_pd(u, dqdyValues)),
+        inverseQ);
+    const __m128d dvdy = _mm_mul_pd(
+        _mm_sub_pd(_mm_set1_pd(dvOverQdy), _mm_mul_pd(v, dqdyValues)),
+        inverseQ);
+    _mm_storeu_pd(output.q, qValues);
+    _mm_storeu_pd(output.uOverQ, uOverQValues);
+    _mm_storeu_pd(output.vOverQ, vOverQValues);
+    _mm_storeu_pd(output.u, u);
+    _mm_storeu_pd(output.v, v);
+    _mm_storeu_pd(output.dudx, dudx);
+    _mm_storeu_pd(output.dvdx, dvdx);
+    _mm_storeu_pd(output.dudy, dudy);
+    _mm_storeu_pd(output.dvdy, dvdy);
+    _mm_storeu_pd(output.inverseQ, inverseQ);
+    for (size_t lane = 0; lane < 2; ++lane) {
+        if (!(output.q[lane] > 0.0) || !std::isfinite(output.q[lane]) ||
+            !std::isfinite(output.u[lane]) ||
+            !std::isfinite(output.v[lane]) ||
+            !std::isfinite(output.dudx[lane]) ||
+            !std::isfinite(output.dvdx[lane]) ||
+            !std::isfinite(output.dudy[lane]) ||
+            !std::isfinite(output.dvdy[lane]))
+            return false;
+    }
+    return true;
 }
 
 void filterBilinear(const voodka::EnhancedFilterKernels* kernels,
@@ -234,13 +286,14 @@ bool cpuSupportsAvx2() {
 
 const voodka::EnhancedFilterKernels& scalarFilterKernels() {
     static const voodka::EnhancedFilterKernels kernels{
-        VK_ENHANCED_SIMD_BACKEND_SCALAR, nullptr, nullptr, nullptr};
+        VK_ENHANCED_SIMD_BACKEND_SCALAR, nullptr, nullptr, nullptr, nullptr};
     return kernels;
 }
 
 const voodka::EnhancedFilterKernels& sse2FilterKernels() {
     static const voodka::EnhancedFilterKernels kernels{
-        VK_ENHANCED_SIMD_BACKEND_SSE2, nullptr, nullptr, nullptr};
+        VK_ENHANCED_SIMD_BACKEND_SSE2, nullptr, nullptr, nullptr,
+        perspectivePairSse2};
     return kernels;
 }
 
@@ -249,7 +302,8 @@ const voodka::EnhancedFilterKernels& avx2FilterKernels() {
         VK_ENHANCED_SIMD_BACKEND_AVX2,
         voodka::enhancedBilinearAvx2,
         voodka::enhancedTrilinearAvx2,
-        voodka::enhancedScaleAvx2};
+        voodka::enhancedScaleAvx2,
+        voodka::enhancedPerspectivePairAvx2};
     return kernels;
 }
 
@@ -268,9 +322,9 @@ bool filterBackendAvailable(uint32_t backend) {
 }
 
 const voodka::EnhancedFilterKernels* selectFilterKernels(uint32_t backend) {
-    // The measured color-only kernels currently lose to the compiler's scalar
-    // path on the reference CPU. Keep automatic rendering on that oracle until
-    // a batched kernel demonstrates an end-to-end frame-time improvement.
+    // SIMD kernels remain opt-in until repeated P2/P5 V1 captures and timings
+    // show a stable end-to-end gain. Synthetic color and perspective batches
+    // are useful measurements, but do not justify changing AUTO by themselves.
     if (backend == VK_ENHANCED_SIMD_BACKEND_AUTO)
         backend = VK_ENHANCED_SIMD_BACKEND_SCALAR;
     if (!filterBackendAvailable(backend)) return nullptr;
@@ -325,6 +379,12 @@ struct PerspectiveUv {
     double dvdy = 0.0;
     double inverseQ = 0.0;
 };
+
+PerspectiveUv perspectiveUvLane(
+    const voodka::PerspectiveUvPair& pair, size_t lane) {
+    return {pair.u[lane], pair.v[lane], pair.dudx[lane], pair.dvdx[lane],
+            pair.dudy[lane], pair.dvdy[lane], pair.inverseQ[lane]};
+}
 
 struct MipLodSelection {
     uint32_t lowerLevel = 0;
@@ -430,6 +490,104 @@ TextureFootprint analyzeTextureFootprint(const PerspectiveUv& footprint) {
                    std::isfinite(result.majorU) &&
                    std::isfinite(result.majorV);
     return result;
+}
+
+void selectTrilinearMipLevelsPair(const PerspectiveUv pair[2],
+                                  uint32_t maxLevel,
+                                  MipLodSelection result[2]) {
+    const __m128d dudx = _mm_set_pd(pair[1].dudx, pair[0].dudx);
+    const __m128d dvdx = _mm_set_pd(pair[1].dvdx, pair[0].dvdx);
+    const __m128d dudy = _mm_set_pd(pair[1].dudy, pair[0].dudy);
+    const __m128d dvdy = _mm_set_pd(pair[1].dvdy, pair[0].dvdy);
+    double xx[2]{};
+    double yy[2]{};
+    double xy[2]{};
+    _mm_storeu_pd(xx, _mm_add_pd(_mm_mul_pd(dudx, dudx),
+                                 _mm_mul_pd(dvdx, dvdx)));
+    _mm_storeu_pd(yy, _mm_add_pd(_mm_mul_pd(dudy, dudy),
+                                 _mm_mul_pd(dvdy, dvdy)));
+    _mm_storeu_pd(xy, _mm_add_pd(_mm_mul_pd(dudx, dudy),
+                                 _mm_mul_pd(dvdx, dvdy)));
+    for (size_t lane = 0; lane < 2; ++lane) {
+        const double majorSquared = 0.5 * (
+            xx[lane] + yy[lane] +
+            std::hypot(xx[lane] - yy[lane], 2.0 * xy[lane]));
+        const double rho = std::sqrt(std::max(0.0, majorSquared));
+        if (!std::isfinite(rho)) {
+            result[lane] = {};
+            continue;
+        }
+        const double lod = std::clamp(
+            std::log2(std::max(rho, 1.0)), 0.0,
+            static_cast<double>(maxLevel));
+        uint32_t lowerLevel = static_cast<uint32_t>(std::floor(lod));
+        uint32_t weightQ12 = static_cast<uint32_t>(std::lround(
+            (lod - lowerLevel) * kTrilinearLodWeightScale));
+        if (weightQ12 == kTrilinearLodWeightScale && lowerLevel < maxLevel) {
+            ++lowerLevel;
+            weightQ12 = 0;
+        }
+        result[lane] = {
+            lowerLevel,
+            weightQ12 == 0 ? lowerLevel : std::min(lowerLevel + 1, maxLevel),
+            weightQ12,
+            true};
+    }
+}
+
+void analyzeTextureFootprintPair(const PerspectiveUv pair[2],
+                                 TextureFootprint result[2]) {
+    const __m128d dudx = _mm_set_pd(pair[1].dudx, pair[0].dudx);
+    const __m128d dvdx = _mm_set_pd(pair[1].dvdx, pair[0].dvdx);
+    const __m128d dudy = _mm_set_pd(pair[1].dudy, pair[0].dudy);
+    const __m128d dvdy = _mm_set_pd(pair[1].dvdy, pair[0].dvdy);
+    double uu[2]{};
+    double vv[2]{};
+    double uv[2]{};
+    double determinant[2]{};
+    _mm_storeu_pd(uu, _mm_add_pd(_mm_mul_pd(dudx, dudx),
+                                 _mm_mul_pd(dudy, dudy)));
+    _mm_storeu_pd(vv, _mm_add_pd(_mm_mul_pd(dvdx, dvdx),
+                                 _mm_mul_pd(dvdy, dvdy)));
+    _mm_storeu_pd(uv, _mm_add_pd(_mm_mul_pd(dudx, dvdx),
+                                 _mm_mul_pd(dudy, dvdy)));
+    _mm_storeu_pd(determinant, _mm_sub_pd(_mm_mul_pd(dudx, dvdy),
+                                          _mm_mul_pd(dudy, dvdx)));
+    for (size_t lane = 0; lane < 2; ++lane) {
+        const double majorSquared = 0.5 * (
+            uu[lane] + vv[lane] +
+            std::hypot(uu[lane] - vv[lane], 2.0 * uv[lane]));
+        if (!std::isfinite(majorSquared) || majorSquared < 0.0) {
+            result[lane] = {};
+            continue;
+        }
+        TextureFootprint value{};
+        value.major = std::sqrt(majorSquared);
+        if (value.major > 0.0)
+            value.minor = std::abs(determinant[lane]) / value.major;
+        const double eigenvectorU = majorSquared - vv[lane];
+        const double eigenvectorV = uv[lane];
+        const double eigenvectorLength =
+            std::hypot(eigenvectorU, eigenvectorV);
+        if (eigenvectorLength > std::numeric_limits<double>::epsilon() &&
+            std::isfinite(eigenvectorLength)) {
+            value.majorU = eigenvectorU / eigenvectorLength;
+            value.majorV = eigenvectorV / eigenvectorLength;
+        } else if (uu[lane] < vv[lane]) {
+            value.majorU = 0.0;
+            value.majorV = 1.0;
+        }
+        if (value.majorU < 0.0 ||
+            (value.majorU == 0.0 && value.majorV < 0.0)) {
+            value.majorU = -value.majorU;
+            value.majorV = -value.majorV;
+        }
+        value.valid = std::isfinite(value.major) &&
+                      std::isfinite(value.minor) &&
+                      std::isfinite(value.majorU) &&
+                      std::isfinite(value.majorV);
+        result[lane] = value;
+    }
 }
 
 MipLodSelection selectMipLevelsFromLod(double lod, uint32_t maxLevel) {
@@ -953,14 +1111,22 @@ public:
             return 0;
 
         uint32_t requestedFilterBackend = VK_ENHANCED_SIMD_BACKEND_AUTO;
+        uint32_t requestedPerspectiveBackend = VK_ENHANCED_SIMD_BACKEND_AUTO;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
         requestedFilterBackend =
             g_filterBackendRequest.load(std::memory_order_acquire);
+        requestedPerspectiveBackend =
+            g_perspectiveBackendRequest.load(std::memory_order_acquire);
 #endif
         const voodka::EnhancedFilterKernels* filterKernels =
             selectFilterKernels(requestedFilterBackend);
         if (!filterKernels) return 0;
+        if (requestedPerspectiveBackend == VK_ENHANCED_SIMD_BACKEND_AUTO)
+            requestedPerspectiveBackend = requestedFilterBackend;
+        const voodka::EnhancedFilterKernels* perspectiveKernels =
+            selectFilterKernels(requestedPerspectiveBackend);
+        if (!perspectiveKernels) return 0;
 
         const uint32_t backgroundThreads =
             options.renderer == VK_ENHANCED_RENDERER_TILED
@@ -984,6 +1150,7 @@ public:
         }
         options_ = options;
         filterKernels_ = filterKernels;
+        perspectivePairKernel_ = perspectiveKernels->perspectivePair;
         if (options.renderer == VK_ENHANCED_RENDERER_EXACT)
             hasLastStats_ = false;
         return 1;
@@ -2904,6 +3071,12 @@ private:
         const int64_t stepY0 = static_cast<int64_t>(v2.x - v1.x) * 256;
         const int64_t stepY1 = static_cast<int64_t>(v0.x - v2.x) * 256;
         const int64_t stepY2 = static_cast<int64_t>(v1.x - v0.x) * 256;
+        const auto sampleCovered = [tl0, tl1, tl2](int64_t e0, int64_t e1,
+                                                   int64_t e2) {
+            return (e0 > 0 || (e0 == 0 && tl0)) &&
+                   (e1 > 0 || (e1 == 0 && tl1)) &&
+                   (e2 > 0 || (e2 == 0 && tl2));
+        };
 
         const double invArea = 1.0 / static_cast<double>(area);
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
@@ -2962,57 +3135,123 @@ private:
                 const int blockCount = std::min(alignedBlockCount,
                                                 maxX - blockX + 1);
                 PerspectiveUv blockStart{};
-                bool hasApproximateNext = false;
-                double nextU = 0.0;
-                double nextV = 0.0;
+                voodka::PerspectiveUvPair perspectivePair{};
+                PerspectiveUv perspectiveUvPair[2]{};
+                bool hasPerspectivePair = false;
                 const bool trilinearPrimitive =
                     p.texture.filter == kTextureFilterTrilinear;
                 const bool anisotropicPrimitive =
                     p.texture.filter == kTextureFilterAnisotropic;
-                MipLodSelection blockMipLod{};
-                bool reuseBlockMipLod = false;
-                if (trilinearPrimitive &&
-                    ((p.generatedMips && !p.generatedMips->levels.empty()) ||
-                     p.authoredMipCount > 0) &&
-                    recoverPerspectiveUv(
-                        q, uOverQ, vOverQ, dqdx, dqdy,
-                        duOverQdx, duOverQdy, dvOverQdx, dvOverQdy,
-                        blockStart)) {
-                    const uint32_t maxLevel = p.generatedMips
-                        ? static_cast<uint32_t>(p.generatedMips->levels.size())
-                        : p.authoredMipCount;
-                    blockMipLod = selectTrilinearMipLevels(blockStart, maxLevel);
-                    reuseBlockMipLod = blockMipLod.valid &&
-                        std::abs(dqdx * blockStart.inverseQ) <=
-                            kTrilinearBlockRelativeQThreshold;
+                const bool hasMips =
+                    (p.generatedMips && !p.generatedMips->levels.empty()) ||
+                    p.authoredMipCount > 0;
+                const bool needsPerPixelFootprint =
+                    (trilinearPrimitive || anisotropicPrimitive) && hasMips &&
+                    q > 0.0 && std::isfinite(q) &&
+                    std::abs(dqdx * (1.0 / q)) >
+                        kTrilinearBlockRelativeQThreshold;
+                // Admit pairs atomically: any uncovered or depth-rejected
+                // lane stays on the existing scalar path, with no writes
+                // reordered around the rasterizer's per-pixel checks.
+                if (!scalarUvOracle && perspectivePairKernel_ &&
+                    blockCount == 2 &&
+                    needsPerPixelFootprint) {
+                    const bool bothCovered =
+                        sampleCovered(e0, e1, e2) &&
+                        sampleCovered(e0 + stepX0, e1 + stepX1,
+                                      e2 + stepX2);
+                    const double secondQ = q + dqdx;
+                    const size_t firstPixel =
+                        static_cast<size_t>(y) * pitch_ + blockX;
+                    const size_t secondPixel = firstPixel + 1;
+                    const bool bothPassDepth = q > 0.0 && secondQ > 0.0 &&
+                        (!options_.zbuffer ||
+                         (q > depth_[firstPixel] &&
+                          secondQ > depth_[secondPixel]));
+                    if (bothCovered && bothPassDepth) {
+                        hasPerspectivePair =
+                            perspectivePairKernel_(
+                                q, uOverQ, vOverQ,
+                                dqdx, dqdy,
+                                duOverQdx, duOverQdy,
+                                dvOverQdx, dvOverQdy,
+                                perspectivePair);
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+                        if (hasPerspectivePair)
+                            g_perspectivePairBatchCount.fetch_add(
+                                1, std::memory_order_relaxed);
+#endif
+                    }
                 }
+                if (hasPerspectivePair) {
+                    perspectiveUvPair[0] =
+                        perspectiveUvLane(perspectivePair, 0);
+                    perspectiveUvPair[1] =
+                        perspectiveUvLane(perspectivePair, 1);
+                    blockStart = perspectiveUvLane(perspectivePair, 0);
+                }
+                bool hasApproximateNext = false;
+                double nextU = 0.0;
+                double nextV = 0.0;
+                MipLodSelection blockMipLod{};
+                MipLodSelection perspectiveMipLodPair[2]{};
+                bool reuseBlockMipLod = false;
                 TextureFootprint blockAnisotropicFootprint{};
+                TextureFootprint anisotropicFootprintPair[2]{};
                 bool reuseBlockAnisotropicFootprint = false;
-                if (anisotropicPrimitive &&
-                    ((p.generatedMips && !p.generatedMips->levels.empty()) ||
-                     p.authoredMipCount > 0) &&
-                    recoverPerspectiveUv(
-                        q, uOverQ, vOverQ, dqdx, dqdy,
-                        duOverQdx, duOverQdy, dvOverQdx, dvOverQdy,
-                        blockStart)) {
-                    blockAnisotropicFootprint =
-                        analyzeTextureFootprint(blockStart);
-                    reuseBlockAnisotropicFootprint =
-                        blockAnisotropicFootprint.valid &&
-                        std::abs(dqdx * blockStart.inverseQ) <=
-                            kTrilinearBlockRelativeQThreshold;
+                if ((trilinearPrimitive || anisotropicPrimitive) && hasMips) {
+                    const bool hasRecoveredBlockStart = hasPerspectivePair ||
+                        recoverPerspectiveUv(
+                            q, uOverQ, vOverQ, dqdx, dqdy,
+                            duOverQdx, duOverQdy,
+                            dvOverQdx, dvOverQdy, blockStart);
+                    if (hasRecoveredBlockStart && trilinearPrimitive) {
+                        const uint32_t maxLevel = p.generatedMips
+                            ? static_cast<uint32_t>(p.generatedMips->levels.size())
+                            : p.authoredMipCount;
+                        if (hasPerspectivePair) {
+                            selectTrilinearMipLevelsPair(
+                                perspectiveUvPair, maxLevel,
+                                perspectiveMipLodPair);
+                            blockMipLod = perspectiveMipLodPair[0];
+                        } else {
+                            blockMipLod = selectTrilinearMipLevels(
+                                blockStart, maxLevel);
+                        }
+                        reuseBlockMipLod = blockMipLod.valid &&
+                            std::abs(dqdx * blockStart.inverseQ) <=
+                                kTrilinearBlockRelativeQThreshold;
+                    } else if (hasRecoveredBlockStart &&
+                               anisotropicPrimitive) {
+                        if (hasPerspectivePair) {
+                            analyzeTextureFootprintPair(
+                                perspectiveUvPair,
+                                anisotropicFootprintPair);
+                            blockAnisotropicFootprint =
+                                anisotropicFootprintPair[0];
+                        } else {
+                            blockAnisotropicFootprint =
+                                analyzeTextureFootprint(blockStart);
+                        }
+                        reuseBlockAnisotropicFootprint =
+                            blockAnisotropicFootprint.valid &&
+                            std::abs(dqdx * blockStart.inverseQ) <=
+                                kTrilinearBlockRelativeQThreshold;
+                    }
                 }
                 for (int offset = 0; offset < blockCount; ++offset) {
                     const int x = blockX + offset;
-                    const bool inside = (e0 > 0 || (e0 == 0 && tl0)) &&
-                                        (e1 > 0 || (e1 == 0 && tl1)) &&
-                                        (e2 > 0 || (e2 == 0 && tl2));
+                    const bool inside = hasPerspectivePair ||
+                                        sampleCovered(e0, e1, e2);
                     if (inside) {
                         if (stats) ++stats->coveredSamples;
                         const size_t pixel = static_cast<size_t>(y) * pitch_ + x;
-                        double sampleQ = q;
-                        double sampleUOverQ = uOverQ;
-                        double sampleVOverQ = vOverQ;
+                        double sampleQ = hasPerspectivePair
+                            ? perspectivePair.q[offset] : q;
+                        double sampleUOverQ = hasPerspectivePair
+                            ? perspectivePair.uOverQ[offset] : uOverQ;
+                        double sampleVOverQ = hasPerspectivePair
+                            ? perspectivePair.vOverQ[offset] : vOverQ;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
                         if (scalarUvOracle) {
                             sampleQ = oracleW0 * v0.invDepth +
@@ -3026,8 +3265,10 @@ private:
                                            oracleW2 * v2.vOverDepth;
                         }
 #endif
-                        if (sampleQ > 0.0 &&
-                            (!options_.zbuffer || sampleQ > depth_[pixel])) {
+                        if (hasPerspectivePair ||
+                            (sampleQ > 0.0 &&
+                             (!options_.zbuffer ||
+                              sampleQ > depth_[pixel]))) {
                             if (stats) ++stats->shadedSamples;
                             if (options_.zbuffer)
                                 depth_[pixel] = static_cast<float>(sampleQ);
@@ -3043,6 +3284,11 @@ private:
                                      (anisotropicPrimitive &&
                                       blockAnisotropicFootprint.valid))) {
                                     mipFilterFootprint = blockStart;
+                                    hasMipFilterFootprint = true;
+                                } else if (hasPerspectivePair) {
+                                    mipFilterFootprint = perspectiveUvLane(
+                                        perspectivePair,
+                                        static_cast<size_t>(offset));
                                     hasMipFilterFootprint = true;
                                 } else {
                                     hasMipFilterFootprint = recoverPerspectiveUv(
@@ -3062,10 +3308,17 @@ private:
                             } else if (scalarUvOracle) {
                                 u = sampleUOverQ / sampleQ;
                                 v = sampleVOverQ / sampleQ;
-                            } else if (offset == 0 && recoverPerspectiveUv(
-                                    q, uOverQ, vOverQ, dqdx, dqdy,
-                                    duOverQdx, duOverQdy,
-                                    dvOverQdx, dvOverQdy, blockStart)) {
+                            } else if (offset == 0 &&
+                                       (hasPerspectivePair ||
+                                        recoverPerspectiveUv(
+                                            q, uOverQ, vOverQ,
+                                            dqdx, dqdy,
+                                            duOverQdx, duOverQdy,
+                                            dvOverQdx, dvOverQdy,
+                                            blockStart))) {
+                                if (hasPerspectivePair)
+                                    blockStart = perspectiveUvLane(
+                                        perspectivePair, 0);
                                 u = blockStart.u;
                                 v = blockStart.v;
                                 if (blockCount > 1)
@@ -3082,15 +3335,27 @@ private:
                                      std::abs(nextV - std::round(nextV)) <=
                                          kPerspectiveUvErrorTolerance);
                                 if (nearestBoundaryRisk) {
-                                    resolvePerspectiveUvExact(
-                                        q, uOverQ, vOverQ, scalarUvOracle, u, v);
+                                    if (hasPerspectivePair) {
+                                        u = perspectivePair.u[offset];
+                                        v = perspectivePair.v[offset];
+                                    } else {
+                                        resolvePerspectiveUvExact(
+                                            q, uOverQ, vOverQ,
+                                            scalarUvOracle, u, v);
+                                    }
                                 } else {
                                     u = nextU;
                                     v = nextV;
                                 }
                             } else {
-                                resolvePerspectiveUvExact(
-                                    q, uOverQ, vOverQ, scalarUvOracle, u, v);
+                                if (hasPerspectivePair) {
+                                    u = perspectivePair.u[offset];
+                                    v = perspectivePair.v[offset];
+                                } else {
+                                    resolvePerspectiveUvExact(
+                                        q, uOverQ, vOverQ,
+                                        scalarUvOracle, u, v);
+                                }
                             }
                             if constexpr (FastTexture &&
                                           ColorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
@@ -3098,6 +3363,33 @@ private:
                                     p.texture.pixels, u, v, p.shade,
                                     p.texture.filter, stats);
                             } else {
+                                const MipLodSelection* selectedMipLod = nullptr;
+                                if (!scalarUvOracle && hasPerspectivePair &&
+                                    trilinearPrimitive && hasMips) {
+                                    selectedMipLod =
+                                        offset == 1 && reuseBlockMipLod
+                                            ? &blockMipLod
+                                            : &perspectiveMipLodPair[offset];
+                                } else if (blockMipLod.valid &&
+                                           !scalarUvOracle &&
+                                           (offset == 0 || reuseBlockMipLod)) {
+                                    selectedMipLod = &blockMipLod;
+                                }
+                                const TextureFootprint* selectedFootprint = nullptr;
+                                if (!scalarUvOracle && hasPerspectivePair &&
+                                    anisotropicPrimitive && hasMips) {
+                                    selectedFootprint =
+                                        offset == 1 &&
+                                                reuseBlockAnisotropicFootprint
+                                            ? &blockAnisotropicFootprint
+                                            : &anisotropicFootprintPair[offset];
+                                } else if (blockAnisotropicFootprint.valid &&
+                                           !scalarUvOracle &&
+                                           (offset == 0 ||
+                                            reuseBlockAnisotropicFootprint)) {
+                                    selectedFootprint =
+                                        &blockAnisotropicFootprint;
+                                }
                                 color_[pixel] = sampleColorGeneric<ColorSpace>(
                                     p.texture, u, v, p.shade,
                                     inverseWidth, inverseHeight, stats,
@@ -3105,14 +3397,7 @@ private:
                                     p.authoredMips, p.authoredMipCount,
                                     hasMipFilterFootprint
                                         ? &mipFilterFootprint : nullptr,
-                                    blockMipLod.valid && !scalarUvOracle &&
-                                        (offset == 0 || reuseBlockMipLod)
-                                        ? &blockMipLod : nullptr,
-                                    blockAnisotropicFootprint.valid &&
-                                        !scalarUvOracle &&
-                                        (offset == 0 ||
-                                         reuseBlockAnisotropicFootprint)
-                                        ? &blockAnisotropicFootprint : nullptr);
+                                    selectedMipLod, selectedFootprint);
                             }
                         }
                     }
@@ -3218,6 +3503,7 @@ private:
     uint32_t paletteTreeNodeCount_ = 0;
     int32_t paletteTreeRoot_ = -1;
     const voodka::EnhancedFilterKernels* filterKernels_ = nullptr;
+    voodka::PerspectivePairKernel perspectivePairKernel_ = nullptr;
     std::array<std::array<uint8_t, 256>, 16> shadeMap_{};
     std::list<GeneratedMipChain> generatedMipCache_;
     size_t generatedMipCacheBytes_ = 0;
@@ -3266,6 +3552,13 @@ extern "C" uint32_t vk_enhanced_active_workers(void) {
 extern "C" int vk_enhanced_set_filter_backend(uint32_t backend) {
     if (!filterBackendAvailable(backend)) return 0;
     g_filterBackendRequest.store(backend, std::memory_order_release);
+    g_perspectiveBackendRequest.store(backend, std::memory_order_release);
+    return 1;
+}
+
+extern "C" int vk_enhanced_set_perspective_backend(uint32_t backend) {
+    if (!filterBackendAvailable(backend)) return 0;
+    g_perspectiveBackendRequest.store(backend, std::memory_order_release);
     return 1;
 }
 
@@ -3294,6 +3587,10 @@ extern "C" uint32_t vk_enhanced_test_active_tasks(void) {
 
 extern "C" void vk_enhanced_test_set_scalar_uv_oracle(int enabled) {
     g_scalarUvOracle.store(enabled != 0, std::memory_order_release);
+}
+
+extern "C" uint64_t vk_enhanced_test_perspective_pair_batches(void) {
+    return g_perspectivePairBatchCount.load(std::memory_order_relaxed);
 }
 
 extern "C" void vk_enhanced_test_get_palette_entry(

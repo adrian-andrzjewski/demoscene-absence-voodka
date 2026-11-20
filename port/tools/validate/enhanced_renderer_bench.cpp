@@ -935,7 +935,7 @@ bool measureColdFilterBatch(
     return true;
 }
 
-bool measureSimdFiltering() {
+bool measureSimdFiltering(bool perspectiveOnly) {
     constexpr uint32_t triangleRepeats = 24;
     constexpr uint32_t backendBatches = 5;
     const uint32_t candidateBackends[] = {
@@ -988,6 +988,8 @@ bool measureSimdFiltering() {
         VK_ENHANCED_RENDERER_TILED, 1, 0,
         VK_ENHANCED_FILTER_BILINEAR, 1, g_colorSpace};
     if (!vk_enhanced_set_filter_backend(VK_ENHANCED_SIMD_BACKEND_SCALAR) ||
+        !vk_enhanced_set_perspective_backend(
+            VK_ENHANCED_SIMD_BACKEND_SCALAR) ||
         !vk_enhanced_configure(&options))
         return false;
     Surface surface;
@@ -1003,6 +1005,8 @@ bool measureSimdFiltering() {
         static_cast<double>(g_qpcFrequency.QuadPart);
 
     if (!vk_enhanced_set_filter_backend(VK_ENHANCED_SIMD_BACKEND_AUTO) ||
+        !vk_enhanced_set_perspective_backend(
+            VK_ENHANCED_SIMD_BACKEND_AUTO) ||
         !vk_enhanced_configure(&options))
         return false;
     const uint32_t automaticBackend = vk_enhanced_get_filter_backend();
@@ -1019,7 +1023,11 @@ bool measureSimdFiltering() {
              ++backendOffset) {
             const uint32_t backend =
                 backends[(batch + backendOffset) % backends.size()];
-            if (!vk_enhanced_set_filter_backend(backend) ||
+            if (!(perspectiveOnly
+                      ? (vk_enhanced_set_filter_backend(
+                             VK_ENHANCED_SIMD_BACKEND_SCALAR) &&
+                         vk_enhanced_set_perspective_backend(backend))
+                      : vk_enhanced_set_filter_backend(backend)) ||
                 !vk_enhanced_configure(&options))
                 return false;
             const uint32_t backendSlot = backend - 1u;
@@ -1047,8 +1055,13 @@ bool measureSimdFiltering() {
     char cpu[128]{};
     cpuBrand(cpu, sizeof(cpu));
     std::fprintf(stderr,
-        "simd_filter_benchmark cpu=%s color_space=%s workload=48x64px_minified_index8 cold_mip_build_ms=%.4f cache_flush_bytes=%zu warm_frames_per_backend_filter=%zu cold_frames_per_backend_filter=%zu automatic_backend=%s\n",
-        cpu, colorSpaceName(g_colorSpace), coldMipBuildMs, cacheFlush.size(),
+        "simd_filter_benchmark cpu=%s color_space=%s workload=%s kernel_scope=%s color_backend=%s cold_mip_build_ms=%.4f cache_flush_bytes=%zu warm_frames_per_backend_filter=%zu cold_frames_per_backend_filter=%zu automatic_backend=%s\n",
+        cpu, colorSpaceName(g_colorSpace),
+        perspectiveOnly ? "48x64px_steep_perspective_index8"
+                        : "48x64px_minified_index8",
+        perspectiveOnly ? "perspective_only" : "color_only",
+        perspectiveOnly ? "scalar" : "selected",
+        coldMipBuildMs, cacheFlush.size(),
         metrics[0][0].warmTimes.size(), metrics[0][0].coldTimes.size(),
         filterBackendName(automaticBackend));
     for (uint32_t backend : backends) {
@@ -1058,8 +1071,10 @@ bool measureSimdFiltering() {
             const double warmP50 = median(result.warmTimes);
             const double coldP50 = median(result.coldTimes);
             std::fprintf(stderr,
-                "simd_filter cpu=%s color_space=%s backend=%s filter=%s warm_p50_ms=%.4f warm_p95_ms=%.4f cold_cache_p50_ms=%.4f cold_cache_p95_ms=%.4f checksum=%016llx\n",
-                cpu, colorSpaceName(g_colorSpace), filterBackendName(backend),
+                "simd_filter cpu=%s color_space=%s %s=%s filter=%s warm_p50_ms=%.4f warm_p95_ms=%.4f cold_cache_p50_ms=%.4f cold_cache_p95_ms=%.4f checksum=%016llx\n",
+                cpu, colorSpaceName(g_colorSpace),
+                perspectiveOnly ? "perspective_backend" : "color_backend",
+                filterBackendName(backend),
                 filterName(filters[filterIndex]), warmP50,
                 percentile(result.warmTimes, 0.95), coldP50,
                 percentile(result.coldTimes, 0.95),
@@ -1171,6 +1186,7 @@ int main(int argc, char** argv) {
     bool trilinearOnly = false;
     bool anisotropicOnly = false;
     bool simdOnly = false;
+    bool perspectiveOnly = false;
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
         if (argument == "--palette-only") {
@@ -1183,6 +1199,8 @@ int main(int argc, char** argv) {
             anisotropicOnly = true;
         } else if (argument == "--simd") {
             simdOnly = true;
+        } else if (argument == "--perspective") {
+            perspectiveOnly = true;
         } else if (argument == "--color-space" && i + 1 < argc) {
             const std::string value = argv[++i];
             if (value == "compatibility")
@@ -1197,7 +1215,7 @@ int main(int argc, char** argv) {
             }
         } else {
             std::fprintf(stderr,
-                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear|--anisotropic|--simd]\n");
+                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear|--anisotropic|--simd|--perspective]\n");
             return 2;
         }
     }
@@ -1206,7 +1224,8 @@ int main(int argc, char** argv) {
     if (mipCacheOnly) return measureGeneratedMipCache() ? 0 : 1;
     if (trilinearOnly) return measureTrilinearFiltering() ? 0 : 1;
     if (anisotropicOnly) return measureAnisotropicFiltering() ? 0 : 1;
-    if (simdOnly) return measureSimdFiltering() ? 0 : 1;
+    if (simdOnly) return measureSimdFiltering(false) ? 0 : 1;
+    if (perspectiveOnly) return measureSimdFiltering(true) ? 0 : 1;
     Workload workload = makeWorkload();
     for (TriangleJob& job : workload.triangles)
         job.material.texture0 = workload.texture.data();

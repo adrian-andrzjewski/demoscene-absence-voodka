@@ -2938,9 +2938,9 @@ bool testFilterKernelBackendParity(const std::string& reportDirectory) {
     view.mip_level_count = 2;
 
     TriangleJob job{};
-    job.input = makeTriangle({58, 54, 5550, 4, 4},
-                             {260, 66, 5550, 250, 12},
-                             {132, 190, 5550, 36, 252});
+    job.input = makeTriangle({58, 54, 3400, 4, 4},
+                             {260, 66, 11200, 250, 12},
+                             {132, 190, 5200, 36, 252});
     job.texture = base.data();
 
     const uint32_t backends[] = {
@@ -2997,10 +2997,19 @@ bool testFilterKernelBackendParity(const std::string& reportDirectory) {
                 if (!check(vk_enhanced_set_filter_backend(backend) != 0,
                            "SIMD backend selection", "available backend rejected"))
                     return false;
+                const uint64_t batchesBefore =
+                    vk_enhanced_test_perspective_pair_batches();
                 Surface simdSurface(0);
                 if (!check(renderWithView({job}, view, &sampler, options,
                                           simdSurface),
                            "SIMD render", "filter fixture failed to render"))
+                    return false;
+                if ((filter == VK_ENHANCED_SAMPLER_FILTER_TRILINEAR ||
+                     filter == VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC) &&
+                    !check(vk_enhanced_test_perspective_pair_batches() >
+                               batchesBefore,
+                           "SIMD perspective batch",
+                           "steep-perspective fixture did not exercise the pair kernel"))
                     return false;
                 if (!check(vk_enhanced_get_filter_backend() == backend &&
                                simdSurface.logicalPixels() == scalarPixels &&
@@ -3014,6 +3023,36 @@ bool testFilterKernelBackendParity(const std::string& reportDirectory) {
                                    simdSurface.logicalPixels()))
                     return check(false, "SIMD visual capture",
                                  "could not write SIMD comparison frame");
+            }
+            if (colorSpace == VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB &&
+                (filter == VK_ENHANCED_SAMPLER_FILTER_TRILINEAR ||
+                 filter == VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC)) {
+                for (uint32_t backend : backends) {
+                    if (!vk_enhanced_filter_backend_available(backend)) continue;
+                    if (!check(vk_enhanced_set_filter_backend(
+                                   VK_ENHANCED_SIMD_BACKEND_SCALAR) &&
+                                   vk_enhanced_set_perspective_backend(backend),
+                               "perspective-only backend selection",
+                               "could not isolate perspective kernel"))
+                        return false;
+                    const uint64_t batchesBefore =
+                        vk_enhanced_test_perspective_pair_batches();
+                    Surface perspectiveSurface(0);
+                    if (!check(renderWithView({job}, view, &sampler, options,
+                                              perspectiveSurface),
+                               "perspective-only render",
+                               "isolated perspective fixture failed"))
+                        return false;
+                    if (!check(vk_enhanced_get_filter_backend() ==
+                                   VK_ENHANCED_SIMD_BACKEND_SCALAR &&
+                                   vk_enhanced_test_perspective_pair_batches() >
+                                       batchesBefore &&
+                                   perspectiveSurface.logicalPixels() ==
+                                       scalarPixels,
+                               "perspective-only scalar parity",
+                               "isolated perspective kernel changed output"))
+                        return false;
+                }
             }
         }
     }
@@ -3031,7 +3070,7 @@ bool testFilterKernelBackendParity(const std::string& reportDirectory) {
         return false;
     if (parityCapture.is_open() && !parityCapture)
         return check(false, "SIMD visual capture", "capture write failed");
-    std::puts("[enhanced_renderer] scalar/SSE2/AVX2 filter checksums and pixels match for nearest, bilinear, trilinear, and anisotropic modes in all color spaces");
+    std::puts("[enhanced_renderer] scalar/SSE2/AVX2 perspective batches and filter outputs match for nearest, bilinear, trilinear, and anisotropic modes in all color spaces");
     return true;
 }
 

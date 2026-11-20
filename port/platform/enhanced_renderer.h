@@ -178,12 +178,14 @@ uint32_t vk_enhanced_active_workers(void);
 /* Manual benchmark/test controls. These are absent from the shipped demo. */
 int vk_enhanced_set_filter_backend(uint32_t backend);
 uint32_t vk_enhanced_get_filter_backend(void);
+int vk_enhanced_set_perspective_backend(uint32_t backend);
 uint32_t vk_enhanced_filter_backend_available(uint32_t backend);
 #endif
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 void vk_enhanced_test_fail_next_worker_start(void);
 uint32_t vk_enhanced_test_active_tasks(void);
 void vk_enhanced_test_set_scalar_uv_oracle(int enabled);
+uint64_t vk_enhanced_test_perspective_pair_batches(void);
 void vk_enhanced_test_get_palette_entry(uint32_t index, uint8_t display_rgb[3],
                                         uint16_t linear_rgb[3]);
 uint32_t vk_enhanced_test_get_mip_level(uint64_t texture_identity,

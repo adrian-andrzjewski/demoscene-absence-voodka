@@ -42,20 +42,28 @@ fails, the enhanced renderer keeps its selected output and runs tiles serially.
 ## SIMD filter arithmetic
 
 The reference renderer has bit-exact SSE2 and AVX2 kernels for four-tap color
-interpolation, trilinear mip blending, and shade scaling. Indexed texture reads,
-palette lookup, perspective-plane stepping, reciprocal recovery, and LOD
-selection stay scalar. SSE2 runs in the baseline x64 translation unit; AVX2 is
-isolated in `enhanced_renderer_avx2.cpp`, and dispatch checks CPUID AVX2,
-OSXSAVE, and XCR0 XMM/YMM state before selecting it. The controls are exposed
-only to the validation and benchmark binaries. Automatic renderer selection
-currently uses the scalar oracle because both SIMD variants measured slower in
-the mip-filtered workload; the shipped `VOODKA.exe` remains assembly-only.
+interpolation, trilinear mip blending, and shade scaling. Indexed texture reads
+and palette lookup remain scalar. A separate opt-in perspective backend batches
+two adjacent samples on steep-Q V1 mip-filtered spans: it steps Q/UQ/VQ,
+recovers U/V and quotient-rule derivatives, then vectorizes paired derivative
+products used by LOD and footprint analysis. It only runs when both samples
+pass coverage and depth; block tails, partial coverage, depth rejects,
+shallow-Q reuse, and non-mip filters retain the scalar path. Draw order and
+coverage rules are unchanged. SSE2 runs in the baseline x64 translation unit;
+AVX2 is isolated in `enhanced_renderer_avx2.cpp`, and dispatch checks CPUID
+AVX2, OSXSAVE, and XCR0 XMM/YMM state before selecting it. The
+`vk_enhanced_set_filter_backend` and `vk_enhanced_set_perspective_backend`
+controls compile only into test and benchmark binaries, where they select color
+and perspective arithmetic independently. AUTO remains scalar because the
+perspective-only measurements did not show a repeatable gain; the shipped
+`VOODKA.exe` remains assembly-only.
 
 Run the exact-pixel parity test and the warm/cold backend benchmark with:
 
 ```powershell
 .\port\bin\Release\enhanced_renderer_selftest.exe --serial
 .\port\bin\Release\enhanced_renderer_bench.exe --simd --color-space display
+.\port\bin\Release\enhanced_renderer_bench.exe --perspective --color-space display
 ```
 
 The parity fixture compares all 320x200 indices for nearest, bilinear,
@@ -82,6 +90,29 @@ frame time on this CPU; AUTO therefore remains scalar. This result does not
 prove SIMD is slower on every processor, and it does not predict full P2/P5
 performance because those production paths have not migrated to V1 texture
 descriptors.
+
+### Paired perspective batch
+
+The `--perspective` benchmark uses the same 24 overlapping triangle workload
+with a steep-Q triangle and forces scalar color arithmetic, isolating the
+perspective backend. Each backend/filter sample includes 40 warm frames and 30
+frames after a 64-MiB cache flush. One display-RGB Release run on the Ryzen 5
+3600 measured:
+
+| Filter | Backend | Warm p50 / p95 ms | Cold p50 / p95 ms |
+|---|---|---:|---:|
+| Trilinear | Scalar | 15.79 / 17.10 | 15.84 / 16.99 |
+| Trilinear | SSE2 | 15.75 / 17.26 | 15.89 / 18.12 |
+| Trilinear | AVX2 | 15.87 / 18.18 | 15.91 / 16.75 |
+| Anisotropic | Scalar | 20.38 / 22.01 | 20.38 / 22.48 |
+| Anisotropic | SSE2 | 20.64 / 22.31 | 20.37 / 22.57 |
+| Anisotropic | AVX2 | 20.40 / 22.58 | 20.47 / 21.65 |
+
+All three color spaces produced matching scalar/SSE2/AVX2 checksums. A repeated
+display run changed the p50 rankings, and compatibility/linear-light runs also
+showed mixed results. These measurements do not establish a stable speedup, so
+AUTO remains scalar. The workload is synthetic and does not predict production
+P2/P5 performance before those scenes submit V1 mip descriptors.
 
 ## Worker scaling benchmark
 
@@ -270,8 +301,8 @@ single worker):
 The cold first-use frame took 33.13–40.46 ms across the three runs; it includes
 preparing and drawing all 48 triangles as well as building the shared chain.
 This is a dense synthetic workload, not a P2/P5 frame prediction. Its 2.26–2.56x
-warm trilinear cost keeps the mode opt-in until representative materials and a
-faster batched SIMD path are profiled. The selftest also wrote
+warm trilinear cost keeps the mode opt-in pending representative V1 material
+profiling with the new perspective batch. The selftest also wrote
 bilinear/trilinear checker frames and `frames2img` output was inspected: the
 bilinear frame retained phase-dependent checker detail, while trilinear resolved
 it to a stable average.
