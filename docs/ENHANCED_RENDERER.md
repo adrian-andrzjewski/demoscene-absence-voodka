@@ -22,10 +22,16 @@ Options:
 | `--enhanced-depth` | `on`, `off` | `on` | Enable inverse-depth testing; `off` preserves painter order. |
 | `--enhanced-filter` | `nearest`, `bilinear` | `bilinear` | Select indexed nearest sampling or palette-space bilinear filtering. |
 | `--enhanced-workers` | `0` to `8` | `0` | Total worker count; `0` selects up to eight available CPUs and `1` runs serially. |
+| `--enhanced-color-space` | `compatibility`, `display`, `linear` | `display` | Select legacy enhanced palette math, display-encoded RGB, or linear-light RGB for filtering. |
 
 For example, `--renderer=enhanced --enhanced-scale=3
 --enhanced-depth=off --enhanced-filter=nearest --enhanced-workers=1` runs a
 single-threaded 3x path with painter ordering and nearest texture samples.
+`--enhanced-color-space=compatibility` restores the prior enhanced color mapping;
+`display` and `linear` select normalized VGA display RGB and linear-light
+filtering. The command-line default is `display`. C/C++ callers that leave the
+new `color_space` option at zero keep compatibility behavior. These settings
+apply only to the enhanced renderer; the exact assembly renderer is unchanged.
 Other scenes continue to use their existing renderer. Material shading in the
 enhanced path is a palette-aware flat diffuse approximation; it does not
 reproduce the exact renderer's coverage, filtering, or appearance. A bounded
@@ -50,6 +56,13 @@ and resolve; thread-pool configuration and presentation are reported/excluded.
 Nine alternating QPC batches report median frame time, MAD, and paired speedup
 against the serial path. Output checksums must match across worker counts at a
 given scale. Timing is host-dependent, so this executable is not a CTest gate.
+The benchmark accepts `--color-space compatibility|display|linear` and writes
+the mode in its CSV. It also measures palette rebuild separately at the end.
+Use `--palette-only` to time nine palette changes without raster workload:
+
+```powershell
+.\port\bin\Release\enhanced_renderer_bench.exe --color-space linear --palette-only
+```
 
 The synthetic contract test is part of the unit suite. The parallel worker test
 and P2/P5 scene smokes are integration tests because they create threads or
@@ -88,8 +101,9 @@ trigger the existing exact fallback.
 
 The current sampler reads only the base INDEX8 level. RGB8 is accepted only for
 optional mip metadata; mip levels are validated and retained but not sampled.
-Palette identity and epoch are likewise retained as opaque metadata, with no
-cache invalidation behavior yet. The P2/P5 assembly callers still use the legacy
+Palette identity and epoch are retained as opaque producer metadata; the
+`vk_enhanced_get_palette_epoch()` API reports the renderer's current captured
+palette epoch for clients managing their own dependent resources. The P2/P5 assembly callers still use the legacy
 entry point, so production scene submissions do not yet provide their asset
 dimensions. The V1 path is currently exercised by unit tests.
 
@@ -103,6 +117,77 @@ capture harness produced identical repeat hashes for 473/473 P2 frames and
 and P5 water-motion PNGs were inspected; the frames rendered without obvious
 artifacts. These scene captures use the legacy submit entry point and validate
 compatibility, not the V1 generic sampler.
+
+## Palette domains and color space
+
+The presenter supplies a raw 768-byte palette with 6-bit VGA DAC components.
+At enhanced frame start, the renderer snapshots those bytes. Components above
+63 are clamped, then expanded with rounded `code * 255 / 63` conversion into
+display-encoded RGB8. A 256-entry lookup decodes those values through the sRGB
+transfer curve to Q16 linear-light components. The exact renderer and its
+presenter are untouched.
+
+Three enhanced modes are available:
+
+| Mode | Bilinear working space | Palette quantizer | Use |
+|---|---|---|---|
+| `compatibility` | Prior raw palette-component arithmetic | Existing 16x16x16 cube | Compare with previous enhanced output |
+| `display` | Normalized, display-encoded RGB8 | 32x32x32 cube | Default command-line mode |
+| `linear` | sRGB-decoded Q16 linear light | 32x32x32 cube | Reduce nonlinear-light interpolation error |
+
+The high-resolution cube occupies 32 KiB and is reused by the selected new
+mode. Every grid entry is checked against a brute-force nearest-palette oracle
+in that mode's working space; between grid points, the lookup remains a bounded approximation. Palette-derived tables rebuild
+before tile execution whenever the raw palette changes. The exposed 64-bit
+palette epoch starts at zero and increments once per distinct captured raw
+palette; switching color space rebuilds tables but does not advance the epoch.
+The V1 texture view's `palette_epoch` remains producer-owned metadata and is
+not automatically validated against the renderer epoch.
+
+The latest direct palette-only run on an AMD Ryzen 5 3600 Release build measured
+p50 begin-frame times of 1.845 ms (compatibility), 2.217 ms (display), and
+1.969 ms (linear) over nine palette changes. A later full benchmark run logged
+1.895, 2.833, and 1.930 ms respectively in its palette-rebuild pass. This
+includes frame-begin work and palette-table construction, but no tile
+rasterization; the display-mode spread shows sensitivity to other host
+activity. These are host snapshots, not cross-machine performance guarantees.
+
+`enhanced_renderer.unit` checks all 256 indices and channels, 6-bit expansion,
+out-of-domain clamping, sRGB values, epoch transitions, invalid mode rejection,
+and all 16^3 compatibility plus 32^3 display/linear quantizer cells. It also
+renders a red/blue bilinear pattern to show that the three spaces produce the
+expected distinct palette choices. The Release unit test, parallel worker test,
+production-entry smoke, and enhanced P2/P5 scene smokes passed 5/5. Repeated
+captures were deterministic within each mode: display produced identical
+P2/P5 sequences of 472/222 frames; linear produced 474/223. Inspected P2
+palette-transition and P5 water-motion PNGs were coherent. Capture counts can
+differ between separate runs because VBL pacing determines the captured prefix;
+each paired repeat has matching frame, palette, VBL, and ModPos hashes.
+
+The mixed-triangle benchmark used 153 mixed-size triangles and nine alternating
+timing batches. On the same Release host, p50 milliseconds per frame were:
+
+| Color space | 320x200 serial / 8 workers | 640x400 serial / 8 workers | 1280x800 serial / 8 workers |
+|---|---:|---:|---:|
+| Compatibility | 8.85 / 1.80 | 36.67 / 7.94 | 156.42 / 34.97 |
+| Display RGB | 9.79 / 2.17 | 36.67 / 8.60 | 150.33 / 34.60 |
+| Linear light | 8.07 / 1.76 | 33.06 / 8.30 | 133.67 / 32.05 |
+
+Checksums matched across worker counts within each mode. At the 14.3 ms 70 Hz
+median target, all 320x200 results and the 8-worker 640x400 results are below
+budget; serial 640x400 and every 1280x800 result exceed it. These one-run
+workload figures are a baseline, not evidence that palette normalization
+caused the timing differences. See the benchmark CSV for MAD, automatic worker
+selection, coverage, and per-mode checksums.
+
+To compare captures, pass `-EnhancedColorSpace display` or `linear` to the
+capture harness. Compatibility remains its default so previous baseline
+comparisons stay stable:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File port\tools\validate\filter_capture.ps1 `
+  -OutputDirectory port\build\filter-linear -EnhancedColorSpace linear
+```
 
 ## Synthetic filter quality oracle
 

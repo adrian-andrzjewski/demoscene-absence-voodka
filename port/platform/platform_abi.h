@@ -80,7 +80,7 @@ bool initPresent(void* hwnd, int w, int h); // create D3D11 swapchain + resource
 void shutdownPresent();                       // release all D3D11 resources
 void setAssemblyPresenter(bool enabled);     // reference selector; production is assembly-only
 void setPalette(const uint8_t r[256], const uint8_t g[256], const uint8_t b[256]);
-void currentPalette(uint8_t out[768]);  // copy current 6->8 stored palette
+void currentPalette(uint8_t out[768]);  // copy the current raw 6-bit VGA palette
 void presentFrame();                      // palette+frame -> D3D11 -> present
 void recInit(const char* dir);            // enable deterministic frame recording
 #if defined(VOODKA_REFERENCE_BUILD)

@@ -436,9 +436,11 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         } else if (renderer == "enhanced") {
             VoodkaEnhancedRendererOptions options{
                 VK_ENHANCED_RENDERER_TILED, 2, 1,
-                VK_ENHANCED_FILTER_BILINEAR, 0};
+                VK_ENHANCED_FILTER_BILINEAR, 0,
+                VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB};
             const std::string depth = optionValue("--enhanced-depth");
             const std::string filter = optionValue("--enhanced-filter");
+            const std::string colorSpace = optionValue("--enhanced-color-space");
             bool valid =
                 parseRendererNumber("--enhanced-scale", 2,
                                     VK_ENHANCED_MAX_SCALE, options.scale) &&
@@ -454,11 +456,27 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 else if (filter == "bilinear") options.filter = VK_ENHANCED_FILTER_BILINEAR;
                 else valid = false;
             }
+            if (!colorSpace.empty()) {
+                if (colorSpace == "compatibility")
+                    options.color_space = VK_ENHANCED_COLOR_SPACE_COMPATIBILITY;
+                else if (colorSpace == "display")
+                    options.color_space = VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB;
+                else if (colorSpace == "linear")
+                    options.color_space = VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT;
+                else
+                    valid = false;
+            }
             if (valid && vk_enhanced_configure(&options)) {
-                vk::logPrint("[app] renderer=enhanced scale=%u depth=%s filter=%s workers=%u\n",
+                const char* colorSpaceName =
+                    options.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY
+                        ? "compatibility"
+                        : options.color_space == VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT
+                            ? "linear" : "display";
+                vk::logPrint("[app] renderer=enhanced scale=%u depth=%s filter=%s color-space=%s workers=%u\n",
                              options.scale, options.zbuffer ? "on" : "off",
                              options.filter == VK_ENHANCED_FILTER_BILINEAR
                                  ? "bilinear" : "nearest",
+                             colorSpaceName,
                              options.workers);
                 vk::logPrint("[app] enhanced rendering applies to P2/P5 world geometry in VOODKA_REFERENCE\n");
             } else {

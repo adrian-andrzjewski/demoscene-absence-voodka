@@ -8,7 +8,9 @@ param(
     [ValidateRange(1000, 120000)]
     [int]$P5DurationMs = 30000,
     [ValidateRange(2, 8)]
-    [int]$Repetitions = 2
+    [int]$Repetitions = 2,
+    [ValidateSet("compatibility", "display", "linear")]
+    [string]$EnhancedColorSpace = "compatibility"
 )
 
 Set-StrictMode -Version Latest
@@ -139,7 +141,7 @@ $rendererModes = @(
     [pscustomobject]@{ Name = "exact"; Arguments = @("--renderer=exact") },
     [pscustomobject]@{ Name = "enhanced"; Arguments = @(
         "--renderer=enhanced", "--enhanced-scale=1", "--enhanced-filter=bilinear",
-        "--enhanced-workers=1") }
+        "--enhanced-workers=1", "--enhanced-color-space=$EnhancedColorSpace") }
 )
 
 $allFrames = [System.Collections.Generic.List[object]]::new()

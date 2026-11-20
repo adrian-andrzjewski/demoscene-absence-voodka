@@ -47,6 +47,14 @@ void setFilterPalette() {
     g_palette[200 * 3 + 2] = 255;
 }
 
+void setVgaPalette() {
+    for (uint32_t i = 0; i < 256; ++i) {
+        g_palette[i * 3 + 0] = static_cast<uint8_t>(i % 64u);
+        g_palette[i * 3 + 1] = static_cast<uint8_t>((i * 17u) % 64u);
+        g_palette[i * 3 + 2] = static_cast<uint8_t>((i * 31u) % 64u);
+    }
+}
+
 std::vector<uint8_t> solidTexture(uint8_t color) {
     return std::vector<uint8_t>(256u * 256u, color);
 }
@@ -127,6 +135,7 @@ struct Options {
     uint32_t filter = VK_ENHANCED_FILTER_NEAREST;
     uint32_t workers = 1;
     bool failWorkerStart = false;
+    uint32_t colorSpace = VK_ENHANCED_COLOR_SPACE_COMPATIBILITY;
 };
 
 struct RendererStatsScope {
@@ -175,7 +184,7 @@ VoodkaEnhancedTriangleInput simpleTriangle(int depth, double u = 0.0,
 
 VoodkaEnhancedRendererOptions rendererOptions(const Options& options) {
     return {VK_ENHANCED_RENDERER_TILED, options.scale, options.zbuffer,
-            options.filter, options.workers};
+            options.filter, options.workers, options.colorSpace};
 }
 
 bool render(const std::vector<TriangleJob>& triangles,
@@ -665,6 +674,120 @@ bool testPaletteFilterAndShading() {
         return false;
     return check(bilinear.second == 100, "palette bilinear",
                  "filtering did not interpolate RGB palette colors before quantization");
+}
+
+uint16_t expectedLinearQ16(uint8_t encoded) {
+    const double value = static_cast<double>(encoded) / 255.0;
+    const double linear = value <= 0.04045
+        ? value / 12.92
+        : std::pow((value + 0.055) / 1.055, 2.4);
+    return static_cast<uint16_t>(std::lround(linear * 65535.0));
+}
+
+bool testPaletteNormalizationEpochAndQuantizer() {
+    setVgaPalette();
+    g_palette[255 * 3] = 255; // malformed input clamps to the VGA DAC maximum.
+    const std::array<uint8_t, 768> original = g_palette;
+    Options options{};
+    Surface surface(0);
+    auto verifyMode = [&](uint32_t colorSpace) {
+        options.colorSpace = colorSpace;
+        if (!check(render({}, {}, options, surface), "palette snapshot",
+                   "empty palette frame failed or damaged guards"))
+            return false;
+        return check(vk_enhanced_test_verify_palette_quantizer() != 0,
+                     "palette quantizer",
+                     "lookup table differs from exact nearest-palette search at its grid points");
+    };
+
+    if (!verifyMode(VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) ||
+        !verifyMode(VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB))
+        return false;
+    const uint64_t initialEpoch = vk_enhanced_get_palette_epoch();
+    if (!check(initialEpoch > 0, "palette epoch",
+               "first captured palette did not create an epoch"))
+        return false;
+
+    for (uint32_t index = 0; index < 256; ++index) {
+        uint8_t displayRgb[3]{};
+        uint16_t linearRgb[3]{};
+        vk_enhanced_test_get_palette_entry(index, displayRgb, linearRgb);
+        for (uint32_t channel = 0; channel < 3; ++channel) {
+            const uint8_t raw = original[index * 3 + channel];
+            const uint8_t expectedDisplay = static_cast<uint8_t>(
+                (std::min<uint32_t>(raw, 63u) * 255u + 31u) / 63u);
+            if (!check(displayRgb[channel] == expectedDisplay &&
+                       linearRgb[channel] == expectedLinearQ16(expectedDisplay),
+                       "palette normalization",
+                       "a VGA palette component did not map to display and linear RGB"))
+                return false;
+        }
+    }
+
+    if (!check(render({}, {}, options, surface) &&
+               vk_enhanced_get_palette_epoch() == initialEpoch,
+               "palette epoch", "an unchanged palette advanced its epoch"))
+        return false;
+    g_palette[0] = static_cast<uint8_t>((g_palette[0] + 1u) % 64u);
+    if (!check(render({}, {}, options, surface) &&
+               vk_enhanced_get_palette_epoch() == initialEpoch + 1,
+               "palette epoch", "a palette edit did not advance its epoch once"))
+        return false;
+
+    if (!verifyMode(VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT) ||
+        !check(vk_enhanced_get_palette_epoch() == initialEpoch + 1,
+               "palette epoch", "changing color space incorrectly changed palette epoch"))
+        return false;
+    VoodkaEnhancedRendererOptions invalid = rendererOptions(options);
+    invalid.color_space = 3;
+    if (!check(vk_enhanced_configure(&invalid) == 0,
+               "palette color space", "unknown color space was accepted"))
+        return false;
+    g_palette = original;
+    return true;
+}
+
+bool testDisplayAndLinearFiltering() {
+    setVgaPalette();
+    g_palette[240 * 3 + 0] = 63;
+    g_palette[240 * 3 + 1] = 0;
+    g_palette[240 * 3 + 2] = 0;
+    g_palette[241 * 3 + 0] = 0;
+    g_palette[241 * 3 + 1] = 0;
+    g_palette[241 * 3 + 2] = 63;
+    g_palette[242 * 3 + 0] = 30;
+    g_palette[242 * 3 + 1] = 0;
+    g_palette[242 * 3 + 2] = 30;
+    g_palette[243 * 3 + 0] = 45;
+    g_palette[243 * 3 + 1] = 0;
+    g_palette[243 * 3 + 2] = 45;
+
+    auto texture = solidTexture(240);
+    texture[10u * 256u + 11u] = 241;
+    texture[11u * 256u + 10u] = 240;
+    texture[11u * 256u + 11u] = 241;
+    const TriangleJob job{simpleTriangle(5550, 10.5, 10.5), texture.data()};
+    auto draw = [&](uint32_t colorSpace) {
+        Options options{1, 0, VK_ENHANCED_FILTER_BILINEAR, 1};
+        options.colorSpace = colorSpace;
+        Surface surface(0);
+        return std::pair<bool, uint8_t>{
+            render({job}, {}, options, surface), surface.at(160, 100)};
+    };
+    const auto compatibility = draw(VK_ENHANCED_COLOR_SPACE_COMPATIBILITY);
+    const auto display = draw(VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB);
+    const auto linear = draw(VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT);
+    if (!check(compatibility.first && display.first && linear.first,
+               "color-space filtering", "one of the color-space renders failed"))
+        return false;
+    if (!check(display.second == 242,
+               "display RGB filtering", "encoded-RGB interpolation chose the wrong palette match"))
+        return false;
+    if (!check(linear.second == 243,
+               "linear-light filtering", "linear-light interpolation chose the wrong palette match"))
+        return false;
+    return check(compatibility.second != linear.second,
+                 "compatibility color space", "legacy and linear modes unexpectedly matched");
 }
 
 bool testRenderStatistics() {
@@ -1513,6 +1636,8 @@ int main(int argc, char** argv) {
           testTextureViewDimensionsAndSamplers() &&
           testInvalidTextureViewsFallBack() &&
           testDepthBufferAndPainterOrder() &&
+          testPaletteNormalizationEpochAndQuantizer() &&
+          testDisplayAndLinearFiltering() &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&
           testInternalResolutionAndPoint() &&
@@ -1523,6 +1648,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     std::puts("[enhanced_renderer] clipping, coverage, UVs, texture views, samplers, depth, "
-              "palette, statistics, scale, synthetic quality, and workers passed");
+              "palette spaces/epochs/quantization, statistics, scale, synthetic quality, "
+              "and workers passed");
     return 0;
 }

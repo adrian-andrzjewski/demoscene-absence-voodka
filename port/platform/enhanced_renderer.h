@@ -27,6 +27,12 @@ enum {
     VK_ENHANCED_WRAP_CLAMP = 1,
     VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET = 1,
     VK_ENHANCED_MAX_MIP_LEVELS = 16,
+    /* Compatibility preserves the pre-contract enhanced color mapping. */
+    VK_ENHANCED_COLOR_SPACE_COMPATIBILITY = 0,
+    /* VGA DAC values expanded to 8-bit display-encoded RGB. */
+    VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB = 1,
+    /* sRGB-decoded Q16 values for interpolation and nearest-palette search. */
+    VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT = 2,
     VK_RENDER_FLAG_ENHANCED_ACTIVE = 0x80000000u,
 };
 
@@ -36,6 +42,7 @@ typedef struct VoodkaEnhancedRendererOptions {
     uint32_t zbuffer;
     uint32_t filter;
     uint32_t workers; /* 0 = automatic, 1 = serial */
+    uint32_t color_space; /* compatibility, display RGB, or linear light */
 } VoodkaEnhancedRendererOptions;
 
 typedef struct VoodkaEnhancedVertexInput {
@@ -62,8 +69,10 @@ typedef struct VoodkaEnhancedMipLevelV1 {
 
 /* Versioned enhanced-only texture view. All pointers and backing bytes must
  * remain valid and immutable through vk_enhanced_end_frame. row_stride and
- * byte_length are measured in bytes. Palette identity/epoch are opaque cache
- * keys; index_offset adds to each sampled index modulo 256 when its flag is set. */
+ * byte_length are measured in bytes. palette_identity is an opaque resource
+ * key. palette_epoch identifies producer palette-dependent texture data;
+ * vk_enhanced_get_palette_epoch() reports the captured VGA palette epoch.
+ * index_offset adds modulo 256 when its transform flag is set. */
 typedef struct VoodkaEnhancedTextureViewV1 {
     uint32_t struct_size;
     uint32_t version;
@@ -107,6 +116,8 @@ typedef struct VoodkaEnhancedRendererStats {
 } VoodkaEnhancedRendererStats;
 
 int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options);
+/* Starts at zero; increments once when a new raw 6-bit palette is captured. */
+uint64_t vk_enhanced_get_palette_epoch(void);
 void vk_enhanced_set_stats_enabled(int enabled);
 uint32_t vk_enhanced_get_last_stats(VoodkaEnhancedRendererStats* stats);
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
@@ -116,6 +127,9 @@ uint32_t vk_enhanced_active_workers(void);
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 void vk_enhanced_test_fail_next_worker_start(void);
 uint32_t vk_enhanced_test_active_tasks(void);
+void vk_enhanced_test_get_palette_entry(uint32_t index, uint8_t display_rgb[3],
+                                        uint16_t linear_rgb[3]);
+uint32_t vk_enhanced_test_verify_palette_quantizer(void);
 #endif
 int vk_enhanced_begin_frame(VoodkaRenderFrameContext* frame,
                             VoodkaRenderWorkerContext* worker);
@@ -142,7 +156,7 @@ void vk_enhanced_end_frame(VoodkaRenderFrameContext* frame,
 #ifdef __cplusplus
 }
 
-static_assert(sizeof(VoodkaEnhancedRendererOptions) == 20);
+static_assert(sizeof(VoodkaEnhancedRendererOptions) == 24);
 static_assert(sizeof(VoodkaEnhancedVertexInput) == 16);
 static_assert(sizeof(VoodkaEnhancedTriangleInput) == 48);
 static_assert(sizeof(VoodkaEnhancedMipLevelV1) == 32);

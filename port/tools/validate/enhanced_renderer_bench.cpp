@@ -29,6 +29,7 @@ constexpr int64_t kFixedSeed = 0x564f4f444b41ll;
 
 std::array<uint8_t, 768> g_palette{};
 LARGE_INTEGER g_qpcFrequency{};
+uint32_t g_colorSpace = VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB;
 
 struct TriangleJob {
     VoodkaEnhancedTriangleInput input{};
@@ -102,9 +103,18 @@ private:
 
 void makePalette() {
     for (uint32_t i = 0; i < 256; ++i) {
-        g_palette[i * 3 + 0] = static_cast<uint8_t>(((i >> 5) & 7u) * 255u / 7u);
-        g_palette[i * 3 + 1] = static_cast<uint8_t>(((i >> 2) & 7u) * 255u / 7u);
-        g_palette[i * 3 + 2] = static_cast<uint8_t>((i & 3u) * 85u);
+        g_palette[i * 3 + 0] = static_cast<uint8_t>((((i >> 5) & 7u) * 63u + 3u) / 7u);
+        g_palette[i * 3 + 1] = static_cast<uint8_t>((((i >> 2) & 7u) * 63u + 3u) / 7u);
+        g_palette[i * 3 + 2] = static_cast<uint8_t>(((i & 3u) * 63u + 1u) / 3u);
+    }
+}
+
+const char* colorSpaceName(uint32_t colorSpace) {
+    switch (colorSpace) {
+    case VK_ENHANCED_COLOR_SPACE_COMPATIBILITY: return "compatibility";
+    case VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB: return "display";
+    case VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT: return "linear";
+    default: return "invalid";
     }
 }
 
@@ -194,6 +204,7 @@ bool configure(uint32_t scale, uint32_t workers, double& setupMilliseconds,
         1,
         VK_ENHANCED_FILTER_BILINEAR,
         workers,
+        g_colorSpace,
     };
     LARGE_INTEGER start{}, stop{};
     QueryPerformanceCounter(&start);
@@ -301,9 +312,10 @@ void printCsvRow(const char* cpu, uint32_t logicalProcessors,
                  double medianNs, double madNs, double medianSpeedup,
                  double madSpeedup, double configureMs, uint64_t hash,
                  const VoodkaEnhancedRendererStats& stats) {
-    std::printf("\"%s\",%u,%u,%u,%u,%s,%s,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%016llx,"
+    std::printf("\"%s\",%s,%u,%u,%u,%u,%s,%s,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%016llx,"
                 "%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
-        cpu, logicalProcessors, scale, kWidth * scale, kHeight * scale,
+        cpu, colorSpaceName(g_colorSpace), logicalProcessors, scale,
+        kWidth * scale, kHeight * scale,
         workload, requestedWorkers, effectiveWorkers,
         medianNs / 1.0e6, madNs / 1.0e6, medianSpeedup, madSpeedup,
         configureMs,
@@ -426,6 +438,39 @@ bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
     return true;
 }
 
+bool measurePaletteRebuild() {
+    double configureMs = 0.0;
+    uint32_t workers = 0;
+    if (!configure(1, 1, configureMs, workers)) return false;
+    Surface surface;
+    const std::array<uint8_t, 768> originalPalette = g_palette;
+    std::vector<double> times;
+    times.reserve(9);
+    for (uint32_t sample = 0; sample < 9; ++sample) {
+        const uint32_t offset = sample + 1;
+        for (size_t i = 0; i < g_palette.size(); ++i)
+            g_palette[i] = static_cast<uint8_t>((originalPalette[i] + offset) % 64u);
+        LARGE_INTEGER start{}, stop{};
+        QueryPerformanceCounter(&start);
+        const bool began = vk_enhanced_begin_frame(&surface.frame, surface.worker.get()) != 0;
+        QueryPerformanceCounter(&stop);
+        if (!began) {
+            g_palette = originalPalette;
+            return false;
+        }
+        vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+        times.push_back(static_cast<double>(stop.QuadPart - start.QuadPart) *
+                        1000.0 / static_cast<double>(g_qpcFrequency.QuadPart));
+    }
+    g_palette = originalPalette;
+    const double p50 = median(times);
+    std::fprintf(stderr,
+        "palette_epoch_rebuild color_space=%s samples=%u p50_begin_frame_ms=%.4f mad_ms=%.4f\n",
+        colorSpaceName(g_colorSpace), static_cast<unsigned>(times.size()),
+        p50, medianAbsoluteDeviation(times, p50));
+    return true;
+}
+
 } // namespace
 
 extern "C" void vk_get_palette(uint8_t* rgb768) {
@@ -438,9 +483,33 @@ extern "C" void vk_tm_face(VoodkaRenderWorkerContext*,
     // The deterministic benchmark input stays on the enhanced path.
 }
 
-int main() {
+int main(int argc, char** argv) {
     if (!QueryPerformanceFrequency(&g_qpcFrequency)) return 2;
+    bool paletteOnly = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string argument = argv[i];
+        if (argument == "--palette-only") {
+            paletteOnly = true;
+        } else if (argument == "--color-space" && i + 1 < argc) {
+            const std::string value = argv[++i];
+            if (value == "compatibility")
+                g_colorSpace = VK_ENHANCED_COLOR_SPACE_COMPATIBILITY;
+            else if (value == "display")
+                g_colorSpace = VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB;
+            else if (value == "linear")
+                g_colorSpace = VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT;
+            else {
+                std::fprintf(stderr, "invalid color space: %s\n", value.c_str());
+                return 2;
+            }
+        } else {
+            std::fprintf(stderr,
+                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only]\n");
+            return 2;
+        }
+    }
     makePalette();
+    if (paletteOnly) return measurePaletteRebuild() ? 0 : 1;
     Workload workload = makeWorkload();
     for (TriangleJob& job : workload.triangles)
         job.material.texture0 = workload.texture.data();
@@ -451,18 +520,20 @@ int main() {
     cpuBrand(cpu, sizeof(cpu));
 
     std::fprintf(stderr,
-        "Enhanced renderer benchmark: CPU=%s logical=%u build=%s QPC=%lldHz\n",
+        "Enhanced renderer benchmark: CPU=%s logical=%u build=%s color-space=%s QPC=%lldHz\n",
         cpu, logicalProcessors,
 #if defined(NDEBUG)
         "Release",
 #else
         "non-Release",
 #endif
+        colorSpaceName(g_colorSpace),
         static_cast<long long>(g_qpcFrequency.QuadPart));
-    std::puts("cpu,logical_processors,scale,width,height,workload,requested_workers,effective_workers,median_ms_per_frame,mad_ms_per_frame,median_speedup,mad_speedup,configure_ms,checksum,primitive_count,tile_count,covered_samples,shaded_samples,nearest_samples,bilinear_samples,indexed_texel_reads");
+    std::puts("cpu,color_space,logical_processors,scale,width,height,workload,requested_workers,effective_workers,median_ms_per_frame,mad_ms_per_frame,median_speedup,mad_speedup,configure_ms,checksum,primitive_count,tile_count,covered_samples,shaded_samples,nearest_samples,bilinear_samples,indexed_texel_reads");
 
     bool ok = true;
     for (const uint32_t scale : {1u, 2u, 4u})
         ok = runScale(cpu, logicalProcessors, scale, workload) && ok;
+    ok = measurePaletteRebuild() && ok;
     return ok ? 0 : 1;
 }
