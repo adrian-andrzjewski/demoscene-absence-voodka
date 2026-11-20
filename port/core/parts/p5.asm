@@ -568,7 +568,9 @@ rysujCiulusa:
         movzx   ecx, word [r9 + rax*2]
         lea     rax, [rel sel_base_table]
         mov     rax, [rax + rcx*8]
-        mov     r10, [rsp + 0x28]
+        ; The scene saved frame/worker in its caller stack slots at rsp+20/28.
+        ; After this routine's pushes and local allocation they are at rbp+30/38.
+        mov     r10, [rbp + 0x38]
         mov     [r10 + RW_SCRATCH + RWS_P2DRAW + P2D_MATERIAL_RECORD + RM_TEXTURE0], rax
         mov     eax, [rbx + 16]
         lea     r12, [rel lo_objects]
@@ -580,8 +582,8 @@ rysujCiulusa:
         mov     eax, [rbx + 16]
         lea     r12, [rel lo_objects]
         mov     r9d, [r12 + rax*4]
-        mov     rcx, [rsp + 0x20]
-        mov     rdx, [rsp + 0x28]
+        mov     rcx, [rbp + 0x30]
+        mov     rdx, [rbp + 0x38]
         mov     r8, [rel Code32_addr]
         call    vk_draw_object
 .noVis:
@@ -598,7 +600,7 @@ rysujCiulusa:
         mov     eax, [rel cam_save+20]
         mov     [rel cam_eyeAZ], eax
 
-        add     rsp, 0x38
+        add     rsp, 0x28
         pop     r15
         pop     r14
         pop     r13
