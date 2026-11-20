@@ -39,6 +39,50 @@ allocation or tile-bin failure falls back to the exact rasterizer for commands
 that satisfy the exact path's original visibility checks. If worker startup
 fails, the enhanced renderer keeps its selected output and runs tiles serially.
 
+## SIMD filter arithmetic
+
+The reference renderer has bit-exact SSE2 and AVX2 kernels for four-tap color
+interpolation, trilinear mip blending, and shade scaling. Indexed texture reads,
+palette lookup, perspective-plane stepping, reciprocal recovery, and LOD
+selection stay scalar. SSE2 runs in the baseline x64 translation unit; AVX2 is
+isolated in `enhanced_renderer_avx2.cpp`, and dispatch checks CPUID AVX2,
+OSXSAVE, and XCR0 XMM/YMM state before selecting it. The controls are exposed
+only to the validation and benchmark binaries. Automatic renderer selection
+currently uses the scalar oracle because both SIMD variants measured slower in
+the mip-filtered workload; the shipped `VOODKA.exe` remains assembly-only.
+
+Run the exact-pixel parity test and the warm/cold backend benchmark with:
+
+```powershell
+.\port\bin\Release\enhanced_renderer_selftest.exe --serial
+.\port\bin\Release\enhanced_renderer_bench.exe --simd --color-space display
+```
+
+The parity fixture compares all 320x200 indices for nearest, bilinear,
+trilinear, and anisotropic sampling in compatibility, display-RGB, and
+linear-light spaces. With `--quality-report <existing-dir>`, it also writes
+`simd_filter_parity.raw` (scalar, SSE2, and AVX2 display-RGB trilinear frames)
+for conversion with `frames2img.exe`; the three images were visually inspected
+and pixel-identical. The manual benchmark reports per-filter p50/p95 timings,
+checksums, mip-build time, and warm versus 64-MiB cache-flushed samples. It is
+not a CTest timing gate.
+
+On the AMD Ryzen 5 3600 Release host, the display-RGB warm p50 times in
+milliseconds (scalar / SSE2 / AVX2) were:
+
+| Filter | Warm p50 ms | Cold-cache p50 ms |
+|---|---:|---:|
+| Nearest | 2.943 / 3.354 / 2.939 | 2.954 / 3.050 / 2.999 |
+| Bilinear | 6.023 / 6.522 / 6.610 | 5.967 / 6.670 / 6.728 |
+| Trilinear | 14.965 / 15.445 / 16.298 | 14.656 / 15.873 / 16.605 |
+| Anisotropic | 19.192 / 20.159 / 20.207 | 18.974 / 19.725 / 20.622 |
+
+All backends produced matching checksums. The arithmetic kernels did not reduce
+frame time on this CPU; AUTO therefore remains scalar. This result does not
+prove SIMD is slower on every processor, and it does not predict full P2/P5
+performance because those production paths have not migrated to V1 texture
+descriptors.
+
 ## Worker scaling benchmark
 
 Build and run the manual Release benchmark from the configured build directory:
@@ -226,11 +270,11 @@ single worker):
 The cold first-use frame took 33.13–40.46 ms across the three runs; it includes
 preparing and drawing all 48 triangles as well as building the shared chain.
 This is a dense synthetic workload, not a P2/P5 frame prediction. Its 2.26–2.56x
-warm trilinear cost keeps the mode opt-in until representative materials and
-SIMD kernels are profiled. The selftest also wrote bilinear/trilinear checker
-frames and `frames2img` output was inspected: the
-bilinear frame retained phase-dependent checker detail, while trilinear
-resolved it to a stable average.
+warm trilinear cost keeps the mode opt-in until representative materials and a
+faster batched SIMD path are profiled. The selftest also wrote
+bilinear/trilinear checker frames and `frames2img` output was inspected: the
+bilinear frame retained phase-dependent checker detail, while trilinear resolved
+it to a stable average.
 
 ## Anisotropic sampling
 

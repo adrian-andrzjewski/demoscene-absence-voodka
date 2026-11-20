@@ -30,6 +30,7 @@ constexpr int64_t kFixedSeed = 0x564f4f444b41ll;
 std::array<uint8_t, 768> g_palette{};
 LARGE_INTEGER g_qpcFrequency{};
 uint32_t g_colorSpace = VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB;
+volatile uint64_t g_cacheFlushSink = 0;
 
 struct TriangleJob {
     VoodkaEnhancedTriangleInput input{};
@@ -115,6 +116,25 @@ const char* colorSpaceName(uint32_t colorSpace) {
     case VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB: return "display";
     case VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT: return "linear";
     default: return "invalid";
+    }
+}
+
+const char* filterBackendName(uint32_t backend) {
+    switch (backend) {
+    case VK_ENHANCED_SIMD_BACKEND_SCALAR: return "scalar";
+    case VK_ENHANCED_SIMD_BACKEND_SSE2: return "sse2";
+    case VK_ENHANCED_SIMD_BACKEND_AVX2: return "avx2";
+    default: return "unknown";
+    }
+}
+
+const char* filterName(uint32_t filter) {
+    switch (filter) {
+    case VK_ENHANCED_SAMPLER_FILTER_NEAREST: return "nearest";
+    case VK_ENHANCED_SAMPLER_FILTER_BILINEAR: return "bilinear";
+    case VK_ENHANCED_SAMPLER_FILTER_TRILINEAR: return "trilinear";
+    case VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC: return "anisotropic";
+    default: return "unknown";
     }
 }
 
@@ -666,8 +686,9 @@ bool measureTrilinearFiltering() {
     char cpu[128]{};
     cpuBrand(cpu, sizeof(cpu));
     std::fprintf(stderr,
-        "trilinear_filter cpu=%s color_space=%s workload=48x64px_minified_triangles samples=%u frames_per_sample=8 cold_build_ms=%.4f bilinear_p50_ms=%.4f bilinear_mad_ms=%.4f trilinear_p50_ms=%.4f trilinear_mad_ms=%.4f overhead_percent=%.2f bilinear_checksum=%016llx trilinear_checksum=%016llx\n",
-        cpu, colorSpaceName(g_colorSpace), samples, coldBuildMs,
+        "trilinear_filter cpu=%s color_space=%s backend=%s workload=48x64px_minified_triangles samples=%u frames_per_sample=8 cold_build_ms=%.4f bilinear_p50_ms=%.4f bilinear_mad_ms=%.4f trilinear_p50_ms=%.4f trilinear_mad_ms=%.4f overhead_percent=%.2f bilinear_checksum=%016llx trilinear_checksum=%016llx\n",
+        cpu, colorSpaceName(g_colorSpace),
+        filterBackendName(vk_enhanced_get_filter_backend()), samples, coldBuildMs,
         bilinearMedian, medianAbsoluteDeviation(bilinearTimes, bilinearMedian),
         trilinearMedian,
         medianAbsoluteDeviation(trilinearTimes, trilinearMedian),
@@ -856,8 +877,10 @@ bool measureAnisotropicFiltering() {
     const double anisotropicP50 = median(anisotropicTimes);
     const double budgetedP50 = median(budgetedTimes);
     std::fprintf(stderr,
-        "anisotropic_filter cpu=%s color_space=%s workload=48x64px_oblique_checker samples=%u frames_per_sample=%u probes=adaptive_1_2_4 quality_budget_extra_probe_pixels=%llu quality_budget_class=ordinary_color cold_first_use_ms=%.4f trilinear_p50_ms=%.4f trilinear_p95_ms=%.4f anisotropic_p50_ms=%.4f anisotropic_p95_ms=%.4f budgeted_p50_ms=%.4f budgeted_p95_ms=%.4f budgeted_overhead_vs_trilinear_percent=%.2f trilinear_checksum=%016llx anisotropic_checksum=%016llx budgeted_checksum=%016llx\n",
-        cpu, colorSpaceName(g_colorSpace), sampleBatches, framesPerBatch,
+        "anisotropic_filter cpu=%s color_space=%s backend=%s workload=48x64px_oblique_checker samples=%u frames_per_sample=%u probes=adaptive_1_2_4 quality_budget_extra_probe_pixels=%llu quality_budget_class=ordinary_color cold_first_use_ms=%.4f trilinear_p50_ms=%.4f trilinear_p95_ms=%.4f anisotropic_p50_ms=%.4f anisotropic_p95_ms=%.4f budgeted_p50_ms=%.4f budgeted_p95_ms=%.4f budgeted_overhead_vs_trilinear_percent=%.2f trilinear_checksum=%016llx anisotropic_checksum=%016llx budgeted_checksum=%016llx\n",
+        cpu, colorSpaceName(g_colorSpace),
+        filterBackendName(vk_enhanced_get_filter_backend()), sampleBatches,
+        framesPerBatch,
         static_cast<unsigned long long>(qualityBudget), coldFirstUseMs,
         trilinearP50, percentile(trilinearTimes, 0.95),
         anisotropicP50, percentile(anisotropicTimes, 0.95),
@@ -871,6 +894,180 @@ bool measureAnisotropicFiltering() {
            trilinearChecksum != anisotropicChecksum &&
            budgetedChecksum != 0 && anisotropicChecksum == coldChecksum &&
            budgetedP50 < anisotropicP50;
+}
+
+struct SimdFilterMetrics {
+    std::vector<double> warmTimes;
+    std::vector<double> coldTimes;
+    uint64_t checksum = 0;
+};
+
+void flushCpuCaches(const std::vector<uint8_t>& buffer) {
+    uint64_t sum = 0;
+    for (size_t offset = 0; offset < buffer.size(); offset += 64)
+        sum += buffer[offset];
+    g_cacheFlushSink = sum;
+}
+
+bool measureColdFilterBatch(
+    Surface& surface, const VoodkaEnhancedTextureViewV1& view,
+    const VoodkaEnhancedTriangleInput& input,
+    const VoodkaEnhancedSamplerStateV1& sampler, uint32_t repeats,
+    const std::vector<uint8_t>& cacheFlush, std::vector<double>& times,
+    uint64_t& expectedChecksum) {
+    constexpr uint32_t measuredFrames = 6;
+    for (uint32_t frame = 0; frame < measuredFrames; ++frame) {
+        flushCpuCaches(cacheFlush);
+        surface.reset();
+        LARGE_INTEGER start{}, stop{};
+        QueryPerformanceCounter(&start);
+        if (!renderFilterBenchmarkFrame(surface, view, input, sampler, repeats))
+            return false;
+        QueryPerformanceCounter(&stop);
+        times.push_back(static_cast<double>(stop.QuadPart - start.QuadPart) *
+                        1000.0 / static_cast<double>(g_qpcFrequency.QuadPart));
+        const uint64_t frameChecksum = checksum(surface.pixels);
+        if (expectedChecksum == 0)
+            expectedChecksum = frameChecksum;
+        else if (frameChecksum != expectedChecksum)
+            return false;
+    }
+    return true;
+}
+
+bool measureSimdFiltering() {
+    constexpr uint32_t triangleRepeats = 24;
+    constexpr uint32_t backendBatches = 5;
+    const uint32_t candidateBackends[] = {
+        VK_ENHANCED_SIMD_BACKEND_SCALAR,
+        VK_ENHANCED_SIMD_BACKEND_SSE2,
+        VK_ENHANCED_SIMD_BACKEND_AVX2,
+    };
+    std::vector<uint32_t> backends;
+    for (uint32_t backend : candidateBackends) {
+        if (vk_enhanced_filter_backend_available(backend))
+            backends.push_back(backend);
+    }
+    if (backends.empty()) return false;
+
+    std::vector<uint8_t> texture(256u * 256u);
+    for (uint32_t y = 0; y < 256; ++y)
+        for (uint32_t x = 0; x < 256; ++x)
+            texture[y * 256u + x] =
+                static_cast<uint8_t>((x * 13u + y * 29u + (x ^ y)) & 0xffu);
+    VoodkaEnhancedTextureViewV1 view{};
+    view.struct_size = sizeof(view);
+    view.version = VK_ENHANCED_TEXTURE_VIEW_VERSION_1;
+    view.pixels = texture.data();
+    view.byte_length = texture.size();
+    view.width = 256;
+    view.height = 256;
+    view.row_stride = 256;
+    view.format = VK_ENHANCED_TEXEL_INDEX8;
+    view.palette_identity = 0x53494d4442454e43ull;
+    view.palette_epoch = 1;
+
+    VoodkaEnhancedTriangleInput input{};
+    input.vertex[0] = makeVertex(128, 68, 5550, 16, 16);
+    input.vertex[1] = makeVertex(192, 68, 5550, 240, 16);
+    input.vertex[2] = makeVertex(128, 132, 5550, 16, 240);
+    const uint32_t filters[] = {
+        VK_ENHANCED_SAMPLER_FILTER_NEAREST,
+        VK_ENHANCED_SAMPLER_FILTER_BILINEAR,
+        VK_ENHANCED_SAMPLER_FILTER_TRILINEAR,
+        VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC,
+    };
+    VoodkaEnhancedSamplerStateV1 samplers[4]{};
+    for (uint32_t i = 0; i < std::size(filters); ++i) {
+        samplers[i] = {sizeof(VoodkaEnhancedSamplerStateV1),
+                       VK_ENHANCED_SAMPLER_STATE_VERSION_1, filters[i],
+                       VK_ENHANCED_WRAP_REPEAT, VK_ENHANCED_WRAP_REPEAT};
+    }
+
+    const VoodkaEnhancedRendererOptions options{
+        VK_ENHANCED_RENDERER_TILED, 1, 0,
+        VK_ENHANCED_FILTER_BILINEAR, 1, g_colorSpace};
+    if (!vk_enhanced_set_filter_backend(VK_ENHANCED_SIMD_BACKEND_SCALAR) ||
+        !vk_enhanced_configure(&options))
+        return false;
+    Surface surface;
+    surface.reset();
+    LARGE_INTEGER coldStart{}, coldStop{};
+    QueryPerformanceCounter(&coldStart);
+    if (!renderFilterBenchmarkFrame(surface, view, input, samplers[2],
+                                    triangleRepeats))
+        return false;
+    QueryPerformanceCounter(&coldStop);
+    const double coldMipBuildMs =
+        static_cast<double>(coldStop.QuadPart - coldStart.QuadPart) * 1000.0 /
+        static_cast<double>(g_qpcFrequency.QuadPart);
+
+    if (!vk_enhanced_set_filter_backend(VK_ENHANCED_SIMD_BACKEND_AUTO) ||
+        !vk_enhanced_configure(&options))
+        return false;
+    const uint32_t automaticBackend = vk_enhanced_get_filter_backend();
+
+    // A 64 MiB streaming read evicts the small test texture from the host's
+    // last-level cache before each cold-cache timing sample. The eviction work
+    // itself is outside the measured render interval.
+    std::vector<uint8_t> cacheFlush(64u * 1024u * 1024u, 0x5a);
+    std::array<std::array<SimdFilterMetrics, 4>, 3> metrics{};
+    std::array<uint64_t, 4> scalarChecksums{};
+
+    for (uint32_t batch = 0; batch < backendBatches; ++batch) {
+        for (uint32_t backendOffset = 0; backendOffset < backends.size();
+             ++backendOffset) {
+            const uint32_t backend =
+                backends[(batch + backendOffset) % backends.size()];
+            if (!vk_enhanced_set_filter_backend(backend) ||
+                !vk_enhanced_configure(&options))
+                return false;
+            const uint32_t backendSlot = backend - 1u;
+            for (uint32_t filterOffset = 0; filterOffset < 4; ++filterOffset) {
+                const uint32_t filterIndex = (batch + filterOffset) % 4u;
+                SimdFilterMetrics& result = metrics[backendSlot][filterIndex];
+                surface.reset();
+                if (!measureAnisotropicBatch(
+                        surface, view, input, samplers[filterIndex],
+                        triangleRepeats, result.warmTimes, result.checksum) ||
+                    !measureColdFilterBatch(
+                        surface, view, input, samplers[filterIndex],
+                        triangleRepeats, cacheFlush, result.coldTimes,
+                        result.checksum))
+                    return false;
+                if (backend == VK_ENHANCED_SIMD_BACKEND_SCALAR) {
+                    scalarChecksums[filterIndex] = result.checksum;
+                } else if (scalarChecksums[filterIndex] != result.checksum) {
+                    return false;
+                }
+            }
+        }
+    }
+
+    char cpu[128]{};
+    cpuBrand(cpu, sizeof(cpu));
+    std::fprintf(stderr,
+        "simd_filter_benchmark cpu=%s color_space=%s workload=48x64px_minified_index8 cold_mip_build_ms=%.4f cache_flush_bytes=%zu warm_frames_per_backend_filter=%zu cold_frames_per_backend_filter=%zu automatic_backend=%s\n",
+        cpu, colorSpaceName(g_colorSpace), coldMipBuildMs, cacheFlush.size(),
+        metrics[0][0].warmTimes.size(), metrics[0][0].coldTimes.size(),
+        filterBackendName(automaticBackend));
+    for (uint32_t backend : backends) {
+        const uint32_t backendSlot = backend - 1u;
+        for (uint32_t filterIndex = 0; filterIndex < 4; ++filterIndex) {
+            const SimdFilterMetrics& result = metrics[backendSlot][filterIndex];
+            const double warmP50 = median(result.warmTimes);
+            const double coldP50 = median(result.coldTimes);
+            std::fprintf(stderr,
+                "simd_filter cpu=%s color_space=%s backend=%s filter=%s warm_p50_ms=%.4f warm_p95_ms=%.4f cold_cache_p50_ms=%.4f cold_cache_p95_ms=%.4f checksum=%016llx\n",
+                cpu, colorSpaceName(g_colorSpace), filterBackendName(backend),
+                filterName(filters[filterIndex]), warmP50,
+                percentile(result.warmTimes, 0.95), coldP50,
+                percentile(result.coldTimes, 0.95),
+                static_cast<unsigned long long>(result.checksum));
+        }
+    }
+    return std::all_of(scalarChecksums.begin(), scalarChecksums.end(),
+                       [](uint64_t value) { return value != 0; });
 }
 
 bool measureGeneratedMipCache() {
@@ -973,6 +1170,7 @@ int main(int argc, char** argv) {
     bool mipCacheOnly = false;
     bool trilinearOnly = false;
     bool anisotropicOnly = false;
+    bool simdOnly = false;
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
         if (argument == "--palette-only") {
@@ -983,6 +1181,8 @@ int main(int argc, char** argv) {
             trilinearOnly = true;
         } else if (argument == "--anisotropic") {
             anisotropicOnly = true;
+        } else if (argument == "--simd") {
+            simdOnly = true;
         } else if (argument == "--color-space" && i + 1 < argc) {
             const std::string value = argv[++i];
             if (value == "compatibility")
@@ -997,7 +1197,7 @@ int main(int argc, char** argv) {
             }
         } else {
             std::fprintf(stderr,
-                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear|--anisotropic]\n");
+                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear|--anisotropic|--simd]\n");
             return 2;
         }
     }
@@ -1006,6 +1206,7 @@ int main(int argc, char** argv) {
     if (mipCacheOnly) return measureGeneratedMipCache() ? 0 : 1;
     if (trilinearOnly) return measureTrilinearFiltering() ? 0 : 1;
     if (anisotropicOnly) return measureAnisotropicFiltering() ? 0 : 1;
+    if (simdOnly) return measureSimdFiltering() ? 0 : 1;
     Workload workload = makeWorkload();
     for (TriangleJob& job : workload.triangles)
         job.material.texture0 = workload.texture.data();

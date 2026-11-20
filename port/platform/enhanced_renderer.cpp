@@ -1,6 +1,7 @@
 // Optional C++ tiled renderer used by VOODKA_REFERENCE when explicitly
 // selected. The shipped VOODKA target keeps the exact assembly renderer.
 #include "enhanced_renderer.h"
+#include "enhanced_renderer_simd.h"
 
 #include <algorithm>
 #include <array>
@@ -17,6 +18,14 @@
 #include <thread>
 #include <utility>
 #include <vector>
+
+#if defined(_MSC_VER)
+#include <intrin.h>
+#elif defined(__GNUC__) || defined(__clang__)
+#include <cpuid.h>
+#endif
+
+#include <emmintrin.h>
 
 extern "C" void vk_tm_face(VoodkaRenderWorkerContext*,
                             const VoodkaRenderTriangle*,
@@ -74,6 +83,204 @@ const std::array<uint16_t, 256>& srgbToLinearQ16() {
 std::atomic<bool> g_failNextWorkerStart{false};
 std::atomic<bool> g_scalarUvOracle{false};
 #endif
+
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+std::atomic<uint32_t> g_filterBackendRequest{
+    VK_ENHANCED_SIMD_BACKEND_AUTO};
+#endif
+
+#if defined(_MSC_VER)
+#define VOODKA_FORCEINLINE __forceinline
+#else
+#define VOODKA_FORCEINLINE inline
+#endif
+
+VOODKA_FORCEINLINE void bilinearColorSse2(
+    const double taps[4][4], double fx, double fy, double output[4]) {
+    const __m128d x = _mm_set1_pd(fx);
+    const __m128d y = _mm_set1_pd(fy);
+    for (int channel = 0; channel < 4; channel += 2) {
+        const __m128d top0 = _mm_loadu_pd(taps[0] + channel);
+        const __m128d top1 = _mm_loadu_pd(taps[1] + channel);
+        const __m128d bottom0 = _mm_loadu_pd(taps[2] + channel);
+        const __m128d bottom1 = _mm_loadu_pd(taps[3] + channel);
+        const __m128d top = _mm_add_pd(
+            top0, _mm_mul_pd(_mm_sub_pd(top1, top0), x));
+        const __m128d bottom = _mm_add_pd(
+            bottom0, _mm_mul_pd(_mm_sub_pd(bottom1, bottom0), x));
+        _mm_storeu_pd(output + channel, _mm_add_pd(
+            top, _mm_mul_pd(_mm_sub_pd(bottom, top), y)));
+    }
+}
+
+VOODKA_FORCEINLINE void trilinearColorSse2(
+    const double lower[4], const double upper[4], double lowerWeight,
+    double upperWeight, double inverseWeightScale, double output[4]) {
+    const __m128d lowerWeightVector = _mm_set1_pd(lowerWeight);
+    const __m128d upperWeightVector = _mm_set1_pd(upperWeight);
+    const __m128d inverseScaleVector = _mm_set1_pd(inverseWeightScale);
+    for (int channel = 0; channel < 4; channel += 2) {
+        const __m128d lowerColor = _mm_loadu_pd(lower + channel);
+        const __m128d upperColor = _mm_loadu_pd(upper + channel);
+        const __m128d lowerPart = _mm_mul_pd(lowerColor, lowerWeightVector);
+        const __m128d upperPart = _mm_mul_pd(upperColor, upperWeightVector);
+        _mm_storeu_pd(output + channel, _mm_mul_pd(
+            _mm_add_pd(lowerPart, upperPart), inverseScaleVector));
+    }
+}
+
+VOODKA_FORCEINLINE void scaleColorSse2(double color[4], double scale) {
+    const __m128d factor = _mm_set1_pd(scale);
+    for (int channel = 0; channel < 4; channel += 2)
+        _mm_storeu_pd(color + channel,
+                      _mm_mul_pd(_mm_loadu_pd(color + channel), factor));
+}
+
+void filterBilinear(const voodka::EnhancedFilterKernels* kernels,
+                    const double taps[4][4], double fx, double fy,
+                    double output[4]) {
+    if (kernels->backend == VK_ENHANCED_SIMD_BACKEND_AVX2)
+        kernels->bilinear(taps, fx, fy, output);
+    else
+        bilinearColorSse2(taps, fx, fy, output);
+}
+
+void filterTrilinear(const voodka::EnhancedFilterKernels* kernels,
+                     const double lower[4], const double upper[4],
+                     double lowerWeight, double upperWeight,
+                     double inverseWeightScale, double output[4]) {
+    if (kernels->backend == VK_ENHANCED_SIMD_BACKEND_AVX2)
+        kernels->trilinear(lower, upper, lowerWeight, upperWeight,
+                           inverseWeightScale, output);
+    else
+        trilinearColorSse2(lower, upper, lowerWeight, upperWeight,
+                           inverseWeightScale, output);
+}
+
+void filterScale(const voodka::EnhancedFilterKernels* kernels,
+                 double color[4], double scale) {
+    if (kernels->backend == VK_ENHANCED_SIMD_BACKEND_AVX2)
+        kernels->scale(color, scale);
+    else
+        scaleColorSse2(color, scale);
+}
+
+bool cpuSupportsSse2() {
+#if defined(_M_X64) || defined(__x86_64__)
+    return true;
+#elif defined(_MSC_VER)
+    int registers[4]{};
+    __cpuid(registers, 1);
+    return (registers[3] & (1 << 26)) != 0;
+#elif defined(__GNUC__) || defined(__clang__)
+    unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
+    return __get_cpuid(1, &eax, &ebx, &ecx, &edx) &&
+           (edx & bit_SSE2) != 0;
+#else
+    return false;
+#endif
+}
+
+uint64_t readXcr0() {
+#if defined(_MSC_VER)
+    return _xgetbv(0);
+#elif defined(__GNUC__) || defined(__clang__)
+    uint32_t eax = 0, edx = 0;
+    __asm__ volatile("xgetbv" : "=a"(eax), "=d"(edx) : "c"(0));
+    return (static_cast<uint64_t>(edx) << 32) | eax;
+#else
+    return 0;
+#endif
+}
+
+bool cpuSupportsAvx2() {
+#if defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || \
+    defined(__i386__)
+    static const bool supported = [] {
+#if defined(_MSC_VER)
+        int registers[4]{};
+        __cpuid(registers, 0);
+        if (registers[0] < 7) return false;
+        __cpuid(registers, 1);
+        constexpr int osxsave = 1 << 27;
+        constexpr int avx = 1 << 28;
+        if ((registers[2] & (osxsave | avx)) != (osxsave | avx))
+            return false;
+        if ((readXcr0() & 0x6u) != 0x6u) return false;
+        __cpuidex(registers, 7, 0);
+        return (registers[1] & (1 << 5)) != 0;
+#elif defined(__GNUC__) || defined(__clang__)
+        unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
+        if (__get_cpuid_max(0, nullptr) < 7 ||
+            !__get_cpuid(1, &eax, &ebx, &ecx, &edx))
+            return false;
+        constexpr unsigned int osxsave = 1u << 27;
+        constexpr unsigned int avx = 1u << 28;
+        if ((ecx & (osxsave | avx)) != (osxsave | avx) ||
+            (readXcr0() & 0x6u) != 0x6u)
+            return false;
+        __cpuid_count(7, 0, eax, ebx, ecx, edx);
+        return (ebx & bit_AVX2) != 0;
+#else
+        return false;
+#endif
+    }();
+    return supported;
+#else
+    return false;
+#endif
+}
+
+const voodka::EnhancedFilterKernels& scalarFilterKernels() {
+    static const voodka::EnhancedFilterKernels kernels{
+        VK_ENHANCED_SIMD_BACKEND_SCALAR, nullptr, nullptr, nullptr};
+    return kernels;
+}
+
+const voodka::EnhancedFilterKernels& sse2FilterKernels() {
+    static const voodka::EnhancedFilterKernels kernels{
+        VK_ENHANCED_SIMD_BACKEND_SSE2, nullptr, nullptr, nullptr};
+    return kernels;
+}
+
+const voodka::EnhancedFilterKernels& avx2FilterKernels() {
+    static const voodka::EnhancedFilterKernels kernels{
+        VK_ENHANCED_SIMD_BACKEND_AVX2,
+        voodka::enhancedBilinearAvx2,
+        voodka::enhancedTrilinearAvx2,
+        voodka::enhancedScaleAvx2};
+    return kernels;
+}
+
+bool filterBackendAvailable(uint32_t backend) {
+    switch (backend) {
+    case VK_ENHANCED_SIMD_BACKEND_AUTO:
+    case VK_ENHANCED_SIMD_BACKEND_SCALAR:
+        return true;
+    case VK_ENHANCED_SIMD_BACKEND_SSE2:
+        return cpuSupportsSse2();
+    case VK_ENHANCED_SIMD_BACKEND_AVX2:
+        return cpuSupportsAvx2();
+    default:
+        return false;
+    }
+}
+
+const voodka::EnhancedFilterKernels* selectFilterKernels(uint32_t backend) {
+    // The measured color-only kernels currently lose to the compiler's scalar
+    // path on the reference CPU. Keep automatic rendering on that oracle until
+    // a batched kernel demonstrates an end-to-end frame-time improvement.
+    if (backend == VK_ENHANCED_SIMD_BACKEND_AUTO)
+        backend = VK_ENHANCED_SIMD_BACKEND_SCALAR;
+    if (!filterBackendAvailable(backend)) return nullptr;
+    switch (backend) {
+    case VK_ENHANCED_SIMD_BACKEND_SCALAR: return &scalarFilterKernels();
+    case VK_ENHANCED_SIMD_BACKEND_SSE2: return &sse2FilterKernels();
+    case VK_ENHANCED_SIMD_BACKEND_AVX2: return &avx2FilterKernels();
+    default: return nullptr;
+    }
+}
 
 enum class PrimitiveKind : uint32_t {
     Triangle,
@@ -745,6 +952,16 @@ public:
             options.color_space > VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT)
             return 0;
 
+        uint32_t requestedFilterBackend = VK_ENHANCED_SIMD_BACKEND_AUTO;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+        requestedFilterBackend =
+            g_filterBackendRequest.load(std::memory_order_acquire);
+#endif
+        const voodka::EnhancedFilterKernels* filterKernels =
+            selectFilterKernels(requestedFilterBackend);
+        if (!filterKernels) return 0;
+
         const uint32_t backgroundThreads =
             options.renderer == VK_ENHANCED_RENDERER_TILED
                 ? backgroundThreadCount(options.workers)
@@ -766,6 +983,7 @@ public:
             return 0;
         }
         options_ = options;
+        filterKernels_ = filterKernels;
         if (options.renderer == VK_ENHANCED_RENDERER_EXACT)
             hasLastStats_ = false;
         return 1;
@@ -782,6 +1000,10 @@ public:
     uint64_t paletteEpoch() const { return paletteEpoch_; }
 
     uint32_t activeWorkerCount() const { return executor_.workerCount(); }
+    uint32_t activeFilterBackend() const {
+        return filterKernels_ ? filterKernels_->backend
+                              : VK_ENHANCED_SIMD_BACKEND_SCALAR;
+    }
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
     void getMipCacheStats(VoodkaEnhancedMipCacheStats* stats) const {
@@ -2253,33 +2475,48 @@ private:
             }
         }
 
-        for (uint32_t channel = 0; channel < 3; ++channel) {
-            double components[4]{};
-            for (uint32_t tap = 0; tap < 4; ++tap) {
-                if (indexedLevel) {
-                    components[tap] = paletteWorkingComponentFor<ColorSpace>(
-                        indexSamples[tap], channel);
-                } else if (generated) {
-                    const size_t component = offsets[tap] * 3u + channel;
-                    if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT)
-                        components[tap] = generatedMip->linearQ16[component];
-                    else
-                        components[tap] = generatedMip->rgb8[component];
-                } else {
-                    const uint8_t encoded = authoredMip->pixels[
-                        static_cast<size_t>(sourceY[tap]) * authoredMip->row_stride +
-                        static_cast<size_t>(sourceX[tap]) * 3u + channel];
-                    if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY)
-                        components[tap] = (static_cast<uint32_t>(encoded) * 63u + 127u) / 255u;
-                    else if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB)
-                        components[tap] = encoded;
-                    else
-                        components[tap] = srgbToLinearQ16()[encoded];
-                }
+        const auto loadComponent = [&](uint32_t tap, uint32_t channel) {
+            if (indexedLevel)
+                return static_cast<double>(paletteWorkingComponentFor<ColorSpace>(
+                    indexSamples[tap], channel));
+            if (generated) {
+                const size_t component = offsets[tap] * 3u + channel;
+                if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT)
+                    return static_cast<double>(generatedMip->linearQ16[component]);
+                else
+                    return static_cast<double>(generatedMip->rgb8[component]);
             }
-            const double top = components[0] + (components[1] - components[0]) * fx;
-            const double bottom = components[2] + (components[3] - components[2]) * fx;
-            rgb[channel] = top + (bottom - top) * fy;
+            const uint8_t encoded = authoredMip->pixels[
+                static_cast<size_t>(sourceY[tap]) * authoredMip->row_stride +
+                static_cast<size_t>(sourceX[tap]) * 3u + channel];
+            if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY)
+                return static_cast<double>(
+                    (static_cast<uint32_t>(encoded) * 63u + 127u) / 255u);
+            else if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB)
+                return static_cast<double>(encoded);
+            else
+                return static_cast<double>(srgbToLinearQ16()[encoded]);
+        };
+        if (filterKernels_ && filterKernels_->backend !=
+                                  VK_ENHANCED_SIMD_BACKEND_SCALAR) {
+            double taps[4][4]{};
+            for (uint32_t tap = 0; tap < 4; ++tap)
+                for (uint32_t channel = 0; channel < 3; ++channel)
+                    taps[tap][channel] = loadComponent(tap, channel);
+            double filtered[4]{};
+            filterBilinear(filterKernels_, taps, fx, fy, filtered);
+            std::copy_n(filtered, 3, rgb);
+        } else {
+            for (uint32_t channel = 0; channel < 3; ++channel) {
+                double components[4]{};
+                for (uint32_t tap = 0; tap < 4; ++tap)
+                    components[tap] = loadComponent(tap, channel);
+                const double top = components[0] +
+                    (components[1] - components[0]) * fx;
+                const double bottom = components[2] +
+                    (components[3] - components[2]) * fx;
+                rgb[channel] = top + (bottom - top) * fy;
+            }
         }
     }
 
@@ -2294,8 +2531,8 @@ private:
                                   double rgb[3]) const {
         u = normalizeCoordinate(u, texture.width, inverseWidth, texture.wrapU);
         v = normalizeCoordinate(v, texture.height, inverseHeight, texture.wrapV);
-        double lowerRgb[3]{};
-        double upperRgb[3]{};
+        double lowerRgb[4]{};
+        double upperRgb[4]{};
         sampleMipLevel<ColorSpace>(
             texture, mipChain, authoredMips, authoredMipCount,
             lod.lowerLevel, u, v, inverseWidth, inverseHeight, lowerRgb);
@@ -2309,17 +2546,33 @@ private:
         const double inverseWeightScale =
             1.0 / static_cast<double>(kTrilinearLodWeightScale);
         const double lowerWeight = kTrilinearLodWeightScale - lod.weightQ12;
-        for (uint32_t channel = 0; channel < 3; ++channel)
-            rgb[channel] = (lowerRgb[channel] * lowerWeight +
-                            upperRgb[channel] * lod.weightQ12) *
-                           inverseWeightScale;
+        if (filterKernels_ && filterKernels_->backend !=
+                                  VK_ENHANCED_SIMD_BACKEND_SCALAR) {
+            double filtered[4]{};
+            filterTrilinear(filterKernels_,
+                lowerRgb, upperRgb, lowerWeight, lod.weightQ12,
+                inverseWeightScale, filtered);
+            std::copy_n(filtered, 3, rgb);
+        } else {
+            for (uint32_t channel = 0; channel < 3; ++channel)
+                rgb[channel] = (lowerRgb[channel] * lowerWeight +
+                                upperRgb[channel] * lod.weightQ12) *
+                               inverseWeightScale;
+        }
     }
 
     template<uint32_t ColorSpace>
     uint8_t shadeAndQuantizeWorkingColor(double rgb[3], uint8_t shade) const {
         const double shadeFactor = 0.25 + 0.75 * shade / 15.0;
-        for (uint32_t channel = 0; channel < 3; ++channel)
-            rgb[channel] *= shadeFactor;
+        if (filterKernels_ && filterKernels_->backend !=
+                                  VK_ENHANCED_SIMD_BACKEND_SCALAR) {
+            double color[4]{rgb[0], rgb[1], rgb[2], 0.0};
+            filterScale(filterKernels_, color, shadeFactor);
+            std::copy_n(color, 3, rgb);
+        } else {
+            for (uint32_t channel = 0; channel < 3; ++channel)
+                rgb[channel] *= shadeFactor;
+        }
         if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
             return colorCubeLookupCompatibility(
                 static_cast<uint8_t>(std::clamp(std::lround(rgb[0]), 0l, 255l)),
@@ -2571,15 +2824,30 @@ private:
             stats->indexedTexelReads += 4;
         }
         double rgb[3]{};
-        for (int c = 0; c < 3; ++c) {
-            const double c00 = paletteWorkingComponentFor<ColorSpace>(i00, c);
-            const double c10 = paletteWorkingComponentFor<ColorSpace>(i10, c);
-            const double c01 = paletteWorkingComponentFor<ColorSpace>(i01, c);
-            const double c11 = paletteWorkingComponentFor<ColorSpace>(i11, c);
-            const double top = c00 + (c10 - c00) * fx;
-            const double bottom = c01 + (c11 - c01) * fx;
-            const double factor = 0.25 + 0.75 * shade / 15.0;
-            rgb[c] = (top + (bottom - top) * fy) * factor;
+        const double factor = 0.25 + 0.75 * shade / 15.0;
+        if (filterKernels_ && filterKernels_->backend !=
+                                  VK_ENHANCED_SIMD_BACKEND_SCALAR) {
+            const std::array<uint8_t, 4> indices{i00, i10, i01, i11};
+            double taps[4][4]{};
+            for (uint32_t tap = 0; tap < 4; ++tap)
+                for (uint32_t channel = 0; channel < 3; ++channel)
+                    taps[tap][channel] =
+                        paletteWorkingComponentFor<ColorSpace>(
+                            indices[tap], channel);
+            double filtered[4]{};
+            filterBilinear(filterKernels_, taps, fx, fy, filtered);
+            filterScale(filterKernels_, filtered, factor);
+            std::copy_n(filtered, 3, rgb);
+        } else {
+            for (int c = 0; c < 3; ++c) {
+                const double c00 = paletteWorkingComponentFor<ColorSpace>(i00, c);
+                const double c10 = paletteWorkingComponentFor<ColorSpace>(i10, c);
+                const double c01 = paletteWorkingComponentFor<ColorSpace>(i01, c);
+                const double c11 = paletteWorkingComponentFor<ColorSpace>(i11, c);
+                const double top = c00 + (c10 - c00) * fx;
+                const double bottom = c01 + (c11 - c01) * fx;
+                rgb[c] = (top + (bottom - top) * fy) * factor;
+            }
         }
         if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
             return colorCubeLookupCompatibility(
@@ -2949,6 +3217,7 @@ private:
     uint32_t paletteRedGroupCount_ = 0;
     uint32_t paletteTreeNodeCount_ = 0;
     int32_t paletteTreeRoot_ = -1;
+    const voodka::EnhancedFilterKernels* filterKernels_ = nullptr;
     std::array<std::array<uint8_t, 256>, 16> shadeMap_{};
     std::list<GeneratedMipChain> generatedMipCache_;
     size_t generatedMipCacheBytes_ = 0;
@@ -2992,6 +3261,20 @@ extern "C" uint32_t vk_enhanced_get_last_stats(
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 extern "C" uint32_t vk_enhanced_active_workers(void) {
     return g_renderer.activeWorkerCount();
+}
+
+extern "C" int vk_enhanced_set_filter_backend(uint32_t backend) {
+    if (!filterBackendAvailable(backend)) return 0;
+    g_filterBackendRequest.store(backend, std::memory_order_release);
+    return 1;
+}
+
+extern "C" uint32_t vk_enhanced_get_filter_backend(void) {
+    return g_renderer.activeFilterBackend();
+}
+
+extern "C" uint32_t vk_enhanced_filter_backend_available(uint32_t backend) {
+    return filterBackendAvailable(backend) ? 1u : 0u;
 }
 
 extern "C" void vk_enhanced_get_mip_cache_stats(

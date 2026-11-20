@@ -2875,6 +2875,166 @@ bool testParallelDeterminism() {
                  "serial fallback", "worker startup failure changed the frame");
 }
 
+bool testFilterKernelBackendParity(const std::string& reportDirectory) {
+    struct BackendReset {
+        ~BackendReset() {
+            vk_enhanced_set_filter_backend(VK_ENHANCED_SIMD_BACKEND_AUTO);
+        }
+    } resetBackend;
+
+    setGrayPalette();
+    std::ofstream parityCapture;
+    if (!reportDirectory.empty()) {
+        parityCapture.open(reportDirectory + "/simd_filter_parity.raw",
+                           std::ios::binary | std::ios::trunc);
+        if (!parityCapture)
+            return check(false, "SIMD visual capture",
+                         "could not create parity capture");
+    }
+
+    std::vector<uint8_t> base(256u * 256u);
+    for (uint32_t y = 0; y < 256; ++y) {
+        for (uint32_t x = 0; x < 256; ++x) {
+            base[y * 256u + x] = static_cast<uint8_t>(
+                (x * 13u + y * 29u + (x ^ (y * 3u))) & 0xffu);
+        }
+    }
+    std::vector<uint8_t> mip128(128u * 128u * 3u);
+    std::vector<uint8_t> mip64(64u * 64u * 3u);
+    for (uint32_t y = 0; y < 128; ++y) {
+        for (uint32_t x = 0; x < 128; ++x) {
+            const size_t offset = (static_cast<size_t>(y) * 128u + x) * 3u;
+            mip128[offset + 0] = static_cast<uint8_t>(x * 2u);
+            mip128[offset + 1] = static_cast<uint8_t>(y * 2u);
+            mip128[offset + 2] = static_cast<uint8_t>((x * 7u + y * 11u) & 0xffu);
+        }
+    }
+    for (uint32_t y = 0; y < 64; ++y) {
+        for (uint32_t x = 0; x < 64; ++x) {
+            const size_t offset = (static_cast<size_t>(y) * 64u + x) * 3u;
+            mip64[offset + 0] = static_cast<uint8_t>(x * 4u);
+            mip64[offset + 1] = static_cast<uint8_t>(y * 4u);
+            mip64[offset + 2] = static_cast<uint8_t>((x * 13u + y * 19u) & 0xffu);
+        }
+    }
+    const VoodkaEnhancedMipLevelV1 mipLevels[2] = {
+        {mip128.data(), mip128.size(), 128, 128, 128u * 3u,
+         VK_ENHANCED_TEXEL_RGB8},
+        {mip64.data(), mip64.size(), 64, 64, 64u * 3u,
+         VK_ENHANCED_TEXEL_RGB8},
+    };
+    VoodkaEnhancedTextureViewV1 view{};
+    view.struct_size = sizeof(view);
+    view.version = VK_ENHANCED_TEXTURE_VIEW_VERSION_1;
+    view.pixels = base.data();
+    view.byte_length = base.size();
+    view.width = 256;
+    view.height = 256;
+    view.row_stride = 256;
+    view.format = VK_ENHANCED_TEXEL_INDEX8;
+    view.palette_identity = 0x53494d4450415249ull;
+    view.palette_epoch = 1;
+    view.mip_levels = mipLevels;
+    view.mip_level_count = 2;
+
+    TriangleJob job{};
+    job.input = makeTriangle({58, 54, 5550, 4, 4},
+                             {260, 66, 5550, 250, 12},
+                             {132, 190, 5550, 36, 252});
+    job.texture = base.data();
+
+    const uint32_t backends[] = {
+        VK_ENHANCED_SIMD_BACKEND_SSE2,
+        VK_ENHANCED_SIMD_BACKEND_AVX2,
+    };
+    const uint32_t filters[] = {
+        VK_ENHANCED_SAMPLER_FILTER_NEAREST,
+        VK_ENHANCED_SAMPLER_FILTER_BILINEAR,
+        VK_ENHANCED_SAMPLER_FILTER_TRILINEAR,
+        VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC,
+    };
+    const auto imageChecksum = [](const std::vector<uint8_t>& pixels) {
+        uint64_t hash = 1469598103934665603ull;
+        for (uint8_t byte : pixels) {
+            hash ^= byte;
+            hash *= 1099511628211ull;
+        }
+        return hash;
+    };
+    for (uint32_t colorSpace = VK_ENHANCED_COLOR_SPACE_COMPATIBILITY;
+         colorSpace <= VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT; ++colorSpace) {
+        Options options{1, 0, VK_ENHANCED_FILTER_BILINEAR, 1, false, false,
+                        colorSpace};
+        for (uint32_t filter : filters) {
+            const VoodkaEnhancedSamplerStateV1 sampler{
+                sizeof(VoodkaEnhancedSamplerStateV1),
+                VK_ENHANCED_SAMPLER_STATE_VERSION_1,
+                filter,
+                VK_ENHANCED_WRAP_REPEAT,
+                VK_ENHANCED_WRAP_REPEAT};
+            if (!check(vk_enhanced_set_filter_backend(
+                           VK_ENHANCED_SIMD_BACKEND_SCALAR) != 0,
+                       "SIMD scalar selection", "scalar backend unavailable"))
+                return false;
+            Surface scalarSurface(0);
+            if (!check(renderWithView({job}, view, &sampler, options,
+                                      scalarSurface),
+                       "SIMD scalar render", "scalar fixture failed to render"))
+                return false;
+            const std::vector<uint8_t> scalarPixels =
+                scalarSurface.logicalPixels();
+            const uint64_t scalarChecksum = imageChecksum(scalarPixels);
+            const bool captureMode =
+                colorSpace == VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB &&
+                filter == VK_ENHANCED_SAMPLER_FILTER_TRILINEAR;
+            if (captureMode && parityCapture.is_open() &&
+                !writeRawFrame(parityCapture, scalarPixels))
+                return check(false, "SIMD visual capture",
+                             "could not write scalar reference frame");
+
+            for (uint32_t backend : backends) {
+                if (!vk_enhanced_filter_backend_available(backend)) continue;
+                if (!check(vk_enhanced_set_filter_backend(backend) != 0,
+                           "SIMD backend selection", "available backend rejected"))
+                    return false;
+                Surface simdSurface(0);
+                if (!check(renderWithView({job}, view, &sampler, options,
+                                          simdSurface),
+                           "SIMD render", "filter fixture failed to render"))
+                    return false;
+                if (!check(vk_enhanced_get_filter_backend() == backend &&
+                               simdSurface.logicalPixels() == scalarPixels &&
+                               imageChecksum(simdSurface.logicalPixels()) ==
+                                   scalarChecksum,
+                           "SIMD scalar parity",
+                           "backend changed indexed output or active dispatch"))
+                    return false;
+                if (captureMode && parityCapture.is_open() &&
+                    !writeRawFrame(parityCapture,
+                                   simdSurface.logicalPixels()))
+                    return check(false, "SIMD visual capture",
+                                 "could not write SIMD comparison frame");
+            }
+        }
+    }
+    if (!check(vk_enhanced_set_filter_backend(
+                   VK_ENHANCED_SIMD_BACKEND_AUTO) != 0,
+               "SIMD auto selection", "automatic backend rejected"))
+        return false;
+    const VoodkaEnhancedRendererOptions autoOptions{
+        VK_ENHANCED_RENDERER_TILED, 1, 0, VK_ENHANCED_FILTER_BILINEAR,
+        1, VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB};
+    if (!check(vk_enhanced_configure(&autoOptions) != 0 &&
+                   vk_enhanced_get_filter_backend() ==
+                       VK_ENHANCED_SIMD_BACKEND_SCALAR,
+               "SIMD auto dispatch", "unmeasured kernel was selected automatically"))
+        return false;
+    if (parityCapture.is_open() && !parityCapture)
+        return check(false, "SIMD visual capture", "capture write failed");
+    std::puts("[enhanced_renderer] scalar/SSE2/AVX2 filter checksums and pixels match for nearest, bilinear, trilinear, and anisotropic modes in all color spaces");
+    return true;
+}
+
 } // namespace
 
 extern "C" void vk_get_palette(uint8_t* rgb768) {
@@ -2926,7 +3086,8 @@ int main(int argc, char** argv) {
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&
           testInternalResolutionAndPoint() &&
-          testSyntheticFilterQuality(reportDirectory);
+          testSyntheticFilterQuality(reportDirectory) &&
+          testFilterKernelBackendParity(reportDirectory);
     if (!ok) return 1;
     if (g_exactFallbackCalls != 0) {
         std::fprintf(stderr, "[enhanced_renderer] unexpected exact fallback in synthetic cases\n");

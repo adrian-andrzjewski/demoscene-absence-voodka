@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-This document defines an iterative texture-filtering architecture for the Voodka Windows x64 port, based on the source reviewed on 2026-11-20. The Phase 0 capture oracles, V1 texture and palette contracts, perspective-gradient stepping, palette-aware mip generation, trilinear LOD, bounded opt-in anisotropy, and deterministic anisotropic quality budgets are implemented; unchecked checklist items remain proposed work. The original DOS source and release assets remain outside this effort.
+This document defines an iterative texture-filtering architecture for the Voodka Windows x64 port, based on the source reviewed on 2026-11-20. The Phase 0 capture oracles, V1 texture and palette contracts, perspective-gradient stepping, palette-aware mip generation, trilinear LOD, bounded opt-in anisotropy, deterministic anisotropic quality budgets, and first measured SSE2/AVX2 color-filter kernels are implemented. Automatic filter dispatch remains scalar because the current SIMD kernels lost on the reference workload; remaining checklist items are proposed work. The original DOS source and release assets remain outside this effort.
 
 The target is a high-quality CPU software renderer for P2/P5 world geometry, with a path to other triangle materials after their semantics are characterized. The shipped exact renderer remains available for historical appearance, deterministic comparisons, and constrained hardware.
 
@@ -36,7 +36,7 @@ The enhanced renderer clips in camera space, stores Q=1/depth, UQ, and VQ at ver
 2. The shared material record carries texture pointers, lookup data, flags, and offsets, but no texture dimensions, stride, format, wrap mode, filter state, or mip-chain reference. See [render_state.h](../port/core/engine/render_state.h#L21).
 3. The legacy enhanced submit entry still assumes a 256x256 image and 256-byte stride. The V1 entry accepts validated dimensions and strides, including the asset set's 256x128, 256x152, 256x172, and 256x200 images. P2/P5 assembly call sites have not yet been migrated to supply descriptors. See [ASSET_FORMATS.md](ASSET_FORMATS.md#3-raw-bitmaps-textures-dat-inc-in-dane).
 4. VGA palette components arrive as 6-bit values. The enhanced renderer now snapshots and clamps them to the 0..63 DAC domain, expands them to display RGB8, and offers a defined sRGB-decoded linear-light mode. Compatibility mode preserves the previous raw-component 16x16x16 lookup; the new modes use a 32x32x32 nearest-palette lookup. See [d3d11_present.cpp](../port/platform/d3d11_present.cpp#L248) and [ENHANCED_RENDERER.md](ENHANCED_RENDERER.md#palette-domains-and-color-space).
-5. The enhanced renderer uses 16x16 tiles and a bounded worker pool. Runtime AVX2 dispatch exists for selected kernels, while texture sampling remains scalar C++ code. See [cpu_renderer.h](../port/core/engine/cpu_renderer.h#L26).
+5. The enhanced renderer uses 16x16 tiles and a bounded worker pool. Existing transform/image kernels use AVX2 dispatch. Filter color arithmetic now has SSE2 and AVX2 implementations behind test/benchmark backend selection; indexed texture fetches, perspective-plane stepping, reciprocal recovery, and LOD/footprint analysis remain scalar. Automatic filter selection stays scalar until a SIMD path improves full-frame timings. See [enhanced_renderer.cpp](../port/platform/enhanced_renderer.cpp) and [enhanced_renderer_avx2.cpp](../port/platform/enhanced_renderer_avx2.cpp).
 6. Internal scale multiplies shaded pixels: scale 2 shades four times as many positions as scale 1; scale 4 shades sixteen times as many. Supersampling helps spatial coverage but does not replace texture-footprint filtering.
 
 Point sampling can alias high-frequency textures into moiré patterns and frame-to-frame shimmer. Perspective footprints vary across a surface, so the filter must adapt to the local mapping. EWA models the projected footprint as a space-varying ellipse; a real-time path should bound its work using prefiltered levels. See Heckbert's [Fundamentals of Texture Mapping and Image Warping](https://www.cs.cmu.edu/~ph/texfund/texfund.pdf).
@@ -284,11 +284,17 @@ Completed items include their evidence below. Unchecked items are future impleme
 
 ### Phase 5 — vectorize and tune memory locality
 
-- [ ] Add SSE2 and AVX2 filter kernels with runtime dispatch.
+- [x] Add measured SSE2 and AVX2 color-filter kernels with safe dispatch and a scalar oracle.
   - **Dependencies:** Stable scalar filter behavior and deterministic rounding.
-  - **Steps:** Vectorize plane stepping, reciprocal refinement, level selection, blend weights, and color math; retain scalar indexed loads where gathers lose; test packed color mip data if useful.
-  - **Benefit:** Uses modern x64 execution width for arithmetic-heavy filter modes.
-  - **Validation:** Compare scalar/SSE2/AVX2 frame checksums and quality metrics; benchmark warm/cold texture caches and all supported filter modes.
+  - **Steps:** Vectorize the four-tap color interpolation, trilinear mip blend, and shade scale. Keep indexed byte fetches and palette resolution scalar. Compile AVX2 in a separate object; gate it with CPUID, OSXSAVE, and XCR0 checks. Expose backend selection only to validation and benchmark builds.
+  - **Benefit:** Establishes a bit-exact SIMD comparison path and a repeatable performance gate without changing the legacy renderer or the default enhanced output.
+  - **Validation:** `enhanced_renderer.unit` compares every pixel and checksum for scalar/SSE2/AVX2 across nearest, bilinear, trilinear, and anisotropic filters in compatibility, display-RGB, and linear-light modes. On the Ryzen 5 3600 Release host, the saved trilinear display-RGB captures were identical. `enhanced_renderer_bench.exe --simd --color-space display` checksums matched and measured 40 warm plus 30 64-MiB-cache-flushed frames per backend/filter. Warm p50 milliseconds (scalar / SSE2 / AVX2) were nearest 2.943 / 3.354 / 2.939, bilinear 6.023 / 6.522 / 6.610, trilinear 14.965 / 15.445 / 16.298, and anisotropic 19.192 / 20.159 / 20.207. Cold-cache p50s were 2.954 / 3.050 / 2.999, 5.967 / 6.670 / 6.728, 14.656 / 15.873 / 16.605, and 18.974 / 19.725 / 20.622 respectively. The AVX2 trilinear/aniso paths were 8.9%/5.3% slower than scalar; SSE2 was also slower on the mip-filtered modes. Compatibility and linear-light runs retained exact checksums and showed the same general result. Therefore AUTO deliberately selects scalar; plane stepping, reciprocal recovery, and level/footprint math remain scalar until a batched implementation demonstrates end-to-end gains. These are synthetic timings, not P2/P5 frame predictions.
+
+- [ ] Batch perspective-plane stepping, reciprocal recovery, and LOD/footprint math.
+  - **Dependencies:** A span-level batch design that preserves top-left coverage, painter order, and scalar tail handling.
+  - **Steps:** Group adjacent eligible samples, vectorize Q/UQ/VQ stepping and quotient recovery, and retain scalar handling for partial coverage, depth rejects, block boundaries, and numerically sensitive cases.
+  - **Benefit:** Targets the per-sample work that color-only kernels did not reduce, while keeping indexed gathers scalar.
+  - **Validation:** Require exact framebuffer checksums against scalar for all filters and color spaces; report p50/p95 for warm and cold caches. Promote to AUTO only after full-frame gains on representative P2/P5 V1 materials.
 
 - [ ] Tune tile size, material ordering, and cache placement from profiling.
   - **Dependencies:** SIMD measurements and stable worker output.

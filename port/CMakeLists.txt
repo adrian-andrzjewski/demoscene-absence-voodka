@@ -352,7 +352,8 @@ set_tests_properties(cpu_renderer.crosscheck PROPERTIES SKIP_RETURN_CODE 77)
 # perspective UVs, depth, palette filtering, supersampling, and worker stability.
 add_executable(enhanced_renderer_selftest
     tools/validate/enhanced_renderer_selftest.cpp
-    platform/enhanced_renderer.cpp)
+    platform/enhanced_renderer.cpp
+    platform/enhanced_renderer_avx2.cpp)
 target_compile_definitions(enhanced_renderer_selftest PRIVATE
     VOODKA_ENHANCED_RENDERER_TESTING)
 target_include_directories(enhanced_renderer_selftest PRIVATE
@@ -366,13 +367,24 @@ add_test(NAME enhanced_renderer.parallel
 # timing varies by host and should not gate correctness tests.
 add_executable(enhanced_renderer_bench
     tools/validate/enhanced_renderer_bench.cpp
-    platform/enhanced_renderer.cpp)
+    platform/enhanced_renderer.cpp
+    platform/enhanced_renderer_avx2.cpp)
 target_compile_definitions(enhanced_renderer_bench PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 target_include_directories(enhanced_renderer_bench PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
     "${CMAKE_SOURCE_DIR}/core/engine")
 target_link_libraries(enhanced_renderer_bench PRIVATE kernel32)
+
+# Keep AVX2 code in its own object so baseline dispatch and scalar fallbacks
+# cannot acquire AVX instructions through compiler auto-vectorization.
+if(MSVC)
+    set_source_files_properties(platform/enhanced_renderer_avx2.cpp
+        PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set_source_files_properties(platform/enhanced_renderer_avx2.cpp
+        PROPERTIES COMPILE_OPTIONS "-mavx2")
+endif()
 
 # QPC microbenchmark for paired scalar/AVX2 timings. Run in Release after build;
 # it does not gate correctness tests or change backend policy automatically.

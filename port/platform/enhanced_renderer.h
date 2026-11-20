@@ -41,6 +41,11 @@ enum {
     VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB = 1,
     /* sRGB-decoded Q16 values for interpolation and nearest-palette search. */
     VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT = 2,
+    /* Reference-renderer filter arithmetic backend controls for validation. */
+    VK_ENHANCED_SIMD_BACKEND_AUTO = 0,
+    VK_ENHANCED_SIMD_BACKEND_SCALAR = 1,
+    VK_ENHANCED_SIMD_BACKEND_SSE2 = 2,
+    VK_ENHANCED_SIMD_BACKEND_AVX2 = 3,
     VK_RENDER_FLAG_ENHANCED_ACTIVE = 0x80000000u,
 };
 
@@ -170,6 +175,10 @@ uint32_t vk_enhanced_get_last_stats(VoodkaEnhancedRendererStats* stats);
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 uint32_t vk_enhanced_active_workers(void);
+/* Manual benchmark/test controls. These are absent from the shipped demo. */
+int vk_enhanced_set_filter_backend(uint32_t backend);
+uint32_t vk_enhanced_get_filter_backend(void);
+uint32_t vk_enhanced_filter_backend_available(uint32_t backend);
 #endif
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 void vk_enhanced_test_fail_next_worker_start(void);
