@@ -92,38 +92,48 @@ stride, repeat-on-both-axes view to preserve existing behavior.
 V1 validates struct size/version, the INDEX8 base format, nonzero dimensions,
 row stride, overflow-safe required storage bytes, optional mip count and
 successive half-size dimensions, and sampler filter/wrap values before
-queueing the triangle. The sampler supports inherited/nearest/bilinear filtering
-and independent repeat/clamp addressing. An optional index offset is applied
-modulo 256 before palette lookup. Null sampler state inherits the renderer-wide
-filter and repeats both axes. Texture and mip pointers and their storage must
-remain immutable and alive through `vk_enhanced_end_frame`; invalid descriptors
-trigger the existing exact fallback.
+queueing the triangle. The sampler supports inherited/nearest/bilinear and
+opt-in trilinear filtering with independent repeat/clamp addressing. An
+optional index offset is applied modulo 256 before palette lookup. Null sampler
+state inherits the renderer-wide nearest/bilinear filter and repeats both axes.
+Texture and mip pointers and their storage must remain immutable and alive
+through `vk_enhanced_end_frame`; invalid descriptors trigger the existing exact
+fallback.
 
-The nearest/bilinear sampler still reads only the base INDEX8 level. Caller
-supplied mip metadata is validated and retained, but not sampled. For V1 views
-without authored mip levels, a nonzero `palette_identity` opts into generated
-mip preparation. It must uniquely identify the current texture contents while
-cached and change whenever those bytes are replaced; zero disables generation
-and caching. `palette_epoch` remains producer metadata, while
-`vk_enhanced_get_palette_epoch()` reports the renderer's captured palette
-epoch. Both epochs participate in the generated-chain key. The P2/P5 assembly
-callers still use the legacy entry point, so production scene submissions do
-not yet provide asset dimensions or opt into this cache. The V1 path is
-currently exercised by unit tests.
+Nearest and bilinear continue to sample only the base INDEX8 level. V1
+trilinear samples caller-provided INDEX8/RGB8 levels, or generated palette-aware
+levels when no authored chain is supplied. INDEX8 mips use the base palette and
+index-offset transform; RGB8 mips are display-encoded, converted to 6-bit VGA
+components in compatibility mode, used directly in display-RGB mode, and
+sRGB-decoded in linear-light mode. If no usable mip chain exists, trilinear
+falls back to base bilinear during primitive preparation.
+
+For V1 views without authored mip levels, a nonzero `palette_identity` opts
+into generated mip preparation. It must uniquely identify the current texture
+contents while cached and change whenever those bytes are replaced; zero
+disables generation and caching. `palette_epoch` remains producer metadata,
+while `vk_enhanced_get_palette_epoch()` reports the renderer's captured
+palette epoch. Both epochs participate in the generated-chain key. The P2/P5
+assembly callers still use the legacy entry point, so production scene
+submissions do not yet provide asset dimensions or opt into this cache. The
+V1 path is exercised by unit tests.
 
 On 2026-11-20, `enhanced_renderer.unit` covered padded rows, 256x128, 256x152,
 256x172, 256x200, 128x152, and odd-sized generated mip levels; U/V repeat and
 clamp edges; bilinear override; index wrapping; optional caller mip metadata;
 palette and color-space cache invalidation; cache hits and LRU eviction; the
-8 MiB payload and 128-entry caps; over-budget base-level rendering; truncated storage; and
-invalid versions, formats, flags, dimensions, and sampler values. The focused
-CTest set (`enhanced_renderer.unit`, `enhanced_renderer.parallel`, and the P2/P5
-scene tests) passed 4/4; the complete unit-labeled suite passed 36/36. The
-capture harness produced identical repeat hashes
-for 475/475 P2 frames and 222/222 P5 frames in both exact and enhanced modes.
-The P2 palette-transition and P5 water-motion PNGs were inspected. These scene
-captures use the legacy submit entry point and validate that the cache addition
-does not change existing scenes; generated mip levels are not sampled yet.
+8 MiB payload and 128-entry caps; over-budget base-level rendering; truncated
+storage; and invalid versions, formats, flags, dimensions, and sampler values.
+Trilinear coverage adds a 16-phase checker, an LOD sweep across rho 1.80–2.20,
+comparison with a per-sample LOD oracle, generated and caller INDEX8/RGB8
+levels, base-bilinear fallback, all three working spaces, and worker-count
+determinism. Palette-index variance across the phase sweep was 1.806414 for
+bilinear and 0.000000 for trilinear; adjacent palette output changed by at most
+2 indices in the scale sweep, and block LOD matched the per-sample oracle with
+zero differing pixels. Four workers were active in the worker-count check. The
+full unit suite passed 36/36, and the focused parallel/production/P2/P5 CTests
+passed 4/4. The capture harness recorded identical repeats across 481 P2 and
+222 P5 frames in exact and enhanced modes; the sample PNGs were inspected.
 
 ## Generated mip cache
 
@@ -134,7 +144,7 @@ base remains authoritative. Each level uses a rounded 2x2 box and ceil-halved
 dimensions, retaining odd edge texels. The final tap repeats across an odd
 repeat seam or duplicates the edge for clamp. The material index offset is
 applied modulo 256 before palette lookup; shading and nearest-palette output
-conversion happen after mip reconstruction in the later sampler.
+conversion happen after mip reconstruction in the trilinear sampler.
 
 The cache key includes texture identity, descriptor shape/stride, producer and
 renderer palette epochs, index transform, U/V wrap modes, and color space.
@@ -144,7 +154,7 @@ to fit is skipped without selecting exact-renderer fallback. Palette changes
 use epoch-keyed lazy rebuilds and retain old entries until LRU pressure. This
 keeps palette-fade work bounded by active texture use, though a texture sampled
 on every changed-palette frame still rebuilds each frame. Caller-provided mip
-metadata is retained as-is and currently suppresses automatic generation.
+metadata suppresses automatic generation and is sampled directly by trilinear.
 
 Run the manual cache benchmark in each working space with:
 
@@ -162,6 +172,56 @@ costs, and multiple active textures add work. One cached 256x256 chain occupied
 65,535 bytes in compatibility/display or 131,070 bytes in linear light. The build/test target includes
 `enhanced_renderer_bench`; use `--color-space compatibility|display|linear`
 with `--mip-cache` to compare modes.
+
+## Trilinear sampling
+
+`VK_ENHANCED_SAMPLER_FILTER_TRILINEAR` is a V1 material override. The global
+renderer options remain nearest/bilinear, and the legacy assembly wrapper does
+not opt in. The renderer derives the 2x2 UV Jacobian from perspective-correct
+quotient-rule gradients and uses its largest singular value `rho` for isotropic
+LOD: `lod = clamp(log2(max(rho, 1)), 0, maxLevel)`. The fractional LOD is
+rounded to a fixed Q12 weight. The selected levels are bilinearly filtered in
+the active color space, blended with that fixed weight, shaded once, then
+quantized once to the current palette.
+
+LOD selection is reused at a two-pixel block anchor when the relative Q change
+across a pixel is at most 1/256; higher curvature uses per-sample LOD. Texel
+coordinates are center-aligned when mapped to each mip extent, then use the
+descriptor's repeat/clamp rules. Authored INDEX8 levels apply the index offset
+before palette lookup; RGB8 levels are assumed display-encoded. Generated
+levels retain the palette-aware working format described above. LOD bias is
+not exposed in V1; the sampler keeps zero bias, and any future control needs a
+versioned descriptor extension.
+
+The stats ABI stays unchanged. Trilinear increments `bilinear_samples` once per
+shaded output pixel. `indexed_texel_reads` counts only actual INDEX8 reads from
+the base or authored INDEX8 levels; generated RGB/Q16 mip fetches are not
+included.
+
+Run the warm-filter comparison in each color space with:
+
+```powershell
+port\bin\Release\enhanced_renderer_bench.exe --trilinear --color-space display
+```
+
+On the AMD Ryzen 5 3600 Release host, the scalar 48-triangle, 64x64-pixel
+minification workload measured these p50 values (9 samples, 8 frames each,
+single worker):
+
+| Color space | Bilinear p50 | Trilinear p50 | Trilinear overhead | MAD (bilinear / trilinear) |
+|---|---:|---:|---:|---:|
+| Compatibility | 13.62 ms | 32.48 ms | 138.5% | 0.17 / 0.49 ms |
+| Display RGB | 13.65 ms | 30.89 ms | 126.4% | 0.25 / 0.54 ms |
+| Linear light | 15.98 ms | 40.85 ms | 155.6% | 1.39 / 4.05 ms |
+
+The cold first-use frame took 33.13–40.46 ms across the three runs; it includes
+preparing and drawing all 48 triangles as well as building the shared chain.
+This is a dense synthetic workload, not a P2/P5 frame prediction. Its 2.26–2.56x
+warm trilinear cost keeps the mode opt-in until representative materials and
+SIMD kernels are profiled. The selftest also wrote bilinear/trilinear checker
+frames and `frames2img` output was inspected: the
+bilinear frame retained phase-dependent checker detail, while trilinear
+resolved it to a stable average.
 
 ## Palette domains and color space
 
@@ -370,9 +430,11 @@ null statistics pointer at covered pixels.
 The counter meanings are: `primitive_count` is prepared primitives;
 `tile_count` is the full screen tile grid; `covered_samples` passes edge
 coverage before depth rejection; `shaded_samples` passes depth; nearest and
-bilinear counts are successful texture samples; `indexed_texel_reads` counts
-the indexed texture loads (four per bilinear sample); `fallback` indicates an
-exact-renderer fallback. Tile-local counters are summed after workers finish.
+bilinear counts are successful texture samples (trilinear contributes one
+bilinear sample); `indexed_texel_reads` counts actual INDEX8 loads (four for a
+base bilinear sample, and only indexed levels for trilinear); generated RGB/Q16
+mip reads are not counted; `fallback` indicates an exact-renderer fallback.
+Tile-local counters are summed after workers finish.
 
 ## Historical measurement snapshot before V1 texture views
 

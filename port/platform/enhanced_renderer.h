@@ -23,6 +23,7 @@ enum {
     VK_ENHANCED_SAMPLER_FILTER_INHERIT = 0,
     VK_ENHANCED_SAMPLER_FILTER_NEAREST = 1,
     VK_ENHANCED_SAMPLER_FILTER_BILINEAR = 2,
+    VK_ENHANCED_SAMPLER_FILTER_TRILINEAR = 3,
     VK_ENHANCED_WRAP_REPEAT = 0,
     VK_ENHANCED_WRAP_CLAMP = 1,
     VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET = 1,
@@ -56,8 +57,8 @@ typedef struct VoodkaEnhancedTriangleInput {
     VoodkaEnhancedVertexInput vertex[3];
 } VoodkaEnhancedTriangleInput;
 
-/* Optional mip metadata is retained by the enhanced command for future LOD
- * filters. The current nearest/bilinear sampler reads only the base level. */
+/* Optional caller-provided mip metadata is validated and retained by the
+ * enhanced command. RGB8 levels use display-encoded RGB byte components. */
 typedef struct VoodkaEnhancedMipLevelV1 {
     const uint8_t* pixels;
     uint64_t byte_length;
@@ -93,7 +94,10 @@ typedef struct VoodkaEnhancedTextureViewV1 {
     uint32_t reserved;
 } VoodkaEnhancedTextureViewV1;
 
-/* INHERIT uses the renderer-wide filter selected in VoodkaEnhancedRendererOptions. */
+/* INHERIT uses the renderer-wide nearest/bilinear filter selected in
+ * VoodkaEnhancedRendererOptions. TRILINEAR is a V1-only opt-in and requires
+ * a generated or caller-provided mip chain; without one it falls back to
+ * base-level bilinear. */
 typedef struct VoodkaEnhancedSamplerStateV1 {
     uint32_t struct_size;
     uint32_t version;

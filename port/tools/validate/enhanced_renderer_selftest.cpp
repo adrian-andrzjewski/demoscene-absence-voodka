@@ -863,6 +863,270 @@ bool testPaletteAwareMipGeneration() {
                  "mip cache entry cap", "small chains exceeded cache entry or payload limits");
 }
 
+bool testTrilinearMipSampling(const std::string& reportDirectory) {
+    setGrayPalette();
+    constexpr uint32_t textureSize = 256;
+    std::vector<uint8_t> checker(textureSize * textureSize);
+    for (uint32_t y = 0; y < textureSize; ++y)
+        for (uint32_t x = 0; x < textureSize; ++x)
+            checker[static_cast<size_t>(y) * textureSize + x] =
+                ((x + y) & 1u) ? 63 : 0;
+
+    auto mipView = makeTextureView(
+        checker.data(), checker.size(), textureSize, textureSize, textureSize);
+    mipView.palette_identity = 0x564f4f444b414d50ull;
+    mipView.palette_epoch = 1;
+    auto baseOnlyView = mipView;
+    baseOnlyView.palette_identity = 0;
+    const auto trilinearSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_TRILINEAR, VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_WRAP_REPEAT);
+    const auto bilinearSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_BILINEAR, VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_WRAP_REPEAT);
+
+    const auto makeFootprintJob = [&](double rho, double phase) {
+        const double baseU = rho > 3.0 ? 16.0 + phase
+                                       : 64.0 - 22.5 * rho + phase;
+        const double baseV = rho > 3.0 ? 16.0 + phase
+                                       : 64.0 - 24.5 * rho + phase;
+        const auto input = makeTriangle(
+            {128, 68, 5550, baseU, baseV},
+            {192, 68, 5550, baseU + 64.0 * rho, baseV},
+            {128, 132, 5550, baseU, baseV + 64.0 * rho});
+        return TriangleJob{input, checker.data()};
+    };
+
+    std::array<uint8_t, 16> bilinearPhases{};
+    std::array<uint8_t, 16> trilinearPhases{};
+    std::array<std::vector<uint8_t>, 16> bilinearFrames{};
+    std::array<std::vector<uint8_t>, 16> trilinearFrames{};
+    const Options displayOptions{
+        1, 0, VK_ENHANCED_FILTER_BILINEAR, 1, false, false,
+        VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB};
+    for (uint32_t phase = 0; phase < bilinearPhases.size(); ++phase) {
+        const TriangleJob job = makeFootprintJob(3.5, phase / 16.0);
+        Surface bilinearSurface(0), trilinearSurface(0);
+        if (!check(renderWithView({job}, baseOnlyView, &bilinearSampler,
+                                  displayOptions, bilinearSurface) &&
+                   renderWithView({job}, mipView, &trilinearSampler,
+                                  displayOptions, trilinearSurface),
+                   "trilinear phase sweep", "phase sample failed to render"))
+            return false;
+        bilinearPhases[phase] = bilinearSurface.at(150, 92);
+        trilinearPhases[phase] = trilinearSurface.at(150, 92);
+        bilinearFrames[phase] = bilinearSurface.logicalPixels();
+        trilinearFrames[phase] = trilinearSurface.logicalPixels();
+    }
+    const auto phaseRange = [](const auto& samples) {
+        const auto bounds = std::minmax_element(samples.begin(), samples.end());
+        return static_cast<uint32_t>(*bounds.second - *bounds.first);
+    };
+    if (!check(phaseRange(bilinearPhases) >= 8,
+               "trilinear phase sweep", "base bilinear reference did not expose checker shimmer"))
+        return false;
+    if (!check(phaseRange(trilinearPhases) <= 1,
+               "trilinear phase sweep", "generated mip sampling did not suppress phase shimmer"))
+        return false;
+    const auto temporalVariance = [](const auto& frames) {
+        double totalVariance = 0.0;
+        const size_t pixelCount = frames.front().size();
+        for (size_t pixel = 0; pixel < pixelCount; ++pixel) {
+            double mean = 0.0;
+            for (const auto& frame : frames) mean += frame[pixel];
+            mean /= frames.size();
+            double variance = 0.0;
+            for (const auto& frame : frames) {
+                const double delta = frame[pixel] - mean;
+                variance += delta * delta;
+            }
+            totalVariance += variance / frames.size();
+        }
+        return totalVariance / pixelCount;
+    };
+    const double bilinearVariance = temporalVariance(bilinearFrames);
+    const double trilinearVariance = temporalVariance(trilinearFrames);
+    if (!check(trilinearVariance <= bilinearVariance * 0.01,
+               "trilinear temporal variance", "phase sweep variance remained too high"))
+        return false;
+    std::fprintf(stdout,
+        "[enhanced_renderer] checker phase luminance-index variance bilinear=%.6f trilinear=%.6f ratio=%.6f\n",
+        bilinearVariance, trilinearVariance,
+        bilinearVariance > 0.0 ? trilinearVariance / bilinearVariance : 0.0);
+    const TriangleJob minified = makeFootprintJob(3.5, 0.25);
+
+    uint32_t mipWidth = 0;
+    uint32_t mipHeight = 0;
+    uint32_t componentBytes = 0;
+    uint64_t mipBytes = 0;
+    const void* mipPixels = nullptr;
+    if (!check(vk_enhanced_test_get_mip_level(
+                   mipView.palette_identity, 0, &mipWidth, &mipHeight,
+                   &componentBytes, &mipPixels, &mipBytes) &&
+               mipWidth == 128 && mipHeight == 128 && mipPixels && mipBytes,
+               "trilinear generated chain", "sampling did not prepare a valid first mip"))
+        return false;
+
+    std::vector<uint8_t> authoredIndices(128u * 128u, 63);
+    VoodkaEnhancedMipLevelV1 authoredIndexLevel{
+        authoredIndices.data(), authoredIndices.size(), 128, 128, 128,
+        VK_ENHANCED_TEXEL_INDEX8};
+    auto authoredIndexView = baseOnlyView;
+    authoredIndexView.mip_levels = &authoredIndexLevel;
+    authoredIndexView.mip_level_count = 1;
+    Surface authoredIndexSurface(0);
+    if (!check(renderWithView({minified}, authoredIndexView, &trilinearSampler,
+                              displayOptions, authoredIndexSurface),
+               "trilinear authored INDEX8 mip", "indexed mip level failed to render"))
+        return false;
+
+    std::vector<uint8_t> authoredRgb(128u * 128u * 3u, 255);
+    VoodkaEnhancedMipLevelV1 authoredRgbLevel{
+        authoredRgb.data(), authoredRgb.size(), 128, 128, 128u * 3u,
+        VK_ENHANCED_TEXEL_RGB8};
+    auto authoredRgbView = baseOnlyView;
+    authoredRgbView.mip_levels = &authoredRgbLevel;
+    authoredRgbView.mip_level_count = 1;
+    Surface authoredRgbSurface(0);
+    if (!check(renderWithView({minified}, authoredRgbView, &trilinearSampler,
+                              displayOptions, authoredRgbSurface),
+               "trilinear authored RGB8 mip", "RGB mip level failed to render"))
+        return false;
+    const auto whiteTexture = solidTexture(63);
+    const auto whiteView = makeTextureView(
+        whiteTexture.data(), whiteTexture.size(), 256, 256, 256);
+    const TriangleJob whiteJob{minified.input, whiteTexture.data()};
+    Surface whiteBaseSurface(0);
+    if (!check(renderWithView({whiteJob}, whiteView, &bilinearSampler,
+                              displayOptions, whiteBaseSurface) &&
+               authoredIndexSurface.logicalPixels() == whiteBaseSurface.logicalPixels() &&
+               authoredRgbSurface.logicalPixels() == whiteBaseSurface.logicalPixels(),
+               "trilinear authored mip formats",
+               "INDEX8/RGB8 mip interpretation did not match its white-color reference"))
+        return false;
+
+    if (!reportDirectory.empty()) {
+        const TriangleJob captureJob = makeFootprintJob(3.5, 0.25);
+        std::ofstream capture(reportDirectory + "/trilinear_mip_comparison.raw",
+                              std::ios::binary | std::ios::trunc);
+        for (const auto* mode : {&bilinearSampler, &trilinearSampler}) {
+            Surface surface(0);
+            if (!capture ||
+                !renderWithView({captureJob},
+                    mode == &bilinearSampler ? baseOnlyView : mipView,
+                    mode, displayOptions, surface))
+                return check(false, "trilinear visual capture",
+                             "could not render comparison image");
+            const std::vector<uint8_t> pixels = surface.logicalPixels();
+            capture.write(reinterpret_cast<const char*>(pixels.data()),
+                          static_cast<std::streamsize>(pixels.size()));
+            for (uint8_t channel : g_palette) {
+                const uint8_t sixBit = static_cast<uint8_t>(
+                    (channel * 63u + 127u) / 255u);
+                capture.put(static_cast<char>(sixBit));
+            }
+        }
+        if (!capture)
+            return check(false, "trilinear visual capture",
+                         "failed writing comparison frames");
+    }
+
+    std::array<uint8_t, 9> lodBoundarySamples{};
+    constexpr std::array<double, 9> footprintScales{
+        1.80, 1.85, 1.90, 1.95, 2.00, 2.05, 2.10, 2.15, 2.20};
+    for (size_t i = 0; i < footprintScales.size(); ++i) {
+        const TriangleJob job = makeFootprintJob(footprintScales[i], 0.0);
+        Surface surface(0);
+        if (!check(renderWithView({job}, mipView, &trilinearSampler,
+                                  displayOptions, surface),
+                   "trilinear LOD boundary", "scale sweep sample failed to render"))
+            return false;
+        lodBoundarySamples[i] = surface.at(150, 92);
+    }
+    uint32_t maxBoundaryDelta = 0;
+    for (size_t i = 1; i < lodBoundarySamples.size(); ++i) {
+        const uint32_t difference = lodBoundarySamples[i] > lodBoundarySamples[i - 1]
+            ? lodBoundarySamples[i] - lodBoundarySamples[i - 1]
+            : lodBoundarySamples[i - 1] - lodBoundarySamples[i];
+        maxBoundaryDelta = std::max(maxBoundaryDelta, difference);
+        if (!check(difference <= 8, "trilinear LOD boundary",
+                   "palette output jumped while crossing a mip boundary"))
+            return false;
+    }
+    std::fprintf(stdout,
+        "[enhanced_renderer] trilinear LOD sweep rho=1.80..2.20 max_adjacent_palette_delta=%u\n",
+        maxBoundaryDelta);
+
+    Surface trilinearBaseOnly(0), explicitBilinear(0);
+    if (!check(renderWithView({minified}, baseOnlyView, &trilinearSampler,
+                              {1, 0, VK_ENHANCED_FILTER_BILINEAR, 1},
+                              trilinearBaseOnly) &&
+               renderWithView({minified}, baseOnlyView, &bilinearSampler,
+                              {1, 0, VK_ENHANCED_FILTER_BILINEAR, 1},
+                              explicitBilinear),
+               "trilinear base fallback", "base-only fallback frame failed"))
+        return false;
+    if (!check(trilinearBaseOnly.logicalPixels() == explicitBilinear.logicalPixels(),
+               "trilinear base fallback", "missing mip data changed bilinear output"))
+        return false;
+
+    std::vector<TriangleJob> parallelJobs(64, minified);
+    Surface serialSurface(0), parallelSurface(0);
+    if (!check(renderWithView(parallelJobs, mipView, &trilinearSampler,
+                              {1, 0, VK_ENHANCED_FILTER_BILINEAR, 1}, serialSurface) &&
+               renderWithView(parallelJobs, mipView, &trilinearSampler,
+                              {1, 0, VK_ENHANCED_FILTER_BILINEAR, 4}, parallelSurface),
+               "trilinear worker determinism", "serial or worker frame failed"))
+        return false;
+    if (!check(serialSurface.logicalPixels() == parallelSurface.logicalPixels(),
+               "trilinear worker determinism", "output changed across worker counts"))
+        return false;
+    const uint32_t activeWorkers = vk_enhanced_active_workers();
+
+    const TriangleJob perspectiveJob{
+        makeTriangle({128, 68, 5550, 16.0, 16.0},
+                     {192, 68, 5570, 240.0, 16.0},
+                     {128, 132, 5530, 16.0, 240.0}),
+        checker.data()};
+    Surface blockLodSurface(0), scalarLodSurface(0);
+    if (!check(renderWithView({perspectiveJob}, mipView, &trilinearSampler,
+                              displayOptions, blockLodSurface),
+               "trilinear perspective LOD", "block-selected LOD frame failed"))
+        return false;
+    {
+        ScalarUvOracleScope scalarLodOracle(true);
+        if (!check(renderWithView({perspectiveJob}, mipView, &trilinearSampler,
+                                  displayOptions, scalarLodSurface),
+                   "trilinear perspective LOD", "per-sample LOD oracle frame failed"))
+            return false;
+    }
+    const auto blockPixels = blockLodSurface.logicalPixels();
+    const auto scalarPixels = scalarLodSurface.logicalPixels();
+    size_t lodOracleDifferences = 0;
+    for (size_t i = 0; i < blockPixels.size(); ++i)
+        if (blockPixels[i] != scalarPixels[i]) ++lodOracleDifferences;
+    if (!check(lodOracleDifferences <= 32,
+               "trilinear perspective LOD",
+               "two-pixel LOD reuse diverged from the per-sample oracle"))
+        return false;
+    std::fprintf(stdout,
+        "[enhanced_renderer] trilinear worker_count=%u per-sample_Lod_oracle_differences=%zu\n",
+        activeWorkers, lodOracleDifferences);
+
+    for (uint32_t colorSpace = VK_ENHANCED_COLOR_SPACE_COMPATIBILITY;
+         colorSpace <= VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT; ++colorSpace) {
+        Surface surface(0);
+        const Options colorSpaceOptions{
+            1, 0, VK_ENHANCED_FILTER_BILINEAR, 1, false, false, colorSpace};
+        if (!check(renderWithView({minified}, mipView, &trilinearSampler,
+                                  colorSpaceOptions, surface),
+                   "trilinear color space", "a configured working space failed to render"))
+            return false;
+    }
+    return check(g_exactFallbackCalls == 0, "trilinear sampling",
+                 "valid trilinear descriptors selected exact fallback");
+}
+
 bool testInvalidTextureViewsFallBack() {
     setGrayPalette();
     constexpr uint32_t width = 128;
@@ -912,7 +1176,7 @@ bool testInvalidTextureViewsFallBack() {
     invalid.mip_level_count = 1;
     if (!expectFallback("invalid mip dimensions", invalid, sampler)) return false;
     VoodkaEnhancedSamplerStateV1 invalidSampler = sampler;
-    invalidSampler.filter = VK_ENHANCED_SAMPLER_FILTER_BILINEAR + 1;
+    invalidSampler.filter = VK_ENHANCED_SAMPLER_FILTER_TRILINEAR + 1;
     if (!expectFallback("invalid sampler filter", baseView, invalidSampler)) return false;
 
     const bool expectedFallbacks = g_exactFallbackCalls == 8;
@@ -2009,6 +2273,7 @@ int main(int argc, char** argv) {
           testTextureWrapSeam() &&
           testTextureViewDimensionsAndSamplers() &&
           testPaletteAwareMipGeneration() &&
+          testTrilinearMipSampling(reportDirectory) &&
           testInvalidTextureViewsFallBack() &&
           testDepthBufferAndPainterOrder() &&
           testPaletteNormalizationEpochAndQuantizer() &&
@@ -2024,7 +2289,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "[enhanced_renderer] unexpected exact fallback in synthetic cases\n");
         return 2;
     }
-    std::puts("[enhanced_renderer] clipping, coverage, UVs, texture views, mip generation/cache, samplers, depth, "
+    std::puts("[enhanced_renderer] clipping, coverage, UVs, texture views, mip generation/cache, trilinear, samplers, depth, "
               "palette spaces/epochs/quantization, statistics, scale, synthetic quality, "
               "and workers passed");
     return 0;

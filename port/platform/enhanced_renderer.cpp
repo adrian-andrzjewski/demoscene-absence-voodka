@@ -44,6 +44,8 @@ constexpr size_t kColorCubeEntries =
     static_cast<size_t>(kColorCubeSide) * kColorCubeSide * kColorCubeSide;
 constexpr int kPerspectiveBlockSize = 2;
 constexpr double kPerspectiveUvErrorTolerance = 1.0 / 4096.0;
+constexpr uint32_t kTrilinearLodWeightScale = 1u << 12;
+constexpr double kTrilinearBlockRelativeQThreshold = 1.0 / 256.0;
 
 uint8_t normalizeVga6ToRgb8(uint8_t value) {
     const uint32_t clamped = std::min<uint32_t>(value, 63);
@@ -113,6 +115,13 @@ struct PerspectiveUv {
     double inverseQ = 0.0;
 };
 
+struct MipLodSelection {
+    uint32_t lowerLevel = 0;
+    uint32_t upperLevel = 0;
+    uint32_t weightQ12 = 0;
+    bool valid = false;
+};
+
 bool recoverPerspectiveUv(double q, double uOverQ, double vOverQ,
                           double dqdx, double dqdy,
                           double duOverQdx, double duOverQdy,
@@ -130,6 +139,34 @@ bool recoverPerspectiveUv(double q, double uOverQ, double vOverQ,
     return std::isfinite(result.u) && std::isfinite(result.v) &&
            std::isfinite(result.dudx) && std::isfinite(result.dvdx) &&
            std::isfinite(result.dudy) && std::isfinite(result.dvdy);
+}
+
+MipLodSelection selectTrilinearMipLevels(const PerspectiveUv& footprint,
+                                         uint32_t maxLevel) {
+    const double xx = footprint.dudx * footprint.dudx +
+                      footprint.dvdx * footprint.dvdx;
+    const double yy = footprint.dudy * footprint.dudy +
+                      footprint.dvdy * footprint.dvdy;
+    const double xy = footprint.dudx * footprint.dudy +
+                      footprint.dvdx * footprint.dvdy;
+    const double majorSquared = 0.5 * (
+        xx + yy + std::hypot(xx - yy, 2.0 * xy));
+    const double rho = std::sqrt(std::max(0.0, majorSquared));
+    if (!std::isfinite(rho)) return {};
+
+    const double lod = std::clamp(std::log2(std::max(rho, 1.0)),
+                                  0.0, static_cast<double>(maxLevel));
+    uint32_t lowerLevel = static_cast<uint32_t>(std::floor(lod));
+    uint32_t weightQ12 = static_cast<uint32_t>(std::lround(
+        (lod - lowerLevel) * kTrilinearLodWeightScale));
+    if (weightQ12 == kTrilinearLodWeightScale && lowerLevel < maxLevel) {
+        ++lowerLevel;
+        weightQ12 = 0;
+    }
+    return {lowerLevel,
+            weightQ12 == 0 ? lowerLevel : std::min(lowerLevel + 1, maxLevel),
+            weightQ12,
+            true};
 }
 
 bool approximateNextPerspectiveUv(const PerspectiveUv& start, double qNext,
@@ -253,6 +290,7 @@ static_assert(sizeof(TextureSamplingState) == 32);
 
 constexpr uint8_t kTextureSamplingIndexOffset = 0x01;
 constexpr uint8_t kTextureSamplingFast256Repeat = 0x02;
+constexpr uint8_t kTextureFilterTrilinear = 2;
 
 struct GeneratedMipCacheKey {
     uint64_t byteLength = 0;
@@ -308,6 +346,8 @@ struct PreparedPrimitive {
     ScreenVertex vertex[3]{};
     TextureSamplingState texture{};
     const GeneratedMipChain* generatedMips = nullptr;
+    const VoodkaEnhancedMipLevelV1* authoredMips = nullptr;
+    uint32_t authoredMipCount = 0;
     int minX = 0;
     int minY = 0;
     int maxX = -1;
@@ -398,7 +438,7 @@ bool isValidTextureViewV1(const VoodkaEnhancedTextureViewV1& view) {
 bool isValidSamplerStateV1(const VoodkaEnhancedSamplerStateV1& sampler) {
     return sampler.struct_size >= sizeof(VoodkaEnhancedSamplerStateV1) &&
            sampler.version == VK_ENHANCED_SAMPLER_STATE_VERSION_1 &&
-           sampler.filter <= VK_ENHANCED_SAMPLER_FILTER_BILINEAR &&
+           sampler.filter <= VK_ENHANCED_SAMPLER_FILTER_TRILINEAR &&
            sampler.wrap_u <= VK_ENHANCED_WRAP_CLAMP &&
            sampler.wrap_v <= VK_ENHANCED_WRAP_CLAMP;
 }
@@ -1675,11 +1715,17 @@ private:
                                 p.vertex[2].x, p.vertex[2].y);
             if (area == 0) continue;
             if (area < 0) std::swap(p.vertex[1], p.vertex[2]);
-            const uint32_t filter = sampler.filter == VK_ENHANCED_SAMPLER_FILTER_INHERIT
+            uint32_t filter = sampler.filter == VK_ENHANCED_SAMPLER_FILTER_INHERIT
                 ? options_.filter
                 : (sampler.filter == VK_ENHANCED_SAMPLER_FILTER_NEAREST
                        ? VK_ENHANCED_FILTER_NEAREST
-                       : VK_ENHANCED_FILTER_BILINEAR);
+                       : sampler.filter == VK_ENHANCED_SAMPLER_FILTER_TRILINEAR
+                           ? kTextureFilterTrilinear
+                           : VK_ENHANCED_FILTER_BILINEAR);
+            if (filter == kTextureFilterTrilinear &&
+                (!generatedMips || generatedMips->levels.empty()) &&
+                view.mip_level_count == 0)
+                filter = VK_ENHANCED_FILTER_BILINEAR;
             p.texture.pixels = view.pixels;
             p.texture.width = view.width;
             p.texture.height = view.height;
@@ -1689,12 +1735,15 @@ private:
             p.texture.wrapU = static_cast<uint8_t>(sampler.wrap_u);
             p.texture.wrapV = static_cast<uint8_t>(sampler.wrap_v);
             p.generatedMips = generatedMips;
+            p.authoredMips = view.mip_levels;
+            p.authoredMipCount = view.mip_level_count;
             if (view.transform_flags & VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET)
                 p.texture.flags |= kTextureSamplingIndexOffset;
             if (view.width == 256 && view.height == 256 &&
                 view.row_stride == 256 && sampler.wrap_u == VK_ENHANCED_WRAP_REPEAT &&
                 sampler.wrap_v == VK_ENHANCED_WRAP_REPEAT &&
-                !(view.transform_flags & VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET))
+                !(view.transform_flags & VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET) &&
+                p.texture.filter != kTextureFilterTrilinear)
                 p.texture.flags |= kTextureSamplingFast256Repeat;
             p.exactCommand = commandIndex;
             p.shade = shade;
@@ -1908,11 +1957,221 @@ private:
     }
 
     template<uint32_t ColorSpace>
+    void sampleMipLevel(const TextureSamplingState& texture,
+                        const GeneratedMipChain* mipChain,
+                        const VoodkaEnhancedMipLevelV1* authoredMips,
+                        uint32_t authoredMipCount,
+                        uint32_t levelIndex, double u, double v,
+                        double inverseWidth, double inverseHeight,
+                        double rgb[3]) const {
+        const bool baseLevel = levelIndex == 0;
+        const bool generated = !baseLevel && mipChain;
+        const GeneratedMipLevel* generatedMip = generated
+            ? &mipChain->levels[levelIndex - 1] : nullptr;
+        const VoodkaEnhancedMipLevelV1* authoredMip =
+            !baseLevel && !generated && levelIndex <= authoredMipCount
+                ? &authoredMips[levelIndex - 1] : nullptr;
+        const uint32_t width = baseLevel ? texture.width
+            : generated ? generatedMip->width : authoredMip->width;
+        const uint32_t height = baseLevel ? texture.height
+            : generated ? generatedMip->height : authoredMip->height;
+        double levelU = u;
+        double levelV = v;
+        if (!baseLevel) {
+            // Texel coordinates use integer centers. Align those centers to
+            // the normalized extent of the mip level before filtering.
+            levelU = (u + 0.5) * (width * inverseWidth) - 0.5;
+            levelV = (v + 0.5) * (height * inverseHeight) - 0.5;
+            if (texture.wrapU == VK_ENHANCED_WRAP_REPEAT) {
+                if (levelU < 0.0) levelU += width;
+                else if (levelU >= width) levelU -= width;
+            } else {
+                levelU = std::clamp(levelU, 0.0, static_cast<double>(width - 1));
+            }
+            if (texture.wrapV == VK_ENHANCED_WRAP_REPEAT) {
+                if (levelV < 0.0) levelV += height;
+                else if (levelV >= height) levelV -= height;
+            } else {
+                levelV = std::clamp(levelV, 0.0, static_cast<double>(height - 1));
+            }
+        }
+
+        const double floorU = std::floor(levelU);
+        const double floorV = std::floor(levelV);
+        const uint32_t x0 = static_cast<uint32_t>(floorU);
+        const uint32_t y0 = static_cast<uint32_t>(floorV);
+        const uint32_t x1 = texture.wrapU == VK_ENHANCED_WRAP_REPEAT
+            ? (x0 + 1 < width ? x0 + 1 : 0)
+            : std::min(x0 + 1, width - 1);
+        const uint32_t y1 = texture.wrapV == VK_ENHANCED_WRAP_REPEAT
+            ? (y0 + 1 < height ? y0 + 1 : 0)
+            : std::min(y0 + 1, height - 1);
+        const double fx = levelU - floorU;
+        const double fy = levelV - floorV;
+        const size_t offsets[4] = {
+            static_cast<size_t>(y0) * width + x0,
+            static_cast<size_t>(y0) * width + x1,
+            static_cast<size_t>(y1) * width + x0,
+            static_cast<size_t>(y1) * width + x1,
+        };
+        uint8_t indexSamples[4]{};
+        const bool indexedLevel = baseLevel ||
+            (authoredMip && authoredMip->format == VK_ENHANCED_TEXEL_INDEX8);
+        const uint32_t sourceX[4]{x0, x1, x0, x1};
+        const uint32_t sourceY[4]{y0, y0, y1, y1};
+        if (indexedLevel) {
+            const uint8_t* source = baseLevel ? texture.pixels : authoredMip->pixels;
+            const uint32_t sourceStride = baseLevel
+                ? texture.rowStride : authoredMip->row_stride;
+            indexSamples[0] = source[
+                static_cast<size_t>(y0) * sourceStride + x0];
+            indexSamples[1] = source[static_cast<size_t>(y0) * sourceStride + x1];
+            indexSamples[2] = source[static_cast<size_t>(y1) * sourceStride + x0];
+            indexSamples[3] = source[static_cast<size_t>(y1) * sourceStride + x1];
+            if (texture.flags & kTextureSamplingIndexOffset) {
+                for (uint8_t& index : indexSamples)
+                    index = transformIndex(index, texture);
+            }
+        }
+
+        for (uint32_t channel = 0; channel < 3; ++channel) {
+            double components[4]{};
+            for (uint32_t tap = 0; tap < 4; ++tap) {
+                if (indexedLevel) {
+                    components[tap] = paletteWorkingComponentFor<ColorSpace>(
+                        indexSamples[tap], channel);
+                } else if (generated) {
+                    const size_t component = offsets[tap] * 3u + channel;
+                    if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT)
+                        components[tap] = generatedMip->linearQ16[component];
+                    else
+                        components[tap] = generatedMip->rgb8[component];
+                } else {
+                    const uint8_t encoded = authoredMip->pixels[
+                        static_cast<size_t>(sourceY[tap]) * authoredMip->row_stride +
+                        static_cast<size_t>(sourceX[tap]) * 3u + channel];
+                    if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY)
+                        components[tap] = (static_cast<uint32_t>(encoded) * 63u + 127u) / 255u;
+                    else if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB)
+                        components[tap] = encoded;
+                    else
+                        components[tap] = srgbToLinearQ16()[encoded];
+                }
+            }
+            const double top = components[0] + (components[1] - components[0]) * fx;
+            const double bottom = components[2] + (components[3] - components[2]) * fx;
+            rgb[channel] = top + (bottom - top) * fy;
+        }
+    }
+
+    template<uint32_t ColorSpace>
+    uint8_t sampleColorTrilinear(const TextureSamplingState& texture,
+                                 const GeneratedMipChain* mipChain,
+                                 const VoodkaEnhancedMipLevelV1* authoredMips,
+                                 uint32_t authoredMipCount,
+                                 const PerspectiveUv& footprint,
+                                 const MipLodSelection* selectedLod,
+                                 double u, double v, uint8_t shade,
+                                 double inverseWidth, double inverseHeight,
+                                 TileRenderStats* stats) const {
+        const uint32_t maxLevel = mipChain
+            ? static_cast<uint32_t>(mipChain->levels.size())
+            : authoredMipCount;
+        const MipLodSelection localLod = selectedLod && selectedLod->valid
+            ? *selectedLod : selectTrilinearMipLevels(footprint, maxLevel);
+        if (!localLod.valid) {
+            TextureSamplingState bilinear = texture;
+            bilinear.filter = VK_ENHANCED_FILTER_BILINEAR;
+            return sampleColorGeneric<ColorSpace>(
+                bilinear, u, v, shade, inverseWidth, inverseHeight, stats);
+        }
+        const uint32_t lowerLevel = localLod.lowerLevel;
+        const uint32_t upperLevel = localLod.upperLevel;
+        const uint32_t weightQ12 = localLod.weightQ12;
+        u = normalizeCoordinate(u, texture.width, inverseWidth, texture.wrapU);
+        v = normalizeCoordinate(v, texture.height, inverseHeight, texture.wrapV);
+
+        double lowerRgb[3]{};
+        double upperRgb[3]{};
+        sampleMipLevel<ColorSpace>(
+            texture, mipChain, authoredMips, authoredMipCount,
+            lowerLevel, u, v,
+            inverseWidth, inverseHeight, lowerRgb);
+        if (upperLevel == lowerLevel) {
+            std::copy_n(lowerRgb, 3, upperRgb);
+        } else {
+            sampleMipLevel<ColorSpace>(
+                texture, mipChain, authoredMips, authoredMipCount,
+                upperLevel, u, v,
+                inverseWidth, inverseHeight, upperRgb);
+        }
+        if (stats) {
+            ++stats->bilinearSamples;
+            const auto indexedLevel = [&](uint32_t level) {
+                return level == 0 || (!mipChain &&
+                    authoredMips[level - 1].format == VK_ENHANCED_TEXEL_INDEX8);
+            };
+            if (indexedLevel(lowerLevel)) stats->indexedTexelReads += 4;
+            if (upperLevel != lowerLevel && indexedLevel(upperLevel))
+                stats->indexedTexelReads += 4;
+        }
+
+        const double inverseWeightScale =
+            1.0 / static_cast<double>(kTrilinearLodWeightScale);
+        const double lowerWeight = kTrilinearLodWeightScale - weightQ12;
+        const double shadeFactor = 0.25 + 0.75 * shade / 15.0;
+        double rgb[3]{};
+        for (uint32_t channel = 0; channel < 3; ++channel) {
+            rgb[channel] = (lowerRgb[channel] * lowerWeight +
+                            upperRgb[channel] * weightQ12) *
+                           inverseWeightScale * shadeFactor;
+        }
+        if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
+            return colorCubeLookupCompatibility(
+                static_cast<uint8_t>(std::clamp(std::lround(rgb[0]), 0l, 255l)),
+                static_cast<uint8_t>(std::clamp(std::lround(rgb[1]), 0l, 255l)),
+                static_cast<uint8_t>(std::clamp(std::lround(rgb[2]), 0l, 255l)));
+        } else {
+            const uint32_t maximum = ColorSpace == VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT
+                ? 65535u : 255u;
+            const uint32_t r = static_cast<uint32_t>(
+                std::clamp(std::lround(rgb[0]), 0l, static_cast<long>(maximum)));
+            const uint32_t g = static_cast<uint32_t>(
+                std::clamp(std::lround(rgb[1]), 0l, static_cast<long>(maximum)));
+            const uint32_t b = static_cast<uint32_t>(
+                std::clamp(std::lround(rgb[2]), 0l, static_cast<long>(maximum)));
+            if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB)
+                return colorCubeLookupDisplay(r, g, b);
+            else
+                return colorCubeLookupLinear(r, g, b);
+        }
+    }
+
+    template<uint32_t ColorSpace>
     uint8_t sampleColorGeneric(const TextureSamplingState& texture,
                                double u, double v, uint8_t shade,
                                double inverseWidth, double inverseHeight,
-                               TileRenderStats* stats) const {
+                               TileRenderStats* stats,
+                               const GeneratedMipChain* mipChain = nullptr,
+                               const VoodkaEnhancedMipLevelV1* authoredMips = nullptr,
+                               uint32_t authoredMipCount = 0,
+                               const PerspectiveUv* footprint = nullptr,
+                               const MipLodSelection* selectedLod = nullptr) const {
         if (!texture.pixels) return shadeMap_[shade][0];
+        if (texture.filter == kTextureFilterTrilinear) {
+            const bool hasMipChain =
+                (mipChain && !mipChain->levels.empty()) || authoredMipCount > 0;
+            if (hasMipChain && footprint) {
+                return sampleColorTrilinear<ColorSpace>(
+                    texture, mipChain, authoredMips, authoredMipCount,
+                    *footprint, selectedLod, u, v, shade,
+                    inverseWidth, inverseHeight, stats);
+            }
+            TextureSamplingState bilinear = texture;
+            bilinear.filter = VK_ENHANCED_FILTER_BILINEAR;
+            return sampleColorGeneric<ColorSpace>(
+                bilinear, u, v, shade, inverseWidth, inverseHeight, stats);
+        }
         u = normalizeCoordinate(u, texture.width, inverseWidth,
                                 texture.wrapU);
         v = normalizeCoordinate(v, texture.height, inverseHeight,
@@ -2080,6 +2339,25 @@ private:
                 bool hasApproximateNext = false;
                 double nextU = 0.0;
                 double nextV = 0.0;
+                const bool trilinearPrimitive =
+                    p.texture.filter == kTextureFilterTrilinear;
+                MipLodSelection blockMipLod{};
+                bool reuseBlockMipLod = false;
+                if (trilinearPrimitive &&
+                    ((p.generatedMips && !p.generatedMips->levels.empty()) ||
+                     p.authoredMipCount > 0) &&
+                    recoverPerspectiveUv(
+                        q, uOverQ, vOverQ, dqdx, dqdy,
+                        duOverQdx, duOverQdy, dvOverQdx, dvOverQdy,
+                        blockStart)) {
+                    const uint32_t maxLevel = p.generatedMips
+                        ? static_cast<uint32_t>(p.generatedMips->levels.size())
+                        : p.authoredMipCount;
+                    blockMipLod = selectTrilinearMipLevels(blockStart, maxLevel);
+                    reuseBlockMipLod = blockMipLod.valid &&
+                        std::abs(dqdx * blockStart.inverseQ) <=
+                            kTrilinearBlockRelativeQThreshold;
+                }
                 for (int offset = 0; offset < blockCount; ++offset) {
                     const int x = blockX + offset;
                     const bool inside = (e0 > 0 || (e0 == 0 && tl0)) &&
@@ -2111,7 +2389,31 @@ private:
                                 depth_[pixel] = static_cast<float>(sampleQ);
                             double u = 0.0;
                             double v = 0.0;
-                            if (scalarUvOracle) {
+                            PerspectiveUv trilinearFootprint{};
+                            bool hasTrilinearFootprint = false;
+                            const bool trilinear =
+                                p.texture.filter == kTextureFilterTrilinear;
+                            if (trilinear) {
+                                if (offset == 0 && !scalarUvOracle &&
+                                    blockMipLod.valid) {
+                                    trilinearFootprint = blockStart;
+                                    hasTrilinearFootprint = true;
+                                } else {
+                                    hasTrilinearFootprint = recoverPerspectiveUv(
+                                        sampleQ, sampleUOverQ, sampleVOverQ,
+                                        dqdx, dqdy, duOverQdx, duOverQdy,
+                                        dvOverQdx, dvOverQdy,
+                                        trilinearFootprint);
+                                }
+                                if (hasTrilinearFootprint) {
+                                    u = trilinearFootprint.u;
+                                    v = trilinearFootprint.v;
+                                } else {
+                                    resolvePerspectiveUvExact(
+                                        sampleQ, sampleUOverQ, sampleVOverQ,
+                                        scalarUvOracle, u, v);
+                                }
+                            } else if (scalarUvOracle) {
                                 u = sampleUOverQ / sampleQ;
                                 v = sampleVOverQ / sampleQ;
                             } else if (offset == 0 && recoverPerspectiveUv(
@@ -2152,7 +2454,14 @@ private:
                             } else {
                                 color_[pixel] = sampleColorGeneric<ColorSpace>(
                                     p.texture, u, v, p.shade,
-                                    inverseWidth, inverseHeight, stats);
+                                    inverseWidth, inverseHeight, stats,
+                                    p.generatedMips,
+                                    p.authoredMips, p.authoredMipCount,
+                                    hasTrilinearFootprint
+                                        ? &trilinearFootprint : nullptr,
+                                    blockMipLod.valid && !scalarUvOracle &&
+                                        (offset == 0 || reuseBlockMipLod)
+                                        ? &blockMipLod : nullptr);
                             }
                         }
                     }
