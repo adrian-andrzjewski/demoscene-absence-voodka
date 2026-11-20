@@ -542,6 +542,10 @@ if(Python3_Interpreter_FOUND)
              COMMAND "${Python3_EXECUTABLE}"
                      "${CMAKE_SOURCE_DIR}/tools/validate/audit_addr32.py"
                      "${CMAKE_BINARY_DIR}/core/voodka_core.dir/$<CONFIG>")
+    # exact indexed frame, palette, preview, and per-present timing fixtures
+    add_test(NAME renderer_contract_baseline.integrity
+             COMMAND "${Python3_EXECUTABLE}"
+                     "${CMAKE_SOURCE_DIR}/tools/validate/renderer_contract_baseline.py")
 endif()
 
 # ---- libxmp (vendored reference oracle) ------------------------------------
@@ -1265,7 +1269,8 @@ set(VOODKA_UNIT_TESTS
     bridge.file
     bridge.input
     bridge.shutdown
-    bridge.log)
+    bridge.log
+    renderer_contract_baseline.integrity)
 
 # Everything below crosses a machine, filesystem, archive, real-time, Win32,
 # graphics, audio, or packaged-runtime boundary.  These remain in the build

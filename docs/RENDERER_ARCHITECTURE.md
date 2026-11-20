@@ -395,16 +395,66 @@ only after its callers and parity obligations are clear.
   pass order, timing source, and fallback support. Recorded in
   [Per-scene renderer contracts](#per-scene-renderer-contracts), checked against
   the current scene sources and active renderer documents.
-- [ ] Capture exact indexed frames and palettes at scene entry/exit and at
+- [x] Capture exact indexed frames and palettes at scene entry/exit and at
   visually sensitive points: P2/P5 water transitions, P3 palette ramp, P4/P8
   camera changes, and P8 flashes/outro. Record ModPos and retrace frame beside
-  each capture.
+  each capture. The curated records and timing sidecars are in
+  [`reference/captures/renderer-contract-baseline`](../reference/captures/renderer-contract-baseline/README.md).
 - [ ] Separate acceptance labels: math/kernel equality, indexed-frame
   equality, palette/timing equality, enhanced visual quality, runtime
   stability, and performance. A build or smoke run alone must not imply all
   six.
 - [ ] Keep the source mirror and release tree read-only; use the editable port
   and validation tools for future work.
+
+#### Completed capture baseline decisions
+
+The baseline contains 44 named indexed-frame-plus-palette samples across eight
+scene-selector runs. Each frame record is 64,768 bytes (320x200 indices plus a
+768-byte DAC palette); each has a `frames2img` preview. Eight complete
+per-present CSV sidecars preserve the join from `present_index` to actual
+ModPos, VBL retrace counter, and QPC time. The full source raw streams are
+represented by their SHA-256 and frame/byte counts in `capture_runs.csv`; only
+the selected records are retained to keep the checked-in fixture compact.
+
+| Scene | Presents in source run | Observed ModPos range | Median interval between recorded presents |
+|---|---:|---|---:|
+| P1 | 1,900 | `0x0010`–`0x0400` | 15,695 µs |
+| P2 | 3,534 | `0x0400`–`0x0B3F` | 15,943 µs |
+| P3 | 955 | `0x0C00`–`0x0D3E` | 15,929 µs |
+| P4 | 2,646 | `0x0E00`–`0x133E` | 15,982 µs |
+| P5 | 3,433 | `0x1400`–`0x1B3F` | 14,285 µs |
+| P6 | 461 | `0x1C00`–`0x1C3F` | 15,981 µs |
+| P7 | 1,809 | `0x1D00`–`0x203E` | 15,979 µs |
+| P8 | 3,130 | `0x2100`–`0x2708` | 15,975 µs |
+
+These intervals describe the capture environment and are retained for timing
+context; they are not a renderer performance comparison. VBL and QPC counters
+are process-local, so the ModPos/sample-index join is the cross-run key. A
+scene's first recorded frame is the first explicit presentation after the
+direct selector reaches its seek position. Invalid row-`0x40` seek positions
+advance to the next valid tracker order; P5's final intro row `0x153F` is
+followed by its first live-water presentation at `0x1600`. P4's last presented
+frame is `0x133E`; its next scene boundary is `0x1400`.
+
+All runs used `VOODKA_REFERENCE.exe --renderer=exact --libxmp-audio`; enhanced
+geometry and filtering were not enabled. The reference build uses the C++
+presenter and its paired C++ P4 raster parity model, while the shipped
+executable uses the production NASM P4 raster. P4 capture output is therefore
+an exact-mode reference fixture, not a replacement for the
+`processorek_nevosolek.raster` production-kernel comparison. Per-present
+recording also does not represent analog palette changes that exist only
+between explicit presentations. These constraints are recorded with the
+fixture in its README.
+
+`renderer_contract_baseline.integrity` validates that all scenes and required
+event samples are present, frame and palette hashes match, the selected
+`present_index` maps back to the recorded ModPos/VBL/QPC row, and every PNG
+decodes to the exact RGB expansion of its indexed record and palette. The
+Release unit suite passed 37/37 tests; the P4 production raster comparison and
+live-scene smoke also passed, and the previews were visually inspected. The
+QPC intervals are synchronized presentation cadence, not an uncapped kernel
+throughput benchmark.
 
 ### P1 — Make the existing P2/P5 profile explicit
 
