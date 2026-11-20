@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-This document defines an iterative texture-filtering architecture for the Voodka Windows x64 port, based on the source reviewed on 2026-11-20. The Phase 0 capture oracles, V1 texture and palette contracts, perspective-gradient stepping, palette-aware mip generation, trilinear LOD, bounded opt-in anisotropy, capped EWA, deterministic anisotropic quality budgets, and measured SSE2/AVX2 color and perspective-pair kernels are implemented. Automatic filter dispatch remains scalar because the new synthetic measurements show no repeatable timing gain; the remaining unchecked checklist items are proposed work. The original DOS source and release assets remain outside this effort.
+This document defines an iterative texture-filtering architecture for the Voodka Windows x64 port, based on the source reviewed on 2026-11-20. The Phase 0 capture oracles, V1 texture and palette contracts, perspective-gradient stepping, palette-aware mip generation, trilinear LOD, bounded opt-in anisotropy, capped EWA, deterministic anisotropic quality budgets, measured SSE2/AVX2 color and perspective-pair kernels, deterministic palette dithering, and enhanced RGBA output are implemented. Automatic filter dispatch remains scalar because synthetic measurements show no repeatable timing gain. All items in the prioritized implementation checklist are complete; production asset-loader wiring remains separate follow-up work. The original DOS source and release assets remain outside this effort.
 
 The target is a high-quality CPU software renderer for P2/P5 world geometry, with a path to other triangle materials after their semantics are characterized. The shipped exact renderer remains available for historical appearance, deterministic comparisons, and constrained hardware.
 
@@ -14,7 +14,7 @@ Build the enhanced renderer around explicit texture metadata, a palette snapshot
 - Keep point sampling for display enlargement of the 320x200 indexed framebuffer.
 - Use bilinear sampling for enhanced-path magnification, trilinear mip filtering for isotropic minification, and capped 2x/4x anisotropic filtering for oblique surfaces.
 - Use Feline-style mip-filtered samples along the footprint's major axis as the default practical anisotropic method. Keep EWA as an optional reference-quality mode.
-- Preserve 8-bit palette output initially. Evaluate truecolor output only if palette quantization proves to be the main quality limit.
+- Keep indexed output as the default and preserve the exact renderer. Offer deterministic palette dithering and RGBA8 as explicit enhanced-path output choices when palette quantization limits quality.
 
 ## Current renderer and evidence
 
@@ -129,11 +129,11 @@ Approximate texel reads per shaded sample are one for nearest, four for bilinear
 
 At 70 Hz, full-frame sampling at scale 1 is about 4.5 million positions per second; scale 2 is about 17.9 million; scale 4 is about 71.7 million. Actual texture coverage is scene-dependent. Use measured p50/p95 frame time and coverage counters to set defaults. A target is to remain within the roughly 14.3 ms 70 Hz frame budget on the chosen x64 reference machine, with automatic quality reduction when a configured filter budget is exceeded.
 
-The 8-bit output palette remains a quality ceiling. If palette quantization dominates measured error after filtering, an optional enhanced-only truecolor output surface is the next architectural step. It requires a distinct presentation contract and more memory, so it should not block indexed filtering work.
+The 8-bit palette remains a quality ceiling for indexed output. The reference enhanced renderer now has opt-in screen-anchored ordered dithering and an RGBA8 output contract. Both require a 16-bit-per-channel working-color buffer; RGBA adds a logical-resolution output buffer and presenter texture. Keep these modes optional because they add measurable resolve cost and memory, and continue to use the unchanged indexed path by default.
 
 ## Prioritized implementation checklist
 
-Completed items include their evidence below. Unchecked items are future implementation tasks.
+Completed items include their evidence below. The prioritized checklist is complete; future production-scene wiring and new filter research should be tracked separately.
 
 ### Phase 0 — establish image and timing oracles
 
@@ -311,11 +311,12 @@ Completed items include their evidence below. Unchecked items are future impleme
   - **Validation:** `enhanced_renderer.unit` compares a 5.0:0.4 oblique checker against Feline four-probe anisotropy and a 128-sample reference. Display-RGB mean absolute palette error was 3.001 for EWA, 3.799 for Feline, and 6.395 for trilinear. Major-axis phase variance was 1.0900 for EWA, 11.4303 for Feline, and 55.1799 for bilinear. The measured footprint averaged 7.69 taps with a maximum of 10; an over-cap stress footprint selected pixel-identical trilinear fallback. Tests cover generated and authored RGB8/INDEX8 mip levels, repeat/clamp edges, all three color spaces, absent-mip fallback, V1/V2 parity, worker determinism, and scalar/SSE2/AVX2 parity. Converted trilinear/Feline/EWA/128-sample comparison PNGs were visually inspected. The full unit suite passed 36/36; focused parallel, production-entry, and enhanced P2/P5 checks passed 4/4.
   - **Performance snapshot:** `enhanced_renderer_bench.exe --ewa` ran five batches of eight measured frames per filter on an AMD Ryzen 5 3600 Release build, with 24 overlapping 64x64 oblique-checker triangles and one worker. Median p50/p95 milliseconds (trilinear / Feline / EWA) were compatibility 24.31/26.29, 57.15/68.42, 35.77/43.28; display RGB 25.11/28.62, 56.20/60.25, 36.41/39.44; linear light 25.11/27.87, 58.59/62.93, 37.22/38.85. EWA was 35–37% faster than four-probe Feline in this synthetic workload, while costing 45–48% more than trilinear. This is a dense stress fixture, not a P2/P5 frame prediction or a 70 Hz guarantee. EWA remains opt-in; representative scene profiling and further gather optimization remain open.
 
-- [ ] Prototype deterministic palette dithering and enhanced truecolor output.
+- [x] Prototype deterministic palette dithering and enhanced truecolor output.
   - **Dependencies:** Palette-aware filtering and quantified palette error.
-  - **Steps:** Test screen-anchored ordered/blue-noise dither; separately evaluate an RGBA enhanced framebuffer and presentation contract.
-  - **Benefit:** Reduces palette banding or removes the 256-color ceiling for users who choose the enhanced path.
-  - **Validation:** Measure color error, temporal stability, memory, and visual artifacts; preserve exact indexed output and point-sampled presentation as defaults.
+  - **Implementation:** Added opt-in `INDEXED`, `ORDERED_DITHER`, and `RGBA8` output modes without changing the options record layout. Ordered output uses an 8x8 Bayer matrix anchored to logical pixels and an amplitude derived from median positive palette spacing. An exact-color key lookup preserves palette colors; the existing color cube resolves perturbed display/linear colors. RGBA output averages the working-space channels across internal samples, converts to sRGB bytes, and presents through a reference-only D3D11 point-sampled texture. Texture or shader setup failure retains indexed presentation. The indexed framebuffer remains available in RGBA mode, and failed enhanced frames fall back to indexed presentation. Blue-noise dithering is not part of this first prototype.
+  - **Benefit:** Reduces block-average palette error on sub-palette gradients and removes the 256-color output ceiling for users who choose RGBA.
+  - **Validation:** `enhanced_renderer.unit` compares a black/white sub-palette blend against the RGBA reference: 32x32 ROI mean error fell from 121 to 1 display level, with 480/1,024 dither samples white. Tests verify exact-color preservation, deterministic output in all three working spaces and across workers, stable screen phase at scale 1/4, sRGB conversion, indexed-framebuffer parity, and single-consumption RGBA frame metadata. `palette_output_comparison.raw` and `palette_output_truecolor.ppm` were generated; indexed, dithered, truecolor, and reference D3D11 captures were visually inspected. Release validation passed all 36 unit tests and four focused renderer/production integrations (including P2 and P5); a `VOODKA_REFERENCE.exe --renderer=enhanced --enhanced-output=rgba --part 2` readback smoke exited successfully with four captured GPU frames. Exact renderer defaults and assembly output are unchanged.
+  - **Memory and performance:** The working buffer costs 6 bytes per internal pixel: 384,000 / 1,536,000 / 6,144,000 bytes at scales 1/2/4. RGBA adds a 256,000-byte CPU surface; the reference presenter reserves a 320x200 D3D11 texture at startup, even when indexed output is selected. The shipped assembly binary has no RGBA presenter resources. On the AMD Ryzen 5 3600 Release host, the one-worker 128-triangle stress benchmark measured p50/p95 milliseconds at 320x200: indexed 12.43/13.74, dither 20.16/22.10, RGBA 16.94/18.22; at 640x400: 48.09/51.09, 67.74/73.27, 65.45/69.55; at 1280x800: 186.96/201.35, 269.26/276.81, 286.06/329.94. These synthetic measurements include raster and resolve work but exclude presentation, and are not P2/P5 predictions. The higher cost is why both modes remain opt-in.
 
 ## Acceptance gates
 

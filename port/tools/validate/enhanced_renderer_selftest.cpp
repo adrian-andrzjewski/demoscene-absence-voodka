@@ -2469,6 +2469,294 @@ bool testDisplayAndLinearFiltering() {
                  "compatibility color space", "legacy and linear modes unexpectedly matched");
 }
 
+bool testDitherAndRgbaOutput(const std::string& reportDirectory) {
+    g_palette.fill(0);
+    g_palette[3] = 63;
+    g_palette[4] = 63;
+    g_palette[5] = 63;
+    std::vector<uint8_t> texture(256u * 256u, 0);
+    for (uint32_t y = 0; y < 256; ++y)
+        texture[y * 256u + 128u] = 1;
+
+    VoodkaEnhancedTextureViewV1 view{};
+    view.struct_size = sizeof(view);
+    view.version = VK_ENHANCED_TEXTURE_VIEW_VERSION_1;
+    view.pixels = texture.data();
+    view.byte_length = texture.size();
+    view.width = 256;
+    view.height = 256;
+    view.row_stride = 256;
+    view.format = VK_ENHANCED_TEXEL_INDEX8;
+    view.palette_identity = 0x4449544845523031ull;
+    view.palette_epoch = 1;
+    const VoodkaEnhancedSamplerStateV1 sampler{
+        sizeof(VoodkaEnhancedSamplerStateV1),
+        VK_ENHANCED_SAMPLER_STATE_VERSION_1,
+        VK_ENHANCED_SAMPLER_FILTER_BILINEAR,
+        VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_WRAP_REPEAT};
+    const TriangleJob job{simpleTriangle(5550, 127.5, 0.5), texture.data()};
+    Options options{1, 0, VK_ENHANCED_FILTER_BILINEAR, 1};
+    options.colorSpace = VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB;
+
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0,
+               "indexed output mode", "could not select legacy output"))
+        return false;
+    Surface indexedSurface(0);
+    if (!check(renderWithView({job}, view, &sampler, options, indexedSurface),
+               "indexed output", "legacy indexed fixture failed"))
+        return false;
+    const std::vector<uint8_t> indexedPixels = indexedSurface.logicalPixels();
+
+    if (!check(vk_enhanced_set_output_mode(
+                   VK_ENHANCED_OUTPUT_ORDERED_DITHER) != 0,
+               "ordered dither mode", "could not enable ordered dithering"))
+        return false;
+    Surface ditherSurface(0);
+    if (!check(renderWithView({job}, view, &sampler, options, ditherSurface),
+               "ordered dither", "dither fixture failed"))
+        return false;
+    const std::vector<uint8_t> ditherPixels = ditherSurface.logicalPixels();
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0,
+               "dither quality reference", "could not select truecolor reference"))
+        return false;
+    Surface qualityReferenceSurface(0);
+    if (!check(renderWithView({job}, view, &sampler, options,
+                              qualityReferenceSurface),
+               "dither quality reference", "truecolor reference failed"))
+        return false;
+    VoodkaEnhancedRgbaFrameV1 qualityRgba{};
+    if (!check(vk_enhanced_take_rgba_frame(&qualityRgba) != 0 &&
+                   qualityRgba.pixels && qualityRgba.width == kWidth &&
+                   qualityRgba.height == kHeight &&
+                   qualityRgba.row_stride >= kWidth * 4u,
+               "dither quality reference", "RGBA reference frame unavailable"))
+        return false;
+    std::vector<uint8_t> qualityRgbaPixels(
+        static_cast<size_t>(kWidth) * kHeight * 4u);
+    for (uint32_t y = 0; y < kHeight; ++y)
+        std::memcpy(qualityRgbaPixels.data() +
+                        static_cast<size_t>(y) * kWidth * 4u,
+                    qualityRgba.pixels +
+                        static_cast<size_t>(y) * qualityRgba.row_stride,
+                    kWidth * 4u);
+    uint32_t exactBlackPixels = 0;
+    for (uint32_t y = 0; y < kHeight; ++y) {
+        for (uint32_t x = 0; x < kWidth; ++x) {
+            const size_t rgbaOffset =
+                (static_cast<size_t>(y) * kWidth + x) * 4u;
+            if (qualityRgbaPixels[rgbaOffset] == 0 &&
+                qualityRgbaPixels[rgbaOffset + 1] == 0 &&
+                qualityRgbaPixels[rgbaOffset + 2] == 0) {
+                ++exactBlackPixels;
+                if (ditherSurface.at(x, y) != 0)
+                    return check(false, "exact palette preservation",
+                                 "ordered dither changed an exact black palette color");
+            }
+        }
+    }
+    if (!check(exactBlackPixels > 0, "exact palette preservation",
+               "fixture did not include exact palette colors"))
+        return false;
+    if (!reportDirectory.empty()) {
+        std::ofstream indexedCapture(
+            reportDirectory + "/palette_output_comparison.raw",
+            std::ios::binary | std::ios::trunc);
+        for (const std::vector<uint8_t>* pixels : {&indexedPixels, &ditherPixels}) {
+            if (pixels->size() != static_cast<size_t>(kWidth) * kHeight)
+                return check(false, "palette output capture",
+                             "logical output extent was invalid");
+            indexedCapture.write(reinterpret_cast<const char*>(pixels->data()),
+                                 static_cast<std::streamsize>(pixels->size()));
+            indexedCapture.write(reinterpret_cast<const char*>(g_palette.data()),
+                                 static_cast<std::streamsize>(g_palette.size()));
+        }
+        std::ofstream rgbaCapture(
+            reportDirectory + "/palette_output_truecolor.ppm",
+            std::ios::binary | std::ios::trunc);
+        rgbaCapture << "P6\n" << kWidth << " " << kHeight << "\n255\n";
+        std::vector<uint8_t> rgb(static_cast<size_t>(kWidth) * kHeight * 3u);
+        for (size_t pixel = 0; pixel < static_cast<size_t>(kWidth) * kHeight;
+             ++pixel)
+            std::memcpy(rgb.data() + pixel * 3u,
+                        qualityRgbaPixels.data() + pixel * 4u, 3u);
+        rgbaCapture.write(reinterpret_cast<const char*>(rgb.data()),
+                          static_cast<std::streamsize>(rgb.size()));
+        if (!check(indexedCapture.good() && rgbaCapture.good(),
+                   "palette output capture", "could not write visual comparison files"))
+            return false;
+    }
+    if (!check(vk_enhanced_set_output_mode(
+                   VK_ENHANCED_OUTPUT_ORDERED_DITHER) != 0,
+               "ordered dither mode", "could not restore ordered dithering"))
+        return false;
+    uint32_t whiteSamples = 0;
+    uint64_t indexedGraySum = 0;
+    uint64_t ditherGraySum = 0;
+    uint64_t truecolorGraySum = 0;
+    constexpr uint32_t roiX = 144;
+    constexpr uint32_t roiY = 104;
+    constexpr uint32_t roiExtent = 32;
+    for (uint32_t y = roiY; y < roiY + roiExtent; ++y) {
+        for (uint32_t x = roiX; x < roiX + roiExtent; ++x) {
+            const uint8_t indexed = indexedSurface.at(x, y);
+            const uint8_t dithered = ditherSurface.at(x, y);
+            whiteSamples += dithered == 1;
+            indexedGraySum += (static_cast<uint32_t>(g_palette[indexed * 3u]) *
+                               255u + 31u) / 63u;
+            ditherGraySum += (static_cast<uint32_t>(g_palette[dithered * 3u]) *
+                              255u + 31u) / 63u;
+            truecolorGraySum += qualityRgbaPixels[
+                (static_cast<size_t>(y) * kWidth + x) * 4u];
+        }
+    }
+    const uint64_t roiPixels = roiExtent * roiExtent;
+    const uint64_t indexedMeanError = indexedGraySum > truecolorGraySum
+        ? indexedGraySum - truecolorGraySum
+        : truecolorGraySum - indexedGraySum;
+    const uint64_t ditherMeanError = ditherGraySum > truecolorGraySum
+        ? ditherGraySum - truecolorGraySum
+        : truecolorGraySum - ditherGraySum;
+    if (!check(whiteSamples > roiPixels / 4 && whiteSamples < roiPixels * 3 / 4 &&
+                   ditherMeanError * 4 < indexedMeanError,
+               "ordered dither quality",
+               "screen-anchored pattern did not improve block-average gray error"))
+        return false;
+
+    options.scale = 4;
+    options.workers = 1;
+    Surface ditherScale4Serial(0);
+    if (!check(renderWithView({job}, view, &sampler, options,
+                              ditherScale4Serial),
+               "ordered dither scale", "4x serial fixture failed"))
+        return false;
+    options.workers = 4;
+    Surface ditherScale4Parallel(0);
+    if (!check(renderWithView({job}, view, &sampler, options,
+                              ditherScale4Parallel),
+               "ordered dither workers", "4x parallel fixture failed"))
+        return false;
+    for (uint32_t y = roiY; y < roiY + roiExtent; ++y)
+        for (uint32_t x = roiX; x < roiX + roiExtent; ++x)
+            if (ditherScale4Serial.at(x, y) != ditherSurface.at(x, y))
+                return check(false, "screen-anchored dither",
+                             "pattern phase changed with internal render scale");
+    if (!check(ditherScale4Serial.logicalPixels() ==
+                   ditherScale4Parallel.logicalPixels(),
+               "ordered dither determinism",
+               "worker scheduling changed dither output"))
+        return false;
+
+    options.scale = 1;
+    const auto& shadeA = job.input.vertex[0];
+    const auto& shadeB = job.input.vertex[1];
+    const auto& shadeC = job.input.vertex[2];
+    const double abx = static_cast<double>(shadeB.camera_x) - shadeA.camera_x;
+    const double aby = static_cast<double>(shadeB.camera_y) - shadeA.camera_y;
+    const double abz = static_cast<double>(shadeB.camera_z) - shadeA.camera_z;
+    const double acx = static_cast<double>(shadeC.camera_x) - shadeA.camera_x;
+    const double acy = static_cast<double>(shadeC.camera_y) - shadeA.camera_y;
+    const double acz = static_cast<double>(shadeC.camera_z) - shadeA.camera_z;
+    const double nx = aby * acz - abz * acy;
+    const double ny = abz * acx - abx * acz;
+    const double nz = abx * acy - aby * acx;
+    const double normalLength = std::sqrt(nx * nx + ny * ny + nz * nz);
+    const double diffuse = std::abs((-0.20 * nx + 0.30 * ny - 0.93 * nz) /
+                                    normalLength);
+    const uint8_t shade = static_cast<uint8_t>(std::lround(
+        (0.25 + 0.75 * diffuse) * 15.0));
+    const double shadeFactor = 0.25 + 0.75 * shade / 15.0;
+    for (uint32_t colorSpace = VK_ENHANCED_COLOR_SPACE_COMPATIBILITY;
+         colorSpace <= VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT; ++colorSpace) {
+        options.colorSpace = colorSpace;
+        if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0,
+                   "indexed output comparison", "could not select indexed mode"))
+            return false;
+        Surface indexedColorSpaceSurface(0);
+        if (!check(renderWithView({job}, view, &sampler, options,
+                                  indexedColorSpaceSurface),
+                   "indexed output comparison", "indexed color-space render failed"))
+            return false;
+        const std::vector<uint8_t> indexedColorSpacePixels =
+            indexedColorSpaceSurface.logicalPixels();
+        if (!check(vk_enhanced_set_output_mode(
+                       VK_ENHANCED_OUTPUT_ORDERED_DITHER) != 0,
+                   "dither color-space output", "could not select dither mode"))
+            return false;
+        Surface ditherColorSpaceSurface(0);
+        if (!check(renderWithView({job}, view, &sampler, options,
+                                  ditherColorSpaceSurface),
+                   "dither color-space output", "dither color-space render failed"))
+            return false;
+        options.workers = 4;
+        Surface ditherColorSpaceParallel(0);
+        if (!check(renderWithView({job}, view, &sampler, options,
+                                  ditherColorSpaceParallel) &&
+                       ditherColorSpaceParallel.logicalPixels() ==
+                           ditherColorSpaceSurface.logicalPixels(),
+                   "dither color-space determinism",
+                   "worker count changed dither output"))
+            return false;
+        options.workers = 1;
+        if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0,
+                   "RGBA output mode", "could not select RGBA output"))
+            return false;
+        Surface rgbaSurface(0);
+        if (!check(renderWithView({job}, view, &sampler, options, rgbaSurface),
+                   "RGBA output", "truecolor fixture failed"))
+            return false;
+        VoodkaEnhancedRgbaFrameV1 rgbaFrame{};
+        if (!check(vk_enhanced_take_rgba_frame(&rgbaFrame) != 0 &&
+                       rgbaFrame.struct_size == sizeof(rgbaFrame) &&
+                       rgbaFrame.version == 1 && rgbaFrame.pixels &&
+                       rgbaFrame.width == kWidth && rgbaFrame.height == kHeight &&
+                       rgbaFrame.row_stride == kWidth * 4u &&
+                       rgbaFrame.format == VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB,
+                   "RGBA frame contract", "completed frame metadata is invalid"))
+            return false;
+        const size_t center = static_cast<size_t>(100) * rgbaFrame.row_stride +
+                              160u * 4u;
+        uint8_t expected = 0;
+        if (colorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
+            const long raw = std::lround(31.5 * shadeFactor);
+            expected = static_cast<uint8_t>((raw * 255 + 31) / 63);
+        } else if (colorSpace == VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB) {
+            expected = static_cast<uint8_t>(std::lround(127.5 * shadeFactor));
+        } else {
+            const uint32_t linear = static_cast<uint32_t>(
+                std::lround(32767.5 * shadeFactor));
+            const double value = static_cast<double>(linear) / 65535.0;
+            const double encoded = value <= 0.0031308
+                ? value * 12.92
+                : 1.055 * std::pow(value, 1.0 / 2.4) - 0.055;
+            expected = static_cast<uint8_t>(std::lround(encoded * 255.0));
+        }
+        if (!check(std::abs(static_cast<int>(rgbaFrame.pixels[center]) - expected) <= 1 &&
+                       rgbaFrame.pixels[center] == rgbaFrame.pixels[center + 1] &&
+                       rgbaFrame.pixels[center + 1] == rgbaFrame.pixels[center + 2] &&
+                       rgbaFrame.pixels[center + 3] == 255,
+                   "RGBA color conversion",
+                   "working-space result was not converted to sRGB RGBA8"))
+            return false;
+        if (!check(vk_enhanced_take_rgba_frame(&rgbaFrame) == 0,
+                   "RGBA frame consumption", "frame was returned more than once"))
+            return false;
+        if (!check(rgbaSurface.logicalPixels() == indexedColorSpacePixels,
+                   "RGBA indexed compatibility",
+                   "truecolor output changed the indexed framebuffer"))
+            return false;
+    }
+
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0,
+               "indexed output reset", "could not restore default output"))
+        return false;
+    std::printf("[enhanced_renderer] ordered dither ROI error=%llu -> %llu, white=%u/%llu; RGBA8 color-space conversion and indexed parity passed\n",
+        static_cast<unsigned long long>(indexedMeanError / roiPixels),
+        static_cast<unsigned long long>(ditherMeanError / roiPixels),
+        whiteSamples, static_cast<unsigned long long>(roiPixels));
+    return true;
+}
+
 bool testRenderStatistics() {
     setGrayPalette();
     const auto texture = solidTexture(110);
@@ -3564,6 +3852,7 @@ int main(int argc, char** argv) {
           testPerspectivePlaneRecovery() &&
           testPerspectiveBlockErrorBudget() &&
           testDisplayAndLinearFiltering() &&
+          testDitherAndRgbaOutput(reportDirectory) &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&
           testInternalResolutionAndPoint() &&
@@ -3575,7 +3864,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     std::puts("[enhanced_renderer] clipping, coverage, UVs, texture views, mip generation/cache, trilinear/anisotropic/EWA sampling and budgets, samplers, depth, "
-              "palette spaces/epochs/quantization, statistics, scale, synthetic quality, "
+              "palette spaces/epochs/quantization, ordered dithering/RGBA output, statistics, scale, synthetic quality, "
               "and workers passed");
     return 0;
 }

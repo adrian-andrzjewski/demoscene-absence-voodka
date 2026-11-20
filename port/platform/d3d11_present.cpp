@@ -32,6 +32,11 @@ ID3D11Texture2D*        g_indexTex = nullptr;
 ID3D11ShaderResourceView* g_indexSrv = nullptr;
 ID3D11Texture2D*        g_palTex = nullptr;
 ID3D11ShaderResourceView* g_palSrv = nullptr;
+#if defined(VOODKA_REFERENCE_BUILD)
+ID3D11Texture2D*        g_rgbaTex = nullptr;
+ID3D11ShaderResourceView* g_rgbaSrv = nullptr;
+ID3D11PixelShader*      g_rgbaPs = nullptr;
+#endif
 ID3D11Buffer*           g_vb = nullptr;
 ID3D11InputLayout*      g_il = nullptr;
 ID3D11VertexShader*     g_vs = nullptr;
@@ -70,6 +75,14 @@ static const char kPS[] =
     "    // center each texel: index N -> palette texel N exactly\n"
     "    return PalTex.Sample(S0, float2((idx + 0.5) / 256.0, 0.5));\n"
     "}\n";
+
+#if defined(VOODKA_REFERENCE_BUILD)
+static const char kRgbaPS[] =
+    "Texture2D RgbaTex : register(t0);\n"
+    "SamplerState S0 : register(s0);\n"
+    "struct VSOut { float4 pos : SV_Position; float2 uv : TEX; };\n"
+    "float4 main(VSOut i) : SV_Target { return RgbaTex.Sample(S0, i.uv); }\n";
+#endif
 
 struct Vertex { float x, y, u, v; };
 
@@ -164,21 +177,61 @@ bool initPresent(void* hwnd, int winW, int winH) {
         return false;
     }
 
+#if defined(VOODKA_REFERENCE_BUILD)
+    // Enhanced RGBA output keeps the same logical extent and point-sampled
+    // presentation contract as the indexed path. This resource is optional:
+    // failure must not prevent the default indexed presenter from starting.
+    td.Width = kScreenW; td.Height = kScreenH;
+    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    if (FAILED(g_dev->CreateTexture2D(&td, nullptr, &g_rgbaTex)) ||
+        FAILED(g_dev->CreateShaderResourceView(g_rgbaTex, nullptr, &g_rgbaSrv))) {
+        logPrint("[d3d] enhanced RGBA texture unavailable; indexed output remains active\n");
+        if (g_rgbaSrv) g_rgbaSrv->Release();
+        if (g_rgbaTex) g_rgbaTex->Release();
+        g_rgbaSrv = nullptr;
+        g_rgbaTex = nullptr;
+    }
+#endif
+
     // ---- shaders ---------------------------------------------------------
     ID3DBlob *vsb = nullptr, *psb = nullptr;
+#if defined(VOODKA_REFERENCE_BUILD)
+    ID3DBlob* rgbaPsb = nullptr;
+#endif
     HRESULT hvs = D3DCompile(kVS, sizeof kVS - 1, "vs", nullptr, nullptr, "main",
                              "vs_4_0", 0, 0, &vsb, nullptr);
     HRESULT hps = D3DCompile(kPS, sizeof kPS - 1, "ps", nullptr, nullptr, "main",
                              "ps_4_0", 0, 0, &psb, nullptr);
+#if defined(VOODKA_REFERENCE_BUILD)
+    HRESULT hrgba = D3DCompile(kRgbaPS, sizeof kRgbaPS - 1, "rgba_ps",
+                               nullptr, nullptr, "main", "ps_4_0", 0, 0,
+                               &rgbaPsb, nullptr);
+#endif
     if (FAILED(hvs) || FAILED(hps)) {
         logPrint("[d3d] shader compile failed vs=%08x ps=%08x\n", (unsigned)hvs, (unsigned)hps);
         if (vsb) vsb->Release();
         if (psb) psb->Release();
+#if defined(VOODKA_REFERENCE_BUILD)
+        if (rgbaPsb) rgbaPsb->Release();
+#endif
         shutdownPresent();
         return false;
     }
     g_dev->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, &g_vs);
     g_dev->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &g_ps);
+#if defined(VOODKA_REFERENCE_BUILD)
+    if (SUCCEEDED(hrgba) && rgbaPsb) {
+        const HRESULT hCreateRgba = g_dev->CreatePixelShader(
+            rgbaPsb->GetBufferPointer(), rgbaPsb->GetBufferSize(), nullptr,
+            &g_rgbaPs);
+        if (FAILED(hCreateRgba) || !g_rgbaPs)
+            logPrint("[d3d] enhanced RGBA shader unavailable (%08x); indexed output remains active\n",
+                     static_cast<unsigned>(hCreateRgba));
+    } else {
+        logPrint("[d3d] enhanced RGBA shader compile failed (%08x); indexed output remains active\n",
+                 static_cast<unsigned>(hrgba));
+    }
+#endif
 
     D3D11_INPUT_ELEMENT_DESC elems[] = {
         {"POS", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
@@ -187,6 +240,9 @@ bool initPresent(void* hwnd, int winW, int winH) {
     g_dev->CreateInputLayout(elems, 2, vsb->GetBufferPointer(), vsb->GetBufferSize(), &g_il);
     vsb->Release();
     psb->Release();
+#if defined(VOODKA_REFERENCE_BUILD)
+    if (rgbaPsb) rgbaPsb->Release();
+#endif
 
     Vertex verts[6] = {
         {-1,-1,0,1}, { 1,-1,1,1}, {-1, 1,0,0},
@@ -505,6 +561,42 @@ void presentFrame() {
     // any D3D11 state this frame.
     const uint8_t* frame = arena() + kFramebufferOffset;
     recPush(frame);
+#if defined(VOODKA_REFERENCE_BUILD)
+    VoodkaEnhancedRgbaFrameV1 rgbaFrame{};
+    const bool haveRgbaFrame = !g_asmPresenter &&
+        vk_enhanced_take_rgba_frame(&rgbaFrame) != 0;
+    bool useRgba = haveRgbaFrame && g_rgbaTex && g_rgbaSrv && g_rgbaPs;
+    if (haveRgbaFrame && !useRgba)
+        logPrint("[d3d] enhanced RGBA presenter unavailable; using indexed presentation\n");
+    if (useRgba && (!rgbaFrame.pixels ||
+                    rgbaFrame.struct_size != sizeof(rgbaFrame) ||
+                    rgbaFrame.version != 1 ||
+                    rgbaFrame.width != kScreenW ||
+                    rgbaFrame.height != kScreenH ||
+                    rgbaFrame.row_stride < kScreenW * 4u ||
+                    rgbaFrame.format != VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB)) {
+        logPrint("[d3d] invalid enhanced RGBA frame; using indexed presentation\n");
+        useRgba = false;
+    }
+    if (useRgba) {
+        D3D11_MAPPED_SUBRESOURCE rgbaMap{};
+        if (SUCCEEDED(g_ctx->Map(g_rgbaTex, 0, D3D11_MAP_WRITE_DISCARD,
+                                 0, &rgbaMap))) {
+            for (uint32_t y = 0; y < kScreenH; ++y)
+                memcpy(static_cast<uint8_t*>(rgbaMap.pData) +
+                           static_cast<size_t>(y) * rgbaMap.RowPitch,
+                       rgbaFrame.pixels +
+                           static_cast<size_t>(y) * rgbaFrame.row_stride,
+                       kScreenW * 4u);
+            g_ctx->Unmap(g_rgbaTex, 0);
+        } else {
+            logPrint("[d3d] enhanced RGBA upload failed; using indexed presentation\n");
+            useRgba = false;
+        }
+    }
+#else
+    const bool useRgba = false;
+#endif
 
     if (g_asmPresenter) {
         // Self-test writes g_pal directly, while normal frames reach this
@@ -525,6 +617,7 @@ void presentFrame() {
         return;
     }
 
+    if (!useRgba) {
     // upload index texture from the arena framebuffer
     D3D11_MAPPED_SUBRESOURCE m{};
     if (SUCCEEDED(g_ctx->Map(g_indexTex, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
@@ -554,6 +647,8 @@ void presentFrame() {
         g_ctx->Unmap(g_palTex, 0);
     }
 
+    }
+
     // render quad
     float clear[4] = {0, 0, 0, 1};
     g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr);
@@ -564,10 +659,22 @@ void presentFrame() {
     g_ctx->IASetInputLayout(g_il);
     g_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     g_ctx->VSSetShader(g_vs, nullptr, 0);
+#if defined(VOODKA_REFERENCE_BUILD)
+    g_ctx->PSSetShader(useRgba ? g_rgbaPs : g_ps, nullptr, 0);
+    if (useRgba) {
+        g_ctx->PSSetShaderResources(0, 1, &g_rgbaSrv);
+        ID3D11ShaderResourceView* nullPalette = nullptr;
+        g_ctx->PSSetShaderResources(1, 1, &nullPalette);
+    } else {
+        g_ctx->PSSetShaderResources(0, 1, &g_indexSrv);
+        g_ctx->PSSetShaderResources(1, 1, &g_palSrv);
+    }
+#else
     g_ctx->PSSetShader(g_ps, nullptr, 0);
-    g_ctx->RSSetState(g_ras);
     g_ctx->PSSetShaderResources(0, 1, &g_indexSrv);
     g_ctx->PSSetShaderResources(1, 1, &g_palSrv);
+#endif
+    g_ctx->RSSetState(g_ras);
     g_ctx->PSSetSamplers(0, 1, &g_samp);
     g_ctx->Draw(6, 0);
 
@@ -596,6 +703,11 @@ void shutdownPresent() {
     if (g_rtv) g_rtv->Release();
     if (g_ras) g_ras->Release();
     if (g_samp) g_samp->Release();
+#if defined(VOODKA_REFERENCE_BUILD)
+    if (g_rgbaPs) g_rgbaPs->Release();
+    if (g_rgbaSrv) g_rgbaSrv->Release();
+    if (g_rgbaTex) g_rgbaTex->Release();
+#endif
     if (g_ps) g_ps->Release();
     if (g_vs) g_vs->Release();
     if (g_il) g_il->Release();
@@ -611,6 +723,11 @@ void shutdownPresent() {
     g_rtv = nullptr;
     g_ras = nullptr;
     g_samp = nullptr;
+#if defined(VOODKA_REFERENCE_BUILD)
+    g_rgbaPs = nullptr;
+    g_rgbaSrv = nullptr;
+    g_rgbaTex = nullptr;
+#endif
     g_ps = nullptr;
     g_vs = nullptr;
     g_il = nullptr;

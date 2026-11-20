@@ -431,13 +431,17 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 vk::logPrint("[timeline] unpaced replay enabled\n");
         }
         const std::string renderer = optionValue("--renderer");
+        const std::string enhancedOutput = optionValue("--enhanced-output");
         if (renderer.empty() || renderer == "exact") {
             vk::logPrint("[app] renderer=exact (default)\n");
+            if (!enhancedOutput.empty() && enhancedOutput != "indexed")
+                vk::logPrint("[app] --enhanced-output requires --renderer enhanced; using indexed output\n");
         } else if (renderer == "enhanced") {
             VoodkaEnhancedRendererOptions options{
                 VK_ENHANCED_RENDERER_TILED, 2, 1,
                 VK_ENHANCED_FILTER_BILINEAR, 0,
                 VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB};
+            uint32_t outputMode = VK_ENHANCED_OUTPUT_INDEXED;
             const std::string depth = optionValue("--enhanced-depth");
             const std::string filter = optionValue("--enhanced-filter");
             const std::string colorSpace = optionValue("--enhanced-color-space");
@@ -466,17 +470,37 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 else
                     valid = false;
             }
-            if (valid && vk_enhanced_configure(&options)) {
+            if (!enhancedOutput.empty()) {
+                if (enhancedOutput == "indexed")
+                    outputMode = VK_ENHANCED_OUTPUT_INDEXED;
+                else if (enhancedOutput == "ordered-dither")
+                    outputMode = VK_ENHANCED_OUTPUT_ORDERED_DITHER;
+                else if (enhancedOutput == "rgba")
+                    outputMode = VK_ENHANCED_OUTPUT_RGBA8;
+                else
+                    valid = false;
+            }
+            if (outputMode != VK_ENHANCED_OUTPUT_INDEXED && asmPresenter) {
+                vk::logPrint("[app] enhanced color output requires the C++ presenter\n");
+                valid = false;
+            }
+            if (valid && vk_enhanced_configure(&options) &&
+                vk_enhanced_set_output_mode(outputMode)) {
                 const char* colorSpaceName =
                     options.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY
                         ? "compatibility"
                         : options.color_space == VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT
                             ? "linear" : "display";
-                vk::logPrint("[app] renderer=enhanced scale=%u depth=%s filter=%s color-space=%s workers=%u\n",
+                const char* outputName =
+                    outputMode == VK_ENHANCED_OUTPUT_ORDERED_DITHER
+                        ? "ordered-dither"
+                        : outputMode == VK_ENHANCED_OUTPUT_RGBA8
+                            ? "rgba" : "indexed";
+                vk::logPrint("[app] renderer=enhanced scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u\n",
                              options.scale, options.zbuffer ? "on" : "off",
                              options.filter == VK_ENHANCED_FILTER_BILINEAR
                                  ? "bilinear" : "nearest",
-                             colorSpaceName,
+                             colorSpaceName, outputName,
                              options.workers);
                 vk::logPrint("[app] enhanced rendering applies to P2/P5 world geometry in VOODKA_REFERENCE\n");
             } else {

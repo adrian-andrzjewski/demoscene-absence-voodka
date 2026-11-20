@@ -29,6 +29,10 @@ enum {
     VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC = 4,
     VK_ENHANCED_SAMPLER_FILTER_EWA = 5,
     VK_ENHANCED_EWA_MAX_TAPS = 64,
+    VK_ENHANCED_OUTPUT_INDEXED = 0,
+    VK_ENHANCED_OUTPUT_ORDERED_DITHER = 1,
+    VK_ENHANCED_OUTPUT_RGBA8 = 2,
+    VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB = 1,
     /* Quality allocation order when a finite frame budget is active. */
     VK_ENHANCED_MATERIAL_HINT_ORDINARY_COLOR = 0,
     VK_ENHANCED_MATERIAL_HINT_PIXEL_ART = 1,
@@ -145,6 +149,20 @@ typedef struct VoodkaEnhancedFrameQualityV1 {
     uint64_t additional_probe_pixel_budget;
 } VoodkaEnhancedFrameQualityV1;
 
+/* Optional output for the enhanced renderer. RGBA8 is sRGB-encoded and uses
+ * a logical 320x200 extent; presentation enlarges it with point sampling.
+ * Pixels remain valid until the next successful enhanced begin-frame or
+ * output-mode change. */
+typedef struct VoodkaEnhancedRgbaFrameV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    const uint8_t* pixels;
+    uint32_t width;
+    uint32_t height;
+    uint32_t row_stride;
+    uint32_t format;
+} VoodkaEnhancedRgbaFrameV1;
+
 /* Optional diagnostics for one completed enhanced frame. Counters stay off
  * unless explicitly enabled so normal rendering has no per-pixel accounting. */
 typedef struct VoodkaEnhancedRendererStats {
@@ -181,6 +199,10 @@ void vk_enhanced_get_mip_cache_stats(VoodkaEnhancedMipCacheStats* stats);
 #endif
 
 int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options);
+/* Output mode is global, opt-in, and must be selected outside a frame. */
+int vk_enhanced_set_output_mode(uint32_t mode);
+/* Consumes the completed RGBA output frame; returns zero when unavailable. */
+uint32_t vk_enhanced_take_rgba_frame(VoodkaEnhancedRgbaFrameV1* frame);
 /* Starts at zero; increments once when a new raw 6-bit palette is captured. */
 uint64_t vk_enhanced_get_palette_epoch(void);
 void vk_enhanced_set_stats_enabled(int enabled);
@@ -255,6 +277,7 @@ static_assert(sizeof(VoodkaEnhancedTextureViewV1) == 80);
 static_assert(sizeof(VoodkaEnhancedSamplerStateV1) == 20);
 static_assert(sizeof(VoodkaEnhancedSamplerStateV2) == 24);
 static_assert(sizeof(VoodkaEnhancedFrameQualityV1) == 16);
+static_assert(sizeof(VoodkaEnhancedRgbaFrameV1) == 32);
 static_assert(sizeof(VoodkaEnhancedRendererStats) == 80);
 #endif
 

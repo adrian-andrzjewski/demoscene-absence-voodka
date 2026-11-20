@@ -23,6 +23,7 @@ constexpr uint32_t kHeight = VK_RENDER_HEIGHT;
 constexpr uint32_t kDepthOffset = 185u * 16u;
 constexpr uint32_t kTriangleCount = 128;
 constexpr uint32_t kPairs = 9;
+constexpr uint32_t kOutputModeSamples = 5;
 constexpr uint32_t kWarmupFrames = 4;
 constexpr uint32_t kBatchMilliseconds = 75;
 constexpr int64_t kFixedSeed = 0x564f4f444b41ll;
@@ -87,6 +88,12 @@ struct BatchResult {
     VoodkaEnhancedRendererStats stats{};
     std::vector<double> frameMilliseconds;
 };
+
+double median(std::vector<double> values);
+double percentile(std::vector<double> values, double fraction);
+double medianAbsoluteDeviation(const std::vector<double>& values, double center);
+bool measureBatch(const Workload& workload, uint32_t scale, uint32_t workers,
+                  Surface& surface, BatchResult& result);
 
 class FixedRandom {
 public:
@@ -207,6 +214,114 @@ uint64_t checksum(const std::vector<uint8_t>& bytes) {
         hash *= 1099511628211ull;
     }
     return hash;
+}
+
+uint64_t checksum(const uint8_t* bytes, size_t length) {
+    uint64_t hash = 1469598103934665603ull;
+    for (size_t i = 0; i < length; ++i) {
+        hash ^= bytes[i];
+        hash *= 1099511628211ull;
+    }
+    return hash;
+}
+
+const char* outputModeName(uint32_t mode) {
+    switch (mode) {
+    case VK_ENHANCED_OUTPUT_INDEXED: return "indexed";
+    case VK_ENHANCED_OUTPUT_ORDERED_DITHER: return "ordered-dither";
+    case VK_ENHANCED_OUTPUT_RGBA8: return "rgba8";
+    default: return "invalid";
+    }
+}
+
+bool measureOutputModes(const char* cpu, uint32_t logicalProcessors,
+                        const Workload& workload) {
+    constexpr std::array<uint32_t, 3> kScales{1, 2, 4};
+    constexpr std::array<uint32_t, 3> kModes{
+        VK_ENHANCED_OUTPUT_INDEXED,
+        VK_ENHANCED_OUTPUT_ORDERED_DITHER,
+        VK_ENHANCED_OUTPUT_RGBA8,
+    };
+    std::puts("cpu,color_space,logical_processors,scale,width,height,output_mode,workers,samples,median_ms_per_frame,mad_ms_per_frame,p95_ms_per_frame,checksum,working_color_bytes,rgba_buffer_bytes,shaded_samples,indexed_texel_reads");
+
+    for (const uint32_t scale : kScales) {
+        for (const uint32_t mode : kModes) {
+            std::vector<double> batchTimes;
+            std::vector<double> frameTimes;
+            batchTimes.reserve(kOutputModeSamples);
+            uint64_t expectedChecksum = 0;
+            bool haveChecksum = false;
+            BatchResult lastResult{};
+
+            for (uint32_t sample = 0; sample < kOutputModeSamples; ++sample) {
+                if (!vk_enhanced_set_output_mode(mode)) {
+                    std::fprintf(stderr, "could not select output mode %s\n",
+                                 outputModeName(mode));
+                    return false;
+                }
+                Surface surface;
+                BatchResult result{};
+                if (!measureBatch(workload, scale, 1, surface, result)) {
+                    std::fprintf(stderr,
+                        "output benchmark render failed: scale=%u mode=%s\n",
+                        scale, outputModeName(mode));
+                    return false;
+                }
+
+                uint64_t outputChecksum = result.checksum;
+                if (mode == VK_ENHANCED_OUTPUT_RGBA8) {
+                    VoodkaEnhancedRgbaFrameV1 rgba{};
+                    if (!vk_enhanced_take_rgba_frame(&rgba) || !rgba.pixels ||
+                        rgba.width != kWidth || rgba.height != kHeight ||
+                        rgba.row_stride < kWidth * 4u ||
+                        rgba.format != VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB) {
+                        std::fprintf(stderr,
+                            "RGBA benchmark frame contract failed at scale=%u\n",
+                            scale);
+                        return false;
+                    }
+                    outputChecksum = checksum(rgba.pixels,
+                        static_cast<size_t>(rgba.row_stride) * rgba.height);
+                }
+                if (haveChecksum && outputChecksum != expectedChecksum) {
+                    std::fprintf(stderr,
+                        "output changed between samples: scale=%u mode=%s expected=%016llx actual=%016llx\n",
+                        scale, outputModeName(mode),
+                        static_cast<unsigned long long>(expectedChecksum),
+                        static_cast<unsigned long long>(outputChecksum));
+                    return false;
+                }
+                expectedChecksum = outputChecksum;
+                haveChecksum = true;
+                batchTimes.push_back(result.nanosecondsPerFrame / 1.0e6);
+                frameTimes.insert(frameTimes.end(), result.frameMilliseconds.begin(),
+                                  result.frameMilliseconds.end());
+                lastResult = std::move(result);
+            }
+
+            const uint64_t scaledPixels = static_cast<uint64_t>(kWidth) * scale *
+                                          kHeight * scale;
+            const uint64_t workingColorBytes =
+                mode == VK_ENHANCED_OUTPUT_INDEXED ? 0 : scaledPixels * 6u;
+            const uint64_t rgbaBufferBytes =
+                mode == VK_ENHANCED_OUTPUT_RGBA8
+                    ? static_cast<uint64_t>(kWidth) * kHeight * 4u
+                    : 0;
+            const double batchMedian = median(batchTimes);
+            std::printf("\"%s\",%s,%u,%u,%u,%u,%s,1,%u,%.4f,%.4f,%.4f,%016llx,%llu,%llu,%llu,%llu\n",
+                cpu, colorSpaceName(g_colorSpace), logicalProcessors, scale,
+                kWidth * scale, kHeight * scale, outputModeName(mode),
+                kOutputModeSamples, batchMedian,
+                medianAbsoluteDeviation(batchTimes, batchMedian),
+                percentile(frameTimes, 0.95),
+                static_cast<unsigned long long>(expectedChecksum),
+                static_cast<unsigned long long>(workingColorBytes),
+                static_cast<unsigned long long>(rgbaBufferBytes),
+                static_cast<unsigned long long>(lastResult.stats.shaded_samples),
+                static_cast<unsigned long long>(lastResult.stats.indexed_texel_reads));
+        }
+    }
+    return vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0;
 }
 
 bool renderFrame(Surface& surface, const Workload& workload) {
@@ -1481,6 +1596,7 @@ int main(int argc, char** argv) {
     bool simdOnly = false;
     bool perspectiveOnly = false;
     bool tileSweep = false;
+    bool outputModes = false;
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
         if (argument == "--palette-only") {
@@ -1499,6 +1615,8 @@ int main(int argc, char** argv) {
             perspectiveOnly = true;
         } else if (argument == "--tile-sweep") {
             tileSweep = true;
+        } else if (argument == "--output-modes") {
+            outputModes = true;
         } else if (argument == "--color-space" && i + 1 < argc) {
             const std::string value = argv[++i];
             if (value == "compatibility")
@@ -1513,7 +1631,7 @@ int main(int argc, char** argv) {
             }
         } else {
             std::fprintf(stderr,
-                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear|--anisotropic|--ewa|--simd|--perspective|--tile-sweep]\n");
+                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear|--anisotropic|--ewa|--simd|--perspective|--tile-sweep|--output-modes]\n");
             return 2;
         }
     }
@@ -1545,6 +1663,19 @@ int main(int argc, char** argv) {
 #endif
             colorSpaceName(g_colorSpace), kTileSweepPairs);
         return measureTileSweep(cpu, logicalProcessors, workload) ? 0 : 1;
+    }
+
+    if (outputModes) {
+        std::fprintf(stderr,
+            "Enhanced renderer output-mode benchmark: CPU=%s logical=%u build=%s color-space=%s samples=%u workers=1\n",
+            cpu, logicalProcessors,
+#if defined(NDEBUG)
+            "Release",
+#else
+            "non-Release",
+#endif
+            colorSpaceName(g_colorSpace), kOutputModeSamples);
+        return measureOutputModes(cpu, logicalProcessors, workload) ? 0 : 1;
     }
 
     std::fprintf(stderr,

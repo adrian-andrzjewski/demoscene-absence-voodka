@@ -23,6 +23,7 @@ Options:
 | `--enhanced-filter` | `nearest`, `bilinear` | `bilinear` | Select indexed nearest sampling or palette-space bilinear filtering. |
 | `--enhanced-workers` | `0` to `8` | `0` | Total worker count; `0` selects up to eight available CPUs and `1` runs serially. |
 | `--enhanced-color-space` | `compatibility`, `display`, `linear` | `display` | Select legacy enhanced palette math, display-encoded RGB, or linear-light RGB for filtering. |
+| `--enhanced-output` | `indexed`, `ordered-dither`, `rgba` | `indexed` | Select palette output, deterministic palette dithering, or enhanced-only truecolor output. |
 
 For example, `--renderer=enhanced --enhanced-scale=3
 --enhanced-depth=off --enhanced-filter=nearest --enhanced-workers=1` runs a
@@ -41,6 +42,95 @@ reproduce the exact renderer's coverage, filtering, or appearance. A bounded
 allocation or tile-bin failure falls back to the exact rasterizer for commands
 that satisfy the exact path's original visibility checks. If worker startup
 fails, the enhanced renderer keeps its selected output and runs tiles serially.
+
+## Palette and truecolor output
+
+The output mode is opt-in and applies only to the enhanced path in
+`VOODKA_REFERENCE.exe`; the default remains the 8-bit indexed framebuffer, and
+the shipped `VOODKA.exe` remains the exact assembly renderer. The C++ D3D11
+presenter point-samples either indexed or RGBA output at the existing logical
+320x200 extent. Non-indexed output requires that presenter, so combining it
+with `--asm-present` is rejected.
+
+```powershell
+.\port\bin\Release\VOODKA_REFERENCE.exe --renderer=enhanced `
+  --enhanced-output=rgba --enhanced-color-space=linear --enhanced-scale=2
+.\port\bin\Release\VOODKA_REFERENCE.exe --renderer=enhanced `
+  --enhanced-output=ordered-dither --enhanced-color-space=display
+```
+
+`indexed` retains the existing palette resolve. `ordered-dither` resolves the
+working color to a palette index with a deterministic 8x8 Bayer pattern
+anchored to logical screen coordinates. Its amplitude is derived from the
+current palette's median positive color spacing; exact palette colors remain
+unchanged. The pattern therefore keeps the same phase across internal scales
+and worker counts. The framebuffer still contains 8-bit palette indices, so
+existing recording tools can read it.
+
+`rgba` averages the working RGB channels across the internal scale, converts
+the selected working space to sRGB-encoded RGBA8, and sets alpha to 255. It
+leaves the indexed framebuffer available for existing captures. The reference
+presenter creates its small D3D11 RGBA texture as an optional resource; if that
+texture or its shader is unavailable, it keeps indexed presentation active.
+C++ callers select it with
+`vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8)` and take the completed
+frame once with `vk_enhanced_take_rgba_frame`; the returned
+320x200 pointer and 1280-byte row stride remain valid until the next frame
+begins or the output mode changes. Fallback frames are presented through the
+indexed path.
+
+Indexed mode allocates no additional working-color buffer. Dither and RGBA
+need three 16-bit color channels per internal pixel:
+`6 * 320 * scale * 200 * scale` bytes. RGBA also holds a 320x200x4-byte CPU
+output buffer (256,000 bytes); the reference presenter reserves a matching
+dynamic D3D11 texture. Working-color and CPU-output buffers are allocated only
+for the selected enhanced output mode. The shipped assembly executable has no
+RGBA presenter resources.
+
+Run the deterministic quality fixture and create side-by-side indexed/dither
+frames plus the truecolor reference image with:
+
+```powershell
+$report = ".\palette-output-report"
+New-Item -ItemType Directory -Force $report | Out-Null
+New-Item -ItemType Directory -Force "$report\images" | Out-Null
+.\port\bin\Release\enhanced_renderer_selftest.exe --serial `
+  --quality-report $report
+.\port\bin\Release\frames2img.exe `
+  "$report\palette_output_comparison.raw" "$report\images" 0 2
+```
+
+The fixture checks block-average error against RGBA, exact-color preservation,
+worker determinism, screen-anchored phase across scale 1 and 4, RGBA sRGB
+conversion in all three working spaces, and indexed framebuffer parity. On its
+black/white sub-palette blend, ordered dither reduced the 32x32 ROI mean error
+from 121 to 1 display level; 480 of 1,024 samples selected white. The directory
+also contains `palette_output_truecolor.ppm` for direct inspection.
+
+Measure the output cost separately from presentation with:
+
+```powershell
+.\port\bin\Release\enhanced_renderer_bench.exe `
+  --output-modes --color-space display
+```
+
+This manual benchmark compares indexed, dither, and RGBA modes at internal
+scales 1/2/4, with five batches per mode and one worker. It checks stable output
+checksums and reports p50/p95 render times, working-color/output-buffer sizes,
+and raster counters. On an AMD Ryzen 5 3600 Release build using 128 mixed
+textured triangles, measured p50/p95 milliseconds were:
+
+| Resolution | Indexed | Ordered dither | RGBA8 | Working color / RGBA buffer |
+|---|---:|---:|---:|---:|
+| 320x200 | 12.43 / 13.74 | 20.16 / 22.10 | 16.94 / 18.22 | 384,000 / 256,000 bytes |
+| 640x400 | 48.09 / 51.09 | 67.74 / 73.27 | 65.45 / 69.55 | 1,536,000 / 256,000 bytes |
+| 1280x800 | 186.96 / 201.35 | 269.26 / 276.81 | 286.06 / 329.94 | 6,144,000 / 256,000 bytes |
+
+Indexed output uses zero additional working-color/output-buffer bytes. These
+times are synthetic single-thread stress results, include enhanced raster and
+resolve work, and exclude D3D upload/presentation; they are not P2/P5 frame
+predictions or a 70 Hz claim. Dithering and truecolor add measurable CPU cost,
+so both remain explicit user choices.
 
 ## SIMD filter arithmetic
 
