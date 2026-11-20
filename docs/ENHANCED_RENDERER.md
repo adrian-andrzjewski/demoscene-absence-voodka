@@ -67,6 +67,73 @@ U=255.5 selects texel 255, while bilinear sampling blends the 255/0 texels
 across the U=256 boundary. On 2026-11-20, both renderer unit tests and both P2
 and P5 scene smokes passed in the Release build.
 
+## Synthetic filter quality oracle
+
+The `enhanced_renderer.unit` test also renders deterministic 256x256
+checkerboard, chirp, diagonal-bar, and colored-grid textures at internal scales
+1, 2, and 4 with nearest and bilinear sampling. Rotated texture coordinates,
+constant/tilted perspective planes, and eight subpixel-equivalent camera phases
+exercise spatial aliasing and temporal shimmer. The test reconstructs the
+packed test triangles independently and builds an 8x8-per-logical-pixel
+supersampled reference using perspective-correct UVs and point texture samples.
+It checks framebuffer guards and exact repeated-output equality.
+
+Run the regular test with CTest. To also emit quality metrics, raw visual frames,
+and a render-time report, provide a new or empty directory:
+
+```powershell
+$report = "port\build\synthetic-filter-run"
+New-Item -ItemType Directory -Path $report | Out-Null
+.\port\bin\Release\enhanced_renderer_selftest.exe --serial --quality-report $report
+New-Item -ItemType Directory -Path "$report\checker-png" | Out-Null
+.\port\bin\Release\frames2img.exe `
+  "$report\checkerboard_scale1.raw" "$report\checker-png" 0 3
+```
+
+`synthetic_quality.csv` contains one row per texture, scale, and filter, plus
+the averaged motion-phase rows. PSNR and local 8x8 SSIM use encoded RGB and
+luminance respectively; mean Delta E is CIE76; edge contrast is the ratio of
+mean luminance-gradient magnitude to the reference; high-pass residual MSE is
+the squared difference of a four-neighbor Laplacian and serves as an aliasing
+proxy (it is not an FFT measurement). Temporal variance is the mean per-pixel
+luminance variance across eight frames. Each render-time case has one warm-up
+and seven timed frames; p50/p95 exclude configuration and quality-metric work.
+
+Each `<pattern>_scaleN.raw` contains three index-plus-palette frames in order:
+supersampled reference, nearest, bilinear. `subpixel_motion.raw` contains 24
+frames in three groups: eight reference phases, eight nearest phases, and eight
+bilinear phases. `frames2img` converts these files to PNGs for visual review.
+
+**Release snapshot, 2026-11-20:** AMD Ryzen 5 3600, 12 logical processors. The
+checkerboard at scale 1 measured PSNR/SSIM/mean Delta E of 13.39/0.747/15.82
+for nearest and 15.49/0.436/11.69 for bilinear. At scale 4, nearest measured
+30.68/0.984/1.82 while bilinear measured 16.71/0.444/9.61. The colored grid at
+scale 1 measured 13.02/0.890/29.46 for nearest and 11.18/0.581/49.87 for
+bilinear. The metrics rank filters differently by content, so no single score
+is used as a quality gate. PNG inspection showed strong checker moire in nearest
+and visibly lower moire with bilinear; bilinear also softened the grid lines.
+
+| Internal output | Nearest p50 | Bilinear p50 | Nearest p95 range | Bilinear p95 range |
+|---|---:|---:|---:|---:|
+| 320x200 | 1.18 ms | 4.03 ms | 1.30-1.74 ms | 4.32-4.82 ms |
+| 640x400 | 5.58 ms | 16.90 ms | 6.23-7.88 ms | 17.34-21.04 ms |
+| 1280x800 | 20.92 ms | 64.95 ms | 23.49-24.77 ms | 65.48-76.98 ms |
+
+The p50 columns are the medians of the four pattern-specific p50 values; p95
+columns show the low-to-high range across those patterns.
+Times are for the single synthetic quad, serial execution, and are host-specific;
+they are not full-scene frame-time predictions. The eight-phase checker motion
+variance was 585.32 for the reference, 3324.54 for nearest, and 317.04 for
+bilinear. Bilinear cut nearest's shimmer proxy by 90.5% but also suppressed
+variation below the reference. Internal supersampling made nearest converge
+much more closely to this reference, while applying bilinear at each internal
+sample over-softened these high-frequency scenes. The raw captures and CSV from
+this run are in the ignored build output directory
+`port/build/Release-p5-framefix/synthetic-filter-report-final-2/`.
+
+The focused Release validation passed 5/5 tests: the unit suite, parallel
+determinism, production entry, and enhanced P2/P5 scene smokes.
+
 ## Deterministic P2/P5 capture oracle
 
 Build `VOODKA_REFERENCE` and `frames2img`, then run the desktop capture harness

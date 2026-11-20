@@ -282,6 +282,15 @@ for the command and CSV field meanings. These replay and filtered-record options
 exist only in `VOODKA_REFERENCE.exe`; the shipped `VOODKA.exe` capture format is
 unchanged.
 
+The enhanced-renderer unit test includes the deterministic synthetic filtering
+oracle. For optional CSV quality metrics, supersampled-reference captures, and
+serial p50/p95 timings, run `enhanced_renderer_selftest.exe --serial
+--quality-report <new-or-empty-directory>`. The report emits `frames.raw`
+compatible pattern captures and an eight-phase motion sequence; convert selected
+frames with `frames2img.exe`. See
+[ENHANCED_RENDERER.md](ENHANCED_RENDERER.md#synthetic-filter-quality-oracle)
+for the output order, metric definitions, command example, and measured snapshot.
+
 ## Tests
 
 ```powershell

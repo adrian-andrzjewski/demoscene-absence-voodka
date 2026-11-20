@@ -170,11 +170,48 @@ Completed items include their evidence below. Unchecked items are future impleme
   The `enhanced_renderer.unit`, `enhanced_renderer.parallel`, and both enhanced
   P2/P5 scene integration tests passed in the Release build.
 
-- [ ] Add synthetic filter scenes: checkerboard, chirp, diagonal line, colored high-frequency grid, and subpixel camera motion.
+- [x] Add synthetic filter scenes: checkerboard, chirp, diagonal line, colored high-frequency grid, and subpixel camera motion.
   - **Dependencies:** Phase 0 capture harness.
   - **Steps:** Render each pattern at known scales, rotations, and perspective gradients; create a high-sample offline reference.
   - **Benefit:** Exposes aliasing, moiré, level popping, and shimmer without relying only on authored demo scenes.
-  - **Validation:** Measure alias-band energy, temporal variance, SSIM/PSNR, edge contrast, and perceptual color error against the reference.
+  - **Validation:** Measure high-pass residual energy as an aliasing proxy, temporal variance, SSIM/PSNR, edge contrast, and perceptual color error against the reference.
+
+  **Completed 2026-11-20:** Extended `enhanced_renderer_selftest` with 256x256
+  checkerboard, horizontal chirp, diagonal-bar, and colored 3-3-2 grid textures.
+  Each is rendered at internal scales 1, 2, and 4 with nearest and bilinear
+  sampling, rotated UVs, and constant or tilted perspective planes. The oracle
+  reconstructs packed camera-space inputs and evaluates 64 point samples per
+  logical pixel, using perspective-correct UVs and the renderer's flat-shade
+  factor. It averages encoded palette RGB and quantizes through a matching
+  4096-entry palette cube. Eight 1/8-pixel-equivalent horizontal phases measure
+  temporal luminance variance. Every scene checks framebuffer guards and exact
+  repeat-frame equality.
+
+  The suite reports PSNR, local 8x8 luminance SSIM, mean CIE76 Delta E, mean
+  gradient contrast ratio, and four-neighbor Laplacian residual MSE. The latter
+  is a deterministic high-frequency aliasing proxy, not an FFT band-power
+  measurement. `--quality-report <existing-directory>` additionally writes
+  `synthetic_quality.csv` and `frames.raw`-compatible captures for every
+  pattern/scale plus the 24-frame motion sequence. Each timed case has one
+  warm-up and seven render samples; p50/p95 timing excludes renderer
+  configuration and image metric work. See
+  [ENHANCED_RENDERER.md](ENHANCED_RENDERER.md#synthetic-filter-quality-oracle)
+  for the command, metric definitions, visual results, and the complete
+  measurement snapshot.
+
+  **Measured result:** On the AMD Ryzen 5 3600 (12 logical processors), the
+  checker motion sequence had mean per-pixel temporal luminance variance
+  3324.54 for nearest, 317.04 for bilinear, and 585.32 for the supersampled
+  reference. Bilinear reduced nearest's variance by 90.5%, while also reducing
+  variation below the reference. At scale 4, nearest sampling produced
+  substantially closer synthetic checker/chirp/diagonal results than bilinear;
+  applying bilinear at each supersample can over-soften high-frequency detail.
+  These are diagnostic synthetic results, not a universal filter ranking.
+  Render-only median p50 times for the synthetic quad were 1.18/4.03 ms at
+  320x200, 5.58/16.90 ms at 640x400, and 20.92/64.95 ms at 1280x800
+  (nearest/bilinear). The 8x8 oracle is intentionally expensive and is outside
+  the timed region. The Release unit test, worker determinism test, production
+  entry smoke, and enhanced P2/P5 scene smokes passed (5/5 focused CTests).
 
 ### Phase 1 — make texture and palette data explicit
 

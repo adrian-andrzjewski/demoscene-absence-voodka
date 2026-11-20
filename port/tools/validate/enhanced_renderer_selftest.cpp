@@ -2,10 +2,14 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <iomanip>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -514,6 +518,640 @@ bool testInternalResolutionAndPoint() {
                  "camera-space point was not projected into the framebuffer");
 }
 
+struct Rgb {
+    double r = 0.0;
+    double g = 0.0;
+    double b = 0.0;
+};
+
+struct QualityPattern {
+    const char* name;
+    bool colorPalette;
+    double angle;
+    double density;
+    bool perspective;
+    std::vector<uint8_t> texture;
+};
+
+struct ReferenceVertex {
+    double x;
+    double y;
+    double depth;
+    double u;
+    double v;
+};
+
+struct ReferenceTriangle {
+    ReferenceVertex vertex[3];
+    const uint8_t* texture;
+    double shade;
+};
+
+struct QualityMetrics {
+    double psnr = 0.0;
+    double ssim = 0.0;
+    double deltaE76 = 0.0;
+    double edgeContrast = 0.0;
+    double highPassResidualMse = 0.0;
+};
+
+constexpr uint32_t kReferenceSamplesPerAxis = 8;
+constexpr uint32_t kReferenceSampleCount =
+    kReferenceSamplesPerAxis * kReferenceSamplesPerAxis;
+
+void set332Palette() {
+    for (uint32_t i = 0; i < 256; ++i) {
+        g_palette[i * 3 + 0] = static_cast<uint8_t>(((i >> 5) & 7u) * 255u / 7u);
+        g_palette[i * 3 + 1] = static_cast<uint8_t>(((i >> 2) & 7u) * 255u / 7u);
+        g_palette[i * 3 + 2] = static_cast<uint8_t>((i & 3u) * 255u / 3u);
+    }
+}
+
+std::vector<uint8_t> makeQualityTexture(unsigned pattern) {
+    std::vector<uint8_t> texture(256u * 256u);
+    constexpr double kPi = 3.14159265358979323846;
+    for (uint32_t y = 0; y < 256; ++y) {
+        for (uint32_t x = 0; x < 256; ++x) {
+            uint8_t value = 0;
+            switch (pattern) {
+            case 0: // One-texel checkerboard, close to the sampling limit.
+                value = ((x ^ y) & 1u) ? 232 : 24;
+                break;
+            case 1: { // Horizontal chirp, increasing beyond Nyquist.
+                const double phase = 2.0 * kPi * (0.05 * x + 0.001 * x * x);
+                value = static_cast<uint8_t>(std::lround(128.0 + 120.0 * std::sin(phase)));
+                break;
+            }
+            case 2: // Repeating diagonal bars with a sharp high-frequency edge.
+                value = ((x + 3u * y) % 8u < 4u) ? 220 : 32;
+                break;
+            default: { // Four-color 3-3-2 grid plus one-texel white grid lines.
+                constexpr uint8_t colors[4] = {0xe0, 0x1c, 0x03, 0xfc};
+                if ((x & 15u) == 0 || (y & 15u) == 0)
+                    value = 0xff;
+                else
+                    value = colors[((x & 1u) | ((y & 1u) << 1))];
+                break;
+            }
+            }
+            texture[y * 256u + x] = value;
+        }
+    }
+    return texture;
+}
+
+std::vector<TriangleJob> makeQualityQuad(const std::vector<uint8_t>& texture,
+                                         double angle, double density,
+                                         bool perspective,
+                                         double screenShiftX = 0.0) {
+    constexpr std::array<int, 4> xs{40, 280, 280, 40};
+    constexpr std::array<int, 4> ys{20, 20, 180, 180};
+    constexpr double kDepth = 7000.0;
+    constexpr double kTilt = 0.32;
+    const double cosine = std::cos(angle);
+    const double sine = std::sin(angle);
+    std::array<ProjectedVertex, 4> vertices{};
+    for (size_t i = 0; i < vertices.size(); ++i) {
+        const double dx = xs[i] - 160.0;
+        const double dy = ys[i] - 100.0;
+        const double depth = perspective
+            ? std::round(kDepth / (1.0 + kTilt * dx / 185.0))
+            : kDepth;
+        const double u = 128.0 + density * (cosine * dx + sine * dy) +
+                         density * cosine * screenShiftX;
+        const double v = 128.0 + density * (-sine * dx + cosine * dy) -
+                         density * sine * screenShiftX;
+        vertices[i] = {xs[i], ys[i], static_cast<int>(depth), u, v};
+    }
+    return {{makeTriangle(vertices[0], vertices[1], vertices[2]), texture.data()},
+            {makeTriangle(vertices[0], vertices[2], vertices[3]), texture.data()}};
+}
+
+uint8_t paletteNearest(uint8_t r, uint8_t g, uint8_t b) {
+    uint32_t bestDistance = std::numeric_limits<uint32_t>::max();
+    uint8_t bestIndex = 0;
+    for (uint32_t i = 0; i < 256; ++i) {
+        const int dr = static_cast<int>(r) - g_palette[i * 3 + 0];
+        const int dg = static_cast<int>(g) - g_palette[i * 3 + 1];
+        const int db = static_cast<int>(b) - g_palette[i * 3 + 2];
+        const uint32_t distance = static_cast<uint32_t>(dr * dr + dg * dg + db * db);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            bestIndex = static_cast<uint8_t>(i);
+        }
+    }
+    return bestIndex;
+}
+
+using PaletteCube = std::array<uint8_t, 4096>;
+
+PaletteCube makePaletteCube() {
+    PaletteCube cube{};
+    for (uint32_t r = 0; r < 16; ++r)
+        for (uint32_t g = 0; g < 16; ++g)
+            for (uint32_t b = 0; b < 16; ++b)
+                cube[(r << 8) | (g << 4) | b] = paletteNearest(
+                    static_cast<uint8_t>(r * 17), static_cast<uint8_t>(g * 17),
+                    static_cast<uint8_t>(b * 17));
+    return cube;
+}
+
+uint8_t quantizeReference(const Rgb& color, const PaletteCube& cube) {
+    const auto channel = [](double value) {
+        return static_cast<uint8_t>(std::clamp(std::lround(value), 0l, 255l));
+    };
+    const uint8_t r = channel(color.r);
+    const uint8_t g = channel(color.g);
+    const uint8_t b = channel(color.b);
+    const uint32_t ri = (static_cast<uint32_t>(r) * 15 + 127) / 255;
+    const uint32_t gi = (static_cast<uint32_t>(g) * 15 + 127) / 255;
+    const uint32_t bi = (static_cast<uint32_t>(b) * 15 + 127) / 255;
+    return cube[(ri << 8) | (gi << 4) | bi];
+}
+
+double referenceShade(const VoodkaEnhancedTriangleInput& input) {
+    const auto& a = input.vertex[0];
+    const auto& b = input.vertex[1];
+    const auto& c = input.vertex[2];
+    const double abx = static_cast<double>(b.camera_x) - a.camera_x;
+    const double aby = static_cast<double>(b.camera_y) - a.camera_y;
+    const double abz = static_cast<double>(b.camera_z) - a.camera_z;
+    const double acx = static_cast<double>(c.camera_x) - a.camera_x;
+    const double acy = static_cast<double>(c.camera_y) - a.camera_y;
+    const double acz = static_cast<double>(c.camera_z) - a.camera_z;
+    const double nx = aby * acz - abz * acy;
+    const double ny = abz * acx - abx * acz;
+    const double nz = abx * acy - aby * acx;
+    const double length = std::sqrt(nx * nx + ny * ny + nz * nz);
+    if (length < 1.0) return 1.0;
+    const double diffuse = std::abs((-0.20 * nx + 0.30 * ny - 0.93 * nz) / length);
+    const uint8_t shade = static_cast<uint8_t>(std::lround(
+        (0.25 + 0.75 * diffuse) * 15.0));
+    return 0.25 + 0.75 * shade / 15.0;
+}
+
+ReferenceTriangle decodeReferenceTriangle(const TriangleJob& job) {
+    ReferenceTriangle result{};
+    result.texture = job.texture;
+    result.shade = referenceShade(job.input);
+    for (size_t i = 0; i < 3; ++i) {
+        const VoodkaEnhancedVertexInput& input = job.input.vertex[i];
+        const double depth = static_cast<double>(input.camera_z) + kDepthOffset;
+        result.vertex[i] = {
+            160.0 + 185.0 * input.camera_x / depth,
+            100.0 + 185.0 * input.camera_y / depth,
+            depth,
+            static_cast<double>(input.uv_8_8 & 0xffffu) / 256.0,
+            static_cast<double>(input.uv_8_8 >> 16) / 256.0,
+        };
+    }
+    return result;
+}
+
+bool referenceSample(const ReferenceTriangle& triangle, double x, double y,
+                     Rgb& color) {
+    const ReferenceVertex& a = triangle.vertex[0];
+    const ReferenceVertex& b = triangle.vertex[1];
+    const ReferenceVertex& c = triangle.vertex[2];
+    const double area = (b.x - a.x) * (c.y - a.y) -
+                        (b.y - a.y) * (c.x - a.x);
+    if (std::abs(area) < 1e-9) return false;
+    const double w0 = ((b.x - x) * (c.y - y) - (b.y - y) * (c.x - x)) / area;
+    const double w1 = ((c.x - x) * (a.y - y) - (c.y - y) * (a.x - x)) / area;
+    const double w2 = 1.0 - w0 - w1;
+    constexpr double kInsideTolerance = -1e-10;
+    if (w0 < kInsideTolerance || w1 < kInsideTolerance || w2 < kInsideTolerance)
+        return false;
+    const double invDepth = w0 / a.depth + w1 / b.depth + w2 / c.depth;
+    if (invDepth <= 0.0) return false;
+    const double u = (w0 * a.u / a.depth + w1 * b.u / b.depth +
+                      w2 * c.u / c.depth) / invDepth;
+    const double v = (w0 * a.v / a.depth + w1 * b.v / b.depth +
+                      w2 * c.v / c.depth) / invDepth;
+    const double wrappedU = u - std::floor(u / 256.0) * 256.0;
+    const double wrappedV = v - std::floor(v / 256.0) * 256.0;
+    const uint32_t tx = static_cast<uint32_t>(std::floor(wrappedU)) & 255u;
+    const uint32_t ty = static_cast<uint32_t>(std::floor(wrappedV)) & 255u;
+    const uint8_t texel = triangle.texture[ty * 256u + tx];
+    color = {
+        g_palette[texel * 3 + 0] * triangle.shade,
+        g_palette[texel * 3 + 1] * triangle.shade,
+        g_palette[texel * 3 + 2] * triangle.shade,
+    };
+    return true;
+}
+
+struct ReferenceImage {
+    std::vector<Rgb> rgb;
+    std::vector<uint8_t> indexed;
+};
+
+ReferenceImage makeSupersampledReference(const std::vector<TriangleJob>& jobs,
+                                         const PaletteCube& cube) {
+    std::vector<ReferenceTriangle> triangles;
+    triangles.reserve(jobs.size());
+    for (const TriangleJob& job : jobs)
+        triangles.push_back(decodeReferenceTriangle(job));
+    ReferenceImage result;
+    result.rgb.resize(static_cast<size_t>(kWidth) * kHeight);
+    result.indexed.resize(result.rgb.size());
+    for (uint32_t py = 0; py < kHeight; ++py) {
+        for (uint32_t px = 0; px < kWidth; ++px) {
+            Rgb total{};
+            for (uint32_t sy = 0; sy < kReferenceSamplesPerAxis; ++sy) {
+                for (uint32_t sx = 0; sx < kReferenceSamplesPerAxis; ++sx) {
+                    const double sampleX = px + (sx + 0.5) / kReferenceSamplesPerAxis;
+                    const double sampleY = py + (sy + 0.5) / kReferenceSamplesPerAxis;
+                    Rgb sample{};
+                    for (const ReferenceTriangle& triangle : triangles) {
+                        if (referenceSample(triangle, sampleX, sampleY, sample)) break;
+                    }
+                    total.r += sample.r;
+                    total.g += sample.g;
+                    total.b += sample.b;
+                }
+            }
+            const size_t index = static_cast<size_t>(py) * kWidth + px;
+            result.rgb[index] = {
+                total.r / kReferenceSampleCount,
+                total.g / kReferenceSampleCount,
+                total.b / kReferenceSampleCount,
+            };
+            result.indexed[index] = quantizeReference(result.rgb[index], cube);
+        }
+    }
+    return result;
+}
+
+Rgb paletteColor(uint8_t index) {
+    return {static_cast<double>(g_palette[index * 3 + 0]),
+            static_cast<double>(g_palette[index * 3 + 1]),
+            static_cast<double>(g_palette[index * 3 + 2])};
+}
+
+double luminance(const Rgb& color) {
+    return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+}
+
+double labPivot(double value) {
+    constexpr double epsilon = 216.0 / 24389.0;
+    constexpr double kappa = 24389.0 / 27.0;
+    return value > epsilon ? std::cbrt(value) : (kappa * value + 16.0) / 116.0;
+}
+
+std::array<double, 3> toLab(const Rgb& input) {
+    const auto linear = [](double channel) {
+        const double srgb = channel / 255.0;
+        return srgb <= 0.04045 ? srgb / 12.92
+                               : std::pow((srgb + 0.055) / 1.055, 2.4);
+    };
+    const double r = linear(input.r);
+    const double g = linear(input.g);
+    const double b = linear(input.b);
+    const double x = labPivot((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047);
+    const double y = labPivot(0.2126729 * r + 0.7151522 * g + 0.0721750 * b);
+    const double z = labPivot((0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883);
+    return {116.0 * y - 16.0, 500.0 * (x - y), 200.0 * (y - z)};
+}
+
+std::vector<Rgb> decodeIndexed(const std::vector<uint8_t>& pixels) {
+    std::vector<Rgb> result(pixels.size());
+    for (size_t i = 0; i < pixels.size(); ++i)
+        result[i] = paletteColor(pixels[i]);
+    return result;
+}
+
+QualityMetrics compareQuality(const std::vector<uint8_t>& pixels,
+                              const std::vector<Rgb>& reference) {
+    const std::vector<Rgb> actual = decodeIndexed(pixels);
+    const size_t count = pixels.size();
+    double squaredError = 0.0;
+    double deltaESum = 0.0;
+    for (size_t i = 0; i < count; ++i) {
+        const double dr = actual[i].r - reference[i].r;
+        const double dg = actual[i].g - reference[i].g;
+        const double db = actual[i].b - reference[i].b;
+        squaredError += dr * dr + dg * dg + db * db;
+        const auto actualLab = toLab(actual[i]);
+        const auto referenceLab = toLab(reference[i]);
+        const double dl = actualLab[0] - referenceLab[0];
+        const double da = actualLab[1] - referenceLab[1];
+        const double dbLab = actualLab[2] - referenceLab[2];
+        deltaESum += std::sqrt(dl * dl + da * da + dbLab * dbLab);
+    }
+    const double mse = squaredError / (count * 3.0);
+    QualityMetrics metrics{};
+    metrics.psnr = mse <= 1e-12 ? std::numeric_limits<double>::infinity()
+                                 : 10.0 * std::log10(255.0 * 255.0 / mse);
+    metrics.deltaE76 = deltaESum / count;
+
+    constexpr uint32_t window = 8;
+    constexpr double c1 = (0.01 * 255.0) * (0.01 * 255.0);
+    constexpr double c2 = (0.03 * 255.0) * (0.03 * 255.0);
+    double ssimSum = 0.0;
+    uint32_t windows = 0;
+    for (uint32_t y0 = 0; y0 < kHeight; y0 += window) {
+        for (uint32_t x0 = 0; x0 < kWidth; x0 += window) {
+            double meanActual = 0.0;
+            double meanReference = 0.0;
+            for (uint32_t y = y0; y < y0 + window; ++y)
+                for (uint32_t x = x0; x < x0 + window; ++x) {
+                    const size_t index = static_cast<size_t>(y) * kWidth + x;
+                    meanActual += luminance(actual[index]);
+                    meanReference += luminance(reference[index]);
+                }
+            constexpr double samples = static_cast<double>(window * window);
+            meanActual /= samples;
+            meanReference /= samples;
+            double varianceActual = 0.0;
+            double varianceReference = 0.0;
+            double covariance = 0.0;
+            for (uint32_t y = y0; y < y0 + window; ++y)
+                for (uint32_t x = x0; x < x0 + window; ++x) {
+                    const size_t index = static_cast<size_t>(y) * kWidth + x;
+                    const double da = luminance(actual[index]) - meanActual;
+                    const double dr = luminance(reference[index]) - meanReference;
+                    varianceActual += da * da;
+                    varianceReference += dr * dr;
+                    covariance += da * dr;
+                }
+            varianceActual /= samples - 1.0;
+            varianceReference /= samples - 1.0;
+            covariance /= samples - 1.0;
+            ssimSum += ((2.0 * meanActual * meanReference + c1) *
+                        (2.0 * covariance + c2)) /
+                       ((meanActual * meanActual + meanReference * meanReference + c1) *
+                        (varianceActual + varianceReference + c2));
+            ++windows;
+        }
+    }
+    metrics.ssim = ssimSum / windows;
+
+    double actualGradient = 0.0;
+    double referenceGradient = 0.0;
+    double residualEnergy = 0.0;
+    uint64_t edgeSamples = 0;
+    for (uint32_t y = 1; y + 1 < kHeight; ++y) {
+        for (uint32_t x = 1; x + 1 < kWidth; ++x) {
+            const size_t i = static_cast<size_t>(y) * kWidth + x;
+            const double actualDx = luminance(actual[i + 1]) - luminance(actual[i - 1]);
+            const double actualDy = luminance(actual[i + kWidth]) - luminance(actual[i - kWidth]);
+            const double referenceDx = luminance(reference[i + 1]) - luminance(reference[i - 1]);
+            const double referenceDy = luminance(reference[i + kWidth]) - luminance(reference[i - kWidth]);
+            actualGradient += std::sqrt(actualDx * actualDx + actualDy * actualDy);
+            referenceGradient += std::sqrt(referenceDx * referenceDx + referenceDy * referenceDy);
+            const double actualHigh = 4.0 * luminance(actual[i]) -
+                luminance(actual[i - 1]) - luminance(actual[i + 1]) -
+                luminance(actual[i - kWidth]) - luminance(actual[i + kWidth]);
+            const double referenceHigh = 4.0 * luminance(reference[i]) -
+                luminance(reference[i - 1]) - luminance(reference[i + 1]) -
+                luminance(reference[i - kWidth]) - luminance(reference[i + kWidth]);
+            const double residual = actualHigh - referenceHigh;
+            residualEnergy += residual * residual;
+            ++edgeSamples;
+        }
+    }
+    metrics.edgeContrast = referenceGradient > 1e-9
+        ? actualGradient / referenceGradient : 1.0;
+    metrics.highPassResidualMse = residualEnergy / edgeSamples;
+    return metrics;
+}
+
+double percentile(std::vector<double> values, double p) {
+    if (values.empty()) return 0.0;
+    std::sort(values.begin(), values.end());
+    const size_t index = static_cast<size_t>(std::ceil(p * values.size())) - 1;
+    return values[std::min(index, values.size() - 1)];
+}
+
+bool writeRawFrame(std::ofstream& stream, const std::vector<uint8_t>& pixels) {
+    if (pixels.size() != static_cast<size_t>(kWidth) * kHeight) return false;
+    stream.write(reinterpret_cast<const char*>(pixels.data()),
+                 static_cast<std::streamsize>(pixels.size()));
+    for (uint8_t channel : g_palette) {
+        const uint8_t sixBit = static_cast<uint8_t>((channel * 63u + 127u) / 255u);
+        stream.put(static_cast<char>(sixBit));
+    }
+    return static_cast<bool>(stream);
+}
+
+void writeQualityRow(std::ofstream& csv, const char* pattern, uint32_t scale,
+                     const char* filter, const QualityMetrics& metrics,
+                     double temporalVariance, double p50, double p95) {
+    csv << pattern << ',' << scale << ',' << filter << ','
+        << metrics.psnr << ',' << metrics.ssim << ',' << metrics.deltaE76 << ','
+        << metrics.edgeContrast << ',' << metrics.highPassResidualMse << ','
+        << temporalVariance << ',' << p50 << ',' << p95 << '\n';
+}
+
+double temporalVariance(const std::vector<std::vector<Rgb>>& frames) {
+    if (frames.empty()) return 0.0;
+    double total = 0.0;
+    for (size_t pixel = 0; pixel < frames.front().size(); ++pixel) {
+        double mean = 0.0;
+        for (const auto& frame : frames) mean += luminance(frame[pixel]);
+        mean /= frames.size();
+        double variance = 0.0;
+        for (const auto& frame : frames) {
+            const double delta = luminance(frame[pixel]) - mean;
+            variance += delta * delta;
+        }
+        total += variance / frames.size();
+    }
+    return total / frames.front().size();
+}
+
+bool testSyntheticFilterQuality(const std::string& reportDirectory) {
+    std::ofstream csv;
+    std::string reportPrefix;
+    if (!reportDirectory.empty()) {
+        reportPrefix = reportDirectory;
+        if (reportPrefix.back() != '/' && reportPrefix.back() != '\\')
+            reportPrefix += '/';
+        csv.open(reportPrefix + "synthetic_quality.csv", std::ios::trunc);
+        if (!check(static_cast<bool>(csv), "synthetic quality report",
+                   "could not open synthetic_quality.csv; create the report directory first"))
+            return false;
+        csv << "pattern,scale,filter,psnr_db,ssim_8x8,mean_delta_e76,edge_contrast_ratio,"
+               "highpass_residual_mse,temporal_variance_luma,p50_ms,p95_ms\n";
+        csv << std::fixed << std::setprecision(6);
+    }
+
+    const std::array<QualityPattern, 4> patterns{{
+        {"checkerboard", false, 0.31, 0.82, true, makeQualityTexture(0)},
+        {"chirp", false, -0.42, 0.78, true, makeQualityTexture(1)},
+        {"diagonal", false, 0.61, 0.80, false, makeQualityTexture(2)},
+        {"colored_grid", true, 0.13, 0.82, true, makeQualityTexture(3)},
+    }};
+    constexpr uint32_t scales[] = {1, 2, 4};
+    constexpr uint32_t filters[] = {VK_ENHANCED_FILTER_NEAREST,
+                                    VK_ENHANCED_FILTER_BILINEAR};
+    const char* filterNames[] = {"nearest", "bilinear"};
+
+    for (const QualityPattern& pattern : patterns) {
+        if (pattern.colorPalette) set332Palette();
+        else setGrayPalette();
+        const PaletteCube cube = makePaletteCube();
+        const auto jobs = makeQualityQuad(pattern.texture, pattern.angle,
+                                          pattern.density, pattern.perspective);
+        const ReferenceImage reference = makeSupersampledReference(jobs, cube);
+        for (const uint32_t scale : scales) {
+            std::array<std::vector<uint8_t>, 2> outputs;
+            std::array<QualityMetrics, 2> metrics{};
+            std::array<double, 2> p50{};
+            std::array<double, 2> p95{};
+            for (size_t filterIndex = 0; filterIndex < 2; ++filterIndex) {
+                const Options options{scale, 0, filters[filterIndex], 1};
+                const VoodkaEnhancedRendererOptions config = rendererOptions(options);
+                if (!check(vk_enhanced_configure(&config) != 0,
+                           "synthetic filter setup", "renderer configuration failed"))
+                    return false;
+                Surface surface(0);
+                if (!check(render(jobs, {}, options, surface, false),
+                           "synthetic filter render", "baseline render failed or damaged guards"))
+                    return false;
+                outputs[filterIndex] = surface.logicalPixels();
+                metrics[filterIndex] = compareQuality(outputs[filterIndex], reference.rgb);
+                const QualityMetrics& m = metrics[filterIndex];
+                if (!check(std::isfinite(m.psnr) && std::isfinite(m.ssim) &&
+                           std::isfinite(m.deltaE76) &&
+                           std::isfinite(m.edgeContrast) &&
+                           std::isfinite(m.highPassResidualMse),
+                           "synthetic filter metrics", "quality metric is not finite"))
+                    return false;
+                if (!check(render(jobs, {}, options, surface, false) &&
+                           surface.logicalPixels() == outputs[filterIndex],
+                           "synthetic determinism", "same scene produced different indexed pixels"))
+                    return false;
+
+                if (!reportDirectory.empty()) {
+                    if (!check(render(jobs, {}, options, surface, false),
+                               "synthetic repeat", "warm-up render failed"))
+                        return false;
+                    std::vector<double> elapsedMs;
+                    elapsedMs.reserve(7);
+                    for (unsigned iteration = 0; iteration < 7; ++iteration) {
+                        const auto start = std::chrono::steady_clock::now();
+                        const bool rendered = render(jobs, {}, options, surface, false);
+                        const auto stop = std::chrono::steady_clock::now();
+                        if (!check(rendered && surface.logicalPixels() == outputs[filterIndex],
+                                   "synthetic benchmark", "timed frame differs from its oracle"))
+                            return false;
+                        elapsedMs.push_back(std::chrono::duration<double, std::milli>(
+                            stop - start).count());
+                    }
+                    p50[filterIndex] = percentile(elapsedMs, 0.50);
+                    p95[filterIndex] = percentile(elapsedMs, 0.95);
+                }
+                if (csv.is_open())
+                    writeQualityRow(csv, pattern.name, scale, filterNames[filterIndex],
+                                    metrics[filterIndex], 0.0, p50[filterIndex],
+                                    p95[filterIndex]);
+            }
+            if (!reportDirectory.empty()) {
+                std::ofstream raw(reportPrefix + pattern.name + "_scale" +
+                                  std::to_string(scale) + ".raw", std::ios::binary);
+                if (!check(static_cast<bool>(raw) && writeRawFrame(raw, reference.indexed) &&
+                           writeRawFrame(raw, outputs[0]) && writeRawFrame(raw, outputs[1]),
+                           "synthetic visual artifact", "could not write reference/filter frames"))
+                    return false;
+            }
+        }
+    }
+
+    setGrayPalette();
+    const PaletteCube motionCube = makePaletteCube();
+    const std::vector<uint8_t> checker = makeQualityTexture(0);
+    std::array<std::vector<std::vector<Rgb>>, 3> motionColors;
+    std::array<std::vector<std::vector<uint8_t>>, 3> motionIndices;
+    std::array<std::vector<double>, 2> motionTimes;
+    constexpr unsigned kMotionPhases = 8;
+    for (size_t filterIndex = 0; filterIndex < 2; ++filterIndex) {
+        const Options options{1, 0, filters[filterIndex], 1};
+        const VoodkaEnhancedRendererOptions config = rendererOptions(options);
+        if (!check(vk_enhanced_configure(&config) != 0,
+                   "subpixel motion setup", "renderer configuration failed"))
+            return false;
+        Surface surface(0);
+        for (unsigned phaseIndex = 0; phaseIndex < kMotionPhases; ++phaseIndex) {
+            const double phase = static_cast<double>(phaseIndex) / kMotionPhases;
+            const auto jobs = makeQualityQuad(checker, 0.0, 0.85, false, phase);
+            const ReferenceImage reference = makeSupersampledReference(jobs, motionCube);
+            if (filterIndex == 0) {
+                motionColors[0].push_back(reference.rgb);
+                motionIndices[0].push_back(reference.indexed);
+            }
+            const auto start = std::chrono::steady_clock::now();
+            const bool rendered = render(jobs, {}, options, surface, false);
+            const auto stop = std::chrono::steady_clock::now();
+            if (!check(rendered, "subpixel motion", "phase render failed or damaged guards"))
+                return false;
+            const std::vector<uint8_t> pixels = surface.logicalPixels();
+            const size_t mode = filterIndex + 1;
+            motionColors[mode].push_back(decodeIndexed(pixels));
+            motionIndices[mode].push_back(pixels);
+            const QualityMetrics metrics = compareQuality(pixels, reference.rgb);
+            if (!check(std::isfinite(metrics.psnr) && std::isfinite(metrics.ssim) &&
+                       std::isfinite(metrics.deltaE76),
+                       "subpixel motion metrics", "phase comparison produced invalid metrics"))
+                return false;
+            if (!reportDirectory.empty()) {
+                motionTimes[filterIndex].push_back(
+                    std::chrono::duration<double, std::milli>(stop - start).count());
+            }
+        }
+    }
+
+    const double referenceVariance = temporalVariance(motionColors[0]);
+    const double nearestVariance = temporalVariance(motionColors[1]);
+    const double bilinearVariance = temporalVariance(motionColors[2]);
+    if (!check(std::isfinite(referenceVariance) && std::isfinite(nearestVariance) &&
+               std::isfinite(bilinearVariance) && referenceVariance > 0.0 &&
+               nearestVariance > 0.0 && bilinearVariance >= 0.0 &&
+               bilinearVariance < nearestVariance,
+               "subpixel motion", "phase sequence did not produce measurable image variation"))
+        return false;
+    if (!reportDirectory.empty()) {
+        for (size_t filterIndex = 0; filterIndex < 2; ++filterIndex) {
+            double psnr = 0.0, ssim = 0.0, deltaE = 0.0;
+            double edge = 0.0, highPass = 0.0;
+            for (unsigned phase = 0; phase < kMotionPhases; ++phase) {
+                const auto jobs = makeQualityQuad(checker, 0.0, 0.85, false,
+                    static_cast<double>(phase) / kMotionPhases);
+                const ReferenceImage reference = makeSupersampledReference(jobs, motionCube);
+                const QualityMetrics m = compareQuality(
+                    motionIndices[filterIndex + 1][phase], reference.rgb);
+                psnr += m.psnr;
+                ssim += m.ssim;
+                deltaE += m.deltaE76;
+                edge += m.edgeContrast;
+                highPass += m.highPassResidualMse;
+            }
+            const double phases = static_cast<double>(kMotionPhases);
+            const QualityMetrics average{psnr / phases, ssim / phases,
+                deltaE / phases, edge / phases, highPass / phases};
+            const double motionP50 = percentile(motionTimes[filterIndex], 0.50);
+            const double motionP95 = percentile(motionTimes[filterIndex], 0.95);
+            writeQualityRow(csv, "subpixel_motion", 1, filterNames[filterIndex],
+                            average, filterIndex == 0 ? nearestVariance : bilinearVariance,
+                            motionP50, motionP95);
+        }
+        std::ofstream raw(reportPrefix + "subpixel_motion.raw", std::ios::binary);
+        if (!check(static_cast<bool>(raw), "subpixel visual artifact",
+                   "could not open subpixel_motion.raw"))
+            return false;
+        for (size_t mode = 0; mode < motionIndices.size(); ++mode)
+            for (const auto& frame : motionIndices[mode])
+                if (!writeRawFrame(raw, frame))
+                    return check(false, "subpixel visual artifact",
+                                 "could not write subpixel motion frames");
+    }
+    std::printf("[enhanced_renderer] synthetic SSIM/PSNR/DeltaE/edge/high-pass suite passed; "
+                "subpixel luminance variance ref=%.4f nearest=%.4f bilinear=%.4f\n",
+                referenceVariance, nearestVariance, bilinearVariance);
+    return true;
+}
+
 bool testParallelDeterminism() {
     RendererStatsScope statsScope;
     setGrayPalette();
@@ -617,7 +1255,22 @@ extern "C" void vk_tm_face(VoodkaRenderWorkerContext*,
 
 int main(int argc, char** argv) {
     setGrayPalette();
-    const bool parallelOnly = argc == 2 && std::strcmp(argv[1], "--parallel") == 0;
+    bool parallelOnly = false;
+    std::string reportDirectory;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--parallel") == 0) {
+            parallelOnly = true;
+        } else if (std::strcmp(argv[i], "--serial") == 0) {
+            parallelOnly = false;
+        } else if (std::strcmp(argv[i], "--quality-report") == 0 && i + 1 < argc) {
+            reportDirectory = argv[++i];
+        } else {
+            std::fprintf(stderr,
+                         "usage: enhanced_renderer_selftest [--serial|--parallel] "
+                         "[--quality-report existing-directory]\n");
+            return 2;
+        }
+    }
     const bool ok = parallelOnly
         ? testParallelDeterminism()
         : testExactModeRemainsSeparate() &&
@@ -628,12 +1281,14 @@ int main(int argc, char** argv) {
           testDepthBufferAndPainterOrder() &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&
-          testInternalResolutionAndPoint();
+          testInternalResolutionAndPoint() &&
+          testSyntheticFilterQuality(reportDirectory);
     if (!ok) return 1;
     if (g_exactFallbackCalls != 0) {
         std::fprintf(stderr, "[enhanced_renderer] unexpected exact fallback in synthetic cases\n");
         return 2;
     }
-    std::puts("[enhanced_renderer] clipping, coverage, UVs, depth, palette, statistics, scale, and workers passed");
+    std::puts("[enhanced_renderer] clipping, coverage, UVs, depth, palette, statistics, scale, "
+              "synthetic quality, and workers passed");
     return 0;
 }
