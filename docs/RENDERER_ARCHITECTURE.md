@@ -400,10 +400,11 @@ only after its callers and parity obligations are clear.
   camera changes, and P8 flashes/outro. Record ModPos and retrace frame beside
   each capture. The curated records and timing sidecars are in
   [`reference/captures/renderer-contract-baseline`](../reference/captures/renderer-contract-baseline/README.md).
-- [ ] Separate acceptance labels: math/kernel equality, indexed-frame
+- [x] Separate acceptance labels: math/kernel equality, indexed-frame
   equality, palette/timing equality, enhanced visual quality, runtime
-  stability, and performance. A build or smoke run alone must not imply all
-  six.
+  stability, and performance. CTest labels are orthogonal to unit/integration
+  suites; host-sensitive performance tests are opt-in. Coverage limits are
+  recorded below so a build or smoke run cannot imply all six.
 - [ ] Keep the source mirror and release tree read-only; use the editable port
   and validation tools for future work.
 
@@ -455,6 +456,39 @@ Release unit suite passed 37/37 tests; the P4 production raster comparison and
 live-scene smoke also passed, and the previews were visually inspected. The
 QPC intervals are synchronized presentation cadence, not an uncapped kernel
 throughput benchmark.
+
+#### Acceptance labels and evidence boundaries
+
+The CTest labels are independent of `unit`, `integration`, and host-capability
+labels. Select one evidence class with `ctest -L`; do not infer another class
+from a successful build or smoke test.
+
+| Acceptance label | Current evidence | What it does not establish |
+|---|---|---|
+| `math-kernel-equality` | Engine, transform, projection, visibility, P2/P5 world, and P4 NASM/C++ raster cross-checks. | Complete scene images, palette schedules, or runtime stability. |
+| `indexed-frame-equality` | Scalar/AVX2 deterministic 320x200 index-plus-palette replay and enhanced serial/parallel output equality. | Equality of every live P1–P8 scene against the captured scene samples. `renderer_contract_baseline.integrity` validates fixture bytes and previews; it does not rerender the scenes. |
+| `palette-timing-equality` | Palette-range/assets plus tracker trace/tick, QPC timer, and wait-VBL/ModPos component oracles. | Per-scene runtime palette-write sequences matched to every ModPos/retrace checkpoint. |
+| `enhanced-visual-quality` | Enhanced renderer synthetic reference-image metrics, filter quality budgets, and deterministic output checks. | Whole-scene visual approval for P2/P5 or visual quality for compatibility-only scenes. |
+| `runtime-stability` | Production P4 smoke, P1–P8 reference scene smokes, and selected Win32/audio lifecycle and long-run probes. | Pixel fidelity, all-scene production playback for the full soundtrack, or performance. |
+| `performance` | Opt-in Release QPC benchmarks for scalar/AVX2 CPU kernels and enhanced tiled rendering. | A pass/fail speedup threshold; retain benchmark output and compare on the same host/build/workload. |
+
+The first five labels are available in the normal build. Register the
+host-sensitive benchmarks with `VOODKA_REGISTER_PERFORMANCE_TESTS=ON`; they
+remain outside the default unit and integration suites. The baseline artifact
+and current component tests intentionally expose the remaining all-scene frame
+and palette/timing comparison gaps instead of treating artifact integrity or a
+scene launch as proof of those properties.
+
+Label verification ran math/kernel (17/17), indexed-frame (2/2), palette/timing
+(8/8), enhanced visual quality (1/1), and both opt-in performance tests. The
+runtime label lists 24 tests; the P4 production scene smoke passed during this
+verification, while the complete runtime group was not run here. On the AMD
+Ryzen 5 3600 Release host, the synthetic P7 mix benchmark reported 26.15x
+AVX2/scalar speedup while the transform cases were slower with AVX2. The
+enhanced mixed-triangle benchmark reported 8-worker/serial median speedups of
+4.91x, 4.75x, and 4.65x at 320x200, 640x400, and 1280x800; worker checksums
+matched at each scale. This single host-specific synthetic run does not set a
+scene performance threshold or prove whole-demo speedup.
 
 ### P1 — Make the existing P2/P5 profile explicit
 

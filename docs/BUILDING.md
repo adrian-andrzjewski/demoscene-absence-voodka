@@ -310,10 +310,13 @@ checks backed by in-process fakes. It does not open a window,
 activate D3D11/WASAPI, or launch a demo executable; some cases exercise worker
 pool code.
 
-With Python available, the complete 102-test local matrix is split into 37
+With Python available, the default 102-test local matrix is split into 37
 unit tests, 64 integration tests, and one unlabelled layout test. Without
 Python, the three optional Python provenance/relocation checks are not
 registered (the baseline integrity test is also unavailable, 98 tests total).
+The opt-in renderer performance tests are not part of these counts; enabling
+`VOODKA_REGISTER_PERFORMANCE_TESTS` adds two tests under the `performance`
+label, outside both default suites.
 Run the integration suite with
 `-TestSuite Integration`; it contains the external/runtime checks below and is
 expected to need a validation host:
@@ -322,6 +325,34 @@ expected to need a validation host:
 ctest --test-dir port\build\Release -C Release --output-on-failure -L "^integration$"
 ctest --test-dir port\build\Release -C Release --output-on-failure # unit + integration
 ```
+
+### Renderer acceptance labels
+
+Acceptance labels are orthogonal to the `unit` and `integration` suites. Run
+only the evidence class needed for a change; each label proves only its listed
+tests. The coverage boundaries and current scene-level gaps are in
+[`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md#acceptance-labels-and-evidence-boundaries).
+
+```powershell
+ctest --test-dir port\build\Release -C Release --output-on-failure -L "^math-kernel-equality$"
+ctest --test-dir port\build\Release -C Release --output-on-failure -L "^indexed-frame-equality$"
+ctest --test-dir port\build\Release -C Release --output-on-failure -L "^palette-timing-equality$"
+ctest --test-dir port\build\Release -C Release --output-on-failure -L "^enhanced-visual-quality$"
+ctest --test-dir port\build\Release -C Release --output-on-failure -L "^runtime-stability$"
+```
+
+Register and run the host-sensitive benchmarks separately. Reconfigure the
+existing CMake build directory with `-DVOODKA_REGISTER_PERFORMANCE_TESTS=ON`,
+build `cpu_renderer_bench` and `enhanced_renderer_bench`, then run:
+
+```powershell
+ctest --test-dir port\build\Release -C Release --output-on-failure -L "^performance$"
+```
+
+The CPU benchmark is skipped when AVX2 or Windows YMM state is unavailable.
+Benchmark completion has no automatic speedup threshold; retain its output and
+compare the same workload, build type, and host before making a performance
+claim. Scene smoke tests retain their `runtime-stability` label only.
 
 Integration coverage includes archive/provenance checks such as
 `vodka.golden_hash` (repacked archive SHA-256 == the canonical archive),

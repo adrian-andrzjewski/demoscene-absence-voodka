@@ -9,6 +9,11 @@ cmake_minimum_required(VERSION 3.24)
 
 project(VOODKA LANGUAGES C CXX ASM_NASM)
 
+# Host-sensitive timing runs stay opt-in and outside the unit/integration
+# suites. They are registered with the dedicated `performance` CTest label.
+option(VOODKA_REGISTER_PERFORMANCE_TESTS
+       "Register host-sensitive renderer benchmarks as CTest tests" OFF)
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -1342,6 +1347,94 @@ endif()
 
 set_property(TEST ${VOODKA_UNIT_TESTS} APPEND PROPERTY LABELS "unit")
 set_property(TEST ${VOODKA_INTEGRATION_TESTS} APPEND PROPERTY LABELS "integration")
+
+# Acceptance labels are orthogonal to unit/integration and environment labels.
+# Each test is assigned only to dimensions its oracle actually exercises.
+function(voodka_label_acceptance label)
+    set_property(TEST ${ARGN} APPEND PROPERTY LABELS "${label}")
+endfunction()
+
+voodka_label_acceptance(math-kernel-equality
+    engine.crosscheck
+    txtr.crosscheck
+    toonel.crosscheck
+    mrotate.crosscheck
+    cammat.crosscheck
+    persp.crosscheck
+    v2d.crosscheck
+    normals.crosscheck
+    vrot.crosscheck
+    vvis.crosscheck
+    cpu_renderer.crosscheck
+    vprep.crosscheck
+    vr_object_draw.crosscheck
+    vr_world_loop.crosscheck
+    swiatynia_city.path.crosscheck
+    swiatynia_city.world.crosscheck
+    processorek_nevosolek.raster)
+
+# These tests compare complete synthetic indexed outputs across implementations
+# or worker schedules; they do not compare the eight live scenes to the capture
+# fixture.
+voodka_label_acceptance(indexed-frame-equality
+    cpu_renderer.crosscheck
+    enhanced_renderer.parallel)
+
+set(VOODKA_PALETTE_TIMING_EQUALITY_TESTS
+    palette.crosscheck
+    pal.integrity
+    audio.mod_trace
+    audio.mod_ticks
+    timer.asm_probe
+    bridge.timing_audio)
+if(Python3_Interpreter_FOUND)
+    list(APPEND VOODKA_PALETTE_TIMING_EQUALITY_TESTS pal.repro jjdj.repro)
+endif()
+voodka_label_acceptance(palette-timing-equality
+    ${VOODKA_PALETTE_TIMING_EQUALITY_TESTS})
+
+voodka_label_acceptance(enhanced-visual-quality
+    enhanced_renderer.unit)
+
+voodka_label_acceptance(runtime-stability
+    win32.runtime_probe
+    win32.app_startup
+    win32.app_host
+    win32.production_entry
+    enhanced_renderer.parallel
+    audio.workers
+    audio.lifecycle
+    audio.live_wasapi_stress
+    audio.live_wasapi_longrun
+    audio.assembly_demo_oko_szklo
+    render.assembly_p4_scene
+    audio.assembly_demo_pause
+    audio.assembly_demo_close
+    audio.assembly_audio_fail_device
+    audio.reference_demo_close
+    render.enhanced_p1_scene
+    render.enhanced_p2_scene
+    render.enhanced_p3_scene
+    render.enhanced_p4_scene
+    render.enhanced_p5_scene
+    render.enhanced_p6_scene
+    render.enhanced_p7_scene
+    render.enhanced_p8_scene
+    audio.production_reference_rejected)
+
+if(VOODKA_REGISTER_PERFORMANCE_TESTS)
+    add_test(NAME cpu_renderer.performance COMMAND cpu_renderer_bench)
+    set_tests_properties(cpu_renderer.performance PROPERTIES
+        LABELS "performance"
+        RUN_SERIAL TRUE
+        SKIP_RETURN_CODE 77
+        TIMEOUT 600)
+    add_test(NAME enhanced_renderer.performance COMMAND enhanced_renderer_bench)
+    set_tests_properties(enhanced_renderer.performance PROPERTIES
+        LABELS "performance"
+        RUN_SERIAL TRUE
+        TIMEOUT 900)
+endif()
 
 # Sub-suite targets keep local invocation discoverable for IDEs and command
 # line users.  The build script builds the project first, then invokes the same
