@@ -91,3 +91,22 @@ The root `AGENTS.md` has stale contradictory guidance: its opening says there ar
 ## Audit limits
 
 At audit time, `main` was one commit ahead of `origin/main` and the working tree was dirty. The profiler observations above apply to the current uncommitted worktree and may not describe the committed release. Vendored NASM and libxmp internals were treated as dependencies; their integration and build boundaries were reviewed. This report was saved at the user's request; production and reference source files were not changed, and no tests were run.
+
+## Follow-up implementation (2026-11-20)
+
+`VOODKA_REFERENCE.exe --renderer=enhanced` now uses a shared enhanced
+presentation handoff for every presented frame. P2/P5 retain native tiled
+geometry rendering. P1/P3/P4/P6/P7/P8 provide their completed indexed frame and
+current VGA palette to a generic compatibility adapter; RGBA output expands
+that palette with the same rounded VGA mapping as the legacy presenter and
+leaves the indexed source unchanged. This is an all-scene presentation route,
+not a claim that the custom scene rasterizers have been converted to enhanced
+geometry. `--renderer=exact` and the shipped `VOODKA.exe` remain unchanged.
+
+The enhanced renderer unit suite and per-part smoke tests for all eight scenes
+passed, and the Release `VOODKA.exe` target built successfully. The
+320x200 indexed-to-RGBA adapter measured 78 microseconds p50 and 96
+microseconds p95 in the Release self-test on the validation host. A manual
+full-timeline run exercised 1,528 enhanced-geometry and 6,350 compatibility
+frames with zero adapter fallbacks, then was closed during P3; completion of
+the later scene transitions and natural demo shutdown remains unverified.

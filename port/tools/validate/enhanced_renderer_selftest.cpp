@@ -2469,6 +2469,113 @@ bool testDisplayAndLinearFiltering() {
                  "compatibility color space", "legacy and linear modes unexpectedly matched");
 }
 
+bool testAllScenePresentationAdapter() {
+    setVgaPalette();
+    constexpr uint8_t guard = 0xcd;
+    std::vector<uint8_t> indexedFrame(static_cast<size_t>(kPitch) * kHeight,
+                                      guard);
+    for (uint32_t y = 0; y < kHeight; ++y)
+        for (uint32_t x = 0; x < kWidth; ++x)
+            indexedFrame[static_cast<size_t>(y) * kPitch + x] =
+                static_cast<uint8_t>((x * 5u + y * 13u) & 0xffu);
+    const std::vector<uint8_t> originalFrame = indexedFrame;
+
+    const VoodkaEnhancedRendererOptions options{
+        VK_ENHANCED_RENDERER_TILED, 2, 1, VK_ENHANCED_FILTER_BILINEAR, 1,
+        VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    if (!check(vk_enhanced_configure(&options) != 0,
+               "legacy frame adapter setup", "could not select tiled renderer") ||
+        !check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0,
+               "legacy frame adapter setup", "could not select RGBA output"))
+        return false;
+
+    if (!check(vk_enhanced_prepare_present_frame(
+                   indexedFrame.data(), kPitch, g_palette.data()) ==
+                   VK_ENHANCED_PRESENTATION_COMPATIBILITY,
+               "legacy frame adapter", "legacy frame did not enter compatibility route"))
+        return false;
+    VoodkaEnhancedRgbaFrameV1 rgba{};
+    if (!check(vk_enhanced_take_rgba_frame(&rgba) != 0 &&
+                   rgba.width == kWidth && rgba.height == kHeight &&
+                   rgba.row_stride == kWidth * 4u,
+               "legacy frame adapter", "RGBA frame contract was not produced"))
+        return false;
+
+    for (uint32_t y = 0; y < kHeight; ++y) {
+        for (uint32_t x = 0; x < kWidth; ++x) {
+            const uint8_t index = originalFrame[static_cast<size_t>(y) * kPitch + x];
+            const size_t out = (static_cast<size_t>(y) * kWidth + x) * 4u;
+            for (uint32_t channel = 0; channel < 3; ++channel) {
+                const uint32_t raw = std::min<uint32_t>(
+                    g_palette[static_cast<size_t>(index) * 3u + channel], 63u);
+                const uint8_t expected = static_cast<uint8_t>(
+                    (raw * 255u + 31u) / 63u);
+                if (rgba.pixels[out + channel] != expected)
+                    return check(false, "legacy frame adapter",
+                                 "palette expansion changed a source pixel");
+            }
+            if (rgba.pixels[out + 3u] != 255)
+                return check(false, "legacy frame adapter",
+                             "RGBA alpha was not opaque");
+        }
+        const size_t padding = static_cast<size_t>(y) * kPitch + kWidth;
+        if (!std::all_of(indexedFrame.begin() + padding,
+                         indexedFrame.begin() + padding + (kPitch - kWidth),
+                         [guard](uint8_t value) { return value == guard; }))
+            return check(false, "legacy frame adapter",
+                         "adapter wrote past the indexed row width");
+    }
+    if (!check(indexedFrame == originalFrame,
+               "legacy frame adapter", "adapter modified the legacy source frame"))
+        return false;
+
+    std::array<uint64_t, 100> samples{};
+    for (uint64_t& sample : samples) {
+        const auto start = std::chrono::steady_clock::now();
+        const uint32_t route = vk_enhanced_prepare_present_frame(
+            indexedFrame.data(), kPitch, g_palette.data());
+        const auto finish = std::chrono::steady_clock::now();
+        if (route != VK_ENHANCED_PRESENTATION_COMPATIBILITY ||
+            !vk_enhanced_take_rgba_frame(&rgba))
+            return check(false, "legacy frame adapter benchmark",
+                         "repeated frame handoff failed");
+        sample = static_cast<uint64_t>(std::chrono::duration_cast<
+            std::chrono::microseconds>(finish - start).count());
+    }
+    std::sort(samples.begin(), samples.end());
+    std::printf("[enhanced_renderer] 320x200 indexed-to-RGBA adapter p50=%llu us p95=%llu us\n",
+                static_cast<unsigned long long>(samples[49]),
+                static_cast<unsigned long long>(samples[94]));
+
+    Surface geometrySurface(7);
+    if (!check(vk_enhanced_begin_frame(&geometrySurface.frame,
+                                       geometrySurface.worker.get()) != 0,
+               "enhanced geometry route", "could not begin synthetic frame"))
+        return false;
+    vk_enhanced_end_frame(&geometrySurface.frame, geometrySurface.worker.get());
+    if (!check(vk_enhanced_prepare_present_frame(
+                   geometrySurface.pixels, kPitch, g_palette.data()) ==
+                   VK_ENHANCED_PRESENTATION_GEOMETRY,
+               "enhanced geometry route", "completed geometry frame was misrouted") ||
+        !check(vk_enhanced_take_rgba_frame(&rgba) != 0,
+               "enhanced geometry route", "completed RGBA geometry frame was lost"))
+        return false;
+
+    const VoodkaEnhancedRendererOptions exactOptions{
+        VK_ENHANCED_RENDERER_EXACT, 1, 1, VK_ENHANCED_FILTER_BILINEAR, 1,
+        VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    if (!check(vk_enhanced_configure(&exactOptions) != 0,
+               "legacy renderer selection", "could not select exact renderer") ||
+        !check(vk_enhanced_prepare_present_frame(
+                   indexedFrame.data(), kPitch, g_palette.data()) ==
+                   VK_ENHANCED_PRESENTATION_UNAVAILABLE,
+               "legacy renderer selection", "exact mode entered enhanced output"))
+        return false;
+
+    return check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0,
+                 "legacy renderer selection", "could not restore indexed output");
+}
+
 bool testDitherAndRgbaOutput(const std::string& reportDirectory) {
     g_palette.fill(0);
     g_palette[3] = 63;
@@ -3852,6 +3959,7 @@ int main(int argc, char** argv) {
           testPerspectivePlaneRecovery() &&
           testPerspectiveBlockErrorBudget() &&
           testDisplayAndLinearFiltering() &&
+          testAllScenePresentationAdapter() &&
           testDitherAndRgbaOutput(reportDirectory) &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&

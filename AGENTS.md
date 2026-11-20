@@ -52,6 +52,11 @@ above, with its byte-identical mirror under `reference/source/`.
 - **Architecture:** `port/core/*.asm` is the demo (faithful NASM x64 port of
   TASM parts); `port/platform/*.cpp` is the EOS replacement. The bridge
   (`bridge.cpp`) exposes the only C symbols NASM may call (`vk_*`).
+- **Enhanced renderer:** `VOODKA_REFERENCE.exe --renderer=enhanced` opts into
+  the tiled software path. P2/P5 submit enhanced world geometry; the other
+  scenes pass their unchanged indexed frame through the shared compatibility
+  adapter. `--renderer=exact` remains the default, and shipped `VOODKA.exe`
+  remains exact-only. See `docs/ENHANCED_RENDERER.md`.
 - **Memory model:** the whole demo universe is one arena (64MB). The demo
   stores 32-bit `Code32_addr`-relative arena offsets in dwords; add the qword
   `Code32_addr` base before dereferencing. The two VGA overlays are fixed:
@@ -175,21 +180,19 @@ p2draw.asm + `prep_sort` in the swiatynia city / torus ustep village (P2/P5) ini
   `asset_viewer_selftest` (CTest `v3d.viewer_parse`) validates all 27
   (headers/counts/indexes/spin + the DATAS inventory counts + the world
   objects).
-- **Tests:** 90 CTests (`port/build.ps1 -Config Release -Test`), sources in
+- **Tests:** 101 CTests with Python (`port/build.ps1 -Config Release -Test`), sources in
   `port/tools/validate/` (the old empty `port/tests/` was removed). Every
   test carries an explicit `unit` or `integration` label, set from the
   `VOODKA_UNIT_TESTS` / `VOODKA_INTEGRATION_TESTS` lists at the bottom of
   `port/CMakeLists.txt`; adding a test requires an intentional suite
-  decision. 34 unit + 55 integration + 1 unlabelled (`presentation.layout`,
-  only run under `-TestSuite All`).
-  - **Unit (34):** 16 NASM-vs-C++ engine cross-checks (`engine`, `txtr`,
-    `palette`, `toonel`, `mrotate`, `cammat`, `persp`, `v2d`, `normals`,
-    `loader`, `vrot`, `vvis`, `vprep`, `vr_object_draw`,
-    `vr_world_loop`) + `processorek_nevosolek.raster` + 4 audio
-    (`audio.dispatch`, `audio.lookup`, `audio.seek_controller`) + 7
-    `win32.*` ABI + 6 `bridge.*` + `embedded.payload` (the VPK1 payload
-    decodes to the expected sizes/identities).
-  - **Integration (55):** archive/asset reproducibility
+  decision. 36 unit + 64 integration + 1 unlabelled (`presentation.layout`,
+  only run under `-TestSuite All`). Without Python, the three Python-driven
+  provenance/relocation checks are not registered (98 tests total).
+  - **Unit (36):** engine and CPU-renderer cross-checks, enhanced renderer
+    raster/filter/quality checks, `processorek_nevosolek.raster`, audio,
+    Win32/bridge ABI checks, and `embedded.payload` (the VPK1 payload decodes
+    to the expected sizes/identities).
+  - **Integration (64):** archive/asset reproducibility
     (`vodka.golden_hash`, `virtual.world_golden`, `pal.integrity`,
     `pal.repro`, `jjdj.repro`, `tablica3.crosscheck`, `v3d.crosscheck`,
     `v3d.viewer_parse`, `virtual.load`, `build.addr32`), the audio engine
@@ -197,8 +200,9 @@ p2draw.asm + `prep_sort` in the swiatynia city / torus ustep village (P2/P5) ini
     `audio.*_controller/lifecycle/workers/sync/seek`), Win32 platform
     services (`win32.*`), D3D11 (`d3d11.asm_*`), and full `VOODKA.exe`
     runs (`audio.assembly_demo_*`, `render.assembly_p4_scene`,
-    `win32.production_entry`). Labelled further with `requires-desktop` /
-    `requires-d3d11` / `requires-wasapi`.
+    `win32.production_entry`), plus enhanced reference scene smokes
+    `render.enhanced_p1_scene` through `render.enhanced_p8_scene`. Labelled
+    further with `requires-desktop` / `requires-d3d11` / `requires-wasapi`.
   The three Python-driven ones (`pal.repro`, `jjdj.repro`, `build.addr32`)
   are skipped if no interpreter is found.
 

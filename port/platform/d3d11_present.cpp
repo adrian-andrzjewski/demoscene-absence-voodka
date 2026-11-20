@@ -51,6 +51,11 @@ UINT                    g_outputHeight = 0;
 // platform-side copy of the 256-entry palette (fades update it constantly)
 uint8_t g_pal[768] = {};
 bool g_asmPresenter = false;
+#if defined(VOODKA_REFERENCE_BUILD)
+uint64_t g_enhancedGeometryPresentFrames = 0;
+uint64_t g_enhancedCompatibilityPresentFrames = 0;
+uint64_t g_enhancedFallbackPresentFrames = 0;
+#endif
 
 extern "C" uint32_t asm_present_init(void* hwnd, uint32_t width, uint32_t height);
 extern "C" void asm_present_set_palette(const uint8_t* rgb6);
@@ -562,6 +567,21 @@ void presentFrame() {
     const uint8_t* frame = arena() + kFramebufferOffset;
     recPush(frame);
 #if defined(VOODKA_REFERENCE_BUILD)
+    const uint32_t enhancedRoute = vk_enhanced_prepare_present_frame(
+        frame, kScreenW, g_pal);
+    switch (enhancedRoute) {
+    case VK_ENHANCED_PRESENTATION_GEOMETRY:
+        ++g_enhancedGeometryPresentFrames;
+        break;
+    case VK_ENHANCED_PRESENTATION_COMPATIBILITY:
+        ++g_enhancedCompatibilityPresentFrames;
+        break;
+    case VK_ENHANCED_PRESENTATION_FALLBACK:
+        ++g_enhancedFallbackPresentFrames;
+        break;
+    default:
+        break;
+    }
     VoodkaEnhancedRgbaFrameV1 rgbaFrame{};
     const bool haveRgbaFrame = !g_asmPresenter &&
         vk_enhanced_take_rgba_frame(&rgbaFrame) != 0;
@@ -689,6 +709,16 @@ void presentFrame() {
 }
 
 void shutdownPresent() {
+#if defined(VOODKA_REFERENCE_BUILD)
+    const uint64_t enhancedFrames = g_enhancedGeometryPresentFrames +
+        g_enhancedCompatibilityPresentFrames + g_enhancedFallbackPresentFrames;
+    if (enhancedFrames != 0) {
+        logPrint("[render] enhanced presentation routes geometry=%llu compatibility=%llu fallback=%llu\n",
+                 static_cast<unsigned long long>(g_enhancedGeometryPresentFrames),
+                 static_cast<unsigned long long>(g_enhancedCompatibilityPresentFrames),
+                 static_cast<unsigned long long>(g_enhancedFallbackPresentFrames));
+    }
+#endif
     if (g_asmPresenter) {
         asm_present_shutdown();
         std::memset(g_pal, 0, sizeof g_pal);

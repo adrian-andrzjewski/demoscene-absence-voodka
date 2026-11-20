@@ -249,6 +249,10 @@ VOODKA.exe --ms N              start N milliseconds into the module
 VOODKA.exe --music <file>      override the module path
 VOODKA.exe --asm-audio          historical alias for the default assembly player
 VOODKA_REFERENCE.exe --libxmp-audio  non-shipped C++/libxmp oracle path
+VOODKA_REFERENCE.exe --libxmp-audio --renderer=enhanced
+                                enhanced output handoff for all scenes; P2/P5 use tiled geometry
+VOODKA_REFERENCE.exe --libxmp-audio --renderer=enhanced --enhanced-output=rgba
+                                RGBA output; other scenes enter through the lossless indexed-frame adapter
 VOODKA.exe --libxmp-audio       rejected: production has no libxmp path
 VOODKA.exe --record <dir>      dump every frame (320x200 index + palette)
 VOODKA_REFERENCE.exe --record <dir>
@@ -297,18 +301,20 @@ for the output order, metric definitions, command example, and measured snapshot
 ctest --test-dir port\build\Release -C Release --output-on-failure -L "^unit$"
 ```
 
-The command above is the 34-test portable unit suite. It contains
-NASM-vs-C++ cross-checks (engine, txtr rasterizer, VR pipeline,
-swiatynia city (P2) algorithms, toonel, palette), deterministic processorek
-raster checks, and ABI/bridge checks backed by in-process fakes. It does not
-open a repository file, depend on a generated path, create a worker/window,
-activate D3D11/WASAPI, or launch the production executable.
+The command above is the 36-test portable unit suite. It contains
+NASM-vs-C++ cross-checks (engine, CPU rasterizer, VR pipeline, swiatynia city
+(P2) algorithms, toonel, palette), enhanced-renderer raster/filter/quality and
+all-scene frame-adapter checks, deterministic processorek raster checks, and
+ABI/bridge checks backed by in-process fakes. It does not open a window,
+activate D3D11/WASAPI, or launch a demo executable; some cases exercise worker
+pool code.
 
-With Python available, the complete 89-test local matrix is split into those
-34 unit tests and 55 integration tests. Without Python, the three optional
-Python provenance/relocation checks are not registered. Run the integration
-suite with `-TestSuite Integration`; it contains the external/runtime checks
-below and is expected to need a validation host:
+With Python available, the complete 101-test local matrix is split into 36
+unit tests, 64 integration tests, and one unlabelled layout test. Without
+Python, the three optional Python provenance/relocation checks are not
+registered (98 tests total). Run the integration suite with
+`-TestSuite Integration`; it contains the external/runtime checks below and is
+expected to need a validation host:
 
 ```powershell
 ctest --test-dir port\build\Release -C Release --output-on-failure -L "^integration$"
@@ -326,6 +332,10 @@ OBJ-extraction reproducibility), `build.addr32` (COFF relocation hygiene),
 byte-identical to the original and decodes), and `v3d.viewer_parse` (the
 asset viewer's parser vs all 27 original 3D assets: 9 archive V3D/V3M
 headers, all 16 CODE/DATAS mesh pair counts, 2 VIRTUAL world objects).
+`render.enhanced_p1_scene` through `render.enhanced_p8_scene` start each scene
+through the enhanced reference path with RGBA output and a 2.5-second
+auto-close. These are per-scene startup/presentation smoke checks; they do not
+replace a full-timeline transition run.
 `audio.oracle` inventories `amnezja2.mod` and records the current libxmp
 44.1 kHz stereo PCM and row-transition baseline for the dedicated assembly
 player. `audio.mod_parse` verifies that the native NASM module parser matches

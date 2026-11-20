@@ -1,11 +1,11 @@
 # Optional Enhanced CPU Renderer
 
-The reference executable includes an opt-in tiled renderer for the P2/P5 world
-engine. It remains separate from the exact assembly renderer; the shipped
-`VOODKA.exe` always uses the exact path. The enhanced path collects world
-triangles, clips them in camera space, rasterizes with fixed-point edge
-coverage and perspective-correct UVs, then resolves the result to the original
-320x200 indexed framebuffer.
+The reference executable includes an opt-in tiled renderer for P2/P5 world
+geometry and a shared presentation adapter for the rest of the demo. It remains
+separate from the exact assembly renderer; the shipped `VOODKA.exe` always uses
+the exact path. Enhanced P2/P5 rendering collects world triangles, clips them
+in camera space, rasterizes with fixed-point edge coverage and
+perspective-correct UVs, then resolves to the original 320x200 logical frame.
 
 Run it from a Release build of `VOODKA_REFERENCE.exe`:
 
@@ -36,12 +36,35 @@ apply only to the enhanced renderer; the exact assembly renderer is unchanged.
 The command-line `--enhanced-filter` remains a renderer-wide nearest/bilinear
 choice. Trilinear, anisotropic, and EWA are opt-in per-material V1/V2 sampler
 filters; EWA has no global default or command-line preset.
-Other scenes continue to use their existing renderer. Material shading in the
-enhanced path is a palette-aware flat diffuse approximation; it does not
-reproduce the exact renderer's coverage, filtering, or appearance. A bounded
+The native enhanced geometry hook covers P2/P5; other scenes use their existing
+rasterizers and the shared frame adapter below. Material shading in the
+enhanced geometry path is a palette-aware flat diffuse approximation; it does
+not reproduce the exact renderer's coverage, filtering, or appearance. A bounded
 allocation or tile-bin failure falls back to the exact rasterizer for commands
 that satisfy the exact path's original visibility checks. If worker startup
 fails, the enhanced renderer keeps its selected output and runs tiles serially.
+
+## Full-timeline scene coverage
+
+`--renderer=enhanced` now routes every presented frame through one enhanced
+presentation handoff. P2 and P5 use the enhanced triangle rasterizer. P1, P3,
+P4, P6, P7, and P8 keep their existing software effects and custom rasterizers;
+the common presenter passes their completed indexed frame and current VGA
+palette through a reusable compatibility adapter. This avoids changing
+scene-specific arithmetic, ordering, animation state, or audio timing.
+
+In `indexed` and `ordered-dither` modes, compatibility frames retain their
+original palette indices. In `rgba` mode, the adapter expands those indices
+using the same rounded six-bit VGA palette conversion as the legacy presenter,
+without modifying the indexed source. P2/P5 continue to use their enhanced
+color resolve. If adapter validation or RGBA allocation fails, presentation
+falls back to the unchanged indexed frame. `--renderer=exact` bypasses both
+enhanced routes and remains the default; `VOODKA.exe` remains exact-only.
+
+This makes output routing consistent across the full timeline, while the
+geometry, texture filtering, and shading upgrades still apply only to P2/P5.
+The adapter is intentionally lossless for the other scenes; their custom
+renderers are not yet expressed as enhanced triangles.
 
 ## Palette and truecolor output
 

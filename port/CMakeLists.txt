@@ -1198,12 +1198,24 @@ add_test(NAME audio.reference_demo_close
 set_tests_properties(audio.reference_demo_close PROPERTIES TIMEOUT 30)
 add_test(NAME render.enhanced_p2_scene
          COMMAND VOODKA_REFERENCE --libxmp-audio --renderer=enhanced
-                 --enhanced-workers=4 --part 2 --auto-close-ms 2500)
+                 --enhanced-output=rgba --enhanced-workers=4
+                 --part 2 --auto-close-ms 2500)
 set_tests_properties(render.enhanced_p2_scene PROPERTIES TIMEOUT 30)
 add_test(NAME render.enhanced_p5_scene
          COMMAND VOODKA_REFERENCE --libxmp-audio --renderer=enhanced
+                 --enhanced-output=rgba --enhanced-workers=4
                  --part 5 --auto-close-ms 2500)
 set_tests_properties(render.enhanced_p5_scene PROPERTIES TIMEOUT 30)
+foreach(part RANGE 1 8)
+    if(part EQUAL 2 OR part EQUAL 5)
+        continue()
+    endif()
+    add_test(NAME render.enhanced_p${part}_scene
+             COMMAND VOODKA_REFERENCE --libxmp-audio --renderer=enhanced
+                     --enhanced-output=rgba --enhanced-workers=4
+                     --part ${part} --auto-close-ms 2500)
+    set_tests_properties(render.enhanced_p${part}_scene PROPERTIES TIMEOUT 30)
+endforeach()
 
 add_test(NAME audio.production_reference_rejected
          COMMAND VOODKA --libxmp-audio --scene oko-szklo)
@@ -1312,6 +1324,12 @@ set(VOODKA_INTEGRATION_TESTS
     audio.reference_demo_close
     render.enhanced_p2_scene
     render.enhanced_p5_scene
+    render.enhanced_p1_scene
+    render.enhanced_p3_scene
+    render.enhanced_p4_scene
+    render.enhanced_p6_scene
+    render.enhanced_p7_scene
+    render.enhanced_p8_scene
     audio.production_reference_rejected)
 if(Python3_Interpreter_FOUND)
     list(APPEND VOODKA_INTEGRATION_TESTS pal.repro jjdj.repro build.addr32)
@@ -1360,6 +1378,12 @@ set_property(TEST
     audio.reference_demo_close
     render.enhanced_p2_scene
     render.enhanced_p5_scene
+    render.enhanced_p1_scene
+    render.enhanced_p3_scene
+    render.enhanced_p4_scene
+    render.enhanced_p6_scene
+    render.enhanced_p7_scene
+    render.enhanced_p8_scene
     APPEND PROPERTY LABELS "requires-desktop")
 
 set_property(TEST
@@ -1373,6 +1397,12 @@ set_property(TEST
     audio.reference_demo_close
     render.enhanced_p2_scene
     render.enhanced_p5_scene
+    render.enhanced_p1_scene
+    render.enhanced_p3_scene
+    render.enhanced_p4_scene
+    render.enhanced_p6_scene
+    render.enhanced_p7_scene
+    render.enhanced_p8_scene
     APPEND PROPERTY LABELS "requires-d3d11")
 
 # These probes activate the machine's default WASAPI render endpoint and

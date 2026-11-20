@@ -33,6 +33,10 @@ enum {
     VK_ENHANCED_OUTPUT_ORDERED_DITHER = 1,
     VK_ENHANCED_OUTPUT_RGBA8 = 2,
     VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB = 1,
+    VK_ENHANCED_PRESENTATION_UNAVAILABLE = 0,
+    VK_ENHANCED_PRESENTATION_GEOMETRY = 1,
+    VK_ENHANCED_PRESENTATION_COMPATIBILITY = 2,
+    VK_ENHANCED_PRESENTATION_FALLBACK = 3,
     /* Quality allocation order when a finite frame budget is active. */
     VK_ENHANCED_MATERIAL_HINT_ORDINARY_COLOR = 0,
     VK_ENHANCED_MATERIAL_HINT_PIXEL_ART = 1,
@@ -203,6 +207,14 @@ int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options);
 int vk_enhanced_set_output_mode(uint32_t mode);
 /* Consumes the completed RGBA output frame; returns zero when unavailable. */
 uint32_t vk_enhanced_take_rgba_frame(VoodkaEnhancedRgbaFrameV1* frame);
+/* Completes the enhanced presentation handoff for one logical frame. Frames
+ * already rendered through the enhanced geometry API are reported as GEOMETRY.
+ * Other scenes enter through their unchanged indexed framebuffer and palette;
+ * RGBA mode expands that source losslessly. FALLBACK means the enhanced output
+ * could not be prepared and the presenter should keep using indexed output. */
+uint32_t vk_enhanced_prepare_present_frame(
+    const uint8_t* indexed_frame, uint32_t row_stride,
+    const uint8_t palette_rgb6[768]);
 /* Starts at zero; increments once when a new raw 6-bit palette is captured. */
 uint64_t vk_enhanced_get_palette_epoch(void);
 void vk_enhanced_set_stats_enabled(int enabled);

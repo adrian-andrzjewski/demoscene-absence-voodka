@@ -502,7 +502,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                                  ? "bilinear" : "nearest",
                              colorSpaceName, outputName,
                              options.workers);
-                vk::logPrint("[app] enhanced rendering applies to P2/P5 world geometry in VOODKA_REFERENCE\n");
+                vk::logPrint("[app] enhanced pipeline enabled: P2/P5 use enhanced world geometry; other scenes use the shared indexed-frame adapter\n");
             } else {
                 vk::logPrint("[app] invalid or unavailable enhanced renderer options; using exact renderer\n");
             }

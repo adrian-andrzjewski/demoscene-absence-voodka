@@ -1208,6 +1208,8 @@ public:
             return 0;
         }
         options_ = options;
+        enhancedFrameReady_ = false;
+        rgbaFrameReady_ = false;
         filterKernels_ = filterKernels;
         perspectivePairKernel_ = perspectiveKernels->perspectivePair;
         if (options.renderer == VK_ENHANCED_RENDERER_EXACT)
@@ -1221,6 +1223,7 @@ public:
         if (activeFrame_ || mode > VK_ENHANCED_OUTPUT_RGBA8) return 0;
         outputMode_ = mode;
         rgbaFrameReady_ = false;
+        enhancedFrameReady_ = false;
         if (mode == VK_ENHANCED_OUTPUT_INDEXED) {
             std::vector<uint16_t>().swap(workingColor_);
             std::vector<uint8_t>().swap(rgbaOutput_);
@@ -1244,6 +1247,73 @@ public:
         frame->format = VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB;
         rgbaFrameReady_ = false;
         return 1;
+    }
+
+    uint32_t preparePresentFrame(const uint8_t* indexedFrame,
+                                 uint32_t rowStride,
+                                 const uint8_t* paletteRgb6) {
+        if (options_.renderer != VK_ENHANCED_RENDERER_TILED)
+            return VK_ENHANCED_PRESENTATION_UNAVAILABLE;
+        if (activeFrame_) {
+            rgbaFrameReady_ = false;
+            return VK_ENHANCED_PRESENTATION_FALLBACK;
+        }
+
+        if (enhancedFrameReady_) {
+            enhancedFrameReady_ = false;
+            return VK_ENHANCED_PRESENTATION_GEOMETRY;
+        }
+
+        rgbaFrameReady_ = false;
+        if (!indexedFrame || !paletteRgb6 || rowStride < kLogicalWidth)
+            return VK_ENHANCED_PRESENTATION_FALLBACK;
+
+        if (outputMode_ == VK_ENHANCED_OUTPUT_RGBA8) {
+            constexpr size_t outputBytes =
+                static_cast<size_t>(kLogicalWidth) * kLogicalHeight * 4u;
+            try {
+                if (rgbaOutput_.size() != outputBytes)
+                    rgbaOutput_.resize(outputBytes);
+            } catch (...) {
+                return VK_ENHANCED_PRESENTATION_FALLBACK;
+            }
+
+            if (!hasPresentPalette_ ||
+                std::memcmp(paletteRgb6, presentPaletteRgb6_.data(),
+                            presentPaletteRgb6_.size()) != 0) {
+                std::memcpy(presentPaletteRgb6_.data(), paletteRgb6,
+                            presentPaletteRgb6_.size());
+                for (uint32_t index = 0; index < 256; ++index) {
+                    for (uint32_t channel = 0; channel < 3; ++channel) {
+                        presentPaletteRgb8_[index * 3u + channel] =
+                            normalizeVga6ToRgb8(
+                                presentPaletteRgb6_[index * 3u + channel]);
+                    }
+                }
+                hasPresentPalette_ = true;
+            }
+
+            for (uint32_t y = 0; y < kLogicalHeight; ++y) {
+                const uint8_t* source =
+                    indexedFrame + static_cast<size_t>(y) * rowStride;
+                uint8_t* destination = rgbaOutput_.data() +
+                    static_cast<size_t>(y) * kLogicalWidth * 4u;
+                for (uint32_t x = 0; x < kLogicalWidth; ++x) {
+                    const size_t paletteOffset =
+                        static_cast<size_t>(source[x]) * 3u;
+                    destination[x * 4u + 0] =
+                        presentPaletteRgb8_[paletteOffset + 0];
+                    destination[x * 4u + 1] =
+                        presentPaletteRgb8_[paletteOffset + 1];
+                    destination[x * 4u + 2] =
+                        presentPaletteRgb8_[paletteOffset + 2];
+                    destination[x * 4u + 3] = 255;
+                }
+            }
+            rgbaFrameReady_ = true;
+        }
+
+        return VK_ENHANCED_PRESENTATION_COMPATIBILITY;
     }
 
     uint32_t getLastStats(VoodkaEnhancedRendererStats* stats) const {
@@ -1347,6 +1417,8 @@ public:
             frame->width != kLogicalWidth || frame->height != kLogicalHeight ||
             frame->pitch < frame->width)
             return 0;
+
+        enhancedFrameReady_ = false;
 
         const uint32_t width = frame->width * options_.scale;
         const uint32_t height = frame->height * options_.scale;
@@ -1535,6 +1607,7 @@ public:
         }
         rgbaFrameReady_ = !fallback_ &&
             outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 && !rgbaOutput_.empty();
+        enhancedFrameReady_ = !fallback_;
         if (statsEnabled_) {
             frameStats_.frame_id = ++renderFrameSerial_;
             frameStats_.worker_count = executor_.workerCount();
@@ -4241,10 +4314,12 @@ private:
 #endif
     bool activeFrame_ = false;
     bool fallback_ = false;
+    bool enhancedFrameReady_ = false;
     uint32_t outputMode_ = VK_ENHANCED_OUTPUT_INDEXED;
     uint32_t ditherAmplitude_ = 0;
     bool ditherAmplitudeValid_ = false;
     bool rgbaFrameReady_ = false;
+    bool hasPresentPalette_ = false;
     bool statsEnabled_ = false;
     bool hasLastStats_ = false;
     uint64_t additionalProbePixelBudget_ =
@@ -4262,6 +4337,8 @@ private:
     bool hasPaletteSnapshot_ = false;
     std::array<uint8_t, 768> palette_{};
     std::array<uint8_t, 768> displayPalette_{};
+    std::array<uint8_t, 768> presentPaletteRgb6_{};
+    std::array<uint8_t, 768> presentPaletteRgb8_{};
     std::array<uint16_t, 768> linearPalette_{};
     std::array<uint8_t, 4096> colorCube_{};
     std::array<uint8_t, kColorCubeEntries> highColorCube_{};
@@ -4309,6 +4386,13 @@ extern "C" int vk_enhanced_set_output_mode(uint32_t mode) {
 extern "C" uint32_t vk_enhanced_take_rgba_frame(
     VoodkaEnhancedRgbaFrameV1* frame) {
     return g_renderer.takeRgbaFrame(frame);
+}
+
+extern "C" uint32_t vk_enhanced_prepare_present_frame(
+    const uint8_t* indexedFrame, uint32_t rowStride,
+    const uint8_t paletteRgb6[768]) {
+    return g_renderer.preparePresentFrame(indexedFrame, rowStride,
+                                          paletteRgb6);
 }
 
 extern "C" uint64_t vk_enhanced_get_palette_epoch(void) {
