@@ -8,6 +8,7 @@ holds the reconstruction and validation notes for the active port.
 
 | Document | Topic |
 | --- | --- |
+| [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md) | all-scene renderer assessment, modular target architecture, and migration checklist |
 | [TEXTURE_FILTERING_ARCHITECTURE.md](TEXTURE_FILTERING_ARCHITECTURE.md) | palette-aware filtering proposal, deterministic capture evidence, and implementation roadmap |
 | [`BUILDING.md`](BUILDING.md) | Build, run, test, and tool reference for `port/` |
 | [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) | opt-in tiled CPU renderer for the reference executable |

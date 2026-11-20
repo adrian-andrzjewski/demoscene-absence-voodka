@@ -1,0 +1,534 @@
+# VOODKA renderer architecture assessment
+
+## Scope and decision
+
+This is a source review of the original DOS demo, the native x64 port, the
+optional enhanced renderer, and the adjacent model tools. It is a design
+proposal only; no renderer code or scene data was changed for this assessment.
+
+VOODKA has eight authored scenes, but it does not have eight copies of one
+renderer. It has several rendering families with different image contracts:
+indexed 2D effects, two instances of a shared VR world renderer, and several
+object or effect renderers with distinct projection, ordering, texture, and
+palette rules. The most maintainable architecture is therefore a small shared
+rendering core with explicit scene adapters and specialized kernels. It should
+not force every effect through one triangle API or replace the exact path.
+
+Keep the NASM renderer as the fidelity backend and default. Keep the enhanced
+tiled C++ renderer opt-in. Consolidate the interfaces and the math that is
+demonstrably identical, then preserve specialized code where the image depends
+on its behavior. Scene timeline decisions, pass order, palette transitions,
+and simulation steps remain owned by their scenes.
+
+## Current renderer inventory
+
+| Scene | Current render path | Scene-owned behavior that must remain explicit |
+|---|---|---|
+| P1, oko + szklo | Indexed 2D composition with textured triangle calls into `tm_face`; palette fades and image/shape operations. Port: [`p1.asm`](../port/core/parts/p1.asm), [`txtr.asm`](../port/core/engine/txtr.asm), [`v2d.asm`](../port/core/engine/v2d.asm). | Dissolve/shape sequence, logo selection, and palette timing. |
+| P2, swiatynia city | 212-record VR world. Shared camera matrix, visibility, world painter sort, object preparation, face sorting/draw dispatch, then `tm_face`. Port: [`p2.asm`](../port/core/parts/p2.asm), [`p2loop.asm`](../port/core/engine/p2loop.asm), [`p2draw.asm`](../port/core/engine/p2draw.asm). | Camera/still selection, world angles, sun, drops, and the stadium's distinct water/picture stage in [`water.p2.inc`](../port/core/parts/water.p2.inc). World lighting is baked into indexed assets. |
+| P3, tunel + wygibasy | Tunnel/mesh transforms and painter ordering use shared engine routines; a scene-local mapped face routine and palette ramp produce the tunnel image. Port: [`p3.asm`](../port/core/parts/p3.asm). | Tunnel lookup/deformation, row/face mapping, palette construction, and scroll/copy order. |
+| P4, processorek Nevosolek | Multi-mesh object composition. Reuses engine normal calculation, normal rotation, and sorting, but owns mesh assembly, camera/object transforms, projection, material selection, and draw order. Production raster entry is [`p4_raster.asm`](../port/platform/p4_raster.asm); [`p4_raster_reference.h`](../port/platform/p4_raster_reference.h) is its C++ parity model. | Composite mesh offsets, camera path, face palette offset, logo/picture passes, and the legacy painter traversal. |
+| P5, torus ustep village | 45-record VR world routed through the same port loop and face mapper as P2. It has its own world/camera data and sort-key shift. Port: [`p5.asm`](../port/core/parts/p5.asm), [`p5_world.inc`](../port/core/parts/p5_world.inc). | Torus morphing, mirror bake, render-to-texture water, and the order of torus, mirror, and water passes in [`water.p5.inc`](../port/core/parts/water.p5.inc). |
+| P6, gratki | Direct indexed bump-map effect with scene-owned offset/state updates. Port: [`p6.asm`](../port/core/parts/p6.asm). | Bump offsets, source image/palette, and frame-to-frame state. |
+| P7, gratki + woda | Height-field ripple update and indexed image mapping; the 160x100 image is expanded to the 320x200 target. Port: [`water.inc`](../port/core/inc/water.inc), [`p7.asm`](../port/core/parts/p7.asm). | Seven phase-specific image/palette pairs, page swapping, draw-before-update ordering, and fades. `vk_p7_mix` has its own scalar/AVX2 implementation. |
+| P8, nad czerwonym lampa | Multi-group object renderer with shared low-level normal/sort routines, scene-specific transforms and projection, a local `show`/`face` scan converter, normal/environment lookup, sun, flashes, and outro. Port: [`p8.asm`](../port/core/parts/p8.asm), [`p8_rot.asm`](../port/core/parts/p8_rot.asm), [`p8_more.asm`](../port/core/parts/p8_more.asm). | Group transforms, per-face map and palette selection, environment lookup, painter traversal, music-synchronized flashes, and explicit final-image presentation. |
+
+The original sources confirm these are separate families: P1 calls the shared
+`tm_face`; P3, P4, and P8 have their own `face` logic; P2/P5 use the VR world
+includes; P6/P7 are direct indexed effects. P2/P5 are the only main-demo
+scenes with a `World` instance table. P4/P8 are object compositions rather
+than VR worlds. The source mirror under `reference/source/` and shipped release
+under `reference/release/` remain provenance inputs and are outside any future
+implementation scope.
+
+### Per-scene renderer contracts
+
+The following records are the baseline contract for future renderer work.
+Each row separates the scene's data and raster semantics from its frame
+schedule and backend route. UV precision and winding tests are recorded as
+they are encoded at the call boundary; they are not interchangeable just
+because more than one path uses scanlines.
+
+#### Data and raster contract
+
+| Scene | Source buffers, target, coordinates, and attributes | Visibility, culling, and ordering | Material and palette contract |
+|---|---|---|---|
+| **P1 — oko + szklo** | Indexed 320x200 backbuffer; transformed mesh points are projected to signed word screen XY. Each face carries two 8.8 UV values per vertex, built from rotated-normal coordinates with the scene's `(U+128, V+108)<<8` bias. The indexed map is 256x200; separate logo images are blitted by the scene. See [`p1.asm`](../port/core/parts/p1.asm) and [`txtr.asm`](../port/core/engine/txtr.asm). | `bit_sort` builds a per-face depth order. `show` applies its signed 16-bit screen-space backface test before `vk_tm_face`; there is no z-buffer. Texture triangles are opaque; zero-as-transparent applies to the separate logo/sprite blit. | One indexed texture through `vk_tm_face`; the palette is `rm_eye.pal`. The dissolve is a pixel operation. The ModPos brightening interval changes the DAC palette, then restores it; it does not rewrite the rendered indices. |
+| **P2 — swiatynia city** | 212 48-byte world records instance shared V3D meshes. World/object positions use the legacy ×16 integer unit and angles use 1/1024 turns; V3D face UVs are word U/V pairs. The renderer writes projected faces to the indexed target; P2's stadium water/picture stage has its own surface and buffers. See [`p2.asm`](../port/core/parts/p2.asm), [`p2loop.asm`](../port/core/engine/p2loop.asm), and [`WORLD_ARCHITECTURE.md`](WORLD_ARCHITECTURE.md). | Camera-space `zet >= 1` is visible. World painter order is stable far-to-near on low 16-bit depth with shift 0; each object also sorts faces and applies its 16-bit backface test. No depth buffer. | `world+44` selects `textury[]`; world color is baked into the selected texture and `jjdj` palette. The later water/picture pass installs its own palette and is not a world-material lighting pass. |
+| **P3 — tunel + wygibasy** | Indexed tunnel lookup (`_yayo` plus `_tableToonel`), `map` and `lgmap` textures, rolling `scr_tab` screens, and a 320x200 output. Projected screen XY are signed words. Mesh faces carry two UV pairs per vertex (both 8.8): the `map` channel and the `lgmap` channel. See [`p3.asm`](../port/core/parts/p3.asm). | Shared engine transforms and per-face depth radix sort feed a scene-local face loop. Faces use a signed 16-bit backface test. The face rasterizer clips and scan-converts spans; it has no z-buffer. | The face kernel samples both indexed maps and sums the two texel indices with legacy byte semantics. `jup.pal` expands to the 0..239 ramp and `tn.pal` occupies 240..255. Sprite and tunnel pixels use that same indexed palette. |
+| **P4 — processorek Nevosolek** | Composite mesh tables total 567 vertices and 994 faces. Geometry/camera transforms and projection are fixed-point; screen XY are signed words. Face input selects packed 8.8 UVs from `pkt`, normal-derived coordinates, or `pos` according to the face group. The target is the indexed frame target. See [`p4.asm`](../port/core/parts/p4.asm) and [`P4_P8_SCENES.md`](P4_P8_SCENES.md). | Face centres are rejected against P4-specific bounds, then sorted by depth. `show` walks the sorted table backwards (far-to-near). Visibility-enabled faces reject a negative 16-bit cross product; visibility-disabled faces bypass that test. No per-pixel depth. | Material groups select `sw`, `v_txr1`, `proc`, or `metal`; the palette is assembled from their indexed ramps. The face's color offset is added to the fetched texel index. The chrome group uses normal/environment lookup, not a dynamic light loop. |
+| **P5 — torus ustep village** | 45 48-byte world records use the same ×16 positions, 1/1024-turn angles, V3D word UVs, and indexed target as P2. The live water polygon samples a separate 128x128 ripple/render target, with mirror buffers and the scene's 256x256 water resources. See [`p5.asm`](../port/core/parts/p5.asm) and [`water.p5.inc`](../port/core/parts/water.p5.inc). | Same camera visibility and face rules as the shared P2 path; world sort applies shift 4 before its stable far-to-near painter order. P5's no-depth contract means the water polygon's position in that ordered draw stream matters. | `world+44` selects the texture slot; slot 0 is the live water target. Other surfaces use indexed textures and the P5 world palette. Lighting remains baked. The water/mirror material is scene-specific. |
+| **P6 — gratki** | Direct indexed bump pass over the 320x200 target's inner 318x197 area. It reads the bump-gradient table, source picture, and `jaszczur` mask; coordinates are target pixel offsets with neighboring source-pixel samples, not mesh UVs. See [`p6.asm`](../port/core/parts/p6.asm). | No triangle visibility, face culling, or sorting. The row/column traversal and ±128 bump-coordinate clipping define which pixels are written; the border remains outside the effect's write region. | Gradient differences select a texel from the indexed bump table. A nonzero mask selects the second 128-index bank by adding 128. `death.pal` supplies the two banks; the scene fades from white toward the loaded palette. |
+| **P7 — gratki + woda** | A 160x100 indexed source image and two signed 16-bit ripple pages feed a 320x200 indexed target (each water cell becomes a 2x2 output block). Page buffers include guarded padding for edge reads. See [`p7.asm`](../port/core/parts/p7.asm) and [`water.inc`](../port/core/inc/water.inc). | No geometry culling or depth sort. The page index alternates between ripple buffers; drawing the current page precedes updating the next page. Raster bounds and the padded edge policy are part of the contract. | The ripple field offsets source-image lookup; the result is an index under `woda.pal`. Each of seven phases mixes its own image/palette inputs and issues a white palette flash; the ending fade returns to the mixed palette. |
+| **P8 — nad czerwonym lampa** | Composite mesh groups render to the indexed target. Fixed-point object/camera transforms produce signed screen coordinates; projection is scene-specific (`denom = p_z-7600`, `x=((160+32)*p_x)/denom+160`, `y=(-160*p_y)/denom+100`). UVs come from `pos` or rotated normals in 8.8 form. See [`p8.asm`](../port/core/parts/p8.asm), [`p8_more.asm`](../port/core/parts/p8_more.asm), and [`P4_P8_SCENES.md`](P4_P8_SCENES.md). | Face-centre bounds and key `p_z+8000` feed the painter sort; `show` traverses forwards. Visibility-enabled faces reject a nonpositive 16-bit cross product; the explicitly unflagged ring faces always draw. No z-buffer. | `con3` selects `sw`/`metal`, UV source, and color offset. Metal faces use rotated-normal/environment lookup; fetched indexed colors receive the per-face offset with byte semantics. The working palette has separate `sw` and metal ramps; the outro loads `last.pal`. |
+
+#### Scheduling and backend contract
+
+| Scene | Ordered pass and palette events | Timing/synchronization source | Backend and fallback support |
+|---|---|---|---|
+| **P1** | Commit the completed backbuffer when the scene phase requests `Ekran`; clear, rotate/project, sort, and rasterize the next mesh; overlay the active logo in its later phase. Brighten/restore the palette only after the indexed frame commit. | `WaitVbl` paces frames; `GetModPos` selects dissolve/logo phases and the `0x0300` palette interval. | Exact indexed kernels are authoritative. Enhanced mode uses compatibility presentation; it does not submit P1 geometry to the tiled backend. |
+| **P2** | Update camera/world state; render the VR world; draw the sun; wait/present; apply the scheduled palette commit. At the `0x0730` transition, fade to white, show the water picture/flash, then enter the separate Main2 world-and-water sequence. | Audio `GetModPos` selects camera, fade, flash, and phase boundaries; `WaitVbl` provides the retrace cadence. | Enhanced mode submits P2 triangles. Exact `vk_tm_face` remains the default and is the fallback for eligible commands after enhanced setup/binning failure; the remaining water/effect passes stay scene-specific. |
+| **P3** | Per loop, sample ModPos and update the tunnel parameters; build the tunnel lookup and scrolling copy, draw the sun, and present the current rolling-screen image. Then clear and prepare the next mesh frame, transform/sort/draw its dual-texture faces, and roll the screen ring for the next commit. Keep the palette flash at its existing retrace boundary. | One `WaitVbl` per frame; ModPos selects table-driven motion, palette ramp, flash flags, and exit. The port deliberately avoids a second retrace wait in the same iteration. | Enhanced mode uses compatibility presentation around the existing P3 software renderer. No enhanced geometry replacement or extra fallback path is active. |
+| **P4** | Wait/sample ModPos; update camera path and composed meshes; rotate/project and cull face centres; rotate normals; sort and draw faces; draw logo; then perform palette/picture outro events at their source positions. | `WaitVbl` plus audio ModPos drive camera records, flashes, and outro gates. | Exact path uses the production NASM `p4_raster.asm`; C++ is a parity model only. Enhanced mode wraps the resulting indexed frame through compatibility presentation. |
+| **P5** | Run the scene's palette/text intro passes, then update camera and morph state; render the shared VR world; draw the mirror/water target in its source order; update the ripple field; wait, draw sun, and present. Keep the water polygon and mirror bake tied to the same frame. | `GetModPos` selects flight/fade/scripted camera phases; `WaitVbl` and the scene's frame delta advance morph, angles, and ripple state. | Enhanced mode submits P5 world triangles. Eligible enhanced failures use the exact renderer; mirror and water passes remain on their dedicated scene kernels. |
+| **P6** | Initialize white palette and fade toward `death.pal`; each frame select bump offsets, run `CalculateBump`, wait/present the indexed target, then sample ModPos for exit. | `WaitVbl` controls the per-frame bump animation; `GetModPos` gates fade and scene exit. | Enhanced mode uses compatibility presentation around the exact bump effect; no triangle backend route. |
+| **P7** | At each phase boundary, mix/load that phase's images and palette and perform the scheduled flash. Per frame: draw the current water page, calculate the next page, advance the page index, wait/present, then evaluate ModPos and the ending fade. | `WaitVbl` paces page updates; `GetModPos` selects phase, flash, and ending fade boundaries. | Enhanced mode uses compatibility presentation around the exact water effect; no triangle backend route. |
+| **P8** | Wait/sample ModPos and perform any flash; consume the camera record; update normal lookup and object/camera transforms; sort/draw faces; draw sun and control pass; advance rotation/fade. Outro pictures and palette changes explicitly present at their source boundaries. | `WaitVbl` drives frames; ModPos selects camera path, music-synchronized flashes, fades, and outro. | Exact path uses its scene-local NASM `face` kernel. Enhanced mode uses compatibility presentation; P8 geometry is not sent to the tiled backend. |
+
+Across all rows, the shipped `VOODKA.exe` uses the exact indexed route. In
+`VOODKA_REFERENCE.exe`, enhanced presentation can route the completed indexed
+frames from P1/P3/P4/P6/P7/P8 without replacing their geometry/effect kernels.
+Only P2/P5 currently submit scene geometry to the enhanced rasterizer. For
+those two scenes, the existing exact fallback is limited to commands whose
+legacy visibility decision is available. This distinction is part of the
+contract and avoids treating presentation coverage as geometry coverage.
+
+Evidence reviewed for the table: the port scene loops and kernel call sites
+linked above, [`ASSET_FORMATS.md`](ASSET_FORMATS.md),
+[`WORLD_ARCHITECTURE.md`](WORLD_ARCHITECTURE.md),
+[`P4_P8_SCENES.md`](P4_P8_SCENES.md),
+[`FLASH_EFFECTS.md`](FLASH_EFFECTS.md), and
+[`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md). Inference was not used to
+normalize scene-specific arithmetic: where equivalent behavior has not been
+proven, the table records separate UV, palette, culling, or pass rules.
+
+### Other renderer implementations
+
+- The **exact port** is NASM x64, including the platform-facing raster entry
+  points. The shipped `VOODKA.exe` uses it.
+- The **enhanced renderer** is a separate tiled C++ path in
+  [`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp). P2/P5
+  submit world geometry to it. Other scenes pass their completed indexed frame
+  through a compatibility/presentation adapter; their geometry and effects
+  still use their current kernels. Exact remains the default and can be
+  selected independently in the reference executable.
+- [`render_state.h`](../port/core/engine/render_state.h) and
+  [`render_state.inc`](../port/core/engine/render_state.inc) already define a
+  C/NASM frame, material, effect, triangle, and worker ABI. The layout has
+  compile-time size/offset checks. The enhanced API also has versioned texture,
+  sampler, quality, and output records in
+  [`enhanced_renderer.h`](../port/platform/enhanced_renderer.h).
+- The **V3D asset viewer** is a separate Win32/D3D11 diagnostic renderer with
+  its own parser and GPU depth/raster behavior. It is useful for asset
+  inspection, but its shading and depth rules are not the demo's visual
+  contract. The original `VIRTUAL` viewer is a development harness; the port
+  currently uses its world packer and decode/check path rather than a second
+  gameplay renderer.
+- `tools/validate` contains reference models and probes. They are validation
+  dependencies, not production renderer modules. Keep this separation so a
+  test oracle does not become a hidden runtime dependency.
+
+## Findings
+
+### 1. Shared math is split between shared files and scene-local implementations
+
+The original `CODE/INC/ENGINE.ASM` provides reusable normal calculation,
+rotation, normal rotation, and face sorting. P2/P5 also share the VIRTUAL
+camera, object, visibility, and texture-mapping pipeline. The port improves
+this boundary with `p2loop.asm` and `p2draw.asm`, which are already common to
+both worlds.
+
+Other code repeats similar work with different arithmetic contracts. P4 and
+P8 build related object/camera matrices and both sort/project face groups, but
+use different bounds, projection constants, traversal direction, and scene
+materials. P3 has its own tunnel transform/map path. P1 and P2/P5 can reuse
+`vk_tm_face`; P3/P4/P8 each retain a scene-specific triangle scan converter.
+P4's production NASM raster and its C++ parity model are a deliberate second
+implementation for cross-checking, not a reason to add a third copy.
+
+**Recommendation:** consolidate policy and shared edge/span mechanics where
+parity proves equivalence. Keep scene-specific projection, texture fetch,
+palette arithmetic, coverage, and draw-order choices as explicit policies or
+specialized kernels. Do not replace all four texture paths with one generic
+per-pixel callback.
+
+### 2. P2/P5 share a pipeline but carry differences as ambient state
+
+The port has one VR loop, but P2/P5 configure it through globals and scene
+setup. For example, `virsort_shift` is 0 for P2 and 4 for P5. The common loop
+also packs 48-byte world records to XYZ scratch, computes visibility and
+depths, writes visibility flags back, sorts record indices, resolves object
+and texture slots, then prepares and draws each object. The sort choice and
+visibility write-back are part of the legacy behavior.
+
+**Recommendation:** represent the P2/P5 differences in an immutable world
+profile passed at frame setup. Keep a compatibility wrapper for the current
+assembly entry point until all callers are migrated. This removes hidden
+cross-scene state without adding a branch inside vertex or pixel loops.
+
+### 3. Raster state and geometry contracts vary by scene
+
+`tm_face`, P3's face mapper, P4's bounded scan converter, and P8's local face
+routine all do scan conversion and indexed texture writes, but their inputs
+and rules differ: screen coordinate width, packed UV precision, clipping,
+texture addressing, shade/index adjustment, and overflow behavior. P4/P8 also
+use different backface conditions and painter traversal details. P2/P5 have
+per-object and per-world sorting; P4/P8 use their own face sort and draw
+sequence. The enhanced path can use a z-buffer, while exact scenes rely on
+their legacy order.
+
+**Recommendation:** define a common triangle/material description at the
+boundary, but select a raster policy once per batch or material. Preserve the
+legacy path's exact primitive order and specialized raster kernels. In the
+enhanced backend, retain `draw_sequence` for painter mode and parallelize only
+work whose output is independent or whose per-tile order is stable.
+
+### 4. Texture, material, and lighting semantics are not uniform
+
+Exact scenes resolve DOS selectors through the port's selector table and use
+scene-owned indexed texture layouts. The enhanced renderer has a richer,
+versioned texture view that can describe indexed or RGB data, row stride,
+palette/content identity, mip levels, transforms, and sampler state. These
+contracts are not interchangeable without an adapter. Likewise, P2/P5 world
+illumination is largely baked into palettes/textures; P4/P8 use palette ramps
+or normal/environment lookups; P3 builds a scene palette ramp. None of this is
+a conventional shared dynamic-lighting model.
+
+**Recommendation:** use a material descriptor that states the actual indexed
+operation (`raw index`, `lookup`, `add/wrap index`, or `palette ramp`) and the
+texture/sampler semantics. Keep “lighting” as an optional material operation,
+not a required stage. Adapt selector-backed legacy resources to read-only
+views without copying their bytes. Keep the existing enhanced texture ABI
+versioned and enhanced-only until a compatibility adapter has parity evidence.
+
+### 5. Effects are coupled to scene timing and target layout
+
+The three water implementations are deliberately different: P2's stadium
+strip/picture water, P5's 128x128 ripple and render-to-texture mirror, and
+P7's 160x100 indexed height field. P6's bump map and P3's tunnel mapping are
+also effects, not ordinary geometry. Several scenes update palettes and
+present at sub-frame points for flashes or outros.
+
+**Recommendation:** share the pass context, target/scratch ownership, and
+small verified helpers. Keep each effect's update and draw sequence as a
+scene-owned pass recipe. Do not merge the three water simulations or move
+palette commits across their existing wait/present boundaries.
+
+### 6. Mutable state and language boundaries need an explicit owner
+
+The port has already moved mutable texture scan state into per-worker scratch
+for `vk_tm_face`, while scene state and some engine configuration remain
+module globals. `VoodkaRenderFrameContext` is shared by NASM and C++ using
+parallel field definitions. Selector handles, 32-bit arena offsets, and
+64-bit pointers also cross these boundaries.
+
+**Recommendation:** make per-frame and per-worker ownership explicit. Treat
+the existing `render_state` record as a legacy ABI; add new sized/versioned
+sidecar records instead of silently changing its offsets. Keep all address
+resolution in adapters, before hot loops. Do not let renderer kernels read
+audio/timeline services or change scene state.
+
+### 7. “Enhanced coverage for all scenes” currently means presentation coverage
+
+The enhanced CLI routes all presented frames through a common output handoff,
+but only P2/P5 feed native scene geometry to the tiled triangle renderer. The
+other six scenes use a lossless compatibility adapter around their existing
+indexed output. This boundary is correct and useful; it should be described as
+two capabilities rather than implying all eight scenes share enhanced
+geometry processing.
+
+**Recommendation:** publish per-scene capability flags (geometry backend,
+filtering, output mode, fallback support). Add enhanced scene adapters only
+when the scene has a concrete enhancement and a parity oracle. Keep
+compatibility presentation as a supported end state for effects that should
+remain indexed.
+
+## Proposed architecture
+
+```mermaid
+flowchart TD
+    T[ModPos and retrace tick] --> S[Scene state and script]
+    S --> A[Scene adapter and static render profile]
+    A --> P[Ordered pass list]
+    P --> G[Geometry preparation: transform, cull, sort]
+    P --> E[Indexed effect kernels: tunnel, bump, water, overlays]
+    G --> R[Raster/material interface]
+    R --> X[Exact NASM kernels]
+    R --> H[Optional tiled enhanced backend]
+    E --> C[Indexed target and palette operations]
+    X --> C
+    H --> C
+    C --> O[Resolve, palette commit, record, present]
+```
+
+Use a small, ordered pass list rather than a general-purpose render graph.
+There are eight authored scripts and a small set of fixed effects; arbitrary
+graph scheduling would add indirection without helping the critical path. A
+profile can describe the supported pass order and data choices, while the
+scene still advances its own script and effects on the original ModPos/VBL
+cadence.
+
+### Module responsibilities
+
+| Module | Owns | Must not own |
+|---|---|---|
+| Scene driver (`core/parts/p1..p8`) | ModPos state, camera/morph/bump/water state, asset selection, ordered scene passes and explicit palette/present events. | Generic raster math or backend allocation policy. |
+| Scene adapter/profile | Converts the legacy world/object/effect records into explicit frame, material, and command inputs; declares projection, culling, sort, raster, and output policies. | Asset ownership, simulation advancement, or per-pixel behavior. |
+| Transform/visibility/sort | Fixed-point transforms, camera-space visibility, projection setup, object/face sort helpers. SIMD implementation selected once at setup. | Scene timeline or texture/palette state. |
+| Raster kernels | Coverage, clipping, interpolation, texture lookup, index/palette operations. Exact kernels specialize legacy contracts; enhanced kernel implements its own quality contract. | Platform services, scene switches, or implicit global target selection. |
+| Material/resource adapter | Read-only texture view, format, dimensions/stride, palette identity, sampler, indexed shade/lookup operations, resource lifetime. | Decoding archive formats in the pixel loop or forcing RGB conversion on exact mode. |
+| Effect kernels | Specialized tunnel, bump, water, sprite, and image operations using explicit frame/effect resources. | Owning ModPos/VBL timing or reordering palette/present events. |
+| Frame/output service | Logical indexed target, palette state/epoch, output resolve, frame recording, and one presentation boundary. | Changing scene state or changing the 320x200 logical scene contract. |
+| Validation tools | Golden/cross-check references, probes, render captures, and diagnostics. | Production calls or scene-specific runtime behavior. |
+
+### Interfaces
+
+Keep the cross-language boundary C-compatible and versioned. These records
+are a target contract, not a request to rewrite the current ABI in one step.
+
+1. **Frame descriptor:** a sized/versioned sidecar to
+   `VoodkaRenderFrameContext`, with frame ID, 320x200 dimensions and pitch,
+   target/palette views, palette epoch, selected backend/output mode, and
+   scene-supplied tick metadata. The scene supplies its existing ModPos and
+   retrace delta; the renderer never samples audio or advances time.
+2. **Scene profile:** a static descriptor chosen once per scene/pass. Include
+   transform/projection variant and constants, clipping bounds, culling rule,
+   face/world sort mode and key shift, painter direction/tie rule, raster
+   coverage/UV mode, material operations, and supported backend/output
+   capabilities. Validate enum values and ranges at scene setup.
+3. **Material view:** immutable texture view plus format/dimensions/stride,
+   wrap/filter policy, optional palette or lookup table, and a compact indexed
+   shading operation. Existing DOS selectors are resolved by the scene
+   adapter. Existing `VoodkaEnhancedTextureViewV1` remains the enhanced
+   adapter's richer view; do not pass selector handles into the enhanced
+   sampler.
+4. **Geometry input:** contiguous arrays or a stream of typed vertices and
+   triangles with explicit coordinate space, packed attributes, material ID,
+   and draw sequence. P2/P5 can adapt their existing objects/world records;
+   P4/P8 need mesh-group adapters and must not be forced into the 48-byte
+   world-instance format.
+5. **Effect input:** effect kind, immutable resources, writable target, bounded
+   scratch/page state, and scene-provided phase. Preserve current call order
+   for stateful effects such as draw/update water. Do not route an effect
+   through geometry just to satisfy one API.
+6. **Backend operations:** `begin_frame`, `submit_geometry` (batch or stream),
+   `run_effect`, and `end_frame` are pass-level operations. The exact NASM
+   backend can keep direct calls and stream triangles; enhanced mode can
+   collect/bucket commands. Backend selection happens once per frame/pass,
+   not once per pixel. No C++ virtual call, heap allocation, or capability
+   switch belongs in an inner raster loop.
+7. **Presentation:** preserve the existing `vk_present_frame` boundary and
+   the current indexed output. Optional RGBA/dither resolve remains an
+   enhanced-only capability until a separate product decision changes that.
+   Represent flash/outro palette transitions as ordered commit events, not a
+   single end-of-frame palette snapshot.
+
+Use integer IDs and fixed-width fields in ABI records. Keep NASM offset
+constants beside C declarations and add compile-time size/offset checks for
+each new version. Pointer ownership must be explicit: views remain valid and
+immutable through the end of their submitted frame, while writable targets
+and scratch belong to the frame/worker owner.
+
+### Dependencies and configuration
+
+Allowed dependency direction:
+
+```text
+scene script -> scene adapter/profile -> renderer interfaces -> kernels
+                                            |                    |
+                                            +-> resource views   +-> frame-owned scratch
+platform timing/presentation -------------------------------> frame boundary
+validation tools -> interfaces and pure/reference kernels (never runtime)
+```
+
+Renderer kernels should not depend on `parts/pN`, `GetModPos`, EOS dispatch,
+windowing, audio, or archive packing. Scene adapters may depend on legacy
+asset layouts and engine records. The platform owns timing and presentation;
+it reports tick inputs but does not decide visual scene order.
+
+Configuration should be data-driven at scene setup and pass boundaries:
+
+- Store the default exact profile as constant data close to the adapter. Keep
+  enhanced quality choices in the existing renderer options and CLI.
+- Encode differences as small validated enums/parameters. Examples include
+  P2/P5 `virsort_shift`, P4/P8 projection constants and face traversal, and
+  indexed material operations. Avoid free-form scripts or string lookup in
+  the hot path.
+- Resolve selectors, offsets, and resource versions before rendering; cache
+  immutable views for the scene lifetime. A changed texture/palette content
+  identity must invalidate only its dependent enhanced caches.
+- Allow each scene to declare `exact`, `enhanced geometry`, and
+  `compatibility presentation` capabilities separately. Unsupported enhanced
+  features or allocation/binning failure must leave a complete exact frame
+  available for fallback; do not mix a partially written enhanced frame with
+  exact pixels.
+
+## Performance, memory, and fidelity rules
+
+- Keep the current 64 MB arena and 32-bit relative offsets as compatibility
+  storage. Resolve them once at the adapter boundary. Keep the two fixed
+  backbuffer/framebuffer overlays and 320x200 indexed target semantics.
+- Preallocate bounded command, tile-bin, and per-worker scratch only for the
+  selected backend. Reuse it across frames. The exact renderer should keep
+  streaming directly from scene records where collection would add a copy.
+- Use contiguous arrays/SoA for bulk transform and visibility work. Keep
+  scalar fallbacks and select SIMD before the frame; the current scalar/AVX2
+  transform and visibility paths and enhanced scalar/SSE2/AVX2 filter paths
+  are useful examples of this boundary.
+- Retain integer widths, sign extension, truncation, wrap, and divide behavior
+  in exact policies. Do not convert exact scene math to float as a cleanup.
+- Treat depth testing, perspective-correct UV, bilinear/mip/EWA sampling,
+  supersampling, and truecolor output as enhanced capabilities. They can
+  change the original's coverage or indexed palette result and must remain
+  explicitly selected.
+- Preserve P2/P5 object sort plus per-object face sort, P4/P8 face traversal,
+  and scene-specific transparency/index rules. Parallel workers may own
+  disjoint tiles, but each tile must retain stable command order where
+  blending or painter behavior is visible.
+- Palette values and palette commits are render inputs. Preserve six-bit DAC
+  conversion, palette epoch/cache invalidation, and flash timing. Do not
+  combine a transient palette flash into a later frame resolve.
+- Keep effect simulation and draw passes bounded and scene-owned. P5's water
+  mirror bake ordering and P7's draw-then-update page cadence are observable
+  behavior, not scheduling suggestions.
+
+## Prioritized implementation checklist
+
+The tasks below can be delivered independently. Each starts with no visual
+change and leaves the exact path selectable. Remove or replace legacy code
+only after its callers and parity obligations are clear.
+
+### P0 — Record contracts and establish per-scene evidence
+
+- [x] Create a renderer contract table for every scene: source buffers,
+  coordinate/UV formats, sort/cull rule, material operation, palette events,
+  pass order, timing source, and fallback support. Recorded in
+  [Per-scene renderer contracts](#per-scene-renderer-contracts), checked against
+  the current scene sources and active renderer documents.
+- [ ] Capture exact indexed frames and palettes at scene entry/exit and at
+  visually sensitive points: P2/P5 water transitions, P3 palette ramp, P4/P8
+  camera changes, and P8 flashes/outro. Record ModPos and retrace frame beside
+  each capture.
+- [ ] Separate acceptance labels: math/kernel equality, indexed-frame
+  equality, palette/timing equality, enhanced visual quality, runtime
+  stability, and performance. A build or smoke run alone must not imply all
+  six.
+- [ ] Keep the source mirror and release tree read-only; use the editable port
+  and validation tools for future work.
+
+### P1 — Make the existing P2/P5 profile explicit
+
+- [ ] Add a sized profile for world stride/layout, visibility threshold,
+  `virsort_shift`, sort direction, and object/texture slot mapping.
+- [ ] Pass the profile to `vk_vr_world_render_frame`; keep a wrapper with the
+  old signature while callers migrate. Remove `virsort_shift` global reads
+  only after P2/P5 profile tests cover both 0 and 4.
+- [ ] Keep world visibility write-back, stable ordering, and P5's per-instance
+  texture-0 water polygon behavior unchanged.
+- [ ] Test P2/P5 world records and draw trace independently from raster output,
+  then compare representative exact frames.
+
+### P2 — Formalize frame and resource views
+
+- [ ] Add versioned sidecar frame/profile/material records without changing
+  existing `render_state.h`/`.inc` offsets.
+- [ ] Make current target, palette epoch, texture format/stride, sampler, and
+  lifetime explicit at scene adapter entry. Resolve selector handles and
+  arena offsets once.
+- [ ] Add one shared adapter for legacy indexed resources and a separate
+  adapter to `VoodkaEnhancedTextureViewV1`; do not duplicate archive decoding
+  in renderer code.
+- [ ] Add C/NASM layout checks and invalid-version/range checks at setup, not
+  inside pixel loops.
+
+### P3 — Isolate scene adapters from kernel selection
+
+- [ ] Define ordered pass descriptions for scene setup, draw/effect, palette
+  commit, and present. Preserve current inline call order initially.
+- [ ] Convert P2/P5 first because their object path is already shared. Keep
+  their water passes outside the world geometry adapter.
+- [ ] Add adapters for P4/P8 object groups and material records without
+  rewriting their mesh generation, matrix arithmetic, or painter traversal.
+- [ ] Add compatibility adapters for P1/P3/P6/P7 so the frame/output service
+  can identify their indexed effects without treating them as triangles.
+
+### P4 — Consolidate proven scanline mechanics
+
+- [ ] Compare the edge ordering, flat-top handling, clipping, span endpoints,
+  UV increments, and byte/index operations in P3, P4, and P8 against their
+  source/reference kernels.
+- [ ] Extract shared edge/span setup only for behavior proven identical. Keep
+  a specialized pixel/shading kernel selected once per triangle/material.
+- [ ] Keep P4 NASM production raster and C++ parity model paired until the new
+  shared core passes `processorek_nevosolek.raster` and full-frame fixtures.
+- [ ] Do not route a scene through `vk_tm_face` merely because its input can be
+  converted to the same triangle record; first prove coverage and texel/index
+  identity.
+
+### P5 — Give effects a common ownership contract
+
+- [ ] Describe bump, tunnel, each water variant, and sprite/image operations
+  with explicit source views, target, palette operation, scratch, and phase.
+- [ ] Keep simulation updates and draws in their original order. Use shared
+  helpers only for identical row-copy, bounds, palette, or fixed-point
+  operations.
+- [ ] Gate parallel execution per effect capability; keep stateful ripple
+  updates serial unless a separate deterministic update model is proven.
+
+### P6 — Extend enhanced geometry by measured scene need
+
+- [ ] Publish per-scene backend capabilities and fallback eligibility.
+- [ ] Keep P1/P3/P4/P6/P7/P8 on compatibility presentation until a concrete
+  quality feature justifies a geometry/effect adapter.
+- [ ] For each added adapter, compare exact baseline, enhanced indexed output,
+  palette output, and timing. Keep enhanced-only filtering/depth/output
+  options opt-in.
+- [ ] Preflight bounded memory and tile bins before selecting enhanced output;
+  preserve an intact exact frame on failure.
+
+### P7 — Retire duplicated code only after proof
+
+- [ ] Use call-site inventory and build graph to identify superseded kernels;
+  do not remove historical source, the source mirror, or test reference code
+  as part of a runtime cleanup.
+- [ ] Keep `asset_viewer` and `VIRTUAL` decode/check utilities independent
+  unless sharing a parser has a demonstrated correctness/maintenance benefit.
+- [ ] Update `ENHANCED_RENDERER.md`, `WORLD_ARCHITECTURE.md`,
+  `P4_P8_SCENES.md`, `PORTING_NOTES.md`, and this document when contracts or
+  capability claims change.
+
+## Risks and mitigations
+
+| Risk | Why it applies here | Mitigation |
+|---|---|---|
+| Raster consolidation changes pixels | The existing kernels differ in coverage, integer width, UV format, clipping, and index wrapping. | Keep exact specialized implementations initially; use indexed full-frame differential fixtures for each scene. |
+| “Generic” config slows the hot path | Scene and material switches in a per-pixel loop would replace direct assembly with repeated branching. | Validate and specialize policy once per pass/material; use direct kernel entry points in inner loops. |
+| World abstractions erase P4/P8 shape | Their scenes are composite mesh groups, not P2/P5 `World` tables. | Use a separate mesh-batch adapter; do not force a shared world record layout. |
+| Effects become incorrectly reorderable | Palette flashes, water pages, mirror bakes, and image overlays are synchronized with music/retrace. | Keep an ordered pass list with explicit commit points and scene-owned tick updates. |
+| Enhanced failure produces a mixed frame | Tile allocation/binning can fail after scene submission. | Preflight allocations and render enhanced output into a separate target before commit; fall back to the complete indexed frame. |
+| ABI or pointer bugs at NASM/C++ boundary | Existing ABI uses fixed offsets, selector handles, and 32-bit arena offsets alongside qword pointers. | Version sidecar structures, assert offsets, resolve addresses once, and test invalid inputs at boundaries. |
+| Parallelism changes painter order | P2/P5/P4/P8 rely on sorted opaque draw order; effect kernels may update shared state. | Parallelize only disjoint tiles with stable per-tile sequence or independent effect work. Keep unsupported passes serial. |
+| Scope expands into tools or legacy sources | Asset viewer and original source have different goals and protected provenance. | Keep runtime renderer migration scoped to `port/`; share format parsers only as a separate, evidenced task. |
+
+## Existing validation hooks to reuse
+
+These are candidate acceptance tools for implementation work, not tests run
+for this analysis:
+
+- Transform, normals, projection, visibility/sort, object preparation, face
+  draw, and texture raster probes: `mrotate_selftest`, `normals_selftest`,
+  `persp_selftest`, `vprep_selftest`, `vrot_selftest`, `vvis_selftest`,
+  `p2draw_selftest`, `txtr_selftest`, `p2loop_selftest`.
+- P4 raster parity: `processorek_nevosolek.raster`, which compares the
+  production NASM implementation with the C++ integer model.
+- Enhanced renderer determinism/quality and performance tools:
+  `enhanced_renderer_selftest`, `enhanced_renderer_bench`.
+- Scene-level runs: `render.assembly_p4_scene`,
+  `render.enhanced_p1_scene` through `render.enhanced_p8_scene`, and the
+  `--record` frame capture path. Compatibility-scene smokes prove routing and
+  execution; they do not prove that their geometry uses the enhanced backend.
+- Asset contracts: `v3d.crosscheck`, `v3d.viewer_parse`, `virtual.load`,
+  `vodka.golden_hash`, `pal.repro`, and `jjdj.repro`.
+
+## Primary source map
+
+| Area | Original source | Port implementation / contract |
+|---|---|---|
+| Shared engine | `demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM`, `MROTATE.PM`, `PERSP.PM`, `BITSORT.PM`, `NORMALS.PM` | `port/core/engine/engine.asm`, `mrotate.asm`, `persp.asm`, `normals.asm` |
+| VR worlds | `CODE/INC/VIRTUAL.INC`, `VIRTUAL2.INC`, `OBJECTS.PM`, `OBJECTS2.PM`, `CODE/P2/P2.AS^`, `CODE/P5/P5.AS^` | `port/core/engine/vprep.asm`, `vrot.asm`, `vvis.asm`, `p2loop.asm`, `p2draw.asm`; `port/core/parts/p2.asm`, `p5.asm` |
+| Shared textured face | `CODE/INC/TXTR.ASM`; P1 and `OBJECTS.PM` calls | `port/core/engine/txtr.asm`; `port/core/parts/p1.asm` |
+| P3/P4/P8 renderers | `CODE/P3/P3.ASM`, `CODE/P4/P4.ASM`, `CODE/P8/P8.ASM` | `port/core/parts/p3.asm`, `p4.asm`, `p8_more.asm`; `port/platform/p4_raster.asm` and its reference model |
+| Water and bump effects | `CODE/P2/WATER`, `CODE/P5/WATER.PM`, `CODE/P6/P6.AS^`, `CODE/P7/WATER.PM` | `port/core/parts/water.p2.inc`, `water.p5.inc`, `p6.asm`; `port/core/inc/water.inc`, `p7.asm` |
+| Enhanced/render output | N/A | `port/platform/enhanced_renderer.h/.cpp`, `port/core/engine/render_state.h/.inc`, `port/platform/d3d11_present.cpp`, `port/platform/p4_raster_reference.h` |
+| Adjacent model tools | `VIRTUAL/OBJECTS/WORLD.PAS`, `CODE/WORLD` | `port/tools/world_pack`, `port/tools/asset_viewer` |
+
