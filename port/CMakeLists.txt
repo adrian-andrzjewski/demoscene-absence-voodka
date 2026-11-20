@@ -887,7 +887,10 @@ set_tests_properties(processorek_nevosolek.raster PROPERTIES TIMEOUT 10)
 # palette/frame recording, readback diagnostics, and lifecycle state.
 add_executable(win32_d3d_dispatch_probe
     tools/validate/win32_d3d_dispatch_probe.cpp
-    platform/win32_d3d_dispatch.asm)
+    platform/win32_d3d_dispatch.asm
+    core/eos_replace/perf.asm
+    core/eos_replace/win32_log_format.asm
+    core/eos_replace/win32_log.asm)
 target_compile_definitions(win32_d3d_dispatch_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_d3d_dispatch_probe PRIVATE
     platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
@@ -980,8 +983,13 @@ set_tests_properties(audio.seek_controller PROPERTIES TIMEOUT 10)
 # pause parking, bool ABI, and per-frame platform hooks.
 add_executable(timer_asm_probe
     tools/validate/timer_asm_probe.cpp
-    platform/timer.asm)
+    platform/timer.asm
+    core/eos_replace/perf.asm
+    core/eos_replace/win32_log_format.asm
+    core/eos_replace/win32_log.asm)
 target_compile_definitions(timer_asm_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(timer_asm_probe PRIVATE
+    platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
 target_link_libraries(timer_asm_probe PRIVATE kernel32)
 add_test(NAME timer.asm_probe COMMAND timer_asm_probe)
 set_tests_properties(timer.asm_probe PROPERTIES TIMEOUT 10)

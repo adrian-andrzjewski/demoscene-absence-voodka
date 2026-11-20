@@ -49,7 +49,7 @@ asm_log_format_supported:
 
 .width:
         mov     dl, [rax]
-        cmp     dl, '1'
+        cmp     dl, '0'
         jb      .precision
         cmp     dl, '9'
         ja      .precision
@@ -221,7 +221,7 @@ asm_log_vformat:
         jmp     .parse_flags
 .parse_width:
         mov     al, [rsi]
-        cmp     al, '1'
+        cmp     al, '0'
         jb      .parse_precision
         cmp     al, '9'
         ja      .parse_precision
@@ -555,15 +555,69 @@ asm_log_vformat:
         mov     rdx, [rdi]
         add     rdi, 8
         test    rdx, rdx
-        jnz     .string_narrow_loop
+        jnz     .sn_have
         lea     rdx, [rel null_string]
-.string_narrow_loop:
+.sn_have:
+        ; Field width and the left-justify flag apply to %s as they do to the
+        ; numeric conversions. The original emitted the string unpadded, which
+        ; silently dropped column alignment for any "%10s" / "%-8s" layout.
+        test    r9d, 2                       ; '-' flag
+        jnz     .sn_left
+        ; ---- right/zero align: measure first, then pad, then emit ----
+        xor     r10d, r10d
+.sn_measure:
+        mov     al, [rdx + r10]
+        test    al, al
+        jz      .sn_measure_done
+        inc     r10d
+        jmp     .sn_measure
+.sn_measure_done:
+        mov     ecx, [rbp - 0x84]            ; field width
+        sub     ecx, r10d
+        jbe     .sn_emit                    ; fits exactly, or already wider
+        mov     al, ' '
+.sn_pad_before:
+        cmp     ebx, r13d
+        jae     .sn_emit
+        mov     [r12 + rbx], al
+        inc     ebx
+        dec     ecx
+        jnz     .sn_pad_before
+.sn_emit:
         mov     al, [rdx]
         test    al, al
         jz      .format_loop
         inc     rdx
         EMIT_AL
-        jmp     .string_narrow_loop
+        jmp     .sn_emit
+        ; ---- left align: emit, then pad to the field width ----
+.sn_left:
+        mov     r11d, ebx                   ; length at entry
+.sn_emit_left:
+        mov     al, [rdx]
+        test    al, al
+        jz      .sn_left_pad
+        inc     rdx
+        EMIT_AL
+        jmp     .sn_emit_left
+.sn_left_pad:
+        ; pad = field width - rendered length. EBX/R11D are absolute output
+        ; offsets, so the rendered length is their difference, not EBX itself.
+        mov     ecx, ebx
+        sub     ecx, r11d                    ; rendered length
+        mov     r10d, [rbp - 0x84]           ; field width
+        sub     r10d, ecx
+        jle     .format_loop
+        mov     al, ' '
+.sn_pad_after:
+        cmp     ebx, r13d
+        jae     .sn_left_pad_done
+        mov     [r12 + rbx], al
+        inc     ebx
+        dec     r10d
+        jnz     .sn_pad_after
+.sn_left_pad_done:
+        jmp     .format_loop
 
 .string_wide:
         mov     rdx, [rdi]

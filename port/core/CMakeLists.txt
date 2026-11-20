@@ -27,6 +27,9 @@ set(VOODKA_CORE_ASM
     eos_replace/win32_log.asm
     eos_replace/win32_log_format.asm
     eos_replace/win32_timeline.asm
+    # perf.asm owns the Phase-0 stage timing accumulator and its end-of-run
+    # report. Diagnostics only; all state lives in .bss.
+    eos_replace/perf.asm
     eos_replace/win32_arena.asm
     eos_replace/win32_paths.asm
     eos_replace/win32_app_modes.asm

@@ -23,6 +23,7 @@ extern vk_shutdown_platform
 extern vk_shutdown_log_flush
 extern vk_shutdown_log_shutdown
 extern vk_log_printf
+extern vk_perf_report
 extern ExitProcess
 
 global asm_shutdown_set_window
@@ -61,6 +62,13 @@ asm_shutdown_all:
 
         lea     rcx, [rel shutdown_all_message]
         call    vk_log_printf
+
+        ; Phase-0 stage timing report, before the log sink is torn down. The
+        ; normal return path in boot.asm also reports; vk_perf_report is
+        ; idempotent, so whichever path runs first wins and this covers the
+        ; early-quit routes (ESC, window close, automation) that never return
+        ; through DemoStart32.
+        call    vk_perf_report
 
         ; Preserve the established C++ order: stop automation and input before
         ; audio, then close capture/timeline, graphics, selectors, and arena.

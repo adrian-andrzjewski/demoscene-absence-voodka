@@ -17,6 +17,16 @@ extern ?quitRequested@vk@@YA_NXZ
 extern ?shutdownAndExit@vk@@YAXXZ
 extern ?progressUpdate@vk@@YAXXZ
 
+; Phase-0 stage timing (eos_replace/perf.asm). All three are diagnostics:
+; vk_perf_add converts a TSC interval into the WAIT histogram and
+; vk_perf_frame_close closes the frame at the pacing boundary, which is also
+; where COMPOSE and TOTAL are derived. They are no-ops until vk_perf_init has
+; calibrated the TSC.
+extern vk_perf_init
+extern vk_perf_stamp_begin
+extern vk_perf_stamp_end
+extern vk_perf_frame_close
+
 global ?timerInit@vk@@YAXXZ
 global ?getQpcUs@vk@@YA_KXZ
 global ?getFrameCounter@vk@@YA_KXZ
@@ -57,6 +67,11 @@ section .text
 
         lea     rcx, [rel timer_next_tick]
         call    QueryPerformanceCounter
+
+        ; Phase-0 stage timing calibration. Called last so the TSC baseline is
+        ; taken as late as possible; the WAIT histogram simply starts from here.
+        call    vk_perf_init
+
         add     rsp, 0x28
         ret
 
@@ -127,6 +142,11 @@ timer_maybe_shutdown:
 
 .wait_pace:
         call    timer_maybe_shutdown
+        ; Phase-0: open the WAIT interval here rather than at function entry,
+        ; so time spent parked in the pause loop is not folded into the pacing
+        ; histogram. The stamp lives in perf.asm, not in this frame.
+        mov     ecx, 2                      ; PERF_SLOT_WAIT
+        call    vk_perf_stamp_begin
         lea     rcx, [rsp + 0x20]
         call    QueryPerformanceCounter
         mov     rax, [rel timer_next_tick]
@@ -161,6 +181,15 @@ timer_maybe_shutdown:
 .wait_tick_ready:
         mov     [rel timer_next_tick], r13
         inc     qword [rel timer_frame_counter]
+
+        ; Phase-0 stage timing: close the WAIT interval, then close the frame
+        ; (this instant is the frame boundary; COMPOSE and TOTAL are derived
+        ; here from the boundary-to-boundary delta).
+        mov     ecx, 2                      ; PERF_SLOT_WAIT
+        mov     edx, 2                      ; PERF_STAGE_WAIT
+        call    vk_perf_stamp_end
+        call    vk_perf_frame_close
+
         call    ?progressUpdate@vk@@YAXXZ
 
         add     rsp, 0x80

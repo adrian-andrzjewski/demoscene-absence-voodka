@@ -109,5 +109,120 @@ int main() {
     char tiny[8] = {};
     const int t = formatAssembly(tiny, sizeof tiny, "abcdefghijk");
     if (t != 7 || std::strcmp(tiny, "abcdefg") != 0) return 5;
+
+    // ---- perf.asm report formatting (Phase-0 stage timing) ----------------
+    // The end-of-run perf report in core/eos_replace/perf.asm formats its
+    // stage and per-scene tables through this formatter. These three layouts
+    // are its entire grammar; if the formatter ever rejects one the report
+    // silently emits nothing, which is exactly the failure this case guards.
+    {
+        static const char* candidates[] = {
+            "%-8s", "%10llu", "%-8s %10llu", "%10llu %10llu",
+            "%-9llu", "%-24s", "%-9llu %-24s", "%-8s %10llu %10llu %10llu",
+        };
+        for (const char* c : candidates) {
+            if (!asm_log_format_supported(c)) {
+                std::fprintf(stderr, "BISECT unsupported: [%s]\n", c);
+                return 19;
+            }
+        }
+    }
+    {
+        // Field width and the '-' flag must apply to %s, and a bare %s must
+        // stay unpadded. The perf report's columns depend on all three.
+        const char* names[] = {"copy", "present", "wait", "compose", "total"};
+        for (const char* n : names) {
+            std::snprintf(expected, sizeof expected, "[%s]", n);
+            if (formatAssembly(actual, sizeof actual, "[%s]", n) < 0 ||
+                std::strcmp(expected, actual) != 0) {
+                std::fprintf(stderr, "bare %%s: expected=[%s] actual=[%s]\n",
+                             expected, actual);
+                return 23;
+            }
+            std::snprintf(expected, sizeof expected, "[%-8s]", n);
+            if (formatAssembly(actual, sizeof actual, "[%-8s]", n) < 0 ||
+                std::strcmp(expected, actual) != 0) {
+                std::fprintf(stderr, "left %%-8s: expected=[%s] actual=[%s]\n",
+                             expected, actual);
+                return 24;
+            }
+            std::snprintf(expected, sizeof expected, "[%9s]", n);
+            if (formatAssembly(actual, sizeof actual, "[%9s]", n) < 0 ||
+                std::strcmp(expected, actual) != 0) {
+                std::fprintf(stderr, "right %%9s: expected=[%s] actual=[%s]\n",
+                             expected, actual);
+                return 25;
+            }
+        }
+        // Over-wide strings must not be truncated, and an over-wide field must
+        // not emit leading padding.
+        std::snprintf(expected, sizeof expected, "[%-3s]", "abcdef");
+        if (formatAssembly(actual, sizeof actual, "[%-3s]", "abcdef") < 0 ||
+            std::strcmp(expected, actual) != 0) {
+            std::fprintf(stderr, "narrow field: expected=[%s] actual=[%s]\n",
+                         expected, actual);
+            return 26;
+        }
+        std::snprintf(expected, sizeof expected, "[%3s]", "abcdef");
+        if (formatAssembly(actual, sizeof actual, "[%3s]", "abcdef") < 0 ||
+            std::strcmp(expected, actual) != 0) {
+            std::fprintf(stderr, "narrow field right: expected=[%s] actual=[%s]\n",
+                         expected, actual);
+            return 27;
+        }
+        std::snprintf(expected, sizeof expected, "[%s]", static_cast<const char*>(nullptr));
+        if (formatAssembly(actual, sizeof actual, "[%s]", static_cast<const char*>(nullptr)) < 0 ||
+            std::strcmp(expected, actual) != 0) {
+            std::fprintf(stderr, "null %%s: expected=[%s] actual=[%s]\n",
+                         expected, actual);
+            return 28;
+        }
+    }
+    {
+        std::snprintf(expected, sizeof expected,
+                      "[perf] %-8s %10llu %10llu %10llu %10llu %10llu %10llu",
+                      "compose", 1330ull, 8800ull, 8500ull, 9800ull,
+                      10500ull, 14000ull);
+        const int p = formatAssembly(actual, sizeof actual,
+                                     "[perf] %-8s %10llu %10llu %10llu %10llu %10llu %10llu",
+                                     "compose", 1330ull, 8800ull, 8500ull, 9800ull,
+                                     10500ull, 14000ull);
+        if (p < 0 || std::strcmp(expected, actual) != 0 ||
+            p != static_cast<int>(std::strlen(actual))) {
+            std::fprintf(stderr, "perf stage row\nexpected=[%s]\nactual=[%s]\nlen=%d\n",
+                         expected, actual, p);
+            return 20;
+        }
+    }
+    {
+        std::snprintf(expected, sizeof expected,
+                      "[perf] %-9llu %-24s %10llu %10llu %10llu %10llu %10llu %10llu",
+                      2ull, "swiatynia city", 3000ull, 12000ull, 11000ull,
+                      14500ull, 16000ull, 21000ull);
+        const int p = formatAssembly(actual, sizeof actual,
+                                     "[perf] %-9llu %-24s %10llu %10llu %10llu %10llu %10llu %10llu",
+                                     2ull, "swiatynia city", 3000ull, 12000ull, 11000ull,
+                                     14500ull, 16000ull, 21000ull);
+        if (p < 0 || std::strcmp(expected, actual) != 0 ||
+            p != static_cast<int>(std::strlen(actual))) {
+            std::fprintf(stderr, "perf scene row\nexpected=[%s]\nactual=[%s]\nlen=%d\n",
+                         expected, actual, p);
+            return 21;
+        }
+    }
+    {
+        std::snprintf(expected, sizeof expected,
+                      "[perf] frames=%llu wall_us=%llu fps=%.2f worst=%llu",
+                      1330ull, 18060000ull, 71.9, 14000ull);
+        const int p = formatAssembly(actual, sizeof actual,
+                                     "[perf] frames=%llu wall_us=%llu fps=%.2f worst=%llu",
+                                     1330ull, 18060000ull, 71.9, 14000ull);
+        if (p < 0 || std::strcmp(expected, actual) != 0 ||
+            p != static_cast<int>(std::strlen(actual))) {
+            std::fprintf(stderr, "perf total row\nexpected=[%s]\nactual=[%s]\nlen=%d\n",
+                         expected, actual, p);
+            return 22;
+        }
+    }
     return 0;
 }

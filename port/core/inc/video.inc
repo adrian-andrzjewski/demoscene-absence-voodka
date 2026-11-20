@@ -29,31 +29,42 @@ resolve_offset_macro_rdi:
 
 %macro Ekran 0
         ; backbuffer(_screen) -> framebuffer, 320x200 bytes
+        ;
+        ; rdx is pushed alongside the original four registers because the
+        ; Phase-0 timing stamp writes it.  Five pushes leave RSP%16 == 8, so
+        ; the 0x28 reservation below brings it back to 0 at every CALL.
+        ;
+        ; Phase-0 stage timing: the 64000-byte copy is timed into the COPY
+        ; histogram.  Diagnostics only; the stamp lives in perf.asm, so this
+        ; macro never has to hold a timing value in a register or a slot.
+        extern vk_perf_stamp_begin
+        extern vk_perf_stamp_end
         push    rax
         push    rcx
+        push    rdx
         push    rsi
         push    rdi
-        mov     esi, [rel _screen]
+        sub     rsp, 0x28
+        mov     ecx, 0                      ; PERF_SLOT_COPY
+        call    vk_perf_stamp_begin
+mov     esi, [rel _screen]
         add     rsi, qword [rel Code32_addr]
         mov     edi, [rel framebuffer_off]
         add     rdi, qword [rel Code32_addr]
         mov     ecx, 8000
         rep movsq                 ; 64000 bytes
-        pop     rdi
-        pop     rsi
-        pop     rcx
-        pop     rax
+        mov     ecx, 0                      ; PERF_SLOT_COPY
+        mov     edx, 0                      ; PERF_STAGE_COPY
+        call    vk_perf_stamp_end
         ; present the just-blitted frame (mirrors writing to VGA memory).
-        ; NOTE: this block is INLINED into a body with RSP%16==0; push rbp
-        ; makes it 8, so we subtract 0x28 (40) -> 8+40=48 ≡ 0 at the call.
-        push    rbp
-        mov     rbp, rsp
-        sub     rsp, 0x28
         extern vk_present_frame
         call    vk_present_frame
         add     rsp, 0x28
-        mov     rsp, rbp
-        pop     rbp
+        pop     rdi
+        pop     rsi
+        pop     rdx
+        pop     rcx
+        pop     rax
 %endmacro
 
 %macro Screen0 0
