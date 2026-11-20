@@ -418,6 +418,11 @@ void audioPump() {
 }
 
 uint32_t getModPos() {
+#if defined(VOODKA_REFERENCE_BUILD)
+    uint32_t replayedModPos = 0;
+    if (timelineReplayModPos(getFrameCounter(), &replayedModPos))
+        return replayedModPos;
+#endif
     if (g_asmAudioRequested) return audioAsmModPos();
     long base = _InterlockedOr(&g_posBase, 0);
     long o = _InterlockedOr(&g_order, 0), r = _InterlockedOr(&g_row, 0);

@@ -10,6 +10,10 @@
 #include <cstdio>
 #include <cstdarg>
 #include <cstdint>
+#if defined(VOODKA_REFERENCE_BUILD)
+#include <algorithm>
+#include <vector>
+#endif
 
 #if defined(VOODKA_ASSEMBLY_PLATFORM)
 extern "C" int asm_log_vformat(char*, unsigned, const char*, const char*);
@@ -24,6 +28,11 @@ namespace vk {
 #if !defined(VOODKA_ASSEMBLY_PLATFORM)
 namespace {
 FILE* g_file = nullptr;
+#if defined(VOODKA_REFERENCE_BUILD)
+std::vector<uint32_t> g_replayModPos;
+bool g_replayActive = false;
+bool g_replayFast = false;
+#endif
 }
 #endif
 
@@ -96,5 +105,67 @@ void timelineClose() {
     g_file = nullptr;
 #endif
 }
+
+#if defined(VOODKA_REFERENCE_BUILD)
+bool timelineReplayInit(const char* path, bool fast) {
+    g_replayActive = false;
+    g_replayFast = false;
+    g_replayModPos.clear();
+    if (!path || !path[0]) return false;
+
+    FILE* file = nullptr;
+    if (fopen_s(&file, path, "rb") != 0 || !file) {
+        logPrint("[timeline] cannot open replay '%s'\n", path);
+        return false;
+    }
+
+    constexpr uint64_t kMaximumReplayFrames = 1000000;
+    char line[256];
+    uint64_t expectedFrame = 1;
+    bool valid = true;
+    while (std::fgets(line, sizeof line, file)) {
+        if (line[0] == '#' || line[0] == '\r' || line[0] == '\n') continue;
+        unsigned long long frame = 0;
+        unsigned long long qpcUs = 0;
+        unsigned modpos = 0;
+        unsigned long long audioUs = 0;
+        if (sscanf_s(line, "%llu %llu %u %llu",
+                     &frame, &qpcUs, &modpos, &audioUs) != 4 ||
+            frame != expectedFrame || modpos > 0xffffu ||
+            expectedFrame > kMaximumReplayFrames) {
+            valid = false;
+            break;
+        }
+        (void)qpcUs;
+        (void)audioUs;
+        g_replayModPos.push_back(static_cast<uint32_t>(modpos));
+        ++expectedFrame;
+    }
+    std::fclose(file);
+    if (!valid || g_replayModPos.empty()) {
+        g_replayModPos.clear();
+        logPrint("[timeline] invalid replay '%s' (expected contiguous frame rows)\n",
+                 path);
+        return false;
+    }
+
+    g_replayActive = true;
+    g_replayFast = fast;
+    logPrint("[timeline] replaying %llu ModPos frames from '%s'\n",
+             static_cast<unsigned long long>(g_replayModPos.size()), path);
+    if (fast) logPrint("[timeline] replay is unpaced\n");
+    return true;
+}
+
+bool timelineReplayModPos(uint64_t frame, uint32_t* modpos) {
+    if (!g_replayActive || !modpos || frame == 0) return false;
+    const uint64_t index = std::min<uint64_t>(frame - 1,
+                                               g_replayModPos.size() - 1);
+    *modpos = g_replayModPos[static_cast<size_t>(index)];
+    return true;
+}
+
+bool timelineReplayFast() { return g_replayActive && g_replayFast; }
+#endif
 
 } // namespace vk

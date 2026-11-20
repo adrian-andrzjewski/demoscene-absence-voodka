@@ -251,6 +251,14 @@ VOODKA.exe --asm-audio          historical alias for the default assembly player
 VOODKA_REFERENCE.exe --libxmp-audio  non-shipped C++/libxmp oracle path
 VOODKA.exe --libxmp-audio       rejected: production has no libxmp path
 VOODKA.exe --record <dir>      dump every frame (320x200 index + palette)
+VOODKA_REFERENCE.exe --record <dir>
+                                same frames.raw plus a per-presentation frames.csv sidecar
+VOODKA_REFERENCE.exe --timeline-replay <file> --timeline-replay-fast
+                                replay a saved VBL ModPos trace without QPC pacing
+VOODKA_REFERENCE.exe --record-from-modpos N --record-through-modpos N
+                                limit recording to a ModPos window
+VOODKA_REFERENCE.exe --record-exit-through-modpos
+                                quit after the selected window (capture harness)
 VOODKA.exe --diag <dir>        GPU readback diagnostics
 VOODKA.exe --timeline <file>   per-frame QPC/ModPos/audio-clock witness
 VOODKA.exe --audiocheck [sec]  audio subsystem self-check (default 20 s)
@@ -266,6 +274,13 @@ with centered pure-black bars. The presenter chooses the largest integer scale
 for other monitor sizes, so the image keeps its aspect ratio and sharp pixels.
 
 `frames2img.exe` converts a `--record` `frames.raw` into PNG stills.
+`port\tools\validate\filter_capture.ps1` seeds and replays deterministic P2/P5
+timelines, captures exact and enhanced outputs, and verifies repeated frame,
+palette, VBL, and ModPos checksums. Its output directory must be new or empty;
+see [ENHANCED_RENDERER.md](ENHANCED_RENDERER.md#deterministic-p2p5-capture-oracle)
+for the command and CSV field meanings. These replay and filtered-record options
+exist only in `VOODKA_REFERENCE.exe`; the shipped `VOODKA.exe` capture format is
+unchanged.
 
 ## Tests
 

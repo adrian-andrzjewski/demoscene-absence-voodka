@@ -80,20 +80,26 @@ void waitVbl() {
 
     // The disable-latency + Sleep(0) spin target is ~70.07 Hz.
     int64_t period = usToCount(g_nominalPeriodUs);
-    for (;;) {
-        maybeShutdownAndExit();
-        int64_t now = qpcNow();
-        int64_t delta = g_nextTickCount + period - now;
-        if (delta <= 0) break;
-        if (delta > usToCount(1200.0)) {
-            // more than ~1.2ms to wait: let the OS sleep
-            DWORD ms = (DWORD)(delta * 1000.0 / g_qpcFreq);
-            if (ms > 1) Sleep(ms - 1);
-        } else {
-            // busy-wait for the remainder for precision
-            while (qpcNow() < g_nextTickCount + period)
-                maybeShutdownAndExit();
-            break;
+#if defined(VOODKA_REFERENCE_BUILD)
+    if (!timelineReplayFast()) {
+#else
+    {
+#endif
+        for (;;) {
+            maybeShutdownAndExit();
+            int64_t now = qpcNow();
+            int64_t delta = g_nextTickCount + period - now;
+            if (delta <= 0) break;
+            if (delta > usToCount(1200.0)) {
+                // more than ~1.2ms to wait: let the OS sleep
+                DWORD ms = (DWORD)(delta * 1000.0 / g_qpcFreq);
+                if (ms > 1) Sleep(ms - 1);
+            } else {
+                // busy-wait for the remainder for precision
+                while (qpcNow() < g_nextTickCount + period)
+                    maybeShutdownAndExit();
+                break;
+            }
         }
     }
     g_nextTickCount += period;

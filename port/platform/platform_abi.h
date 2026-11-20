@@ -83,6 +83,10 @@ void setPalette(const uint8_t r[256], const uint8_t g[256], const uint8_t b[256]
 void currentPalette(uint8_t out[768]);  // copy current 6->8 stored palette
 void presentFrame();                      // palette+frame -> D3D11 -> present
 void recInit(const char* dir);            // enable deterministic frame recording
+#if defined(VOODKA_REFERENCE_BUILD)
+void recSetModPosWindow(uint32_t enabled, uint32_t first, uint32_t last,
+                        uint32_t stopAfterLast);
+#endif
 void recClose();
 
 // Presentation self-test: fills the arena framebuffer with a known pattern
@@ -105,6 +109,11 @@ uint64_t getQpcUs();          // high-resolution microseconds since app start
 void     timelineInit(const char* path); // optional per-frame A/V witness
 void     timelineFrame(uint64_t frame, uint64_t qpcUs, uint32_t modpos);
 void     timelineClose();
+#if defined(VOODKA_REFERENCE_BUILD)
+bool     timelineReplayInit(const char* path, bool fast); // reference capture stimulus
+bool     timelineReplayModPos(uint64_t frame, uint32_t* modpos);
+bool     timelineReplayFast();
+#endif
 
 // ---- progress reporting ------------------------------------------------------
 // Centralized run-progress: updates the window title + structured log whenever
@@ -112,6 +121,9 @@ void     timelineClose();
 // part terminology remains only where it documents the historical selector.
 void progressInit(void* hwnd);   // set the HWND whose title reflects progress
 void progressUpdate();           // call once per frame (waitVbl); emits on change
+#if defined(VOODKA_REFERENCE_BUILD)
+uint32_t currentFrameModPos();   // ModPos sampled for the current VBL interval
+#endif
 
 // ---- pause / resume (Space key) ----------------------------------------------
 bool isPaused();            // current pause state (1 = paused)

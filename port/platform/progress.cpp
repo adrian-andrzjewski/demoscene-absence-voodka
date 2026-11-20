@@ -50,6 +50,9 @@ const int kSceneCount = (int)(sizeof(kScenes) / sizeof(kScenes[0]));
 HWND g_hwnd = nullptr;
 int  g_lastScene = -1;      // index of the last scene emitted (-1 = none yet)
 long g_transitionCount = 0; // running scene index (monotonic transition id)
+#if defined(VOODKA_REFERENCE_BUILD)
+uint32_t g_frameModPos = 0;  // last ModPos sampled at the VBL progress boundary
+#endif
 
 #if defined(VOODKA_ASSEMBLY_PLATFORM)
 void formatAssembly(char* out, unsigned capacity, const char* fmt, ...) {
@@ -77,10 +80,16 @@ void progressInit(void* hwnd) {
     g_hwnd = (HWND)hwnd;
     g_lastScene = -1;
     g_transitionCount = 0;
+#if defined(VOODKA_REFERENCE_BUILD)
+    g_frameModPos = 0;
+#endif
 }
 
 void progressUpdate() {
     uint32_t mp = getModPos();
+#if defined(VOODKA_REFERENCE_BUILD)
+    g_frameModPos = mp;
+#endif
     timelineFrame(getFrameCounter(), getQpcUs(), mp);
 
     // find the active scene: the last boundary <= current ModPos
@@ -118,5 +127,9 @@ void progressUpdate() {
              "modpos=0x%x scene_index=%ld\n",
              scenePart(s.id), s.scene, s.effect, tbuf, mp, g_transitionCount);
 }
+
+#if defined(VOODKA_REFERENCE_BUILD)
+uint32_t currentFrameModPos() { return g_frameModPos; }
+#endif
 
 } // namespace vk

@@ -286,6 +286,12 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
     const char* diagDir = nullptr;
     const char* musicOverride = nullptr;
     const char* timelinePath = nullptr;
+    const char* replayTimelinePath = nullptr;
+    uint32_t recordModPosFirst = 0;
+    uint32_t recordModPosLast = 0xffffu;
+    bool recordModPosWindow = false;
+    bool recordStopAfterLast = false;
+    bool replayTimelineFast = false;
     // The shipped target contains only the assembly presenter.  The separate
     // reference executable keeps the C++ presenter as its default oracle.
 #if defined(VOODKA_REFERENCE_BUILD)
@@ -304,6 +310,15 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
     auto argDirOf = [](const std::string& cmd, const char* flag) -> const char* {
         std::string f = "--" + std::string(flag);
         auto p = cmd.find(f);
+        while (p != std::string::npos) {
+            const bool tokenStart = p == 0 || cmd[p - 1] == ' ' || cmd[p - 1] == '\t';
+            const size_t end = p + f.size();
+            const bool tokenEnd = end == cmd.size() || cmd[end] == ' ' ||
+                                  cmd[end] == '\t' || cmd[end] == '=' ||
+                                  cmd[end] == '"';
+            if (tokenStart && tokenEnd) break;
+            p = cmd.find(f, p + 1);
+        }
         if (p == std::string::npos) return nullptr;
         std::string rest = cmd.substr(p + f.size());
         size_t st = rest.find_first_not_of(" \t\"");
@@ -331,6 +346,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         diagDir = argDirOf(cmd, "diag");
         musicOverride = argDirOf(cmd, "music");
         timelinePath = argDirOf(cmd, "timeline");
+        replayTimelinePath = argDirOf(cmd, "timeline-replay");
+        replayTimelineFast = cmd.find("--timeline-replay-fast") != std::string::npos;
         fullscreen = cmd.find("--fullscreen-1920x1080") != std::string::npos;
         const bool explicitAsmPresenter =
             cmd.find("--asm-present") != std::string::npos;
@@ -362,7 +379,16 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         // The high-quality tiled path is opt-in and exists only in the C++
         // reference executable. The shipped assembly target remains exact.
         auto optionValue = [&](const char* flag) -> std::string {
-            const auto p = cmd.find(flag);
+            auto p = cmd.find(flag);
+            while (p != std::string::npos) {
+                const bool tokenStart = p == 0 || cmd[p - 1] == ' ' || cmd[p - 1] == '\t';
+                const size_t end = p + std::strlen(flag);
+                const bool tokenEnd = end == cmd.size() || cmd[end] == ' ' ||
+                                      cmd[end] == '\t' || cmd[end] == '=' ||
+                                      cmd[end] == '"';
+                if (tokenStart && tokenEnd) break;
+                p = cmd.find(flag, p + 1);
+            }
             if (p == std::string::npos) return {};
             const std::string rest = cmd.substr(p + std::strlen(flag));
             const size_t start = rest.find_first_not_of(" \t\"=");
@@ -385,6 +411,25 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             value = static_cast<uint32_t>(parsed);
             return true;
         };
+        const std::string recordFromToken = optionValue("--record-from-modpos");
+        const std::string recordThroughToken = optionValue("--record-through-modpos");
+        if (!recordFromToken.empty() || !recordThroughToken.empty()) {
+            recordModPosWindow =
+                parseRendererNumber("--record-from-modpos", 0, 0xffffu,
+                                    recordModPosFirst) &&
+                parseRendererNumber("--record-through-modpos", 0xffffu, 0xffffu,
+                                    recordModPosLast) &&
+                recordModPosFirst <= recordModPosLast;
+            if (!recordModPosWindow)
+                vk::logPrint("[rec] invalid ModPos window; recording all frames\n");
+            recordStopAfterLast = recordModPosWindow &&
+                cmd.find("--record-exit-through-modpos") != std::string::npos;
+        }
+        if (replayTimelinePath) {
+            vk::logPrint("[timeline] replay input '%s'\n", replayTimelinePath);
+            if (replayTimelineFast)
+                vk::logPrint("[timeline] unpaced replay enabled\n");
+        }
         const std::string renderer = optionValue("--renderer");
         if (renderer.empty() || renderer == "exact") {
             vk::logPrint("[app] renderer=exact (default)\n");
@@ -581,8 +626,21 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
     }
     if (vk::quitRequested()) vk::shutdownAndExit();
     vk::timerInit();
+#if defined(VOODKA_REFERENCE_BUILD)
+    if (replayTimelinePath &&
+        !vk::timelineReplayInit(replayTimelinePath, replayTimelineFast)) {
+        vk::logPrint("[app] timeline replay initialization failed\n");
+        vk::shutdownAll();
+        return 1;
+    }
+#endif
     vk::timelineInit(timelinePath);
     vk::recInit(recDir);
+#if defined(VOODKA_REFERENCE_BUILD)
+    vk::recSetModPosWindow(recordModPosWindow ? 1u : 0u,
+                           recordModPosFirst, recordModPosLast,
+                           recordStopAfterLast ? 1u : 0u);
+#endif
 #if defined(VOODKA_REFERENCE_BUILD)
     const std::string musicPath = resolveMusicPath(musicOverride);
     const char* musicPathValue = musicPath.c_str();

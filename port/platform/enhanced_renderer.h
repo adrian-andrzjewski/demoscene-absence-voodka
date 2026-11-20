@@ -38,7 +38,24 @@ typedef struct VoodkaEnhancedTriangleInput {
     VoodkaEnhancedVertexInput vertex[3];
 } VoodkaEnhancedTriangleInput;
 
+/* Optional diagnostics for one completed enhanced frame. Counters stay off
+ * unless explicitly enabled so normal rendering has no per-pixel accounting. */
+typedef struct VoodkaEnhancedRendererStats {
+    uint64_t frame_id;
+    uint64_t worker_count;
+    uint64_t primitive_count;
+    uint64_t tile_count;
+    uint64_t covered_samples;
+    uint64_t shaded_samples;
+    uint64_t nearest_samples;
+    uint64_t bilinear_samples;
+    uint64_t indexed_texel_reads;
+    uint64_t fallback;
+} VoodkaEnhancedRendererStats;
+
 int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options);
+void vk_enhanced_set_stats_enabled(int enabled);
+uint32_t vk_enhanced_get_last_stats(VoodkaEnhancedRendererStats* stats);
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 uint32_t vk_enhanced_active_workers(void);
@@ -65,6 +82,7 @@ void vk_enhanced_end_frame(VoodkaRenderFrameContext* frame,
 static_assert(sizeof(VoodkaEnhancedRendererOptions) == 20);
 static_assert(sizeof(VoodkaEnhancedVertexInput) == 16);
 static_assert(sizeof(VoodkaEnhancedTriangleInput) == 48);
+static_assert(sizeof(VoodkaEnhancedRendererStats) == 80);
 #endif
 
 #endif

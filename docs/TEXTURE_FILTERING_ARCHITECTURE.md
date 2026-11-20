@@ -1,0 +1,264 @@
+# CPU Texture Filtering Architecture
+
+## Purpose and scope
+
+This document defines an iterative texture-filtering architecture for the Voodka Windows x64 port, based on the source reviewed on 2026-11-20. The Phase 0 capture-oracle item is implemented; unchecked checklist items remain proposed work. The original DOS source and release assets remain outside this effort.
+
+The target is a high-quality CPU software renderer for P2/P5 world geometry, with a path to other triangle materials after their semantics are characterized. The shipped exact renderer remains available for historical appearance, deterministic comparisons, and constrained hardware.
+
+## Executive recommendation
+
+Build the enhanced renderer around explicit texture metadata, a palette snapshot, perspective-correct derivatives, and immutable palette-aware mip data. Select filters from the projected pixel footprint:
+
+- Keep the exact assembly renderer as a distinct legacy mode.
+- Keep point sampling for display enlargement of the 320x200 indexed framebuffer.
+- Use bilinear sampling for enhanced-path magnification, trilinear mip filtering for isotropic minification, and capped 2x/4x anisotropic filtering for oblique surfaces.
+- Use Feline-style mip-filtered samples along the footprint's major axis as the default practical anisotropic method. Keep EWA as an optional reference-quality mode.
+- Preserve 8-bit palette output initially. Evaluate truecolor output only if palette quantization proves to be the main quality limit.
+
+## Current renderer and evidence
+
+### Exact production path
+
+The shipped VOODKA executable uses the assembly renderer. The shared triangle mapper steps fixed-point texture attributes along scanlines and spans, then fetches one 8-bit texel index. P4 has a separate mapper with its own palette-index shade arithmetic. Those semantics are part of the legacy image and must remain available. See [txtr.asm](../port/core/engine/txtr.asm#L1) and [P4 raster reference](../port/platform/p4_raster_reference.h#L123).
+
+The D3D11 assembly and C++ presenters use point sampling with clamp addressing to enlarge the indexed framebuffer. This is presentation scaling, separate from material texture filtering. Keep it point-filtered to preserve the source pixel grid. See [assembly presenter](../port/core/eos_replace/d3d11_asm_present.asm#L649) and [C++ presenter](../port/platform/d3d11_present.cpp#L204).
+
+### Optional enhanced path
+
+VOODKA_REFERENCE can select the tiled CPU renderer for P2/P5. It supports internal scale 1–4, depth on/off, nearest/bilinear filtering, and up to eight workers. The default is scale 2, depth on, and bilinear filtering. Other scenes continue through their existing paths. See [ENHANCED_RENDERER.md](ENHANCED_RENDERER.md).
+
+The enhanced renderer clips in camera space, stores 1/depth, U/depth, and V/depth at vertices, and reconstructs perspective-correct U/V during rasterization. It currently performs two floating-point divisions for each covered pixel. Its bilinear sampler reads four indexed texels, converts them through the current palette, interpolates color, and quantizes back to an index. It does not compute texture gradients, choose mip levels, or perform anisotropic filtering. See [enhanced_renderer.cpp](../port/platform/enhanced_renderer.cpp#L618) and [sampleColor](../port/platform/enhanced_renderer.cpp#L740).
+
+### Constraints that shape the design
+
+1. The framebuffer is 320x200 with 8-bit palette indices. Display expansion is point-sampled.
+2. The shared material record carries texture pointers, lookup data, flags, and offsets, but no texture dimensions, stride, format, wrap mode, filter state, or mip-chain reference. See [render_state.h](../port/core/engine/render_state.h#L21).
+3. The enhanced sampler wraps U/V at 256 and addresses rows with a 256-byte stride. The asset set also contains 256x128, 256x152, 256x172, and 256x200 images. Texture descriptors are required before generalizing sampling. See [ASSET_FORMATS.md](ASSET_FORMATS.md#3-raw-bitmaps-textures-dat-inc-in-dane).
+4. VGA palette components are stored as 6-bit values in the presenter. The enhanced color cube indexes inputs as 8-bit RGB and uses a 16x16x16 lookup. Normalize and validate this color domain before treating current bilinear output as the quality baseline. See [d3d11_present.cpp](../port/platform/d3d11_present.cpp#L248) and [enhanced_renderer.cpp](../port/platform/enhanced_renderer.cpp#L478).
+5. The enhanced renderer uses 16x16 tiles and a bounded worker pool. Runtime AVX2 dispatch exists for selected kernels, while texture sampling remains scalar C++ code. See [cpu_renderer.h](../port/core/engine/cpu_renderer.h#L26).
+6. Internal scale multiplies shaded pixels: scale 2 shades four times as many positions as scale 1; scale 4 shades sixteen times as many. Supersampling helps spatial coverage but does not replace texture-footprint filtering.
+
+Point sampling can alias high-frequency textures into moiré patterns and frame-to-frame shimmer. Perspective footprints vary across a surface, so the filter must adapt to the local mapping. EWA models the projected footprint as a space-varying ellipse; a real-time path should bound its work using prefiltered levels. See Heckbert's [Fundamentals of Texture Mapping and Image Warping](https://www.cs.cmu.edu/~ph/texfund/texfund.pdf).
+
+## Target architecture
+
+### Texture and palette contracts
+
+Introduce a versioned texture view with:
+
+- Base pointer, byte length, width, height, row stride, and texel format.
+- U/V wrapping modes such as repeat and clamp.
+- Palette identity and epoch, plus any material index transform.
+- Optional mip-chain pointer, level count, and per-level dimensions/strides.
+- Optional quality hints such as pixel-art, color texture, light map, or lookup texture.
+
+Keep the existing ABI usable by the exact renderer. The enhanced path can reference descriptors through a side table or versioned extension. Resolve descriptors once per material or prepared triangle, not per pixel.
+
+A frame palette snapshot should contain normalized RGB values, a defined transfer function, and a changing epoch. Texture resources remain immutable during tile execution. A palette change invalidates palette-dependent derived data before the next frame barrier.
+
+Filtering must operate on colors, never arithmetic averages of palette indices. Apply material-specific index transforms, palette lookups, or texture combinations in a defined order before color reconstruction. P4-style wrapped index offsets and P3 light-map composition need explicit material operations; not every indexed texture is a flat albedo map.
+
+### Perspective-correct gradients and LOD
+
+For each triangle, step planes for Q = 1/depth, UQ = U/depth, and VQ = V/depth. Recover U = UQ/Q and V = VQ/Q. Derive texture gradients by the quotient rule:
+
+- dU/dx = (dUQ/dx * Q - UQ * dQ/dx) / Q²
+- dV/dx = (dVQ/dx * Q - VQ * dQ/dx) / Q²
+- Compute the corresponding Y derivatives the same way.
+
+Use the Jacobian's major and minor singular values as estimates of the projected texture footprint. For isotropic mip selection, choose a continuous level of detail from the footprint size. For anisotropic filtering, use the minor footprint to choose a mip level, then sample along the major-axis direction. Blend neighboring mip levels continuously to avoid visible level transitions.
+
+The Jacobian changes across a perspective triangle. Initially evaluate it per short span or 2x2 quad; refine to per-pixel gradients only if quality measurements justify the cost. Use an integer or small lookup approximation for log2 and level fractions. Compute level of detail at the active raster resolution and validate its interaction with supersample resolve; filtering at final logical-pixel width and then downsampling the same footprint can blur twice.
+
+### Filter modes and policy
+
+Keep the exact renderer as a separate mode. Enhanced nearest sampling does not reproduce exact rendering because coverage, UV stepping, painter order, and palette operations also differ.
+
+| Mode | Use | Expected cost |
+|---|---|---|
+| Nearest | Pixel-art or exact texel selection | One indexed texel read |
+| Bilinear | Magnification and mild minification | Four texel reads |
+| Trilinear | Isotropic minification | Eight texel reads across two levels |
+| Anisotropic 2x/4x/8x | Elongated perspective footprints | Several bilinear or trilinear probes |
+| Auto | Select from footprint and material hint | Bounded by configured tap budget |
+| EWA | Reference captures and highest quality | Variable footprint work; cap taps |
+
+The initial Auto policy should use bilinear for magnification, trilinear for ordinary minification, and 2x/4x anisotropic filtering when the footprint is elongated. Cap default anisotropy at 4x. Keep 8x and EWA selectable for comparison; bound their per-pixel work.
+
+Feline-style filtering takes a small number of mip-filtered samples along the footprint's major axis. Its authors report quality close to EWA with lower setup and texel-fetch cost. See [Feline: Fast Elliptical Lines for Anisotropic Texture Mapping](https://citeseerx.ist.psu.edu/document?doi=2150e1032f281c7b253d1f927027b4947a82624c&repid=rep1&type=pdf). EWA remains useful as a slower oracle and optional mode. Summed-area tables are not a default: they handle rectangular averages well but consume more memory and approximate rotated footprints poorly. Ripmaps can improve axis-aligned anisotropy, but their storage is about four times the base image for a square texture pyramid.
+
+### Palette-aware mip chain
+
+Keep original indexed texture data as the authoritative base level. Generate mip levels in a defined color space from palette-resolved colors. Start with RGB8 for a compact, cache-friendly representation; compare it with RGB565 and higher-precision linear values using image metrics.
+
+A 256x256 texture has 21,845 texels in mip levels above the base. RGB8 upper levels add about 64 KiB per texture; RGB565 adds about 43 KiB. This is a manageable cache for active P2/P5 textures, subject to measurement. Avoid quantizing each mip level back to a palette index; repeated quantization compounds color error.
+
+Mip data is palette-dependent. Cache by texture identity, palette epoch, and material color transform. Rebuild active chains after a palette change, and measure fade frames before expanding to all scenes. If palette churn makes rebuilds visible, evaluate a compact palette-distribution representation for coarse mips; adopt it only if it beats epoch-based rebuilding in quality and frame time.
+
+Normalize VGA 6-bit palette values before color filtering. Define whether the working filter space is display-encoded RGB or linear-light RGB. Provide a compatibility setting that preserves current enhanced behavior and a high-quality linear-light option. Quantize the final filtered color through a palette lookup table generated for the current epoch. A 32x32x32 table is a practical initial precision/memory point; benchmark it against the existing 16x16x16 table and exact nearest-palette evaluation.
+
+Optional deterministic ordered or blue-noise dithering can reduce color banding after quantization. Anchor the pattern consistently in screen space and keep it disabled in compatibility mode. Dithering does not replace minification filtering.
+
+### CPU execution and memory behavior
+
+Keep sampling setup out of the fragment loop:
+
+- Build immutable texture descriptors and mip chains before tile execution.
+- Store plane starts and X/Y increments in a compact prepared-triangle record.
+- Reuse palette lookup, shade, and material tables across pixels.
+- Group span work by material and level where that does not alter painter order.
+- Keep tiles as exclusive output regions and preserve deterministic primitive order inside each tile.
+- Bound quality by a per-frame sample budget; degrade 8x anisotropy to 4x before reducing render scale.
+
+Optimize the scalar algorithm first. Then add SSE2 and AVX2 paths for attribute stepping, reciprocal refinement, level calculation, and color arithmetic. Byte texture gathers are awkward for AVX2; retain scalar byte loads at the indexed base level or decode active palette colors into packed 32-bit cache data when profiling justifies the added memory. Keep a scalar oracle and runtime dispatch. Ensure SIMD rounding and palette quantization are deterministic.
+
+The original 386/DOS target cannot use modern SIMD or worker threads. Keep the historical renderer isolated; modern filtering belongs to the Windows x64 enhanced path.
+
+## Trade-offs and expected costs
+
+Nearest is the lowest-cost mode and preserves deliberate pixelation, but aliases under minification. Bilinear smooths magnification but still aliases when many texels map to one pixel. Trilinear filtering suppresses isotropic minification aliasing and removes hard mip transitions; it softens oblique surfaces. Anisotropic sampling preserves more detail along those surfaces at a cost proportional to sample count. EWA models the projected ellipse more directly, but work can vary substantially with footprint size.
+
+Approximate texel reads per shaded sample are one for nearest, four for bilinear, eight for trilinear, and up to 32 for four trilinear anisotropic probes. Cache reuse can reduce memory traffic, while palette conversion and color quantization add arithmetic. These are algorithmic estimates, not measured Voodka timings.
+
+At 70 Hz, full-frame sampling at scale 1 is about 4.5 million positions per second; scale 2 is about 17.9 million; scale 4 is about 71.7 million. Actual texture coverage is scene-dependent. Use measured p50/p95 frame time and coverage counters to set defaults. A target is to remain within the roughly 14.3 ms 70 Hz frame budget on the chosen x64 reference machine, with automatic quality reduction when a configured filter budget is exceeded.
+
+The 8-bit output palette remains a quality ceiling. If palette quantization dominates measured error after filtering, an optional enhanced-only truecolor output surface is the next architectural step. It requires a distinct presentation contract and more memory, so it should not block indexed filtering work.
+
+## Prioritized implementation checklist
+
+Completed items include their evidence below. Unchecked items are future implementation tasks.
+
+### Phase 0 — establish image and timing oracles
+
+- [x] Capture deterministic exact and enhanced frames for P2/P5 at fixed ModPos values, including palette transitions, texture wrap seams, and P5 water motion.
+  - **Dependencies:** None.
+  - **Steps:** Record framebuffer indices and palettes; add stable scene/camera inputs; record scalar timings, coverage, and filter counts.
+  - **Benefit:** Separates legacy compatibility evidence from enhanced quality measurements.
+  - **Validation:** Repeated runs produce identical per-frame index/palette checksums; record p50/p95 timing and exact build/configuration.
+
+  **Completed 2026-11-20:** Added the Reference-only capture harness at
+  `port/tools/validate/filter_capture.ps1`. It records a VBL-indexed ModPos
+  trace, replays it unpaced, and compares the exact and enhanced render modes.
+  `frames.raw` keeps its existing index-plus-palette layout; `frames.csv` adds
+  per-presentation QPC time, VBL/ModPos, and enhanced-renderer counters. The
+  script emits PNG samples, per-run CSVs, SHA-256 hashes, and repeat checks.
+
+  P2 captures use `swiatynia-city`, ModPos `0x0400..0x0502` (the tracker jumps
+  from `0x043f` directly to `0x0502`). P5 captures use
+  `torus-ustep-village`, `0x1600..0x1620`; the water-motion sample is `0x1610`.
+  Two repeated runs matched every frame index, palette, ModPos, and VBL number:
+  474 presentations for P2 and 222 for P5, in both renderer modes. Exact and
+  enhanced samples were visually inspected for both scenes; the P5 sample shows
+  the water scene. A unit test verifies nearest repeat sampling at U=255.5 and
+  bilinear blending across U=256.
+
+  **Measured snapshot:** Release build on an AMD Ryzen 5 3600 (12 logical
+  processors). Presentation interval p50/p95 in microseconds, across the two
+  repeated captures:
+
+  | Scene | Exact p50 / p95 | Enhanced p50 / p95 |
+  |---|---:|---:|
+  | P2 | 6936-6953 / 7127-7585 | 11934-12042 / 15749-15930 |
+  | P5 | 6942-6947 / 7114-7355 | 7117-7188 / 11022-11299 |
+
+  These intervals include frame recording and metadata work; use the renderer
+  benchmark for raster cost. Enhanced P2 rendered 472 instrumented frames with
+  42,144,769 shaded bilinear samples and 168,579,076 indexed texel reads.
+  Enhanced P5 rendered 219 instrumented frames with 9,783,390 shaded bilinear
+  samples and 39,133,560 indexed reads. Exact-mode counters are zero by design.
+  The `enhanced_renderer.unit`, `enhanced_renderer.parallel`, and both enhanced
+  P2/P5 scene integration tests passed in the Release build.
+
+- [ ] Add synthetic filter scenes: checkerboard, chirp, diagonal line, colored high-frequency grid, and subpixel camera motion.
+  - **Dependencies:** Phase 0 capture harness.
+  - **Steps:** Render each pattern at known scales, rotations, and perspective gradients; create a high-sample offline reference.
+  - **Benefit:** Exposes aliasing, moiré, level popping, and shimmer without relying only on authored demo scenes.
+  - **Validation:** Measure alias-band energy, temporal variance, SSIM/PSNR, edge contrast, and perceptual color error against the reference.
+
+### Phase 1 — make texture and palette data explicit
+
+- [ ] Add a versioned texture-view and sampler-state contract for the enhanced path.
+  - **Dependencies:** Phase 0 captures.
+  - **Steps:** Carry pointer, byte length, dimensions, stride, format, wrap modes, palette identity/epoch, material transforms, and optional mip data. Preserve the existing exact ABI and fallback.
+  - **Benefit:** Removes hard-coded 256x256 assumptions and supports current asset dimensions safely.
+  - **Validation:** Unit-test 256x128, 256x152, 256x172, 256x200, truncated exports, repeat/clamp edges, and invalid descriptors under memory checking.
+
+- [ ] Normalize palette domains and define filter color space.
+  - **Dependencies:** Texture-view contract; Phase 0 palette captures.
+  - **Steps:** Convert raw VGA 6-bit components to the selected working representation; add palette epochs; generate a higher-precision color quantizer; specify compatibility and linear-light paths.
+  - **Benefit:** Prevents low-precision or range-mismatched color reconstruction and makes mip generation well-defined.
+  - **Validation:** Test all 256 palette entries, dark and bright ramps, fades, palette swaps, and exact nearest-palette results; compare color error with the existing cube.
+
+### Phase 2 — optimize perspective setup before adding filter work
+
+- [ ] Move enhanced UV recovery and derivative work from per-pixel division to incremental planes and short blocks.
+  - **Dependencies:** Phase 1 descriptors and Phase 0 image oracles.
+  - **Steps:** Step Q/UQ/VQ across spans; estimate reciprocals per lane or short block; compute quotient-rule derivatives; retain a scalar division oracle.
+  - **Benefit:** Establishes footprint information while reducing the current per-covered-pixel arithmetic cost.
+  - **Validation:** Compare U/V and final indices against scalar reference over randomized triangles, near-plane clips, and steep perspective; report reciprocal error and frame time.
+
+### Phase 3 — add palette-aware mipmapping
+
+- [ ] Generate and cache color-aware mip levels for active enhanced materials.
+  - **Dependencies:** Phases 1 and 2.
+  - **Steps:** Build upper levels from the normalized palette snapshot; cache by texture and palette epoch; keep base indices authoritative; apply material transforms in a documented order.
+  - **Benefit:** Reduces minification aliasing and cache pressure while keeping palette behavior explicit.
+  - **Validation:** Check level dimensions, repeat-edge filtering, palette invalidation, memory use, and image error against supersampled references. Measure rebuild cost during palette fades.
+
+- [ ] Implement continuous level of detail and trilinear filtering.
+  - **Dependencies:** Mip-chain generation and gradient planes.
+  - **Steps:** Select level from the local footprint; blend adjacent levels using fixed, deterministic weights; expose level bias only as an opt-in diagnostic/control.
+  - **Benefit:** Reduces shimmer and abrupt detail changes during camera motion.
+  - **Validation:** Sweep scale continuously across mip boundaries; measure temporal variance and verify stable output across scalar and worker-count variants.
+
+### Phase 4 — add adaptive anisotropy
+
+- [ ] Implement Feline-style 2x/4x samples along the projected footprint's major axis.
+  - **Dependencies:** Trilinear path and verified Jacobian math.
+  - **Steps:** Derive major/minor axes per short span; choose tap count from anisotropy ratio; sample a bounded line using mip-filtered probes; blend smoothly between quality classes.
+  - **Benefit:** Retains detail on grazing surfaces without EWA's variable large-footprint traversal.
+  - **Validation:** Compare oblique checkerboards and scene captures against EWA/high-sample references; track texel reads, shimmer, sharpness, and p95 frame time.
+
+- [ ] Add adaptive quality budgets and material hints.
+  - **Dependencies:** Anisotropic counters and filter modes.
+  - **Steps:** Add material hints for pixel-art, ordinary color, and lookup/light-map data; cap taps by a deterministic per-frame budget; degrade 8x to 4x or trilinear before changing resolution.
+  - **Benefit:** Keeps frame time predictable while preserving expensive filtering for surfaces that need it.
+  - **Validation:** Stress dense and highly oblique scenes; verify budget decisions are deterministic and frame time remains within the chosen 70 Hz target.
+
+### Phase 5 — vectorize and tune memory locality
+
+- [ ] Add SSE2 and AVX2 filter kernels with runtime dispatch.
+  - **Dependencies:** Stable scalar filter behavior and deterministic rounding.
+  - **Steps:** Vectorize plane stepping, reciprocal refinement, level selection, blend weights, and color math; retain scalar indexed loads where gathers lose; test packed color mip data if useful.
+  - **Benefit:** Uses modern x64 execution width for arithmetic-heavy filter modes.
+  - **Validation:** Compare scalar/SSE2/AVX2 frame checksums and quality metrics; benchmark warm/cold texture caches and all supported filter modes.
+
+- [ ] Tune tile size, material ordering, and cache placement from profiling.
+  - **Dependencies:** SIMD measurements and stable worker output.
+  - **Steps:** Measure 16x16 tiles against nearby sizes; preserve per-tile draw order; prebuild immutable caches before worker dispatch; avoid per-pixel allocation and locking.
+  - **Benefit:** Improves texture-cache reuse and worker scaling without changing scene semantics.
+  - **Validation:** Compare 1, 2, 4, and 8 workers at scales 1, 2, and 4; require identical checksums and report p50/p95 frame times.
+
+### Phase 6 — evaluate high-cost quality extensions
+
+- [ ] Add a capped EWA mode as an image-quality oracle and optional user mode.
+  - **Dependencies:** Texture descriptors, mip chain, derivative tests, and benchmark harness.
+  - **Steps:** Use an ellipse lookup table and incremental quadratic evaluation over a mip level; cap taps and fall back to trilinear when the projected footprint exceeds the cap.
+  - **Benefit:** Provides a high-quality reference for validating the faster anisotropic approximation.
+  - **Validation:** Compare alias energy and detail retention to Feline and high-sample references; verify worst-case tap count and bounded frame time.
+
+- [ ] Prototype deterministic palette dithering and enhanced truecolor output.
+  - **Dependencies:** Palette-aware filtering and quantified palette error.
+  - **Steps:** Test screen-anchored ordered/blue-noise dither; separately evaluate an RGBA enhanced framebuffer and presentation contract.
+  - **Benefit:** Reduces palette banding or removes the 256-color ceiling for users who choose the enhanced path.
+  - **Validation:** Measure color error, temporal stability, memory, and visual artifacts; preserve exact indexed output and point-sampled presentation as defaults.
+
+## Acceptance gates
+
+1. LegacyExact remains byte-identical in framebuffer and palette for deterministic captures across all eight scenes.
+2. Every modern filter has a scalar reference and deterministic output across worker counts.
+3. Texture dimensions, strides, wrap modes, palette epochs, and material transforms are covered by tests.
+4. Quality gains are reported against high-sample references with objective aliasing, color, sharpness, and temporal-stability metrics.
+5. Performance reports include p50/p95 frame time, coverage, filter mode and tap counts, mip-build time, and memory consumption at scales 1/2/4.
+6. Enhanced fallback remains available if descriptor, cache, or worker setup fails. The exact renderer remains the default shipped path unless a separate compatibility decision changes it.

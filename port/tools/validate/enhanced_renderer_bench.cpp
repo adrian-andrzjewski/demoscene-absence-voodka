@@ -80,6 +80,7 @@ struct BatchResult {
     uint32_t effectiveWorkers = 0;
     uint32_t frames = 0;
     uint64_t checksum = 0;
+    VoodkaEnhancedRendererStats stats{};
 };
 
 class FixedRandom {
@@ -234,7 +235,28 @@ bool measureBatch(const Workload& workload, uint32_t scale, uint32_t workers,
         static_cast<double>(totalFrameTicks) * 1.0e9 /
         static_cast<double>(g_qpcFrequency.QuadPart) / result.frames;
     result.checksum = checksum(surface.pixels);
+    // Collect counters on one unmeasured pass. Diagnostic accounting is
+    // opt-in and therefore does not contaminate the reported render timings.
+    vk_enhanced_set_stats_enabled(1);
+    surface.reset();
+    const bool statsFrameRendered = renderFrame(surface, workload);
+    const bool statsAvailable = statsFrameRendered &&
+        vk_enhanced_get_last_stats(&result.stats) != 0;
+    vk_enhanced_set_stats_enabled(0);
+    if (!statsAvailable) return false;
     return true;
+}
+
+bool sameRenderCounts(const VoodkaEnhancedRendererStats& a,
+                      const VoodkaEnhancedRendererStats& b) {
+    return a.primitive_count == b.primitive_count &&
+           a.tile_count == b.tile_count &&
+           a.covered_samples == b.covered_samples &&
+           a.shaded_samples == b.shaded_samples &&
+           a.nearest_samples == b.nearest_samples &&
+           a.bilinear_samples == b.bilinear_samples &&
+           a.indexed_texel_reads == b.indexed_texel_reads &&
+           a.fallback == b.fallback;
 }
 
 double median(std::vector<double> values) {
@@ -277,13 +299,22 @@ void printCsvRow(const char* cpu, uint32_t logicalProcessors,
                  uint32_t scale, const char* workload,
                  const char* requestedWorkers, uint32_t effectiveWorkers,
                  double medianNs, double madNs, double medianSpeedup,
-                 double madSpeedup, double configureMs, uint64_t hash) {
-    std::printf("\"%s\",%u,%u,%u,%u,%s,%s,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%016llx\n",
+                 double madSpeedup, double configureMs, uint64_t hash,
+                 const VoodkaEnhancedRendererStats& stats) {
+    std::printf("\"%s\",%u,%u,%u,%u,%s,%s,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%016llx,"
+                "%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
         cpu, logicalProcessors, scale, kWidth * scale, kHeight * scale,
         workload, requestedWorkers, effectiveWorkers,
         medianNs / 1.0e6, madNs / 1.0e6, medianSpeedup, madSpeedup,
         configureMs,
-        static_cast<unsigned long long>(hash));
+        static_cast<unsigned long long>(hash),
+        static_cast<unsigned long long>(stats.primitive_count),
+        static_cast<unsigned long long>(stats.tile_count),
+        static_cast<unsigned long long>(stats.covered_samples),
+        static_cast<unsigned long long>(stats.shaded_samples),
+        static_cast<unsigned long long>(stats.nearest_samples),
+        static_cast<unsigned long long>(stats.bilinear_samples),
+        static_cast<unsigned long long>(stats.indexed_texel_reads));
 }
 
 bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
@@ -293,6 +324,8 @@ bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
     std::vector<double> allSerialSetup;
     uint64_t expectedChecksum = 0;
     bool haveChecksum = false;
+    bool haveSerialStats = false;
+    VoodkaEnhancedRendererStats serialStats{};
 
     struct CandidateSummary {
         uint32_t requested = 0;
@@ -300,6 +333,7 @@ bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
         std::vector<double> times;
         std::vector<double> speedups;
         std::vector<double> setup;
+        VoodkaEnhancedRendererStats stats{};
     };
     std::array<CandidateSummary, kCandidates.size()> summaries{};
 
@@ -340,6 +374,12 @@ bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
                     static_cast<unsigned long long>(candidateResult.checksum));
                 return false;
             }
+            if (!sameRenderCounts(serialResult.stats, candidateResult.stats)) {
+                std::fprintf(stderr,
+                    "benchmark counter mismatch: scale=%u workers=%u\n",
+                    scale, requested);
+                return false;
+            }
             if (haveChecksum && expectedChecksum != serialResult.checksum) {
                 std::fprintf(stderr,
                     "serial output changed between batches: scale=%u\n", scale);
@@ -347,7 +387,12 @@ bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
             }
             expectedChecksum = serialResult.checksum;
             haveChecksum = true;
+            if (!haveSerialStats) {
+                serialStats = serialResult.stats;
+                haveSerialStats = true;
+            }
             summary.effective = candidateResult.effectiveWorkers;
+            summary.stats = candidateResult.stats;
             summary.times.push_back(candidateResult.nanosecondsPerFrame);
             summary.speedups.push_back(serialResult.nanosecondsPerFrame /
                                       candidateResult.nanosecondsPerFrame);
@@ -362,7 +407,7 @@ bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
     const double serialSetupMedian = median(allSerialSetup);
     printCsvRow(cpu, logicalProcessors, scale, workload.name.c_str(), "1",
                 1, serialMedian, serialMad, 1.0, 0.0,
-                serialSetupMedian, expectedChecksum);
+                serialSetupMedian, expectedChecksum, serialStats);
 
     for (const CandidateSummary& summary : summaries) {
         const double timeMedian = median(summary.times);
@@ -375,7 +420,8 @@ bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
                     medianAbsoluteDeviation(summary.times, timeMedian),
                     speedupMedian,
                     medianAbsoluteDeviation(summary.speedups, speedupMedian),
-                    median(summary.setup), expectedChecksum);
+                    median(summary.setup), expectedChecksum,
+                    summary.stats);
     }
     return true;
 }
@@ -413,7 +459,7 @@ int main() {
         "non-Release",
 #endif
         static_cast<long long>(g_qpcFrequency.QuadPart));
-    std::puts("cpu,logical_processors,scale,width,height,workload,requested_workers,effective_workers,median_ms_per_frame,mad_ms_per_frame,median_speedup,mad_speedup,configure_ms,checksum");
+    std::puts("cpu,logical_processors,scale,width,height,workload,requested_workers,effective_workers,median_ms_per_frame,mad_ms_per_frame,median_speedup,mad_speedup,configure_ms,checksum,primitive_count,tile_count,covered_samples,shaded_samples,nearest_samples,bilinear_samples,indexed_texel_reads");
 
     bool ok = true;
     for (const uint32_t scale : {1u, 2u, 4u})

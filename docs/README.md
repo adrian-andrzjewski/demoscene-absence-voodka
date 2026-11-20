@@ -8,6 +8,7 @@ holds the reconstruction and validation notes for the active port.
 
 | Document | Topic |
 | --- | --- |
+| [TEXTURE_FILTERING_ARCHITECTURE.md](TEXTURE_FILTERING_ARCHITECTURE.md) | palette-aware filtering proposal, deterministic capture evidence, and implementation roadmap |
 | [`BUILDING.md`](BUILDING.md) | Build, run, test, and tool reference for `port/` |
 | [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) | opt-in tiled CPU renderer for the reference executable |
 | [`PORTING_NOTES.md`](PORTING_NOTES.md) | Architecture, ABI, memory model, and hard-won invariants |

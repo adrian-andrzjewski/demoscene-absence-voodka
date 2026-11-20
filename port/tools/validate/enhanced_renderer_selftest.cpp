@@ -125,6 +125,23 @@ struct Options {
     bool failWorkerStart = false;
 };
 
+struct RendererStatsScope {
+    RendererStatsScope() { vk_enhanced_set_stats_enabled(1); }
+    ~RendererStatsScope() { vk_enhanced_set_stats_enabled(0); }
+};
+
+bool sameRenderCounts(const VoodkaEnhancedRendererStats& a,
+                      const VoodkaEnhancedRendererStats& b) {
+    return a.primitive_count == b.primitive_count &&
+           a.tile_count == b.tile_count &&
+           a.covered_samples == b.covered_samples &&
+           a.shaded_samples == b.shaded_samples &&
+           a.nearest_samples == b.nearest_samples &&
+           a.bilinear_samples == b.bilinear_samples &&
+           a.indexed_texel_reads == b.indexed_texel_reads &&
+           a.fallback == b.fallback;
+}
+
 VoodkaEnhancedVertexInput makeVertex(const ProjectedVertex& p) {
     const int32_t x = static_cast<int32_t>(std::lround(
         (p.screenX - 160.0) * p.depth / 185.0));
@@ -338,6 +355,30 @@ bool testPerspectiveCorrectUv() {
                  "sample matches affine interpolation or misses the expected perspective range");
 }
 
+bool testTextureWrapSeam() {
+    setGrayPalette();
+    std::vector<uint8_t> texture(256u * 256u, 0);
+    for (uint32_t y = 10; y <= 11; ++y) {
+        texture[y * 256u] = 200;
+        texture[y * 256u + 255u] = 0;
+    }
+    const TriangleJob job{simpleTriangle(5550, 255.5, 10.5), texture.data()};
+    Surface nearestSurface(0);
+    Surface bilinearSurface(0);
+    if (!check(render({job}, {}, {1, 0, VK_ENHANCED_FILTER_NEAREST, 1},
+                     nearestSurface) &&
+               render({job}, {}, {1, 0, VK_ENHANCED_FILTER_BILINEAR, 1},
+                      bilinearSurface),
+               "texture wrap seam", "wrapped texture sampling failed to render"))
+        return false;
+    if (!check(nearestSurface.at(160, 100) == 0, "nearest wrap seam",
+               "nearest sampling did not repeat at U=256"))
+        return false;
+    return check(bilinearSurface.at(160, 100) >= 90 &&
+                 bilinearSurface.at(160, 100) <= 110, "bilinear wrap seam",
+                 "bilinear sampling did not blend texels across U=256");
+}
+
 bool testDepthBufferAndPainterOrder() {
     const auto nearTexture = solidTexture(180);
     const auto farTexture = solidTexture(60);
@@ -390,6 +431,48 @@ bool testPaletteFilterAndShading() {
                  "filtering did not interpolate RGB palette colors before quantization");
 }
 
+bool testRenderStatistics() {
+    setGrayPalette();
+    const auto texture = solidTexture(110);
+    const TriangleJob job{simpleTriangle(5550, 10.5, 10.5), texture.data()};
+    Surface nearestSurface(0);
+    Surface bilinearSurface(0);
+    VoodkaEnhancedRendererStats nearest{};
+    VoodkaEnhancedRendererStats bilinear{};
+
+    vk_enhanced_set_stats_enabled(1);
+    const bool nearestRendered = render(
+        {job}, {}, {1, 0, VK_ENHANCED_FILTER_NEAREST, 1}, nearestSurface);
+    const bool nearestAvailable = vk_enhanced_get_last_stats(&nearest) != 0;
+    const bool bilinearRendered = render(
+        {job}, {}, {1, 0, VK_ENHANCED_FILTER_BILINEAR, 1}, bilinearSurface);
+    const bool bilinearAvailable = vk_enhanced_get_last_stats(&bilinear) != 0;
+    vk_enhanced_set_stats_enabled(0);
+
+    if (!check(nearestRendered && bilinearRendered && nearestAvailable &&
+               bilinearAvailable, "render statistics",
+               "instrumented frame did not publish a completed record"))
+        return false;
+    if (!check(nearest.frame_id != 0 && nearest.worker_count == 1 &&
+               nearest.primitive_count == 1 && nearest.tile_count > 0 &&
+               nearest.fallback == 0, "render statistics",
+               "frame metadata is incomplete or reports an unexpected fallback"))
+        return false;
+    if (!check(nearest.covered_samples > 0 &&
+               nearest.covered_samples == nearest.shaded_samples &&
+               nearest.nearest_samples == nearest.shaded_samples &&
+               nearest.bilinear_samples == 0 &&
+               nearest.indexed_texel_reads == nearest.nearest_samples,
+               "nearest statistics", "coverage or nearest-fetch counts disagree"))
+        return false;
+    return check(bilinear.covered_samples > 0 &&
+                 bilinear.covered_samples == bilinear.shaded_samples &&
+                 bilinear.nearest_samples == 0 &&
+                 bilinear.bilinear_samples == bilinear.shaded_samples &&
+                 bilinear.indexed_texel_reads == bilinear.bilinear_samples * 4,
+                 "bilinear statistics", "coverage or bilinear-fetch counts disagree");
+}
+
 bool testInternalResolutionAndPoint() {
     setGrayPalette();
     const auto texture = solidTexture(180);
@@ -432,6 +515,7 @@ bool testInternalResolutionAndPoint() {
 }
 
 bool testParallelDeterminism() {
+    RendererStatsScope statsScope;
     setGrayPalette();
     std::vector<std::vector<uint8_t>> textures;
     textures.reserve(64);
@@ -454,6 +538,10 @@ bool testParallelDeterminism() {
         if (!check(render(jobs, {}, serialOptions, serial), "parallel tiles",
                    "serial reference render failed"))
             return false;
+        VoodkaEnhancedRendererStats serialStats{};
+        if (!check(vk_enhanced_get_last_stats(&serialStats) != 0,
+                   "parallel statistics", "serial counters were unavailable"))
+            return false;
         const auto serialPixels = serial.logicalPixels();
         for (int frame = 0; frame < 3; ++frame) {
             if (!check(render(jobs, {}, serialOptions, serial, false),
@@ -471,6 +559,12 @@ bool testParallelDeterminism() {
                 scale, 1, VK_ENHANCED_FILTER_NEAREST, workers};
             if (!check(render(jobs, {}, parallelOptions, parallel),
                        "parallel tiles", "worker render failed"))
+                return false;
+            VoodkaEnhancedRendererStats parallelStats{};
+            if (!check(vk_enhanced_get_last_stats(&parallelStats) != 0 &&
+                       sameRenderCounts(serialStats, parallelStats),
+                       "parallel statistics",
+                       "coverage or texture-fetch counts changed with worker count"))
                 return false;
             if (!check(vk_enhanced_active_workers() >= 1 &&
                        vk_enhanced_active_workers() <= VK_ENHANCED_MAX_WORKERS,
@@ -530,14 +624,16 @@ int main(int argc, char** argv) {
           testNearAndFrustumClipping() &&
           testTopLeftCoverage() &&
           testPerspectiveCorrectUv() &&
+          testTextureWrapSeam() &&
           testDepthBufferAndPainterOrder() &&
           testPaletteFilterAndShading() &&
+          testRenderStatistics() &&
           testInternalResolutionAndPoint();
     if (!ok) return 1;
     if (g_exactFallbackCalls != 0) {
         std::fprintf(stderr, "[enhanced_renderer] unexpected exact fallback in synthetic cases\n");
         return 2;
     }
-    std::puts("[enhanced_renderer] clipping, coverage, UVs, depth, palette, scale, and workers passed");
+    std::puts("[enhanced_renderer] clipping, coverage, UVs, depth, palette, statistics, scale, and workers passed");
     return 0;
 }

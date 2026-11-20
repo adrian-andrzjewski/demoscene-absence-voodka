@@ -62,6 +62,61 @@ ctest --test-dir port\build\Release -C Release --output-on-failure `
   -R "^(enhanced_renderer\.parallel|render\.enhanced_p[25]_scene)$"
 ```
 
+The unit suite includes a texture-repeat seam check: nearest sampling at
+U=255.5 selects texel 255, while bilinear sampling blends the 255/0 texels
+across the U=256 boundary. On 2026-11-20, both renderer unit tests and both P2
+and P5 scene smokes passed in the Release build.
+
+## Deterministic P2/P5 capture oracle
+
+Build `VOODKA_REFERENCE` and `frames2img`, then run the desktop capture harness
+with a new or empty output directory:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File port\tools\validate\filter_capture.ps1 `
+  -OutputDirectory port\build\filter-capture-run
+```
+
+The harness seeds VBL-to-ModPos traces for `swiatynia-city` and
+`torus-ustep-village`, then replays the same trace unpaced for two exact and two
+enhanced runs per scene. It captures P2 at `0x0400..0x0502` (the module skips
+from `0x043f` to `0x0502`) and P5 water at `0x1600..0x1620`, with a sample at
+`0x1610`. It does not need an audio device. Inspect `repeat-checks.csv`,
+`runs.csv`, `samples.csv`, and the per-run PNGs. The harness fails if repeated
+frame/palette hashes, VBL numbers, or ModPos values differ.
+
+`frames.raw` retains the existing 320x200 indexed image plus 768-byte palette
+record. Reference capture adds `frames.csv`, one row per saved presentation,
+with `present_index`, VBL frame, QPC microseconds, ModPos, and enhanced renderer
+statistics. The exact path reports zero enhanced statistics by design. Counters
+are enabled only while the sidecar is open; the disabled path still checks a
+null statistics pointer at covered pixels.
+
+The counter meanings are: `primitive_count` is prepared primitives;
+`tile_count` is the full screen tile grid; `covered_samples` passes edge
+coverage before depth rejection; `shaded_samples` passes depth; nearest and
+bilinear counts are successful texture samples; `indexed_texel_reads` counts
+the indexed texture loads (four per bilinear sample); `fallback` indicates an
+exact-renderer fallback. Tile-local counters are summed after workers finish.
+
+## Measurement snapshot
+
+On the AMD Ryzen 5 3600 host (12 logical processors), the Release benchmark
+reported the following medians. Timing covers renderer setup, preparation,
+binning, rasterization, and resolve; the counter pass is outside the timed
+region.
+
+| Output | Serial | 8 workers | Paired speedup |
+|---|---:|---:|---:|
+| 320x200 | 8.1595 ms | 2.0599 ms | 4.2383x |
+| 640x400 | 31.7163 ms | 7.5148 ms | 4.1685x |
+| 1280x800 | 132.3075 ms | 29.7085 ms | 4.4663x |
+
+All worker-count checksums remained identical. Against the pre-instrumentation
+snapshot, serial results changed by -0.3%, -6.0%, and +5.0% at these sizes, with
+no consistent direction across one-run comparisons. Treat these host timings as
+a baseline, not a performance claim; repeat the benchmark before tuning.
+
 The renderer is implemented in `port/platform/enhanced_renderer.cpp` and is
 linked only into `VOODKA_REFERENCE`. `p2draw.asm` submits camera-space triangle
 records through the C ABI. `port/core/engine/enhanced_renderer_stub.asm` keeps

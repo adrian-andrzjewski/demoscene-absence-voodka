@@ -86,6 +86,14 @@ struct PreparedPrimitive {
     double pointInvDepth = 0.0;
 };
 
+struct TileRenderStats {
+    uint64_t coveredSamples = 0;
+    uint64_t shadedSamples = 0;
+    uint64_t nearestSamples = 0;
+    uint64_t bilinearSamples = 0;
+    uint64_t indexedTexelReads = 0;
+};
+
 int64_t edge(const ScreenVertex& a, const ScreenVertex& b,
              int64_t px, int64_t py) {
     return static_cast<int64_t>(b.x - a.x) * (py - a.y) -
@@ -305,7 +313,17 @@ public:
             return 0;
         }
         options_ = options;
+        if (options.renderer == VK_ENHANCED_RENDERER_EXACT)
+            hasLastStats_ = false;
         return 1;
+    }
+
+    void setStatsEnabled(bool enabled) { statsEnabled_ = enabled; }
+
+    uint32_t getLastStats(VoodkaEnhancedRendererStats* stats) const {
+        if (!stats) return 0;
+        *stats = lastStats_;
+        return hasLastStats_ ? 1u : 0u;
     }
 
     uint32_t activeWorkerCount() const { return executor_.workerCount(); }
@@ -361,6 +379,7 @@ public:
             }
         }
         fallback_ = false;
+        frameStats_ = {};
         activeFrame_ = true;
         return 1;
     }
@@ -405,6 +424,24 @@ public:
             } catch (...) {
                 fallbackAll();
             }
+        }
+        if (statsEnabled_) {
+            frameStats_.frame_id = ++renderFrameSerial_;
+            frameStats_.worker_count = executor_.workerCount();
+            frameStats_.primitive_count = prepared_.size();
+            frameStats_.tile_count = static_cast<uint64_t>(tilesX_) * tilesY_;
+            frameStats_.fallback = fallback_ ? 1u : 0u;
+            if (fallback_) {
+                frameStats_.covered_samples = 0;
+                frameStats_.shaded_samples = 0;
+                frameStats_.nearest_samples = 0;
+                frameStats_.bilinear_samples = 0;
+                frameStats_.indexed_texel_reads = 0;
+            }
+            lastStats_ = frameStats_;
+            hasLastStats_ = true;
+        } else {
+            hasLastStats_ = false;
         }
         activeFrame_ = false;
         frame_ = nullptr;
@@ -704,12 +741,27 @@ private:
     bool rasterizeTiles() {
         const uint32_t tileCount = tilesX_ * tilesY_;
         const bool parallel = tileCount >= 32 && prepared_.size() >= 48;
+        if (statsEnabled_) {
+            tileStats_.resize(tileCount);
+            std::fill(tileStats_.begin(), tileStats_.end(), TileRenderStats{});
+        }
         executor_.run(tileCount,
-                      [this](uint32_t tile) { renderTile(tile); }, parallel);
+                      [this](uint32_t tile) {
+                          renderTile(tile, statsEnabled_ ? &tileStats_[tile] : nullptr);
+                      }, parallel);
+        if (statsEnabled_) {
+            for (const TileRenderStats& tile : tileStats_) {
+                frameStats_.covered_samples += tile.coveredSamples;
+                frameStats_.shaded_samples += tile.shadedSamples;
+                frameStats_.nearest_samples += tile.nearestSamples;
+                frameStats_.bilinear_samples += tile.bilinearSamples;
+                frameStats_.indexed_texel_reads += tile.indexedTexelReads;
+            }
+        }
         return true;
     }
 
-    void renderTile(uint32_t tile) {
+    void renderTile(uint32_t tile, TileRenderStats* stats) {
         const uint32_t tx = tile % tilesX_;
         const uint32_t ty = tile / tilesX_;
         const int tileMinX = static_cast<int>(tx * kTileSize);
@@ -721,30 +773,36 @@ private:
         for (uint32_t i = tileOffsets_[tile]; i < tileOffsets_[tile + 1]; ++i) {
             const PreparedPrimitive& p = prepared_[refs_[i]];
             if (p.kind == PrimitiveKind::Triangle)
-                rasterTriangle(p, tileMinX, tileMinY, tileMaxX, tileMaxY);
+                rasterTriangle(p, tileMinX, tileMinY, tileMaxX, tileMaxY, stats);
             else
-                rasterPoint(p);
+                rasterPoint(p, stats);
         }
     }
 
-    void rasterPoint(const PreparedPrimitive& p) {
+    void rasterPoint(const PreparedPrimitive& p, TileRenderStats* stats) {
         const size_t pixel = static_cast<size_t>(p.minY) * pitch_ + p.minX;
+        if (stats) ++stats->coveredSamples;
         if (options_.zbuffer) {
             if (p.pointInvDepth <= depth_[pixel]) return;
             depth_[pixel] = static_cast<float>(p.pointInvDepth);
         }
+        if (stats) ++stats->shadedSamples;
         const Command& command = commands_[p.exactCommand];
         color_[pixel] = shadeMap_[p.shade][static_cast<uint8_t>(command.pointColor)];
     }
 
     uint8_t sampleColor(const uint8_t* texture, double u, double v,
-                        uint8_t shade) const {
+                        uint8_t shade, TileRenderStats* stats) const {
         if (!texture) return shadeMap_[shade][0];
         u -= std::floor(u / 256.0) * 256.0;
         v -= std::floor(v / 256.0) * 256.0;
         if (options_.filter == VK_ENHANCED_FILTER_NEAREST) {
             const uint32_t x = static_cast<uint32_t>(std::floor(u)) & 255u;
             const uint32_t y = static_cast<uint32_t>(std::floor(v)) & 255u;
+            if (stats) {
+                ++stats->nearestSamples;
+                ++stats->indexedTexelReads;
+            }
             return shadeMap_[shade][texture[y * 256u + x]];
         }
 
@@ -758,6 +816,10 @@ private:
         const uint8_t i10 = texture[y0 * 256u + x1];
         const uint8_t i01 = texture[y1 * 256u + x0];
         const uint8_t i11 = texture[y1 * 256u + x1];
+        if (stats) {
+            ++stats->bilinearSamples;
+            stats->indexedTexelReads += 4;
+        }
         double rgb[3]{};
         for (int c = 0; c < 3; ++c) {
             const double c00 = palette_[i00 * 3 + c];
@@ -776,7 +838,7 @@ private:
     }
 
     void rasterTriangle(const PreparedPrimitive& p, int tileMinX, int tileMinY,
-                        int tileMaxX, int tileMaxY) {
+                        int tileMaxX, int tileMaxY, TileRenderStats* stats) {
         const ScreenVertex& v0 = p.vertex[0];
         const ScreenVertex& v1 = p.vertex[1];
         const ScreenVertex& v2 = p.vertex[2];
@@ -823,12 +885,14 @@ private:
                                     (e1 > 0 || (e1 == 0 && tl1)) &&
                                     (e2 > 0 || (e2 == 0 && tl2));
                 if (inside) {
+                    if (stats) ++stats->coveredSamples;
                     const double invDepth = w0 * v0.invDepth +
                                             w1 * v1.invDepth +
                                             w2 * v2.invDepth;
                     const size_t pixel = static_cast<size_t>(y) * pitch_ + x;
                     if (invDepth > 0.0 &&
                         (!options_.zbuffer || invDepth > depth_[pixel])) {
+                        if (stats) ++stats->shadedSamples;
                         if (options_.zbuffer) depth_[pixel] = static_cast<float>(invDepth);
                         const double uOverDepth = w0 * v0.uOverDepth +
                                                   w1 * v1.uOverDepth +
@@ -838,7 +902,7 @@ private:
                                                   w2 * v2.vOverDepth;
                         const double u = uOverDepth / invDepth;
                         const double v = vOverDepth / invDepth;
-                        color_[pixel] = sampleColor(p.texture, u, v, p.shade);
+                        color_[pixel] = sampleColor(p.texture, u, v, p.shade, stats);
                     }
                 }
                 e0 += stepX0;
@@ -899,6 +963,11 @@ private:
     uint32_t tilesY_ = 0;
     bool activeFrame_ = false;
     bool fallback_ = false;
+    bool statsEnabled_ = false;
+    bool hasLastStats_ = false;
+    uint64_t renderFrameSerial_ = 0;
+    VoodkaEnhancedRendererStats frameStats_{};
+    VoodkaEnhancedRendererStats lastStats_{};
     uint64_t paletteHash_ = 0;
     std::array<uint8_t, 768> palette_{};
     std::array<uint8_t, 4096> colorCube_{};
@@ -911,6 +980,7 @@ private:
     std::vector<uint32_t> tileOffsets_;
     std::vector<uint32_t> tileCursor_;
     std::vector<uint32_t> refs_;
+    std::vector<TileRenderStats> tileStats_;
     TileExecutor executor_;
 };
 
@@ -920,6 +990,15 @@ EnhancedRenderer g_renderer;
 
 extern "C" int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options) {
     return options ? g_renderer.configure(*options) : 0;
+}
+
+extern "C" void vk_enhanced_set_stats_enabled(int enabled) {
+    g_renderer.setStatsEnabled(enabled != 0);
+}
+
+extern "C" uint32_t vk_enhanced_get_last_stats(
+    VoodkaEnhancedRendererStats* stats) {
+    return g_renderer.getLastStats(stats);
 }
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \

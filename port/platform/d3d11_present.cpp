@@ -8,6 +8,9 @@
 
 #include "platform_abi.h"
 #include "presentation_layout.h"
+#if defined(VOODKA_REFERENCE_BUILD)
+#include "enhanced_renderer.h"
+#endif
 #include <d3d11.h>
 #include <d3dcompiler.h>
 #include <windows.h>
@@ -290,6 +293,14 @@ void selfTestPattern() {
 // framebuffer + 768-byte palette is appended to {dir}/{frame}.raw (index
 // bytes, 768 bytes) for offline diffing against the original.
 static FILE* g_rec = nullptr;
+#if defined(VOODKA_REFERENCE_BUILD)
+static FILE* g_recMeta = nullptr;
+static uint64_t g_presentIndex = 0;
+static bool g_recModPosWindow = false;
+static uint32_t g_recModPosFirst = 0;
+static uint32_t g_recModPosLast = 0xffffu;
+static bool g_recStopAfterLast = false;
+#endif
 
 // ---- presentation readback diagnostic --------------------------------------
 // Copies the rendered swapchain back buffer back to CPU and saves it next to
@@ -391,15 +402,91 @@ static void diagCapture(const uint8_t* srcFrame) {
 void recInit(const char* dir) {
     if (!dir) return;
     std::string path = std::string(dir) + "\\frames.raw";
+#if defined(VOODKA_REFERENCE_BUILD)
+    (void)fopen_s(&g_rec, path.c_str(), "wb");
+#else
     g_rec = fopen(path.c_str(), "wb");
-    if (g_rec) logPrint("[rec] recording frames to %s\n", path.c_str());
+#endif
+    if (!g_rec) {
+        logPrint("[rec] cannot open frame recording '%s'\n", path.c_str());
+        return;
+    }
+    logPrint("[rec] recording frames to %s\n", path.c_str());
+
+#if defined(VOODKA_REFERENCE_BUILD)
+    const std::string metaPath = std::string(dir) + "\\frames.csv";
+    (void)fopen_s(&g_recMeta, metaPath.c_str(), "wb");
+    if (!g_recMeta) {
+        logPrint("[rec] cannot open per-present metadata '%s'\n", metaPath.c_str());
+        return;
+    }
+    std::fprintf(g_recMeta,
+        "present_index,vbl_frame,qpc_us,modpos,renderer_frame,worker_count,"
+        "primitive_count,tile_count,covered_samples,shaded_samples,"
+        "nearest_samples,bilinear_samples,indexed_texel_reads,fallback\n");
+    g_presentIndex = 0;
+    vk_enhanced_set_stats_enabled(1);
+#endif
 }
-void recClose() { if (g_rec) { fclose(g_rec); g_rec = nullptr; } }
+#if defined(VOODKA_REFERENCE_BUILD)
+void recSetModPosWindow(uint32_t enabled, uint32_t first, uint32_t last,
+                        uint32_t stopAfterLast) {
+    g_recModPosWindow = enabled != 0 && first <= last;
+    g_recModPosFirst = first;
+    g_recModPosLast = last;
+    g_recStopAfterLast = g_recModPosWindow && stopAfterLast != 0;
+    if (g_recModPosWindow)
+        logPrint("[rec] filtering presentations to ModPos 0x%x..0x%x\n",
+                 first, last);
+    if (g_recStopAfterLast)
+        logPrint("[rec] exit after recording the ModPos window\n");
+}
+#endif
+void recClose() {
+#if defined(VOODKA_REFERENCE_BUILD)
+    vk_enhanced_set_stats_enabled(0);
+    if (g_recMeta) { fclose(g_recMeta); g_recMeta = nullptr; }
+#endif
+    if (g_rec) { fclose(g_rec); g_rec = nullptr; }
+}
 static void recPush(const uint8_t* frame) {
     if (!g_rec) return;
+#if defined(VOODKA_REFERENCE_BUILD)
+    const uint32_t modpos = currentFrameModPos();
+    if (g_recModPosWindow && modpos < g_recModPosFirst)
+        return;
+    if (g_recModPosWindow && modpos > g_recModPosLast) {
+        if (g_recStopAfterLast) requestQuit();
+        return;
+    }
+#endif
     fwrite(frame, 1, kFramebufferBytes, g_rec);
     fwrite(g_pal, 1, kPaletteBytes, g_rec);
     fflush(g_rec);
+#if defined(VOODKA_REFERENCE_BUILD)
+    if (g_recMeta) {
+        VoodkaEnhancedRendererStats stats{};
+        if (!vk_enhanced_get_last_stats(&stats)) stats = {};
+        std::fprintf(g_recMeta,
+            "%llu,%llu,%llu,%u,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
+            static_cast<unsigned long long>(g_presentIndex++),
+            static_cast<unsigned long long>(getFrameCounter()),
+            static_cast<unsigned long long>(getQpcUs()),
+            modpos,
+            static_cast<unsigned long long>(stats.frame_id),
+            static_cast<unsigned long long>(stats.worker_count),
+            static_cast<unsigned long long>(stats.primitive_count),
+            static_cast<unsigned long long>(stats.tile_count),
+            static_cast<unsigned long long>(stats.covered_samples),
+            static_cast<unsigned long long>(stats.shaded_samples),
+            static_cast<unsigned long long>(stats.nearest_samples),
+            static_cast<unsigned long long>(stats.bilinear_samples),
+            static_cast<unsigned long long>(stats.indexed_texel_reads),
+            static_cast<unsigned long long>(stats.fallback));
+        if (g_recStopAfterLast && modpos >= g_recModPosLast)
+            requestQuit();
+    }
+#endif
 }
 
 void presentFrame() {
