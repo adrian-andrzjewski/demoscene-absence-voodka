@@ -471,6 +471,117 @@ bool measurePaletteRebuild() {
     return true;
 }
 
+bool renderMipCacheFrame(Surface& surface,
+                         const VoodkaEnhancedTextureViewV1& view,
+                         const VoodkaEnhancedTriangleInput& input,
+                         const VoodkaEnhancedSamplerStateV1& sampler) {
+    if (!vk_enhanced_begin_frame(&surface.frame, surface.worker.get()))
+        return false;
+    VoodkaRenderTriangle exact{};
+    exact.flags = 1;
+    VoodkaRenderMaterial material{};
+    material.texture0 = view.pixels;
+    vk_enhanced_submit_triangle_v1(surface.worker.get(), &exact, &material,
+                                   &input, &view, &sampler);
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    return true;
+}
+
+double measureMipCacheFrame(Surface& surface,
+                            const VoodkaEnhancedTextureViewV1& view,
+                            const VoodkaEnhancedTriangleInput& input,
+                            const VoodkaEnhancedSamplerStateV1& sampler,
+                            bool& ok) {
+    LARGE_INTEGER start{}, stop{};
+    QueryPerformanceCounter(&start);
+    ok = renderMipCacheFrame(surface, view, input, sampler);
+    QueryPerformanceCounter(&stop);
+    return static_cast<double>(stop.QuadPart - start.QuadPart) * 1000.0 /
+           static_cast<double>(g_qpcFrequency.QuadPart);
+}
+
+bool measureGeneratedMipCache() {
+    const VoodkaEnhancedRendererOptions options{
+        VK_ENHANCED_RENDERER_TILED, 1, 0,
+        VK_ENHANCED_FILTER_BILINEAR, 1, g_colorSpace};
+    if (!vk_enhanced_configure(&options)) return false;
+
+    std::vector<uint8_t> texture(256u * 256u);
+    for (uint32_t y = 0; y < 256; ++y)
+        for (uint32_t x = 0; x < 256; ++x)
+            texture[y * 256u + x] =
+                static_cast<uint8_t>((x * 13u + y * 29u + (x ^ y)) & 0xffu);
+    VoodkaEnhancedTextureViewV1 view{};
+    view.struct_size = sizeof(view);
+    view.version = VK_ENHANCED_TEXTURE_VIEW_VERSION_1;
+    view.pixels = texture.data();
+    view.byte_length = texture.size();
+    view.width = 256;
+    view.height = 256;
+    view.row_stride = 256;
+    view.format = VK_ENHANCED_TEXEL_INDEX8;
+    view.palette_identity = 0x564f4f444b41424full;
+    view.palette_epoch = 1;
+    const VoodkaEnhancedSamplerStateV1 sampler{
+        sizeof(VoodkaEnhancedSamplerStateV1),
+        VK_ENHANCED_SAMPLER_STATE_VERSION_1,
+        VK_ENHANCED_SAMPLER_FILTER_BILINEAR,
+        VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_WRAP_REPEAT};
+    VoodkaEnhancedTriangleInput input{};
+    input.vertex[0] = makeVertex(24, 24, 5550, 0, 0);
+    input.vertex[1] = makeVertex(296, 32, 5550, 255, 0);
+    input.vertex[2] = makeVertex(160, 184, 5550, 128, 255);
+    Surface surface;
+    bool ok = false;
+    const double coldMs = measureMipCacheFrame(
+        surface, view, input, sampler, ok);
+    if (!ok) return false;
+    const uint64_t warmChecksum = checksum(surface.pixels);
+
+    std::vector<double> warmTimes;
+    warmTimes.reserve(9);
+    for (uint32_t sample = 0; sample < 9; ++sample) {
+        const double elapsed = measureMipCacheFrame(
+            surface, view, input, sampler, ok);
+        if (!ok || checksum(surface.pixels) != warmChecksum) return false;
+        warmTimes.push_back(elapsed);
+    }
+
+    const std::array<uint8_t, 768> originalPalette = g_palette;
+    std::vector<double> fadeTimes;
+    fadeTimes.reserve(9);
+    for (uint32_t sample = 0; sample < 9; ++sample) {
+        const uint32_t offset = sample + 1;
+        for (size_t i = 0; i < g_palette.size(); ++i)
+            g_palette[i] = static_cast<uint8_t>((originalPalette[i] + offset) % 64u);
+        const double elapsed = measureMipCacheFrame(
+            surface, view, input, sampler, ok);
+        if (!ok) {
+            g_palette = originalPalette;
+            return false;
+        }
+        fadeTimes.push_back(elapsed);
+    }
+    g_palette = originalPalette;
+
+    VoodkaEnhancedMipCacheStats stats{};
+    vk_enhanced_get_mip_cache_stats(&stats);
+    const double warmMedian = median(warmTimes);
+    const double fadeMedian = median(fadeTimes);
+    std::fprintf(stderr,
+        "generated_mip_cache color_space=%s base=256x256 payload_bytes=%llu entries=%llu builds=%llu hits=%llu cold_frame_ms=%.4f warm_p50_ms=%.4f warm_mad_ms=%.4f palette_fade_p50_ms=%.4f palette_fade_mad_ms=%.4f\n",
+        colorSpaceName(g_colorSpace),
+        static_cast<unsigned long long>(stats.bytes),
+        static_cast<unsigned long long>(stats.entries),
+        static_cast<unsigned long long>(stats.builds),
+        static_cast<unsigned long long>(stats.hits), coldMs, warmMedian,
+        medianAbsoluteDeviation(warmTimes, warmMedian), fadeMedian,
+        medianAbsoluteDeviation(fadeTimes, fadeMedian));
+    return stats.builds >= 10 && stats.hits >= 9 &&
+           stats.bytes <= 8u * 1024u * 1024u;
+}
+
 } // namespace
 
 extern "C" void vk_get_palette(uint8_t* rgb768) {
@@ -486,10 +597,13 @@ extern "C" void vk_tm_face(VoodkaRenderWorkerContext*,
 int main(int argc, char** argv) {
     if (!QueryPerformanceFrequency(&g_qpcFrequency)) return 2;
     bool paletteOnly = false;
+    bool mipCacheOnly = false;
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
         if (argument == "--palette-only") {
             paletteOnly = true;
+        } else if (argument == "--mip-cache") {
+            mipCacheOnly = true;
         } else if (argument == "--color-space" && i + 1 < argc) {
             const std::string value = argv[++i];
             if (value == "compatibility")
@@ -504,12 +618,13 @@ int main(int argc, char** argv) {
             }
         } else {
             std::fprintf(stderr,
-                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only]\n");
+                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache]\n");
             return 2;
         }
     }
     makePalette();
     if (paletteOnly) return measurePaletteRebuild() ? 0 : 1;
+    if (mipCacheOnly) return measureGeneratedMipCache() ? 0 : 1;
     Workload workload = makeWorkload();
     for (TriangleJob& job : workload.triangles)
         job.material.texture0 = workload.texture.data();

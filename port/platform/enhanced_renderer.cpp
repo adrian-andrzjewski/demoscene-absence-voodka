@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <list>
 #include <limits>
 #include <mutex>
 #include <new>
@@ -36,6 +37,8 @@ constexpr double kFarDepth = 262144.0;
 constexpr size_t kInitialCommandCapacity = 16384;
 constexpr size_t kMaximumCommandCapacity = 131072;
 constexpr size_t kMaximumTileReferences = 8u * 1024u * 1024u;
+constexpr size_t kGeneratedMipCacheBudgetBytes = 8u * 1024u * 1024u;
+constexpr size_t kMaximumGeneratedMipCacheEntries = 128;
 constexpr uint32_t kColorCubeSide = 32;
 constexpr size_t kColorCubeEntries =
     static_cast<size_t>(kColorCubeSide) * kColorCubeSide * kColorCubeSide;
@@ -251,10 +254,60 @@ static_assert(sizeof(TextureSamplingState) == 32);
 constexpr uint8_t kTextureSamplingIndexOffset = 0x01;
 constexpr uint8_t kTextureSamplingFast256Repeat = 0x02;
 
+struct GeneratedMipCacheKey {
+    uint64_t byteLength = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t rowStride = 0;
+    uint32_t format = 0;
+    uint64_t textureIdentity = 0;
+    uint64_t producerPaletteEpoch = 0;
+    uint64_t rendererPaletteEpoch = 0;
+    int32_t indexOffset = 0;
+    uint32_t transformFlags = 0;
+    uint32_t wrapU = 0;
+    uint32_t wrapV = 0;
+    uint32_t colorSpace = 0;
+
+    bool operator==(const GeneratedMipCacheKey& other) const {
+        return byteLength == other.byteLength && width == other.width &&
+               height == other.height &&
+               rowStride == other.rowStride && format == other.format &&
+               textureIdentity == other.textureIdentity &&
+               producerPaletteEpoch == other.producerPaletteEpoch &&
+               rendererPaletteEpoch == other.rendererPaletteEpoch &&
+               indexOffset == other.indexOffset &&
+               transformFlags == other.transformFlags &&
+               wrapU == other.wrapU && wrapV == other.wrapV &&
+               colorSpace == other.colorSpace;
+    }
+};
+
+struct GeneratedMipExtent {
+    uint32_t width = 0;
+    uint32_t height = 0;
+};
+
+struct GeneratedMipLevel {
+    uint32_t width = 0;
+    uint32_t height = 0;
+    std::vector<uint8_t> rgb8;
+    std::vector<uint16_t> linearQ16;
+};
+
+struct GeneratedMipChain {
+    GeneratedMipCacheKey key{};
+    std::vector<GeneratedMipLevel> levels;
+    size_t payloadBytes = 0;
+    uint64_t lastUsed = 0;
+    bool pinnedThisFrame = false;
+};
+
 struct PreparedPrimitive {
     PrimitiveKind kind = PrimitiveKind::Triangle;
     ScreenVertex vertex[3]{};
     TextureSamplingState texture{};
+    const GeneratedMipChain* generatedMips = nullptr;
     int minX = 0;
     int minY = 0;
     int maxX = -1;
@@ -595,8 +648,22 @@ public:
     uint64_t paletteEpoch() const { return paletteEpoch_; }
 
     uint32_t activeWorkerCount() const { return executor_.workerCount(); }
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+    void getMipCacheStats(VoodkaEnhancedMipCacheStats* stats) const {
+        getGeneratedMipCacheStats(stats);
+    }
+#endif
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
     uint32_t activeTaskCount() const { return executor_.activeTaskCount(); }
+    uint32_t testGetMipLevel(uint64_t textureIdentity, uint32_t levelIndex,
+                             uint32_t* width, uint32_t* height,
+                             uint32_t* componentBytes, const void** data,
+                             uint64_t* byteLength) const {
+        return testGetGeneratedMipLevel(textureIdentity, levelIndex, width,
+                                        height, componentBytes, data,
+                                        byteLength);
+    }
     void testGetPaletteEntry(uint32_t index, uint8_t displayRgb[3],
                              uint16_t linearRgb[3]) const {
         if (index >= 256 || !displayRgb || !linearRgb) return;
@@ -676,6 +743,9 @@ public:
             vk_get_palette(paletteSnapshot.data());
         }
         updatePaletteSnapshot(paletteSnapshot);
+
+        for (GeneratedMipChain& chain : generatedMipCache_)
+            chain.pinnedThisFrame = false;
 
         std::fill(depth_.begin(), depth_.end(), 0.0f);
         for (uint32_t y = 0; y < height_; ++y) {
@@ -788,6 +858,257 @@ public:
     }
 
 private:
+    bool calculateGeneratedMipLayout(
+        uint32_t width, uint32_t height,
+        std::array<GeneratedMipExtent, 32>& extents,
+        uint32_t& levelCount, size_t& payloadBytes) const {
+        levelCount = 0;
+        payloadBytes = 0;
+        const size_t bytesPerTexel =
+            options_.color_space == VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT
+                ? 6u : 3u;
+        while (width > 1 || height > 1) {
+            if (levelCount >= extents.size()) return false;
+            width = width / 2 + width % 2;
+            height = height / 2 + height % 2;
+            const uint64_t texels = static_cast<uint64_t>(width) * height;
+            const size_t remaining = kGeneratedMipCacheBudgetBytes - payloadBytes;
+            if (texels > remaining / bytesPerTexel) return false;
+            const size_t levelBytes = static_cast<size_t>(texels) * bytesPerTexel;
+            payloadBytes += levelBytes;
+            extents[levelCount++] = {width, height};
+        }
+        return levelCount != 0;
+    }
+
+    uint64_t nextGeneratedMipUseStamp() {
+        if (generatedMipUseStamp_ == std::numeric_limits<uint64_t>::max()) {
+            for (GeneratedMipChain& chain : generatedMipCache_)
+                chain.lastUsed = 0;
+            generatedMipUseStamp_ = 0;
+        }
+        return ++generatedMipUseStamp_;
+    }
+
+    bool reserveGeneratedMipCacheSpace(size_t bytes) {
+        if (bytes > kGeneratedMipCacheBudgetBytes) return false;
+        while (generatedMipCacheBytes_ >
+                   kGeneratedMipCacheBudgetBytes - bytes ||
+               generatedMipCache_.size() >= kMaximumGeneratedMipCacheEntries) {
+            auto oldest = generatedMipCache_.end();
+            for (auto it = generatedMipCache_.begin();
+                 it != generatedMipCache_.end(); ++it) {
+                if (it->pinnedThisFrame) continue;
+                if (oldest == generatedMipCache_.end() ||
+                    it->lastUsed < oldest->lastUsed)
+                    oldest = it;
+            }
+            if (oldest == generatedMipCache_.end()) return false;
+            generatedMipCacheBytes_ -= oldest->payloadBytes;
+            generatedMipCache_.erase(oldest);
+        }
+        return true;
+    }
+
+    template<typename Component, uint32_t ColorSpace>
+    bool buildGeneratedMipLevels(
+        const VoodkaEnhancedTextureViewV1& view,
+        const VoodkaEnhancedSamplerStateV1& sampler,
+        const std::array<GeneratedMipExtent, 32>& extents,
+        uint32_t levelCount, GeneratedMipChain& chain) const {
+        chain.levels.reserve(levelCount);
+        for (uint32_t levelIndex = 0; levelIndex < levelCount; ++levelIndex) {
+            GeneratedMipLevel level{};
+            level.width = extents[levelIndex].width;
+            level.height = extents[levelIndex].height;
+            const size_t componentCount =
+                static_cast<size_t>(level.width) * level.height * 3u;
+            if constexpr (sizeof(Component) == 1)
+                level.rgb8.resize(componentCount);
+            else
+                level.linearQ16.resize(componentCount);
+
+            const uint32_t sourceWidth = levelIndex == 0
+                ? view.width : chain.levels.back().width;
+            const uint32_t sourceHeight = levelIndex == 0
+                ? view.height : chain.levels.back().height;
+            const GeneratedMipLevel* previous = levelIndex == 0
+                ? nullptr : &chain.levels.back();
+            auto wrappedNext = [](uint32_t coordinate, uint32_t extent,
+                                  uint32_t wrapMode) {
+                if (wrapMode == VK_ENHANCED_WRAP_REPEAT)
+                    return coordinate + 1 < extent ? coordinate + 1 : 0;
+                return std::min(coordinate + 1, extent - 1);
+            };
+            for (uint32_t y = 0; y < level.height; ++y) {
+                const uint32_t y0 = y * 2u;
+                const uint32_t y1 = wrappedNext(y0, sourceHeight, sampler.wrap_v);
+                for (uint32_t x = 0; x < level.width; ++x) {
+                    const uint32_t x0 = x * 2u;
+                    const uint32_t x1 = wrappedNext(x0, sourceWidth, sampler.wrap_u);
+                    const size_t sourcePixels[4]{
+                        static_cast<size_t>(y0) * sourceWidth + x0,
+                        static_cast<size_t>(y0) * sourceWidth + x1,
+                        static_cast<size_t>(y1) * sourceWidth + x0,
+                        static_cast<size_t>(y1) * sourceWidth + x1,
+                    };
+                    uint8_t baseIndices[4]{};
+                    if (!previous) {
+                        baseIndices[0] = view.pixels[
+                            static_cast<size_t>(y0) * view.row_stride + x0];
+                        baseIndices[1] = view.pixels[
+                            static_cast<size_t>(y0) * view.row_stride + x1];
+                        baseIndices[2] = view.pixels[
+                            static_cast<size_t>(y1) * view.row_stride + x0];
+                        baseIndices[3] = view.pixels[
+                            static_cast<size_t>(y1) * view.row_stride + x1];
+                        if (view.transform_flags &
+                            VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET) {
+                            for (uint8_t& index : baseIndices)
+                                index = static_cast<uint8_t>(
+                                    static_cast<uint32_t>(index) +
+                                    static_cast<uint32_t>(view.index_offset));
+                        }
+                    }
+                    const size_t outputPixel =
+                        (static_cast<size_t>(y) * level.width + x) * 3u;
+                    for (uint32_t channel = 0; channel < 3; ++channel) {
+                        uint32_t sum = 0;
+                        if (previous) {
+                            for (size_t sample = 0; sample < 4; ++sample) {
+                                const size_t component = sourcePixels[sample] * 3u + channel;
+                                if constexpr (sizeof(Component) == 1)
+                                    sum += previous->rgb8[component];
+                                else
+                                    sum += previous->linearQ16[component];
+                            }
+                        } else {
+                            for (uint32_t sample = 0; sample < 4; ++sample)
+                                sum += paletteWorkingComponentFor<ColorSpace>(
+                                    baseIndices[sample], channel);
+                        }
+                        const Component value = static_cast<Component>((sum + 2u) / 4u);
+                        if constexpr (sizeof(Component) == 1)
+                            level.rgb8[outputPixel + channel] = value;
+                        else
+                            level.linearQ16[outputPixel + channel] = value;
+                    }
+                }
+            }
+            chain.levels.push_back(std::move(level));
+        }
+        return true;
+    }
+
+    const GeneratedMipChain* getOrBuildGeneratedMipChain(
+        const VoodkaEnhancedTextureViewV1& view,
+        const VoodkaEnhancedSamplerStateV1& sampler) {
+        // A nonzero producer identity is the explicit cache invalidation
+        // contract. Pointer-only identities can be reused after a resource is
+        // replaced, so unversioned views retain base-level-only behavior.
+        if (view.palette_identity == 0) return nullptr;
+        const GeneratedMipCacheKey key{
+            view.byte_length, view.width, view.height,
+            view.row_stride, view.format, view.palette_identity,
+            view.palette_epoch, paletteEpoch_, view.index_offset,
+            view.transform_flags, sampler.wrap_u, sampler.wrap_v,
+            options_.color_space};
+        for (GeneratedMipChain& chain : generatedMipCache_) {
+            if (!(chain.key == key)) continue;
+            chain.lastUsed = nextGeneratedMipUseStamp();
+            chain.pinnedThisFrame = true;
+            ++generatedMipCacheHits_;
+            return &chain;
+        }
+
+        std::array<GeneratedMipExtent, 32> extents{};
+        uint32_t levelCount = 0;
+        size_t payloadBytes = 0;
+        if (!calculateGeneratedMipLayout(view.width, view.height, extents,
+                                         levelCount, payloadBytes) ||
+            !reserveGeneratedMipCacheSpace(payloadBytes))
+            return nullptr;
+
+        try {
+            GeneratedMipChain candidate{};
+            candidate.key = key;
+            candidate.payloadBytes = payloadBytes;
+            bool built = false;
+            switch (options_.color_space) {
+            case VK_ENHANCED_COLOR_SPACE_COMPATIBILITY:
+                built = buildGeneratedMipLevels<
+                    uint8_t, VK_ENHANCED_COLOR_SPACE_COMPATIBILITY>(
+                        view, sampler, extents, levelCount, candidate);
+                break;
+            case VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB:
+                built = buildGeneratedMipLevels<
+                    uint8_t, VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB>(
+                        view, sampler, extents, levelCount, candidate);
+                break;
+            case VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT:
+                built = buildGeneratedMipLevels<
+                    uint16_t, VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT>(
+                        view, sampler, extents, levelCount, candidate);
+                break;
+            default:
+                return nullptr;
+            }
+            if (!built) return nullptr;
+            candidate.lastUsed = nextGeneratedMipUseStamp();
+            candidate.pinnedThisFrame = true;
+            generatedMipCache_.push_front(std::move(candidate));
+            generatedMipCacheBytes_ += payloadBytes;
+            ++generatedMipCacheBuilds_;
+            return &generatedMipCache_.front();
+        } catch (...) {
+            // Mips are an optional quality resource. Allocation pressure must
+            // not force the frame through the exact renderer or lose the base.
+            return nullptr;
+        }
+    }
+
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+    void getGeneratedMipCacheStats(VoodkaEnhancedMipCacheStats* stats) const {
+        if (!stats) return;
+        stats->entries = generatedMipCache_.size();
+        stats->bytes = generatedMipCacheBytes_;
+        stats->builds = generatedMipCacheBuilds_;
+        stats->hits = generatedMipCacheHits_;
+    }
+#endif
+
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+    uint32_t testGetGeneratedMipLevel(uint64_t textureIdentity,
+                                      uint32_t levelIndex,
+                                      uint32_t* width, uint32_t* height,
+                                      uint32_t* componentBytes,
+                                      const void** data,
+                                      uint64_t* byteLength) const {
+        if (!width || !height || !componentBytes || !data || !byteLength)
+            return 0;
+        for (const GeneratedMipChain& chain : generatedMipCache_) {
+            if (chain.key.textureIdentity != textureIdentity ||
+                levelIndex >= chain.levels.size())
+                continue;
+            const GeneratedMipLevel& mip = chain.levels[levelIndex];
+            *width = mip.width;
+            *height = mip.height;
+            if (!mip.rgb8.empty()) {
+                *componentBytes = 1;
+                *data = mip.rgb8.data();
+                *byteLength = mip.rgb8.size();
+            } else {
+                *componentBytes = 2;
+                *data = mip.linearQ16.data();
+                *byteLength = mip.linearQ16.size() * sizeof(uint16_t);
+            }
+            return 1;
+        }
+        return 0;
+    }
+#endif
+
     static VoodkaEnhancedTextureViewV1 legacyTextureView(const uint8_t* pixels) {
         VoodkaEnhancedTextureViewV1 view{};
         view.struct_size = sizeof(VoodkaEnhancedTextureViewV1);
@@ -1338,6 +1659,12 @@ private:
             polygon[i].vOverDepth = input[i].v * invDepth;
         }
         const uint8_t shade = flatShade(command.input);
+        const VoodkaEnhancedTextureViewV1& view = command.textureView;
+        const VoodkaEnhancedSamplerStateV1& sampler = command.samplerState;
+        const GeneratedMipChain* generatedMips =
+            view.mip_level_count == 0
+                ? getOrBuildGeneratedMipChain(view, sampler)
+                : nullptr;
         for (size_t i = 1; i + 1 < count; ++i) {
             PreparedPrimitive p{};
             p.kind = PrimitiveKind::Triangle;
@@ -1348,8 +1675,6 @@ private:
                                 p.vertex[2].x, p.vertex[2].y);
             if (area == 0) continue;
             if (area < 0) std::swap(p.vertex[1], p.vertex[2]);
-            const VoodkaEnhancedTextureViewV1& view = command.textureView;
-            const VoodkaEnhancedSamplerStateV1& sampler = command.samplerState;
             const uint32_t filter = sampler.filter == VK_ENHANCED_SAMPLER_FILTER_INHERIT
                 ? options_.filter
                 : (sampler.filter == VK_ENHANCED_SAMPLER_FILTER_NEAREST
@@ -1363,6 +1688,7 @@ private:
             p.texture.filter = static_cast<uint8_t>(filter);
             p.texture.wrapU = static_cast<uint8_t>(sampler.wrap_u);
             p.texture.wrapV = static_cast<uint8_t>(sampler.wrap_v);
+            p.generatedMips = generatedMips;
             if (view.transform_flags & VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET)
                 p.texture.flags |= kTextureSamplingIndexOffset;
             if (view.width == 256 && view.height == 256 &&
@@ -1930,6 +2256,11 @@ private:
     uint32_t paletteTreeNodeCount_ = 0;
     int32_t paletteTreeRoot_ = -1;
     std::array<std::array<uint8_t, 256>, 16> shadeMap_{};
+    std::list<GeneratedMipChain> generatedMipCache_;
+    size_t generatedMipCacheBytes_ = 0;
+    uint64_t generatedMipUseStamp_ = 0;
+    uint64_t generatedMipCacheBuilds_ = 0;
+    uint64_t generatedMipCacheHits_ = 0;
     std::vector<Command> commands_;
     std::vector<PreparedPrimitive> prepared_;
     std::vector<uint8_t> color_;
@@ -1968,6 +2299,11 @@ extern "C" uint32_t vk_enhanced_get_last_stats(
 extern "C" uint32_t vk_enhanced_active_workers(void) {
     return g_renderer.activeWorkerCount();
 }
+
+extern "C" void vk_enhanced_get_mip_cache_stats(
+    VoodkaEnhancedMipCacheStats* stats) {
+    g_renderer.getMipCacheStats(stats);
+}
 #endif
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
@@ -1986,6 +2322,15 @@ extern "C" void vk_enhanced_test_set_scalar_uv_oracle(int enabled) {
 extern "C" void vk_enhanced_test_get_palette_entry(
     uint32_t index, uint8_t displayRgb[3], uint16_t linearRgb[3]) {
     g_renderer.testGetPaletteEntry(index, displayRgb, linearRgb);
+}
+
+extern "C" uint32_t vk_enhanced_test_get_mip_level(
+    uint64_t textureIdentity, uint32_t levelIndex, uint32_t* width,
+    uint32_t* height, uint32_t* componentBytes, const void** data,
+    uint64_t* byteLength) {
+    return g_renderer.testGetMipLevel(
+        textureIdentity, levelIndex, width, height, componentBytes, data,
+        byteLength);
 }
 
 extern "C" uint32_t vk_enhanced_test_verify_palette_quantizer(void) {

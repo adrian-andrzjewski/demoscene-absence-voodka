@@ -99,24 +99,69 @@ filter and repeats both axes. Texture and mip pointers and their storage must
 remain immutable and alive through `vk_enhanced_end_frame`; invalid descriptors
 trigger the existing exact fallback.
 
-The current sampler reads only the base INDEX8 level. RGB8 is accepted only for
-optional mip metadata; mip levels are validated and retained but not sampled.
-Palette identity and epoch are retained as opaque producer metadata; the
-`vk_enhanced_get_palette_epoch()` API reports the renderer's current captured
-palette epoch for clients managing their own dependent resources. The P2/P5 assembly callers still use the legacy
-entry point, so production scene submissions do not yet provide their asset
-dimensions. The V1 path is currently exercised by unit tests.
+The nearest/bilinear sampler still reads only the base INDEX8 level. Caller
+supplied mip metadata is validated and retained, but not sampled. For V1 views
+without authored mip levels, a nonzero `palette_identity` opts into generated
+mip preparation. It must uniquely identify the current texture contents while
+cached and change whenever those bytes are replaced; zero disables generation
+and caching. `palette_epoch` remains producer metadata, while
+`vk_enhanced_get_palette_epoch()` reports the renderer's captured palette
+epoch. Both epochs participate in the generated-chain key. The P2/P5 assembly
+callers still use the legacy entry point, so production scene submissions do
+not yet provide asset dimensions or opt into this cache. The V1 path is
+currently exercised by unit tests.
 
-On 2026-11-20, `enhanced_renderer.unit` tested padded rows and 256x128, 256x152,
-256x172, 256x200, and 128x152 images; U/V repeat and clamp edges; bilinear
-override; index wrapping; optional mip metadata; truncated storage; and invalid
-versions, formats, flags, dimensions, and sampler values. Unit, parallel
-determinism, production-entry, and enhanced P2/P5 scene tests passed 5/5. The
-capture harness produced identical repeat hashes for 473/473 P2 frames and
-223/223 P5 frames in both exact and enhanced modes. Sampled P2 palette-transition
-and P5 water-motion PNGs were inspected; the frames rendered without obvious
-artifacts. These scene captures use the legacy submit entry point and validate
-compatibility, not the V1 generic sampler.
+On 2026-11-20, `enhanced_renderer.unit` covered padded rows, 256x128, 256x152,
+256x172, 256x200, 128x152, and odd-sized generated mip levels; U/V repeat and
+clamp edges; bilinear override; index wrapping; optional caller mip metadata;
+palette and color-space cache invalidation; cache hits and LRU eviction; the
+8 MiB payload and 128-entry caps; over-budget base-level rendering; truncated storage; and
+invalid versions, formats, flags, dimensions, and sampler values. The focused
+CTest set (`enhanced_renderer.unit`, `enhanced_renderer.parallel`, and the P2/P5
+scene tests) passed 4/4; the complete unit-labeled suite passed 36/36. The
+capture harness produced identical repeat hashes
+for 475/475 P2 frames and 222/222 P5 frames in both exact and enhanced modes.
+The P2 palette-transition and P5 water-motion PNGs were inspected. These scene
+captures use the legacy submit entry point and validate that the cache addition
+does not change existing scenes; generated mip levels are not sampled yet.
+
+## Generated mip cache
+
+Generated levels use the palette snapshot and current color-space semantics:
+compatibility stores raw VGA components in RGB8 storage, display mode stores
+expanded RGB8, and linear mode stores three Q16 values. The original indexed
+base remains authoritative. Each level uses a rounded 2x2 box and ceil-halved
+dimensions, retaining odd edge texels. The final tap repeats across an odd
+repeat seam or duplicates the edge for clamp. The material index offset is
+applied modulo 256 before palette lookup; shading and nearest-palette output
+conversion happen after mip reconstruction in the later sampler.
+
+The cache key includes texture identity, descriptor shape/stride, producer and
+renderer palette epochs, index transform, U/V wrap modes, and color space.
+Payload is limited to 8 MiB and 128 entries with least-recently-used eviction;
+entries used by the current frame are pinned until tile execution finishes. A chain too large
+to fit is skipped without selecting exact-renderer fallback. Palette changes
+use epoch-keyed lazy rebuilds and retain old entries until LRU pressure. This
+keeps palette-fade work bounded by active texture use, though a texture sampled
+on every changed-palette frame still rebuilds each frame. Caller-provided mip
+metadata is retained as-is and currently suppresses automatic generation.
+
+Run the manual cache benchmark in each working space with:
+
+```powershell
+port\bin\Release\enhanced_renderer_bench.exe --mip-cache --color-space display
+```
+
+It reports cold first-use, warm cache-hit, and palette-fade frame p50/MAD for a
+single 256x256 triangle, plus cache bytes/builds/hits. On the AMD Ryzen 5 3600
+Release host, cold/warm/fade p50 was 4.86/3.05/4.74 ms in compatibility,
+5.49/3.10/4.62 ms in display RGB, and 4.58/2.87/4.66 ms in linear light. Warm
+samples reused one build; each palette change forced a new epoch-keyed build.
+These are whole one-triangle frame timings rather than isolated generator
+costs, and multiple active textures add work. One cached 256x256 chain occupied
+65,535 bytes in compatibility/display or 131,070 bytes in linear light. The build/test target includes
+`enhanced_renderer_bench`; use `--color-space compatibility|display|linear`
+with `--mip-cache` to compare modes.
 
 ## Palette domains and color space
 

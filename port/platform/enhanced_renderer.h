@@ -69,8 +69,10 @@ typedef struct VoodkaEnhancedMipLevelV1 {
 
 /* Versioned enhanced-only texture view. All pointers and backing bytes must
  * remain valid and immutable through vk_enhanced_end_frame. row_stride and
- * byte_length are measured in bytes. palette_identity is an opaque resource
- * key. palette_epoch identifies producer palette-dependent texture data;
+ * byte_length are measured in bytes. A nonzero palette_identity is a stable,
+ * unique cache identity for this texture content version and must change when
+ * its pixel bytes are replaced; zero disables generated mip caching.
+ * palette_epoch identifies producer palette-dependent texture data;
  * vk_enhanced_get_palette_epoch() reports the captured VGA palette epoch.
  * index_offset adds modulo 256 when its transform flag is set. */
 typedef struct VoodkaEnhancedTextureViewV1 {
@@ -115,6 +117,17 @@ typedef struct VoodkaEnhancedRendererStats {
     uint64_t fallback;
 } VoodkaEnhancedRendererStats;
 
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+typedef struct VoodkaEnhancedMipCacheStats {
+    uint64_t entries;
+    uint64_t bytes;
+    uint64_t builds;
+    uint64_t hits;
+} VoodkaEnhancedMipCacheStats;
+void vk_enhanced_get_mip_cache_stats(VoodkaEnhancedMipCacheStats* stats);
+#endif
+
 int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options);
 /* Starts at zero; increments once when a new raw 6-bit palette is captured. */
 uint64_t vk_enhanced_get_palette_epoch(void);
@@ -130,6 +143,12 @@ uint32_t vk_enhanced_test_active_tasks(void);
 void vk_enhanced_test_set_scalar_uv_oracle(int enabled);
 void vk_enhanced_test_get_palette_entry(uint32_t index, uint8_t display_rgb[3],
                                         uint16_t linear_rgb[3]);
+uint32_t vk_enhanced_test_get_mip_level(uint64_t texture_identity,
+                                        uint32_t level_index,
+                                        uint32_t* width, uint32_t* height,
+                                        uint32_t* component_bytes,
+                                        const void** data,
+                                        uint64_t* byte_length);
 uint32_t vk_enhanced_test_verify_palette_quantizer(void);
 uint32_t vk_enhanced_test_verify_perspective_math(void);
 #endif

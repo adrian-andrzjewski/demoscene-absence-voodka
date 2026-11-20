@@ -575,6 +575,294 @@ bool testTextureViewDimensionsAndSamplers() {
                  "mip metadata", "base-only filters unexpectedly sampled an unused mip");
 }
 
+bool testPaletteAwareMipGeneration() {
+    setVgaPalette();
+    const auto repeatSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_NEAREST, VK_ENHANCED_WRAP_REPEAT,
+        VK_ENHANCED_WRAP_REPEAT);
+    const auto clampSampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_NEAREST, VK_ENHANCED_WRAP_CLAMP,
+        VK_ENHANCED_WRAP_CLAMP);
+    const Options displayOptions{
+        1, 0, VK_ENHANCED_FILTER_NEAREST, 1, false, false,
+        VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB};
+
+    auto getLevel = [](uint64_t identity, uint32_t expectedWidth,
+                       uint32_t expectedHeight, uint32_t expectedComponentBytes,
+                       const void** data, uint64_t* bytes) {
+        uint32_t width = 0;
+        uint32_t height = 0;
+        uint32_t componentBytes = 0;
+        if (!vk_enhanced_test_get_mip_level(identity, 0, &width, &height,
+                                            &componentBytes, data, bytes))
+            return false;
+        return width == expectedWidth && height == expectedHeight &&
+               componentBytes == expectedComponentBytes;
+    };
+
+    const std::array<uint8_t, 3> oddTexture{0, 0, 63};
+    auto oddView = makeTextureView(oddTexture.data(), oddTexture.size(), 3, 1, 3);
+    oddView.palette_identity = 0x564f4f4400000101ull;
+    const TriangleJob oddJob{simpleTriangle(5550), oddTexture.data()};
+    Surface repeatSurface(0), repeatBaseline(0);
+    if (!check(renderWithView({oddJob}, oddView, &repeatSampler,
+                              displayOptions, repeatSurface),
+               "mip repeat edge", "repeat-edge mip generation failed"))
+        return false;
+    auto uncachedOddView = oddView;
+    uncachedOddView.palette_identity = 0;
+    if (!check(renderWithView({oddJob}, uncachedOddView, &repeatSampler,
+                             displayOptions, repeatBaseline) &&
+               repeatSurface.logicalPixels() == repeatBaseline.logicalPixels(),
+               "mip output compatibility", "building a chain changed base-level output"))
+        return false;
+    VoodkaEnhancedMipCacheStats statsAfterRepeat{};
+    vk_enhanced_get_mip_cache_stats(&statsAfterRepeat);
+    const void* repeatData = nullptr;
+    uint64_t repeatBytes = 0;
+    if (!check(getLevel(oddView.palette_identity, 2, 1, 1,
+                        &repeatData, &repeatBytes) && repeatBytes == 6,
+               "mip dimensions", "odd-sized texture did not produce ceil-halved RGB8 levels"))
+        return false;
+    const auto* repeatRgb = static_cast<const uint8_t*>(repeatData);
+    uint8_t displayZero[3]{};
+    uint16_t linearZero[3]{};
+    uint8_t displayEdge[3]{};
+    uint16_t linearEdge[3]{};
+    vk_enhanced_test_get_palette_entry(0, displayZero, linearZero);
+    vk_enhanced_test_get_palette_entry(63, displayEdge, linearEdge);
+    for (uint32_t channel = 0; channel < 3; ++channel) {
+        const uint8_t expected = static_cast<uint8_t>(
+            (static_cast<uint32_t>(displayZero[channel]) +
+             displayEdge[channel] + 1u) / 2u);
+        if (!check(repeatRgb[3u + channel] == expected,
+                   "mip repeat edge", "odd repeat edge was not filtered across the seam"))
+            return false;
+    }
+    Surface repeatHit(0);
+    if (!check(renderWithView({oddJob}, oddView, &repeatSampler,
+                              displayOptions, repeatHit),
+               "mip cache hit", "cached chain could not be reused"))
+        return false;
+    VoodkaEnhancedMipCacheStats statsAfterHit{};
+    vk_enhanced_get_mip_cache_stats(&statsAfterHit);
+    if (!check(statsAfterHit.builds == statsAfterRepeat.builds &&
+               statsAfterHit.hits > statsAfterRepeat.hits,
+               "mip cache hit", "repeated resource did not reuse its generated chain"))
+        return false;
+
+    Surface clampSurface(0);
+    if (!check(renderWithView({oddJob}, oddView, &clampSampler,
+                              displayOptions, clampSurface),
+               "mip clamp edge", "clamp-edge mip generation failed"))
+        return false;
+    const void* clampData = nullptr;
+    uint64_t clampBytes = 0;
+    if (!check(getLevel(oddView.palette_identity, 2, 1, 1,
+                        &clampData, &clampBytes),
+               "mip clamp edge", "wrap mode was not part of the mip cache key"))
+        return false;
+    const auto* clampRgb = static_cast<const uint8_t*>(clampData);
+    for (uint32_t channel = 0; channel < 3; ++channel) {
+        if (!check(clampRgb[3u + channel] == displayEdge[channel],
+                   "mip clamp edge", "clamped odd edge did not replicate its final texel"))
+            return false;
+    }
+
+    const std::array<uint8_t, 4> transformedTexture{0, 1, 2, 3};
+    auto transformedView = makeTextureView(
+        transformedTexture.data(), transformedTexture.size(), 2, 2, 2);
+    transformedView.palette_identity = 0x564f4f4400000202ull;
+    transformedView.palette_epoch = 9;
+    transformedView.index_offset = 1;
+    transformedView.transform_flags = VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET;
+    const TriangleJob transformedJob{
+        simpleTriangle(5550), transformedTexture.data()};
+    Surface transformedDisplay(0);
+    if (!check(renderWithView({transformedJob}, transformedView, &repeatSampler,
+                              displayOptions, transformedDisplay),
+               "mip transform order", "transformed texture chain failed"))
+        return false;
+    const void* transformedData = nullptr;
+    uint64_t transformedBytes = 0;
+    if (!check(getLevel(transformedView.palette_identity, 1, 1, 1,
+                        &transformedData, &transformedBytes) && transformedBytes == 3,
+               "mip transform order", "transformed 2x2 chain has wrong dimensions"))
+        return false;
+    const auto* transformedRgb = static_cast<const uint8_t*>(transformedData);
+    uint32_t expectedDisplay[3]{};
+    for (uint32_t index = 1; index <= 4; ++index) {
+        uint8_t display[3]{};
+        uint16_t linear[3]{};
+        vk_enhanced_test_get_palette_entry(index, display, linear);
+        for (uint32_t channel = 0; channel < 3; ++channel)
+            expectedDisplay[channel] += display[channel];
+    }
+    for (uint32_t channel = 0; channel < 3; ++channel) {
+        expectedDisplay[channel] = (expectedDisplay[channel] + 2u) / 4u;
+        if (!check(transformedRgb[channel] == expectedDisplay[channel],
+                   "mip transform order", "index offset was not applied before palette lookup"))
+            return false;
+    }
+
+    const auto previousDisplay = std::array<uint8_t, 3>{
+        transformedRgb[0], transformedRgb[1], transformedRgb[2]};
+    g_palette[3] = static_cast<uint8_t>((g_palette[3] + 19u) % 64u);
+    Surface paletteChangedSurface(0);
+    if (!check(renderWithView({transformedJob}, transformedView, &repeatSampler,
+                              displayOptions, paletteChangedSurface),
+               "mip palette epoch", "palette change prevented base-level rendering"))
+        return false;
+    VoodkaEnhancedMipCacheStats statsAfterPaletteChange{};
+    vk_enhanced_get_mip_cache_stats(&statsAfterPaletteChange);
+    if (!check(statsAfterPaletteChange.builds > statsAfterHit.builds,
+               "mip palette epoch", "renderer palette epoch did not rebuild dependent mips"))
+        return false;
+    const void* changedData = nullptr;
+    uint64_t changedBytes = 0;
+    if (!check(getLevel(transformedView.palette_identity, 1, 1, 1,
+                        &changedData, &changedBytes),
+               "mip palette epoch", "updated palette chain was not cached"))
+        return false;
+    const auto* changedRgb = static_cast<const uint8_t*>(changedData);
+    if (!check(!std::equal(previousDisplay.begin(), previousDisplay.end(), changedRgb),
+               "mip palette epoch", "palette edit left cached mip colors stale"))
+        return false;
+
+    Options linearOptions = displayOptions;
+    linearOptions.colorSpace = VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT;
+    Surface linearSurface(0);
+    if (!check(renderWithView({transformedJob}, transformedView, &repeatSampler,
+                              linearOptions, linearSurface),
+               "mip linear storage", "linear-light chain failed to generate"))
+        return false;
+    const void* linearData = nullptr;
+    uint64_t linearBytes = 0;
+    if (!check(getLevel(transformedView.palette_identity, 1, 1, 2,
+                        &linearData, &linearBytes) && linearBytes == 6,
+               "mip linear storage", "linear-light chain did not retain Q16 components"))
+        return false;
+    uint32_t expectedLinear[3]{};
+    for (uint32_t index = 1; index <= 4; ++index) {
+        uint8_t display[3]{};
+        uint16_t linear[3]{};
+        vk_enhanced_test_get_palette_entry(index, display, linear);
+        for (uint32_t channel = 0; channel < 3; ++channel)
+            expectedLinear[channel] += linear[channel];
+    }
+    const auto* linearQ16 = static_cast<const uint16_t*>(linearData);
+    for (uint32_t channel = 0; channel < 3; ++channel) {
+        expectedLinear[channel] = (expectedLinear[channel] + 2u) / 4u;
+        if (!check(linearQ16[channel] == expectedLinear[channel],
+                   "mip supersampled reference", "2x2 linear mip differs from its exact box average"))
+            return false;
+    }
+
+    Options compatibilityOptions = displayOptions;
+    compatibilityOptions.colorSpace = VK_ENHANCED_COLOR_SPACE_COMPATIBILITY;
+    Surface compatibilitySurface(0);
+    if (!check(renderWithView({transformedJob}, transformedView, &repeatSampler,
+                              compatibilityOptions, compatibilitySurface),
+               "mip compatibility", "compatibility-domain chain failed to generate"))
+        return false;
+    const void* compatibilityData = nullptr;
+    uint64_t compatibilityBytes = 0;
+    if (!check(getLevel(transformedView.palette_identity, 1, 1, 1,
+                        &compatibilityData, &compatibilityBytes) &&
+               compatibilityBytes == 3,
+               "mip compatibility", "compatibility chain used the wrong component size"))
+        return false;
+    const auto* compatibilityRgb =
+        static_cast<const uint8_t*>(compatibilityData);
+    uint32_t expectedCompatibility[3]{};
+    for (uint32_t index = 1; index <= 4; ++index)
+        for (uint32_t channel = 0; channel < 3; ++channel)
+            expectedCompatibility[channel] += g_palette[index * 3u + channel];
+    for (uint32_t channel = 0; channel < 3; ++channel) {
+        expectedCompatibility[channel] =
+            (expectedCompatibility[channel] + 2u) / 4u;
+        if (!check(compatibilityRgb[channel] == expectedCompatibility[channel],
+                   "mip compatibility", "legacy working palette values were not preserved"))
+            return false;
+    }
+
+    VoodkaEnhancedMipCacheStats beforeEviction{};
+    vk_enhanced_get_mip_cache_stats(&beforeEviction);
+    std::vector<std::vector<uint8_t>> largeTextures;
+    largeTextures.reserve(9);
+    for (uint32_t i = 0; i < 9; ++i) {
+        largeTextures.emplace_back(1024u * 1024u, static_cast<uint8_t>(i));
+        auto largeView = makeTextureView(
+            largeTextures.back().data(), largeTextures.back().size(),
+            1024, 1024, 1024);
+        largeView.palette_identity = 0x564f4f4400001000ull + i;
+        const TriangleJob largeJob{
+            simpleTriangle(5550), largeTextures.back().data()};
+        Surface largeSurface(0);
+        if (!check(renderWithView({largeJob}, largeView, &repeatSampler,
+                                  displayOptions, largeSurface),
+                   "mip cache budget", "large texture frame failed"))
+            return false;
+    }
+    VoodkaEnhancedMipCacheStats afterEviction{};
+    vk_enhanced_get_mip_cache_stats(&afterEviction);
+    const void* evictedData = nullptr;
+    uint32_t evictedWidth = 0;
+    uint32_t evictedHeight = 0;
+    uint32_t evictedComponentBytes = 0;
+    uint64_t evictedBytes = 0;
+    const bool oldestWasEvicted = !vk_enhanced_test_get_mip_level(
+        0x564f4f4400001000ull, 0, &evictedWidth, &evictedHeight,
+        &evictedComponentBytes, &evictedData, &evictedBytes);
+    if (!check(afterEviction.bytes <= 8u * 1024u * 1024u &&
+               afterEviction.entries <= 8 && oldestWasEvicted,
+               "mip cache budget", "LRU cache exceeded its payload budget or retained its oldest chain"))
+        return false;
+
+    std::vector<uint8_t> oversizedTexture(4096u * 4096u, 5);
+    auto oversizedView = makeTextureView(
+        oversizedTexture.data(), oversizedTexture.size(), 4096, 4096, 4096);
+    oversizedView.palette_identity = 0x564f4f4400002000ull;
+    const TriangleJob oversizedJob{
+        simpleTriangle(5550), oversizedTexture.data()};
+    Surface oversizedSurface(0);
+    if (!check(renderWithView({oversizedJob}, oversizedView, &repeatSampler,
+                              displayOptions, oversizedSurface),
+               "mip cache budget", "over-budget texture lost its base-level path"))
+        return false;
+    VoodkaEnhancedMipCacheStats afterOversized{};
+    vk_enhanced_get_mip_cache_stats(&afterOversized);
+    const bool oversizedWasSkipped = !vk_enhanced_test_get_mip_level(
+        oversizedView.palette_identity, 0, &evictedWidth, &evictedHeight,
+        &evictedComponentBytes, &evictedData, &evictedBytes);
+    const bool sameBaseOutput =
+        repeatHit.logicalPixels() == repeatBaseline.logicalPixels();
+    if (!check(afterOversized.bytes == afterEviction.bytes &&
+               afterOversized.builds == afterEviction.builds &&
+               oversizedWasSkipped && sameBaseOutput,
+               "mip cache budget", "budget skip changed base rendering or cache usage"))
+        return false;
+
+    const std::array<uint8_t, 2> tinyTexture{0, 1};
+    const TriangleJob tinyJob{simpleTriangle(5550), tinyTexture.data()};
+    Surface tinySurface(0);
+    for (uint32_t i = 0; i < 140; ++i) {
+        auto tinyView = makeTextureView(
+            tinyTexture.data(), tinyTexture.size(), 1, 2, 1);
+        tinyView.palette_identity = 0x564f4f4400003000ull + i;
+        if (!check(renderWithView({tinyJob}, tinyView, &repeatSampler,
+                                  displayOptions, tinySurface),
+                   "mip cache entry cap", "tiny texture frame failed"))
+            return false;
+    }
+    VoodkaEnhancedMipCacheStats afterEntryCap{};
+    vk_enhanced_get_mip_cache_stats(&afterEntryCap);
+    setGrayPalette();
+    return check(afterEntryCap.entries <= 128 &&
+                 afterEntryCap.bytes <= 8u * 1024u * 1024u,
+                 "mip cache entry cap", "small chains exceeded cache entry or payload limits");
+}
+
 bool testInvalidTextureViewsFallBack() {
     setGrayPalette();
     constexpr uint32_t width = 128;
@@ -1720,6 +2008,7 @@ int main(int argc, char** argv) {
           testPerspectiveCorrectUv() &&
           testTextureWrapSeam() &&
           testTextureViewDimensionsAndSamplers() &&
+          testPaletteAwareMipGeneration() &&
           testInvalidTextureViewsFallBack() &&
           testDepthBufferAndPainterOrder() &&
           testPaletteNormalizationEpochAndQuantizer() &&
@@ -1735,7 +2024,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "[enhanced_renderer] unexpected exact fallback in synthetic cases\n");
         return 2;
     }
-    std::puts("[enhanced_renderer] clipping, coverage, UVs, texture views, samplers, depth, "
+    std::puts("[enhanced_renderer] clipping, coverage, UVs, texture views, mip generation/cache, samplers, depth, "
               "palette spaces/epochs/quantization, statistics, scale, synthetic quality, "
               "and workers passed");
     return 0;
