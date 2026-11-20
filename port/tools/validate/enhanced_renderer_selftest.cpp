@@ -122,6 +122,7 @@ struct Options {
     uint32_t zbuffer = 0;
     uint32_t filter = VK_ENHANCED_FILTER_NEAREST;
     uint32_t workers = 1;
+    bool failWorkerStart = false;
 };
 
 VoodkaEnhancedVertexInput makeVertex(const ProjectedVertex& p) {
@@ -158,9 +159,14 @@ VoodkaEnhancedRendererOptions rendererOptions(const Options& options) {
 
 bool render(const std::vector<TriangleJob>& triangles,
             const std::vector<PointJob>& points,
-            const Options& options, Surface& surface) {
-    const VoodkaEnhancedRendererOptions config = rendererOptions(options);
-    if (!vk_enhanced_configure(&config)) return false;
+            const Options& options, Surface& surface,
+            bool configureRenderer = true) {
+    if (configureRenderer) {
+        if (options.failWorkerStart)
+            vk_enhanced_test_fail_next_worker_start();
+        const VoodkaEnhancedRendererOptions config = rendererOptions(options);
+        if (!vk_enhanced_configure(&config)) return false;
+    }
     if (!vk_enhanced_begin_frame(&surface.frame, surface.worker.get()))
         return false;
     for (const TriangleJob& job : triangles) {
@@ -440,14 +446,67 @@ bool testParallelDeterminism() {
                                      {x + 14, y + 18, 5550, 0, 0}),
                         textures.back().data()});
     }
-    Surface serial(0);
-    Surface parallel(0);
-    if (!check(render(jobs, {}, {1, 1, VK_ENHANCED_FILTER_NEAREST, 1}, serial) &&
-               render(jobs, {}, {1, 1, VK_ENHANCED_FILTER_NEAREST, 4}, parallel),
-               "parallel tiles", "serial or worker render failed"))
+    constexpr uint32_t kScales[] = {1, 2, 4};
+    constexpr uint32_t kWorkerCounts[] = {2, 4, 8, 0};
+    for (const uint32_t scale : kScales) {
+        Surface serial(0);
+        const Options serialOptions{scale, 1, VK_ENHANCED_FILTER_NEAREST, 1};
+        if (!check(render(jobs, {}, serialOptions, serial), "parallel tiles",
+                   "serial reference render failed"))
+            return false;
+        const auto serialPixels = serial.logicalPixels();
+        for (int frame = 0; frame < 3; ++frame) {
+            if (!check(render(jobs, {}, serialOptions, serial, false),
+                       "frame barrier", "serial follow-up frame failed"))
+                return false;
+            if (!check(vk_enhanced_test_active_tasks() == 0 &&
+                       serial.guardsIntact(), "frame barrier",
+                       "serial endFrame returned with unfinished tile work"))
+                return false;
+        }
+
+        for (const uint32_t workers : kWorkerCounts) {
+            Surface parallel(0);
+            const Options parallelOptions{
+                scale, 1, VK_ENHANCED_FILTER_NEAREST, workers};
+            if (!check(render(jobs, {}, parallelOptions, parallel),
+                       "parallel tiles", "worker render failed"))
+                return false;
+            if (!check(vk_enhanced_active_workers() >= 1 &&
+                       vk_enhanced_active_workers() <= VK_ENHANCED_MAX_WORKERS,
+                       "parallel workers", "effective worker count exceeded the bound"))
+                return false;
+            const auto expectedPixels = parallel.logicalPixels();
+            if (!check(expectedPixels == serialPixels, "parallel tiles",
+                       "worker scheduling changed rendered pixels"))
+                return false;
+            for (int frame = 0; frame < 3; ++frame) {
+                if (!check(render(jobs, {}, parallelOptions, parallel, false),
+                           "frame barrier", "parallel follow-up frame failed"))
+                    return false;
+                if (!check(vk_enhanced_test_active_tasks() == 0 &&
+                           parallel.guardsIntact(), "frame barrier",
+                           "parallel endFrame returned with unfinished tile work"))
+                    return false;
+            }
+        }
+    }
+
+    Surface failedPool(0);
+    Options failureOptions{1, 1, VK_ENHANCED_FILTER_NEAREST, 4};
+    failureOptions.failWorkerStart = true;
+    if (!check(render(jobs, {}, failureOptions, failedPool),
+               "serial fallback", "renderer rejected worker startup failure"))
         return false;
-    return check(serial.logicalPixels() == parallel.logicalPixels(),
-                 "parallel tiles", "worker scheduling changed rendered pixels");
+    if (!check(vk_enhanced_active_workers() == 1,
+               "serial fallback", "failed pool did not select serial tile execution"))
+        return false;
+    Surface expected(0);
+    if (!check(render(jobs, {}, {1, 1, VK_ENHANCED_FILTER_NEAREST, 1}, expected),
+               "serial fallback", "serial reference render failed"))
+        return false;
+    return check(failedPool.logicalPixels() == expected.logicalPixels(),
+                 "serial fallback", "worker startup failure changed the frame");
 }
 
 } // namespace

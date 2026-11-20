@@ -353,12 +353,26 @@ set_tests_properties(cpu_renderer.crosscheck PROPERTIES SKIP_RETURN_CODE 77)
 add_executable(enhanced_renderer_selftest
     tools/validate/enhanced_renderer_selftest.cpp
     platform/enhanced_renderer.cpp)
+target_compile_definitions(enhanced_renderer_selftest PRIVATE
+    VOODKA_ENHANCED_RENDERER_TESTING)
 target_include_directories(enhanced_renderer_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
     "${CMAKE_SOURCE_DIR}/core/engine")
 add_test(NAME enhanced_renderer.unit COMMAND enhanced_renderer_selftest --serial)
 add_test(NAME enhanced_renderer.parallel
     COMMAND enhanced_renderer_selftest --parallel)
+
+# Release benchmark for enhanced tiled rasterization; run manually because
+# timing varies by host and should not gate correctness tests.
+add_executable(enhanced_renderer_bench
+    tools/validate/enhanced_renderer_bench.cpp
+    platform/enhanced_renderer.cpp)
+target_compile_definitions(enhanced_renderer_bench PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+target_include_directories(enhanced_renderer_bench PRIVATE
+    "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/core/engine")
+target_link_libraries(enhanced_renderer_bench PRIVATE kernel32)
 
 # QPC microbenchmark for paired scalar/AVX2 timings. Run in Release after build;
 # it does not gate correctness tests or change backend policy automatically.

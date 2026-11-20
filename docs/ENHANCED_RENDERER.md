@@ -30,7 +30,26 @@ Other scenes continue to use their existing renderer. Material shading in the
 enhanced path is a palette-aware flat diffuse approximation; it does not
 reproduce the exact renderer's coverage, filtering, or appearance. A bounded
 allocation or tile-bin failure falls back to the exact rasterizer for commands
-that satisfy the exact path's original visibility checks.
+that satisfy the exact path's original visibility checks. If worker startup
+fails, the enhanced renderer keeps its selected output and runs tiles serially.
+
+## Worker scaling benchmark
+
+Build and run the manual Release benchmark from the configured build directory:
+
+```powershell
+cmake --build <build-dir> --config Release --target enhanced_renderer_bench
+.\port\bin\Release\enhanced_renderer_bench.exe > enhanced-renderer.csv
+```
+
+It uses a fixed seeded batch of mixed-size textured triangles and reports CSV
+for internal scales 1, 2, and 4 (320x200, 640x400, and 1280x800). Each scale
+compares total worker counts 1, 2, 4, 8, and automatic selection. The timed
+region includes frame setup, primitive preparation, tile binning, rasterization,
+and resolve; thread-pool configuration and presentation are reported/excluded.
+Nine alternating QPC batches report median frame time, MAD, and paired speedup
+against the serial path. Output checksums must match across worker counts at a
+given scale. Timing is host-dependent, so this executable is not a CTest gate.
 
 The synthetic contract test is part of the unit suite. The parallel worker test
 and P2/P5 scene smokes are integration tests because they create threads or

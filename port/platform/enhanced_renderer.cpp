@@ -37,6 +37,10 @@ constexpr size_t kInitialCommandCapacity = 16384;
 constexpr size_t kMaximumCommandCapacity = 131072;
 constexpr size_t kMaximumTileReferences = 8u * 1024u * 1024u;
 
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+std::atomic<bool> g_failNextWorkerStart{false};
+#endif
+
 enum class PrimitiveKind : uint32_t {
     Triangle,
     Point,
@@ -150,7 +154,7 @@ class TileExecutor {
 public:
     ~TileExecutor() { stop(); }
 
-    bool start(uint32_t backgroundThreads) {
+    void start(uint32_t backgroundThreads) {
         stop();
         {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -159,15 +163,28 @@ public:
             // late-starting thread that would otherwise skip that dispatch.
             generation_ = 0;
         }
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+        if (backgroundThreads != 0 &&
+            g_failNextWorkerStart.exchange(false, std::memory_order_acq_rel))
+            return;
+#endif
         try {
             for (uint32_t i = 0; i < backgroundThreads; ++i)
                 threads_.emplace_back([this] { workerLoop(); });
         } catch (...) {
             stop();
-            return false;
         }
-        return true;
     }
+
+    uint32_t workerCount() const {
+        return 1u + static_cast<uint32_t>(threads_.size());
+    }
+
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+    uint32_t activeTaskCount() const {
+        return activeTasks_.load(std::memory_order_acquire);
+    }
+#endif
 
     void run(uint32_t count, const std::function<void(uint32_t)>& task,
              bool parallel) {
@@ -218,7 +235,13 @@ private:
         while (true) {
             const uint32_t index = next_.fetch_add(1, std::memory_order_relaxed);
             if (index >= count) break;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+            activeTasks_.fetch_add(1, std::memory_order_acq_rel);
+#endif
             task_(index);
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+            activeTasks_.fetch_sub(1, std::memory_order_acq_rel);
+#endif
         }
     }
 
@@ -248,6 +271,9 @@ private:
     uint32_t remaining_ = 0;
     uint64_t generation_ = 0;
     bool stopping_ = false;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+    std::atomic<uint32_t> activeTasks_{0};
+#endif
 };
 
 class EnhancedRenderer {
@@ -263,11 +289,9 @@ public:
             options.renderer == VK_ENHANCED_RENDERER_TILED
                 ? backgroundThreadCount(options.workers)
                 : 0;
-        if (!executor_.start(backgroundThreads)) {
-            options_ = {VK_ENHANCED_RENDERER_EXACT, 1, 1,
-                        VK_ENHANCED_FILTER_BILINEAR, 0};
-            return 0;
-        }
+        // If worker creation fails under resource pressure, start() joins any
+        // partial pool and leaves run() to execute tiles on the caller.
+        executor_.start(backgroundThreads);
         commands_.clear();
         prepared_.clear();
         try {
@@ -283,6 +307,11 @@ public:
         options_ = options;
         return 1;
     }
+
+    uint32_t activeWorkerCount() const { return executor_.workerCount(); }
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+    uint32_t activeTaskCount() const { return executor_.activeTaskCount(); }
+#endif
 
     int beginFrame(VoodkaRenderFrameContext* frame,
                    VoodkaRenderWorkerContext* worker) {
@@ -892,6 +921,23 @@ EnhancedRenderer g_renderer;
 extern "C" int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options) {
     return options ? g_renderer.configure(*options) : 0;
 }
+
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+extern "C" uint32_t vk_enhanced_active_workers(void) {
+    return g_renderer.activeWorkerCount();
+}
+#endif
+
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+extern "C" void vk_enhanced_test_fail_next_worker_start(void) {
+    g_failNextWorkerStart.store(true, std::memory_order_release);
+}
+
+extern "C" uint32_t vk_enhanced_test_active_tasks(void) {
+    return g_renderer.activeTaskCount();
+}
+#endif
 
 extern "C" int vk_enhanced_begin_frame(VoodkaRenderFrameContext* frame,
                                         VoodkaRenderWorkerContext* worker) {
