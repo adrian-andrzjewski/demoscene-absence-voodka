@@ -139,6 +139,53 @@ Use `--palette-only` to time nine palette changes without raster workload:
 .\port\bin\Release\enhanced_renderer_bench.exe --color-space linear --palette-only
 ```
 
+### Tile size and cache placement
+
+Run the tile-size comparison with `--tile-sweep`:
+
+```powershell
+.\port\bin\Release\enhanced_renderer_bench.exe --tile-sweep --color-space display `
+  > tile-sweep.csv
+```
+
+The sweep measures 8x8, 16x16, and 32x32 tiles at scales 1/2/4 with 1/2/4/8
+workers. Five alternating QPC pairs per configuration report per-frame p50/p95,
+paired speedup, setup time, checksums, tile counts, coverage, shading, and texel
+reads. It requires byte-identical indexed framebuffers and equal raster-work
+counters across tile sizes and worker counts. The tile override API is compiled
+only into test and benchmark builds.
+
+Three Release runs on an AMD Ryzen 5 3600 (12 logical processors) showed the
+strongest and most repeatable gain at 1280x800 with eight workers:
+
+| Run | 16x16 p50 / p95 (ms) | 32x32 p50 / p95 (ms) | p50 / p95 change |
+|---|---:|---:|---:|
+| 1 | 49.15 / 76.51 | 41.66 / 67.97 | -15.3% / -11.2% |
+| 2 | 42.39 / 57.64 | 37.89 / 50.59 | -10.6% / -12.2% |
+| 3 | 43.00 / 50.19 | 39.41 / 46.99 | -8.4% / -6.4% |
+
+At scale 4, two-worker p50 improved 1.7–6.0% and p95 improved 1.8–12.6%
+across the runs. Four-worker p50 improved 2.9–7.7%; p95 varied. Single-worker
+results changed ranking between runs. Scale 1/2 results were smaller or less
+consistent. Production therefore uses 32x32 only at scale 4 when the worker
+pool has more than one active worker and the frame has at least 48 prepared
+primitives; other cases retain 16x16. This policy is selected after primitive
+preparation and before binning, and does not change the tile worker loop.
+
+Tile lists are populated by walking prepared primitives in command submission
+order. That order preserves painter behavior, so material sorting was not
+introduced. Palette tables are updated in frame setup, and generated mip chains
+are built during single-thread primitive preparation before binning and worker
+dispatch. Mip chains used by the frame remain pinned and read-only until the
+workers finish; sampling does not allocate or lock. The cache placement already
+matches the proposed ownership, so this item changes only tile selection and
+adds profiling coverage.
+
+The benchmark is synthetic and host-dependent. It establishes byte-level parity
+and a repeatable 4x parallel win on this CPU, not a general P2/P5 frame-time
+prediction. The P2 scale-4 smoke recorded 32 frames with four workers, 1,000
+tiles, and no fallback; an end-of-run frame was converted and visually inspected.
+
 The synthetic contract test is part of the unit suite. The parallel worker test
 and P2/P5 scene smokes are integration tests because they create threads or
 require a desktop, D3D11, and WASAPI:

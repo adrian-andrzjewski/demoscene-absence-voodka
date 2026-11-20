@@ -1102,6 +1102,17 @@ private:
 
 class EnhancedRenderer {
 public:
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+    int setTileSizeForBenchmark(uint32_t tileSize) {
+        if (activeFrame_ ||
+            (tileSize != 0 && tileSize != 8 && tileSize != 16 && tileSize != 32))
+            return 0;
+        benchmarkTileSize_ = tileSize;
+        return 1;
+    }
+#endif
+
     int configure(const VoodkaEnhancedRendererOptions& options) {
         if (activeFrame_ || options.renderer > VK_ENHANCED_RENDERER_TILED ||
             options.scale == 0 || options.scale > VK_ENHANCED_MAX_SCALE ||
@@ -1404,6 +1415,7 @@ public:
                     fallbackAll();
                 } else {
                     applyAnisotropicQualityBudget();
+                    frameTileSize_ = tileSizeForCurrentBuild();
                     if (!buildTileBins() || !rasterizeTiles())
                         fallbackAll();
                     else
@@ -2375,17 +2387,38 @@ private:
         return p.minX <= p.maxX && p.minY <= p.maxY;
     }
 
+    bool shouldParallelizeTiles(uint32_t tileCount) const {
+        return tileCount >= 32 && prepared_.size() >= 48 &&
+               executor_.workerCount() > 1;
+    }
+
+    uint32_t tileSizeForCurrentBuild() const {
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+        if (benchmarkTileSize_ != 0) return benchmarkTileSize_;
+#endif
+        // Repeated profiling favored 32x32 jobs for the expensive 4x
+        // parallel path. Keep 16x16 when a frame does not meet the same
+        // workload threshold used by rasterizeTiles.
+        const uint32_t tile32Count = ((width_ + 31u) / 32u) *
+                                     ((height_ + 31u) / 32u);
+        return options_.scale == VK_ENHANCED_MAX_SCALE &&
+                       shouldParallelizeTiles(tile32Count)
+            ? 32u : kTileSize;
+    }
+
     bool buildTileBins() {
-        tilesX_ = (width_ + kTileSize - 1) / kTileSize;
-        tilesY_ = (height_ + kTileSize - 1) / kTileSize;
+        const uint32_t tileSize = frameTileSize_;
+        tilesX_ = (width_ + tileSize - 1) / tileSize;
+        tilesY_ = (height_ + tileSize - 1) / tileSize;
         const uint32_t tileCount = tilesX_ * tilesY_;
         tileCounts_.assign(tileCount, 0);
         uint64_t referenceCount = 0;
         for (const PreparedPrimitive& primitive : prepared_) {
-            const uint32_t tx0 = static_cast<uint32_t>(primitive.minX) / kTileSize;
-            const uint32_t tx1 = static_cast<uint32_t>(primitive.maxX) / kTileSize;
-            const uint32_t ty0 = static_cast<uint32_t>(primitive.minY) / kTileSize;
-            const uint32_t ty1 = static_cast<uint32_t>(primitive.maxY) / kTileSize;
+            const uint32_t tx0 = static_cast<uint32_t>(primitive.minX) / tileSize;
+            const uint32_t tx1 = static_cast<uint32_t>(primitive.maxX) / tileSize;
+            const uint32_t ty0 = static_cast<uint32_t>(primitive.minY) / tileSize;
+            const uint32_t ty1 = static_cast<uint32_t>(primitive.maxY) / tileSize;
             for (uint32_t ty = ty0; ty <= ty1; ++ty) {
                 for (uint32_t tx = tx0; tx <= tx1; ++tx) {
                     if (++referenceCount > kMaximumTileReferences) return false;
@@ -2401,10 +2434,10 @@ private:
         tileCursor_ = tileOffsets_;
         for (uint32_t primitiveIndex = 0; primitiveIndex < prepared_.size(); ++primitiveIndex) {
             const PreparedPrimitive& primitive = prepared_[primitiveIndex];
-            const uint32_t tx0 = static_cast<uint32_t>(primitive.minX) / kTileSize;
-            const uint32_t tx1 = static_cast<uint32_t>(primitive.maxX) / kTileSize;
-            const uint32_t ty0 = static_cast<uint32_t>(primitive.minY) / kTileSize;
-            const uint32_t ty1 = static_cast<uint32_t>(primitive.maxY) / kTileSize;
+            const uint32_t tx0 = static_cast<uint32_t>(primitive.minX) / tileSize;
+            const uint32_t tx1 = static_cast<uint32_t>(primitive.maxX) / tileSize;
+            const uint32_t ty0 = static_cast<uint32_t>(primitive.minY) / tileSize;
+            const uint32_t ty1 = static_cast<uint32_t>(primitive.maxY) / tileSize;
             for (uint32_t ty = ty0; ty <= ty1; ++ty) {
                 for (uint32_t tx = tx0; tx <= tx1; ++tx) {
                     const uint32_t tile = ty * tilesX_ + tx;
@@ -2417,7 +2450,7 @@ private:
 
     bool rasterizeTiles() {
         const uint32_t tileCount = tilesX_ * tilesY_;
-        const bool parallel = tileCount >= 32 && prepared_.size() >= 48;
+        const bool parallel = shouldParallelizeTiles(tileCount);
         if (statsEnabled_) {
             tileStats_.resize(tileCount);
             std::fill(tileStats_.begin(), tileStats_.end(), TileRenderStats{});
@@ -2439,13 +2472,14 @@ private:
     }
 
     void renderTile(uint32_t tile, TileRenderStats* stats) {
+        const uint32_t tileSize = frameTileSize_;
         const uint32_t tx = tile % tilesX_;
         const uint32_t ty = tile / tilesX_;
-        const int tileMinX = static_cast<int>(tx * kTileSize);
-        const int tileMinY = static_cast<int>(ty * kTileSize);
-        const int tileMaxX = std::min(tileMinX + kTileSize - 1,
+        const int tileMinX = static_cast<int>(tx * tileSize);
+        const int tileMinY = static_cast<int>(ty * tileSize);
+        const int tileMaxX = std::min(tileMinX + static_cast<int>(tileSize) - 1,
                                       static_cast<int>(width_) - 1);
-        const int tileMaxY = std::min(tileMinY + kTileSize - 1,
+        const int tileMaxY = std::min(tileMinY + static_cast<int>(tileSize) - 1,
                                       static_cast<int>(height_) - 1);
         for (uint32_t i = tileOffsets_[tile]; i < tileOffsets_[tile + 1]; ++i) {
             const PreparedPrimitive& p = prepared_[refs_[i]];
@@ -3479,6 +3513,11 @@ private:
     uint32_t pitch_ = 0;
     uint32_t tilesX_ = 0;
     uint32_t tilesY_ = 0;
+    uint32_t frameTileSize_ = kTileSize;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+    uint32_t benchmarkTileSize_ = 0;
+#endif
     bool activeFrame_ = false;
     bool fallback_ = false;
     bool statsEnabled_ = false;
@@ -3547,6 +3586,10 @@ extern "C" uint32_t vk_enhanced_get_last_stats(
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 extern "C" uint32_t vk_enhanced_active_workers(void) {
     return g_renderer.activeWorkerCount();
+}
+
+extern "C" int vk_enhanced_set_tile_size_for_benchmark(uint32_t tileSize) {
+    return g_renderer.setTileSizeForBenchmark(tileSize);
 }
 
 extern "C" int vk_enhanced_set_filter_backend(uint32_t backend) {

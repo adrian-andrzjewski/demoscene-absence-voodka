@@ -176,6 +176,7 @@ uint32_t vk_enhanced_get_last_stats(VoodkaEnhancedRendererStats* stats);
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 uint32_t vk_enhanced_active_workers(void);
 /* Manual benchmark/test controls. These are absent from the shipped demo. */
+int vk_enhanced_set_tile_size_for_benchmark(uint32_t tile_size);
 int vk_enhanced_set_filter_backend(uint32_t backend);
 uint32_t vk_enhanced_get_filter_backend(void);
 int vk_enhanced_set_perspective_backend(uint32_t backend);

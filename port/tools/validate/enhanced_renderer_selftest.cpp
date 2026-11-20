@@ -154,13 +154,20 @@ struct RendererStatsScope {
 bool sameRenderCounts(const VoodkaEnhancedRendererStats& a,
                       const VoodkaEnhancedRendererStats& b) {
     return a.primitive_count == b.primitive_count &&
-           a.tile_count == b.tile_count &&
            a.covered_samples == b.covered_samples &&
            a.shaded_samples == b.shaded_samples &&
            a.nearest_samples == b.nearest_samples &&
            a.bilinear_samples == b.bilinear_samples &&
            a.indexed_texel_reads == b.indexed_texel_reads &&
            a.fallback == b.fallback;
+}
+
+uint64_t tileGridCount(uint32_t scale, uint32_t tileSize) {
+    const uint32_t width = kWidth * scale;
+    const uint32_t height = kHeight * scale;
+    const uint32_t tilesX = (width + tileSize - 1) / tileSize;
+    const uint32_t tilesY = (height + tileSize - 1) / tileSize;
+    return static_cast<uint64_t>(tilesX) * tilesY;
 }
 
 VoodkaEnhancedVertexInput makeVertex(const ProjectedVertex& p) {
@@ -2112,6 +2119,7 @@ bool testRenderStatistics() {
 }
 
 bool testInternalResolutionAndPoint() {
+    RendererStatsScope statsScope;
     setGrayPalette();
     const auto texture = solidTexture(180);
     const TriangleJob edgeJob{
@@ -2122,8 +2130,16 @@ bool testInternalResolutionAndPoint() {
         Surface surface(0);
         const bool ok = render({edgeJob}, {}, {scale, 0,
                                                 VK_ENHANCED_FILTER_NEAREST, 1}, surface);
+        VoodkaEnhancedRendererStats stats{};
+        const uint32_t expectedTiles =
+            static_cast<uint32_t>(tileGridCount(scale, 16u));
+        if (!check(ok && vk_enhanced_get_last_stats(&stats) != 0 &&
+                   stats.tile_count == expectedTiles,
+                   "scale-aware tile policy",
+                   "tile grid did not follow the measured 16x16/32x32 policy"))
+            return false;
         pixels = surface.logicalPixels();
-        return ok;
+        return true;
     };
     std::vector<uint8_t> scale1, scale2, scale4;
     if (!check(drawScale(1, scale1) && drawScale(2, scale2) &&
@@ -2137,6 +2153,20 @@ bool testInternalResolutionAndPoint() {
     const bool edgeChanged = scale1 != scale2 && scale2 != scale4;
     if (!check(edgeChanged, "internal resolution",
                "supersampling scales produced identical edge coverage"))
+        return false;
+
+    Surface smallParallelSurface(0);
+    VoodkaEnhancedRendererStats smallParallelStats{};
+    if (!check(render({edgeJob}, {},
+                      {VK_ENHANCED_MAX_SCALE, 0,
+                       VK_ENHANCED_FILTER_NEAREST, 4},
+                      smallParallelSurface) &&
+               vk_enhanced_get_last_stats(&smallParallelStats) != 0 &&
+               smallParallelStats.tile_count ==
+                   tileGridCount(VK_ENHANCED_MAX_SCALE, 16u) &&
+               smallParallelSurface.logicalPixels() == scale4,
+               "small-frame tile policy",
+               "a frame below the parallel threshold changed tile size or pixels"))
         return false;
 
     Surface pointSurface(0);
@@ -2814,6 +2844,12 @@ bool testParallelDeterminism() {
         if (!check(vk_enhanced_get_last_stats(&serialStats) != 0,
                    "parallel statistics", "serial counters were unavailable"))
             return false;
+        constexpr uint32_t serialTileSize = 16;
+        if (!check(serialStats.tile_count ==
+                       tileGridCount(scale, serialTileSize),
+                   "serial tile policy",
+                   "single-worker frame used an unexpected tile grid"))
+            return false;
         const auto serialPixels = serial.logicalPixels();
         for (int frame = 0; frame < 3; ++frame) {
             if (!check(render(jobs, {}, serialOptions, serial, false),
@@ -2837,6 +2873,15 @@ bool testParallelDeterminism() {
                        sameRenderCounts(serialStats, parallelStats),
                        "parallel statistics",
                        "coverage or texture-fetch counts changed with worker count"))
+                return false;
+            const uint32_t selectedTileSize =
+                scale == VK_ENHANCED_MAX_SCALE &&
+                        parallelStats.worker_count > 1
+                    ? 32u : 16u;
+            if (!check(parallelStats.tile_count ==
+                           tileGridCount(scale, selectedTileSize),
+                       "parallel tile policy",
+                       "worker count did not select the measured tile grid"))
                 return false;
             if (!check(vk_enhanced_active_workers() >= 1 &&
                        vk_enhanced_active_workers() <= VK_ENHANCED_MAX_WORKERS,

@@ -26,10 +26,12 @@ constexpr uint32_t kPairs = 9;
 constexpr uint32_t kWarmupFrames = 4;
 constexpr uint32_t kBatchMilliseconds = 75;
 constexpr int64_t kFixedSeed = 0x564f4f444b41ll;
+constexpr uint32_t kTileSweepPairs = 5;
 
 std::array<uint8_t, 768> g_palette{};
 LARGE_INTEGER g_qpcFrequency{};
 uint32_t g_colorSpace = VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB;
+uint32_t g_tileSize = 16;
 volatile uint64_t g_cacheFlushSink = 0;
 
 struct TriangleJob {
@@ -83,6 +85,7 @@ struct BatchResult {
     uint32_t frames = 0;
     uint64_t checksum = 0;
     VoodkaEnhancedRendererStats stats{};
+    std::vector<double> frameMilliseconds;
 };
 
 class FixedRandom {
@@ -228,7 +231,8 @@ bool configure(uint32_t scale, uint32_t workers, double& setupMilliseconds,
     };
     LARGE_INTEGER start{}, stop{};
     QueryPerformanceCounter(&start);
-    if (!vk_enhanced_configure(&options)) return false;
+    if (!vk_enhanced_set_tile_size_for_benchmark(g_tileSize) ||
+        !vk_enhanced_configure(&options)) return false;
     QueryPerformanceCounter(&stop);
     setupMilliseconds = static_cast<double>(stop.QuadPart - start.QuadPart) *
                         1000.0 / static_cast<double>(g_qpcFrequency.QuadPart);
@@ -259,6 +263,9 @@ bool measureBatch(const Workload& workload, uint32_t scale, uint32_t workers,
         const int64_t frameTicks = stop.QuadPart - start.QuadPart;
         elapsedTicks += frameTicks;
         totalFrameTicks += frameTicks;
+        result.frameMilliseconds.push_back(
+            static_cast<double>(frameTicks) * 1000.0 /
+            static_cast<double>(g_qpcFrequency.QuadPart));
         ++result.frames;
     } while (elapsedTicks < targetTicks || result.frames < 3);
 
@@ -282,6 +289,17 @@ bool sameRenderCounts(const VoodkaEnhancedRendererStats& a,
                       const VoodkaEnhancedRendererStats& b) {
     return a.primitive_count == b.primitive_count &&
            a.tile_count == b.tile_count &&
+           a.covered_samples == b.covered_samples &&
+           a.shaded_samples == b.shaded_samples &&
+           a.nearest_samples == b.nearest_samples &&
+           a.bilinear_samples == b.bilinear_samples &&
+           a.indexed_texel_reads == b.indexed_texel_reads &&
+           a.fallback == b.fallback;
+}
+
+bool sameRenderWorkAcrossTiles(const VoodkaEnhancedRendererStats& a,
+                               const VoodkaEnhancedRendererStats& b) {
+    return a.primitive_count == b.primitive_count &&
            a.covered_samples == b.covered_samples &&
            a.shaded_samples == b.shaded_samples &&
            a.nearest_samples == b.nearest_samples &&
@@ -465,6 +483,154 @@ bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
                     summary.stats);
     }
     return true;
+}
+
+bool runTileScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
+                  const Workload& workload) {
+    constexpr std::array<uint32_t, 3> kTileSizes{8, 16, 32};
+    constexpr std::array<uint32_t, 4> kWorkerCounts{1, 2, 4, 8};
+    struct CandidateSummary {
+        uint32_t effectiveWorkers = 0;
+        uint64_t checksum = 0;
+        uint64_t frames = 0;
+        std::vector<double> frameTimes;
+        std::vector<double> pairedSpeedups;
+        std::vector<double> configureTimes;
+        VoodkaEnhancedRendererStats stats{};
+    };
+    std::array<std::array<CandidateSummary, kWorkerCounts.size()>,
+               kTileSizes.size()> summaries{};
+    uint64_t referenceChecksum = 0;
+    std::vector<uint8_t> referencePixels;
+    VoodkaEnhancedRendererStats referenceStats{};
+    bool haveReference = false;
+
+    for (size_t tileIndex = 0; tileIndex < kTileSizes.size(); ++tileIndex) {
+        g_tileSize = kTileSizes[tileIndex];
+        for (size_t workerIndex = 0; workerIndex < kWorkerCounts.size();
+             ++workerIndex) {
+            const uint32_t requestedWorkers = kWorkerCounts[workerIndex];
+            CandidateSummary& summary = summaries[tileIndex][workerIndex];
+            summary.frameTimes.reserve(kTileSweepPairs * 24u);
+            summary.pairedSpeedups.reserve(kTileSweepPairs);
+            summary.configureTimes.reserve(kTileSweepPairs);
+
+            for (uint32_t pair = 0; pair < kTileSweepPairs; ++pair) {
+                Surface serialSurface;
+                Surface candidateSurface;
+                BatchResult serialResult{};
+                BatchResult candidateResult{};
+                bool ok = false;
+                if (requestedWorkers == 1) {
+                    ok = measureBatch(workload, scale, 1, candidateSurface,
+                                      candidateResult);
+                    serialResult = candidateResult;
+                } else {
+                    const bool candidateFirst =
+                        ((pair + static_cast<uint32_t>(tileIndex) +
+                          static_cast<uint32_t>(workerIndex)) & 1u) != 0;
+                    ok = candidateFirst
+                        ? measureBatch(workload, scale, requestedWorkers,
+                                       candidateSurface, candidateResult) &&
+                          measureBatch(workload, scale, 1,
+                                       serialSurface, serialResult)
+                        : measureBatch(workload, scale, 1,
+                                       serialSurface, serialResult) &&
+                          measureBatch(workload, scale, requestedWorkers,
+                                       candidateSurface, candidateResult);
+                }
+                if (!ok) {
+                    std::fprintf(stderr,
+                        "tile benchmark setup/render failed: scale=%u tile=%u workers=%u\n",
+                        scale, g_tileSize, requestedWorkers);
+                    return false;
+                }
+                if (serialResult.checksum != candidateResult.checksum ||
+                    !sameRenderCounts(serialResult.stats,
+                                      candidateResult.stats)) {
+                    std::fprintf(stderr,
+                        "tile benchmark worker mismatch: scale=%u tile=%u workers=%u\n",
+                        scale, g_tileSize, requestedWorkers);
+                    return false;
+                }
+                if (!haveReference) {
+                    referenceChecksum = candidateResult.checksum;
+                    referencePixels = candidateSurface.pixels;
+                    referenceStats = candidateResult.stats;
+                    haveReference = true;
+                } else if (candidateResult.checksum != referenceChecksum ||
+                           candidateSurface.pixels != referencePixels ||
+                           !sameRenderWorkAcrossTiles(referenceStats,
+                                                      candidateResult.stats)) {
+                    std::fprintf(stderr,
+                        "tile benchmark pixel/output/work mismatch: scale=%u tile=%u workers=%u expected=%016llx actual=%016llx\n",
+                        scale, g_tileSize, requestedWorkers,
+                        static_cast<unsigned long long>(referenceChecksum),
+                        static_cast<unsigned long long>(candidateResult.checksum));
+                    return false;
+                }
+                if (summary.checksum != 0 &&
+                    summary.checksum != candidateResult.checksum) {
+                    std::fprintf(stderr,
+                        "tile benchmark output changed between pairs: scale=%u tile=%u workers=%u\n",
+                        scale, g_tileSize, requestedWorkers);
+                    return false;
+                }
+                summary.checksum = candidateResult.checksum;
+                summary.effectiveWorkers = candidateResult.effectiveWorkers;
+                summary.stats = candidateResult.stats;
+                summary.frames += candidateResult.frames;
+                summary.frameTimes.insert(summary.frameTimes.end(),
+                    candidateResult.frameMilliseconds.begin(),
+                    candidateResult.frameMilliseconds.end());
+                summary.configureTimes.push_back(
+                    candidateResult.configureMilliseconds);
+                summary.pairedSpeedups.push_back(
+                    requestedWorkers == 1 ? 1.0
+                        : serialResult.nanosecondsPerFrame /
+                          candidateResult.nanosecondsPerFrame);
+            }
+        }
+    }
+
+    for (size_t tileIndex = 0; tileIndex < kTileSizes.size(); ++tileIndex) {
+        for (size_t workerIndex = 0; workerIndex < kWorkerCounts.size();
+             ++workerIndex) {
+            const CandidateSummary& summary = summaries[tileIndex][workerIndex];
+            std::printf("%u,%u,%u,%u,%u,%u,%llu,%.4f,%.4f,%.4f,%.4f,%.4f,%016llx,%llu,%llu,%llu,%llu,%llu\n",
+                kTileSizes[tileIndex], scale, kWidth * scale,
+                kHeight * scale, kWorkerCounts[workerIndex],
+                summary.effectiveWorkers,
+                static_cast<unsigned long long>(summary.frames),
+                median(summary.frameTimes),
+                percentile(summary.frameTimes, 0.95),
+                median(summary.pairedSpeedups),
+                medianAbsoluteDeviation(summary.pairedSpeedups,
+                                        median(summary.pairedSpeedups)),
+                median(summary.configureTimes),
+                static_cast<unsigned long long>(summary.checksum),
+                static_cast<unsigned long long>(summary.stats.primitive_count),
+                static_cast<unsigned long long>(summary.stats.tile_count),
+                static_cast<unsigned long long>(summary.stats.covered_samples),
+                static_cast<unsigned long long>(summary.stats.shaded_samples),
+                static_cast<unsigned long long>(summary.stats.indexed_texel_reads));
+        }
+    }
+    std::fprintf(stderr,
+        "tile_sweep_verified cpu=\"%s\" logical=%u scale=%u tile_sizes=8|16|32 workers=1|2|4|8 pairs=%u checksum=%016llx\n",
+        cpu, logicalProcessors, scale, kTileSweepPairs,
+        static_cast<unsigned long long>(referenceChecksum));
+    return true;
+}
+
+bool measureTileSweep(const char* cpu, uint32_t logicalProcessors,
+                      const Workload& workload) {
+    std::puts("tile_size,scale,width,height,requested_workers,effective_workers,frames,p50_ms,p95_ms,paired_speedup_p50,paired_speedup_mad,configure_p50_ms,checksum,primitive_count,tile_count,covered_samples,shaded_samples,indexed_texel_reads");
+    bool ok = true;
+    for (const uint32_t scale : {1u, 2u, 4u})
+        ok = runTileScale(cpu, logicalProcessors, scale, workload) && ok;
+    g_tileSize = 16;
+    return ok;
 }
 
 bool measurePaletteRebuild() {
@@ -1187,6 +1353,7 @@ int main(int argc, char** argv) {
     bool anisotropicOnly = false;
     bool simdOnly = false;
     bool perspectiveOnly = false;
+    bool tileSweep = false;
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
         if (argument == "--palette-only") {
@@ -1201,6 +1368,8 @@ int main(int argc, char** argv) {
             simdOnly = true;
         } else if (argument == "--perspective") {
             perspectiveOnly = true;
+        } else if (argument == "--tile-sweep") {
+            tileSweep = true;
         } else if (argument == "--color-space" && i + 1 < argc) {
             const std::string value = argv[++i];
             if (value == "compatibility")
@@ -1215,7 +1384,7 @@ int main(int argc, char** argv) {
             }
         } else {
             std::fprintf(stderr,
-                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear|--anisotropic|--simd|--perspective]\n");
+                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear|--anisotropic|--simd|--perspective|--tile-sweep]\n");
             return 2;
         }
     }
@@ -1234,6 +1403,19 @@ int main(int argc, char** argv) {
     const uint32_t logicalProcessors = systemInfo.dwNumberOfProcessors;
     char cpu[128]{};
     cpuBrand(cpu, sizeof(cpu));
+
+    if (tileSweep) {
+        std::fprintf(stderr,
+            "Enhanced renderer tile sweep: CPU=%s logical=%u build=%s color-space=%s pairs=%u\n",
+            cpu, logicalProcessors,
+#if defined(NDEBUG)
+            "Release",
+#else
+            "non-Release",
+#endif
+            colorSpaceName(g_colorSpace), kTileSweepPairs);
+        return measureTileSweep(cpu, logicalProcessors, workload) ? 0 : 1;
+    }
 
     std::fprintf(stderr,
         "Enhanced renderer benchmark: CPU=%s logical=%u build=%s color-space=%s QPC=%lldHz\n",
