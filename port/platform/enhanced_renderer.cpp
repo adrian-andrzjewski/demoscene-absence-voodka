@@ -866,6 +866,11 @@ struct PreparedPrimitive {
 struct TileRenderStats {
     uint64_t coveredSamples = 0;
     uint64_t shadedSamples = 0;
+    uint64_t coverageTests = 0;
+    uint64_t coveredPixels = 0;
+    uint64_t shadedPixels = 0;
+    uint64_t refinementRequested = 0;
+    uint64_t refinementGranted = 0;
     uint64_t nearestSamples = 0;
     uint64_t bilinearSamples = 0;
     uint64_t indexedTexelReads = 0;
@@ -1240,6 +1245,10 @@ public:
 #endif
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+    void testFailNextAAAllocationForTesting() {
+        testFailNextAAAllocation_ = true;
+    }
+
     int setFrameMemoryBudgetForTesting(uint64_t bytes) {
         if (activeFrame_ || bytes > kMaximumRendererFrameMemoryBytes ||
             (bytes != 0 && bytes < 1024u * 1024u))
@@ -1254,6 +1263,8 @@ public:
     int configure(const VoodkaEnhancedRendererOptions& options) {
         if (activeFrame_ || options.renderer > VK_ENHANCED_RENDERER_TILED ||
             options.scale == 0 || options.scale > VK_ENHANCED_MAX_SCALE ||
+            (aaConfig_.mode == VK_ENHANCED_AA_COVERAGE4 &&
+             options.scale != 1) ||
             options.zbuffer > 1 || options.filter > VK_ENHANCED_FILTER_BILINEAR ||
             options.workers > VK_ENHANCED_MAX_WORKERS ||
             options.color_space > VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT)
@@ -1326,6 +1337,22 @@ public:
         perspectivePairKernel_ = perspectiveKernels->perspectivePair;
         if (options.renderer == VK_ENHANCED_RENDERER_EXACT)
             hasLastStats_ = false;
+        return 1;
+    }
+
+    int configureAA(const VoodkaEnhancedAAConfigV1& config) {
+        if (activeFrame_ ||
+            config.struct_size < sizeof(VoodkaEnhancedAAConfigV1) ||
+            config.version != VK_ENHANCED_AA_CONFIG_VERSION_1 ||
+            config.mode > VK_ENHANCED_AA_COVERAGE4 ||
+            (config.mode == VK_ENHANCED_AA_COVERAGE4 &&
+             options_.scale != 1) ||
+            (config.sample_shading &
+             ~(VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+               VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS)) != 0 ||
+            config.reserved != 0)
+            return 0;
+        aaConfig_ = config;
         return 1;
     }
 
@@ -1471,6 +1498,12 @@ public:
         if (!stats) return 0;
         *stats = lastStats_;
         return hasLastStats_ ? 1u : 0u;
+    }
+
+    uint32_t getLastAAStats(VoodkaEnhancedAAStatsV1* stats) const {
+        if (!stats || !hasLastAAStats_) return 0;
+        *stats = lastAAStats_;
+        return 1;
     }
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
@@ -1642,51 +1675,113 @@ public:
         sceneFrameContractActive_ = false;
         projectedSceneProfile_ = nullptr;
 
-        const uint32_t width = frame->width * options_.scale;
-        const uint32_t height = frame->height * options_.scale;
-        const size_t pixels = static_cast<size_t>(width) * height;
-        FrameStoragePlan storage = currentFrameStoragePlan();
-        storage.color = std::max(storage.color, pixels);
-        if (outputMode_ != VK_ENHANCED_OUTPUT_INDEXED)
-            storage.workingColor = std::max(storage.workingColor, pixels * 3u);
-        if (outputMode_ == VK_ENHANCED_OUTPUT_RGBA8)
-            storage.rgbaOutput = std::max(
-                storage.rgbaOutput,
-                static_cast<size_t>(frame->width) * frame->height * 4u);
-        if (options_.zbuffer)
-            storage.depth = std::max(storage.depth, pixels);
-        if (!frameStorageWithinBudget(storage)) return 0;
+        rasterScale_ =
+            aaConfig_.mode == VK_ENHANCED_AA_COVERAGE4 ||
+                    aaConfig_.mode == VK_ENHANCED_AA_ADAPTIVE
+                ? 2u : options_.scale;
+        activeAAMode_ = aaConfig_.mode;
+        aaFallbackReason_ = VK_ENHANCED_AA_FALLBACK_NONE;
+        frameAAStats_ = {};
+        frameAAStats_.struct_size = sizeof(VoodkaEnhancedAAStatsV1);
+        frameAAStats_.version = VK_ENHANCED_AA_STATS_VERSION_1;
+        frameAAStats_.requested_mode = aaConfig_.mode;
+        frameAAStats_.active_mode = activeAAMode_;
 
-        try {
-            color_.resize(pixels);
-            if (outputMode_ == VK_ENHANCED_OUTPUT_INDEXED) {
-                workingColor_.clear();
-                rgbaOutput_.clear();
-            } else {
-                workingColor_.resize(pixels * 3u);
-                if (outputMode_ == VK_ENHANCED_OUTPUT_RGBA8)
-                    rgbaOutput_.resize(
-                        static_cast<size_t>(frame->width) * frame->height * 4u);
-                else
-                    rgbaOutput_.clear();
-            }
+        const auto prepareStorage = [&](uint32_t scale) -> uint32_t {
+            const uint32_t width = frame->width * scale;
+            const uint32_t height = frame->height * scale;
+            const size_t pixels = static_cast<size_t>(width) * height;
+            FrameStoragePlan storage = currentFrameStoragePlan();
+            storage.color = std::max(storage.color, pixels);
+            if (outputMode_ != VK_ENHANCED_OUTPUT_INDEXED)
+                storage.workingColor = std::max(
+                    storage.workingColor, pixels * 3u);
+            if (outputMode_ == VK_ENHANCED_OUTPUT_RGBA8)
+                storage.rgbaOutput = std::max(
+                    storage.rgbaOutput,
+                    static_cast<size_t>(frame->width) * frame->height * 4u);
             if (options_.zbuffer)
-                depth_.resize(pixels);
-            else
-                depth_.clear();
-            prepared_.clear();
-            commands_.clear();
-        } catch (...) {
+                storage.depth = std::max(storage.depth, pixels);
+            if (statsEnabled_ && activeAAMode_ != VK_ENHANCED_AA_NONE)
+                storage.coveragePixelFlags = std::max(
+                    storage.coveragePixelFlags,
+                    static_cast<size_t>(frame->width) * frame->height);
+            if (!frameStorageWithinBudget(storage))
+                return VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET;
+
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+            if (scale > 1 && activeAAMode_ != VK_ENHANCED_AA_NONE &&
+                testFailNextAAAllocation_) {
+                testFailNextAAAllocation_ = false;
+                return VK_ENHANCED_AA_FALLBACK_ALLOCATION;
+            }
+#endif
+
+            try {
+                color_.resize(pixels);
+                if (outputMode_ == VK_ENHANCED_OUTPUT_INDEXED) {
+                    workingColor_.clear();
+                    rgbaOutput_.clear();
+                } else {
+                    workingColor_.resize(pixels * 3u);
+                    if (outputMode_ == VK_ENHANCED_OUTPUT_RGBA8)
+                        rgbaOutput_.resize(
+                            static_cast<size_t>(frame->width) * frame->height * 4u);
+                    else
+                        rgbaOutput_.clear();
+                }
+                if (options_.zbuffer)
+                    depth_.resize(pixels);
+                else
+                    depth_.clear();
+                if (statsEnabled_ && activeAAMode_ != VK_ENHANCED_AA_NONE)
+                    coveragePixelFlags_.assign(
+                        static_cast<size_t>(frame->width) * frame->height, 0);
+                else
+                    coveragePixelFlags_.clear();
+                prepared_.clear();
+                commands_.clear();
+            } catch (...) {
+                return VK_ENHANCED_AA_FALLBACK_ALLOCATION;
+            }
+            if (!frameStorageWithinBudget(currentFrameStoragePlan()))
+                return VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET;
+            width_ = width;
+            height_ = height;
+            pitch_ = width;
+            return VK_ENHANCED_AA_FALLBACK_NONE;
+        };
+
+        uint32_t storageFailure = prepareStorage(rasterScale_);
+        if (storageFailure != VK_ENHANCED_AA_FALLBACK_NONE &&
+            activeAAMode_ != VK_ENHANCED_AA_NONE) {
+            aaFallbackReason_ = storageFailure;
+            activeAAMode_ = VK_ENHANCED_AA_NONE;
+            rasterScale_ = 1;
+            std::vector<uint8_t>().swap(color_);
+            std::vector<uint16_t>().swap(workingColor_);
+            std::vector<uint8_t>().swap(rgbaOutput_);
+            std::vector<float>().swap(depth_);
+            std::vector<uint8_t>().swap(coveragePixelFlags_);
+            storageFailure = prepareStorage(rasterScale_);
+        }
+        if (storageFailure != VK_ENHANCED_AA_FALLBACK_NONE) {
+            frameAAStats_.active_mode = activeAAMode_;
+            frameAAStats_.fallback_reason = aaFallbackReason_ !=
+                    VK_ENHANCED_AA_FALLBACK_NONE
+                ? aaFallbackReason_ : storageFailure;
+            frameAAStats_.fallback = 1;
+            if (statsEnabled_) {
+                lastAAStats_ = frameAAStats_;
+                hasLastAAStats_ = true;
+            }
             return 0;
         }
-        if (!frameStorageWithinBudget(currentFrameStoragePlan())) return 0;
+        frameAAStats_.active_mode = activeAAMode_;
 
         frame_ = frame;
         worker_ = worker;
         additionalProbePixelBudget_ = additionalProbePixelBudget;
-        width_ = width;
-        height_ = height;
-        pitch_ = width;
         const uint64_t targetAddress = frame->current_target
             ? frame->current_target : frame->backbuffer;
         backbuffer_ = targetBuffer ? targetBuffer
@@ -1707,9 +1802,9 @@ public:
 
         std::fill(depth_.begin(), depth_.end(), 0.0f);
         for (uint32_t y = 0; y < height_; ++y) {
-            const uint32_t logicalY = y / options_.scale;
+            const uint32_t logicalY = y / rasterScale_;
             for (uint32_t x = 0; x < width_; ++x) {
-                const uint32_t logicalX = x / options_.scale;
+                const uint32_t logicalX = x / rasterScale_;
                 const size_t pixel = static_cast<size_t>(y) * pitch_ + x;
                 const uint8_t index =
                     backbuffer_[static_cast<size_t>(logicalY) * frame->pitch + logicalX];
@@ -1938,18 +2033,34 @@ public:
             frameStats_.primitive_count = prepared_.size();
             frameStats_.tile_count = static_cast<uint64_t>(tilesX_) * tilesY_;
             frameStats_.fallback = fallback_ ? 1u : 0u;
+            frameAAStats_.frame_id = frameStats_.frame_id;
+            frameAAStats_.active_mode = activeAAMode_;
+            frameAAStats_.fallback_reason = aaFallbackReason_;
+            frameAAStats_.fallback =
+                fallback_ || aaFallbackReason_ != VK_ENHANCED_AA_FALLBACK_NONE;
+            frameAAStats_.allocation_high_water = frameStorageBytes();
             if (fallback_) {
                 frameStats_.covered_samples = 0;
                 frameStats_.shaded_samples = 0;
                 frameStats_.nearest_samples = 0;
                 frameStats_.bilinear_samples = 0;
                 frameStats_.indexed_texel_reads = 0;
+                frameAAStats_.coverage_tests = 0;
+                frameAAStats_.covered_samples = 0;
+                frameAAStats_.covered_pixels = 0;
+                frameAAStats_.shaded_samples = 0;
+                frameAAStats_.shaded_pixels = 0;
+                frameAAStats_.resolved_edge_pixels = 0;
+                frameAAStats_.refinement_requested = 0;
+                frameAAStats_.refinement_granted = 0;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
                 frameEwaStats_ = {};
 #endif
             }
             lastStats_ = frameStats_;
+            lastAAStats_ = frameAAStats_;
+            hasLastAAStats_ = true;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
             lastEwaStats_ = frameEwaStats_;
@@ -1957,6 +2068,7 @@ public:
             hasLastStats_ = true;
         } else {
             hasLastStats_ = false;
+            hasLastAAStats_ = false;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
             lastEwaStats_ = {};
@@ -2019,6 +2131,7 @@ private:
         size_t workingColor = 0;
         size_t rgbaOutput = 0;
         size_t depth = 0;
+        size_t coveragePixelFlags = 0;
         size_t tileCounts = 0;
         size_t tileOffsets = 0;
         size_t tileCursor = 0;
@@ -2058,6 +2171,7 @@ private:
             workingColor_.capacity(),
             rgbaOutput_.capacity(),
             depth_.capacity(),
+            coveragePixelFlags_.capacity(),
             tileCounts_.capacity(),
             tileOffsets_.capacity(),
             tileCursor_.capacity(),
@@ -2083,6 +2197,8 @@ private:
             !addStorageBytes(total, plan.workingColor, sizeof(uint16_t)) ||
             !addStorageBytes(total, plan.rgbaOutput, sizeof(uint8_t)) ||
             !addStorageBytes(total, plan.depth, sizeof(float)) ||
+            !addStorageBytes(total, plan.coveragePixelFlags,
+                             sizeof(uint8_t)) ||
             !addStorageBytes(total, plan.tileCounts, sizeof(uint32_t)) ||
             !addStorageBytes(total, plan.tileOffsets, sizeof(uint32_t)) ||
             !addStorageBytes(total, plan.tileCursor, sizeof(uint32_t)) ||
@@ -2094,6 +2210,27 @@ private:
             !addStorageBytes(total, additionalBytes, sizeof(uint8_t)))
             return false;
         return total <= frameMemoryBudgetBytes();
+    }
+
+    uint64_t frameStorageBytes() const {
+        const FrameStoragePlan plan = currentFrameStoragePlan();
+        size_t total = 0;
+        if (!addStorageBytes(total, plan.commands, sizeof(Command)) ||
+            !addStorageBytes(total, plan.prepared, sizeof(PreparedPrimitive)) ||
+            !addStorageBytes(total, plan.color, sizeof(uint8_t)) ||
+            !addStorageBytes(total, plan.workingColor, sizeof(uint16_t)) ||
+            !addStorageBytes(total, plan.rgbaOutput, sizeof(uint8_t)) ||
+            !addStorageBytes(total, plan.depth, sizeof(float)) ||
+            !addStorageBytes(total, plan.coveragePixelFlags, sizeof(uint8_t)) ||
+            !addStorageBytes(total, plan.tileCounts, sizeof(uint32_t)) ||
+            !addStorageBytes(total, plan.tileOffsets, sizeof(uint32_t)) ||
+            !addStorageBytes(total, plan.tileCursor, sizeof(uint32_t)) ||
+            !addStorageBytes(total, plan.refs, sizeof(uint32_t)) ||
+            !addStorageBytes(total, plan.tileStats, sizeof(TileRenderStats)) ||
+            !addStorageBytes(total, generatedMipCacheStorageBytes_,
+                             sizeof(uint8_t)))
+            return 0;
+        return static_cast<uint64_t>(total);
     }
 
     void buildSceneFrameContract(
@@ -2552,6 +2689,8 @@ private:
     void fallbackAll() {
         if (fallback_) return;
         fallback_ = true;
+        if (aaFallbackReason_ == VK_ENHANCED_AA_FALLBACK_NONE)
+            aaFallbackReason_ = VK_ENHANCED_AA_FALLBACK_RENDER;
         for (const Command& command : commands_) drawExact(command);
     }
 
@@ -3189,8 +3328,8 @@ private:
             y + (kProjectionYCenter / kProjectionFocal) * depth < 0.0 ||
             ((kLogicalHeight - kProjectionYCenter) / kProjectionFocal) * depth - y < 0.0)
             return true;
-        const double sx = (kProjectionXCenter + kProjectionFocal * x / depth) * options_.scale;
-        const double sy = (kProjectionYCenter + kProjectionFocal * y / depth) * options_.scale;
+        const double sx = (kProjectionXCenter + kProjectionFocal * x / depth) * rasterScale_;
+        const double sy = (kProjectionYCenter + kProjectionFocal * y / depth) * rasterScale_;
         const int px = static_cast<int>(std::floor(sx));
         const int py = static_cast<int>(std::floor(sy));
         if (px < 0 || px >= static_cast<int>(width_) ||
@@ -3237,9 +3376,9 @@ private:
         for (size_t i = 0; i < count; ++i) {
             const double invDepth = 1.0 / input[i].depth;
             const double sx = (kProjectionXCenter + kProjectionFocal * input[i].x * invDepth) *
-                              options_.scale;
+                              rasterScale_;
             const double sy = (kProjectionYCenter + kProjectionFocal * input[i].y * invDepth) *
-                              options_.scale;
+                              rasterScale_;
             if (!std::isfinite(sx) || !std::isfinite(sy)) return false;
             polygon[i].x = static_cast<int32_t>(std::llround(sx * 256.0));
             polygon[i].y = static_cast<int32_t>(std::llround(sy * 256.0));
@@ -3321,9 +3460,9 @@ private:
         ScreenVertex polygon[3]{};
         for (size_t i = 0; i < 3; ++i) {
             const int64_t x = static_cast<int64_t>(
-                command.exactTriangle.xy[i * 2]) * options_.scale * 256;
+                command.exactTriangle.xy[i * 2]) * rasterScale_ * 256;
             const int64_t y = static_cast<int64_t>(
-                command.exactTriangle.xy[i * 2 + 1]) * options_.scale * 256;
+                command.exactTriangle.xy[i * 2 + 1]) * rasterScale_ * 256;
             if (x < std::numeric_limits<int32_t>::min() ||
                 x > std::numeric_limits<int32_t>::max() ||
                 y < std::numeric_limits<int32_t>::min() ||
@@ -3428,7 +3567,7 @@ private:
         // workload threshold used by rasterizeTiles.
         const uint32_t tile32Count = ((width_ + 31u) / 32u) *
                                      ((height_ + 31u) / 32u);
-        return options_.scale == VK_ENHANCED_MAX_SCALE &&
+        return rasterScale_ == VK_ENHANCED_MAX_SCALE &&
                        shouldParallelizeTiles(tile32Count)
             ? 32u : kTileSize;
     }
@@ -3529,6 +3668,14 @@ private:
                 frameStats_.nearest_samples += tile.nearestSamples;
                 frameStats_.bilinear_samples += tile.bilinearSamples;
                 frameStats_.indexed_texel_reads += tile.indexedTexelReads;
+                frameAAStats_.coverage_tests += tile.coverageTests;
+                frameAAStats_.covered_samples += tile.coveredSamples;
+                frameAAStats_.covered_pixels += tile.coveredPixels;
+                frameAAStats_.shaded_samples += tile.shadedSamples;
+                frameAAStats_.shaded_pixels += tile.shadedPixels;
+                frameAAStats_.refinement_requested +=
+                    tile.refinementRequested;
+                frameAAStats_.refinement_granted += tile.refinementGranted;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
                 frameEwaStats_.ewa_samples += tile.ewaSamples;
@@ -3559,7 +3706,53 @@ private:
                 const bool fast = (p.texture.flags & kTextureSamplingFast256Repeat) != 0;
                 const bool hasSecondary = p.materialOperation ==
                     VK_ENHANCED_PROJECTED_MATERIAL_INDEX_ADD;
-                switch (options_.color_space) {
+                if (activeAAMode_ == VK_ENHANCED_AA_COVERAGE4) {
+                    switch (options_.color_space) {
+                    case VK_ENHANCED_COLOR_SPACE_COMPATIBILITY:
+                        if (hasSecondary)
+                            rasterTriangleCoverage4<false,
+                                VK_ENHANCED_COLOR_SPACE_COMPATIBILITY, true>(
+                                    p, tileMinX, tileMinY,
+                                    tileMaxX, tileMaxY, stats);
+                        else if (fast)
+                            rasterTriangleCoverage4<true,
+                                VK_ENHANCED_COLOR_SPACE_COMPATIBILITY, false>(
+                                    p, tileMinX, tileMinY,
+                                    tileMaxX, tileMaxY, stats);
+                        else
+                            rasterTriangleCoverage4<false,
+                                VK_ENHANCED_COLOR_SPACE_COMPATIBILITY, false>(
+                                    p, tileMinX, tileMinY,
+                                    tileMaxX, tileMaxY, stats);
+                        break;
+                    case VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB:
+                        if (hasSecondary)
+                            rasterTriangleCoverage4<false,
+                                VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB, true>(
+                                    p, tileMinX, tileMinY,
+                                    tileMaxX, tileMaxY, stats);
+                        else
+                            rasterTriangleCoverage4<false,
+                                VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB, false>(
+                                    p, tileMinX, tileMinY,
+                                    tileMaxX, tileMaxY, stats);
+                        break;
+                    case VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT:
+                        if (hasSecondary)
+                            rasterTriangleCoverage4<false,
+                                VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT, true>(
+                                    p, tileMinX, tileMinY,
+                                    tileMaxX, tileMaxY, stats);
+                        else
+                            rasterTriangleCoverage4<false,
+                                VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT, false>(
+                                    p, tileMinX, tileMinY,
+                                    tileMaxX, tileMaxY, stats);
+                        break;
+                    default:
+                        break;
+                    }
+                } else switch (options_.color_space) {
                 case VK_ENHANCED_COLOR_SPACE_COMPATIBILITY:
                     if (hasSecondary)
                         rasterTriangle<false,
@@ -3611,6 +3804,69 @@ private:
     }
 
     void rasterPoint(const PreparedPrimitive& p, TileRenderStats* stats) {
+        if (activeAAMode_ == VK_ENHANCED_AA_COVERAGE4) {
+            const int groupX = p.minX & ~1;
+            const int groupY = p.minY & ~1;
+            const size_t logicalPixel =
+                static_cast<size_t>(groupY / 2) * frame_->width + groupX / 2;
+            const Command& command = commands_[p.exactCommand];
+            const uint8_t index = shadeMap_[p.shade][
+                static_cast<uint8_t>(command.pointColor)];
+            uint16_t workingSample[3]{};
+            if (!workingColor_.empty()) {
+                double rgb[3]{};
+                const double factor = 0.25 + 0.75 * p.shade / 15.0;
+                for (uint32_t channel = 0; channel < 3; ++channel)
+                    rgb[channel] = paletteWorkingComponent(
+                        static_cast<uint8_t>(command.pointColor), channel) * factor;
+                switch (options_.color_space) {
+                case VK_ENHANCED_COLOR_SPACE_COMPATIBILITY:
+                    storeWorkingSample<VK_ENHANCED_COLOR_SPACE_COMPATIBILITY>(
+                        rgb, workingSample);
+                    break;
+                case VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB:
+                    storeWorkingSample<VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB>(
+                        rgb, workingSample);
+                    break;
+                case VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT:
+                    storeWorkingSample<VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT>(
+                        rgb, workingSample);
+                    break;
+                default:
+                    break;
+                }
+            }
+            uint8_t visibleMask = 0;
+            for (int sy = 0; sy < 2; ++sy) {
+                for (int sx = 0; sx < 2; ++sx) {
+                    const uint32_t sampleIndex =
+                        static_cast<uint32_t>(sy * 2 + sx);
+                    const size_t pixel =
+                        static_cast<size_t>(groupY + sy) * pitch_ +
+                        groupX + sx;
+                    if (options_.zbuffer && p.pointInvDepth <= depth_[pixel])
+                        continue;
+                    visibleMask |= static_cast<uint8_t>(1u << sampleIndex);
+                    if (options_.zbuffer)
+                        depth_[pixel] = static_cast<float>(p.pointInvDepth);
+                    color_[pixel] = index;
+                    if (!workingColor_.empty())
+                        std::copy_n(workingSample, 3,
+                            workingColor_.data() + pixel * 3u);
+                }
+            }
+            if (stats) {
+                stats->coverageTests += 4;
+                stats->coveredSamples += 4;
+                stats->coveredPixels += visibleMask != 0;
+                stats->shadedSamples += visibleMask != 0;
+                stats->shadedPixels += visibleMask != 0;
+            }
+            if (visibleMask != 0 && statsEnabled_ &&
+                !coveragePixelFlags_.empty())
+                coveragePixelFlags_[logicalPixel] |= visibleMask;
+            return;
+        }
         const size_t pixel = static_cast<size_t>(p.minY) * pitch_ + p.minX;
         if (stats) ++stats->coveredSamples;
         if (options_.zbuffer) {
@@ -4582,6 +4838,294 @@ private:
     }
 
     template<bool FastTexture, uint32_t ColorSpace, bool HasSecondary>
+    void rasterTriangleCoverage4(const PreparedPrimitive& p,
+                                 int tileMinX, int tileMinY,
+                                 int tileMaxX, int tileMaxY,
+                                 TileRenderStats* stats) {
+        const ScreenVertex& v0 = p.vertex[0];
+        const ScreenVertex& v1 = p.vertex[1];
+        const ScreenVertex& v2 = p.vertex[2];
+        const int firstX = std::max(tileMinX, p.minX & ~1);
+        const int firstY = std::max(tileMinY, p.minY & ~1);
+        const int lastX = std::min(tileMaxX - 1, p.maxX);
+        const int lastY = std::min(tileMaxY - 1, p.maxY);
+        if (firstX > lastX || firstY > lastY) return;
+
+        const int64_t area = edge(v0, v1, v2.x, v2.y);
+        if (area <= 0) return;
+        const double inverseArea = 1.0 / static_cast<double>(area);
+        const bool tl0 = isTopLeft(v1, v2);
+        const bool tl1 = isTopLeft(v2, v0);
+        const bool tl2 = isTopLeft(v0, v1);
+        const auto sampleCovered = [tl0, tl1, tl2](int64_t e0, int64_t e1,
+                                                   int64_t e2) {
+            return (e0 > 0 || (e0 == 0 && tl0)) &&
+                   (e1 > 0 || (e1 == 0 && tl1)) &&
+                   (e2 > 0 || (e2 == 0 && tl2));
+        };
+        // A fixed rotated-grid 4x pattern distributes samples across the
+        // logical pixel instead of using the corners of a regular 2x2 grid.
+        // Coordinates are in the scale-2 raster's 24.8 fixed-point units;
+        // each logical pixel spans 512 units.
+        constexpr int32_t sampleOffsetX[4] = {192, 448, 64, 320};
+        constexpr int32_t sampleOffsetY[4] = {64, 192, 320, 448};
+        const double stepX0 = -static_cast<double>(v2.y - v1.y) * 256.0;
+        const double stepX1 = -static_cast<double>(v0.y - v2.y) * 256.0;
+        const double stepX2 = -static_cast<double>(v1.y - v0.y) * 256.0;
+        const double stepY0 = static_cast<double>(v2.x - v1.x) * 256.0;
+        const double stepY1 = static_cast<double>(v0.x - v2.x) * 256.0;
+        const double stepY2 = static_cast<double>(v1.x - v0.x) * 256.0;
+        const double dqdx = (stepX0 * v0.invDepth +
+                             stepX1 * v1.invDepth +
+                             stepX2 * v2.invDepth) * inverseArea;
+        const double dqdy = (stepY0 * v0.invDepth +
+                             stepY1 * v1.invDepth +
+                             stepY2 * v2.invDepth) * inverseArea;
+        const double duOverQdx = (stepX0 * v0.uOverDepth +
+                                  stepX1 * v1.uOverDepth +
+                                  stepX2 * v2.uOverDepth) * inverseArea;
+        const double duOverQdy = (stepY0 * v0.uOverDepth +
+                                  stepY1 * v1.uOverDepth +
+                                  stepY2 * v2.uOverDepth) * inverseArea;
+        const double dvOverQdx = (stepX0 * v0.vOverDepth +
+                                  stepX1 * v1.vOverDepth +
+                                  stepX2 * v2.vOverDepth) * inverseArea;
+        const double dvOverQdy = (stepY0 * v0.vOverDepth +
+                                  stepY1 * v1.vOverDepth +
+                                  stepY2 * v2.vOverDepth) * inverseArea;
+        double du1OverQdx = 0.0;
+        double du1OverQdy = 0.0;
+        double dv1OverQdx = 0.0;
+        double dv1OverQdy = 0.0;
+        if constexpr (HasSecondary) {
+            du1OverQdx = (stepX0 * v0.u1OverDepth +
+                          stepX1 * v1.u1OverDepth +
+                          stepX2 * v2.u1OverDepth) * inverseArea;
+            du1OverQdy = (stepY0 * v0.u1OverDepth +
+                          stepY1 * v1.u1OverDepth +
+                          stepY2 * v2.u1OverDepth) * inverseArea;
+            dv1OverQdx = (stepX0 * v0.v1OverDepth +
+                          stepX1 * v1.v1OverDepth +
+                          stepX2 * v2.v1OverDepth) * inverseArea;
+            dv1OverQdy = (stepY0 * v0.v1OverDepth +
+                          stepY1 * v1.v1OverDepth +
+                          stepY2 * v2.v1OverDepth) * inverseArea;
+        }
+
+        const double inverseWidth = p.texture.width != 0
+            ? 1.0 / p.texture.width : 0.0;
+        const double inverseHeight = p.texture.height != 0
+            ? 1.0 / p.texture.height : 0.0;
+        const auto shadeAt = [&](double q, double uOverQ, double vOverQ,
+                                 double u1OverQ, double v1OverQ,
+                                 uint16_t* workingOutput,
+                                 TileRenderStats* sampleStats) -> uint8_t {
+            if (!(q > 0.0) || !std::isfinite(q)) return 0;
+            PerspectiveUv footprint{};
+            const bool hasFootprint = recoverPerspectiveUv(
+                q, uOverQ, vOverQ,
+                dqdx * rasterScale_, dqdy * rasterScale_,
+                duOverQdx * rasterScale_, duOverQdy * rasterScale_,
+                dvOverQdx * rasterScale_, dvOverQdy * rasterScale_,
+                footprint);
+            const double u = hasFootprint ? footprint.u : uOverQ / q;
+            const double v = hasFootprint ? footprint.v : vOverQ / q;
+            if constexpr (HasSecondary) {
+                const uint8_t first = sampleIndexedNearestRaw(
+                    p.texture, u, v, sampleStats);
+                const uint8_t second = sampleIndexedNearestRaw(
+                    p.secondaryTexture, u1OverQ / q, v1OverQ / q,
+                    sampleStats);
+                const uint8_t index = static_cast<uint8_t>(
+                    static_cast<uint32_t>(first) +
+                    static_cast<uint32_t>(second));
+                storePaletteIndexColor<ColorSpace>(index, workingOutput);
+                return index;
+            } else if constexpr (FastTexture &&
+                         ColorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
+                return sampleColor256(p.texture.pixels, u, v, p.shade,
+                                      p.texture.filter, sampleStats,
+                                      workingOutput);
+            } else {
+                MipLodSelection lod{};
+                const MipLodSelection* selectedLod = nullptr;
+                TextureFootprint textureFootprint{};
+                const TextureFootprint* selectedFootprint = nullptr;
+                const bool hasMips =
+                    (p.generatedMips && !p.generatedMips->levels.empty()) ||
+                    p.authoredMipCount > 0;
+                if (hasFootprint && hasMips) {
+                    if (p.texture.filter == kTextureFilterTrilinear) {
+                        const uint32_t maxLevel = p.generatedMips
+                            ? static_cast<uint32_t>(
+                                  p.generatedMips->levels.size())
+                            : p.authoredMipCount;
+                        lod = selectTrilinearMipLevels(footprint, maxLevel);
+                        if (lod.valid) selectedLod = &lod;
+                    } else if (p.texture.filter ==
+                                   kTextureFilterAnisotropic ||
+                               p.texture.filter == kTextureFilterEwa) {
+                        textureFootprint =
+                            analyzeTextureFootprint(footprint);
+                        if (textureFootprint.valid)
+                            selectedFootprint = &textureFootprint;
+                    }
+                }
+                return sampleColorGeneric<ColorSpace>(
+                    p.texture, u, v, p.shade, inverseWidth, inverseHeight,
+                    sampleStats, p.generatedMips, p.authoredMips,
+                    p.authoredMipCount,
+                    hasFootprint ? &footprint : nullptr,
+                    selectedLod, selectedFootprint, workingOutput);
+            }
+        };
+
+        struct CoverageSample {
+            int x = 0;
+            int y = 0;
+            size_t pixel = 0;
+            double q = 0.0;
+            double uOverQ = 0.0;
+            double vOverQ = 0.0;
+            double u1OverQ = 0.0;
+            double v1OverQ = 0.0;
+        };
+        for (int groupY = firstY; groupY <= lastY; groupY += 2) {
+            for (int groupX = firstX; groupX <= lastX; groupX += 2) {
+                CoverageSample samples[4]{};
+                uint8_t coverageMask = 0;
+                uint8_t visibleMask = 0;
+                for (int sy = 0; sy < 2; ++sy) {
+                    for (int sx = 0; sx < 2; ++sx) {
+                        const uint32_t sampleIndex =
+                            static_cast<uint32_t>(sy * 2 + sx);
+                        CoverageSample& sample = samples[sampleIndex];
+                        sample.x = groupX + sx;
+                        sample.y = groupY + sy;
+                        sample.pixel = static_cast<size_t>(sample.y) * pitch_ +
+                                       sample.x;
+                        const int64_t logicalPixelX = groupX / 2;
+                        const int64_t logicalPixelY = groupY / 2;
+                        const int64_t px = logicalPixelX * 512 +
+                            sampleOffsetX[sampleIndex];
+                        const int64_t py = logicalPixelY * 512 +
+                            sampleOffsetY[sampleIndex];
+                        const int64_t e0 = edge(v1, v2, px, py);
+                        const int64_t e1 = edge(v2, v0, px, py);
+                        const int64_t e2 = edge(v0, v1, px, py);
+                        if (!sampleCovered(e0, e1, e2)) continue;
+                        coverageMask |= static_cast<uint8_t>(1u << sampleIndex);
+                        const double w0 = e0 * inverseArea;
+                        const double w1 = e1 * inverseArea;
+                        const double w2 = 1.0 - w0 - w1;
+                        sample.q = w0 * v0.invDepth +
+                                   w1 * v1.invDepth + w2 * v2.invDepth;
+                        sample.uOverQ = w0 * v0.uOverDepth +
+                                        w1 * v1.uOverDepth +
+                                        w2 * v2.uOverDepth;
+                        sample.vOverQ = w0 * v0.vOverDepth +
+                                        w1 * v1.vOverDepth +
+                                        w2 * v2.vOverDepth;
+                        if constexpr (HasSecondary) {
+                            sample.u1OverQ = w0 * v0.u1OverDepth +
+                                w1 * v1.u1OverDepth + w2 * v2.u1OverDepth;
+                            sample.v1OverQ = w0 * v0.v1OverDepth +
+                                w1 * v1.v1OverDepth + w2 * v2.v1OverDepth;
+                        }
+                        if (sample.q > 0.0 &&
+                            (!p.depthTest || !options_.zbuffer ||
+                             sample.q > depth_[sample.pixel])) {
+                            visibleMask |= static_cast<uint8_t>(
+                                1u << sampleIndex);
+                            if (p.depthTest && options_.zbuffer)
+                                depth_[sample.pixel] =
+                                    static_cast<float>(sample.q);
+                        }
+                    }
+                }
+
+                if (stats) {
+                    stats->coverageTests += 4;
+                    stats->coveredSamples +=
+                        (coverageMask & 1u) + ((coverageMask >> 1) & 1u) +
+                        ((coverageMask >> 2) & 1u) +
+                        ((coverageMask >> 3) & 1u);
+                    if (visibleMask != 0) ++stats->coveredPixels;
+                }
+                if (visibleMask == 0) continue;
+                if (statsEnabled_ && !coveragePixelFlags_.empty()) {
+                    const size_t logicalPixel =
+                        static_cast<size_t>(groupY / 2) * frame_->width +
+                        groupX / 2;
+                    coveragePixelFlags_[logicalPixel] |= visibleMask;
+                }
+
+                const bool boundary = visibleMask != 0x0f;
+                const bool materialNeedsSamples = p.materialHint !=
+                    VK_ENHANCED_MATERIAL_HINT_ORDINARY_COLOR;
+                const bool sampleShade =
+                    (boundary &&
+                     (aaConfig_.sample_shading &
+                      VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES)) ||
+                    (materialNeedsSamples &&
+                     (aaConfig_.sample_shading &
+                      VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS)) ||
+                    HasSecondary;
+                uint32_t shadedCalls = 0;
+                if (sampleShade) {
+                    for (uint32_t i = 0; i < 4; ++i) {
+                        if ((visibleMask & (1u << i)) == 0) continue;
+                        uint16_t workingSample[3]{};
+                        const uint8_t index = shadeAt(
+                            samples[i].q, samples[i].uOverQ,
+                            samples[i].vOverQ, samples[i].u1OverQ,
+                            samples[i].v1OverQ,
+                            workingColor_.empty() ? nullptr : workingSample,
+                            stats);
+                        color_[samples[i].pixel] = index;
+                        if (!workingColor_.empty())
+                            std::copy_n(workingSample, 3,
+                                workingColor_.data() + samples[i].pixel * 3u);
+                        ++shadedCalls;
+                    }
+                } else {
+                    double q = 0.0, uOverQ = 0.0, vOverQ = 0.0;
+                    double u1OverQ = 0.0, v1OverQ = 0.0;
+                    uint32_t visibleCount = 0;
+                    for (uint32_t i = 0; i < 4; ++i) {
+                        if ((visibleMask & (1u << i)) == 0) continue;
+                        q += samples[i].q;
+                        uOverQ += samples[i].uOverQ;
+                        vOverQ += samples[i].vOverQ;
+                        u1OverQ += samples[i].u1OverQ;
+                        v1OverQ += samples[i].v1OverQ;
+                        ++visibleCount;
+                    }
+                    const double reciprocalCount = 1.0 / visibleCount;
+                    uint16_t workingSample[3]{};
+                    const uint8_t index = shadeAt(
+                        q * reciprocalCount, uOverQ * reciprocalCount,
+                        vOverQ * reciprocalCount, u1OverQ * reciprocalCount,
+                        v1OverQ * reciprocalCount,
+                        workingColor_.empty() ? nullptr : workingSample, stats);
+                    for (uint32_t i = 0; i < 4; ++i) {
+                        if ((visibleMask & (1u << i)) == 0) continue;
+                        color_[samples[i].pixel] = index;
+                        if (!workingColor_.empty())
+                            std::copy_n(workingSample, 3,
+                                workingColor_.data() + samples[i].pixel * 3u);
+                    }
+                    shadedCalls = 1;
+                }
+                if (stats) {
+                    stats->shadedSamples += shadedCalls;
+                    if (shadedCalls != 0) ++stats->shadedPixels;
+                }
+            }
+        }
+    }
+
+    template<bool FastTexture, uint32_t ColorSpace, bool HasSecondary>
     void rasterTriangle(const PreparedPrimitive& p, int tileMinX, int tileMinY,
                         int tileMaxX, int tileMaxY, TileRenderStats* stats) {
         double inverseWidth = 0.0;
@@ -5037,8 +5581,44 @@ private:
     }
 
     void resolveToLogicalFramebuffer() {
+        if (statsEnabled_ && activeAAMode_ == VK_ENHANCED_AA_COVERAGE4) {
+            frameAAStats_.covered_pixels = 0;
+            frameAAStats_.resolved_edge_pixels = 0;
+            for (uint32_t y = 0; y < frame_->height; ++y) {
+                for (uint32_t x = 0; x < frame_->width; ++x) {
+                    const size_t logicalPixel =
+                        static_cast<size_t>(y) * frame_->width + x;
+                    if (!coveragePixelFlags_.empty() &&
+                        coveragePixelFlags_[logicalPixel] != 0)
+                        ++frameAAStats_.covered_pixels;
+                    const size_t first =
+                        static_cast<size_t>(y * rasterScale_) * pitch_ +
+                        x * rasterScale_;
+                    bool edgePixel = false;
+                    if (!workingColor_.empty()) {
+                        for (uint32_t sy = 0; sy < rasterScale_; ++sy) {
+                            for (uint32_t sx = 0; sx < rasterScale_; ++sx) {
+                                const size_t pixel = first +
+                                    static_cast<size_t>(sy) * pitch_ + sx;
+                                for (uint32_t channel = 0; channel < 3; ++channel)
+                                    edgePixel |= workingColor_[pixel * 3u + channel] !=
+                                        workingColor_[first * 3u + channel];
+                            }
+                        }
+                    } else {
+                        const uint8_t firstIndex = color_[first];
+                        for (uint32_t sy = 0; sy < rasterScale_; ++sy)
+                            for (uint32_t sx = 0; sx < rasterScale_; ++sx)
+                                edgePixel |= color_[first +
+                                    static_cast<size_t>(sy) * pitch_ + sx] !=
+                                    firstIndex;
+                    }
+                    if (edgePixel) ++frameAAStats_.resolved_edge_pixels;
+                }
+            }
+        }
         if (outputMode_ != VK_ENHANCED_OUTPUT_INDEXED) {
-            const uint32_t scale = options_.scale;
+            const uint32_t scale = rasterScale_;
             const uint32_t sampleCount = scale * scale;
             for (uint32_t y = 0; y < frame_->height; ++y) {
                 for (uint32_t x = 0; x < frame_->width; ++x) {
@@ -5118,14 +5698,14 @@ private:
             }
             return;
         }
-        if (options_.scale == 1) {
+        if (rasterScale_ == 1) {
             for (uint32_t y = 0; y < frame_->height; ++y)
                 std::memcpy(backbuffer_ + static_cast<size_t>(y) * frame_->pitch,
                             color_.data() + static_cast<size_t>(y) * pitch_,
                             frame_->width);
             return;
         }
-        const uint32_t scale = options_.scale;
+        const uint32_t scale = rasterScale_;
         const uint32_t sampleCount = scale * scale;
         for (uint32_t y = 0; y < frame_->height; ++y) {
             for (uint32_t x = 0; x < frame_->width; ++x) {
@@ -5162,6 +5742,16 @@ private:
     VoodkaEnhancedRendererOptions options_{VK_ENHANCED_RENDERER_EXACT, 1, 1,
                                            VK_ENHANCED_FILTER_BILINEAR, 0,
                                            VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    VoodkaEnhancedAAConfigV1 aaConfig_{
+        sizeof(VoodkaEnhancedAAConfigV1),
+        VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    uint32_t activeAAMode_ = VK_ENHANCED_AA_NONE;
+    uint32_t rasterScale_ = 1;
+    uint32_t aaFallbackReason_ = VK_ENHANCED_AA_FALLBACK_NONE;
     SceneFrameContractStorage sceneFrameContract_{};
     bool sceneFrameContractActive_ = false;
     const VoodkaEnhancedProjectedSceneProfileV1* projectedSceneProfile_ = nullptr;
@@ -5192,11 +5782,14 @@ private:
     bool hasPresentPalette_ = false;
     bool statsEnabled_ = false;
     bool hasLastStats_ = false;
+    bool hasLastAAStats_ = false;
     uint64_t additionalProbePixelBudget_ =
         std::numeric_limits<uint64_t>::max();
     uint64_t renderFrameSerial_ = 0;
     VoodkaEnhancedRendererStats frameStats_{};
     VoodkaEnhancedRendererStats lastStats_{};
+    VoodkaEnhancedAAStatsV1 frameAAStats_{};
+    VoodkaEnhancedAAStatsV1 lastAAStats_{};
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
     VoodkaEnhancedEwaStatsV1 frameEwaStats_{};
@@ -5234,11 +5827,15 @@ private:
     std::vector<uint16_t> workingColor_;
     std::vector<uint8_t> rgbaOutput_;
     std::vector<float> depth_;
+    std::vector<uint8_t> coveragePixelFlags_;
     std::vector<uint32_t> tileCounts_;
     std::vector<uint32_t> tileOffsets_;
     std::vector<uint32_t> tileCursor_;
     std::vector<uint32_t> refs_;
     std::vector<TileRenderStats> tileStats_;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+    bool testFailNextAAAllocation_ = false;
+#endif
     TileExecutor executor_;
 };
 
@@ -5248,6 +5845,16 @@ EnhancedRenderer g_renderer;
 
 extern "C" int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options) {
     return options ? g_renderer.configure(*options) : 0;
+}
+
+extern "C" int vk_enhanced_configure_aa_v1(
+    const VoodkaEnhancedAAConfigV1* config) {
+    return config ? g_renderer.configureAA(*config) : 0;
+}
+
+extern "C" uint32_t vk_enhanced_get_last_aa_stats_v1(
+    VoodkaEnhancedAAStatsV1* stats) {
+    return g_renderer.getLastAAStats(stats);
 }
 
 extern "C" int vk_enhanced_set_output_mode(uint32_t mode) {
@@ -5332,6 +5939,10 @@ extern "C" void vk_enhanced_get_mip_cache_stats(
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 extern "C" void vk_enhanced_test_fail_next_worker_start(void) {
     g_failNextWorkerStart.store(true, std::memory_order_release);
+}
+
+extern "C" void vk_enhanced_test_fail_next_aa_allocation(void) {
+    g_renderer.testFailNextAAAllocationForTesting();
 }
 
 extern "C" int vk_enhanced_test_set_frame_memory_budget(uint64_t bytes) {

@@ -142,7 +142,12 @@ $rendererModes = @(
     [pscustomobject]@{ Name = "enhanced"; Arguments = @(
         "--renderer=enhanced", "--enhanced-scale=1", "--enhanced-depth=on",
         "--enhanced-filter=bilinear", "--enhanced-workers=1",
-        "--enhanced-color-space=$EnhancedColorSpace", "--enhanced-output=indexed") }
+        "--enhanced-color-space=$EnhancedColorSpace", "--enhanced-output=indexed") },
+    [pscustomobject]@{ Name = "coverage4"; Arguments = @(
+        "--renderer=enhanced", "--aa=coverage4", "--enhanced-scale=1",
+        "--enhanced-depth=on", "--enhanced-filter=bilinear",
+        "--enhanced-workers=1", "--enhanced-color-space=$EnhancedColorSpace",
+        "--enhanced-output=indexed") }
 )
 
 $allFrames = [System.Collections.Generic.List[object]]::new()
@@ -262,6 +267,14 @@ try {
                     if ($index -gt 0) { $deltas.Add($delta) }
                     $previousQpc = $qpc
                     $modpos = [uint32]$row.modpos
+                    if ($mode.Name -eq "coverage4" -and
+                        [uint64]$row.renderer_frame -gt 0 -and
+                        ([uint32]$row.aa_requested -ne 1 -or
+                         [uint32]$row.aa_active -ne 1 -or
+                         [uint64]$row.aa_fallback -ne 0 -or
+                         [uint64]$row.fallback -ne 0)) {
+                        throw "$runKey did not record an active, fallback-free coverage4 frame at $index"
+                    }
                     $minModPos = [Math]::Min($minModPos, $modpos)
                     $maxModPos = [Math]::Max($maxModPos, $modpos)
                     $allFrames.Add([pscustomobject]@{
@@ -284,6 +297,17 @@ try {
                         BilinearSamples = [uint64]$row.bilinear_samples
                         IndexedTexelReads = [uint64]$row.indexed_texel_reads
                         Fallback = [uint64]$row.fallback
+                        AaRequested = [uint64]$row.aa_requested
+                        AaActive = [uint64]$row.aa_active
+                        AaCoverageTests = [uint64]$row.aa_coverage_tests
+                        AaCoveredSamples = [uint64]$row.aa_covered_samples
+                        AaCoveredPixels = [uint64]$row.aa_covered_pixels
+                        AaShadedSamples = [uint64]$row.aa_shaded_samples
+                        AaShadedPixels = [uint64]$row.aa_shaded_pixels
+                        AaResolvedEdgePixels = [uint64]$row.aa_resolved_edge_pixels
+                        AaAllocationHighWater = [uint64]$row.aa_allocation_high_water
+                        AaFallbackReason = [uint64]$row.aa_fallback_reason
+                        AaFallback = [uint64]$row.aa_fallback
                         IndexSha256 = $hashes[$index][0]
                         PaletteSha256 = $hashes[$index][1]
                         FrameSha256 = $hashes[$index][2]
@@ -325,8 +349,8 @@ try {
                     NearestSamples = $nearestTotal
                     BilinearSamples = $bilinearTotal
                     IndexedTexelReads = $fetchTotal
-                    Scale = if ($mode.Name -eq "enhanced") { 1 } else { 0 }
-                    Workers = if ($mode.Name -eq "enhanced") { 1 } else { 0 }
+                    Scale = if ($mode.Name -in @("enhanced", "coverage4")) { 1 } else { 0 }
+                    Workers = if ($mode.Name -in @("enhanced", "coverage4")) { 1 } else { 0 }
                     RawPath = $rawPath
                 })
 
@@ -432,13 +456,20 @@ try {
         $enhancedFrames = @($allFrames | Where-Object {
             $_.Scene -eq $scenario.Key -and $_.Renderer -eq "enhanced" -and $_.Repeat -eq 1
         } | Sort-Object PresentIndex)
+        $coverage4Frames = @($allFrames | Where-Object {
+            $_.Scene -eq $scenario.Key -and $_.Renderer -eq "coverage4" -and $_.Repeat -eq 1
+        } | Sort-Object PresentIndex)
         if ($exactFrames.Count -ne $enhancedFrames.Count) {
             throw "$($scenario.Key) exact/enhanced capture frame counts differ: $($exactFrames.Count) vs $($enhancedFrames.Count)"
+        }
+        if ($exactFrames.Count -ne $coverage4Frames.Count) {
+            throw "$($scenario.Key) exact/coverage4 capture frame counts differ: $($exactFrames.Count) vs $($coverage4Frames.Count)"
         }
 
         $indexedEqual = 0
         $paletteEqual = 0
         $fullFrameEqual = 0
+        $coverage4PaletteEqual = 0
         for ($index = 0; $index -lt $exactFrames.Count; $index++) {
             $exact = $exactFrames[$index]
             $enhanced = $enhancedFrames[$index]
@@ -450,6 +481,15 @@ try {
             if ($exact.IndexSha256 -eq $enhanced.IndexSha256) { $indexedEqual++ }
             if ($exact.PaletteSha256 -eq $enhanced.PaletteSha256) { $paletteEqual++ }
             if ($exact.FrameSha256 -eq $enhanced.FrameSha256) { $fullFrameEqual++ }
+            $coverage4 = $coverage4Frames[$index]
+            if ($exact.PresentIndex -ne $coverage4.PresentIndex -or
+                $exact.ModPos -ne $coverage4.ModPos -or
+                $exact.VblFrame -ne $coverage4.VblFrame) {
+                throw "$($scenario.Key) exact/coverage4 capture timelines diverged at present $index"
+            }
+            if ($exact.PaletteSha256 -eq $coverage4.PaletteSha256) {
+                $coverage4PaletteEqual++
+            }
         }
         if ($paletteEqual -ne $exactFrames.Count) {
             throw "$($scenario.Key) enhanced indexed adapter changed the scene palette on $($exactFrames.Count - $paletteEqual) frames"
@@ -503,6 +543,8 @@ try {
             PaletteEqualFrames = $paletteEqual
             PaletteDifferentFrames = $exactFrames.Count - $paletteEqual
             FullFrameEqualFrames = $fullFrameEqual
+            Coverage4TimelineAlignedFrames = $coverage4Frames.Count
+            Coverage4PaletteEqualFrames = $coverage4PaletteEqual
             BaselineSample = $scenario.BaselineSample
             BaselineIndexMatch = $baselineIndexMatch
             BaselinePaletteMatch = $baselinePaletteMatch

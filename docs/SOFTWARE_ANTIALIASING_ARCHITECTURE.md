@@ -359,6 +359,73 @@ Across fixtures, scale 4 averages 0.057947 MAE, just above the original 0.05
 quality target. The target remains an acceptance gate for the new coverage
 and adaptive modes, not a claim about the current SSAA path.
 
+## Four-sample coverage implementation (2026-11-21)
+
+`VOODKA_REFERENCE.exe --aa=coverage4` now selects an enhanced-only fixed
+rotated-grid pattern with sample positions `(6,2)`, `(14,6)`, `(2,10)`, and
+`(10,14)` in sixteenths of a logical pixel. The public `scale` option remains
+independent: coverage4 forces four raster sample slots per logical pixel while
+`ssaa2` and `ssaa4` keep their original uniform grids. Each sample uses the
+existing fixed-point top-left edge rule and owns its own painter result or
+depth value. Geometry preparation, clipping, tile bins, scene submission order,
+and exact replay are shared with the existing path. P3 dual-map material index
+addition continues to shade each visible sample with its original arithmetic.
+
+The implementation reuses the renderer's bounded scale-2 color and depth
+storage as four sample slots per logical pixel. This avoids a second full
+sample/depth allocation and keeps the frame within the existing 96 MiB
+renderer budget. When statistics are enabled, a 64,000-byte logical-pixel mask
+records distinct visible coverage. AA storage preflight happens before the
+frame begins; an AA-only allocation or budget failure releases the larger
+scratch and retries the complete enhanced frame at scale 1. If that retry
+cannot begin, the existing exact fallback owns the frame. No partially
+resolved AA image is committed. Versioned AA config and statistics APIs keep
+the assembly-facing renderer-options layout unchanged. Capture CSV records
+requested and active modes, coverage and shading counts, resolved edges,
+allocation high-water, and fallback state. The launch log also names the
+selected mode, scale, filter, color space, output, and worker count.
+
+Shading runs once at the centroid of visible samples for ordinary full
+coverage pixels. Boundary pixels can shade each visible sample. Materials with
+the high-frequency hint can request the same behavior; P3 index-add materials
+always sample individually. Existing mip, anisotropic, and EWA paths still
+choose texture footprints independently. Resolve averages working palette
+colors in the selected color space, quantizes once for indexed output, applies
+ordered dither after resolve, or writes RGBA8 sRGB. The window enlargement
+remains point sampled.
+
+The independent geometry oracle and enhanced-renderer unit test pass the
+following coverage4 checks: static phase repeatability, serial/four-worker
+byte equality, shared-edge ownership without cracks, painter order, per-sample
+depth order, clipping guards, indexed/ordered-dither/RGBA output, compatibility
+and linear palette resolve, AA statistics, and injected allocation failure
+with a complete scale-1 frame. Coverage4 was also captured through P1-P8; the
+P6/P7 indexed effects remain on their existing scene paths. Replayed P2 palette
+transition frames (474 total) and P5 live-water frames (222 total) matched
+between repeated coverage4 runs, retained exact palette hashes on every frame,
+and recorded the expected active mode without renderer fallback. Representative
+P2, P4, P5, and P8 images were visually inspected. Capture and report files
+remain in ignored `port/build/Release/aa-coverage4-*` directories.
+
+The fixed pattern averages 0.083090 boundary coverage MAE across the five
+flat-color fixtures, compared with 0.149521 for scale 2 and 0.057947 for scale
+4. Mean thin-feature recall is 0.905100 versus 0.830902 at scale 2. The
+perspective-textured ramp scored 27.223 dB PSNR, 0.880342 SSIM, 13.006 indexed
+levels boundary color MAE, 5.021 Delta E76, and 0.963881 edge-contrast ratio.
+The sliver remains hardest at 0.123102 coverage MAE and 0.7615 recall. These
+results improve on scale 2 but do not meet the 0.05 coverage gate; that gate
+remains assigned to adaptive refinement.
+
+On the AMD Ryzen 5 3600, paired deterministic timeline captures reported
+coverage4 P2 p50/p95 presentation intervals of 28.1/34.2 ms and P5 intervals
+of 11.1/24.7 ms. Enhanced scale-1 comparison intervals were 15.7/20.3 ms on
+P2 and 7.5/16.5 ms on P5; exact intervals were about 6.9/7.1 ms. These
+captures include timeline replay, recording, D3D presentation, and host
+scheduling, so they are not isolated CPU raster timings. Both coverage4 scene
+p95 values exceed the 14.29 ms playback budget. Keep this mode opt-in until
+P3 profiling and optimization establish the accepted quality/performance
+trade-off.
+
 ## Prioritized implementation checklist
 
 The checklist records implementation status and evidence. A checked item
@@ -411,23 +478,28 @@ this gate.
 
 ### P2 — Implement four-sample coverage in the enhanced geometry path
 
-- [ ] Reuse triangle setup, tile bins, clipping, and scene order. Add a fixed
+- [x] Reuse triangle setup, tile bins, clipping, and scene order. Add a fixed
   four-position sample pattern and per-sample coverage mask.
-- [ ] Preserve per-sample painter ownership in P1/P3/P4/P8 and per-sample depth
+- [x] Preserve per-sample painter ownership in P1/P3/P4/P8 and per-sample depth
   behavior in P2/P5.
-- [ ] Shade interiors once at a valid centroid. Add a material-controlled
+- [x] Shade interiors once at a valid centroid. Add a material-controlled
   sample-shading option for boundaries and high-frequency cases.
-- [ ] Resolve palette colors through the captured palette and selected color
+- [x] Resolve palette colors through the captured palette and selected color
   space; quantize once or emit RGBA8.
-- [ ] Include all buffers and worker scratch in storage preflight. Fall back
+- [x] Include all buffers and worker scratch in storage preflight. Fall back
   for the whole frame on resource failure and report the reason.
-- [ ] Preserve current exact callbacks and keep the DOS and shipped exact
+- [x] Preserve current exact callbacks and keep the DOS and shipped exact
   renderer paths untouched.
 
 **Gate:** all synthetic ownership fixtures pass; serial and parallel outputs
 are byte-identical; palette transitions, order, and frame capture metadata
 remain deterministic; allocation-failure injection produces a complete
-non-AA or exact frame without partial output.
+non-AA or exact frame without partial output. Coverage4 topology, order, depth,
+clipping, worker parity, output modes, and injected allocation fallback pass.
+Repeated deterministic P2/P5 runs are identical (474/474 and 222/222 frames);
+coverage4 retains the exact palette on all replayed frames and reports active
+mode without renderer fallback. The separate 0.05 quality gate remains open for
+P4; P2 establishes a fixed coverage baseline at 0.083090 mean boundary MAE.
 
 ### P3 — Benchmark and qualify the four-sample mode
 

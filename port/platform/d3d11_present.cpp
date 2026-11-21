@@ -485,7 +485,12 @@ void recInit(const char* dir) {
     std::fprintf(g_recMeta,
         "present_index,vbl_frame,qpc_us,modpos,renderer_frame,worker_count,"
         "primitive_count,tile_count,covered_samples,shaded_samples,"
-        "nearest_samples,bilinear_samples,indexed_texel_reads,fallback\n");
+        "nearest_samples,bilinear_samples,indexed_texel_reads,fallback,"
+        "aa_requested,aa_active,aa_coverage_tests,aa_covered_samples,"
+        "aa_covered_pixels,aa_shaded_samples,aa_shaded_pixels,"
+        "aa_resolved_edge_pixels,aa_refinement_requested,"
+        "aa_refinement_granted,aa_allocation_high_water,"
+        "aa_fallback_reason,aa_fallback\n");
     g_presentIndex = 0;
     vk_enhanced_set_stats_enabled(1);
 #endif
@@ -529,8 +534,11 @@ static void recPush(const uint8_t* frame) {
     if (g_recMeta) {
         VoodkaEnhancedRendererStats stats{};
         if (!vk_enhanced_get_last_stats(&stats)) stats = {};
+        VoodkaEnhancedAAStatsV1 aaStats{};
+        if (!vk_enhanced_get_last_aa_stats_v1(&aaStats)) aaStats = {};
         std::fprintf(g_recMeta,
-            "%llu,%llu,%llu,%u,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
+            "%llu,%llu,%llu,%u,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
+            "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
             static_cast<unsigned long long>(g_presentIndex++),
             static_cast<unsigned long long>(getFrameCounter()),
             static_cast<unsigned long long>(getQpcUs()),
@@ -544,7 +552,20 @@ static void recPush(const uint8_t* frame) {
             static_cast<unsigned long long>(stats.nearest_samples),
             static_cast<unsigned long long>(stats.bilinear_samples),
             static_cast<unsigned long long>(stats.indexed_texel_reads),
-            static_cast<unsigned long long>(stats.fallback));
+            static_cast<unsigned long long>(stats.fallback),
+            static_cast<unsigned long long>(aaStats.requested_mode),
+            static_cast<unsigned long long>(aaStats.active_mode),
+            static_cast<unsigned long long>(aaStats.coverage_tests),
+            static_cast<unsigned long long>(aaStats.covered_samples),
+            static_cast<unsigned long long>(aaStats.covered_pixels),
+            static_cast<unsigned long long>(aaStats.shaded_samples),
+            static_cast<unsigned long long>(aaStats.shaded_pixels),
+            static_cast<unsigned long long>(aaStats.resolved_edge_pixels),
+            static_cast<unsigned long long>(aaStats.refinement_requested),
+            static_cast<unsigned long long>(aaStats.refinement_granted),
+            static_cast<unsigned long long>(aaStats.allocation_high_water),
+            static_cast<unsigned long long>(aaStats.fallback_reason),
+            static_cast<unsigned long long>(aaStats.fallback));
         if (g_recStopAfterLast && modpos >= g_recModPosLast)
             requestQuit();
     }

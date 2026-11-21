@@ -214,13 +214,26 @@ VoodkaEnhancedRendererOptions rendererOptions(const Options& options) {
 bool render(const std::vector<TriangleJob>& triangles,
             const std::vector<PointJob>& points,
             const Options& options, Surface& surface,
-            bool configureRenderer = true) {
+            bool configureRenderer = true,
+            uint32_t aaMode = VK_ENHANCED_AA_NONE) {
     ScalarUvOracleScope scalarOracleScope(options.scalarUvOracle);
     if (configureRenderer) {
         if (options.failWorkerStart)
             vk_enhanced_test_fail_next_worker_start();
+        const VoodkaEnhancedAAConfigV1 aaConfig{
+            sizeof(VoodkaEnhancedAAConfigV1),
+            VK_ENHANCED_AA_CONFIG_VERSION_1,
+            aaMode,
+            VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+                VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+            0, 0};
         const VoodkaEnhancedRendererOptions config = rendererOptions(options);
-        if (!vk_enhanced_configure(&config)) return false;
+        const bool configured = aaMode == VK_ENHANCED_AA_COVERAGE4
+            ? vk_enhanced_configure(&config) &&
+                  vk_enhanced_configure_aa_v1(&aaConfig)
+            : vk_enhanced_configure_aa_v1(&aaConfig) &&
+                  vk_enhanced_configure(&config);
+        if (!configured) return false;
     }
     if (!vk_enhanced_begin_frame(&surface.frame, surface.worker.get()))
         return false;
@@ -3532,6 +3545,160 @@ bool testRenderStatistics() {
                  "bilinear statistics", "coverage or bilinear-fetch counts disagree");
 }
 
+bool testCoverageAA() {
+    setGrayPalette();
+    const auto texture = solidTexture(220);
+    const TriangleJob job{
+        makeTriangle({91, 43, 5550, 0, 0},
+                     {263, 85, 5550, 0, 0},
+                     {109, 173, 5550, 0, 0}), texture.data()};
+    const Options serialOptions{1, 0, VK_ENHANCED_FILTER_NEAREST, 1, false,
+                                false,
+                                VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB};
+    const Options parallelOptions{1, 0, VK_ENHANCED_FILTER_NEAREST, 4, false,
+                                  false,
+                                  VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB};
+    Surface baseline(0), serial(0), parallel(0);
+    if (!check(render({job}, {}, serialOptions, baseline),
+               "coverage4 baseline", "none-mode reference failed"))
+        return false;
+
+    vk_enhanced_set_stats_enabled(1);
+    const bool serialRendered = render(
+        {job}, {}, serialOptions, serial, true, VK_ENHANCED_AA_COVERAGE4);
+    VoodkaEnhancedAAStatsV1 stats{};
+    const bool statsAvailable = vk_enhanced_get_last_aa_stats_v1(&stats) != 0;
+    const bool parallelRendered = render(
+        {job}, {}, parallelOptions, parallel, true,
+        VK_ENHANCED_AA_COVERAGE4);
+    vk_enhanced_set_stats_enabled(0);
+    if (!check(serialRendered && parallelRendered && statsAvailable,
+               "coverage4 rendering", "serial/parallel coverage frame failed"))
+        return false;
+    if (!check(serial.logicalPixels() == parallel.logicalPixels() &&
+                   serial.logicalPixels() != baseline.logicalPixels(),
+               "coverage4 worker parity",
+               "worker count changed the AA image or AA did not affect edges"))
+        return false;
+    if (!check(stats.struct_size == sizeof(stats) &&
+                   stats.version == VK_ENHANCED_AA_STATS_VERSION_1 &&
+                   stats.requested_mode == VK_ENHANCED_AA_COVERAGE4 &&
+                   stats.active_mode == VK_ENHANCED_AA_COVERAGE4 &&
+                   stats.coverage_tests >= stats.covered_samples &&
+                   stats.covered_samples > 0 && stats.covered_pixels > 0 &&
+                   stats.shaded_samples > 0 && stats.shaded_pixels > 0 &&
+                   stats.resolved_edge_pixels > 0 &&
+                   stats.allocation_high_water > 0 && stats.fallback == 0,
+               "coverage4 frame statistics",
+               "sample counts, resolve coverage, allocation, or mode metadata are invalid"))
+        return false;
+
+    for (const uint32_t colorSpace : {
+             VK_ENHANCED_COLOR_SPACE_COMPATIBILITY,
+             VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT}) {
+        Options spaceOptions = serialOptions;
+        spaceOptions.colorSpace = colorSpace;
+        Options spaceParallelOptions = parallelOptions;
+        spaceParallelOptions.colorSpace = colorSpace;
+        Surface spaceSerial(0), spaceParallel(0);
+        if (!check(render({job}, {}, spaceOptions, spaceSerial, true,
+                          VK_ENHANCED_AA_COVERAGE4) &&
+                       render({job}, {}, spaceParallelOptions, spaceParallel,
+                              true, VK_ENHANCED_AA_COVERAGE4) &&
+                       spaceSerial.logicalPixels() ==
+                           spaceParallel.logicalPixels(),
+                   "coverage4 palette resolve",
+                   "selected working color space changed across workers"))
+            return false;
+    }
+
+    if (!check(vk_enhanced_set_output_mode(
+                   VK_ENHANCED_OUTPUT_ORDERED_DITHER) != 0,
+               "coverage4 ordered dither", "could not select dither output"))
+        return false;
+    Surface ditherSerial(0), ditherParallel(0);
+    if (!check(render({job}, {}, serialOptions, ditherSerial, true,
+                    VK_ENHANCED_AA_COVERAGE4) &&
+                   render({job}, {}, parallelOptions, ditherParallel, true,
+                          VK_ENHANCED_AA_COVERAGE4) &&
+                   ditherSerial.logicalPixels() ==
+                       ditherParallel.logicalPixels(),
+               "coverage4 ordered dither",
+               "resolve/dither output changed across worker counts"))
+        return false;
+
+    // Coverage resolve must average truecolor working samples before the
+    // sRGB transfer, while keeping a valid indexed compatibility framebuffer.
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0,
+               "coverage4 RGBA", "could not select truecolor output"))
+        return false;
+    Surface rgbaSurface(0);
+    const bool rgbaRendered = render(
+        {job}, {}, serialOptions, rgbaSurface, true,
+        VK_ENHANCED_AA_COVERAGE4);
+    VoodkaEnhancedRgbaFrameV1 rgba{};
+    const bool rgbaAvailable = vk_enhanced_take_rgba_frame(&rgba) != 0;
+    bool foundFractionalEdge = false;
+    if (rgbaAvailable && rgba.pixels) {
+        for (uint32_t y = 0; y < kHeight && !foundFractionalEdge; ++y)
+            for (uint32_t x = 0; x < kWidth; ++x) {
+                const size_t i = static_cast<size_t>(y) * rgba.row_stride + x * 4u;
+                if (rgba.pixels[i] > 0 && rgba.pixels[i] < 255 &&
+                    rgba.pixels[i] == rgba.pixels[i + 1] &&
+                    rgba.pixels[i + 1] == rgba.pixels[i + 2] &&
+                    rgba.pixels[i + 3] == 255) {
+                    foundFractionalEdge = true;
+                    break;
+                }
+            }
+    }
+    if (!check(rgbaRendered && rgbaAvailable && foundFractionalEdge,
+               "coverage4 RGBA resolve",
+               "working-space samples were not resolved to a fractional sRGB edge"))
+        return false;
+
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0,
+               "coverage4 fallback", "could not restore indexed output"))
+        return false;
+    vk_enhanced_set_stats_enabled(1);
+    vk_enhanced_test_fail_next_aa_allocation();
+    Surface fallbackSurface(0);
+    const bool fallbackRendered = render(
+        {job}, {}, serialOptions, fallbackSurface, true,
+        VK_ENHANCED_AA_COVERAGE4);
+    VoodkaEnhancedAAStatsV1 fallbackStats{};
+    const bool fallbackStatsAvailable =
+        vk_enhanced_get_last_aa_stats_v1(&fallbackStats) != 0;
+    vk_enhanced_set_stats_enabled(0);
+    if (!check(fallbackRendered && fallbackStatsAvailable &&
+                   fallbackStats.requested_mode == VK_ENHANCED_AA_COVERAGE4 &&
+                   fallbackStats.active_mode == VK_ENHANCED_AA_NONE &&
+                   fallbackStats.fallback == 1 &&
+                   fallbackStats.fallback_reason ==
+                       VK_ENHANCED_AA_FALLBACK_ALLOCATION &&
+                   fallbackSurface.logicalPixels() == baseline.logicalPixels(),
+               "coverage4 allocation fallback",
+               "AA allocation failure did not produce one complete none-mode frame"))
+        return false;
+
+    VoodkaEnhancedAAConfigV1 invalidConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_COVERAGE4, 0, 0, 1};
+    if (!check(vk_enhanced_configure_aa_v1(&invalidConfig) == 0,
+               "coverage4 config validation",
+               "nonzero reserved field was accepted"))
+        return false;
+    const VoodkaEnhancedAAConfigV1 resetAA{
+        sizeof(VoodkaEnhancedAAConfigV1),
+        VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    return check(vk_enhanced_configure_aa_v1(&resetAA) != 0,
+                 "coverage4 config reset", "could not restore none mode");
+}
+
 bool testTileBinMemoryPreflightFallback() {
     constexpr size_t kMemoryBudgetBytes = 23u * 1024u * 1024u;
     constexpr uint32_t kTriangleCount = 600;
@@ -4708,6 +4875,7 @@ int main(int argc, char** argv) {
           testDitherAndRgbaOutput(reportDirectory) &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&
+          testCoverageAA() &&
           testTileBinMemoryPreflightFallback() &&
           testInternalResolutionAndPoint() &&
           testSyntheticFilterQuality(reportDirectory) &&
@@ -4718,7 +4886,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     std::puts("[enhanced_renderer] clipping, coverage, UVs, texture views, mip generation/cache, trilinear/anisotropic/EWA sampling and budgets, samplers, depth, "
-              "palette spaces/epochs/quantization, ordered dithering/RGBA output, statistics, scale, synthetic quality, "
+              "palette spaces/epochs/quantization, ordered dithering/RGBA output, coverage AA statistics/fallback, scale, synthetic quality, "
               "and workers passed");
     return 0;
 }

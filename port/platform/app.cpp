@@ -432,6 +432,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         }
         const std::string renderer = optionValue("--renderer");
         const std::string enhancedOutput = optionValue("--enhanced-output");
+        const std::string enhancedAa = optionValue("--aa");
         if (renderer == "exact") {
             vk::logPrint("[app] renderer=exact\n");
             if (!enhancedOutput.empty() && enhancedOutput != "indexed")
@@ -441,6 +442,13 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 VK_ENHANCED_RENDERER_TILED, 2, 1,
                 VK_ENHANCED_FILTER_BILINEAR, 0,
                 VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB};
+            VoodkaEnhancedAAConfigV1 aaConfig{
+                sizeof(VoodkaEnhancedAAConfigV1),
+                VK_ENHANCED_AA_CONFIG_VERSION_1,
+                VK_ENHANCED_AA_NONE,
+                VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+                    VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+                0, 0};
             uint32_t outputMode = VK_ENHANCED_OUTPUT_INDEXED;
             const std::string depth = optionValue("--enhanced-depth");
             const std::string filter = optionValue("--enhanced-filter");
@@ -450,6 +458,30 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                                     VK_ENHANCED_MAX_SCALE, options.scale) &&
                 parseRendererNumber("--enhanced-workers", 0,
                                     VK_ENHANCED_MAX_WORKERS, options.workers);
+            const bool enhancedScaleSpecified =
+                cmd.find("--enhanced-scale") != std::string::npos;
+            if (enhancedAa == "none") {
+                if (enhancedScaleSpecified && options.scale != 1)
+                    valid = false;
+                options.scale = 1;
+            } else if (enhancedAa == "coverage4") {
+                if (enhancedScaleSpecified && options.scale != 1)
+                    valid = false;
+                options.scale = 1;
+                aaConfig.mode = VK_ENHANCED_AA_COVERAGE4;
+            } else if (enhancedAa == "adaptive") {
+                aaConfig.mode = VK_ENHANCED_AA_ADAPTIVE;
+            } else if (enhancedAa == "ssaa2") {
+                if (enhancedScaleSpecified && options.scale != 2)
+                    valid = false;
+                options.scale = 2;
+            } else if (enhancedAa == "ssaa4") {
+                if (enhancedScaleSpecified && options.scale != 4)
+                    valid = false;
+                options.scale = 4;
+            } else if (!enhancedAa.empty()) {
+                valid = false;
+            }
             if (!depth.empty()) {
                 if (depth == "on") options.zbuffer = 1;
                 else if (depth == "off") options.zbuffer = 0;
@@ -484,7 +516,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 vk::logPrint("[app] enhanced color output requires the C++ presenter\n");
                 valid = false;
             }
-            if (valid && vk_enhanced_configure(&options) &&
+            if (valid && vk_enhanced_configure_aa_v1(&aaConfig) &&
+                vk_enhanced_configure(&options) &&
                 vk_enhanced_set_output_mode(outputMode)) {
                 const char* colorSpaceName =
                     options.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY
@@ -496,9 +529,14 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                         ? "ordered-dither"
                         : outputMode == VK_ENHANCED_OUTPUT_RGBA8
                             ? "rgba" : "indexed";
-                vk::logPrint("[app] renderer=enhanced%s scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u\n",
+                const char* aaName = !enhancedAa.empty()
+                    ? enhancedAa.c_str()
+                    : options.scale == 1 ? "none"
+                    : options.scale == 4 ? "ssaa4" : "ssaa2";
+                vk::logPrint("[app] renderer=enhanced%s aa=%s scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u\n",
                              renderer.empty() ? " (default)" : "",
-                             options.scale, options.zbuffer ? "on" : "off",
+                             aaName, options.scale,
+                             options.zbuffer ? "on" : "off",
                              options.filter == VK_ENHANCED_FILTER_BILINEAR
                                  ? "bilinear" : "nearest",
                              colorSpaceName, outputName,

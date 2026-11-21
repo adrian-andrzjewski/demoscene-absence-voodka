@@ -20,6 +20,17 @@ enum {
     VK_ENHANCED_SAMPLER_STATE_VERSION_1 = 1,
     VK_ENHANCED_SAMPLER_STATE_VERSION_2 = 2,
     VK_ENHANCED_FRAME_QUALITY_VERSION_1 = 1,
+    VK_ENHANCED_AA_CONFIG_VERSION_1 = 1,
+    VK_ENHANCED_AA_STATS_VERSION_1 = 1,
+    VK_ENHANCED_AA_NONE = 0,
+    VK_ENHANCED_AA_COVERAGE4 = 1,
+    VK_ENHANCED_AA_ADAPTIVE = 2,
+    VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES = 1,
+    VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS = 2,
+    VK_ENHANCED_AA_FALLBACK_NONE = 0,
+    VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET = 1,
+    VK_ENHANCED_AA_FALLBACK_ALLOCATION = 2,
+    VK_ENHANCED_AA_FALLBACK_RENDER = 3,
     VK_ENHANCED_TEXEL_INDEX8 = 1,
     VK_ENHANCED_TEXEL_RGB8 = 2,
     VK_ENHANCED_SAMPLER_FILTER_INHERIT = 0,
@@ -80,6 +91,37 @@ typedef struct VoodkaEnhancedRendererOptions {
     uint32_t workers; /* 0 = automatic, 1 = serial */
     uint32_t color_space; /* compatibility, display RGB, or linear light */
 } VoodkaEnhancedRendererOptions;
+
+/* Enhanced geometry AA is configured separately so the existing renderer
+ * options ABI and its scale semantics remain stable for assembly callers. */
+typedef struct VoodkaEnhancedAAConfigV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t mode;
+    uint32_t sample_shading;
+    uint32_t refinement_budget;
+    uint32_t reserved;
+} VoodkaEnhancedAAConfigV1;
+
+typedef struct VoodkaEnhancedAAStatsV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t requested_mode;
+    uint32_t active_mode;
+    uint64_t frame_id;
+    uint64_t coverage_tests;
+    uint64_t covered_samples;
+    uint64_t covered_pixels;
+    uint64_t shaded_samples;
+    uint64_t shaded_pixels;
+    uint64_t resolved_edge_pixels;
+    uint64_t refinement_requested;
+    uint64_t refinement_granted;
+    uint64_t allocation_high_water;
+    uint32_t fallback_reason;
+    uint32_t fallback;
+    uint64_t reserved[2];
+} VoodkaEnhancedAAStatsV1;
 
 typedef struct VoodkaEnhancedVertexInput {
     int32_t camera_x;
@@ -265,6 +307,8 @@ void vk_enhanced_get_mip_cache_stats(VoodkaEnhancedMipCacheStats* stats);
 #endif
 
 int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options);
+int vk_enhanced_configure_aa_v1(const VoodkaEnhancedAAConfigV1* config);
+uint32_t vk_enhanced_get_last_aa_stats_v1(VoodkaEnhancedAAStatsV1* stats);
 /* Output mode is global, opt-in, and must be selected outside a frame. */
 int vk_enhanced_set_output_mode(uint32_t mode);
 /* Consumes the completed RGBA output frame; returns zero when unavailable. */
@@ -301,6 +345,7 @@ uint32_t vk_enhanced_filter_backend_available(uint32_t backend);
 #endif
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 void vk_enhanced_test_fail_next_worker_start(void);
+void vk_enhanced_test_fail_next_aa_allocation(void);
 /* Test-only override for the renderer-owned dynamic frame-storage limit.
  * Zero restores the production limit. Must be set between frames. */
 int vk_enhanced_test_set_frame_memory_budget(uint64_t bytes);
@@ -377,6 +422,8 @@ void vk_enhanced_end_frame(VoodkaRenderFrameContext* frame,
 }
 
 static_assert(sizeof(VoodkaEnhancedRendererOptions) == 24);
+static_assert(sizeof(VoodkaEnhancedAAConfigV1) == 24);
+static_assert(sizeof(VoodkaEnhancedAAStatsV1) == 120);
 static_assert(sizeof(VoodkaEnhancedVertexInput) == 16);
 static_assert(sizeof(VoodkaEnhancedTriangleInput) == 48);
 static_assert(sizeof(VoodkaEnhancedMipLevelV1) == 32);

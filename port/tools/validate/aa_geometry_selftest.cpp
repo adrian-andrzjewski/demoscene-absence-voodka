@@ -174,11 +174,26 @@ VoodkaEnhancedRendererOptions optionsForScale(uint32_t scale,
 
 bool render(const std::vector<TriangleJob>& jobs, uint32_t scale,
             uint32_t zbuffer, Surface& surface, bool configure = true,
-            uint32_t workers = 1) {
+            uint32_t workers = 1,
+            uint32_t aaMode = VK_ENHANCED_AA_NONE,
+            uint32_t colorSpace = VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
     if (configure) {
-        const VoodkaEnhancedRendererOptions options =
+        const VoodkaEnhancedAAConfigV1 aaConfig{
+            sizeof(VoodkaEnhancedAAConfigV1),
+            VK_ENHANCED_AA_CONFIG_VERSION_1,
+            aaMode,
+            VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+                VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+            0, 0};
+        VoodkaEnhancedRendererOptions options =
             optionsForScale(scale, zbuffer, workers);
-        if (!vk_enhanced_configure(&options)) return false;
+        options.color_space = colorSpace;
+        const bool configured = aaMode == VK_ENHANCED_AA_COVERAGE4
+            ? vk_enhanced_configure(&options) &&
+                  vk_enhanced_configure_aa_v1(&aaConfig)
+            : vk_enhanced_configure_aa_v1(&aaConfig) &&
+                  vk_enhanced_configure(&options);
+        if (!configured) return false;
     }
     if (!vk_enhanced_begin_frame(&surface.frame, surface.worker.get()))
         return false;
@@ -585,6 +600,38 @@ bool renderAtScale(const Triangle& triangle, uint32_t scale,
     return true;
 }
 
+bool renderCoverage4Texture(const Triangle& triangle, const uint8_t* texture,
+                            std::vector<uint8_t>& output,
+                            uint32_t workers = 1,
+                            uint32_t colorSpace =
+                                VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
+    Surface surface;
+    // Keep scale=1 here to assert that geometry AA policy is independent of
+    // the public supersampling option.
+    if (!render({makeJob(triangle, texture)}, 1, 0, surface, true,
+                workers, VK_ENHANCED_AA_COVERAGE4, colorSpace))
+        return false;
+    output = surface.image();
+    return true;
+}
+
+bool renderAtCoverage4(const Triangle& triangle,
+                       std::vector<uint8_t>& output,
+                       uint32_t workers = 1,
+                       uint32_t colorSpace =
+                           VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
+    const std::vector<uint8_t> texture(256u * 256u, 255);
+    return renderCoverage4Texture(triangle, texture.data(), output, workers,
+                                  colorSpace);
+}
+
+bool renderCoverageJobs(const std::vector<TriangleJob>& jobs,
+                        uint32_t zbuffer, Surface& surface,
+                        uint32_t workers = 1) {
+    return render(jobs, 1, zbuffer, surface, true, workers,
+                  VK_ENHANCED_AA_COVERAGE4);
+}
+
 bool testPerspectiveAttributes() {
     std::vector<uint8_t> gradient(256u * 256u);
     for (uint32_t y = 0; y < 256; ++y)
@@ -645,6 +692,8 @@ bool runPerspectiveColorOracle(const std::string& reportDirectory) {
         triangle, gradient, coverage);
     std::array<QualityMetrics, 3> metrics{};
     std::array<std::vector<uint8_t>, 3> outputs;
+    std::vector<uint8_t> coverage4Output;
+    QualityMetrics coverage4Metrics{};
     const std::array<uint32_t, 3> scales{1, 2, 4};
     for (size_t i = 0; i < scales.size(); ++i) {
         Surface surface;
@@ -657,27 +706,44 @@ bool runPerspectiveColorOracle(const std::string& reportDirectory) {
             !std::isfinite(metrics[i].ssim) || metrics[i].boundaryPixels == 0)
             return false;
     }
-    std::printf("[aa_geometry] perspective-color PSNR s1=%.3f s2=%.3f s4=%.3f SSIM s1=%.6f s2=%.6f s4=%.6f\n",
+    if (!renderCoverage4Texture(triangle, gradient.data(), coverage4Output))
+        return false;
+    coverage4Metrics = comparePerspectiveColor(
+        coverage4Output, expected, coverage);
+    if (!std::isfinite(coverage4Metrics.psnr) ||
+        !std::isfinite(coverage4Metrics.ssim) ||
+        coverage4Metrics.boundaryPixels == 0)
+        return false;
+    std::printf("[aa_geometry] perspective-color PSNR s1=%.3f s2=%.3f s4=%.3f coverage4=%.3f SSIM s1=%.6f s2=%.6f s4=%.6f coverage4=%.6f\n",
                 metrics[0].psnr, metrics[1].psnr, metrics[2].psnr,
-                metrics[0].ssim, metrics[1].ssim, metrics[2].ssim);
+                coverage4Metrics.psnr, metrics[0].ssim, metrics[1].ssim,
+                metrics[2].ssim, coverage4Metrics.ssim);
     if (!reportDirectory.empty()) {
         std::ofstream csv(reportDirectory + "\\aa_perspective_color.csv",
                           std::ios::trunc);
         if (!csv) return false;
-        csv << "scale,psnr_db,ssim,boundary_color_mae,mean_delta_e76,"
+        csv << "mode,psnr_db,ssim,boundary_color_mae,mean_delta_e76,"
                "edge_contrast_ratio,boundary_pixels\n";
         for (size_t i = 0; i < scales.size(); ++i) {
             const QualityMetrics& m = metrics[i];
-            csv << scales[i] << ',' << m.psnr << ',' << m.ssim << ','
+            csv << "ssaa" << scales[i] << ',' << m.psnr << ',' << m.ssim << ','
                 << m.boundaryColorMae << ',' << m.meanDeltaE76 << ','
                 << m.edgeContrastRatio << ',' << m.boundaryPixels << '\n';
         }
+        csv << "coverage4," << coverage4Metrics.psnr << ','
+            << coverage4Metrics.ssim << ','
+            << coverage4Metrics.boundaryColorMae << ','
+            << coverage4Metrics.meanDeltaE76 << ','
+            << coverage4Metrics.edgeContrastRatio << ','
+            << coverage4Metrics.boundaryPixels << '\n';
         std::vector<uint8_t> referenceIndex(expected.size());
         for (size_t i = 0; i < expected.size(); ++i)
             referenceIndex[i] = static_cast<uint8_t>(std::clamp(
                 std::lround(expected[i]), 0l, 255l));
         writeRecord(reportDirectory + "\\aa_perspective_scale2.raw",
                     outputs[1]);
+        writeRecord(reportDirectory + "\\aa_perspective_coverage4.raw",
+                    coverage4Output);
         writeRecord(reportDirectory + "\\aa_perspective_reference32x.raw",
                     referenceIndex);
     }
@@ -695,6 +761,15 @@ bool renderTopologyChecks() {
         (0.25 + 0.75 * independentFlatShade(a.input) / 15.0));
     const int colorB = std::lround(200.0 *
         (0.25 + 0.75 * independentFlatShade(b.input) / 15.0));
+    const std::vector<TriangleJob> splitJobs{
+        makeJob(a, leftTexture.data()), makeJob(b, rightTexture.data())};
+    Surface coverageSplit, coverageSplitParallel;
+    if (!renderCoverageJobs(splitJobs, 0, coverageSplit) ||
+        !renderCoverageJobs(splitJobs, 0, coverageSplitParallel, 4) ||
+        coverageSplit.image() != coverageSplitParallel.image())
+        return false;
+    uint64_t coverageSplitError = 0;
+    uint64_t coverageSplitPixels = 0;
     for (uint32_t scale : {2u, 4u}) {
         Surface split;
         if (!render({makeJob(a, leftTexture.data()),
@@ -721,6 +796,10 @@ bool renderTopologyChecks() {
                 const int expected = static_cast<int>(std::lround(
                     static_cast<double>(colorSum) /
                     (kReferenceGrid * kReferenceGrid)));
+                if (coverageSplit.at(x, y) == 0) return false;
+                coverageSplitError += static_cast<uint64_t>(std::abs(
+                    static_cast<int>(coverageSplit.at(x, y)) - expected));
+                ++coverageSplitPixels;
                 referenceError += static_cast<uint64_t>(
                     std::abs(static_cast<int>(split.at(x, y)) - expected));
                 ++referencePixels;
@@ -729,6 +808,9 @@ bool renderTopologyChecks() {
                                  referencePixels;
         if (meanError > 6.0) return false;
     }
+    if (coverageSplitPixels == 0 ||
+        static_cast<double>(coverageSplitError) / coverageSplitPixels > 12.0)
+        return false;
 
     // Painter order is intentional for projected scene adapters.
     Surface orderAB, orderBA;
@@ -737,6 +819,15 @@ bool renderTopologyChecks() {
         !render({makeJob(a, rightTexture.data()), makeJob(a, leftTexture.data())},
                 2, 0, orderBA) ||
         orderAB.at(90, 90) == orderBA.at(90, 90))
+        return false;
+    Surface coverageOrderAB, coverageOrderBA;
+    if (!renderCoverageJobs(
+            {makeJob(a, leftTexture.data()), makeJob(a, rightTexture.data())},
+            0, coverageOrderAB) ||
+        !renderCoverageJobs(
+            {makeJob(a, rightTexture.data()), makeJob(a, leftTexture.data())},
+            0, coverageOrderBA) ||
+        coverageOrderAB.at(90, 90) == coverageOrderBA.at(90, 90))
         return false;
 
     // World adapters use per-pixel depth and must be order independent.
@@ -753,6 +844,17 @@ bool renderTopologyChecks() {
                 2, 1, depthNearFar) ||
         depthFarNear.image() != depthNearFar.image())
         return false;
+    Surface coverageDepthFarNear, coverageDepthNearFar;
+    if (!renderCoverageJobs(
+            {makeJob(farTriangle, leftTexture.data()),
+             makeJob(nearTriangle, rightTexture.data())},
+            1, coverageDepthFarNear) ||
+        !renderCoverageJobs(
+            {makeJob(nearTriangle, rightTexture.data()),
+             makeJob(farTriangle, leftTexture.data())},
+            1, coverageDepthNearFar) ||
+        coverageDepthFarNear.image() != coverageDepthNearFar.image())
+        return false;
 
     const Triangle clipped = makeTriangle(
         {{{-20.0, 35.25}, {125.5, -12.75}, {230.125, 155.5}}});
@@ -761,7 +863,15 @@ bool renderTopologyChecks() {
         !clipSurface.guardsIntact())
         return false;
     const std::vector<uint8_t> clippedImage = clipSurface.image();
+    Surface coverageClip;
+    if (!renderCoverageJobs({makeJob(clipped, leftTexture.data())}, 0,
+                            coverageClip) || !coverageClip.guardsIntact())
+        return false;
+    const std::vector<uint8_t> coverageClippedImage = coverageClip.image();
     return std::any_of(clippedImage.begin(), clippedImage.end(),
+                       [](uint8_t value) { return value != 0; }) &&
+           std::any_of(coverageClippedImage.begin(),
+                       coverageClippedImage.end(),
                        [](uint8_t value) { return value != 0; });
 }
 
@@ -779,7 +889,7 @@ bool runQualityOracle(const std::string& reportDirectory) {
         csv.open(reportDirectory + "\\aa_geometry_quality.csv",
                  std::ios::trunc);
         if (!csv) return false;
-        csv << "fixture,scale,boundary_coverage_mae,boundary_color_mae,psnr_db,"
+        csv << "fixture,mode,boundary_coverage_mae,boundary_color_mae,psnr_db,"
                "ssim,mean_delta_e76,edge_contrast_ratio,thin_feature_recall,"
                "boundary_pixels,thin_reference_pixels\n";
     }
@@ -787,10 +897,13 @@ bool runQualityOracle(const std::string& reportDirectory) {
     double scale1Error = 0.0;
     double scale2Error = 0.0;
     double scale4Error = 0.0;
+    double coverage4Error = 0.0;
     double scale2ThinRecall = 0.0;
     double scale1ThinRecall = 0.0;
+    double coverage4ThinRecall = 0.0;
     uint64_t fixtureCount = 0;
     std::vector<std::vector<uint8_t>> phaseImages;
+    std::vector<std::vector<uint8_t>> coveragePhaseImages;
     for (const Fixture& fixture : fixtures) {
         const Triangle triangle = makeTriangle(fixture.points);
         const std::vector<double> reference = supersampledCoverage(triangle);
@@ -801,6 +914,16 @@ bool runQualityOracle(const std::string& reportDirectory) {
                              fixture.name, scale);
                 return false;
             }
+        }
+        std::vector<uint8_t> coverage4Output;
+        std::vector<uint8_t> coverage4Repeat;
+        if (!renderAtCoverage4(triangle, coverage4Output) ||
+            !renderAtCoverage4(triangle, coverage4Repeat) ||
+            coverage4Output != coverage4Repeat) {
+            std::fprintf(stderr,
+                         "[aa_geometry] coverage4 render/repeat failed fixture=%s\n",
+                         fixture.name);
+            return false;
         }
         const auto repeated = [&]() {
             std::vector<uint8_t> pixels;
@@ -815,10 +938,12 @@ bool runQualityOracle(const std::string& reportDirectory) {
         const QualityMetrics m1 = compare(outputs[0], reference);
         const QualityMetrics m2 = compare(outputs[1], reference);
         const QualityMetrics m4 = compare(outputs[2], reference);
-        std::printf("[aa_geometry] %s boundary coverage mae: s1=%.6f s2=%.6f s4=%.6f thin: s1=%.4f s2=%.4f pixels=%llu\n",
+        const QualityMetrics mCoverage4 = compare(coverage4Output, reference);
+        std::printf("[aa_geometry] %s boundary coverage mae: s1=%.6f s2=%.6f s4=%.6f coverage4=%.6f thin: s1=%.4f s2=%.4f coverage4=%.4f pixels=%llu\n",
                     fixture.name, m1.boundaryCoverageMae,
                     m2.boundaryCoverageMae, m4.boundaryCoverageMae,
-                    m1.thinFeatureRecall, m2.thinFeatureRecall,
+                    mCoverage4.boundaryCoverageMae, m1.thinFeatureRecall,
+                    m2.thinFeatureRecall, mCoverage4.thinFeatureRecall,
                     static_cast<unsigned long long>(m2.thinReferencePixels));
         if (m2.boundaryPixels == 0 || m2.thinReferencePixels == 0 ||
             !std::isfinite(m2.ssim) || !std::isfinite(m4.psnr)) {
@@ -829,15 +954,19 @@ bool runQualityOracle(const std::string& reportDirectory) {
         scale1Error += m1.boundaryCoverageMae;
         scale2Error += m2.boundaryCoverageMae;
         scale4Error += m4.boundaryCoverageMae;
+        coverage4Error += mCoverage4.boundaryCoverageMae;
         scale1ThinRecall += m1.thinFeatureRecall;
         scale2ThinRecall += m2.thinFeatureRecall;
+        coverage4ThinRecall += mCoverage4.thinFeatureRecall;
         ++fixtureCount;
         if (csv) {
-            const std::array<QualityMetrics, 3> metrics{m1, m2, m4};
-            const std::array<uint32_t, 3> scales{1, 2, 4};
+            const std::array<QualityMetrics, 4> metrics{
+                m1, m2, m4, mCoverage4};
+            const std::array<const char*, 4> modes{
+                "ssaa1", "ssaa2", "ssaa4", "coverage4"};
             for (size_t i = 0; i < metrics.size(); ++i) {
                 const QualityMetrics& m = metrics[i];
-                csv << fixture.name << ',' << scales[i] << ','
+                csv << fixture.name << ',' << modes[i] << ','
                     << m.boundaryCoverageMae << ',' << m.boundaryColorMae << ','
                     << m.psnr << ',' << m.ssim << ',' << m.meanDeltaE76 << ','
                     << m.edgeContrastRatio << ',' << m.thinFeatureRecall << ','
@@ -863,15 +992,21 @@ bool runQualityOracle(const std::string& reportDirectory) {
                 supersampledCoverage(phaseTriangle);
             std::vector<uint8_t> phaseImage;
             std::vector<uint8_t> repeatedPhase;
+            std::vector<uint8_t> coveragePhase;
+            std::vector<uint8_t> coveragePhaseRepeat;
             if (!renderAtScale(phaseTriangle, 2, phaseImage) ||
                 !renderAtScale(phaseTriangle, 2, repeatedPhase) ||
-                phaseImage != repeatedPhase)
+                phaseImage != repeatedPhase ||
+                !renderAtCoverage4(phaseTriangle, coveragePhase) ||
+                !renderAtCoverage4(phaseTriangle, coveragePhaseRepeat) ||
+                coveragePhase != coveragePhaseRepeat)
                 return false;
             phaseImages.push_back(phaseImage);
+            coveragePhaseImages.push_back(coveragePhase);
             if (csv) {
                 const QualityMetrics phaseMetrics =
                     compare(phaseImage, phaseReference);
-                csv << fixture.name << "_phase" << phaseIndex << ",2,"
+                csv << fixture.name << "_phase" << phaseIndex << ",ssaa2,"
                     << phaseMetrics.boundaryCoverageMae << ','
                     << phaseMetrics.boundaryColorMae << ','
                     << phaseMetrics.psnr << ',' << phaseMetrics.ssim << ','
@@ -880,6 +1015,19 @@ bool runQualityOracle(const std::string& reportDirectory) {
                     << phaseMetrics.thinFeatureRecall << ','
                     << phaseMetrics.boundaryPixels << ','
                     << phaseMetrics.thinReferencePixels << '\n';
+                const QualityMetrics coveragePhaseMetrics =
+                    compare(coveragePhase, phaseReference);
+                csv << fixture.name << "_phase" << phaseIndex
+                    << ",coverage4,"
+                    << coveragePhaseMetrics.boundaryCoverageMae << ','
+                    << coveragePhaseMetrics.boundaryColorMae << ','
+                    << coveragePhaseMetrics.psnr << ','
+                    << coveragePhaseMetrics.ssim << ','
+                    << coveragePhaseMetrics.meanDeltaE76 << ','
+                    << coveragePhaseMetrics.edgeContrastRatio << ','
+                    << coveragePhaseMetrics.thinFeatureRecall << ','
+                    << coveragePhaseMetrics.boundaryPixels << ','
+                    << coveragePhaseMetrics.thinReferencePixels << '\n';
             }
         }
         if (!reportDirectory.empty() && std::strcmp(fixture.name, "shallow") == 0) {
@@ -898,16 +1046,21 @@ bool runQualityOracle(const std::string& reportDirectory) {
     scale1Error /= fixtureCount;
     scale2Error /= fixtureCount;
     scale4Error /= fixtureCount;
+    coverage4Error /= fixtureCount;
     scale1ThinRecall /= fixtureCount;
     scale2ThinRecall /= fixtureCount;
-    std::printf("[aa_geometry] fixtures=%llu boundary_mae scale1=%.6f scale2=%.6f scale4=%.6f thin_recall scale1=%.6f scale2=%.6f\n",
+    coverage4ThinRecall /= fixtureCount;
+    std::printf("[aa_geometry] fixtures=%llu boundary_mae scale1=%.6f scale2=%.6f scale4=%.6f coverage4=%.6f thin_recall scale1=%.6f scale2=%.6f coverage4=%.6f\n",
                 static_cast<unsigned long long>(fixtureCount),
-                scale1Error, scale2Error, scale4Error,
-                scale1ThinRecall, scale2ThinRecall);
+                scale1Error, scale2Error, scale4Error, coverage4Error,
+                scale1ThinRecall, scale2ThinRecall, coverage4ThinRecall);
     bool phaseChanged = false;
     for (size_t i = 1; i < phaseImages.size(); ++i)
         phaseChanged |= phaseImages[i] != phaseImages[0];
-    return phaseChanged && testPerspectiveAttributes() &&
+    bool coveragePhaseChanged = false;
+    for (size_t i = 1; i < coveragePhaseImages.size(); ++i)
+        coveragePhaseChanged |= coveragePhaseImages[i] != coveragePhaseImages[0];
+    return phaseChanged && coveragePhaseChanged && testPerspectiveAttributes() &&
            runPerspectiveColorOracle(reportDirectory) &&
            scale2Error <= scale1Error + 1.0e-6 &&
            scale4Error <= scale1Error + 1.0e-6 &&

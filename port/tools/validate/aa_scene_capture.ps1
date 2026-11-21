@@ -7,6 +7,8 @@ param(
     [int[]]$Parts = @(1, 2, 3, 4, 5, 6, 7, 8),
     [ValidateSet("exact", "enhanced")]
     [string[]]$Renderers = @("exact", "enhanced"),
+    [ValidateSet("none", "coverage4", "ssaa2", "ssaa4")]
+    [string]$EnhancedAA = "ssaa2",
     [ValidateRange(2500, 30000)]
     [int]$AutoCloseMilliseconds = 3500
 )
@@ -67,8 +69,14 @@ try {
                 "--renderer=$renderer"
             )
             if ($renderer -eq "enhanced") {
+                $enhancedScale = switch ($EnhancedAA) {
+                    { $_ -in @("none", "coverage4") } { 1 }
+                    "ssaa4" { 4 }
+                    default { 2 }
+                }
                 $arguments += @(
-                    "--enhanced-scale=2",
+                    "--aa=$EnhancedAA",
+                    "--enhanced-scale=$enhancedScale",
                     "--enhanced-depth=on",
                     "--enhanced-filter=bilinear",
                     "--enhanced-color-space=display",
