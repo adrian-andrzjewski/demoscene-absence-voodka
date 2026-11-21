@@ -73,10 +73,21 @@ starts. The P1-through-P8 launches all completed in the validated run, and a
 direct default P1 launch confirmed the enhanced-default and six-scene geometry
 startup messages in `voodka.log`. Recorded P1/P3/P4/P8 frames reported nonzero
 enhanced primitive counts and no fallback, and one frame from each scene was
-inspected visually. The scene runs do not establish whole-demo visual
+inspected visually. Full enhanced-default playback reached P1/P2/P3/P5/P6/P7/P8
+in the authored timeline, crossed P5 into P6, and exited normally. The final
+log reported 10,312 geometry presents, 7,303 compatibility presents, and zero
+enhanced fallbacks. P4 is a separately selected scene and passed its own smoke
+and visual capture. These checks do not establish whole-demo visual
 equivalence or hardware-independent frame-time claims. Synchronized P2/P5
 capture evidence and its timing limits are recorded in
 [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md#p6-bounded-frame-storage-and-exact-fallback).
+
+`render.enhanced_p5_exit` runs P5 through its `0x1b40` exit boundary. The old
+epilogue restored 0x28 bytes after reserving 0x38 bytes, leaving the return
+address 16 bytes out of place and crashing when the scene returned. The
+epilogue now restores the full frame; the 50.8-second P5 exit test and complete
+enhanced-default playback pass. An explicit exact-mode P5 exit run also
+returned normally at the same boundary.
 
 The Release `enhanced_renderer_bench --color-space display` run on an AMD
 Ryzen 5 3600 (12 logical processors) measured the synthetic mixed-128 triangle

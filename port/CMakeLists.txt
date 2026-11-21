@@ -1331,6 +1331,10 @@ add_test(NAME render.enhanced_p5_scene
          COMMAND VOODKA_REFERENCE --libxmp-audio
                  --part 5 --auto-close-ms 2500)
 set_tests_properties(render.enhanced_p5_scene PROPERTIES TIMEOUT 30)
+add_test(NAME render.enhanced_p5_exit
+         COMMAND VOODKA_REFERENCE --libxmp-audio
+                 --part 5 --auto-close-ms 80000)
+set_tests_properties(render.enhanced_p5_exit PROPERTIES TIMEOUT 100)
 foreach(part RANGE 1 8)
     if(part EQUAL 2 OR part EQUAL 5)
         continue()
@@ -1460,6 +1464,7 @@ set(VOODKA_INTEGRATION_TESTS
     audio.reference_demo_close
     render.enhanced_p2_scene
     render.enhanced_p5_scene
+    render.enhanced_p5_exit
     render.enhanced_p1_scene
     render.enhanced_p3_scene
     render.enhanced_p4_scene
@@ -1622,6 +1627,7 @@ set_property(TEST
     audio.reference_demo_close
     render.enhanced_p2_scene
     render.enhanced_p5_scene
+    render.enhanced_p5_exit
     render.enhanced_p1_scene
     render.enhanced_p3_scene
     render.enhanced_p4_scene
@@ -1670,6 +1676,7 @@ set_property(TEST
     audio.reference_demo_close
     render.enhanced_p2_scene
     render.enhanced_p5_scene
+    render.enhanced_p5_exit
     APPEND PROPERTY LABELS "requires-wasapi")
 
 message(STATUS "VOODKA x64 port configured. NASM: ${CMAKE_ASM_NASM_COMPILER}")

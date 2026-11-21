@@ -514,7 +514,11 @@ scene_torus_ustep_village:
         jmp     .main
 .spieee:
 
-        add     rsp, 0x28
+        ; Restore the full 0x38-byte frame reserved above, including saved
+        ; incoming pointers at [rsp+0x20] and [rsp+0x28]. The former 0x28
+        ; epilogue left 16 bytes on the stack and returned into invalid memory
+        ; when this scene ended at ModPos 0x1b40.
+        add     rsp, 0x38
         pop     r15
         pop     r14
         pop     r13

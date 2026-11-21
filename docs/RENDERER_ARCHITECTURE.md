@@ -54,10 +54,19 @@ callback. `render.enhanced_p1_scene` through `render.enhanced_p8_scene` omit
 startup and execution under the configured defaults. A direct P1 launch also
 confirmed the enhanced-default and six-scene geometry messages in
 `voodka.log`. Captured P1/P3/P4/P8 frames had nonzero enhanced primitive counts
-and zero fallback; selected images were inspected. These checks do not
-establish full-timeline visual parity or scene-level frame-time improvement.
-The shipped `VOODKA.exe` remains exact-only by its assembly-only build
-contract.
+and zero fallback; selected images were inspected. Full enhanced-default
+playback reached the authored P1/P2/P3/P5/P6/P7/P8 timeline, crossed P5 into
+P6, and exited normally with 10,312 geometry presents, 7,303 compatibility
+presents, and zero enhanced fallbacks. P4 is outside that song schedule and
+passed its separate scene smoke. These checks do not establish full-timeline
+visual parity or scene-level frame-time improvement. The shipped
+`VOODKA.exe` remains exact-only by its assembly-only build contract.
+
+The P5 boundary regression test, `render.enhanced_p5_exit`, exercises the
+scene's return at ModPos `0x1b40`. It also guards a stack imbalance found during
+full-playback validation: P5 reserved 0x38 bytes for its frame but restored
+only 0x28 bytes. Its epilogue now restores the complete frame before returning;
+both the default enhanced and explicit exact P5 exit runs pass.
 
 ## Current renderer inventory
 

@@ -109,6 +109,9 @@ ported and wired; the torus ustep village scene (P5) (`--part 5`, the
   (vk_vr_world_render_frame / vk_load_object / vk_prepare+VKdraw / textury) plus a
   torus ustep village (P5)-specific 128x128->256x256 water engine (`parts/water.p5.inc`), with its
   own World + TRASA camera data (`parts/p5_world.inc`, `parts/p5_trasa.inc`).
+  Its 0x1b40 scene exit now restores the full 0x38-byte stack frame (the old
+  0x28-byte epilogue shifted the return address); `render.enhanced_p5_exit`
+  protects the boundary, and full enhanced-default playback reaches P6 and P8.
   nad czerwonym lampa (P8) is now wired and runs crash-free (~70 fps with live animation): the
   frame-1 sort crash was nad czerwonym lampa (P8)'s `prepare`/`co_prepare` doubling con vertex indices
   into byte-space, so `rotate`'s rcalc/check writes (reference `rcalc[idx*2]`)
@@ -182,15 +185,15 @@ p2draw.asm + `prep_sort` in the swiatynia city / torus ustep village (P2/P5) ini
   `asset_viewer_selftest` (CTest `v3d.viewer_parse`) validates all 27
   (headers/counts/indexes/spin + the DATAS inventory counts + the world
   objects).
-- **Tests:** 109 CTests with Python (`port/build.ps1 -Config Release -Test`), sources in
+- **Tests:** 111 CTests with Python (`port/build.ps1 -Config Release -Test`), sources in
   `port/tools/validate/` (the old empty `port/tests/` was removed). Every
   test carries an explicit `unit` or `integration` label, set from the
   `VOODKA_UNIT_TESTS` / `VOODKA_INTEGRATION_TESTS` lists at the bottom of
   `port/CMakeLists.txt`; adding a test requires an intentional suite
-  decision. 43 unit + 65 integration + 1 unlabelled (`presentation.layout`,
+  decision. 43 unit + 67 integration + 1 unlabelled (`presentation.layout`,
   only run under `-TestSuite All`). Without Python, the three Python-driven
   provenance/relocation checks, baseline integrity check, and P4 full-frame
-  parity check are not registered (104 tests total).
+  parity check are not registered (106 tests total).
   - **Unit (43):** engine and CPU-renderer cross-checks, enhanced renderer
     raster/filter/quality checks, `processorek_nevosolek.raster`,
     `renderer.scanline_setup`, `renderer.water_ripple_step`, audio,
