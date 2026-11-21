@@ -70,7 +70,7 @@ because more than one path uses scanlines.
 | **P2** | Update camera/world state; render the VR world; draw the sun; wait/present; apply the scheduled palette commit. At the `0x0730` transition, fade to white, show the water picture/flash, then enter the separate Main2 world-and-water sequence. | Audio `GetModPos` selects camera, fade, flash, and phase boundaries; `WaitVbl` provides the retrace cadence. | Enhanced mode submits P2 triangles. Exact `vk_tm_face` remains the default and is the fallback for eligible commands after enhanced setup/binning failure; the remaining water/effect passes stay scene-specific. |
 | **P3** | Per loop, sample ModPos and update the tunnel parameters; build the tunnel lookup and scrolling copy, draw the sun, and present the current rolling-screen image. Then clear and prepare the next mesh frame, transform/sort/draw its dual-texture faces, and roll the screen ring for the next commit. Keep the palette flash at its existing retrace boundary. | One `WaitVbl` per frame; ModPos selects table-driven motion, palette ramp, flash flags, and exit. The port deliberately avoids a second retrace wait in the same iteration. | Enhanced mode uses compatibility presentation around the existing P3 software renderer. No enhanced geometry replacement or extra fallback path is active. |
 | **P4** | Wait/sample ModPos; update camera path and composed meshes; rotate/project and cull face centres; rotate normals; sort and draw faces; draw logo; then perform palette/picture outro events at their source positions. | `WaitVbl` plus audio ModPos drive camera records, flashes, and outro gates. | Exact path uses the production NASM `p4_raster.asm`; C++ is a parity model only. Enhanced mode wraps the resulting indexed frame through compatibility presentation. |
-| **P5** | Run the scene's palette/text intro passes, then update camera and morph state; render the shared VR world; draw the mirror/water target in its source order; update the ripple field; wait, draw sun, and present. Keep the water polygon and mirror bake tied to the same frame. | `GetModPos` selects flight/fade/scripted camera phases; `WaitVbl` and the scene's frame delta advance morph, angles, and ripple state. | Enhanced mode submits P5 world triangles. Eligible enhanced failures use the exact renderer; mirror and water passes remain on their dedicated scene kernels. |
+| **P5** | Run the scene's palette/text intro passes; update camera and morph state; draw the torus from its fixed camera into the screen; bake the mirrored strip into the water target; clear and render the shared VR world, including its water polygon; draw water and update the next ripple page; wait, draw sun, and present. Keep torus, mirror bake, world water polygon, and ripple update tied to the same frame. | `GetModPos` selects flight/fade/scripted camera phases; `WaitVbl` and the scene's frame delta advance morph, angles, and ripple state. | Enhanced mode submits P5 world triangles. Eligible enhanced failures use the exact renderer; mirror and water passes remain on their dedicated scene kernels. |
 | **P6** | Initialize white palette and fade toward `death.pal`; each frame select bump offsets, run `CalculateBump`, wait/present the indexed target, then sample ModPos for exit. | `WaitVbl` controls the per-frame bump animation; `GetModPos` gates fade and scene exit. | Enhanced mode uses compatibility presentation around the exact bump effect; no triangle backend route. |
 | **P7** | At each phase boundary, mix/load that phase's images and palette and perform the scheduled flash. Per frame: draw the current water page, calculate the next page, advance the page index, wait/present, then evaluate ModPos and the ending fade. | `WaitVbl` paces page updates; `GetModPos` selects phase, flash, and ending fade boundaries. | Enhanced mode uses compatibility presentation around the exact water effect; no triangle backend route. |
 | **P8** | Wait/sample ModPos and perform any flash; consume the camera record; update normal lookup and object/camera transforms; sort/draw faces; draw sun and control pass; advance rotation/fade. Outro pictures and palette changes explicitly present at their source boundaries. | `WaitVbl` drives frames; ModPos selects camera path, music-synchronized flashes, fades, and outro. | Exact path uses its scene-local NASM `face` kernel. Enhanced mode uses compatibility presentation; P8 geometry is not sent to the tiled backend. |
@@ -105,9 +105,9 @@ proven, the table records separate UV, palette, culling, or pass rules.
 - [`render_state.h`](../port/core/engine/render_state.h) and
   [`render_state.inc`](../port/core/engine/render_state.inc) define the
   established C/NASM frame, material, effect, triangle, worker, and P2/P5
-  profile ABIs, plus the versioned render sidecars described in P2 below. The
-  established offsets are preserved. The enhanced API also has versioned
-  texture, sampler, quality, and output records in
+  profile ABIs, plus the versioned render sidecars and static scene pass-plan
+  records described in P2/P3 below. The established offsets are preserved.
+  The enhanced API also has versioned texture, sampler, quality, and output records in
   [`enhanced_renderer.h`](../port/platform/enhanced_renderer.h).
 - The **V3D asset viewer** is a separate Win32/D3D11 diagnostic renderer with
   its own parser and GPU depth/raster behavior. It is useful for asset
@@ -755,7 +755,7 @@ they add no per-pixel validation.
 
 ### P3 — Isolate scene adapters from kernel selection
 
-- [ ] Define ordered pass descriptions for scene setup, draw/effect, palette
+- [x] Define ordered pass descriptions for scene setup, draw/effect, palette
   commit, and present. Preserve current inline call order initially.
 - [ ] Convert P2/P5 first because their object path is already shared. Keep
   their water passes outside the world geometry adapter.
@@ -763,6 +763,44 @@ they add no per-pixel validation.
   rewriting their mesh generation, matrix arithmetic, or painter traversal.
 - [ ] Add compatibility adapters for P1/P3/P6/P7 so the frame/output service
   can identify their indexed effects without treating them as triangles.
+
+#### P3 ordered pass plan decisions and evidence
+
+[`render_state.h`](../port/core/engine/render_state.h) appends the sized,
+versioned `VoodkaRenderPassPlanV1` and `VoodkaRenderPassStepV1` records without
+changing any established or existing V1 offsets. The matching NASM constants
+are in [`render_state.inc`](../port/core/engine/render_state.inc), and
+[`render_contract_abi.asm`](../port/core/engine/render_contract_abi.asm)
+exports their sizes, field offsets, and policy IDs to
+`renderer_contract.layout`. The reference renderer's
+[`scene_pass_plan.h`](../port/platform/scene_pass_plan.h) query
+`vk_render_get_scene_pass_plan_v1` returns an immutable process-lifetime plan
+for P1 through P8 and null for unsupported scene IDs. The exact-only
+executable keeps its existing assembly-owned schedule and does not link this
+optional metadata query.
+
+Each step labels its scene phase, source ordinal, pass kind, scene-specific
+operation, and cadence (`once`, `per frame`, or conditional). Phase labels may
+recur, which describes P7's phase mix/load/flash between water-loop runs.
+Conditional steps do not duplicate ModPos or retrace gates: the assembly scene
+driver retains timeline ownership, and the static plan is descriptive metadata
+rather than a scheduler. Setup, geometry/effect, palette commits, waits, and
+presents stay in the existing inline order. In particular the plan preserves
+P1's palette change after presentation, P2's scheduled palette commit after
+present, P3's presentation before preparing the next mesh image, P5's fixed-
+camera torus draw then mirror bake then world/water path, and P7's water draw
+before ripple update and page advance.
+
+The Release exact `VOODKA` and reference targets build. The new
+`renderer_contract.pass_plan` unit test validates all eight plan versions,
+IDs, step fields, phase-block ordinals, cadence and pass-kind values, range
+rejection, and source-order invariants for P1/P2/P3/P5/P7. The extended
+`renderer_contract.layout` test compares the new records' actual C++ sizes and
+field offsets against the NASM manifest. All 39 Release unit tests and all
+eight `render.enhanced_pN_scene` runtime smokes passed. The plan lookup is not
+called by scene or pixel loops and performs no work unless a caller requests
+metadata; no render-timing or performance claim is made for this data-only
+contract.
 
 ### P4 — Consolidate proven scanline mechanics
 

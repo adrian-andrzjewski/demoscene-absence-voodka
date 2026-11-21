@@ -449,3 +449,67 @@
 %define RFD1_MATERIALS                               80
 %define RFD1_MATERIAL_COUNT                          88
 %define RFD1_RESERVED                                92
+
+; Static, source-ordered scene pass plan sidecars.
+%define VK_RENDER_PASS_PLAN_VERSION_1                 1
+%define VK_RENDER_PASS_PLAN_V1_SIZE                   24
+%define VK_RENDER_PASS_STEP_VERSION_1                 1
+%define VK_RENDER_PASS_STEP_V1_SIZE                   32
+%define VK_RENDER_PASS_PHASE_SETUP                    0
+%define VK_RENDER_PASS_PHASE_INTRO                    1
+%define VK_RENDER_PASS_PHASE_FRAME                    2
+%define VK_RENDER_PASS_PHASE_TRANSITION               3
+%define VK_RENDER_PASS_PHASE_SECONDARY                4
+%define VK_RENDER_PASS_PHASE_OUTRO                    5
+%define VK_RENDER_PASS_KIND_SCENE_SETUP               1
+%define VK_RENDER_PASS_KIND_STATE_UPDATE              2
+%define VK_RENDER_PASS_KIND_GEOMETRY                  3
+%define VK_RENDER_PASS_KIND_EFFECT                    4
+%define VK_RENDER_PASS_KIND_PALETTE_COMMIT            5
+%define VK_RENDER_PASS_KIND_WAIT_RETRACE              6
+%define VK_RENDER_PASS_KIND_PRESENT                   7
+%define VK_RENDER_PASS_CADENCE_ONCE                   0
+%define VK_RENDER_PASS_CADENCE_PER_FRAME              1
+%define VK_RENDER_PASS_CADENCE_CONDITIONAL            2
+%define VK_RENDER_PASS_OP_SCENE_SETUP                 1
+%define VK_RENDER_PASS_OP_STATE_UPDATE                2
+%define VK_RENDER_PASS_OP_CAMERA_MORPH_UPDATE         3
+%define VK_RENDER_PASS_OP_WORLD_DRAW                  4
+%define VK_RENDER_PASS_OP_OBJECT_DRAW                 5
+%define VK_RENDER_PASS_OP_INDEXED_DRAW                6
+%define VK_RENDER_PASS_OP_TUNNEL_DRAW                 7
+%define VK_RENDER_PASS_OP_BUMP_DRAW                   8
+%define VK_RENDER_PASS_OP_WATER_DRAW                  9
+%define VK_RENDER_PASS_OP_MIRROR_BAKE                 10
+%define VK_RENDER_PASS_OP_RIPPLE_UPDATE               11
+%define VK_RENDER_PASS_OP_SUN_DRAW                    12
+%define VK_RENDER_PASS_OP_LOGO_DRAW                   13
+%define VK_RENDER_PASS_OP_SPRITE_DRAW                 14
+%define VK_RENDER_PASS_OP_IMAGE_DRAW                  15
+%define VK_RENDER_PASS_OP_SCREEN_ROLL                 16
+%define VK_RENDER_PASS_OP_PHASE_MIX                   17
+%define VK_RENDER_PASS_OP_PALETTE_LOAD                18
+%define VK_RENDER_PASS_OP_PALETTE_FADE                19
+%define VK_RENDER_PASS_OP_PALETTE_FLASH               20
+%define VK_RENDER_PASS_OP_PALETTE_RESTORE             21
+%define VK_RENDER_PASS_OP_WAIT_RETRACE                22
+%define VK_RENDER_PASS_OP_FRAME_PRESENT               23
+%define VK_RENDER_PASS_OP_SCENE_OUTRO                 24
+%define VK_RENDER_PASS_OP_PAGE_ADVANCE                25
+
+; VoodkaRenderPassStepV1
+%define RPS1_STRUCT_SIZE                              0
+%define RPS1_VERSION                                  4
+%define RPS1_PHASE                                    8
+%define RPS1_ORDINAL                                  12
+%define RPS1_KIND                                     16
+%define RPS1_OPERATION                                20
+%define RPS1_CADENCE                                  24
+%define RPS1_FLAGS                                    28
+
+; VoodkaRenderPassPlanV1
+%define RPP1_STRUCT_SIZE                              0
+%define RPP1_VERSION                                  4
+%define RPP1_SCENE_ID                                 8
+%define RPP1_STEP_COUNT                               12
+%define RPP1_STEPS                                    16

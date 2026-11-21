@@ -76,6 +76,51 @@ enum {
     VK_RENDER_SCENE_P6 = 6,
     VK_RENDER_SCENE_P7 = 7,
     VK_RENDER_SCENE_P8 = 8,
+    VK_RENDER_PASS_PLAN_VERSION_1 = 1,
+    VK_RENDER_PASS_PLAN_V1_SIZE = 24,
+    VK_RENDER_PASS_STEP_VERSION_1 = 1,
+    VK_RENDER_PASS_STEP_V1_SIZE = 32,
+    VK_RENDER_PASS_PHASE_SETUP = 0,
+    VK_RENDER_PASS_PHASE_INTRO = 1,
+    VK_RENDER_PASS_PHASE_FRAME = 2,
+    VK_RENDER_PASS_PHASE_TRANSITION = 3,
+    VK_RENDER_PASS_PHASE_SECONDARY = 4,
+    VK_RENDER_PASS_PHASE_OUTRO = 5,
+    VK_RENDER_PASS_KIND_SCENE_SETUP = 1,
+    VK_RENDER_PASS_KIND_STATE_UPDATE = 2,
+    VK_RENDER_PASS_KIND_GEOMETRY = 3,
+    VK_RENDER_PASS_KIND_EFFECT = 4,
+    VK_RENDER_PASS_KIND_PALETTE_COMMIT = 5,
+    VK_RENDER_PASS_KIND_WAIT_RETRACE = 6,
+    VK_RENDER_PASS_KIND_PRESENT = 7,
+    VK_RENDER_PASS_CADENCE_ONCE = 0,
+    VK_RENDER_PASS_CADENCE_PER_FRAME = 1,
+    VK_RENDER_PASS_CADENCE_CONDITIONAL = 2,
+    VK_RENDER_PASS_OP_SCENE_SETUP = 1,
+    VK_RENDER_PASS_OP_STATE_UPDATE = 2,
+    VK_RENDER_PASS_OP_CAMERA_MORPH_UPDATE = 3,
+    VK_RENDER_PASS_OP_WORLD_DRAW = 4,
+    VK_RENDER_PASS_OP_OBJECT_DRAW = 5,
+    VK_RENDER_PASS_OP_INDEXED_DRAW = 6,
+    VK_RENDER_PASS_OP_TUNNEL_DRAW = 7,
+    VK_RENDER_PASS_OP_BUMP_DRAW = 8,
+    VK_RENDER_PASS_OP_WATER_DRAW = 9,
+    VK_RENDER_PASS_OP_MIRROR_BAKE = 10,
+    VK_RENDER_PASS_OP_RIPPLE_UPDATE = 11,
+    VK_RENDER_PASS_OP_SUN_DRAW = 12,
+    VK_RENDER_PASS_OP_LOGO_DRAW = 13,
+    VK_RENDER_PASS_OP_SPRITE_DRAW = 14,
+    VK_RENDER_PASS_OP_IMAGE_DRAW = 15,
+    VK_RENDER_PASS_OP_SCREEN_ROLL = 16,
+    VK_RENDER_PASS_OP_PHASE_MIX = 17,
+    VK_RENDER_PASS_OP_PALETTE_LOAD = 18,
+    VK_RENDER_PASS_OP_PALETTE_FADE = 19,
+    VK_RENDER_PASS_OP_PALETTE_FLASH = 20,
+    VK_RENDER_PASS_OP_PALETTE_RESTORE = 21,
+    VK_RENDER_PASS_OP_WAIT_RETRACE = 22,
+    VK_RENDER_PASS_OP_FRAME_PRESENT = 23,
+    VK_RENDER_PASS_OP_SCENE_OUTRO = 24,
+    VK_RENDER_PASS_OP_PAGE_ADVANCE = 25,
 };
 
 // Scene-owned contract for the shared P2/P5 world walk. Offsets are byte
@@ -304,6 +349,35 @@ typedef struct VoodkaRenderFrameDescV1 {
     uint32_t reserved;
 } VoodkaRenderFrameDescV1;
 
+/* Static, source-ordered scene pass metadata. These records describe the
+ * existing scene-owned sequence for adapters and diagnostics; they do not
+ * schedule work or advance scene state. `phase` labels setup/intro/frame/
+ * transition/secondary/outro blocks. A scene may revisit a phase between
+ * loops; `ordinal` preserves source order within each contiguous phase block.
+ * Conditional cadence marks ModPos- or scene-state-gated passes. Flags and
+ * reserved fields are zero in V1. */
+typedef struct VoodkaRenderPassStepV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t phase;
+    uint32_t ordinal;
+    uint32_t kind;
+    uint32_t operation;
+    uint32_t cadence;
+    uint32_t flags;
+} VoodkaRenderPassStepV1;
+
+/* A plan and its immutable step array have process lifetime. Step order is
+ * descriptive: scene assembly retains execution ownership and may interleave
+ * conditional events according to its original timeline. */
+typedef struct VoodkaRenderPassPlanV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t scene_id;
+    uint32_t step_count;
+    const VoodkaRenderPassStepV1* steps;
+} VoodkaRenderPassPlanV1;
+
 // Shared P2/P5 world-loop entry points. The legacy entry retains its original
 // ten-argument ABI; new scene code supplies an immutable, sized profile.
 void vk_vr_world_render_frame(
@@ -445,6 +519,19 @@ static_assert(offsetof(VoodkaRenderFrameDescV1, profile) == 72);
 static_assert(offsetof(VoodkaRenderFrameDescV1, materials) == 80);
 static_assert(offsetof(VoodkaRenderFrameDescV1, material_count) == 88);
 static_assert(offsetof(VoodkaRenderFrameDescV1, reserved) == 92);
+
+static_assert(sizeof(VoodkaRenderPassStepV1) == VK_RENDER_PASS_STEP_V1_SIZE);
+static_assert(offsetof(VoodkaRenderPassStepV1, phase) == 8);
+static_assert(offsetof(VoodkaRenderPassStepV1, ordinal) == 12);
+static_assert(offsetof(VoodkaRenderPassStepV1, kind) == 16);
+static_assert(offsetof(VoodkaRenderPassStepV1, operation) == 20);
+static_assert(offsetof(VoodkaRenderPassStepV1, cadence) == 24);
+static_assert(offsetof(VoodkaRenderPassStepV1, flags) == 28);
+
+static_assert(sizeof(VoodkaRenderPassPlanV1) == VK_RENDER_PASS_PLAN_V1_SIZE);
+static_assert(offsetof(VoodkaRenderPassPlanV1, scene_id) == 8);
+static_assert(offsetof(VoodkaRenderPassPlanV1, step_count) == 12);
+static_assert(offsetof(VoodkaRenderPassPlanV1, steps) == 16);
 #endif
 
 #endif
