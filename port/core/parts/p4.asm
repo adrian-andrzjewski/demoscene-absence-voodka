@@ -36,6 +36,7 @@ DEFAULT REL
 %include "pal.inc"
 %include "vodka.inc"
 %include "render_state.inc"
+%include "render_profile.inc"
 %include "p4_mesh_plan.inc"
 
 extern _screen
@@ -617,7 +618,10 @@ mov     [rel processorek_nevosolek_map4_sel], ax
         call    prep_rot2
         call    make_chip
         call    sync_render_shape
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_TRANSFORM_PROJECT
         call    rotate
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_TRANSFORM_PROJECT
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_TRANSFORM
         neg     word [r_x]
         neg     word [r_y]
         neg     word [r_z]
@@ -625,7 +629,10 @@ mov     [rel processorek_nevosolek_map4_sel], ax
         neg     word [r_x]
         neg     word [r_y]
         neg     word [r_z]
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_TRANSFORM
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_SORT
         call    bit_sort
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_SORT
         mov     rcx, [rsp + 0x20]
         mov     rdx, [rsp + 0x28]
         call    show

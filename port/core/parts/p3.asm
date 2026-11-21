@@ -41,6 +41,7 @@ DEFAULT REL
 %include "pal.inc"
 %include "vodka.inc"
 %include "render_state.inc"
+%include "render_profile.inc"
 %include "scanline_setup.inc"
 
 extern _screen
@@ -304,6 +305,7 @@ scene_tunel_wygibasy:
         add     rsp, 0x20
         call    clear
 
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_TRANSFORM
         call    rotate_shape
         neg     word [rel r_x]
         neg     word [rel r_y]
@@ -312,8 +314,13 @@ scene_tunel_wygibasy:
         neg     word [rel r_x]
         neg     word [rel r_y]
         neg     word [rel r_z]
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_TRANSFORM
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_SORT
         call    bit_sort
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_SORT
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_PROJECTION
         call    p_calc
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_PROJECTION
         mov     rcx, [rsp + 0x20]
         mov     rdx, [rsp + 0x28]
         call    show

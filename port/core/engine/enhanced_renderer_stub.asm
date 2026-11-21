@@ -5,7 +5,15 @@
 BITS 64
 DEFAULT REL
 
+section .data
+global vk_enhanced_profile_enabled
+vk_enhanced_profile_enabled: dd 0
+
 section .text
+
+global vk_enhanced_profile_stage_v1
+vk_enhanced_profile_stage_v1:
+        ret
 
 global vk_enhanced_begin_frame
 vk_enhanced_begin_frame:

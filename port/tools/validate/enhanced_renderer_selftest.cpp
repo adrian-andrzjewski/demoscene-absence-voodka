@@ -3573,12 +3573,15 @@ bool testCoverageAA() {
     VoodkaEnhancedTimingStatsV1 timingStats{};
     const bool timingAvailable =
         vk_enhanced_get_last_timing_stats_v1(&timingStats) != 0;
+    VoodkaEnhancedGeometryProfileV1 geometryProfile{};
+    const bool geometryProfileAvailable =
+        vk_enhanced_get_last_geometry_profile_v1(&geometryProfile) != 0;
     const bool parallelRendered = render(
         {job}, {}, parallelOptions, parallel, true,
         VK_ENHANCED_AA_COVERAGE4);
     vk_enhanced_set_stats_enabled(0);
     if (!check(serialRendered && parallelRendered && statsAvailable &&
-                   timingAvailable,
+                   timingAvailable && geometryProfileAvailable,
                "coverage4 rendering", "serial/parallel coverage frame failed"))
         return false;
     if (!check(timingStats.struct_size == sizeof(timingStats) &&
@@ -3590,6 +3593,22 @@ bool testCoverageAA() {
                    timingStats.resolve_wall_ns > 0,
                "coverage4 stage timing",
                "versioned setup/raster/shading/resolve timing was incomplete"))
+        return false;
+    if (!check(geometryProfile.struct_size == sizeof(geometryProfile) &&
+                   geometryProfile.version ==
+                       VK_ENHANCED_GEOMETRY_PROFILE_VERSION_1 &&
+                   geometryProfile.frame_id == stats.frame_id &&
+                   geometryProfile.input_triangles == 1 &&
+                   geometryProfile.input_vertex_references == 3 &&
+                   geometryProfile.prepared_triangles == 1 &&
+                   geometryProfile.tile_references > 0 &&
+                   geometryProfile.clip_projection_wall_ns > 0 &&
+                   geometryProfile.triangle_setup_wall_ns > 0 &&
+                   geometryProfile.binning_wall_ns > 0 &&
+                   geometryProfile.raster_non_sampling_worker_ns > 0 &&
+                   geometryProfile.sampling_worker_ns > 0,
+               "geometry profile",
+               "versioned counters or geometry stage timings were incomplete"))
         return false;
     if (!check(serial.logicalPixels() == parallel.logicalPixels() &&
                    serial.logicalPixels() != baseline.logicalPixels(),

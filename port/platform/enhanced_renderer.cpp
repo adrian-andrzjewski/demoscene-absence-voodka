@@ -34,6 +34,9 @@ extern "C" void vk_tm_face(VoodkaRenderWorkerContext*,
                             const VoodkaRenderTriangle*,
                             const VoodkaRenderMaterial*);
 extern "C" void vk_get_palette(uint8_t* rgb768);
+extern "C" {
+uint32_t vk_enhanced_profile_enabled = 0;
+}
 
 namespace {
 
@@ -880,6 +883,7 @@ struct TileRenderStats {
     uint64_t materialShadingSampledNanoseconds = 0;
     uint64_t materialShadingCalls = 0;
     uint64_t materialShadingTimedCalls = 0;
+    uint64_t rasterWorkerNanoseconds = 0;
     uint64_t nearestSamples = 0;
     uint64_t bilinearSamples = 0;
     uint64_t indexedTexelReads = 0;
@@ -897,6 +901,28 @@ uint64_t elapsedNanoseconds(RendererClock::time_point start,
         std::chrono::duration_cast<std::chrono::nanoseconds>(finish - start)
             .count());
 }
+
+class OptionalStageTimer {
+public:
+    OptionalStageTimer(bool enabled, uint64_t& destination)
+        : destination_(enabled ? &destination : nullptr),
+          start_(enabled ? RendererClock::now() : RendererClock::time_point{}) {}
+
+    OptionalStageTimer(const OptionalStageTimer&) = delete;
+    OptionalStageTimer& operator=(const OptionalStageTimer&) = delete;
+
+    ~OptionalStageTimer() { stop(); }
+
+    void stop() {
+        if (!destination_) return;
+        *destination_ += elapsedNanoseconds(start_, RendererClock::now());
+        destination_ = nullptr;
+    }
+
+private:
+    uint64_t* destination_;
+    RendererClock::time_point start_;
+};
 
 struct PaletteSearchNode {
     uint32_t color[3]{};
@@ -1407,7 +1433,42 @@ public:
         return 1;
     }
 
-    void setStatsEnabled(bool enabled) { statsEnabled_ = enabled; }
+    void setStatsEnabled(bool enabled) {
+        statsEnabled_ = enabled;
+        vk_enhanced_profile_enabled = enabled ? 1u : 0u;
+        if (!enabled) {
+            sceneProfileStageActive_.fill(false);
+            pendingSceneGeometryProfile_ = {};
+        }
+    }
+
+    void profileStage(uint32_t stage, uint32_t begin) {
+        if (!statsEnabled_ || stage == 0 || stage >= sceneProfileStageStarts_.size())
+            return;
+        const size_t index = stage;
+        if (begin) {
+            sceneProfileStageStarts_[index] = RendererClock::now();
+            sceneProfileStageActive_[index] = true;
+            sceneProfileStageInFrame_[index] = activeFrame_;
+            return;
+        }
+        if (!sceneProfileStageActive_[index]) return;
+        const uint64_t elapsed = elapsedNanoseconds(
+            sceneProfileStageStarts_[index], RendererClock::now());
+        sceneProfileStageActive_[index] = false;
+        if (sceneProfileStageInFrame_[index] && activeFrame_)
+            addSceneStageTime(frameGeometryProfile_, stage, elapsed);
+        else
+            addSceneStageTime(pendingSceneGeometryProfile_, stage, elapsed);
+    }
+
+    void profilePresentation(uint64_t uploadNs, uint64_t drawNs,
+                             uint64_t presentNs) {
+        if (!statsEnabled_ || !hasLastGeometryProfile_) return;
+        lastGeometryProfile_.upload_wall_ns = uploadNs;
+        lastGeometryProfile_.draw_wall_ns = drawNs;
+        lastGeometryProfile_.present_call_wall_ns = presentNs;
+    }
 
     int setOutputMode(uint32_t mode) {
         if (activeFrame_ || mode > VK_ENHANCED_OUTPUT_RGBA8 ||
@@ -1563,6 +1624,13 @@ public:
         if (!stats) return 0;
         *stats = lastStats_;
         return hasLastStats_ ? 1u : 0u;
+    }
+
+    uint32_t getLastGeometryProfile(
+        VoodkaEnhancedGeometryProfileV1* profile) const {
+        if (!profile || !hasLastGeometryProfile_) return 0;
+        *profile = lastGeometryProfile_;
+        return 1;
     }
 
     uint32_t getLastAAStats(VoodkaEnhancedAAStatsV1* stats) const {
@@ -1753,6 +1821,7 @@ public:
         sceneFrameContractActive_ = false;
         projectedSceneProfile_ = nullptr;
         hasLastTimingStats_ = false;
+        hasLastGeometryProfile_ = false;
 
         rasterScale_ =
             aaConfig_.mode == VK_ENHANCED_AA_COVERAGE4 ||
@@ -1768,6 +1837,20 @@ public:
         frameTimingStats_ = {};
         frameTimingStats_.struct_size = sizeof(VoodkaEnhancedTimingStatsV1);
         frameTimingStats_.version = 1;
+        frameGeometryProfile_ = {};
+        frameGeometryProfile_.struct_size =
+            sizeof(VoodkaEnhancedGeometryProfileV1);
+        frameGeometryProfile_.version =
+            VK_ENHANCED_GEOMETRY_PROFILE_VERSION_1;
+        frameGeometryProfile_.scene_transform_wall_ns =
+            pendingSceneGeometryProfile_.scene_transform_wall_ns;
+        frameGeometryProfile_.scene_sort_wall_ns =
+            pendingSceneGeometryProfile_.scene_sort_wall_ns;
+        frameGeometryProfile_.scene_projection_wall_ns =
+            pendingSceneGeometryProfile_.scene_projection_wall_ns;
+        frameGeometryProfile_.scene_transform_project_wall_ns =
+            pendingSceneGeometryProfile_.scene_transform_project_wall_ns;
+        pendingSceneGeometryProfile_ = {};
         hasLastRefinementStats_ = false;
         frameRefinementStats_ = {};
         frameRefinementStats_.struct_size =
@@ -2174,7 +2257,12 @@ public:
                 } else {
                     applyAnisotropicQualityBudget();
                     frameTileSize_ = tileSizeForCurrentBuild();
+                    const auto binStart = statsEnabled_
+                        ? RendererClock::now() : RendererClock::time_point{};
                     const bool binsReady = buildTileBins();
+                    if (statsEnabled_)
+                        frameGeometryProfile_.binning_wall_ns +=
+                            elapsedNanoseconds(binStart, RendererClock::now());
                     if (statsEnabled_)
                         frameTimingStats_.setup_wall_ns = elapsedNanoseconds(
                             setupStart, RendererClock::now());
@@ -2253,6 +2341,9 @@ public:
             lastAAStats_ = frameAAStats_;
             lastTimingStats_ = frameTimingStats_;
             lastRefinementStats_ = frameRefinementStats_;
+            frameGeometryProfile_.frame_id = frameStats_.frame_id;
+            lastGeometryProfile_ = frameGeometryProfile_;
+            hasLastGeometryProfile_ = true;
             hasLastAAStats_ = true;
             hasLastTimingStats_ = true;
             hasLastRefinementStats_ = true;
@@ -2266,6 +2357,7 @@ public:
             hasLastAAStats_ = false;
             hasLastTimingStats_ = false;
             hasLastRefinementStats_ = false;
+            hasLastGeometryProfile_ = false;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
             lastEwaStats_ = {};
@@ -2283,6 +2375,26 @@ public:
     }
 
 private:
+    static void addSceneStageTime(VoodkaEnhancedGeometryProfileV1& profile,
+                                  uint32_t stage, uint64_t elapsedNs) {
+        switch (stage) {
+        case VK_ENHANCED_PROFILE_STAGE_TRANSFORM:
+            profile.scene_transform_wall_ns += elapsedNs;
+            break;
+        case VK_ENHANCED_PROFILE_STAGE_SORT:
+            profile.scene_sort_wall_ns += elapsedNs;
+            break;
+        case VK_ENHANCED_PROFILE_STAGE_PROJECTION:
+            profile.scene_projection_wall_ns += elapsedNs;
+            break;
+        case VK_ENHANCED_PROFILE_STAGE_TRANSFORM_PROJECT:
+            profile.scene_transform_project_wall_ns += elapsedNs;
+            break;
+        default:
+            break;
+        }
+    }
+
     bool applyPostFilter() {
         if (postFilterMode_ == VK_ENHANCED_POST_FILTER_NONE) return true;
         constexpr uint32_t rowStride = kLogicalWidth * 4u;
@@ -2889,6 +3001,14 @@ private:
     }
 
     void submit(const Command& command) {
+        if (statsEnabled_) {
+            if (command.kind == PrimitiveKind::Triangle) {
+                ++frameGeometryProfile_.input_triangles;
+                frameGeometryProfile_.input_vertex_references += 3;
+            } else {
+                ++frameGeometryProfile_.input_points;
+            }
+        }
         if (fallback_) {
             drawExact(command);
             return;
@@ -3480,7 +3600,14 @@ private:
                 if (!preparePoint(command, commandIndex)) return false;
                 continue;
             }
+            const size_t preparedBefore = prepared_.size();
             if (!prepareTriangle(command, commandIndex)) return false;
+            const size_t preparedCount = prepared_.size() - preparedBefore;
+            if (statsEnabled_) {
+                frameGeometryProfile_.prepared_triangles += preparedCount;
+                if (preparedCount == 0)
+                    ++frameGeometryProfile_.rejected_triangles;
+            }
         }
         return true;
     }
@@ -3610,6 +3737,8 @@ private:
         if (command.projected)
             return prepareProjectedTriangle(command, commandIndex);
 
+        OptionalStageTimer clipProjectionTimer(
+            statsEnabled_, frameGeometryProfile_.clip_projection_wall_ns);
         ClipVertex first[12]{};
         ClipVertex second[12]{};
         size_t count = 3;
@@ -3626,13 +3755,20 @@ private:
         }
         ClipVertex* input = first;
         ClipVertex* output = second;
+        bool wasClipped = false;
         for (unsigned plane = 0; plane < 6; ++plane) {
+            for (size_t i = 0; i < count; ++i)
+                wasClipped = wasClipped ||
+                    planeDistance(input[i], plane) < 0.0;
             size_t outputCount = 0;
             if (!clipAgainstPlane(input, count, output, outputCount, plane)) return false;
             count = outputCount;
             std::swap(input, output);
-            if (count < 3) return true;
+            if (count < 3) break;
         }
+        if (statsEnabled_ && wasClipped)
+            ++frameGeometryProfile_.clipped_triangles;
+        if (count < 3) return true;
 
         ScreenVertex polygon[12]{};
         for (size_t i = 0; i < count; ++i) {
@@ -3648,6 +3784,9 @@ private:
             polygon[i].uOverDepth = input[i].u * invDepth;
             polygon[i].vOverDepth = input[i].v * invDepth;
         }
+        clipProjectionTimer.stop();
+        OptionalStageTimer setupTimer(
+            statsEnabled_, frameGeometryProfile_.triangle_setup_wall_ns);
         const uint8_t shade = flatShade(command.input);
         const VoodkaEnhancedTextureViewV1& view = command.textureView;
         const VoodkaEnhancedSamplerStateV1& sampler = command.samplerState;
@@ -3712,6 +3851,8 @@ private:
 
     bool prepareProjectedTriangle(const Command& command,
                                   uint32_t commandIndex) {
+        OptionalStageTimer setupTimer(
+            statsEnabled_, frameGeometryProfile_.triangle_setup_wall_ns);
         if (!projectedSceneProfile_) return false;
         const uint32_t materialIndex = command.exactTriangle.material_index;
         if (materialIndex >= projectedSceneProfile_->material_count) return false;
@@ -3911,6 +4052,8 @@ private:
                 }
             }
         }
+        if (statsEnabled_)
+            frameGeometryProfile_.tile_references = referenceCount;
         return true;
     }
 
@@ -3921,7 +4064,15 @@ private:
             std::fill(tileStats_.begin(), tileStats_.end(), TileRenderStats{});
         executor_.run(tileCount,
                       [this](uint32_t tile) {
-                          renderTile(tile, statsEnabled_ ? &tileStats_[tile] : nullptr);
+                          if (!statsEnabled_) {
+                              renderTile(tile, nullptr);
+                              return;
+                          }
+                          const auto tileStart = RendererClock::now();
+                          renderTile(tile, &tileStats_[tile]);
+                          tileStats_[tile].rasterWorkerNanoseconds =
+                              elapsedNanoseconds(tileStart,
+                                                 RendererClock::now());
                       }, parallel);
         if (statsEnabled_) accumulateTileStats();
         return true;
@@ -3943,11 +4094,20 @@ private:
                 frameAAStats_.refinement_requested +=
                     tile.refinementRequested;
                 frameAAStats_.refinement_granted += tile.refinementGranted;
-                if (tile.materialShadingTimedCalls != 0)
-                    frameTimingStats_.material_shading_worker_ns +=
+                if (tile.materialShadingTimedCalls != 0) {
+                    const uint64_t samplingNs =
                         tile.materialShadingSampledNanoseconds *
                         tile.materialShadingCalls /
                         tile.materialShadingTimedCalls;
+                    frameTimingStats_.material_shading_worker_ns += samplingNs;
+                    frameGeometryProfile_.sampling_worker_ns += samplingNs;
+                    frameGeometryProfile_.raster_non_sampling_worker_ns +=
+                        tile.rasterWorkerNanoseconds > samplingNs
+                            ? tile.rasterWorkerNanoseconds - samplingNs : 0;
+                } else {
+                    frameGeometryProfile_.raster_non_sampling_worker_ns +=
+                        tile.rasterWorkerNanoseconds;
+                }
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
                 frameEwaStats_.ewa_samples += tile.ewaSamples;
@@ -6600,6 +6760,13 @@ private:
     bool hasLastTimingStats_ = false;
     VoodkaEnhancedTimingStatsV1 frameTimingStats_{};
     VoodkaEnhancedTimingStatsV1 lastTimingStats_{};
+    bool hasLastGeometryProfile_ = false;
+    VoodkaEnhancedGeometryProfileV1 frameGeometryProfile_{};
+    VoodkaEnhancedGeometryProfileV1 lastGeometryProfile_{};
+    VoodkaEnhancedGeometryProfileV1 pendingSceneGeometryProfile_{};
+    std::array<RendererClock::time_point, 5> sceneProfileStageStarts_{};
+    std::array<bool, 5> sceneProfileStageActive_{};
+    std::array<bool, 5> sceneProfileStageInFrame_{};
     VoodkaEnhancedRefinementStatsV1 frameRefinementStats_{};
     VoodkaEnhancedRefinementStatsV1 lastRefinementStats_{};
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
@@ -6726,6 +6893,21 @@ extern "C" void vk_enhanced_set_stats_enabled(int enabled) {
 extern "C" uint32_t vk_enhanced_get_last_stats(
     VoodkaEnhancedRendererStats* stats) {
     return g_renderer.getLastStats(stats);
+}
+
+extern "C" void vk_enhanced_profile_stage_v1(uint32_t stage,
+                                               uint32_t begin) {
+    g_renderer.profileStage(stage, begin);
+}
+
+extern "C" void vk_enhanced_profile_presentation_v1(
+    uint64_t uploadNs, uint64_t drawNs, uint64_t presentNs) {
+    g_renderer.profilePresentation(uploadNs, drawNs, presentNs);
+}
+
+extern "C" uint32_t vk_enhanced_get_last_geometry_profile_v1(
+    VoodkaEnhancedGeometryProfileV1* profile) {
+    return g_renderer.getLastGeometryProfile(profile);
 }
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \

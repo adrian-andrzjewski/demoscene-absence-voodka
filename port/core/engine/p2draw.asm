@@ -26,6 +26,7 @@ DEFAULT REL
 
 %include "eos.inc"
 %include "render_state.inc"
+%include "render_profile.inc"
 
 extern vk_persp
 extern vk_tm_face
@@ -135,7 +136,9 @@ pz_common:
         mov     ebx, [r13 + 76]         ; wsp2d offset
         lea     rdx, [rax + rbx]
         mov     r8d, [r13 + 4]          ; nov
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_PROJECTION
         call    vk_persp
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_PROJECTION
 
         ; ---- dispatch ----
         mov     eax, [r13 + 0]
@@ -228,7 +231,9 @@ pz_walk:
 
         ; per-face painter's sort (BITSORT.PM Sort, called by DrawZielonyLudek
         ; for both texture and phong objects before walking the order table)
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_SORT
         call    pz_sort
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_SORT
 
 .face_loop:
         mov     rax, [pz_cnt]

@@ -36,6 +36,7 @@ DEFAULT REL
 %include "pal.inc"
 %include "vodka.inc"
 %include "render_state.inc"
+%include "render_profile.inc"
 
 
 
@@ -283,6 +284,7 @@ scene_oko_szklo:
 .nie_drawujemy:
         call    clear
 
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_TRANSFORM
         call    rotate_shape
         neg     word [r_x]
         neg     word [r_y]
@@ -291,7 +293,10 @@ scene_oko_szklo:
         neg     word [r_x]
         neg     word [r_y]
         neg     word [r_z]
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_TRANSFORM
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_SORT
         call    bit_sort
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_SORT
 
         cmp     word [rel ModPos], 0x0200
         jl      .akio
@@ -303,7 +308,9 @@ scene_oko_szklo:
         movzx   eax, word [rsi + rbx*4 + 2]
         mov     [rel sh_y], ax
 .akio:
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_PROJECTION
         call    p_calc
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_PROJECTION
 
         ; wait_vbl -> eax = frame counter
         mov     eax, EOS_WAIT_VBL

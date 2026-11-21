@@ -380,17 +380,23 @@ external TASM/EOS build constraints recorded in [AGENTS.md](../AGENTS.md).
 
 ## Prioritized implementation checklist
 
-### P0 — Establish workload and parity baselines
+### P0 — Establish workload and parity baselines `[complete 2026-11-21]`
 
-- Record representative P1/P2/P3/P4/P5/P8 frames, transition frames,
+- [x] Record representative P1/P2/P3/P4/P5/P8 frames, transition frames,
   palettes, and scene command counts at scale 1, 2, and 4.
-- Add or reuse stage timing for scene transform, clipping/projection, sorting,
+- [x] Add or reuse stage timing for scene transform, clipping/projection, sorting,
   triangle setup, binning, coverage, sampling, resolve, copy, and presentation.
-- Report median, p95, and run-to-run spread with presentation/vsync excluded
+- [x] Report median, p95, and run-to-run spread with presentation/vsync excluded
   from CPU geometry timing. Include vertices, input/output triangles,
   clipped triangles, tile references, covered samples, and shaded samples.
-- Acceptance: baseline replay is deterministic; each measured stage has
+- [x] Acceptance: baseline replay is deterministic; each measured stage has
   counters and timing boundaries that can be reproduced on the target CPU.
+
+Evidence and reproducible measurements are in
+[GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md). P0 adds an
+opt-in versioned profile record and assembly markers; it does not change the
+geometry or raster output. The named Windows CPU results are diagnostic
+baselines, not DOS/386 performance evidence.
 
 ### P1 — Move triangle-invariant setup out of tile raster calls
 
@@ -495,5 +501,7 @@ external TASM/EOS build constraints recorded in [AGENTS.md](../AGENTS.md).
 - Intel, [64-IA-32 Architectures Optimization Reference Manual](https://cdrdv2-public.intel.com/821612/248966-Optimization-Reference-Manual-V1-050.pdf).
   The manual discusses SIMD data layout, gather trade-offs, and the precision
   cost of approximate reciprocal and refinement.
-- All project measurements cited above are pre-existing documentation
-  snapshots. This architecture-only task ran no builds, tests, or benchmarks.
+- The architecture proposal reflects source inspection and prior renderer
+  evidence. P0 implementation and validation results are tracked in
+  [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md); future
+  checklist items remain proposals until implemented and gated there.

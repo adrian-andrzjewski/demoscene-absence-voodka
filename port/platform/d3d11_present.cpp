@@ -484,7 +484,13 @@ static void writeFrameMetricsHeader(FILE* output) {
         "aa_fallback_reason,aa_fallback,setup_wall_ns,raster_wall_ns,"
         "material_shading_worker_ns,resolve_wall_ns,post_filter_wall_ns,"
         "presentation_wall_ns,"
-        "index_hash_fnv1a64,palette_hash_fnv1a64\n");
+        "index_hash_fnv1a64,palette_hash_fnv1a64,"
+        "scene_transform_wall_ns,scene_sort_wall_ns,scene_projection_wall_ns,"
+        "scene_transform_project_wall_ns,clip_projection_wall_ns,"
+        "triangle_setup_wall_ns,binning_wall_ns,raster_non_sampling_worker_ns,"
+        "sampling_worker_ns,upload_wall_ns,draw_wall_ns,present_call_wall_ns,"
+        "input_triangles,input_vertex_references,input_points,"
+        "clipped_triangles,rejected_triangles,prepared_triangles,tile_references\n");
 }
 #endif
 
@@ -591,6 +597,10 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
         if (!vk_enhanced_get_last_timing_stats_v1(&timingStats) ||
             !stats.frame_id || timingStats.frame_id != stats.frame_id)
             timingStats = {};
+        VoodkaEnhancedGeometryProfileV1 geometryProfile{};
+        if (!vk_enhanced_get_last_geometry_profile_v1(&geometryProfile) ||
+            !stats.frame_id || geometryProfile.frame_id != stats.frame_id)
+            geometryProfile = {};
         VoodkaEnhancedRefinementStatsV1 refinementStats{};
         if (!vk_enhanced_get_last_refinement_stats_v1(&refinementStats) ||
             !stats.frame_id || refinementStats.frame_id != stats.frame_id)
@@ -603,7 +613,9 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
             std::fprintf(output,
             "%llu,%llu,%llu,%u,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
-            "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%016llx,%016llx\n",
+            "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%016llx,%016llx,"
+            "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
+            "%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
             static_cast<unsigned long long>(presentIndex),
             static_cast<unsigned long long>(getFrameCounter()),
             static_cast<unsigned long long>(getQpcUs()),
@@ -645,7 +657,37 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
             static_cast<unsigned long long>(timingStats.post_filter_wall_ns),
             static_cast<unsigned long long>(presentationNs),
             static_cast<unsigned long long>(indexHash),
-            static_cast<unsigned long long>(paletteHash));
+            static_cast<unsigned long long>(paletteHash),
+            static_cast<unsigned long long>(
+                geometryProfile.scene_transform_wall_ns),
+            static_cast<unsigned long long>(geometryProfile.scene_sort_wall_ns),
+            static_cast<unsigned long long>(
+                geometryProfile.scene_projection_wall_ns),
+            static_cast<unsigned long long>(
+                geometryProfile.scene_transform_project_wall_ns),
+            static_cast<unsigned long long>(
+                geometryProfile.clip_projection_wall_ns),
+            static_cast<unsigned long long>(
+                geometryProfile.triangle_setup_wall_ns),
+            static_cast<unsigned long long>(geometryProfile.binning_wall_ns),
+            static_cast<unsigned long long>(
+                geometryProfile.raster_non_sampling_worker_ns),
+            static_cast<unsigned long long>(geometryProfile.sampling_worker_ns),
+            static_cast<unsigned long long>(geometryProfile.upload_wall_ns),
+            static_cast<unsigned long long>(geometryProfile.draw_wall_ns),
+            static_cast<unsigned long long>(
+                geometryProfile.present_call_wall_ns),
+            static_cast<unsigned long long>(geometryProfile.input_triangles),
+            static_cast<unsigned long long>(
+                geometryProfile.input_vertex_references),
+            static_cast<unsigned long long>(geometryProfile.input_points),
+            static_cast<unsigned long long>(
+                geometryProfile.clipped_triangles),
+            static_cast<unsigned long long>(
+                geometryProfile.rejected_triangles),
+            static_cast<unsigned long long>(
+                geometryProfile.prepared_triangles),
+            static_cast<unsigned long long>(geometryProfile.tile_references));
         };
         writeMetadata(g_recMeta);
         writeMetadata(g_profileMeta);
@@ -671,6 +713,12 @@ void presentFrame() {
     // any D3D11 state this frame.
     const uint8_t* frame = arena() + kFramebufferOffset;
     const auto presentationStart = std::chrono::steady_clock::now();
+#if defined(VOODKA_REFERENCE_BUILD)
+    uint64_t profileUploadNs = 0;
+    uint64_t profileDrawNs = 0;
+    uint64_t profilePresentCallNs = 0;
+    const bool profileCollect = vk_enhanced_profile_enabled != 0;
+#endif
 #if defined(VOODKA_REFERENCE_BUILD)
     const VoodkaRenderIndexedCompatibilityProfileV1* indexedProfile =
         vk_render_get_indexed_compatibility_profile_v1(
@@ -714,6 +762,11 @@ void presentFrame() {
         logPrint("[d3d] invalid enhanced RGBA frame; using indexed presentation\n");
         useRgba = false;
     }
+#if defined(VOODKA_REFERENCE_BUILD)
+    const auto uploadStart = profileCollect
+        ? std::chrono::steady_clock::now()
+        : std::chrono::steady_clock::time_point{};
+#endif
     if (useRgba) {
         D3D11_MAPPED_SUBRESOURCE rgbaMap{};
         if (SUCCEEDED(g_ctx->Map(g_rgbaTex, 0, D3D11_MAP_WRITE_DISCARD,
@@ -738,14 +791,45 @@ void presentFrame() {
         // Self-test writes g_pal directly, while normal frames reach this
         // point through vk_set_palette.  Re-submit the small palette every
         // frame so both paths have identical ownership semantics.
+#if defined(VOODKA_REFERENCE_BUILD)
+        const auto asmUploadStart = profileCollect
+            ? std::chrono::steady_clock::now()
+            : std::chrono::steady_clock::time_point{};
+#endif
         asm_present_set_palette(g_pal);
+#if defined(VOODKA_REFERENCE_BUILD)
+        if (profileCollect)
+            profileUploadNs = static_cast<uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now() - asmUploadStart).count());
+        const auto drawStart = profileCollect
+            ? std::chrono::steady_clock::now()
+            : std::chrono::steady_clock::time_point{};
+#endif
         uint32_t drawResult = asm_present_draw(arena(), kFramebufferOffset);
+#if defined(VOODKA_REFERENCE_BUILD)
+        if (profileCollect)
+            profileDrawNs = static_cast<uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now() - drawStart).count());
+#endif
         if (drawResult != 0) {
             logPrint("[d3d] assembly presenter draw failed (%u)\n", drawResult);
             return;
         }
         diagCapture(frame);
+#if defined(VOODKA_REFERENCE_BUILD)
+        const auto presentStart = profileCollect
+            ? std::chrono::steady_clock::now()
+            : std::chrono::steady_clock::time_point{};
+#endif
         int32_t presentResult = asm_present_present();
+#if defined(VOODKA_REFERENCE_BUILD)
+        if (profileCollect)
+            profilePresentCallNs = static_cast<uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now() - presentStart).count());
+#endif
         if (presentResult != 0 && presentResult != (int32_t)0x087A0001) {
             logPrint("[d3d] assembly Present failed (%08x)\n",
                      (unsigned)presentResult);
@@ -753,6 +837,11 @@ void presentFrame() {
         const uint64_t presentationNs = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(
                 std::chrono::steady_clock::now() - presentationStart).count());
+#if defined(VOODKA_REFERENCE_BUILD)
+        if (profileCollect)
+            vk_enhanced_profile_presentation_v1(
+                profileUploadNs, profileDrawNs, profilePresentCallNs);
+#endif
         recPush(frame, presentationNs);
         return;
     }
@@ -790,6 +879,15 @@ void presentFrame() {
     }
 
     // render quad
+#if defined(VOODKA_REFERENCE_BUILD)
+    if (profileCollect)
+        profileUploadNs = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now() - uploadStart).count());
+    const auto drawStart = profileCollect
+        ? std::chrono::steady_clock::now()
+        : std::chrono::steady_clock::time_point{};
+#endif
     float clear[4] = {0, 0, 0, 1};
     g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr);
     g_ctx->RSSetViewports(1, &g_vp);
@@ -817,6 +915,12 @@ void presentFrame() {
     g_ctx->RSSetState(g_ras);
     g_ctx->PSSetSamplers(0, 1, &g_samp);
     g_ctx->Draw(6, 0);
+#if defined(VOODKA_REFERENCE_BUILD)
+    if (profileCollect)
+        profileDrawNs = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now() - drawStart).count());
+#endif
 
     diagCapture(frame);          // read back GPU output before presenting
 
@@ -825,10 +929,26 @@ void presentFrame() {
     // (Present(1)) would add a second, unrelated clock (60 Hz display) and the
     // two waits summed to ~31 fps. Present(0) tears at worst like real VGA
     // writes did, and the delta-driven animation keeps exact speed either way.
+#if defined(VOODKA_REFERENCE_BUILD)
+    const auto presentStart = profileCollect
+        ? std::chrono::steady_clock::now()
+        : std::chrono::steady_clock::time_point{};
+#endif
     g_swap->Present(0, 0);
+#if defined(VOODKA_REFERENCE_BUILD)
+    if (profileCollect)
+        profilePresentCallNs = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now() - presentStart).count());
+#endif
     const uint64_t presentationNs = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now() - presentationStart).count());
+#if defined(VOODKA_REFERENCE_BUILD)
+    if (profileCollect)
+        vk_enhanced_profile_presentation_v1(
+            profileUploadNs, profileDrawNs, profilePresentCallNs);
+#endif
     recPush(frame, presentationNs);
 }
 

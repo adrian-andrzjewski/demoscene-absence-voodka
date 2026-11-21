@@ -22,6 +22,11 @@ enum {
     VK_ENHANCED_FRAME_QUALITY_VERSION_1 = 1,
     VK_ENHANCED_AA_CONFIG_VERSION_1 = 1,
     VK_ENHANCED_AA_STATS_VERSION_1 = 1,
+    VK_ENHANCED_GEOMETRY_PROFILE_VERSION_1 = 1,
+    VK_ENHANCED_PROFILE_STAGE_TRANSFORM = 1,
+    VK_ENHANCED_PROFILE_STAGE_SORT = 2,
+    VK_ENHANCED_PROFILE_STAGE_PROJECTION = 3,
+    VK_ENHANCED_PROFILE_STAGE_TRANSFORM_PROJECT = 4,
     VK_ENHANCED_AA_NONE = 0,
     VK_ENHANCED_AA_COVERAGE4 = 1,
     VK_ENHANCED_AA_ADAPTIVE = 2,
@@ -330,6 +335,33 @@ typedef struct VoodkaEnhancedRendererStats {
     uint64_t fallback;
 } VoodkaEnhancedRendererStats;
 
+/* Opt-in workload and pipeline profile. Worker timings are summed across
+ * workers; wall timings measure the serial stage or complete dispatch. */
+typedef struct VoodkaEnhancedGeometryProfileV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint64_t frame_id;
+    uint64_t input_triangles;
+    uint64_t input_vertex_references;
+    uint64_t input_points;
+    uint64_t clipped_triangles;
+    uint64_t rejected_triangles;
+    uint64_t prepared_triangles;
+    uint64_t tile_references;
+    uint64_t scene_transform_wall_ns;
+    uint64_t scene_sort_wall_ns;
+    uint64_t scene_projection_wall_ns;
+    uint64_t scene_transform_project_wall_ns;
+    uint64_t clip_projection_wall_ns;
+    uint64_t triangle_setup_wall_ns;
+    uint64_t binning_wall_ns;
+    uint64_t raster_non_sampling_worker_ns;
+    uint64_t sampling_worker_ns;
+    uint64_t upload_wall_ns;
+    uint64_t draw_wall_ns;
+    uint64_t present_call_wall_ns;
+} VoodkaEnhancedGeometryProfileV1;
+
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 typedef struct VoodkaEnhancedEwaStatsV1 {
@@ -383,6 +415,15 @@ uint32_t vk_enhanced_prepare_present_frame_v1(
 uint64_t vk_enhanced_get_palette_epoch(void);
 void vk_enhanced_set_stats_enabled(int enabled);
 uint32_t vk_enhanced_get_last_stats(VoodkaEnhancedRendererStats* stats);
+/* Called by optional assembly markers and the presenter only when profile
+ * collection is enabled. Stage values use VK_ENHANCED_PROFILE_STAGE_*. */
+extern uint32_t vk_enhanced_profile_enabled;
+void vk_enhanced_profile_stage_v1(uint32_t stage, uint32_t begin);
+void vk_enhanced_profile_presentation_v1(uint64_t upload_wall_ns,
+                                         uint64_t draw_wall_ns,
+                                         uint64_t present_call_wall_ns);
+uint32_t vk_enhanced_get_last_geometry_profile_v1(
+    VoodkaEnhancedGeometryProfileV1* profile);
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 uint32_t vk_enhanced_active_workers(void);
@@ -486,6 +527,7 @@ static_assert(sizeof(VoodkaEnhancedSamplerStateV2) == 24);
 static_assert(sizeof(VoodkaEnhancedFrameQualityV1) == 16);
 static_assert(sizeof(VoodkaEnhancedRgbaFrameV1) == 32);
 static_assert(sizeof(VoodkaEnhancedRendererStats) == 80);
+static_assert(sizeof(VoodkaEnhancedGeometryProfileV1) == 168);
 #endif
 
 #endif

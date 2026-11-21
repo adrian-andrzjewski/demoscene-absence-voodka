@@ -32,6 +32,7 @@ DEFAULT REL
 
 %include "eos.inc"
 %include "render_state.inc"
+%include "render_profile.inc"
 
 extern vk_calc_visibility
 extern vk_virsort_profiled
@@ -377,6 +378,7 @@ vk_vr_world_render_frame_profiled_entry:
 .no_enhanced_frame:
 
         ; ---- pack profile-selected World positions -> contiguous xyz ----
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_TRANSFORM
         mov     rsi, [pl_world]
         lea     rdi, [pl_xyz]
         xor     ecx, ecx
@@ -441,6 +443,8 @@ vk_vr_world_render_frame_profiled_entry:
 .visdone:
 
         ; ---- stable profile-selected WorldKol depth ordering ----
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_TRANSFORM
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_SORT
         mov     rcx, [pl_zet]
         mov     edx, [pl_count]
         mov     r8, [pl_kol]
@@ -448,6 +452,7 @@ vk_vr_world_render_frame_profiled_entry:
         mov     eax, [pl_sort_direction]
         mov     [rsp + 0x20], eax       ; 5th arg to vk_virsort_profiled
         call    vk_virsort_profiled
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_SORT
 
         ; ---- walk WorldKol ----
         mov     r15, [pl_kol]           ; r15 = WorldKol
@@ -536,7 +541,9 @@ vk_vr_world_render_frame_profiled_entry:
         mov     eax, [rax + VRWP_ANGLE_OFFSET]
         lea     r9, [r13 + rax]
         mov     rcx, [pl_base]
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_TRANSFORM
         call    vk_prepare_object
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_TRANSFORM
         ; vk_draw_object(frame, worker, base, mapped object offset)
         mov     r9d, [pl_object_value]
         mov     rcx, [pl_frame]

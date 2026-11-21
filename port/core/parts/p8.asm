@@ -26,6 +26,7 @@ DEFAULT REL
 %include "pal.inc"
 %include "vodka.inc"
 %include "render_state.inc"
+%include "render_profile.inc"
 %include "scanline_setup.inc"
 %include "p8_mesh_plan.inc"
 
@@ -634,7 +635,10 @@ scene_nad_czerwonym_lampa:
         call    make_phong
         call    prep_rot1
         call    prep_rot2
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_TRANSFORM_PROJECT
         call    rotate
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_TRANSFORM_PROJECT
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_TRANSFORM
         neg     word [r_x]
         neg     word [r_y]
         neg     word [r_z]
@@ -642,7 +646,10 @@ scene_nad_czerwonym_lampa:
         neg     word [r_x]
         neg     word [r_y]
         neg     word [r_z]
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_TRANSFORM
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_SORT
         call    bit_sort
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_SORT
         mov     rcx, [rsp + 0x20]
         mov     rdx, [rsp + 0x28]
         call    show
