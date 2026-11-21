@@ -33,7 +33,8 @@ int main() {
     static_assert(VK_RENDER_OUTPUT_RGBA8_SRGB == VK_ENHANCED_OUTPUT_RGBA8);
 
     const uint32_t expected[] = {
-        VK_RENDER_FRAME_DESC_V1_SIZE, VK_RENDER_FRAME_DESC_VERSION_1,
+        static_cast<uint32_t>(sizeof(VoodkaRenderFrameDescV1)),
+        VK_RENDER_FRAME_DESC_VERSION_1,
         ABI_OFFSET(VoodkaRenderFrameDescV1, struct_size),
         ABI_OFFSET(VoodkaRenderFrameDescV1, version),
         ABI_OFFSET(VoodkaRenderFrameDescV1, frame_id),
@@ -53,7 +54,8 @@ int main() {
         ABI_OFFSET(VoodkaRenderFrameDescV1, material_count),
         ABI_OFFSET(VoodkaRenderFrameDescV1, reserved),
 
-        VK_RENDER_SCENE_PROFILE_V1_SIZE, VK_RENDER_SCENE_PROFILE_VERSION_1,
+        static_cast<uint32_t>(sizeof(VoodkaRenderSceneProfileV1)),
+        VK_RENDER_SCENE_PROFILE_VERSION_1,
         ABI_OFFSET(VoodkaRenderSceneProfileV1, struct_size),
         ABI_OFFSET(VoodkaRenderSceneProfileV1, version),
         ABI_OFFSET(VoodkaRenderSceneProfileV1, scene_id),
@@ -83,7 +85,8 @@ int main() {
         ABI_OFFSET(VoodkaRenderSceneProfileV1, projection_constant_count),
         ABI_OFFSET(VoodkaRenderSceneProfileV1, reserved2),
 
-        VK_RENDER_TARGET_VIEW_V1_SIZE, VK_RENDER_TARGET_VIEW_VERSION_1,
+        static_cast<uint32_t>(sizeof(VoodkaRenderTargetViewV1)),
+        VK_RENDER_TARGET_VIEW_VERSION_1,
         ABI_OFFSET(VoodkaRenderTargetViewV1, struct_size),
         ABI_OFFSET(VoodkaRenderTargetViewV1, version),
         ABI_OFFSET(VoodkaRenderTargetViewV1, pixels),
@@ -95,7 +98,8 @@ int main() {
         ABI_OFFSET(VoodkaRenderTargetViewV1, flags),
         ABI_OFFSET(VoodkaRenderTargetViewV1, reserved),
 
-        VK_RENDER_PALETTE_VIEW_V1_SIZE, VK_RENDER_PALETTE_VIEW_VERSION_1,
+        static_cast<uint32_t>(sizeof(VoodkaRenderPaletteViewV1)),
+        VK_RENDER_PALETTE_VIEW_VERSION_1,
         ABI_OFFSET(VoodkaRenderPaletteViewV1, struct_size),
         ABI_OFFSET(VoodkaRenderPaletteViewV1, version),
         ABI_OFFSET(VoodkaRenderPaletteViewV1, entries),
@@ -106,7 +110,8 @@ int main() {
         ABI_OFFSET(VoodkaRenderPaletteViewV1, flags),
         ABI_OFFSET(VoodkaRenderPaletteViewV1, reserved),
 
-        VK_RENDER_TEXTURE_VIEW_V1_SIZE, VK_RENDER_TEXTURE_VIEW_VERSION_1,
+        static_cast<uint32_t>(sizeof(VoodkaRenderTextureViewV1)),
+        VK_RENDER_TEXTURE_VIEW_VERSION_1,
         ABI_OFFSET(VoodkaRenderTextureViewV1, struct_size),
         ABI_OFFSET(VoodkaRenderTextureViewV1, version),
         ABI_OFFSET(VoodkaRenderTextureViewV1, pixels),
@@ -120,7 +125,8 @@ int main() {
         ABI_OFFSET(VoodkaRenderTextureViewV1, content_identity),
         ABI_OFFSET(VoodkaRenderTextureViewV1, palette_epoch),
 
-        VK_RENDER_MATERIAL_VIEW_V1_SIZE, VK_RENDER_MATERIAL_VIEW_VERSION_1,
+        static_cast<uint32_t>(sizeof(VoodkaRenderMaterialViewV1)),
+        VK_RENDER_MATERIAL_VIEW_VERSION_1,
         ABI_OFFSET(VoodkaRenderMaterialViewV1, struct_size),
         ABI_OFFSET(VoodkaRenderMaterialViewV1, version),
         ABI_OFFSET(VoodkaRenderMaterialViewV1, texture0),

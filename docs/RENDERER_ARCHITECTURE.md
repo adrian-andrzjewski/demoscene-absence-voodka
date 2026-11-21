@@ -576,7 +576,7 @@ budget.
 - [x] Add one shared adapter for legacy indexed resources and a separate
   adapter to `VoodkaEnhancedTextureViewV1`; do not duplicate archive decoding
   in renderer code.
-- [ ] Add C/NASM layout checks and invalid-version/range checks at setup, not
+- [x] Add C/NASM layout checks and invalid-version/range checks at setup, not
   inside pixel loops.
 
 #### P2 sidecar schema decisions and evidence
@@ -619,8 +619,8 @@ records still match the checked-in baseline byte-for-byte: P2 at ModPos
 `render.assembly_p4_scene`, both enhanced P2/P5 scene smokes, and the
 `vr_world_loop.performance` trace benchmark also passed. It exercises world
 traversal and is not a performance claim for adapter setup or the new
-descriptors. The layout comparison covers P2 item 4's C/NASM agreement;
-setup-time descriptor version/range rejection remains open.
+descriptors. The layout and setup-validation details for P2 item 4 are recorded
+below.
 
 #### P2 scene adapter decisions and evidence
 
@@ -718,6 +718,40 @@ at that ModPos differed by 501 indexed pixels despite equal primitive and
 sample counters; their QPC/retrace timing differed, so ModPos alone is not a
 deterministic whole-scene image oracle. The synthetic same-input parity check
 is the pixel-exact adapter evidence for this item.
+
+#### P2 contract validation decisions and evidence
+
+The test-only NASM manifest in `render_contract_abi.asm` exports every V1
+sidecar size, version, field offset, and shared policy ID. The C++ comparison
+uses each record's actual `sizeof` and every `offsetof`; `render_state.h` also
+has compile-time assertions tying the ABI size constants and field offsets to
+the C++ layouts. This checks the actual C/NASM records in addition to checking
+that the published size constants remain correct.
+
+Input profiles are rejected at the P2/P5 scene-entry boundary before a frame
+starts: the entry checks the world-profile version and minimum size, supported
+scene ID, matching nonzero texture-slot count within the fixed ten-slot
+capacity, 16-bit texture-table stride, scene-specific sort-depth range, valid
+sort direction, and logical frame dimensions/stride. The shared world-loop
+entry independently checks profile version, field offsets and record stride,
+object/texture table capacities, sort range, and record count before reading
+world records. Explicit enhanced texture and sampler descriptors are validated
+at the submit boundary before command collection; P2/P5's adapted views are
+validated and cached once at frame setup, so triangle and pixel loops only
+consume prepared views.
+
+The P2/P5 scene contract test now independently rejects unsupported scene IDs,
+undersized profiles, unknown profile versions, over-capacity or mismatched
+texture-slot counts, invalid table strides, scene-incompatible sort ranges,
+and invalid sort enums. After every rejected setup, it starts and ends a fresh
+frame to prove the renderer was not left active. Existing world-loop tests
+exercise invalid profile size/version, record layout/ranges, sort shift and
+direction, and record capacity. Enhanced resource tests reject invalid texture
+version/size, byte range/stride, format, mip range, and sampler values through
+the submit boundary. On 2026-11-21, the Release build succeeded, all 38 unit
+tests passed, including `renderer_contract.layout` and `vr_world_loop.crosscheck`.
+The layout check and rejection checks run once at ABI or frame/submit setup;
+they add no per-pixel validation.
 
 ### P3 — Isolate scene adapters from kernel selection
 
