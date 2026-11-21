@@ -1288,9 +1288,48 @@ primitive/tile references.
 
 ### P7 — Retire duplicated code only after proof
 
-- [ ] Use call-site inventory and build graph to identify superseded kernels;
+- [x] Use call-site inventory and build graph to identify superseded kernels;
   do not remove historical source, the source mirror, or test reference code
   as part of a runtime cleanup.
+
+#### P7.1 Runtime kernel inventory and cleanup decision
+
+`port/core/CMakeLists.txt` compiles the scene entry points and shared NASM
+engine into `voodka_core`; `port/platform/CMakeLists.txt` links that library
+into both `VOODKA` and `VOODKA_REFERENCE`. The shipped platform adds
+`p4_raster.asm`, while the reference platform keeps its C++ parity implementation
+in `p4_raster_reference.h`/`bridge.cpp`. Renderer probes and self-tests are
+separate targets in `port/CMakeLists.txt` and remain available as references.
+
+The call-site inventory found one superseded production kernel: the historical
+`face` routine in `port/core/parts/p4.asm`. P4's active `show` loop builds the
+worker draw arguments and calls `vk_processorek_nevosolek_draw_triangle`; there
+is no `call face`, jump to `face`, or exported `face` symbol in the production
+graph. The old routine and its private viewport constants and scratch storage
+are now behind the opt-in NASM define
+`VOODKA_ASSEMBLE_P4_LEGACY_FACE_REFERENCE`. Its source remains in the working
+port for provenance, and the original source mirror, bounded P4 implementation,
+and C++ parity reference are untouched. The default production and reference
+objects omit the dead instructions and scratch; their linked executables each
+shrank by 1,536 bytes. Both the default and opt-in NASM configurations assembled.
+
+The remaining triangle and effect kernels have live or intentionally retained
+roles and were not removed:
+
+| Kernel | Call-site/build evidence | Decision |
+|---|---|---|
+| `txtr.asm:vk_tm_face` | Called directly by P1; called by the shared P2/P5 object drawer for the exact indexed route and exact fallback. | Keep. The enhanced route submits a separate immutable triangle while exact replay still needs this kernel. |
+| `p2draw.asm` | Called from the P2/P5 VR-world render loop; selects exact `vk_tm_face` or enhanced submission at the object-draw boundary. | Keep. It owns shared face traversal and route selection, not a redundant raster implementation. |
+| P3 `face` | Called from P3's rolling-screen mesh pass; performs the two-texture wrapping sum and its own directional spans. | Keep. Its attributes and byte operation differ from the single-texture routes. |
+| P4 `vk_processorek_nevosolek_draw_triangle` | Called from P4 `show`; production NASM entry in `port/platform/p4_raster.asm`, parity implementation in the reference target. | Keep. This is the active bounded P4 rasterizer and has independent raster and complete-frame parity coverage. |
+| P8 `face` | Called by P8's sorted mesh draw; uses P8-owned texture and screen state. | Keep. Similar coverage setup does not establish the same traversal or pixel contract. |
+| P2/P5/P7 water and P6 bump/P7 phase mix | Called in scene-owned update/presentation order. P2/P5/P7 share only the already-extracted ripple recurrence. | Keep scene-local loops. Their dimensions, buffers, palette timing, composition, and synchronization differ. |
+
+Validation for this cleanup: the `processorek_nevosolek.raster` probe,
+`render.assembly_p4_scene`, and `render.assembly_p4_fullframe` passed. Full-frame
+validation matched all six indexed-frame-plus-palette checkpoints against the
+C++ parity model on the captured VBL/ModPos timeline. No test oracle or reference
+implementation was removed.
 - [ ] Keep `asset_viewer` and `VIRTUAL` decode/check utilities independent
   unless sharing a parser has a demonstrated correctness/maintenance benefit.
 - [ ] Update `ENHANCED_RENDERER.md`, `WORLD_ARCHITECTURE.md`,

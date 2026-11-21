@@ -4,7 +4,8 @@
 ; Scene: 4 sub-objects (222+81+8+256 verts, 440+158+12+384 faces) in one
 ; 567-vertex model space. Per-face texture mapping over 4 textures (sw.inc,
 ; v_txr1.inc, proc.inc, metal.inc) with three mapping modes (plane-pkt,
-; phong-n_rot, standard-pos), and a dedicated textured-triangle rasterizer,
+; phong-n_rot, standard-pos). P4's active bounded textured-triangle rasterizer
+; is in the platform layer.
 ; Euler-angle object (ob1..9) + camera (ca1..9) rotation matrices, a 2,964-key
 ; camera path (vodka 74 -> trasa.dat; swing-clamp ruchow=2,951), a scrolling
 ; logo overlay and a picture + flash outro.
@@ -76,10 +77,15 @@ y1_max  EQU 4600
 z1_min  EQU -6600
 z1_max  EQU 4000
 
+; These viewport constants belong only to the superseded source-reference
+; rasterizer below. Keep its complete NASM source available for provenance,
+; but do not emit it into production unless explicitly requested.
+%ifdef VOODKA_ASSEMBLE_P4_LEGACY_FACE_REFERENCE
 x2_min  EQU 0
 x2_max  EQU 320
 y2_min  EQU 0
 y2_max  EQU 200
+%endif
 
 zoom    EQU 160
 ruchow  EQU 2951
@@ -164,7 +170,9 @@ rcalc: resw p_len*2
 check: resw p_len
 ile:   resd 1
 
-; rasterizer shared state
+; Legacy face-rasterizer state is retained alongside its source for review, but
+; omitted from the runtime object by default. All active P4 state starts below.
+%ifdef VOODKA_ASSEMBLE_P4_LEGACY_FACE_REFERENCE
 esq:   resq 1        ; screen base (es), resolved by show()
 fsq:   resq 1        ; current texture base (fs), resolved per face
 
@@ -190,6 +198,7 @@ pd_2: resw 2
 pom: resw 1
 mem: resw 2
 col: resw 1
+%endif
 
 frames:    resd 1
 ruchy_ptr: resd 1
@@ -1769,8 +1778,8 @@ bit_sort:
 
 ; ===================================================================== show
 ; Iterate the sorted draw_tab (far -> near); resolve the per-face texture
-; selector, gather the 3 vertices (rcalc) + texels (pkt / n_rot / pos) and
-; call face. Backface culled for the visibility-flagged faces.
+; selector, gather the 3 vertices (rcalc) + texels (pkt / n_rot / pos), and
+; submit to the bounded platform rasterizer. Backface-cull flagged faces here.
 show:
         push    rbp
         mov     rbp, rsp
@@ -2008,12 +2017,12 @@ show:
         ret
 
 ; ===================================================================== face
-; Legacy fixed-point textured-triangle rasterizer. The production path now uses
-; the bounded P4 scan converter above. The old module scratch remains here as
-; a source reference; x_1..3/y_1..3 + p_1..3, fsq/esq, and col were its inputs.
-; The production
-; show path uses vk_processorek_nevosolek_draw_triangle for bounded edge coverage; this original
-; fixed-point routine remains below as a source reference.
+; Historical P4 fixed-point rasterizer retained as a build-time opt-in source
+; reference. No call site remains: show submits to
+; vk_processorek_nevosolek_draw_triangle. Keeping this block behind an
+; explicit define preserves the implementation while excluding its dead
+; instructions and scratch storage from shipped and reference binaries.
+%ifdef VOODKA_ASSEMBLE_P4_LEGACY_FACE_REFERENCE
 face:
         push    rbp
         mov     rbp, rsp
@@ -2395,6 +2404,7 @@ face:
         dec     dword [rel dy_3]
         jne     .draw_2
         jmp     .sk
+%endif
 
 ; ================================================================ show_logo
 ; Scroll a 64x50 logo frame (from the arena logo buffer + sun_step*3200) at
