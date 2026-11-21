@@ -3,10 +3,6 @@ param(
     [string]$Executable,
     [string]$Frames2Img,
     [string]$OutputDirectory,
-    [ValidateRange(1000, 120000)]
-    [int]$P2DurationMs = 10000,
-    [ValidateRange(1000, 120000)]
-    [int]$P5DurationMs = 30000,
     [ValidateRange(2, 8)]
     [int]$Repetitions = 2,
     [ValidateSet("compatibility", "display", "linear")]
@@ -115,8 +111,10 @@ $scenarios = @(
     [pscustomobject]@{
         Key = "p2"
         Scene = "swiatynia-city"
+        BaselineSample = "p2_entry"
+        BaselineTarget = "entry"
+        TimelineFixture = "p2.timeline.txt"
         StartArguments = @("--scene", "swiatynia-city")
-        DurationMs = $P2DurationMs
         RecordFrom = 0x0400
         RecordThrough = 0x0502
         Targets = @(
@@ -127,8 +125,10 @@ $scenarios = @(
     [pscustomobject]@{
         Key = "p5"
         Scene = "torus-ustep-village"
+        BaselineSample = "p5_live_water_start"
+        BaselineTarget = "main-entry"
+        TimelineFixture = "p5.timeline.txt"
         StartArguments = @("--scene", "torus-ustep-village")
-        DurationMs = $P5DurationMs
         RecordFrom = 0x1600
         RecordThrough = 0x1620
         Targets = @(
@@ -140,8 +140,9 @@ $scenarios = @(
 $rendererModes = @(
     [pscustomobject]@{ Name = "exact"; Arguments = @("--renderer=exact") },
     [pscustomobject]@{ Name = "enhanced"; Arguments = @(
-        "--renderer=enhanced", "--enhanced-scale=1", "--enhanced-filter=bilinear",
-        "--enhanced-workers=1", "--enhanced-color-space=$EnhancedColorSpace") }
+        "--renderer=enhanced", "--enhanced-scale=1", "--enhanced-depth=on",
+        "--enhanced-filter=bilinear", "--enhanced-workers=1",
+        "--enhanced-color-space=$EnhancedColorSpace", "--enhanced-output=indexed") }
 )
 
 $allFrames = [System.Collections.Generic.List[object]]::new()
@@ -154,34 +155,42 @@ try {
     $stimulusDirectory = Join-Path $OutputDirectory "stimulus"
     New-Item -ItemType Directory -Path $stimulusDirectory | Out-Null
     foreach ($scenario in $scenarios) {
-        $seedTimeline = Join-Path $stimulusDirectory ("{0}-seed.timeline.txt" -f $scenario.Key)
-        $seedArguments = @(
-            "--libxmp-audio"
-        ) + $scenario.StartArguments + @(
-            "--auto-close-ms=$($scenario.DurationMs)",
-            "--timeline", $seedTimeline
-        )
-        $seedArgumentLine = (($seedArguments | ForEach-Object {
-            Quote-WindowsArgument ([string]$_)
-        }) -join " ")
-        $seedProcess = Start-Process -FilePath $Executable `
-            -ArgumentList $seedArgumentLine `
-            -WorkingDirectory (Split-Path -Parent $Executable) `
-            -PassThru -Wait
-        if ($seedProcess.ExitCode -ne 0 -or
-            -not (Test-Path -LiteralPath $seedTimeline -PathType Leaf)) {
-            throw "$($scenario.Key) timeline seed capture failed"
+        $seedTimeline = Join-Path $repoRoot `
+            ("reference\captures\renderer-contract-baseline\metadata\{0}" -f `
+                $scenario.TimelineFixture)
+        if (-not (Test-Path -LiteralPath $seedTimeline -PathType Leaf)) {
+            throw "$($scenario.Key) checked-in timeline fixture is missing: $seedTimeline"
         }
-        $seedModPos = @((Get-Content -LiteralPath $seedTimeline |
-            Where-Object { $_ -and $_[0] -ne "#" } |
-            ForEach-Object { [uint32]($_ -split '\s+')[2] }))
+        $seedModPos = [System.Collections.Generic.List[uint32]]::new()
+        $expectedFrame = [uint64]1
+        $previousQpc = [uint64]0
+        $previousAudioElapsed = [uint64]0
+        foreach ($line in Get-Content -LiteralPath $seedTimeline) {
+            if (-not $line -or $line[0] -eq "#") { continue }
+            $fields = @($line -split '\s+')
+            if ($fields.Count -ne 4) {
+                throw "$($scenario.Key) timeline fixture row $expectedFrame must have four columns"
+            }
+            $frame = [uint64]$fields[0]
+            $qpc = [uint64]$fields[1]
+            $modpos = [uint32]$fields[2]
+            $audioElapsed = [uint64]$fields[3]
+            if ($frame -ne $expectedFrame -or $qpc -le $previousQpc -or
+                $audioElapsed -lt $previousAudioElapsed) {
+                throw "$($scenario.Key) timeline fixture has invalid frame/QPC/audio ordering at row $expectedFrame"
+            }
+            $seedModPos.Add($modpos)
+            $expectedFrame++
+            $previousQpc = $qpc
+            $previousAudioElapsed = $audioElapsed
+        }
         if ($seedModPos.Count -eq 0 -or
             ($seedModPos | Measure-Object -Maximum).Maximum -lt $scenario.RecordThrough) {
-            throw "$($scenario.Key) seed did not reach capture ModPos 0x$('{0:X4}' -f $scenario.RecordThrough)"
+            throw "$($scenario.Key) timeline fixture does not reach capture ModPos 0x$('{0:X4}' -f $scenario.RecordThrough)"
         }
         $seedFirst = [uint32](($seedModPos | Measure-Object -Minimum).Minimum)
         $seedLast = [uint32](($seedModPos | Measure-Object -Maximum).Maximum)
-        Write-Host (("{0} stimulus: {1} VBL rows, ModPos 0x{2:X4}..0x{3:X4}") -f `
+        Write-Host (("{0} checked-in timeline: {1} VBL rows, ModPos 0x{2:X4}..0x{3:X4}") -f `
             $scenario.Key, $seedModPos.Count, $seedFirst, $seedLast)
 
         foreach ($mode in $rendererModes) {
@@ -302,7 +311,8 @@ try {
                     Scene = $scenario.Key
                     Renderer = $mode.Name
                     Repeat = $repeat
-                    DurationMs = $scenario.DurationMs
+                    TimelineFixture = $scenario.TimelineFixture
+                    TimelineRows = $seedModPos.Count
                     ProcessMs = $stopwatch.ElapsedMilliseconds
                     Frames = $frameCount
                     FirstModPos = $minModPos
@@ -335,7 +345,9 @@ try {
                     if ($bestIndex -lt 0 -or $bestDistance -gt $target.Tolerance) {
                         throw "$runKey missed target ModPos 0x$('{0:X4}' -f $target.ModPos); nearest delta=$bestDistance"
                     }
-                    & $Frames2Img $rawPath $imageDirectory ([string]$bestIndex) "1"
+                    $sampleDirectory = Join-Path $imageDirectory $target.Name
+                    New-Item -ItemType Directory -Path $sampleDirectory | Out-Null
+                    & $Frames2Img $rawPath $sampleDirectory ([string]$bestIndex) "1"
                     if ($LASTEXITCODE -ne 0) { throw "frames2img failed for $runKey" }
                     $allSamples.Add([pscustomobject]@{
                         Run = $runKey
@@ -347,8 +359,10 @@ try {
                         PresentIndex = $bestIndex
                         ActualModPos = [uint32]$metadata[$bestIndex].modpos
                         ModPosDistance = $bestDistance
+                        IndexSha256 = $hashes[$bestIndex][0]
+                        PaletteSha256 = $hashes[$bestIndex][1]
                         FrameSha256 = $hashes[$bestIndex][2]
-                        PngPath = Join-Path $imageDirectory ("frame_{0:D5}.png" -f $bestIndex)
+                        PngPath = Join-Path $sampleDirectory ("frame_{0:D5}.png" -f $bestIndex)
                     })
                 }
                 Write-Host (("{0}: {1} frames, ModPos 0x{2:X4}..0x{3:X4}, " +
@@ -408,10 +422,107 @@ try {
         }
     }
 
+    $baselineManifest = Import-Csv -LiteralPath (Join-Path $repoRoot `
+        "reference\captures\renderer-contract-baseline\manifest.csv")
+    $adapterComparisons = [System.Collections.Generic.List[object]]::new()
+    foreach ($scenario in $scenarios) {
+        $exactFrames = @($allFrames | Where-Object {
+            $_.Scene -eq $scenario.Key -and $_.Renderer -eq "exact" -and $_.Repeat -eq 1
+        } | Sort-Object PresentIndex)
+        $enhancedFrames = @($allFrames | Where-Object {
+            $_.Scene -eq $scenario.Key -and $_.Renderer -eq "enhanced" -and $_.Repeat -eq 1
+        } | Sort-Object PresentIndex)
+        if ($exactFrames.Count -ne $enhancedFrames.Count) {
+            throw "$($scenario.Key) exact/enhanced capture frame counts differ: $($exactFrames.Count) vs $($enhancedFrames.Count)"
+        }
+
+        $indexedEqual = 0
+        $paletteEqual = 0
+        $fullFrameEqual = 0
+        for ($index = 0; $index -lt $exactFrames.Count; $index++) {
+            $exact = $exactFrames[$index]
+            $enhanced = $enhancedFrames[$index]
+            if ($exact.PresentIndex -ne $enhanced.PresentIndex -or
+                $exact.ModPos -ne $enhanced.ModPos -or
+                $exact.VblFrame -ne $enhanced.VblFrame) {
+                throw "$($scenario.Key) exact/enhanced capture timelines diverged at present $index"
+            }
+            if ($exact.IndexSha256 -eq $enhanced.IndexSha256) { $indexedEqual++ }
+            if ($exact.PaletteSha256 -eq $enhanced.PaletteSha256) { $paletteEqual++ }
+            if ($exact.FrameSha256 -eq $enhanced.FrameSha256) { $fullFrameEqual++ }
+        }
+        if ($paletteEqual -ne $exactFrames.Count) {
+            throw "$($scenario.Key) enhanced indexed adapter changed the scene palette on $($exactFrames.Count - $paletteEqual) frames"
+        }
+
+        $baseline = @($baselineManifest | Where-Object {
+            $_.sample_id -eq $scenario.BaselineSample
+        })
+        $exactAnchor = @($allSamples | Where-Object {
+            $_.Scene -eq $scenario.Key -and $_.Renderer -eq "exact" -and
+            $_.Repeat -eq 1 -and $_.Sample -eq $scenario.BaselineTarget
+        })
+        $baselineModPos = if ($baseline.Count -eq 1) {
+            [Convert]::ToUInt32($baseline[0].actual_modpos.Substring(2), 16)
+        } else { 0 }
+        $baselineIndexMatch = $baseline.Count -eq 1 -and
+            $exactAnchor.Count -eq 1 -and
+            $exactAnchor[0].IndexSha256 -eq $baseline[0].indexed_sha256
+        $baselinePaletteMatch = $baseline.Count -eq 1 -and
+            $exactAnchor.Count -eq 1 -and
+            $exactAnchor[0].PaletteSha256 -eq $baseline[0].palette_sha256
+        $baselineFrameMatch = $baseline.Count -eq 1 -and
+            $exactAnchor.Count -eq 1 -and
+            $exactAnchor[0].FrameSha256 -eq $baseline[0].raw_sha256
+        if ($baseline.Count -ne 1 -or $exactAnchor.Count -ne 1 -or
+            $exactAnchor[0].ActualModPos -ne $baselineModPos -or
+            -not $baselineIndexMatch -or -not $baselinePaletteMatch -or
+            -not $baselineFrameMatch) {
+            throw "$($scenario.Key) exact $($scenario.BaselineTarget) capture does not match baseline sample $($scenario.BaselineSample)"
+        }
+
+        $exactIntervals = @($allFrames | Where-Object {
+            $_.Scene -eq $scenario.Key -and $_.Renderer -eq "exact" -and
+            $_.PresentIndex -gt 0
+        } | ForEach-Object { [double]$_.PresentDeltaUs })
+        $enhancedIntervals = @($allFrames | Where-Object {
+            $_.Scene -eq $scenario.Key -and $_.Renderer -eq "enhanced" -and
+            $_.PresentIndex -gt 0
+        } | ForEach-Object { [double]$_.PresentDeltaUs })
+        $exactP50 = Get-Percentile $exactIntervals 0.50
+        $exactP95 = Get-Percentile $exactIntervals 0.95
+        $enhancedP50 = Get-Percentile $enhancedIntervals 0.50
+        $enhancedP95 = Get-Percentile $enhancedIntervals 0.95
+        $adapterComparisons.Add([pscustomobject]@{
+            Scene = $scenario.Key
+            ExactFrames = $exactFrames.Count
+            EnhancedFrames = $enhancedFrames.Count
+            TimelineAlignedFrames = $exactFrames.Count
+            IndexedEqualFrames = $indexedEqual
+            IndexedDifferentFrames = $exactFrames.Count - $indexedEqual
+            PaletteEqualFrames = $paletteEqual
+            PaletteDifferentFrames = $exactFrames.Count - $paletteEqual
+            FullFrameEqualFrames = $fullFrameEqual
+            BaselineSample = $scenario.BaselineSample
+            BaselineIndexMatch = $baselineIndexMatch
+            BaselinePaletteMatch = $baselinePaletteMatch
+            BaselineFullFrameMatch = $baselineFrameMatch
+            ExactP50PresentIntervalUs = [Math]::Round($exactP50, 2)
+            EnhancedP50PresentIntervalUs = [Math]::Round($enhancedP50, 2)
+            ExactP95PresentIntervalUs = [Math]::Round($exactP95, 2)
+            EnhancedP95PresentIntervalUs = [Math]::Round($enhancedP95, 2)
+            EnhancedToExactP50Ratio = if ($exactP50 -gt 0) {
+                [Math]::Round($enhancedP50 / $exactP50, 3)
+            } else { 0.0 }
+        })
+    }
+
     $allFrames | Export-Csv -LiteralPath (Join-Path $OutputDirectory "frames.csv") -NoTypeInformation -Encoding UTF8
     $allSamples | Export-Csv -LiteralPath (Join-Path $OutputDirectory "samples.csv") -NoTypeInformation -Encoding UTF8
     $allRuns | Export-Csv -LiteralPath (Join-Path $OutputDirectory "runs.csv") -NoTypeInformation -Encoding UTF8
     $comparisons | Export-Csv -LiteralPath (Join-Path $OutputDirectory "repeat-checks.csv") -NoTypeInformation -Encoding UTF8
+    $adapterComparisons | Export-Csv -LiteralPath (Join-Path $OutputDirectory "adapter-comparisons.csv") -NoTypeInformation -Encoding UTF8
+    $adapterComparisons | Format-Table Scene,ExactFrames,IndexedDifferentFrames,PaletteDifferentFrames,FullFrameEqualFrames,ExactP50PresentIntervalUs,EnhancedP50PresentIntervalUs,ExactP95PresentIntervalUs,EnhancedP95PresentIntervalUs -AutoSize | Out-Host
     Write-Host "Capture report: $OutputDirectory"
 } finally {
     [Environment]::SetEnvironmentVariable("VOODKA_NOAUDIO", $oldNoAudio, "Process")

@@ -1166,7 +1166,7 @@ remain serial and no alternate parallel implementation exists to measure.
 - [x] Publish per-scene backend capabilities and fallback eligibility.
 - [x] Keep P1/P3/P4/P6/P7/P8 on compatibility presentation until a concrete
   quality feature justifies a geometry/effect adapter.
-- [ ] For each added adapter, compare exact baseline, enhanced indexed output,
+- [x] For each added adapter, compare exact baseline, enhanced indexed output,
   palette output, and timing. Keep enhanced-only filtering/depth/output
   options opt-in.
 - [ ] Preflight bounded memory and tile bins before selecting enhanced output;
@@ -1208,6 +1208,37 @@ Validation: `enhanced_renderer.unit`,
 all eight enhanced P1..P8 startup/presentation smoke tests passed in Release.
 These smoke tests establish runtime routing and presentation, not visual
 parity for scenes that remain on their existing rasterizers.
+
+#### P6 exact-baseline, indexed-output, and timing comparison
+
+The capture harness replays complete checked-in P2/P5 VBL traces from
+[`reference/captures/renderer-contract-baseline/metadata`](../reference/captures/renderer-contract-baseline/README.md).
+Per-present sidecars omit waits between presentations; rebuilding an input
+timeline from them shifted P5's animated water state and produced a false
+baseline failure. The complete traces retain each wait and audio-elapsed value,
+so the harness compares both adapters against the intended exact samples.
+
+The Release capture checked P2 at ModPos `0x0400` and P5 at `0x1600`; each
+exact index-plus-palette record matched its baseline SHA-256. Across 474 P2 and
+222 P5 paired frames, exact/enhanced presentation indices, VBL values, and
+ModPos values aligned. Palette hashes matched on all 696 enhanced frames;
+enhanced indexed output differed on 474 P2 frames and 219 P5 frames, with 3
+P5 frames identical. Repeated runs were byte-identical within each renderer,
+and enhanced geometry reported no exact fallbacks. Enhanced scale, depth,
+bilinear filtering, worker count, color space, and indexed output were passed
+explicitly by the enhanced capture command; exact defaults and the shipped
+exact-only executable were not changed.
+
+Whole capture-path present interval p50/p95 was 6.941/7.163 ms exact versus
+13.465/17.350 ms enhanced for P2, and 6.943/7.108 ms exact versus
+7.588/15.604 ms enhanced for P5. The intervals include replay, D3D presentation,
+recording/file I/O, and host scheduling; they are not isolated renderer
+benchmarks. PNG pairs for the P2 palette transition and P5 water-motion sample
+were visually inspected. The report is in
+[`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md#p6-exact-baseline-and-adapter-comparison-snapshot).
+`renderer_contract_baseline.integrity` now also validates the replay fixture
+headers, complete row counts, sequential frame numbers, QPC/audio ordering, and
+ModPos coverage. The Release unit suite passed 43/43.
 
 ### P7 — Retire duplicated code only after proof
 

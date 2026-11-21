@@ -866,13 +866,34 @@ powershell -ExecutionPolicy Bypass -File port\tools\validate\filter_capture.ps1 
   -OutputDirectory port\build\filter-capture-run
 ```
 
-The harness seeds VBL-to-ModPos traces for `swiatynia-city` and
-`torus-ustep-village`, then replays the same trace unpaced for two exact and two
-enhanced runs per scene. It captures P2 at `0x0400..0x0502` (the module skips
-from `0x043f` to `0x0502`) and P5 water at `0x1600..0x1620`, with a sample at
-`0x1610`. It does not need an audio device. Inspect `repeat-checks.csv`,
-`runs.csv`, `samples.csv`, and the per-run PNGs. The harness fails if repeated
-frame/palette hashes, VBL numbers, or ModPos values differ.
+The harness replays the complete checked-in VBL traces
+[`p2.timeline.txt`](../reference/captures/renderer-contract-baseline/metadata/p2.timeline.txt)
+and
+[`p5.timeline.txt`](../reference/captures/renderer-contract-baseline/metadata/p5.timeline.txt)
+for two exact and two enhanced runs per scene. These inputs retain every VBL
+wait, even when the scene did not present a frame. The per-present `p2.frames.csv`
+and `p5.frames.csv` sidecars are not complete replay inputs: rebuilding a trace
+from them skips waits and can shift animated water state. The harness does not
+need an audio device. It captures P2 at `0x0400..0x0502` (the module skips from
+`0x043f` to `0x0502`) and P5 water at `0x1600..0x1620`, with a sample at
+`0x1610`.
+
+Exact runs are checked against the retained P2 `0x0400` and P5 live-water
+`0x1600` baseline samples by indexed pixels, palette, and complete raw-record
+hash. Exact and enhanced runs must have aligned presentation indices, VBL, and
+ModPos; every enhanced frame must retain the exact scene palette. Repeat runs
+must match in indexed pixels, palette, and timeline. `adapter-comparisons.csv`
+reports enhanced indexed equality, palette equality, baseline-match flags, and
+p50/p95 present intervals. `repeat-checks.csv`, `runs.csv`, `samples.csv`, and
+the per-run PNGs retain supporting data. The PNG samples are separated by
+target so a later sample cannot overwrite an earlier one.
+
+Only enhanced-mode runs pass explicit `--enhanced-scale=1`,
+`--enhanced-depth=on`, `--enhanced-filter=bilinear`,
+`--enhanced-workers=1`, `--enhanced-color-space`, and
+`--enhanced-output=indexed` options. The exact renderer remains the default,
+and the shipped `VOODKA.exe` remains exact-only. The capture verifies the
+configured opt-in path; it does not change any default setting.
 
 `frames.raw` retains the existing 320x200 indexed image plus 768-byte palette
 record. Reference capture adds `frames.csv`, one row per saved presentation,
@@ -890,6 +911,33 @@ actual INDEX8 loads (four for a base bilinear sample, and all indexed levels
 across trilinear/anisotropic probes); generated RGB/Q16 mip reads are not
 counted; `fallback` indicates an exact-renderer fallback. Tile-local counters
 are summed after workers finish.
+
+### P6 exact-baseline and adapter comparison snapshot
+
+The Release capture used 474 P2 and 222 P5 presentations per renderer. Both
+exact runs matched their complete retained baseline records; both enhanced
+runs preserved the exact palette on every captured frame. The enhanced path
+submitted without exact fallback. Indexed differences are expected for these
+opt-in geometry/filtering settings and are reported instead of being treated as
+exact parity:
+
+| Scene | Indexed frames equal / total | Palette frames equal / total | Exact p50 / p95 (us) | Enhanced p50 / p95 (us) | Baseline |
+|---|---:|---:|---:|---:|---|
+| P2 | 0 / 474 | 474 / 474 | 6,941 / 7,163 | 13,465 / 17,350 | matched |
+| P5 | 3 / 222 | 222 / 222 | 6,943 / 7,108 | 7,588 / 15,604 | matched |
+
+Repeated exact and enhanced sequences were byte-identical across their full
+common lengths. The enhanced P2 p50 present interval was 1.94x the exact
+interval in this capture; P5 was 1.09x. These QPC intervals include the
+unpaced replay, D3D presentation, recording/file I/O, and host scheduling. They
+are whole capture-path observations, not isolated rasterizer benchmarks or a
+general performance guarantee. P2's measured cost reinforces keeping enhanced
+rendering opt-in.
+
+The exact P2 palette-transition and P5 water-motion sample pairs were converted
+to PNG and visually inspected. They show the configured enhanced output next
+to the exact baseline; the raw index/palette hashes remain the authoritative
+checks for exact-mode compatibility.
 
 ## Historical measurement snapshot before V1 texture views
 

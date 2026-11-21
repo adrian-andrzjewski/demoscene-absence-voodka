@@ -29,6 +29,13 @@ hashes, and preview hash for each sample. VBL and QPC counters are local to
 each process; compare their ordering within a run, not their absolute values
 between runs.
 
+`metadata/p2.timeline.txt` and `metadata/p5.timeline.txt` are complete input
+traces for the P2/P5 deterministic capture harness. Unlike the per-present
+sidecars, each trace retains every VBL wait and audio-elapsed value, including
+waits with no presentation. Replaying these traces keeps animated exact-mode
+baseline samples aligned; the sidecars alone are too sparse to reproduce the
+same scene state.
+
 ## Samples
 
 `manifest.csv` has one row per retained image and declares why and how it was

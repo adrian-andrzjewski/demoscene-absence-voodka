@@ -284,10 +284,11 @@ for other monitor sizes, so the image keeps its aspect ratio and sharp pixels.
 The production `frames.meta` sidecar begins with the 8-byte `VPMD` version-2
 header and has one 12-byte little-endian record per raw frame: `uint64` VBL
 frame number followed by `uint32` last scene-requested ModPos.
-`port\tools\validate\filter_capture.ps1` seeds and replays deterministic P2/P5
-timelines, captures exact and enhanced outputs, and verifies repeated frame,
-palette, VBL, and ModPos checksums. Its output directory must be new or empty;
-see [ENHANCED_RENDERER.md](ENHANCED_RENDERER.md#deterministic-p2p5-capture-oracle)
+`port\tools\validate\filter_capture.ps1` replays the complete checked-in P2/P5
+VBL traces, captures exact and enhanced outputs, verifies the exact baseline
+anchors, and compares repeated frame, palette, VBL, and ModPos checksums. Its
+output directory must be new or empty; see
+[ENHANCED_RENDERER.md](ENHANCED_RENDERER.md#deterministic-p2p5-capture-oracle)
 for the command and CSV field meanings. These replay and filtered-record options
 exist only in `VOODKA_REFERENCE.exe`; the shipped `VOODKA.exe` capture format is
 unchanged.
@@ -496,7 +497,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `processorek_nevosolek_raster_probe` | Phase 3B.6.7B.6 deterministic NASM-vs-C++ processorek Nevosolek (P4) textured-triangle scan-conversion comparison across sorting, clipping, degenerate, horizontal, and wrapped-UV cases (CTest `processorek_nevosolek.raster`) |
 | `renderer_scanline_setup_selftest` | Deterministic NASM-vs-integer-model parity for shared P3/P4/P8 stable sorting, edge setup, one/two UV channels, and packed horizontal gradients (CTest `renderer.scanline_setup`) |
 | `renderer_water_ripple_step_selftest` | Signed-16 NASM ripple recurrence vs an independent wrap-aware arithmetic model for P2/P5/P7 strides and damping (CTest `renderer.water_ripple_step`) |
-| `renderer_contract_baseline.py` | Exact P1–P8 indexed frame/palette fixtures, previews, and present-index-to-ModPos/VBL/QPC integrity (CTest `renderer_contract_baseline.integrity`) |
+| `renderer_contract_baseline.py` | Exact P1–P8 indexed frame/palette fixtures, previews, present-index-to-ModPos/VBL/QPC integrity, and complete P2/P5 VBL replay traces (CTest `renderer_contract_baseline.integrity`) |
 | `VOODKA --part 4 --auto-close-ms 3000` | Phase 3B.6.7C P4 live-scene smoke gate covering the assembly face loop and rasterizer saved-register contract (CTest `render.assembly_p4_scene`) |
 | `p4_production_frame_parity.py` | Production NASM vs C++ P4 complete indexed-frame/palette checkpoints, paired by VBL and ModPos from a production-trace replay (CTest `render.assembly_p4_fullframe`) |
 | `win32_d3d_dispatch_probe` | Phase 3B.6.7B.7 production NASM D3D11 service ABI, palette/frame recording and VBL/ModPos metadata, readback diagnostics, Win32 file handles, and lifecycle witness (CTest `win32.d3d_dispatch`) |

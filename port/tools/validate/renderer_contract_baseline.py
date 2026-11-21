@@ -42,6 +42,10 @@ REQUIRED_SAMPLE_IDS = {
     "p8_entry", "p8_camera_2400", "p8_camera_2600", "p8_first_flash",
     "p8_outro_2700", "p8_outro_2705", "p8_outro_2708", "p8_exit",
 }
+REPLAY_TIMELINES = {
+    "p2": {"frames": 720, "first_modpos": 0x0400, "through_modpos": 0x0502},
+    "p5": {"frames": 2120, "first_modpos": 0x1400, "through_modpos": 0x1620},
+}
 
 
 def require(condition: bool, message: str) -> None:
@@ -61,6 +65,44 @@ def lower_median(values: list[int]) -> int:
 def read_csv(path: Path) -> list[dict[str, str]]:
     with path.open("r", encoding="utf-8", newline="") as stream:
         return list(csv.DictReader(stream))
+
+
+def validate_replay_timeline(scene: str, expectations: dict[str, int]) -> None:
+    path = BASELINE / "metadata" / f"{scene}.timeline.txt"
+    require(path.is_file(), f"{scene}: missing complete VBL replay timeline {path}")
+    lines = path.read_text(encoding="ascii").splitlines()
+    require(lines and lines[0] == "# frame qpc_us modpos audio_elapsed_us",
+            f"{scene}: replay timeline header mismatch")
+    rows = lines[1:]
+    require(len(rows) == expectations["frames"],
+            f"{scene}: replay timeline frame count mismatch")
+
+    previous_qpc = -1
+    previous_audio_elapsed = -1
+    modpos_values: list[int] = []
+    for expected_frame, line in enumerate(rows, start=1):
+        fields = line.split()
+        require(len(fields) == 4, f"{scene}: timeline row {expected_frame} must have four fields")
+        try:
+            frame, qpc_us, modpos, audio_elapsed_us = map(int, fields)
+        except ValueError as error:
+            raise ValueError(f"{scene}: timeline row {expected_frame} is not decimal") from error
+        require(frame == expected_frame,
+                f"{scene}: timeline frame numbering is not contiguous at {expected_frame}")
+        require(qpc_us > previous_qpc,
+                f"{scene}: timeline QPC does not increase at frame {expected_frame}")
+        require(audio_elapsed_us >= previous_audio_elapsed,
+                f"{scene}: timeline audio elapsed time moves backwards at frame {expected_frame}")
+        require(modpos >= (modpos_values[-1] if modpos_values else expectations["first_modpos"]),
+                f"{scene}: timeline ModPos moves backwards at frame {expected_frame}")
+        modpos_values.append(modpos)
+        previous_qpc = qpc_us
+        previous_audio_elapsed = audio_elapsed_us
+
+    require(modpos_values[0] == expectations["first_modpos"],
+            f"{scene}: replay timeline starts at unexpected ModPos 0x{modpos_values[0]:04X}")
+    require(max(modpos_values) >= expectations["through_modpos"],
+            f"{scene}: replay timeline ends before required ModPos 0x{expectations['through_modpos']:04X}")
 
 
 def validate_png(path: Path, indexed: bytes, palette: bytes) -> None:
@@ -114,6 +156,9 @@ def validate_png(path: Path, indexed: bytes, palette: bytes) -> None:
 
 
 def validate() -> int:
+    for scene, expectations in REPLAY_TIMELINES.items():
+        validate_replay_timeline(scene, expectations)
+
     runs_path = BASELINE / "capture_runs.csv"
     manifest_path = BASELINE / "manifest.csv"
     require(runs_path.is_file(), f"missing {runs_path}")
@@ -228,7 +273,8 @@ def validate() -> int:
                 f"{sample_id}: preview SHA-256 mismatch")
         validate_png(preview_path, indexed, palette)
 
-    print(f"renderer contract baseline: {len(samples)} samples, {len(run_records)} runs verified")
+    print(f"renderer contract baseline: {len(samples)} samples, {len(run_records)} runs, "
+          f"{len(REPLAY_TIMELINES)} complete VBL replay timelines verified")
     return 0
 
 
