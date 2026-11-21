@@ -280,3 +280,167 @@
 %define TX_POM                              68
 %define TX_MEM                              70
 %define TX_STATE_BYTES                     80
+
+; Versioned renderer contract sidecars. Appended below the established ABI;
+; do not renumber or insert into the legacy records above.
+%define VK_RENDER_FRAME_DESC_VERSION_1             1
+%define VK_RENDER_FRAME_DESC_V1_SIZE                96
+%define VK_RENDER_SCENE_PROFILE_VERSION_1           1
+%define VK_RENDER_SCENE_PROFILE_V1_SIZE             120
+%define VK_RENDER_TARGET_VIEW_VERSION_1             1
+%define VK_RENDER_TARGET_VIEW_V1_SIZE               48
+%define VK_RENDER_PALETTE_VIEW_VERSION_1            1
+%define VK_RENDER_PALETTE_VIEW_V1_SIZE              48
+%define VK_RENDER_TEXTURE_VIEW_VERSION_1            1
+%define VK_RENDER_TEXTURE_VIEW_V1_SIZE              64
+%define VK_RENDER_MATERIAL_VIEW_VERSION_1           1
+%define VK_RENDER_MATERIAL_VIEW_V1_SIZE             88
+
+%define VK_RENDER_BACKEND_EXACT                      0
+%define VK_RENDER_BACKEND_ENHANCED_GEOMETRY          1
+%define VK_RENDER_BACKEND_COMPATIBILITY_PRESENTATION 2
+%define VK_RENDER_BACKEND_CAP_EXACT                  1
+%define VK_RENDER_BACKEND_CAP_ENHANCED_GEOMETRY      2
+%define VK_RENDER_BACKEND_CAP_COMPATIBILITY_PRESENTATION 4
+%define VK_RENDER_OUTPUT_INDEXED                     0
+%define VK_RENDER_OUTPUT_ORDERED_DITHER              1
+%define VK_RENDER_OUTPUT_RGBA8_SRGB                  2
+%define VK_RENDER_OUTPUT_CAP_INDEXED                 1
+%define VK_RENDER_OUTPUT_CAP_ORDERED_DITHER          2
+%define VK_RENDER_OUTPUT_CAP_RGBA8_SRGB              4
+%define VK_RENDER_PIXEL_FORMAT_INDEX8                1
+%define VK_RENDER_PIXEL_FORMAT_RGB8                  2
+%define VK_RENDER_PIXEL_FORMAT_RGBA8_SRGB            3
+%define VK_RENDER_PALETTE_FORMAT_DAC_RGB6            1
+%define VK_RENDER_PALETTE_FORMAT_RGB8                2
+%define VK_RENDER_PROFILE_POLICY_SCENE_SPECIFIC      0
+%define VK_RENDER_SORT_DIRECTION_NEAR_TO_FAR         -1
+%define VK_RENDER_SORT_DIRECTION_FAR_TO_NEAR         1
+%define VK_RENDER_SORT_TIE_STABLE_INPUT              0
+%define VK_RENDER_MATERIAL_OP_SCENE_LEGACY           0
+%define VK_RENDER_MATERIAL_OP_INDEX_LOOKUP           1
+%define VK_RENDER_MATERIAL_OP_INDEX_OFFSET           2
+%define VK_RENDER_MATERIAL_OP_RGB_SAMPLE             3
+%define VK_RENDER_SAMPLER_FILTER_INHERIT             0
+%define VK_RENDER_SAMPLER_FILTER_NEAREST             1
+%define VK_RENDER_SAMPLER_FILTER_BILINEAR            2
+%define VK_RENDER_SAMPLER_FILTER_TRILINEAR           3
+%define VK_RENDER_SAMPLER_FILTER_ANISOTROPIC         4
+%define VK_RENDER_SAMPLER_FILTER_EWA                 5
+%define VK_RENDER_WRAP_REPEAT                        0
+%define VK_RENDER_WRAP_CLAMP                         1
+%define VK_RENDER_VIEW_FLAG_PALETTE_DEPENDENT        1
+%define VK_RENDER_TARGET_FLAG_WRITABLE               1
+%define VK_RENDER_SCENE_P1                           1
+%define VK_RENDER_SCENE_P2                           2
+%define VK_RENDER_SCENE_P3                           3
+%define VK_RENDER_SCENE_P4                           4
+%define VK_RENDER_SCENE_P5                           5
+%define VK_RENDER_SCENE_P6                           6
+%define VK_RENDER_SCENE_P7                           7
+%define VK_RENDER_SCENE_P8                           8
+
+; VoodkaRenderTargetViewV1
+%define RTV1_STRUCT_SIZE                             0
+%define RTV1_VERSION                                 4
+%define RTV1_PIXELS                                  8
+%define RTV1_BYTE_LENGTH                             16
+%define RTV1_WIDTH                                   24
+%define RTV1_HEIGHT                                  28
+%define RTV1_ROW_STRIDE_BYTES                        32
+%define RTV1_FORMAT                                  36
+%define RTV1_FLAGS                                   40
+%define RTV1_RESERVED                                44
+
+; VoodkaRenderPaletteViewV1
+%define RPV1_STRUCT_SIZE                             0
+%define RPV1_VERSION                                 4
+%define RPV1_ENTRIES                                 8
+%define RPV1_BYTE_LENGTH                             16
+%define RPV1_CONTENT_IDENTITY                        24
+%define RPV1_ENTRY_COUNT                             32
+%define RPV1_FORMAT                                  36
+%define RPV1_FLAGS                                   40
+%define RPV1_RESERVED                                44
+
+; VoodkaRenderTextureViewV1
+%define RTVIEW1_STRUCT_SIZE                          0
+%define RTVIEW1_VERSION                              4
+%define RTVIEW1_PIXELS                               8
+%define RTVIEW1_BYTE_LENGTH                          16
+%define RTVIEW1_WIDTH                                24
+%define RTVIEW1_HEIGHT                               28
+%define RTVIEW1_ROW_STRIDE_BYTES                     32
+%define RTVIEW1_FORMAT                               36
+%define RTVIEW1_FLAGS                                40
+%define RTVIEW1_RESERVED                             44
+%define RTVIEW1_CONTENT_IDENTITY                     48
+%define RTVIEW1_PALETTE_EPOCH                        56
+
+; VoodkaRenderSceneProfileV1
+%define RSP1_STRUCT_SIZE                             0
+%define RSP1_VERSION                                 4
+%define RSP1_SCENE_ID                                8
+%define RSP1_PROFILE_ID                              12
+%define RSP1_BACKEND_CAPABILITIES                    16
+%define RSP1_OUTPUT_CAPABILITIES                     20
+%define RSP1_TRANSFORM_KIND                          24
+%define RSP1_PROJECTION_KIND                         28
+%define RSP1_CULL_KIND                               32
+%define RSP1_WORLD_SORT_KIND                         36
+%define RSP1_FACE_SORT_KIND                          40
+%define RSP1_RASTER_COVERAGE_KIND                    44
+%define RSP1_UV_KIND                                 48
+%define RSP1_MATERIAL_OPERATION                      52
+%define RSP1_SORT_DEPTH_SHIFT                        56
+%define RSP1_SORT_DIRECTION                          60
+%define RSP1_SORT_TIE_POLICY                         64
+%define RSP1_CLIP_LEFT                               68
+%define RSP1_CLIP_TOP                                72
+%define RSP1_CLIP_RIGHT                              76
+%define RSP1_CLIP_BOTTOM                             80
+%define RSP1_RESERVED0                               84
+%define RSP1_TRANSFORM_CONSTANTS                     88
+%define RSP1_TRANSFORM_CONSTANT_COUNT                96
+%define RSP1_RESERVED1                               100
+%define RSP1_PROJECTION_CONSTANTS                    104
+%define RSP1_PROJECTION_CONSTANT_COUNT               112
+%define RSP1_RESERVED2                               116
+
+; VoodkaRenderMaterialViewV1
+%define RMV1_STRUCT_SIZE                             0
+%define RMV1_VERSION                                 4
+%define RMV1_TEXTURE0                                8
+%define RMV1_TEXTURE1                                16
+%define RMV1_PALETTE                                 24
+%define RMV1_LOOKUP                                  32
+%define RMV1_LOOKUP_BYTE_LENGTH                      40
+%define RMV1_SHADING_OPERATION                       48
+%define RMV1_SAMPLER_FILTER                          52
+%define RMV1_WRAP_U                                  56
+%define RMV1_WRAP_V                                  60
+%define RMV1_FLAGS                                   64
+%define RMV1_SHADE_OFFSET                            68
+%define RMV1_COLOR_OFFSET                            72
+%define RMV1_INDEX_OFFSET                            76
+%define RMV1_RESERVED                                80
+
+; VoodkaRenderFrameDescV1
+%define RFD1_STRUCT_SIZE                             0
+%define RFD1_VERSION                                 4
+%define RFD1_FRAME_ID                                8
+%define RFD1_PALETTE_EPOCH                           16
+%define RFD1_MOD_POS                                 24
+%define RFD1_RETRACE_DELTA                           28
+%define RFD1_LOGICAL_WIDTH                           32
+%define RFD1_LOGICAL_HEIGHT                          36
+%define RFD1_LOGICAL_PITCH_BYTES                     40
+%define RFD1_BACKEND                                 44
+%define RFD1_OUTPUT_MODE                             48
+%define RFD1_FLAGS                                   52
+%define RFD1_TARGET                                  56
+%define RFD1_PALETTE                                 64
+%define RFD1_PROFILE                                 72
+%define RFD1_MATERIALS                               80
+%define RFD1_MATERIAL_COUNT                          88
+%define RFD1_RESERVED                                92

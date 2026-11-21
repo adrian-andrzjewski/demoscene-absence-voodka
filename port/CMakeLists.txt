@@ -518,6 +518,19 @@ target_include_directories(vr_world_loop_selftest PRIVATE "${CMAKE_SOURCE_DIR}/p
 target_link_libraries(vr_world_loop_selftest PRIVATE vr_world_loop_core_objects)
 add_test(NAME vr_world_loop.crosscheck COMMAND vr_world_loop_selftest)
 
+# Versioned sidecar ABI: compare every C size/offset and shared policy ID to
+# the constants NASM sees, without changing the established render-state ABI.
+add_executable(renderer_contract_layout_selftest
+    tools/validate/render_contract_layout_selftest.cpp
+    core/engine/render_contract_abi.asm
+)
+target_compile_definitions(renderer_contract_layout_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(renderer_contract_layout_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/platform"
+)
+add_test(NAME renderer_contract.layout COMMAND renderer_contract_layout_selftest)
+
 
 # ---- golden test: packed archive must match release EXE archive exactly -----
 add_executable(golden_hash_test tools/vodka_pack/golden_hash_test.cpp)
@@ -1268,6 +1281,7 @@ set(VOODKA_UNIT_TESTS
     vprep.crosscheck
     vr_object_draw.crosscheck
     vr_world_loop.crosscheck
+    renderer_contract.layout
     win32.log_format
     win32.pause_abi
     win32.progress_abi

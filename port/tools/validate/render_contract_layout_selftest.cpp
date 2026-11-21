@@ -1,0 +1,184 @@
+// render_contract_layout_selftest.cpp - compare the C and NASM sidecar ABIs.
+
+#include "../../core/engine/render_state.h"
+#include "../../platform/enhanced_renderer.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+
+extern "C" const uint32_t vk_render_contract_abi_manifest[];
+
+#define ABI_OFFSET(type, field) static_cast<uint32_t>(offsetof(type, field))
+
+int main() {
+    static_assert(VK_RENDER_PIXEL_FORMAT_INDEX8 == VK_ENHANCED_TEXEL_INDEX8);
+    static_assert(VK_RENDER_PIXEL_FORMAT_RGB8 == VK_ENHANCED_TEXEL_RGB8);
+    static_assert(VK_RENDER_SAMPLER_FILTER_INHERIT ==
+                  VK_ENHANCED_SAMPLER_FILTER_INHERIT);
+    static_assert(VK_RENDER_SAMPLER_FILTER_NEAREST ==
+                  VK_ENHANCED_SAMPLER_FILTER_NEAREST);
+    static_assert(VK_RENDER_SAMPLER_FILTER_BILINEAR ==
+                  VK_ENHANCED_SAMPLER_FILTER_BILINEAR);
+    static_assert(VK_RENDER_SAMPLER_FILTER_TRILINEAR ==
+                  VK_ENHANCED_SAMPLER_FILTER_TRILINEAR);
+    static_assert(VK_RENDER_SAMPLER_FILTER_ANISOTROPIC ==
+                  VK_ENHANCED_SAMPLER_FILTER_ANISOTROPIC);
+    static_assert(VK_RENDER_SAMPLER_FILTER_EWA == VK_ENHANCED_SAMPLER_FILTER_EWA);
+    static_assert(VK_RENDER_WRAP_REPEAT == VK_ENHANCED_WRAP_REPEAT);
+    static_assert(VK_RENDER_WRAP_CLAMP == VK_ENHANCED_WRAP_CLAMP);
+    static_assert(VK_RENDER_OUTPUT_INDEXED == VK_ENHANCED_OUTPUT_INDEXED);
+    static_assert(VK_RENDER_OUTPUT_ORDERED_DITHER ==
+                  VK_ENHANCED_OUTPUT_ORDERED_DITHER);
+    static_assert(VK_RENDER_OUTPUT_RGBA8_SRGB == VK_ENHANCED_OUTPUT_RGBA8);
+
+    const uint32_t expected[] = {
+        VK_RENDER_FRAME_DESC_V1_SIZE, VK_RENDER_FRAME_DESC_VERSION_1,
+        ABI_OFFSET(VoodkaRenderFrameDescV1, struct_size),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, version),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, frame_id),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, palette_epoch),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, mod_pos),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, retrace_delta),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, logical_width),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, logical_height),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, logical_pitch_bytes),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, backend),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, output_mode),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, flags),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, target),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, palette),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, profile),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, materials),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, material_count),
+        ABI_OFFSET(VoodkaRenderFrameDescV1, reserved),
+
+        VK_RENDER_SCENE_PROFILE_V1_SIZE, VK_RENDER_SCENE_PROFILE_VERSION_1,
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, struct_size),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, version),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, scene_id),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, profile_id),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, backend_capabilities),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, output_capabilities),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, transform_kind),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, projection_kind),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, cull_kind),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, world_sort_kind),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, face_sort_kind),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, raster_coverage_kind),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, uv_kind),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, material_operation),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, sort_depth_shift),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, sort_direction),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, sort_tie_policy),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, clip_left),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, clip_top),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, clip_right),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, clip_bottom),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, reserved0),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, transform_constants),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, transform_constant_count),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, reserved1),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, projection_constants),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, projection_constant_count),
+        ABI_OFFSET(VoodkaRenderSceneProfileV1, reserved2),
+
+        VK_RENDER_TARGET_VIEW_V1_SIZE, VK_RENDER_TARGET_VIEW_VERSION_1,
+        ABI_OFFSET(VoodkaRenderTargetViewV1, struct_size),
+        ABI_OFFSET(VoodkaRenderTargetViewV1, version),
+        ABI_OFFSET(VoodkaRenderTargetViewV1, pixels),
+        ABI_OFFSET(VoodkaRenderTargetViewV1, byte_length),
+        ABI_OFFSET(VoodkaRenderTargetViewV1, width),
+        ABI_OFFSET(VoodkaRenderTargetViewV1, height),
+        ABI_OFFSET(VoodkaRenderTargetViewV1, row_stride_bytes),
+        ABI_OFFSET(VoodkaRenderTargetViewV1, format),
+        ABI_OFFSET(VoodkaRenderTargetViewV1, flags),
+        ABI_OFFSET(VoodkaRenderTargetViewV1, reserved),
+
+        VK_RENDER_PALETTE_VIEW_V1_SIZE, VK_RENDER_PALETTE_VIEW_VERSION_1,
+        ABI_OFFSET(VoodkaRenderPaletteViewV1, struct_size),
+        ABI_OFFSET(VoodkaRenderPaletteViewV1, version),
+        ABI_OFFSET(VoodkaRenderPaletteViewV1, entries),
+        ABI_OFFSET(VoodkaRenderPaletteViewV1, byte_length),
+        ABI_OFFSET(VoodkaRenderPaletteViewV1, content_identity),
+        ABI_OFFSET(VoodkaRenderPaletteViewV1, entry_count),
+        ABI_OFFSET(VoodkaRenderPaletteViewV1, format),
+        ABI_OFFSET(VoodkaRenderPaletteViewV1, flags),
+        ABI_OFFSET(VoodkaRenderPaletteViewV1, reserved),
+
+        VK_RENDER_TEXTURE_VIEW_V1_SIZE, VK_RENDER_TEXTURE_VIEW_VERSION_1,
+        ABI_OFFSET(VoodkaRenderTextureViewV1, struct_size),
+        ABI_OFFSET(VoodkaRenderTextureViewV1, version),
+        ABI_OFFSET(VoodkaRenderTextureViewV1, pixels),
+        ABI_OFFSET(VoodkaRenderTextureViewV1, byte_length),
+        ABI_OFFSET(VoodkaRenderTextureViewV1, width),
+        ABI_OFFSET(VoodkaRenderTextureViewV1, height),
+        ABI_OFFSET(VoodkaRenderTextureViewV1, row_stride_bytes),
+        ABI_OFFSET(VoodkaRenderTextureViewV1, format),
+        ABI_OFFSET(VoodkaRenderTextureViewV1, flags),
+        ABI_OFFSET(VoodkaRenderTextureViewV1, reserved),
+        ABI_OFFSET(VoodkaRenderTextureViewV1, content_identity),
+        ABI_OFFSET(VoodkaRenderTextureViewV1, palette_epoch),
+
+        VK_RENDER_MATERIAL_VIEW_V1_SIZE, VK_RENDER_MATERIAL_VIEW_VERSION_1,
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, struct_size),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, version),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, texture0),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, texture1),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, palette),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, lookup),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, lookup_byte_length),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, shading_operation),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, sampler_filter),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, wrap_u),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, wrap_v),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, flags),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, shade_offset),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, color_offset),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, index_offset),
+        ABI_OFFSET(VoodkaRenderMaterialViewV1, reserved),
+
+        VK_RENDER_BACKEND_EXACT, VK_RENDER_BACKEND_ENHANCED_GEOMETRY,
+        VK_RENDER_BACKEND_COMPATIBILITY_PRESENTATION,
+        VK_RENDER_BACKEND_CAP_EXACT, VK_RENDER_BACKEND_CAP_ENHANCED_GEOMETRY,
+        VK_RENDER_BACKEND_CAP_COMPATIBILITY_PRESENTATION,
+        VK_RENDER_OUTPUT_INDEXED, VK_RENDER_OUTPUT_ORDERED_DITHER,
+        VK_RENDER_OUTPUT_RGBA8_SRGB, VK_RENDER_PIXEL_FORMAT_INDEX8,
+        VK_RENDER_OUTPUT_CAP_INDEXED, VK_RENDER_OUTPUT_CAP_ORDERED_DITHER,
+        VK_RENDER_OUTPUT_CAP_RGBA8_SRGB,
+        VK_RENDER_PIXEL_FORMAT_RGB8, VK_RENDER_PIXEL_FORMAT_RGBA8_SRGB,
+        VK_RENDER_PALETTE_FORMAT_DAC_RGB6, VK_RENDER_PALETTE_FORMAT_RGB8,
+        VK_RENDER_PROFILE_POLICY_SCENE_SPECIFIC,
+        static_cast<uint32_t>(VK_RENDER_SORT_DIRECTION_NEAR_TO_FAR),
+        static_cast<uint32_t>(VK_RENDER_SORT_DIRECTION_FAR_TO_NEAR),
+        VK_RENDER_SORT_TIE_STABLE_INPUT,
+        VK_RENDER_MATERIAL_OP_SCENE_LEGACY, VK_RENDER_MATERIAL_OP_INDEX_LOOKUP,
+        VK_RENDER_MATERIAL_OP_INDEX_OFFSET, VK_RENDER_MATERIAL_OP_RGB_SAMPLE,
+        VK_RENDER_SAMPLER_FILTER_INHERIT, VK_RENDER_SAMPLER_FILTER_NEAREST,
+        VK_RENDER_SAMPLER_FILTER_BILINEAR, VK_RENDER_SAMPLER_FILTER_TRILINEAR,
+        VK_RENDER_SAMPLER_FILTER_ANISOTROPIC, VK_RENDER_SAMPLER_FILTER_EWA,
+        VK_RENDER_WRAP_REPEAT, VK_RENDER_WRAP_CLAMP,
+        VK_RENDER_VIEW_FLAG_PALETTE_DEPENDENT, VK_RENDER_TARGET_FLAG_WRITABLE,
+        VK_RENDER_SCENE_P1, VK_RENDER_SCENE_P2, VK_RENDER_SCENE_P3,
+        VK_RENDER_SCENE_P4, VK_RENDER_SCENE_P5, VK_RENDER_SCENE_P6,
+        VK_RENDER_SCENE_P7, VK_RENDER_SCENE_P8,
+    };
+
+    for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i) {
+        if (vk_render_contract_abi_manifest[i] != expected[i]) {
+            std::fprintf(stderr,
+                         "render_contract.layout: entry %zu C=0x%08x NASM=0x%08x\n",
+                         i, expected[i], vk_render_contract_abi_manifest[i]);
+            return 1;
+        }
+    }
+    if (vk_render_contract_abi_manifest[sizeof(expected) / sizeof(expected[0])] !=
+        0xffffffffu) {
+        std::fprintf(stderr, "render_contract.layout: manifest length differs\n");
+        return 1;
+    }
+    std::puts("render_contract.layout: OK");
+    return 0;
+}
+
+#undef ABI_OFFSET

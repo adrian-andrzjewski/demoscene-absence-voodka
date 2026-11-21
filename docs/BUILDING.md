@@ -56,6 +56,7 @@ VIRTUAL.exe         the standalone VR-engine test viewer (Esc quits; --check loa
 asset_viewer.exe   the V3D/V3M asset viewer (loads all 9 3D models from data/vodka.dat)
 asset_viewer_selftest.exe  parse-only validation (CTest v3d.viewer_parse)
 vr_world_loop_selftest.exe P2/P5 profile, visibility, stable-sort, and draw-trace cross-check (CTest vr_world_loop.crosscheck)
+renderer_contract_layout_selftest.exe checks versioned C/NASM sidecar sizes, field offsets, and shared IDs (CTest renderer_contract.layout)
 data/world          VIRTUAL viewer object archive (byte-identical to the original)
 embedded_payload_check.exe  verifies one compressed payload and exact decoded bytes
 *_selftest.exe      cross-check test binaries + tools
@@ -302,19 +303,20 @@ for the output order, metric definitions, command example, and measured snapshot
 ctest --test-dir port\build\Release -C Release --output-on-failure -L "^unit$"
 ```
 
-The command above is the 37-test portable unit suite. It contains
+The command above is the 38-test portable unit suite. It contains
 NASM-vs-C++ cross-checks (engine, CPU rasterizer, VR pipeline, swiatynia city
 (P2) algorithms, toonel, palette), enhanced-renderer raster/filter/quality and
 all-scene frame-adapter checks, the exact indexed-frame/palette baseline
-integrity fixture, deterministic processorek raster checks, and ABI/bridge
-checks backed by in-process fakes. It does not open a window,
+integrity fixture, versioned render-contract C/NASM layout checks,
+deterministic processorek raster checks, and ABI/bridge checks backed by
+in-process fakes. It does not open a window,
 activate D3D11/WASAPI, or launch a demo executable; some cases exercise worker
 pool code.
 
-With Python available, the default 102-test local matrix is split into 37
+With Python available, the default 103-test local matrix is split into 38
 unit tests, 64 integration tests, and one unlabelled layout test. Without
 Python, the three optional Python provenance/relocation checks are not
-registered (the baseline integrity test is also unavailable, 98 tests total).
+registered (the baseline integrity test is also unavailable, 99 tests total).
 The opt-in renderer performance tests are not part of these counts; enabling
 `VOODKA_REGISTER_PERFORMANCE_TESTS` adds three tests under the `performance`
 label, outside both default suites.

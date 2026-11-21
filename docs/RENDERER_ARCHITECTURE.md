@@ -103,10 +103,11 @@ proven, the table records separate UV, palette, culling, or pass rules.
   still use their current kernels. Exact remains the default and can be
   selected independently in the reference executable.
 - [`render_state.h`](../port/core/engine/render_state.h) and
-  [`render_state.inc`](../port/core/engine/render_state.inc) already define a
-  C/NASM frame, material, effect, triangle, and worker ABI. The layout has
-  compile-time size/offset checks. The enhanced API also has versioned texture,
-  sampler, quality, and output records in
+  [`render_state.inc`](../port/core/engine/render_state.inc) define the
+  established C/NASM frame, material, effect, triangle, worker, and P2/P5
+  profile ABIs, plus the versioned render sidecars described in P2 below. The
+  established offsets are preserved. The enhanced API also has versioned
+  texture, sampler, quality, and output records in
   [`enhanced_renderer.h`](../port/platform/enhanced_renderer.h).
 - The **V3D asset viewer** is a separate Win32/D3D11 diagnostic renderer with
   its own parser and GPU depth/raster behavior. It is useful for asset
@@ -567,7 +568,7 @@ budget.
 
 ### P2 — Formalize frame and resource views
 
-- [ ] Add versioned sidecar frame/profile/material records without changing
+- [x] Add versioned sidecar frame/profile/material records without changing
   existing `render_state.h`/`.inc` offsets.
 - [ ] Make current target, palette epoch, texture format/stride, sampler, and
   lifetime explicit at scene adapter entry. Resolve selector handles and
@@ -577,6 +578,48 @@ budget.
   in renderer code.
 - [ ] Add C/NASM layout checks and invalid-version/range checks at setup, not
   inside pixel loops.
+
+#### P2 sidecar schema decisions and evidence
+
+Added `VoodkaRenderFrameDescV1` (96 bytes), `VoodkaRenderSceneProfileV1`
+(120 bytes), `VoodkaRenderTargetViewV1` (48 bytes),
+`VoodkaRenderPaletteViewV1` (48 bytes), `VoodkaRenderTextureViewV1` (64
+bytes), and `VoodkaRenderMaterialViewV1` (88 bytes) in
+[`render_state.h`](../port/core/engine/render_state.h). Their matching NASM
+sizes, IDs, and field offsets are appended to
+[`render_state.inc`](../port/core/engine/render_state.inc); existing frame,
+material, worker, and P2/P5 profile offsets were not changed.
+
+The frame sidecar carries scene-supplied ModPos/retrace values, logical output
+dimensions, selected backend/output IDs, palette epoch, and pointers to target,
+palette, scene profile, and frame-lifetime materials. The scene profile carries
+backend/output capability masks, policy IDs, half-open clip bounds, sort
+policy, and immutable fixed-point transform/projection constant arrays.
+Resource views specify byte lengths, extents, byte strides, formats, and
+content identities; material views select texture/palette/lookup views,
+sampling policy, and indexed shading operation. Descriptor and resource
+lifetime rules are stated beside the types. The IDs for indexed/RGB formats,
+sampler filters, wrap modes, and output modes agree with the existing enhanced
+renderer IDs.
+
+`renderer_contract.layout` builds a test-only NASM manifest and compares every
+V1 field offset and record size with C++ `sizeof`/`offsetof`, plus the shared
+policy IDs. The existing `VoodkaRenderFrameContext` and `VoodkaRenderMaterial`
+remain the production call records; this schema step does not change scene
+dispatch, frame timing, allocation, or pixels. Populating these sidecars from
+scene adapters is the next P2 checklist item.
+
+The Release build completed and all 38 unit tests passed. The exact-mode entry
+records still match the checked-in baseline byte-for-byte: P2 at ModPos
+`0x0400` hashes to
+`46ca48c0a4bab0d98b07e88d88c3a5a0780eb5550e3f673b8708be0295938a28`; P5 at
+`0x1400` hashes to
+`e40838cc1c882445499e779c7da0aaece502c8bb41cdc0a322501f92dd2eaaa6`.
+`render.assembly_p4_scene`, both enhanced P2/P5 scene smokes, and the
+`vr_world_loop.performance` trace benchmark also passed. The benchmark
+exercises the unchanged traversal path and is not a performance claim for the
+new, not-yet-consumed descriptors. The layout comparison covers P2 item 4's
+C/NASM agreement; setup-time descriptor version/range rejection remains open.
 
 ### P3 — Isolate scene adapters from kernel selection
 
