@@ -906,7 +906,7 @@ scene-kernel parity captures.
 - [x] Compare the edge ordering, flat-top handling, clipping, span endpoints,
   UV increments, and byte/index operations in P3, P4, and P8 against their
   source/reference kernels.
-- [ ] Extract shared edge/span setup only for behavior proven identical. Keep
+- [x] Extract shared edge/span setup only for behavior proven identical. Keep
   a specialized pixel/shading kernel selected once per triangle/material.
 - [ ] Keep P4 NASM production raster and C++ parity model paired until the new
   shared core passes `processorek_nevosolek.raster` and full-frame fixtures.
@@ -939,14 +939,46 @@ explicit x=319 right-to-left boundary assertion. This establishes parity
 between those two port implementations; it is not a full-scene comparison
 against the original DOS renderer.
 
-The shared geometric outline is therefore useful evidence for a later
-setup-only extraction, while the pixel kernels are not interchangeable. P3
-requires two UV streams and a wrapping dual-index sum; P4/P8 require the
-single-texture offset operation and their directional clipping semantics.
-The current comparison does not justify sending any of these scenes through
-`vk_tm_face`, nor does it establish that a generalized helper will preserve
-coverage or run without a hot-path regression. Full-frame fixtures and a
-measured shared-core candidate remain gates for the later checklist items.
+The comparison supported a setup-only extraction while confirming that the
+pixel kernels are not interchangeable. P3 requires two UV streams and a
+wrapping dual-index sum; P4/P8 require the single-texture offset operation
+and their directional clipping semantics. The evidence does not justify
+sending any of these scenes through `vk_tm_face`; clipping, span transitions,
+and pixel writes remain in their specialized kernels.
+
+#### Shared setup implementation and validation
+
+[`scanline_setup.inc`](../port/core/engine/scanline_setup.inc) now provides
+inline NASM macros for stable ascending-Y vertex ordering, zero-height edge
+divisors, long-edge and vertical UV setup, flat-top/middle-edge initialization,
+and packed horizontal UV gradients. The UV channel count is an assembly-time
+argument (one for P4/P8 and two for P3), so the generated triangle path has no
+runtime channel or scene dispatch and makes no setup helper calls. P3 keeps
+both texture streams; P4/P8 keep their own viewport clipping, row transitions,
+span direction, and specialized indexed-pixel kernels.
+
+The macro callers are P3 [`p3.asm`](../port/core/parts/p3.asm), P4's bounded
+NASM scanner [`p4_raster.asm`](../port/platform/p4_raster.asm), and P8
+[`p8_more.asm`](../port/core/parts/p8_more.asm). Their source files declare
+the include dependency in CMake so an incremental build reassembles every
+consumer when the shared arithmetic changes. The direct test
+[`scanline_setup_selftest.cpp`](../port/tools/validate/scanline_setup_selftest.cpp)
+compares the assembled macros with an independent integer model over 10,006
+deterministic triangles in both one- and two-channel modes and 10,004 packed
+gradient cases. Sentinel state checks the source's partial-word stores and
+single-channel untouched fields.
+
+Validation at this change: all 42 Release unit tests passed, including the
+621-triangle `processorek_nevosolek.raster` comparison. The P4 exact assembly
+scene and enhanced P3/P4/P8 scene smokes passed. These scene smokes validate
+startup and execution, not full-frame equality with the DOS reference; the
+separate full-frame fixture checklist item remains open. An interleaved
+five-run P4 Release scanner microbenchmark compared the pre-extraction
+assembly with the shared-macro build (2,048 repetitions over eight triangles
+per run). The median of run medians was 16.28 us/triangle before and 15.72
+us/triangle after, with ranges of 15.00-17.94 and 15.43-16.36 us/triangle.
+The spread overlaps substantially, so this is a no-regression sanity check,
+not evidence of a speedup or a whole-scene performance result.
 
 ### P5 — Give effects a common ownership contract
 

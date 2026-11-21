@@ -30,6 +30,9 @@ set(VOODKA_PLATFORM_SOURCES
     ../core/engine/enhanced_renderer_stub.asm
 )
 
+set_source_files_properties(p4_raster.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../core/engine/scanline_setup.inc")
+
 # The shipped platform is deliberately assembly-only. Keep this invariant at
 # configure time so an accidental C/C++ source addition cannot silently put
 # runtime, STL, exception, or CRT code back into the platform target. The

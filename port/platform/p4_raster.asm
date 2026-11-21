@@ -8,6 +8,8 @@
 BITS 64
 DEFAULT REL
 
+%include "scanline_setup.inc"
+
 ; ProcessorekNevosolekDrawArgs
 %define ARG_XY       0
 %define ARG_UV       24
@@ -84,127 +86,23 @@ vk_processorek_nevosolek_draw_triangle_asm:
         mov     [rbp + P3], eax
 
         ; Original stable Y ordering: y1 <= y2 <= y3.
-        mov     eax, [rbp + Y1]
-        cmp     dword [rbp + Y2], eax
-        jge     .sort_13
-        %macro SWAP_P4 2
-                mov     eax, [rbp + %1]
-                mov     edx, [rbp + %2]
-                mov     [rbp + %1], edx
-                mov     [rbp + %2], eax
-        %endmacro
-        SWAP_P4 X1, X2
-        SWAP_P4 Y1, Y2
-        SWAP_P4 P1, P2
-.sort_13:
-        mov     eax, [rbp + Y1]
-        cmp     dword [rbp + Y3], eax
-        jge     .sort_23
-        SWAP_P4 X1, X3
-        SWAP_P4 Y1, Y3
-        SWAP_P4 P1, P3
-.sort_23:
-        mov     eax, [rbp + Y2]
-        cmp     dword [rbp + Y3], eax
-        jge     .sorted
-        SWAP_P4 X2, X3
-        SWAP_P4 Y2, Y3
-        SWAP_P4 P2, P3
-.sorted:
+        VK_SCANLINE_SORT3_Y_V1 1, \
+            [rbp + X1], [rbp + Y1], [rbp + P1], [rbp + P1], \
+            [rbp + X2], [rbp + Y2], [rbp + P2], [rbp + P2], \
+            [rbp + X3], [rbp + Y3], [rbp + P3], [rbp + P3]
         ; CODE/P4/P4.ASM uses signed words for these viewport rejects.
         cmp     word [rbp + Y1], 199
         jge     .done
         cmp     word [rbp + Y3], 0
         jl      .done
 
-        ; dy1/dy2/dy3 use the original zero-span fallback. pom selects the
-        ; flat-top setup; horizontal attributes remain packed 16-bit deltas.
-        mov     dword [rbp + POM], 0
-        mov     eax, [rbp + Y2]
-        sub     eax, [rbp + Y1]
-        jnz     .dy1_ready
-        mov     eax, 1
-        mov     dword [rbp + POM], 1
-.dy1_ready:
-        mov     [rbp + DY1], eax
-        mov     eax, [rbp + Y3]
-        sub     eax, [rbp + Y2]
-        jnz     .dy2_ready
-        mov     eax, 1
-.dy2_ready:
-        mov     [rbp + DY2], eax
-        mov     eax, [rbp + Y3]
-        sub     eax, [rbp + Y1]
-        jnz     .dy3_ready
-        mov     eax, 1
-.dy3_ready:
-        mov     [rbp + DY3], eax
-
-        ; Long-edge 16.16 slope and two signed, truncated 16-bit UV steps.
-        mov     eax, [rbp + X3]
-        sub     eax, [rbp + X1]
-        shl     eax, 16
-        cdq
-        idiv    dword [rbp + DY3]
-        mov     [rbp + DX2], eax
-
-        movzx   ebx, word [rbp + P1]
-        movzx   eax, word [rbp + P3]
-        sub     eax, ebx
-        cdq
-        idiv    dword [rbp + DY3]
-        movzx   eax, ax
-        mov     [rbp + PD1], eax
-
-        movzx   ebx, word [rbp + P1 + 2]
-        movzx   eax, word [rbp + P3 + 2]
-        sub     eax, ebx
-        cdq
-        idiv    dword [rbp + DY3]
-        movzx   eax, ax
-        mov     [rbp + PD2], eax
-
-        cmp     dword [rbp + POM], 1
-        jne     .non_flat_top
-        mov     ax, word [rbp + X1]
-        mov     word [rbp + POM], ax
-        mov     eax, [rbp + X1]
-        shl     eax, 16
-        mov     [rbp + XS], eax
-        mov     eax, [rbp + X2]
-        shl     eax, 16
-        mov     [rbp + X1], eax
-        mov     eax, [rbp + P1]
-        mov     [rbp + MEM], eax
-        jmp     .edges_ready
-
-.non_flat_top:
-        mov     eax, [rbp + X2]
-        sub     eax, [rbp + X1]
-        shl     eax, 16
-        cdq
-        idiv    dword [rbp + DY1]
-        mov     [rbp + DX1], eax
-
-        mov     eax, [rbp + DY1]
-        imul    dword [rbp + DX2]
-        shr     eax, 16
-        add     eax, [rbp + X1]
-        mov     word [rbp + POM], ax
-
-        mov     eax, [rbp + DY1]
-        imul    dword [rbp + PD1]
-        add     ax, word [rbp + P1]
-        mov     word [rbp + MEM], ax
-        mov     eax, [rbp + DY1]
-        imul    dword [rbp + PD2]
-        add     ax, word [rbp + P1 + 2]
-        mov     word [rbp + MEM + 2], ax
-
-        mov     eax, [rbp + X1]
-        shl     eax, 16
-        mov     [rbp + X1], eax
-        mov     [rbp + XS], eax
+        VK_SCANLINE_EDGE_SETUP_V1 1, \
+            rbp + X1, rbp + Y1, rbp + P1, rbp + P1, \
+            rbp + X2, rbp + Y2, rbp + P2, rbp + P2, \
+            rbp + X3, rbp + Y3, rbp + P3, rbp + P3, \
+            rbp + DY1, rbp + DY2, rbp + DY3, rbp + DX1, rbp + DX2, \
+            rbp + PD1, rbp + PD2, rbp + PD1, rbp + PD2, \
+            rbp + POM, rbp + XS, rbp + MEM, rbp + MEM
 .edges_ready:
         ; Keep the old linear row offsets for its middle-edge transition.
         mov     eax, [rbp + Y1]
@@ -244,20 +142,9 @@ vk_processorek_nevosolek_draw_triangle_asm:
         neg     bx
 .width_positive:
         movzx   ebx, bx
-        xor     esi, esi
-        movzx   ecx, word [rbp + MEM]
-        movzx   eax, word [rbp + P2]
-        sub     eax, ecx
-        cdq
-        idiv    ebx
-        mov     si, ax
-        shl     esi, 16
-        movzx   ecx, word [rbp + MEM + 2]
-        movzx   eax, word [rbp + P2 + 2]
-        sub     eax, ecx
-        cdq
-        idiv    ebx
-        mov     si, ax
+        VK_SCANLINE_PACKED_UV_STEP_V1 \
+            word [rbp + MEM], word [rbp + MEM + 2], \
+            word [rbp + P2], word [rbp + P2 + 2], ebx, si, esi
         mov     [rbp + STEP], esi
 
         ; Advance invisible negative rows in closed form. The middle slope

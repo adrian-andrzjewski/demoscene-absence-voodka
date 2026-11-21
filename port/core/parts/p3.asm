@@ -41,6 +41,7 @@ DEFAULT REL
 %include "pal.inc"
 %include "vodka.inc"
 %include "render_state.inc"
+%include "scanline_setup.inc"
 
 extern _screen
 extern _scr_Addr
@@ -83,31 +84,6 @@ x2_min   EQU 0
 x2_max   EQU 320
 y2_min   EQU 0
 y2_max   EQU 200
-
-; ------------------------------------------------------------ swap macro ----
-; swap two vertices' (y, x, p, m) when sorting by Y.
-%macro p3_yswap 8   ; memory operands: y_a,y_b,x_a,x_b,p_a,p_b,m_a,m_b
-        mov     eax, %1
-        push    rax
-        mov     eax, %2
-        mov     %1, eax
-        pop     rax
-        mov     %2, eax
-        mov     eax, %3
-        push    rax
-        mov     eax, %4
-        mov     %3, eax
-        pop     rax
-        mov     %4, eax
-        mov     edx, dword %6
-        mov     eax, dword %5
-        mov     dword %5, edx
-        mov     dword %6, eax
-        mov     edx, dword %8
-        mov     eax, dword %7
-        mov     dword %7, edx
-        mov     dword %8, eax
-%endmacro
 
 section .data align=16
 global scene_tunel_wygibasy
@@ -1125,126 +1101,21 @@ face:
         mov     r13, [r8 + RM_TEXTURE0]
         mov     r14, [r8 + RM_TEXTURE1]
 
-        mov     word [p3_pom], 0
-        ; ---- Y-sort (inline swap) ----
-        mov     eax, [p3_y_1]
-        cmp     eax, [p3_y_2]
-        jle     .pr1
-        p3_yswap [p3_y_1],[p3_y_2],[p3_x_1],[p3_x_2],[p3_p_1],[p3_p_2],[p3_m_1],[p3_m_2]
-.pr1:
-        mov     eax, [p3_y_1]
-        cmp     eax, [p3_y_3]
-        jle     .pr2
-        p3_yswap [p3_y_1],[p3_y_3],[p3_x_1],[p3_x_3],[p3_p_1],[p3_p_3],[p3_m_1],[p3_m_3]
-.pr2:
-        mov     eax, [p3_y_2]
-        cmp     eax, [p3_y_3]
-        jle     .pr3
-        p3_yswap [p3_y_2],[p3_y_3],[p3_x_2],[p3_x_3],[p3_p_2],[p3_p_3],[p3_m_2],[p3_m_3]
-.pr3:
+        VK_SCANLINE_SORT3_Y_V1 2, \
+            [p3_x_1], [p3_y_1], [p3_p_1], [p3_m_1], \
+            [p3_x_2], [p3_y_2], [p3_p_2], [p3_m_2], \
+            [p3_x_3], [p3_y_3], [p3_p_3], [p3_m_3]
         cmp     word [p3_y_1], y2_max-1
         jge     .sk
         cmp     word [p3_y_3], y2_min
         jl      .sk
-        mov     eax, [p3_y_2]
-        sub     eax, [p3_y_1]
-        jne     .pr4
-        inc     eax
-        mov     word [p3_pom], 1
-.pr4:
-        mov     [p3_dy_1], eax
-        mov     eax, [p3_y_3]
-        sub     eax, [p3_y_2]
-        jne     .pr5
-        inc     eax
-.pr5:
-        mov     [p3_dy_2], eax
-        mov     eax, [p3_y_3]
-        sub     eax, [p3_y_1]
-        jne     .pr6
-        inc     eax
-.pr6:
-        mov     [p3_dy_3], eax
-
-        mov     eax, [p3_x_3]
-        sub     eax, [p3_x_1]
-        shl     eax, 16
-        cdq
-        idiv    dword [p3_dy_3]
-        mov     [p3_dx_2], eax
-
-        movzx   ebx, word [p3_p_1]
-        movzx   eax, word [p3_p_3]
-        sub     eax, ebx
-        cdq
-        idiv    dword [p3_dy_3]
-        mov     [p3_pd_1], ax
-        movzx   ebx, word [p3_p_1+2]
-        movzx   eax, word [p3_p_3+2]
-        sub     eax, ebx
-        cdq
-        idiv    dword [p3_dy_3]
-        mov     [p3_pd_2], ax
-        movzx   ebx, word [p3_m_1]
-        movzx   eax, word [p3_m_3]
-        sub     eax, ebx
-        cdq
-        idiv    dword [p3_dy_3]
-        mov     [p3_md_1], ax
-        movzx   ebx, word [p3_m_1+2]
-        movzx   eax, word [p3_m_3+2]
-        sub     eax, ebx
-        cdq
-        idiv    dword [p3_dy_3]
-        mov     [p3_md_2], ax
-
-        cmp     word [p3_pom], 1
-        jne     .no
-        mov     eax, [p3_x_1]
-        mov     [p3_pom], ax
-        shl     eax, 16
-        mov     [p3_x_s], eax
-        mov     eax, [p3_x_2]
-        shl     eax, 16
-        mov     [p3_x_1], eax
-        mov     eax, dword [p3_p_1]
-        mov     [p3_mem], eax
-        mov     eax, dword [p3_m_1]
-        mov     [p3_mem+4], eax
-        jmp     .go
-.no:
-        mov     eax, [p3_x_2]
-        sub     eax, [p3_x_1]
-        shl     eax, 16
-        cdq
-        idiv    dword [p3_dy_1]
-        mov     [p3_dx_1], eax
-        mov     eax, [p3_dy_1]
-        imul    dword [p3_dx_2]
-        shr     eax, 16
-        add     eax, [p3_x_1]
-        mov     [p3_pom], ax
-        mov     eax, [p3_dy_1]
-        imul    dword [p3_pd_1]
-        add     ax, word [p3_p_1]
-        mov     [p3_mem], ax
-        mov     eax, [p3_dy_1]
-        imul    dword [p3_pd_2]
-        add     ax, word [p3_p_1+2]
-        mov     [p3_mem+2], ax
-        mov     eax, [p3_dy_1]
-        imul    dword [p3_md_1]
-        add     ax, word [p3_m_1]
-        mov     [p3_mem+4], ax
-        mov     eax, [p3_dy_1]
-        imul    dword [p3_md_2]
-        add     ax, word [p3_m_1+2]
-        mov     [p3_mem+6], ax
-        mov     eax, [p3_x_1]
-        shl     eax, 16
-        mov     [p3_x_1], eax
-        mov     [p3_x_s], eax
-.go:
+        VK_SCANLINE_EDGE_SETUP_V1 2, \
+            p3_x_1, p3_y_1, p3_p_1, p3_m_1, \
+            p3_x_2, p3_y_2, p3_p_2, p3_m_2, \
+            p3_x_3, p3_y_3, p3_p_3, p3_m_3, \
+            p3_dy_1, p3_dy_2, p3_dy_3, p3_dx_1, p3_dx_2, \
+            p3_pd_1, p3_pd_2, p3_md_1, p3_md_2, \
+            p3_pom, p3_x_s, p3_mem, p3_mem + 4
         mov     eax, [p3_y_1]
         imul    eax, 320
         mov     [p3_y_1], eax
@@ -1477,37 +1348,17 @@ p3_slope:
         push    rdi
         push    r9
         sub     rsp, 0x20
-        movzx   ecx, word [p3_mem]
-        movzx   eax, word [p3_p_2]
-        sub     eax, ecx
-        cdq
-        idiv    ebx
-        mov     si, ax
-        shl     esi, 16
-        movzx   ecx, word [p3_mem+2]
-        movzx   eax, word [p3_p_2+2]
-        sub     eax, ecx
-        cdq
-        idiv    ebx
-        mov     si, ax
         ; the original packs (first_slope<<16) | second_slope here; the port
         ; had an extra `shl esi,16` + `or esi,edi` that dropped the first
         ; slope and ORed a stale face offset into the sub-pixel step.
+        VK_SCANLINE_PACKED_UV_STEP_V1 \
+            word [p3_mem], word [p3_mem+2], \
+            word [p3_p_2], word [p3_p_2+2], ebx, si, esi
         mov     [p3_f_pstep], esi
-        movzx   ecx, word [p3_mem+4]
-        movzx   eax, word [p3_m_2]
-        sub     eax, ecx
-        cdq
-        idiv    ebx
-        mov     bp, ax
-        shl     ebp, 16
-        movzx   ecx, word [p3_mem+6]
-        movzx   eax, word [p3_m_2+2]
-        sub     eax, ecx
-        cdq
-        idiv    ebx
-        mov     bp, ax
         ; same packing fix as f_pstep above.
+        VK_SCANLINE_PACKED_UV_STEP_V1 \
+            word [p3_mem+4], word [p3_mem+6], \
+            word [p3_m_2], word [p3_m_2+2], ebx, bp, ebp
         mov     [p3_f_estep], ebp
         add     rsp, 0x20
         pop     r9

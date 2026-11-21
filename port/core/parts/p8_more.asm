@@ -448,124 +448,27 @@ face:
         mov     rax, [rbp + P8_FRAME]
         mov     r12, [rax + RF_CURRENT_TARGET]
         mov     r13, [rbp + P8_MATERIAL + RM_TEXTURE0]
-        mov     word [rbp + P8_POM], 0
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 4]
-        cmp     eax, [rbp + P8_TRIANGLE + RT_XY + 12]
-        jle     .pr_1
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 0]
-        xchg    [rbp + P8_TRIANGLE + RT_XY + 8], eax
-        mov     [rbp + P8_TRIANGLE + RT_XY + 0], eax
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 4]
-        xchg    [rbp + P8_TRIANGLE + RT_XY + 12], eax
-        mov     [rbp + P8_TRIANGLE + RT_XY + 4], eax
-        mov     eax, dword [rbp + P8_TRIANGLE + RT_ATTR0 + 0]
-        xchg    dword [rbp + P8_TRIANGLE + RT_ATTR0 + 4], eax
-        mov     dword [rbp + P8_TRIANGLE + RT_ATTR0 + 0], eax
-.pr_1:
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 4]
-        cmp     eax, [rbp + P8_TRIANGLE + RT_XY + 20]
-        jle     .pr_2
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 0]
-        xchg    [rbp + P8_TRIANGLE + RT_XY + 16], eax
-        mov     [rbp + P8_TRIANGLE + RT_XY + 0], eax
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 4]
-        xchg    [rbp + P8_TRIANGLE + RT_XY + 20], eax
-        mov     [rbp + P8_TRIANGLE + RT_XY + 4], eax
-        mov     eax, dword [rbp + P8_TRIANGLE + RT_ATTR0 + 0]
-        xchg    dword [rbp + P8_TRIANGLE + RT_ATTR0 + 8], eax
-        mov     dword [rbp + P8_TRIANGLE + RT_ATTR0 + 0], eax
-.pr_2:
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 12]
-        cmp     eax, [rbp + P8_TRIANGLE + RT_XY + 20]
-        jle     .pr_3
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 8]
-        xchg    [rbp + P8_TRIANGLE + RT_XY + 16], eax
-        mov     [rbp + P8_TRIANGLE + RT_XY + 8], eax
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 12]
-        xchg    [rbp + P8_TRIANGLE + RT_XY + 20], eax
-        mov     [rbp + P8_TRIANGLE + RT_XY + 12], eax
-        mov     eax, dword [rbp + P8_TRIANGLE + RT_ATTR0 + 4]
-        xchg    dword [rbp + P8_TRIANGLE + RT_ATTR0 + 8], eax
-        mov     dword [rbp + P8_TRIANGLE + RT_ATTR0 + 4], eax
-.pr_3:
+        VK_SCANLINE_SORT3_Y_V1 1, \
+            [rbp + P8_TRIANGLE + RT_XY + 0], [rbp + P8_TRIANGLE + RT_XY + 4], \
+            [rbp + P8_TRIANGLE + RT_ATTR0 + 0], [rbp + P8_TRIANGLE + RT_ATTR0 + 0], \
+            [rbp + P8_TRIANGLE + RT_XY + 8], [rbp + P8_TRIANGLE + RT_XY + 12], \
+            [rbp + P8_TRIANGLE + RT_ATTR0 + 4], [rbp + P8_TRIANGLE + RT_ATTR0 + 4], \
+            [rbp + P8_TRIANGLE + RT_XY + 16], [rbp + P8_TRIANGLE + RT_XY + 20], \
+            [rbp + P8_TRIANGLE + RT_ATTR0 + 8], [rbp + P8_TRIANGLE + RT_ATTR0 + 8]
         cmp     word [rbp + P8_TRIANGLE + RT_XY + 4], y2_max-1
         jge     .sk
         cmp     word [rbp + P8_TRIANGLE + RT_XY + 20], y2_min
         jl      .sk
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 12]
-        sub     eax, [rbp + P8_TRIANGLE + RT_XY + 4]
-        jne     .pr_4
-        inc     eax
-        mov     word [rbp + P8_POM], 1
-.pr_4:
-        mov     [rbp + P8_DY1], eax
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 20]
-        sub     eax, [rbp + P8_TRIANGLE + RT_XY + 12]
-        jne     .pr_5
-        inc     eax
-.pr_5:
-        mov     [rbp + P8_DY2], eax
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 20]
-        sub     eax, [rbp + P8_TRIANGLE + RT_XY + 4]
-        jne     .pr_6
-        inc     eax
-.pr_6:
-        mov     [rbp + P8_DY3], eax
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 16]
-        sub     eax, [rbp + P8_TRIANGLE + RT_XY + 0]
-        shl     eax, 16
-        cdq
-        idiv    dword [rbp + P8_DY3]
-        mov     [rbp + P8_DX2], eax
-        movzx   ebx, word [rbp + P8_TRIANGLE + RT_ATTR0 + 0]
-        movzx   eax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 8]
-        sub     eax, ebx
-        cdq
-        idiv    dword [rbp + P8_DY3]
-        mov     [rbp + P8_PD1], ax
-        movzx   ebx, word [rbp + P8_TRIANGLE + RT_ATTR0 + 2]
-        movzx   eax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 10]
-        sub     eax, ebx
-        cdq
-        idiv    dword [rbp + P8_DY3]
-        mov     [rbp + P8_PD2], ax
-        cmp     word [rbp + P8_POM], 1
-        jne     .no
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 0]
-        mov     word [rbp + P8_POM], ax
-        shl     eax, 16
-        mov     [rbp + P8_XS], eax
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 8]
-        shl     eax, 16
-        mov     [rbp + P8_TRIANGLE + RT_XY + 0], eax
-        mov     eax, dword [rbp + P8_TRIANGLE + RT_ATTR0 + 0]
-        mov     dword [rbp + P8_MEM], eax
-        jmp     .go
-.no:
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 8]
-        sub     eax, [rbp + P8_TRIANGLE + RT_XY + 0]
-        shl     eax, 16
-        cdq
-        idiv    dword [rbp + P8_DY1]
-        mov     [rbp + P8_DX1], eax
-        mov     eax, [rbp + P8_DY1]
-        imul    dword [rbp + P8_DX2]
-        shr     eax, 16
-        add     eax, [rbp + P8_TRIANGLE + RT_XY + 0]
-        mov     word [rbp + P8_POM], ax
-        mov     eax, [rbp + P8_DY1]
-        imul    dword [rbp + P8_PD1]
-        add     ax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 0]
-        mov     word [rbp + P8_MEM], ax
-        mov     eax, [rbp + P8_DY1]
-        imul    dword [rbp + P8_PD2]
-        add     ax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 2]
-        mov     word [rbp + P8_MEM + 2], ax
-        mov     eax, [rbp + P8_TRIANGLE + RT_XY + 0]
-        shl     eax, 16
-        mov     [rbp + P8_TRIANGLE + RT_XY + 0], eax
-        mov     [rbp + P8_XS], eax
-.go:
+        VK_SCANLINE_EDGE_SETUP_V1 1, \
+            rbp + P8_TRIANGLE + RT_XY + 0, rbp + P8_TRIANGLE + RT_XY + 4, \
+            rbp + P8_TRIANGLE + RT_ATTR0 + 0, rbp + P8_TRIANGLE + RT_ATTR0 + 0, \
+            rbp + P8_TRIANGLE + RT_XY + 8, rbp + P8_TRIANGLE + RT_XY + 12, \
+            rbp + P8_TRIANGLE + RT_ATTR0 + 4, rbp + P8_TRIANGLE + RT_ATTR0 + 4, \
+            rbp + P8_TRIANGLE + RT_XY + 16, rbp + P8_TRIANGLE + RT_XY + 20, \
+            rbp + P8_TRIANGLE + RT_ATTR0 + 8, rbp + P8_TRIANGLE + RT_ATTR0 + 8, \
+            rbp + P8_DY1, rbp + P8_DY2, rbp + P8_DY3, rbp + P8_DX1, rbp + P8_DX2, \
+            rbp + P8_PD1, rbp + P8_PD2, rbp + P8_PD1, rbp + P8_PD2, \
+            rbp + P8_POM, rbp + P8_XS, rbp + P8_MEM, rbp + P8_MEM
         mov     eax, [rbp + P8_TRIANGLE + RT_XY + 4]
         imul    eax, 320
         mov     [rbp + P8_TRIANGLE + RT_XY + 4], eax
@@ -589,19 +492,10 @@ face:
 .okay:
         jg      .norm
         neg     bx
-        movzx   ecx, word [rbp + P8_MEM]
-        movzx   eax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 4]
-        sub     eax, ecx
-        cdq
-        idiv    ebx
-        mov     si, ax
-        shl     esi, 16
-        movzx   ecx, word [rbp + P8_MEM + 2]
-        movzx   eax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 6]
-        sub     eax, ecx
-        cdq
-        idiv    ebx
-        mov     si, ax
+        VK_SCANLINE_PACKED_UV_STEP_V1 \
+            word [rbp + P8_MEM], word [rbp + P8_MEM + 2], \
+            word [rbp + P8_TRIANGLE + RT_ATTR0 + 4], \
+            word [rbp + P8_TRIANGLE + RT_ATTR0 + 6], ebx, si, esi
         mov     cx, word [rbp + P8_MATERIAL + RM_COLOR_OFFSET]
 .draw_1:
         mov     ebx, [rbp + P8_TRIANGLE + RT_XY + 4]
@@ -674,19 +568,10 @@ face:
         pop     rbp
         ret
 .norm:
-        movzx   ecx, word [rbp + P8_MEM]
-        movzx   eax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 4]
-        sub     eax, ecx
-        cdq
-        idiv    ebx
-        mov     si, ax
-        shl     esi, 16
-        movzx   ecx, word [rbp + P8_MEM + 2]
-        movzx   eax, word [rbp + P8_TRIANGLE + RT_ATTR0 + 6]
-        sub     eax, ecx
-        cdq
-        idiv    ebx
-        mov     si, ax
+        VK_SCANLINE_PACKED_UV_STEP_V1 \
+            word [rbp + P8_MEM], word [rbp + P8_MEM + 2], \
+            word [rbp + P8_TRIANGLE + RT_ATTR0 + 4], \
+            word [rbp + P8_TRIANGLE + RT_ATTR0 + 6], ebx, si, esi
         mov     cx, word [rbp + P8_MATERIAL + RM_COLOR_OFFSET]
 .draw_2:
         mov     ebx, [rbp + P8_TRIANGLE + RT_XY + 4]

@@ -26,6 +26,7 @@ DEFAULT REL
 %include "pal.inc"
 %include "vodka.inc"
 %include "render_state.inc"
+%include "scanline_setup.inc"
 %include "p8_mesh_plan.inc"
 
 extern _screen

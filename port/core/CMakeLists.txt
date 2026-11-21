@@ -86,9 +86,13 @@ set(_voodka_p4_asm_dependencies
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties(parts/p4.asm PROPERTIES
     OBJECT_DEPENDS "${_voodka_p4_asm_dependencies}")
+set_source_files_properties(parts/p3.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/scanline_setup.inc")
 set(_voodka_p8_asm_dependencies
+    "${CMAKE_CURRENT_SOURCE_DIR}/parts/p8_more.asm"
     "${CMAKE_CURRENT_SOURCE_DIR}/parts/p8_mesh_plan.inc"
-    "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/scanline_setup.inc")
 set_source_files_properties(parts/p8.asm PROPERTIES
     OBJECT_DEPENDS "${_voodka_p8_asm_dependencies}")
 

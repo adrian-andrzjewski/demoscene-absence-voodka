@@ -965,9 +965,25 @@ add_executable(processorek_nevosolek_raster_probe
     platform/p4_raster.asm)
 target_compile_definitions(processorek_nevosolek_raster_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(processorek_nevosolek_raster_probe PRIVATE
-    platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
+    platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace"
+    "${CMAKE_SOURCE_DIR}/core/engine")
 add_test(NAME processorek_nevosolek.raster COMMAND processorek_nevosolek_raster_probe)
 set_tests_properties(processorek_nevosolek.raster PROPERTIES TIMEOUT 10)
+
+# Compile the production shared scanline setup macros in a leaf ABI wrapper and
+# compare their single/dual-UV outputs against an independent integer model.
+add_executable(renderer_scanline_setup_selftest
+    tools/validate/scanline_setup_selftest.cpp
+    tools/validate/scanline_setup_probe.asm)
+target_compile_definitions(renderer_scanline_setup_selftest PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(renderer_scanline_setup_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/tools/validate")
+set_source_files_properties(tools/validate/scanline_setup_probe.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/scanline_setup.inc")
+add_test(NAME renderer.scanline_setup COMMAND renderer_scanline_setup_selftest)
+set_tests_properties(renderer.scanline_setup PROPERTIES TIMEOUT 10)
 
 # Validation witness: validate the production NASM D3D11 service ABI,
 # palette/frame recording, readback diagnostics, and lifecycle state.
@@ -1338,6 +1354,7 @@ set(VOODKA_UNIT_TESTS
     renderer_contract.pass_plan
     renderer_contract.mesh_plan
     renderer_contract.compatibility_profile
+    renderer.scanline_setup
     win32.log_format
     win32.pause_abi
     win32.progress_abi

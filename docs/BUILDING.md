@@ -303,20 +303,20 @@ for the output order, metric definitions, command example, and measured snapshot
 ctest --test-dir port\build\Release -C Release --output-on-failure -L "^unit$"
 ```
 
-The command above is the 38-test portable unit suite. It contains
+The command above is the 42-test portable unit suite. It contains
 NASM-vs-C++ cross-checks (engine, CPU rasterizer, VR pipeline, swiatynia city
 (P2) algorithms, toonel, palette), enhanced-renderer raster/filter/quality and
 all-scene frame-adapter checks, the exact indexed-frame/palette baseline
 integrity fixture, versioned render-contract C/NASM layout checks,
-deterministic processorek raster checks, and ABI/bridge checks backed by
-in-process fakes. It does not open a window,
+deterministic P4 raster and shared P3/P4/P8 scanline-setup checks, and
+ABI/bridge checks backed by in-process fakes. It does not open a window,
 activate D3D11/WASAPI, or launch a demo executable; some cases exercise worker
 pool code.
 
-With Python available, the default 103-test local matrix is split into 38
+With Python available, the default 107-test local matrix is split into 42
 unit tests, 64 integration tests, and one unlabelled layout test. Without
 Python, the three optional Python provenance/relocation checks are not
-registered (the baseline integrity test is also unavailable, 99 tests total).
+registered (the baseline integrity test is also unavailable, 103 tests total).
 The opt-in renderer performance tests are not part of these counts; enabling
 `VOODKA_REGISTER_PERFORMANCE_TESTS` adds three tests under the `performance`
 label, outside both default suites.
@@ -489,6 +489,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `win32_app_host_probe` | Phase 3B.6.7B.4 production NASM host configuration, window/startup failure, seek/run, arena-size, and final-shutdown witness (CTest `win32.app_host`) |
 | `win32_platform_abi_probe` | Phase 3B.6.7B.5 exact MSVC-decorated `vk::log*`/`vk::timeline*` assembly ABI, variadic logger forwarding, timeline formatting, audio-clock sampling, flush, and close witness (CTest `win32.platform_abi`) |
 | `processorek_nevosolek_raster_probe` | Phase 3B.6.7B.6 deterministic NASM-vs-C++ processorek Nevosolek (P4) textured-triangle scan-conversion comparison across sorting, clipping, degenerate, horizontal, and wrapped-UV cases (CTest `processorek_nevosolek.raster`) |
+| `renderer_scanline_setup_selftest` | Deterministic NASM-vs-integer-model parity for shared P3/P4/P8 stable sorting, edge setup, one/two UV channels, and packed horizontal gradients (CTest `renderer.scanline_setup`) |
 | `renderer_contract_baseline.py` | Exact P1–P8 indexed frame/palette fixtures, previews, and present-index-to-ModPos/VBL/QPC integrity (CTest `renderer_contract_baseline.integrity`) |
 | `VOODKA --part 4 --auto-close-ms 3000` | Phase 3B.6.7C P4 live-scene smoke gate covering the assembly face loop and rasterizer saved-register contract (CTest `render.assembly_p4_scene`) |
 | `win32_d3d_dispatch_probe` | Phase 3B.6.7B.7 production NASM D3D11 service ABI, palette/frame recording, readback diagnostics, Win32 file handles, and lifecycle witness (CTest `win32.d3d_dispatch`) |
