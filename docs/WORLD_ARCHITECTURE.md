@@ -517,7 +517,10 @@ the saved source has no actual `Load_Object` body (the loop is a no-op) — so
 VIRTUAL is a skeleton superseded by swiatynia city/torus ustep village (P2/P5). The archive holds two torus V3Ds
 (offsets 12 and 5680). The port's `VIRTUAL.exe` + `world_pack` reproduce the
 archive and load/decode both objects (`--check`), which is the faithful
-"world_reader" of this side project.
+"world_reader" of this side project. The ported check calls the real assembly
+`vk_load_object` from `port/core/engine/loader.asm`; it remains independent
+from the C++ asset-viewer parser so the utility exercises the same loader used
+by the engine.
 
 ### 10.4 Non-world parts
 
@@ -532,6 +535,20 @@ documented in `ASSET_FORMATS.md` §4.5/§4.6 and `PORTING_NOTES.md`; this doc
 covers the VR *world* engine (swiatynia city/torus ustep village (P2/P5)/VIRTUAL).
 
 ---
+
+### 10.5 Optional enhanced-reference route
+
+The `VOODKA_REFERENCE.exe --renderer=enhanced` option changes geometry
+rasterization only for the swiatynia city/torus ustep village (P2/P5) world
+passes. Exact mode remains the default and the shipped `VOODKA.exe` remains
+assembly-only. Enhanced geometry is rendered into private staging; the
+reference renderer limits its owned frame storage to 96 MiB and preflights
+command, primitive, and tile-reference bounds before committing output. If
+enhanced preparation or tile-bin planning fails after submissions, exact-
+eligible faces replay in painter order into the untouched indexed target. The
+exact route and its world/effect ordering are unchanged. See
+[`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities)
+for the full per-scene output and fallback contract.
 
 ## 11. How assets are referenced (the full chain)
 

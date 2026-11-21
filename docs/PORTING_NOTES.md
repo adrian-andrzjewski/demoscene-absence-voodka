@@ -173,6 +173,18 @@ pointer advancement.**
   `win32_d3d_dispatch.asm` exposes the platform ABI; recording, diagnostics,
   and the complete presenter lifecycle are NASM-owned. The C++ presenter is
   retained only in `VOODKA_REFERENCE.exe` for differential validation.
+- The optional enhanced renderer is also reference-only. P2/P5 may submit
+  world geometry to its C++ tiled path; the other scenes hand over their
+  completed indexed frames. Enhanced staging and owned frame storage are
+  bounded at 96 MiB; failed preparation/bin planning discards staging and
+  replays exact-eligible P2/P5 faces, while presenter failure keeps the
+  completed indexed frame. See `docs/ENHANCED_RENDERER.md` for the route matrix
+  and limits.
+- P4 `show` calls the bounded platform rasterizer in `platform/p4_raster.asm`.
+  The superseded in-file `face` body and its private scratch remain in
+  `core/parts/p4.asm` behind `VOODKA_ASSEMBLE_P4_LEGACY_FACE_REFERENCE`, but
+  are not assembled into the default runtime or reference executable. The C++
+  raster model remains available to the production-kernel and full-frame tests.
 - **Sampler pitfall (audit 2026-08-05):** the point sampler must be created
   with every `D3D11_SAMPLER_DESC` field set. The original code only set
   `Filter`/`AddressU/V`, leaving `AddressW=0` (not a valid address mode) in

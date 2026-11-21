@@ -1357,9 +1357,17 @@ responsibilities.
 
 Validation: `v3d.viewer_parse`, `virtual.load`, and `v3d.crosscheck` passed
 against the current Release build. No parser or utility dependency was added.
-- [ ] Update `ENHANCED_RENDERER.md`, `WORLD_ARCHITECTURE.md`,
+- [x] Update `ENHANCED_RENDERER.md`, `WORLD_ARCHITECTURE.md`,
   `P4_P8_SCENES.md`, `PORTING_NOTES.md`, and this document when contracts or
   capability claims change.
+
+The cross-document review now records the bounded P2/P5 reference-renderer
+failure contract in `ENHANCED_RENDERER.md` and `WORLD_ARCHITECTURE.md`, the
+active P4 scanner and build-time exclusion of its uncalled legacy body in
+`P4_P8_SCENES.md` and `PORTING_NOTES.md`, and the source/build evidence and
+decisions here. `WORLD_ARCHITECTURE.md` also distinguishes the real assembly
+loader used by `VIRTUAL --check` from the independent asset-viewer parser.
+No scene capability or exact-rendering claim changed.
 
 ## Risks and mitigations
 
