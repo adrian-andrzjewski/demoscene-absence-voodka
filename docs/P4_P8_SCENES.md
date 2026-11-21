@@ -158,11 +158,10 @@ buffers against the C++ source model, including clipped and overflow cases.
 
 In the port, P4 `show` submits its prepared face to the bounded platform
 scanner in `port/platform/p4_raster.asm`; the reference target uses the paired
-C++ model in `p4_raster_reference.h`. The old in-file P4 `face` body and its
-private scratch remain available behind `VOODKA_ASSEMBLE_P4_LEGACY_FACE_REFERENCE`,
-but the default production and reference builds do not emit that uncalled code.
-This removes dead binary content without changing the active scan converter or
-the P4 scene contract.
+C++ model in `p4_raster_reference.h`. The unused in-file P4 `face` body and its
+private scratch have been removed. The canonical TASM source remains in the
+original source tree, while the active scan converter and P4 scene contract
+remain unchanged.
 
 ## 3. processorek Nevosolek (P4): tunnel, plate, CPU detail, and chrome object
 

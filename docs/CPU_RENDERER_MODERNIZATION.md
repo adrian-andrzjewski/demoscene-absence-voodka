@@ -4,6 +4,13 @@
 
 This document records the architecture assessment of the original DOS renderer and its x64 port, plus the first implemented and measured AVX2 slice. Keep the original indexed-color renderer as the behavioral reference and any enhanced software-rendering backend separate. Geometry and rasterization stay on the CPU; D3D11 remains the presentation path.
 
+> **Current routing update (2026-11-21):** this assessment predates the
+> all-scene enhanced default. `VOODKA_REFERENCE.exe` now routes P1/P2/P3/P4/P5/P8
+> geometry through the shared tiled renderer by default; P2/P5 use the VR-world
+> adapter and P1/P3/P4/P8 use projected triangles. P6/P7 remain indexed effects.
+> The exact path and shipped `VOODKA.exe` remain available as fidelity routes.
+> See [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) for the current contract.
+
 The renderer is a family of scene-specific kernels rather than one general engine. P2/P5 use the shared world renderer; P4/P8 use a face-centroid transform/sort path; P3, P6, and P7 have specialized tunnel, bump-map, and water kernels. Share asset decoding, frame setup, and explicit triangle/material records, but preserve specialized effects where their arithmetic defines the scene.
 
 ## Existing pipeline and constraints
@@ -35,7 +42,7 @@ The output path copies 64,000 bytes from backbuffer to framebuffer each frame an
 | Exact scalar cleanup: per-call render context, row pointers, hoisted bases/constants, bounded clipping | Low to high where setup and clipping dominate; easy to measure | Low to medium | High if arithmetic and fill rules stay unchanged |
 | SIMD geometry batches (SSE2 baseline, optional SSE4.1/AVX2) | Medium to high for many vertices/instances; predictable | Medium; AoS conversion and exact integer-width behavior need care | High when each kernel preserves original overflow and shift semantics |
 | SIMD scan conversion | Medium; coverage/interpolation vectorize better than indexed byte texture fetches | Medium to high; gathers and edge rules complicate wins | Medium; requires pixel-by-pixel differential checks |
-| Tiled CPU rasterizer with a depth buffer | High at larger resolutions and dense scenes; improves clipping and overdraw control | High; new setup, tile lists, memory, and tie rules | Low for the exact mode; strong fit for an optional enhanced mode |
+| Tiled CPU rasterizer with a depth buffer | High at larger resolutions and dense scenes; improves clipping and overdraw control | High; new setup, tile lists, memory, and tie rules | Low for the exact mode; a possible future mode, distinct from the current painter-order tiled renderer |
 | Multithreading by tile ownership | High scalability after resolution and workload rise | High; requires isolated worker state, deterministic bins, and lifecycle handling | High for exact output if each tile preserves the original draw order |
 
 ### SIMD and assembly strategy
@@ -64,7 +71,7 @@ The most robust parallel design is ordered tile ownership. Build the frame's ord
 2. **Extract explicit render state (medium effort, medium risk).** Replace implicit globals at the renderer boundary with frame, worker, triangle, and material records. Keep one serial exact path first. This is a prerequisite for safe SIMD batching, parallel work, and useful unit-level comparisons.
 3. **Optimize the exact scalar backend (medium effort, medium risk).** Remove per-pixel floating division in the P4 production helper; use incremental fixed-point attributes, row-base increments, pre-resolved texture/screen pointers, and early bounded clipping. Preserve the original 8-bit wrap, painter order, coverage rules, and overflow behavior. Recheck the port's insertion sort against the original bucket/radix sort before scaling object counts; current scenes are small enough that sort replacement alone is unlikely to dominate.
 4. **Add measured SIMD kernels (medium effort, medium risk; initial slice implemented).** Keep the measured P7 blend active in auto mode. Keep transform/visibility scalar in auto until a better AoS strategy demonstrates a repeatable gain; the current AVX2 candidates remain forced-only. Preserve the scalar oracle, runtime dispatch, and validation-only per-frame checksums. Vectorize texture address math only if profiling shows it matters; byte-indexed texture fetches may remain scalar.
-5. **Build an optional enhanced tiled renderer (high effort, high compatibility risk).** Add proper near/frustum clipping, edge-function coverage, perspective-correct UVs, optional z-buffering, palette-aware shading, and configurable internal resolution. Keep it separate from exact mode because depth testing, filtering, and new fill rules change scene output.
+5. **Enhanced tiled renderer (implemented; high compatibility risk remains).** The reference executable now routes geometry from all six 3D scenes through scene adapters into the shared tiled rasterizer. It adds clipping, perspective-correct UVs, configurable filtering/output, and optional depth testing while preserving painter order by default. Keep the exact path separate because these coverage, depth, and filtering choices can change scene output; scene-level parity and frame-time evidence remain open.
 6. **Parallelize tile jobs (high effort, medium/high risk).** After state isolation and single-thread tile validation, add a bounded worker pool with deterministic per-tile order, frame barriers before presentation, and a serial fallback. Compare scaling at 320x200, 640x400, and 1280x800; do not assume native-resolution gains.
 
 ## Acceptance criteria

@@ -355,8 +355,9 @@ Build and run the existing validation suite with:
 rtk pwsh -NoProfile -Command "& '.\port\build.ps1' -Config Release -Test"
 ```
 
-The port has 90 CTests covering the assembly/data/rendering slices. They do
-not by themselves prove palette-flash timing or pixel fidelity.
+The current registry contains 111 CTests covering the assembly, data, audio,
+and rendering slices. They do not by themselves prove palette-flash timing or
+pixel fidelity; see [`BUILDING.md`](BUILDING.md) for suite and evidence limits.
 
 For a runtime capture:
 

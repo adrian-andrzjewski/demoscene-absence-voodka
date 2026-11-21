@@ -252,9 +252,9 @@ VOODKA.exe --music <file>      override the module path
 VOODKA.exe --asm-audio          historical alias for the default assembly player
 VOODKA_REFERENCE.exe --libxmp-audio  non-shipped C++/libxmp oracle path
 VOODKA_REFERENCE.exe --libxmp-audio --renderer=enhanced
-                                enhanced output handoff for all scenes; P2/P5 use tiled geometry
+                                enhanced tiled geometry for P1/P2/P3/P4/P5/P8; P6/P7 keep indexed effects
 VOODKA_REFERENCE.exe --libxmp-audio --renderer=enhanced --enhanced-output=rgba
-                                RGBA output; other scenes enter through the lossless indexed-frame adapter
+                                RGBA output; P6/P7 enter through the compatibility handoff
 VOODKA.exe --libxmp-audio       rejected: production has no libxmp path
 VOODKA.exe --record <dir>      dump every frame (320x200 index + palette)
                                 plus frames.meta (VPMD v2: VBL frame + scene ModPos)
@@ -308,7 +308,7 @@ for the output order, metric definitions, command example, and measured snapshot
 ctest --test-dir port\build\Release -C Release --output-on-failure -L "^unit$"
 ```
 
-The command above is the 42-test portable unit suite. It contains
+The command above is the 43-test portable unit suite. It contains
 NASM-vs-C++ cross-checks (engine, CPU rasterizer, VR pipeline, swiatynia city
 (P2) algorithms, toonel, palette), enhanced-renderer raster/filter/quality and
 all-scene frame-adapter checks, the exact indexed-frame/palette baseline
@@ -318,10 +318,15 @@ ABI/bridge checks backed by in-process fakes. It does not open a window,
 activate D3D11/WASAPI, or launch a demo executable; some cases exercise worker
 pool code.
 
-With Python available, the default 109-test local matrix is split into 43
-unit tests, 65 integration tests, and one unlabelled layout test. Without
+The `render.assembly_p4_fullframe` integration test explicitly selects
+`--renderer=exact` for its C++ reference capture, so it compares the shipped
+exact production rasterizer with the exact reference model after the enhanced
+renderer became the default.
+
+With Python available, the default 111-test local matrix is split into 43
+unit tests, 67 integration tests, and one unlabelled layout test. Without
 Python, the three optional Python provenance/relocation checks, baseline
-integrity check, and P4 full-frame parity check are not registered (104 tests
+integrity check, and P4 full-frame parity check are not registered (106 tests
 total).
 The opt-in renderer performance tests are not part of these counts; enabling
 `VOODKA_REGISTER_PERFORMANCE_TESTS` adds three tests under the `performance`

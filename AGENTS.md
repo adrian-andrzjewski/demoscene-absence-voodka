@@ -67,8 +67,8 @@ above, with its byte-identical mirror under `reference/source/`.
   **There is NO module `.data`/`.bss` "capacity" limit** (combined module data
   is only ~40 KB; rip-relative `[rel X]` reaches any image offset). An early
   processorek Nevosolek (P4) "arena migration" was done under the belief the module data was full —
-  a misdiagnosis; the real processorek Nevosolek (P4) bugs were ported-register collisions, and processorek Nevosolek (P4)
-  was removed from the port entirely on 2026-08-06 (see Status). The generic
+  a misdiagnosis; the real processorek Nevosolek (P4) bugs were ported-register collisions. P4 was
+  briefly removed and restored on 2026-08-06 (see Status). The generic
   lesson stands: use a spare register (e.g. `r8`) for scratch so `ecx` stays
   a loop counter, and never load a memory variable whose helper macro
   clobbers a value you still hold live in a register.
@@ -96,11 +96,13 @@ above, with its byte-identical mirror under `reference/source/`.
 - **Status:** platform layer, EOS-replacement ABI, and parts gratki (P6) (2D bump map)
   and gratki + woda (P7) (7-phase water, 160x100->320x200 upscale) run end-to-end at
   69.9 fps with audio and per-frame recording. **processorek Nevosolek (P4) is ported and wired
-  (2026-08-06)**: `port/core/parts/p4.asm` (multi-object 3D viewer with its
-  own `face` rasterizer, ob/ca Euler matrices, 2951-key camera path from
-  vodka 74, logo overlay, tull picture outro) runs `--part 4` (seek 0x0D40)
-  and the full sequence all eight scenes end to end, exit 0, frame-recorded. The
-  missing `v_txr1.pal`/`proc.pal` were recovered byte-identical from
+  (2026-08-06)**: `port/core/parts/p4.asm` (multi-object 3D viewer with ob/ca
+  Euler matrices, 2951-key camera path from vodka 74, logo overlay, and tull
+  picture outro) runs `--part 4` (seek 0x0D40) and the full sequence all eight
+  scenes end to end, exit 0, frame-recorded. Its exact face rasterizer is the
+  bounded `port/platform/p4_raster.asm`; the C++ parity model is in
+  `port/platform/p4_raster_reference.h`. The unused in-file duplicate was
+  removed. The missing `v_txr1.pal`/`proc.pal` were recovered byte-identical from
   `P4.OBJ` (16 grays + 6 black; 33 warm colors - verified against the
 textures' pixel ranges). oko + szklo and tunel + wygibasy are
 ported and wired; the torus ustep village scene (P5) (`--part 5`, the
@@ -200,7 +202,7 @@ p2draw.asm + `prep_sort` in the swiatynia city / torus ustep village (P2/P5) ini
     Win32/bridge ABI checks, and
     `embedded.payload` (the VPK1 payload decodes to the expected
     sizes/identities).
-  - **Integration (65):** archive/asset reproducibility
+  - **Integration (67):** archive/asset reproducibility
     (`vodka.golden_hash`, `virtual.world_golden`, `pal.integrity`,
     `pal.repro`, `jjdj.repro`, `tablica3.crosscheck`, `v3d.crosscheck`,
     `v3d.viewer_parse`, `virtual.load`, `build.addr32`), the audio engine

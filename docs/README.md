@@ -9,6 +9,8 @@ holds the reconstruction and validation notes for the active port.
 | Document | Topic |
 | --- | --- |
 | [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md) | all-scene renderer assessment, current enhanced geometry routes, and migration record |
+| [`ARCHITECTURE_ASSESSMENT.md`](ARCHITECTURE_ASSESSMENT.md) | whole-repository architecture review with dated current-status updates |
+| [`CPU_RENDERER_MODERNIZATION.md`](CPU_RENDERER_MODERNIZATION.md) | CPU renderer kernel analysis, modernization options, and benchmark boundaries |
 | [TEXTURE_FILTERING_ARCHITECTURE.md](TEXTURE_FILTERING_ARCHITECTURE.md) | palette-aware filtering proposal, deterministic capture evidence, and implementation roadmap |
 | [`BUILDING.md`](BUILDING.md) | Build, run, test, and tool reference for `port/` |
 | [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) | default tiled CPU renderer for reference-executable 3D geometry and exact opt-out |

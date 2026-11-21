@@ -519,7 +519,7 @@ from a successful build or smoke test.
 | `math-kernel-equality` | Engine, transform, projection, visibility, P2/P5 world, and P4 NASM/C++ raster cross-checks. | Complete scene images, palette schedules, or runtime stability. |
 | `indexed-frame-equality` | Scalar/AVX2 deterministic 320x200 index-plus-palette replay and enhanced serial/parallel output equality. | Equality of every live P1–P8 scene against the captured scene samples. `renderer_contract_baseline.integrity` validates fixture bytes and previews; it does not rerender the scenes. |
 | `palette-timing-equality` | Palette-range/assets plus tracker trace/tick, QPC timer, and wait-VBL/ModPos component oracles. | Per-scene runtime palette-write sequences matched to every ModPos/retrace checkpoint. |
-| `enhanced-visual-quality` | Enhanced renderer synthetic reference-image metrics, filter quality budgets, and deterministic output checks. | Whole-scene visual approval for P2/P5 or visual quality for compatibility-only scenes. |
+| `enhanced-visual-quality` | Enhanced renderer synthetic reference-image metrics, filter quality budgets, and deterministic output checks. | Whole-scene visual approval for enhanced geometry in P1/P2/P3/P4/P5/P8 or indexed-effect output in P6/P7. |
 | `runtime-stability` | Production P4 smoke, P1–P8 reference scene smokes, and selected Win32/audio lifecycle and long-run probes. | Pixel fidelity, all-scene production playback for the full soundtrack, or performance. |
 | `performance` | Opt-in Release benchmarks for scalar/AVX2 CPU kernels, enhanced tiled rendering, and P2/P5 world-loop trace traversal. | A pass/fail speedup threshold; the world-loop trace excludes object preparation, face drawing, and rasterization. Retain output and compare the same host/build/workload. |
 
@@ -1353,14 +1353,11 @@ separate targets in `port/CMakeLists.txt` and remain available as references.
 The call-site inventory found one superseded production kernel: the historical
 `face` routine in `port/core/parts/p4.asm`. P4's active `show` loop builds the
 worker draw arguments and calls `vk_processorek_nevosolek_draw_triangle`; there
-is no `call face`, jump to `face`, or exported `face` symbol in the production
-graph. The old routine and its private viewport constants and scratch storage
-are now behind the opt-in NASM define
-`VOODKA_ASSEMBLE_P4_LEGACY_FACE_REFERENCE`. Its source remains in the working
-port for provenance, and the original source mirror, bounded P4 implementation,
-and C++ parity reference are untouched. The default production and reference
-objects omit the dead instructions and scratch; their linked executables each
-shrank by 1,536 bytes. Both the default and opt-in NASM configurations assembled.
+was no call or jump to the duplicate routine. The unused body, viewport
+constants, and scratch storage have now been removed from the port. The
+canonical TASM source, bounded P4 implementation, and C++ parity reference
+remain available. This removes duplicated source without changing the active
+P4 raster path.
 
 The remaining triangle and effect kernels have live or intentionally retained
 roles and were not removed:
@@ -1410,13 +1407,13 @@ against the current Release build. No parser or utility dependency was added.
   `P4_P8_SCENES.md`, `PORTING_NOTES.md`, and this document when contracts or
   capability claims change.
 
-The cross-document review now records the bounded P2/P5 reference-renderer
-failure contract in `ENHANCED_RENDERER.md` and `WORLD_ARCHITECTURE.md`, the
-active P4 scanner and build-time exclusion of its uncalled legacy body in
-`P4_P8_SCENES.md` and `PORTING_NOTES.md`, and the source/build evidence and
-decisions here. `WORLD_ARCHITECTURE.md` also distinguishes the real assembly
-loader used by `VIRTUAL --check` from the independent asset-viewer parser.
-No scene capability or exact-rendering claim changed.
+The cross-document review records the bounded P2/P5 reference-renderer failure
+contract in `ENHANCED_RENDERER.md` and `WORLD_ARCHITECTURE.md`, the active P4
+scanner and removal of its uncalled duplicate in `P4_P8_SCENES.md` and
+`PORTING_NOTES.md`, and the source/build evidence and decisions here.
+`WORLD_ARCHITECTURE.md` also distinguishes the real assembly loader used by
+`VIRTUAL --check` from the independent asset-viewer parser. No scene capability
+or exact-rendering claim changed.
 
 ## Risks and mitigations
 

@@ -162,8 +162,7 @@ port bugs and confirmed two already-faithful static pictures:
     flash-window palette is now byte-identical to rm_eye.pal.
 
 Also verified faithful (no change needed): the nad czerwonym lampa (P8) last.dat
-end screen is byte-exact (framebuffer AND palette) in the current build (the
-processorek Nevosolek (P4) tull outro was verified the same way before processorek Nevosolek (P4)'s removal); the
+end screen is byte-exact (framebuffer AND palette) in the current build; the
 stale `reference/captures/port_outro.png` (pre-"presents added" fix) is what
 showed the old broken bright output. The logos blit byte-exactly to the source
 `_logoN.inc` data for every displayed frame.
@@ -369,11 +368,12 @@ vs `bialy` substitutions below, now fixed:
 - Engine math (sqrt, rotate, n_calc, radix sort), the tm_face rasterizer,
   MROTATE matrices, camera matrix, projection, normals, object loader, VR
   visibility/sort/prepare, the swiatynia city (P2) camera path and world data, and the toonel
-  table: byte-exact vs C++ references re-deriving the original arithmetic
-  (90 CTests, incl. all five water drop tables, the V3D/V3M decode, audio and
-  lifecycle gates, and the asset viewer's own v3d.viewer_parse).
+  table: byte-exact vs C++ references re-deriving the original arithmetic.
+  The current cross-check and integration coverage is listed in
+  [`BUILDING.md`](BUILDING.md).
 - Asset-level runtime checks (2026-08-05, frame-recorded): tunel + wygibasy (P3) palette ramp
   matches the original's 8-bit make_pal semantics for all 720 bytes; the swiatynia city (P2)
   water installs absence.pal exactly (768/768); the nad czerwonym lampa (P8) end screen equals
-  last.dat/last.pal and fades to all-black. (The processorek Nevosolek (P4) outro's tull.pal
-  convergence was verified the same way before processorek Nevosolek (P4)'s removal.)
+  last.dat/last.pal and fades to all-black. The earlier P4 `tull.pal` convergence
+  capture predates the current P4 port implementation; current P4 raster and
+  scene checks are listed in [`P4_P8_SCENES.md`](P4_P8_SCENES.md).

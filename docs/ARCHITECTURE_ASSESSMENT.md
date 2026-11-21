@@ -7,7 +7,30 @@
 
 VOODKA is a preservation-focused port with unusually strong source-level reconstruction, asset provenance work, and differential tests. Its central tradeoff is deliberate: the production runtime keeps legacy arithmetic and scene code in assembly, so the platform, audio player, renderer adapters, and lifecycle inherit assembly-level ABI and memory risks. The highest architectural concern is validation independence: `VOODKA_REFERENCE` links the same NASM core as production, so it is not an independent end-to-end scene oracle.
 
-The build graph has no distinct target named “enhanced engine.” `port/core/engine/` is the shared faithful engine; `VIRTUAL` is a development viewer. A future enhanced runtime should be a separate product boundary with its own fidelity and performance acceptance criteria.
+The enhanced C++ renderer is a module of `VOODKA_REFERENCE`, not a separate
+production executable. The shipped `VOODKA.exe` continues to use the exact
+NASM rendering path.
+
+## Current implementation update (2026-11-21)
+
+This assessment's source audit is dated 2026-11-19 and did not run a build or
+tests. Since that audit, the reference renderer now defaults all 3D geometry
+in P1/P2/P3/P4/P5/P8 to the shared tiled C++ renderer. P2/P5 submit VR-world
+geometry; P1/P3/P4/P8 submit projected triangles through scene adapters. P6
+and P7 remain indexed 2D effects and use the shared compatibility output
+handoff. `--renderer=exact` explicitly selects the legacy route, and the
+shipped `VOODKA.exe` remains exact-only. Route limits and validation evidence
+are maintained in [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) and
+[`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md).
+
+The current Release build uses vendored NASM and registers 111 CTest cases.
+The full matrix passed 111/111 on 2026-11-21 after the P4 full-frame oracle
+was pinned to `--renderer=exact`. This checks the intended exact-path parity;
+it does not establish whole-scene visual parity for the enhanced route or a
+general frame-time improvement. Run the matrix described in
+[`BUILDING.md`](BUILDING.md) for local validation. After removing the unused
+P4 rasterizer duplicate, the Release rebuild, all 43 unit tests, and the three
+focused P4 scene/parity checks also passed.
 
 ## Architecture map
 
@@ -38,7 +61,14 @@ The C++ reference executable can compare selected platform and audio behavior, a
 
 Scene code renders indexed 320×200 frames. The video helper copies the backbuffer into the presented framebuffer; the D3D11 path uploads the index texture and palette, then performs palette conversion and output scaling. This keeps legacy color and raster semantics while using the GPU primarily as a presenter. [Frame copy and present](../port/core/inc/video.inc#L30), [D3D11 upload](../port/core/eos_replace/d3d11_asm_present.asm#L757)
 
-There are several intentional render paths: P2 and P5 use the shared VR world engine; P4 and P8 use object-specific paths; other scenes contain effect-specific rasterizers. Unifying these algorithms would risk visual parity. Share contracts such as asset loading, palette updates, and presentation while preserving scene arithmetic. [World-engine scope](WORLD_ARCHITECTURE.md#L20), [P4/P8 renderer details](P4_P8_SCENES.md#L879)
+Scene-specific transforms, visibility rules, material setup, and timing remain
+separate. In the reference executable, the enhanced tiled rasterizer now serves
+all six 3D scenes through two adapters: P2/P5 provide VR-world commands, while
+P1/P3/P4/P8 provide projected triangles. P6/P7 keep their effect-specific
+rasterizers and share only the indexed output handoff. This consolidates
+coverage and sampling without forcing the distinct scene pipelines into one
+geometry representation. [World-engine scope](WORLD_ARCHITECTURE.md#L20),
+[enhanced routes](ENHANCED_RENDERER.md#L1), [P4/P8 details](P4_P8_SCENES.md#L879)
 
 The repository documents approximately 70 fps, but this is not a bottleneck profile. A local, uncommitted profiler defines a PRESENT stage, while instrumentation calls appear around the framebuffer copy and pacing wait only. No present stamp appears in the presenter path, so presentation cost would be classified as COMPOSE. The profiler is included by the current modified core source list; its overhead also affects the path being measured. Do not use its stage breakdown for optimization until presenter timing and measurement overhead are validated. [Profiler stage definitions](../port/core/eos_replace/perf.asm#L60), [copy instrumentation](../port/core/inc/video.inc#L49), [wait instrumentation](../port/platform/timer.asm#L149)
 
@@ -86,13 +116,13 @@ The root `AGENTS.md` has stale contradictory guidance: its opening says there ar
 2. **Repair measurement and synchronization evidence.** Complete presenter timing, then capture CPU, GPU, pacing, underrun, and playback-position data on a Windows desktop. Compare scene transitions and recorded frames against the DOSBox baseline.
 3. **Harden runtime contracts.** Add arena high-water reporting, generated ABI definitions, systematic call-site checks, and generated archive indexes. Preserve original arithmetic and scene rasterizers during this phase.
 4. **Improve release assurance and contributor guidance.** Correct stale instructions and retain full-playback results from a capable host alongside portable CI results.
-5. **Develop enhancements separately.** Reuse asset and timeline contracts where useful, but do not change the faithful executable’s renderer or arithmetic. Establish fidelity baselines before optimizing the new path.
+5. **Continue reference-renderer validation.** The enhanced tiled geometry route is now implemented for all six 3D scenes in `VOODKA_REFERENCE`; the shipped exact executable remains separate. Focus follow-up work on complete-scene visual parity and representative frame-time measurements, not route coverage. See [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md).
 
 ## Audit limits
 
 At audit time, `main` was one commit ahead of `origin/main` and the working tree was dirty. The profiler observations above apply to the current uncommitted worktree and may not describe the committed release. Vendored NASM and libxmp internals were treated as dependencies; their integration and build boundaries were reviewed. This report was saved at the user's request; production and reference source files were not changed, and no tests were run.
 
-## Follow-up implementation (2026-11-20)
+## Follow-up implementation (2026-11-20, historical)
 
 `VOODKA_REFERENCE.exe --renderer=enhanced` now uses a shared enhanced
 presentation handoff for every presented frame. P2/P5 retain native tiled

@@ -297,10 +297,13 @@ For a clean rebuild:
 
 The script initializes the Visual Studio environment, configures CMake for
 x64, explicitly selects the vendored NASM, builds the demo and tools, and can
-run the complete CTest suite. The finished port has **90 tests** covering
-assembly/reference equivalence, archive and palette reproducibility, real
-V3D/V3M decoding, water tables, tracker/mixer PCM, WASAPI lifecycle, A/V
-timeline behavior, shutdown, relocation hygiene, and asset-viewer parsing.
+run the complete CTest suite. The current registry contains **111 tests**:
+43 unit tests, 67 integration tests, and one unlabelled presentation-layout
+test. Together they cover assembly/reference equivalence, enhanced rendering,
+all eight scene routes, archive and palette reproducibility, V3D/V3M decoding,
+water tables, tracker/mixer PCM, WASAPI lifecycle, timeline behavior,
+shutdown, relocation hygiene, and asset-viewer parsing. See
+[`docs/BUILDING.md`](docs/BUILDING.md) for suite definitions and labels.
 
 If configuring CMake manually, pass the vendored assembler explicitly, and
 use the generator that matches your Visual Studio major version
