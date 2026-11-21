@@ -3725,14 +3725,14 @@ bool testCoverageAA() {
     vk_enhanced_set_stats_enabled(1);
     const bool budgetLimitedRendered = render(
         {job}, {}, serialOptions, budgetLimited, true,
-        VK_ENHANCED_AA_ADAPTIVE, 64);
+        VK_ENHANCED_AA_ADAPTIVE, 256);
     VoodkaEnhancedRefinementStatsV1 limitedStats{};
     const bool limitedStatsAvailable =
         vk_enhanced_get_last_refinement_stats_v1(&limitedStats) != 0;
     vk_enhanced_set_stats_enabled(0);
     if (!check(budgetLimitedRendered && limitedStatsAvailable &&
-                   limitedStats.work_budget == 64 &&
-                   limitedStats.granted_work == 64 &&
+                   limitedStats.work_budget == 256 &&
+                   limitedStats.granted_work == 256 &&
                    limitedStats.selected_pixels == 1 &&
                    limitedStats.requested_work > limitedStats.granted_work &&
                    limitedStats.budget_saturated == 1,

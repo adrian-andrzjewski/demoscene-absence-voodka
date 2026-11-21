@@ -6,8 +6,8 @@ param(
     [string[]]$ModeNames = @("exact", "none", "ssaa2", "ssaa4", "coverage4", "adaptive"),
     [ValidateRange(2, 8)]
     [int]$Repetitions = 2,
-    [ValidateRange(64, 16777216)]
-    [int]$AdaptiveBudget = 8192
+    [ValidateRange(256, 16777216)]
+    [int]$AdaptiveBudget = 262144
 )
 
 Set-StrictMode -Version Latest

@@ -9,8 +9,8 @@ param(
     [string[]]$Renderers = @("exact", "enhanced"),
     [ValidateSet("none", "coverage4", "adaptive", "ssaa2", "ssaa4")]
     [string]$EnhancedAA = "ssaa2",
-    [ValidateRange(64, 16777216)]
-    [int]$AdaptiveBudget = 8192,
+    [ValidateRange(256, 16777216)]
+    [int]$AdaptiveBudget = 262144,
     [ValidateRange(2500, 30000)]
     [int]$AutoCloseMilliseconds = 3500
 )

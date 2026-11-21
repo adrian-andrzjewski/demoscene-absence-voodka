@@ -469,7 +469,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                                     VK_ENHANCED_MAX_WORKERS, options.workers);
             const bool adaptiveBudgetSpecified =
                 !optionValue("--aa-budget").empty();
-            if (!parseRendererNumber("--aa-budget", 8192u, 16777216u,
+            if (!parseRendererNumber("--aa-budget", 262144u, 16777216u,
                                      aaConfig.refinement_budget))
                 valid = false;
             const bool enhancedScaleSpecified =

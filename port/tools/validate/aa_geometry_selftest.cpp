@@ -296,13 +296,24 @@ double grayToLabL(double gray) {
     return 116.0 * f - 16.0;
 }
 
+uint8_t independentFlatShade(const VoodkaEnhancedTriangleInput& input);
+
+uint8_t expectedInteriorIntensity(
+    const VoodkaEnhancedTriangleInput& input) {
+    const uint8_t shade = independentFlatShade(input);
+    const double factor = 0.25 + 0.75 * shade / 15.0;
+    return static_cast<uint8_t>(std::lround(255.0 * factor));
+}
+
 QualityMetrics compare(const std::vector<uint8_t>& candidate,
-                       const std::vector<double>& reference) {
+                       const std::vector<double>& reference,
+                       uint8_t knownInterior = 0) {
     QualityMetrics metrics{};
     uint8_t interior = 0;
     for (size_t i = 0; i < reference.size(); ++i)
         if (reference[i] >= 0.999)
             interior = std::max(interior, candidate[i]);
+    if (interior == 0) interior = knownInterior;
     if (interior == 0)
         interior = *std::max_element(candidate.begin(), candidate.end());
     if (interior == 0) return metrics;
@@ -633,7 +644,7 @@ bool renderAtAdaptive(const Triangle& triangle,
                       uint32_t workers = 1,
                       uint32_t colorSpace =
                           VK_ENHANCED_COLOR_SPACE_COMPATIBILITY,
-                      uint32_t refinementBudget = 1048576) {
+                      uint32_t refinementBudget = 262144) {
     const std::vector<uint8_t> texture(256u * 256u, 255);
     Surface surface;
     if (!render({makeJob(triangle, texture.data())}, 1, 0, surface, true,
@@ -895,6 +906,7 @@ bool renderTopologyChecks() {
 }
 
 bool runQualityOracle(const std::string& reportDirectory) {
+    vk_enhanced_set_stats_enabled(1);
     setGrayPalette();
     const std::array<Fixture, 5> fixtures{{
         {"shallow", {{{24.125, 34.25}, {302.25, 42.375}, {45.75, 184.5}}}},
@@ -929,6 +941,7 @@ bool runQualityOracle(const std::string& reportDirectory) {
     for (const Fixture& fixture : fixtures) {
         const Triangle triangle = makeTriangle(fixture.points);
         const std::vector<double> reference = supersampledCoverage(triangle);
+        const uint8_t knownInterior = expectedInteriorIntensity(triangle.input);
         std::array<std::vector<uint8_t>, 3> outputs;
         for (uint32_t scale : {1u, 2u, 4u}) {
             if (!renderAtScale(triangle, scale, outputs[scale == 1 ? 0 : scale == 2 ? 1 : 2])) {
@@ -960,6 +973,24 @@ bool runQualityOracle(const std::string& reportDirectory) {
                          fixture.name);
             return false;
         }
+        VoodkaEnhancedRefinementStatsV1 refinementStats{};
+        if (!vk_enhanced_get_last_refinement_stats_v1(&refinementStats) ||
+            refinementStats.granted_work > refinementStats.work_budget) {
+            std::fprintf(stderr,
+                         "[aa_geometry] adaptive stats invalid fixture=%s\n",
+                         fixture.name);
+            return false;
+        }
+        std::printf("[aa_geometry] %s adaptive refinement: selected=%llu "
+                    "work=%llu/%llu saturated=%u\n",
+                    fixture.name,
+                    static_cast<unsigned long long>(
+                        refinementStats.selected_pixels),
+                    static_cast<unsigned long long>(
+                        refinementStats.granted_work),
+                    static_cast<unsigned long long>(
+                        refinementStats.work_budget),
+                    refinementStats.budget_saturated);
         const auto repeated = [&]() {
             std::vector<uint8_t> pixels;
             return renderAtScale(triangle, 2, pixels) && pixels == outputs[1];
@@ -970,11 +1001,13 @@ bool runQualityOracle(const std::string& reportDirectory) {
             return false;
         }
 
-        const QualityMetrics m1 = compare(outputs[0], reference);
-        const QualityMetrics m2 = compare(outputs[1], reference);
-        const QualityMetrics m4 = compare(outputs[2], reference);
-        const QualityMetrics mCoverage4 = compare(coverage4Output, reference);
-        const QualityMetrics mAdaptive = compare(adaptiveOutput, reference);
+        const QualityMetrics m1 = compare(outputs[0], reference, knownInterior);
+        const QualityMetrics m2 = compare(outputs[1], reference, knownInterior);
+        const QualityMetrics m4 = compare(outputs[2], reference, knownInterior);
+        const QualityMetrics mCoverage4 =
+            compare(coverage4Output, reference, knownInterior);
+        const QualityMetrics mAdaptive =
+            compare(adaptiveOutput, reference, knownInterior);
         std::printf("[aa_geometry] %s boundary coverage mae: s1=%.6f s2=%.6f s4=%.6f coverage4=%.6f adaptive=%.6f thin: s1=%.4f s2=%.4f coverage4=%.4f adaptive=%.4f pixels=%llu\n",
                     fixture.name, m1.boundaryCoverageMae,
                     m2.boundaryCoverageMae, m4.boundaryCoverageMae,
@@ -1031,6 +1064,8 @@ bool runQualityOracle(const std::string& reportDirectory) {
             const Triangle phaseTriangle = makeTriangle(shifted);
             const std::vector<double> phaseReference =
                 supersampledCoverage(phaseTriangle);
+            const uint8_t phaseInterior =
+                expectedInteriorIntensity(phaseTriangle.input);
             std::vector<uint8_t> phaseImage;
             std::vector<uint8_t> repeatedPhase;
             std::vector<uint8_t> coveragePhase;
@@ -1052,7 +1087,7 @@ bool runQualityOracle(const std::string& reportDirectory) {
             adaptivePhaseImages.push_back(adaptivePhase);
             if (csv) {
                 const QualityMetrics phaseMetrics =
-                    compare(phaseImage, phaseReference);
+                    compare(phaseImage, phaseReference, phaseInterior);
                 csv << fixture.name << "_phase" << phaseIndex << ",ssaa2,"
                     << phaseMetrics.boundaryCoverageMae << ','
                     << phaseMetrics.boundaryColorMae << ','
@@ -1063,7 +1098,7 @@ bool runQualityOracle(const std::string& reportDirectory) {
                     << phaseMetrics.boundaryPixels << ','
                     << phaseMetrics.thinReferencePixels << '\n';
                 const QualityMetrics coveragePhaseMetrics =
-                    compare(coveragePhase, phaseReference);
+                    compare(coveragePhase, phaseReference, phaseInterior);
                 csv << fixture.name << "_phase" << phaseIndex
                     << ",coverage4,"
                     << coveragePhaseMetrics.boundaryCoverageMae << ','
@@ -1076,7 +1111,7 @@ bool runQualityOracle(const std::string& reportDirectory) {
                     << coveragePhaseMetrics.boundaryPixels << ','
                     << coveragePhaseMetrics.thinReferencePixels << '\n';
                 const QualityMetrics adaptivePhaseMetrics =
-                    compare(adaptivePhase, phaseReference);
+                    compare(adaptivePhase, phaseReference, phaseInterior);
                 csv << fixture.name << "_phase" << phaseIndex
                     << ",adaptive,"
                     << adaptivePhaseMetrics.boundaryCoverageMae << ','

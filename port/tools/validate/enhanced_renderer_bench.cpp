@@ -484,7 +484,7 @@ bool measureAAModes(const char* cpu, uint32_t logicalProcessors,
         {"ssaa2", 2, VK_ENHANCED_AA_NONE, 0},
         {"ssaa4", 4, VK_ENHANCED_AA_NONE, 0},
         {"coverage4", 1, VK_ENHANCED_AA_COVERAGE4, 0},
-        {"adaptive", 1, VK_ENHANCED_AA_ADAPTIVE, 8192},
+        {"adaptive", 1, VK_ENHANCED_AA_ADAPTIVE, 262144},
     }};
     std::puts("cpu,color_space,logical_processors,mode,scale,workers,pairs,frames,p50_total_ms,p95_total_ms,setup_p50_ms,raster_p50_ms,material_worker_p50_ms,resolve_p50_ms,coverage_tests,covered_samples,shaded_samples,selected_pixels,edge_candidates,high_variance_candidates,refinement_requested,refinement_granted,refinement_budget,budget_saturated,allocation_bytes,fallback,checksum");
     for (AAModeSummary& summary : summaries) {

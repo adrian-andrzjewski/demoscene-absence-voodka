@@ -64,6 +64,9 @@ constexpr size_t kColorCubeEntries =
     static_cast<size_t>(kColorCubeSide) * kColorCubeSide * kColorCubeSide;
 constexpr int kPerspectiveBlockSize = 2;
 constexpr uint32_t kMaterialTimingSampleMask = 127;
+constexpr uint32_t kAdaptiveRefinementGrid = 16;
+constexpr uint32_t kAdaptiveRefinementSamples =
+    kAdaptiveRefinementGrid * kAdaptiveRefinementGrid;
 constexpr double kPerspectiveUvErrorTolerance = 1.0 / 4096.0;
 constexpr uint32_t kTrilinearLodWeightScale = 1u << 12;
 constexpr double kTrilinearBlockRelativeQThreshold = 1.0 / 256.0;
@@ -1363,7 +1366,8 @@ public:
             (config.mode == VK_ENHANCED_AA_COVERAGE4 &&
              options_.scale != 1) ||
             (config.mode == VK_ENHANCED_AA_ADAPTIVE &&
-             (options_.scale != 1 || config.refinement_budget < 64)) ||
+             (options_.scale != 1 ||
+              config.refinement_budget < kAdaptiveRefinementSamples)) ||
             (config.sample_shading &
              ~(VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
                VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS)) != 0 ||
@@ -1810,7 +1814,8 @@ public:
             if (activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
                 const size_t maxRefinementPixels = std::min(
                     logicalPixels,
-                    static_cast<size_t>(aaConfig_.refinement_budget) / 64u);
+                    static_cast<size_t>(aaConfig_.refinement_budget) /
+                        kAdaptiveRefinementSamples);
                 storage.adaptiveCandidateFlags = std::max(
                     storage.adaptiveCandidateFlags, logicalPixels);
                 storage.adaptiveCandidateCost = std::max(
@@ -1818,14 +1823,16 @@ public:
                 storage.adaptiveCandidateMap = std::max(
                     storage.adaptiveCandidateMap, logicalPixels);
                 storage.refinementColor = std::max(
-                    storage.refinementColor, maxRefinementPixels * 64u);
+                    storage.refinementColor,
+                    maxRefinementPixels * kAdaptiveRefinementSamples);
                 if (outputMode_ != VK_ENHANCED_OUTPUT_INDEXED)
                     storage.refinementWorkingColor = std::max(
                         storage.refinementWorkingColor,
-                        maxRefinementPixels * 64u * 3u);
+                        maxRefinementPixels * kAdaptiveRefinementSamples * 3u);
                 if (options_.zbuffer)
                     storage.refinementDepth = std::max(
-                        storage.refinementDepth, maxRefinementPixels * 64u);
+                        storage.refinementDepth,
+                        maxRefinementPixels * kAdaptiveRefinementSamples);
             }
             if (!frameStorageWithinBudget(storage))
                 return VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET;
@@ -1858,18 +1865,21 @@ public:
                 if (activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
                     const size_t maxRefinementPixels = std::min(
                         logicalPixels,
-                        static_cast<size_t>(aaConfig_.refinement_budget) / 64u);
+                        static_cast<size_t>(aaConfig_.refinement_budget) /
+                            kAdaptiveRefinementSamples);
                     adaptiveCandidateFlags_.assign(logicalPixels, 0);
                     adaptiveCandidateCost_.assign(logicalPixels, 0);
                     adaptiveCandidateMap_.assign(logicalPixels, 0);
-                    refinementColor_.resize(maxRefinementPixels * 64u);
+                    refinementColor_.resize(
+                        maxRefinementPixels * kAdaptiveRefinementSamples);
                     if (outputMode_ != VK_ENHANCED_OUTPUT_INDEXED)
                         refinementWorkingColor_.resize(
-                            maxRefinementPixels * 64u * 3u);
+                            maxRefinementPixels * kAdaptiveRefinementSamples * 3u);
                     else
                         refinementWorkingColor_.clear();
                     if (options_.zbuffer)
-                        refinementDepth_.resize(maxRefinementPixels * 64u);
+                        refinementDepth_.resize(
+                            maxRefinementPixels * kAdaptiveRefinementSamples);
                     else
                         refinementDepth_.clear();
                 }
@@ -4030,7 +4040,8 @@ private:
                 for (int x = minX; x <= maxX; ++x) {
                     const size_t logicalPixel = row + static_cast<size_t>(x);
                     if (adaptiveCandidateFlags_[logicalPixel] == 0) continue;
-                    adaptiveCandidateCost_[logicalPixel] += 64u;
+                    adaptiveCandidateCost_[logicalPixel] +=
+                        kAdaptiveRefinementSamples;
                 }
             }
         }
@@ -4047,7 +4058,8 @@ private:
         }
 
         const uint64_t budget = aaConfig_.refinement_budget;
-        const size_t slotCapacity = refinementColor_.size() / 64u;
+        const size_t slotCapacity =
+            refinementColor_.size() / kAdaptiveRefinementSamples;
         uint64_t grantedWork = 0;
         uint64_t selectedPixels = 0;
         size_t nextSlot = 0;
@@ -4075,22 +4087,28 @@ private:
                 tileCursor_[tile] = 1;
                 const uint8_t background = backbuffer_[
                     static_cast<size_t>(y) * frame_->pitch + x];
-                std::fill_n(refinementColor_.begin() + nextSlot * 64u,
-                            64u, background);
+                std::fill_n(
+                    refinementColor_.begin() +
+                        nextSlot * kAdaptiveRefinementSamples,
+                    kAdaptiveRefinementSamples, background);
                 if (!refinementWorkingColor_.empty()) {
                     for (uint32_t channel = 0; channel < 3; ++channel) {
                         const uint16_t component =
                             static_cast<uint16_t>(paletteWorkingComponent(
                                 background, channel));
-                        for (uint32_t sample = 0; sample < 64; ++sample)
+                        for (uint32_t sample = 0;
+                             sample < kAdaptiveRefinementSamples; ++sample)
                             refinementWorkingColor_[
-                                nextSlot * 64u * 3u + sample * 3u + channel] =
+                                nextSlot * kAdaptiveRefinementSamples * 3u +
+                                sample * 3u + channel] =
                                     component;
                     }
                 }
                 if (!refinementDepth_.empty())
-                    std::fill_n(refinementDepth_.begin() + nextSlot * 64u,
-                                64u, 0.0f);
+                    std::fill_n(
+                        refinementDepth_.begin() +
+                            nextSlot * kAdaptiveRefinementSamples,
+                        kAdaptiveRefinementSamples, 0.0f);
                 grantedWork += cost;
                 ++selectedPixels;
                 ++nextSlot;
@@ -4412,15 +4430,19 @@ private:
                     adaptiveCandidateMap_[logicalPixel];
                 if (encodedSlot == 0) continue;
                 const size_t slotBase =
-                    static_cast<size_t>(encodedSlot - 1u) * 64u;
+                    static_cast<size_t>(encodedSlot - 1u) *
+                    kAdaptiveRefinementSamples;
                 bool pixelShaded = false;
-                for (uint32_t sy = 0; sy < 8; ++sy) {
-                    for (uint32_t sx = 0; sx < 8; ++sx) {
-                        const uint32_t sampleIndex = sy * 8u + sx;
+                for (uint32_t sy = 0; sy < kAdaptiveRefinementGrid; ++sy) {
+                    for (uint32_t sx = 0; sx < kAdaptiveRefinementGrid; ++sx) {
+                        const uint32_t sampleIndex =
+                            sy * kAdaptiveRefinementGrid + sx;
                         const int64_t px = static_cast<int64_t>(x) * 512 +
-                                           static_cast<int64_t>(sx * 2u + 1u) * 32;
+                            static_cast<int64_t>(sx * 2u + 1u) *
+                                (256u / kAdaptiveRefinementGrid);
                         const int64_t py = static_cast<int64_t>(y) * 512 +
-                                           static_cast<int64_t>(sy * 2u + 1u) * 32;
+                            static_cast<int64_t>(sy * 2u + 1u) *
+                                (256u / kAdaptiveRefinementGrid);
                         const int64_t e0 = edge(v1, v2, px, py);
                         const int64_t e1 = edge(v2, v0, px, py);
                         const int64_t e2 = edge(v0, v1, px, py);
@@ -6371,8 +6393,10 @@ private:
                             ? adaptiveCandidateMap_[logicalPixel] : 0;
                     const bool refined = encodedSlot != 0;
                     const size_t refinementBase = refined
-                        ? static_cast<size_t>(encodedSlot - 1u) * 64u : 0;
-                    const uint32_t sampleCount = refined ? 64u : scale * scale;
+                        ? static_cast<size_t>(encodedSlot - 1u) *
+                            kAdaptiveRefinementSamples : 0;
+                    const uint32_t sampleCount = refined
+                        ? kAdaptiveRefinementSamples : scale * scale;
                     uint32_t indexedSum[3]{};
                     uint32_t workingSum[3]{};
                     uint8_t firstIndex = 0;
@@ -6477,8 +6501,10 @@ private:
                         ? adaptiveCandidateMap_[logicalPixel] : 0;
                 const bool refined = encodedSlot != 0;
                 const size_t refinementBase = refined
-                    ? static_cast<size_t>(encodedSlot - 1u) * 64u : 0;
-                const uint32_t resolvedSampleCount = refined ? 64u : sampleCount;
+                    ? static_cast<size_t>(encodedSlot - 1u) *
+                        kAdaptiveRefinementSamples : 0;
+                const uint32_t resolvedSampleCount = refined
+                    ? kAdaptiveRefinementSamples : sampleCount;
                 uint32_t sum[3]{};
                 uint8_t firstIndex = 0;
                 bool identicalIndices = true;
