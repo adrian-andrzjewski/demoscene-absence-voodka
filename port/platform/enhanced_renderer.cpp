@@ -52,6 +52,7 @@ constexpr double kFarDepth = 262144.0;
 constexpr size_t kInitialCommandCapacity = 16384;
 constexpr size_t kMaximumCommandCapacity = 131072;
 constexpr size_t kMaximumPreparedPrimitiveCapacity = 262144;
+constexpr int32_t kMaximumSafeTriangleCoordinate = (1 << 30) - 1;
 constexpr size_t kMaximumTileReferences = 8u * 1024u * 1024u;
 constexpr uint32_t kSmallestSupportedTileSize = 8;
 constexpr size_t kMaximumTileCount =
@@ -802,6 +803,30 @@ constexpr uint8_t kTextureFilterTrilinear = 2;
 constexpr uint8_t kTextureFilterAnisotropic = 3;
 constexpr uint8_t kTextureFilterEwa = 4;
 
+struct TriangleAttributePlaneGradients {
+    double reciprocalDepthDx;
+    double reciprocalDepthDy;
+    double uOverDepthDx;
+    double uOverDepthDy;
+    double vOverDepthDx;
+    double vOverDepthDy;
+    double u1OverDepthDx;
+    double u1OverDepthDy;
+    double v1OverDepthDx;
+    double v1OverDepthDy;
+};
+
+struct TriangleRasterSetup {
+    int64_t area;
+    double inverseArea;
+    int64_t edgeStepX[3];
+    int64_t edgeStepY[3];
+    uint8_t topLeftMask;
+    TriangleAttributePlaneGradients attributeGradients;
+    double inverseTextureWidth;
+    double inverseTextureHeight;
+};
+
 struct GeneratedMipCacheKey {
     uint64_t byteLength = 0;
     uint32_t width = 0;
@@ -870,6 +895,7 @@ struct PreparedPrimitive {
     double pointInvDepth = 0.0;
     uint32_t materialOperation = VK_ENHANCED_PROJECTED_MATERIAL_INDEXED;
     bool depthTest = true;
+    uint32_t triangleSetupIndex = std::numeric_limits<uint32_t>::max();
 };
 
 struct TileRenderStats {
@@ -1071,14 +1097,143 @@ bool isValidProjectedSceneProfileV1(
 
 int64_t edge(const ScreenVertex& a, const ScreenVertex& b,
              int64_t px, int64_t py) {
-    return static_cast<int64_t>(b.x - a.x) * (py - a.y) -
-           static_cast<int64_t>(b.y - a.y) * (px - a.x);
+    const int64_t dx = static_cast<int64_t>(b.x) - a.x;
+    const int64_t dy = static_cast<int64_t>(b.y) - a.y;
+    return dx * (py - a.y) - dy * (px - a.x);
 }
 
 bool isTopLeft(const ScreenVertex& a, const ScreenVertex& b) {
-    const int32_t dx = b.x - a.x;
-    const int32_t dy = b.y - a.y;
+    const int64_t dx = static_cast<int64_t>(b.x) - a.x;
+    const int64_t dy = static_cast<int64_t>(b.y) - a.y;
     return dy < 0 || (dy == 0 && dx > 0);
+}
+
+bool areTriangleCoordinatesSafeForEdgeMath(const ScreenVertex* vertices) {
+    for (size_t i = 0; i < 3; ++i) {
+        if (vertices[i].x < -kMaximumSafeTriangleCoordinate ||
+            vertices[i].x > kMaximumSafeTriangleCoordinate ||
+            vertices[i].y < -kMaximumSafeTriangleCoordinate ||
+            vertices[i].y > kMaximumSafeTriangleCoordinate)
+            return false;
+    }
+    return true;
+}
+
+int64_t preparedEdgeAtFixedPoint(const PreparedPrimitive& primitive,
+                                 const TriangleRasterSetup& setup,
+                                 size_t edgeIndex, int64_t px, int64_t py) {
+    static constexpr size_t kEdgeStartVertex[3] = {1, 2, 0};
+    const ScreenVertex& start =
+        primitive.vertex[kEdgeStartVertex[edgeIndex]];
+    const int64_t coefficientX = setup.edgeStepX[edgeIndex] / 256;
+    const int64_t coefficientY = setup.edgeStepY[edgeIndex] / 256;
+    return coefficientY * (py - start.y) +
+           coefficientX * (px - start.x);
+}
+
+void initializeTriangleRasterSetup(TriangleRasterSetup& setup,
+                                   const PreparedPrimitive& primitive,
+                                   int64_t positiveArea,
+                                   bool coverageGrid) {
+    static constexpr size_t kEdgeStartVertex[3] = {1, 2, 0};
+    static constexpr size_t kEdgeEndVertex[3] = {2, 0, 1};
+    setup.area = positiveArea;
+    setup.inverseArea = 1.0 / static_cast<double>(positiveArea);
+    setup.topLeftMask = 0;
+    const ScreenVertex& v0 = primitive.vertex[0];
+    const ScreenVertex& v1 = primitive.vertex[1];
+    const ScreenVertex& v2 = primitive.vertex[2];
+    for (size_t i = 0; i < 3; ++i) {
+        const ScreenVertex& a = primitive.vertex[kEdgeStartVertex[i]];
+        const ScreenVertex& b = primitive.vertex[kEdgeEndVertex[i]];
+        const int64_t dx = static_cast<int64_t>(b.x) - a.x;
+        const int64_t dy = static_cast<int64_t>(b.y) - a.y;
+        setup.edgeStepX[i] = -dy * 256;
+        setup.edgeStepY[i] = dx * 256;
+        if (isTopLeft(a, b))
+            setup.topLeftMask |= static_cast<uint8_t>(1u << i);
+    }
+
+    const double stepX0 = static_cast<double>(setup.edgeStepX[0]);
+    const double stepX1 = static_cast<double>(setup.edgeStepX[1]);
+    const double stepX2 = static_cast<double>(setup.edgeStepX[2]);
+    const double stepY0 = static_cast<double>(setup.edgeStepY[0]);
+    const double stepY1 = static_cast<double>(setup.edgeStepY[1]);
+    const double stepY2 = static_cast<double>(setup.edgeStepY[2]);
+    TriangleAttributePlaneGradients& gradients = setup.attributeGradients;
+    if (coverageGrid) {
+        gradients.reciprocalDepthDx =
+            (stepX0 * v0.invDepth + stepX1 * v1.invDepth +
+             stepX2 * v2.invDepth) * setup.inverseArea;
+        gradients.reciprocalDepthDy =
+            (stepY0 * v0.invDepth + stepY1 * v1.invDepth +
+             stepY2 * v2.invDepth) * setup.inverseArea;
+        gradients.uOverDepthDx =
+            (stepX0 * v0.uOverDepth + stepX1 * v1.uOverDepth +
+             stepX2 * v2.uOverDepth) * setup.inverseArea;
+        gradients.uOverDepthDy =
+            (stepY0 * v0.uOverDepth + stepY1 * v1.uOverDepth +
+             stepY2 * v2.uOverDepth) * setup.inverseArea;
+        gradients.vOverDepthDx =
+            (stepX0 * v0.vOverDepth + stepX1 * v1.vOverDepth +
+             stepX2 * v2.vOverDepth) * setup.inverseArea;
+        gradients.vOverDepthDy =
+            (stepY0 * v0.vOverDepth + stepY1 * v1.vOverDepth +
+             stepY2 * v2.vOverDepth) * setup.inverseArea;
+        gradients.u1OverDepthDx =
+            (stepX0 * v0.u1OverDepth + stepX1 * v1.u1OverDepth +
+             stepX2 * v2.u1OverDepth) * setup.inverseArea;
+        gradients.u1OverDepthDy =
+            (stepY0 * v0.u1OverDepth + stepY1 * v1.u1OverDepth +
+             stepY2 * v2.u1OverDepth) * setup.inverseArea;
+        gradients.v1OverDepthDx =
+            (stepX0 * v0.v1OverDepth + stepX1 * v1.v1OverDepth +
+             stepX2 * v2.v1OverDepth) * setup.inverseArea;
+        gradients.v1OverDepthDy =
+            (stepY0 * v0.v1OverDepth + stepY1 * v1.v1OverDepth +
+             stepY2 * v2.v1OverDepth) * setup.inverseArea;
+    } else {
+        const double dw0dx = stepX0 * setup.inverseArea;
+        const double dw1dx = stepX1 * setup.inverseArea;
+        const double dw2dx = stepX2 * setup.inverseArea;
+        const double dw0dy = stepY0 * setup.inverseArea;
+        const double dw1dy = stepY1 * setup.inverseArea;
+        const double dw2dy = stepY2 * setup.inverseArea;
+        gradients.reciprocalDepthDx = dw0dx * v0.invDepth +
+                                      dw1dx * v1.invDepth +
+                                      dw2dx * v2.invDepth;
+        gradients.reciprocalDepthDy = dw0dy * v0.invDepth +
+                                      dw1dy * v1.invDepth +
+                                      dw2dy * v2.invDepth;
+        gradients.uOverDepthDx = dw0dx * v0.uOverDepth +
+                                 dw1dx * v1.uOverDepth +
+                                 dw2dx * v2.uOverDepth;
+        gradients.uOverDepthDy = dw0dy * v0.uOverDepth +
+                                 dw1dy * v1.uOverDepth +
+                                 dw2dy * v2.uOverDepth;
+        gradients.vOverDepthDx = dw0dx * v0.vOverDepth +
+                                 dw1dx * v1.vOverDepth +
+                                 dw2dx * v2.vOverDepth;
+        gradients.vOverDepthDy = dw0dy * v0.vOverDepth +
+                                 dw1dy * v1.vOverDepth +
+                                 dw2dy * v2.vOverDepth;
+        gradients.u1OverDepthDx = dw0dx * v0.u1OverDepth +
+                                  dw1dx * v1.u1OverDepth +
+                                  dw2dx * v2.u1OverDepth;
+        gradients.u1OverDepthDy = dw0dy * v0.u1OverDepth +
+                                  dw1dy * v1.u1OverDepth +
+                                  dw2dy * v2.u1OverDepth;
+        gradients.v1OverDepthDx = dw0dx * v0.v1OverDepth +
+                                  dw1dx * v1.v1OverDepth +
+                                  dw2dx * v2.v1OverDepth;
+        gradients.v1OverDepthDy = dw0dy * v0.v1OverDepth +
+                                  dw1dy * v1.v1OverDepth +
+                                  dw2dy * v2.v1OverDepth;
+    }
+    setup.inverseTextureWidth = primitive.texture.width != 0
+        ? 1.0 / primitive.texture.width : 0.0;
+    setup.inverseTextureHeight = primitive.texture.height != 0
+        ? 1.0 / primitive.texture.height : 0.0;
 }
 
 double planeDistance(const ClipVertex& v, unsigned plane) {
@@ -1341,6 +1496,7 @@ public:
         executor_.start(backgroundThreads);
         commands_.clear();
         prepared_.clear();
+        triangleSetups_.clear();
         try {
             FrameStoragePlan storage = currentFrameStoragePlan();
             storage.commands = std::max(storage.commands,
@@ -1974,6 +2130,7 @@ public:
                 else
                     coveragePixelFlags_.clear();
                 prepared_.clear();
+                triangleSetups_.clear();
                 commands_.clear();
             } catch (...) {
                 return VK_ENHANCED_AA_FALLBACK_ALLOCATION;
@@ -2371,6 +2528,7 @@ public:
         projectedSceneProfile_ = nullptr;
         commands_.clear();
         prepared_.clear();
+        triangleSetups_.clear();
         refs_.clear();
     }
 
@@ -2464,6 +2622,7 @@ private:
     struct FrameStoragePlan {
         size_t commands = 0;
         size_t prepared = 0;
+        size_t triangleSetups = 0;
         size_t color = 0;
         size_t workingColor = 0;
         size_t rgbaOutput = 0;
@@ -2481,6 +2640,13 @@ private:
         size_t tileCursor = 0;
         size_t refs = 0;
         size_t tileStats = 0;
+    };
+
+    enum class TriangleBoundsResult {
+        Culled,
+        Ready,
+        AllocationFailure,
+        ArithmeticFailure,
     };
 
     static bool addStorageBytes(size_t& total, size_t count,
@@ -2511,6 +2677,7 @@ private:
         return {
             commands_.capacity(),
             prepared_.capacity(),
+            triangleSetups_.capacity(),
             color_.capacity(),
             workingColor_.capacity(),
             rgbaOutput_.capacity(),
@@ -2544,6 +2711,8 @@ private:
         size_t total = 0;
         if (!addStorageBytes(total, plan.commands, sizeof(Command)) ||
             !addStorageBytes(total, plan.prepared, sizeof(PreparedPrimitive)) ||
+            !addStorageBytes(total, plan.triangleSetups,
+                             sizeof(TriangleRasterSetup)) ||
             !addStorageBytes(total, plan.color, sizeof(uint8_t)) ||
             !addStorageBytes(total, plan.workingColor, sizeof(uint16_t)) ||
             !addStorageBytes(total, plan.rgbaOutput, sizeof(uint8_t)) ||
@@ -2580,6 +2749,8 @@ private:
         size_t total = 0;
         if (!addStorageBytes(total, plan.commands, sizeof(Command)) ||
             !addStorageBytes(total, plan.prepared, sizeof(PreparedPrimitive)) ||
+            !addStorageBytes(total, plan.triangleSetups,
+                             sizeof(TriangleRasterSetup)) ||
             !addStorageBytes(total, plan.color, sizeof(uint8_t)) ||
             !addStorageBytes(total, plan.workingColor, sizeof(uint16_t)) ||
             !addStorageBytes(total, plan.rgbaOutput, sizeof(uint8_t)) ||
@@ -3593,6 +3764,7 @@ private:
 
     bool preparePrimitives() {
         prepared_.clear();
+        triangleSetups_.clear();
         if (!ensurePreparedCapacity(commands_.size())) return false;
         for (uint32_t commandIndex = 0; commandIndex < commands_.size(); ++commandIndex) {
             const Command& command = commands_[commandIndex];
@@ -3633,6 +3805,30 @@ private:
         }
         return prepared_.capacity() <= kMaximumPreparedPrimitiveCapacity &&
                required <= prepared_.capacity() &&
+               frameStorageWithinBudget(currentFrameStoragePlan());
+    }
+
+    bool ensureTriangleSetupCapacity(size_t required) {
+        if (required > kMaximumPreparedPrimitiveCapacity) return false;
+        if (required <= triangleSetups_.capacity()) return true;
+
+        const size_t doubled = triangleSetups_.capacity() >
+                kMaximumPreparedPrimitiveCapacity / 2
+            ? kMaximumPreparedPrimitiveCapacity
+            : triangleSetups_.capacity() * 2;
+        const size_t nextCapacity = std::min(
+            kMaximumPreparedPrimitiveCapacity,
+            std::max({required, doubled, size_t{1024}}));
+        FrameStoragePlan storage = currentFrameStoragePlan();
+        storage.triangleSetups = nextCapacity;
+        if (!frameStorageWithinBudget(storage)) return false;
+        try {
+            triangleSetups_.reserve(nextCapacity);
+        } catch (...) {
+            return false;
+        }
+        return triangleSetups_.capacity() <= kMaximumPreparedPrimitiveCapacity &&
+               required <= triangleSetups_.capacity() &&
                frameStorageWithinBudget(currentFrameStoragePlan());
     }
 
@@ -3777,9 +3973,16 @@ private:
                               rasterScale_;
             const double sy = (kProjectionYCenter + kProjectionFocal * input[i].y * invDepth) *
                               rasterScale_;
-            if (!std::isfinite(sx) || !std::isfinite(sy)) return false;
-            polygon[i].x = static_cast<int32_t>(std::llround(sx * 256.0));
-            polygon[i].y = static_cast<int32_t>(std::llround(sy * 256.0));
+            const double fixedX = sx * 256.0;
+            const double fixedY = sy * 256.0;
+            if (!std::isfinite(fixedX) || !std::isfinite(fixedY) ||
+                fixedX < std::numeric_limits<int32_t>::min() ||
+                fixedX > std::numeric_limits<int32_t>::max() ||
+                fixedY < std::numeric_limits<int32_t>::min() ||
+                fixedY > std::numeric_limits<int32_t>::max())
+                return false;
+            polygon[i].x = static_cast<int32_t>(std::llround(fixedX));
+            polygon[i].y = static_cast<int32_t>(std::llround(fixedY));
             polygon[i].invDepth = invDepth;
             polygon[i].uOverDepth = input[i].u * invDepth;
             polygon[i].vOverDepth = input[i].v * invDepth;
@@ -3800,10 +4003,6 @@ private:
             p.vertex[0] = polygon[0];
             p.vertex[1] = polygon[i];
             p.vertex[2] = polygon[i + 1];
-            int64_t area = edge(p.vertex[0], p.vertex[1],
-                                p.vertex[2].x, p.vertex[2].y);
-            if (area == 0) continue;
-            if (area < 0) std::swap(p.vertex[1], p.vertex[2]);
             uint32_t filter = sampler.filter == VK_ENHANCED_SAMPLER_FILTER_INHERIT
                 ? options_.filter
                 : (sampler.filter == VK_ENHANCED_SAMPLER_FILTER_NEAREST
@@ -3843,7 +4042,10 @@ private:
             p.exactCommand = commandIndex;
             p.materialHint = command.materialHint;
             p.shade = shade;
-            if (!setTriangleBounds(p)) continue;
+            const TriangleBoundsResult bounds = setTriangleBounds(p);
+            if (bounds == TriangleBoundsResult::AllocationFailure) return false;
+            if (bounds == TriangleBoundsResult::ArithmeticFailure) return false;
+            if (bounds == TriangleBoundsResult::Culled) continue;
             if (!appendPrepared(p)) return false;
         }
         return true;
@@ -3899,11 +4101,6 @@ private:
         PreparedPrimitive primitive{};
         primitive.kind = PrimitiveKind::Triangle;
         std::copy(std::begin(polygon), std::end(polygon), primitive.vertex);
-        const int64_t area = edge(primitive.vertex[0], primitive.vertex[1],
-                                  primitive.vertex[2].x,
-                                  primitive.vertex[2].y);
-        if (area == 0) return true;
-        if (area < 0) std::swap(primitive.vertex[1], primitive.vertex[2]);
 
         const auto fillTextureState = [this](
             const VoodkaEnhancedTextureViewV1& view,
@@ -3937,11 +4134,25 @@ private:
         primitive.shade = 15;
         primitive.materialOperation = command.materialOperation;
         primitive.depthTest = false;
-        if (!setTriangleBounds(primitive)) return true;
+        const TriangleBoundsResult bounds = setTriangleBounds(primitive);
+        if (bounds == TriangleBoundsResult::AllocationFailure ||
+            bounds == TriangleBoundsResult::ArithmeticFailure)
+            return false;
+        if (bounds == TriangleBoundsResult::Culled) return true;
         return appendPrepared(primitive);
     }
 
-    bool setTriangleBounds(PreparedPrimitive& p) const {
+    TriangleBoundsResult setTriangleBounds(PreparedPrimitive& p) {
+        if (!areTriangleCoordinatesSafeForEdgeMath(p.vertex))
+            return TriangleBoundsResult::ArithmeticFailure;
+        int64_t area = edge(p.vertex[0], p.vertex[1],
+                            p.vertex[2].x, p.vertex[2].y);
+        if (area == 0 || area == std::numeric_limits<int64_t>::min())
+            return TriangleBoundsResult::Culled;
+        if (area < 0) {
+            std::swap(p.vertex[1], p.vertex[2]);
+            area = -area;
+        }
         const int32_t minSubX = std::min({p.vertex[0].x, p.vertex[1].x, p.vertex[2].x});
         const int32_t maxSubX = std::max({p.vertex[0].x, p.vertex[1].x, p.vertex[2].x});
         const int32_t minSubY = std::min({p.vertex[0].y, p.vertex[1].y, p.vertex[2].y});
@@ -3952,7 +4163,41 @@ private:
         p.minY = std::max(0, static_cast<int>(std::ceil(minSubY / 256.0 - 0.5)));
         p.maxY = std::min(static_cast<int>(height_) - 1,
                           static_cast<int>(std::floor(maxSubY / 256.0 - 0.5)));
-        return p.minX <= p.maxX && p.minY <= p.maxY;
+        if (p.minX > p.maxX || p.minY > p.maxY)
+            return TriangleBoundsResult::Culled;
+        if (rasterScale_ > 1) {
+            if (!ensureTriangleSetupCapacity(triangleSetups_.size() + 1))
+                return TriangleBoundsResult::AllocationFailure;
+            const bool coverageGrid =
+                activeAAMode_ == VK_ENHANCED_AA_COVERAGE4 ||
+                activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE;
+            TriangleRasterSetup setup;
+            initializeTriangleRasterSetup(setup, p, area, coverageGrid);
+            p.triangleSetupIndex =
+                static_cast<uint32_t>(triangleSetups_.size());
+            triangleSetups_.push_back(setup);
+        }
+        return TriangleBoundsResult::Ready;
+    }
+
+    bool getTriangleRasterSetup(const PreparedPrimitive& p,
+                                TriangleRasterSetup& localSetup,
+                                const TriangleRasterSetup*& setup) const {
+        if (p.triangleSetupIndex != std::numeric_limits<uint32_t>::max()) {
+            if (p.triangleSetupIndex >= triangleSetups_.size()) return false;
+            setup = &triangleSetups_[p.triangleSetupIndex];
+            return true;
+        }
+
+        const int64_t area = edge(p.vertex[0], p.vertex[1],
+                                  p.vertex[2].x, p.vertex[2].y);
+        if (area <= 0) return false;
+        const bool coverageGrid =
+            activeAAMode_ == VK_ENHANCED_AA_COVERAGE4 ||
+            activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE;
+        initializeTriangleRasterSetup(localSetup, p, area, coverageGrid);
+        setup = &localSetup;
+        return true;
     }
 
     bool shouldParallelizeTiles(uint32_t tileCount) const {
@@ -4460,6 +4705,10 @@ private:
     void rasterTriangleAdaptiveRefinement(
         const PreparedPrimitive& p, int tileMinX, int tileMinY,
         int tileMaxX, int tileMaxY, TileRenderStats* stats) {
+        TriangleRasterSetup localSetup;
+        const TriangleRasterSetup* setupPointer = nullptr;
+        if (!getTriangleRasterSetup(p, localSetup, setupPointer)) return;
+        const TriangleRasterSetup& setup = *setupPointer;
         const ScreenVertex& v0 = p.vertex[0];
         const ScreenVertex& v1 = p.vertex[1];
         const ScreenVertex& v2 = p.vertex[2];
@@ -4468,59 +4717,34 @@ private:
         const int minY = std::max(tileMinY, p.minY / 2);
         const int maxY = std::min(tileMaxY, p.maxY / 2);
         if (minX > maxX || minY > maxY) return;
-        const int64_t area = edge(v0, v1, v2.x, v2.y);
-        if (area <= 0) return;
-        const double inverseArea = 1.0 / static_cast<double>(area);
-        const bool tl0 = isTopLeft(v1, v2);
-        const bool tl1 = isTopLeft(v2, v0);
-        const bool tl2 = isTopLeft(v0, v1);
-        const auto covered = [&](int64_t e0, int64_t e1, int64_t e2) {
-            return (e0 > 0 || (e0 == 0 && tl0)) &&
-                   (e1 > 0 || (e1 == 0 && tl1)) &&
-                   (e2 > 0 || (e2 == 0 && tl2));
+        if (setup.area <= 0) return;
+        const double inverseArea = setup.inverseArea;
+        const auto covered = [topLeftMask = setup.topLeftMask](
+            int64_t e0, int64_t e1, int64_t e2) {
+            return (e0 > 0 || (e0 == 0 && (topLeftMask & 1u))) &&
+                   (e1 > 0 || (e1 == 0 && (topLeftMask & 2u))) &&
+                   (e2 > 0 || (e2 == 0 && (topLeftMask & 4u)));
         };
-        const double stepX0 = -static_cast<double>(v2.y - v1.y) * 256.0;
-        const double stepX1 = -static_cast<double>(v0.y - v2.y) * 256.0;
-        const double stepX2 = -static_cast<double>(v1.y - v0.y) * 256.0;
-        const double stepY0 = static_cast<double>(v2.x - v1.x) * 256.0;
-        const double stepY1 = static_cast<double>(v0.x - v2.x) * 256.0;
-        const double stepY2 = static_cast<double>(v1.x - v0.x) * 256.0;
-        const double dqdx = (stepX0 * v0.invDepth + stepX1 * v1.invDepth +
-                             stepX2 * v2.invDepth) * inverseArea;
-        const double dqdy = (stepY0 * v0.invDepth + stepY1 * v1.invDepth +
-                             stepY2 * v2.invDepth) * inverseArea;
-        const double duOverQdx = (stepX0 * v0.uOverDepth +
-                                  stepX1 * v1.uOverDepth +
-                                  stepX2 * v2.uOverDepth) * inverseArea;
-        const double duOverQdy = (stepY0 * v0.uOverDepth +
-                                  stepY1 * v1.uOverDepth +
-                                  stepY2 * v2.uOverDepth) * inverseArea;
-        const double dvOverQdx = (stepX0 * v0.vOverDepth +
-                                  stepX1 * v1.vOverDepth +
-                                  stepX2 * v2.vOverDepth) * inverseArea;
-        const double dvOverQdy = (stepY0 * v0.vOverDepth +
-                                  stepY1 * v1.vOverDepth +
-                                  stepY2 * v2.vOverDepth) * inverseArea;
-        double du1OverQdx = 0.0, du1OverQdy = 0.0;
-        double dv1OverQdx = 0.0, dv1OverQdy = 0.0;
+        const TriangleAttributePlaneGradients& planes =
+            setup.attributeGradients;
+        const double dqdx = planes.reciprocalDepthDx;
+        const double dqdy = planes.reciprocalDepthDy;
+        const double duOverQdx = planes.uOverDepthDx;
+        const double duOverQdy = planes.uOverDepthDy;
+        const double dvOverQdx = planes.vOverDepthDx;
+        const double dvOverQdy = planes.vOverDepthDy;
+        double du1OverQdx = 0.0;
+        double du1OverQdy = 0.0;
+        double dv1OverQdx = 0.0;
+        double dv1OverQdy = 0.0;
         if constexpr (HasSecondary) {
-            du1OverQdx = (stepX0 * v0.u1OverDepth +
-                          stepX1 * v1.u1OverDepth +
-                          stepX2 * v2.u1OverDepth) * inverseArea;
-            du1OverQdy = (stepY0 * v0.u1OverDepth +
-                          stepY1 * v1.u1OverDepth +
-                          stepY2 * v2.u1OverDepth) * inverseArea;
-            dv1OverQdx = (stepX0 * v0.v1OverDepth +
-                          stepX1 * v1.v1OverDepth +
-                          stepX2 * v2.v1OverDepth) * inverseArea;
-            dv1OverQdy = (stepY0 * v0.v1OverDepth +
-                          stepY1 * v1.v1OverDepth +
-                          stepY2 * v2.v1OverDepth) * inverseArea;
+            du1OverQdx = planes.u1OverDepthDx;
+            du1OverQdy = planes.u1OverDepthDy;
+            dv1OverQdx = planes.v1OverDepthDx;
+            dv1OverQdy = planes.v1OverDepthDy;
         }
-        const double inverseWidth = p.texture.width != 0
-            ? 1.0 / p.texture.width : 0.0;
-        const double inverseHeight = p.texture.height != 0
-            ? 1.0 / p.texture.height : 0.0;
+        const double inverseWidth = setup.inverseTextureWidth;
+        const double inverseHeight = setup.inverseTextureHeight;
         const auto shadeSample = [&](double q, double uOverQ,
                                      double vOverQ, double u1OverQ,
                                      double v1OverQ, uint16_t* workingOutput,
@@ -4603,9 +4827,9 @@ private:
                         const int64_t py = static_cast<int64_t>(y) * 512 +
                             static_cast<int64_t>(sy * 2u + 1u) *
                                 (256u / kAdaptiveRefinementGrid);
-                        const int64_t e0 = edge(v1, v2, px, py);
-                        const int64_t e1 = edge(v2, v0, px, py);
-                        const int64_t e2 = edge(v0, v1, px, py);
+                        const int64_t e0 = preparedEdgeAtFixedPoint(p, setup, 0, px, py);
+                        const int64_t e1 = preparedEdgeAtFixedPoint(p, setup, 1, px, py);
+                        const int64_t e2 = preparedEdgeAtFixedPoint(p, setup, 2, px, py);
                         if (stats) ++stats->coverageTests;
                         if (!covered(e0, e1, e2)) continue;
                         if (stats) ++stats->coveredSamples;
@@ -5708,6 +5932,10 @@ private:
                                  int tileMinX, int tileMinY,
                                  int tileMaxX, int tileMaxY,
                                  TileRenderStats* stats) {
+        TriangleRasterSetup localSetup;
+        const TriangleRasterSetup* setupPointer = nullptr;
+        if (!getTriangleRasterSetup(p, localSetup, setupPointer)) return;
+        const TriangleRasterSetup& setup = *setupPointer;
         const ScreenVertex& v0 = p.vertex[0];
         const ScreenVertex& v1 = p.vertex[1];
         const ScreenVertex& v2 = p.vertex[2];
@@ -5717,17 +5945,13 @@ private:
         const int lastY = std::min(tileMaxY - 1, p.maxY);
         if (firstX > lastX || firstY > lastY) return;
 
-        const int64_t area = edge(v0, v1, v2.x, v2.y);
-        if (area <= 0) return;
-        const double inverseArea = 1.0 / static_cast<double>(area);
-        const bool tl0 = isTopLeft(v1, v2);
-        const bool tl1 = isTopLeft(v2, v0);
-        const bool tl2 = isTopLeft(v0, v1);
-        const auto sampleCovered = [tl0, tl1, tl2](int64_t e0, int64_t e1,
-                                                   int64_t e2) {
-            return (e0 > 0 || (e0 == 0 && tl0)) &&
-                   (e1 > 0 || (e1 == 0 && tl1)) &&
-                   (e2 > 0 || (e2 == 0 && tl2));
+        if (setup.area <= 0) return;
+        const double inverseArea = setup.inverseArea;
+        const auto sampleCovered = [topLeftMask = setup.topLeftMask](
+            int64_t e0, int64_t e1, int64_t e2) {
+            return (e0 > 0 || (e0 == 0 && (topLeftMask & 1u))) &&
+                   (e1 > 0 || (e1 == 0 && (topLeftMask & 2u))) &&
+                   (e2 > 0 || (e2 == 0 && (topLeftMask & 4u)));
         };
         // A fixed rotated-grid 4x pattern distributes samples across the
         // logical pixel instead of using the corners of a regular 2x2 grid.
@@ -5735,53 +5959,26 @@ private:
         // each logical pixel spans 512 units.
         constexpr int32_t sampleOffsetX[4] = {192, 448, 64, 320};
         constexpr int32_t sampleOffsetY[4] = {64, 192, 320, 448};
-        const double stepX0 = -static_cast<double>(v2.y - v1.y) * 256.0;
-        const double stepX1 = -static_cast<double>(v0.y - v2.y) * 256.0;
-        const double stepX2 = -static_cast<double>(v1.y - v0.y) * 256.0;
-        const double stepY0 = static_cast<double>(v2.x - v1.x) * 256.0;
-        const double stepY1 = static_cast<double>(v0.x - v2.x) * 256.0;
-        const double stepY2 = static_cast<double>(v1.x - v0.x) * 256.0;
-        const double dqdx = (stepX0 * v0.invDepth +
-                             stepX1 * v1.invDepth +
-                             stepX2 * v2.invDepth) * inverseArea;
-        const double dqdy = (stepY0 * v0.invDepth +
-                             stepY1 * v1.invDepth +
-                             stepY2 * v2.invDepth) * inverseArea;
-        const double duOverQdx = (stepX0 * v0.uOverDepth +
-                                  stepX1 * v1.uOverDepth +
-                                  stepX2 * v2.uOverDepth) * inverseArea;
-        const double duOverQdy = (stepY0 * v0.uOverDepth +
-                                  stepY1 * v1.uOverDepth +
-                                  stepY2 * v2.uOverDepth) * inverseArea;
-        const double dvOverQdx = (stepX0 * v0.vOverDepth +
-                                  stepX1 * v1.vOverDepth +
-                                  stepX2 * v2.vOverDepth) * inverseArea;
-        const double dvOverQdy = (stepY0 * v0.vOverDepth +
-                                  stepY1 * v1.vOverDepth +
-                                  stepY2 * v2.vOverDepth) * inverseArea;
+        const TriangleAttributePlaneGradients& planes =
+            setup.attributeGradients;
+        const double dqdx = planes.reciprocalDepthDx;
+        const double dqdy = planes.reciprocalDepthDy;
+        const double duOverQdx = planes.uOverDepthDx;
+        const double duOverQdy = planes.uOverDepthDy;
+        const double dvOverQdx = planes.vOverDepthDx;
+        const double dvOverQdy = planes.vOverDepthDy;
         double du1OverQdx = 0.0;
         double du1OverQdy = 0.0;
         double dv1OverQdx = 0.0;
         double dv1OverQdy = 0.0;
         if constexpr (HasSecondary) {
-            du1OverQdx = (stepX0 * v0.u1OverDepth +
-                          stepX1 * v1.u1OverDepth +
-                          stepX2 * v2.u1OverDepth) * inverseArea;
-            du1OverQdy = (stepY0 * v0.u1OverDepth +
-                          stepY1 * v1.u1OverDepth +
-                          stepY2 * v2.u1OverDepth) * inverseArea;
-            dv1OverQdx = (stepX0 * v0.v1OverDepth +
-                          stepX1 * v1.v1OverDepth +
-                          stepX2 * v2.v1OverDepth) * inverseArea;
-            dv1OverQdy = (stepY0 * v0.v1OverDepth +
-                          stepY1 * v1.v1OverDepth +
-                          stepY2 * v2.v1OverDepth) * inverseArea;
+            du1OverQdx = planes.u1OverDepthDx;
+            du1OverQdy = planes.u1OverDepthDy;
+            dv1OverQdx = planes.v1OverDepthDx;
+            dv1OverQdy = planes.v1OverDepthDy;
         }
-
-        const double inverseWidth = p.texture.width != 0
-            ? 1.0 / p.texture.width : 0.0;
-        const double inverseHeight = p.texture.height != 0
-            ? 1.0 / p.texture.height : 0.0;
+        const double inverseWidth = setup.inverseTextureWidth;
+        const double inverseHeight = setup.inverseTextureHeight;
         const auto shadeAt = [&](double q, double uOverQ, double vOverQ,
                                  double u1OverQ, double v1OverQ,
                                  uint16_t* workingOutput,
@@ -5889,9 +6086,9 @@ private:
                             sampleOffsetX[sampleIndex];
                         const int64_t py = logicalPixelY * 512 +
                             sampleOffsetY[sampleIndex];
-                        const int64_t e0 = edge(v1, v2, px, py);
-                        const int64_t e1 = edge(v2, v0, px, py);
-                        const int64_t e2 = edge(v0, v1, px, py);
+                        const int64_t e0 = preparedEdgeAtFixedPoint(p, setup, 0, px, py);
+                        const int64_t e1 = preparedEdgeAtFixedPoint(p, setup, 1, px, py);
+                        const int64_t e2 = preparedEdgeAtFixedPoint(p, setup, 2, px, py);
                         if (!sampleCovered(e0, e1, e2)) continue;
                         coverageMask |= static_cast<uint8_t>(1u << sampleIndex);
                         const double w0 = e0 * inverseArea;
@@ -5939,19 +6136,19 @@ private:
                     const int64_t x1 = (logicalPixelX + 1) * 512;
                     const int64_t y0 = logicalPixelY * 512;
                     const int64_t y1 = (logicalPixelY + 1) * 512;
-                    const auto edgeCrossesSquare = [&](const ScreenVertex& a,
-                                                       const ScreenVertex& b) {
+                    const auto edgeCrossesSquare = [&](size_t edgeIndex) {
                         const int64_t values[4] = {
-                            edge(a, b, x0, y0), edge(a, b, x1, y0),
-                            edge(a, b, x0, y1), edge(a, b, x1, y1)};
+                            preparedEdgeAtFixedPoint(p, setup, edgeIndex, x0, y0),
+                            preparedEdgeAtFixedPoint(p, setup, edgeIndex, x1, y0),
+                            preparedEdgeAtFixedPoint(p, setup, edgeIndex, x0, y1),
+                            preparedEdgeAtFixedPoint(p, setup, edgeIndex, x1, y1)};
                         const auto limits = std::minmax_element(
                             std::begin(values), std::end(values));
                         return *limits.first <= 0 && *limits.second >= 0;
                     };
                     const bool edgeCrosses =
-                        edgeCrossesSquare(v1, v2) ||
-                        edgeCrossesSquare(v2, v0) ||
-                        edgeCrossesSquare(v0, v1);
+                        edgeCrossesSquare(0) || edgeCrossesSquare(1) ||
+                        edgeCrossesSquare(2);
                     if (coverageMask != 0x0f && edgeCrosses) {
                         const size_t logicalPixel =
                             static_cast<size_t>(logicalPixelY) * frame_->width +
@@ -6038,15 +6235,10 @@ private:
     template<bool FastTexture, uint32_t ColorSpace, bool HasSecondary>
     void rasterTriangle(const PreparedPrimitive& p, int tileMinX, int tileMinY,
                         int tileMaxX, int tileMaxY, TileRenderStats* stats) {
-        double inverseWidth = 0.0;
-        double inverseHeight = 0.0;
-        if constexpr (!FastTexture ||
-                      ColorSpace != VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
-            if (p.texture.width != 0 && p.texture.height != 0) {
-                inverseWidth = 1.0 / p.texture.width;
-                inverseHeight = 1.0 / p.texture.height;
-            }
-        }
+        TriangleRasterSetup localSetup;
+        const TriangleRasterSetup* setupPointer = nullptr;
+        if (!getTriangleRasterSetup(p, localSetup, setupPointer)) return;
+        const TriangleRasterSetup& setup = *setupPointer;
         const ScreenVertex& v0 = p.vertex[0];
         const ScreenVertex& v1 = p.vertex[1];
         const ScreenVertex& v2 = p.vertex[2];
@@ -6056,90 +6248,71 @@ private:
         const int maxY = std::min(p.maxY, tileMaxY);
         if (minX > maxX || minY > maxY) return;
 
-        const int64_t area = edge(v0, v1, v2.x, v2.y);
-        if (area <= 0) return;
-        const bool tl0 = isTopLeft(v1, v2);
-        const bool tl1 = isTopLeft(v2, v0);
-        const bool tl2 = isTopLeft(v0, v1);
+        if (setup.area <= 0) return;
         const int64_t startX = static_cast<int64_t>(minX) * 256 + 128;
         const int64_t startY = static_cast<int64_t>(minY) * 256 + 128;
-        const int64_t stepX0 = -static_cast<int64_t>(v2.y - v1.y) * 256;
-        const int64_t stepX1 = -static_cast<int64_t>(v0.y - v2.y) * 256;
-        const int64_t stepX2 = -static_cast<int64_t>(v1.y - v0.y) * 256;
-        const int64_t stepY0 = static_cast<int64_t>(v2.x - v1.x) * 256;
-        const int64_t stepY1 = static_cast<int64_t>(v0.x - v2.x) * 256;
-        const int64_t stepY2 = static_cast<int64_t>(v1.x - v0.x) * 256;
-        const auto sampleCovered = [tl0, tl1, tl2](int64_t e0, int64_t e1,
-                                                   int64_t e2) {
-            return (e0 > 0 || (e0 == 0 && tl0)) &&
-                   (e1 > 0 || (e1 == 0 && tl1)) &&
-                   (e2 > 0 || (e2 == 0 && tl2));
+        const int64_t stepX0 = setup.edgeStepX[0];
+        const int64_t stepX1 = setup.edgeStepX[1];
+        const int64_t stepX2 = setup.edgeStepX[2];
+        const auto sampleCovered = [topLeftMask = setup.topLeftMask](
+            int64_t e0, int64_t e1, int64_t e2) {
+            return (e0 > 0 || (e0 == 0 && (topLeftMask & 1u))) &&
+                   (e1 > 0 || (e1 == 0 && (topLeftMask & 2u))) &&
+                   (e2 > 0 || (e2 == 0 && (topLeftMask & 4u)));
         };
 
-        const double invArea = 1.0 / static_cast<double>(area);
+        const double invArea = setup.inverseArea;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+        const int64_t stepY0 = setup.edgeStepY[0];
+        const int64_t stepY1 = setup.edgeStepY[1];
+        const int64_t stepY2 = setup.edgeStepY[2];
         const bool scalarUvOracle =
             g_scalarUvOracle.load(std::memory_order_acquire);
-#else
-        constexpr bool scalarUvOracle = false;
-#endif
         const double dw0dx = stepX0 * invArea;
         const double dw1dx = stepX1 * invArea;
         const double dw2dx = stepX2 * invArea;
         const double dw0dy = stepY0 * invArea;
         const double dw1dy = stepY1 * invArea;
         const double dw2dy = stepY2 * invArea;
-        double rowW0 = edge(v1, v2, startX, startY) * invArea;
-        double rowW1 = edge(v2, v0, startX, startY) * invArea;
-        double rowW2 = edge(v0, v1, startX, startY) * invArea;
-        const double dqdx = dw0dx * v0.invDepth + dw1dx * v1.invDepth +
-                            dw2dx * v2.invDepth;
-        const double dqdy = dw0dy * v0.invDepth + dw1dy * v1.invDepth +
-                            dw2dy * v2.invDepth;
-        const double duOverQdx = dw0dx * v0.uOverDepth +
-                                 dw1dx * v1.uOverDepth +
-                                 dw2dx * v2.uOverDepth;
-        const double duOverQdy = dw0dy * v0.uOverDepth +
-                                 dw1dy * v1.uOverDepth +
-                                 dw2dy * v2.uOverDepth;
-        const double dvOverQdx = dw0dx * v0.vOverDepth +
-                                 dw1dx * v1.vOverDepth +
-                                 dw2dx * v2.vOverDepth;
-        const double dvOverQdy = dw0dy * v0.vOverDepth +
-                                 dw1dy * v1.vOverDepth +
-                                 dw2dy * v2.vOverDepth;
+#else
+        constexpr bool scalarUvOracle = false;
+#endif
+        double rowW0 = preparedEdgeAtFixedPoint(p, setup, 0, startX, startY) * invArea;
+        double rowW1 = preparedEdgeAtFixedPoint(p, setup, 1, startX, startY) * invArea;
+        double rowW2 = preparedEdgeAtFixedPoint(p, setup, 2, startX, startY) * invArea;
+        int64_t rowE0 = preparedEdgeAtFixedPoint(p, setup, 0, startX, startY);
+        int64_t rowE1 = preparedEdgeAtFixedPoint(p, setup, 1, startX, startY);
+        int64_t rowE2 = preparedEdgeAtFixedPoint(p, setup, 2, startX, startY);
+        const TriangleAttributePlaneGradients& planes =
+            setup.attributeGradients;
+        const double dqdx = planes.reciprocalDepthDx;
+        const double dqdy = planes.reciprocalDepthDy;
+        const double duOverQdx = planes.uOverDepthDx;
+        const double duOverQdy = planes.uOverDepthDy;
+        const double dvOverQdx = planes.vOverDepthDx;
+        const double dvOverQdy = planes.vOverDepthDy;
+        double du1OverQdx = 0.0;
+        double du1OverQdy = 0.0;
+        double dv1OverQdx = 0.0;
+        double dv1OverQdy = 0.0;
+        if constexpr (HasSecondary) {
+            du1OverQdx = planes.u1OverDepthDx;
+            du1OverQdy = planes.u1OverDepthDy;
+            dv1OverQdx = planes.v1OverDepthDx;
+            dv1OverQdy = planes.v1OverDepthDy;
+        }
         double rowQ = rowW0 * v0.invDepth + rowW1 * v1.invDepth +
                       rowW2 * v2.invDepth;
         double rowUOverQ = rowW0 * v0.uOverDepth + rowW1 * v1.uOverDepth +
                            rowW2 * v2.uOverDepth;
         double rowVOverQ = rowW0 * v0.vOverDepth + rowW1 * v1.vOverDepth +
                            rowW2 * v2.vOverDepth;
-        double du1OverQdx = 0.0;
-        double du1OverQdy = 0.0;
-        double dv1OverQdx = 0.0;
-        double dv1OverQdy = 0.0;
-        double rowU1OverQ = 0.0;
-        double rowV1OverQ = 0.0;
-        if constexpr (HasSecondary) {
-            du1OverQdx = dw0dx * v0.u1OverDepth +
-                         dw1dx * v1.u1OverDepth +
-                         dw2dx * v2.u1OverDepth;
-            du1OverQdy = dw0dy * v0.u1OverDepth +
-                         dw1dy * v1.u1OverDepth +
-                         dw2dy * v2.u1OverDepth;
-            dv1OverQdx = dw0dx * v0.v1OverDepth +
-                         dw1dx * v1.v1OverDepth +
-                         dw2dx * v2.v1OverDepth;
-            dv1OverQdy = dw0dy * v0.v1OverDepth +
-                         dw1dy * v1.v1OverDepth +
-                         dw2dy * v2.v1OverDepth;
-            rowU1OverQ = rowW0 * v0.u1OverDepth +
-                         rowW1 * v1.u1OverDepth +
-                         rowW2 * v2.u1OverDepth;
-            rowV1OverQ = rowW0 * v0.v1OverDepth +
-                         rowW1 * v1.v1OverDepth +
-                         rowW2 * v2.v1OverDepth;
-        }
+        double rowU1OverQ = rowW0 * v0.u1OverDepth +
+                            rowW1 * v1.u1OverDepth +
+                            rowW2 * v2.u1OverDepth;
+        double rowV1OverQ = rowW0 * v0.v1OverDepth +
+                            rowW1 * v1.v1OverDepth +
+                            rowW2 * v2.v1OverDepth;
         for (int y = minY; y <= maxY; ++y) {
             double q = rowQ;
             double uOverQ = rowUOverQ;
@@ -6155,10 +6328,9 @@ private:
             double oracleW1 = rowW1;
             double oracleW2 = rowW2;
 #endif
-            const int64_t py = static_cast<int64_t>(y) * 256 + 128;
-            int64_t e0 = edge(v1, v2, startX, py);
-            int64_t e1 = edge(v2, v0, startX, py);
-            int64_t e2 = edge(v0, v1, startX, py);
+            int64_t e0 = rowE0;
+            int64_t e1 = rowE1;
+            int64_t e2 = rowE2;
             for (int blockX = minX; blockX <= maxX;) {
                 const int alignedBlockCount =
                     kPerspectiveBlockSize - (blockX % kPerspectiveBlockSize);
@@ -6454,7 +6626,8 @@ private:
                                 }
                                 color_[pixel] = sampleColorGeneric<ColorSpace>(
                                     p.texture, u, v, p.shade,
-                                    inverseWidth, inverseHeight, stats,
+                                    setup.inverseTextureWidth,
+                                    setup.inverseTextureHeight, stats,
                                     p.generatedMips,
                                     p.authoredMips, p.authoredMipCount,
                                     hasMipFilterFootprint
@@ -6495,6 +6668,9 @@ private:
                 rowU1OverQ += du1OverQdy;
                 rowV1OverQ += dv1OverQdy;
             }
+            rowE0 += setup.edgeStepY[0];
+            rowE1 += setup.edgeStepY[1];
+            rowE2 += setup.edgeStepY[2];
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
             rowW0 += dw0dy;
             rowW1 += dw1dy;
@@ -6802,6 +6978,7 @@ private:
     uint64_t generatedMipCacheHits_ = 0;
     std::vector<Command> commands_;
     std::vector<PreparedPrimitive> prepared_;
+    std::vector<TriangleRasterSetup> triangleSetups_;
     std::vector<uint8_t> color_;
     std::vector<uint16_t> workingColor_;
     std::vector<uint8_t> rgbaOutput_;
@@ -6997,6 +7174,24 @@ extern "C" uint32_t vk_enhanced_test_verify_palette_quantizer(void) {
 
 extern "C" uint32_t vk_enhanced_test_verify_perspective_math(void) {
     return verifyPerspectiveRecoveryMath();
+}
+extern "C" uint32_t vk_enhanced_test_verify_triangle_edge_bounds(void) {
+    ScreenVertex vertices[3]{};
+    vertices[0].x = -kMaximumSafeTriangleCoordinate;
+    vertices[0].y = -kMaximumSafeTriangleCoordinate;
+    vertices[1].x = kMaximumSafeTriangleCoordinate;
+    vertices[1].y = -kMaximumSafeTriangleCoordinate;
+    vertices[2].x = -kMaximumSafeTriangleCoordinate;
+    vertices[2].y = kMaximumSafeTriangleCoordinate;
+    const int64_t span =
+        static_cast<int64_t>(kMaximumSafeTriangleCoordinate) * 2;
+    const int64_t expectedArea = span * span;
+    if (!areTriangleCoordinatesSafeForEdgeMath(vertices) ||
+        edge(vertices[0], vertices[1], vertices[2].x, vertices[2].y) !=
+            expectedArea)
+        return 0;
+    vertices[2].x = kMaximumSafeTriangleCoordinate + 1;
+    return areTriangleCoordinatesSafeForEdgeMath(vertices) ? 0u : 1u;
 }
 extern "C" const VoodkaRenderFrameDescV1*
 vk_enhanced_test_scene_frame_desc_v1(void) {

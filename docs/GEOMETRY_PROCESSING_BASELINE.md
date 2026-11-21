@@ -1,8 +1,9 @@
-# Geometry Processing P0 Baseline
+# Geometry Processing Baseline and P1 Results
 
 Recorded 2026-11-21 for the geometry-processing architecture work. This
-baseline is a diagnostic reference for later items; it does not claim a
-performance improvement from profiling instrumentation.
+P0 established the diagnostic reference for later items; its opt-in profiling
+instrumentation does not itself claim a performance improvement. P1 results
+below compare the prepared triangle setup against that reference.
 
 ## Machine and workload
 
@@ -146,3 +147,124 @@ rtk python .\port\tools\validate\geometry_profile_summary.py .\port\build\Releas
 Capture visual samples for all three scales with `aa_scene_capture.ps1`, using
 `-Parts @(1,2,3,4,5,8)`, `-Renderers @('enhanced')`, and `-EnhancedAA none`,
 `ssaa2`, or `ssaa4` in separate output directories.
+
+## P1: prepared triangle setup
+
+### Implementation
+
+For enhanced raster scales above 1×, P1 computes winding-normalized area,
+inverse area, edge X/Y increments, top-left ownership, perspective attribute
+gradients, and texture-dimension reciprocals once after clipping and before
+tile binning. `PreparedPrimitive` stores only a bounded sidecar index; the
+larger `TriangleRasterSetup` records live in a separate vector whose capacity
+is included in the renderer's frame-storage budget. A failed reserve aborts
+enhanced preparation so the frame follows the existing exact fallback path.
+
+At 1×, the renderer retains the compact primitive and local tile setup. A
+seven-pair sidecar trial at 1× did not show a repeatable improvement and added
+resident setup memory, so the cache is not allocated for that mode. Scaled
+passes use the active frame's AA mode to store only the needed gradient
+evaluation order. The resolved texture row stride, wrap, filter, fast-repeat
+flag, and material operation continue to come from the existing prepared
+sampler/material state; P1 adds no duplicate material table.
+
+The normal raster path evaluates edge and attribute planes at the first tile
+sample, advances them across the row, and advances edge values between rows
+with exact 64-bit integer additions. Attribute planes remain double precision;
+coverage retains 1/256-pixel coordinates and the existing top-left rule.
+Projection checks the subpixel value before narrowing to int32. Before area
+math, prepared vertices are restricted to ±(2^30−1) subpixels. Within that
+bound, the maximum two-product determinant magnitude stays below signed 64-bit
+range, including subtraction across opposite-signed products. Out-of-range
+geometry fails preparation before any enhanced pixels are committed.
+
+### Correctness and stability
+
+`testPreparedTriangleSetupTileParity()` covers shared-edge quads, degenerate
+and tile-crossing triangles, tile sizes 8/16/32, workers 1/4, scales 1/2/4,
+coverage4, and adaptive AA. Indexed output and guarded surfaces match the
+16-pixel, one-worker reference. The new edge-bound test verifies the largest
+accepted coordinate determinant and rejection of the first unsafe coordinate.
+The final Release build and unit suite passed 45/45 tests.
+
+The full two-repeat P0/P1 replay before adding the non-rendering safety guard
+aligned 19,896 frames over P1/P2/P3/P4/P5/P8 in exact, `none`, `ssaa2`, and
+`ssaa4`: no missing keys, indexed-hash differences, palette-hash differences,
+or enhanced fallbacks. The final guarded binary was then compared on all six
+scenes in exact and `none`: 9,948 common frames, again with zero missing keys
+or hash differences. The safety guard only affects coordinates outside the
+representable edge-math range; in-range projection and raster math are
+unchanged.
+
+### Paired raster timing
+
+The uninstrumented `enhanced_renderer_bench --tile-sweep` workload uses 153
+synthetic triangles, one worker, tile sizes 8/16/32, and identical sample
+work. Seven P0/P1 pairs alternate execution order. Each pair checks checksums,
+primitive count, covered/shaded sample counts, and indexed texture reads before
+accepting timing. The following table is from the final guarded candidate on
+an AMD Ryzen 5 3600, Windows x64 Release build; values are milliseconds per
+warmed frame, and intervals are 95% intervals over seven paired percentage
+changes.
+
+| Scale | Tile | P0 p50 ms | P1 p50 ms | Median raster improvement | Paired 95% CI |
+|---:|---:|---:|---:|---:|---:|
+| 2 | 8 | 52.6638 | 50.6997 | 6.22% | [-8.01%, 12.84%] |
+| 2 | 16 | 53.5856 | 48.6720 | 7.08% | [2.81%, 11.67%] |
+| 2 | 32 | 52.0981 | 49.2388 | 2.45% | [-1.59%, 9.87%] |
+| 4 | 8 | 214.8940 | 211.4502 | 5.76% | [0.29%, 9.44%] |
+| 4 | 16 | 212.8664 | 194.6206 | 8.44% | [-1.11%, 12.24%] |
+| 4 | 32 | 214.5380 | 197.2047 | 7.00% | [1.53%, 9.25%] |
+
+The clearest result is at 2×/16-pixel tiles. Scale 4 is directionally faster,
+with positive intervals for tile sizes 8 and 32 and an inconclusive interval
+for 16. A separate seven-pair profiled P4/P5 `ssaa2` replay had near-zero
+median changes: P4 raster +0.44% and render/resolve +0.29%; P5 raster +0.16%
+and render/resolve −0.07%. Their 95% intervals were wide (approximately
+−12% to +17%), so the scene replay does not establish a whole-render gain or
+exclude every small regression. These are Windows x64 results and do not
+predict DOS/386 performance.
+
+This is an optimization within user-selected scaled enhanced modes; it does
+not alter automatic renderer dispatch or the exact renderer. The raster-stage
+win is below the architecture's 10% stage / 5% whole-geometry threshold for
+automatic promotion. Treat whole-scene gains as unproven and remeasure on each
+target CPU before changing dispatch policy. A 1× sidecar trial was neutral and
+inconclusive, so the 1× path remains uncached.
+
+### Reproduction
+
+Build and run the full unit suite:
+
+```powershell
+rtk powershell -NoProfile -File .\port\build.ps1 -Config Release -Test
+```
+
+Compare captured scene hashes from the P0 deterministic seeds:
+
+```powershell
+rtk powershell -NoProfile -ExecutionPolicy Bypass -File .\port\tools\validate\aa_benchmark.ps1 `
+  -Executable .\port\bin\Release\VOODKA_REFERENCE.exe `
+  -SeedDirectory .\port\build\Release\geometry-p0-baseline `
+  -ScenarioNames p1,p2,p3,p4,p5,p8 -ModeNames exact,none,ssaa2,ssaa4 `
+  -Repetitions 2 -OutputDirectory .\port\build\Release\geometry-p1-final-candidate
+rtk python .\port\tools\validate\geometry_frame_compare.py `
+  .\port\build\Release\geometry-p0-baseline `
+  .\port\build\Release\geometry-p1-final-candidate
+```
+
+The P0 control renderer is commit `5be59c0`; its benchmark harness was updated
+to accept the same scale and worker filters as the current benchmark. Reproduce
+the uninstrumented raster pairs with:
+
+```powershell
+rtk powershell -NoProfile -ExecutionPolicy Bypass -File .\port\tools\validate\geometry_tile_pairs.ps1 `
+  -ControlBenchmark .\port\build\geometry-p0-source\port\bin\Release\enhanced_renderer_bench.exe `
+  -CandidateBenchmark .\port\bin\Release\enhanced_renderer_bench.exe `
+  -OutputDirectory .\port\build\Release\geometry-p1-final-tile-pairs `
+  -Scales 2,4 -Pairs 7
+```
+
+The paired P4/P5 profile campaign is reproduced with `geometry_scene_pairs.ps1`
+using the same P0 control executable, candidate executable, and seed directory.
+Raw timings, profiles, and captures stay in ignored `port/build/Release/`.

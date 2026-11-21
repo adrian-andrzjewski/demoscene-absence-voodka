@@ -398,18 +398,35 @@ opt-in versioned profile record and assembly markers; it does not change the
 geometry or raster output. The named Windows CPU results are diagnostic
 baselines, not DOS/386 performance evidence.
 
-### P1 — Move triangle-invariant setup out of tile raster calls
+### P1 - Move triangle-invariant setup out of tile raster calls `[complete 2026-11-22]`
 
-- Introduce a compact prepared setup record with edge equations, top-left
-  biases, area, bounds, and depth/attribute plane gradients.
-- Calculate it once after clipping and before binning. Initialize values at a
-  tile's first sample instead of rebuilding slopes in every tile call.
-- Pre-resolve texture row stride, wrap fast path, material operation, and
-  sampler state into the same prepared record or an indexed material table.
-- Acceptance: identical enhanced output hashes for scalar, worker-count, and
-  tile-size variations; boundary fixtures cover shared edges, degenerates,
-  and tile crossings. Promote only if setup or whole-render timing improves
-  beyond paired-run noise without a material regression in other scenes.
+- [x] Add a bounded setup sidecar for scaled enhanced passes with edge
+  increments, top-left ownership, normalized area, and active depth and
+  attribute gradients. Keep the 1x path uncached because its seven-pair test
+  showed no reliable win and the sidecar consumes resident memory.
+- [x] Calculate setup once after clipping and before binning for 2x/4x raster
+  scales; evaluate at each tile's first sample and advance edge values by exact
+  integer steps across rows. Keep only the gradient order needed by active AA.
+- [x] Reuse prepared texture/material state for row stride, wrap, repeat,
+  material operation, and sampler selection; precompute texture-dimension
+  reciprocals with triangle setup.
+- [x] Bound screen coordinates before 64-bit edge math and check projected
+  subpixel values before narrowing. Out-of-range geometry follows exact
+  fallback before enhanced pixels are committed.
+- [x] Acceptance: tile/worker parity fixtures cover shared edges, degenerates,
+  tile crossings, 1x/2x/4x, coverage4, and adaptive AA. All six scene hashes
+  match across the full pre-guard mode matrix; the final guarded binary matches
+  exact/1x hashes. Seven-pair 2x/4x QPC sweeps show a repeatable raster win at
+  2x/16-pixel tiles and 4x/8- and 32-pixel tiles. Seven paired P4/P5 2x replay
+  medians show no material median regression, though their wide intervals do
+  not prove a whole-scene speedup.
+
+Implementation, the 1x cache rejection, limits, and reproducible measurements
+are recorded in [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md).
+P1 optimizes user-selected 2x/4x modes in the native x64 enhanced renderer; it
+does not alter automatic renderer dispatch, the DOS/386 renderer, or the exact
+renderer contract. Its measured stage gains remain below the global threshold
+for automatic dispatch changes.
 
 ### P2 — Add conservative hierarchical visibility and cache reuse
 

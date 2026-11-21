@@ -2,6 +2,7 @@
 param(
     [string]$Executable,
     [string]$OutputDirectory,
+    [string]$SeedDirectory,
     [string[]]$ScenarioNames = @("p1", "p2", "p3", "p4", "p5", "p8"),
     [string[]]$ModeNames = @("exact", "none", "ssaa2", "ssaa4", "coverage4", "adaptive"),
     [ValidateRange(2, 8)]
@@ -62,6 +63,9 @@ if ([string]::IsNullOrWhiteSpace($Executable)) {
     $Executable = Join-Path $repoRoot "port\bin\Release\VOODKA_REFERENCE.exe"
 }
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
+if (-not [string]::IsNullOrWhiteSpace($SeedDirectory)) {
+    $SeedDirectory = (Resolve-Path -LiteralPath $SeedDirectory).Path
+}
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     $stamp = [DateTime]::UtcNow.ToString("yyyyMMdd-HHmmss")
     $OutputDirectory = Join-Path $repoRoot "port\build\Release\aa-benchmark-$stamp"
@@ -115,17 +119,25 @@ try {
     foreach ($scenario in $scenarios) {
         $seedTimeline = $scenario.Timeline
         if ([string]::IsNullOrWhiteSpace($seedTimeline)) {
-            $seedDir = Join-Path $OutputDirectory "seed-$($scenario.Name)"
-            New-Item -ItemType Directory -Path $seedDir | Out-Null
-            $seedTimeline = Join-Path $seedDir "$($scenario.Name).timeline.txt"
-            $seedArgs = @("--libxmp-audio") + $scenario.Start + @(
-                "--renderer=exact", "--profile", (Join-Path $seedDir "profile"),
-                "--timeline", $seedTimeline,
-                "--record-from-modpos=$(Convert-ToHexModPos $scenario.From)",
-                "--record-through-modpos=$(Convert-ToHexModPos $scenario.Through)",
-                "--record-exit-through-modpos", "--auto-close-ms=120000"
-            )
-            Invoke-Profile "$($scenario.Name)-seed" $seedArgs
+            if (-not [string]::IsNullOrWhiteSpace($SeedDirectory)) {
+                $seedTimeline = Join-Path $SeedDirectory `
+                    "seed-$($scenario.Name)\$($scenario.Name).timeline.txt"
+                if (-not (Test-Path -LiteralPath $seedTimeline -PathType Leaf)) {
+                    throw "Seed timeline is missing: $seedTimeline"
+                }
+            } else {
+                $seedDir = Join-Path $OutputDirectory "seed-$($scenario.Name)"
+                New-Item -ItemType Directory -Path $seedDir | Out-Null
+                $seedTimeline = Join-Path $seedDir "$($scenario.Name).timeline.txt"
+                $seedArgs = @("--libxmp-audio") + $scenario.Start + @(
+                    "--renderer=exact", "--profile", (Join-Path $seedDir "profile"),
+                    "--timeline", $seedTimeline,
+                    "--record-from-modpos=$(Convert-ToHexModPos $scenario.From)",
+                    "--record-through-modpos=$(Convert-ToHexModPos $scenario.Through)",
+                    "--record-exit-through-modpos", "--auto-close-ms=120000"
+                )
+                Invoke-Profile "$($scenario.Name)-seed" $seedArgs
+            }
         } elseif (-not (Test-Path -LiteralPath $seedTimeline -PathType Leaf)) {
             throw "$($scenario.Name) timeline fixture is missing: $seedTimeline"
         }

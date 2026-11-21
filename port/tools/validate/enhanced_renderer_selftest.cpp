@@ -3954,6 +3954,101 @@ bool testInternalResolutionAndPoint() {
                  "camera-space point was not projected into the framebuffer");
 }
 
+bool testPreparedTriangleSetupTileParity() {
+    RendererStatsScope statsScope;
+    if (!check(vk_enhanced_test_verify_triangle_edge_bounds() != 0,
+               "triangle edge numeric bounds",
+               "safe boundary edge arithmetic or unsafe coordinate rejection failed"))
+        return false;
+    struct TileSizeReset {
+        ~TileSizeReset() { vk_enhanced_set_tile_size_for_benchmark(0); }
+    } tileSizeReset;
+    setGrayPalette();
+    const auto firstTexture = solidTexture(93);
+    const auto secondTexture = solidTexture(177);
+    std::vector<TriangleJob> jobs;
+    jobs.reserve(104);
+    for (int row = 0; row < 6; ++row) {
+        for (int column = 0; column < 8; ++column) {
+            const int x = 4 + column * 39;
+            const int y = 4 + row * 31;
+            const int right = x + 18;
+            const int bottom = y + 18;
+            jobs.push_back({
+                makeTriangle({x, y, 5550, 0, 0},
+                             {x, bottom, 5550, 0, 255},
+                             {right, bottom, 5550, 255, 255}),
+                firstTexture.data()});
+            jobs.push_back({
+                makeTriangle({x, y, 5550, 0, 0},
+                             {right, bottom, 5550, 255, 255},
+                             {right, y, 5550, 255, 0}),
+                secondTexture.data()});
+            if (((row * 8 + column) % 12) == 0) {
+                jobs.push_back({
+                    makeTriangle({x, y, 5550, 0, 0},
+                                 {x + 6, y + 6, 5550, 0, 0},
+                                 {x + 12, y + 12, 5550, 0, 0}),
+                    firstTexture.data()});
+            }
+        }
+    }
+    jobs.push_back({makeTriangle({2, 7, 5550, 0, 0},
+                                 {318, 31, 5550, 255, 0},
+                                 {115, 198, 5550, 128, 255}),
+                    secondTexture.data()});
+
+    const auto renderVariant = [&](uint32_t tileSize, uint32_t workers,
+                                   uint32_t scale, uint32_t aaMode,
+                                   std::vector<uint8_t>& pixels) {
+        if (!vk_enhanced_set_tile_size_for_benchmark(tileSize)) return false;
+        Surface surface(0);
+        const Options options{scale, 0, VK_ENHANCED_FILTER_NEAREST, workers};
+        const uint32_t refinementBudget =
+            aaMode == VK_ENHANCED_AA_ADAPTIVE ? 1u << 20 : 0;
+        if (!render(jobs, {}, options, surface, true, aaMode,
+                    refinementBudget) || !surface.guardsIntact())
+            return false;
+        pixels = surface.logicalPixels();
+        return true;
+    };
+
+    struct RenderCase {
+        uint32_t scale;
+        uint32_t aaMode;
+    };
+    constexpr RenderCase cases[] = {
+        {1, VK_ENHANCED_AA_NONE},
+        {2, VK_ENHANCED_AA_NONE},
+        {4, VK_ENHANCED_AA_NONE},
+        {1, VK_ENHANCED_AA_COVERAGE4},
+        {1, VK_ENHANCED_AA_ADAPTIVE},
+    };
+    constexpr uint32_t tileSizes[] = {8, 16, 32};
+    for (const RenderCase& testCase : cases) {
+        std::vector<uint8_t> reference;
+        if (!renderVariant(16, 1, testCase.scale, testCase.aaMode,
+                           reference))
+            return check(false, "prepared triangle setup parity",
+                         "reference tile render failed");
+        for (uint32_t tileSize : tileSizes) {
+            for (uint32_t workers : {1u, 4u}) {
+                std::vector<uint8_t> candidate;
+                if (!renderVariant(tileSize, workers, testCase.scale,
+                                   testCase.aaMode, candidate) ||
+                    candidate != reference)
+                    return check(false, "prepared triangle setup parity",
+                                 "tile size or worker count changed indexed output");
+            }
+        }
+    }
+    if (!vk_enhanced_set_tile_size_for_benchmark(0))
+        return check(false, "prepared triangle setup parity",
+                     "could not restore the renderer tile-size override");
+    std::puts("[enhanced_renderer] prepared triangle setup preserves shared-edge, degenerate, tile-crossing, scale, AA, and worker output across 8/16/32 tiles");
+    return true;
+}
+
 struct Rgb {
     double r = 0.0;
     double g = 0.0;
@@ -4995,7 +5090,8 @@ int main(int argc, char** argv) {
           testTileBinMemoryPreflightFallback() &&
           testInternalResolutionAndPoint() &&
           testSyntheticFilterQuality(reportDirectory) &&
-          testFilterKernelBackendParity(reportDirectory);
+          testFilterKernelBackendParity(reportDirectory) &&
+          testPreparedTriangleSetupTileParity();
     if (!ok) return 1;
     if (g_exactFallbackCalls != 0) {
         std::fprintf(stderr, "[enhanced_renderer] unexpected exact fallback in synthetic cases\n");
