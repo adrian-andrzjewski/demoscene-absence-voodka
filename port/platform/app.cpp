@@ -564,7 +564,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 const char* aaName = !enhancedAa.empty()
                     ? enhancedAa.c_str()
                     : options.scale == 1 ? "none"
-                    : options.scale == 4 ? "ssaa4" : "ssaa2";
+                    : options.scale == 2 ? "ssaa2"
+                    : options.scale == 3 ? "ssaa3" : "ssaa4";
                 vk::logPrint("[app] renderer=enhanced%s aa=%s post-aa=%s scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u aa-budget=%u\n",
                              renderer.empty() ? " (default)" : "",
                              aaName,
