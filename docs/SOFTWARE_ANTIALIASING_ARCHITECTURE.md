@@ -239,18 +239,66 @@ assembly renderer and release image exactly. The AA proposal is for the native
 reference path, where SIMD and worker tiles are available, and it must retain a
 serial scalar fallback for machines without optional CPU features.
 
+## Baseline capture and benchmark (2026-11-21)
+
+The Release baseline used Visual Studio 2026, the vendored NASM executable,
+and an AMD Ryzen 5 3600 (12 logical processors). `enhanced_renderer_bench
+--color-space display` rendered the deterministic mixed-128 workload. Median
+times in milliseconds were:
+
+| Internal scale | Serial | Automatic workers | Checksum across worker counts |
+|---|---:|---:|---|
+| 1 (320x200) | 10.8119 | 2.3640 | `45a5d93e08d08760` |
+| 2 (640x400) | 43.5048 | 9.9592 | `4435526e3a2cf80b` |
+| 4 (1280x800) | 170.2264 | 38.1643 | `0793cd56655ffe2a` |
+
+The benchmark's checksum and raster counters matched for serial and parallel
+workers at each scale. These are synthetic renderer timings; they exclude
+scene assembly and D3D presentation. The scale 2 row is the relevant software
+render baseline for the proposed four-sample path, not a production scene
+prediction.
+
+`port/tools/validate/aa_scene_capture.ps1` captures exact and enhanced runs of
+P1 through P8 with silent libxmp audio, a 3.5 second run window, and five
+selected PNG samples per run. Enhanced capture explicitly uses the current
+defaults: scale 2, depth on, bilinear filtering, display RGB, indexed output.
+The generated manifest, frame records, logs, hashes, and PNGs are retained in
+the ignored build directory
+`port/build/Release/aa-baseline-captures-20261121/`. The exact/enhanced run
+frame counts were:
+
+| Scene | Exact | Enhanced |
+|---|---:|---:|
+| P1 | 125 | 125 |
+| P2 | 261 | 255 |
+| P3 | 228 | 229 |
+| P4 | 247 | 251 |
+| P5 | 262 | 260 |
+| P6 | 271 | 261 |
+| P7 | 262 | 262 |
+| P8 | 260 | 260 |
+
+The runs start from the same part seek but are not replayed from a locked
+timeline, so their raw streams are evidence that both modes render every scene
+and provide visual samples; they are not a paired pixel-parity oracle. The P7
+recordings happen to be byte-identical because this scene follows the
+indexed-effect compatibility path. P2/P3/P4/P5/P8 samples were visually
+inspected. P1's short sample window remains in its dark fade-in and does not
+qualify its later geometry appearance. P6/P7 have no triangle-AA expectation.
+
 ## Prioritized implementation checklist
 
-This checklist is a future implementation plan. No implementation or
-validation run is claimed by this document.
+The checklist records implementation status and evidence. A checked item
+means its stated gate has passed; future optional quality modes remain
+explicitly gated below.
 
 ### P0 — Freeze the AA contract and baseline
 
-- [ ] Define the enhanced-only mode/configuration contract, including
+- [x] Define the enhanced-only mode/configuration contract, including
   `none`, `coverage4`, `adaptive`, and existing `ssaa2`/`ssaa4` modes.
-- [ ] Record baseline exact and enhanced captures for P1/P2/P3/P4/P5/P8,
+- [ ] Record repeatable baseline exact and enhanced captures for P1/P2/P3/P4/P5/P8,
   plus representative P6/P7 frames and palette transitions.
-- [ ] Extend frame statistics in the design with coverage tests, covered
+- [x] Extend frame statistics in the design with coverage tests, covered
   samples, distinct covered pixels, shaded pixels/samples, resolved edge
   pixels, refinement work, allocation high-water, and fallback reason.
 - [ ] Separate raster, shading, resolve, and presentation timings. Retain
@@ -258,7 +306,10 @@ validation run is claimed by this document.
 
 **Gate:** exact mode remains byte-identical (indices and palette), repeat
 captures are deterministic, and current `scale` values keep their documented
-meaning.
+meaning. Initial exact/enhanced scene captures and the scale/worker benchmark
+are recorded above. Repeatability, palette-transition coverage, and per-stage
+timings remain open within this baseline phase. The four-sample statistics are
+defined above; their implementation is tracked in P2/P3 below.
 
 ### P1 — Establish a geometric quality oracle
 
