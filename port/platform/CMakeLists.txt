@@ -55,6 +55,7 @@ set(VOODKA_REFERENCE_SOURCES
     progress.cpp
     bridge.cpp
     enhanced_renderer.cpp
+    aa_post_filter.cpp
     render_resource_adapter.cpp
     scene_pass_plan.cpp
     scene_mesh_plan.cpp

@@ -15,6 +15,7 @@ extern "C" uint32_t vk_render_active_scene_id;
 #include <d3d11.h>
 #include <d3dcompiler.h>
 #include <windows.h>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -357,6 +358,7 @@ void selfTestPattern() {
 static FILE* g_rec = nullptr;
 #if defined(VOODKA_REFERENCE_BUILD)
 static FILE* g_recMeta = nullptr;
+static FILE* g_profileMeta = nullptr;
 static uint64_t g_presentIndex = 0;
 static bool g_recModPosWindow = false;
 static uint32_t g_recModPosFirst = 0;
@@ -400,8 +402,11 @@ void diagReadbackInit(const char* dir) {
     };
     if (g_swap) {
         DXGI_SWAP_CHAIN_DESC sd;
-        if (SUCCEEDED(g_swap->GetDesc(&sd)))
-            g_dev->CreateTexture2D(&td(sd.BufferDesc.Width, sd.BufferDesc.Height), nullptr, &g_diagStaging);
+        if (SUCCEEDED(g_swap->GetDesc(&sd))) {
+            const D3D11_TEXTURE2D_DESC stagingDesc =
+                td(sd.BufferDesc.Width, sd.BufferDesc.Height);
+            g_dev->CreateTexture2D(&stagingDesc, nullptr, &g_diagStaging);
+        }
     }
     if (g_diagIn && g_diagSrc && g_diagPal) logPrint("[d3d] readback diagnostics on -> %s\n", dir);
 }
@@ -461,6 +466,28 @@ static void diagCapture(const uint8_t* srcFrame) {
     fflush(g_diagIn);
 }
 
+#if defined(VOODKA_REFERENCE_BUILD)
+static void writeFrameMetricsHeader(FILE* output) {
+    if (!output) return;
+    std::fprintf(output,
+        "present_index,vbl_frame,qpc_us,modpos,renderer_frame,worker_count,"
+        "primitive_count,tile_count,covered_samples,shaded_samples,"
+        "nearest_samples,bilinear_samples,indexed_texel_reads,fallback,"
+        "aa_requested,aa_active,aa_coverage_tests,aa_covered_samples,"
+        "aa_covered_pixels,aa_shaded_samples,aa_shaded_pixels,"
+        "aa_resolved_edge_pixels,aa_refinement_requested,"
+        "aa_refinement_granted,aa_refinement_budget,"
+        "aa_refinement_saturated,aa_refinement_selected_pixels,"
+        "aa_refinement_edge_candidate_pixels,"
+        "aa_refinement_high_variance_candidate_pixels,"
+        "aa_allocation_high_water,"
+        "aa_fallback_reason,aa_fallback,setup_wall_ns,raster_wall_ns,"
+        "material_shading_worker_ns,resolve_wall_ns,post_filter_wall_ns,"
+        "presentation_wall_ns,"
+        "index_hash_fnv1a64,palette_hash_fnv1a64\n");
+}
+#endif
+
 void recInit(const char* dir) {
     if (!dir) return;
     std::string path = std::string(dir) + "\\frames.raw";
@@ -482,20 +509,30 @@ void recInit(const char* dir) {
         logPrint("[rec] cannot open per-present metadata '%s'\n", metaPath.c_str());
         return;
     }
-    std::fprintf(g_recMeta,
-        "present_index,vbl_frame,qpc_us,modpos,renderer_frame,worker_count,"
-        "primitive_count,tile_count,covered_samples,shaded_samples,"
-        "nearest_samples,bilinear_samples,indexed_texel_reads,fallback,"
-        "aa_requested,aa_active,aa_coverage_tests,aa_covered_samples,"
-        "aa_covered_pixels,aa_shaded_samples,aa_shaded_pixels,"
-        "aa_resolved_edge_pixels,aa_refinement_requested,"
-        "aa_refinement_granted,aa_allocation_high_water,"
-        "aa_fallback_reason,aa_fallback\n");
+    writeFrameMetricsHeader(g_recMeta);
     g_presentIndex = 0;
     vk_enhanced_set_stats_enabled(1);
 #endif
 }
 #if defined(VOODKA_REFERENCE_BUILD)
+void profileInit(const char* dir) {
+    if (!dir || !dir[0]) return;
+    if (!CreateDirectoryA(dir, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
+        logPrint("[profile] cannot create output directory '%s'\n", dir);
+        return;
+    }
+    const std::string path = std::string(dir) + "\\metrics.csv";
+    if (fopen_s(&g_profileMeta, path.c_str(), "wb") != 0 || !g_profileMeta) {
+        logPrint("[profile] cannot open metrics '%s'\n", path.c_str());
+        return;
+    }
+    writeFrameMetricsHeader(g_profileMeta);
+    g_presentIndex = 0;
+    vk_enhanced_set_stats_enabled(1);
+    logPrint("[profile] writing metrics to %s (raw frame recording off)\n",
+             path.c_str());
+}
+
 void recSetModPosWindow(uint32_t enabled, uint32_t first, uint32_t last,
                         uint32_t stopAfterLast) {
     g_recModPosWindow = enabled != 0 && first <= last;
@@ -513,12 +550,22 @@ void recClose() {
 #if defined(VOODKA_REFERENCE_BUILD)
     vk_enhanced_set_stats_enabled(0);
     if (g_recMeta) { fclose(g_recMeta); g_recMeta = nullptr; }
+    if (g_profileMeta) { fclose(g_profileMeta); g_profileMeta = nullptr; }
 #endif
     if (g_rec) { fclose(g_rec); g_rec = nullptr; }
 }
-static void recPush(const uint8_t* frame) {
-    if (!g_rec) return;
+static uint64_t fnv1a64(const uint8_t* bytes, size_t length) {
+    uint64_t hash = 14695981039346656037ull;
+    for (size_t i = 0; i < length; ++i) {
+        hash ^= bytes[i];
+        hash *= 1099511628211ull;
+    }
+    return hash;
+}
+
+static void recPush(const uint8_t* frame, uint64_t presentationNs) {
 #if defined(VOODKA_REFERENCE_BUILD)
+    if (!g_rec && !g_recMeta && !g_profileMeta) return;
     const uint32_t modpos = currentFrameModPos();
     if (g_recModPosWindow && modpos < g_recModPosFirst)
         return;
@@ -526,20 +573,38 @@ static void recPush(const uint8_t* frame) {
         if (g_recStopAfterLast) requestQuit();
         return;
     }
+#else
+    if (!g_rec) return;
 #endif
-    fwrite(frame, 1, kFramebufferBytes, g_rec);
-    fwrite(g_pal, 1, kPaletteBytes, g_rec);
-    fflush(g_rec);
+    if (g_rec) {
+        fwrite(frame, 1, kFramebufferBytes, g_rec);
+        fwrite(g_pal, 1, kPaletteBytes, g_rec);
+        fflush(g_rec);
+    }
 #if defined(VOODKA_REFERENCE_BUILD)
-    if (g_recMeta) {
+    if (g_recMeta || g_profileMeta) {
         VoodkaEnhancedRendererStats stats{};
         if (!vk_enhanced_get_last_stats(&stats)) stats = {};
         VoodkaEnhancedAAStatsV1 aaStats{};
         if (!vk_enhanced_get_last_aa_stats_v1(&aaStats)) aaStats = {};
-        std::fprintf(g_recMeta,
-            "%llu,%llu,%llu,%u,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
-            "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
-            static_cast<unsigned long long>(g_presentIndex++),
+        VoodkaEnhancedTimingStatsV1 timingStats{};
+        if (!vk_enhanced_get_last_timing_stats_v1(&timingStats) ||
+            !stats.frame_id || timingStats.frame_id != stats.frame_id)
+            timingStats = {};
+        VoodkaEnhancedRefinementStatsV1 refinementStats{};
+        if (!vk_enhanced_get_last_refinement_stats_v1(&refinementStats) ||
+            !stats.frame_id || refinementStats.frame_id != stats.frame_id)
+            refinementStats = {};
+        const uint64_t indexHash = fnv1a64(frame, kFramebufferBytes);
+        const uint64_t paletteHash = fnv1a64(g_pal, kPaletteBytes);
+        const uint64_t presentIndex = g_presentIndex++;
+        const auto writeMetadata = [&](FILE* output) {
+            if (!output) return;
+            std::fprintf(output,
+            "%llu,%llu,%llu,%u,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
+            "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
+            "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%016llx,%016llx\n",
+            static_cast<unsigned long long>(presentIndex),
             static_cast<unsigned long long>(getFrameCounter()),
             static_cast<unsigned long long>(getQpcUs()),
             modpos,
@@ -563,9 +628,27 @@ static void recPush(const uint8_t* frame) {
             static_cast<unsigned long long>(aaStats.resolved_edge_pixels),
             static_cast<unsigned long long>(aaStats.refinement_requested),
             static_cast<unsigned long long>(aaStats.refinement_granted),
+            static_cast<unsigned long long>(refinementStats.work_budget),
+            static_cast<unsigned long long>(refinementStats.budget_saturated),
+            static_cast<unsigned long long>(refinementStats.selected_pixels),
+            static_cast<unsigned long long>(
+                refinementStats.edge_candidate_pixels),
+            static_cast<unsigned long long>(
+                refinementStats.high_variance_candidate_pixels),
             static_cast<unsigned long long>(aaStats.allocation_high_water),
             static_cast<unsigned long long>(aaStats.fallback_reason),
-            static_cast<unsigned long long>(aaStats.fallback));
+            static_cast<unsigned long long>(aaStats.fallback),
+            static_cast<unsigned long long>(timingStats.setup_wall_ns),
+            static_cast<unsigned long long>(timingStats.raster_wall_ns),
+            static_cast<unsigned long long>(timingStats.material_shading_worker_ns),
+            static_cast<unsigned long long>(timingStats.resolve_wall_ns),
+            static_cast<unsigned long long>(timingStats.post_filter_wall_ns),
+            static_cast<unsigned long long>(presentationNs),
+            static_cast<unsigned long long>(indexHash),
+            static_cast<unsigned long long>(paletteHash));
+        };
+        writeMetadata(g_recMeta);
+        writeMetadata(g_profileMeta);
         if (g_recStopAfterLast && modpos >= g_recModPosLast)
             requestQuit();
     }
@@ -587,7 +670,7 @@ void presentFrame() {
     // window-close (WM_QUIT) was observed, tear down and exit before touching
     // any D3D11 state this frame.
     const uint8_t* frame = arena() + kFramebufferOffset;
-    recPush(frame);
+    const auto presentationStart = std::chrono::steady_clock::now();
 #if defined(VOODKA_REFERENCE_BUILD)
     const VoodkaRenderIndexedCompatibilityProfileV1* indexedProfile =
         vk_render_get_indexed_compatibility_profile_v1(
@@ -667,6 +750,10 @@ void presentFrame() {
             logPrint("[d3d] assembly Present failed (%08x)\n",
                      (unsigned)presentResult);
         }
+        const uint64_t presentationNs = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now() - presentationStart).count());
+        recPush(frame, presentationNs);
         return;
     }
 
@@ -739,6 +826,10 @@ void presentFrame() {
     // two waits summed to ~31 fps. Present(0) tears at worst like real VGA
     // writes did, and the delta-driven animation keeps exact speed either way.
     g_swap->Present(0, 0);
+    const uint64_t presentationNs = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now() - presentationStart).count());
+    recPush(frame, presentationNs);
 }
 
 void shutdownPresent() {

@@ -361,6 +361,7 @@ set_tests_properties(cpu_renderer.crosscheck PROPERTIES SKIP_RETURN_CODE 77)
 add_executable(enhanced_renderer_selftest
     tools/validate/enhanced_renderer_selftest.cpp
     platform/enhanced_renderer.cpp
+    platform/aa_post_filter.cpp
     platform/projected_scene_profile.cpp
     platform/render_resource_adapter.cpp
     platform/enhanced_renderer_avx2.cpp)
@@ -377,6 +378,7 @@ add_test(NAME enhanced_renderer.parallel
 add_executable(aa_geometry_selftest
     tools/validate/aa_geometry_selftest.cpp
     platform/enhanced_renderer.cpp
+    platform/aa_post_filter.cpp
     platform/projected_scene_profile.cpp
     platform/render_resource_adapter.cpp
     platform/enhanced_renderer_avx2.cpp)
@@ -392,6 +394,7 @@ add_test(NAME enhanced_renderer.geometry_quality COMMAND aa_geometry_selftest)
 add_executable(enhanced_renderer_bench
     tools/validate/enhanced_renderer_bench.cpp
     platform/enhanced_renderer.cpp
+    platform/aa_post_filter.cpp
     platform/render_resource_adapter.cpp
     platform/enhanced_renderer_avx2.cpp)
 target_compile_definitions(enhanced_renderer_bench PRIVATE
@@ -399,6 +402,15 @@ target_compile_definitions(enhanced_renderer_bench PRIVATE
 target_include_directories(enhanced_renderer_bench PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
     "${CMAKE_SOURCE_DIR}/core/engine")
+
+# Truecolor-only post-filter oracle: diagonal edge quality, pixel-art
+# preservation, alpha/stride guards, and frame-to-frame statelessness.
+add_executable(aa_post_filter_selftest
+    tools/validate/aa_post_filter_selftest.cpp
+    platform/aa_post_filter.cpp)
+target_include_directories(aa_post_filter_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/platform")
+add_test(NAME enhanced_renderer.post_filter COMMAND aa_post_filter_selftest)
 target_link_libraries(enhanced_renderer_bench PRIVATE kernel32)
 
 # Keep AVX2 code in its own object so baseline dispatch and scalar fallbacks
@@ -1365,6 +1377,12 @@ add_test(NAME render.exact_opt_out
                  --part 1 --auto-close-ms 1500)
 set_tests_properties(render.exact_opt_out PROPERTIES
     TIMEOUT 30)
+add_test(NAME render.enhanced_fxaa_post_filter
+         COMMAND VOODKA_REFERENCE --libxmp-audio --part 1
+                 --renderer=enhanced --aa=coverage4 --enhanced-scale=1
+                 --post-aa=fxaa --enhanced-output=rgba
+                 --auto-close-ms=2500)
+set_tests_properties(render.enhanced_fxaa_post_filter PROPERTIES TIMEOUT 30)
 
 add_test(NAME audio.production_reference_rejected
          COMMAND VOODKA --libxmp-audio --scene oko-szklo)
@@ -1395,6 +1413,7 @@ set(VOODKA_UNIT_TESTS
     cpu_renderer.crosscheck
     enhanced_renderer.unit
     enhanced_renderer.geometry_quality
+    enhanced_renderer.post_filter
     vprep.crosscheck
     vr_object_draw.crosscheck
     vr_world_loop.crosscheck
@@ -1488,6 +1507,7 @@ set(VOODKA_INTEGRATION_TESTS
     render.enhanced_p6_scene
     render.enhanced_p7_scene
     render.enhanced_p8_scene
+    render.enhanced_fxaa_post_filter
     render.exact_opt_out
     audio.production_reference_rejected)
 if(Python3_Interpreter_FOUND)
@@ -1553,6 +1573,9 @@ endif()
 
 voodka_label_acceptance(enhanced-visual-quality
     enhanced_renderer.unit)
+voodka_label_acceptance(enhanced-visual-quality
+    enhanced_renderer.post_filter
+    render.enhanced_fxaa_post_filter)
 
 voodka_label_acceptance(runtime-stability
     win32.runtime_probe

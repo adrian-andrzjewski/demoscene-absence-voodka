@@ -26,6 +26,7 @@ constexpr uint32_t kPairs = 9;
 constexpr uint32_t kOutputModeSamples = 5;
 constexpr uint32_t kWarmupFrames = 4;
 constexpr uint32_t kBatchMilliseconds = 75;
+constexpr uint32_t kAAModePairs = 3;
 constexpr int64_t kFixedSeed = 0x564f4f444b41ll;
 constexpr uint32_t kTileSweepPairs = 5;
 
@@ -86,6 +87,9 @@ struct BatchResult {
     uint32_t frames = 0;
     uint64_t checksum = 0;
     VoodkaEnhancedRendererStats stats{};
+    VoodkaEnhancedAAStatsV1 aaStats{};
+    VoodkaEnhancedTimingStatsV1 timingStats{};
+    VoodkaEnhancedRefinementStatsV1 refinementStats{};
     std::vector<double> frameMilliseconds;
 };
 
@@ -93,7 +97,9 @@ double median(std::vector<double> values);
 double percentile(std::vector<double> values, double fraction);
 double medianAbsoluteDeviation(const std::vector<double>& values, double center);
 bool measureBatch(const Workload& workload, uint32_t scale, uint32_t workers,
-                  Surface& surface, BatchResult& result);
+                  Surface& surface, BatchResult& result,
+                  uint32_t aaMode = VK_ENHANCED_AA_NONE,
+                  uint32_t refinementBudget = 0);
 
 class FixedRandom {
 public:
@@ -336,7 +342,9 @@ bool renderFrame(Surface& surface, const Workload& workload) {
 }
 
 bool configure(uint32_t scale, uint32_t workers, double& setupMilliseconds,
-               uint32_t& effectiveWorkers) {
+               uint32_t& effectiveWorkers,
+               uint32_t aaMode = VK_ENHANCED_AA_NONE,
+               uint32_t refinementBudget = 0) {
     const VoodkaEnhancedRendererOptions options{
         VK_ENHANCED_RENDERER_TILED,
         scale,
@@ -347,8 +355,31 @@ bool configure(uint32_t scale, uint32_t workers, double& setupMilliseconds,
     };
     LARGE_INTEGER start{}, stop{};
     QueryPerformanceCounter(&start);
-    if (!vk_enhanced_set_tile_size_for_benchmark(g_tileSize) ||
-        !vk_enhanced_configure(&options)) return false;
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1),
+        VK_ENHANCED_AA_CONFIG_VERSION_1,
+        aaMode,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        refinementBudget,
+        0};
+    const bool tileConfigured = vk_enhanced_set_tile_size_for_benchmark(g_tileSize) != 0;
+    const bool requiresScaleOne = aaMode == VK_ENHANCED_AA_COVERAGE4 ||
+                                  aaMode == VK_ENHANCED_AA_ADAPTIVE;
+    const bool aaReset = tileConfigured &&
+        (requiresScaleOne ||
+         vk_enhanced_configure_aa_v1(&aaConfig) != 0);
+    const bool rendererConfigured = aaReset &&
+        vk_enhanced_configure(&options) != 0;
+    const bool aaConfigured = rendererConfigured &&
+        (!requiresScaleOne ||
+         vk_enhanced_configure_aa_v1(&aaConfig) != 0);
+    if (!aaConfigured) {
+        std::fprintf(stderr,
+            "benchmark setup rejected: tile=%u renderer=%u aa=%u scale=%u mode=%u\n",
+            tileConfigured, rendererConfigured, aaConfigured, scale, aaMode);
+        return false;
+    }
     QueryPerformanceCounter(&stop);
     setupMilliseconds = static_cast<double>(stop.QuadPart - start.QuadPart) *
                         1000.0 / static_cast<double>(g_qpcFrequency.QuadPart);
@@ -357,13 +388,24 @@ bool configure(uint32_t scale, uint32_t workers, double& setupMilliseconds,
 }
 
 bool measureBatch(const Workload& workload, uint32_t scale, uint32_t workers,
-                  Surface& surface, BatchResult& result) {
+                  Surface& surface, BatchResult& result,
+                  uint32_t aaMode, uint32_t refinementBudget) {
     if (!configure(scale, workers, result.configureMilliseconds,
-                   result.effectiveWorkers))
+                   result.effectiveWorkers, aaMode, refinementBudget))
+    {
+        std::fprintf(stderr,
+            "benchmark configure failed: scale=%u aa=%u budget=%u\n",
+            scale, aaMode, refinementBudget);
         return false;
+    }
     for (uint32_t i = 0; i < kWarmupFrames; ++i) {
         surface.reset();
-        if (!renderFrame(surface, workload)) return false;
+        if (!renderFrame(surface, workload)) {
+            std::fprintf(stderr,
+                "benchmark warmup frame failed: scale=%u aa=%u frame=%u\n",
+                scale, aaMode, i);
+            return false;
+        }
     }
 
     const int64_t targetTicks = static_cast<int64_t>(g_qpcFrequency.QuadPart) *
@@ -374,7 +416,12 @@ bool measureBatch(const Workload& workload, uint32_t scale, uint32_t workers,
         surface.reset();
         LARGE_INTEGER start{}, stop{};
         QueryPerformanceCounter(&start);
-        if (!renderFrame(surface, workload)) return false;
+        if (!renderFrame(surface, workload)) {
+            std::fprintf(stderr,
+                "benchmark sample frame failed: scale=%u aa=%u frame=%u\n",
+                scale, aaMode, result.frames);
+            return false;
+        }
         QueryPerformanceCounter(&stop);
         const int64_t frameTicks = stop.QuadPart - start.QuadPart;
         elapsedTicks += frameTicks;
@@ -396,9 +443,136 @@ bool measureBatch(const Workload& workload, uint32_t scale, uint32_t workers,
     const bool statsFrameRendered = renderFrame(surface, workload);
     const bool statsAvailable = statsFrameRendered &&
         vk_enhanced_get_last_stats(&result.stats) != 0;
+    const bool aaStatsAvailable =
+        vk_enhanced_get_last_aa_stats_v1(&result.aaStats) != 0;
+    const bool timingStatsAvailable =
+        vk_enhanced_get_last_timing_stats_v1(&result.timingStats) != 0;
+    const bool refinementStatsAvailable =
+        vk_enhanced_get_last_refinement_stats_v1(
+            &result.refinementStats) != 0;
     vk_enhanced_set_stats_enabled(0);
-    if (!statsAvailable) return false;
+    if (!statsAvailable || !aaStatsAvailable || !timingStatsAvailable ||
+        !refinementStatsAvailable) {
+        std::fprintf(stderr,
+            "benchmark final stats unavailable: render=%u base=%u aa=%u timing=%u refinement=%u\n",
+            statsFrameRendered, statsAvailable, aaStatsAvailable,
+            timingStatsAvailable, refinementStatsAvailable);
+        return false;
+    }
     return true;
+}
+
+struct AAModeSummary {
+    const char* name = nullptr;
+    uint32_t scale = 1;
+    uint32_t aaMode = VK_ENHANCED_AA_NONE;
+    uint32_t refinementBudget = 0;
+    uint64_t checksum = 0;
+    bool haveChecksum = false;
+    std::vector<double> frameTimes;
+    std::vector<double> setupTimes;
+    std::vector<double> rasterTimes;
+    std::vector<double> shadingTimes;
+    std::vector<double> resolveTimes;
+    BatchResult last{};
+};
+
+bool measureAAModes(const char* cpu, uint32_t logicalProcessors,
+                    const Workload& workload) {
+    std::array<AAModeSummary, 5> summaries{{
+        {"none", 1, VK_ENHANCED_AA_NONE, 0},
+        {"ssaa2", 2, VK_ENHANCED_AA_NONE, 0},
+        {"ssaa4", 4, VK_ENHANCED_AA_NONE, 0},
+        {"coverage4", 1, VK_ENHANCED_AA_COVERAGE4, 0},
+        {"adaptive", 1, VK_ENHANCED_AA_ADAPTIVE, 8192},
+    }};
+    std::puts("cpu,color_space,logical_processors,mode,scale,workers,pairs,frames,p50_total_ms,p95_total_ms,setup_p50_ms,raster_p50_ms,material_worker_p50_ms,resolve_p50_ms,coverage_tests,covered_samples,shaded_samples,selected_pixels,edge_candidates,high_variance_candidates,refinement_requested,refinement_granted,refinement_budget,budget_saturated,allocation_bytes,fallback,checksum");
+    for (AAModeSummary& summary : summaries) {
+        summary.frameTimes.reserve(kAAModePairs * 64u);
+        summary.setupTimes.reserve(kAAModePairs);
+        summary.rasterTimes.reserve(kAAModePairs);
+        summary.shadingTimes.reserve(kAAModePairs);
+        summary.resolveTimes.reserve(kAAModePairs);
+    }
+
+    for (uint32_t pair = 0; pair < kAAModePairs; ++pair) {
+        for (uint32_t ordinal = 0; ordinal < summaries.size(); ++ordinal) {
+            const uint32_t index = pair % 2u == 0
+                ? ordinal
+                : static_cast<uint32_t>(summaries.size()) - 1u - ordinal;
+            AAModeSummary& summary = summaries[index];
+            Surface surface;
+            BatchResult result{};
+            if (!measureBatch(workload, summary.scale, 1, surface, result,
+                              summary.aaMode, summary.refinementBudget)) {
+                std::fprintf(stderr,
+                    "AA benchmark render failed: mode=%s scale=%u\n",
+                    summary.name, summary.scale);
+                return false;
+            }
+            if (summary.haveChecksum && summary.checksum != result.checksum) {
+                std::fprintf(stderr,
+                    "AA benchmark output changed between paired runs: mode=%s\n",
+                    summary.name);
+                return false;
+            }
+            if (result.aaStats.requested_mode != summary.aaMode ||
+                result.aaStats.active_mode != summary.aaMode ||
+                result.aaStats.fallback != 0 || result.stats.fallback != 0 ||
+                (summary.aaMode == VK_ENHANCED_AA_ADAPTIVE &&
+                 result.refinementStats.granted_work >
+                     result.refinementStats.work_budget)) {
+                std::fprintf(stderr,
+                    "AA benchmark fallback or budget failure: mode=%s active=%u fallback=%u\n",
+                    summary.name, result.aaStats.active_mode,
+                    result.aaStats.fallback);
+                return false;
+            }
+            summary.checksum = result.checksum;
+            summary.haveChecksum = true;
+            summary.frameTimes.insert(summary.frameTimes.end(),
+                result.frameMilliseconds.begin(), result.frameMilliseconds.end());
+            summary.setupTimes.push_back(result.timingStats.setup_wall_ns / 1.0e6);
+            summary.rasterTimes.push_back(result.timingStats.raster_wall_ns / 1.0e6);
+            summary.shadingTimes.push_back(
+                result.timingStats.material_shading_worker_ns / 1.0e6);
+            summary.resolveTimes.push_back(result.timingStats.resolve_wall_ns / 1.0e6);
+            summary.last = std::move(result);
+        }
+    }
+
+    for (const AAModeSummary& summary : summaries) {
+        const BatchResult& result = summary.last;
+        std::printf("\"%s\",%s,%u,%s,%u,1,%u,%llu,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%u,%016llx\n",
+            cpu, colorSpaceName(g_colorSpace), logicalProcessors, summary.name,
+            summary.scale, kAAModePairs,
+            static_cast<unsigned long long>(summary.frameTimes.size()),
+            median(summary.frameTimes), percentile(summary.frameTimes, 0.95),
+            median(summary.setupTimes), median(summary.rasterTimes),
+            median(summary.shadingTimes), median(summary.resolveTimes),
+            static_cast<unsigned long long>(result.aaStats.coverage_tests),
+            static_cast<unsigned long long>(result.aaStats.covered_samples),
+            static_cast<unsigned long long>(result.aaStats.shaded_samples),
+            static_cast<unsigned long long>(
+                result.refinementStats.selected_pixels),
+            static_cast<unsigned long long>(
+                result.refinementStats.edge_candidate_pixels),
+            static_cast<unsigned long long>(
+                result.refinementStats.high_variance_candidate_pixels),
+            static_cast<unsigned long long>(
+                result.refinementStats.requested_work),
+            static_cast<unsigned long long>(
+                result.refinementStats.granted_work),
+            static_cast<unsigned long long>(
+                result.refinementStats.work_budget),
+            static_cast<unsigned long long>(
+                result.refinementStats.budget_saturated),
+            static_cast<unsigned long long>(
+                result.aaStats.allocation_high_water),
+            result.aaStats.fallback,
+            static_cast<unsigned long long>(summary.checksum));
+    }
+    return vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0;
 }
 
 bool sameRenderCounts(const VoodkaEnhancedRendererStats& a,
@@ -1604,6 +1778,7 @@ int main(int argc, char** argv) {
     bool perspectiveOnly = false;
     bool tileSweep = false;
     bool outputModes = false;
+    bool aaBenchmark = false;
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
         if (argument == "--palette-only") {
@@ -1624,6 +1799,8 @@ int main(int argc, char** argv) {
             tileSweep = true;
         } else if (argument == "--output-modes") {
             outputModes = true;
+        } else if (argument == "--aa") {
+            aaBenchmark = true;
         } else if (argument == "--color-space" && i + 1 < argc) {
             const std::string value = argv[++i];
             if (value == "compatibility")
@@ -1638,7 +1815,7 @@ int main(int argc, char** argv) {
             }
         } else {
             std::fprintf(stderr,
-                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear|--anisotropic|--ewa|--simd|--perspective|--tile-sweep|--output-modes]\n");
+                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear|--anisotropic|--ewa|--simd|--perspective|--tile-sweep|--output-modes|--aa]\n");
             return 2;
         }
     }
@@ -1683,6 +1860,19 @@ int main(int argc, char** argv) {
 #endif
             colorSpaceName(g_colorSpace), kOutputModeSamples);
         return measureOutputModes(cpu, logicalProcessors, workload) ? 0 : 1;
+    }
+
+    if (aaBenchmark) {
+        std::fprintf(stderr,
+            "Enhanced renderer AA benchmark: CPU=%s logical=%u build=%s color-space=%s pairs=%u workers=1\n",
+            cpu, logicalProcessors,
+#if defined(NDEBUG)
+            "Release",
+#else
+            "non-Release",
+#endif
+            colorSpaceName(g_colorSpace), kAAModePairs);
+        return measureAAModes(cpu, logicalProcessors, workload) ? 0 : 1;
     }
 
     std::fprintf(stderr,

@@ -7,8 +7,10 @@ param(
     [int[]]$Parts = @(1, 2, 3, 4, 5, 6, 7, 8),
     [ValidateSet("exact", "enhanced")]
     [string[]]$Renderers = @("exact", "enhanced"),
-    [ValidateSet("none", "coverage4", "ssaa2", "ssaa4")]
+    [ValidateSet("none", "coverage4", "adaptive", "ssaa2", "ssaa4")]
     [string]$EnhancedAA = "ssaa2",
+    [ValidateRange(64, 16777216)]
+    [int]$AdaptiveBudget = 8192,
     [ValidateRange(2500, 30000)]
     [int]$AutoCloseMilliseconds = 3500
 )
@@ -70,7 +72,7 @@ try {
             )
             if ($renderer -eq "enhanced") {
                 $enhancedScale = switch ($EnhancedAA) {
-                    { $_ -in @("none", "coverage4") } { 1 }
+                    { $_ -in @("none", "coverage4", "adaptive") } { 1 }
                     "ssaa4" { 4 }
                     default { 2 }
                 }
@@ -82,6 +84,9 @@ try {
                     "--enhanced-color-space=display",
                     "--enhanced-output=indexed"
                 )
+                if ($EnhancedAA -eq "adaptive") {
+                    $arguments += "--aa-budget=$AdaptiveBudget"
+                }
             }
             Write-Host "Capturing $runName"
             $process = Start-Process -FilePath $Executable `

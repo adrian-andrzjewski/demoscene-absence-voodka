@@ -1,6 +1,7 @@
 // Optional C++ tiled renderer used by VOODKA_REFERENCE when explicitly
 // selected. The shipped VOODKA target keeps the exact assembly renderer.
 #include "enhanced_renderer.h"
+#include "aa_post_filter.h"
 #include "enhanced_renderer_simd.h"
 #include "render_resource_adapter.h"
 
@@ -9,6 +10,7 @@
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -61,6 +63,7 @@ constexpr uint32_t kColorCubeSide = 32;
 constexpr size_t kColorCubeEntries =
     static_cast<size_t>(kColorCubeSide) * kColorCubeSide * kColorCubeSide;
 constexpr int kPerspectiveBlockSize = 2;
+constexpr uint32_t kMaterialTimingSampleMask = 127;
 constexpr double kPerspectiveUvErrorTolerance = 1.0 / 4096.0;
 constexpr uint32_t kTrilinearLodWeightScale = 1u << 12;
 constexpr double kTrilinearBlockRelativeQThreshold = 1.0 / 256.0;
@@ -871,6 +874,9 @@ struct TileRenderStats {
     uint64_t shadedPixels = 0;
     uint64_t refinementRequested = 0;
     uint64_t refinementGranted = 0;
+    uint64_t materialShadingSampledNanoseconds = 0;
+    uint64_t materialShadingCalls = 0;
+    uint64_t materialShadingTimedCalls = 0;
     uint64_t nearestSamples = 0;
     uint64_t bilinearSamples = 0;
     uint64_t indexedTexelReads = 0;
@@ -879,6 +885,15 @@ struct TileRenderStats {
     uint64_t ewaFallbackSamples = 0;
     uint32_t maximumEwaTaps = 0;
 };
+
+using RendererClock = std::chrono::steady_clock;
+
+uint64_t elapsedNanoseconds(RendererClock::time_point start,
+                            RendererClock::time_point finish) {
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(finish - start)
+            .count());
+}
 
 struct PaletteSearchNode {
     uint32_t color[3]{};
@@ -1344,9 +1359,11 @@ public:
         if (activeFrame_ ||
             config.struct_size < sizeof(VoodkaEnhancedAAConfigV1) ||
             config.version != VK_ENHANCED_AA_CONFIG_VERSION_1 ||
-            config.mode > VK_ENHANCED_AA_COVERAGE4 ||
+            config.mode > VK_ENHANCED_AA_ADAPTIVE ||
             (config.mode == VK_ENHANCED_AA_COVERAGE4 &&
              options_.scale != 1) ||
+            (config.mode == VK_ENHANCED_AA_ADAPTIVE &&
+             (options_.scale != 1 || config.refinement_budget < 64)) ||
             (config.sample_shading &
              ~(VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
                VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS)) != 0 ||
@@ -1356,10 +1373,42 @@ public:
         return 1;
     }
 
+    int configurePostFilter(const VoodkaEnhancedPostFilterConfigV1& config) {
+        if (activeFrame_ ||
+            config.struct_size < sizeof(VoodkaEnhancedPostFilterConfigV1) ||
+            config.version != VK_ENHANCED_POST_FILTER_CONFIG_VERSION_1 ||
+            config.mode > VK_ENHANCED_POST_FILTER_FXAA ||
+            config.reserved != 0 ||
+            (config.mode == VK_ENHANCED_POST_FILTER_FXAA &&
+             (options_.renderer != VK_ENHANCED_RENDERER_TILED ||
+              outputMode_ != VK_ENHANCED_OUTPUT_RGBA8)))
+            return 0;
+        if (config.mode == VK_ENHANCED_POST_FILTER_NONE) {
+            std::vector<uint8_t>().swap(rgbaPostFilterScratch_);
+            postFilterMode_ = config.mode;
+            return 1;
+        }
+
+        std::vector<uint8_t> scratch;
+        try {
+            scratch.resize(static_cast<size_t>(kLogicalWidth) * kLogicalHeight * 4u);
+        } catch (...) {
+            return 0;
+        }
+        FrameStoragePlan storage = currentFrameStoragePlan();
+        storage.rgbaPostFilterScratch = scratch.capacity();
+        if (!frameStorageWithinBudget(storage)) return 0;
+        rgbaPostFilterScratch_.swap(scratch);
+        postFilterMode_ = config.mode;
+        return 1;
+    }
+
     void setStatsEnabled(bool enabled) { statsEnabled_ = enabled; }
 
     int setOutputMode(uint32_t mode) {
-        if (activeFrame_ || mode > VK_ENHANCED_OUTPUT_RGBA8) return 0;
+        if (activeFrame_ || mode > VK_ENHANCED_OUTPUT_RGBA8 ||
+            (postFilterMode_ == VK_ENHANCED_POST_FILTER_FXAA &&
+             mode != VK_ENHANCED_OUTPUT_RGBA8)) return 0;
         outputMode_ = mode;
         rgbaFrameReady_ = false;
         enhancedFrameReady_ = false;
@@ -1377,6 +1426,10 @@ public:
         if (!frame || !rgbaFrameReady_ ||
             outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 || rgbaOutput_.empty())
             return 0;
+        if (!applyPostFilter()) {
+            rgbaFrameReady_ = false;
+            return 0;
+        }
         frame->struct_size = sizeof(VoodkaEnhancedRgbaFrameV1);
         frame->version = 1;
         frame->pixels = rgbaOutput_.data();
@@ -1449,10 +1502,18 @@ public:
         if (outputMode_ == VK_ENHANCED_OUTPUT_RGBA8) {
             constexpr size_t outputBytes =
                 static_cast<size_t>(kLogicalWidth) * kLogicalHeight * 4u;
+            FrameStoragePlan storage = currentFrameStoragePlan();
+            storage.rgbaOutput = std::max(storage.rgbaOutput, outputBytes);
+            if (!frameStorageWithinBudget(storage))
+                return VK_ENHANCED_PRESENTATION_FALLBACK;
             try {
                 if (rgbaOutput_.size() != outputBytes)
                     rgbaOutput_.resize(outputBytes);
             } catch (...) {
+                return VK_ENHANCED_PRESENTATION_FALLBACK;
+            }
+            if (!frameStorageWithinBudget(currentFrameStoragePlan())) {
+                std::vector<uint8_t>().swap(rgbaOutput_);
                 return VK_ENHANCED_PRESENTATION_FALLBACK;
             }
 
@@ -1503,6 +1564,19 @@ public:
     uint32_t getLastAAStats(VoodkaEnhancedAAStatsV1* stats) const {
         if (!stats || !hasLastAAStats_) return 0;
         *stats = lastAAStats_;
+        return 1;
+    }
+
+    uint32_t getLastTimingStats(VoodkaEnhancedTimingStatsV1* stats) const {
+        if (!stats || !hasLastTimingStats_) return 0;
+        *stats = lastTimingStats_;
+        return 1;
+    }
+
+    uint32_t getLastRefinementStats(
+        VoodkaEnhancedRefinementStatsV1* stats) const {
+        if (!stats || !hasLastRefinementStats_) return 0;
+        *stats = lastRefinementStats_;
         return 1;
     }
 
@@ -1674,6 +1748,7 @@ public:
         rgbaFrameReady_ = false;
         sceneFrameContractActive_ = false;
         projectedSceneProfile_ = nullptr;
+        hasLastTimingStats_ = false;
 
         rasterScale_ =
             aaConfig_.mode == VK_ENHANCED_AA_COVERAGE4 ||
@@ -1686,8 +1761,29 @@ public:
         frameAAStats_.version = VK_ENHANCED_AA_STATS_VERSION_1;
         frameAAStats_.requested_mode = aaConfig_.mode;
         frameAAStats_.active_mode = activeAAMode_;
+        frameTimingStats_ = {};
+        frameTimingStats_.struct_size = sizeof(VoodkaEnhancedTimingStatsV1);
+        frameTimingStats_.version = 1;
+        hasLastRefinementStats_ = false;
+        frameRefinementStats_ = {};
+        frameRefinementStats_.struct_size =
+            sizeof(VoodkaEnhancedRefinementStatsV1);
+        frameRefinementStats_.version = 1;
+        frameRefinementStats_.work_budget =
+            activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE
+                ? aaConfig_.refinement_budget : 0;
 
         const auto prepareStorage = [&](uint32_t scale) -> uint32_t {
+            const size_t logicalPixels =
+                static_cast<size_t>(frame->width) * frame->height;
+            if (activeAAMode_ != VK_ENHANCED_AA_ADAPTIVE) {
+                std::vector<uint8_t>().swap(adaptiveCandidateFlags_);
+                std::vector<uint32_t>().swap(adaptiveCandidateCost_);
+                std::vector<uint32_t>().swap(adaptiveCandidateMap_);
+                std::vector<uint8_t>().swap(refinementColor_);
+                std::vector<uint16_t>().swap(refinementWorkingColor_);
+                std::vector<float>().swap(refinementDepth_);
+            }
             const uint32_t width = frame->width * scale;
             const uint32_t height = frame->height * scale;
             const size_t pixels = static_cast<size_t>(width) * height;
@@ -1700,12 +1796,37 @@ public:
                 storage.rgbaOutput = std::max(
                     storage.rgbaOutput,
                     static_cast<size_t>(frame->width) * frame->height * 4u);
+            if (postFilterMode_ == VK_ENHANCED_POST_FILTER_FXAA)
+                storage.rgbaPostFilterScratch = std::max(
+                    storage.rgbaPostFilterScratch,
+                    static_cast<size_t>(frame->width) * frame->height * 4u);
             if (options_.zbuffer)
                 storage.depth = std::max(storage.depth, pixels);
-            if (statsEnabled_ && activeAAMode_ != VK_ENHANCED_AA_NONE)
+            if ((statsEnabled_ &&
+                 activeAAMode_ != VK_ENHANCED_AA_NONE) ||
+                activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE)
                 storage.coveragePixelFlags = std::max(
-                    storage.coveragePixelFlags,
-                    static_cast<size_t>(frame->width) * frame->height);
+                    storage.coveragePixelFlags, logicalPixels);
+            if (activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
+                const size_t maxRefinementPixels = std::min(
+                    logicalPixels,
+                    static_cast<size_t>(aaConfig_.refinement_budget) / 64u);
+                storage.adaptiveCandidateFlags = std::max(
+                    storage.adaptiveCandidateFlags, logicalPixels);
+                storage.adaptiveCandidateCost = std::max(
+                    storage.adaptiveCandidateCost, logicalPixels);
+                storage.adaptiveCandidateMap = std::max(
+                    storage.adaptiveCandidateMap, logicalPixels);
+                storage.refinementColor = std::max(
+                    storage.refinementColor, maxRefinementPixels * 64u);
+                if (outputMode_ != VK_ENHANCED_OUTPUT_INDEXED)
+                    storage.refinementWorkingColor = std::max(
+                        storage.refinementWorkingColor,
+                        maxRefinementPixels * 64u * 3u);
+                if (options_.zbuffer)
+                    storage.refinementDepth = std::max(
+                        storage.refinementDepth, maxRefinementPixels * 64u);
+            }
             if (!frameStorageWithinBudget(storage))
                 return VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET;
 
@@ -1734,9 +1855,29 @@ public:
                     depth_.resize(pixels);
                 else
                     depth_.clear();
-                if (statsEnabled_ && activeAAMode_ != VK_ENHANCED_AA_NONE)
+                if (activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
+                    const size_t maxRefinementPixels = std::min(
+                        logicalPixels,
+                        static_cast<size_t>(aaConfig_.refinement_budget) / 64u);
+                    adaptiveCandidateFlags_.assign(logicalPixels, 0);
+                    adaptiveCandidateCost_.assign(logicalPixels, 0);
+                    adaptiveCandidateMap_.assign(logicalPixels, 0);
+                    refinementColor_.resize(maxRefinementPixels * 64u);
+                    if (outputMode_ != VK_ENHANCED_OUTPUT_INDEXED)
+                        refinementWorkingColor_.resize(
+                            maxRefinementPixels * 64u * 3u);
+                    else
+                        refinementWorkingColor_.clear();
+                    if (options_.zbuffer)
+                        refinementDepth_.resize(maxRefinementPixels * 64u);
+                    else
+                        refinementDepth_.clear();
+                }
+                if ((statsEnabled_ &&
+                     activeAAMode_ != VK_ENHANCED_AA_NONE) ||
+                    activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE)
                     coveragePixelFlags_.assign(
-                        static_cast<size_t>(frame->width) * frame->height, 0);
+                        logicalPixels, 0);
                 else
                     coveragePixelFlags_.clear();
                 prepared_.clear();
@@ -1763,6 +1904,12 @@ public:
             std::vector<uint8_t>().swap(rgbaOutput_);
             std::vector<float>().swap(depth_);
             std::vector<uint8_t>().swap(coveragePixelFlags_);
+            std::vector<uint8_t>().swap(adaptiveCandidateFlags_);
+            std::vector<uint32_t>().swap(adaptiveCandidateCost_);
+            std::vector<uint32_t>().swap(adaptiveCandidateMap_);
+            std::vector<uint8_t>().swap(refinementColor_);
+            std::vector<uint16_t>().swap(refinementWorkingColor_);
+            std::vector<float>().swap(refinementDepth_);
             storageFailure = prepareStorage(rasterScale_);
         }
         if (storageFailure != VK_ENHANCED_AA_FALLBACK_NONE) {
@@ -2010,15 +2157,38 @@ public:
         // into the still-unmodified indexed target.
         if (!fallback_) {
             try {
+                const auto setupStart = statsEnabled_
+                    ? RendererClock::now() : RendererClock::time_point{};
                 if (!preparePrimitives()) {
                     fallbackAll();
                 } else {
                     applyAnisotropicQualityBudget();
                     frameTileSize_ = tileSizeForCurrentBuild();
-                    if (!buildTileBins() || !rasterizeTiles())
+                    const bool binsReady = buildTileBins();
+                    if (statsEnabled_)
+                        frameTimingStats_.setup_wall_ns = elapsedNanoseconds(
+                            setupStart, RendererClock::now());
+                    const auto rasterStart = statsEnabled_
+                        ? RendererClock::now() : RendererClock::time_point{};
+                    bool rasterReady = binsReady && rasterizeTiles();
+                    if (rasterReady &&
+                        activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE)
+                        rasterReady = selectAdaptiveRefinements() &&
+                                      rasterizeAdaptiveRefinements();
+                    if (!rasterReady) {
                         fallbackAll();
-                    else
+                    } else {
+                        if (statsEnabled_)
+                            frameTimingStats_.raster_wall_ns = elapsedNanoseconds(
+                                rasterStart, RendererClock::now());
+                        const auto resolveStart = statsEnabled_
+                            ? RendererClock::now()
+                            : RendererClock::time_point{};
                         resolveToLogicalFramebuffer();
+                        if (statsEnabled_)
+                            frameTimingStats_.resolve_wall_ns = elapsedNanoseconds(
+                                resolveStart, RendererClock::now());
+                    }
                 }
             } catch (...) {
                 fallbackAll();
@@ -2033,6 +2203,8 @@ public:
             frameStats_.primitive_count = prepared_.size();
             frameStats_.tile_count = static_cast<uint64_t>(tilesX_) * tilesY_;
             frameStats_.fallback = fallback_ ? 1u : 0u;
+            frameTimingStats_.frame_id = frameStats_.frame_id;
+            frameRefinementStats_.frame_id = frameStats_.frame_id;
             frameAAStats_.frame_id = frameStats_.frame_id;
             frameAAStats_.active_mode = activeAAMode_;
             frameAAStats_.fallback_reason = aaFallbackReason_;
@@ -2040,6 +2212,11 @@ public:
                 fallback_ || aaFallbackReason_ != VK_ENHANCED_AA_FALLBACK_NONE;
             frameAAStats_.allocation_high_water = frameStorageBytes();
             if (fallback_) {
+                frameTimingStats_.setup_wall_ns = 0;
+                frameTimingStats_.raster_wall_ns = 0;
+                frameTimingStats_.material_shading_worker_ns = 0;
+                frameTimingStats_.resolve_wall_ns = 0;
+                frameTimingStats_.post_filter_wall_ns = 0;
                 frameStats_.covered_samples = 0;
                 frameStats_.shaded_samples = 0;
                 frameStats_.nearest_samples = 0;
@@ -2053,6 +2230,10 @@ public:
                 frameAAStats_.resolved_edge_pixels = 0;
                 frameAAStats_.refinement_requested = 0;
                 frameAAStats_.refinement_granted = 0;
+                frameRefinementStats_.requested_work = 0;
+                frameRefinementStats_.granted_work = 0;
+                frameRefinementStats_.selected_pixels = 0;
+                frameRefinementStats_.budget_saturated = 0;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
                 frameEwaStats_ = {};
@@ -2060,7 +2241,11 @@ public:
             }
             lastStats_ = frameStats_;
             lastAAStats_ = frameAAStats_;
+            lastTimingStats_ = frameTimingStats_;
+            lastRefinementStats_ = frameRefinementStats_;
             hasLastAAStats_ = true;
+            hasLastTimingStats_ = true;
+            hasLastRefinementStats_ = true;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
             lastEwaStats_ = frameEwaStats_;
@@ -2069,6 +2254,8 @@ public:
         } else {
             hasLastStats_ = false;
             hasLastAAStats_ = false;
+            hasLastTimingStats_ = false;
+            hasLastRefinementStats_ = false;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
             lastEwaStats_ = {};
@@ -2086,6 +2273,34 @@ public:
     }
 
 private:
+    bool applyPostFilter() {
+        if (postFilterMode_ == VK_ENHANCED_POST_FILTER_NONE) return true;
+        constexpr uint32_t rowStride = kLogicalWidth * 4u;
+        constexpr size_t outputBytes =
+            static_cast<size_t>(rowStride) * kLogicalHeight;
+        const auto filterStart = statsEnabled_
+            ? RendererClock::now() : RendererClock::time_point{};
+        if (postFilterMode_ != VK_ENHANCED_POST_FILTER_FXAA ||
+            outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 ||
+            rgbaOutput_.size() < outputBytes ||
+            rgbaPostFilterScratch_.size() < outputBytes ||
+            !voodka::render::applyFxaaRgba8(
+                rgbaOutput_.data(), rowStride,
+                rgbaPostFilterScratch_.data(), rowStride,
+                kLogicalWidth, kLogicalHeight))
+            return false;
+        rgbaOutput_.swap(rgbaPostFilterScratch_);
+        if (statsEnabled_) {
+            const uint64_t elapsed = elapsedNanoseconds(
+                filterStart, RendererClock::now());
+            if (activeFrame_)
+                frameTimingStats_.post_filter_wall_ns += elapsed;
+            else if (hasLastTimingStats_)
+                lastTimingStats_.post_filter_wall_ns += elapsed;
+        }
+        return true;
+    }
+
     bool makeProjectedTextureView(
         const uint8_t* pixels, uint32_t width, uint32_t height,
         uint32_t rowStride, int32_t indexOffset,
@@ -2130,8 +2345,15 @@ private:
         size_t color = 0;
         size_t workingColor = 0;
         size_t rgbaOutput = 0;
+        size_t rgbaPostFilterScratch = 0;
         size_t depth = 0;
         size_t coveragePixelFlags = 0;
+        size_t adaptiveCandidateFlags = 0;
+        size_t adaptiveCandidateCost = 0;
+        size_t adaptiveCandidateMap = 0;
+        size_t refinementColor = 0;
+        size_t refinementWorkingColor = 0;
+        size_t refinementDepth = 0;
         size_t tileCounts = 0;
         size_t tileOffsets = 0;
         size_t tileCursor = 0;
@@ -2170,8 +2392,15 @@ private:
             color_.capacity(),
             workingColor_.capacity(),
             rgbaOutput_.capacity(),
+            rgbaPostFilterScratch_.capacity(),
             depth_.capacity(),
             coveragePixelFlags_.capacity(),
+            adaptiveCandidateFlags_.capacity(),
+            adaptiveCandidateCost_.capacity(),
+            adaptiveCandidateMap_.capacity(),
+            refinementColor_.capacity(),
+            refinementWorkingColor_.capacity(),
+            refinementDepth_.capacity(),
             tileCounts_.capacity(),
             tileOffsets_.capacity(),
             tileCursor_.capacity(),
@@ -2196,9 +2425,21 @@ private:
             !addStorageBytes(total, plan.color, sizeof(uint8_t)) ||
             !addStorageBytes(total, plan.workingColor, sizeof(uint16_t)) ||
             !addStorageBytes(total, plan.rgbaOutput, sizeof(uint8_t)) ||
+            !addStorageBytes(total, plan.rgbaPostFilterScratch, sizeof(uint8_t)) ||
             !addStorageBytes(total, plan.depth, sizeof(float)) ||
             !addStorageBytes(total, plan.coveragePixelFlags,
                              sizeof(uint8_t)) ||
+            !addStorageBytes(total, plan.adaptiveCandidateFlags,
+                             sizeof(uint8_t)) ||
+            !addStorageBytes(total, plan.adaptiveCandidateCost,
+                             sizeof(uint32_t)) ||
+            !addStorageBytes(total, plan.adaptiveCandidateMap,
+                             sizeof(uint32_t)) ||
+            !addStorageBytes(total, plan.refinementColor,
+                             sizeof(uint8_t)) ||
+            !addStorageBytes(total, plan.refinementWorkingColor,
+                             sizeof(uint16_t)) ||
+            !addStorageBytes(total, plan.refinementDepth, sizeof(float)) ||
             !addStorageBytes(total, plan.tileCounts, sizeof(uint32_t)) ||
             !addStorageBytes(total, plan.tileOffsets, sizeof(uint32_t)) ||
             !addStorageBytes(total, plan.tileCursor, sizeof(uint32_t)) ||
@@ -2220,8 +2461,19 @@ private:
             !addStorageBytes(total, plan.color, sizeof(uint8_t)) ||
             !addStorageBytes(total, plan.workingColor, sizeof(uint16_t)) ||
             !addStorageBytes(total, plan.rgbaOutput, sizeof(uint8_t)) ||
+            !addStorageBytes(total, plan.rgbaPostFilterScratch, sizeof(uint8_t)) ||
             !addStorageBytes(total, plan.depth, sizeof(float)) ||
             !addStorageBytes(total, plan.coveragePixelFlags, sizeof(uint8_t)) ||
+            !addStorageBytes(total, plan.adaptiveCandidateFlags,
+                             sizeof(uint8_t)) ||
+            !addStorageBytes(total, plan.adaptiveCandidateCost,
+                             sizeof(uint32_t)) ||
+            !addStorageBytes(total, plan.adaptiveCandidateMap,
+                             sizeof(uint32_t)) ||
+            !addStorageBytes(total, plan.refinementColor, sizeof(uint8_t)) ||
+            !addStorageBytes(total, plan.refinementWorkingColor,
+                             sizeof(uint16_t)) ||
+            !addStorageBytes(total, plan.refinementDepth, sizeof(float)) ||
             !addStorageBytes(total, plan.tileCounts, sizeof(uint32_t)) ||
             !addStorageBytes(total, plan.tileOffsets, sizeof(uint32_t)) ||
             !addStorageBytes(total, plan.tileCursor, sizeof(uint32_t)) ||
@@ -3661,6 +3913,11 @@ private:
                       [this](uint32_t tile) {
                           renderTile(tile, statsEnabled_ ? &tileStats_[tile] : nullptr);
                       }, parallel);
+        if (statsEnabled_) accumulateTileStats();
+        return true;
+    }
+
+    void accumulateTileStats() {
         if (statsEnabled_) {
             for (const TileRenderStats& tile : tileStats_) {
                 frameStats_.covered_samples += tile.coveredSamples;
@@ -3676,6 +3933,11 @@ private:
                 frameAAStats_.refinement_requested +=
                     tile.refinementRequested;
                 frameAAStats_.refinement_granted += tile.refinementGranted;
+                if (tile.materialShadingTimedCalls != 0)
+                    frameTimingStats_.material_shading_worker_ns +=
+                        tile.materialShadingSampledNanoseconds *
+                        tile.materialShadingCalls /
+                        tile.materialShadingTimedCalls;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
                 frameEwaStats_.ewa_samples += tile.ewaSamples;
@@ -3687,6 +3949,166 @@ private:
 #endif
             }
         }
+    }
+
+    bool rasterizeAdaptiveRefinements() {
+        if (frameRefinementStats_.selected_pixels == 0) return true;
+        const uint32_t tileCount = tilesX_ * tilesY_;
+        const bool parallel = shouldParallelizeTiles(tileCount);
+        if (statsEnabled_)
+            std::fill(tileStats_.begin(), tileStats_.end(), TileRenderStats{});
+        executor_.run(tileCount,
+                      [this](uint32_t tile) {
+                          renderAdaptiveRefinementTile(
+                              tile, statsEnabled_ ? &tileStats_[tile] : nullptr);
+                      }, parallel);
+        if (statsEnabled_) accumulateTileStats();
+        return true;
+    }
+
+    bool selectAdaptiveRefinements() {
+        const size_t logicalPixels =
+            static_cast<size_t>(frame_->width) * frame_->height;
+        if (adaptiveCandidateFlags_.size() < logicalPixels ||
+            adaptiveCandidateCost_.size() < logicalPixels ||
+            adaptiveCandidateMap_.size() < logicalPixels ||
+            refinementColor_.empty())
+            return false;
+
+        const uint32_t varianceThreshold =
+            options_.color_space == VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT
+                ? 4096u
+                : options_.color_space ==
+                      VK_ENHANCED_COLOR_SPACE_COMPATIBILITY
+                    ? 6u : 24u;
+        const auto sampleComponent = [this](size_t sample, uint32_t channel) {
+            if (!workingColor_.empty())
+                return static_cast<uint32_t>(
+                    workingColor_[sample * 3u + channel]);
+            return paletteWorkingComponent(color_[sample], channel);
+        };
+        for (uint32_t y = 0; y < frame_->height; ++y) {
+            for (uint32_t x = 0; x < frame_->width; ++x) {
+                const size_t logicalPixel =
+                    static_cast<size_t>(y) * frame_->width + x;
+                if (coveragePixelFlags_.empty() ||
+                    coveragePixelFlags_[logicalPixel] == 0)
+                    continue;
+                const size_t first =
+                    static_cast<size_t>(y * 2u) * pitch_ + x * 2u;
+                const size_t samples[4] = {
+                    first, first + 1, first + pitch_, first + pitch_ + 1};
+                bool highVariance = false;
+                for (uint32_t channel = 0; channel < 3 && !highVariance;
+                     ++channel) {
+                    uint32_t minimum = sampleComponent(samples[0], channel);
+                    uint32_t maximum = minimum;
+                    for (uint32_t i = 1; i < 4; ++i) {
+                        const uint32_t component =
+                            sampleComponent(samples[i], channel);
+                        minimum = std::min(minimum, component);
+                        maximum = std::max(maximum, component);
+                    }
+                    highVariance = maximum - minimum >= varianceThreshold;
+                }
+                if (highVariance)
+                    adaptiveCandidateFlags_[logicalPixel] |= 0x04u;
+            }
+        }
+
+        std::fill_n(adaptiveCandidateCost_.begin(), logicalPixels, 0u);
+        for (const PreparedPrimitive& primitive : prepared_) {
+            if (primitive.kind != PrimitiveKind::Triangle) continue;
+            const int minX = std::max(0, primitive.minX / 2);
+            const int maxX = std::min(
+                static_cast<int>(frame_->width) - 1, primitive.maxX / 2);
+            const int minY = std::max(0, primitive.minY / 2);
+            const int maxY = std::min(
+                static_cast<int>(frame_->height) - 1, primitive.maxY / 2);
+            for (int y = minY; y <= maxY; ++y) {
+                const size_t row = static_cast<size_t>(y) * frame_->width;
+                for (int x = minX; x <= maxX; ++x) {
+                    const size_t logicalPixel = row + static_cast<size_t>(x);
+                    if (adaptiveCandidateFlags_[logicalPixel] == 0) continue;
+                    adaptiveCandidateCost_[logicalPixel] += 64u;
+                }
+            }
+        }
+
+        uint64_t requestedWork = 0;
+        uint64_t edgeCandidates = 0;
+        uint64_t highVarianceCandidates = 0;
+        for (size_t pixel = 0; pixel < logicalPixels; ++pixel) {
+            const uint8_t flags = adaptiveCandidateFlags_[pixel];
+            if ((flags & (0x01u | 0x02u)) != 0) ++edgeCandidates;
+            if ((flags & 0x04u) != 0) ++highVarianceCandidates;
+            if (flags != 0)
+                requestedWork += adaptiveCandidateCost_[pixel];
+        }
+
+        const uint64_t budget = aaConfig_.refinement_budget;
+        const size_t slotCapacity = refinementColor_.size() / 64u;
+        uint64_t grantedWork = 0;
+        uint64_t selectedPixels = 0;
+        size_t nextSlot = 0;
+        std::fill(tileCursor_.begin(), tileCursor_.end(), 0u);
+        constexpr uint8_t kRefinementPriorities[] = {0x01u, 0x02u, 0x04u};
+        for (const uint8_t priority : kRefinementPriorities) {
+            for (size_t pixel = 0; pixel < logicalPixels; ++pixel) {
+                const uint8_t flags = adaptiveCandidateFlags_[pixel];
+                if ((flags & priority) == 0 || adaptiveCandidateMap_[pixel] != 0)
+                    continue;
+                const uint64_t cost = adaptiveCandidateCost_[pixel];
+                if (cost == 0 || cost > budget - grantedWork ||
+                    nextSlot >= slotCapacity)
+                    continue;
+                adaptiveCandidateMap_[pixel] =
+                    static_cast<uint32_t>(nextSlot + 1u);
+                const uint32_t x = static_cast<uint32_t>(pixel % frame_->width);
+                const uint32_t y = static_cast<uint32_t>(pixel / frame_->width);
+                const uint32_t internalX = x * 2u;
+                const uint32_t internalY = y * 2u;
+                const uint32_t tile =
+                    (internalY / frameTileSize_) * tilesX_ +
+                    internalX / frameTileSize_;
+                if (tile >= tileCursor_.size()) return false;
+                tileCursor_[tile] = 1;
+                const uint8_t background = backbuffer_[
+                    static_cast<size_t>(y) * frame_->pitch + x];
+                std::fill_n(refinementColor_.begin() + nextSlot * 64u,
+                            64u, background);
+                if (!refinementWorkingColor_.empty()) {
+                    for (uint32_t channel = 0; channel < 3; ++channel) {
+                        const uint16_t component =
+                            static_cast<uint16_t>(paletteWorkingComponent(
+                                background, channel));
+                        for (uint32_t sample = 0; sample < 64; ++sample)
+                            refinementWorkingColor_[
+                                nextSlot * 64u * 3u + sample * 3u + channel] =
+                                    component;
+                    }
+                }
+                if (!refinementDepth_.empty())
+                    std::fill_n(refinementDepth_.begin() + nextSlot * 64u,
+                                64u, 0.0f);
+                grantedWork += cost;
+                ++selectedPixels;
+                ++nextSlot;
+            }
+        }
+
+        frameRefinementStats_.frame_id = renderFrameSerial_ + 1u;
+        frameRefinementStats_.requested_work = requestedWork;
+        frameRefinementStats_.granted_work = grantedWork;
+        frameRefinementStats_.work_budget = budget;
+        frameRefinementStats_.selected_pixels = selectedPixels;
+        frameRefinementStats_.edge_candidate_pixels = edgeCandidates;
+        frameRefinementStats_.high_variance_candidate_pixels =
+            highVarianceCandidates;
+        frameRefinementStats_.budget_saturated =
+            requestedWork > grantedWork ? 1u : 0u;
+        frameAAStats_.refinement_requested = requestedWork;
+        frameAAStats_.refinement_granted = grantedWork;
         return true;
     }
 
@@ -3706,7 +4128,8 @@ private:
                 const bool fast = (p.texture.flags & kTextureSamplingFast256Repeat) != 0;
                 const bool hasSecondary = p.materialOperation ==
                     VK_ENHANCED_PROJECTED_MATERIAL_INDEX_ADD;
-                if (activeAAMode_ == VK_ENHANCED_AA_COVERAGE4) {
+                if (activeAAMode_ == VK_ENHANCED_AA_COVERAGE4 ||
+                    activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
                     switch (options_.color_space) {
                     case VK_ENHANCED_COLOR_SPACE_COMPATIBILITY:
                         if (hasSecondary)
@@ -3803,8 +4226,267 @@ private:
         }
     }
 
+    void renderAdaptiveRefinementTile(uint32_t tile,
+                                      TileRenderStats* stats) {
+        if (tile >= tileCursor_.size() || tileCursor_[tile] == 0) return;
+        const uint32_t tileSize = frameTileSize_;
+        const uint32_t tx = tile % tilesX_;
+        const uint32_t ty = tile / tilesX_;
+        const int tileMinX = static_cast<int>(tx * tileSize / 2u);
+        const int tileMinY = static_cast<int>(ty * tileSize / 2u);
+        const int tileMaxX = std::min(
+            static_cast<int>((tx * tileSize + tileSize - 1u) / 2u),
+            static_cast<int>(frame_->width) - 1);
+        const int tileMaxY = std::min(
+            static_cast<int>((ty * tileSize + tileSize - 1u) / 2u),
+            static_cast<int>(frame_->height) - 1);
+        for (uint32_t i = tileOffsets_[tile]; i < tileOffsets_[tile + 1]; ++i) {
+            const PreparedPrimitive& p = prepared_[refs_[i]];
+            if (p.kind != PrimitiveKind::Triangle) continue;
+            const bool fast = (p.texture.flags &
+                               kTextureSamplingFast256Repeat) != 0;
+            const bool hasSecondary = p.materialOperation ==
+                VK_ENHANCED_PROJECTED_MATERIAL_INDEX_ADD;
+            switch (options_.color_space) {
+            case VK_ENHANCED_COLOR_SPACE_COMPATIBILITY:
+                if (hasSecondary)
+                    rasterTriangleAdaptiveRefinement<false,
+                        VK_ENHANCED_COLOR_SPACE_COMPATIBILITY, true>(
+                            p, tileMinX, tileMinY, tileMaxX, tileMaxY, stats);
+                else if (fast)
+                    rasterTriangleAdaptiveRefinement<true,
+                        VK_ENHANCED_COLOR_SPACE_COMPATIBILITY, false>(
+                            p, tileMinX, tileMinY, tileMaxX, tileMaxY, stats);
+                else
+                    rasterTriangleAdaptiveRefinement<false,
+                        VK_ENHANCED_COLOR_SPACE_COMPATIBILITY, false>(
+                            p, tileMinX, tileMinY, tileMaxX, tileMaxY, stats);
+                break;
+            case VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB:
+                rasterTriangleAdaptiveRefinement<false,
+                    VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB, false>(
+                        p, tileMinX, tileMinY, tileMaxX, tileMaxY, stats);
+                break;
+            case VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT:
+                rasterTriangleAdaptiveRefinement<false,
+                    VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT, false>(
+                        p, tileMinX, tileMinY, tileMaxX, tileMaxY, stats);
+                break;
+            default:
+                break;
+            }
+        }
+    }
+
+    template<bool FastTexture, uint32_t ColorSpace, bool HasSecondary>
+    void rasterTriangleAdaptiveRefinement(
+        const PreparedPrimitive& p, int tileMinX, int tileMinY,
+        int tileMaxX, int tileMaxY, TileRenderStats* stats) {
+        const ScreenVertex& v0 = p.vertex[0];
+        const ScreenVertex& v1 = p.vertex[1];
+        const ScreenVertex& v2 = p.vertex[2];
+        const int minX = std::max(tileMinX, p.minX / 2);
+        const int maxX = std::min(tileMaxX, p.maxX / 2);
+        const int minY = std::max(tileMinY, p.minY / 2);
+        const int maxY = std::min(tileMaxY, p.maxY / 2);
+        if (minX > maxX || minY > maxY) return;
+        const int64_t area = edge(v0, v1, v2.x, v2.y);
+        if (area <= 0) return;
+        const double inverseArea = 1.0 / static_cast<double>(area);
+        const bool tl0 = isTopLeft(v1, v2);
+        const bool tl1 = isTopLeft(v2, v0);
+        const bool tl2 = isTopLeft(v0, v1);
+        const auto covered = [&](int64_t e0, int64_t e1, int64_t e2) {
+            return (e0 > 0 || (e0 == 0 && tl0)) &&
+                   (e1 > 0 || (e1 == 0 && tl1)) &&
+                   (e2 > 0 || (e2 == 0 && tl2));
+        };
+        const double stepX0 = -static_cast<double>(v2.y - v1.y) * 256.0;
+        const double stepX1 = -static_cast<double>(v0.y - v2.y) * 256.0;
+        const double stepX2 = -static_cast<double>(v1.y - v0.y) * 256.0;
+        const double stepY0 = static_cast<double>(v2.x - v1.x) * 256.0;
+        const double stepY1 = static_cast<double>(v0.x - v2.x) * 256.0;
+        const double stepY2 = static_cast<double>(v1.x - v0.x) * 256.0;
+        const double dqdx = (stepX0 * v0.invDepth + stepX1 * v1.invDepth +
+                             stepX2 * v2.invDepth) * inverseArea;
+        const double dqdy = (stepY0 * v0.invDepth + stepY1 * v1.invDepth +
+                             stepY2 * v2.invDepth) * inverseArea;
+        const double duOverQdx = (stepX0 * v0.uOverDepth +
+                                  stepX1 * v1.uOverDepth +
+                                  stepX2 * v2.uOverDepth) * inverseArea;
+        const double duOverQdy = (stepY0 * v0.uOverDepth +
+                                  stepY1 * v1.uOverDepth +
+                                  stepY2 * v2.uOverDepth) * inverseArea;
+        const double dvOverQdx = (stepX0 * v0.vOverDepth +
+                                  stepX1 * v1.vOverDepth +
+                                  stepX2 * v2.vOverDepth) * inverseArea;
+        const double dvOverQdy = (stepY0 * v0.vOverDepth +
+                                  stepY1 * v1.vOverDepth +
+                                  stepY2 * v2.vOverDepth) * inverseArea;
+        double du1OverQdx = 0.0, du1OverQdy = 0.0;
+        double dv1OverQdx = 0.0, dv1OverQdy = 0.0;
+        if constexpr (HasSecondary) {
+            du1OverQdx = (stepX0 * v0.u1OverDepth +
+                          stepX1 * v1.u1OverDepth +
+                          stepX2 * v2.u1OverDepth) * inverseArea;
+            du1OverQdy = (stepY0 * v0.u1OverDepth +
+                          stepY1 * v1.u1OverDepth +
+                          stepY2 * v2.u1OverDepth) * inverseArea;
+            dv1OverQdx = (stepX0 * v0.v1OverDepth +
+                          stepX1 * v1.v1OverDepth +
+                          stepX2 * v2.v1OverDepth) * inverseArea;
+            dv1OverQdy = (stepY0 * v0.v1OverDepth +
+                          stepY1 * v1.v1OverDepth +
+                          stepY2 * v2.v1OverDepth) * inverseArea;
+        }
+        const double inverseWidth = p.texture.width != 0
+            ? 1.0 / p.texture.width : 0.0;
+        const double inverseHeight = p.texture.height != 0
+            ? 1.0 / p.texture.height : 0.0;
+        const auto shadeSample = [&](double q, double uOverQ,
+                                     double vOverQ, double u1OverQ,
+                                     double v1OverQ, uint16_t* workingOutput,
+                                     TileRenderStats* sampleStats) -> uint8_t {
+            if (!(q > 0.0) || !std::isfinite(q)) return 0;
+            PerspectiveUv footprint{};
+            const bool hasFootprint = recoverPerspectiveUv(
+                q, uOverQ, vOverQ,
+                dqdx * rasterScale_, dqdy * rasterScale_,
+                duOverQdx * rasterScale_, duOverQdy * rasterScale_,
+                dvOverQdx * rasterScale_, dvOverQdy * rasterScale_,
+                footprint);
+            const double u = hasFootprint ? footprint.u : uOverQ / q;
+            const double v = hasFootprint ? footprint.v : vOverQ / q;
+            if constexpr (HasSecondary) {
+                const uint8_t first = sampleIndexedNearestRaw(
+                    p.texture, u, v, sampleStats);
+                const uint8_t second = sampleIndexedNearestRaw(
+                    p.secondaryTexture, u1OverQ / q, v1OverQ / q,
+                    sampleStats);
+                const uint8_t index = static_cast<uint8_t>(
+                    static_cast<uint32_t>(first) +
+                    static_cast<uint32_t>(second));
+                storePaletteIndexColor<ColorSpace>(index, workingOutput);
+                return index;
+            } else if constexpr (FastTexture &&
+                         ColorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
+                return sampleColor256(p.texture.pixels, u, v, p.shade,
+                                      p.texture.filter, sampleStats,
+                                      workingOutput);
+            } else {
+                MipLodSelection lod{};
+                const MipLodSelection* selectedLod = nullptr;
+                TextureFootprint textureFootprint{};
+                const TextureFootprint* selectedFootprint = nullptr;
+                const bool hasMips =
+                    (p.generatedMips && !p.generatedMips->levels.empty()) ||
+                    p.authoredMipCount > 0;
+                if (hasFootprint && hasMips) {
+                    if (p.texture.filter == kTextureFilterTrilinear) {
+                        const uint32_t maxLevel = p.generatedMips
+                            ? static_cast<uint32_t>(p.generatedMips->levels.size())
+                            : p.authoredMipCount;
+                        lod = selectTrilinearMipLevels(footprint, maxLevel);
+                        if (lod.valid) selectedLod = &lod;
+                    } else if (p.texture.filter == kTextureFilterAnisotropic ||
+                               p.texture.filter == kTextureFilterEwa) {
+                        textureFootprint = analyzeTextureFootprint(footprint);
+                        if (textureFootprint.valid)
+                            selectedFootprint = &textureFootprint;
+                    }
+                }
+                return sampleColorGeneric<ColorSpace>(
+                    p.texture, u, v, p.shade, inverseWidth, inverseHeight,
+                    sampleStats, p.generatedMips, p.authoredMips,
+                    p.authoredMipCount,
+                    hasFootprint ? &footprint : nullptr,
+                    selectedLod, selectedFootprint, workingOutput);
+            }
+        };
+
+        for (int y = minY; y <= maxY; ++y) {
+            for (int x = minX; x <= maxX; ++x) {
+                const size_t logicalPixel =
+                    static_cast<size_t>(y) * frame_->width + x;
+                const uint32_t encodedSlot =
+                    adaptiveCandidateMap_[logicalPixel];
+                if (encodedSlot == 0) continue;
+                const size_t slotBase =
+                    static_cast<size_t>(encodedSlot - 1u) * 64u;
+                bool pixelShaded = false;
+                for (uint32_t sy = 0; sy < 8; ++sy) {
+                    for (uint32_t sx = 0; sx < 8; ++sx) {
+                        const uint32_t sampleIndex = sy * 8u + sx;
+                        const int64_t px = static_cast<int64_t>(x) * 512 +
+                                           static_cast<int64_t>(sx * 2u + 1u) * 32;
+                        const int64_t py = static_cast<int64_t>(y) * 512 +
+                                           static_cast<int64_t>(sy * 2u + 1u) * 32;
+                        const int64_t e0 = edge(v1, v2, px, py);
+                        const int64_t e1 = edge(v2, v0, px, py);
+                        const int64_t e2 = edge(v0, v1, px, py);
+                        if (stats) ++stats->coverageTests;
+                        if (!covered(e0, e1, e2)) continue;
+                        if (stats) ++stats->coveredSamples;
+                        const double w0 = e0 * inverseArea;
+                        const double w1 = e1 * inverseArea;
+                        const double w2 = 1.0 - w0 - w1;
+                        const double q = w0 * v0.invDepth +
+                                         w1 * v1.invDepth +
+                                         w2 * v2.invDepth;
+                        const size_t sample = slotBase + sampleIndex;
+                        if (!(q > 0.0) || (p.depthTest && options_.zbuffer &&
+                            q <= refinementDepth_[sample]))
+                            continue;
+                        if (p.depthTest && options_.zbuffer)
+                            refinementDepth_[sample] = static_cast<float>(q);
+                        const double uOverQ = w0 * v0.uOverDepth +
+                            w1 * v1.uOverDepth + w2 * v2.uOverDepth;
+                        const double vOverQ = w0 * v0.vOverDepth +
+                            w1 * v1.vOverDepth + w2 * v2.vOverDepth;
+                        double u1OverQ = 0.0, v1OverQ = 0.0;
+                        if constexpr (HasSecondary) {
+                            u1OverQ = w0 * v0.u1OverDepth +
+                                w1 * v1.u1OverDepth + w2 * v2.u1OverDepth;
+                            v1OverQ = w0 * v0.v1OverDepth +
+                                w1 * v1.v1OverDepth + w2 * v2.v1OverDepth;
+                        }
+                        uint16_t* workingOutput = refinementWorkingColor_.empty()
+                            ? nullptr
+                            : refinementWorkingColor_.data() + sample * 3u;
+                        const auto shadeOperation = [&]() {
+                            return shadeSample(q, uOverQ, vOverQ,
+                                u1OverQ, v1OverQ, workingOutput, stats);
+                        };
+                        uint8_t color = 0;
+                        if (!stats) {
+                            color = shadeOperation();
+                        } else {
+                            const uint64_t ordinal =
+                                stats->materialShadingCalls++;
+                            if ((ordinal & kMaterialTimingSampleMask) == 0) {
+                                const auto shadeStart = RendererClock::now();
+                                color = shadeOperation();
+                                stats->materialShadingSampledNanoseconds +=
+                                    elapsedNanoseconds(shadeStart,
+                                                       RendererClock::now());
+                                ++stats->materialShadingTimedCalls;
+                            } else {
+                                color = shadeOperation();
+                            }
+                            ++stats->shadedSamples;
+                        }
+                        refinementColor_[sample] = color;
+                        pixelShaded = true;
+                    }
+                }
+                if (stats && pixelShaded) ++stats->shadedPixels;
+            }
+        }
+    }
+
     void rasterPoint(const PreparedPrimitive& p, TileRenderStats* stats) {
-        if (activeAAMode_ == VK_ENHANCED_AA_COVERAGE4) {
+        if (activeAAMode_ == VK_ENHANCED_AA_COVERAGE4 ||
+            activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
             const int groupX = p.minX & ~1;
             const int groupY = p.minY & ~1;
             const size_t logicalPixel =
@@ -3862,7 +4544,9 @@ private:
                 stats->shadedSamples += visibleMask != 0;
                 stats->shadedPixels += visibleMask != 0;
             }
-            if (visibleMask != 0 && statsEnabled_ &&
+            if (visibleMask != 0 &&
+                (statsEnabled_ ||
+                 activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) &&
                 !coveragePixelFlags_.empty())
                 coveragePixelFlags_[logicalPixel] |= visibleMask;
             return;
@@ -4920,6 +5604,7 @@ private:
                                  double u1OverQ, double v1OverQ,
                                  uint16_t* workingOutput,
                                  TileRenderStats* sampleStats) -> uint8_t {
+            const auto shadeOperation = [&]() -> uint8_t {
             if (!(q > 0.0) || !std::isfinite(q)) return 0;
             PerspectiveUv footprint{};
             const bool hasFootprint = recoverPerspectiveUv(
@@ -4978,6 +5663,18 @@ private:
                     hasFootprint ? &footprint : nullptr,
                     selectedLod, selectedFootprint, workingOutput);
             }
+            };
+            if (!sampleStats) return shadeOperation();
+            const uint64_t sampleOrdinal =
+                sampleStats->materialShadingCalls++;
+            if ((sampleOrdinal & kMaterialTimingSampleMask) != 0)
+                return shadeOperation();
+            const auto shadeStart = RendererClock::now();
+            const uint8_t result = shadeOperation();
+            sampleStats->materialShadingSampledNanoseconds +=
+                elapsedNanoseconds(shadeStart, RendererClock::now());
+            ++sampleStats->materialShadingTimedCalls;
+            return result;
         };
 
         struct CoverageSample {
@@ -5052,8 +5749,39 @@ private:
                         ((coverageMask >> 3) & 1u);
                     if (visibleMask != 0) ++stats->coveredPixels;
                 }
+                if (activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE &&
+                    !adaptiveCandidateFlags_.empty()) {
+                    const int64_t logicalPixelX = groupX / 2;
+                    const int64_t logicalPixelY = groupY / 2;
+                    const int64_t x0 = logicalPixelX * 512;
+                    const int64_t x1 = (logicalPixelX + 1) * 512;
+                    const int64_t y0 = logicalPixelY * 512;
+                    const int64_t y1 = (logicalPixelY + 1) * 512;
+                    const auto edgeCrossesSquare = [&](const ScreenVertex& a,
+                                                       const ScreenVertex& b) {
+                        const int64_t values[4] = {
+                            edge(a, b, x0, y0), edge(a, b, x1, y0),
+                            edge(a, b, x0, y1), edge(a, b, x1, y1)};
+                        const auto limits = std::minmax_element(
+                            std::begin(values), std::end(values));
+                        return *limits.first <= 0 && *limits.second >= 0;
+                    };
+                    const bool edgeCrosses =
+                        edgeCrossesSquare(v1, v2) ||
+                        edgeCrossesSquare(v2, v0) ||
+                        edgeCrossesSquare(v0, v1);
+                    if (coverageMask != 0x0f && edgeCrosses) {
+                        const size_t logicalPixel =
+                            static_cast<size_t>(logicalPixelY) * frame_->width +
+                            static_cast<size_t>(logicalPixelX);
+                        adaptiveCandidateFlags_[logicalPixel] |=
+                            coverageMask == 0 ? 0x02u : 0x01u;
+                    }
+                }
                 if (visibleMask == 0) continue;
-                if (statsEnabled_ && !coveragePixelFlags_.empty()) {
+                if ((statsEnabled_ ||
+                     activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) &&
+                    !coveragePixelFlags_.empty()) {
                     const size_t logicalPixel =
                         static_cast<size_t>(groupY / 2) * frame_->width +
                         groupX / 2;
@@ -5482,6 +6210,13 @@ private:
                             }
                             uint16_t* workingOutput = workingColor_.empty()
                                 ? nullptr : workingColor_.data() + pixel * 3u;
+                            const bool timeMaterialShading = stats &&
+                                ((stats->materialShadingCalls++ &
+                                  kMaterialTimingSampleMask) == 0);
+                            const auto materialShadingStart =
+                                timeMaterialShading
+                                    ? RendererClock::now()
+                                    : RendererClock::time_point{};
                             if constexpr (HasSecondary) {
                                 const double secondaryU =
                                     u1OverQ / sampleQ;
@@ -5545,6 +6280,12 @@ private:
                                     selectedMipLod, selectedFootprint,
                                     workingOutput);
                             }
+                            if (timeMaterialShading) {
+                                stats->materialShadingSampledNanoseconds +=
+                                    elapsedNanoseconds(materialShadingStart,
+                                                       RendererClock::now());
+                                ++stats->materialShadingTimedCalls;
+                            }
                         }
                     }
                     e0 += stepX0;
@@ -5581,7 +6322,9 @@ private:
     }
 
     void resolveToLogicalFramebuffer() {
-        if (statsEnabled_ && activeAAMode_ == VK_ENHANCED_AA_COVERAGE4) {
+        if (statsEnabled_ &&
+            (activeAAMode_ == VK_ENHANCED_AA_COVERAGE4 ||
+             activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE)) {
             frameAAStats_.covered_pixels = 0;
             frameAAStats_.resolved_edge_pixels = 0;
             for (uint32_t y = 0; y < frame_->height; ++y) {
@@ -5619,34 +6362,52 @@ private:
         }
         if (outputMode_ != VK_ENHANCED_OUTPUT_INDEXED) {
             const uint32_t scale = rasterScale_;
-            const uint32_t sampleCount = scale * scale;
             for (uint32_t y = 0; y < frame_->height; ++y) {
                 for (uint32_t x = 0; x < frame_->width; ++x) {
+                    const size_t logicalPixel =
+                        static_cast<size_t>(y) * frame_->width + x;
+                    const uint32_t encodedSlot =
+                        activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE
+                            ? adaptiveCandidateMap_[logicalPixel] : 0;
+                    const bool refined = encodedSlot != 0;
+                    const size_t refinementBase = refined
+                        ? static_cast<size_t>(encodedSlot - 1u) * 64u : 0;
+                    const uint32_t sampleCount = refined ? 64u : scale * scale;
                     uint32_t indexedSum[3]{};
                     uint32_t workingSum[3]{};
                     uint8_t firstIndex = 0;
                     bool identicalIndices = true;
                     const bool preserveIndexedOutput =
                         outputMode_ == VK_ENHANCED_OUTPUT_RGBA8;
-                    for (uint32_t sy = 0; sy < scale; ++sy) {
-                        for (uint32_t sx = 0; sx < scale; ++sx) {
+                    for (uint32_t sampleIndex = 0;
+                         sampleIndex < sampleCount; ++sampleIndex) {
+                        uint8_t index = 0;
+                        size_t workingOffset = 0;
+                        if (refined) {
+                            const size_t sample = refinementBase + sampleIndex;
+                            index = refinementColor_[sample];
+                            workingOffset = sample * 3u;
+                        } else {
+                            const uint32_t sx = sampleIndex % scale;
+                            const uint32_t sy = sampleIndex / scale;
                             const size_t pixel =
                                 static_cast<size_t>(y * scale + sy) * pitch_ +
                                 x * scale + sx;
-                            const uint8_t index = color_[pixel];
-                            const size_t workingOffset = pixel * 3u;
-                            for (uint32_t channel = 0; channel < 3; ++channel) {
-                                workingSum[channel] +=
-                                    workingColor_[workingOffset + channel];
-                                if (preserveIndexedOutput)
-                                    indexedSum[channel] +=
-                                        paletteWorkingComponent(index, channel);
-                            }
-                            if (preserveIndexedOutput) {
-                                if (sx == 0 && sy == 0) firstIndex = index;
-                                else if (index != firstIndex)
-                                    identicalIndices = false;
-                            }
+                            index = color_[pixel];
+                            workingOffset = pixel * 3u;
+                        }
+                        for (uint32_t channel = 0; channel < 3; ++channel) {
+                            workingSum[channel] += refined
+                                ? refinementWorkingColor_[workingOffset + channel]
+                                : workingColor_[workingOffset + channel];
+                            if (preserveIndexedOutput)
+                                indexedSum[channel] +=
+                                    paletteWorkingComponent(index, channel);
+                        }
+                        if (preserveIndexedOutput) {
+                            if (sampleIndex == 0) firstIndex = index;
+                            else if (index != firstIndex)
+                                identicalIndices = false;
                         }
                     }
                     uint8_t resolved = 0;
@@ -5669,7 +6430,7 @@ private:
                         else
                             resolved = quantizeWorkingColor(r, g, b);
                     }
-                    const size_t logicalPixel =
+                    const size_t targetPixel =
                         static_cast<size_t>(y) * frame_->pitch + x;
                     if (outputMode_ == VK_ENHANCED_OUTPUT_ORDERED_DITHER) {
                         const uint32_t r =
@@ -5680,7 +6441,7 @@ private:
                             (workingSum[2] + sampleCount / 2) / sampleCount;
                         resolved = orderedDitherPaletteIndex(r, g, b, x, y);
                     }
-                    backbuffer_[logicalPixel] = resolved;
+                    backbuffer_[targetPixel] = resolved;
 
                     if (outputMode_ == VK_ENHANCED_OUTPUT_RGBA8) {
                         const size_t rgbaOffset =
@@ -5709,24 +6470,42 @@ private:
         const uint32_t sampleCount = scale * scale;
         for (uint32_t y = 0; y < frame_->height; ++y) {
             for (uint32_t x = 0; x < frame_->width; ++x) {
+                const size_t logicalPixel =
+                    static_cast<size_t>(y) * frame_->width + x;
+                const uint32_t encodedSlot =
+                    activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE
+                        ? adaptiveCandidateMap_[logicalPixel] : 0;
+                const bool refined = encodedSlot != 0;
+                const size_t refinementBase = refined
+                    ? static_cast<size_t>(encodedSlot - 1u) * 64u : 0;
+                const uint32_t resolvedSampleCount = refined ? 64u : sampleCount;
                 uint32_t sum[3]{};
                 uint8_t firstIndex = 0;
                 bool identicalIndices = true;
-                for (uint32_t sy = 0; sy < scale; ++sy) {
-                    for (uint32_t sx = 0; sx < scale; ++sx) {
-                        const uint8_t index = color_[(y * scale + sy) * pitch_ + x * scale + sx];
-                        if (sx == 0 && sy == 0) firstIndex = index;
-                        else if (index != firstIndex) identicalIndices = false;
-                        for (int channel = 0; channel < 3; ++channel)
-                            sum[channel] += paletteWorkingComponent(
-                                index, static_cast<uint32_t>(channel));
+                for (uint32_t sampleIndex = 0;
+                     sampleIndex < resolvedSampleCount; ++sampleIndex) {
+                    uint8_t index = 0;
+                    if (refined) {
+                        index = refinementColor_[refinementBase + sampleIndex];
+                    } else {
+                        const uint32_t sx = sampleIndex % scale;
+                        const uint32_t sy = sampleIndex / scale;
+                        index = color_[(y * scale + sy) * pitch_ + x * scale + sx];
                     }
+                    if (sampleIndex == 0) firstIndex = index;
+                    else if (index != firstIndex) identicalIndices = false;
+                    for (int channel = 0; channel < 3; ++channel)
+                        sum[channel] += paletteWorkingComponent(
+                            index, static_cast<uint32_t>(channel));
                 }
                 uint8_t resolved = firstIndex;
                 if (!identicalIndices) {
-                    const uint32_t r = (sum[0] + sampleCount / 2) / sampleCount;
-                    const uint32_t g = (sum[1] + sampleCount / 2) / sampleCount;
-                    const uint32_t b = (sum[2] + sampleCount / 2) / sampleCount;
+                    const uint32_t r = (sum[0] + resolvedSampleCount / 2) /
+                                       resolvedSampleCount;
+                    const uint32_t g = (sum[1] + resolvedSampleCount / 2) /
+                                       resolvedSampleCount;
+                    const uint32_t b = (sum[2] + resolvedSampleCount / 2) /
+                                       resolvedSampleCount;
                     if (options_.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY)
                         resolved = colorCubeLookupCompatibility(
                             static_cast<uint8_t>(r), static_cast<uint8_t>(g),
@@ -5776,6 +6555,7 @@ private:
     bool fallback_ = false;
     bool enhancedFrameReady_ = false;
     uint32_t outputMode_ = VK_ENHANCED_OUTPUT_INDEXED;
+    uint32_t postFilterMode_ = VK_ENHANCED_POST_FILTER_NONE;
     uint32_t ditherAmplitude_ = 0;
     bool ditherAmplitudeValid_ = false;
     bool rgbaFrameReady_ = false;
@@ -5783,6 +6563,7 @@ private:
     bool statsEnabled_ = false;
     bool hasLastStats_ = false;
     bool hasLastAAStats_ = false;
+    bool hasLastRefinementStats_ = false;
     uint64_t additionalProbePixelBudget_ =
         std::numeric_limits<uint64_t>::max();
     uint64_t renderFrameSerial_ = 0;
@@ -5790,6 +6571,11 @@ private:
     VoodkaEnhancedRendererStats lastStats_{};
     VoodkaEnhancedAAStatsV1 frameAAStats_{};
     VoodkaEnhancedAAStatsV1 lastAAStats_{};
+    bool hasLastTimingStats_ = false;
+    VoodkaEnhancedTimingStatsV1 frameTimingStats_{};
+    VoodkaEnhancedTimingStatsV1 lastTimingStats_{};
+    VoodkaEnhancedRefinementStatsV1 frameRefinementStats_{};
+    VoodkaEnhancedRefinementStatsV1 lastRefinementStats_{};
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
     VoodkaEnhancedEwaStatsV1 frameEwaStats_{};
@@ -5826,8 +6612,15 @@ private:
     std::vector<uint8_t> color_;
     std::vector<uint16_t> workingColor_;
     std::vector<uint8_t> rgbaOutput_;
+    std::vector<uint8_t> rgbaPostFilterScratch_;
     std::vector<float> depth_;
     std::vector<uint8_t> coveragePixelFlags_;
+    std::vector<uint8_t> adaptiveCandidateFlags_;
+    std::vector<uint32_t> adaptiveCandidateCost_;
+    std::vector<uint32_t> adaptiveCandidateMap_;
+    std::vector<uint8_t> refinementColor_;
+    std::vector<uint16_t> refinementWorkingColor_;
+    std::vector<float> refinementDepth_;
     std::vector<uint32_t> tileCounts_;
     std::vector<uint32_t> tileOffsets_;
     std::vector<uint32_t> tileCursor_;
@@ -5852,9 +6645,24 @@ extern "C" int vk_enhanced_configure_aa_v1(
     return config ? g_renderer.configureAA(*config) : 0;
 }
 
+extern "C" int vk_enhanced_configure_post_filter_v1(
+    const VoodkaEnhancedPostFilterConfigV1* config) {
+    return config ? g_renderer.configurePostFilter(*config) : 0;
+}
+
 extern "C" uint32_t vk_enhanced_get_last_aa_stats_v1(
     VoodkaEnhancedAAStatsV1* stats) {
     return g_renderer.getLastAAStats(stats);
+}
+
+extern "C" uint32_t vk_enhanced_get_last_timing_stats_v1(
+    VoodkaEnhancedTimingStatsV1* stats) {
+    return g_renderer.getLastTimingStats(stats);
+}
+
+extern "C" uint32_t vk_enhanced_get_last_refinement_stats_v1(
+    VoodkaEnhancedRefinementStatsV1* stats) {
+    return g_renderer.getLastRefinementStats(stats);
 }
 
 extern "C" int vk_enhanced_set_output_mode(uint32_t mode) {

@@ -27,6 +27,9 @@ enum {
     VK_ENHANCED_AA_ADAPTIVE = 2,
     VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES = 1,
     VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS = 2,
+    VK_ENHANCED_POST_FILTER_CONFIG_VERSION_1 = 1,
+    VK_ENHANCED_POST_FILTER_NONE = 0,
+    VK_ENHANCED_POST_FILTER_FXAA = 1,
     VK_ENHANCED_AA_FALLBACK_NONE = 0,
     VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET = 1,
     VK_ENHANCED_AA_FALLBACK_ALLOCATION = 2,
@@ -99,9 +102,18 @@ typedef struct VoodkaEnhancedAAConfigV1 {
     uint32_t version;
     uint32_t mode;
     uint32_t sample_shading;
-    uint32_t refinement_budget;
+    uint32_t refinement_budget; /* adaptive sample/primitive work units */
     uint32_t reserved;
 } VoodkaEnhancedAAConfigV1;
+
+/* Truecolor image filtering is independent from geometry AA. FXAA requires
+ * RGBA8 output and runs after linear-light sample resolve. */
+typedef struct VoodkaEnhancedPostFilterConfigV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t mode;
+    uint32_t reserved;
+} VoodkaEnhancedPostFilterConfigV1;
 
 typedef struct VoodkaEnhancedAAStatsV1 {
     uint32_t struct_size;
@@ -122,6 +134,38 @@ typedef struct VoodkaEnhancedAAStatsV1 {
     uint32_t fallback;
     uint64_t reserved[2];
 } VoodkaEnhancedAAStatsV1;
+
+/* Optional stage timings for one completed enhanced frame. raster_wall_ns
+ * includes coverage/depth work. material_shading_worker_ns is the sum of
+ * per-worker material time and can exceed raster_wall_ns under parallelism. */
+typedef struct VoodkaEnhancedTimingStatsV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint64_t frame_id;
+    uint64_t setup_wall_ns;
+    uint64_t raster_wall_ns;
+    uint64_t material_shading_worker_ns;
+    uint64_t resolve_wall_ns;
+    /* Post-filter component; may overlap presentation_wall_ns for indexed
+     * compatibility scenes that filter during the presentation handoff. */
+    uint64_t post_filter_wall_ns;
+} VoodkaEnhancedTimingStatsV1;
+
+/* Adaptive refinement budget is charged in estimated sample/primitive tests.
+ * A pixel is selected only when its deterministic estimated work fits. */
+typedef struct VoodkaEnhancedRefinementStatsV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint64_t frame_id;
+    uint64_t requested_work;
+    uint64_t granted_work;
+    uint64_t work_budget;
+    uint64_t selected_pixels;
+    uint64_t edge_candidate_pixels;
+    uint64_t high_variance_candidate_pixels;
+    uint32_t budget_saturated;
+    uint32_t reserved;
+} VoodkaEnhancedRefinementStatsV1;
 
 typedef struct VoodkaEnhancedVertexInput {
     int32_t camera_x;
@@ -308,7 +352,13 @@ void vk_enhanced_get_mip_cache_stats(VoodkaEnhancedMipCacheStats* stats);
 
 int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options);
 int vk_enhanced_configure_aa_v1(const VoodkaEnhancedAAConfigV1* config);
+int vk_enhanced_configure_post_filter_v1(
+    const VoodkaEnhancedPostFilterConfigV1* config);
 uint32_t vk_enhanced_get_last_aa_stats_v1(VoodkaEnhancedAAStatsV1* stats);
+uint32_t vk_enhanced_get_last_timing_stats_v1(
+    VoodkaEnhancedTimingStatsV1* stats);
+uint32_t vk_enhanced_get_last_refinement_stats_v1(
+    VoodkaEnhancedRefinementStatsV1* stats);
 /* Output mode is global, opt-in, and must be selected outside a frame. */
 int vk_enhanced_set_output_mode(uint32_t mode);
 /* Consumes the completed RGBA output frame; returns zero when unavailable. */
@@ -423,7 +473,10 @@ void vk_enhanced_end_frame(VoodkaRenderFrameContext* frame,
 
 static_assert(sizeof(VoodkaEnhancedRendererOptions) == 24);
 static_assert(sizeof(VoodkaEnhancedAAConfigV1) == 24);
+static_assert(sizeof(VoodkaEnhancedPostFilterConfigV1) == 16);
 static_assert(sizeof(VoodkaEnhancedAAStatsV1) == 120);
+static_assert(sizeof(VoodkaEnhancedTimingStatsV1) == 56);
+static_assert(sizeof(VoodkaEnhancedRefinementStatsV1) == 72);
 static_assert(sizeof(VoodkaEnhancedVertexInput) == 16);
 static_assert(sizeof(VoodkaEnhancedTriangleInput) == 48);
 static_assert(sizeof(VoodkaEnhancedMipLevelV1) == 32);

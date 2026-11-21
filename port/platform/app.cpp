@@ -283,6 +283,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
     // optional: --record <dir>  (deterministic frame+palette capture)
     //       and  --diag <dir>   (GPU readback diagnostics)
     const char* recDir = nullptr;
+    const char* profileDir = nullptr;
     const char* diagDir = nullptr;
     const char* musicOverride = nullptr;
     const char* timelinePath = nullptr;
@@ -343,6 +344,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
 #else
         std::string cmd = commandLine ? commandLine : "";
         recDir = argDirOf(cmd, "record");
+        profileDir = argDirOf(cmd, "profile");
         diagDir = argDirOf(cmd, "diag");
         musicOverride = argDirOf(cmd, "music");
         timelinePath = argDirOf(cmd, "timeline");
@@ -433,10 +435,13 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         const std::string renderer = optionValue("--renderer");
         const std::string enhancedOutput = optionValue("--enhanced-output");
         const std::string enhancedAa = optionValue("--aa");
+        const std::string postAa = optionValue("--post-aa");
         if (renderer == "exact") {
             vk::logPrint("[app] renderer=exact\n");
             if (!enhancedOutput.empty() && enhancedOutput != "indexed")
                 vk::logPrint("[app] --enhanced-output requires --renderer enhanced; using indexed output\n");
+            if (!postAa.empty() && postAa != "none")
+                vk::logPrint("[app] --post-aa requires --renderer enhanced; ignoring post filter\n");
         } else if (renderer.empty() || renderer == "enhanced") {
             VoodkaEnhancedRendererOptions options{
                 VK_ENHANCED_RENDERER_TILED, 2, 1,
@@ -449,6 +454,10 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
                     VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
                 0, 0};
+            VoodkaEnhancedPostFilterConfigV1 postFilterConfig{
+                sizeof(VoodkaEnhancedPostFilterConfigV1),
+                VK_ENHANCED_POST_FILTER_CONFIG_VERSION_1,
+                VK_ENHANCED_POST_FILTER_NONE, 0};
             uint32_t outputMode = VK_ENHANCED_OUTPUT_INDEXED;
             const std::string depth = optionValue("--enhanced-depth");
             const std::string filter = optionValue("--enhanced-filter");
@@ -458,6 +467,11 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                                     VK_ENHANCED_MAX_SCALE, options.scale) &&
                 parseRendererNumber("--enhanced-workers", 0,
                                     VK_ENHANCED_MAX_WORKERS, options.workers);
+            const bool adaptiveBudgetSpecified =
+                !optionValue("--aa-budget").empty();
+            if (!parseRendererNumber("--aa-budget", 8192u, 16777216u,
+                                     aaConfig.refinement_budget))
+                valid = false;
             const bool enhancedScaleSpecified =
                 cmd.find("--enhanced-scale") != std::string::npos;
             if (enhancedAa == "none") {
@@ -470,6 +484,9 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 options.scale = 1;
                 aaConfig.mode = VK_ENHANCED_AA_COVERAGE4;
             } else if (enhancedAa == "adaptive") {
+                if (enhancedScaleSpecified && options.scale != 1)
+                    valid = false;
+                options.scale = 1;
                 aaConfig.mode = VK_ENHANCED_AA_ADAPTIVE;
             } else if (enhancedAa == "ssaa2") {
                 if (enhancedScaleSpecified && options.scale != 2)
@@ -482,6 +499,10 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             } else if (!enhancedAa.empty()) {
                 valid = false;
             }
+            if (enhancedAa != "adaptive" && adaptiveBudgetSpecified)
+                valid = false;
+            if (enhancedAa != "adaptive")
+                aaConfig.refinement_budget = 0;
             if (!depth.empty()) {
                 if (depth == "on") options.zbuffer = 1;
                 else if (depth == "off") options.zbuffer = 0;
@@ -512,13 +533,24 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 else
                     valid = false;
             }
+            if (postAa.empty() || postAa == "none") {
+                postFilterConfig.mode = VK_ENHANCED_POST_FILTER_NONE;
+            } else if (postAa == "fxaa") {
+                if (!enhancedOutput.empty() && enhancedOutput != "rgba")
+                    valid = false;
+                postFilterConfig.mode = VK_ENHANCED_POST_FILTER_FXAA;
+                outputMode = VK_ENHANCED_OUTPUT_RGBA8;
+            } else {
+                valid = false;
+            }
             if (outputMode != VK_ENHANCED_OUTPUT_INDEXED && asmPresenter) {
                 vk::logPrint("[app] enhanced color output requires the C++ presenter\n");
                 valid = false;
             }
             if (valid && vk_enhanced_configure_aa_v1(&aaConfig) &&
                 vk_enhanced_configure(&options) &&
-                vk_enhanced_set_output_mode(outputMode)) {
+                vk_enhanced_set_output_mode(outputMode) &&
+                vk_enhanced_configure_post_filter_v1(&postFilterConfig)) {
                 const char* colorSpaceName =
                     options.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY
                         ? "compatibility"
@@ -533,14 +565,19 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                     ? enhancedAa.c_str()
                     : options.scale == 1 ? "none"
                     : options.scale == 4 ? "ssaa4" : "ssaa2";
-                vk::logPrint("[app] renderer=enhanced%s aa=%s scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u\n",
+                vk::logPrint("[app] renderer=enhanced%s aa=%s post-aa=%s scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u aa-budget=%u\n",
                              renderer.empty() ? " (default)" : "",
-                             aaName, options.scale,
+                             aaName,
+                             postFilterConfig.mode == VK_ENHANCED_POST_FILTER_FXAA
+                                 ? "fxaa" : "none",
+                             options.scale,
                              options.zbuffer ? "on" : "off",
                              options.filter == VK_ENHANCED_FILTER_BILINEAR
                                  ? "bilinear" : "nearest",
                              colorSpaceName, outputName,
-                             options.workers);
+                             options.workers,
+                             aaConfig.mode == VK_ENHANCED_AA_ADAPTIVE
+                                 ? aaConfig.refinement_budget : 0);
                 vk::logPrint("[app] enhanced mesh geometry: P1/P2/P3/P4/P5/P8; indexed effects: P6/P7\n");
             } else {
                 vk::logPrint("[app] invalid or unavailable enhanced renderer options; using exact renderer\n");
@@ -552,6 +589,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
 #endif
         if (recDir) vk::logPrint("[app] recording to '%s'\n", recDir);
         else vk::logPrint("[app] no --record\n");
+        if (profileDir) vk::logPrint("[app] stage profiling to '%s'\n", profileDir);
         if (diagDir) vk::logPrint("[app] readback diag to '%s'\n", diagDir);
         if (timelinePath) vk::logPrint("[app] A/V timeline to '%s'\n", timelinePath);
 #if defined(VOODKA_REFERENCE_BUILD)
@@ -718,6 +756,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
     vk::timelineInit(timelinePath);
     vk::recInit(recDir);
 #if defined(VOODKA_REFERENCE_BUILD)
+    vk::profileInit(profileDir);
     vk::recSetModPosWindow(recordModPosWindow ? 1u : 0u,
                            recordModPosFirst, recordModPosLast,
                            recordStopAfterLast ? 1u : 0u);

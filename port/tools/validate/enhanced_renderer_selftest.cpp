@@ -215,7 +215,8 @@ bool render(const std::vector<TriangleJob>& triangles,
             const std::vector<PointJob>& points,
             const Options& options, Surface& surface,
             bool configureRenderer = true,
-            uint32_t aaMode = VK_ENHANCED_AA_NONE) {
+            uint32_t aaMode = VK_ENHANCED_AA_NONE,
+            uint32_t refinementBudget = 0) {
     ScalarUvOracleScope scalarOracleScope(options.scalarUvOracle);
     if (configureRenderer) {
         if (options.failWorkerStart)
@@ -226,9 +227,10 @@ bool render(const std::vector<TriangleJob>& triangles,
             aaMode,
             VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
                 VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
-            0, 0};
+            refinementBudget, 0};
         const VoodkaEnhancedRendererOptions config = rendererOptions(options);
-        const bool configured = aaMode == VK_ENHANCED_AA_COVERAGE4
+        const bool configured = aaMode == VK_ENHANCED_AA_COVERAGE4 ||
+                                aaMode == VK_ENHANCED_AA_ADAPTIVE
             ? vk_enhanced_configure(&config) &&
                   vk_enhanced_configure_aa_v1(&aaConfig)
             : vk_enhanced_configure_aa_v1(&aaConfig) &&
@@ -3568,12 +3570,26 @@ bool testCoverageAA() {
         {job}, {}, serialOptions, serial, true, VK_ENHANCED_AA_COVERAGE4);
     VoodkaEnhancedAAStatsV1 stats{};
     const bool statsAvailable = vk_enhanced_get_last_aa_stats_v1(&stats) != 0;
+    VoodkaEnhancedTimingStatsV1 timingStats{};
+    const bool timingAvailable =
+        vk_enhanced_get_last_timing_stats_v1(&timingStats) != 0;
     const bool parallelRendered = render(
         {job}, {}, parallelOptions, parallel, true,
         VK_ENHANCED_AA_COVERAGE4);
     vk_enhanced_set_stats_enabled(0);
-    if (!check(serialRendered && parallelRendered && statsAvailable,
+    if (!check(serialRendered && parallelRendered && statsAvailable &&
+                   timingAvailable,
                "coverage4 rendering", "serial/parallel coverage frame failed"))
+        return false;
+    if (!check(timingStats.struct_size == sizeof(timingStats) &&
+                   timingStats.version == 1 &&
+                   timingStats.frame_id == stats.frame_id &&
+                   timingStats.setup_wall_ns > 0 &&
+                   timingStats.raster_wall_ns > 0 &&
+                   timingStats.material_shading_worker_ns > 0 &&
+                   timingStats.resolve_wall_ns > 0,
+               "coverage4 stage timing",
+               "versioned setup/raster/shading/resolve timing was incomplete"))
         return false;
     if (!check(serial.logicalPixels() == parallel.logicalPixels() &&
                    serial.logicalPixels() != baseline.logicalPixels(),
@@ -3657,6 +3673,73 @@ bool testCoverageAA() {
                "working-space samples were not resolved to a fractional sRGB edge"))
         return false;
 
+    constexpr uint32_t adaptiveBudget = 262144;
+    Options adaptiveSerialOptions = serialOptions;
+    Options adaptiveParallelOptions = parallelOptions;
+    Surface adaptiveSerial(11), adaptiveRepeat(11), adaptiveParallel(11);
+    vk_enhanced_set_stats_enabled(1);
+    const bool adaptiveRendered = render(
+        {job}, {}, adaptiveSerialOptions, adaptiveSerial, true,
+        VK_ENHANCED_AA_ADAPTIVE, adaptiveBudget);
+    VoodkaEnhancedAAStatsV1 adaptiveAAStats{};
+    VoodkaEnhancedRefinementStatsV1 adaptiveStats{};
+    const bool adaptiveStatsAvailable =
+        vk_enhanced_get_last_aa_stats_v1(&adaptiveAAStats) != 0 &&
+        vk_enhanced_get_last_refinement_stats_v1(&adaptiveStats) != 0;
+    const bool adaptiveRepeatRendered = render(
+        {job}, {}, adaptiveSerialOptions, adaptiveRepeat, true,
+        VK_ENHANCED_AA_ADAPTIVE, adaptiveBudget);
+    const bool adaptiveParallelRendered = render(
+        {job}, {}, adaptiveParallelOptions, adaptiveParallel, true,
+        VK_ENHANCED_AA_ADAPTIVE, adaptiveBudget);
+    vk_enhanced_set_stats_enabled(0);
+    if (!check(adaptiveRendered && adaptiveRepeatRendered &&
+                   adaptiveParallelRendered && adaptiveStatsAvailable,
+               "adaptive refinement", "serial/parallel adaptive frame failed"))
+        return false;
+    if (!check(adaptiveAAStats.active_mode == VK_ENHANCED_AA_ADAPTIVE &&
+                   adaptiveAAStats.fallback == 0 &&
+                   adaptiveAAStats.refinement_granted <= adaptiveBudget &&
+                   adaptiveAAStats.refinement_granted > 0 &&
+                   adaptiveStats.struct_size == sizeof(adaptiveStats) &&
+                   adaptiveStats.version == 1 &&
+                   adaptiveStats.work_budget == adaptiveBudget &&
+                   adaptiveStats.granted_work ==
+                       adaptiveAAStats.refinement_granted &&
+                   adaptiveStats.requested_work >= adaptiveStats.granted_work &&
+                   adaptiveStats.selected_pixels > 0,
+               "adaptive refinement budget",
+               "adaptive work or frame metadata exceeded its declared budget"))
+        return false;
+    if (!check(adaptiveSerial.logicalPixels() ==
+                       adaptiveRepeat.logicalPixels() &&
+                   adaptiveSerial.logicalPixels() ==
+                       adaptiveParallel.logicalPixels() &&
+                   adaptiveSerial.at(319, 199) == 11 &&
+                   adaptiveSerial.at(0, 0) == 11,
+               "adaptive refinement determinism",
+               "worker count, repeat, or nonzero background changed output"))
+        return false;
+
+    Surface budgetLimited(0);
+    vk_enhanced_set_stats_enabled(1);
+    const bool budgetLimitedRendered = render(
+        {job}, {}, serialOptions, budgetLimited, true,
+        VK_ENHANCED_AA_ADAPTIVE, 64);
+    VoodkaEnhancedRefinementStatsV1 limitedStats{};
+    const bool limitedStatsAvailable =
+        vk_enhanced_get_last_refinement_stats_v1(&limitedStats) != 0;
+    vk_enhanced_set_stats_enabled(0);
+    if (!check(budgetLimitedRendered && limitedStatsAvailable &&
+                   limitedStats.work_budget == 64 &&
+                   limitedStats.granted_work == 64 &&
+                   limitedStats.selected_pixels == 1 &&
+                   limitedStats.requested_work > limitedStats.granted_work &&
+                   limitedStats.budget_saturated == 1,
+               "adaptive budget saturation",
+               "small budget did not stop at one complete refinement pixel"))
+        return false;
+
     if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0,
                "coverage4 fallback", "could not restore indexed output"))
         return false;
@@ -3679,6 +3762,20 @@ bool testCoverageAA() {
                    fallbackSurface.logicalPixels() == baseline.logicalPixels(),
                "coverage4 allocation fallback",
                "AA allocation failure did not produce one complete none-mode frame"))
+        return false;
+
+    const VoodkaEnhancedRendererOptions adaptiveConfigOptions =
+        rendererOptions(serialOptions);
+    const VoodkaEnhancedAAConfigV1 invalidAdaptiveConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_ADAPTIVE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        63, 0};
+    if (!check(vk_enhanced_configure(&adaptiveConfigOptions) != 0 &&
+                   vk_enhanced_configure_aa_v1(&invalidAdaptiveConfig) == 0,
+               "adaptive config validation",
+               "adaptive mode accepted a budget below one pixel's sample cost"))
         return false;
 
     VoodkaEnhancedAAConfigV1 invalidConfig{

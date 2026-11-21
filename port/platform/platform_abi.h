@@ -84,6 +84,7 @@ void currentPalette(uint8_t out[768]);  // copy the current raw 6-bit VGA palett
 void presentFrame();                      // palette+frame -> D3D11 -> present
 void recInit(const char* dir);            // enable deterministic frame recording
 #if defined(VOODKA_REFERENCE_BUILD)
+void profileInit(const char* dir);       // stage metrics without frame dumps
 void recSetModPosWindow(uint32_t enabled, uint32_t first, uint32_t last,
                         uint32_t stopAfterLast);
 #endif
