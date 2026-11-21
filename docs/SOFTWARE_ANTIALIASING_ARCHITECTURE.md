@@ -329,9 +329,9 @@ images. Mean measurements across the five base fixtures were:
 
 | Scale | Boundary coverage MAE | Boundary color MAE (index units) | PSNR (dB) | SSIM | Mean Delta E76 | Edge contrast ratio | Thin-feature recall |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 0.239442 | 57.945 | 31.333 | 0.986251 | 23.689 | 1.041342 | 0.709204 |
-| 2 | 0.149521 | 26.718 | 37.175 | 0.993525 | 14.518 | 1.199684 | 0.830902 |
-| 4 | 0.057947 | 12.692 | 44.529 | 0.997476 | 5.854 | 1.070439 | 0.916493 |
+| 1 | 0.239443 | 57.945 | 31.333 | 0.986251 | 23.689 | 1.041342 | 0.709204 |
+| 2 | 0.100978 | 24.437 | 38.925 | 0.994847 | 9.995 | 0.995663 | 0.830902 |
+| 4 | 0.047397 | 11.470 | 45.464 | 0.997895 | 4.770 | 1.009611 | 0.916493 |
 
 The perspective-textured ramp fixture reports full-image color quality
 separately:
@@ -343,21 +343,21 @@ separately:
 | 4 | 27.0779 | 0.842427 | 8.534 | 3.230 | 1.117080 |
 
 Boundary coverage MAE, color error, Delta E, and thin-feature recall are
-computed from the flat silhouette fixtures, with candidate intensity
-normalized to the brightest fully covered pixel (or the brightest observed
-pixel for the sliver, which has no fully covered output pixel). PSNR and SSIM
-use the full logical image. This keeps geometric coverage separate from the
-perspective texture check and avoids averaging unlike failure classes into a
-single score. Detailed per-fixture and per-phase rows plus raw scale-2 and
-32x-reference frame records are retained under
-`port/build/Release/aa-geometry-quality-20261121/` (ignored build output).
+computed from the flat silhouette fixtures. Candidate intensity is normalized
+to an independently computed full-coverage flat-shade value. This avoids
+treating the brightest partial pixel of a subpixel sliver as full intensity.
+PSNR and SSIM use the full logical image. This keeps geometric coverage
+separate from the perspective texture check and avoids averaging unlike failure
+classes into a single score. Detailed per-fixture and per-phase rows plus raw
+scale-2 and 32x-reference frame records are retained under
+`port/build/Release/aa-geometry-quality-corrected/` (ignored build output).
 
-The baseline confirms the expected scale trend on broad edges, while the
-sliver remains difficult: scale 2 has 0.384786 boundary coverage MAE and
-0.497436 feature recall there; scale 4 reduces these to 0.120975 and 0.764103.
-Across fixtures, scale 4 averages 0.057947 MAE, just above the original 0.05
-quality target. The target remains an acceptance gate for the new coverage
-and adaptive modes, not a claim about the current SSAA path.
+The corrected oracle confirms the expected scale trend on broad edges. The
+sliver remains difficult for uniform sampling: scale 2 has 0.142068 boundary
+coverage MAE and 0.497436 feature recall there; scale 4 reduces these to
+0.068223 and 0.764103. Across fixtures, scale 4 averages 0.047397 MAE and
+meets the 0.05 quality target. The corrected baseline is used for coverage4
+and adaptive comparisons below.
 
 ## Four-sample coverage implementation (2026-11-21)
 
@@ -407,12 +407,12 @@ and recorded the expected active mode without renderer fallback. Representative
 P2, P4, P5, and P8 images were visually inspected. Capture and report files
 remain in ignored `port/build/Release/aa-coverage4-*` directories.
 
-The fixed pattern averages 0.083090 boundary coverage MAE across the five
-flat-color fixtures, compared with 0.149521 for scale 2 and 0.057947 for scale
+The fixed pattern averages 0.072370 boundary coverage MAE across the five
+flat-color fixtures, compared with 0.100978 for scale 2 and 0.047397 for scale
 4. Mean thin-feature recall is 0.905100 versus 0.830902 at scale 2. The
 perspective-textured ramp scored 27.223 dB PSNR, 0.880342 SSIM, 13.006 indexed
 levels boundary color MAE, 5.021 Delta E76, and 0.963881 edge-contrast ratio.
-The sliver remains hardest at 0.123102 coverage MAE and 0.7615 recall. These
+The sliver remains hardest at 0.069502 coverage MAE and 0.7615 recall. These
 results improve on scale 2 but do not meet the 0.05 coverage gate; that gate
 remains assigned to adaptive refinement.
 
@@ -470,10 +470,11 @@ exceed the 14.29 ms 70 Hz budget in several scenes. Keep coverage4 opt-in for
 now; do not change the default based only on the synthetic geometry benchmark.
 
 The same synthetic Release benchmark compared all live candidates on one
-worker (warm p50/p95 in milliseconds): `none` 11.76/12.85, SSAA2
-47.43/51.82, SSAA4 183.43/194.45, coverage4 21.18/21.77, and adaptive
-51.69/55.37. This confirms the supersampling cost curve and the four-sample
-advantage on that workload. The six-scene profile harness also records the
+worker (warm p50/p95 in milliseconds): `none` 13.63/15.33, SSAA2
+52.58/56.44, SSAA4 217.87/257.07, coverage4 23.83/26.59, and adaptive
+63.85/70.65 at a 262,144-work budget. This confirms the supersampling cost
+curve and the four-sample advantage on that workload; high-quality adaptive
+refinement costs more than SSAA2. The six-scene profile harness also records the
 first 30 cold frames and remaining warm frames separately, with setup/raster/
 resolve, shading-worker sum, presentation interval, allocation high-water,
 sample counts, hashes, and fallback fields in `metrics.csv` for each paired
@@ -504,36 +505,48 @@ the run. The profile and scene metrics are retained under the ignored
 
 Adaptive mode retains the four geometric coverage tests, then selects
 edge/sliver and high-variance pixels in deterministic priority order. Each
-selected pixel is refined with a fixed 8x8 pattern. Selection uses a stable
-row-major tie break and charges estimated primitive/pixel overlap work before
-allocation. The default `--aa-budget=8192` is included in storage preflight;
-if the required scratch does not fit, the entire frame falls back cleanly.
-The profile records edge candidates, high-variance candidates, selected
-pixels, granted work, budget, and saturation for every frame.
+selected pixel is refined with a fixed 16x16 pattern. Selection uses a stable
+row-major tie break and charges estimated primitive/pixel sample work before
+allocation. The default `--aa-budget=262144` is included in storage
+preflight; if the required scratch does not fit, the entire frame falls back
+cleanly. The profile records edge candidates, high-variance candidates,
+selected pixels, granted work, budget, and saturation for every frame.
 
 | Scene | Edge candidates p50 | High-variance candidates p50 | Selected pixels p50 | Frames at budget limit |
 | --- | ---: | ---: | ---: | ---: |
-| P1 | 9,581 | 1,006 | 38 | 100% |
-| P2 | 16,556 | 3,246 | 47 | 100% |
-| P3 | 6,706 | 10,508 | 55 | 100% |
-| P4 | 13,045 | 2,401 | 48 | 100% |
-| P5 | 3,442 | 646 | 66 | 100% |
-| P8 | 10,345 | 1,261 | 61 | 100% |
+| P1 | 9,453 | 985 | 233 | 100% |
+| P2 | 16,556 | 3,246 | 341 | 100% |
+| P3 | 6,706 | 10,508 | 262 | 100% |
+| P4 | 13,044 | 2,401 | 374 | 100% |
+| P5 | 3,442 | 646 | 476 | 100% |
+| P8 | 10,345 | 1,261 | 412 | 100% |
 
-The work limit held on every measured frame. The default budget saturates in
-all sampled scenes, and only a small portion of candidates is refined; this
-is visible in capture metadata and should guide later budget tuning. Raising
-the default is not justified until lower-cost candidates or a per-scene
-quality policy are measured.
+The 262,144-work limit held on every measured frame and saturated in all six
+scenes. No frame fell back; peak renderer allocation was about 10.5 MB. The
+larger 16x16 sampling grid produces stronger edge estimates but costs more CPU
+work than SSAA2, so this remains an explicit offline quality setting.
 
-The latest deterministic geometry oracle reports aggregate boundary coverage
-MAE of 0.058931 for adaptive, 0.083090 for coverage4, and 0.057947 for SSAA4.
-Mean thin-feature recall is 0.950748 for adaptive versus 0.905100 for
-coverage4. Adaptive improves both aggregate measures over coverage4, while
-the subpixel sliver fixture remains worse than coverage4 (0.169497 versus
-0.123102 MAE). Its synthetic benchmark p95 is 55.37 ms, above SSAA2 at
-51.82 ms. Scene p95 also exceeds SSAA2 on P1 and P3, so adaptive stays an
-offline quality option despite the bounded work and aggregate quality gain.
+The corrected deterministic geometry oracle reports aggregate boundary
+coverage MAE of 0.026138 for adaptive, 0.072370 for coverage4, and 0.047397
+for SSAA4. Mean thin-feature recall is 0.970616 for adaptive versus 0.905100
+for coverage4 and 0.830902 for SSAA2. Adaptive also reduces sliver MAE to
+0.024664 from coverage4's 0.069502. The synthetic adaptive p95 is 70.65 ms,
+above SSAA2 at 56.44 ms.
+
+| Scene | SSAA2 warm render+resolve p50/p95 (ms) | Adaptive p50/p95 (ms) across two repeats |
+| --- | ---: | ---: |
+| P1 | 21.23 / 27.62 | 31.51–32.14 / 38.06–38.08 |
+| P2 | 63.15 / 79.27 | 74.89–77.67 / 87.24–94.93 |
+| P3 | 9.98 / 14.71 | 30.11–31.15 / 38.59–38.92 |
+| P4 | 55.94 / 72.45 | 59.31–63.52 / 68.37–103.37 |
+| P5 | 23.31 / 53.72 | 32.58–32.72 / 63.85–65.74 |
+| P8 | 42.53 / 57.57 | 52.59–52.93 / 60.90–63.62 |
+
+The adaptive p95 gate fails on five scene workloads in both repeats and is
+unstable on P4. Keep the mode as offline quality rendering despite its pass on
+the 0.05 geometry target. The paired benchmark script verified exact timeline
+overlap, repeat index/palette hashes, active AA mode, and zero renderer/AA
+fallback for all six scenes.
 
 ### FXAA-style truecolor filter and TAA decision
 
@@ -630,12 +643,13 @@ through the AA statistics API and are implemented in P2.
 
 **Gate:** topology, clipping, painter/depth order, phase repeatability, and
 perspective interpolation checks pass. The target mean absolute boundary
-coverage error of at most 0.05 is not met by the current candidate modes:
-coverage4 averages 0.083090, adaptive 0.058931, and SSAA4 0.057947 on the
-defined fixture set. Adaptive improves thin-feature recall to 0.950748 from
-coverage4's 0.905100 and SSAA2's 0.830902, but the sliver fixture remains a
-known quality exception. The global quality gate stays open; no candidate is
-promoted to default on the current evidence.
+coverage error of at most 0.05 passes for 16x16 adaptive refinement: its
+aggregate is 0.026138 and its worst fixture is 0.033279. SSAA4 also passes at
+0.047397; coverage4 is 0.072370 and remains above target. Adaptive thin-feature
+recall is 0.970616 versus SSAA2's 0.830902. The sliver fixture now measures
+0.024664 MAE and 0.958974 recall after correcting the oracle's full-intensity
+normalization. The quality gate passes for the high-budget adaptive mode; its
+performance gate is tracked in P4, so it is not promoted to a default.
 
 ### P2 — Implement four-sample coverage in the enhanced geometry path
 
@@ -660,8 +674,8 @@ clipping, worker parity, output modes, and injected allocation fallback pass.
 Repeated deterministic P2/P5 runs are identical (474/474 and 222/222 frames);
 coverage4 retains the exact palette on all replayed frames and reports active
 mode without renderer fallback. The separate 0.05 quality gate remains open
-for the quality oracle; P2 establishes a fixed coverage baseline at 0.083090
-mean boundary MAE.
+for the quality oracle; P2 establishes a fixed coverage baseline at 0.072370
+mean boundary MAE, above the 0.05 threshold.
 
 ### P3 — Benchmark and qualify the four-sample mode
 
@@ -697,10 +711,11 @@ opt-in and profile the responsible stage before changing the default.
 **Gate:** adaptive mode improves boundary error or thin-feature recall over
 `coverage4` while staying within its declared per-frame work budget. Adaptive
 improves aggregate boundary error and thin-feature recall over coverage4 and
-stays within the 8,192-work budget, but its synthetic p95 (55.37 ms) exceeds
-SSAA2 (51.82 ms), and P1/P3 scene p95s also exceed SSAA2. The refinement mode
-is implemented and remains an offline quality option; the performance gate to
-treat it as an interactive default fails.
+stays within the 262,144-work budget. Its synthetic p95 (70.65 ms) exceeds
+SSAA2 (56.44 ms), and adaptive p95 exceeds SSAA2 on five of six scene
+workloads in both repeats; P4 also varies substantially between repeats. The
+refinement mode is implemented and remains an offline quality option; the
+performance gate to treat it as an interactive default fails.
 
 ### P5 — Evaluate optional image filtering and temporal AA
 
