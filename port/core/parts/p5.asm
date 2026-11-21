@@ -2,7 +2,7 @@
 ; reflective water world with stone-ring/floor objects on a long camera path).
 ;
 ; Faithful port. Reuses the ported VR/objects layer used by swiatynia city (P2):
-;   - vk_vr_world_render_frame   : visibility + VirSort + WorldKol walk + prepare+draw
+;   - vk_vr_world_render_frame_profiled : P5-profile visibility/sort/draw walk
 ;   - vk_prepare_object / vk_draw_object : single-object render (rysujCiulusa)
 ;   - vk_make_camera_matrix + cam_* globals, vk_load_object into lo_objects,
 ;     shared `textury` (swiatynia city (P2)), water.p5.inc (torus ustep village (P5) 128x128 ripple -> 256x256 water).
@@ -42,7 +42,8 @@ extern cam_cameraX, cam_cameraY, cam_cameraZ
 extern cam_eyeAX, cam_eyeAY, cam_eyeAZ
 extern vk_make_camera_matrix
 extern vk_load_object
-extern vk_vr_world_render_frame
+extern vk_vr_world_render_frame_profiled
+extern vk_vr_world_profile_p5
 extern vk_prepare_object
 extern vk_draw_object
 extern sel_base_table
@@ -164,10 +165,6 @@ scene_torus_ustep_village:
         ; ---- sort scratch for the per-face painter sort (P2.AS^ SortMem) ----
         extern prep_sort
         call    prep_sort
-
-        ; VirSort key shift: torus ustep village (P5)'s VIRSORT.PM applies sar bx,4 to low16(zet)
-        extern virsort_shift
-        mov     dword [rel virsort_shift], 4
 
         ; ---- waterWorld + texture selectors ----
         AllocateMemory 256*256, _waterWorld
@@ -471,12 +468,9 @@ scene_torus_ustep_village:
         lea     rax, [rel textury]
         mov     [rel r_tmp_tex], rax
 
-        ; vk_vr_world_render_frame(base, world, count, zet, kol, objects, textury, trace=0)
-        ; MS ABI stack args: [rsp+0x20]=kol [rsp+0x28]=objects [rsp+0x30]=textury
-        ; [rsp+0x38]=trace (the callee reads them at [rbp+0x30..0x48]).
-        ; (An earlier +8-shifted layout made the callee see trace=textury:
-        ;  it traced into the texture table instead of drawing.)
-        sub     rsp, 0x50
+        ; vk_vr_world_render_frame_profiled(..., frame, worker, profile)
+        ; Stack args 5..11 are kol, objects, textury, trace, frame, worker, profile.
+        sub     rsp, 0x60
         mov     rax, [rel r_tmp_kol]
         mov     [rsp+0x20], rax
         mov     rax, [rel r_tmp_obj]
@@ -484,16 +478,18 @@ scene_torus_ustep_village:
         mov     rax, [rel r_tmp_tex]
         mov     [rsp+0x30], rax
         mov     qword [rsp+0x38], 0
-        mov     rax, [rsp + 0x70]
+        mov     rax, [rsp + 0x80]
         mov     [rsp+0x40], rax
-        mov     rax, [rsp + 0x78]
+        mov     rax, [rsp + 0x88]
         mov     [rsp+0x48], rax
+        lea     rax, [rel vk_vr_world_profile_p5]
+        mov     [rsp+0x50], rax
         mov     rcx, [rel Code32_addr]
         lea     rdx, [rel torus_ustep_village_world]
         mov     r8d, [rel torus_ustep_village_worldsobjects]
         lea     r9, [rel worldzet]
-        call    vk_vr_world_render_frame
-        add     rsp, 0x50
+        call    vk_vr_world_render_frame_profiled
+        add     rsp, 0x60
 
         call    drawWaterTorusUstepVillage
         call    calculateWaterTorusUstepVillage

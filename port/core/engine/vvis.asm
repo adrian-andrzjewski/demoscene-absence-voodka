@@ -6,16 +6,21 @@
 ;     -> zetOut; visOut = zet >= 1. Camera pos + matrix from unit 2 globals.
 ;
 ;   vk_virsort(const int32_t* zet, int count, int32_t* orderOut) [rcx, edx, r8]
-;     Stable painter's sort of the low 16 bits of zet, DESCENDING (far->near):
-;     the VR camera looks down +z (zet>=1 visible, larger zet = farther), so
-;     orderOut[0] = farthest record and the WorldKol walk draws it first.
-;     Matches the original VirSort's radix bucket gather 15->0
-;     (INC/VIRSORT.PM, P5/VIRSORT.PM). The key first passes through
-;     virsort_shift (global dword set by the part: 0=swiatynia city (P2), 4=torus ustep village (P5)):
-;     key = (uint16)((int16)low16(zet) >> shift)  -- P5/VIRSORT.PM's sar bx,4.
+;     Legacy stable painter sort of low16(zet), descending far-to-near.
+;   vk_virsort_profiled(zet, count, orderOut, shift, direction)
+;     Profile-selected stable painter sort, with direction -1=near-to-far,
+;     +1=far-to-near. Both use key=(uint16)((int16)low16(zet) >> shift).
+;     The compatibility entry still reads virsort_shift; scene adapters pass
+;     the P2 (0) or P5 (4) shift from their immutable world profile.
+;
+; The VR camera looks down +z (zet>=1 visible, larger zet = farther), so the
+; legacy descending order draws far-to-near and matches VirSort's original
+; radix bucket gather 15->0 (INC/VIRSORT.PM, P5/VIRSORT.PM).
 
 BITS 64
 DEFAULT REL
+
+%include "render_state.inc"
 
 section .data align=4
 global virsort_shift
@@ -176,6 +181,16 @@ section .text
 
 global vk_virsort
 vk_virsort:
+        movzx   r9d, byte [rel virsort_shift] ; legacy callers retain the old selector
+        mov     r10d, VK_VR_WORLD_SORT_FAR_TO_NEAR
+        jmp     vk_virsort_impl
+
+global vk_virsort_profiled
+vk_virsort_profiled:
+        mov     r10d, [rsp + 0x28]   ; 5th Win64 argument: sort direction
+        jmp     vk_virsort_impl
+
+vk_virsort_impl:
         push    rbx
         push    rsi
         push    rdi
@@ -186,7 +201,6 @@ vk_virsort:
         mov     r12, rcx            ; zet
         mov     r13, r8             ; caller-owned output is also the sort workspace
         mov     r14d, edx           ; n
-        mov     r9b, [rel virsort_shift] ; key shift (0=swiatynia city (P2), 4=torus ustep village (P5))
         test    r14d, r14d
         jz      .done
         ; order[i] = i
@@ -220,8 +234,16 @@ vk_virsort:
         sar     eax, cl
         and     eax, 0xFFFF
         cmp     eax, edx
-        jae     .place                  ; order[j] >= key (unsigned): stop (stable,
-                                        ; descending => farthest first)
+        je      .place                  ; equal keys retain source order
+        test    r10d, r10d
+        js      .ascending
+        cmp     eax, edx
+        ja      .place                  ; descending: prior key is farther
+        jmp     .shift_prior
+.ascending:
+        cmp     eax, edx
+        jb      .place                  ; ascending: prior key is nearer
+.shift_prior:
         mov     eax, [r13 + rsi*4]
         mov     [r13 + rsi*4 + 4], eax  ; order[j+1] = order[j]
         dec     rsi

@@ -142,19 +142,21 @@ palette arithmetic, coverage, and draw-order choices as explicit policies or
 specialized kernels. Do not replace all four texture paths with one generic
 per-pixel callback.
 
-### 2. P2/P5 share a pipeline but carry differences as ambient state
+### 2. P2/P5 share a profile-driven world pipeline
 
-The port has one VR loop, but P2/P5 configure it through globals and scene
-setup. For example, `virsort_shift` is 0 for P2 and 4 for P5. The common loop
-also packs 48-byte world records to XYZ scratch, computes visibility and
-depths, writes visibility flags back, sorts record indices, resolves object
-and texture slots, then prepares and draws each object. The sort choice and
-visibility write-back are part of the legacy behavior.
+The original P2/P5 loop differences are now explicit immutable data. Each
+scene passes a `VoodkaVrWorldProfileV1` to
+`vk_vr_world_render_frame_profiled`; the shared loop still packs positions to
+worker scratch, computes the exact legacy visibility/depth values, writes the
+visibility field back, stably sorts record indices, resolves object and
+texture slots, and prepares/draws each object. Native scene calls no longer
+depend on `virsort_shift` ambient state.
 
-**Recommendation:** represent the P2/P5 differences in an immutable world
-profile passed at frame setup. Keep a compatibility wrapper for the current
-assembly entry point until all callers are migrated. This removes hidden
-cross-scene state without adding a branch inside vertex or pixel loops.
+The ten-argument `vk_vr_world_render_frame` entry and the original
+`vk_virsort` entry remain compatibility adapters. They preserve the old
+global-shift behavior for callers that still use those ABIs. P2/P5 scene code
+uses the explicit profile entry, so this compatibility state is outside their
+frame path.
 
 ### 3. Raster state and geometry contracts vary by scene
 
@@ -405,8 +407,9 @@ only after its callers and parity obligations are clear.
   stability, and performance. CTest labels are orthogonal to unit/integration
   suites; host-sensitive performance tests are opt-in. Coverage limits are
   recorded below so a build or smoke run cannot imply all six.
-- [ ] Keep the source mirror and release tree read-only; use the editable port
-  and validation tools for future work.
+- [x] Keep the source mirror and release tree read-only; this change touched
+  only `port/` and `docs/`, and the protected source/release trees were verified
+  unchanged.
 
 #### Completed capture baseline decisions
 
@@ -470,7 +473,7 @@ from a successful build or smoke test.
 | `palette-timing-equality` | Palette-range/assets plus tracker trace/tick, QPC timer, and wait-VBL/ModPos component oracles. | Per-scene runtime palette-write sequences matched to every ModPos/retrace checkpoint. |
 | `enhanced-visual-quality` | Enhanced renderer synthetic reference-image metrics, filter quality budgets, and deterministic output checks. | Whole-scene visual approval for P2/P5 or visual quality for compatibility-only scenes. |
 | `runtime-stability` | Production P4 smoke, P1–P8 reference scene smokes, and selected Win32/audio lifecycle and long-run probes. | Pixel fidelity, all-scene production playback for the full soundtrack, or performance. |
-| `performance` | Opt-in Release QPC benchmarks for scalar/AVX2 CPU kernels and enhanced tiled rendering. | A pass/fail speedup threshold; retain benchmark output and compare on the same host/build/workload. |
+| `performance` | Opt-in Release benchmarks for scalar/AVX2 CPU kernels, enhanced tiled rendering, and P2/P5 world-loop trace traversal. | A pass/fail speedup threshold; the world-loop trace excludes object preparation, face drawing, and rasterization. Retain output and compare the same host/build/workload. |
 
 The first five labels are available in the normal build. Register the
 host-sensitive benchmarks with `VOODKA_REGISTER_PERFORMANCE_TESTS=ON`; they
@@ -480,7 +483,8 @@ and palette/timing comparison gaps instead of treating artifact integrity or a
 scene launch as proof of those properties.
 
 Label verification ran math/kernel (17/17), indexed-frame (2/2), palette/timing
-(8/8), enhanced visual quality (1/1), and both opt-in performance tests. The
+(8/8), enhanced visual quality (1/1), and the original two opt-in renderer
+benchmarks. The P2/P5 world-profile trace benchmark added below also passed. The
 runtime label lists 24 tests; the P4 production scene smoke passed during this
 verification, while the complete runtime group was not run here. On the AMD
 Ryzen 5 3600 Release host, the synthetic P7 mix benchmark reported 26.15x
@@ -492,15 +496,74 @@ scene performance threshold or prove whole-demo speedup.
 
 ### P1 — Make the existing P2/P5 profile explicit
 
-- [ ] Add a sized profile for world stride/layout, visibility threshold,
-  `virsort_shift`, sort direction, and object/texture slot mapping.
-- [ ] Pass the profile to `vk_vr_world_render_frame`; keep a wrapper with the
-  old signature while callers migrate. Remove `virsort_shift` global reads
-  only after P2/P5 profile tests cover both 0 and 4.
-- [ ] Keep world visibility write-back, stable ordering, and P5's per-instance
-  texture-0 water polygon behavior unchanged.
-- [ ] Test P2/P5 world records and draw trace independently from raster output,
-  then compare representative exact frames.
+- [x] Add a sized profile for world stride/layout, visibility threshold,
+  sort shift/direction, and object/texture slot mapping.
+- [x] Pass the profile through `vk_vr_world_render_frame_profiled`; migrate
+  P2/P5 scene callers and retain the old ten-argument entry as a compatibility
+  wrapper. Native P2/P5 paths no longer read or write `virsort_shift`; the
+  legacy wrapper and `vk_virsort` keep the old global behavior for ABI users.
+- [x] Preserve visibility write-back, stable ordering, and P5's per-instance
+  texture-0 water polygon behavior.
+- [x] Test P2/P5 records and draw traces independently from raster output and
+  compare representative exact frames.
+
+#### P1 implementation decisions and evidence
+
+`VoodkaVrWorldProfileV1` is an 80-byte versioned C/NASM contract declared in
+[`render_state.h`](../port/core/engine/render_state.h) and mirrored in
+[`render_state.inc`](../port/core/engine/render_state.inc). C++ size/offset
+assertions guard the layout. Immutable P2/P5 descriptors live in
+[`world_profile.asm`](../port/core/engine/world_profile.asm): both use a
+48-byte record, visibility at `+0`, XYZ at `+4/+8/+12`, object slot at `+16`,
+texture slot at `+44`, and angles at `+20`. Both retain visibility threshold 1,
+stable far-to-near painter order, four-byte object entries (four slots),
+two-byte texture selectors (ten slots), and the existing 256-record worker
+capacity. P2 uses key shift 0; P5 uses shift 4.
+
+[`p2loop.asm`](../port/core/engine/p2loop.asm) validates the sized profile,
+table strides/counts, record offsets, and worker capacity before touching
+scene state. It copies the descriptor values into the existing worker-owned
+scratch, then uses the unchanged fixed-point visibility kernel and stable
+sort. Visibility is written back at the configured field. Non-default
+thresholds reuse the exact depth output and recompute only the visibility
+flags. The native loop allocates no per-frame memory. Invalid profile/workspace
+inputs return failure before frame mutation. The compatibility wrapper uses
+a local profile copy and preserves the prior global shift behavior; only the
+old ABI can still use that ambient state.
+
+P2 and P5 pass their immutable profiles directly from their scene adapters.
+P5 still resolves record type 0 through `textury[0]`; its mirror bake,
+per-instance water polygon, draw, and ripple-update order remain in
+[`p5.asm`](../port/core/parts/p5.asm).
+
+`vr_world_loop.crosscheck` now compares the real 212-record P2 and 45-record
+P5 tables against an independent C++ visibility/sort/dispatch reference. It
+also covers both legacy shifts, a custom 64-byte record with non-default
+offsets/threshold/sort direction/table strides/biases, and rejection of
+invalid size, version, stride, field range, shift, direction, capacity, and
+render-base inputs. This trace test does not invoke rasterization. `render.enhanced_p2_scene`,
+`render.enhanced_p5_scene`, and the P4 production smoke passed.
+
+Exact-mode checks against the pre-change `HEAD` build matched P2 entry
+(`46ca48c0a4bab0d98b07e88d88c3a5a0780eb5550e3f673b8708be0295938a28`) and P5
+entry (`e40838cc1c882445499e779c7da0aaece502c8bb41cdc0a322501f92dd2eaaa6`).
+Across bounded P5 entry-to-water runs, 826 of 849 frames sharing the same
+`present_index`/ModPos/VBL tuple were byte-identical; all 23 differing frames
+were in the unchanged intro before ModPos `0x1600`. At the first live-water
+boundary (`ModPos 0x1600`, present index 804, VBL 917), the old and profiled
+builds matched exactly (`286bf2e41cf813196ea0bcd4b3268245c726eae9b19deca9efbb30796f57b24f`).
+The checked-in live-water sample was captured two retraces later in a different
+run, so its hash is not directly comparable without aligning the recorded
+frame/timing tuple.
+
+The opt-in `vr_world_loop.performance` trace benchmark's latest Release sample
+measured median profiled traversal at 29.7 microseconds for P2's 212 records
+and 1.52 microseconds for P5's 45 records. It includes setup validation,
+visibility, stable ordering, and trace dispatch; it excludes object
+preparation, face drawing, and rasterization and sets no global performance
+threshold. A repeat on this host measured 28.1 and 1.42 microseconds
+respectively, so these figures are workload evidence rather than a pass/fail
+budget.
 
 ### P2 — Formalize frame and resource views
 

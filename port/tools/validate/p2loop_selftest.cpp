@@ -1,20 +1,11 @@
-// p2loop_selftest.cpp - CTest for the swiatynia city (P2) per-frame render loop (p2loop.asm
-// vk_vr_world_render_frame = CalculateVisiblating -> VirSort -> WorldKol walk ->
-// prepare/draw dispatch).
-//
-// Builds a synthetic World record table (48B records: +0 visible, +4 X, +8 Y,
-// +12 Z, +16 obj#, +44 type), an object-offset table, a type->texture
-// selector table, sets the camera (vk_make_camera_matrix + cam_cameraX/Y/Z),
-// then runs vk_vr_world_render_frame in TRACE mode and compares the emitted
-// { drawn, recordIndex, objNumber } stream against a C++ reference that
-// re-derives the same visibility gate and painter order.
-//
-// The visibility z and the painter sort are computed identically to
-// vk_calc_visibility/vk_virsort (camera-space z via cam_matrix, stable low16
-// key sort DESCENDING far->near, like VirSort's 15->0 bucket gather).
+// p2loop_selftest.cpp - profile and compatibility checks for the shared P2/P5
+// world traversal. It cross-checks real scene tables, custom record and table
+// layouts, and the legacy ABI separately from pixel raster output.
 //
 // Returns 0 on success, non-zero on any mismatch.
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -25,13 +16,11 @@
 extern "C" void vk_make_camera_matrix(int ax,int ay,int az);
 extern "C" int32_t cam_matrix[16];
 extern "C" int32_t cam_cameraX, cam_cameraY, cam_cameraZ;
-extern "C" void vk_vr_world_render_frame(uint8_t* base, const int32_t* world, int count,
-                                   int32_t* worldZet, int32_t* worldKol,
-                                   const uint32_t* objects, const uint16_t* textury,
-                                   int32_t* trace,
-                                   VoodkaRenderFrameContext* frame,
-                                   VoodkaRenderWorkerContext* worker);
 extern "C" int32_t virsort_shift;
+extern "C" int32_t vk_swiatynia_city_worldsobjects;
+extern "C" int32_t vk_swiatynia_city_world[];
+extern "C" int32_t torus_ustep_village_worldsobjects;
+extern "C" int32_t torus_ustep_village_world[];
 
 static VoodkaRenderFrameContext testFrame{};
 alignas(64) static VoodkaRenderWorkerContext testWorker{};
@@ -53,6 +42,206 @@ static int32_t ref_z(const int32_t* rec){
     z += shrd15(rec[2]-cam_cameraY, cam_matrix[6]/*m23*/);
     z += shrd15(rec[3]-cam_cameraZ, cam_matrix[10]/*m33*/);
     return z;
+}
+
+static uint16_t profile_sort_key(int32_t depth, uint32_t shift) {
+    const int32_t signedDepth = static_cast<int16_t>(depth & 0xffff);
+    return static_cast<uint16_t>(signedDepth >> shift);
+}
+
+static void run_profile_case(const char* label,
+                             const VoodkaVrWorldProfileV1& profile,
+                             const int32_t* sourceWorld, int count) {
+    const size_t wordsPerRecord = profile.world_record_stride_bytes / sizeof(int32_t);
+    std::vector<int32_t> world(sourceWorld,
+                               sourceWorld + wordsPerRecord * static_cast<size_t>(count));
+    srand(static_cast<unsigned>(0x51f00d + count));
+    vk_make_camera_matrix(rand() & 1023, rand() & 1023, rand() & 1023);
+    cam_cameraX = static_cast<int32_t>((rand() % 8001) - 4000);
+    cam_cameraY = static_cast<int32_t>((rand() % 8001) - 4000);
+    cam_cameraZ = static_cast<int32_t>((rand() % 8001) - 4000);
+
+    std::vector<int32_t> depth(static_cast<size_t>(count));
+    std::vector<int8_t> visible(static_cast<size_t>(count));
+    std::vector<int32_t> order(static_cast<size_t>(count));
+    for (int i = 0; i < count; ++i) {
+        const int32_t* record = world.data() + i * wordsPerRecord;
+        depth[i] = shrd15(record[profile.position_offset_bytes[0] / 4] - cam_cameraX,
+                          cam_matrix[2]);
+        depth[i] += shrd15(record[profile.position_offset_bytes[1] / 4] - cam_cameraY,
+                           cam_matrix[6]);
+        depth[i] += shrd15(record[profile.position_offset_bytes[2] / 4] - cam_cameraZ,
+                           cam_matrix[10]);
+        visible[i] = depth[i] >= profile.minimum_visible_depth;
+        order[i] = i;
+    }
+    std::stable_sort(order.begin(), order.end(), [&](int left, int right) {
+        const uint16_t a = profile_sort_key(depth[left], profile.sort_depth_shift);
+        const uint16_t b = profile_sort_key(depth[right], profile.sort_depth_shift);
+        return profile.sort_direction == VK_VR_WORLD_SORT_FAR_TO_NEAR ? a > b : a < b;
+    });
+
+    const size_t objectOffset = profile.object_slot_offset_bytes / 4;
+    const size_t textureOffset = profile.texture_slot_offset_bytes / 4;
+    std::vector<int32_t> expected;
+    expected.reserve(static_cast<size_t>(count) * 3);
+    for (int index : order) {
+        int32_t* record = world.data() + index * wordsPerRecord;
+        record[profile.visible_offset_bytes / 4] = visible[index] ? 1 : 0;
+        const int64_t objectSlot = static_cast<int64_t>(record[objectOffset]) +
+                                   profile.object_slot_bias;
+        const int64_t textureSlot = static_cast<int64_t>(record[textureOffset]) +
+                                    profile.texture_slot_bias;
+        const bool drawable = visible[index] && objectSlot >= 0 &&
+            objectSlot < profile.object_slot_count && textureSlot >= 0 &&
+            textureSlot < profile.texture_slot_count;
+        expected.push_back(drawable ? 1 : 0);
+        expected.push_back(index);
+        expected.push_back(drawable ? record[objectOffset] : 0);
+    }
+
+    const size_t arenaBytes = 1u << 21;
+    uint8_t* base = static_cast<uint8_t*>(std::calloc(1, arenaBytes));
+    std::vector<int32_t> zet(static_cast<size_t>(count));
+    std::vector<int32_t> kol(static_cast<size_t>(count));
+    std::vector<int32_t> got(static_cast<size_t>(count) * 3, -1);
+    std::vector<uint32_t> objects(profile.object_slot_count, 0x8000);
+    std::vector<uint16_t> textures(profile.texture_slot_count, 1);
+    const int32_t result = vk_vr_world_render_frame_profiled(
+        base, world.data(), count, zet.data(), kol.data(), objects.data(),
+        textures.data(), got.data(), &testFrame, &testWorker, &profile);
+    ck(label, result, 1);
+    for (size_t i = 0; i < got.size(); ++i)
+        ck(label, got[i], expected[i]);
+    std::free(base);
+}
+
+static void check_profile_rejections() {
+    const int32_t source[] = {0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 0, 1};
+    VoodkaVrWorldProfileV1 profile = vk_vr_world_profile_p2;
+    uint8_t* base = static_cast<uint8_t*>(std::calloc(1, 1u << 20));
+    int32_t zet[1] = {-7};
+    int32_t kol[1] = {-8};
+    int32_t trace[3] = {-9, -9, -9};
+    uint32_t objects[4]{};
+    uint16_t textures[10]{};
+    const auto reject = [&](const char* name) {
+        const int32_t result = vk_vr_world_render_frame_profiled(
+            base, const_cast<int32_t*>(source), 1, zet, kol, objects, textures,
+            trace, &testFrame, &testWorker, &profile);
+        ck(name, result, 0);
+        ck(name, kol[0], -8);
+        ck(name, trace[0], -9);
+    };
+    profile.size = VK_VR_WORLD_PROFILE_V1_SIZE - 1;
+    reject("reject.size");
+    profile = vk_vr_world_profile_p2;
+    profile.version++;
+    reject("reject.version");
+    profile = vk_vr_world_profile_p2;
+    profile.world_record_stride_bytes = 10;
+    reject("reject.stride");
+    profile = vk_vr_world_profile_p2;
+    profile.position_offset_bytes[2] = profile.world_record_stride_bytes;
+    reject("reject.field_range");
+    profile = vk_vr_world_profile_p2;
+    profile.sort_depth_shift = 32;
+    reject("reject.shift");
+    profile = vk_vr_world_profile_p2;
+    profile.sort_direction = 0;
+    reject("reject.direction");
+    profile = vk_vr_world_profile_p2;
+    profile.max_world_records = 257;
+    reject("reject.capacity");
+    profile = vk_vr_world_profile_p2;
+    ck("reject.base",
+       vk_vr_world_render_frame_profiled(
+           nullptr, const_cast<int32_t*>(source), 1, zet, kol, objects, textures,
+           nullptr, &testFrame, &testWorker, &profile),
+       0);
+    std::free(base);
+}
+
+static int benchmark_profile(const char* label,
+                            const VoodkaVrWorldProfileV1& profile,
+                            const int32_t* sourceWorld, int count) {
+    constexpr int kSamples = 7;
+    constexpr int kWarmupIterations = 64;
+    const int iterations = count >= 128 ? 512 : 4096;
+    const size_t wordsPerRecord = profile.world_record_stride_bytes / sizeof(int32_t);
+    std::vector<int32_t> world(sourceWorld,
+                               sourceWorld + wordsPerRecord * static_cast<size_t>(count));
+    std::vector<int32_t> zet(static_cast<size_t>(count));
+    std::vector<int32_t> order(static_cast<size_t>(count));
+    std::vector<int32_t> trace(static_cast<size_t>(count) * 3);
+    std::vector<uint32_t> objects(profile.object_slot_count);
+    std::vector<uint16_t> textures(profile.texture_slot_count);
+    auto* base = static_cast<uint8_t*>(std::calloc(1, 1u << 20));
+    if (!base) {
+        std::fprintf(stderr, "%s: arena allocation failed\n", label);
+        return 1;
+    }
+
+    vk_make_camera_matrix(0, 0, 0);
+    cam_cameraX = 0;
+    cam_cameraY = 0;
+    cam_cameraZ = 0;
+    const auto render = [&]() {
+        return vk_vr_world_render_frame_profiled(
+            base, world.data(), count, zet.data(), order.data(), objects.data(),
+            textures.data(), trace.data(), &testFrame, &testWorker, &profile);
+    };
+    for (int i = 0; i < kWarmupIterations; ++i) {
+        if (!render()) {
+            std::fprintf(stderr, "%s: profiled render rejected benchmark inputs\n", label);
+            std::free(base);
+            return 1;
+        }
+    }
+
+    std::vector<double> nanosecondsPerFrame;
+    nanosecondsPerFrame.reserve(kSamples);
+    for (int sample = 0; sample < kSamples; ++sample) {
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < iterations; ++i) {
+            if (!render()) {
+                std::fprintf(stderr, "%s: profiled render rejected benchmark inputs\n", label);
+                std::free(base);
+                return 1;
+            }
+        }
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        nanosecondsPerFrame.push_back(
+            std::chrono::duration<double, std::nano>(elapsed).count() / iterations);
+    }
+
+    std::sort(nanosecondsPerFrame.begin(), nanosecondsPerFrame.end());
+    uint64_t checksum = 1469598103934665603ull;
+    for (int32_t value : trace) {
+        checksum = (checksum ^ static_cast<uint32_t>(value)) * 1099511628211ull;
+    }
+    const double medianNs = nanosecondsPerFrame[kSamples / 2];
+    std::printf("world_profile_bench: %s records=%d median_ns/frame=%.1f frames/s=%.1f trace=%016llx\n",
+                label, count, medianNs, 1.0e9 / medianNs,
+                static_cast<unsigned long long>(checksum));
+    std::free(base);
+    return 0;
+}
+
+static int run_benchmarks() {
+    vk_make_camera_matrix(0, 0, 0);
+    cam_cameraX = 0;
+    cam_cameraY = 0;
+    cam_cameraZ = 0;
+    if (benchmark_profile("P2", vk_vr_world_profile_p2,
+                          vk_swiatynia_city_world,
+                          vk_swiatynia_city_worldsobjects) != 0)
+        return 1;
+    if (benchmark_profile("P5", vk_vr_world_profile_p5,
+                          torus_ustep_village_world,
+                          torus_ustep_village_worldsobjects) != 0)
+        return 1;
+    return 0;
 }
 
 static void run_case(){
@@ -131,8 +320,14 @@ static void run_case(){
     }
 }
 
-int main(){
+int main(int argc, char** argv){
     init_worker();
+    if (argc == 2 && std::strcmp(argv[1], "--benchmark") == 0)
+        return run_benchmarks();
+    if (argc != 1) {
+        std::fprintf(stderr, "usage: vr_world_loop_selftest [--benchmark]\n");
+        return 2;
+    }
     virsort_shift = 0;   // swiatynia city (P2) mode (torus ustep village (P5) would be 4)
     // also exercise the zero-count / all-invisible edge: n=1 behind camera
     {
@@ -154,6 +349,54 @@ int main(){
         free(base);
     }
     run_case();
+
+    // P5's distinct original radix key and the legacy public entry point must
+    // remain compatible while scene callers move to explicit profiles.
+    virsort_shift = 4;
+    run_case();
+    virsort_shift = 0;
+
+    run_profile_case("profile.p2.world",
+                     vk_vr_world_profile_p2,
+                     vk_swiatynia_city_world,
+                     vk_swiatynia_city_worldsobjects);
+    run_profile_case("profile.p5.world",
+                     vk_vr_world_profile_p5,
+                     torus_ustep_village_world,
+                     torus_ustep_village_worldsobjects);
+
+    // Exercise non-default record offsets/stride, a non-default visibility
+    // threshold, ascending order, shifted keys, and bounded slot remapping.
+    VoodkaVrWorldProfileV1 custom = vk_vr_world_profile_p2;
+    custom.world_record_stride_bytes = 64;
+    custom.visible_offset_bytes = 4;
+    custom.position_offset_bytes[0] = 12;
+    custom.position_offset_bytes[1] = 20;
+    custom.position_offset_bytes[2] = 28;
+    custom.object_slot_offset_bytes = 36;
+    custom.texture_slot_offset_bytes = 40;
+    custom.angles_offset_bytes = 44;
+    custom.minimum_visible_depth = 120;
+    custom.sort_depth_shift = 4;
+    custom.sort_direction = VK_VR_WORLD_SORT_NEAR_TO_FAR;
+    custom.object_table_stride_bytes = 8;
+    custom.object_slot_bias = 1;
+    custom.object_slot_count = 4;
+    custom.texture_table_stride_bytes = 4;
+    custom.texture_slot_bias = 2;
+    custom.texture_slot_count = 6;
+    int32_t customWorld[8 * 16]{};
+    const int32_t zValues[8] = {-700, -50, 0, 80, 120, 121, 600, 2400};
+    for (int i = 0; i < 8; ++i) {
+        int32_t* record = customWorld + i * 16;
+        record[3] = (i - 4) * 200;
+        record[5] = (i % 3) * 80;
+        record[7] = zValues[i];
+        record[9] = i % 4;
+        record[10] = i % 5;
+    }
+    run_profile_case("profile.custom.layout", custom, customWorld, 8);
+    check_profile_rejections();
     if (failures==0){ std::printf("vr_world_loop.crosscheck: OK\n"); return 0; }
     std::printf("vr_world_loop.crosscheck: %d failure(s)\n", failures);
     return 1;

@@ -567,11 +567,11 @@ indirection.
 | Obj rotate/transform | `MROTATE.PM` + `PLE2` | `core/engine/vrot.asm` | fidelity port |
 | Camera matrix | `VIRTUAL.INC MakeCameraMatrix` (SMC) | `core/engine/cammat.asm` (bss vars) | arithmetic-identical |
 | Visibility | `VIRTUAL.INC CalculateVisiblating` | `core/engine/vvis.asm vk_calc_visibility` | identical (shrd-15) |
-| World sort | `VIRSORT.PM VirSort` (swiatynia city (P2) shift 0 / torus ustep village (P5) shift 4) | `core/engine/vvis.asm vk_virsort` | same key/handing, stable-desc low16 |
+| World sort | `VIRSORT.PM VirSort` (P2 shift 0 / P5 shift 4) | `core/engine/vvis.asm vk_virsort_profiled` | same shifted signed-low16 key; stable profile-selected direction |
 | Projection | `PERSP.PM` | `core/engine/persp.asm` | identical |
 | Draw dispatch | `OBJECTS.PM DrawZielonyLudek` | `core/engine/p2draw.asm` | fidelity port (+trace mode) |
 | Texture mapper | `TXTR.ASM tm_face` | `core/engine/txtr.asm` | instruction-identical |
-| World render loop | `P2.AS^`/`P5.AS^` inline | `core/engine/p2loop.asm vk_vr_world_render_frame` | fidelity port |
+| World render loop | `P2.AS^`/`P5.AS^` inline | `core/engine/p2loop.asm vk_vr_world_render_frame_profiled` | fidelity port with explicit P2/P5 layout profiles; legacy ABI wrapper retained |
 | swiatynia city (P2) water stage | `P2/WATER/WATER.PM` | `core/parts/water.p2.inc` | faithful (2026-08-05 rewrite) |
 | torus ustep village (P5) water RTT + mirror | `P5/WATER.PM` + `P5.AS^` rysujCiulusa/mirror | `core/parts/p5.asm` + `water.p5.inc` | faithful (mirror + drawWater + tex0 polygon) |
 | torus ustep village (P5) morph | `P5.AS^ MakeMorphTable` | `core/parts/p5.asm` | faithful (incl. CalcRest delta rewind, KNOWN_DIFFERENCES) |
@@ -599,8 +599,10 @@ v/f counts match the documented format.
 - **`+72` object tex-sel** is dead at runtime (the world overrides it), which
   is exactly the port's `p2draw.asm` guard against overriding `fs_sel`.
 - **VirSort's index-high-bits packing** is vestigial: the 4-nibble radix
-  touches only the low 16 bits, so the sort is purely by `low16(zet)`
-  descending; the port reproduces that key (and torus ustep village (P5)'s `sar bx,4`).
+  touches only the low 16 bits. The sort key is `low16(zet)`; torus ustep
+  village (P5) first arithmetic-shifts that signed 16-bit value right by four
+  (`sar bx,4`), while swiatynia city (P2) uses shift zero. Both sort the
+  resulting unsigned key descending, far-to-near.
 - **`WORLD.V3D`** (`CODE/WORLD/WORLD.V3D`, 2,164 B = 4 + 45×48) is a *dev
   snapshot* of the torus ustep village (P5) world whose only difference from the shipped
   `P5/WORLD` is record 0 (torus **adders (8,5,0)** vs (0,0,0)) — the shipped
@@ -629,16 +631,28 @@ v/f counts match the documented format.
   `drawWater` must run in the same frame ordering (torus-vs-water order
   matters for the OR).
 - **SortShift**: `virsort_shift` is 0 (swiatynia city (P2)) / 4 (torus ustep village (P5)); never "optimize" the
-  sort into a key the original didn't use — the radix must stay far→near on
-  the low 16 bits.
+  sort into a key the original didn't use. Scene adapters now pass these values
+  in immutable P2/P5 profiles; only the old compatibility entries read the
+  `virsort_shift` global. The key remains the signed low 16 bits shifted by the
+  profile value and sorts far-to-near.
+- **World profile ABI**: `VoodkaVrWorldProfileV1` is an 80-byte, versioned
+  C/NASM record declared by `core/engine/render_state.h` and
+  `core/engine/render_state.inc`. `core/engine/world_profile.asm` owns immutable
+  P2/P5 descriptors. The profiled loop validates record offsets/stride,
+  object/texture table strides and slot counts, sort policy, and the 256-record
+  worker bound once per frame, then caches values in the existing worker
+  scratch. It does not allocate in the frame loop. The old ten-argument
+  `vk_vr_world_render_frame` wrapper remains for external/legacy callers.
 - **ABI**: every NASM→C++ call in this layer needs `RSP%16==0`
   (prologue push-count → `sub rsp,0x28` etc., see PORTING_NOTES.md); the
-  `vk_vr_world_render_frame` MS-ABI stack args were once shifted +8 (KNOWN_DIFFERENCES #4).
+  profiled entry's 11th argument is at `[rbp+0x60]`. The old
+  `vk_vr_world_render_frame` MS-ABI stack args were once shifted +8
+  (KNOWN_DIFFERENCES #4).
 - **No z-buffer is a feature**: overlaps resolve by draw order. Adding a
   depth buffer or changing the sort direction changes the look vs the
   original captures.
 - Angle/coordinate conventions: 1/1024 turn, `&0x3ff` at use; ×16 unit
   space; positions authored `val*16`. Preserve these in any new content.
 - Dev fingerprint of a correct VR frame: record order in `worldkol` is
-  descending `low16(zet)`, `world+0` flips 0/1 with depth, and the torus ustep village (P5) water
+  descending signed `low16(zet)>>profile.sort_depth_shift`, `world+0` flips 0/1 with depth, and the torus ustep village (P5) water
   plane samples `_waterWorld` (cols 32..287 of the backbuffer baked in).

@@ -52,6 +52,7 @@ set(VOODKA_CORE_ASM
     engine/vprep.asm
     engine/p2path.asm
     engine/p2world.asm
+    engine/world_profile.asm
     engine/p2draw.asm
     engine/p2loop.asm
     parts/p1.asm

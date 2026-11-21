@@ -55,6 +55,7 @@ win32_runtime_probe.exe standalone no-CRT assembly Win32/thread validation probe
 VIRTUAL.exe         the standalone VR-engine test viewer (Esc quits; --check loads+exits)
 asset_viewer.exe   the V3D/V3M asset viewer (loads all 9 3D models from data/vodka.dat)
 asset_viewer_selftest.exe  parse-only validation (CTest v3d.viewer_parse)
+vr_world_loop_selftest.exe P2/P5 profile, visibility, stable-sort, and draw-trace cross-check (CTest vr_world_loop.crosscheck)
 data/world          VIRTUAL viewer object archive (byte-identical to the original)
 embedded_payload_check.exe  verifies one compressed payload and exact decoded bytes
 *_selftest.exe      cross-check test binaries + tools
@@ -315,7 +316,7 @@ unit tests, 64 integration tests, and one unlabelled layout test. Without
 Python, the three optional Python provenance/relocation checks are not
 registered (the baseline integrity test is also unavailable, 98 tests total).
 The opt-in renderer performance tests are not part of these counts; enabling
-`VOODKA_REGISTER_PERFORMANCE_TESTS` adds two tests under the `performance`
+`VOODKA_REGISTER_PERFORMANCE_TESTS` adds three tests under the `performance`
 label, outside both default suites.
 Run the integration suite with
 `-TestSuite Integration`; it contains the external/runtime checks below and is
@@ -343,16 +344,21 @@ ctest --test-dir port\build\Release -C Release --output-on-failure -L "^runtime-
 
 Register and run the host-sensitive benchmarks separately. Reconfigure the
 existing CMake build directory with `-DVOODKA_REGISTER_PERFORMANCE_TESTS=ON`,
-build `cpu_renderer_bench` and `enhanced_renderer_bench`, then run:
+build `cpu_renderer_bench`, `enhanced_renderer_bench`, and
+`vr_world_loop_selftest`, then run:
 
 ```powershell
 ctest --test-dir port\build\Release -C Release --output-on-failure -L "^performance$"
 ```
 
 The CPU benchmark is skipped when AVX2 or Windows YMM state is unavailable.
-Benchmark completion has no automatic speedup threshold; retain its output and
-compare the same workload, build type, and host before making a performance
-claim. Scene smoke tests retain their `runtime-stability` label only.
+`vr_world_loop_selftest --benchmark` reports P2/P5 profile traversal cost in
+trace mode using the real world tables; it includes visibility, sorting, and
+dispatch checks but excludes object preparation, face drawing, and
+rasterization. Benchmark completion has no automatic speedup threshold; retain
+its output and compare the same workload, build type, and host before making a
+performance claim. Scene smoke tests retain their `runtime-stability` label
+only.
 
 Integration coverage includes archive/provenance checks such as
 `vodka.golden_hash` (repacked archive SHA-256 == the canonical archive),

@@ -7,6 +7,30 @@
 %define VK_RENDER_PITCH                     320
 %define VK_RENDER_WORKER_SCRATCH_BYTES      131072
 
+; VoodkaVrWorldProfileV1 (must match render_state.h)
+%define VK_VR_WORLD_PROFILE_VERSION_1       1
+%define VK_VR_WORLD_PROFILE_V1_SIZE         80
+%define VK_VR_WORLD_SORT_NEAR_TO_FAR         -1
+%define VK_VR_WORLD_SORT_FAR_TO_NEAR         1
+%define VRWP_SIZE                            0
+%define VRWP_VERSION                         4
+%define VRWP_WORLD_STRIDE                    8
+%define VRWP_VISIBLE_OFFSET                  12
+%define VRWP_POSITION_OFFSETS                16
+%define VRWP_OBJECT_SLOT_OFFSET              28
+%define VRWP_TEXTURE_SLOT_OFFSET             32
+%define VRWP_MIN_VISIBLE_DEPTH               36
+%define VRWP_SORT_DEPTH_SHIFT                40
+%define VRWP_SORT_DIRECTION                  44
+%define VRWP_OBJECT_TABLE_STRIDE             48
+%define VRWP_OBJECT_SLOT_BIAS                52
+%define VRWP_OBJECT_SLOT_COUNT               56
+%define VRWP_TEXTURE_TABLE_STRIDE            60
+%define VRWP_TEXTURE_SLOT_BIAS               64
+%define VRWP_TEXTURE_SLOT_COUNT              68
+%define VRWP_MAX_WORLD_RECORDS               72
+%define VRWP_ANGLE_OFFSET                    76
+
 ; VoodkaRenderFrameContext
 %define RF_ARENA_BASE                       0
 %define RF_BACKBUFFER                       8
@@ -106,6 +130,26 @@
 %define PLS_WORKER                           80
 %define PLS_RENDER_FLAGS                     88
 %define PLS_ENHANCED_ACTIVE                  92
+%define PLS_PROFILE                          96
+%define PLS_WORLD_STRIDE                     104
+%define PLS_VISIBLE_OFFSET                   108
+%define PLS_X_OFFSET                          112
+%define PLS_Y_OFFSET                          116
+%define PLS_Z_OFFSET                          120
+%define PLS_OBJECT_SLOT_OFFSET               124
+%define PLS_TEXTURE_SLOT_OFFSET              128
+%define PLS_MIN_VISIBLE_DEPTH                132
+%define PLS_SORT_DEPTH_SHIFT                 136
+%define PLS_SORT_DIRECTION                   140
+%define PLS_OBJECT_TABLE_STRIDE               144
+%define PLS_OBJECT_SLOT_BIAS                  148
+%define PLS_OBJECT_SLOT_COUNT                 152
+%define PLS_TEXTURE_TABLE_STRIDE              156
+%define PLS_TEXTURE_SLOT_BIAS                 160
+%define PLS_TEXTURE_SLOT_COUNT                164
+%define PLS_OBJECT_SLOT                       168
+%define PLS_TEXTURE_SLOT                      172
+%define PLS_OBJECT_VALUE                      176
 %define RWS_SORT_ADDRS                      16384
 %define RWS_SORT_BUCKETS                    16512
 %define RWS_SORT_BUCKET_BYTES               4800

@@ -335,7 +335,10 @@ add_library(vvis_core_objects STATIC
     core/inc/sin_tables.asm
 )
 add_dependencies(vvis_core_objects voodka_sin)
-target_include_directories(vvis_core_objects PRIVATE "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
+target_include_directories(vvis_core_objects PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/inc"
+    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/core/eos_replace")
 add_executable(vvis_selftest tools/validate/vvis_selftest.cpp)
 target_compile_definitions(vvis_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(vvis_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
@@ -442,7 +445,11 @@ add_library(swiatynia_city_world_core_objects STATIC
     core/inc/sin_tables.asm
 )
 add_dependencies(swiatynia_city_world_core_objects voodka_sin)
-target_include_directories(swiatynia_city_world_core_objects PRIVATE "${CMAKE_SOURCE_DIR}/core/data" "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
+target_include_directories(swiatynia_city_world_core_objects PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/data"
+    "${CMAKE_SOURCE_DIR}/core/inc"
+    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/core/eos_replace")
 add_executable(swiatynia_city_world_selftest tools/validate/p2world_selftest.cpp)
 target_compile_definitions(swiatynia_city_world_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(swiatynia_city_world_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
@@ -475,13 +482,15 @@ add_test(NAME vr_object_draw.crosscheck COMMAND vr_object_draw_selftest)
 # vr_world_loop_selftest: shared VR-world render loop (p2loop.asm
 # vk_vr_world_render_frame =
 # CalculateVisiblating -> VirSort -> WorldKol walk -> prepare/draw dispatch).
-# Drives the loop in TRACE mode over synthetic World records + synthetic
-# object/type tables and cross-checks the emitted {drawn,idx,obj#} stream.
-# (Real-render path links the full prepare/draw dependency set even though the
-# CTest exercises only the trace branch.)
+# Cross-checks real P2/P5 world tables, synthetic compatibility inputs, and a
+# custom profiled layout in TRACE mode, independently of raster output.
+# (Real-render path links the full prepare/draw dependency set for scene use.)
 add_library(vr_world_loop_core_objects STATIC
     core/engine/enhanced_renderer_stub.asm
     core/engine/p2loop.asm
+    core/engine/p2world.asm
+    core/engine/p5world_test.asm
+    core/engine/world_profile.asm
     core/engine/simd_dispatch.asm
     core/engine/vvis.asm
     core/engine/cammat.asm
@@ -500,6 +509,8 @@ target_include_directories(vr_world_loop_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/core/data"
+    "${CMAKE_SOURCE_DIR}/core/parts"
 )
 add_executable(vr_world_loop_selftest tools/validate/p2loop_selftest.cpp)
 target_compile_definitions(vr_world_loop_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -1423,6 +1434,12 @@ voodka_label_acceptance(runtime-stability
     audio.production_reference_rejected)
 
 if(VOODKA_REGISTER_PERFORMANCE_TESTS)
+    add_test(NAME vr_world_loop.performance
+        COMMAND vr_world_loop_selftest --benchmark)
+    set_tests_properties(vr_world_loop.performance PROPERTIES
+        LABELS "performance"
+        RUN_SERIAL TRUE
+        TIMEOUT 600)
     add_test(NAME cpu_renderer.performance COMMAND cpu_renderer_bench)
     set_tests_properties(cpu_renderer.performance PROPERTIES
         LABELS "performance"
