@@ -287,6 +287,7 @@ compiler, TASM installation, or external runtime audio library is needed by
 cd port
 .\build.ps1 -Config Release
 .\build.ps1 -Config Release -Test
+.\build.ps1 -Config Release -Test -TestSuite All
 ```
 
 For a clean rebuild:
@@ -297,10 +298,11 @@ For a clean rebuild:
 
 The script initializes the Visual Studio environment, configures CMake for
 x64, explicitly selects the vendored NASM, builds the demo and tools, and can
-run the complete CTest suite. The current registry contains **111 tests**:
-43 unit tests, 67 integration tests, and one unlabelled presentation-layout
-test. Together they cover assembly/reference equivalence, enhanced rendering,
-all eight scene routes, archive and palette reproducibility, V3D/V3M decoding,
+run the portable unit suite or the full local matrix. The current registry
+contains **114 tests**: 45 unit tests, 68 integration tests, and one unlabelled
+presentation-layout test. Together they cover assembly/reference equivalence,
+enhanced rendering, all eight scene routes, archive and palette reproducibility,
+V3D/V3M decoding,
 water tables, tracker/mixer PCM, WASAPI lifecycle, timeline behavior,
 shutdown, relocation hygiene, and asset-viewer parsing. See
 [`docs/BUILDING.md`](docs/BUILDING.md) for suite definitions and labels.
@@ -383,6 +385,14 @@ VOODKA.exe --audiocheck [sec]   exercise the audio path without the demo
 VOODKA.exe --selftest           show the built-in presentation test pattern
 ```
 
+Enhanced anti-aliasing controls are available on `VOODKA_REFERENCE.exe` only;
+the shipped `VOODKA.exe` and DOS renderer remain exact. Try
+`--aa=coverage4`, `--aa=adaptive --aa-budget=262144`, or `--post-aa=fxaa`.
+Coverage4 and FXAA remain opt-in, and adaptive refinement is an offline quality
+mode. See [`docs/ENHANCED_RENDERER.md`](docs/ENHANCED_RENDERER.md) for the CLI
+contract and [`docs/SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](docs/SOFTWARE_ANTIALIASING_ARCHITECTURE.md)
+for measured quality, performance, and the open lower-end CPU qualification.
+
 Controls:
 
 - **Space** pauses or resumes the demo, including its retrace-paced timeline
@@ -464,6 +474,14 @@ For the source-level details, see [`docs/README.md`](docs/README.md) (an index
 of the active reconstruction documentation) and the key notes below:
 
 - [`docs/BUILDING.md`](docs/BUILDING.md) — build, run, test, and tool reference
+- [`docs/ENHANCED_RENDERER.md`](docs/ENHANCED_RENDERER.md) — reference renderer
+  options, scene adapters, and fallback behavior
+- [`docs/SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](docs/SOFTWARE_ANTIALIASING_ARCHITECTURE.md)
+  — AA modes, measured trade-offs, and qualification checklist
+- [`docs/CPU_RENDERER_MODERNIZATION.md`](docs/CPU_RENDERER_MODERNIZATION.md) —
+  CPU kernel analysis and SIMD measurements
+- [`docs/GEOMETRY_PROCESSING_ARCHITECTURE.md`](docs/GEOMETRY_PROCESSING_ARCHITECTURE.md)
+  — staged geometry-processing proposal and implementation checklist
 - [`docs/PORTING_NOTES.md`](docs/PORTING_NOTES.md) — architecture and hard-won
   invariants
 - [`docs/ASSET_FORMATS.md`](docs/ASSET_FORMATS.md) — reconstructed binary

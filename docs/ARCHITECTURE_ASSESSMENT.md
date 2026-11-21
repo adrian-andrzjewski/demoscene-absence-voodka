@@ -23,14 +23,21 @@ shipped `VOODKA.exe` remains exact-only. Route limits and validation evidence
 are maintained in [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) and
 [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md).
 
-The current Release build uses vendored NASM and registers 111 CTest cases.
-The full matrix passed 111/111 on 2026-11-21 after the P4 full-frame oracle
-was pinned to `--renderer=exact`. This checks the intended exact-path parity;
-it does not establish whole-scene visual parity for the enhanced route or a
-general frame-time improvement. Run the matrix described in
-[`BUILDING.md`](BUILDING.md) for local validation. After removing the unused
-P4 rasterizer duplicate, the Release rebuild, all 43 unit tests, and the three
-focused P4 scene/parity checks also passed.
+The reference renderer also exposes `none`, `coverage4`, `adaptive`, `ssaa2`,
+and `ssaa4` geometry modes plus an opt-in stateless FXAA post-filter. SSAA2
+remains the default; coverage4 and FXAA stay opt-in, adaptive is an offline
+quality mode, and TAA remains deferred for missing motion/history inputs. The
+quality and performance results are recorded in
+[`SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](SOFTWARE_ANTIALIASING_ARCHITECTURE.md);
+its lower-end physical CPU qualification is still open.
+
+The current Release build uses vendored NASM and registers 114 CTest cases:
+45 unit, 68 integration, and one unlabelled layout test. The full matrix passed
+114/114 on 2026-11-21 after the renderer cleanup, including the D3D11 teardown
+probe, P4 full-frame parity, enhanced scene smokes, and FXAA handoff. This
+checks the local validation contracts; it does not establish whole-scene visual
+parity for every enhanced scene or lower-end CPU performance. Run the matrix
+described in [`BUILDING.md`](BUILDING.md) for local validation.
 
 ## Architecture map
 
@@ -94,7 +101,9 @@ Win32, COM, D3D11, and WASAPI operations cross handwritten x64 ABI boundaries. S
 
 The Windows build pins vendored NASM and generates the packed runtime payload. The release workflow runs the portable unit suite and static production checks; integration coverage for a real desktop, D3D11, WASAPI, and full playback requires a capable host. Preserve this distinction in release records. [Release workflow](../.github/workflows/release.yml#L39), [integration host requirements](BUILDING.md#L138)
 
-The root `AGENTS.md` has stale contradictory guidance: its opening says there are no CI jobs or tests, while later sections document the Windows port and its test suites. Update contributor guidance so it reflects the current build and validation model. [Opening status](../AGENTS.md#L8), [test section](../AGENTS.md#L178)
+The root `AGENTS.md` opening was corrected on 2026-11-21 to distinguish the
+archival DOS original from the active Windows port and its CMake test suites.
+Its detailed build and validation guidance remains the local source of truth.
 
 ## Prioritized recommendations
 

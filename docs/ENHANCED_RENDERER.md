@@ -4,6 +4,10 @@
 scene. `--renderer=exact` selects the existing exact scene rasterizers as an
 explicit fidelity and recovery option. The shipped `VOODKA.exe` remains an
 assembly-only exact build and does not link the C++ enhanced backend.
+The enhanced default uses scale-2 supersampling; optional coverage, adaptive,
+scale-4, and stateless FXAA modes are available only in the reference
+executable. Their measured quality/performance gates are recorded in
+[`SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](SOFTWARE_ANTIALIASING_ARCHITECTURE.md).
 
 P1, P3, P4, and P8 submit already projected triangles to a shared scene
 adapter. The scene code still owns transforms, face visibility, painter sort,
@@ -13,10 +17,11 @@ UV interpolation. P6/P7 are indexed 2D effects and keep their scene-owned
 bump-map and water kernels. Logos, tunnel copies, water pages, mirror bakes,
 sun overlays, palette changes, and outros keep their existing ordered passes.
 
-Run a Release build of `VOODKA_REFERENCE.exe` with the default enhanced path:
+Build `VOODKA_REFERENCE.exe` with `port/build.ps1 -Config Release`, then run
+the default enhanced path:
 
 ```powershell
-.\port\build\Release\VOODKA_REFERENCE.exe
+.\port\bin\Release\VOODKA_REFERENCE.exe
 ```
 
 Use `--renderer=exact` to opt out, or set `--renderer=enhanced` explicitly.
@@ -30,12 +35,17 @@ Use `--renderer=exact` to opt out, or set `--renderer=enhanced` explicitly.
 | `--enhanced-workers` | `0` to `8` | `0` | Total worker count; `0` selects up to eight available CPUs and `1` runs serially. |
 | `--enhanced-color-space` | `compatibility`, `display`, `linear` | `display` | Select palette math for filtering and resolve. |
 | `--enhanced-output` | `indexed`, `ordered-dither`, `rgba` | `indexed` | Select palette output, deterministic palette dithering, or enhanced-only truecolor output. |
+| `--aa` | `none`, `coverage4`, `adaptive`, `ssaa2`, `ssaa4` | inherited scale (default `2`) | Select no AA, four-sample coverage, bounded adaptive refinement, or scale-2/scale-4 supersampling. If omitted, `--enhanced-scale` retains its `1` to `4` behavior. |
+| `--aa-budget` | `262144` to `16777216` | `262144` for adaptive | Bound adaptive refinement work; valid only with `--aa=adaptive`. |
+| `--post-aa` | `none`, `fxaa` | `none` | Apply the stateless FXAA-style truecolor post-filter. FXAA selects RGBA output; a conflicting explicit non-RGBA output is rejected. |
 
 Trilinear, anisotropic, and EWA remain opt-in per-material sampler filters;
 they have no global default or command-line preset. `display` and `linear`
 select normalized VGA display RGB and linear-light filtering. C/C++ callers
 that leave `color_space` at zero retain compatibility behavior. Exact mode
-bypasses enhanced rendering options.
+bypasses enhanced rendering options. When `--aa` is explicit, any supplied
+`--enhanced-scale` must match the selected mode: scale 1 for `none`,
+`coverage4`, and `adaptive`, or scale 2/4 for the corresponding SSAA mode.
 
 ## Per-scene backend and fallback capabilities
 
@@ -837,9 +847,10 @@ variance was 585.32 for the reference, 3324.54 for nearest, and 317.04 for
 bilinear. Bilinear cut nearest's shimmer proxy by 90.5% but also suppressed
 variation below the reference. Internal supersampling made nearest converge
 much more closely to this reference, while applying bilinear at each internal
-sample over-softened these high-frequency scenes. The raw captures and CSV from
-this run are in the ignored build output directory
-`port/build/Release-p5-framefix/synthetic-filter-report-final-2/`.
+sample over-softened these high-frequency scenes. The raw captures and CSV
+were temporary ignored build outputs and have been removed during repository
+cleanup. The measured quality values remain in this report; rerun the focused
+validation harness to regenerate raw outputs.
 
 The focused Release validation passed 5/5 tests: the unit suite, parallel
 determinism, production entry, and enhanced P2/P5 scene smokes.

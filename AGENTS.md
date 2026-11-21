@@ -2,10 +2,12 @@
 
 ## What this is
 
-"VOODKA" — a 1990s PC demoscene demo by the Polish group Absence, written in
-pure 32-bit x86 protected-mode assembly (Borland TASM 4.0) running on a DOS
-386 extender/kernel called **EOS**. Not a web/modern project: no package manager,
-no CI, no tests. Everything runs under DOS/DOSBox on 386+ with an FPU and 8MB RAM.
+"VOODKA" is the 1996 DOS demoscene demo by the Polish group Absence. The
+original is pure 32-bit x86 protected-mode assembly (Borland TASM 4.0) running
+under the EOS DOS extender on a 386+ with an FPU and 8 MB RAM. This repository
+also contains the active native Windows x64 port under `port/`, its CMake build
+and test suites, and reconstruction documentation under `docs/`. The original
+DOS build remains reference-only and requires external EOS headers/tooling.
 
 ## Layout
 
@@ -58,7 +60,9 @@ above, with its byte-identical mirror under `reference/source/`.
   path for all 3D geometry. P2/P5 submit world geometry; P1/P3/P4/P8 submit
   projected triangles through the shared rasterizer; P6/P7 retain their indexed
   2D effects. `--renderer=exact` selects the explicit exact opt-out. Shipped
-  `VOODKA.exe` remains exact-only. See `docs/ENHANCED_RENDERER.md`.
+  `VOODKA.exe` remains exact-only. Reference AA modes and their measured gates
+  are documented in `docs/SOFTWARE_ANTIALIASING_ARCHITECTURE.md`; see also
+  `docs/ENHANCED_RENDERER.md` for the CLI contract.
 - **Memory model:** the whole demo universe is one arena (64MB). The demo
   stores 32-bit `Code32_addr`-relative arena offsets in dwords; add the qword
   `Code32_addr` base before dereferencing. The two VGA overlays are fixed:
@@ -187,22 +191,24 @@ p2draw.asm + `prep_sort` in the swiatynia city / torus ustep village (P2/P5) ini
   `asset_viewer_selftest` (CTest `v3d.viewer_parse`) validates all 27
   (headers/counts/indexes/spin + the DATAS inventory counts + the world
   objects).
-- **Tests:** 111 CTests with Python (`port/build.ps1 -Config Release -Test`), sources in
+- **Tests:** 114 CTests with Python; run the full matrix with
+  `port/build.ps1 -Config Release -Test -TestSuite All`. Sources are in
   `port/tools/validate/` (the old empty `port/tests/` was removed). Every
   test carries an explicit `unit` or `integration` label, set from the
   `VOODKA_UNIT_TESTS` / `VOODKA_INTEGRATION_TESTS` lists at the bottom of
   `port/CMakeLists.txt`; adding a test requires an intentional suite
-  decision. 43 unit + 67 integration + 1 unlabelled (`presentation.layout`,
-  only run under `-TestSuite All`). Without Python, the three Python-driven
-  provenance/relocation checks, baseline integrity check, and P4 full-frame
-  parity check are not registered (106 tests total).
-  - **Unit (43):** engine and CPU-renderer cross-checks, enhanced renderer
+  decision. 45 unit + 68 integration + 1 unlabelled (`presentation.layout`,
+  only run under `-TestSuite All`). Without Python, five Python-driven checks
+  are not registered (109 tests total): `pal.repro`, `jjdj.repro`,
+  `build.addr32`, `renderer_contract_baseline.integrity`, and
+  `render.assembly_p4_fullframe`.
+  - **Unit (45):** engine and CPU-renderer cross-checks, enhanced renderer
     raster/filter/quality checks, `processorek_nevosolek.raster`,
     `renderer.scanline_setup`, `renderer.water_ripple_step`, audio,
     Win32/bridge ABI checks, and
     `embedded.payload` (the VPK1 payload decodes to the expected
     sizes/identities).
-  - **Integration (67):** archive/asset reproducibility
+  - **Integration (68):** archive/asset reproducibility
     (`vodka.golden_hash`, `virtual.world_golden`, `pal.integrity`,
     `pal.repro`, `jjdj.repro`, `tablica3.crosscheck`, `v3d.crosscheck`,
     `v3d.viewer_parse`, `virtual.load`, `build.addr32`), the audio engine

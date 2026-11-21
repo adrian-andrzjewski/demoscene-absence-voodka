@@ -1,6 +1,6 @@
 # Reconstruction plan & decision log
 
-## Final status (2026-08-11)
+## Historical reconstruction status snapshot (2026-08-11)
 
 The reconstruction and production migration are complete. The shipped
 `VOODKA.exe` is entirely NASM x64 with a native no-CRT entry point, NASM
@@ -18,7 +18,11 @@ ledger; the final release state is recorded in
 [`history/RELEASE_COMPLETION.md`](history/RELEASE_COMPLETION.md).
 Per-topic depth lives in `ASSETS.md`, `ASSET_FORMATS.md`,
 `WORLD_ARCHITECTURE.md` (the VR scene engine: worlds, objects, camera,
-render pipeline), `PORTING_NOTES.md`, `BUILDING.md`, `KNOWN_DIFFERENCES.md`.
+render pipeline), `PORTING_NOTES.md`, `BUILDING.md`, and
+`KNOWN_DIFFERENCES.md`. Current renderer routes and post-migration quality work
+are tracked in [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md),
+[`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), and
+[`SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](SOFTWARE_ANTIALIASING_ARCHITECTURE.md).
 
 ## 1. Audit conclusions (what the repository contains)
 

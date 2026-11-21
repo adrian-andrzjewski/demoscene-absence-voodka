@@ -262,10 +262,12 @@ prediction.
 P1 through P8 with silent libxmp audio, a 3.5 second run window, and five
 selected PNG samples per run. Enhanced capture explicitly uses the current
 defaults: scale 2, depth on, bilinear filtering, display RGB, indexed output.
-The generated manifest, frame records, logs, hashes, and PNGs are retained in
-the ignored build directory
-`port/build/Release/aa-baseline-captures-20261121/`. The exact/enhanced run
-frame counts were:
+The generated manifest, frame records, logs, hashes, and PNGs were transient
+outputs in the ignored build directory
+`port/build/Release/aa-baseline-captures-20261121/`. Repository cleanup removed
+those local artifacts after their counts and visual findings were recorded
+here. Regenerate them with `port/tools/validate/aa_scene_capture.ps1`. The
+exact/enhanced run frame counts were:
 
 | Scene | Exact | Enhanced |
 |---|---:|---:|
@@ -300,8 +302,9 @@ repeated byte-identically. The adapter comparison reported:
 This capture uses the exact timeline harness and enhanced scale 1. Its
 intervals include timeline replay, D3D presentation, recording, and host
 scheduling; they are not isolated raster or four-sample AA timings. The
-manifest and exact/enhanced sample PNGs are in the ignored build directory
-`port/build/Release/aa-baseline-transitions-20261121/`.
+manifest and exact/enhanced sample PNGs were temporary outputs in the ignored
+`port/build/Release/aa-baseline-transitions-20261121/` directory and were
+removed during cleanup.
 
 ## Geometric quality oracle baseline (2026-11-21)
 
@@ -349,8 +352,10 @@ treating the brightest partial pixel of a subpixel sliver as full intensity.
 PSNR and SSIM use the full logical image. This keeps geometric coverage
 separate from the perspective texture check and avoids averaging unlike failure
 classes into a single score. Detailed per-fixture and per-phase rows plus raw
-scale-2 and 32x-reference frame records are retained under
-`port/build/Release/aa-geometry-quality-corrected/` (ignored build output).
+scale-2 and 32x-reference frame records were written under the ignored
+`port/build/Release/aa-geometry-quality-corrected/` directory during
+qualification. Those temporary outputs have been cleaned; the metrics and
+fixture definitions remain in this document and the oracle source.
 
 The corrected oracle confirms the expected scale trend on broad edges. The
 sliver remains difficult for uniform sampling: scale 2 has 0.142068 boundary
@@ -405,7 +410,8 @@ transition frames (474 total) and P5 live-water frames (222 total) matched
 between repeated coverage4 runs, retained exact palette hashes on every frame,
 and recorded the expected active mode without renderer fallback. Representative
 P2, P4, P5, and P8 images were visually inspected. Capture and report files
-remain in ignored `port/build/Release/aa-coverage4-*` directories.
+were written to ignored `port/build/Release/aa-coverage4-*` directories during
+qualification and removed during repository cleanup.
 
 The fixed pattern averages 0.072370 boundary coverage MAE across the five
 flat-color fixtures, compared with 0.100978 for scale 2 and 0.047397 for scale
@@ -498,8 +504,11 @@ The full-playback coverage4 stage distribution was setup 0.109/0.529 ms,
 raster 3.642/6.206 ms, resolve 1.542/1.817 ms, and material worker sum
 19.903/30.935 ms at p50/p95. The worker sum is concurrent diagnostic work,
 not an additive wall-time stage. There were 435 distinct palette hashes over
-the run. The profile and scene metrics are retained under the ignored
-`port/build/Release/aa-full-*` and `aa-benchmark-*` directories.
+the run. The profile CSVs were written under the ignored
+`port/build/Release/aa-full-*` and `aa-benchmark-*` directories during
+qualification and removed during repository cleanup. This document retains
+the benchmark summaries; rerun `port/tools/validate/aa_benchmark.ps1` to
+regenerate detailed profiles.
 
 ### Adaptive refinement
 

@@ -1,0 +1,499 @@
+# VOODKA Geometry Processing and Math Architecture
+
+## Scope and architectural decision
+
+This proposal analyzes geometry, projection, clipping, raster setup, and
+interpolation across the original DOS renderer and the native Windows port. It
+does not change production code. Its recommendation is a staged software
+geometry pipeline with explicit scene adapters and two arithmetic policies:
+
+1. **Compatibility policy** preserves each scene's existing integer widths,
+   rounding, fill rules, painter order, texture address behavior, and indexed
+   output. The original DOS build remains suitable for its 386+ / x87 / 8 MB
+   constraints. The native x64 exact renderer remains the port's fidelity
+   route.
+2. **Enhanced policy** provides bounded clipping, canonical triangle setup,
+   tile ownership, optional depth, configurable sampling, and optional SIMD
+   for the Windows reference executable. It may use modern arithmetic only
+   where the selected visual contract allows it.
+
+SIMD is a kernel choice inside a policy, not a third image contract. Scalar
+math remains the oracle. Scene-specific adapters keep control of motion,
+materials, order-sensitive effects, and exact replay. The architecture should
+share stable data contracts and reusable kernels without forcing every scene
+or effect through one generalized shader.
+
+This distinction matters because the current reference executable uses the
+shared enhanced rasterizer for six 3D scenes, but only P2/P5 provide camera
+space geometry to its transform/clip/project preparation path. P1/P3/P4/P8
+still perform their scene transforms, visibility decisions, and painter
+ordering before submitting projected triangles. P6/P7 remain indexed 2D
+effects. See the current [renderer inventory](RENDERER_ARCHITECTURE.md#current-renderer-inventory)
+and [enhanced renderer contract](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities).
+
+## Current pipeline and source findings
+
+### Compatibility and scene-specific math
+
+The P2/P5 path builds world visibility and stable painter order, prepares each
+object in camera space, projects its vertices, sorts faces, performs its
+scene-owned visibility checks, and calls the indexed textured-face mapper.
+Relevant port code is in [p2loop.asm](../port/core/engine/p2loop.asm#L1),
+[vprep.asm](../port/core/engine/vprep.asm#L1),
+[vrot.asm](../port/core/engine/vrot.asm#L1),
+[persp.asm](../port/core/engine/persp.asm#L1), and
+[p2draw.asm](../port/core/engine/p2draw.asm#L77). The original units use
+scaled integer world coordinates, turn-table angles, fixed-point matrices,
+and integer projection. Legacy triangle mapping uses scanline edge and
+attribute stepping; see [txtr.asm](../port/core/engine/txtr.asm#L1).
+
+P4/P8 are composite object renderers, not P2/P5 world tables. Their projection,
+normal/environment mapping, face sorting, visibility, and material selection
+remain scene-owned. P1 and P3 also submit screen-space coordinates and
+legacy-packed UV values. Their raster inputs are compatible enough to share
+coverage and sampling infrastructure, but their transform, culling, texture
+channel, and index arithmetic rules are not interchangeable. P6 bump mapping
+and P7 water remain direct pixel kernels rather than geometry stages.
+
+The exact route is therefore not one general-purpose pipeline today. It is a
+set of specialized math paths selected by the scene. Preserve that property
+until a candidate proves both semantic equivalence and a measurable win.
+
+### Enhanced geometry and raster path
+
+The enhanced renderer stores commands, camera-space clip vertices, quantized
+screen vertices, and prepared primitives in
+[enhanced_renderer.cpp](../port/platform/enhanced_renderer.cpp#L386). P2/P5
+triangles are clipped against six near/far and view bounds using double
+precision, projected, quantized to 1/256-pixel screen coordinates, and
+triangulated as a fan. Projected legacy commands bypass that camera-space
+clipping and retain affine UV interpolation. The preparation path is at
+[preparePrimitives and prepareTriangle](../port/platform/enhanced_renderer.cpp#L3073).
+
+The renderer bins prepared primitives into tiles in two passes: count and
+preflight references, then prefix-sum and scatter primitive IDs in submission
+order. Workers own disjoint tiles, so they need no pixel locks and each tile
+retains deterministic painter order. See
+[tile binning and raster dispatch](../port/platform/enhanced_renderer.cpp#L3436).
+
+One concrete setup opportunity is visible in the current code. Each tile calls
+the triangle rasterizer for every referenced primitive, and
+[rasterTriangle](../port/platform/enhanced_renderer.cpp#L4585) recalculates
+triangle area, reciprocal area, top-left flags, edge increments, and
+attribute-plane gradients on that call. A triangle spanning several tiles
+therefore repeats setup. These values depend on the triangle, not the tile;
+move them into prepared-triangle state, then evaluate the planes at each
+tile's first sample. This is a high-confidence optimization because it removes
+known repeated arithmetic without changing the coverage algorithm.
+
+Coverage uses integer edge functions and top-left ownership. Screen locations
+are stored in 1/256-pixel units; edge products use 64-bit integers. Attribute
+planes use doubles. Reciprocal depth is used for world triangles, while the
+depth buffer is float. The data model is already a useful foundation, but
+setup policy and execution are still concentrated in a large renderer
+translation unit.
+
+### SIMD evidence and P4 arithmetic correction
+
+The current enhanced AVX2 file accelerates color filtering, scaling, and a
+two-pixel perspective-derivative calculation. It does not establish that
+general geometry transforms benefit from AVX2. The latest documented CPU
+kernel comparison found the current 12-byte XYZ AoS AVX2 transform 1.56–1.67x
+slower than its scalar counterpart for shipped mesh sizes of 33–602 vertices;
+visibility was near parity or slower. P7 byte blending, by contrast, measured
+about 25.7x faster. These results favor measured, kernel-specific dispatch over
+an AVX2-wide default. See
+[the SIMD assessment](CPU_RENDERER_MODERNIZATION.md#implemented-initial-simd-slice-2026-11-19).
+
+The current [P4 exact rasterizer](../port/platform/p4_raster.asm#L1) uses
+signed integer division to calculate slopes during setup and advances packed
+UV values with integer additions in the pixel loop. It contains no floating
+point division in that loop. An older statement in the CPU modernization
+assessment described a per-pixel double divide; that statement has been
+corrected to match the current source. Keep measuring setup cost, but do not
+optimize a hot-loop division that is not present.
+
+## Recommended staged architecture
+
+```mermaid
+flowchart LR
+    A[Scene adapter and ordered pass plan] --> B[Immutable geometry commands]
+    B --> C[Frame math context and instance bounds]
+    C --> D[Transform and visibility]
+    D --> E[Clip and project]
+    E --> F[Triangle setup]
+    F --> G[Stable tile bins]
+    G --> H[Scalar or SIMD tile raster]
+    H --> I[Material sampling and indexed shading]
+    I --> J[Resolve and ordered scene effects]
+    H -. bounded failure .-> K[Scene exact replay]
+```
+
+### 1. Scene adapter and command contract
+
+Each scene adapter should provide a compact immutable command stream with:
+
+- geometry input mode: object/local, camera-space, or already projected;
+- a stable submission sequence number and optional depth/order key;
+- indexed positions, face indices, and only the attributes used by that
+  material (one UV lane, two UV lanes, normal/environment coordinates, or
+  palette operation);
+- explicit winding, culling, clipping, interpolation, and depth policy;
+- a material ID resolved once per pass, plus an exact fallback token where
+  the legacy callback can safely replay the primitive.
+
+Do not copy all possible shader inputs into every primitive. Use compact
+material-specialized records so P3's dual-map addition, P4/P8 palette offsets,
+and P2/P5 perspective UVs stay explicit. Keep the existing versioned
+C/NASM sidecar boundary and assert its sizes and offsets if these records cross
+the language boundary. Keep scene effects as ordered passes around geometry;
+palette changes, mirror bakes, water page updates, and presentation timing
+must not become reorderable geometry commands.
+
+### 2. Per-frame and per-instance math context
+
+Create the camera basis, projection constants, viewport bounds, clip planes,
+scale, and math policy once per frame. Compose each instance's local-to-world
+and world-to-view transforms once per object. For rigid transforms, transform
+positions and normals through their appropriate matrices; if nonuniform scale
+is introduced, normals require inverse-transpose treatment. Avoid recalculating
+camera terms per vertex or material terms per pixel.
+
+Use immutable source meshes and indexed faces. Transform each referenced mesh
+vertex once per instance and reuse the transformed position for every face.
+Store the transformed view positions, normal data when needed, and clip outcode
+in frame-local scratch. Cache only with explicit mesh generation, instance
+transform version, and frame epoch; invalidate deformed geometry such as the
+P5 torus. A cache keyed only by a raw pointer risks stale results when arena
+storage is reused.
+
+For compatibility math, preserve the original fixed-width and fixed-point
+operations exactly. For the enhanced path, benchmark an aligned SoA or small
+AoSoA sidecar for XYZ, normals, and other batched attributes. Keep the asset
+format and loader unchanged. The existing 12-byte XYZ AoS input is compact, but
+the documented AVX2 transform result shows that converting or shuffling this
+layout can cost more than vector arithmetic for the current small meshes.
+
+### 3. Transform, hierarchical culling, and clipping
+
+Run inexpensive instance-level bounds tests before visiting faces. A sphere or
+axis-aligned bound can reject a whole object against the camera frustum. For
+surviving objects, calculate per-vertex clip outcodes during transform:
+
+- if all triangle vertices share an outside plane, reject it without clipping;
+- if all are inside, skip intersection work;
+- otherwise clip the polygon and carry every active attribute through each
+  generated intersection.
+
+Clip in camera or homogeneous space before perspective divide. Near-plane
+clipping must be explicit; never divide by a near-zero depth and then attempt
+to repair enormous screen coordinates. Keep viewport clipping bounded and
+check arithmetic before narrowing to subpixel coordinates. Preserve exact
+scene-specific clipping behavior in compatibility mode.
+
+Do not cull twice. The adapter declares whether legacy visibility has already
+been decided. For enhanced object-space input, perform conservative instance
+culling first, then per-face winding/backface rejection once the coordinate
+space and winding convention are known. Keep two-sided or explicitly
+visibility-disabled faces. Retain stable painter order for order-sensitive
+content; allow depth testing for opaque enhanced surfaces only when the scene
+profile opts in.
+
+### 4. One-time triangle setup and tile traversal
+
+Prepare each final triangle into a compact setup record containing:
+
+- quantized screen vertices, positive winding area, pixel bounds, and the
+  top-left edge biases;
+- three 64-bit edge equations or their incremental start values and X/Y
+  steps;
+- depth and attribute plane start values and X/Y gradients;
+- resolved material/sampler specialization and texture bases;
+- source command index and stable sequence.
+
+Calculate this record once after clipping and before binning. At each tile,
+intersect the triangle bounds with the tile bounds and evaluate edge and
+attribute planes at the tile's first pixel center. Do not recompute area,
+slopes, reciprocal dimensions, or material mapping for each tile reference.
+
+Use the same 1/256-pixel quantization and top-left fill rule for the enhanced
+coverage reference. For a tile, evaluate edge extrema at its four corners:
+reject a tile if one edge excludes all samples; mark an edge as fully covered
+when all corners pass; use the full pixel test only for intersecting edges.
+This hierarchical test can reduce coverage work for large triangles while
+preserving exact per-sample decisions.
+
+Keep the current stable prefix-sum binning design as the baseline. It bounds
+memory before allocation, preserves submission order within each tile, and
+supports exclusive tile ownership. Add coarse tile masks or hierarchical
+subtiles only when counters show substantial empty coverage inside binned
+triangles. Do not choose a new tile size from one synthetic workload; retain
+per-scene and per-scale evidence.
+
+### 5. Attribute interpolation and numerical precision
+
+Use a single triangle-plane setup for depth and attributes. For perspective
+correct texture coordinates, interpolate q = 1/z, u·q, and v·q as planes,
+then recover u = (u·q)/q and v = (v·q)/q at the sample. Derivatives used for
+mip selection follow the quotient rule. For already projected legacy
+triangles, retain affine UV planes where that is their input contract. P3's
+second UV lane and modulo-256 texture-index addition remain a specialized
+material operation.
+
+Select arithmetic by stage:
+
+| Stage | Compatibility policy | Enhanced policy |
+| --- | --- | --- |
+| World/object transforms | Existing integer widths, table angles, shifts, and wrap | Batched float or double transform candidate; preserve a scalar reference |
+| Clipping and projection | Existing scene behavior and truncation | Double reference for intersections and projection; narrow only after bounds checks |
+| Coverage | Existing scene rasterizer's exact edge and endpoint rules | 1/256-pixel fixed subpixel coordinates and 64-bit edge functions |
+| UV interpolation | Scene's affine/fixed-point behavior | Affine for projected adapters; perspective-correct planes for camera-space input |
+| Depth | Preserve painter/depth decisions already made by the scene | Reciprocal-depth comparison with tested, deterministic ties |
+| Pixel/index arithmetic | Byte wrap, shifts, and palette indexing exactly as authored | Explicit material operation; scalar oracle for any vector implementation |
+
+Do not replace compatibility fixed point with floating point or FMA. The
+original truncation and overflow behavior can be visible. For enhanced
+transforms, retain a double scalar reference and test float results after
+subpixel quantization; float is acceptable only if it stays within a stated
+error budget on near-plane, far-plane, and large-coordinate cases. Avoid
+changing coverage coordinates and interpolation precision in the same
+experiment.
+
+Do not use double barycentric recomputation for every sample. Calculate plane
+gradients once and advance by additions across a row or pixel block. Perspective
+recovery still needs a reciprocal. Start with the current precise divide as
+oracle; evaluate hardware reciprocal plus one Newton-Raphson refinement only
+if profiles show division is material and the UV/depth error bounds are met.
+Intel's optimization manual describes the accuracy/performance trade between
+approximate reciprocal, refinement, and full divide
+([Intel Optimization Reference Manual](https://cdrdv2-public.intel.com/821612/248966-Optimization-Reference-Manual-V1-050.pdf)).
+
+### 6. SIMD, lookup tables, and memory layout
+
+On the original 386-compatible DOS build, use scalar integer/FPU kernels and
+avoid any instruction newer than the declared CPU target. The native x64
+build can use its baseline SIMD plus runtime-gated AVX2. Select a backend once
+at startup, check OS vector-state support, and keep scalar fallback. The
+existing [SIMD dispatch](../port/core/engine/simd_dispatch.asm#L1) already
+provides a model for that boundary.
+
+Best native SIMD targets are independent vertices in a batch, edge/attribute
+plane evaluation across several pixels, and simple regular pixel operations.
+Test AoS-to-SoA conversion cost as part of the complete stage. Start with
+coverage masks and interpolation arithmetic before indexed texture gathers:
+indirect palette texture reads are data-dependent and may not map well to
+wide-vector gather. Keep P3's two index fetches and byte addition in a
+dedicated sampler path. Compare SSE2 and AVX2; do not assume the wider vector
+wins for small 320x200 workloads.
+
+Keep existing sine tables for compatibility-angle math. Cache per-frame
+camera matrices, per-instance combined matrices, projection constants,
+material dimensions, row strides, texture bases, wrap masks, and reciprocal
+texture dimensions. Resolve sampler and material policy before entering the
+pixel loop. Do not add large reciprocal or perspective lookup tables for
+continuous values without evidence: table lookup can add cache pressure and
+quantization error. For power-of-two indexed textures, use a proven mask fast
+path; retain general wrap for other dimensions.
+
+Use a frame arena or bounded vectors for clip polygons, prepared triangles,
+and tile references. Keep hot setup records compact and separate large or
+rarely used sampling metadata. Process triangles and tile lists linearly;
+workers write only their tile's color and depth ranges. Reuse a persistent,
+bounded worker pool and fall back to serial work if startup fails. The DOS
+memory envelope, the 64 MB port arena, and the enhanced renderer's separate
+frame-storage budget are distinct limits and should remain explicit.
+
+## Expected benefits and trade-offs
+
+| Recommendation | Expected benefit | Main risk or cost |
+| --- | --- | --- |
+| Triangle setup once per primitive | Removes repeated edge, area, gradient, and reciprocal setup for every overlapped tile | Setup-record growth; careful equality at tile edges |
+| Instance bounds and vertex outcodes | Rejects whole instances or triangles before clipping/projection | Bounds and scene visibility conventions must be conservative |
+| Transform each vertex once and reuse by index | Removes duplicate face-vertex transforms and projection | Requires explicit scratch lifetime and invalidation for deformed meshes |
+| SoA/AoSoA native batch kernels | Enables contiguous loads and useful SIMD lanes | Conversion/shuffle overhead can exceed gains at current mesh sizes |
+| Incremental plane interpolation | Replaces repeated multiply/divide setup with additions and bounded reciprocal work | Approximate reciprocal or block interpolation can change UV samples |
+| Tile corner classification | Skips most per-sample coverage checks for fully outside/inside tiles | Adds setup and branch work for tiny triangles |
+| Policy-specialized material/raster loops | Removes repeated mode checks while keeping scene behavior explicit | Too many variants increase code size and maintenance cost |
+| Retain scalar exact and enhanced oracles | Makes optimizations reviewable and regressions diagnosable | Requires focused differential fixtures and benchmark upkeep |
+
+The most reliable near-term gain is triangle setup hoisting, because the
+current tile walk visibly repeats triangle-invariant math. Transform SIMD is
+not yet justified: the latest documented transform measurements show a
+regression for the current AoS kernel. The enhanced renderer's documented
+synthetic 320x200 triangle benchmark did scale with automatic workers, but it
+does not establish a whole-scene geometry or presentation gain. Treat all
+historical figures as hypotheses to remeasure on the target machine; do not
+project them into a 386/DOS performance claim.
+
+## Promotion gates
+
+- Compatibility changes must match every indexed pixel and all 768 palette
+  bytes on the captured frames, transition checkpoints, and boundary fixtures.
+- SIMD kernels that claim identical arithmetic must match the scalar output
+  hash across lane tails and supported worker counts. Approximate math must
+  publish a numeric error bound, preserve coverage/depth decisions, stay within
+  the renderer's declared UV tolerance, and have reviewed scene captures.
+- Compare at least seven alternating, uninstrumented candidate/control pairs
+  after warmup on the same CPU and build. Report median, p95, paired spread,
+  and stage timings with present/vsync excluded. Promote to automatic dispatch
+  only when the target stage improves by at least 10%, whole geometry improves
+  by at least 5%, and the paired 95% confidence interval excludes zero.
+  No enabled scene may regress by more than 2% in median geometry time.
+- DOSBox-X timing may rank 386-compatible candidates; it does not establish
+  physical 386 performance. Report emulator and hardware results separately.
+
+## Risks and dependencies
+
+- **Image drift:** winding, signed area, 16-bit wrap, 8.8 UVs, inclusive
+  endpoints, top-left ownership, palette byte arithmetic, and painter order
+  differ by scene. Keep scene-specific parity modes and compare indexed
+  frames plus palettes.
+- **Near-plane instability:** clipping intersections can overflow or become
+  non-finite. Use bounded clip buffers, finite checks, double reference math,
+  and explicit divide guards.
+- **Overflow in edge math:** prove coordinate bounds after viewport clipping;
+  use 64-bit coverage products and validate extreme triangles before narrowing.
+- **Depth/order mismatch:** equal depth and intersecting geometry can expose
+  different behavior from painter order. Define a deterministic tie rule and
+  keep legacy ordering unless the scene explicitly enables enhanced depth.
+- **SIMD semantic drift:** FMA, reciprocal approximation, lane tails, and
+  packed integer width change results. Keep scalar oracles and per-frame
+  deterministic hashes; dispatch only to verified kernels.
+- **Memory growth:** prepared records, bins, caches, and worker scratch compete
+  with the DOS 8 MB constraint, port arena, and enhanced frame budget. Bound
+  every allocation and preserve exact fallback before committing enhanced
+  pixels.
+- **Incomplete exact replay:** P2/P5 replay is currently limited to commands
+  whose legacy visibility decision is available. Until an adapter can replay
+  the complete ordered command stream, resource failure must not commit a
+  partial enhanced frame; fail closed or preserve a complete pre-rendered
+  compatibility frame.
+- **Scene over-generalization:** P2/P5 worlds, P4/P8 composite objects, P3's
+  dual map, and P6/P7 effects have different contracts. Keep adapters and
+  material kernels specialized behind small stable interfaces.
+
+Dependencies for implementation are limited to the existing renderer ABI,
+versioned profile records, exact callbacks, scalar validation kernels, capture
+tools, and benchmark probes. No new package, GPU API, or third-party renderer
+is required. Changes to the DOS assembly path must remain compatible with the
+external TASM/EOS build constraints recorded in [AGENTS.md](../AGENTS.md).
+
+## Prioritized implementation checklist
+
+### P0 — Establish workload and parity baselines
+
+- Record representative P1/P2/P3/P4/P5/P8 frames, transition frames,
+  palettes, and scene command counts at scale 1, 2, and 4.
+- Add or reuse stage timing for scene transform, clipping/projection, sorting,
+  triangle setup, binning, coverage, sampling, resolve, copy, and presentation.
+- Report median, p95, and run-to-run spread with presentation/vsync excluded
+  from CPU geometry timing. Include vertices, input/output triangles,
+  clipped triangles, tile references, covered samples, and shaded samples.
+- Acceptance: baseline replay is deterministic; each measured stage has
+  counters and timing boundaries that can be reproduced on the target CPU.
+
+### P1 — Move triangle-invariant setup out of tile raster calls
+
+- Introduce a compact prepared setup record with edge equations, top-left
+  biases, area, bounds, and depth/attribute plane gradients.
+- Calculate it once after clipping and before binning. Initialize values at a
+  tile's first sample instead of rebuilding slopes in every tile call.
+- Pre-resolve texture row stride, wrap fast path, material operation, and
+  sampler state into the same prepared record or an indexed material table.
+- Acceptance: identical enhanced output hashes for scalar, worker-count, and
+  tile-size variations; boundary fixtures cover shared edges, degenerates,
+  and tile crossings. Promote only if setup or whole-render timing improves
+  beyond paired-run noise without a material regression in other scenes.
+
+### P2 — Add conservative hierarchical visibility and cache reuse
+
+- Compute instance bounds and frame-local transform matrices once.
+- Produce vertex outcodes alongside transformed positions, reuse each
+  transformed vertex for all indexed faces, and clip only mixed-outcode faces.
+- Version scratch by mesh, instance transform, deformation generation, and
+  frame so P5 animation cannot reuse stale torus data.
+- Acceptance: exact policy retains its old visibility decisions; enhanced
+  captures match before/after; counters show rejected work and transform reuse.
+  Require whole-scene CPU timing evidence before keeping added cache state.
+
+### P3 — Separate math modules and formalize numeric contracts
+
+- Split the enhanced implementation conceptually into command validation,
+  transform/clip/project, setup, binning, raster kernels, and sampler/resolve
+  modules without changing public ABI.
+- Document per-scene winding, clip, UV, depth, wrap, and ordering contracts
+  beside each adapter profile.
+- Define overflow ranges for clip coordinates, 1/256-pixel coordinates,
+  64-bit edge equations, and plane values.
+- Acceptance: module tests exercise each public boundary and failure route;
+  full-frame deterministic output and exact replay remain intact.
+
+### P4 — Optimize compatibility math only against its integer oracle
+
+- Profile transform, sort, projection divide, scanline setup, and per-pixel
+  address calculation separately for the original assembly-compatible work.
+- Remove redundant work and hoist constants first. Consider reciprocal or
+  lookup replacements for integer projection only when their output can be
+  proven identical over the full input range.
+- Keep any new instructions outside the 386 DOS compatibility binary.
+- Acceptance: per-frame indexed pixels and palette are byte-identical; DOS
+  build/instruction audit confirms the target ISA; emulator timing is labeled
+  separately from physical 386 hardware results.
+
+### P5 — Trial native SoA/SIMD geometry batches
+
+- Add a benchmark-only SoA/AoSoA transform candidate for the actual mesh sizes
+  and reuse it across transform, outcode, and optional normal lanes.
+- Test scalar, SSE2, and AVX2 with runtime dispatch and safe tails. Measure
+  input conversion, transform, and downstream cache behavior together.
+- Try pixel SIMD for edge masks and plane stepping before texture gather.
+- Acceptance: exact candidate hashes match the scalar oracle; candidate
+  improves the named stage and whole-scene median outside run variance; no
+  regression exceeds the agreed whole-render budget. Keep slow candidates
+  forced-only or remove them from auto dispatch.
+
+### P6 — Tune perspective recovery and tile hierarchy
+
+- Measure reciprocal cost, tile-edge classification rate, tile occupancy,
+  and triangles per tile.
+- Compare scalar divide, reciprocal plus Newton-Raphson, and two/four/eight
+  pixel blocks against the double oracle. Add coarse tile rejection only for
+  workloads where it reduces total work.
+- Keep stable order and deterministic depth ties. Benchmark tile size per
+  scene and scale; do not hardcode a new universal size from a single case.
+- Acceptance: UV/sample error stays inside the declared enhanced tolerance,
+  indexed compatibility remains exact for projected adapters, and
+  improvements appear in repeated full-frame timings.
+
+### P7 — Integrate by scene and maintain the evidence
+
+- Begin with P2/P5, which already provide camera-space input and use the
+  enhanced clipping/projection path. Keep P1/P3/P4/P8 projected adapters and
+  P6/P7 effects on their current contracts until a distinct migration is
+  justified.
+- Run scene-smoke, transition, exact-fallback, memory-budget, and visual
+  capture comparisons after each adapter changes.
+- Update the renderer index and architecture record with measured results,
+  accepted differences, rejected candidates, and target CPU.
+- Acceptance: no worker races; allocation failure produces a complete exact
+  frame or fails closed before partial enhanced pixels are committed; all
+  scene transitions remain stable; performance claims name the CPU,
+  resolution, path, workload, and whether they include presentation.
+
+## References
+
+- Project source and contracts: [renderer architecture](RENDERER_ARCHITECTURE.md),
+  [enhanced renderer](ENHANCED_RENDERER.md),
+  [CPU renderer modernization](CPU_RENDERER_MODERNIZATION.md),
+  [world architecture](WORLD_ARCHITECTURE.md),
+  [P4/P8 reconstruction](P4_P8_SCENES.md), and
+  [asset formats](ASSET_FORMATS.md).
+- Juan Pineda, [A Parallel Algorithm for Polygon Rasterization](https://doi.org/10.1145/54852.378457),
+  SIGGRAPH 1988. Edge equations support incremental coverage evaluation and
+  independent sample tests, which motivate the enhanced tile setup described
+  here.
+- Intel, [64-IA-32 Architectures Optimization Reference Manual](https://cdrdv2-public.intel.com/821612/248966-Optimization-Reference-Manual-V1-050.pdf).
+  The manual discusses SIMD data layout, gather trade-offs, and the precision
+  cost of approximate reciprocal and refinement.
+- All project measurements cited above are pre-existing documentation
+  snapshots. This architecture-only task ran no builds, tests, or benchmarks.

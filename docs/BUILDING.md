@@ -323,11 +323,11 @@ The `render.assembly_p4_fullframe` integration test explicitly selects
 exact production rasterizer with the exact reference model after the enhanced
 renderer became the default.
 
-With Python available, the default 111-test local matrix is split into 43
-unit tests, 67 integration tests, and one unlabelled layout test. Without
-Python, the three optional Python provenance/relocation checks, baseline
-integrity check, and P4 full-frame parity check are not registered (106 tests
-total).
+With Python available, the 114-test local matrix is split into 45 unit tests,
+68 integration tests, and one unlabelled layout test. Without Python, five
+Python-driven checks (`pal.repro`, `jjdj.repro`, `build.addr32`,
+`renderer_contract_baseline.integrity`, and `render.assembly_p4_fullframe`)
+are not registered (109 tests total).
 The opt-in renderer performance tests are not part of these counts; enabling
 `VOODKA_REGISTER_PERFORMANCE_TESTS` adds three tests under the `performance`
 label, outside both default suites.

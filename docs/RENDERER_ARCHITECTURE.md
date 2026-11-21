@@ -1171,9 +1171,10 @@ overhead, not a whole-scene performance benchmark.
 Validation after the change: the Release build passed; the new
 `renderer.water_ripple_step` test passed 32,768 exhaustive combinations of
 eight signed edge values across all five recurrence inputs plus 16,384
-deterministic randomized cases for each P2/P5/P7 specialization. All 43 unit
-tests and the P2, P5, and P7 enhanced scene smoke gates passed. The scene
-smokes establish that those paths start and present; they do not claim
+deterministic randomized cases for each P2/P5/P7 specialization. At that
+validation snapshot, all 43 then-registered unit tests and the P2, P5, and P7
+enhanced scene smoke gates passed. These smokes establish that those paths
+start and present; they do not claim
 complete per-frame parity. The recurrence oracle validates the extracted
 arithmetic directly, and scene-owned ordering code was left in place.
 
