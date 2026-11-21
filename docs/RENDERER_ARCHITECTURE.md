@@ -1330,8 +1330,33 @@ Validation for this cleanup: the `processorek_nevosolek.raster` probe,
 validation matched all six indexed-frame-plus-palette checkpoints against the
 C++ parity model on the captured VBL/ModPos timeline. No test oracle or reference
 implementation was removed.
-- [ ] Keep `asset_viewer` and `VIRTUAL` decode/check utilities independent
+- [x] Keep `asset_viewer` and `VIRTUAL` decode/check utilities independent
   unless sharing a parser has a demonstrated correctness/maintenance benefit.
+
+#### P7.2 Tool decoder boundary
+
+The build graph keeps these programs independent. `port/tools/asset_viewer/CMakeLists.txt`
+builds the visualizer from its C++ V3D/V3M and DATAS parsers plus the D3D11
+renderer; its parse self-test reuses those parsers and validates all 27 models.
+`VIRTUAL` is a separate target in `port/platform/CMakeLists.txt`: it links
+`loader_core_objects` (`loader.asm` plus the PHONG normal kernel), copies the
+`world_pack` archive into the demo arena, and calls the real `vk_load_object`
+entry. `v3d.crosscheck` also links that assembly loader directly.
+
+The asset viewer parser produces floating-point display geometry, validates
+indices, accepts headerless V3M morph payloads, builds face normals, and reads
+compile-time DATAS meshes. `VIRTUAL --check` invokes the production object
+loader for each `objects/world` entry. `v3d.crosscheck` then checks the assembly
+loader's type/count fields, arena-relative data offsets, in-place x16 vertex
+scaling, and PHONG normal generation. The viewer self-test independently parses
+the two `objects/world` V3Ds as part of its model corpus. Keeping both
+implementations independent provides two distinct checks over the same assets
+and protects the actual engine loader from being replaced by a tool-only
+parser. No shared parser was justified by the current interfaces or
+responsibilities.
+
+Validation: `v3d.viewer_parse`, `virtual.load`, and `v3d.crosscheck` passed
+against the current Release build. No parser or utility dependency was added.
 - [ ] Update `ENHANCED_RENDERER.md`, `WORLD_ARCHITECTURE.md`,
   `P4_P8_SCENES.md`, `PORTING_NOTES.md`, and this document when contracts or
   capability claims change.
