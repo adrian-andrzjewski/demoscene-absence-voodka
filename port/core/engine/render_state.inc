@@ -580,6 +580,32 @@
 %define RMM1_INDEX_OFFSET                              36
 %define RMM1_RESERVED                                 40
 
+; Scene compatibility profiles used by the indexed frame/output adapter.
+%define VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_VERSION_1 1
+%define VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_V1_SIZE 36
+%define VK_RENDER_INDEXED_EFFECT_MASK_FADE             1
+%define VK_RENDER_INDEXED_EFFECT_LOGO_OVERLAY          2
+%define VK_RENDER_INDEXED_EFFECT_TUNNEL_LOOKUP         4
+%define VK_RENDER_INDEXED_EFFECT_CUSTOM_DUAL_TEXTURE_RASTER 8
+%define VK_RENDER_INDEXED_EFFECT_SUN_SPRITE            16
+%define VK_RENDER_INDEXED_EFFECT_SCREEN_ROLL           32
+%define VK_RENDER_INDEXED_EFFECT_BUMP_MAP              64
+%define VK_RENDER_INDEXED_EFFECT_PHASE_IMAGE_MIX       128
+%define VK_RENDER_INDEXED_EFFECT_WATER_SIMULATION      256
+%define VK_RENDER_INDEXED_EFFECT_PALETTE_EVENTS        512
+%define VK_RENDER_INDEXED_EFFECT_KNOWN_MASK            1023
+
+; VoodkaRenderIndexedCompatibilityProfileV1
+%define RICP1_STRUCT_SIZE                              0
+%define RICP1_VERSION                                  4
+%define RICP1_SCENE_ID                                 8
+%define RICP1_BACKEND_CAPABILITIES                     12
+%define RICP1_OUTPUT_CAPABILITIES                      16
+%define RICP1_TARGET_FORMAT                            20
+%define RICP1_PALETTE_FORMAT                           24
+%define RICP1_INDEXED_EFFECT_MASK                      28
+%define RICP1_RESERVED                                 32
+
 ; VoodkaRenderSceneMeshPlanV1
 %define RSMP1_STRUCT_SIZE                              0
 %define RSMP1_VERSION                                  4

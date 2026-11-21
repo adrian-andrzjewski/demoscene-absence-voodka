@@ -37,9 +37,11 @@ global ?resetSelectors@vk@@YAXXZ
 global vk_arena_get
 global vk_arena_alloc
 global vk_arena_free
+global vk_render_active_scene_id
 
 section .bss align=64
 sel_base_table: resq SELECTOR_COUNT
+vk_render_active_scene_id: resd 1
 
 section .text
 

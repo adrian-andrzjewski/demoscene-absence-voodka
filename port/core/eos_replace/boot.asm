@@ -53,16 +53,16 @@ extern scene_gratki
 extern scene_gratki_woda
 extern scene_nad_czerwonym_lampa
 
-; Phase-0 stage timing (eos_replace/perf.asm). perf_scene_id is a plain dword
-; the accumulator reads at each frame boundary, so tagging a scene is a single
-; store rather than a call. vk_perf_report is idempotent, so calling it from
-; both the normal return and the shutdown path is safe.
+; Scene dispatch owns the active ID used by performance attribution and the
+; reference indexed-output adapter. Both are scene-boundary stores, so neither
+; adds work to frame or effect loops. vk_perf_report is idempotent.
 extern perf_scene_id
 extern vk_perf_report
+extern vk_render_active_scene_id
 
-; Tag the active scene for per-scene compose attribution.
-%macro PERF_SCENE 1
+%macro SCENE_ENTRY 1
         mov     dword [rel perf_scene_id], %1
+        mov     dword [rel vk_render_active_scene_id], %1
 %endmacro
 
 global DemoStart32
@@ -195,49 +195,49 @@ DemoStart32:
         jmp     .full_sequence
 
 .single_oko_szklo:
-        PERF_SCENE 1
+        SCENE_ENTRY 1
         mov     rcx, r13
         mov     rdx, r14
         call    scene_oko_szklo
         jmp     .done
 .single_swiatynia_city:
-        PERF_SCENE 2
+        SCENE_ENTRY 2
         mov     rcx, r13
         mov     rdx, r14
         call    scene_swiatynia_city
         jmp     .done
 .single_tunel_wygibasy:
-        PERF_SCENE 3
+        SCENE_ENTRY 3
         mov     rcx, r13
         mov     rdx, r14
         call    scene_tunel_wygibasy
         jmp     .done
 .single_processorek_nevosolek:
-        PERF_SCENE 4
+        SCENE_ENTRY 4
         mov     rcx, r13
         mov     rdx, r14
         call    scene_processorek_nevosolek
         jmp     .done
 .single_torus_ustep_village:
-        PERF_SCENE 5
+        SCENE_ENTRY 5
         mov     rcx, r13
         mov     rdx, r14
         call    scene_torus_ustep_village
         jmp     .done
 .single_gratki:
-        PERF_SCENE 6
+        SCENE_ENTRY 6
         mov     rcx, r13
         mov     rdx, r14
         call    scene_gratki
         jmp     .done
 .single_gratki_woda:
-        PERF_SCENE 7
+        SCENE_ENTRY 7
         mov     rcx, r13
         mov     rdx, r14
         call    scene_gratki_woda
         jmp     .done
 .single_nad_czerwonym_lampa:
-        PERF_SCENE 8
+        SCENE_ENTRY 8
         mov     rcx, r13
         mov     rdx, r14
         call    scene_nad_czerwonym_lampa
@@ -250,35 +250,35 @@ DemoStart32:
         ; (0x0D40..0x1400) and hands off to torus ustep village (P5) at 0x1400.
         ; (run progress is reported centrally by the platform via the ModPos
         ; timeline; see port/platform/progress.cpp)
-        PERF_SCENE 1
+        SCENE_ENTRY 1
         mov     rcx, r13
         mov     rdx, r14
         call    scene_oko_szklo
-        PERF_SCENE 2
+        SCENE_ENTRY 2
         mov     rcx, r13
         mov     rdx, r14
         call    scene_swiatynia_city
-        PERF_SCENE 3
+        SCENE_ENTRY 3
         mov     rcx, r13
         mov     rdx, r14
         call    scene_tunel_wygibasy
-        PERF_SCENE 4
+        SCENE_ENTRY 4
         mov     rcx, r13
         mov     rdx, r14
         call    scene_processorek_nevosolek
-        PERF_SCENE 5
+        SCENE_ENTRY 5
         mov     rcx, r13
         mov     rdx, r14
         call    scene_torus_ustep_village
-        PERF_SCENE 6
+        SCENE_ENTRY 6
         mov     rcx, r13
         mov     rdx, r14
         call    scene_gratki
-        PERF_SCENE 7
+        SCENE_ENTRY 7
         mov     rcx, r13
         mov     rdx, r14
         call    scene_gratki_woda
-        PERF_SCENE 8
+        SCENE_ENTRY 8
         mov     rcx, r13
         mov     rdx, r14
         call    scene_nad_czerwonym_lampa
@@ -286,7 +286,7 @@ DemoStart32:
 .done:
         ; Phase-0: emit the stage/per-scene timing report. Idempotent, so the
         ; shutdown path may call it again on the early-quit routes.
-        PERF_SCENE 0
+        SCENE_ENTRY 0
         call    vk_perf_report
         xor     eax, eax
         add     rsp, 0x20420

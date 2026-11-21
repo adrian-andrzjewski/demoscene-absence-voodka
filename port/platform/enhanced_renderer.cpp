@@ -1262,9 +1262,47 @@ public:
 
     uint32_t preparePresentFrame(const uint8_t* indexedFrame,
                                  uint32_t rowStride,
-                                 const uint8_t* paletteRgb6) {
+                                 const uint8_t* paletteRgb6,
+                                 const VoodkaRenderIndexedCompatibilityProfileV1*
+                                     compatibilityProfile = nullptr) {
         if (options_.renderer != VK_ENHANCED_RENDERER_TILED)
             return VK_ENHANCED_PRESENTATION_UNAVAILABLE;
+
+        const auto isValidCompatibilityProfile = [](const auto* profile) {
+            if (!profile) return true;
+            constexpr uint32_t allowedBackends =
+                VK_RENDER_BACKEND_CAP_EXACT |
+                VK_RENDER_BACKEND_CAP_COMPATIBILITY_PRESENTATION;
+            constexpr uint32_t allowedOutputs =
+                VK_RENDER_OUTPUT_CAP_INDEXED |
+                VK_RENDER_OUTPUT_CAP_RGBA8_SRGB;
+            return profile->struct_size ==
+                       VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_V1_SIZE &&
+                   profile->version ==
+                       VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_VERSION_1 &&
+                   profile->scene_id >= VK_RENDER_SCENE_P1 &&
+                   profile->scene_id <= VK_RENDER_SCENE_P8 &&
+                   (profile->backend_capabilities &
+                    (VK_RENDER_BACKEND_CAP_EXACT |
+                     VK_RENDER_BACKEND_CAP_COMPATIBILITY_PRESENTATION)) ==
+                       allowedBackends &&
+                   (profile->backend_capabilities & ~allowedBackends) == 0 &&
+                   (profile->output_capabilities &
+                    VK_RENDER_OUTPUT_CAP_INDEXED) != 0 &&
+                   (profile->output_capabilities & ~allowedOutputs) == 0 &&
+                   profile->target_format == VK_RENDER_PIXEL_FORMAT_INDEX8 &&
+                   profile->palette_format ==
+                       VK_RENDER_PALETTE_FORMAT_DAC_RGB6 &&
+                   profile->indexed_effect_mask != 0 &&
+                   (profile->indexed_effect_mask &
+                    ~VK_RENDER_INDEXED_EFFECT_KNOWN_MASK) == 0 &&
+                   profile->reserved == 0;
+        };
+        if (!isValidCompatibilityProfile(compatibilityProfile)) {
+            enhancedFrameReady_ = false;
+            rgbaFrameReady_ = false;
+            return VK_ENHANCED_PRESENTATION_FALLBACK;
+        }
         if (activeFrame_) {
             rgbaFrameReady_ = false;
             return VK_ENHANCED_PRESENTATION_FALLBACK;
@@ -1272,7 +1310,8 @@ public:
 
         if (enhancedFrameReady_) {
             enhancedFrameReady_ = false;
-            return VK_ENHANCED_PRESENTATION_GEOMETRY;
+            if (!compatibilityProfile)
+                return VK_ENHANCED_PRESENTATION_GEOMETRY;
         }
 
         rgbaFrameReady_ = false;
@@ -4583,6 +4622,14 @@ extern "C" uint32_t vk_enhanced_prepare_present_frame(
     const uint8_t paletteRgb6[768]) {
     return g_renderer.preparePresentFrame(indexedFrame, rowStride,
                                           paletteRgb6);
+}
+
+extern "C" uint32_t vk_enhanced_prepare_present_frame_v1(
+    const uint8_t* indexedFrame, uint32_t rowStride,
+    const uint8_t paletteRgb6[768],
+    const VoodkaRenderIndexedCompatibilityProfileV1* profile) {
+    return g_renderer.preparePresentFrame(indexedFrame, rowStride,
+                                          paletteRgb6, profile);
 }
 
 extern "C" uint64_t vk_enhanced_get_palette_epoch(void) {

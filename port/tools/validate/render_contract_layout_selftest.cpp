@@ -283,6 +283,33 @@ int main() {
         VK_RENDER_MESH_MATERIAL_P8_SW_PLANE,
         VK_RENDER_MESH_MATERIAL_P8_SW_CAP,
         VK_RENDER_MESH_MATERIAL_P8_METAL,
+
+        VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_V1_SIZE,
+        VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_VERSION_1,
+        ABI_OFFSET(VoodkaRenderIndexedCompatibilityProfileV1, struct_size),
+        ABI_OFFSET(VoodkaRenderIndexedCompatibilityProfileV1, version),
+        ABI_OFFSET(VoodkaRenderIndexedCompatibilityProfileV1, scene_id),
+        ABI_OFFSET(VoodkaRenderIndexedCompatibilityProfileV1,
+                   backend_capabilities),
+        ABI_OFFSET(VoodkaRenderIndexedCompatibilityProfileV1,
+                   output_capabilities),
+        ABI_OFFSET(VoodkaRenderIndexedCompatibilityProfileV1, target_format),
+        ABI_OFFSET(VoodkaRenderIndexedCompatibilityProfileV1, palette_format),
+        ABI_OFFSET(VoodkaRenderIndexedCompatibilityProfileV1,
+                   indexed_effect_mask),
+        ABI_OFFSET(VoodkaRenderIndexedCompatibilityProfileV1, reserved),
+
+        VK_RENDER_INDEXED_EFFECT_MASK_FADE,
+        VK_RENDER_INDEXED_EFFECT_LOGO_OVERLAY,
+        VK_RENDER_INDEXED_EFFECT_TUNNEL_LOOKUP,
+        VK_RENDER_INDEXED_EFFECT_CUSTOM_DUAL_TEXTURE_RASTER,
+        VK_RENDER_INDEXED_EFFECT_SUN_SPRITE,
+        VK_RENDER_INDEXED_EFFECT_SCREEN_ROLL,
+        VK_RENDER_INDEXED_EFFECT_BUMP_MAP,
+        VK_RENDER_INDEXED_EFFECT_PHASE_IMAGE_MIX,
+        VK_RENDER_INDEXED_EFFECT_WATER_SIMULATION,
+        VK_RENDER_INDEXED_EFFECT_PALETTE_EVENTS,
+        VK_RENDER_INDEXED_EFFECT_KNOWN_MASK,
     };
 
     for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i) {

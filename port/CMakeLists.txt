@@ -547,6 +547,22 @@ target_include_directories(renderer_scene_pass_plan_selftest PRIVATE
 )
 add_test(NAME renderer_contract.pass_plan COMMAND renderer_scene_pass_plan_selftest)
 
+# Descriptive output adapters for legacy indexed effects. Their profile masks
+# are cross-checked against the corresponding ordered scene pass plans.
+add_executable(renderer_indexed_compatibility_profile_selftest
+    tools/validate/renderer_indexed_compatibility_profile_selftest.cpp
+    platform/scene_indexed_compatibility_profile.cpp
+    platform/scene_pass_plan.cpp
+)
+target_compile_definitions(renderer_indexed_compatibility_profile_selftest PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(renderer_indexed_compatibility_profile_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/platform"
+)
+add_test(NAME renderer_contract.compatibility_profile
+    COMMAND renderer_indexed_compatibility_profile_selftest)
+
 # Immutable P4/P8 mesh-group and material adapters. The NASM manifest uses the
 # same source includes as the scene modules so layout and mappings stay paired.
 add_executable(renderer_scene_mesh_plan_selftest
@@ -1321,6 +1337,7 @@ set(VOODKA_UNIT_TESTS
     renderer_contract.layout
     renderer_contract.pass_plan
     renderer_contract.mesh_plan
+    renderer_contract.compatibility_profile
     win32.log_format
     win32.pause_abi
     win32.progress_abi

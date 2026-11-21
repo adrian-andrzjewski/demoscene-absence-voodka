@@ -215,6 +215,14 @@ uint32_t vk_enhanced_take_rgba_frame(VoodkaEnhancedRgbaFrameV1* frame);
 uint32_t vk_enhanced_prepare_present_frame(
     const uint8_t* indexed_frame, uint32_t row_stride,
     const uint8_t palette_rgb6[768]);
+/* Scene-aware compatibility entry point. A valid indexed-effect profile keeps
+ * the exact indexed source on the compatibility path, even if an enhanced
+ * geometry frame is pending from an earlier scene. Invalid metadata returns
+ * FALLBACK so the caller retains indexed presentation. */
+uint32_t vk_enhanced_prepare_present_frame_v1(
+    const uint8_t* indexed_frame, uint32_t row_stride,
+    const uint8_t palette_rgb6[768],
+    const VoodkaRenderIndexedCompatibilityProfileV1* profile);
 /* Starts at zero; increments once when a new raw 6-bit palette is captured. */
 uint64_t vk_enhanced_get_palette_epoch(void);
 void vk_enhanced_set_stats_enabled(int enabled);

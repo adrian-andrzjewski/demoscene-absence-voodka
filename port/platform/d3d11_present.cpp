@@ -10,6 +10,7 @@
 #include "presentation_layout.h"
 #if defined(VOODKA_REFERENCE_BUILD)
 #include "enhanced_renderer.h"
+extern "C" uint32_t vk_render_active_scene_id;
 #endif
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -567,8 +568,19 @@ void presentFrame() {
     const uint8_t* frame = arena() + kFramebufferOffset;
     recPush(frame);
 #if defined(VOODKA_REFERENCE_BUILD)
-    const uint32_t enhancedRoute = vk_enhanced_prepare_present_frame(
-        frame, kScreenW, g_pal);
+    const VoodkaRenderIndexedCompatibilityProfileV1* indexedProfile =
+        vk_render_get_indexed_compatibility_profile_v1(
+            vk_render_active_scene_id);
+    static uint32_t lastReportedCompatibilityScene = 0;
+    if (indexedProfile && lastReportedCompatibilityScene !=
+                              indexedProfile->scene_id) {
+        lastReportedCompatibilityScene = indexedProfile->scene_id;
+        logPrint("[render] indexed compatibility scene=%u effects=0x%08x\n",
+                 indexedProfile->scene_id,
+                 indexedProfile->indexed_effect_mask);
+    }
+    const uint32_t enhancedRoute = vk_enhanced_prepare_present_frame_v1(
+        frame, kScreenW, g_pal, indexedProfile);
     switch (enhancedRoute) {
     case VK_ENHANCED_PRESENTATION_GEOMETRY:
         ++g_enhancedGeometryPresentFrames;

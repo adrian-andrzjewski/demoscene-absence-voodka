@@ -2821,6 +2821,19 @@ bool testAllScenePresentationAdapter() {
     const VoodkaEnhancedRendererOptions options{
         VK_ENHANCED_RENDERER_TILED, 2, 1, VK_ENHANCED_FILTER_BILINEAR, 1,
         VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaRenderIndexedCompatibilityProfileV1 p1CompatibilityProfile{
+        VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_V1_SIZE,
+        VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_VERSION_1,
+        VK_RENDER_SCENE_P1,
+        VK_RENDER_BACKEND_CAP_EXACT |
+            VK_RENDER_BACKEND_CAP_COMPATIBILITY_PRESENTATION,
+        VK_RENDER_OUTPUT_CAP_INDEXED | VK_RENDER_OUTPUT_CAP_RGBA8_SRGB,
+        VK_RENDER_PIXEL_FORMAT_INDEX8,
+        VK_RENDER_PALETTE_FORMAT_DAC_RGB6,
+        VK_RENDER_INDEXED_EFFECT_MASK_FADE |
+            VK_RENDER_INDEXED_EFFECT_LOGO_OVERLAY |
+            VK_RENDER_INDEXED_EFFECT_PALETTE_EVENTS,
+        0};
     if (!check(vk_enhanced_configure(&options) != 0,
                "legacy frame adapter setup", "could not select tiled renderer") ||
         !check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0,
@@ -2867,23 +2880,53 @@ bool testAllScenePresentationAdapter() {
                "legacy frame adapter", "adapter modified the legacy source frame"))
         return false;
 
-    std::array<uint64_t, 100> samples{};
-    for (uint64_t& sample : samples) {
-        const auto start = std::chrono::steady_clock::now();
-        const uint32_t route = vk_enhanced_prepare_present_frame(
-            indexedFrame.data(), kPitch, g_palette.data());
-        const auto finish = std::chrono::steady_clock::now();
-        if (route != VK_ENHANCED_PRESENTATION_COMPATIBILITY ||
-            !vk_enhanced_take_rgba_frame(&rgba))
-            return check(false, "legacy frame adapter benchmark",
-                         "repeated frame handoff failed");
-        sample = static_cast<uint64_t>(std::chrono::duration_cast<
-            std::chrono::microseconds>(finish - start).count());
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0,
+               "indexed effect adapter benchmark",
+               "could not select indexed output for boundary timing"))
+        return false;
+    constexpr size_t kBoundaryBatches = 50;
+    constexpr uint32_t kCallsPerBatch = 10000;
+    std::array<uint64_t, kBoundaryBatches> legacySamples{};
+    std::array<uint64_t, kBoundaryBatches> profileSamples{};
+    for (size_t i = 0; i < kBoundaryBatches; ++i) {
+        auto start = std::chrono::steady_clock::now();
+        for (uint32_t call = 0; call < kCallsPerBatch; ++call) {
+            if (vk_enhanced_prepare_present_frame(
+                    indexedFrame.data(), kPitch, g_palette.data()) !=
+                VK_ENHANCED_PRESENTATION_COMPATIBILITY)
+                return check(false, "legacy frame adapter benchmark",
+                             "repeated legacy frame handoff failed");
+        }
+        auto finish = std::chrono::steady_clock::now();
+        legacySamples[i] = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                finish - start).count()) / kCallsPerBatch;
+
+        start = std::chrono::steady_clock::now();
+        for (uint32_t call = 0; call < kCallsPerBatch; ++call) {
+            if (vk_enhanced_prepare_present_frame_v1(
+                    indexedFrame.data(), kPitch, g_palette.data(),
+                    &p1CompatibilityProfile) !=
+                VK_ENHANCED_PRESENTATION_COMPATIBILITY)
+                return check(false, "indexed effect adapter benchmark",
+                             "repeated profile frame handoff failed");
+        }
+        finish = std::chrono::steady_clock::now();
+        profileSamples[i] = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                finish - start).count()) / kCallsPerBatch;
     }
-    std::sort(samples.begin(), samples.end());
-    std::printf("[enhanced_renderer] 320x200 indexed-to-RGBA adapter p50=%llu us p95=%llu us\n",
-                static_cast<unsigned long long>(samples[49]),
-                static_cast<unsigned long long>(samples[94]));
+    std::sort(legacySamples.begin(), legacySamples.end());
+    std::sort(profileSamples.begin(), profileSamples.end());
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0,
+               "indexed effect adapter benchmark",
+               "could not restore RGBA output after boundary timing"))
+        return false;
+    std::printf("[enhanced_renderer] indexed output handoff p50/p95 legacy=%llu/%llu ns profile=%llu/%llu ns\n",
+                static_cast<unsigned long long>(legacySamples[24]),
+                static_cast<unsigned long long>(legacySamples[47]),
+                static_cast<unsigned long long>(profileSamples[24]),
+                static_cast<unsigned long long>(profileSamples[47]));
 
     Surface geometrySurface(7);
     if (!check(vk_enhanced_begin_frame(&geometrySurface.frame,
@@ -2897,6 +2940,53 @@ bool testAllScenePresentationAdapter() {
                "enhanced geometry route", "completed geometry frame was misrouted") ||
         !check(vk_enhanced_take_rgba_frame(&rgba) != 0,
                "enhanced geometry route", "completed RGBA geometry frame was lost"))
+        return false;
+
+    if (!check(vk_enhanced_begin_frame(&geometrySurface.frame,
+                                       geometrySurface.worker.get()) != 0,
+               "indexed effect compatibility route",
+               "could not stage a pending geometry frame"))
+        return false;
+    vk_enhanced_end_frame(&geometrySurface.frame, geometrySurface.worker.get());
+    if (!check(vk_enhanced_prepare_present_frame_v1(
+                   indexedFrame.data(), kPitch, g_palette.data(),
+                   &p1CompatibilityProfile) ==
+                   VK_ENHANCED_PRESENTATION_COMPATIBILITY,
+               "indexed effect compatibility route",
+               "P1 indexed effects were routed through pending geometry") ||
+        !check(vk_enhanced_take_rgba_frame(&rgba) != 0,
+               "indexed effect compatibility route",
+               "compatibility RGBA output was not produced"))
+        return false;
+    for (uint32_t y = 0; y < kHeight; ++y) {
+        for (uint32_t x = 0; x < kWidth; ++x) {
+            const uint8_t index = originalFrame[
+                static_cast<size_t>(y) * kPitch + x];
+            const size_t output =
+                (static_cast<size_t>(y) * kWidth + x) * 4u;
+            for (uint32_t channel = 0; channel < 3; ++channel) {
+                const uint32_t raw = std::min<uint32_t>(
+                    g_palette[static_cast<size_t>(index) * 3u + channel], 63u);
+                const uint8_t expected = static_cast<uint8_t>(
+                    (raw * 255u + 31u) / 63u);
+                if (rgba.pixels[output + channel] != expected)
+                    return check(false, "indexed effect compatibility route",
+                                 "scene profile changed indexed palette expansion");
+            }
+            if (rgba.pixels[output + 3u] != 255)
+                return check(false, "indexed effect compatibility route",
+                             "scene profile changed opaque output alpha");
+        }
+    }
+
+    VoodkaRenderIndexedCompatibilityProfileV1 invalidProfile =
+        p1CompatibilityProfile;
+    invalidProfile.reserved = 1;
+    if (!check(vk_enhanced_prepare_present_frame_v1(
+                   indexedFrame.data(), kPitch, g_palette.data(),
+                   &invalidProfile) == VK_ENHANCED_PRESENTATION_FALLBACK,
+               "indexed effect compatibility validation",
+               "reserved profile bits were accepted"))
         return false;
 
     const VoodkaEnhancedRendererOptions exactOptions{

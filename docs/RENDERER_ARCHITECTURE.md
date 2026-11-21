@@ -761,7 +761,7 @@ they add no per-pixel validation.
   their water passes outside the world geometry adapter.
 - [x] Add adapters for P4/P8 object groups and material records without
   rewriting their mesh generation, matrix arithmetic, or painter traversal.
-- [ ] Add compatibility adapters for P1/P3/P6/P7 so the frame/output service
+- [x] Add compatibility adapters for P1/P3/P6/P7 so the frame/output service
   can identify their indexed effects without treating them as triangles.
 
 #### P3 ordered pass plan decisions and evidence
@@ -862,6 +862,44 @@ targets build with the vendored NASM. All 40 unit tests passed, including
 `render.enhanced_p4_scene`, and `render.enhanced_p8_scene` passed. Those scene
 smokes establish runtime startup/presentation, not a new raster parity or
 performance claim; the adapter is descriptive and does no frame-loop work.
+
+#### P3 indexed-effect compatibility adapter decisions and evidence
+
+`VoodkaRenderIndexedCompatibilityProfileV1` gives P1, P3, P6, and P7 a
+process-lifetime description of their indexed target and DAC6 palette,
+compatibility output capability, and effect-family mask. P1 identifies its
+mask fade, logos, and palette events. P3 identifies the tunnel lookup,
+custom dual-texture face raster, sun sprite, rolling screen, and palette
+events. P6 identifies the bump map and palette events. P7 identifies phase
+image mixing, water simulation, and palette events. These profiles describe
+the existing kernels; they carry no triangle commands or copied effect
+resources. The pass plan now also tags P1's conditional indexed fade operation
+so the compatibility mask remains connected to the ordered scene description.
+
+The central `SCENE_ENTRY` dispatch tag selects the active scene ID when a
+scene starts and resets it on return. The reference output service queries the
+matching profile once at each present boundary and passes it to
+`vk_enhanced_prepare_present_frame_v1`. A valid profile selects compatibility
+presentation from the indexed framebuffer even if an enhanced geometry frame
+is pending; malformed metadata selects indexed fallback. The indexed scene
+work, worker effect resources, ModPos decisions, palette writes, retrace waits,
+and per-scene presentation order remain owned by the existing assembly paths.
+The shipped executable keeps its assembly-only presenter and does not link the
+reference profile query.
+
+`renderer_contract.layout` checks the profile C/NASM layout and effect IDs.
+`renderer_contract.compatibility_profile` validates all four masks, format and
+capability fields, process lifetime, unsupported scene IDs, and links each
+profile to its pass-plan operations. `enhanced_renderer.unit` exercises a
+pending geometry frame followed by a P1 compatibility profile, checks that the
+indexed route wins, verifies every source pixel's DAC-to-RGBA expansion, and
+rejects nonzero reserved data to indexed fallback. All 41 Release unit tests
+passed, as did the P1/P3/P6/P7 enhanced scene smokes. A Release boundary
+microbenchmark measured p50/p95 at 3/5 ns for the legacy indexed handoff and
+5/7 ns with profile validation (10,000 calls per batch); the delta is at the
+timer's practical resolution and does not support a whole-frame performance
+claim. The scene smokes establish startup and presentation, not independent
+scene-kernel parity captures.
 
 ### P4 — Consolidate proven scanline mechanics
 

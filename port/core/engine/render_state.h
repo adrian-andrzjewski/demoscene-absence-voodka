@@ -86,6 +86,8 @@ enum {
     VK_RENDER_MESH_GROUP_V1_SIZE = 48,
     VK_RENDER_MESH_MATERIAL_VERSION_1 = 1,
     VK_RENDER_MESH_MATERIAL_V1_SIZE = 44,
+    VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_VERSION_1 = 1,
+    VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_V1_SIZE = 36,
     VK_RENDER_PASS_PHASE_SETUP = 0,
     VK_RENDER_PASS_PHASE_INTRO = 1,
     VK_RENDER_PASS_PHASE_FRAME = 2,
@@ -157,6 +159,17 @@ enum {
     VK_RENDER_MESH_MATERIAL_P8_SW_PLANE = 2,
     VK_RENDER_MESH_MATERIAL_P8_SW_CAP = 3,
     VK_RENDER_MESH_MATERIAL_P8_METAL = 4,
+    VK_RENDER_INDEXED_EFFECT_MASK_FADE = 1u << 0,
+    VK_RENDER_INDEXED_EFFECT_LOGO_OVERLAY = 1u << 1,
+    VK_RENDER_INDEXED_EFFECT_TUNNEL_LOOKUP = 1u << 2,
+    VK_RENDER_INDEXED_EFFECT_CUSTOM_DUAL_TEXTURE_RASTER = 1u << 3,
+    VK_RENDER_INDEXED_EFFECT_SUN_SPRITE = 1u << 4,
+    VK_RENDER_INDEXED_EFFECT_SCREEN_ROLL = 1u << 5,
+    VK_RENDER_INDEXED_EFFECT_BUMP_MAP = 1u << 6,
+    VK_RENDER_INDEXED_EFFECT_PHASE_IMAGE_MIX = 1u << 7,
+    VK_RENDER_INDEXED_EFFECT_WATER_SIMULATION = 1u << 8,
+    VK_RENDER_INDEXED_EFFECT_PALETTE_EVENTS = 1u << 9,
+    VK_RENDER_INDEXED_EFFECT_KNOWN_MASK = (1u << 10) - 1u,
 };
 
 // Scene-owned contract for the shared P2/P5 world walk. Offsets are byte
@@ -471,6 +484,23 @@ typedef struct VoodkaRenderSceneMeshPlanV1 {
     const VoodkaRenderMeshMaterialV1* materials;
 } VoodkaRenderSceneMeshPlanV1;
 
+/* Reference-output adapter for scenes whose exact indexed frame already
+ * contains custom effect work. This profile labels the source-owned kernels
+ * and the formats they produced; it does not expose mesh commands or rerun
+ * the effects. The profile and effect mask are immutable process-lifetime
+ * metadata, selected by the central scene dispatcher at scene boundaries. */
+typedef struct VoodkaRenderIndexedCompatibilityProfileV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t scene_id;
+    uint32_t backend_capabilities;
+    uint32_t output_capabilities;
+    uint32_t target_format;
+    uint32_t palette_format;
+    uint32_t indexed_effect_mask;
+    uint32_t reserved;
+} VoodkaRenderIndexedCompatibilityProfileV1;
+
 // Shared P2/P5 world-loop entry points. The legacy entry retains its original
 // ten-argument ABI; new scene code supplies an immutable, sized profile.
 void vk_vr_world_render_frame(
@@ -495,6 +525,8 @@ extern const VoodkaVrWorldProfileV1 vk_vr_world_profile_p2;
 extern const VoodkaVrWorldProfileV1 vk_vr_world_profile_p5;
 const VoodkaRenderSceneMeshPlanV1* vk_render_get_scene_mesh_plan_v1(
     uint32_t scene_id);
+const VoodkaRenderIndexedCompatibilityProfileV1*
+vk_render_get_indexed_compatibility_profile_v1(uint32_t scene_id);
 
 #ifdef __cplusplus
 }
@@ -656,6 +688,22 @@ static_assert(offsetof(VoodkaRenderSceneMeshPlanV1, face_count) == 20);
 static_assert(offsetof(VoodkaRenderSceneMeshPlanV1, vertex_count) == 24);
 static_assert(offsetof(VoodkaRenderSceneMeshPlanV1, groups) == 32);
 static_assert(offsetof(VoodkaRenderSceneMeshPlanV1, materials) == 40);
+
+static_assert(sizeof(VoodkaRenderIndexedCompatibilityProfileV1) ==
+              VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_V1_SIZE);
+static_assert(offsetof(VoodkaRenderIndexedCompatibilityProfileV1, scene_id) == 8);
+static_assert(offsetof(VoodkaRenderIndexedCompatibilityProfileV1,
+                       backend_capabilities) == 12);
+static_assert(offsetof(VoodkaRenderIndexedCompatibilityProfileV1,
+                       output_capabilities) == 16);
+static_assert(offsetof(VoodkaRenderIndexedCompatibilityProfileV1,
+                       target_format) == 20);
+static_assert(offsetof(VoodkaRenderIndexedCompatibilityProfileV1,
+                       palette_format) == 24);
+static_assert(offsetof(VoodkaRenderIndexedCompatibilityProfileV1,
+                       indexed_effect_mask) == 28);
+static_assert(offsetof(VoodkaRenderIndexedCompatibilityProfileV1,
+                       reserved) == 32);
 #endif
 
 #endif
