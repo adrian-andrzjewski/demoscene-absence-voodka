@@ -303,11 +303,68 @@ scheduling; they are not isolated raster or four-sample AA timings. The
 manifest and exact/enhanced sample PNGs are in the ignored build directory
 `port/build/Release/aa-baseline-transitions-20261121/`.
 
+## Geometric quality oracle baseline (2026-11-21)
+
+`port/tools/validate/aa_geometry_selftest.cpp` adds an independent geometric
+reference and renderer ownership checks. Run it with
+`ctest --test-dir port/build/Release -C Release -R
+"^enhanced_renderer.geometry_quality$"`. Its 32x32 fixed-point sample grid
+evaluates 1,024 positions per logical pixel with a top-left edge rule. It
+measures a white indexed triangle on black so output intensity is also the
+resolved geometric coverage. A perspective-UV fixture computes screen
+barycentrics and reciprocal-depth interpolation independently for each of the
+32x reference samples, samples a nearest-filtered texture ramp, applies the
+independently calculated flat shade, and compares the final indexed color
+image. It also checks a center texel against affine interpolation. A shared
+rectangle fixture verifies that each reference sample on either side of the
+diagonal has exactly one owner and compares the resolved color with the
+32x mesh result. The oracle also checks clipped geometry, painter ordering,
+depth ordering, outer framebuffer guards, and deterministic repeated renders.
+
+The five flat-color silhouette fixtures cover shallow and steep diagonals,
+vertical and near-horizontal edges, and a subpixel sliver. Each has eight
+static fractional-pixel phase positions; scale 2 is rendered twice per phase.
+Every repeated image matched, and the phase sweep produced distinct coverage
+images. Mean measurements across the five base fixtures were:
+
+| Scale | Boundary coverage MAE | Boundary color MAE (index units) | PSNR (dB) | SSIM | Mean Delta E76 | Edge contrast ratio | Thin-feature recall |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.239442 | 57.945 | 31.333 | 0.986251 | 23.689 | 1.041342 | 0.709204 |
+| 2 | 0.149521 | 26.718 | 37.175 | 0.993525 | 14.518 | 1.199684 | 0.830902 |
+| 4 | 0.057947 | 12.692 | 44.529 | 0.997476 | 5.854 | 1.070439 | 0.916493 |
+
+The perspective-textured ramp fixture reports full-image color quality
+separately:
+
+| Scale | PSNR (dB) | SSIM | Boundary color MAE (index units) | Mean Delta E76 | Edge contrast ratio |
+|---|---:|---:|---:|---:|---:|
+| 1 | 26.9995 | 0.878300 | 22.603 | 8.720 | 0.954055 |
+| 2 | 27.0867 | 0.845786 | 11.234 | 4.361 | 1.322200 |
+| 4 | 27.0779 | 0.842427 | 8.534 | 3.230 | 1.117080 |
+
+Boundary coverage MAE, color error, Delta E, and thin-feature recall are
+computed from the flat silhouette fixtures, with candidate intensity
+normalized to the brightest fully covered pixel (or the brightest observed
+pixel for the sliver, which has no fully covered output pixel). PSNR and SSIM
+use the full logical image. This keeps geometric coverage separate from the
+perspective texture check and avoids averaging unlike failure classes into a
+single score. Detailed per-fixture and per-phase rows plus raw scale-2 and
+32x-reference frame records are retained under
+`port/build/Release/aa-geometry-quality-20261121/` (ignored build output).
+
+The baseline confirms the expected scale trend on broad edges, while the
+sliver remains difficult: scale 2 has 0.384786 boundary coverage MAE and
+0.497436 feature recall there; scale 4 reduces these to 0.120975 and 0.764103.
+Across fixtures, scale 4 averages 0.057947 MAE, just above the original 0.05
+quality target. The target remains an acceptance gate for the new coverage
+and adaptive modes, not a claim about the current SSAA path.
+
 ## Prioritized implementation checklist
 
 The checklist records implementation status and evidence. A checked item
-means its stated gate has passed; future optional quality modes remain
-explicitly gated below.
+means its deliverable is implemented and its local validation passes; each
+phase gate records whether the resulting quality or performance target passes.
+Future optional quality modes remain explicitly gated below.
 
 ### P0 — Freeze the AA contract and baseline
 
@@ -331,22 +388,26 @@ tracked in P2/P3 below.
 
 ### P1 — Establish a geometric quality oracle
 
-- [ ] Add synthetic triangles and meshes covering horizontal/vertical edges,
+- [x] Add synthetic triangles and meshes covering horizontal/vertical edges,
   shallow and steep diagonals, subpixel slivers, shared edges, clipped edges,
   intersecting painter-ordered faces, and depth overlap.
-- [ ] Render an independent 16x or higher supersampled reference with
+- [x] Render an independent 16x or higher supersampled reference with
   perspective-correct attributes where the scene contract supports them.
-- [ ] Compare coverage alpha separately from final RGB. Report mean absolute
+- [x] Compare coverage alpha separately from final RGB. Report mean absolute
   boundary coverage error, boundary-pixel color error, PSNR, SSIM, Delta E,
   edge contrast, and thin-feature recall. Do not use one aggregate score as
   the only quality decision.
-- [ ] Add static subpixel-phase sweeps and deterministic repeated-frame checks.
+- [x] Add static subpixel-phase sweeps and deterministic repeated-frame checks.
 
 **Gate:** no cracks or double ownership on shared edges; mean absolute
 boundary coverage error at most 0.05 against the high-sample oracle on the
 defined fixture set; no meaningful loss of one-pixel feature recall compared
-with the existing scale 2 path. Record any fixture that cannot meet the gate
-and the scene/material reason.
+with the existing scale 2 path. The topology, clipping, painter/depth order,
+phase repeatability, and perspective interpolation checks pass. The existing
+scale-4 baseline averages 0.057947 boundary coverage MAE, while its 2x sliver
+recall is 0.497436. These record the unresolved quality target that the new
+coverage and adaptive modes must meet; candidate AA modes remain subject to
+this gate.
 
 ### P2 — Implement four-sample coverage in the enhanced geometry path
 

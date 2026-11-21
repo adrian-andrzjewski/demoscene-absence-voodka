@@ -373,6 +373,20 @@ add_test(NAME enhanced_renderer.unit COMMAND enhanced_renderer_selftest --serial
 add_test(NAME enhanced_renderer.parallel
     COMMAND enhanced_renderer_selftest --parallel)
 
+# Independent high-sample geometry oracle and ownership fixtures for AA work.
+add_executable(aa_geometry_selftest
+    tools/validate/aa_geometry_selftest.cpp
+    platform/enhanced_renderer.cpp
+    platform/projected_scene_profile.cpp
+    platform/render_resource_adapter.cpp
+    platform/enhanced_renderer_avx2.cpp)
+target_compile_definitions(aa_geometry_selftest PRIVATE
+    VOODKA_ENHANCED_RENDERER_TESTING)
+target_include_directories(aa_geometry_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/core/engine")
+add_test(NAME enhanced_renderer.geometry_quality COMMAND aa_geometry_selftest)
+
 # Release benchmark for enhanced tiled rasterization; run manually because
 # timing varies by host and should not gate correctness tests.
 add_executable(enhanced_renderer_bench
@@ -1380,6 +1394,7 @@ set(VOODKA_UNIT_TESTS
     vvis.crosscheck
     cpu_renderer.crosscheck
     enhanced_renderer.unit
+    enhanced_renderer.geometry_quality
     vprep.crosscheck
     vr_object_draw.crosscheck
     vr_world_loop.crosscheck
