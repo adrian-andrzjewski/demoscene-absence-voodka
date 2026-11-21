@@ -2803,6 +2803,16 @@ bool testSceneFrameContract() {
     if (!rejectSceneSetup("scene contract scene ID rejection", 99,
                           VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY, profile))
         return false;
+    constexpr std::array<uint32_t, 6> kCompatibilityOnlyScenes = {
+        VK_RENDER_SCENE_P1, VK_RENDER_SCENE_P3, VK_RENDER_SCENE_P4,
+        VK_RENDER_SCENE_P6, VK_RENDER_SCENE_P7, VK_RENDER_SCENE_P8,
+    };
+    for (uint32_t sceneId : kCompatibilityOnlyScenes) {
+        if (!rejectSceneSetup("compatibility-only scene geometry rejection",
+                              sceneId,
+                              VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY, profile))
+            return false;
+    }
     std::puts("[enhanced_renderer] P5 scene entry adapts slot-indexed legacy views and consumes the selected enhanced material for one frame");
     return surface.guardsIntact();
 }

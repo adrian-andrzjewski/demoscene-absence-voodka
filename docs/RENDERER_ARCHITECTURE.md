@@ -1164,7 +1164,7 @@ remain serial and no alternate parallel implementation exists to measure.
 ### P6 — Extend enhanced geometry by measured scene need
 
 - [x] Publish per-scene backend capabilities and fallback eligibility.
-- [ ] Keep P1/P3/P4/P6/P7/P8 on compatibility presentation until a concrete
+- [x] Keep P1/P3/P4/P6/P7/P8 on compatibility presentation until a concrete
   quality feature justifies a geometry/effect adapter.
 - [ ] For each added adapter, compare exact baseline, enhanced indexed output,
   palette output, and timing. Keep enhanced-only filtering/depth/output
@@ -1193,6 +1193,21 @@ Validation for this publication: `renderer_contract.layout`,
 `enhanced_renderer.unit`, and enhanced scene startup/presentation smokes for
 P1 through P8 passed in Release. These checks validate the existing route and
 metadata contracts; they do not claim enhanced geometry parity for P1/P3/P4/P6/P7/P8.
+
+#### P6 compatibility-only scene entry gate
+
+The versioned scene geometry entry continues to accept P2/P5 only. The six
+other scenes retain their exact rasterizers and the indexed compatibility
+presentation path; P4/P8 mesh-plan records remain descriptive metadata, not a
+geometry-adapter registration. `enhanced_renderer.unit` now attempts the
+scene-frame entry with each of P1/P3/P4/P6/P7/P8 and verifies rejection occurs
+before frame activation, with the renderer still reusable afterward.
+
+Validation: `enhanced_renderer.unit`,
+`renderer_contract.compatibility_profile`, `renderer_contract.mesh_plan`, and
+all eight enhanced P1..P8 startup/presentation smoke tests passed in Release.
+These smoke tests establish runtime routing and presentation, not visual
+parity for scenes that remain on their existing rasterizers.
 
 ### P7 — Retire duplicated code only after proof
 

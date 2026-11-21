@@ -106,6 +106,9 @@ for P2/P5 and the reference presenter at
 [`d3d11_present.cpp`](../port/platform/d3d11_present.cpp); the compatibility
 effect profiles are defined in
 [`scene_indexed_compatibility_profile.cpp`](../port/platform/scene_indexed_compatibility_profile.cpp).
+The scene-frame entry point rejects every scene ID other than P2 and P5;
+`enhanced_renderer.unit` guards the six compatibility-only IDs against entering
+the geometry adapter.
 
 ## Palette and truecolor output
 
