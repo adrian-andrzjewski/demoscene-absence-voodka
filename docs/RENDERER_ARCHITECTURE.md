@@ -1041,7 +1041,7 @@ through `vk_tm_face`.
 
 - [x] Describe bump, tunnel, each water variant, and sprite/image operations
   with explicit source views, target, palette operation, scratch, and phase.
-- [ ] Keep simulation updates and draws in their original order. Use shared
+- [x] Keep simulation updates and draws in their original order. Use shared
   helpers only for identical row-copy, bounds, palette, or fixed-point
   operations.
 - [ ] Gate parallel execution per effect capability; keep stateful ripple
@@ -1096,6 +1096,39 @@ Validation at this inventory update: `tablica3.crosscheck`,
 smokes passed in Release. These scene smokes prove startup and presentation,
 not full-frame visual parity. This item changes documentation only, so no
 renderer benchmark or performance claim was added.
+
+#### P5 shared ripple arithmetic decision
+
+P2, P5, and P7 contained the same signed-16 four-neighbor recurrence, with
+scene-specific vertical byte strides and damping shifts. The recurrence now
+lives in [`water_ripple_step.inc`](../port/core/engine/water_ripple_step.inc)
+as `VK_WATER_RIPPLE_STEP_I16_V1`; the production loops inline it with
+`(stride, shift)` values `(640, 6)`, `(256, 6)`, and `(320, 4)` respectively.
+Every add, subtract, and arithmetic shift remains 16-bit, preserving the
+legacy wrap and signed-shift behavior.
+
+Only this arithmetic was shared. The scene call sites still own page choice,
+drop injection, traversal bounds and row advances, water drawing, palette
+changes, and the order of simulation, world/mirror composition, presentation,
+and retrace waits. No common row-copy, clipping, or palette routine was found
+whose source/destination and index semantics matched across these effects, so
+those operations remain scene-specific. This keeps the helper from becoming
+an effect dispatcher or changing the frame schedule.
+
+NASM expands the macro directly at each inner-loop site to the same ten
+arithmetic instructions previously written there; stride and damping are
+assembly-time operands. There is no added runtime call, branch, allocation,
+or configuration load. This is code-generation evidence for zero abstraction
+overhead, not a whole-scene performance benchmark.
+
+Validation after the change: the Release build passed; the new
+`renderer.water_ripple_step` test passed 32,768 exhaustive combinations of
+eight signed edge values across all five recurrence inputs plus 16,384
+deterministic randomized cases for each P2/P5/P7 specialization. All 43 unit
+tests and the P2, P5, and P7 enhanced scene smoke gates passed. The scene
+smokes establish that those paths start and present; they do not claim
+complete per-frame parity. The recurrence oracle validates the extracted
+arithmetic directly, and scene-owned ordering code was left in place.
 
 ### P6 — Extend enhanced geometry by measured scene need
 

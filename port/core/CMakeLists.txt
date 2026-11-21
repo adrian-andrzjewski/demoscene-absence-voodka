@@ -95,6 +95,8 @@ set(_voodka_p8_asm_dependencies
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/scanline_setup.inc")
 set_source_files_properties(parts/p8.asm PROPERTIES
     OBJECT_DEPENDS "${_voodka_p8_asm_dependencies}")
+set_source_files_properties(parts/p2.asm parts/p5.asm parts/p7.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/water_ripple_step.inc")
 
 # NASM include paths
 target_include_directories(voodka_core PUBLIC

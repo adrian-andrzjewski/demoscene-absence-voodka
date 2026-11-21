@@ -12,6 +12,7 @@
 %define WATER_INC
 
 %include "eos.inc"
+%include "water_ripple_step.inc"
 
 section .data align=16
 MUL160:
@@ -61,16 +62,7 @@ calculateWater:
         ; the field values are signed int16 that oscillate around zero, so
         ; movzx/32-bit accumulation would zero-extend negatives and corrupt
         ; the sum/diff/damping. Use ax/dx exactly as WATER.PM does.
-        mov     ax, [rdi + 160*2]
-        add     ax, [rdi - 160*2]
-        add     ax, [rdi + 1*2]
-        add     ax, [rdi - 1*2]
-        sar     ax, 1
-        sub     ax, [rsi]
-        mov     dx, ax
-        sar     dx, 4                   ; DESTINY (constant 4)
-        sub     ax, dx
-        mov     [rsi], ax
+        VK_WATER_RIPPLE_STEP_I16_V1 rdi, rsi, 160*2, 4
         add     rsi, 2
         add     rdi, 2
         dec     rcx

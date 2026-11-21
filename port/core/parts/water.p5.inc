@@ -13,6 +13,7 @@
 %define WATER_TORUS_USTEP_VILLAGE_INC
 
 %include "eos.inc"
+%include "water_ripple_step.inc"
 
 extern Code32_addr
 extern _bufor1
@@ -86,16 +87,7 @@ calculateWaterTorusUstepVillage:
         ; the field values are signed int16 oscillating around zero; movzx/
         ; 32-bit ops would zero-extend negatives and corrupt the sim. Use
         ; ax/dx exactly as torus ustep village (P5)'s water.pm does (DESTINY = 6).
-        mov     ax, [rdi + 128*2]
-        add     ax, [rdi - 128*2]
-        add     ax, [rdi + 1*2]
-        add     ax, [rdi - 1*2]
-        sar     ax, 1
-        sub     ax, [rsi]
-        mov     dx, ax
-        sar     dx, 6                     ; DESTINY = 6
-        sub     ax, dx
-        mov     [rsi], ax
+        VK_WATER_RIPPLE_STEP_I16_V1 rdi, rsi, 128*2, 6
         add     rsi, 2
         add     rdi, 2
         dec     r13

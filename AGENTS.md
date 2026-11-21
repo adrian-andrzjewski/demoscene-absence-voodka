@@ -182,21 +182,22 @@ p2draw.asm + `prep_sort` in the swiatynia city / torus ustep village (P2/P5) ini
   `asset_viewer_selftest` (CTest `v3d.viewer_parse`) validates all 27
   (headers/counts/indexes/spin + the DATAS inventory counts + the world
   objects).
-- **Tests:** 108 CTests with Python (`port/build.ps1 -Config Release -Test`), sources in
+- **Tests:** 109 CTests with Python (`port/build.ps1 -Config Release -Test`), sources in
   `port/tools/validate/` (the old empty `port/tests/` was removed). Every
   test carries an explicit `unit` or `integration` label, set from the
   `VOODKA_UNIT_TESTS` / `VOODKA_INTEGRATION_TESTS` lists at the bottom of
   `port/CMakeLists.txt`; adding a test requires an intentional suite
-  decision. 42 unit + 65 integration + 1 unlabelled (`presentation.layout`,
+  decision. 43 unit + 65 integration + 1 unlabelled (`presentation.layout`,
   only run under `-TestSuite All`). Without Python, the three Python-driven
-  provenance/relocation checks and the Python-backed baseline integrity test
-  are not registered (103 tests total).
-  - **Unit (42):** engine and CPU-renderer cross-checks, enhanced renderer
+  provenance/relocation checks, baseline integrity check, and P4 full-frame
+  parity check are not registered (104 tests total).
+  - **Unit (43):** engine and CPU-renderer cross-checks, enhanced renderer
     raster/filter/quality checks, `processorek_nevosolek.raster`,
-    `renderer.scanline_setup`, audio, Win32/bridge ABI checks, and
+    `renderer.scanline_setup`, `renderer.water_ripple_step`, audio,
+    Win32/bridge ABI checks, and
     `embedded.payload` (the VPK1 payload decodes to the expected
     sizes/identities).
-  - **Integration (64):** archive/asset reproducibility
+  - **Integration (65):** archive/asset reproducibility
     (`vodka.golden_hash`, `virtual.world_golden`, `pal.integrity`,
     `pal.repro`, `jjdj.repro`, `tablica3.crosscheck`, `v3d.crosscheck`,
     `v3d.viewer_parse`, `virtual.load`, `build.addr32`), the audio engine

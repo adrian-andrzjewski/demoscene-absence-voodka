@@ -317,10 +317,11 @@ ABI/bridge checks backed by in-process fakes. It does not open a window,
 activate D3D11/WASAPI, or launch a demo executable; some cases exercise worker
 pool code.
 
-With Python available, the default 108-test local matrix is split into 42
+With Python available, the default 109-test local matrix is split into 43
 unit tests, 65 integration tests, and one unlabelled layout test. Without
-Python, the three optional Python provenance/relocation checks are not
-registered (the baseline integrity test is also unavailable, 103 tests total).
+Python, the three optional Python provenance/relocation checks, baseline
+integrity check, and P4 full-frame parity check are not registered (104 tests
+total).
 The opt-in renderer performance tests are not part of these counts; enabling
 `VOODKA_REGISTER_PERFORMANCE_TESTS` adds three tests under the `performance`
 label, outside both default suites.
@@ -494,6 +495,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `win32_platform_abi_probe` | Phase 3B.6.7B.5 exact MSVC-decorated `vk::log*`/`vk::timeline*` assembly ABI, variadic logger forwarding, timeline formatting, audio-clock sampling, flush, and close witness (CTest `win32.platform_abi`) |
 | `processorek_nevosolek_raster_probe` | Phase 3B.6.7B.6 deterministic NASM-vs-C++ processorek Nevosolek (P4) textured-triangle scan-conversion comparison across sorting, clipping, degenerate, horizontal, and wrapped-UV cases (CTest `processorek_nevosolek.raster`) |
 | `renderer_scanline_setup_selftest` | Deterministic NASM-vs-integer-model parity for shared P3/P4/P8 stable sorting, edge setup, one/two UV channels, and packed horizontal gradients (CTest `renderer.scanline_setup`) |
+| `renderer_water_ripple_step_selftest` | Signed-16 NASM ripple recurrence vs an independent wrap-aware arithmetic model for P2/P5/P7 strides and damping (CTest `renderer.water_ripple_step`) |
 | `renderer_contract_baseline.py` | Exact P1–P8 indexed frame/palette fixtures, previews, and present-index-to-ModPos/VBL/QPC integrity (CTest `renderer_contract_baseline.integrity`) |
 | `VOODKA --part 4 --auto-close-ms 3000` | Phase 3B.6.7C P4 live-scene smoke gate covering the assembly face loop and rasterizer saved-register contract (CTest `render.assembly_p4_scene`) |
 | `p4_production_frame_parity.py` | Production NASM vs C++ P4 complete indexed-frame/palette checkpoints, paired by VBL and ModPos from a production-trace replay (CTest `render.assembly_p4_fullframe`) |

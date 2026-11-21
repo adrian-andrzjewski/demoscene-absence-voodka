@@ -24,6 +24,7 @@
 %define WATER_SWIATYNIA_CITY_INC
 
 %include "eos.inc"
+%include "water_ripple_step.inc"
 
 extern Code32_addr
 extern _screen
@@ -84,16 +85,7 @@ calculateWaterSwiatyniaCity:
 .outer:
         mov     ecx, 318                  ; cols
 .inner:
-        mov     ax, [rdi + 320*2]
-        add     ax, [rdi - 320*2]
-        add     ax, [rdi + 1*2]
-        add     ax, [rdi - 1*2]
-        sar     ax, 1
-        sub     ax, [rsi]
-        mov     dx, ax
-        sar     dx, 6                     ; DESTINY = 6
-        sub     ax, dx
-        mov     [rsi], ax
+        VK_WATER_RIPPLE_STEP_I16_V1 rdi, rsi, 320*2, 6
         add     rsi, 2
         add     rdi, 2
         dec     ecx

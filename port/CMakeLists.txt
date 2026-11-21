@@ -985,6 +985,21 @@ set_source_files_properties(tools/validate/scanline_setup_probe.asm PROPERTIES
 add_test(NAME renderer.scanline_setup COMMAND renderer_scanline_setup_selftest)
 set_tests_properties(renderer.scanline_setup PROPERTIES TIMEOUT 10)
 
+# Compile the exact signed-16 ripple step used by P2/P5/P7 and compare each
+# stride/damping specialization with an independent arithmetic model.
+add_executable(renderer_water_ripple_step_selftest
+    tools/validate/water_ripple_step_selftest.cpp
+    tools/validate/water_ripple_step_probe.asm)
+target_compile_definitions(renderer_water_ripple_step_selftest PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(renderer_water_ripple_step_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine")
+set_source_files_properties(tools/validate/water_ripple_step_probe.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/water_ripple_step.inc")
+add_test(NAME renderer.water_ripple_step
+         COMMAND renderer_water_ripple_step_selftest)
+set_tests_properties(renderer.water_ripple_step PROPERTIES TIMEOUT 10)
+
 # Validation witness: validate the production NASM D3D11 service ABI,
 # palette/frame recording, readback diagnostics, and lifecycle state.
 add_executable(win32_d3d_dispatch_probe
@@ -1364,6 +1379,7 @@ set(VOODKA_UNIT_TESTS
     renderer_contract.mesh_plan
     renderer_contract.compatibility_profile
     renderer.scanline_setup
+    renderer.water_ripple_step
     win32.log_format
     win32.pause_abi
     win32.progress_abi
@@ -1479,7 +1495,8 @@ voodka_label_acceptance(math-kernel-equality
     vr_world_loop.crosscheck
     swiatynia_city.path.crosscheck
     swiatynia_city.world.crosscheck
-    processorek_nevosolek.raster)
+    processorek_nevosolek.raster
+    renderer.water_ripple_step)
 
 # These tests compare complete indexed outputs across implementations or worker
 # schedules, including production P4 frames against the trace-paired C++ model.
