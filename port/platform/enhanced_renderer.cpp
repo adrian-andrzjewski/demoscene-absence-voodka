@@ -2,6 +2,7 @@
 // selected. The shipped VOODKA target keeps the exact assembly renderer.
 #include "enhanced_renderer.h"
 #include "enhanced_renderer_simd.h"
+#include "render_resource_adapter.h"
 
 #include <algorithm>
 #include <array>
@@ -884,19 +885,13 @@ struct PaletteGroupCandidate {
 bool hasValidImageStorage(const uint8_t* pixels, uint64_t byteLength,
                           uint32_t width, uint32_t height,
                           uint32_t rowStride, uint32_t format) {
-    if (!pixels || width == 0 || height == 0) return false;
-    uint64_t bytesPerPixel = 0;
-    if (format == VK_ENHANCED_TEXEL_INDEX8) bytesPerPixel = 1;
-    else if (format == VK_ENHANCED_TEXEL_RGB8) bytesPerPixel = 3;
-    else return false;
-    const uint64_t rowBytes = static_cast<uint64_t>(width) * bytesPerPixel;
-    if (rowStride < rowBytes) return false;
-    const uint64_t priorRows = static_cast<uint64_t>(height - 1);
-    if (priorRows != 0 && rowStride >
-        (std::numeric_limits<uint64_t>::max() - rowBytes) / priorRows)
-        return false;
-    const uint64_t requiredBytes = priorRows * rowStride + rowBytes;
-    return requiredBytes <= byteLength;
+    uint32_t renderFormat = 0;
+    if (format == VK_ENHANCED_TEXEL_INDEX8)
+        renderFormat = VK_RENDER_PIXEL_FORMAT_INDEX8;
+    else if (format == VK_ENHANCED_TEXEL_RGB8)
+        renderFormat = VK_RENDER_PIXEL_FORMAT_RGB8;
+    return voodka::render::hasValidPixelStorageV1(
+        pixels, byteLength, width, height, rowStride, renderFormat);
 }
 
 bool isValidTextureViewV1(const VoodkaEnhancedTextureViewV1& view) {
@@ -1159,6 +1154,11 @@ public:
                    VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY> textures{};
         std::array<VoodkaRenderMaterialViewV1,
                    VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY> materials{};
+        std::array<VoodkaEnhancedTextureViewV1,
+                   VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY> enhancedTextures{};
+        std::array<VoodkaEnhancedSamplerStateV1,
+                   VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY> enhancedSamplers{};
+        uint32_t enhancedTextureMask = 0;
     };
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
@@ -1356,6 +1356,14 @@ public:
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
     const VoodkaRenderFrameDescV1* testSceneFrameDescV1() const {
         return sceneFrameContractActive_ ? &sceneFrameContract_.frame : nullptr;
+    }
+
+    const VoodkaEnhancedTextureViewV1* testSceneTextureViewV1(
+        uint32_t slot) const {
+        if (!sceneFrameContractActive_ ||
+            slot >= sceneFrameContract_.frame.material_count)
+            return nullptr;
+        return &sceneFrameContract_.enhancedTextures[slot];
     }
 
     uint32_t activeTaskCount() const { return executor_.activeTaskCount(); }
@@ -1560,13 +1568,39 @@ public:
         if (!activeFrame_ || worker != worker_ || !exactTriangle ||
             !material || !input)
             return;
+
         Command command{};
         command.kind = PrimitiveKind::Triangle;
         command.input = *input;
         command.exactTriangle = *exactTriangle;
         command.material = *material;
-        command.textureView = legacyTextureView(material->texture0);
-        command.samplerState = defaultSamplerState();
+
+        if (sceneFrameContractActive_) {
+            const uint32_t materialIndex = exactTriangle->material_index;
+            if (materialIndex >= sceneFrameContract_.frame.material_count ||
+                (sceneFrameContract_.enhancedTextureMask &
+                 (1u << materialIndex)) == 0) {
+                fallbackAll();
+                drawExact(command);
+                return;
+            }
+            command.textureView =
+                sceneFrameContract_.enhancedTextures[materialIndex];
+            command.samplerState =
+                sceneFrameContract_.enhancedSamplers[materialIndex];
+        } else {
+            VoodkaRenderTextureViewV1 resourceView{};
+            if (!voodka::render::makeLegacyIndexedTextureViewV1(
+                    material->texture0, 256u * 256u, 256u, 256u, 256u, 0,
+                    paletteEpoch_, &resourceView) ||
+                !voodka::render::toEnhancedTextureViewV1(
+                    &resourceView, &command.textureView)) {
+                fallbackAll();
+                drawExact(command);
+                return;
+            }
+            command.samplerState = defaultSamplerState();
+        }
         submit(command);
     }
 
@@ -1755,16 +1789,18 @@ private:
             const uint8_t* pixels = reinterpret_cast<const uint8_t*>(
                 static_cast<uintptr_t>(textureBases[i]));
             VoodkaRenderTextureViewV1& texture = contract.textures[i];
-            texture.struct_size = sizeof(texture);
-            texture.version = VK_RENDER_TEXTURE_VIEW_VERSION_1;
-            texture.pixels = pixels;
-            texture.byte_length = pixels ? 256u * 256u : 0u;
-            texture.width = pixels ? 256u : 0u;
-            texture.height = pixels ? 256u : 0u;
-            texture.row_stride_bytes = pixels ? 256u : 0u;
-            texture.format = VK_RENDER_PIXEL_FORMAT_INDEX8;
-            texture.flags = VK_RENDER_VIEW_FLAG_PALETTE_DEPENDENT;
-            texture.palette_epoch = paletteEpoch_;
+            bool resourceViewReady = false;
+            if (pixels) {
+                resourceViewReady = voodka::render::makeLegacyIndexedTextureViewV1(
+                    pixels, 256u * 256u, 256u, 256u, 256u, 0,
+                    paletteEpoch_, &texture);
+            } else {
+                texture.struct_size = sizeof(texture);
+                texture.version = VK_RENDER_TEXTURE_VIEW_VERSION_1;
+                texture.format = VK_RENDER_PIXEL_FORMAT_INDEX8;
+                texture.flags = VK_RENDER_VIEW_FLAG_PALETTE_DEPENDENT;
+                texture.palette_epoch = paletteEpoch_;
+            }
 
             VoodkaRenderMaterialViewV1& material = contract.materials[i];
             material.struct_size = sizeof(material);
@@ -1775,6 +1811,15 @@ private:
             material.sampler_filter = VK_RENDER_SAMPLER_FILTER_INHERIT;
             material.wrap_u = VK_RENDER_WRAP_REPEAT;
             material.wrap_v = VK_RENDER_WRAP_REPEAT;
+            const bool textureViewReady = resourceViewReady &&
+                voodka::render::toEnhancedTextureViewV1(
+                    &texture, &contract.enhancedTextures[i]);
+            const bool samplerReady =
+                voodka::render::toEnhancedSamplerStateV1(
+                    material.sampler_filter, material.wrap_u, material.wrap_v,
+                    &contract.enhancedSamplers[i]);
+            if (textureViewReady && samplerReady)
+                contract.enhancedTextureMask |= 1u << i;
         }
 
         contract.frame.struct_size = sizeof(contract.frame);
@@ -2055,21 +2100,6 @@ private:
         return 0;
     }
 #endif
-
-    static VoodkaEnhancedTextureViewV1 legacyTextureView(const uint8_t* pixels) {
-        VoodkaEnhancedTextureViewV1 view{};
-        view.struct_size = sizeof(VoodkaEnhancedTextureViewV1);
-        view.version = VK_ENHANCED_TEXTURE_VIEW_VERSION_1;
-        view.pixels = pixels;
-        if (pixels) {
-            view.byte_length = 256u * 256u;
-            view.width = 256;
-            view.height = 256;
-            view.row_stride = 256;
-        }
-        view.format = VK_ENHANCED_TEXEL_INDEX8;
-        return view;
-    }
 
     static uint32_t backgroundThreadCount(uint32_t requestedTotal) {
         uint32_t total = requestedTotal;
@@ -4651,6 +4681,10 @@ extern "C" uint32_t vk_enhanced_test_verify_perspective_math(void) {
 extern "C" const VoodkaRenderFrameDescV1*
 vk_enhanced_test_scene_frame_desc_v1(void) {
     return g_renderer.testSceneFrameDescV1();
+}
+extern "C" const VoodkaEnhancedTextureViewV1*
+vk_enhanced_test_scene_texture_view_v1(uint32_t slot) {
+    return g_renderer.testSceneTextureViewV1(slot);
 }
 #endif
 

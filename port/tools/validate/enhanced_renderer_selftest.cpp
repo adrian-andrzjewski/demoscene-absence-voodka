@@ -1,4 +1,5 @@
 #include "enhanced_renderer.h"
+#include "render_resource_adapter.h"
 
 #include <algorithm>
 #include <array>
@@ -2469,6 +2470,108 @@ bool testDisplayAndLinearFiltering() {
                  "compatibility color space", "legacy and linear modes unexpectedly matched");
 }
 
+bool testRenderResourceAdapters() {
+    std::vector<uint8_t> pixels(11u * 20u + 16u, 37);
+    VoodkaRenderTextureViewV1 resourceView{};
+    if (!check(voodka::render::makeLegacyIndexedTextureViewV1(
+                   pixels.data(), pixels.size(), 16, 12, 20, 0x1234, 0x55,
+                   &resourceView),
+               "legacy texture adapter", "valid indexed storage was rejected") ||
+        !check(resourceView.struct_size == VK_RENDER_TEXTURE_VIEW_V1_SIZE &&
+                   resourceView.version == VK_RENDER_TEXTURE_VIEW_VERSION_1 &&
+                   resourceView.pixels == pixels.data() &&
+                   resourceView.byte_length == pixels.size() &&
+                   resourceView.width == 16 && resourceView.height == 12 &&
+                   resourceView.row_stride_bytes == 20 &&
+                   resourceView.format == VK_RENDER_PIXEL_FORMAT_INDEX8 &&
+                   resourceView.flags == VK_RENDER_VIEW_FLAG_PALETTE_DEPENDENT &&
+                   resourceView.content_identity == 0x1234 &&
+                   resourceView.palette_epoch == 0x55,
+               "legacy texture adapter", "resource metadata was not preserved"))
+        return false;
+
+    VoodkaEnhancedTextureViewV1 enhancedView{};
+    if (!check(voodka::render::toEnhancedTextureViewV1(
+                   &resourceView, &enhancedView),
+               "enhanced texture adapter", "valid INDEX8 view was rejected") ||
+        !check(enhancedView.struct_size == sizeof(enhancedView) &&
+                   enhancedView.version ==
+                       VK_ENHANCED_TEXTURE_VIEW_VERSION_1 &&
+                   enhancedView.pixels == pixels.data() &&
+                   enhancedView.byte_length == pixels.size() &&
+                   enhancedView.width == 16 && enhancedView.height == 12 &&
+                   enhancedView.row_stride == 20 &&
+                   enhancedView.format == VK_ENHANCED_TEXEL_INDEX8 &&
+                   enhancedView.palette_identity == 0x1234 &&
+                   enhancedView.palette_epoch == 0x55 &&
+                   enhancedView.mip_levels == nullptr &&
+                   enhancedView.mip_level_count == 0,
+               "enhanced texture adapter", "enhanced view mapping differs"))
+        return false;
+
+    VoodkaEnhancedSamplerStateV1 sampler{};
+    if (!check(voodka::render::toEnhancedSamplerStateV1(
+                   VK_RENDER_SAMPLER_FILTER_EWA, VK_RENDER_WRAP_CLAMP,
+                   VK_RENDER_WRAP_REPEAT, &sampler),
+               "enhanced sampler adapter", "valid sampler policy was rejected") ||
+        !check(sampler.struct_size == sizeof(sampler) &&
+                   sampler.version == VK_ENHANCED_SAMPLER_STATE_VERSION_1 &&
+                   sampler.filter == VK_ENHANCED_SAMPLER_FILTER_EWA &&
+                   sampler.wrap_u == VK_ENHANCED_WRAP_CLAMP &&
+                   sampler.wrap_v == VK_ENHANCED_WRAP_REPEAT,
+               "enhanced sampler adapter", "sampler IDs were not mapped"))
+        return false;
+
+    VoodkaRenderTextureViewV1 unchangedResource{};
+    unchangedResource.struct_size = 91;
+    unchangedResource.version = 27;
+    unchangedResource.pixels = pixels.data();
+    const VoodkaRenderTextureViewV1 resourceBeforeFailure = unchangedResource;
+    if (!check(!voodka::render::makeLegacyIndexedTextureViewV1(
+                   pixels.data(), pixels.size() - 1, 16, 12, 20, 7, 9,
+                   &unchangedResource) &&
+                   unchangedResource.struct_size ==
+                       resourceBeforeFailure.struct_size &&
+                   unchangedResource.version == resourceBeforeFailure.version &&
+                   unchangedResource.pixels == resourceBeforeFailure.pixels,
+               "legacy texture adapter validation",
+               "short storage was accepted or output was modified") ||
+        !check(!voodka::render::makeLegacyIndexedTextureViewV1(
+                   pixels.data(), pixels.size(), 16, 12, 15, 7, 9,
+                   &unchangedResource),
+               "legacy texture adapter validation",
+               "a stride shorter than the row was accepted"))
+        return false;
+
+    VoodkaEnhancedTextureViewV1 unchangedEnhanced{};
+    unchangedEnhanced.version = 73;
+    unchangedEnhanced.width = 91;
+    const VoodkaEnhancedTextureViewV1 enhancedBeforeFailure = unchangedEnhanced;
+    VoodkaRenderTextureViewV1 unsupported = resourceView;
+    unsupported.format = VK_RENDER_PIXEL_FORMAT_RGB8;
+    if (!check(!voodka::render::toEnhancedTextureViewV1(
+                   &unsupported, &unchangedEnhanced) &&
+                   unchangedEnhanced.version == enhancedBeforeFailure.version &&
+                   unchangedEnhanced.width == enhancedBeforeFailure.width,
+               "enhanced texture adapter validation",
+               "unsupported RGB storage was accepted or output changed"))
+        return false;
+
+    VoodkaEnhancedSamplerStateV1 unchangedSampler{};
+    unchangedSampler.version = 74;
+    unchangedSampler.filter = 92;
+    if (!check(!voodka::render::toEnhancedSamplerStateV1(
+                   UINT32_MAX, VK_RENDER_WRAP_REPEAT, VK_RENDER_WRAP_REPEAT,
+                   &unchangedSampler) && unchangedSampler.version == 74 &&
+                   unchangedSampler.filter == 92,
+               "enhanced sampler adapter validation",
+               "invalid filter was accepted or output changed"))
+        return false;
+
+    std::puts("[enhanced_renderer] legacy indexed resource metadata and enhanced texture/sampler adapters preserve storage and reject invalid views");
+    return true;
+}
+
 bool testSceneFrameContract() {
     if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0,
                "scene contract output", "indexed output mode rejected"))
@@ -2481,10 +2584,8 @@ bool testSceneFrameContract() {
     surface.frame.pitch = targetPitch;
     surface.frame.current_target =
         reinterpret_cast<uintptr_t>(currentTarget.data());
-    const std::vector<uint8_t> texture0 = solidTexture(17);
     const std::vector<uint8_t> texture1 = solidTexture(29);
     std::array<uint64_t, VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY> textureBases{};
-    textureBases[0] = reinterpret_cast<uintptr_t>(texture0.data());
     textureBases[3] = reinterpret_cast<uintptr_t>(texture1.data());
     VoodkaVrWorldProfileV1 profile{};
     profile.size = VK_VR_WORLD_PROFILE_V1_SIZE;
@@ -2504,6 +2605,8 @@ bool testSceneFrameContract() {
                    static_cast<uint32_t>(textureBases.size()), &profile) != 0,
                "scene contract begin", "valid P5 frame was rejected"))
         return false;
+
+    RendererStatsScope statsScope;
 
     const VoodkaRenderFrameDescV1* descriptor =
         vk_enhanced_test_scene_frame_desc_v1();
@@ -2549,40 +2652,88 @@ bool testSceneFrameContract() {
                "scene contract profile", "scene policy view differs") ||
         !check(descriptor->material_count == textureBases.size() &&
                    descriptor->materials && descriptor->materials[0].texture0 &&
-                   descriptor->materials[0].texture0->pixels == texture0.data() &&
-                   descriptor->materials[0].texture0->byte_length ==
-                       texture0.size() &&
-                   descriptor->materials[0].texture0->width == 256 &&
-                   descriptor->materials[0].texture0->height == 256 &&
-                   descriptor->materials[0].texture0->row_stride_bytes == 256 &&
-                   descriptor->materials[0].texture0->format ==
-                       VK_RENDER_PIXEL_FORMAT_INDEX8 &&
-                   descriptor->materials[0].texture0->flags ==
-                       VK_RENDER_VIEW_FLAG_PALETTE_DEPENDENT &&
-                   descriptor->materials[0].texture0->palette_epoch ==
-                       descriptor->palette_epoch &&
-                   descriptor->materials[0].shading_operation ==
-                       VK_RENDER_MATERIAL_OP_SCENE_LEGACY &&
+                   descriptor->materials[0].texture0->pixels == nullptr &&
+                   descriptor->materials[0].texture0->byte_length == 0 &&
                    descriptor->materials[3].texture0 &&
                    descriptor->materials[3].texture0->pixels == texture1.data() &&
+                   descriptor->materials[3].texture0->byte_length ==
+                       texture1.size() &&
+                   descriptor->materials[3].texture0->width == 256 &&
+                   descriptor->materials[3].texture0->height == 256 &&
+                   descriptor->materials[3].texture0->row_stride_bytes == 256 &&
+                   descriptor->materials[3].texture0->format ==
+                       VK_RENDER_PIXEL_FORMAT_INDEX8 &&
+                   descriptor->materials[3].texture0->flags ==
+                       VK_RENDER_VIEW_FLAG_PALETTE_DEPENDENT &&
+                   descriptor->materials[3].texture0->palette_epoch ==
+                       descriptor->palette_epoch &&
+                   descriptor->materials[3].shading_operation ==
+                       VK_RENDER_MATERIAL_OP_SCENE_LEGACY &&
                    descriptor->materials[1].texture0 &&
                    descriptor->materials[1].texture0->pixels == nullptr &&
                    descriptor->materials[1].texture0->byte_length == 0 &&
-                   descriptor->materials[0].sampler_filter ==
+                   descriptor->materials[3].sampler_filter ==
                        VK_RENDER_SAMPLER_FILTER_INHERIT &&
-                   descriptor->materials[0].wrap_u == VK_RENDER_WRAP_REPEAT &&
-                   descriptor->materials[0].wrap_v == VK_RENDER_WRAP_REPEAT,
+                   descriptor->materials[3].wrap_u == VK_RENDER_WRAP_REPEAT &&
+                   descriptor->materials[3].wrap_v == VK_RENDER_WRAP_REPEAT,
                "scene contract materials", "resolved texture/sampler views differ"))
         return false;
 
-    if (!check(vk_enhanced_test_scene_frame_desc_v1() == descriptor,
+    const VoodkaEnhancedTextureViewV1* enhancedTexture =
+        vk_enhanced_test_scene_texture_view_v1(3);
+    if (!check(enhancedTexture && enhancedTexture->pixels == texture1.data() &&
+                   enhancedTexture->width == 256 &&
+                   enhancedTexture->height == 256 &&
+                   enhancedTexture->row_stride == 256 &&
+                   enhancedTexture->palette_epoch == descriptor->palette_epoch &&
+                   vk_enhanced_test_scene_texture_view_v1(0) != nullptr &&
+                   vk_enhanced_test_scene_texture_view_v1(
+                       VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY) == nullptr &&
+                   vk_enhanced_test_scene_frame_desc_v1() == descriptor,
                "scene contract stable storage",
-               "descriptor address changed during the active frame"))
+               "adapted texture or descriptor lifetime differs"))
         return false;
+
+    VoodkaRenderTriangle exactTriangle{};
+    exactTriangle.material_index = 3;
+    exactTriangle.flags = 1;
+    VoodkaRenderMaterial material{};
+    material.texture0 = texture1.data();
+    const VoodkaEnhancedTriangleInput input = simpleTriangle(5550, 17.0, 31.0);
+    vk_enhanced_submit_triangle(surface.worker.get(), &exactTriangle,
+                                &material, &input);
     vk_enhanced_end_frame(&surface.frame, surface.worker.get());
-    if (!check(vk_enhanced_test_scene_frame_desc_v1() == nullptr,
+    VoodkaEnhancedRendererStats sceneStats{};
+    if (!check(vk_enhanced_test_scene_frame_desc_v1() == nullptr &&
+                   vk_enhanced_test_scene_texture_view_v1(3) == nullptr,
                "scene contract end lifetime", "descriptor outlived its frame"))
         return false;
+    if (!check(vk_enhanced_get_last_stats(&sceneStats) != 0 &&
+                   sceneStats.primitive_count == 1 &&
+                   sceneStats.indexed_texel_reads != 0 &&
+                   sceneStats.fallback == 0,
+               "scene texture material selection",
+               "slot 3 was not consumed as an enhanced indexed texture"))
+        return false;
+
+    Surface legacySurface(0x66);
+    if (!check(vk_enhanced_begin_frame(&legacySurface.frame,
+                                      legacySurface.worker.get()) != 0,
+               "scene texture material parity",
+               "legacy indexed adapter frame did not begin"))
+        return false;
+    vk_enhanced_submit_triangle(legacySurface.worker.get(), &exactTriangle,
+                                &material, &input);
+    vk_enhanced_end_frame(&legacySurface.frame, legacySurface.worker.get());
+    for (uint32_t y = 0; y < kHeight; ++y) {
+        if (!std::equal(currentTarget.begin() +
+                            static_cast<size_t>(y) * targetPitch,
+                        currentTarget.begin() +
+                            static_cast<size_t>(y) * targetPitch + kWidth,
+                        legacySurface.pixels + static_cast<size_t>(y) * kPitch))
+            return check(false, "scene texture material parity",
+                         "frame resource adapter changed indexed output");
+    }
 
     profile.texture_slot_count =
         VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY + 1;
@@ -2593,7 +2744,7 @@ bool testSceneFrameContract() {
                    vk_enhanced_test_scene_frame_desc_v1() == nullptr,
                "scene contract rejection", "invalid scene/resource range began"))
         return false;
-    std::puts("[enhanced_renderer] P5 scene entry snapshots target, palette epoch, profile, and resolved indexed material views for one frame");
+    std::puts("[enhanced_renderer] P5 scene entry adapts slot-indexed legacy views and consumes the selected enhanced material for one frame");
     return surface.guardsIntact();
 }
 
@@ -4087,6 +4238,7 @@ int main(int argc, char** argv) {
           testPerspectivePlaneRecovery() &&
           testPerspectiveBlockErrorBudget() &&
           testDisplayAndLinearFiltering() &&
+          testRenderResourceAdapters() &&
           testSceneFrameContract() &&
           testAllScenePresentationAdapter() &&
           testDitherAndRgbaOutput(reportDirectory) &&

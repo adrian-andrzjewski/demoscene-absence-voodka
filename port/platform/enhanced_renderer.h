@@ -245,6 +245,8 @@ uint32_t vk_enhanced_test_get_mip_level(uint64_t texture_identity,
 uint32_t vk_enhanced_test_verify_palette_quantizer(void);
 uint32_t vk_enhanced_test_verify_perspective_math(void);
 const VoodkaRenderFrameDescV1* vk_enhanced_test_scene_frame_desc_v1(void);
+const VoodkaEnhancedTextureViewV1*
+vk_enhanced_test_scene_texture_view_v1(uint32_t slot);
 #endif
 int vk_enhanced_begin_frame(VoodkaRenderFrameContext* frame,
                             VoodkaRenderWorkerContext* worker);

@@ -320,6 +320,8 @@ pz_walk:
 .do_enhanced:
         mov     eax, [rbp + P2D_EXACT_FALLBACK]
         mov     [rbp + P2D_TRIANGLE + RT_FLAGS], eax
+        mov     eax, [rbp + P2D_TEXTURE_SLOT]
+        mov     [rbp + P2D_TRIANGLE + RT_MATERIAL_INDEX], eax
         lea     rdi, [rbp + P2D_ENHANCED_INPUT]
         PZ_ENHANCED_VERTEX 0, ERT_VERTEX0, 0
         PZ_ENHANCED_VERTEX 4, ERT_VERTEX1, 4

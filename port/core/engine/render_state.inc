@@ -226,7 +226,8 @@
 %define P2D_RENDER_MODE                     304
 %define P2D_EXACT_FALLBACK                  308
 %define P2D_ENHANCED_INPUT                  320
-%define P2D_STATE_BYTES                     368
+%define P2D_TEXTURE_SLOT                   368
+%define P2D_STATE_BYTES                     376
 
 ; VoodkaEnhancedTriangleInput / VoodkaEnhancedVertexInput C ABI.
 %define ERT_VERTEX0                           0

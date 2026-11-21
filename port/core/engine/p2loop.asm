@@ -513,6 +513,8 @@ vk_vr_world_render_frame_profiled_entry:
 .texture_base_ready:
         mov     rdi, [pl_worker]
         mov     [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_MATERIAL_RECORD + RM_TEXTURE0], rax
+        mov     eax, [pl_texture_slot]
+        mov     [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_TEXTURE_SLOT], eax
         ; vk_prepare_object(base, object offset, compact position, angles)
         mov     rdi, [pl_objects]
         mov     ecx, [pl_object_slot]

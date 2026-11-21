@@ -361,6 +361,7 @@ set_tests_properties(cpu_renderer.crosscheck PROPERTIES SKIP_RETURN_CODE 77)
 add_executable(enhanced_renderer_selftest
     tools/validate/enhanced_renderer_selftest.cpp
     platform/enhanced_renderer.cpp
+    platform/render_resource_adapter.cpp
     platform/enhanced_renderer_avx2.cpp)
 target_compile_definitions(enhanced_renderer_selftest PRIVATE
     VOODKA_ENHANCED_RENDERER_TESTING)
@@ -376,6 +377,7 @@ add_test(NAME enhanced_renderer.parallel
 add_executable(enhanced_renderer_bench
     tools/validate/enhanced_renderer_bench.cpp
     platform/enhanced_renderer.cpp
+    platform/render_resource_adapter.cpp
     platform/enhanced_renderer_avx2.cpp)
 target_compile_definitions(enhanced_renderer_bench PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_ENHANCED_RENDERER_BENCHMARKING)

@@ -52,6 +52,7 @@ set(VOODKA_REFERENCE_SOURCES
     progress.cpp
     bridge.cpp
     enhanced_renderer.cpp
+    render_resource_adapter.cpp
     enhanced_renderer_avx2.cpp
     ${VOODKA_PLATFORM_COMMON_SOURCES}
     d3d11_present.cpp

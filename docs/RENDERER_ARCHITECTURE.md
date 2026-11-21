@@ -573,7 +573,7 @@ budget.
 - [x] Make current target, palette epoch, texture format/stride, sampler, and
   lifetime explicit at scene adapter entry. Resolve selector handles and
   arena offsets once.
-- [ ] Add one shared adapter for legacy indexed resources and a separate
+- [x] Add one shared adapter for legacy indexed resources and a separate
   adapter to `VoodkaEnhancedTextureViewV1`; do not duplicate archive decoding
   in renderer code.
 - [ ] Add C/NASM layout checks and invalid-version/range checks at setup, not
@@ -605,10 +605,10 @@ renderer IDs.
 `renderer_contract.layout` builds a test-only NASM manifest and compares every
 V1 field offset and record size with C++ `sizeof`/`offsetof`, plus the shared
 policy IDs. The existing `VoodkaRenderFrameContext` and `VoodkaRenderMaterial`
-remain the established draw call records. The P2/P5 scene entry now populates
-the sidecars at the frame boundary; triangle submission continues through the
-existing material record until the shared legacy/V1 texture adapter in the
-next checklist item.
+remain the established draw call records. The P2/P5 scene entry populates the
+sidecars at the frame boundary, and the enhanced submission adapter consumes
+the prepared texture/sampler views by material index. The established material
+record remains the exact fallback input.
 
 The Release build completed and all 38 unit tests passed. The exact-mode entry
 records still match the checked-in baseline byte-for-byte: P2 at ModPos
@@ -667,6 +667,57 @@ checked-in baselines. Enhanced P2 at `0x0400` submitted 1,065 primitives with
 no fallback; enhanced P5 at `0x1601` submitted 309 with no fallback. The
 world-loop benchmark does not isolate selector caching, so these results make
 no quantitative performance claim for that optimization.
+
+#### P2 resource adapter decisions and evidence
+
+[`render_resource_adapter.h`](../port/platform/render_resource_adapter.h) and
+[`render_resource_adapter.cpp`](../port/platform/render_resource_adapter.cpp)
+now own the resource boundary. `makeLegacyIndexedTextureViewV1` describes
+already-resolved INDEX8 bytes with explicit dimensions, row stride, byte length,
+content identity, and palette epoch. It validates the last-row byte extent
+with overflow checks and does not load or copy archive data. The enhanced
+adapter maps that generic view to `VoodkaEnhancedTextureViewV1`, including the
+separate enhanced format ID and cache identity; RGB/RGBA views are rejected by
+the current enhanced sampler, which accepts INDEX8 only. Sampler filter and
+wrap IDs are mapped explicitly. Shared storage validation is also used by the
+enhanced texture/mip validator, avoiding a second stride/extent implementation.
+
+P2/P5 build enhanced texture and sampler views once into fixed per-frame
+storage. `p2loop.asm` carries the profile-validated texture slot through the
+existing `VoodkaRenderTriangle.material_index`; `p2draw.asm` sets it for
+enhanced submissions. The submit adapter indexes the prepared view directly,
+so the P2/P5 triangle path does not scan texture pointers or resolve selectors
+per face. View and sampler validation sets a fixed per-slot validity mask at
+setup, avoiding a full descriptor walk for each submitted face. Existing
+callers without a scene frame contract go through the same legacy INDEX8 and
+enhanced-view adapters. The established C records and
+archive-loading ownership are unchanged. A zero texture content identity
+retains the legacy base-level-only mip behavior rather than inventing a cache
+identity from a reusable pointer.
+
+The self-test covers padded INDEX8 storage, format/identity/epoch mapping,
+sampler mapping, short buffers, undersized strides, unsupported RGB, invalid
+samplers, and unchanged outputs after rejected conversions. Its P5 contract
+case gives slot 3 a valid texture while slot 0 is empty, submits with material
+index 3, and verifies one prepared primitive, indexed reads, and no fallback.
+It then compares every indexed pixel with the legacy-submit adapter under the
+same triangle, texture, palette, and initial target. The Release exact-only and
+reference targets build; all 38 unit tests, `enhanced_renderer.parallel`,
+both enhanced P2/P5 scene smokes, and `vr_world_loop.performance` pass.
+
+`enhanced_renderer_bench --output-modes` completed its five-sample workload
+through the legacy submit adapter on a Ryzen 5 3600 Release build. Median frame
+times were 15.376 ms indexed, 25.941 ms ordered-dither, and 22.094 ms RGBA8 at
+320x200; at 1280x800 they were 236.949, 250.621, and 248.131 ms respectively.
+These are current-host workload measurements, not a before/after speedup
+claim. A P2 frame at ModPos `0x0400` matched the pre-adapter capture
+byte-for-byte (SHA-256
+`30a5fd4cdd1311fc45c1d1c9872edfc55ef4fe7c514231b324d52ab1ab488819`). P5's
+live `0x1601` capture remained fallback-free. Two repeated live P5 captures
+at that ModPos differed by 501 indexed pixels despite equal primitive and
+sample counters; their QPC/retrace timing differed, so ModPos alone is not a
+deterministic whole-scene image oracle. The synthetic same-input parity check
+is the pixel-exact adapter evidence for this item.
 
 ### P3 — Isolate scene adapters from kernel selection
 
