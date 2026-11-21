@@ -29,6 +29,13 @@ constexpr std::array<int, 3> kSimpleY{60, 60, 160};
 
 std::array<uint8_t, 768> g_palette{};
 int g_exactFallbackCalls = 0;
+struct ExactFallbackTarget {
+    uint8_t* pixels = nullptr;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t pitch = 0;
+};
+ExactFallbackTarget g_exactFallbackTarget{};
 
 void setGrayPalette() {
     for (uint32_t i = 0; i < 256; ++i) {
@@ -3378,6 +3385,81 @@ bool testRenderStatistics() {
                  "bilinear statistics", "coverage or bilinear-fetch counts disagree");
 }
 
+bool testTileBinMemoryPreflightFallback() {
+    constexpr size_t kMemoryBudgetBytes = 23u * 1024u * 1024u;
+    constexpr uint32_t kTriangleCount = 600;
+    if (!check(vk_enhanced_test_set_frame_memory_budget(kMemoryBudgetBytes) != 0,
+               "tile-bin memory preflight", "test memory budget rejected"))
+        return false;
+
+    Options options{VK_ENHANCED_MAX_SCALE, 1,
+                    VK_ENHANCED_FILTER_NEAREST, 1};
+    const VoodkaEnhancedRendererOptions config = rendererOptions(options);
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0 &&
+                   vk_enhanced_configure(&config) != 0,
+               "tile-bin memory preflight", "high-resolution setup failed"))
+        return false;
+
+    Surface surface(7);
+    if (!check(vk_enhanced_begin_frame(&surface.frame, surface.worker.get()) != 0,
+               "tile-bin memory preflight", "bounded frame buffers were rejected"))
+        return false;
+
+    const std::vector<uint8_t> texture = solidTexture(42);
+    const VoodkaEnhancedTriangleInput input = makeTriangle(
+        {-1000, -1000, static_cast<int>(kDepthOffset) + 1000, 0.0, 0.0},
+        {2000, -1000, static_cast<int>(kDepthOffset) + 1000, 1.0, 0.0},
+        {500, 3000, static_cast<int>(kDepthOffset) + 1000, 0.5, 1.0});
+    VoodkaRenderTriangle exactTriangle{};
+    exactTriangle.flags = 1;
+    VoodkaRenderMaterial material{};
+    material.texture0 = texture.data();
+    for (uint32_t i = 0; i < kTriangleCount; ++i)
+        vk_enhanced_submit_triangle(surface.worker.get(), &exactTriangle,
+                                    &material, &input);
+
+    std::vector<uint8_t> expected(static_cast<size_t>(kWidth) * kHeight, 7);
+    g_exactFallbackCalls = 0;
+    g_exactFallbackTarget = {surface.pixels, kWidth, kHeight, kPitch};
+    {
+        RendererStatsScope statsScope;
+        vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+        for (uint32_t i = 0; i < kTriangleCount; ++i) {
+            const size_t pixel = i;
+            expected[pixel] = static_cast<uint8_t>((i * 37u + 11u) & 0xffu);
+        }
+    }
+    g_exactFallbackTarget = {};
+
+    VoodkaEnhancedRendererStats stats{};
+    const bool readStats = vk_enhanced_get_last_stats(&stats) != 0;
+    const bool exactFramePreserved = surface.logicalPixels() == expected;
+    const bool guardsIntact = surface.guardsIntact();
+    const bool completeExactReplay = g_exactFallbackCalls ==
+                                     static_cast<int>(kTriangleCount);
+    g_exactFallbackCalls = 0;
+    const bool budgetReset = vk_enhanced_test_set_frame_memory_budget(0) != 0;
+    const bool outputReset = vk_enhanced_set_output_mode(
+        VK_ENHANCED_OUTPUT_INDEXED) != 0;
+
+    if (!check(readStats && stats.fallback == 1 &&
+                   stats.primitive_count == kTriangleCount * 2u &&
+                   stats.tile_count == 4000,
+               "tile-bin memory preflight",
+               "fully prepared over-budget bins were committed"))
+        return false;
+    if (!check(exactFramePreserved && completeExactReplay,
+               "tile-bin memory preflight",
+               "failure did not leave one complete exact indexed frame"))
+        return false;
+    if (!check(guardsIntact && budgetReset && outputReset,
+               "tile-bin memory preflight",
+               "fallback crossed frame guards or failed to restore test settings"))
+        return false;
+    std::puts("[enhanced_renderer] frame scratch and tile-bin memory are preflighted before enhanced output commit; over-budget bins replay a complete exact indexed frame");
+    return true;
+}
+
 bool testInternalResolutionAndPoint() {
     RendererStatsScope statsScope;
     setGrayPalette();
@@ -4391,7 +4473,20 @@ extern "C" void vk_get_palette(uint8_t* rgb768) {
 extern "C" void vk_tm_face(VoodkaRenderWorkerContext*,
                             const VoodkaRenderTriangle*,
                             const VoodkaRenderMaterial*) {
-    ++g_exactFallbackCalls;
+    const uint32_t ordinal = static_cast<uint32_t>(g_exactFallbackCalls++);
+    if (g_exactFallbackTarget.pixels &&
+        g_exactFallbackTarget.width != 0 &&
+        g_exactFallbackTarget.height != 0 &&
+        g_exactFallbackTarget.pitch >= g_exactFallbackTarget.width) {
+        const size_t pixel = static_cast<size_t>(ordinal) %
+            (static_cast<size_t>(g_exactFallbackTarget.width) *
+             g_exactFallbackTarget.height);
+        g_exactFallbackTarget.pixels[
+            (pixel / g_exactFallbackTarget.width) *
+                g_exactFallbackTarget.pitch +
+            pixel % g_exactFallbackTarget.width] =
+                static_cast<uint8_t>((ordinal * 37u + 11u) & 0xffu);
+    }
 }
 
 int main(int argc, char** argv) {
@@ -4437,6 +4532,7 @@ int main(int argc, char** argv) {
           testDitherAndRgbaOutput(reportDirectory) &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&
+          testTileBinMemoryPreflightFallback() &&
           testInternalResolutionAndPoint() &&
           testSyntheticFilterQuality(reportDirectory) &&
           testFilterKernelBackendParity(reportDirectory);

@@ -1169,7 +1169,7 @@ remain serial and no alternate parallel implementation exists to measure.
 - [x] For each added adapter, compare exact baseline, enhanced indexed output,
   palette output, and timing. Keep enhanced-only filtering/depth/output
   options opt-in.
-- [ ] Preflight bounded memory and tile bins before selecting enhanced output;
+- [x] Preflight bounded memory and tile bins before selecting enhanced output;
   preserve an intact exact frame on failure.
 
 #### P6 per-scene capability publication decision
@@ -1229,9 +1229,9 @@ bilinear filtering, worker count, color space, and indexed output were passed
 explicitly by the enhanced capture command; exact defaults and the shipped
 exact-only executable were not changed.
 
-Whole capture-path present interval p50/p95 was 6.941/7.163 ms exact versus
-13.465/17.350 ms enhanced for P2, and 6.943/7.108 ms exact versus
-7.588/15.604 ms enhanced for P5. The intervals include replay, D3D presentation,
+Whole capture-path present interval p50/p95 was 6.943/7.155 ms exact versus
+13.659/17.985 ms enhanced for P2, and 6.948/7.840 ms exact versus
+7.327/13.098 ms enhanced for P5. The intervals include replay, D3D presentation,
 recording/file I/O, and host scheduling; they are not isolated renderer
 benchmarks. PNG pairs for the P2 palette transition and P5 water-motion sample
 were visually inspected. The report is in
@@ -1239,6 +1239,52 @@ were visually inspected. The report is in
 `renderer_contract_baseline.integrity` now also validates the replay fixture
 headers, complete row counts, sequential frame numbers, QPC/audio ordering, and
 ModPos coverage. The Release unit suite passed 43/43.
+
+#### P6 bounded frame storage and exact fallback
+
+The enhanced renderer now enforces a 96 MiB ceiling across its renderer-owned
+frame-vector capacities, generated-mip storage, and fixed tile-count preflight
+table. Command storage is capped at 131,072 entries, prepared primitives at
+262,144, and tile references at 8,388,608. Frame-buffer sizes are checked
+before `vk_enhanced_begin_frame` activates the enhanced route. Prepared-vector
+growth and optional mip-cache admission are budgeted before allocation; when a
+generated mip chain cannot fit, its existing deterministic base-bilinear
+quality fallback remains available.
+
+Before any tile-bin vector is reserved, the renderer counts the exact tile
+references and per-tile counts in a fixed-size table. It then checks the full
+bin footprint, reserves counts, offsets, cursors, references, and optional
+statistics together, and only then rasterizes into its private color/depth
+staging. The indexed caller target is committed after rasterization succeeds.
+If setup cannot begin, P2/P5 continue through their normal exact route. If a
+later bounded allocation, bin preflight, or raster preparation fails, the
+enhanced staging is discarded and all exact-eligible submitted commands are
+replayed in painter order into the still-unmodified indexed target. The budget
+covers renderer-owned storage; caller-owned textures/targets and worker stacks
+are outside the limit.
+
+`enhanced_renderer.unit` now exercises a scale-4, 600-triangle frame under a
+23 MiB test-only limit. It confirms that all 1,200 clipped primitives reach
+tile preparation, over-budget bins select fallback, each exact-eligible face
+is replayed once, the resulting indexed frame matches the deterministic exact
+callback output, and row/prefix/suffix guards remain intact. The Release
+unit suite passed 43/43. `ENHANCED_RENDERER.md` records the runtime bounds and
+fallback contract. The full synchronized Release capture was rerun: exact
+baseline anchors matched for P2/P5; 474 P2 and 222 P5 frames per mode aligned
+by VBL/ModPos, all 696 palettes matched across exact/enhanced pairs, and both
+enhanced repeats were deterministic. P2/P5 scene smokes also passed. Exact and
+enhanced index images differ as expected from the existing geometry/shading
+upgrade; representative palette-transition and water-motion images were
+visually inspected.
+
+The five-pair `enhanced_renderer_bench --tile-sweep --color-space display`
+before/after run retained identical checksums and raster-work counts at scales
+1, 2, and 4 for all tile sizes and worker counts. Representative p50 results
+were 44.06/44.89 ms for 640x400, 16-pixel tiles, serial, and 42.13/38.03 ms
+for 1280x800, 16-pixel tiles, eight workers (before/after). These are
+host-specific synthetic timings with normal run variance, not whole-demo
+performance claims; the count-and-fill traversal remains two passes over
+primitive/tile references.
 
 ### P7 — Retire duplicated code only after proof
 

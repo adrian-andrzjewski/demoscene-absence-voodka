@@ -41,8 +41,18 @@ rasterizers and the shared frame adapter below. Material shading in the
 enhanced geometry path is a palette-aware flat diffuse approximation; it does
 not reproduce the exact renderer's coverage, filtering, or appearance. A bounded
 allocation or tile-bin failure falls back to the exact rasterizer for commands
-that satisfy the exact path's original visibility checks. If worker startup
-fails, the enhanced renderer keeps its selected output and runs tiles serially.
+that satisfy the exact path's original visibility checks. Enhanced color/depth
+remain in private staging until preparation, tile-bin allocation, and raster
+execution succeed; only then is the indexed target committed. P2/P5 exact
+fallback replays eligible submitted faces in painter order into that unchanged
+target. The reference renderer bounds its combined owned frame storage to 96
+MiB, with additional command (131,072), prepared-primitive (262,144), tile
+reference (8,388,608), and generated-mip cache (8 MiB) ceilings. The frame
+storage budget counts vector capacities, mip-cache storage, and the fixed tile
+preflight table; caller-owned textures/targets and worker stacks are excluded.
+An optional mip chain that cannot fit is skipped and uses the existing
+base-bilinear sampler fallback. If worker startup fails, the enhanced renderer
+keeps its selected output and runs tiles serially.
 
 ## Full-timeline scene coverage
 
@@ -77,10 +87,10 @@ exact-only.
 | Scene | Enhanced-reference route | Active scene filtering and output | Failure fallback |
 |---|---|---|---|
 | [P1, oko + szklo](../port/core/parts/p1.asm) | Exact scene rasterizer, then indexed compatibility presentation. | Scene-owned indexed sampling; `INDEX8` or lossless palette expansion to `RGBA8`. Ordered dithering is not applied to the completed scene frame. | Keep the completed exact indexed frame if compatibility conversion or RGBA presentation fails. |
-| [P2, swiatynia city](../port/core/parts/p2.asm) | Exact by default; optional native enhanced VR geometry. | The scene adapter uses the global nearest/bilinear filter. Enhanced geometry supports `INDEX8`, ordered-dithered `INDEX8`, and `RGBA8`. | Setup rejection retains the exact route. After enhanced submission begins, `vk_tm_face` replay is per triangle and only applies when the original exact-eligibility flag is set. Presentation failure retains the current indexed frame. |
+| [P2, swiatynia city](../port/core/parts/p2.asm) | Exact by default; optional native enhanced VR geometry. | The scene adapter uses the global nearest/bilinear filter. Enhanced geometry supports `INDEX8`, ordered-dithered `INDEX8`, and `RGBA8`. | Setup rejection retains the exact route. After enhanced submission begins, bounded-storage/bin-preflight failure discards staged enhanced pixels and replays exact-eligible faces once in painter order into the untouched indexed target. Presentation failure retains the completed indexed frame. |
 | [P3, tunel + wygibasy](../port/core/parts/p3.asm) | Exact tunnel and custom dual-texture rasterizer, then indexed compatibility presentation. | Scene-owned lookup and indexed sampling; `INDEX8` or lossless `RGBA8` expansion. Ordered dithering is not applied to the completed scene frame. | Keep the completed exact indexed frame if compatibility conversion or RGBA presentation fails. |
 | [P4, processorek Nevosolek](../port/core/parts/p4.asm) | Exact scene rasterizer, then the generic indexed compatibility presenter. Its mesh plan is descriptive metadata; no enhanced geometry adapter is active. | Scene-owned indexed sampling; `INDEX8` or lossless `RGBA8` expansion. Ordered dithering is not applied to the completed scene frame. | Keep the completed exact indexed frame if RGBA output is unavailable. There is no enhanced-geometry fallback path for P4. |
-| [P5, torus ustep village](../port/core/parts/p5.asm) | Exact by default; optional native enhanced VR geometry. | The scene adapter uses the global nearest/bilinear filter. Enhanced geometry supports `INDEX8`, ordered-dithered `INDEX8`, and `RGBA8`. | Setup rejection retains the exact route. After enhanced submission begins, `vk_tm_face` replay is per triangle and only applies when the original exact-eligibility flag is set. Presentation failure retains the current indexed frame. |
+| [P5, torus ustep village](../port/core/parts/p5.asm) | Exact by default; optional native enhanced VR geometry. | The scene adapter uses the global nearest/bilinear filter. Enhanced geometry supports `INDEX8`, ordered-dithered `INDEX8`, and `RGBA8`. | Setup rejection retains the exact route. After enhanced submission begins, bounded-storage/bin-preflight failure discards staged enhanced pixels and replays exact-eligible faces once in painter order into the untouched indexed target. Presentation failure retains the completed indexed frame. |
 | [P6, gratki](../port/core/parts/p6.asm) | Exact indexed bump-map kernel, then indexed compatibility presentation. | Fixed scene-owned bump lookup; `INDEX8` or lossless `RGBA8` expansion. The enhanced texture filter and ordered-dither options do not alter the completed bump frame. | Keep the completed exact indexed frame if compatibility conversion or RGBA presentation fails. |
 | [P7, gratki + woda](../port/core/parts/p7.asm) | Exact indexed phase mixer and serial ripple renderer, then indexed compatibility presentation. | Fixed scene-owned water sampling and palette phases; `INDEX8` or lossless `RGBA8` expansion. The enhanced texture filter and ordered-dither options do not alter the completed water frame. | Keep the completed exact indexed frame if compatibility conversion or RGBA presentation fails. |
 | [P8, nad czerwonym lampa](../port/core/parts/p8.asm) | Exact scene rasterizer and environment lookup, then the generic indexed compatibility presenter. Its mesh plan is descriptive metadata; no enhanced geometry adapter is active. | Scene-owned indexed sampling; `INDEX8` or lossless `RGBA8` expansion. Ordered dithering is not applied to the completed scene frame. | Keep the completed exact indexed frame if RGBA output is unavailable. There is no enhanced-geometry fallback path for P8. |
@@ -109,6 +119,18 @@ effect profiles are defined in
 The scene-frame entry point rejects every scene ID other than P2 and P5;
 `enhanced_renderer.unit` guards the six compatibility-only IDs against entering
 the geometry adapter.
+
+The bounded-storage failure test forces the combined frame/bin footprint above
+its configured safety ceiling after all primitives are prepared. It verifies
+that the indexed target receives only the complete exact callback replay and
+that no partially rasterized enhanced image is published. Full synchronized
+P2/P5 captures were rerun after this change: retained exact baseline anchors
+matched, VBL/ModPos timelines aligned for all 696 paired frames, palettes were
+identical, and repeated enhanced runs were deterministic. The tile sweep kept
+the same checksums and raster-work counts across scales 1/2/4, tile sizes, and
+worker counts. See the P6 evidence in
+[`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md#p6-bounded-frame-storage-and-exact-fallback)
+for timing and scope limits.
 
 ## Palette and truecolor output
 
@@ -923,12 +945,12 @@ exact parity:
 
 | Scene | Indexed frames equal / total | Palette frames equal / total | Exact p50 / p95 (us) | Enhanced p50 / p95 (us) | Baseline |
 |---|---:|---:|---:|---:|---|
-| P2 | 0 / 474 | 474 / 474 | 6,941 / 7,163 | 13,465 / 17,350 | matched |
-| P5 | 3 / 222 | 222 / 222 | 6,943 / 7,108 | 7,588 / 15,604 | matched |
+| P2 | 0 / 474 | 474 / 474 | 6,943 / 7,155 | 13,659 / 17,985 | matched |
+| P5 | 3 / 222 | 222 / 222 | 6,948 / 7,840 | 7,327 / 13,098 | matched |
 
 Repeated exact and enhanced sequences were byte-identical across their full
-common lengths. The enhanced P2 p50 present interval was 1.94x the exact
-interval in this capture; P5 was 1.09x. These QPC intervals include the
+common lengths. The enhanced P2 p50 present interval was 1.97x the exact
+interval in this capture; P5 was 1.06x. These QPC intervals include the
 unpaced replay, D3D presentation, recording/file I/O, and host scheduling. They
 are whole capture-path observations, not isolated rasterizer benchmarks or a
 general performance guarantee. P2's measured cost reinforces keeping enhanced

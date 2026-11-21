@@ -46,9 +46,17 @@ constexpr double kNearDepth = kProjectionDepthOffset + 1.0;
 constexpr double kFarDepth = 262144.0;
 constexpr size_t kInitialCommandCapacity = 16384;
 constexpr size_t kMaximumCommandCapacity = 131072;
+constexpr size_t kMaximumPreparedPrimitiveCapacity = 262144;
 constexpr size_t kMaximumTileReferences = 8u * 1024u * 1024u;
+constexpr uint32_t kSmallestSupportedTileSize = 8;
+constexpr size_t kMaximumTileCount =
+    ((static_cast<size_t>(kLogicalWidth) * VK_ENHANCED_MAX_SCALE +
+      kSmallestSupportedTileSize - 1) / kSmallestSupportedTileSize) *
+    ((static_cast<size_t>(kLogicalHeight) * VK_ENHANCED_MAX_SCALE +
+      kSmallestSupportedTileSize - 1) / kSmallestSupportedTileSize);
 constexpr size_t kGeneratedMipCacheBudgetBytes = 8u * 1024u * 1024u;
 constexpr size_t kMaximumGeneratedMipCacheEntries = 128;
+constexpr size_t kMaximumRendererFrameMemoryBytes = 96u * 1024u * 1024u;
 constexpr uint32_t kColorCubeSide = 32;
 constexpr size_t kColorCubeEntries =
     static_cast<size_t>(kColorCubeSide) * kColorCubeSide * kColorCubeSide;
@@ -1172,6 +1180,18 @@ public:
     }
 #endif
 
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+    int setFrameMemoryBudgetForTesting(uint64_t bytes) {
+        if (activeFrame_ || bytes > kMaximumRendererFrameMemoryBytes ||
+            (bytes != 0 && bytes < 1024u * 1024u))
+            return 0;
+        testFrameMemoryBudgetBytes_ = bytes == 0
+            ? kMaximumRendererFrameMemoryBytes
+            : static_cast<size_t>(bytes);
+        return 1;
+    }
+#endif
+
     int configure(const VoodkaEnhancedRendererOptions& options) {
         if (activeFrame_ || options.renderer > VK_ENHANCED_RENDERER_TILED ||
             options.scale == 0 || options.scale > VK_ENHANCED_MAX_SCALE ||
@@ -1208,9 +1228,29 @@ public:
         commands_.clear();
         prepared_.clear();
         try {
+            FrameStoragePlan storage = currentFrameStoragePlan();
+            storage.commands = std::max(storage.commands,
+                                        kInitialCommandCapacity);
+            if (options.renderer == VK_ENHANCED_RENDERER_TILED &&
+                !frameStorageWithinBudget(storage)) {
+                executor_.start(0);
+                options_ = {VK_ENHANCED_RENDERER_EXACT, 1, 1,
+                            VK_ENHANCED_FILTER_BILINEAR, 0,
+                            VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+                return 0;
+            }
             if (options.renderer == VK_ENHANCED_RENDERER_TILED &&
                 commands_.capacity() < kInitialCommandCapacity)
                 commands_.reserve(kInitialCommandCapacity);
+            if (options.renderer == VK_ENHANCED_RENDERER_TILED &&
+                (commands_.capacity() > kMaximumCommandCapacity ||
+                 !frameStorageWithinBudget(currentFrameStoragePlan()))) {
+                executor_.start(0);
+                options_ = {VK_ENHANCED_RENDERER_EXACT, 1, 1,
+                            VK_ENHANCED_FILTER_BILINEAR, 0,
+                            VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+                return 0;
+            }
         } catch (...) {
             executor_.start(0);
             options_ = {VK_ENHANCED_RENDERER_EXACT, 1, 1,
@@ -1524,11 +1564,23 @@ public:
             return 0;
 
         enhancedFrameReady_ = false;
+        rgbaFrameReady_ = false;
 
         const uint32_t width = frame->width * options_.scale;
         const uint32_t height = frame->height * options_.scale;
         const size_t pixels = static_cast<size_t>(width) * height;
-        rgbaFrameReady_ = false;
+        FrameStoragePlan storage = currentFrameStoragePlan();
+        storage.color = std::max(storage.color, pixels);
+        if (outputMode_ != VK_ENHANCED_OUTPUT_INDEXED)
+            storage.workingColor = std::max(storage.workingColor, pixels * 3u);
+        if (outputMode_ == VK_ENHANCED_OUTPUT_RGBA8)
+            storage.rgbaOutput = std::max(
+                storage.rgbaOutput,
+                static_cast<size_t>(frame->width) * frame->height * 4u);
+        if (options_.zbuffer)
+            storage.depth = std::max(storage.depth, pixels);
+        if (!frameStorageWithinBudget(storage)) return 0;
+
         try {
             color_.resize(pixels);
             if (outputMode_ == VK_ENHANCED_OUTPUT_INDEXED) {
@@ -1551,6 +1603,7 @@ public:
         } catch (...) {
             return 0;
         }
+        if (!frameStorageWithinBudget(currentFrameStoragePlan())) return 0;
 
         frame_ = frame;
         worker_ = worker;
@@ -1721,6 +1774,9 @@ public:
     void endFrame(VoodkaRenderFrameContext* frame,
                   VoodkaRenderWorkerContext* worker) {
         if (!activeFrame_ || frame != frame_ || worker != worker_) return;
+        // Enhanced pixels stay in private staging until resource and tile-bin
+        // preflight and rasterization succeed. On failure, exact replay writes
+        // into the still-unmodified indexed target.
         if (!fallback_) {
             try {
                 if (!preparePrimitives()) {
@@ -1781,6 +1837,90 @@ public:
     }
 
 private:
+    struct FrameStoragePlan {
+        size_t commands = 0;
+        size_t prepared = 0;
+        size_t color = 0;
+        size_t workingColor = 0;
+        size_t rgbaOutput = 0;
+        size_t depth = 0;
+        size_t tileCounts = 0;
+        size_t tileOffsets = 0;
+        size_t tileCursor = 0;
+        size_t refs = 0;
+        size_t tileStats = 0;
+    };
+
+    static bool addStorageBytes(size_t& total, size_t count,
+                                size_t elementBytes) {
+        if (elementBytes != 0 &&
+            count > (std::numeric_limits<size_t>::max() - total) /
+                        elementBytes)
+            return false;
+        total += count * elementBytes;
+        return true;
+    }
+
+    static bool generatedMipChainStorageBytes(
+        const GeneratedMipChain& chain, size_t& bytes) {
+        bytes = sizeof(GeneratedMipChain);
+        if (!addStorageBytes(bytes, chain.levels.capacity(),
+                             sizeof(GeneratedMipLevel)))
+            return false;
+        for (const GeneratedMipLevel& level : chain.levels)
+            if (!addStorageBytes(bytes, level.rgb8.capacity(), sizeof(uint8_t)) ||
+                !addStorageBytes(bytes, level.linearQ16.capacity(),
+                                 sizeof(uint16_t)))
+                return false;
+        return true;
+    }
+
+    FrameStoragePlan currentFrameStoragePlan() const {
+        return {
+            commands_.capacity(),
+            prepared_.capacity(),
+            color_.capacity(),
+            workingColor_.capacity(),
+            rgbaOutput_.capacity(),
+            depth_.capacity(),
+            tileCounts_.capacity(),
+            tileOffsets_.capacity(),
+            tileCursor_.capacity(),
+            refs_.capacity(),
+            tileStats_.capacity(),
+        };
+    }
+
+    size_t frameMemoryBudgetBytes() const {
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+        return testFrameMemoryBudgetBytes_;
+#else
+        return kMaximumRendererFrameMemoryBytes;
+#endif
+    }
+
+    bool frameStorageWithinBudget(const FrameStoragePlan& plan,
+                                  size_t additionalBytes = 0) const {
+        size_t total = 0;
+        if (!addStorageBytes(total, plan.commands, sizeof(Command)) ||
+            !addStorageBytes(total, plan.prepared, sizeof(PreparedPrimitive)) ||
+            !addStorageBytes(total, plan.color, sizeof(uint8_t)) ||
+            !addStorageBytes(total, plan.workingColor, sizeof(uint16_t)) ||
+            !addStorageBytes(total, plan.rgbaOutput, sizeof(uint8_t)) ||
+            !addStorageBytes(total, plan.depth, sizeof(float)) ||
+            !addStorageBytes(total, plan.tileCounts, sizeof(uint32_t)) ||
+            !addStorageBytes(total, plan.tileOffsets, sizeof(uint32_t)) ||
+            !addStorageBytes(total, plan.tileCursor, sizeof(uint32_t)) ||
+            !addStorageBytes(total, plan.refs, sizeof(uint32_t)) ||
+            !addStorageBytes(total, plan.tileStats, sizeof(TileRenderStats)) ||
+            !addStorageBytes(total, generatedMipCacheStorageBytes_,
+                             sizeof(uint8_t)) ||
+            !addStorageBytes(total, kMaximumTileCount, sizeof(uint32_t)) ||
+            !addStorageBytes(total, additionalBytes, sizeof(uint8_t)))
+            return false;
+        return total <= frameMemoryBudgetBytes();
+    }
+
     void buildSceneFrameContract(
         uint32_t sceneId, uint32_t modPos, uint32_t retraceDelta,
         const uint64_t* textureBases, uint32_t textureCount,
@@ -1921,11 +2061,14 @@ private:
         return ++generatedMipUseStamp_;
     }
 
-    bool reserveGeneratedMipCacheSpace(size_t bytes) {
+    bool reserveGeneratedMipCacheSpace(size_t bytes,
+                                       size_t projectedAllocationBytes) {
         if (bytes > kGeneratedMipCacheBudgetBytes) return false;
         while (generatedMipCacheBytes_ >
                    kGeneratedMipCacheBudgetBytes - bytes ||
-               generatedMipCache_.size() >= kMaximumGeneratedMipCacheEntries) {
+               generatedMipCache_.size() >= kMaximumGeneratedMipCacheEntries ||
+               !frameStorageWithinBudget(currentFrameStoragePlan(),
+                                         projectedAllocationBytes)) {
             auto oldest = generatedMipCache_.end();
             for (auto it = generatedMipCache_.begin();
                  it != generatedMipCache_.end(); ++it) {
@@ -1935,6 +2078,11 @@ private:
                     oldest = it;
             }
             if (oldest == generatedMipCache_.end()) return false;
+            size_t allocationBytes = 0;
+            if (!generatedMipChainStorageBytes(*oldest, allocationBytes) ||
+                allocationBytes > generatedMipCacheStorageBytes_)
+                return false;
+            generatedMipCacheStorageBytes_ -= allocationBytes;
             generatedMipCacheBytes_ -= oldest->payloadBytes;
             generatedMipCache_.erase(oldest);
         }
@@ -2056,8 +2204,15 @@ private:
         uint32_t levelCount = 0;
         size_t payloadBytes = 0;
         if (!calculateGeneratedMipLayout(view.width, view.height, extents,
-                                         levelCount, payloadBytes) ||
-            !reserveGeneratedMipCacheSpace(payloadBytes))
+                                         levelCount, payloadBytes))
+            return nullptr;
+        size_t projectedAllocationBytes = sizeof(GeneratedMipChain);
+        if (!addStorageBytes(projectedAllocationBytes, levelCount,
+                             sizeof(GeneratedMipLevel)) ||
+            !addStorageBytes(projectedAllocationBytes, payloadBytes,
+                             sizeof(uint8_t)) ||
+            !reserveGeneratedMipCacheSpace(payloadBytes,
+                                           projectedAllocationBytes))
             return nullptr;
 
         try {
@@ -2087,7 +2242,17 @@ private:
             if (!built) return nullptr;
             candidate.lastUsed = nextGeneratedMipUseStamp();
             candidate.pinnedThisFrame = true;
+            size_t candidateStorageBytes = 0;
+            if (!generatedMipChainStorageBytes(candidate,
+                                               candidateStorageBytes))
+                return nullptr;
             generatedMipCache_.push_front(std::move(candidate));
+            if (!frameStorageWithinBudget(currentFrameStoragePlan(),
+                                          candidateStorageBytes)) {
+                generatedMipCache_.pop_front();
+                return nullptr;
+            }
+            generatedMipCacheStorageBytes_ += candidateStorageBytes;
             generatedMipCacheBytes_ += payloadBytes;
             ++generatedMipCacheBuilds_;
             return &generatedMipCache_.front();
@@ -2163,9 +2328,22 @@ private:
             const size_t nextCapacity = std::min(
                 kMaximumCommandCapacity,
                 std::max(commands_.capacity() * 2, kInitialCommandCapacity));
+            FrameStoragePlan storage = currentFrameStoragePlan();
+            storage.commands = nextCapacity;
+            if (!frameStorageWithinBudget(storage)) {
+                fallbackAll();
+                drawExact(command);
+                return;
+            }
             try {
                 commands_.reserve(nextCapacity);
             } catch (...) {
+                fallbackAll();
+                drawExact(command);
+                return;
+            }
+            if (commands_.capacity() > kMaximumCommandCapacity ||
+                !frameStorageWithinBudget(currentFrameStoragePlan())) {
                 fallbackAll();
                 drawExact(command);
                 return;
@@ -2714,6 +2892,7 @@ private:
 
     bool preparePrimitives() {
         prepared_.clear();
+        if (!ensurePreparedCapacity(commands_.size())) return false;
         for (uint32_t commandIndex = 0; commandIndex < commands_.size(); ++commandIndex) {
             const Command& command = commands_[commandIndex];
             if (command.kind == PrimitiveKind::Point) {
@@ -2722,6 +2901,39 @@ private:
             }
             if (!prepareTriangle(command, commandIndex)) return false;
         }
+        return true;
+    }
+
+    bool ensurePreparedCapacity(size_t required) {
+        if (required > kMaximumPreparedPrimitiveCapacity) return false;
+        if (required <= prepared_.capacity()) return true;
+
+        const size_t doubled = prepared_.capacity() >
+                kMaximumPreparedPrimitiveCapacity / 2
+            ? kMaximumPreparedPrimitiveCapacity
+            : prepared_.capacity() * 2;
+        const size_t nextCapacity = std::min(
+            kMaximumPreparedPrimitiveCapacity,
+            std::max({required, doubled, size_t{1024}}));
+        FrameStoragePlan storage = currentFrameStoragePlan();
+        storage.prepared = nextCapacity;
+        if (!frameStorageWithinBudget(storage)) return false;
+        try {
+            prepared_.reserve(nextCapacity);
+        } catch (...) {
+            return false;
+        }
+        return prepared_.capacity() <= kMaximumPreparedPrimitiveCapacity &&
+               required <= prepared_.capacity() &&
+               frameStorageWithinBudget(currentFrameStoragePlan());
+    }
+
+    bool appendPrepared(const PreparedPrimitive& primitive) {
+        if (prepared_.size() >= kMaximumPreparedPrimitiveCapacity ||
+            (prepared_.size() == prepared_.capacity() &&
+             !ensurePreparedCapacity(prepared_.size() + 1)))
+            return false;
+        prepared_.push_back(primitive);
         return true;
     }
 
@@ -2810,8 +3022,7 @@ private:
         p.exactCommand = commandIndex;
         p.pointColor = static_cast<uint8_t>(command.pointColor);
         p.pointInvDepth = 1.0 / depth;
-        prepared_.push_back(p);
-        return true;
+        return appendPrepared(p);
     }
 
     bool prepareTriangle(const Command& command, uint32_t commandIndex) {
@@ -2910,7 +3121,7 @@ private:
             p.materialHint = command.materialHint;
             p.shade = shade;
             if (!setTriangleBounds(p)) continue;
-            prepared_.push_back(p);
+            if (!appendPrepared(p)) return false;
         }
         return true;
     }
@@ -2954,26 +3165,65 @@ private:
         tilesX_ = (width_ + tileSize - 1) / tileSize;
         tilesY_ = (height_ + tileSize - 1) / tileSize;
         const uint32_t tileCount = tilesX_ * tilesY_;
-        tileCounts_.assign(tileCount, 0);
+        if (tileCount > kMaximumTileCount) return false;
+        // A fixed-size count table lets the renderer know the exact reference
+        // footprint before it reserves any tile-bin vector.
+        std::array<uint32_t, kMaximumTileCount> preflightTileCounts;
+        std::fill_n(preflightTileCounts.begin(), tileCount, 0u);
         uint64_t referenceCount = 0;
         for (const PreparedPrimitive& primitive : prepared_) {
             const uint32_t tx0 = static_cast<uint32_t>(primitive.minX) / tileSize;
             const uint32_t tx1 = static_cast<uint32_t>(primitive.maxX) / tileSize;
             const uint32_t ty0 = static_cast<uint32_t>(primitive.minY) / tileSize;
             const uint32_t ty1 = static_cast<uint32_t>(primitive.maxY) / tileSize;
+            if (tx0 > tx1 || ty0 > ty1 || tx1 >= tilesX_ || ty1 >= tilesY_)
+                return false;
             for (uint32_t ty = ty0; ty <= ty1; ++ty) {
                 for (uint32_t tx = tx0; tx <= tx1; ++tx) {
-                    if (++referenceCount > kMaximumTileReferences) return false;
-                    ++tileCounts_[ty * tilesX_ + tx];
+                    if (referenceCount >= kMaximumTileReferences) return false;
+                    ++referenceCount;
+                    ++preflightTileCounts[ty * tilesX_ + tx];
                 }
             }
         }
-        tileOffsets_.resize(static_cast<size_t>(tileCount) + 1);
+
+        const size_t offsetCount = static_cast<size_t>(tileCount) + 1;
+        FrameStoragePlan storage = currentFrameStoragePlan();
+        storage.tileCounts = std::max(storage.tileCounts,
+                                      static_cast<size_t>(tileCount));
+        storage.tileOffsets = std::max(storage.tileOffsets, offsetCount);
+        storage.tileCursor = std::max(storage.tileCursor, offsetCount);
+        storage.refs = std::max(storage.refs,
+                                static_cast<size_t>(referenceCount));
+        if (statsEnabled_)
+            storage.tileStats = std::max(storage.tileStats,
+                                         static_cast<size_t>(tileCount));
+        if (!frameStorageWithinBudget(storage)) return false;
+
+        try {
+            tileCounts_.reserve(tileCount);
+            tileOffsets_.reserve(offsetCount);
+            tileCursor_.reserve(offsetCount);
+            refs_.reserve(static_cast<size_t>(referenceCount));
+            if (statsEnabled_) tileStats_.reserve(tileCount);
+            if (!frameStorageWithinBudget(currentFrameStoragePlan()))
+                return false;
+            tileCounts_.resize(tileCount);
+            tileOffsets_.resize(offsetCount);
+            tileCursor_.resize(offsetCount);
+            refs_.resize(static_cast<size_t>(referenceCount));
+            if (statsEnabled_) tileStats_.resize(tileCount);
+        } catch (...) {
+            return false;
+        }
+
+        std::copy_n(preflightTileCounts.begin(), tileCount,
+                    tileCounts_.begin());
         tileOffsets_[0] = 0;
         for (uint32_t i = 0; i < tileCount; ++i)
             tileOffsets_[i + 1] = tileOffsets_[i] + tileCounts_[i];
-        refs_.resize(static_cast<size_t>(referenceCount));
-        tileCursor_ = tileOffsets_;
+        std::copy(tileOffsets_.begin(), tileOffsets_.end(),
+                  tileCursor_.begin());
         for (uint32_t primitiveIndex = 0; primitiveIndex < prepared_.size(); ++primitiveIndex) {
             const PreparedPrimitive& primitive = prepared_[primitiveIndex];
             const uint32_t tx0 = static_cast<uint32_t>(primitive.minX) / tileSize;
@@ -2993,10 +3243,8 @@ private:
     bool rasterizeTiles() {
         const uint32_t tileCount = tilesX_ * tilesY_;
         const bool parallel = shouldParallelizeTiles(tileCount);
-        if (statsEnabled_) {
-            tileStats_.resize(tileCount);
+        if (statsEnabled_)
             std::fill(tileStats_.begin(), tileStats_.end(), TileRenderStats{});
-        }
         executor_.run(tileCount,
                       [this](uint32_t tile) {
                           renderTile(tile, statsEnabled_ ? &tileStats_[tile] : nullptr);
@@ -4537,6 +4785,9 @@ private:
     uint32_t tilesX_ = 0;
     uint32_t tilesY_ = 0;
     uint32_t frameTileSize_ = kTileSize;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+    size_t testFrameMemoryBudgetBytes_ = kMaximumRendererFrameMemoryBytes;
+#endif
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
     uint32_t benchmarkTileSize_ = 0;
@@ -4583,6 +4834,7 @@ private:
     std::array<std::array<uint8_t, 256>, 16> shadeMap_{};
     std::list<GeneratedMipChain> generatedMipCache_;
     size_t generatedMipCacheBytes_ = 0;
+    size_t generatedMipCacheStorageBytes_ = 0;
     uint64_t generatedMipUseStamp_ = 0;
     uint64_t generatedMipCacheBuilds_ = 0;
     uint64_t generatedMipCacheHits_ = 0;
@@ -4690,6 +4942,10 @@ extern "C" void vk_enhanced_get_mip_cache_stats(
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 extern "C" void vk_enhanced_test_fail_next_worker_start(void) {
     g_failNextWorkerStart.store(true, std::memory_order_release);
+}
+
+extern "C" int vk_enhanced_test_set_frame_memory_budget(uint64_t bytes) {
+    return g_renderer.setFrameMemoryBudgetForTesting(bytes);
 }
 
 extern "C" uint32_t vk_enhanced_test_active_tasks(void) {

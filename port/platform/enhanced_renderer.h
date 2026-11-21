@@ -239,6 +239,9 @@ uint32_t vk_enhanced_filter_backend_available(uint32_t backend);
 #endif
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 void vk_enhanced_test_fail_next_worker_start(void);
+/* Test-only override for the renderer-owned dynamic frame-storage limit.
+ * Zero restores the production limit. Must be set between frames. */
+int vk_enhanced_test_set_frame_memory_budget(uint64_t bytes);
 uint32_t vk_enhanced_test_active_tasks(void);
 void vk_enhanced_test_set_scalar_uv_oracle(int enabled);
 uint64_t vk_enhanced_test_perspective_pair_batches(void);
