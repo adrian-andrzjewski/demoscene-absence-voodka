@@ -757,7 +757,7 @@ they add no per-pixel validation.
 
 - [x] Define ordered pass descriptions for scene setup, draw/effect, palette
   commit, and present. Preserve current inline call order initially.
-- [ ] Convert P2/P5 first because their object path is already shared. Keep
+- [x] Convert P2/P5 first because their object path is already shared. Keep
   their water passes outside the world geometry adapter.
 - [ ] Add adapters for P4/P8 object groups and material records without
   rewriting their mesh generation, matrix arithmetic, or painter traversal.
@@ -801,6 +801,31 @@ eight `render.enhanced_pN_scene` runtime smokes passed. The plan lookup is not
 called by scene or pixel loops and performs no work unless a caller requests
 metadata; no render-timing or performance claim is made for this data-only
 contract.
+
+#### P3 P2/P5 scene adapter split decisions and evidence
+
+P2 and P5 already enter the shared object path through
+`vk_vr_world_render_frame_scene_v1` in `p2.asm` and `p5.asm`; it passes the
+scene ID and scene-owned ModPos/retrace values into the shared
+`p2loop.asm`/`p2draw.asm` adapter. P2 and P5 retain separate world profiles,
+resource tables, camera/timeline updates, and painter policies while using
+that same geometry pipeline.
+
+Water work remains scene-owned around the shared world pass. P2's separate
+screen-space stadium water stage runs from `water.p2.inc` after its world
+sequence. P5 draws the fixed-camera torus, bakes the mirrored strip, then runs
+the shared world draw (whose water plane is an ordinary texture-slot-0 world
+material); its 128x128 render-to-texture draw and ripple update remain in
+`water.p5.inc` around that world pass. In the pass plan, `WATER_DRAW` denotes
+those dedicated scene-effect operations; P5's world water polygon remains
+part of `WORLD_DRAW`.
+
+`renderer_contract.pass_plan` now asserts P2's water effect is separate from
+world geometry and that P5's mirror, water-target draw, and ripple update are
+effect steps ordered around the shared world draw. `render.enhanced_p2_scene`
+and `render.enhanced_p5_scene` passed after the adapter boundary review. This
+uses the existing shared loop and frame-resource adapter; it adds no scene
+dispatch, water simulation work, palette operation, or render-loop call.
 
 ### P4 — Consolidate proven scanline mechanics
 

@@ -35,6 +35,22 @@ uint32_t findStepAfter(const VoodkaRenderPassPlanV1& plan, uint32_t after,
     return plan.step_count;
 }
 
+bool hasOperationKind(const VoodkaRenderPassPlanV1& plan, uint32_t kind,
+                      uint32_t operation) {
+    return findStep(plan, VK_RENDER_PASS_PHASE_SETUP, kind, operation) !=
+               plan.step_count ||
+           findStep(plan, VK_RENDER_PASS_PHASE_INTRO, kind, operation) !=
+               plan.step_count ||
+           findStep(plan, VK_RENDER_PASS_PHASE_FRAME, kind, operation) !=
+               plan.step_count ||
+           findStep(plan, VK_RENDER_PASS_PHASE_TRANSITION, kind, operation) !=
+               plan.step_count ||
+           findStep(plan, VK_RENDER_PASS_PHASE_SECONDARY, kind, operation) !=
+               plan.step_count ||
+           findStep(plan, VK_RENDER_PASS_PHASE_OUTRO, kind, operation) !=
+               plan.step_count;
+}
+
 bool follows(const VoodkaRenderPassPlanV1& plan, uint32_t phase,
              const uint32_t* kinds, const uint32_t* operations,
              size_t count) {
@@ -149,6 +165,11 @@ int main() {
                   VK_RENDER_PASS_OP_FRAME_PRESENT},
                  {VK_RENDER_PASS_KIND_PALETTE_COMMIT,
                   VK_RENDER_PASS_OP_PALETTE_RESTORE});
+    if (findStep(p2, VK_RENDER_PASS_PHASE_OUTRO, VK_RENDER_PASS_KIND_EFFECT,
+                 VK_RENDER_PASS_OP_WATER_DRAW) == p2.step_count ||
+        hasOperationKind(p2, VK_RENDER_PASS_KIND_GEOMETRY,
+                         VK_RENDER_PASS_OP_WATER_DRAW))
+        return fail("P2 screen-water pass entered world geometry", p2.scene_id);
 
     const VoodkaRenderPassPlanV1& p3 =
         *vk_render_get_scene_pass_plan_v1(VK_RENDER_SCENE_P3);
@@ -178,6 +199,20 @@ int main() {
                  {VK_RENDER_PASS_KIND_EFFECT, VK_RENDER_PASS_OP_SUN_DRAW},
                  {VK_RENDER_PASS_KIND_PRESENT,
                   VK_RENDER_PASS_OP_FRAME_PRESENT});
+    if (findStep(p5, VK_RENDER_PASS_PHASE_FRAME, VK_RENDER_PASS_KIND_EFFECT,
+                 VK_RENDER_PASS_OP_MIRROR_BAKE) == p5.step_count ||
+        findStep(p5, VK_RENDER_PASS_PHASE_FRAME, VK_RENDER_PASS_KIND_EFFECT,
+                 VK_RENDER_PASS_OP_WATER_DRAW) == p5.step_count ||
+        findStep(p5, VK_RENDER_PASS_PHASE_FRAME, VK_RENDER_PASS_KIND_EFFECT,
+                 VK_RENDER_PASS_OP_RIPPLE_UPDATE) == p5.step_count ||
+        hasOperationKind(p5, VK_RENDER_PASS_KIND_GEOMETRY,
+                         VK_RENDER_PASS_OP_MIRROR_BAKE) ||
+        hasOperationKind(p5, VK_RENDER_PASS_KIND_GEOMETRY,
+                         VK_RENDER_PASS_OP_WATER_DRAW) ||
+        hasOperationKind(p5, VK_RENDER_PASS_KIND_GEOMETRY,
+                         VK_RENDER_PASS_OP_RIPPLE_UPDATE))
+        return fail("P5 mirror/ripple passes entered world geometry",
+                    p5.scene_id);
 
     const VoodkaRenderPassPlanV1& p7 =
         *vk_render_get_scene_pass_plan_v1(VK_RENDER_SCENE_P7);
@@ -210,7 +245,7 @@ int main() {
         p7NextFlash == p7.step_count)
         return fail("repeated P7 phase boundary order differs", p7.scene_id);
 
-    std::puts("renderer_contract.pass_plan: eight immutable scene plans and source-order invariants passed");
+    std::puts("renderer_contract.pass_plan: eight immutable plans, P2/P5 water separation, and source-order invariants passed");
     return 0;
 }
 
