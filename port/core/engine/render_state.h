@@ -80,6 +80,12 @@ enum {
     VK_RENDER_PASS_PLAN_V1_SIZE = 24,
     VK_RENDER_PASS_STEP_VERSION_1 = 1,
     VK_RENDER_PASS_STEP_V1_SIZE = 32,
+    VK_RENDER_SCENE_MESH_PLAN_VERSION_1 = 1,
+    VK_RENDER_SCENE_MESH_PLAN_V1_SIZE = 48,
+    VK_RENDER_MESH_GROUP_VERSION_1 = 1,
+    VK_RENDER_MESH_GROUP_V1_SIZE = 48,
+    VK_RENDER_MESH_MATERIAL_VERSION_1 = 1,
+    VK_RENDER_MESH_MATERIAL_V1_SIZE = 44,
     VK_RENDER_PASS_PHASE_SETUP = 0,
     VK_RENDER_PASS_PHASE_INTRO = 1,
     VK_RENDER_PASS_PHASE_FRAME = 2,
@@ -121,6 +127,36 @@ enum {
     VK_RENDER_PASS_OP_FRAME_PRESENT = 23,
     VK_RENDER_PASS_OP_SCENE_OUTRO = 24,
     VK_RENDER_PASS_OP_PAGE_ADVANCE = 25,
+    VK_RENDER_MESH_UV_KIND_CON2_POSITION = 0,
+    VK_RENDER_MESH_UV_KIND_PROJECTED_PLANE = 1,
+    VK_RENDER_MESH_UV_KIND_NORMAL_DERIVED = 2,
+    VK_RENDER_MESH_TRANSFORM_GROUP_STATIC = 0,
+    VK_RENDER_MESH_TRANSFORM_GROUP_P4_ANIMATED = 1,
+    VK_RENDER_MESH_TRANSFORM_GROUP_P8_HERO_1 = 1,
+    VK_RENDER_MESH_TRANSFORM_GROUP_P8_HERO_2 = 2,
+    VK_RENDER_MESH_TRANSFORM_GROUP_P8_HERO_3 = 3,
+    VK_RENDER_MESH_GROUP_FLAG_BACKFACE_CULL = 1u << 0,
+    VK_RENDER_MESH_GROUP_P4_BASE_SHAPE = 1,
+    VK_RENDER_MESH_GROUP_P4_AUXILIARY_PLATE = 2,
+    VK_RENDER_MESH_GROUP_P4_PLANE = 3,
+    VK_RENDER_MESH_GROUP_P4_CPU_DETAIL = 4,
+    VK_RENDER_MESH_GROUP_P4_CHROME = 5,
+    VK_RENDER_MESH_GROUP_P8_UPPER_RING = 1,
+    VK_RENDER_MESH_GROUP_P8_CAP_PLANE = 2,
+    VK_RENDER_MESH_GROUP_P8_CAP_TRANSITION = 3,
+    VK_RENDER_MESH_GROUP_P8_HERO_1 = 4,
+    VK_RENDER_MESH_GROUP_P8_HERO_2 = 5,
+    VK_RENDER_MESH_GROUP_P8_HERO_3 = 6,
+    VK_RENDER_MESH_GROUP_P8_LOWER_CLOSURE = 7,
+    VK_RENDER_MESH_MATERIAL_P4_SW_BASE = 1,
+    VK_RENDER_MESH_MATERIAL_P4_V_TXR1 = 2,
+    VK_RENDER_MESH_MATERIAL_P4_SW_PLANE = 3,
+    VK_RENDER_MESH_MATERIAL_P4_PROC = 4,
+    VK_RENDER_MESH_MATERIAL_P4_METAL = 5,
+    VK_RENDER_MESH_MATERIAL_P8_SW_BASE = 1,
+    VK_RENDER_MESH_MATERIAL_P8_SW_PLANE = 2,
+    VK_RENDER_MESH_MATERIAL_P8_SW_CAP = 3,
+    VK_RENDER_MESH_MATERIAL_P8_METAL = 4,
 };
 
 // Scene-owned contract for the shared P2/P5 world walk. Offsets are byte
@@ -378,6 +414,63 @@ typedef struct VoodkaRenderPassPlanV1 {
     const VoodkaRenderPassStepV1* steps;
 } VoodkaRenderPassPlanV1;
 
+/* Immutable adapter metadata for composite P4/P8 meshes. Face ranges refer to
+ * source-order con1 records; the renderer's existing painter traversal still
+ * selects their execution order. vertex ranges refer to each scene's prepared
+ * combined mesh. transform_group_id names the scene-owned vertex-animation
+ * group (zero means static source geometry); it is not a matrix instruction.
+ * Scene-local material IDs select the corresponding record below. These
+ * records describe legacy shading/UV choices without advancing transforms or
+ * replacing the scene's exact draw path. */
+typedef struct VoodkaRenderMeshGroupV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t group_id;
+    uint32_t transform_group_id;
+    uint32_t first_face;
+    uint32_t face_count;
+    uint32_t first_vertex;
+    uint32_t vertex_count;
+    uint32_t material_id;
+    uint32_t uv_kind;
+    uint32_t flags;
+    uint32_t reserved;
+} VoodkaRenderMeshGroupV1;
+
+/* Scene-local material semantics before selector resolution. texture_slot is
+ * the index of the scene's existing selector table; no selector handle or
+ * decoded resource pointer escapes the scene. V1 models the current nearest,
+ * wrapping indexed lookup followed by its palette-index offset. */
+typedef struct VoodkaRenderMeshMaterialV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t material_id;
+    uint32_t texture_slot;
+    uint32_t shading_operation;
+    uint32_t sampler_filter;
+    uint32_t wrap_u;
+    uint32_t wrap_v;
+    uint32_t flags;
+    int32_t index_offset;
+    uint32_t reserved;
+} VoodkaRenderMeshMaterialV1;
+
+/* P4/P8 static mesh adapter. The group/material arrays have process lifetime;
+ * unsupported scenes return no plan. This data is descriptive and is queried
+ * at adapter/setup boundaries, never from triangle or pixel loops. */
+typedef struct VoodkaRenderSceneMeshPlanV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t scene_id;
+    uint32_t group_count;
+    uint32_t material_count;
+    uint32_t face_count;
+    uint32_t vertex_count;
+    uint32_t reserved;
+    const VoodkaRenderMeshGroupV1* groups;
+    const VoodkaRenderMeshMaterialV1* materials;
+} VoodkaRenderSceneMeshPlanV1;
+
 // Shared P2/P5 world-loop entry points. The legacy entry retains its original
 // ten-argument ABI; new scene code supplies an immutable, sized profile.
 void vk_vr_world_render_frame(
@@ -400,6 +493,8 @@ int32_t vk_vr_world_render_frame_scene_v1(
     uint32_t mod_pos, uint32_t retrace_delta);
 extern const VoodkaVrWorldProfileV1 vk_vr_world_profile_p2;
 extern const VoodkaVrWorldProfileV1 vk_vr_world_profile_p5;
+const VoodkaRenderSceneMeshPlanV1* vk_render_get_scene_mesh_plan_v1(
+    uint32_t scene_id);
 
 #ifdef __cplusplus
 }
@@ -532,6 +627,35 @@ static_assert(sizeof(VoodkaRenderPassPlanV1) == VK_RENDER_PASS_PLAN_V1_SIZE);
 static_assert(offsetof(VoodkaRenderPassPlanV1, scene_id) == 8);
 static_assert(offsetof(VoodkaRenderPassPlanV1, step_count) == 12);
 static_assert(offsetof(VoodkaRenderPassPlanV1, steps) == 16);
+
+static_assert(sizeof(VoodkaRenderMeshGroupV1) == VK_RENDER_MESH_GROUP_V1_SIZE);
+static_assert(offsetof(VoodkaRenderMeshGroupV1, group_id) == 8);
+static_assert(offsetof(VoodkaRenderMeshGroupV1, transform_group_id) == 12);
+static_assert(offsetof(VoodkaRenderMeshGroupV1, first_face) == 16);
+static_assert(offsetof(VoodkaRenderMeshGroupV1, face_count) == 20);
+static_assert(offsetof(VoodkaRenderMeshGroupV1, first_vertex) == 24);
+static_assert(offsetof(VoodkaRenderMeshGroupV1, material_id) == 32);
+static_assert(offsetof(VoodkaRenderMeshGroupV1, uv_kind) == 36);
+static_assert(offsetof(VoodkaRenderMeshGroupV1, reserved) == 44);
+
+static_assert(sizeof(VoodkaRenderMeshMaterialV1) ==
+              VK_RENDER_MESH_MATERIAL_V1_SIZE);
+static_assert(offsetof(VoodkaRenderMeshMaterialV1, material_id) == 8);
+static_assert(offsetof(VoodkaRenderMeshMaterialV1, texture_slot) == 12);
+static_assert(offsetof(VoodkaRenderMeshMaterialV1, shading_operation) == 16);
+static_assert(offsetof(VoodkaRenderMeshMaterialV1, sampler_filter) == 20);
+static_assert(offsetof(VoodkaRenderMeshMaterialV1, wrap_u) == 24);
+static_assert(offsetof(VoodkaRenderMeshMaterialV1, flags) == 32);
+static_assert(offsetof(VoodkaRenderMeshMaterialV1, index_offset) == 36);
+static_assert(offsetof(VoodkaRenderMeshMaterialV1, reserved) == 40);
+
+static_assert(sizeof(VoodkaRenderSceneMeshPlanV1) ==
+              VK_RENDER_SCENE_MESH_PLAN_V1_SIZE);
+static_assert(offsetof(VoodkaRenderSceneMeshPlanV1, scene_id) == 8);
+static_assert(offsetof(VoodkaRenderSceneMeshPlanV1, face_count) == 20);
+static_assert(offsetof(VoodkaRenderSceneMeshPlanV1, vertex_count) == 24);
+static_assert(offsetof(VoodkaRenderSceneMeshPlanV1, groups) == 32);
+static_assert(offsetof(VoodkaRenderSceneMeshPlanV1, materials) == 40);
 #endif
 
 #endif

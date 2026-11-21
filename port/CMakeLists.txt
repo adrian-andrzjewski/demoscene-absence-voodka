@@ -526,6 +526,8 @@ add_executable(renderer_contract_layout_selftest
     tools/validate/render_contract_layout_selftest.cpp
     core/engine/render_contract_abi.asm
 )
+set_source_files_properties(core/engine/render_contract_abi.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc")
 target_compile_definitions(renderer_contract_layout_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(renderer_contract_layout_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine"
@@ -544,6 +546,27 @@ target_include_directories(renderer_scene_pass_plan_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
 )
 add_test(NAME renderer_contract.pass_plan COMMAND renderer_scene_pass_plan_selftest)
+
+# Immutable P4/P8 mesh-group and material adapters. The NASM manifest uses the
+# same source includes as the scene modules so layout and mappings stay paired.
+add_executable(renderer_scene_mesh_plan_selftest
+    tools/validate/renderer_scene_mesh_plan_selftest.cpp
+    platform/scene_mesh_plan.cpp
+    core/engine/scene_mesh_plan_manifest.asm
+)
+set(_mesh_plan_manifest_dependencies
+    "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc"
+    "${CMAKE_SOURCE_DIR}/core/parts/p4_mesh_plan.inc"
+    "${CMAKE_SOURCE_DIR}/core/parts/p8_mesh_plan.inc")
+set_source_files_properties(core/engine/scene_mesh_plan_manifest.asm PROPERTIES
+    OBJECT_DEPENDS "${_mesh_plan_manifest_dependencies}")
+target_compile_definitions(renderer_scene_mesh_plan_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(renderer_scene_mesh_plan_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/core/parts"
+    "${CMAKE_SOURCE_DIR}/platform"
+)
+add_test(NAME renderer_contract.mesh_plan COMMAND renderer_scene_mesh_plan_selftest)
 
 
 # ---- golden test: packed archive must match release EXE archive exactly -----
@@ -1297,6 +1320,7 @@ set(VOODKA_UNIT_TESTS
     vr_world_loop.crosscheck
     renderer_contract.layout
     renderer_contract.pass_plan
+    renderer_contract.mesh_plan
     win32.log_format
     win32.pause_abi
     win32.progress_abi

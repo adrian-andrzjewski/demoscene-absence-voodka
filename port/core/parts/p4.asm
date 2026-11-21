@@ -35,6 +35,7 @@ DEFAULT REL
 %include "pal.inc"
 %include "vodka.inc"
 %include "render_state.inc"
+%include "p4_mesh_plan.inc"
 
 extern _screen
 extern _scr_Addr
@@ -65,8 +66,8 @@ extern prep_sort
 extern sort
 extern vk_processorek_nevosolek_draw_triangle
 
-p_len   EQU 222+81+8+256
-f_len   EQU 440+158+12+384
+p_len   EQU P4_MESH_TOTAL_VERTICES
+f_len   EQU P4_MESH_TOTAL_FACES
 
 x1_min  EQU -4600
 x1_max  EQU 4600
@@ -281,47 +282,47 @@ con2:
         dw 20*2,22*2,23*2
 
 ; con3 - per-face render record (8 bytes): dd map index (0..3), db color/plane
-; word ({color,plane}), db visibility, db phong. Group order matches the
-; original: 440 map1, 144 map2, 14 map1-plane, 12 map3, 384 map4.
+; word ({color,plane}), db visibility, db phong. The same source constants
+; define the read-only P4 group/material adapter in p4_mesh_plan.inc.
 con3:
-        %rep 440/2
-        dd 0
-        db 0*16,0
+        %rep P4_MESH_BASE_FACES/2
+        dd P4_TEX_SW
+        db P4_OFFSET_SW,0
         db 0,0
-        dd 0
-        db 0*16,0
+        dd P4_TEX_SW
+        db P4_OFFSET_SW,0
         db 0,0
         %endrep
-        %rep (158-14)/2
-        dd 1
-        db 8*16,0
+        %rep P4_MESH_PLATE_FACES/2
+        dd P4_TEX_V_TXR1
+        db P4_OFFSET_V_TXR1,0
         db 1,0
-        dd 1
-        db 8*16,0
-        db 1,0
-        %endrep
-        %rep 14/2
-        dd 0
-        db 64,1
-        db 1,0
-        dd 0
-        db 64,1
+        dd P4_TEX_V_TXR1
+        db P4_OFFSET_V_TXR1,0
         db 1,0
         %endrep
-        %rep 12/2
-        dd 2
-        db 9*16,0
+        %rep P4_MESH_PLANE_FACES/2
+        dd P4_TEX_SW
+        db P4_OFFSET_SW_PLANE,1
         db 1,0
-        dd 2
-        db 9*16,0
+        dd P4_TEX_SW
+        db P4_OFFSET_SW_PLANE,1
         db 1,0
         %endrep
-        %rep 384/2
-        dd 3
-        db 12*16,0
+        %rep P4_MESH_CPU_FACES/2
+        dd P4_TEX_PROC
+        db P4_OFFSET_PROC,0
+        db 1,0
+        dd P4_TEX_PROC
+        db P4_OFFSET_PROC,0
+        db 1,0
+        %endrep
+        %rep P4_MESH_CHROME_FACES/2
+        dd P4_TEX_METAL
+        db P4_OFFSET_METAL,0
         db 1,1
-        dd 3
-        db 12*16,0
+        dd P4_TEX_METAL
+        db P4_OFFSET_METAL,0
         db 1,1
         %endrep
 

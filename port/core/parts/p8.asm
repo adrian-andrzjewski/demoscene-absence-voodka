@@ -26,6 +26,7 @@ DEFAULT REL
 %include "pal.inc"
 %include "vodka.inc"
 %include "render_state.inc"
+%include "p8_mesh_plan.inc"
 
 extern _screen
 extern _scr_Addr
@@ -54,8 +55,8 @@ extern rotate_normals
 extern prep_sort
 extern sort
 
-p_len   EQU 40+33+114+128+128+40
-f_len   EQU 40+48+224+256+256+40
+p_len   EQU P8_MESH_TOTAL_VERTICES
+f_len   EQU P8_MESH_TOTAL_FACES
 
 x1_min  EQU -3400
 x1_max  EQU 3400
@@ -261,60 +262,60 @@ con2:
         %endrep
 
 con3:
-        %rep 40/2
-        dd 0
+        %rep P8_MESH_UPPER_FACES/2
+        dd P8_TEX_SW
+        db P8_OFFSET_SW,0
         db 0,0
-        db 0,0
-        dd 0
-        dw 0
+        dd P8_TEX_SW
+        dw P8_OFFSET_SW
         db 0,0
         %endrep
-        %rep 16/2
-        dd 0
-        db 128,1
+        %rep P8_MESH_PLANE_FACES/2
+        dd P8_TEX_SW
+        db P8_OFFSET_SW_PLANE,1
         db 1,0
-        dd 0
-        db 128,1
-        db 1,0
-        %endrep
-        %rep 32/2
-        dd 0
-        db 64,0
-        db 1,0
-        dd 0
-        db 64,0
+        dd P8_TEX_SW
+        db P8_OFFSET_SW_PLANE,1
         db 1,0
         %endrep
-        %rep 224/2
-        dd 1
-        db 192,0
+        %rep P8_MESH_CAP_FACES/2
+        dd P8_TEX_SW
+        db P8_OFFSET_SW_CAP,0
+        db 1,0
+        dd P8_TEX_SW
+        db P8_OFFSET_SW_CAP,0
+        db 1,0
+        %endrep
+        %rep P8_MESH_HERO1_FACES/2
+        dd P8_TEX_METAL
+        db P8_OFFSET_METAL,0
         db 1,1
-        dd 1
-        db 192,0
+        dd P8_TEX_METAL
+        db P8_OFFSET_METAL,0
         db 1,1
         %endrep
-        %rep 256/2
-        dd 1
-        db 192,0
+        %rep P8_MESH_HERO2_FACES/2
+        dd P8_TEX_METAL
+        db P8_OFFSET_METAL,0
         db 1,1
-        dd 1
-        db 192,0
-        db 1,1
-        %endrep
-        %rep 256/2
-        dd 1
-        db 192,0
-        db 1,1
-        dd 1
-        db 192,0
+        dd P8_TEX_METAL
+        db P8_OFFSET_METAL,0
         db 1,1
         %endrep
-        %rep 40/2
-        dd 0
+        %rep P8_MESH_HERO3_FACES/2
+        dd P8_TEX_METAL
+        db P8_OFFSET_METAL,0
+        db 1,1
+        dd P8_TEX_METAL
+        db P8_OFFSET_METAL,0
+        db 1,1
+        %endrep
+        %rep P8_MESH_CLOSURE_FACES/2
+        dd P8_TEX_SW
+        db P8_OFFSET_SW,0
         db 0,0
-        db 0,0
-        dd 0
-        db 0,0
+        dd P8_TEX_SW
+        db P8_OFFSET_SW,0
         db 0,0
         %endrep
 

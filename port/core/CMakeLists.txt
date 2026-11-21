@@ -77,9 +77,20 @@ target_compile_options(voodka_core PRIVATE
 # NASM does not emit dependency edges for INCBIN payloads. Keep P4's embedded
 # palette inputs visible to the build graph so a palette correction is picked
 # up by an incremental build as well as a clean rebuild.
+set(_voodka_p4_asm_dependencies
+    "${CMAKE_CURRENT_SOURCE_DIR}/parts/sw.pal"
+    "${CMAKE_CURRENT_SOURCE_DIR}/parts/v_txr1.pal"
+    "${CMAKE_CURRENT_SOURCE_DIR}/parts/proc.pal"
+    "${CMAKE_CURRENT_SOURCE_DIR}/parts/metal.pal"
+    "${CMAKE_CURRENT_SOURCE_DIR}/parts/p4_mesh_plan.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties(parts/p4.asm PROPERTIES
-    OBJECT_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/parts/sw.pal;${CMAKE_CURRENT_SOURCE_DIR}/parts/v_txr1.pal;${CMAKE_CURRENT_SOURCE_DIR}/parts/proc.pal;${CMAKE_CURRENT_SOURCE_DIR}/parts/metal.pal")
+    OBJECT_DEPENDS "${_voodka_p4_asm_dependencies}")
+set(_voodka_p8_asm_dependencies
+    "${CMAKE_CURRENT_SOURCE_DIR}/parts/p8_mesh_plan.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
+set_source_files_properties(parts/p8.asm PROPERTIES
+    OBJECT_DEPENDS "${_voodka_p8_asm_dependencies}")
 
 # NASM include paths
 target_include_directories(voodka_core PUBLIC

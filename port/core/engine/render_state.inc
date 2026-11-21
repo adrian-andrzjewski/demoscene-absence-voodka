@@ -513,3 +513,81 @@
 %define RPP1_SCENE_ID                                 8
 %define RPP1_STEP_COUNT                               12
 %define RPP1_STEPS                                    16
+
+; Static P4/P8 composite-mesh adapter sidecars. Group face ranges are in
+; source connectivity order; they do not replace the per-scene painter walk.
+%define VK_RENDER_SCENE_MESH_PLAN_VERSION_1           1
+%define VK_RENDER_SCENE_MESH_PLAN_V1_SIZE             48
+%define VK_RENDER_MESH_GROUP_VERSION_1                1
+%define VK_RENDER_MESH_GROUP_V1_SIZE                  48
+%define VK_RENDER_MESH_MATERIAL_VERSION_1             1
+%define VK_RENDER_MESH_MATERIAL_V1_SIZE               44
+%define VK_RENDER_MESH_UV_KIND_CON2_POSITION          0
+%define VK_RENDER_MESH_UV_KIND_PROJECTED_PLANE        1
+%define VK_RENDER_MESH_UV_KIND_NORMAL_DERIVED         2
+%define VK_RENDER_MESH_TRANSFORM_GROUP_STATIC         0
+%define VK_RENDER_MESH_TRANSFORM_GROUP_P4_ANIMATED    1
+%define VK_RENDER_MESH_TRANSFORM_GROUP_P8_HERO_1      1
+%define VK_RENDER_MESH_TRANSFORM_GROUP_P8_HERO_2      2
+%define VK_RENDER_MESH_TRANSFORM_GROUP_P8_HERO_3      3
+%define VK_RENDER_MESH_GROUP_FLAG_BACKFACE_CULL       1
+%define VK_RENDER_MESH_GROUP_P4_BASE_SHAPE            1
+%define VK_RENDER_MESH_GROUP_P4_AUXILIARY_PLATE       2
+%define VK_RENDER_MESH_GROUP_P4_PLANE                 3
+%define VK_RENDER_MESH_GROUP_P4_CPU_DETAIL            4
+%define VK_RENDER_MESH_GROUP_P4_CHROME                5
+%define VK_RENDER_MESH_GROUP_P8_UPPER_RING            1
+%define VK_RENDER_MESH_GROUP_P8_CAP_PLANE             2
+%define VK_RENDER_MESH_GROUP_P8_CAP_TRANSITION        3
+%define VK_RENDER_MESH_GROUP_P8_HERO_1                4
+%define VK_RENDER_MESH_GROUP_P8_HERO_2                5
+%define VK_RENDER_MESH_GROUP_P8_HERO_3                6
+%define VK_RENDER_MESH_GROUP_P8_LOWER_CLOSURE         7
+%define VK_RENDER_MESH_MATERIAL_P4_SW_BASE            1
+%define VK_RENDER_MESH_MATERIAL_P4_V_TXR1             2
+%define VK_RENDER_MESH_MATERIAL_P4_SW_PLANE           3
+%define VK_RENDER_MESH_MATERIAL_P4_PROC               4
+%define VK_RENDER_MESH_MATERIAL_P4_METAL              5
+%define VK_RENDER_MESH_MATERIAL_P8_SW_BASE            1
+%define VK_RENDER_MESH_MATERIAL_P8_SW_PLANE           2
+%define VK_RENDER_MESH_MATERIAL_P8_SW_CAP             3
+%define VK_RENDER_MESH_MATERIAL_P8_METAL              4
+
+; VoodkaRenderMeshGroupV1
+%define RMG1_STRUCT_SIZE                               0
+%define RMG1_VERSION                                   4
+%define RMG1_GROUP_ID                                  8
+%define RMG1_TRANSFORM_GROUP_ID                        12
+%define RMG1_FIRST_FACE                                16
+%define RMG1_FACE_COUNT                                20
+%define RMG1_FIRST_VERTEX                              24
+%define RMG1_VERTEX_COUNT                              28
+%define RMG1_MATERIAL_ID                               32
+%define RMG1_UV_KIND                                   36
+%define RMG1_FLAGS                                     40
+%define RMG1_RESERVED                                 44
+
+; VoodkaRenderMeshMaterialV1
+%define RMM1_STRUCT_SIZE                               0
+%define RMM1_VERSION                                   4
+%define RMM1_MATERIAL_ID                               8
+%define RMM1_TEXTURE_SLOT                              12
+%define RMM1_SHADING_OPERATION                        16
+%define RMM1_SAMPLER_FILTER                            20
+%define RMM1_WRAP_U                                    24
+%define RMM1_WRAP_V                                    28
+%define RMM1_FLAGS                                     32
+%define RMM1_INDEX_OFFSET                              36
+%define RMM1_RESERVED                                 40
+
+; VoodkaRenderSceneMeshPlanV1
+%define RSMP1_STRUCT_SIZE                              0
+%define RSMP1_VERSION                                  4
+%define RSMP1_SCENE_ID                                 8
+%define RSMP1_GROUP_COUNT                              12
+%define RSMP1_MATERIAL_COUNT                           16
+%define RSMP1_FACE_COUNT                               20
+%define RSMP1_VERTEX_COUNT                             24
+%define RSMP1_RESERVED                                28
+%define RSMP1_GROUPS                                   32
+%define RSMP1_MATERIALS                                40

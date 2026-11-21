@@ -759,7 +759,7 @@ they add no per-pixel validation.
   commit, and present. Preserve current inline call order initially.
 - [x] Convert P2/P5 first because their object path is already shared. Keep
   their water passes outside the world geometry adapter.
-- [ ] Add adapters for P4/P8 object groups and material records without
+- [x] Add adapters for P4/P8 object groups and material records without
   rewriting their mesh generation, matrix arithmetic, or painter traversal.
 - [ ] Add compatibility adapters for P1/P3/P6/P7 so the frame/output service
   can identify their indexed effects without treating them as triangles.
@@ -826,6 +826,42 @@ effect steps ordered around the shared world draw. `render.enhanced_p2_scene`
 and `render.enhanced_p5_scene` passed after the adapter boundary review. This
 uses the existing shared loop and frame-resource adapter; it adds no scene
 dispatch, water simulation work, palette operation, or render-loop call.
+
+#### P3 P4/P8 composite-mesh adapter decisions and evidence
+
+[`p4_mesh_plan.inc`](../port/core/parts/p4_mesh_plan.inc) and
+[`p8_mesh_plan.inc`](../port/core/parts/p8_mesh_plan.inc) describe the existing
+source-order face groups and their material records as sized V1 C/NASM data.
+Their face counts, texture slots, and palette-index offsets are the same
+constants used to emit each scene's legacy `con3` face-material table. Group
+records also name the prepared combined-vertex range, UV source, back-face
+policy, and scene-owned animation group. P4 retains its static 440-face base
+and four `make_chip`-animated source groups. P8 retains the static shell/cap
+and closure plus three independently animated hero groups. Face ranges are
+metadata in source connectivity order; `draw_tab` and each scene's current
+sorted painter traversal still determine execution order.
+
+`vk_render_get_scene_mesh_plan_v1` exposes immutable group/material arrays for
+P4 and P8 through the reference renderer's adapter interface. The material
+records declare the selector-table slot, current indexed-offset operation,
+nearest sampling, repeat wrapping, and palette-index offset; UV policy stays
+on the group because the P4/P8 plane subsets share texture resources with
+ordinary textured faces. The query and arrays are process-lifetime metadata;
+the exact draw paths still resolve `con3` into their existing worker-local
+triangle/material scratch and call the existing P4/P8 rasterizers. No matrix,
+mesh-generation, face-sort, raster, or scene-timing code changed. The records
+are not queried from per-face or per-pixel loops; the NASM group/material
+arrays occupy 972 bytes of static data and add no frame or worker allocation.
+
+`renderer_contract.layout` checks C/NASM sizes, offsets, versions, and IDs.
+`renderer_contract.mesh_plan` verifies complete contiguous face coverage,
+prepared vertex spans, scene transform groups, UV/cull policies, texture slots,
+and all current material settings. The Release exact `VOODKA` and reference
+targets build with the vendored NASM. All 40 unit tests passed, including
+`processorek_nevosolek.raster`; `render.assembly_p4_scene`,
+`render.enhanced_p4_scene`, and `render.enhanced_p8_scene` passed. Those scene
+smokes establish runtime startup/presentation, not a new raster parity or
+performance claim; the adapter is descriptive and does no frame-loop work.
 
 ### P4 — Consolidate proven scanline mechanics
 
