@@ -286,6 +286,23 @@ indexed-effect compatibility path. P2/P3/P4/P5/P8 samples were visually
 inspected. P1's short sample window remains in its dark fade-in and does not
 qualify its later geometry appearance. P6/P7 have no triangle-AA expectation.
 
+The deterministic timeline harness also captured and replayed the P2 palette
+transition at ModPos `0x0400..0x0502` and P5 live water at `0x1600..0x1620`
+twice per mode. Both exact runs per scene matched their retained baseline and
+each repeated stream. Enhanced runs preserved the exact scene palette and
+repeated byte-identically. The adapter comparison reported:
+
+| Scene | Presentations | Exact p50/p95 interval (us) | Enhanced p50/p95 interval (us) | Exact baseline |
+|---|---:|---:|---:|---|
+| P2 | 474 | 6,943 / 7,128 | 13,900 / 17,569 | matched |
+| P5 | 222 | 6,944 / 7,137 | 7,258 / 13,956 | matched |
+
+This capture uses the exact timeline harness and enhanced scale 1. Its
+intervals include timeline replay, D3D presentation, recording, and host
+scheduling; they are not isolated raster or four-sample AA timings. The
+manifest and exact/enhanced sample PNGs are in the ignored build directory
+`port/build/Release/aa-baseline-transitions-20261121/`.
+
 ## Prioritized implementation checklist
 
 The checklist records implementation status and evidence. A checked item
@@ -296,7 +313,7 @@ explicitly gated below.
 
 - [x] Define the enhanced-only mode/configuration contract, including
   `none`, `coverage4`, `adaptive`, and existing `ssaa2`/`ssaa4` modes.
-- [ ] Record repeatable baseline exact and enhanced captures for P1/P2/P3/P4/P5/P8,
+- [x] Record baseline exact and enhanced captures for P1/P2/P3/P4/P5/P8,
   plus representative P6/P7 frames and palette transitions.
 - [x] Extend frame statistics in the design with coverage tests, covered
   samples, distinct covered pixels, shaded pixels/samples, resolved edge
@@ -306,10 +323,11 @@ explicitly gated below.
 
 **Gate:** exact mode remains byte-identical (indices and palette), repeat
 captures are deterministic, and current `scale` values keep their documented
-meaning. Initial exact/enhanced scene captures and the scale/worker benchmark
-are recorded above. Repeatability, palette-transition coverage, and per-stage
-timings remain open within this baseline phase. The four-sample statistics are
-defined above; their implementation is tracked in P2/P3 below.
+meaning. Exact/enhanced captures cover all eight scenes, and P2/P5 transition
+replays passed retained-baseline and repeat-stream checks. The scale/worker
+benchmark is recorded above. Per-stage timings remain open within this baseline
+phase. The four-sample statistics are defined above; their implementation is
+tracked in P2/P3 below.
 
 ### P1 — Establish a geometric quality oracle
 
