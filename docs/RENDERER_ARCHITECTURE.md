@@ -1163,7 +1163,7 @@ remain serial and no alternate parallel implementation exists to measure.
 
 ### P6 — Extend enhanced geometry by measured scene need
 
-- [ ] Publish per-scene backend capabilities and fallback eligibility.
+- [x] Publish per-scene backend capabilities and fallback eligibility.
 - [ ] Keep P1/P3/P4/P6/P7/P8 on compatibility presentation until a concrete
   quality feature justifies a geometry/effect adapter.
 - [ ] For each added adapter, compare exact baseline, enhanced indexed output,
@@ -1171,6 +1171,28 @@ remain serial and no alternate parallel implementation exists to measure.
   options opt-in.
 - [ ] Preflight bounded memory and tile bins before selecting enhanced output;
   preserve an intact exact frame on failure.
+
+#### P6 per-scene capability publication decision
+
+[`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities)
+now publishes the active reference-renderer backend, scene-level filtering and
+output support, and the actual fallback scope for P1 through P8. The table
+distinguishes the two native enhanced-geometry routes (P2/P5) from the six
+scenes that keep their exact rasterizers and use compatibility presentation.
+
+The scope is based on existing adapter contracts rather than a new scene
+registry: P2/P5's `VoodkaRenderSceneProfileV1` contains frame backend/output
+masks; P1/P3/P6/P7 use indexed compatibility profiles; P4/P8's mesh plans
+describe source geometry but are not active geometry adapters. The fallback
+entry explicitly limits P2/P5 exact replay to faces carrying the legacy
+eligibility flag. Other scenes already have a completed exact indexed frame,
+so presentation fallback keeps that frame and its palette.
+
+Validation for this publication: `renderer_contract.layout`,
+`renderer_contract.compatibility_profile`, `renderer_contract.mesh_plan`,
+`enhanced_renderer.unit`, and enhanced scene startup/presentation smokes for
+P1 through P8 passed in Release. These checks validate the existing route and
+metadata contracts; they do not claim enhanced geometry parity for P1/P3/P4/P6/P7/P8.
 
 ### P7 — Retire duplicated code only after proof
 

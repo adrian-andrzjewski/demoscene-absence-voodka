@@ -66,6 +66,47 @@ geometry, texture filtering, and shading upgrades still apply only to P2/P5.
 The adapter is intentionally lossless for the other scenes; their custom
 renderers are not yet expressed as enhanced triangles.
 
+## Per-scene backend and fallback capabilities
+
+This matrix describes the active routes in `VOODKA_REFERENCE.exe
+--renderer=enhanced`. It is a capability statement for the current adapters,
+not a promise that every exposed low-level renderer API is wired into every
+scene. `--renderer=exact` remains the default, and shipped `VOODKA.exe` remains
+exact-only.
+
+| Scene | Enhanced-reference route | Active scene filtering and output | Failure fallback |
+|---|---|---|---|
+| [P1, oko + szklo](../port/core/parts/p1.asm) | Exact scene rasterizer, then indexed compatibility presentation. | Scene-owned indexed sampling; `INDEX8` or lossless palette expansion to `RGBA8`. Ordered dithering is not applied to the completed scene frame. | Keep the completed exact indexed frame if compatibility conversion or RGBA presentation fails. |
+| [P2, swiatynia city](../port/core/parts/p2.asm) | Exact by default; optional native enhanced VR geometry. | The scene adapter uses the global nearest/bilinear filter. Enhanced geometry supports `INDEX8`, ordered-dithered `INDEX8`, and `RGBA8`. | Setup rejection retains the exact route. After enhanced submission begins, `vk_tm_face` replay is per triangle and only applies when the original exact-eligibility flag is set. Presentation failure retains the current indexed frame. |
+| [P3, tunel + wygibasy](../port/core/parts/p3.asm) | Exact tunnel and custom dual-texture rasterizer, then indexed compatibility presentation. | Scene-owned lookup and indexed sampling; `INDEX8` or lossless `RGBA8` expansion. Ordered dithering is not applied to the completed scene frame. | Keep the completed exact indexed frame if compatibility conversion or RGBA presentation fails. |
+| [P4, processorek Nevosolek](../port/core/parts/p4.asm) | Exact scene rasterizer, then the generic indexed compatibility presenter. Its mesh plan is descriptive metadata; no enhanced geometry adapter is active. | Scene-owned indexed sampling; `INDEX8` or lossless `RGBA8` expansion. Ordered dithering is not applied to the completed scene frame. | Keep the completed exact indexed frame if RGBA output is unavailable. There is no enhanced-geometry fallback path for P4. |
+| [P5, torus ustep village](../port/core/parts/p5.asm) | Exact by default; optional native enhanced VR geometry. | The scene adapter uses the global nearest/bilinear filter. Enhanced geometry supports `INDEX8`, ordered-dithered `INDEX8`, and `RGBA8`. | Setup rejection retains the exact route. After enhanced submission begins, `vk_tm_face` replay is per triangle and only applies when the original exact-eligibility flag is set. Presentation failure retains the current indexed frame. |
+| [P6, gratki](../port/core/parts/p6.asm) | Exact indexed bump-map kernel, then indexed compatibility presentation. | Fixed scene-owned bump lookup; `INDEX8` or lossless `RGBA8` expansion. The enhanced texture filter and ordered-dither options do not alter the completed bump frame. | Keep the completed exact indexed frame if compatibility conversion or RGBA presentation fails. |
+| [P7, gratki + woda](../port/core/parts/p7.asm) | Exact indexed phase mixer and serial ripple renderer, then indexed compatibility presentation. | Fixed scene-owned water sampling and palette phases; `INDEX8` or lossless `RGBA8` expansion. The enhanced texture filter and ordered-dither options do not alter the completed water frame. | Keep the completed exact indexed frame if compatibility conversion or RGBA presentation fails. |
+| [P8, nad czerwonym lampa](../port/core/parts/p8.asm) | Exact scene rasterizer and environment lookup, then the generic indexed compatibility presenter. Its mesh plan is descriptive metadata; no enhanced geometry adapter is active. | Scene-owned indexed sampling; `INDEX8` or lossless `RGBA8` expansion. Ordered dithering is not applied to the completed scene frame. | Keep the completed exact indexed frame if RGBA output is unavailable. There is no enhanced-geometry fallback path for P8. |
+
+P2/P5 are the only scenes whose triangles enter the enhanced geometry
+backend. Their exact fallback is deliberately narrower than a claim of
+whole-scene parity: `drawExact` replays a submitted triangle only when its
+`RT_FLAGS` exact-eligibility bit is set, because enhanced clipping and
+two-sided visibility can accept faces the legacy renderer would reject. The
+other six scenes never enter enhanced geometry; their exact indexed raster
+output already exists before the presenter runs. If palette expansion or the
+RGBA presenter fails, the D3D11 presenter uses that indexed frame and palette.
+
+`VoodkaRenderSceneProfileV1` publishes the per-frame P2/P5 backend and output
+masks. `VoodkaRenderIndexedCompatibilityProfileV1` publishes exact and
+compatibility-presentation support for P1/P3/P6/P7 and identifies their
+source-owned effects. P4/P8 use the generic compatibility handoff; their mesh
+plans do not advertise an active enhanced geometry route. These existing
+contracts are intentionally kept separate because geometry submission,
+indexed effects, and mesh descriptions have different owners and lifetimes.
+The routes are selected by [`beginSceneFrameV1`](../port/platform/enhanced_renderer.cpp)
+for P2/P5 and the reference presenter at
+[`d3d11_present.cpp`](../port/platform/d3d11_present.cpp); the compatibility
+effect profiles are defined in
+[`scene_indexed_compatibility_profile.cpp`](../port/platform/scene_indexed_compatibility_profile.cpp).
+
 ## Palette and truecolor output
 
 The output mode is opt-in and applies only to the enhanced path in
