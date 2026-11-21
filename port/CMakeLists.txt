@@ -1118,6 +1118,8 @@ add_executable(bridge_services_probe
     tools/validate/bridge_services_probe.cpp
     platform/bridge_services.asm)
 target_compile_definitions(bridge_services_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(bridge_services_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/inc")
 target_link_libraries(bridge_services_probe PRIVATE kernel32)
 add_test(NAME bridge.services COMMAND bridge_services_probe)
 set_tests_properties(bridge.services PROPERTIES TIMEOUT 10)

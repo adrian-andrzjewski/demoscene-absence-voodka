@@ -11,7 +11,7 @@ DEFAULT REL
 %define BACKBUFFER_OFFSET 0x00010000
 %define FRAMEBUFFER_OFFSET 0x00020000
 
-%include "../../core/inc/our.inc"
+%include "our.inc"
 %define SELECTOR_COUNT EOS_MAX_SELECTORS
 
 extern asm_arena_base
