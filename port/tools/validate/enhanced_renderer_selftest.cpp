@@ -29,6 +29,7 @@ constexpr std::array<int, 3> kSimpleY{60, 60, 160};
 
 std::array<uint8_t, 768> g_palette{};
 int g_exactFallbackCalls = 0;
+std::array<int, 4> g_projectedFallbackCalls{};
 struct ExactFallbackTarget {
     uint8_t* pixels = nullptr;
     uint32_t width = 0;
@@ -3055,6 +3056,152 @@ bool testAllScenePresentationAdapter() {
                  "legacy renderer selection", "could not restore indexed output");
 }
 
+uint32_t packProjectedUv(uint16_t u, uint16_t v) {
+    return static_cast<uint32_t>(u) |
+           (static_cast<uint32_t>(v) << 16);
+}
+
+bool renderProjectedFixture(uint32_t sceneId, uint32_t materialIndex,
+                            const VoodkaRenderMaterial& material,
+                            uint32_t attr0, uint32_t attr1,
+                            uint8_t expectedIndex, const char* name) {
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0 &&
+                   vk_enhanced_configure(&config) != 0,
+               name, "renderer configuration failed"))
+        return false;
+
+    Surface surface(5);
+    if (!check(vk_enhanced_begin_projected_scene_frame_v1(
+                   &surface.frame, surface.worker.get(), sceneId) != 0,
+               name, "projected scene frame was rejected"))
+        return false;
+
+    VoodkaRenderTriangle triangle{};
+    triangle.xy[0] = 40; triangle.xy[1] = 40;
+    triangle.xy[2] = 140; triangle.xy[3] = 40;
+    triangle.xy[4] = 80; triangle.xy[5] = 120;
+    std::fill(std::begin(triangle.attr0), std::end(triangle.attr0), attr0);
+    std::fill(std::begin(triangle.attr1), std::end(triangle.attr1), attr1);
+    triangle.material_index = materialIndex;
+    triangle.flags = 1;
+    vk_enhanced_submit_projected_triangle_v1(
+        surface.worker.get(), &triangle, &material);
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+
+    return check(surface.at(80, 70) == expectedIndex &&
+                     surface.at(10, 10) == 5 && surface.guardsIntact(),
+                 name,
+                 "projected textured coverage, indexed result, or target bounds differ");
+}
+
+bool testProjectedSceneAdapters() {
+    const auto* p1 = vk_render_get_enhanced_projected_scene_profile_v1(
+        VK_RENDER_SCENE_P1);
+    const auto* p3 = vk_render_get_enhanced_projected_scene_profile_v1(
+        VK_RENDER_SCENE_P3);
+    const auto* p4 = vk_render_get_enhanced_projected_scene_profile_v1(
+        VK_RENDER_SCENE_P4);
+    const auto* p8 = vk_render_get_enhanced_projected_scene_profile_v1(
+        VK_RENDER_SCENE_P8);
+    if (!check(p1 && p3 && p4 && p8,
+               "projected scene profiles", "a 3D scene profile is missing") ||
+        !check(!vk_render_get_enhanced_projected_scene_profile_v1(
+                   VK_RENDER_SCENE_P2) &&
+                   !vk_render_get_enhanced_projected_scene_profile_v1(
+                       VK_RENDER_SCENE_P5) &&
+                   !vk_render_get_enhanced_projected_scene_profile_v1(
+                       VK_RENDER_SCENE_P6) &&
+                   !vk_render_get_enhanced_projected_scene_profile_v1(
+                       VK_RENDER_SCENE_P7),
+               "projected scene profiles",
+               "world or indexed-effect scene claimed a projected adapter") ||
+        !check(p3->materials[0].uv0_source ==
+                   VK_ENHANCED_PROJECTED_UV_ATTR1 &&
+                   p3->materials[0].uv1_source ==
+                   VK_ENHANCED_PROJECTED_UV_ATTR0 &&
+                   p3->materials[0].material_operation ==
+                   VK_ENHANCED_PROJECTED_MATERIAL_INDEX_ADD &&
+                   p3->materials[0].filter ==
+                   VK_ENHANCED_PROJECTED_FILTER_NEAREST,
+               "P3 dual-map profile",
+               "P3 map ordering or byte-index arithmetic changed") ||
+        !check(p4->material_count == 4 && p8->material_count == 2 &&
+                   p1->exact_fallback && p3->exact_fallback &&
+                   p4->exact_fallback && p8->exact_fallback,
+               "projected scene profiles",
+               "material coverage or exact replay callback is incomplete"))
+        return false;
+
+    const uint32_t uv = packProjectedUv(32u * 256u, 40u * 256u);
+    std::vector<uint8_t> p1Texture(256u * 200u, 31);
+    VoodkaRenderMaterial p1Material{};
+    p1Material.texture0 = p1Texture.data();
+    if (!renderProjectedFixture(VK_RENDER_SCENE_P1, 0, p1Material, uv, 0,
+                                31, "P1 projected raster"))
+        return false;
+
+    std::vector<uint8_t> p3Map(256u * 152u, 250);
+    std::vector<uint8_t> p3LightMap(256u * 200u, 20);
+    VoodkaRenderMaterial p3Material{};
+    p3Material.texture0 = p3Map.data();
+    p3Material.texture1 = p3LightMap.data();
+    if (!renderProjectedFixture(VK_RENDER_SCENE_P3, 0, p3Material, uv, uv,
+                                14, "P3 dual-map projected raster"))
+        return false;
+
+    std::vector<uint8_t> p4Texture(256u * 172u, 5);
+    VoodkaRenderMaterial p4Material{};
+    p4Material.texture0 = p4Texture.data();
+    p4Material.color_offset = 13;
+    if (!renderProjectedFixture(VK_RENDER_SCENE_P4, 0, p4Material, uv, 0,
+                                18, "P4 indexed material projected raster"))
+        return false;
+
+    std::vector<uint8_t> p8Texture(256u * 172u, 250);
+    VoodkaRenderMaterial p8Material{};
+    p8Material.texture0 = p8Texture.data();
+    p8Material.color_offset = 20;
+    if (!renderProjectedFixture(VK_RENDER_SCENE_P8, 0, p8Material, uv, 0,
+                                14, "P8 indexed material projected raster"))
+        return false;
+
+    const uint32_t sceneIds[] = {
+        VK_RENDER_SCENE_P1, VK_RENDER_SCENE_P3,
+        VK_RENDER_SCENE_P4, VK_RENDER_SCENE_P8};
+    const VoodkaEnhancedProjectedSceneProfileV1* profiles[] = {p1, p3, p4, p8};
+    VoodkaRenderTriangle invalidMaterialTriangle{};
+    invalidMaterialTriangle.flags = 1;
+    VoodkaRenderMaterial invalidMaterial{};
+    for (size_t i = 0; i < std::size(sceneIds); ++i) {
+        const VoodkaEnhancedRendererOptions config{
+            VK_ENHANCED_RENDERER_TILED, 1, 0, VK_ENHANCED_FILTER_NEAREST, 1,
+            VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+        if (!check(vk_enhanced_configure(&config) != 0,
+                   "projected exact fallback", "renderer configuration failed"))
+            return false;
+        Surface surface(5);
+        if (!check(vk_enhanced_begin_projected_scene_frame_v1(
+                       &surface.frame, surface.worker.get(), sceneIds[i]) != 0,
+                   "projected exact fallback", "projected frame was rejected"))
+            return false;
+        invalidMaterialTriangle.material_index = profiles[i]->material_count;
+        const int before = g_projectedFallbackCalls[i];
+        vk_enhanced_submit_projected_triangle_v1(
+            surface.worker.get(), &invalidMaterialTriangle, &invalidMaterial);
+        vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+        if (!check(g_projectedFallbackCalls[i] == before + 1,
+                   "projected exact fallback",
+                   "invalid material did not replay through its scene callback"))
+            return false;
+    }
+    g_exactFallbackCalls = 0;
+    std::puts("[enhanced_renderer] P1/P3/P4/P8 projected meshes share tiled rasterization; P3 dual-map sums and scene-specific exact replay passed");
+    return true;
+}
+
 bool testDitherAndRgbaOutput(const std::string& reportDirectory) {
     g_palette.fill(0);
     g_palette[3] = 63;
@@ -4489,6 +4636,34 @@ extern "C" void vk_tm_face(VoodkaRenderWorkerContext*,
     }
 }
 
+extern "C" void vk_p1_draw_triangle(VoodkaRenderWorkerContext* worker,
+                                      const VoodkaRenderTriangle* triangle,
+                                      const VoodkaRenderMaterial* material) {
+    ++g_projectedFallbackCalls[0];
+    vk_tm_face(worker, triangle, material);
+}
+
+extern "C" void vk_p3_draw_triangle(VoodkaRenderWorkerContext* worker,
+                                      const VoodkaRenderTriangle* triangle,
+                                      const VoodkaRenderMaterial* material) {
+    ++g_projectedFallbackCalls[1];
+    vk_tm_face(worker, triangle, material);
+}
+
+extern "C" void vk_p4_draw_triangle(VoodkaRenderWorkerContext* worker,
+                                      const VoodkaRenderTriangle* triangle,
+                                      const VoodkaRenderMaterial* material) {
+    ++g_projectedFallbackCalls[2];
+    vk_tm_face(worker, triangle, material);
+}
+
+extern "C" void vk_p8_draw_triangle(VoodkaRenderWorkerContext* worker,
+                                      const VoodkaRenderTriangle* triangle,
+                                      const VoodkaRenderMaterial* material) {
+    ++g_projectedFallbackCalls[3];
+    vk_tm_face(worker, triangle, material);
+}
+
 int main(int argc, char** argv) {
     setGrayPalette();
     bool parallelOnly = false;
@@ -4529,6 +4704,7 @@ int main(int argc, char** argv) {
           testRenderResourceAdapters() &&
           testSceneFrameContract() &&
           testAllScenePresentationAdapter() &&
+          testProjectedSceneAdapters() &&
           testDitherAndRgbaOutput(reportDirectory) &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&

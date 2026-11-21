@@ -10,7 +10,6 @@ extern const VoodkaRenderMeshMaterialV1 vk_render_p4_mesh_materials_v1[];
 extern const VoodkaRenderMeshGroupV1 vk_render_p8_mesh_groups_v1[];
 extern const VoodkaRenderMeshMaterialV1 vk_render_p8_mesh_materials_v1[];
 }
-
 namespace {
 
 const VoodkaRenderSceneMeshPlanV1 kP4Plan = {

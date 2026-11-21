@@ -44,6 +44,19 @@ enum {
     VK_ENHANCED_WRAP_REPEAT = 0,
     VK_ENHANCED_WRAP_CLAMP = 1,
     VK_ENHANCED_TEXTURE_TRANSFORM_INDEX_OFFSET = 1,
+    VK_ENHANCED_PROJECTED_SCENE_PROFILE_VERSION_1 = 1,
+    VK_ENHANCED_PROJECTED_MATERIAL_PROFILE_VERSION_1 = 1,
+    VK_ENHANCED_PROJECTED_UV_ATTR0 = 0,
+    VK_ENHANCED_PROJECTED_UV_ATTR1 = 1,
+    VK_ENHANCED_PROJECTED_MATERIAL_INDEXED = 0,
+    VK_ENHANCED_PROJECTED_MATERIAL_INDEX_OFFSET = 1,
+    VK_ENHANCED_PROJECTED_MATERIAL_INDEX_ADD = 2,
+    VK_ENHANCED_PROJECTED_FILTER_INHERIT = 0,
+    VK_ENHANCED_PROJECTED_FILTER_NEAREST = 1,
+    VK_ENHANCED_PROJECTED_FILTER_BILINEAR = 2,
+    VK_ENHANCED_PROJECTED_SCENE_PROFILE_V1_SIZE = 40,
+    VK_ENHANCED_PROJECTED_MATERIAL_PROFILE_V1_SIZE = 64,
+    VK_ENHANCED_PROJECTED_MATERIAL_CAPACITY = 8,
     VK_ENHANCED_MAX_MIP_LEVELS = 16,
     /* Compatibility preserves the pre-contract enhanced color mapping. */
     VK_ENHANCED_COLOR_SPACE_COMPATIBILITY = 0,
@@ -78,6 +91,55 @@ typedef struct VoodkaEnhancedVertexInput {
 typedef struct VoodkaEnhancedTriangleInput {
     VoodkaEnhancedVertexInput vertex[3];
 } VoodkaEnhancedTriangleInput;
+
+/* Scene-owned contract for projected meshes whose legacy scene code already
+ * owns transforms, clipping, visibility, and painter order. Material profiles
+ * describe the texture layout and palette-index operation after those scene
+ * decisions. The exact callback is used only if enhanced frame collection or
+ * rasterization fails, and must draw into frame->current_target. */
+typedef void (*VoodkaEnhancedExactTriangleFallbackV1)(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* triangle,
+    const VoodkaRenderMaterial* material);
+
+typedef struct VoodkaEnhancedProjectedMaterialProfileV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t texture0_width;
+    uint32_t texture0_height;
+    uint32_t texture0_row_stride;
+    uint32_t texture1_width;
+    uint32_t texture1_height;
+    uint32_t texture1_row_stride;
+    uint32_t uv0_source;
+    uint32_t uv1_source;
+    uint32_t material_operation;
+    uint32_t filter;
+    uint32_t wrap_u;
+    uint32_t wrap_v;
+    uint32_t reserved[2];
+} VoodkaEnhancedProjectedMaterialProfileV1;
+
+typedef struct VoodkaEnhancedProjectedSceneProfileV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t scene_id;
+    uint32_t material_count;
+    uint32_t flags;
+    uint32_t reserved;
+    const VoodkaEnhancedProjectedMaterialProfileV1* materials;
+    VoodkaEnhancedExactTriangleFallbackV1 exact_fallback;
+} VoodkaEnhancedProjectedSceneProfileV1;
+
+#if defined(__cplusplus)
+static_assert(sizeof(VoodkaEnhancedProjectedMaterialProfileV1) ==
+              VK_ENHANCED_PROJECTED_MATERIAL_PROFILE_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedProjectedSceneProfileV1) ==
+              VK_ENHANCED_PROJECTED_SCENE_PROFILE_V1_SIZE);
+#endif
+
+const VoodkaEnhancedProjectedSceneProfileV1*
+vk_render_get_enhanced_projected_scene_profile_v1(uint32_t scene_id);
 
 /* Optional caller-provided mip metadata is validated and retained by the
  * enhanced command. RGB8 levels use display-encoded RGB byte components. */
@@ -265,6 +327,16 @@ int vk_enhanced_begin_frame(VoodkaRenderFrameContext* frame,
 int vk_enhanced_begin_frame_v1(
     VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
     const VoodkaEnhancedFrameQualityV1* quality);
+/* Projected-mesh adapter. Scene assembly retains transforms, culling, face
+ * order, and timing; the renderer owns high-resolution rasterization,
+ * filtering, palette conversion, and bounded exact replay. */
+int vk_enhanced_begin_projected_scene_frame_v1(
+    VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
+    uint32_t scene_id);
+void vk_enhanced_submit_projected_triangle_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exact_triangle,
+    const VoodkaRenderMaterial* material);
 /* P2/P5 scene adapter entry. texture_bases contains selector-resolved arena
  * pointers indexed by the scene profile's texture slots. The renderer builds
  * its frame-lifetime V1 target, palette, texture, material, and scene views

@@ -2,9 +2,10 @@
 
 ## Scope and decision
 
-This is a source review of the original DOS demo, the native x64 port, the
-optional enhanced renderer, and the adjacent model tools. It is a design
-proposal only; no renderer code or scene data was changed for this assessment.
+This document began as a source review of the original DOS demo, the native x64
+port, the enhanced renderer, and the adjacent model tools. The current-status
+section below records the 2026-11-21 all-3D-scene adapter implementation;
+historical audit sections retain the earlier evidence and decisions.
 
 VOODKA has eight authored scenes, but it does not have eight copies of one
 renderer. It has several rendering families with different image contracts:
@@ -14,15 +15,53 @@ palette rules. The most maintainable architecture is therefore a small shared
 rendering core with explicit scene adapters and specialized kernels. It should
 not force every effect through one triangle API or replace the exact path.
 
-Keep the NASM renderer as the fidelity backend and default. Keep the enhanced
-tiled C++ renderer opt-in. Consolidate the interfaces and the math that is
-demonstrably identical, then preserve specialized code where the image depends
-on its behavior. Scene timeline decisions, pass order, palette transitions,
-and simulation steps remain owned by their scenes.
+Keep the NASM renderer as the fidelity fallback and the renderer in the shipped
+assembly-only `VOODKA.exe`. `VOODKA_REFERENCE.exe` now defaults to the enhanced
+tiled C++ backend for all 3D scene geometry and keeps `--renderer=exact` as an
+explicit opt-out. Consolidate rasterization and material handling where the
+input contracts permit it, while preserving specialized scene transforms,
+ordering, effects, and timing.
+
+## Current implementation status (2026-11-21)
+
+P1, P3, P4, and P8 now submit projected triangles through the shared enhanced
+rasterizer. P2 and P5 continue to use their enhanced VR-world route. P6/P7 are
+indexed 2D effects and do not submit geometry. Thus the reference executable's
+default geometry route is enhanced for all six 3D scenes; it does not replace
+the effect kernels or scene schedule.
+
+| Owner | Responsibility | Boundary and dependency |
+|---|---|---|
+| `port/core/parts/p1.asm`, `p3.asm`, `p4.asm`, `p8_more.asm` | Retain scene transforms, sorting, backface visibility, UV construction, material selection, and timing. Submit projected screen coordinates and packed legacy UV attributes. | Depends on the existing render-state ABI and scene-owned worker scratch. P3 submits both UV lanes for its dual-map material. |
+| `port/platform/projected_scene_profile.cpp` | Publish immutable material dimensions, UV-lane selection, sampler policy, palette operation, and the scene's exact replay callback. | Selected by scene ID; depends on the P1/P3/P4/P8 assembly callback symbols. No profile is exposed for P2/P5 or the P6/P7 effects. |
+| `port/platform/enhanced_renderer.h/.cpp` | Collect immutable projected commands; rasterize shared tiled coverage; sample indexed textures; apply material index operations; resolve scale, palette, and output. | Receives frame, worker, profile, scene texture pointers, and palette from the reference platform. Projected commands preserve painter submission order and bypass depth testing. |
+| Scene exact replay callbacks | Copy immutable commands into worker-owned scratch where exact kernels mutate input, then invoke the existing P1/P3/P4/P8 rasterizer. | Used when enhanced collection, preparation, storage, or tile-bin preflight fails. P2/P5 retain their own exact-eligibility callback contract. |
+| `port/core/parts/p6.asm`, `p7.asm` and water includes | Keep bump-map, phase mixing, ripple update, and palette/page timing. | These paths remain serial indexed effects because they contain no 3D geometry. |
+
+The projected adapter intentionally shares screen-space rasterization rather
+than taking ownership of scene transforms. It uses affine UV interpolation to
+match these scene call sites, where projection has already happened. P3 uses
+nearest sampling for both maps and adds raw indices modulo 256. P1 inherits the
+configured texture filter; P4/P8 retain per-face palette-index offsets. Exact
+callbacks use worker-local scratch so the legacy mutable scan converters never
+receive renderer-owned immutable commands directly.
+
+Validation added with this change: `enhanced_renderer.unit` exercises P1/P3/P4/P8
+material profiles, indexed pixels, P3 dual-map addition, and each exact fallback
+callback. `render.enhanced_p1_scene` through `render.enhanced_p8_scene` omit
+`--renderer=enhanced` and all enhanced quality overrides;
+`render.exact_opt_out` covers explicit exact selection. The scene smokes verify
+startup and execution under the configured defaults. A direct P1 launch also
+confirmed the enhanced-default and six-scene geometry messages in
+`voodka.log`. Captured P1/P3/P4/P8 frames had nonzero enhanced primitive counts
+and zero fallback; selected images were inspected. These checks do not
+establish full-timeline visual parity or scene-level frame-time improvement.
+The shipped `VOODKA.exe` remains exact-only by its assembly-only build
+contract.
 
 ## Current renderer inventory
 
-| Scene | Current render path | Scene-owned behavior that must remain explicit |
+| Scene | Scene-owned geometry/effect behavior | Behavior that remains explicit |
 |---|---|---|
 | P1, oko + szklo | Indexed 2D composition with textured triangle calls into `tm_face`; palette fades and image/shape operations. Port: [`p1.asm`](../port/core/parts/p1.asm), [`txtr.asm`](../port/core/engine/txtr.asm), [`v2d.asm`](../port/core/engine/v2d.asm). | Dissolve/shape sequence, logo selection, and palette timing. |
 | P2, swiatynia city | 212-record VR world. Shared camera matrix, visibility, world painter sort, object preparation, face sorting/draw dispatch, then `tm_face`. Port: [`p2.asm`](../port/core/parts/p2.asm), [`p2loop.asm`](../port/core/engine/p2loop.asm), [`p2draw.asm`](../port/core/engine/p2draw.asm). | Camera/still selection, world angles, sun, drops, and the stadium's distinct water/picture stage in [`water.p2.inc`](../port/core/parts/water.p2.inc). World lighting is baked into indexed assets. |
@@ -66,22 +105,20 @@ because more than one path uses scanlines.
 
 | Scene | Ordered pass and palette events | Timing/synchronization source | Backend and fallback support |
 |---|---|---|---|
-| **P1** | Commit the completed backbuffer when the scene phase requests `Ekran`; clear, rotate/project, sort, and rasterize the next mesh; overlay the active logo in its later phase. Brighten/restore the palette only after the indexed frame commit. | `WaitVbl` paces frames; `GetModPos` selects dissolve/logo phases and the `0x0300` palette interval. | Exact indexed kernels are authoritative. Enhanced mode uses compatibility presentation; it does not submit P1 geometry to the tiled backend. |
-| **P2** | Update camera/world state; render the VR world; draw the sun; wait/present; apply the scheduled palette commit. At the `0x0730` transition, fade to white, show the water picture/flash, then enter the separate Main2 world-and-water sequence. | Audio `GetModPos` selects camera, fade, flash, and phase boundaries; `WaitVbl` provides the retrace cadence. | Enhanced mode submits P2 triangles. Exact `vk_tm_face` remains the default and is the fallback for eligible commands after enhanced setup/binning failure; the remaining water/effect passes stay scene-specific. |
-| **P3** | Per loop, sample ModPos and update the tunnel parameters; build the tunnel lookup and scrolling copy, draw the sun, and present the current rolling-screen image. Then clear and prepare the next mesh frame, transform/sort/draw its dual-texture faces, and roll the screen ring for the next commit. Keep the palette flash at its existing retrace boundary. | One `WaitVbl` per frame; ModPos selects table-driven motion, palette ramp, flash flags, and exit. The port deliberately avoids a second retrace wait in the same iteration. | Enhanced mode uses compatibility presentation around the existing P3 software renderer. No enhanced geometry replacement or extra fallback path is active. |
-| **P4** | Wait/sample ModPos; update camera path and composed meshes; rotate/project and cull face centres; rotate normals; sort and draw faces; draw logo; then perform palette/picture outro events at their source positions. | `WaitVbl` plus audio ModPos drive camera records, flashes, and outro gates. | Exact path uses the production NASM `p4_raster.asm`; C++ is a parity model only. Enhanced mode wraps the resulting indexed frame through compatibility presentation. |
-| **P5** | Run the scene's palette/text intro passes; update camera and morph state; draw the torus from its fixed camera into the screen; bake the mirrored strip into the water target; clear and render the shared VR world, including its water polygon; draw water and update the next ripple page; wait, draw sun, and present. Keep torus, mirror bake, world water polygon, and ripple update tied to the same frame. | `GetModPos` selects flight/fade/scripted camera phases; `WaitVbl` and the scene's frame delta advance morph, angles, and ripple state. | Enhanced mode submits P5 world triangles. Eligible enhanced failures use the exact renderer; mirror and water passes remain on their dedicated scene kernels. |
+| **P1** | Commit the completed backbuffer when the scene phase requests `Ekran`; clear, rotate/project, sort, and rasterize the next mesh; overlay the active logo in its later phase. Brighten/restore the palette only after the indexed frame commit. | `WaitVbl` paces frames; `GetModPos` selects dissolve/logo phases and the `0x0300` palette interval. | Reference default submits projected triangles. `--renderer=exact` uses `vk_tm_face`; bounded enhanced failures replay through the P1 exact callback. |
+| **P2** | Update camera/world state; render the VR world; draw the sun; wait/present; apply the scheduled palette commit. At the `0x0730` transition, fade to white, show the water picture/flash, then enter the separate Main2 world-and-water sequence. | Audio `GetModPos` selects camera, fade, flash, and phase boundaries; `WaitVbl` provides the retrace cadence. | Reference default submits P2 triangles. The exact route uses `vk_tm_face`; later enhanced setup/binning failures replay exact-eligible commands. Water and effect passes stay scene-specific. |
+| **P3** | Per loop, sample ModPos and update the tunnel parameters; build the tunnel lookup and scrolling copy, draw the sun, and present the current rolling-screen image. Then clear and prepare the next mesh frame, transform/sort/draw its dual-texture faces, and roll the screen ring for the next commit. Keep the palette flash at its existing retrace boundary. | One `WaitVbl` per frame; ModPos selects table-driven motion, palette ramp, flash flags, and exit. The port deliberately avoids a second retrace wait in the same iteration. | Reference default submits projected dual-map triangles. `--renderer=exact` uses the scene face kernel; resource/budget failures replay exact commands through the P3 callback. |
+| **P4** | Wait/sample ModPos; update camera path and composed meshes; rotate/project and cull face centres; rotate normals; sort and draw faces; draw logo; then perform palette/picture outro events at their source positions. | `WaitVbl` plus audio ModPos drive camera records, flashes, and outro gates. | Reference default submits projected triangles. `--renderer=exact` uses the bounded P4 rasterizer (NASM in production, C++ parity implementation in reference); enhanced failures replay through its exact callback. |
+| **P5** | Run the scene's palette/text intro passes; update camera and morph state; draw the torus from its fixed camera into the screen; bake the mirrored strip into the water target; clear and render the shared VR world, including its water polygon; draw water and update the next ripple page; wait, draw sun, and present. Keep torus, mirror bake, world water polygon, and ripple update tied to the same frame. | `GetModPos` selects flight/fade/scripted camera phases; `WaitVbl` and the scene's frame delta advance morph, angles, and ripple state. | Reference default submits P5 world triangles. Exact fallback remains available for eligible commands; mirror and water passes remain on their dedicated scene kernels. |
 | **P6** | Initialize white palette and fade toward `death.pal`; each frame select bump offsets, run `CalculateBump`, wait/present the indexed target, then sample ModPos for exit. | `WaitVbl` controls the per-frame bump animation; `GetModPos` gates fade and scene exit. | Enhanced mode uses compatibility presentation around the exact bump effect; no triangle backend route. |
 | **P7** | At each phase boundary, mix/load that phase's images and palette and perform the scheduled flash. Per frame: draw the current water page, calculate the next page, advance the page index, wait/present, then evaluate ModPos and the ending fade. | `WaitVbl` paces page updates; `GetModPos` selects phase, flash, and ending fade boundaries. | Enhanced mode uses compatibility presentation around the exact water effect; no triangle backend route. |
-| **P8** | Wait/sample ModPos and perform any flash; consume the camera record; update normal lookup and object/camera transforms; sort/draw faces; draw sun and control pass; advance rotation/fade. Outro pictures and palette changes explicitly present at their source boundaries. | `WaitVbl` drives frames; ModPos selects camera path, music-synchronized flashes, fades, and outro. | Exact path uses its scene-local NASM `face` kernel. Enhanced mode uses compatibility presentation; P8 geometry is not sent to the tiled backend. |
+| **P8** | Wait/sample ModPos and perform any flash; consume the camera record; update normal lookup and object/camera transforms; sort/draw faces; draw sun and control pass; advance rotation/fade. Outro pictures and palette changes explicitly present at their source boundaries. | `WaitVbl` drives frames; ModPos selects camera path, music-synchronized flashes, fades, and outro. | Reference default submits projected triangles. `--renderer=exact` uses its scene-local face kernel; enhanced failures replay through the P8 exact callback. |
 
 Across all rows, the shipped `VOODKA.exe` uses the exact indexed route. In
-`VOODKA_REFERENCE.exe`, enhanced presentation can route the completed indexed
-frames from P1/P3/P4/P6/P7/P8 without replacing their geometry/effect kernels.
-Only P2/P5 currently submit scene geometry to the enhanced rasterizer. For
-those two scenes, the existing exact fallback is limited to commands whose
-legacy visibility decision is available. This distinction is part of the
-contract and avoids treating presentation coverage as geometry coverage.
+`VOODKA_REFERENCE.exe`, enhanced geometry is the default for P1/P2/P3/P4/P5/P8;
+P6/P7 retain their indexed effects and use the shared compatibility output
+handoff. P2/P5 exact replay remains limited to commands whose legacy
+visibility decision is available.
 
 Evidence reviewed for the table: the port scene loops and kernel call sites
 linked above, [`ASSET_FORMATS.md`](ASSET_FORMATS.md),
@@ -96,12 +133,13 @@ proven, the table records separate UV, palette, culling, or pass rules.
 
 - The **exact port** is NASM x64, including the platform-facing raster entry
   points. The shipped `VOODKA.exe` uses it.
-- The **enhanced renderer** is a separate tiled C++ path in
+- The **enhanced renderer** is a tiled C++ path in
   [`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp). P2/P5
-  submit world geometry to it. Other scenes pass their completed indexed frame
-  through a compatibility/presentation adapter; their geometry and effects
-  still use their current kernels. Exact remains the default and can be
-  selected independently in the reference executable.
+  submit world geometry; P1/P3/P4/P8 submit projected triangles through
+  [`projected_scene_profile.cpp`](../port/platform/projected_scene_profile.cpp).
+  P6/P7 retain indexed effect kernels. It is the reference executable's
+  default, with `--renderer=exact` as an explicit opt-out. The shipped
+  `VOODKA.exe` remains the separate exact-only assembly target.
 - [`render_state.h`](../port/core/engine/render_state.h) and
   [`render_state.inc`](../port/core/engine/render_state.inc) define the
   established C/NASM frame, material, effect, triangle, worker, and P2/P5
@@ -221,20 +259,20 @@ sidecar records instead of silently changing its offsets. Keep all address
 resolution in adapters, before hot loops. Do not let renderer kernels read
 audio/timeline services or change scene state.
 
-### 7. “Enhanced coverage for all scenes” currently means presentation coverage
+### 7. Historical audit: enhanced coverage initially meant presentation coverage
 
-The enhanced CLI routes all presented frames through a common output handoff,
-but only P2/P5 feed native scene geometry to the tiled triangle renderer. The
-other six scenes use a lossless compatibility adapter around their existing
-indexed output. This boundary is correct and useful; it should be described as
-two capabilities rather than implying all eight scenes share enhanced
-geometry processing.
+At the time of this earlier audit, the enhanced CLI routed all presented frames
+through a common output handoff, but only P2/P5 fed native scene geometry to the
+tiled triangle renderer. The other six scenes used a lossless compatibility
+adapter around their existing indexed output. The boundary was correctly
+described as separate geometry and effect capabilities.
 
-**Recommendation:** publish per-scene capability flags (geometry backend,
-filtering, output mode, fallback support). Add enhanced scene adapters only
-when the scene has a concrete enhancement and a parity oracle. Keep
-compatibility presentation as a supported end state for effects that should
-remain indexed.
+**Historical recommendation:** publish per-scene capability flags (geometry
+backend, filtering, output mode, fallback support), add adapters against scene
+contracts, and keep compatibility presentation for indexed effects. The
+2026-11-21 implementation above follows this boundary: it adds projected
+adapters for P1/P3/P4/P8, leaves P2/P5 on the world route, and keeps P6/P7 on
+their indexed effects.
 
 ## Proposed architecture
 
@@ -1164,8 +1202,8 @@ remain serial and no alternate parallel implementation exists to measure.
 ### P6 — Extend enhanced geometry by measured scene need
 
 - [x] Publish per-scene backend capabilities and fallback eligibility.
-- [x] Keep P1/P3/P4/P6/P7/P8 on compatibility presentation until a concrete
-  quality feature justifies a geometry/effect adapter.
+- [x] Keep P6/P7 on indexed compatibility presentation; route P1/P3/P4/P8
+  projected meshes through the shared geometry adapter.
 - [x] For each added adapter, compare exact baseline, enhanced indexed output,
   palette output, and timing. Keep enhanced-only filtering/depth/output
   options opt-in.
@@ -1175,39 +1213,40 @@ remain serial and no alternate parallel implementation exists to measure.
 #### P6 per-scene capability publication decision
 
 [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities)
-now publishes the active reference-renderer backend, scene-level filtering and
+publishes the active reference-renderer backend, scene-level filtering and
 output support, and the actual fallback scope for P1 through P8. The table
-distinguishes the two native enhanced-geometry routes (P2/P5) from the six
-scenes that keep their exact rasterizers and use compatibility presentation.
+distinguishes the native P2/P5 VR-world route and projected P1/P3/P4/P8 route
+from the P6/P7 indexed effects.
 
-The scope is based on existing adapter contracts rather than a new scene
-registry: P2/P5's `VoodkaRenderSceneProfileV1` contains frame backend/output
-masks; P1/P3/P6/P7 use indexed compatibility profiles; P4/P8's mesh plans
-describe source geometry but are not active geometry adapters. The fallback
-entry explicitly limits P2/P5 exact replay to faces carrying the legacy
-eligibility flag. Other scenes already have a completed exact indexed frame,
-so presentation fallback keeps that frame and its palette.
+The scope uses separate adapter contracts: P2/P5's
+`VoodkaRenderSceneProfileV1` contains frame backend/output masks, while
+`projected_scene_profile.cpp` describes P1/P3/P4/P8 material layouts and exact
+callbacks. The indexed compatibility profiles still describe P1/P3/P6/P7
+scene-owned effects and palette work. P4/P8 mesh plans remain metadata for
+their source mesh groups. P2/P5 replay remains limited to faces carrying the
+legacy exact-eligibility flag; projected-scene callbacks replay only submitted
+faces into the unchanged indexed target.
 
 Validation for this publication: `renderer_contract.layout`,
 `renderer_contract.compatibility_profile`, `renderer_contract.mesh_plan`,
-`enhanced_renderer.unit`, and enhanced scene startup/presentation smokes for
-P1 through P8 passed in Release. These checks validate the existing route and
-metadata contracts; they do not claim enhanced geometry parity for P1/P3/P4/P6/P7/P8.
+`enhanced_renderer.unit`, and default-route scene smokes for P1 through P8
+passed in Release. Synthetic indexed fixtures cover projected material results
+and fallback callbacks; scene smokes do not claim full-timeline image parity.
 
 #### P6 compatibility-only scene entry gate
 
-The versioned scene geometry entry continues to accept P2/P5 only. The six
-other scenes retain their exact rasterizers and the indexed compatibility
-presentation path; P4/P8 mesh-plan records remain descriptive metadata, not a
-geometry-adapter registration. `enhanced_renderer.unit` now attempts the
-scene-frame entry with each of P1/P3/P4/P6/P7/P8 and verifies rejection occurs
-before frame activation, with the renderer still reusable afterward.
+The versioned VR-world scene entry accepts P2/P5 only. P1/P3/P4/P8 use the
+projected-scene entry, while P6/P7 stay on indexed effects; P4/P8 mesh plans
+remain descriptive metadata, separate from projected material registration.
+`enhanced_renderer.unit` attempts the VR-world entry with non-world scene IDs
+and verifies rejection occurs before frame activation, with the renderer still
+reusable afterward. It also validates the four projected-scene profiles.
 
 Validation: `enhanced_renderer.unit`,
-`renderer_contract.compatibility_profile`, `renderer_contract.mesh_plan`, and
-all eight enhanced P1..P8 startup/presentation smoke tests passed in Release.
-These smoke tests establish runtime routing and presentation, not visual
-parity for scenes that remain on their existing rasterizers.
+`renderer_contract.compatibility_profile`, `renderer_contract.mesh_plan`, all
+eight default-enhanced P1..P8 scene smokes, and `render.exact_opt_out` passed
+in Release. The scene smokes establish route execution and presentation, not
+full-timeline parity or performance.
 
 #### P6 exact-baseline, indexed-output, and timing comparison
 
@@ -1226,8 +1265,9 @@ enhanced indexed output differed on 474 P2 frames and 219 P5 frames, with 3
 P5 frames identical. Repeated runs were byte-identical within each renderer,
 and enhanced geometry reported no exact fallbacks. Enhanced scale, depth,
 bilinear filtering, worker count, color space, and indexed output were passed
-explicitly by the enhanced capture command; exact defaults and the shipped
-exact-only executable were not changed.
+explicitly by the enhanced capture command; exact capture runs selected
+`--renderer=exact`. The reference default was later changed to enhanced on
+2026-11-21; the shipped executable remains exact-only.
 
 Whole capture-path present interval p50/p95 was 6.943/7.155 ms exact versus
 13.659/17.985 ms enhanced for P2, and 6.948/7.840 ms exact versus
@@ -1397,9 +1437,10 @@ evidence and run results are recorded in the corresponding checklist sections.
 - Enhanced renderer determinism/quality and performance tools:
   `enhanced_renderer_selftest`, `enhanced_renderer_bench`.
 - Scene-level runs: `render.assembly_p4_scene`, `render.assembly_p4_fullframe`,
-  `render.enhanced_p1_scene` through `render.enhanced_p8_scene`, and the
-  `--record` frame capture path. Compatibility-scene smokes prove routing and
-  execution; they do not prove that their geometry uses the enhanced backend.
+  `render.enhanced_p1_scene` through `render.enhanced_p8_scene`,
+  `render.exact_opt_out`, and the `--record` frame capture path. The enhanced
+  scene tests verify default selection plus scene startup; they do not prove
+  full-timeline parity or scene-level performance.
 - Asset contracts: `v3d.crosscheck`, `v3d.viewer_parse`, `virtual.load`,
   `vodka.golden_hash`, `pal.repro`, and `jjdj.repro`.
 

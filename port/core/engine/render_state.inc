@@ -174,6 +174,7 @@
 %define P4_MATERIAL                         64
 %define P4_DRAW_ARGS                        112
 %define P4_FRAME                            176
+%define P4_WORKER                           184
 
 ; P8's original fixed-point scan converter mutates its submitted triangle.
 ; Keep that triangle, material, and edge-walk scratch private to the worker.

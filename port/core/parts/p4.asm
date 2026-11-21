@@ -66,6 +66,9 @@ extern rotate_normals
 extern prep_sort
 extern sort
 extern vk_processorek_nevosolek_draw_triangle
+extern vk_enhanced_begin_projected_scene_frame_v1
+extern vk_enhanced_submit_projected_triangle_v1
+extern vk_enhanced_end_frame
 
 p_len   EQU P4_MESH_TOTAL_VERTICES
 f_len   EQU P4_MESH_TOTAL_FACES
@@ -1795,8 +1798,23 @@ show:
         mov     r12, rdx
         add     r12, RW_SCRATCH + RWS_P4
         mov     [r12 + P4_FRAME], rcx
+        mov     [r12 + P4_WORKER], rdx
         cmp     dword [rel ile], 0
         je      .zexit
+
+        mov     rax, [r12 + P4_FRAME]
+        mov     rdx, [rax + RF_BACKBUFFER]
+        mov     [rax + RF_CURRENT_TARGET], rdx
+        and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
+        mov     rcx, rax
+        mov     rdx, [r12 + P4_WORKER]
+        mov     r8d, VK_RENDER_SCENE_P4
+        call    vk_enhanced_begin_projected_scene_frame_v1
+        test    eax, eax
+        jz      .enhanced_begin_done
+        mov     rax, [r12 + P4_FRAME]
+        or      dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+.enhanced_begin_done:
 
         ; r13 = con block base
         mov     eax, [rel con_a8]
@@ -1823,6 +1841,7 @@ show:
         shl     eax, 3
         lea     rbx, [rel con3]
         mov     eax, [rbx+rax]              ; map index 0..3
+        mov     [r12 + P4_MATERIAL + RM_KIND], eax
         lea     rdx, [rel map_sel_tab]
         movzx   eax, word [rdx + rax*2]
         lea     rbx, [rel sel_base_table]
@@ -1952,6 +1971,8 @@ show:
         mov     eax, dword [r11 + rbx*2]
         mov     [r12 + P4_TRIANGLE + RT_ATTR0 + 8], eax
 .drawing:
+        mov     eax, [r12 + P4_MATERIAL + RM_KIND]
+        mov     [r12 + P4_TRIANGLE + RT_MATERIAL_INDEX], eax
         or      r9b, r9b
         jz      .draw
         ; backface cull (16-bit cross product), negative = hidden
@@ -1968,6 +1989,18 @@ show:
         sub     bx, cx
         js      .hide
 .draw:
+        mov     rax, [r12 + P4_FRAME]
+        test    dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+        jz      .exact_draw
+        mov     dword [r12 + P4_TRIANGLE + RT_FLAGS], 1
+        mov     rcx, [r12 + P4_WORKER]
+        lea     rdx, [r12 + P4_TRIANGLE]
+        lea     r8, [r12 + P4_MATERIAL]
+        sub     rsp, 0x28
+        call    vk_enhanced_submit_projected_triangle_v1
+        add     rsp, 0x28
+        jmp     .hide
+.exact_draw:
         lea     rax, [r12 + P4_DRAW_ARGS]
         mov     edx, [r12 + P4_TRIANGLE + RT_XY + 0]
         mov     [rax], edx
@@ -2005,10 +2038,62 @@ show:
         dec     dword [rel ile]
         jne     .lop
 .zexit:
+        mov     rax, [r12 + P4_FRAME]
+        test    dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+        jz      .enhanced_end_done
+        mov     rcx, [r12 + P4_FRAME]
+        mov     rdx, [r12 + P4_WORKER]
+        sub     rsp, 0x20
+        call    vk_enhanced_end_frame
+        add     rsp, 0x20
+        mov     rax, [r12 + P4_FRAME]
+        and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
+.enhanced_end_done:
         add     rsp, 0x28
         pop     r15
         pop     r14
         pop     r13
+        pop     r12
+        pop     rdi
+        pop     rsi
+        pop     rbx
+        pop     rbp
+        ret
+
+; Exact replay adapter for renderer-owned projected mesh commands. Rebuild the
+; established P4 bridge record from immutable command storage in worker scratch.
+global vk_p4_draw_triangle
+vk_p4_draw_triangle:
+        push    rbp
+        mov     rbp, rsp
+        push    rbx
+        push    rsi
+        push    rdi
+        push    r12
+        sub     rsp, 0x20
+        mov     r12, [rbp + 16]
+        lea     r12, [r12 + RW_SCRATCH + RWS_P4]
+        lea     rdi, [r12 + P4_DRAW_ARGS]
+        mov     rsi, [rbp + 24]
+        mov     ecx, 6
+        rep movsd
+        mov     rsi, [rbp + 24]
+        add     rsi, RT_ATTR0
+        mov     ecx, 3
+        rep movsd
+        mov     rax, [rbp + 32]
+        mov     rax, [rax + RM_TEXTURE0]
+        mov     [r12 + P4_DRAW_ARGS + 40], rax
+        mov     rax, [rbp + 16]
+        mov     rax, [rax + RW_FRAME]
+        mov     rax, [rax + RF_CURRENT_TARGET]
+        mov     [r12 + P4_DRAW_ARGS + 48], rax
+        mov     rax, [rbp + 32]
+        mov     eax, [rax + RM_COLOR_OFFSET]
+        mov     [r12 + P4_DRAW_ARGS + 56], eax
+        lea     rcx, [r12 + P4_DRAW_ARGS]
+        call    vk_processorek_nevosolek_draw_triangle
+        add     rsp, 0x20
         pop     r12
         pop     rdi
         pop     rsi

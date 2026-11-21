@@ -1,5 +1,9 @@
 section .text
 
+extern vk_enhanced_begin_projected_scene_frame_v1
+extern vk_enhanced_submit_projected_triangle_v1
+extern vk_enhanced_end_frame
+
 ; ===================== prepare ================================================
 prepare:
         push    rbp
@@ -243,7 +247,20 @@ show:
         mov     [rbp + P8_WORKER], rdx
         cmp     dword [rel ile], 0
         je      .zexit
-        mov     dword [rbp + P8_MATERIAL + RM_KIND], 1
+        mov     rax, [rbp + P8_FRAME]
+        mov     rdx, [rax + RF_BACKBUFFER]
+        mov     [rax + RF_CURRENT_TARGET], rdx
+        and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
+        mov     rcx, rax
+        mov     rdx, [rbp + P8_WORKER]
+        mov     r8d, VK_RENDER_SCENE_P8
+        call    vk_enhanced_begin_projected_scene_frame_v1
+        test    eax, eax
+        jz      .enhanced_begin_done
+        mov     rax, [rbp + P8_FRAME]
+        or      dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+.enhanced_begin_done:
+        mov     dword [rbp + P8_MATERIAL + RM_KIND], 0
         ; con base in r13 (arena)
         mov     eax, [rel con_a8]
         add     rax, qword [rel Code32_addr]
@@ -262,6 +279,7 @@ show:
         ; con3[eax] : map idx (dd), col (+4, w), vis (+6), phong (+7)
         lea     rbx, [rel con3]
         mov     eax, [rbx+rax]            ; map index 0/1
+        mov     [rbp + P8_MATERIAL + RM_KIND], eax
         lea     rdx, [rel map1_sel]
         movzx   eax, word [rdx + rax*2]
         lea     rbx, [rel sel_base_table]
@@ -396,6 +414,8 @@ movzx   ebx, word [r10 + rdi+4]
 mov     eax, dword [r11 + rbx*2]
         mov     [rbp + P8_TRIANGLE + RT_ATTR0 + 8], eax
 .drawing:
+        mov     eax, [rbp + P8_MATERIAL + RM_KIND]
+        mov     [rbp + P8_TRIANGLE + RT_MATERIAL_INDEX], eax
         or      r9b, r9b
         jz      .draw
         ; backface cull (w x_1..y_3, 16-bit math)
@@ -412,6 +432,18 @@ mov     eax, dword [r11 + rbx*2]
         sub     bx, cx
         jle     .hide
 .draw:
+        mov     rax, [rbp + P8_FRAME]
+        test    dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+        jz      .exact_draw
+        mov     dword [rbp + P8_TRIANGLE + RT_FLAGS], 1
+        mov     rcx, [rbp + P8_WORKER]
+        lea     rdx, [rbp + P8_TRIANGLE]
+        lea     r8, [rbp + P8_MATERIAL]
+        sub     rsp, 0x28
+        call    vk_enhanced_submit_projected_triangle_v1
+        add     rsp, 0x28
+        jmp     .hide
+.exact_draw:
         sub     rsp, 0x28
         call    face
         add     rsp, 0x28
@@ -421,6 +453,17 @@ mov     eax, dword [r11 + rbx*2]
         dec     dword [rel ile]
         jne     .lop
 .zexit:
+        mov     rax, [rbp + P8_FRAME]
+        test    dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+        jz      .enhanced_end_done
+        mov     rcx, [rbp + P8_FRAME]
+        mov     rdx, [rbp + P8_WORKER]
+        sub     rsp, 0x20
+        call    vk_enhanced_end_frame
+        add     rsp, 0x20
+        mov     rax, [rbp + P8_FRAME]
+        and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
+.enhanced_end_done:
         add     rsp, 0x28
         pop     r15
         pop     r14
@@ -634,6 +677,39 @@ face:
         jne     .draw_2
         add     rsp, 0x20
         pop     r13
+        pop     r12
+        pop     rdi
+        pop     rsi
+        pop     rbx
+        pop     rbp
+        ret
+
+; Exact replay adapter for immutable renderer commands. The face kernel mutates
+; its triangle during edge setup, so stage records in the worker's P8 workspace.
+global vk_p8_draw_triangle
+vk_p8_draw_triangle:
+        push    rbp
+        mov     rbp, rsp
+        push    rbx
+        push    rsi
+        push    rdi
+        push    r12
+        sub     rsp, 0x20
+        mov     r12, [rbp + 16]
+        lea     rdi, [r12 + RW_SCRATCH + RWS_P8 + P8_TRIANGLE]
+        mov     rsi, [rbp + 24]
+        mov     ecx, RT_SIZE / 8
+        rep movsq
+        lea     rdi, [r12 + RW_SCRATCH + RWS_P8 + P8_MATERIAL]
+        mov     rsi, [rbp + 32]
+        mov     ecx, RM_SIZE / 8
+        rep movsq
+        mov     rax, [r12 + RW_FRAME]
+        mov     [r12 + RW_SCRATCH + RWS_P8 + P8_FRAME], rax
+        mov     [r12 + RW_SCRATCH + RWS_P8 + P8_WORKER], r12
+        lea     rbp, [r12 + RW_SCRATCH + RWS_P8]
+        call    face
+        add     rsp, 0x20
         pop     r12
         pop     rdi
         pop     rsi

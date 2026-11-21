@@ -54,11 +54,11 @@ above, with its byte-identical mirror under `reference/source/`.
 - **Architecture:** `port/core/*.asm` is the demo (faithful NASM x64 port of
   TASM parts); `port/platform/*.cpp` is the EOS replacement. The bridge
   (`bridge.cpp`) exposes the only C symbols NASM may call (`vk_*`).
-- **Enhanced renderer:** `VOODKA_REFERENCE.exe --renderer=enhanced` opts into
-  the tiled software path. P2/P5 submit enhanced world geometry; the other
-  scenes pass their unchanged indexed frame through the shared compatibility
-  adapter. `--renderer=exact` remains the default, and shipped `VOODKA.exe`
-  remains exact-only. See `docs/ENHANCED_RENDERER.md`.
+- **Enhanced renderer:** `VOODKA_REFERENCE.exe` defaults to the tiled software
+  path for all 3D geometry. P2/P5 submit world geometry; P1/P3/P4/P8 submit
+  projected triangles through the shared rasterizer; P6/P7 retain their indexed
+  2D effects. `--renderer=exact` selects the explicit exact opt-out. Shipped
+  `VOODKA.exe` remains exact-only. See `docs/ENHANCED_RENDERER.md`.
 - **Memory model:** the whole demo universe is one arena (64MB). The demo
   stores 32-bit `Code32_addr`-relative arena offsets in dwords; add the qword
   `Code32_addr` base before dereferencing. The two VGA overlays are fixed:

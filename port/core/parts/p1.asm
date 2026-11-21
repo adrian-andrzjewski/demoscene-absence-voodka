@@ -69,6 +69,9 @@ extern prep_sort
 ; texture mapper surfaces (txtr.asm)
 extern vk_tm_face
 extern sel_base_table
+extern vk_enhanced_begin_projected_scene_frame_v1
+extern vk_enhanced_submit_projected_triangle_v1
+extern vk_enhanced_end_frame
 
 p_num   EQU 602
 f_num   EQU 1156
@@ -798,6 +801,39 @@ p_calc:
         ret
 
 ; ------------------------------------------------------------------ show ----
+; Exact replay adapter used when a projected enhanced frame cannot complete.
+; The shared renderer retains immutable command records, so copy each one into
+; the scene's worker scratch before invoking the mutating legacy scan converter.
+global vk_p1_draw_triangle
+vk_p1_draw_triangle:
+        push    rbp
+        mov     rbp, rsp
+        push    rbx
+        push    rsi
+        push    rdi
+        sub     rsp, 0x28
+        mov     rax, [rbp + 16]
+        lea     rdi, [rax + RW_SCRATCH + RWS_P1]
+        mov     rsi, [rbp + 24]
+        mov     ecx, RT_SIZE / 8
+        rep movsq
+        mov     rax, [rbp + 16]
+        lea     rdi, [rax + RW_SCRATCH + RWS_P1 + P1_MATERIAL]
+        mov     rsi, [rbp + 32]
+        mov     ecx, RM_SIZE / 8
+        rep movsq
+        mov     rcx, [rbp + 16]
+        mov     rax, [rbp + 16]
+        lea     rdx, [rax + RW_SCRATCH + RWS_P1]
+        lea     r8, [rax + RW_SCRATCH + RWS_P1 + P1_MATERIAL]
+        call    vk_tm_face
+        add     rsp, 0x28
+        pop     rdi
+        pop     rsi
+        pop     rbx
+        pop     rbp
+        ret
+
 show:
         push    rbp
         mov     rbp, rsp
@@ -820,6 +856,20 @@ show:
         mov     rdx, [rdx + rcx*8]
         mov     [r10 + RM_TEXTURE0], rdx
         mov     dword [r10 + RM_KIND], 1
+
+        mov     rax, [rbp + 16]
+        mov     rdx, [rax + RF_BACKBUFFER]
+        mov     [rax + RF_CURRENT_TARGET], rdx
+        and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
+        mov     rcx, rax
+        mov     rdx, [rbp + 24]
+        mov     r8d, VK_RENDER_SCENE_P1
+        call    vk_enhanced_begin_projected_scene_frame_v1
+        test    eax, eax
+        jz      .enhanced_begin_done
+        mov     rax, [rbp + 16]
+        or      dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+.enhanced_begin_done:
 
         mov     eax, [rel zet_tab]
         add     rax, qword [rel Code32_addr]
@@ -897,6 +947,20 @@ show:
         sub     bx, cx
         jge     .hide
 
+        mov     rax, [rbp + 16]
+        test    dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+        jz      .exact_face
+        mov     dword [r11 + RT_FLAGS], 1
+        mov     dword [r11 + RT_MATERIAL_INDEX], 0
+        mov     rcx, [rbp + 24]
+        mov     rdx, r11
+        mov     rax, [rbp + 24]
+        lea     r8, [rax + RW_SCRATCH + RWS_P1 + P1_MATERIAL]
+        sub     rsp, 0x28
+        call    vk_enhanced_submit_projected_triangle_v1
+        add     rsp, 0x28
+        jmp     .hide
+.exact_face:
         mov     rcx, [rbp + 24]
         mov     rdx, r11
         mov     rax, [rbp + 24]
@@ -908,6 +972,18 @@ show:
         add     r12, 4
         dec     ecx
         jnz     .lop
+
+        mov     rax, [rbp + 16]
+        test    dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+        jz      .enhanced_end_done
+        mov     rcx, [rbp + 16]
+        mov     rdx, [rbp + 24]
+        sub     rsp, 0x20
+        call    vk_enhanced_end_frame
+        add     rsp, 0x20
+        mov     rax, [rbp + 16]
+        and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
+.enhanced_end_done:
 
         add     rsp, 0x28
         pop     r15

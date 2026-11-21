@@ -58,6 +58,7 @@ set(VOODKA_REFERENCE_SOURCES
     render_resource_adapter.cpp
     scene_pass_plan.cpp
     scene_mesh_plan.cpp
+    projected_scene_profile.cpp
     scene_indexed_compatibility_profile.cpp
     enhanced_renderer_avx2.cpp
     ${VOODKA_PLATFORM_COMMON_SOURCES}

@@ -1,136 +1,91 @@
-# Optional Enhanced CPU Renderer
+# Enhanced CPU Renderer
 
-The reference executable includes an opt-in tiled renderer for P2/P5 world
-geometry and a shared presentation adapter for the rest of the demo. It remains
-separate from the exact assembly renderer; the shipped `VOODKA.exe` always uses
-the exact path. Enhanced P2/P5 rendering collects world triangles, clips them
-in camera space, rasterizes with fixed-point edge coverage and
-perspective-correct UVs, then resolves to the original 320x200 logical frame.
+`VOODKA_REFERENCE.exe` defaults to the tiled enhanced renderer for every 3D
+scene. `--renderer=exact` selects the existing exact scene rasterizers as an
+explicit fidelity and recovery option. The shipped `VOODKA.exe` remains an
+assembly-only exact build and does not link the C++ enhanced backend.
 
-Run it from a Release build of `VOODKA_REFERENCE.exe`:
+P1, P3, P4, and P8 submit already projected triangles to a shared scene
+adapter. The scene code still owns transforms, face visibility, painter sort,
+UV generation, frame timing, and synchronized effects. P2/P5 use their shared
+VR-world geometry adapter, which owns camera clipping and perspective-correct
+UV interpolation. P6/P7 are indexed 2D effects and keep their scene-owned
+bump-map and water kernels. Logos, tunnel copies, water pages, mirror bakes,
+sun overlays, palette changes, and outros keep their existing ordered passes.
+
+Run a Release build of `VOODKA_REFERENCE.exe` with the default enhanced path:
 
 ```powershell
-.\port\build\Release\VOODKA_REFERENCE.exe --renderer=enhanced
+.\port\build\Release\VOODKA_REFERENCE.exe
 ```
 
-Options:
+Use `--renderer=exact` to opt out, or set `--renderer=enhanced` explicitly.
 
 | Option | Values | Default | Effect |
 |---|---|---|---|
-| `--renderer` | `exact`, `enhanced` | `exact` | Select the renderer in the reference executable. |
+| `--renderer` | `exact`, `enhanced` | `enhanced` | Select the renderer in the reference executable. |
 | `--enhanced-scale` | `1` to `4` | `2` | Internal supersampling scale before palette-aware resolve. |
-| `--enhanced-depth` | `on`, `off` | `on` | Enable inverse-depth testing; `off` preserves painter order. |
-| `--enhanced-filter` | `nearest`, `bilinear` | `bilinear` | Select indexed nearest sampling or palette-space bilinear filtering. |
+| `--enhanced-depth` | `on`, `off` | `on` | Enable inverse-depth testing for world-space triangles; projected scene adapters retain painter ordering. |
+| `--enhanced-filter` | `nearest`, `bilinear` | `bilinear` | Select the inherited indexed texture filter. P3's palette-index sum is always nearest-sampled. |
 | `--enhanced-workers` | `0` to `8` | `0` | Total worker count; `0` selects up to eight available CPUs and `1` runs serially. |
-| `--enhanced-color-space` | `compatibility`, `display`, `linear` | `display` | Select legacy enhanced palette math, display-encoded RGB, or linear-light RGB for filtering. |
+| `--enhanced-color-space` | `compatibility`, `display`, `linear` | `display` | Select palette math for filtering and resolve. |
 | `--enhanced-output` | `indexed`, `ordered-dither`, `rgba` | `indexed` | Select palette output, deterministic palette dithering, or enhanced-only truecolor output. |
 
-For example, `--renderer=enhanced --enhanced-scale=3
---enhanced-depth=off --enhanced-filter=nearest --enhanced-workers=1` runs a
-single-threaded 3x path with painter ordering and nearest texture samples.
-`--enhanced-color-space=compatibility` restores the prior enhanced color mapping;
-`display` and `linear` select normalized VGA display RGB and linear-light
-filtering. The command-line default is `display`. C/C++ callers that leave the
-new `color_space` option at zero keep compatibility behavior. These settings
-apply only to the enhanced renderer; the exact assembly renderer is unchanged.
-The command-line `--enhanced-filter` remains a renderer-wide nearest/bilinear
-choice. Trilinear, anisotropic, and EWA are opt-in per-material V1/V2 sampler
-filters; EWA has no global default or command-line preset.
-The native enhanced geometry hook covers P2/P5; other scenes use their existing
-rasterizers and the shared frame adapter below. Material shading in the
-enhanced geometry path is a palette-aware flat diffuse approximation; it does
-not reproduce the exact renderer's coverage, filtering, or appearance. A bounded
-allocation or tile-bin failure falls back to the exact rasterizer for commands
-that satisfy the exact path's original visibility checks. Enhanced color/depth
-remain in private staging until preparation, tile-bin allocation, and raster
-execution succeed; only then is the indexed target committed. P2/P5 exact
-fallback replays eligible submitted faces in painter order into that unchanged
-target. The reference renderer bounds its combined owned frame storage to 96
-MiB, with additional command (131,072), prepared-primitive (262,144), tile
-reference (8,388,608), and generated-mip cache (8 MiB) ceilings. The frame
-storage budget counts vector capacities, mip-cache storage, and the fixed tile
-preflight table; caller-owned textures/targets and worker stacks are excluded.
-An optional mip chain that cannot fit is skipped and uses the existing
-base-bilinear sampler fallback. If worker startup fails, the enhanced renderer
-keeps its selected output and runs tiles serially.
-
-## Full-timeline scene coverage
-
-`--renderer=enhanced` now routes every presented frame through one enhanced
-presentation handoff. P2 and P5 use the enhanced triangle rasterizer. P1, P3,
-P4, P6, P7, and P8 keep their existing software effects and custom rasterizers;
-the common presenter passes their completed indexed frame and current VGA
-palette through a reusable compatibility adapter. This avoids changing
-scene-specific arithmetic, ordering, animation state, or audio timing.
-
-In `indexed` and `ordered-dither` modes, compatibility frames retain their
-original palette indices. In `rgba` mode, the adapter expands those indices
-using the same rounded six-bit VGA palette conversion as the legacy presenter,
-without modifying the indexed source. P2/P5 continue to use their enhanced
-color resolve. If adapter validation or RGBA allocation fails, presentation
-falls back to the unchanged indexed frame. `--renderer=exact` bypasses both
-enhanced routes and remains the default; `VOODKA.exe` remains exact-only.
-
-This makes output routing consistent across the full timeline, while the
-geometry, texture filtering, and shading upgrades still apply only to P2/P5.
-The adapter is intentionally lossless for the other scenes; their custom
-renderers are not yet expressed as enhanced triangles.
+Trilinear, anisotropic, and EWA remain opt-in per-material sampler filters;
+they have no global default or command-line preset. `display` and `linear`
+select normalized VGA display RGB and linear-light filtering. C/C++ callers
+that leave `color_space` at zero retain compatibility behavior. Exact mode
+bypasses enhanced rendering options.
 
 ## Per-scene backend and fallback capabilities
 
-This matrix describes the active routes in `VOODKA_REFERENCE.exe
---renderer=enhanced`. It is a capability statement for the current adapters,
-not a promise that every exposed low-level renderer API is wired into every
-scene. `--renderer=exact` remains the default, and shipped `VOODKA.exe` remains
-exact-only.
-
-| Scene | Enhanced-reference route | Active scene filtering and output | Failure fallback |
+| Scene | Geometry/effect path in the reference executable | Material behavior | Failure behavior |
 |---|---|---|---|
-| [P1, oko + szklo](../port/core/parts/p1.asm) | Exact scene rasterizer, then indexed compatibility presentation. | Scene-owned indexed sampling; `INDEX8` or lossless palette expansion to `RGBA8`. Ordered dithering is not applied to the completed scene frame. | Keep the completed exact indexed frame if compatibility conversion or RGBA presentation fails. |
-| [P2, swiatynia city](../port/core/parts/p2.asm) | Exact by default; optional native enhanced VR geometry. | The scene adapter uses the global nearest/bilinear filter. Enhanced geometry supports `INDEX8`, ordered-dithered `INDEX8`, and `RGBA8`. | Setup rejection retains the exact route. After enhanced submission begins, bounded-storage/bin-preflight failure discards staged enhanced pixels and replays exact-eligible faces once in painter order into the untouched indexed target. Presentation failure retains the completed indexed frame. |
-| [P3, tunel + wygibasy](../port/core/parts/p3.asm) | Exact tunnel and custom dual-texture rasterizer, then indexed compatibility presentation. | Scene-owned lookup and indexed sampling; `INDEX8` or lossless `RGBA8` expansion. Ordered dithering is not applied to the completed scene frame. | Keep the completed exact indexed frame if compatibility conversion or RGBA presentation fails. |
-| [P4, processorek Nevosolek](../port/core/parts/p4.asm) | Exact scene rasterizer (bounded NASM in shipped `VOODKA.exe`; paired C++ model in `VOODKA_REFERENCE.exe`), then the generic indexed compatibility presenter. The uncalled source `face` body is retained behind `VOODKA_ASSEMBLE_P4_LEGACY_FACE_REFERENCE` and omitted from default binaries. Its mesh plan is descriptive metadata; no enhanced geometry adapter is active. | Scene-owned indexed sampling; `INDEX8` or lossless `RGBA8` expansion. Ordered dithering is not applied to the completed scene frame. | Keep the completed exact indexed frame if RGBA output is unavailable. There is no enhanced-geometry fallback path for P4. |
-| [P5, torus ustep village](../port/core/parts/p5.asm) | Exact by default; optional native enhanced VR geometry. | The scene adapter uses the global nearest/bilinear filter. Enhanced geometry supports `INDEX8`, ordered-dithered `INDEX8`, and `RGBA8`. | Setup rejection retains the exact route. After enhanced submission begins, bounded-storage/bin-preflight failure discards staged enhanced pixels and replays exact-eligible faces once in painter order into the untouched indexed target. Presentation failure retains the completed indexed frame. |
-| [P6, gratki](../port/core/parts/p6.asm) | Exact indexed bump-map kernel, then indexed compatibility presentation. | Fixed scene-owned bump lookup; `INDEX8` or lossless `RGBA8` expansion. The enhanced texture filter and ordered-dither options do not alter the completed bump frame. | Keep the completed exact indexed frame if compatibility conversion or RGBA presentation fails. |
-| [P7, gratki + woda](../port/core/parts/p7.asm) | Exact indexed phase mixer and serial ripple renderer, then indexed compatibility presentation. | Fixed scene-owned water sampling and palette phases; `INDEX8` or lossless `RGBA8` expansion. The enhanced texture filter and ordered-dither options do not alter the completed water frame. | Keep the completed exact indexed frame if compatibility conversion or RGBA presentation fails. |
-| [P8, nad czerwonym lampa](../port/core/parts/p8.asm) | Exact scene rasterizer and environment lookup, then the generic indexed compatibility presenter. Its mesh plan is descriptive metadata; no enhanced geometry adapter is active. | Scene-owned indexed sampling; `INDEX8` or lossless `RGBA8` expansion. Ordered dithering is not applied to the completed scene frame. | Keep the completed exact indexed frame if RGBA output is unavailable. There is no enhanced-geometry fallback path for P8. |
+| [P1, oko + szklo](../port/core/parts/p1.asm) | Projected triangles use the shared tiled rasterizer. Scene transforms, face sort, culling, and logo/palette timing remain in P1. | Texture is 256x200; UVs come from `attr0`; inherited nearest/bilinear filtering and palette-aware resolve apply. | If adapter setup fails, P1 uses `vk_tm_face`. Later collection or bounded-storage failure replays copied triangles through the scene's exact callback into the untouched indexed target. |
+| [P2, swiatynia city](../port/core/parts/p2.asm) | Native enhanced VR-world geometry. Scene water, picture, and palette passes retain their scheduled order. | World adapter uses configured filter, output, and depth policy. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
+| [P3, tunel + wygibasy](../port/core/parts/p3.asm) | Projected triangles use the shared tiled rasterizer; tunnel lookup, rolling-screen copy, scene sorting, and culling remain in P3. | `attr1` feeds the 256x152 `map`; `attr0` feeds the 256x200 `lgmap`; raw 8-bit indices are summed modulo 256. Both channels use nearest sampling so filtering cannot change index arithmetic. | Setup failure keeps P3's exact dual-map face routine. Later failure replays immutable command copies through its worker-scratch exact callback. |
+| [P4, processorek Nevosolek](../port/core/parts/p4.asm) | Projected triangles use the shared tiled rasterizer; P4 retains mesh transforms, depth sort, visibility, logo, and outro. | Four material selectors describe one 256x172 texture and three 256x200 textures. Scene UVs use `attr0`; each material applies its face palette-index offset. | Setup failure uses the active exact P4 rasterizer. Later failure reconstructs its bounded draw record and replays commands through the exact callback. |
+| [P5, torus ustep village](../port/core/parts/p5.asm) | Native enhanced VR-world geometry. The torus, mirror bake, water polygon, ripple update, and palette passes retain scene order. | World adapter uses configured filter, output, and depth policy. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
+| [P6, gratki](../port/core/parts/p6.asm) | Indexed bump-map effect; it has no 3D geometry. | Scene-owned lookup, index banks, and palette timing remain unchanged. | Indexed compatibility presentation keeps the completed indexed frame if conversion or RGBA output is unavailable. |
+| [P7, gratki + woda](../port/core/parts/p7.asm) | Indexed phase mixer and ripple renderer; it has no 3D geometry. | Scene-owned source sampling, page swap, palette phases, and frame order remain unchanged. | Indexed compatibility presentation keeps the completed indexed frame if conversion or RGBA output is unavailable. |
+| [P8, nad czerwonym lampa](../port/core/parts/p8.asm) | Projected triangles use the shared tiled rasterizer; P8 retains transforms, painter sort, environment lookup, sun, flashes, and outro. | Two material selectors describe 256x172 and 256x200 textures. Scene UVs use `attr0`; each material applies its face palette-index offset. | Setup failure uses P8's exact face rasterizer. Later failure replays worker-scratch copies through the exact callback. |
 
-P2/P5 are the only scenes whose triangles enter the enhanced geometry
-backend. Their exact fallback is deliberately narrower than a claim of
-whole-scene parity: `drawExact` replays a submitted triangle only when its
-`RT_FLAGS` exact-eligibility bit is set, because enhanced clipping and
-two-sided visibility can accept faces the legacy renderer would reject. The
-other six scenes never enter enhanced geometry; their exact indexed raster
-output already exists before the presenter runs. If palette expansion or the
-RGBA presenter fails, the D3D11 presenter uses that indexed frame and palette.
+Projected adapters use affine screen-space interpolation because their scene
+code has already projected vertices and supplied legacy 8.8 UVs. They disable
+depth testing for the command and preserve scene submission order. The world
+adapter keeps its perspective correction, clipping, depth policy, and existing
+exact-eligibility bit. Enhanced pixels remain in private staging until resource
+and tile-bin preflight plus rasterization succeed; exact callbacks write into
+the original target if those steps fail. The reference renderer caps owned
+frame storage at 96 MiB, commands at 131,072, prepared primitives at 262,144,
+tile references at 8,388,608, and generated mips at 8 MiB. Caller-owned
+textures, targets, and worker stacks are outside that budget. If worker startup
+fails, rendering remains enhanced and uses the serial tile path.
 
-`VoodkaRenderSceneProfileV1` publishes the per-frame P2/P5 backend and output
-masks. `VoodkaRenderIndexedCompatibilityProfileV1` publishes exact and
-compatibility-presentation support for P1/P3/P6/P7 and identifies their
-source-owned effects. P4/P8 use the generic compatibility handoff; their mesh
-plans do not advertise an active enhanced geometry route. These existing
-contracts are intentionally kept separate because geometry submission,
-indexed effects, and mesh descriptions have different owners and lifetimes.
-The routes are selected by [`beginSceneFrameV1`](../port/platform/enhanced_renderer.cpp)
-for P2/P5 and the reference presenter at
-[`d3d11_present.cpp`](../port/platform/d3d11_present.cpp); the compatibility
-effect profiles are defined in
-[`scene_indexed_compatibility_profile.cpp`](../port/platform/scene_indexed_compatibility_profile.cpp).
-The scene-frame entry point rejects every scene ID other than P2 and P5;
-`enhanced_renderer.unit` guards the six compatibility-only IDs against entering
-the geometry adapter.
+## Validation status
 
-The bounded-storage failure test forces the combined frame/bin footprint above
-its configured safety ceiling after all primitives are prepared. It verifies
-that the indexed target receives only the complete exact callback replay and
-that no partially rasterized enhanced image is published. Full synchronized
-P2/P5 captures were rerun after this change: retained exact baseline anchors
-matched, VBL/ModPos timelines aligned for all 696 paired frames, palettes were
-identical, and repeated enhanced runs were deterministic. The tile sweep kept
-the same checksums and raster-work counts across scales 1/2/4, tile sizes, and
-worker counts. See the P6 evidence in
-[`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md#p6-bounded-frame-storage-and-exact-fallback)
-for timing and scope limits.
+`enhanced_renderer.unit` exercises projected sampling for P1/P3/P4/P8,
+P3's dual-map index addition, per-scene exact fallback callbacks, clipping,
+coverage, filtering, palette output, bounded storage, and worker consistency.
+The eight `render.enhanced_pN_scene` CTests run without renderer or quality
+overrides; `render.exact_opt_out` checks that explicit exact rendering still
+starts. The P1-through-P8 launches all completed in the validated run, and a
+direct default P1 launch confirmed the enhanced-default and six-scene geometry
+startup messages in `voodka.log`. Recorded P1/P3/P4/P8 frames reported nonzero
+enhanced primitive counts and no fallback, and one frame from each scene was
+inspected visually. The scene runs do not establish whole-demo visual
+equivalence or hardware-independent frame-time claims. Synchronized P2/P5
+capture evidence and its timing limits are recorded in
+[`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md#p6-bounded-frame-storage-and-exact-fallback).
+
+The Release `enhanced_renderer_bench --color-space display` run on an AMD
+Ryzen 5 3600 (12 logical processors) measured the synthetic mixed-128 triangle
+workload at three internal scales. Median indexed render times were 10.56 ms
+serial / 2.24 ms automatic (4.69x) at 320x200, 42.84 / 10.06 ms (4.26x) at
+640x400, and 168.62 / 37.62 ms (4.54x) at 1280x800. Checksums matched across
+worker counts. This tests the shared raster core and worker scaling; it does
+not include scene assembly or D3D presentation and does not predict P1/P3/P4/P8
+frame time.
 
 ## Palette and truecolor output
 
@@ -913,9 +868,10 @@ target so a later sample cannot overwrite an earlier one.
 Only enhanced-mode runs pass explicit `--enhanced-scale=1`,
 `--enhanced-depth=on`, `--enhanced-filter=bilinear`,
 `--enhanced-workers=1`, `--enhanced-color-space`, and
-`--enhanced-output=indexed` options. The exact renderer remains the default,
-and the shipped `VOODKA.exe` remains exact-only. The capture verifies the
-configured opt-in path; it does not change any default setting.
+`--enhanced-output=indexed` options. Exact capture commands explicitly select
+`--renderer=exact`; `VOODKA_REFERENCE.exe` now defaults to enhanced, while the
+shipped `VOODKA.exe` remains exact-only. These captures compare explicit
+renderer modes and do not change the runtime defaults.
 
 `frames.raw` retains the existing 320x200 indexed image plus 768-byte palette
 record. Reference capture adds `frames.csv`, one row per saved presentation,
@@ -953,8 +909,9 @@ common lengths. The enhanced P2 p50 present interval was 1.97x the exact
 interval in this capture; P5 was 1.06x. These QPC intervals include the
 unpaced replay, D3D presentation, recording/file I/O, and host scheduling. They
 are whole capture-path observations, not isolated rasterizer benchmarks or a
-general performance guarantee. P2's measured cost reinforces keeping enhanced
-rendering opt-in.
+general performance guarantee. P2's measured cost remains a performance risk
+for the enhanced default; users can select exact mode, and the scene adapter
+still needs workload-specific optimization evidence.
 
 The exact P2 palette-transition and P5 water-motion sample pairs were converted
 to PNG and visually inspected. They show the configured enhanced output next

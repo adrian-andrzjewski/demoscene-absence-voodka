@@ -52,6 +52,9 @@ extern eos_dispatch
 extern white
 extern sel_base_table
 extern len
+extern vk_enhanced_begin_projected_scene_frame_v1
+extern vk_enhanced_submit_projected_triangle_v1
+extern vk_enhanced_end_frame
 
 ; engine surfaces (engine.asm) - same globals used by oko + szklo/swiatynia city (P1/P2)
 extern shape_addr
@@ -930,6 +933,16 @@ show:
         lea     rdi, [rax + r15]
         mov     rax, [rbp + 16]
         mov     [rax + RF_CURRENT_TARGET], rdi
+        and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
+        mov     rcx, rax
+        mov     rdx, [rbp + 24]
+        mov     r8d, VK_RENDER_SCENE_P3
+        call    vk_enhanced_begin_projected_scene_frame_v1
+        test    eax, eax
+        jz      .enhanced_begin_done
+        mov     rax, [rbp + 16]
+        or      dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+.enhanced_begin_done:
 
         ; arena bases for tables
         mov     rbx, [rel con_a]
@@ -1021,6 +1034,20 @@ show:
         imul    cx, ax
         sub     bx, cx
         jge     .hide
+        mov     rax, [rbp + 16]
+        test    dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+        jz      .exact_face
+        mov     dword [r11 + RT_FLAGS], 1
+        mov     dword [r11 + RT_MATERIAL_INDEX], 0
+        mov     rcx, [rbp + 24]
+        mov     rdx, r11
+        mov     rax, [rbp + 24]
+        lea     r8, [rax + RW_SCRATCH + RWS_P3 + P3_MATERIAL]
+        sub     rsp, 0x20
+        call    vk_enhanced_submit_projected_triangle_v1
+        add     rsp, 0x20
+        jmp     .hide
+.exact_face:
         mov     rcx, [rbp + 24]
         mov     rdx, r11
         mov     rax, [rbp + 24]
@@ -1032,6 +1059,18 @@ show:
         add     rsi, 4
         dec     ecx
         jnz     .lop
+
+        mov     rax, [rbp + 16]
+        test    dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+        jz      .enhanced_end_done
+        mov     rcx, [rbp + 16]
+        mov     rdx, [rbp + 24]
+        sub     rsp, 0x20
+        call    vk_enhanced_end_frame
+        add     rsp, 0x20
+        mov     rax, [rbp + 16]
+        and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
+.enhanced_end_done:
 
         add     rsp, 0x28
         pop     r15
@@ -1051,6 +1090,39 @@ section .data
 .posB: dq 0
 
 section .text
+
+; Exact replay adapter for the shared projected-triangle renderer. The source
+; rasterizer sorts and mutates triangle vertices, so replay from worker-owned
+; copies rather than the immutable renderer command.
+global vk_p3_draw_triangle
+vk_p3_draw_triangle:
+        push    rbp
+        mov     rbp, rsp
+        push    rbx
+        push    rsi
+        push    rdi
+        sub     rsp, 0x28
+        mov     rax, [rbp + 16]
+        lea     rdi, [rax + RW_SCRATCH + RWS_P3 + P3_TRIANGLE]
+        mov     rsi, [rbp + 24]
+        mov     ecx, RT_SIZE / 8
+        rep movsq
+        mov     rax, [rbp + 16]
+        lea     rdi, [rax + RW_SCRATCH + RWS_P3 + P3_MATERIAL]
+        mov     rsi, [rbp + 32]
+        mov     ecx, RM_SIZE / 8
+        rep movsq
+        mov     rcx, [rbp + 16]
+        mov     rax, [rbp + 16]
+        lea     rdx, [rax + RW_SCRATCH + RWS_P3 + P3_TRIANGLE]
+        lea     r8, [rax + RW_SCRATCH + RWS_P3 + P3_MATERIAL]
+        call    face
+        add     rsp, 0x28
+        pop     rdi
+        pop     rsi
+        pop     rbx
+        pop     rbp
+        ret
 
 ; ---------------------------------------------------------------- face ------
 ; Dual-texture rasterizer. Port of tunel + wygibasy (P3)'s face with self-modifying steps ->

@@ -432,11 +432,11 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         }
         const std::string renderer = optionValue("--renderer");
         const std::string enhancedOutput = optionValue("--enhanced-output");
-        if (renderer.empty() || renderer == "exact") {
-            vk::logPrint("[app] renderer=exact (default)\n");
+        if (renderer == "exact") {
+            vk::logPrint("[app] renderer=exact\n");
             if (!enhancedOutput.empty() && enhancedOutput != "indexed")
                 vk::logPrint("[app] --enhanced-output requires --renderer enhanced; using indexed output\n");
-        } else if (renderer == "enhanced") {
+        } else if (renderer.empty() || renderer == "enhanced") {
             VoodkaEnhancedRendererOptions options{
                 VK_ENHANCED_RENDERER_TILED, 2, 1,
                 VK_ENHANCED_FILTER_BILINEAR, 0,
@@ -496,13 +496,14 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                         ? "ordered-dither"
                         : outputMode == VK_ENHANCED_OUTPUT_RGBA8
                             ? "rgba" : "indexed";
-                vk::logPrint("[app] renderer=enhanced scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u\n",
+                vk::logPrint("[app] renderer=enhanced%s scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u\n",
+                             renderer.empty() ? " (default)" : "",
                              options.scale, options.zbuffer ? "on" : "off",
                              options.filter == VK_ENHANCED_FILTER_BILINEAR
                                  ? "bilinear" : "nearest",
                              colorSpaceName, outputName,
                              options.workers);
-                vk::logPrint("[app] enhanced pipeline enabled: P2/P5 use enhanced world geometry; other scenes use the shared indexed-frame adapter\n");
+                vk::logPrint("[app] enhanced mesh geometry: P1/P2/P3/P4/P5/P8; indexed effects: P6/P7\n");
             } else {
                 vk::logPrint("[app] invalid or unavailable enhanced renderer options; using exact renderer\n");
             }

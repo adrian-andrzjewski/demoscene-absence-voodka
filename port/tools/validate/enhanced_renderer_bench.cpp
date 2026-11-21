@@ -1580,6 +1580,13 @@ extern "C" void vk_get_palette(uint8_t* rgb768) {
     std::memcpy(rgb768, g_palette.data(), g_palette.size());
 }
 
+extern "C" const VoodkaEnhancedProjectedSceneProfileV1*
+vk_render_get_enhanced_projected_scene_profile_v1(uint32_t) {
+    // This benchmark exercises only the public triangle API; scene profiles
+    // and their assembly fallback callbacks belong to VOODKA_REFERENCE.
+    return nullptr;
+}
+
 extern "C" void vk_tm_face(VoodkaRenderWorkerContext*,
                             const VoodkaRenderTriangle*,
                             const VoodkaRenderMaterial*) {

@@ -536,19 +536,19 @@ covers the VR *world* engine (swiatynia city/torus ustep village (P2/P5)/VIRTUAL
 
 ---
 
-### 10.5 Optional enhanced-reference route
+### 10.5 Enhanced reference route
 
-The `VOODKA_REFERENCE.exe --renderer=enhanced` option changes geometry
-rasterization only for the swiatynia city/torus ustep village (P2/P5) world
-passes. Exact mode remains the default and the shipped `VOODKA.exe` remains
-assembly-only. Enhanced geometry is rendered into private staging; the
-reference renderer limits its owned frame storage to 96 MiB and preflights
-command, primitive, and tile-reference bounds before committing output. If
-enhanced preparation or tile-bin planning fails after submissions, exact-
-eligible faces replay in painter order into the untouched indexed target. The
-exact route and its world/effect ordering are unchanged. See
-[`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities)
-for the full per-scene output and fallback contract.
+`VOODKA_REFERENCE.exe` now defaults to enhanced geometry. P2/P5 continue to
+use the shared VR-world adapter described here; P1/P3/P4/P8 use projected
+triangle adapters documented in
+[`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities).
+`--renderer=exact` selects the exact reference path, and shipped `VOODKA.exe`
+remains assembly-only. P2/P5 enhanced geometry is rendered into private
+staging; the reference renderer limits its owned frame storage to 96 MiB and
+preflights command, primitive, and tile-reference bounds before committing
+output. If preparation or tile-bin planning fails after submissions,
+exact-eligible faces replay in painter order into the untouched indexed
+target. Scene effect ordering and timing remain unchanged.
 
 ## 11. How assets are referenced (the full chain)
 

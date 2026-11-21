@@ -8,10 +8,10 @@ holds the reconstruction and validation notes for the active port.
 
 | Document | Topic |
 | --- | --- |
-| [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md) | all-scene renderer assessment, modular target architecture, and migration checklist |
+| [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md) | all-scene renderer assessment, current enhanced geometry routes, and migration record |
 | [TEXTURE_FILTERING_ARCHITECTURE.md](TEXTURE_FILTERING_ARCHITECTURE.md) | palette-aware filtering proposal, deterministic capture evidence, and implementation roadmap |
 | [`BUILDING.md`](BUILDING.md) | Build, run, test, and tool reference for `port/` |
-| [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) | opt-in tiled CPU renderer for the reference executable |
+| [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) | default tiled CPU renderer for reference-executable 3D geometry and exact opt-out |
 | [`PORTING_NOTES.md`](PORTING_NOTES.md) | Architecture, ABI, memory model, and hard-won invariants |
 | [`ASSET_FORMATS.md`](ASSET_FORMATS.md) | reconstructed binary formats and color pipeline |
 | [`ASSETS.md`](ASSETS.md) | the 76-entry archive inventory |

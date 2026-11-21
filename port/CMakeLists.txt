@@ -361,6 +361,7 @@ set_tests_properties(cpu_renderer.crosscheck PROPERTIES SKIP_RETURN_CODE 77)
 add_executable(enhanced_renderer_selftest
     tools/validate/enhanced_renderer_selftest.cpp
     platform/enhanced_renderer.cpp
+    platform/projected_scene_profile.cpp
     platform/render_resource_adapter.cpp
     platform/enhanced_renderer_avx2.cpp)
 target_compile_definitions(enhanced_renderer_selftest PRIVATE
@@ -1323,13 +1324,11 @@ add_test(NAME audio.reference_demo_close
          COMMAND VOODKA_REFERENCE --libxmp-audio --scene oko-szklo --auto-close-ms 2000)
 set_tests_properties(audio.reference_demo_close PROPERTIES TIMEOUT 30)
 add_test(NAME render.enhanced_p2_scene
-         COMMAND VOODKA_REFERENCE --libxmp-audio --renderer=enhanced
-                 --enhanced-output=rgba --enhanced-workers=4
+         COMMAND VOODKA_REFERENCE --libxmp-audio
                  --part 2 --auto-close-ms 2500)
 set_tests_properties(render.enhanced_p2_scene PROPERTIES TIMEOUT 30)
 add_test(NAME render.enhanced_p5_scene
-         COMMAND VOODKA_REFERENCE --libxmp-audio --renderer=enhanced
-                 --enhanced-output=rgba --enhanced-workers=4
+         COMMAND VOODKA_REFERENCE --libxmp-audio
                  --part 5 --auto-close-ms 2500)
 set_tests_properties(render.enhanced_p5_scene PROPERTIES TIMEOUT 30)
 foreach(part RANGE 1 8)
@@ -1337,11 +1336,15 @@ foreach(part RANGE 1 8)
         continue()
     endif()
     add_test(NAME render.enhanced_p${part}_scene
-             COMMAND VOODKA_REFERENCE --libxmp-audio --renderer=enhanced
-                     --enhanced-output=rgba --enhanced-workers=4
+             COMMAND VOODKA_REFERENCE --libxmp-audio
                      --part ${part} --auto-close-ms 2500)
     set_tests_properties(render.enhanced_p${part}_scene PROPERTIES TIMEOUT 30)
 endforeach()
+add_test(NAME render.exact_opt_out
+         COMMAND VOODKA_REFERENCE --libxmp-audio --renderer=exact
+                 --part 1 --auto-close-ms 1500)
+set_tests_properties(render.exact_opt_out PROPERTIES
+    TIMEOUT 30)
 
 add_test(NAME audio.production_reference_rejected
          COMMAND VOODKA --libxmp-audio --scene oko-szklo)
@@ -1463,6 +1466,7 @@ set(VOODKA_INTEGRATION_TESTS
     render.enhanced_p6_scene
     render.enhanced_p7_scene
     render.enhanced_p8_scene
+    render.exact_opt_out
     audio.production_reference_rejected)
 if(Python3_Interpreter_FOUND)
     list(APPEND VOODKA_INTEGRATION_TESTS
@@ -1643,6 +1647,7 @@ set_property(TEST
     render.enhanced_p6_scene
     render.enhanced_p7_scene
     render.enhanced_p8_scene
+    render.exact_opt_out
     APPEND PROPERTY LABELS "requires-d3d11")
 
 # These probes activate the machine's default WASAPI render endpoint and

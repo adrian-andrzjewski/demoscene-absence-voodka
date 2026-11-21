@@ -17,8 +17,17 @@ vk_enhanced_begin_scene_frame_v1:
         xor     eax, eax
         ret
 
+global vk_enhanced_begin_projected_scene_frame_v1
+vk_enhanced_begin_projected_scene_frame_v1:
+        xor     eax, eax
+        ret
+
 global vk_enhanced_submit_triangle
 vk_enhanced_submit_triangle:
+        ret
+
+global vk_enhanced_submit_projected_triangle_v1
+vk_enhanced_submit_projected_triangle_v1:
         ret
 
 global vk_enhanced_submit_point
