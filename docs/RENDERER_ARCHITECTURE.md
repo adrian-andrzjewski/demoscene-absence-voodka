@@ -910,9 +910,9 @@ scene-kernel parity captures.
   a specialized pixel/shading kernel selected once per triangle/material.
 - [x] Keep P4 NASM production raster and C++ parity model paired until the new
   shared core passes `processorek_nevosolek.raster` and full-frame fixtures.
-- [ ] Do not route a scene through `vk_tm_face` merely because its input can be
-  converted to the same triangle record; first prove coverage and texel/index
-  identity.
+- [x] Inventory live `vk_tm_face` routes and retain scene-local rasterizers
+  unless both coverage and texel/index identity are proven. No P3/P4/P8 route
+  currently meets that bar.
 
 #### P4 scanline comparison findings and evidence
 
@@ -945,6 +945,32 @@ wrapping dual-index sum; P4/P8 require the single-texture offset operation
 and their directional clipping semantics. The evidence does not justify
 sending any of these scenes through `vk_tm_face`; clipping, span transitions,
 and pixel writes remain in their specialized kernels.
+
+#### Shared exact-face route boundary
+
+The live exact call-site audit finds `vk_tm_face` in P1
+([`p1.asm:904`](../port/core/parts/p1.asm)) and the shared VR face walker
+([`p2draw.asm:318`](../port/core/engine/p2draw.asm), used by P2/P5). The
+`txtr_selftest` shim is test-only. P3, P4, and P8 call their own face
+routines; none calls `vk_tm_face`.
+
+This is a behavior boundary, not a record-layout limitation. `vk_tm_face`
+samples one texture with one UV stream and writes the fetched index directly.
+P3 samples `map` and `lgmap` with independent UV streams and stores their
+8-bit wrapping sum. P4 uses the bounded P4 scanner, whose packed UV stepping,
+face color offset, directional span handling, and x=319 right-to-left edge
+case are covered by its own raster parity test. P8 selects a per-face map and
+plane/phong path, then applies the face color offset in its local rasterizer.
+Converting those inputs to `RenderTriangle` can describe coordinates and
+attributes, but does not make the destination coverage or resulting palette
+index identical. No call was rerouted; a future route change needs targeted
+coverage and texel/index differential fixtures before changing these owners.
+
+The unchanged route audit was checked against `txtr.crosscheck`,
+`swiatynia_city.world.crosscheck`, `vr_object_draw.crosscheck`,
+`vr_world_loop.crosscheck`, `processorek_nevosolek.raster`, and the synchronized
+P4 full-frame gate. These validate the existing shared exact face path and P4
+specialization; they do not establish P3/P8 full-scene parity with DOS.
 
 #### Shared setup implementation and validation
 
@@ -1007,9 +1033,9 @@ the existing EOS query boundary.
 
 The `processorek_nevosolek.raster` randomized/deterministic triangle test and
 the six synchronized complete frame+palette comparisons passed in Release.
-This closes the P4 shared-scanline parity gate; the later checklist item about
-`vk_tm_face` remains separate because no equivalence evidence justifies
-routing P3/P4/P8 through that kernel.
+This closes the P4 shared-scanline parity gate. The shared exact-face route
+boundary remains explicit: no equivalence evidence justifies routing P3/P4/P8
+through `vk_tm_face`.
 
 ### P5 — Give effects a common ownership contract
 
