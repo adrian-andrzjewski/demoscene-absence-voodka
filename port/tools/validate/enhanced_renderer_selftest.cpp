@@ -2834,6 +2834,19 @@ bool testAllScenePresentationAdapter() {
             VK_RENDER_INDEXED_EFFECT_LOGO_OVERLAY |
             VK_RENDER_INDEXED_EFFECT_PALETTE_EVENTS,
         0};
+    const VoodkaRenderIndexedCompatibilityProfileV1 p7CompatibilityProfile{
+        VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_V1_SIZE,
+        VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_VERSION_1,
+        VK_RENDER_SCENE_P7,
+        VK_RENDER_BACKEND_CAP_EXACT |
+            VK_RENDER_BACKEND_CAP_COMPATIBILITY_PRESENTATION,
+        VK_RENDER_OUTPUT_CAP_INDEXED | VK_RENDER_OUTPUT_CAP_RGBA8_SRGB,
+        VK_RENDER_PIXEL_FORMAT_INDEX8,
+        VK_RENDER_PALETTE_FORMAT_DAC_RGB6,
+        VK_RENDER_INDEXED_EFFECT_PHASE_IMAGE_MIX |
+            VK_RENDER_INDEXED_EFFECT_WATER_SIMULATION |
+            VK_RENDER_INDEXED_EFFECT_PALETTE_EVENTS,
+        0};
     if (!check(vk_enhanced_configure(&options) != 0,
                "legacy frame adapter setup", "could not select tiled renderer") ||
         !check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0,
@@ -2987,6 +3000,27 @@ bool testAllScenePresentationAdapter() {
                    &invalidProfile) == VK_ENHANCED_PRESENTATION_FALLBACK,
                "indexed effect compatibility validation",
                "reserved profile bits were accepted"))
+        return false;
+
+    if (!check(vk_enhanced_prepare_present_frame_v1(
+                   indexedFrame.data(), kPitch, g_palette.data(),
+                   &p7CompatibilityProfile) ==
+                   VK_ENHANCED_PRESENTATION_COMPATIBILITY,
+               "P7 ripple compatibility route",
+               "water simulation profile did not retain indexed output") ||
+        !check(vk_enhanced_take_rgba_frame(&rgba) != 0,
+               "P7 ripple compatibility route",
+               "water simulation profile did not produce compatibility output"))
+        return false;
+
+    invalidProfile = p7CompatibilityProfile;
+    invalidProfile.backend_capabilities |=
+        VK_RENDER_BACKEND_CAP_ENHANCED_GEOMETRY;
+    if (!check(vk_enhanced_prepare_present_frame_v1(
+                   indexedFrame.data(), kPitch, g_palette.data(),
+                   &invalidProfile) == VK_ENHANCED_PRESENTATION_FALLBACK,
+               "indexed effect parallelism gate",
+               "effect compatibility profile entered the geometry backend"))
         return false;
 
     const VoodkaEnhancedRendererOptions exactOptions{

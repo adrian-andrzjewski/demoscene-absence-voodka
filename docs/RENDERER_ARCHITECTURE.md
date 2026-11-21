@@ -1044,7 +1044,7 @@ through `vk_tm_face`.
 - [x] Keep simulation updates and draws in their original order. Use shared
   helpers only for identical row-copy, bounds, palette, or fixed-point
   operations.
-- [ ] Gate parallel execution per effect capability; keep stateful ripple
+- [x] Gate parallel execution per effect capability; keep stateful ripple
   updates serial unless a separate deterministic update model is proven.
 
 #### P5 effect source, target, palette, scratch, and phase inventory
@@ -1129,6 +1129,37 @@ tests and the P2, P5, and P7 enhanced scene smoke gates passed. The scene
 smokes establish that those paths start and present; they do not claim
 complete per-frame parity. The recurrence oracle validates the extracted
 arithmetic directly, and scene-owned ordering code was left in place.
+
+#### P5 effect scheduling and parallelism decision
+
+Worker dispatch is currently confined to `rasterizeTiles()`: prepared
+geometry is binned in submission order, and each worker owns disjoint output
+tiles while replaying each tile's primitive references in that order. The
+parallel threshold is checked after geometry preparation and depends on tile
+count, primitive count, and available workers. This is the only production
+path into `WorkerExecutor::run`.
+
+Scene-owned effects stay outside that executor. P2/P5 world geometry can use
+the tile path, but their separate ripple draw/update routines remain direct,
+serial calls at their original frame boundaries. P6 bump and P7 phase mix,
+water draw, and ripple update also run in their owning assembly scene loops.
+P1/P3/P6/P7 indexed compatibility profiles label those source-owned effects
+and require the exact plus compatibility-presentation backend; they do not
+create geometry commands. Profile validation rejects an enhanced-geometry
+capability on that route. No effect-specific parallel update model is
+introduced, so the ripple pages, drop state, palette events, and frame
+sequence retain one serial owner.
+
+The available checks cover both sides of this boundary:
+`enhanced_renderer.parallel` compares serial and multithreaded tile output;
+`renderer_contract.pass_plan` locks draw, ripple-update, wait, and presentation
+order; and `renderer_contract.compatibility_profile` checks P6/P7 effect masks
+and compatibility-only capabilities. `enhanced_renderer.unit` now also
+passes a P7 water-simulation profile through indexed compatibility output and
+rejects that profile when it advertises enhanced geometry.
+The P2/P5/P7 smoke gates passed with the worker-capable enhanced renderer
+configured. No benchmark of effect parallelism was added because these effects
+remain serial and no alternate parallel implementation exists to measure.
 
 ### P6 — Extend enhanced geometry by measured scene need
 
