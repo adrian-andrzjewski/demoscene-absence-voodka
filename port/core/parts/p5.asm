@@ -42,7 +42,7 @@ extern cam_cameraX, cam_cameraY, cam_cameraZ
 extern cam_eyeAX, cam_eyeAY, cam_eyeAZ
 extern vk_make_camera_matrix
 extern vk_load_object
-extern vk_vr_world_render_frame_profiled
+extern vk_vr_world_render_frame_scene_v1
 extern vk_vr_world_profile_p5
 extern vk_prepare_object
 extern vk_draw_object
@@ -468,9 +468,10 @@ scene_torus_ustep_village:
         lea     rax, [rel textury]
         mov     [rel r_tmp_tex], rax
 
-        ; vk_vr_world_render_frame_profiled(..., frame, worker, profile)
-        ; Stack args 5..11 are kol, objects, textury, trace, frame, worker, profile.
-        sub     rsp, 0x60
+        ; vk_vr_world_render_frame_scene_v1(..., profile, scene, ModPos, retrace).
+        ; Stack args 5..14 are kol, objects, textury, trace, frame, worker,
+        ; profile, scene ID, ModPos, and the scene's current retrace delta.
+        sub     rsp, 0x70
         mov     rax, [rel r_tmp_kol]
         mov     [rsp+0x20], rax
         mov     rax, [rel r_tmp_obj]
@@ -478,18 +479,23 @@ scene_torus_ustep_village:
         mov     rax, [rel r_tmp_tex]
         mov     [rsp+0x30], rax
         mov     qword [rsp+0x38], 0
-        mov     rax, [rsp + 0x80]
+        mov     rax, [rsp + 0x90]
         mov     [rsp+0x40], rax
-        mov     rax, [rsp + 0x88]
+        mov     rax, [rsp + 0x98]
         mov     [rsp+0x48], rax
         lea     rax, [rel vk_vr_world_profile_p5]
         mov     [rsp+0x50], rax
+        mov     dword [rsp+0x58], VK_RENDER_SCENE_P5
+        mov     eax, [rel ModPos]
+        mov     [rsp+0x60], rax
+        mov     eax, [rel ramki]
+        mov     [rsp+0x68], rax
         mov     rcx, [rel Code32_addr]
         lea     rdx, [rel torus_ustep_village_world]
         mov     r8d, [rel torus_ustep_village_worldsobjects]
         lea     r9, [rel worldzet]
-        call    vk_vr_world_render_frame_profiled
-        add     rsp, 0x60
+        call    vk_vr_world_render_frame_scene_v1
+        add     rsp, 0x70
 
         call    drawWaterTorusUstepVillage
         call    calculateWaterTorusUstepVillage

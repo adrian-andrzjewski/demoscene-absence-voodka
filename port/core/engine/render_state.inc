@@ -150,6 +150,9 @@
 %define PLS_OBJECT_SLOT                       168
 %define PLS_TEXTURE_SLOT                      172
 %define PLS_OBJECT_VALUE                      176
+%define PLS_SCENE_ADAPTER                     184
+%define PLS_TEXTURE_BASES_READY               188
+%define PLS_TEXTURE_BASES                     192
 %define RWS_SORT_ADDRS                      16384
 %define RWS_SORT_BUCKETS                    16512
 %define RWS_SORT_BUCKET_BYTES               4800
@@ -295,6 +298,7 @@
 %define VK_RENDER_TEXTURE_VIEW_V1_SIZE              64
 %define VK_RENDER_MATERIAL_VIEW_VERSION_1           1
 %define VK_RENDER_MATERIAL_VIEW_V1_SIZE             88
+%define VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY        10
 
 %define VK_RENDER_BACKEND_EXACT                      0
 %define VK_RENDER_BACKEND_ENHANCED_GEOMETRY          1

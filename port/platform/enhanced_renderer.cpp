@@ -1150,6 +1150,17 @@ private:
 
 class EnhancedRenderer {
 public:
+    struct SceneFrameContractStorage {
+        VoodkaRenderFrameDescV1 frame{};
+        VoodkaRenderTargetViewV1 target{};
+        VoodkaRenderPaletteViewV1 palette{};
+        VoodkaRenderSceneProfileV1 profile{};
+        std::array<VoodkaRenderTextureViewV1,
+                   VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY> textures{};
+        std::array<VoodkaRenderMaterialViewV1,
+                   VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY> materials{};
+    };
+
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
     int setTileSizeForBenchmark(uint32_t tileSize) {
@@ -1343,6 +1354,10 @@ public:
     }
 #endif
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+    const VoodkaRenderFrameDescV1* testSceneFrameDescV1() const {
+        return sceneFrameContractActive_ ? &sceneFrameContract_.frame : nullptr;
+    }
+
     uint32_t activeTaskCount() const { return executor_.activeTaskCount(); }
     uint32_t testGetMipLevel(uint64_t textureIdentity, uint32_t levelIndex,
                              uint32_t* width, uint32_t* height,
@@ -1409,9 +1424,52 @@ public:
                     : std::numeric_limits<uint64_t>::max());
     }
 
+    int beginSceneFrameV1(
+        VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
+        uint32_t sceneId, uint32_t modPos, uint32_t retraceDelta,
+        const uint64_t* textureBases, uint32_t textureCount,
+        const VoodkaVrWorldProfileV1* worldProfile) {
+        if (!frame || !worker || !textureBases || !worldProfile ||
+            (sceneId != VK_RENDER_SCENE_P2 && sceneId != VK_RENDER_SCENE_P5) ||
+            worldProfile->size < VK_VR_WORLD_PROFILE_V1_SIZE ||
+            worldProfile->version != VK_VR_WORLD_PROFILE_VERSION_1 ||
+            textureCount == 0 ||
+            worldProfile->texture_slot_count != textureCount ||
+            textureCount > VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY ||
+            worldProfile->texture_table_stride_bytes != sizeof(uint16_t) ||
+            worldProfile->sort_depth_shift !=
+                (sceneId == VK_RENDER_SCENE_P5 ? 4u : 0u) ||
+            worldProfile->sort_depth_shift > 31 ||
+            (worldProfile->sort_direction != VK_VR_WORLD_SORT_NEAR_TO_FAR &&
+             worldProfile->sort_direction != VK_VR_WORLD_SORT_FAR_TO_NEAR) ||
+            !frame->backbuffer || frame->width != kLogicalWidth ||
+            frame->height != kLogicalHeight || frame->pitch < frame->width)
+            return 0;
+
+        const uint64_t targetAddress = frame->current_target
+            ? frame->current_target : frame->backbuffer;
+        const uint64_t targetBytes =
+            static_cast<uint64_t>(frame->height - 1u) * frame->pitch +
+            frame->width;
+        if (targetAddress == 0 || targetBytes < frame->width) return 0;
+
+        if (!beginFrameWithQualityBudget(
+                frame, worker, std::numeric_limits<uint64_t>::max(),
+                reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(targetAddress))))
+            return 0;
+
+        sceneFrameContractActive_ = false;
+        buildSceneFrameContract(sceneId, modPos, retraceDelta, textureBases,
+                                textureCount, *worldProfile, targetAddress,
+                                targetBytes);
+        sceneFrameContractActive_ = true;
+        return 1;
+    }
+
     int beginFrameWithQualityBudget(VoodkaRenderFrameContext* frame,
                                     VoodkaRenderWorkerContext* worker,
-                                    uint64_t additionalProbePixelBudget) {
+                                    uint64_t additionalProbePixelBudget,
+                                    uint8_t* targetBuffer = nullptr) {
         if (options_.renderer != VK_ENHANCED_RENDERER_TILED || activeFrame_ ||
             !frame || !worker || !frame->backbuffer ||
             frame->width != kLogicalWidth || frame->height != kLogicalHeight ||
@@ -1453,7 +1511,8 @@ public:
         width_ = width;
         height_ = height;
         pitch_ = width;
-        backbuffer_ = reinterpret_cast<uint8_t*>(frame->backbuffer);
+        backbuffer_ = targetBuffer ? targetBuffer
+                                   : reinterpret_cast<uint8_t*>(frame->backbuffer);
         std::array<uint8_t, 768> paletteSnapshot{};
         if (frame->palette) {
             std::memcpy(paletteSnapshot.data(),
@@ -1639,6 +1698,7 @@ public:
 #endif
         }
         activeFrame_ = false;
+        sceneFrameContractActive_ = false;
         frame_ = nullptr;
         worker_ = nullptr;
         backbuffer_ = nullptr;
@@ -1648,6 +1708,103 @@ public:
     }
 
 private:
+    void buildSceneFrameContract(
+        uint32_t sceneId, uint32_t modPos, uint32_t retraceDelta,
+        const uint64_t* textureBases, uint32_t textureCount,
+        const VoodkaVrWorldProfileV1& worldProfile, uint64_t targetAddress,
+        uint64_t targetBytes) {
+        sceneFrameContract_ = {};
+        SceneFrameContractStorage& contract = sceneFrameContract_;
+
+        contract.target.struct_size = sizeof(contract.target);
+        contract.target.version = VK_RENDER_TARGET_VIEW_VERSION_1;
+        contract.target.pixels = reinterpret_cast<uint8_t*>(
+            static_cast<uintptr_t>(targetAddress));
+        contract.target.byte_length = targetBytes;
+        contract.target.width = frame_->width;
+        contract.target.height = frame_->height;
+        contract.target.row_stride_bytes = frame_->pitch;
+        contract.target.format = VK_RENDER_PIXEL_FORMAT_INDEX8;
+        contract.target.flags = VK_RENDER_TARGET_FLAG_WRITABLE;
+
+        contract.palette.struct_size = sizeof(contract.palette);
+        contract.palette.version = VK_RENDER_PALETTE_VIEW_VERSION_1;
+        contract.palette.entries = palette_.data();
+        contract.palette.byte_length = palette_.size();
+        contract.palette.content_identity = paletteEpoch_;
+        contract.palette.entry_count = 256;
+        contract.palette.format = VK_RENDER_PALETTE_FORMAT_DAC_RGB6;
+
+        contract.profile.struct_size = sizeof(contract.profile);
+        contract.profile.version = VK_RENDER_SCENE_PROFILE_VERSION_1;
+        contract.profile.scene_id = sceneId;
+        contract.profile.profile_id = 1;
+        contract.profile.backend_capabilities =
+            VK_RENDER_BACKEND_CAP_EXACT |
+            VK_RENDER_BACKEND_CAP_ENHANCED_GEOMETRY;
+        contract.profile.output_capabilities =
+            VK_RENDER_OUTPUT_CAP_INDEXED |
+            VK_RENDER_OUTPUT_CAP_ORDERED_DITHER |
+            VK_RENDER_OUTPUT_CAP_RGBA8_SRGB;
+        contract.profile.sort_depth_shift = worldProfile.sort_depth_shift;
+        contract.profile.sort_direction = worldProfile.sort_direction;
+        contract.profile.clip_right = VK_RENDER_WIDTH;
+        contract.profile.clip_bottom = VK_RENDER_HEIGHT;
+
+        for (uint32_t i = 0; i < textureCount; ++i) {
+            const uint8_t* pixels = reinterpret_cast<const uint8_t*>(
+                static_cast<uintptr_t>(textureBases[i]));
+            VoodkaRenderTextureViewV1& texture = contract.textures[i];
+            texture.struct_size = sizeof(texture);
+            texture.version = VK_RENDER_TEXTURE_VIEW_VERSION_1;
+            texture.pixels = pixels;
+            texture.byte_length = pixels ? 256u * 256u : 0u;
+            texture.width = pixels ? 256u : 0u;
+            texture.height = pixels ? 256u : 0u;
+            texture.row_stride_bytes = pixels ? 256u : 0u;
+            texture.format = VK_RENDER_PIXEL_FORMAT_INDEX8;
+            texture.flags = VK_RENDER_VIEW_FLAG_PALETTE_DEPENDENT;
+            texture.palette_epoch = paletteEpoch_;
+
+            VoodkaRenderMaterialViewV1& material = contract.materials[i];
+            material.struct_size = sizeof(material);
+            material.version = VK_RENDER_MATERIAL_VIEW_VERSION_1;
+            material.texture0 = &texture;
+            material.palette = &contract.palette;
+            material.shading_operation = VK_RENDER_MATERIAL_OP_SCENE_LEGACY;
+            material.sampler_filter = VK_RENDER_SAMPLER_FILTER_INHERIT;
+            material.wrap_u = VK_RENDER_WRAP_REPEAT;
+            material.wrap_v = VK_RENDER_WRAP_REPEAT;
+        }
+
+        contract.frame.struct_size = sizeof(contract.frame);
+        contract.frame.version = VK_RENDER_FRAME_DESC_VERSION_1;
+        contract.frame.frame_id = nextSceneFrameId();
+        contract.frame.palette_epoch = paletteEpoch_;
+        contract.frame.mod_pos = modPos;
+        contract.frame.retrace_delta = retraceDelta;
+        contract.frame.logical_width = VK_RENDER_WIDTH;
+        contract.frame.logical_height = VK_RENDER_HEIGHT;
+        contract.frame.logical_pitch_bytes = VK_RENDER_PITCH;
+        contract.frame.backend = VK_RENDER_BACKEND_ENHANCED_GEOMETRY;
+        contract.frame.output_mode = outputMode_ == VK_ENHANCED_OUTPUT_INDEXED
+            ? VK_RENDER_OUTPUT_INDEXED
+            : outputMode_ == VK_ENHANCED_OUTPUT_ORDERED_DITHER
+                ? VK_RENDER_OUTPUT_ORDERED_DITHER
+                : VK_RENDER_OUTPUT_RGBA8_SRGB;
+        contract.frame.target = &contract.target;
+        contract.frame.palette = &contract.palette;
+        contract.frame.profile = &contract.profile;
+        contract.frame.materials = contract.materials.data();
+        contract.frame.material_count = textureCount;
+    }
+
+    uint64_t nextSceneFrameId() {
+        if (sceneFrameId_ == std::numeric_limits<uint64_t>::max())
+            sceneFrameId_ = 0;
+        return ++sceneFrameId_;
+    }
+
     bool calculateGeneratedMipLayout(
         uint32_t width, uint32_t height,
         std::array<GeneratedMipExtent, 32>& extents,
@@ -4299,6 +4456,9 @@ private:
     VoodkaEnhancedRendererOptions options_{VK_ENHANCED_RENDERER_EXACT, 1, 1,
                                            VK_ENHANCED_FILTER_BILINEAR, 0,
                                            VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    SceneFrameContractStorage sceneFrameContract_{};
+    bool sceneFrameContractActive_ = false;
+    uint64_t sceneFrameId_ = 0;
     VoodkaRenderFrameContext* frame_ = nullptr;
     VoodkaRenderWorkerContext* worker_ = nullptr;
     uint8_t* backbuffer_ = nullptr;
@@ -4488,6 +4648,10 @@ extern "C" uint32_t vk_enhanced_test_verify_palette_quantizer(void) {
 extern "C" uint32_t vk_enhanced_test_verify_perspective_math(void) {
     return verifyPerspectiveRecoveryMath();
 }
+extern "C" const VoodkaRenderFrameDescV1*
+vk_enhanced_test_scene_frame_desc_v1(void) {
+    return g_renderer.testSceneFrameDescV1();
+}
 #endif
 
 extern "C" int vk_enhanced_begin_frame(VoodkaRenderFrameContext* frame,
@@ -4499,6 +4663,16 @@ extern "C" int vk_enhanced_begin_frame_v1(
     VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
     const VoodkaEnhancedFrameQualityV1* quality) {
     return g_renderer.beginFrameV1(frame, worker, quality);
+}
+
+extern "C" int vk_enhanced_begin_scene_frame_v1(
+    VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
+    uint32_t sceneId, uint32_t modPos, uint32_t retraceDelta,
+    const uint64_t* textureBases, uint32_t textureCount,
+    const VoodkaVrWorldProfileV1* worldProfile) {
+    return g_renderer.beginSceneFrameV1(
+        frame, worker, sceneId, modPos, retraceDelta, textureBases,
+        textureCount, worldProfile);
 }
 
 extern "C" void vk_enhanced_submit_triangle(

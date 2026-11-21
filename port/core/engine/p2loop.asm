@@ -38,6 +38,7 @@ extern vk_virsort_profiled
 extern vk_prepare_object
 extern vk_draw_object
 extern vk_enhanced_begin_frame
+extern vk_enhanced_begin_scene_frame_v1
 extern vk_enhanced_end_frame
 extern sel_base_table
 extern virsort_shift
@@ -77,6 +78,7 @@ extern vk_vr_world_profile_p2
 %define pl_object_slot r12 + PLS_OBJECT_SLOT
 %define pl_texture_slot r12 + PLS_TEXTURE_SLOT
 %define pl_object_value r12 + PLS_OBJECT_VALUE
+%define pl_scene_adapter r12 + PLS_SCENE_ADAPTER
 %define pl_xyz        r12 + RWLS_XYZ - RWLS_STATE
 %define pl_vis        r12 + RWLS_VIS - RWLS_STATE
 
@@ -136,6 +138,16 @@ vk_vr_world_render_frame:
 
 global vk_vr_world_render_frame_profiled
 vk_vr_world_render_frame_profiled:
+        xor     r10d, r10d              ; preserve the legacy 11-argument ABI
+        jmp     vk_vr_world_render_frame_profiled_entry
+
+; Scene entry appends {scene_id, ModPos, retrace_delta} as arguments 12..14.
+; P2/P5 use this version so timing and resource metadata are explicit at the
+; scene boundary; validation and dispatch still share the same render loop.
+global vk_vr_world_render_frame_scene_v1
+vk_vr_world_render_frame_scene_v1:
+        mov     r10d, 1
+vk_vr_world_render_frame_profiled_entry:
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -146,6 +158,7 @@ vk_vr_world_render_frame_profiled:
         push    r14
         push    r15
         sub     rsp, 0x28
+        mov     r15d, r10d
 
         ; Validate the sized v1 profile and the bounded worker workspace before
         ; touching scene records. This setup check runs once per frame, not in
@@ -253,6 +266,8 @@ vk_vr_world_render_frame_profiled:
         mov     r12, [rbp + 0x58]      ; worker (10th arg)
         mov     rax, r12
         add     r12, RW_SCRATCH + RWS_WORLD_STATE + RWLS_STATE
+        mov     [r12 + PLS_SCENE_ADAPTER], r15d
+        mov     dword [r12 + PLS_TEXTURE_BASES_READY], 0
         mov     [pl_worker], rax
         mov     [pl_base], rcx
         mov     [pl_world], rdx
@@ -302,6 +317,31 @@ vk_vr_world_render_frame_profiled:
         mov     eax, [r10 + VRWP_TEXTURE_SLOT_COUNT]
         mov     [pl_texture_count], eax
 
+        ; P2/P5 scene adapters resolve their ten selector-backed texture slots
+        ; once per frame into worker-owned pointers. Unused zero slots remain
+        ; null; object dispatch then selects a pointer without resolving a
+        ; selector for every visible object.
+        cmp     dword [pl_scene_adapter], 0
+        je      .texture_bases_ready
+        cmp     dword [pl_texture_count], VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY
+        jne     .invalid_profile
+        mov     rsi, [pl_textury]
+        xor     ecx, ecx
+.resolve_texture_bases:
+        mov     eax, [pl_texture_stride]
+        imul    rax, rcx
+        movzx   eax, word [rsi + rax]
+        cmp     eax, 512
+        jae     .invalid_profile
+        lea     rdx, [rel sel_base_table]
+        mov     rax, [rdx + rax*8]
+        mov     [r12 + PLS_TEXTURE_BASES + rcx*8], rax
+        inc     ecx
+        cmp     ecx, VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY
+        jb      .resolve_texture_bases
+        mov     dword [r12 + PLS_TEXTURE_BASES_READY], 1
+.texture_bases_ready:
+
         mov     dword [pl_enhanced_active], 0
         mov     rax, [pl_frame]
         mov     eax, [rax + RF_FLAGS]
@@ -310,7 +350,25 @@ vk_vr_world_render_frame_profiled:
         jne     .no_enhanced_frame
         mov     rcx, [pl_frame]
         mov     rdx, [pl_worker]
+        cmp     dword [pl_scene_adapter], 0
+        je      .begin_legacy_enhanced_frame
+        mov     r8d, [rbp + 0x68]       ; scene ID supplied by P2/P5
+        mov     r9d, [rbp + 0x70]       ; scene-supplied ModPos
+        sub     rsp, 0x40               ; home area + four stack arguments
+        mov     eax, [rbp + 0x78]       ; scene-supplied retrace delta
+        mov     [rsp + 0x20], rax
+        lea     rax, [r12 + PLS_TEXTURE_BASES]
+        mov     [rsp + 0x28], rax
+        mov     eax, [pl_texture_count]
+        mov     [rsp + 0x30], rax
+        mov     rax, [pl_profile]
+        mov     [rsp + 0x38], rax
+        call    vk_enhanced_begin_scene_frame_v1
+        add     rsp, 0x40
+        jmp     .enhanced_begin_complete
+.begin_legacy_enhanced_frame:
         call    vk_enhanced_begin_frame
+.enhanced_begin_complete:
         test    eax, eax
         jz      .no_enhanced_frame
         mov     dword [pl_enhanced_active], 1
@@ -440,13 +498,19 @@ vk_vr_world_render_frame_profiled:
 
         ; ---- real render ----
         ; Resolve the profile-selected world type into the worker material.
-        mov     rdi, [pl_textury]
         mov     ecx, [pl_texture_slot]
+        cmp     dword [r12 + PLS_TEXTURE_BASES_READY], 0
+        je      .resolve_texture_selector
+        mov     rax, [r12 + PLS_TEXTURE_BASES + rcx*8]
+        jmp     .texture_base_ready
+.resolve_texture_selector:
+        mov     rdi, [pl_textury]
         mov     eax, [pl_texture_stride]
         imul    rcx, rax
         movzx   ecx, word [rdi + rcx]
         lea     rax, [rel sel_base_table]
         mov     rax, [rax + rcx*8]
+.texture_base_ready:
         mov     rdi, [pl_worker]
         mov     [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_MATERIAL_RECORD + RM_TEXTURE0], rax
         ; vk_prepare_object(base, object offset, compact position, angles)

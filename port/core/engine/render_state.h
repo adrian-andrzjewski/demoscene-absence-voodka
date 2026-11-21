@@ -32,6 +32,7 @@ enum {
     VK_RENDER_TEXTURE_VIEW_V1_SIZE = 64,
     VK_RENDER_MATERIAL_VIEW_VERSION_1 = 1,
     VK_RENDER_MATERIAL_VIEW_V1_SIZE = 88,
+    VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY = 10,
     VK_RENDER_BACKEND_EXACT = 0,
     VK_RENDER_BACKEND_ENHANCED_GEOMETRY = 1,
     VK_RENDER_BACKEND_COMPATIBILITY_PRESENTATION = 2,
@@ -316,6 +317,13 @@ int32_t vk_vr_world_render_frame_profiled(
     int32_t* trace, VoodkaRenderFrameContext* frame,
     VoodkaRenderWorkerContext* worker,
     const VoodkaVrWorldProfileV1* profile);
+int32_t vk_vr_world_render_frame_scene_v1(
+    uint8_t* base, int32_t* world, int32_t count, int32_t* world_zet,
+    int32_t* world_kol, const uint32_t* objects, const uint16_t* textures,
+    int32_t* trace, VoodkaRenderFrameContext* frame,
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaVrWorldProfileV1* profile, uint32_t scene_id,
+    uint32_t mod_pos, uint32_t retrace_delta);
 extern const VoodkaVrWorldProfileV1 vk_vr_world_profile_p2;
 extern const VoodkaVrWorldProfileV1 vk_vr_world_profile_p5;
 

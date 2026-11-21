@@ -570,7 +570,7 @@ budget.
 
 - [x] Add versioned sidecar frame/profile/material records without changing
   existing `render_state.h`/`.inc` offsets.
-- [ ] Make current target, palette epoch, texture format/stride, sampler, and
+- [x] Make current target, palette epoch, texture format/stride, sampler, and
   lifetime explicit at scene adapter entry. Resolve selector handles and
   arena offsets once.
 - [ ] Add one shared adapter for legacy indexed resources and a separate
@@ -605,9 +605,10 @@ renderer IDs.
 `renderer_contract.layout` builds a test-only NASM manifest and compares every
 V1 field offset and record size with C++ `sizeof`/`offsetof`, plus the shared
 policy IDs. The existing `VoodkaRenderFrameContext` and `VoodkaRenderMaterial`
-remain the production call records; this schema step does not change scene
-dispatch, frame timing, allocation, or pixels. Populating these sidecars from
-scene adapters is the next P2 checklist item.
+remain the established draw call records. The P2/P5 scene entry now populates
+the sidecars at the frame boundary; triangle submission continues through the
+existing material record until the shared legacy/V1 texture adapter in the
+next checklist item.
 
 The Release build completed and all 38 unit tests passed. The exact-mode entry
 records still match the checked-in baseline byte-for-byte: P2 at ModPos
@@ -616,10 +617,56 @@ records still match the checked-in baseline byte-for-byte: P2 at ModPos
 `0x1400` hashes to
 `e40838cc1c882445499e779c7da0aaece502c8bb41cdc0a322501f92dd2eaaa6`.
 `render.assembly_p4_scene`, both enhanced P2/P5 scene smokes, and the
-`vr_world_loop.performance` trace benchmark also passed. The benchmark
-exercises the unchanged traversal path and is not a performance claim for the
-new, not-yet-consumed descriptors. The layout comparison covers P2 item 4's
-C/NASM agreement; setup-time descriptor version/range rejection remains open.
+`vr_world_loop.performance` trace benchmark also passed. It exercises world
+traversal and is not a performance claim for adapter setup or the new
+descriptors. The layout comparison covers P2 item 4's C/NASM agreement;
+setup-time descriptor version/range rejection remains open.
+
+#### P2 scene adapter decisions and evidence
+
+`vk_vr_world_render_frame_scene_v1` adds scene ID, ModPos, and retrace delta to
+the P2/P5 call boundary while the existing profiled entry retains its ABI for
+other callers. P2/P5 pass their current timing values directly; the renderer
+does not query audio state or advance scene timing. The shared world loop
+validates the ten-slot profile once, resolves each selector through
+`sel_base_table` into fixed worker scratch once per frame, and uses the cached
+pointer during object dispatch. Selector values outside the 512-entry table
+and profiles with a different slot count are rejected during setup. Archive
+loading and selector allocation remain scene-owned; no archive decoder or
+per-object selector lookup was added to the renderer.
+
+The enhanced scene entry accepts P2/P5 only and checks the profile version,
+sort policy, texture table stride/count, and logical frame dimensions before
+starting. Its target view selects `current_target` when supplied and otherwise
+uses `backbuffer`, retaining the frame pitch and byte extent needed for the
+last logical row. It snapshots the renderer's DAC RGB6 palette and epoch,
+then describes each populated world texture as 256x256 INDEX8 with a 256-byte
+row stride. Empty selector slots carry empty pixel extents. Scene materials
+retain the legacy shading operation, inherit the configured filter, and use
+repeat wrapping. Fixed renderer-owned arrays keep descriptor addresses stable
+for the active frame; they are invalidated at `vk_enhanced_end_frame`, while
+the underlying texture bytes retain their scene-owned lifetime.
+
+The exact-only binary supplies a matching no-enhanced stub. P2/P5 use the new
+scene entry in both modes, but only enhanced frames create the sidecar and
+submit enhanced geometry; exact mode retains the existing raster output. No
+heap allocation or per-pixel work was added for descriptor construction, and
+the bounded selector cache replaces repeated selector-table lookups while
+walking visible objects.
+
+The scene contract self-test covers a separate current-target buffer with a
+324-byte row stride, target byte length/format, palette bytes and epoch,
+texture dimensions/stride/format/palette dependency, sampler policy, scene
+timing/profile, and descriptor lifetime through frame end. It also rejects an
+unsupported scene and an over-capacity slot range. On 2026-11-21, the Release
+build and all 38 unit tests passed; `vr_world_loop.performance` passed. The
+focused `vr_world_loop.crosscheck`, `renderer_contract.layout`,
+`render.assembly_p4_scene`, and enhanced P2/P5 scene smokes passed. Exact-mode
+P2 at ModPos `0x0400` and P5 at `0x1400` remained byte-identical to their
+checked-in baselines. Enhanced P2 at `0x0400` submitted 1,065 primitives with
+no fallback; enhanced P5 at `0x1601` submitted 309 with no fallback. The
+world-loop benchmark does not isolate selector caching, so these results make
+no quantitative performance claim for that optimization.
 
 ### P3 — Isolate scene adapters from kernel selection
 

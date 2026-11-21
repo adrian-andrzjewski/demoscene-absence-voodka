@@ -244,6 +244,7 @@ uint32_t vk_enhanced_test_get_mip_level(uint64_t texture_identity,
                                         uint64_t* byte_length);
 uint32_t vk_enhanced_test_verify_palette_quantizer(void);
 uint32_t vk_enhanced_test_verify_perspective_math(void);
+const VoodkaRenderFrameDescV1* vk_enhanced_test_scene_frame_desc_v1(void);
 #endif
 int vk_enhanced_begin_frame(VoodkaRenderFrameContext* frame,
                             VoodkaRenderWorkerContext* worker);
@@ -251,6 +252,15 @@ int vk_enhanced_begin_frame(VoodkaRenderFrameContext* frame,
 int vk_enhanced_begin_frame_v1(
     VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
     const VoodkaEnhancedFrameQualityV1* quality);
+/* P2/P5 scene adapter entry. texture_bases contains selector-resolved arena
+ * pointers indexed by the scene profile's texture slots. The renderer builds
+ * its frame-lifetime V1 target, palette, texture, material, and scene views
+ * before collecting geometry. */
+int vk_enhanced_begin_scene_frame_v1(
+    VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
+    uint32_t scene_id, uint32_t mod_pos, uint32_t retrace_delta,
+    const uint64_t* texture_bases, uint32_t texture_count,
+    const VoodkaVrWorldProfileV1* world_profile);
 void vk_enhanced_submit_triangle(VoodkaRenderWorkerContext* worker,
                                  const VoodkaRenderTriangle* exact_triangle,
                                  const VoodkaRenderMaterial* material,

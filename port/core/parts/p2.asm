@@ -53,7 +53,7 @@ extern cam_eyeAY
 extern cam_eyeAZ
 
 ; p2 render loop + camera path
-extern vk_vr_world_render_frame_profiled
+extern vk_vr_world_render_frame_scene_v1
 extern vk_vr_world_profile_p2
 extern vk_swiatynia_city_camera
 extern vk_swiatynia_city_camera_flash_flag
@@ -427,9 +427,10 @@ scene_swiatynia_city:
         mov     [rel swiatynia_city_obj_tmp], rax
         lea     rax, [rel textury]
         mov     [rel swiatynia_city_tex_tmp], rax
-        ; vk_vr_world_render_frame_profiled(..., frame, worker, profile)
-        ; Stack args 5..11 are kol, objects, textury, trace, frame, worker, profile.
-        sub     rsp, 0x60
+        ; vk_vr_world_render_frame_scene_v1(..., profile, scene, ModPos, retrace).
+        ; Stack args 5..14 are kol, objects, textury, trace, frame, worker,
+        ; profile, scene ID, ModPos, and the scene's current retrace delta.
+        sub     rsp, 0x70
         mov     rax, [rel swiatynia_city_kol_tmp]
         mov     [rsp+0x20], rax
         mov     rax, [rel swiatynia_city_obj_tmp]
@@ -437,14 +438,19 @@ scene_swiatynia_city:
         mov     rax, [rel swiatynia_city_tex_tmp]
         mov     [rsp+0x30], rax
         mov     qword [rsp+0x38], 0
-        mov     rax, [rsp + 0x80]
+        mov     rax, [rsp + 0x90]
         mov     [rsp+0x40], rax
-        mov     rax, [rsp + 0x88]
+        mov     rax, [rsp + 0x98]
         mov     [rsp+0x48], rax
         lea     rax, [rel vk_vr_world_profile_p2]
         mov     [rsp+0x50], rax
-        call    vk_vr_world_render_frame_profiled
-        add     rsp, 0x60
+        mov     dword [rsp+0x58], VK_RENDER_SCENE_P2
+        mov     eax, [rel ModPos]
+        mov     [rsp+0x60], rax
+        mov     eax, [rel ramki]
+        mov     [rsp+0x68], rax
+        call    vk_vr_world_render_frame_scene_v1
+        add     rsp, 0x70
 
         ; ---- sun sprite ----
         call    sloneczko
@@ -561,7 +567,7 @@ scene_swiatynia_city:
         call    vk_make_camera_matrix
 
         ; ---- render ----
-        sub     rsp, 0x60
+        sub     rsp, 0x70
         mov     rax, [rel swiatynia_city_kol_tmp]
         mov     [rsp+0x20], rax
         mov     rax, [rel swiatynia_city_obj_tmp]
@@ -569,18 +575,23 @@ scene_swiatynia_city:
         mov     rax, [rel swiatynia_city_tex_tmp]
         mov     [rsp+0x30], rax
         mov     qword [rsp+0x38], 0
-        mov     rax, [rsp + 0x80]
+        mov     rax, [rsp + 0x90]
         mov     [rsp+0x40], rax
-        mov     rax, [rsp + 0x88]
+        mov     rax, [rsp + 0x98]
         mov     [rsp+0x48], rax
         lea     rax, [rel vk_vr_world_profile_p2]
         mov     [rsp+0x50], rax
+        mov     dword [rsp+0x58], VK_RENDER_SCENE_P2
+        mov     eax, [rel ModPos]
+        mov     [rsp+0x60], rax
+        mov     eax, [rel ramki]
+        mov     [rsp+0x68], rax
         mov     rcx, [rel Code32_addr]
         lea     rdx, [rel vk_swiatynia_city_world]
         mov     r8d, [rel vk_swiatynia_city_worldsobjects]
         lea     r9, [rel worldzet]
-        call    vk_vr_world_render_frame_profiled
-        add     rsp, 0x60
+        call    vk_vr_world_render_frame_scene_v1
+        add     rsp, 0x70
 
         ; ---- bolek toggle (sun sweep direction) ----
         movzx   eax, word [rel ModPos]

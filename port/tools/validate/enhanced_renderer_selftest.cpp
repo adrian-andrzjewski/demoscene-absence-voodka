@@ -2469,6 +2469,134 @@ bool testDisplayAndLinearFiltering() {
                  "compatibility color space", "legacy and linear modes unexpectedly matched");
 }
 
+bool testSceneFrameContract() {
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0,
+               "scene contract output", "indexed output mode rejected"))
+        return false;
+    setVgaPalette();
+    Surface surface(0x23);
+    constexpr uint32_t targetPitch = kPitch + 4;
+    std::vector<uint8_t> currentTarget(
+        static_cast<size_t>(targetPitch) * kHeight, 0x66);
+    surface.frame.pitch = targetPitch;
+    surface.frame.current_target =
+        reinterpret_cast<uintptr_t>(currentTarget.data());
+    const std::vector<uint8_t> texture0 = solidTexture(17);
+    const std::vector<uint8_t> texture1 = solidTexture(29);
+    std::array<uint64_t, VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY> textureBases{};
+    textureBases[0] = reinterpret_cast<uintptr_t>(texture0.data());
+    textureBases[3] = reinterpret_cast<uintptr_t>(texture1.data());
+    VoodkaVrWorldProfileV1 profile{};
+    profile.size = VK_VR_WORLD_PROFILE_V1_SIZE;
+    profile.version = VK_VR_WORLD_PROFILE_VERSION_1;
+    profile.sort_depth_shift = 4;
+    profile.sort_direction = VK_VR_WORLD_SORT_FAR_TO_NEAR;
+    profile.texture_table_stride_bytes = sizeof(uint16_t);
+    profile.texture_slot_count = VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY;
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 0, VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    if (!check(vk_enhanced_configure(&config) != 0,
+               "scene contract configure", "renderer configuration rejected") ||
+        !check(vk_enhanced_begin_scene_frame_v1(
+                   &surface.frame, surface.worker.get(), VK_RENDER_SCENE_P5,
+                   0x1600, 3, textureBases.data(),
+                   static_cast<uint32_t>(textureBases.size()), &profile) != 0,
+               "scene contract begin", "valid P5 frame was rejected"))
+        return false;
+
+    const VoodkaRenderFrameDescV1* descriptor =
+        vk_enhanced_test_scene_frame_desc_v1();
+    if (!check(descriptor != nullptr,
+               "scene contract lifetime", "descriptor was not retained") ||
+        !check(descriptor->struct_size == VK_RENDER_FRAME_DESC_V1_SIZE &&
+                   descriptor->version == VK_RENDER_FRAME_DESC_VERSION_1 &&
+                   descriptor->frame_id != 0 &&
+                   descriptor->mod_pos == 0x1600 &&
+                   descriptor->retrace_delta == 3,
+               "scene contract metadata", "frame timing/version fields differ") ||
+        !check(descriptor->logical_width == VK_RENDER_WIDTH &&
+                   descriptor->logical_height == VK_RENDER_HEIGHT &&
+                   descriptor->logical_pitch_bytes == VK_RENDER_PITCH &&
+                   descriptor->backend == VK_RENDER_BACKEND_ENHANCED_GEOMETRY &&
+                   descriptor->output_mode == VK_RENDER_OUTPUT_INDEXED,
+               "scene contract output", "logical output contract differs") ||
+        !check(descriptor->target &&
+                   descriptor->target->pixels == currentTarget.data() &&
+                   descriptor->target->row_stride_bytes == targetPitch &&
+                   descriptor->target->format == VK_RENDER_PIXEL_FORMAT_INDEX8 &&
+                   descriptor->target->byte_length ==
+                       static_cast<uint64_t>(kHeight - 1) * targetPitch + kWidth &&
+                   descriptor->target->flags == VK_RENDER_TARGET_FLAG_WRITABLE,
+               "scene contract target", "current target view differs") ||
+        !check(descriptor->palette &&
+                   descriptor->palette->entry_count == 256 &&
+                   descriptor->palette->format ==
+                       VK_RENDER_PALETTE_FORMAT_DAC_RGB6 &&
+                   descriptor->palette_epoch != 0 &&
+                   descriptor->palette->content_identity ==
+                       descriptor->palette_epoch &&
+                   std::memcmp(descriptor->palette->entries, g_palette.data(),
+                               g_palette.size()) == 0,
+               "scene contract palette", "palette snapshot or epoch differs") ||
+        !check(descriptor->profile &&
+                   descriptor->profile->scene_id == VK_RENDER_SCENE_P5 &&
+                   descriptor->profile->sort_depth_shift == 4 &&
+                   descriptor->profile->sort_direction ==
+                       VK_VR_WORLD_SORT_FAR_TO_NEAR &&
+                   descriptor->profile->clip_right == VK_RENDER_WIDTH &&
+                   descriptor->profile->clip_bottom == VK_RENDER_HEIGHT,
+               "scene contract profile", "scene policy view differs") ||
+        !check(descriptor->material_count == textureBases.size() &&
+                   descriptor->materials && descriptor->materials[0].texture0 &&
+                   descriptor->materials[0].texture0->pixels == texture0.data() &&
+                   descriptor->materials[0].texture0->byte_length ==
+                       texture0.size() &&
+                   descriptor->materials[0].texture0->width == 256 &&
+                   descriptor->materials[0].texture0->height == 256 &&
+                   descriptor->materials[0].texture0->row_stride_bytes == 256 &&
+                   descriptor->materials[0].texture0->format ==
+                       VK_RENDER_PIXEL_FORMAT_INDEX8 &&
+                   descriptor->materials[0].texture0->flags ==
+                       VK_RENDER_VIEW_FLAG_PALETTE_DEPENDENT &&
+                   descriptor->materials[0].texture0->palette_epoch ==
+                       descriptor->palette_epoch &&
+                   descriptor->materials[0].shading_operation ==
+                       VK_RENDER_MATERIAL_OP_SCENE_LEGACY &&
+                   descriptor->materials[3].texture0 &&
+                   descriptor->materials[3].texture0->pixels == texture1.data() &&
+                   descriptor->materials[1].texture0 &&
+                   descriptor->materials[1].texture0->pixels == nullptr &&
+                   descriptor->materials[1].texture0->byte_length == 0 &&
+                   descriptor->materials[0].sampler_filter ==
+                       VK_RENDER_SAMPLER_FILTER_INHERIT &&
+                   descriptor->materials[0].wrap_u == VK_RENDER_WRAP_REPEAT &&
+                   descriptor->materials[0].wrap_v == VK_RENDER_WRAP_REPEAT,
+               "scene contract materials", "resolved texture/sampler views differ"))
+        return false;
+
+    if (!check(vk_enhanced_test_scene_frame_desc_v1() == descriptor,
+               "scene contract stable storage",
+               "descriptor address changed during the active frame"))
+        return false;
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    if (!check(vk_enhanced_test_scene_frame_desc_v1() == nullptr,
+               "scene contract end lifetime", "descriptor outlived its frame"))
+        return false;
+
+    profile.texture_slot_count =
+        VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY + 1;
+    if (!check(vk_enhanced_begin_scene_frame_v1(
+                   &surface.frame, surface.worker.get(), 99, 0x1601, 4,
+                   textureBases.data(),
+                   VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY + 1, &profile) == 0 &&
+                   vk_enhanced_test_scene_frame_desc_v1() == nullptr,
+               "scene contract rejection", "invalid scene/resource range began"))
+        return false;
+    std::puts("[enhanced_renderer] P5 scene entry snapshots target, palette epoch, profile, and resolved indexed material views for one frame");
+    return surface.guardsIntact();
+}
+
 bool testAllScenePresentationAdapter() {
     setVgaPalette();
     constexpr uint8_t guard = 0xcd;
@@ -3959,6 +4087,7 @@ int main(int argc, char** argv) {
           testPerspectivePlaneRecovery() &&
           testPerspectiveBlockErrorBudget() &&
           testDisplayAndLinearFiltering() &&
+          testSceneFrameContract() &&
           testAllScenePresentationAdapter() &&
           testDitherAndRgbaOutput(reportDirectory) &&
           testPaletteFilterAndShading() &&
