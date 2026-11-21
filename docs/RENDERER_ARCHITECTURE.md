@@ -903,7 +903,7 @@ scene-kernel parity captures.
 
 ### P4 — Consolidate proven scanline mechanics
 
-- [ ] Compare the edge ordering, flat-top handling, clipping, span endpoints,
+- [x] Compare the edge ordering, flat-top handling, clipping, span endpoints,
   UV increments, and byte/index operations in P3, P4, and P8 against their
   source/reference kernels.
 - [ ] Extract shared edge/span setup only for behavior proven identical. Keep
@@ -913,6 +913,40 @@ scene-kernel parity captures.
 - [ ] Do not route a scene through `vk_tm_face` merely because its input can be
   converted to the same triangle record; first prove coverage and texel/index
   identity.
+
+#### P4 scanline comparison findings and evidence
+
+The working P3/P4/P8 TASM files have the same hashes as their protected
+`reference/source/` copies. Their source `face` labels are at
+`CODE/P3/P3.ASM:777`, `CODE/P4/P4.ASM:1487`, and `CODE/P8/P8.ASM:1573`;
+the corresponding port paths are `p3.asm:1108`, `p4_raster.asm:48` plus its
+paired `p4_raster_reference.h`, and `p8_more.asm:440`.
+
+| Mechanic | P3 | P4 | P8 |
+|---|---|---|---|
+| Vertex order and edge setup | Stable ascending-Y compare/swaps preserve ties. Zero-height upper/lower edges use a one-row divisor; the flat-top marker selects the horizontal edge start. The long X edge is 16.16. | Same stable order and flat-top/zero-height rules in the source and the bounded production/reference pair. The long X edge is 16.16. | Same stable order, zero-height divisors, flat-top marker, and 16.16 long-edge setup in the source-local `face`. |
+| Vertical coverage | Rejects top at or below row 199 and bottom above row 0. Starts from the signed row offset, skips negative rows while advancing edge/UV state, and excludes row 199 by shortening the bottom span. | Source uses the same viewport and bottom-exclusive convention. Production `p4_raster.asm` performs a bounded closed-form skip over negative rows, splitting at the middle edge; the C++ reference models the same arithmetic. | Source-local loop skips negative row offsets while advancing the edge and UV state, and uses the same bottom-exclusive row-199 limit. |
+| Horizontal coverage | Chooses right-to-left or left-to-right from the middle vertex relative to the long edge. It signed-clips the span to columns 0..319 and advances attributes for clipped pixels; both ends are inclusive. | The bounded scanner keeps the same two directions and inclusive 0..319 coverage. It advances attributes for clipped pixels; the right-to-left path deliberately advances once when its starting edge is exactly x=319, covered by the P4 boundary test. | Same two directional spans, signed edge reads, inclusive endpoints, and clipped-pixel attribute stepping as the source P4 single-texture kernel. |
+| Attributes and pixel operation | Two independent packed 8.8 UV streams are interpolated, one for `map` and one for `lgmap`. Each row updates both channels; each pixel samples both 256x256 indexed maps and adds the two bytes modulo 256. | One packed 8.8 UV stream is interpolated with 16-bit component updates and the source's 32-bit packed horizontal step/wrap. The texel index receives the per-face color offset modulo 256. | One packed 8.8 UV stream and one indexed texture sample; the fetched byte receives the per-face palette offset modulo 256. |
+
+The original P4 and P8 single-texture `face` routines use the same edge and
+directional-span structure, but P4's live route now calls the bounded
+`vk_processorek_nevosolek_draw_triangle` NASM scanner and keeps the TASM
+routine only as a source reference. Its C++ model and the NASM routine are
+compared by `processorek_nevosolek.raster` over 621 deterministic triangles,
+including flat, clipped, signed-coordinate, and overflow cases plus an
+explicit x=319 right-to-left boundary assertion. This establishes parity
+between those two port implementations; it is not a full-scene comparison
+against the original DOS renderer.
+
+The shared geometric outline is therefore useful evidence for a later
+setup-only extraction, while the pixel kernels are not interchangeable. P3
+requires two UV streams and a wrapping dual-index sum; P4/P8 require the
+single-texture offset operation and their directional clipping semantics.
+The current comparison does not justify sending any of these scenes through
+`vk_tm_face`, nor does it establish that a generalized helper will preserve
+coverage or run without a hot-path regression. Full-frame fixtures and a
+measured shared-core candidate remain gates for the later checklist items.
 
 ### P5 — Give effects a common ownership contract
 
