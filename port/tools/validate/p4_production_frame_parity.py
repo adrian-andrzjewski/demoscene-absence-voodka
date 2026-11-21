@@ -99,7 +99,8 @@ def run(executable: Path) -> int:
         require(timeline_path.is_file(), "production capture did not write its ModPos trace")
 
         run_capture(
-            [str(reference_executable), "--libxmp-audio", "--part", "4",
+            [str(reference_executable), "--renderer=exact", "--libxmp-audio",
+             "--part", "4",
              "--timeline-replay", str(timeline_path), "--timeline-replay-fast",
              "--record", str(reference_dir), "--record-from-modpos", "0x0D40",
              "--record-through-modpos", "0x133E", "--record-exit-through-modpos"],
