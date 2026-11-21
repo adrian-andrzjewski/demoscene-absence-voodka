@@ -257,6 +257,7 @@ VOODKA_REFERENCE.exe --libxmp-audio --renderer=enhanced --enhanced-output=rgba
                                 RGBA output; other scenes enter through the lossless indexed-frame adapter
 VOODKA.exe --libxmp-audio       rejected: production has no libxmp path
 VOODKA.exe --record <dir>      dump every frame (320x200 index + palette)
+                                plus frames.meta (VPMD v2: VBL frame + scene ModPos)
 VOODKA_REFERENCE.exe --record <dir>
                                 same frames.raw plus a per-presentation frames.csv sidecar
 VOODKA_REFERENCE.exe --timeline-replay <file> --timeline-replay-fast
@@ -280,6 +281,9 @@ with centered pure-black bars. The presenter chooses the largest integer scale
 for other monitor sizes, so the image keeps its aspect ratio and sharp pixels.
 
 `frames2img.exe` converts a `--record` `frames.raw` into PNG stills.
+The production `frames.meta` sidecar begins with the 8-byte `VPMD` version-2
+header and has one 12-byte little-endian record per raw frame: `uint64` VBL
+frame number followed by `uint32` last scene-requested ModPos.
 `port\tools\validate\filter_capture.ps1` seeds and replays deterministic P2/P5
 timelines, captures exact and enhanced outputs, and verifies repeated frame,
 palette, VBL, and ModPos checksums. Its output directory must be new or empty;
@@ -313,8 +317,8 @@ ABI/bridge checks backed by in-process fakes. It does not open a window,
 activate D3D11/WASAPI, or launch a demo executable; some cases exercise worker
 pool code.
 
-With Python available, the default 107-test local matrix is split into 42
-unit tests, 64 integration tests, and one unlabelled layout test. Without
+With Python available, the default 108-test local matrix is split into 42
+unit tests, 65 integration tests, and one unlabelled layout test. Without
 Python, the three optional Python provenance/relocation checks are not
 registered (the baseline integrity test is also unavailable, 103 tests total).
 The opt-in renderer performance tests are not part of these counts; enabling
@@ -492,7 +496,8 @@ Python-based tests skip cleanly if no interpreter is found.
 | `renderer_scanline_setup_selftest` | Deterministic NASM-vs-integer-model parity for shared P3/P4/P8 stable sorting, edge setup, one/two UV channels, and packed horizontal gradients (CTest `renderer.scanline_setup`) |
 | `renderer_contract_baseline.py` | Exact P1–P8 indexed frame/palette fixtures, previews, and present-index-to-ModPos/VBL/QPC integrity (CTest `renderer_contract_baseline.integrity`) |
 | `VOODKA --part 4 --auto-close-ms 3000` | Phase 3B.6.7C P4 live-scene smoke gate covering the assembly face loop and rasterizer saved-register contract (CTest `render.assembly_p4_scene`) |
-| `win32_d3d_dispatch_probe` | Phase 3B.6.7B.7 production NASM D3D11 service ABI, palette/frame recording, readback diagnostics, Win32 file handles, and lifecycle witness (CTest `win32.d3d_dispatch`) |
+| `p4_production_frame_parity.py` | Production NASM vs C++ P4 complete indexed-frame/palette checkpoints, paired by VBL and ModPos from a production-trace replay (CTest `render.assembly_p4_fullframe`) |
+| `win32_d3d_dispatch_probe` | Phase 3B.6.7B.7 production NASM D3D11 service ABI, palette/frame recording and VBL/ModPos metadata, readback diagnostics, Win32 file handles, and lifecycle witness (CTest `win32.d3d_dispatch`) |
 | `audio_dispatch_probe` | Phase 3B.6.7B.8 production NASM namespace-vk audio forwarding, disabled-mode defaults, log ABI, and shutdown witness (CTest `audio.dispatch`) |
 | `audio_lookup_probe` | Phase 3B.6.7B.9.1 NASM lower-bound seek-index primitive vs `std::lower_bound` over duplicate and boundary tables (CTest `audio.lookup`) |
 | `audio_sync_probe` | Phase 3B.6.7B.9.3 NASM state publish/increment/acknowledgement loop with a real Win32 helper thread (CTest `audio.sync`) |

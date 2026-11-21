@@ -21,6 +21,7 @@ extern ?audioSeekOrder@vk@@YAIH@Z
 
 global vk_wait_vbl
 global vk_get_modpos
+global vk_get_modpos_snapshot
 global vk_audio_elapsed_us
 global vk_audio_play
 global vk_audio_stop
@@ -32,6 +33,7 @@ global vk_audio_seek_order
 
 section .bss align=8
 bridge_wait_vbl_previous: resq 1
+bridge_last_modpos:      resd 1
 
 section .rodata align=8
 bridge_one_million: dq 1000000.0
@@ -61,7 +63,16 @@ vk_get_modpos:
         sub     rsp, 0x28
         call    ?audioPump@vk@@YAXXZ
         call    ?getModPos@vk@@YAIXZ
+        mov     [rel bridge_last_modpos], eax
         add     rsp, 0x28
+        ret
+
+; uint32_t vk_get_modpos_snapshot(void)
+;
+; The production recorder reads the last ModPos requested by the scene core.
+; This avoids an extra audio-clock poll after raster work has completed.
+vk_get_modpos_snapshot:
+        mov     eax, [rel bridge_last_modpos]
         ret
 
 ; uint64_t vk_audio_elapsed_us(void)

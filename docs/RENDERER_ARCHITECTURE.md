@@ -908,7 +908,7 @@ scene-kernel parity captures.
   source/reference kernels.
 - [x] Extract shared edge/span setup only for behavior proven identical. Keep
   a specialized pixel/shading kernel selected once per triangle/material.
-- [ ] Keep P4 NASM production raster and C++ parity model paired until the new
+- [x] Keep P4 NASM production raster and C++ parity model paired until the new
   shared core passes `processorek_nevosolek.raster` and full-frame fixtures.
 - [ ] Do not route a scene through `vk_tm_face` merely because its input can be
   converted to the same triangle record; first prove coverage and texel/index
@@ -970,15 +970,46 @@ single-channel untouched fields.
 
 Validation at this change: all 42 Release unit tests passed, including the
 621-triangle `processorek_nevosolek.raster` comparison. The P4 exact assembly
-scene and enhanced P3/P4/P8 scene smokes passed. These scene smokes validate
-startup and execution, not full-frame equality with the DOS reference; the
-separate full-frame fixture checklist item remains open. An interleaved
-five-run P4 Release scanner microbenchmark compared the pre-extraction
-assembly with the shared-macro build (2,048 repetitions over eight triangles
-per run). The median of run medians was 16.28 us/triangle before and 15.72
-us/triangle after, with ranges of 15.00-17.94 and 15.43-16.36 us/triangle.
-The spread overlaps substantially, so this is a no-regression sanity check,
-not evidence of a speedup or a whole-scene performance result.
+scene and enhanced P3/P4/P8 scene smokes passed. The full-frame parity gate
+described below now covers the shared setup in the live P4 production route.
+An interleaved five-run P4 Release scanner microbenchmark compared the
+pre-extraction assembly with the shared-macro build (2,048 repetitions over
+eight triangles per run). The median of run medians was 16.28 us/triangle
+before and 15.72 us/triangle after, with ranges of 15.00-17.94 and
+15.43-16.36 us/triangle. The spread overlaps substantially, so this is a
+no-regression sanity check, not evidence of a speedup or a whole-scene
+performance result.
+
+#### P4 synchronized full-frame parity
+
+`render.assembly_p4_fullframe` runs the production `VOODKA.exe` P4 path with
+frame recording and a VBL/ModPos timeline, then starts `VOODKA_REFERENCE.exe`
+with that trace in unpaced replay mode. It compares all 64,768 bytes of the
+indexed image and palette at six P4 checkpoints: the entry-order sample, the
+`0x0F00`, `0x1100`, and `0x1200` camera points, the `0x133A` palette flash,
+and the final `0x133E` present. The camera sample positions come from the
+checked-in renderer-contract manifest. The production recorder in
+[`win32_d3d_dispatch.asm`](../port/platform/win32_d3d_dispatch.asm) writes a
+`frames.meta` sidecar with a `VPMD` version-2 header and one 12-byte
+little-endian record `(uint64 VBL, uint32 ModPos)` per raw presentation.
+
+Matching only ModPos is insufficient for P4: `p4.asm` advances the camera
+path by the VBL delta (`frames`) on each scene iteration, so the same tracker
+row can correspond to different camera records under independently paced
+audio runs. The paired test joins on both VBL and the last ModPos requested by
+the scene core, then replays the captured production timeline through the C++
+parity executable. This tests the production NASM kernel against its C++ model
+with identical frame progression and avoids treating the separate libxmp
+baseline capture as if it had the production audio clock. The reference side
+does not feed back into production rendering; the metadata is emitted only
+when frame recording is enabled, apart from a single cached ModPos store at
+the existing EOS query boundary.
+
+The `processorek_nevosolek.raster` randomized/deterministic triangle test and
+the six synchronized complete frame+palette comparisons passed in Release.
+This closes the P4 shared-scanline parity gate; the later checklist item about
+`vk_tm_face` remains separate because no equivalence evidence justifies
+routing P3/P4/P8 through that kernel.
 
 ### P5 — Give effects a common ownership contract
 
@@ -1027,18 +1058,19 @@ not evidence of a speedup or a whole-scene performance result.
 
 ## Existing validation hooks to reuse
 
-These are candidate acceptance tools for implementation work, not tests run
-for this analysis:
+These are available acceptance tools for implementation work. Completed-item
+evidence and run results are recorded in the corresponding checklist sections.
 
 - Transform, normals, projection, visibility/sort, object preparation, face
   draw, and texture raster probes: `mrotate_selftest`, `normals_selftest`,
   `persp_selftest`, `vprep_selftest`, `vrot_selftest`, `vvis_selftest`,
   `p2draw_selftest`, `txtr_selftest`, `p2loop_selftest`.
-- P4 raster parity: `processorek_nevosolek.raster`, which compares the
-  production NASM implementation with the C++ integer model.
+- P4 raster parity: `processorek_nevosolek.raster` compares the production
+  NASM implementation with the C++ integer model; `render.assembly_p4_fullframe`
+  compares complete indexed frames and palettes at synchronized P4 checkpoints.
 - Enhanced renderer determinism/quality and performance tools:
   `enhanced_renderer_selftest`, `enhanced_renderer_bench`.
-- Scene-level runs: `render.assembly_p4_scene`,
+- Scene-level runs: `render.assembly_p4_scene`, `render.assembly_p4_fullframe`,
   `render.enhanced_p1_scene` through `render.enhanced_p8_scene`, and the
   `--record` frame capture path. Compatibility-scene smokes prove routing and
   execution; they do not prove that their geometry uses the enhanced backend.

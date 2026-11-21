@@ -31,6 +31,8 @@ int g_updateInputCalls = 0;
 int g_shutdownExitCalls = 0;
 uint32_t g_lastDrawOffset = 0;
 uint32_t g_lastReadbackCapacity = 0;
+uint64_t g_probeVblFrame = 0;
+uint32_t g_probeModPos = 0;
 std::string g_log;
 
 std::vector<uint8_t> readFile(const std::string& path) {
@@ -50,24 +52,64 @@ bool checkFile(const std::string& path, const uint8_t* expected, size_t count) {
     return bytes.size() == count && std::memcmp(bytes.data(), expected, count) == 0;
 }
 
-bool checkFrameFile(const std::string& path, const uint8_t* frame,
-                    const uint8_t* palette) {
+bool checkRepeatedFile(const std::string& path, const uint8_t* expected,
+                       size_t count, size_t repetitions) {
     const auto bytes = readFile(path);
-    return bytes.size() == kFrameBytes + kPaletteBytes &&
-           std::memcmp(bytes.data(), frame, kFrameBytes) == 0 &&
-           std::memcmp(bytes.data() + kFrameBytes, palette, kPaletteBytes) == 0;
+    if (bytes.size() != count * repetitions) return false;
+    for (size_t i = 0; i < repetitions; ++i)
+        if (std::memcmp(bytes.data() + i * count, expected, count) != 0)
+            return false;
+    return true;
 }
 
-bool checkGpuFile(const std::string& path) {
+bool checkRecordedFrames(const std::string& path, const uint8_t* frame,
+                         const uint8_t* palette, size_t count) {
     const auto bytes = readFile(path);
-    if (bytes.size() != kGpuBytes) return false;
+    if (bytes.size() != count * (kFrameBytes + kPaletteBytes)) return false;
+    for (size_t i = 0; i < count; ++i) {
+        const size_t offset = i * (kFrameBytes + kPaletteBytes);
+        if (std::memcmp(bytes.data() + offset, frame, kFrameBytes) != 0 ||
+            std::memcmp(bytes.data() + offset + kFrameBytes, palette,
+                        kPaletteBytes) != 0)
+            return false;
+    }
+    return true;
+}
+
+bool checkRecordedMetadata(const std::string& path,
+                           const uint64_t* vblFrames,
+                           const uint32_t* modpos, size_t count) {
+    const auto bytes = readFile(path);
+    constexpr size_t kHeaderBytes = 8;
+    constexpr size_t kRecordBytes = sizeof(uint64_t) + sizeof(uint32_t);
+    if (bytes.size() != kHeaderBytes + count * kRecordBytes ||
+        std::memcmp(bytes.data(), "VPMD", 4) != 0 ||
+        bytes[4] != 2 || bytes[5] != 0 || bytes[6] != 0 || bytes[7] != 0)
+        return false;
+    for (size_t i = 0; i < count; ++i) {
+        uint64_t actualVbl = 0;
+        uint32_t actualModPos = 0;
+        const size_t offset = kHeaderBytes + i * kRecordBytes;
+        std::memcpy(&actualVbl, bytes.data() + offset, sizeof(actualVbl));
+        std::memcpy(&actualModPos, bytes.data() + offset + sizeof(actualVbl),
+                    sizeof(actualModPos));
+        if (actualVbl != vblFrames[i] || actualModPos != modpos[i])
+            return false;
+    }
+    return true;
+}
+
+bool checkGpuFile(const std::string& path, size_t repetitions) {
+    const auto bytes = readFile(path);
+    if (bytes.size() != kGpuBytes * repetitions) return false;
     for (uint8_t value : bytes) if (value != 0x5a) return false;
     return true;
 }
 
 void cleanup(const std::string& dir) {
     const char* names[] = {
-        "frames.raw", "frame_gpu.raw", "frame_src.raw", "frame_pal.raw"
+        "frames.raw", "frames.meta", "frame_gpu.raw", "frame_src.raw",
+        "frame_pal.raw"
     };
     for (const char* name : names)
         DeleteFileA((dir + "\\" + name).c_str());
@@ -75,6 +117,12 @@ void cleanup(const std::string& dir) {
 }
 
 } // namespace
+
+extern "C" uint32_t vk_get_modpos_snapshot() { return g_probeModPos; }
+
+namespace vk {
+uint64_t getFrameCounter() { return g_probeVblFrame; }
+} // namespace vk
 
 extern "C" uint64_t vk_arena_get() {
     return reinterpret_cast<uint64_t>(g_arena.data());
@@ -126,7 +174,10 @@ int main() {
     cleanup(dir);
     CreateDirectoryA(dir.c_str(), nullptr);
 
-    if (!vk::initPresent(nullptr, 128, 64)) return 1;
+    if (!vk::initPresent(nullptr, 128, 64)) {
+        std::fprintf(stderr, "presenter init failed: %s\n", g_log.c_str());
+        return 1;
+    }
     vk::selfTestPattern();
     const uint8_t* selfFrame = g_arena.data() + 0x20000;
     if (selfFrame[0] != 0 || selfFrame[79] != 0 || selfFrame[80] != 1 ||
@@ -157,27 +208,44 @@ int main() {
         cleanup(dir);
         return 4;
     }
+    g_probeModPos = 0x0f20;
+    g_probeVblFrame = 41;
+    vk::presentFrame();
+    g_probeModPos = 0x1200;
+    g_probeVblFrame = 42;
     vk::presentFrame();
 
     const std::string frames = dir + "\\frames.raw";
+    const std::string metadata = dir + "\\frames.meta";
     const std::string source = dir + "\\frame_src.raw";
     const std::string palettePath = dir + "\\frame_pal.raw";
     const std::string gpu = dir + "\\frame_gpu.raw";
-    if (!checkFrameFile(frames, frame, palette.data()) ||
-        !checkFile(source, frame, kFrameBytes) ||
-        !checkFile(palettePath, palette.data(), kPaletteBytes) ||
-        !checkGpuFile(gpu)) return 5;
+    const uint64_t expectedVblFrames[] = { 41, 42 };
+    const uint32_t expectedModPos[] = { 0x0f20, 0x1200 };
+    if (!checkRecordedFrames(frames, frame, palette.data(), 2) ||
+        !checkRecordedMetadata(metadata, expectedVblFrames, expectedModPos, 2) ||
+        !checkRepeatedFile(source, frame, kFrameBytes, 2) ||
+        !checkRepeatedFile(palettePath, palette.data(), kPaletteBytes, 2) ||
+        !checkGpuFile(gpu, 2)) return 5;
 
     vk::diagReadbackShutdown();
     vk::recClose();
     vk::shutdownPresent();
     const bool ok =
-        g_initCalls == 1 && g_setPaletteCalls == 1 && g_drawCalls == 1 &&
-        g_readbackCalls == 1 && g_lastReadbackCapacity == kGpuBytes &&
-        g_presentCalls == 1 && g_shutdownCalls == 1 &&
-        g_updateInputCalls == 1 && g_shutdownExitCalls == 0 &&
+        g_initCalls == 1 && g_setPaletteCalls == 2 && g_drawCalls == 2 &&
+        g_readbackCalls == 2 && g_lastReadbackCapacity == kGpuBytes &&
+        g_presentCalls == 2 && g_shutdownCalls == 1 &&
+        g_updateInputCalls == 2 && g_shutdownExitCalls == 0 &&
         g_lastDrawOffset == 0x20000 &&
         g_log.find("assembly readback diagnostics on ->") != std::string::npos;
+    if (!ok) {
+        std::fprintf(stderr,
+            "dispatch counters init=%d palette=%d draw=%d readback=%d "
+            "present=%d shutdown=%d input=%d exit=%d offset=%u log=%s\n",
+            g_initCalls, g_setPaletteCalls, g_drawCalls, g_readbackCalls,
+            g_presentCalls, g_shutdownCalls, g_updateInputCalls,
+            g_shutdownExitCalls, g_lastDrawOffset, g_log.c_str());
+    }
     cleanup(dir);
     return ok ? 0 : 6;
 }

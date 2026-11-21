@@ -1276,6 +1276,15 @@ set_tests_properties(audio.assembly_demo_oko_szklo PROPERTIES TIMEOUT 90)
 add_test(NAME render.assembly_p4_scene
          COMMAND VOODKA --part 4 --auto-close-ms 3000)
 set_tests_properties(render.assembly_p4_scene PROPERTIES TIMEOUT 30)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME render.assembly_p4_fullframe
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/tools/validate/p4_production_frame_parity.py"
+                "$<TARGET_FILE:VOODKA>")
+    set_tests_properties(render.assembly_p4_fullframe PROPERTIES
+        TIMEOUT 90
+        LABELS "requires-desktop;requires-d3d11")
+endif()
 add_test(NAME audio.assembly_demo_pause
          COMMAND VOODKA --scene oko-szklo --auto-pause-ms 1000)
 set_tests_properties(audio.assembly_demo_pause PROPERTIES TIMEOUT 90)
@@ -1440,7 +1449,8 @@ set(VOODKA_INTEGRATION_TESTS
     render.enhanced_p8_scene
     audio.production_reference_rejected)
 if(Python3_Interpreter_FOUND)
-    list(APPEND VOODKA_INTEGRATION_TESTS pal.repro jjdj.repro build.addr32)
+    list(APPEND VOODKA_INTEGRATION_TESTS
+        pal.repro jjdj.repro build.addr32 render.assembly_p4_fullframe)
 endif()
 
 set_property(TEST ${VOODKA_UNIT_TESTS} APPEND PROPERTY LABELS "unit")
@@ -1471,12 +1481,15 @@ voodka_label_acceptance(math-kernel-equality
     swiatynia_city.world.crosscheck
     processorek_nevosolek.raster)
 
-# These tests compare complete synthetic indexed outputs across implementations
-# or worker schedules; they do not compare the eight live scenes to the capture
-# fixture.
+# These tests compare complete indexed outputs across implementations or worker
+# schedules, including production P4 frames against the trace-paired C++ model.
 voodka_label_acceptance(indexed-frame-equality
     cpu_renderer.crosscheck
     enhanced_renderer.parallel)
+if(Python3_Interpreter_FOUND)
+    voodka_label_acceptance(indexed-frame-equality
+        render.assembly_p4_fullframe)
+endif()
 
 set(VOODKA_PALETTE_TIMING_EQUALITY_TESTS
     palette.crosscheck
@@ -1490,6 +1503,10 @@ if(Python3_Interpreter_FOUND)
 endif()
 voodka_label_acceptance(palette-timing-equality
     ${VOODKA_PALETTE_TIMING_EQUALITY_TESTS})
+if(Python3_Interpreter_FOUND)
+    voodka_label_acceptance(palette-timing-equality
+        render.assembly_p4_fullframe)
+endif()
 
 voodka_label_acceptance(enhanced-visual-quality
     enhanced_renderer.unit)
@@ -1519,6 +1536,10 @@ voodka_label_acceptance(runtime-stability
     render.enhanced_p7_scene
     render.enhanced_p8_scene
     audio.production_reference_rejected)
+if(Python3_Interpreter_FOUND)
+    voodka_label_acceptance(runtime-stability
+        render.assembly_p4_fullframe)
+endif()
 
 if(VOODKA_REGISTER_PERFORMANCE_TESTS)
     add_test(NAME vr_world_loop.performance

@@ -44,8 +44,10 @@ above, with its byte-identical mirror under `reference/source/`.
   (1600x1000) with pure-black bars (160 px on the sides, 40 px top/bottom).
   Other output sizes use the largest centered integer scale that fits.
   `--record` dumps
-  per-frame 320x200-index + 768-palette to `<dir>/frames.raw`; convert with
-  `port/bin/Release/frames2img.exe`. `bin/<Config>/` is self-contained
+  per-frame 320x200-index + 768-palette to `<dir>/frames.raw` and a
+  `frames.meta` sidecar (VPMD v2: VBL frame + last scene-requested ModPos);
+  convert `frames.raw` with `port/bin/Release/frames2img.exe`.
+  `bin/<Config>/` is self-contained
   (post-build stages `data/vodka.dat` + `music/amnezja2.mod` next to the
   exe); `--music <file>` overrides the module path. Dev-tree fallbacks use
   the configure-time `VOODKA_REPO_ROOT` define, not hardcoded paths.
@@ -180,12 +182,12 @@ p2draw.asm + `prep_sort` in the swiatynia city / torus ustep village (P2/P5) ini
   `asset_viewer_selftest` (CTest `v3d.viewer_parse`) validates all 27
   (headers/counts/indexes/spin + the DATAS inventory counts + the world
   objects).
-- **Tests:** 107 CTests with Python (`port/build.ps1 -Config Release -Test`), sources in
+- **Tests:** 108 CTests with Python (`port/build.ps1 -Config Release -Test`), sources in
   `port/tools/validate/` (the old empty `port/tests/` was removed). Every
   test carries an explicit `unit` or `integration` label, set from the
   `VOODKA_UNIT_TESTS` / `VOODKA_INTEGRATION_TESTS` lists at the bottom of
   `port/CMakeLists.txt`; adding a test requires an intentional suite
-  decision. 42 unit + 64 integration + 1 unlabelled (`presentation.layout`,
+  decision. 42 unit + 65 integration + 1 unlabelled (`presentation.layout`,
   only run under `-TestSuite All`). Without Python, the three Python-driven
   provenance/relocation checks and the Python-backed baseline integrity test
   are not registered (103 tests total).

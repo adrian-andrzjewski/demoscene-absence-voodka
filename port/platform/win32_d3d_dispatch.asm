@@ -2,7 +2,7 @@
 ;
 ; d3d11_asm_present.asm owns COM/device/swap-chain/resource work.  This file
 ; owns the remaining host-facing state: palette conversion, self-test pixels,
-; frame recording, readback diagnostics, Win32 file handles, and the exact
+; frame/ModPos recording, readback diagnostics, Win32 file handles, and the exact
 ; decorated vk:: ABI formerly supplied by d3d11_dispatch.cpp.
 
 BITS 64
@@ -41,6 +41,8 @@ extern asm_present_present
 extern asm_present_shutdown
 extern vk_arena_get
 extern vk_framebuffer_ptr
+extern ?getFrameCounter@vk@@YA_KXZ
+extern vk_get_modpos_snapshot
 extern vk_platform_update_input
 extern vk_platform_quit_requested
 extern vk_app_shutdown_and_exit
@@ -68,6 +70,7 @@ d3d_height:             resd 1
 d3d_ready:              resd 1
 d3d_present_count:      resq 1
 d3d_record_handle:      resq 1
+d3d_record_meta_handle: resq 1
 d3d_diag_gpu_handle:    resq 1
 d3d_diag_src_handle:    resq 1
 d3d_diag_pal_handle:    resq 1
@@ -90,12 +93,14 @@ msg_present_count: db "[d3d] assembly presentFrame #%llu", 10, 0
 msg_draw_fail:     db "[d3d] assembly presenter draw failed (%u)", 10, 0
 msg_present_fail:  db "[d3d] assembly Present failed (%08x)", 10, 0
 msg_recording:     db "[rec] recording frames to %s", 10, 0
+msg_record_meta_fail: db "[rec] cannot open per-present ModPos metadata %s", 10, 0
 msg_diag_open_fail: db "[d3d] assembly readback diagnostics could not open %s", 10, 0
 msg_diag_enabled:   db "[d3d] assembly readback diagnostics on -> %s", 10, 0
 msg_diag_large:     db "[d3d] assembly readback diagnostic is too large", 10, 0
 msg_diag_read_fail: db "[d3d] assembly readback failed on diagnostic frame %u", 10, 0
 
 suffix_frames: db "frames.raw", 0
+suffix_record_meta: db "frames.meta", 0
 suffix_gpu:    db "frame_gpu.raw", 0
 suffix_src:    db "frame_src.raw", 0
 suffix_pal:    db "frame_pal.raw", 0
@@ -103,6 +108,10 @@ suffix_pal:    db "frame_pal.raw", 0
 self_palette:
         db 63, 0, 0,  0, 63, 0,  0, 0, 63,  63, 63, 0
         db 0, 63, 63, 63, 0, 63,  63, 63, 63, 31, 31, 31
+
+record_meta_header:
+        db "VPMD"                             ; Voodka presentation ModPos data
+        dd 2                                  ; version 2: VBL frame + ModPos records
 
 section .text
 
@@ -439,6 +448,30 @@ d3d_free_diag_pixels:
         lea     rcx, [rel msg_recording]
         lea     rdx, [rel d3d_record_path]
         call    vk_log_printf
+
+        mov     rcx, r12
+        lea     rdx, [rel suffix_record_meta]
+        lea     r8, [rel d3d_record_path]
+        call    d3d_build_path
+        lea     rcx, [rel d3d_record_path]
+        call    d3d_open_write
+        mov     [rel d3d_record_meta_handle], rax
+        cmp     rax, INVALID_HANDLE_VALUE
+        je      .rec_meta_open_failed
+        mov     rcx, rax
+        lea     rdx, [rel record_meta_header]
+        mov     r8d, 8
+        call    d3d_write_handle
+        test    eax, eax
+        jnz     .rec_init_return
+        mov     rcx, [rel d3d_record_meta_handle]
+        call    d3d_close_handle
+        mov     qword [rel d3d_record_meta_handle], INVALID_HANDLE_VALUE
+        jmp     .rec_init_return
+.rec_meta_open_failed:
+        lea     rcx, [rel msg_record_meta_fail]
+        lea     rdx, [rel d3d_record_path]
+        call    vk_log_printf
 .rec_init_return:
         add     rsp, 0x28
         pop     r12
@@ -453,6 +486,9 @@ d3d_free_diag_pixels:
         mov     rcx, [rel d3d_record_handle]
         call    d3d_close_handle
         mov     qword [rel d3d_record_handle], INVALID_HANDLE_VALUE
+        mov     rcx, [rel d3d_record_meta_handle]
+        call    d3d_close_handle
+        mov     qword [rel d3d_record_meta_handle], INVALID_HANDLE_VALUE
         add     rsp, 0x20
         pop     rbp
         ret
@@ -460,7 +496,7 @@ d3d_free_diag_pixels:
 d3d_record_frame:
         push    rbp
         mov     rbp, rsp
-        sub     rsp, 0x20
+        sub     rsp, 0x50
         mov     [rbp - 8], rcx
         mov     rcx, [rel d3d_record_handle]
         mov     rdx, [rbp - 8]
@@ -472,7 +508,22 @@ d3d_record_frame:
         call    d3d_write_handle
         mov     rcx, [rel d3d_record_handle]
         call    d3d_flush_handle
-        add     rsp, 0x20
+
+        mov     rcx, [rel d3d_record_meta_handle]
+        test    rcx, rcx
+        jz      .record_meta_done
+        cmp     rcx, INVALID_HANDLE_VALUE
+        je      .record_meta_done
+        call    ?getFrameCounter@vk@@YA_KXZ
+        mov     [rbp - 0x30], rax
+        call    vk_get_modpos_snapshot
+        mov     [rbp - 0x28], eax
+        mov     rcx, [rel d3d_record_meta_handle]
+        lea     rdx, [rbp - 0x30]
+        mov     r8d, 12
+        call    d3d_write_handle
+.record_meta_done:
+        add     rsp, 0x50
         pop     rbp
         ret
 
