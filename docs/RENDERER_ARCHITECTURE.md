@@ -1039,13 +1039,63 @@ through `vk_tm_face`.
 
 ### P5 — Give effects a common ownership contract
 
-- [ ] Describe bump, tunnel, each water variant, and sprite/image operations
+- [x] Describe bump, tunnel, each water variant, and sprite/image operations
   with explicit source views, target, palette operation, scratch, and phase.
 - [ ] Keep simulation updates and draws in their original order. Use shared
   helpers only for identical row-copy, bounds, palette, or fixed-point
   operations.
 - [ ] Gate parallel execution per effect capability; keep stateful ripple
   updates serial unless a separate deterministic update model is proven.
+
+#### P5 effect source, target, palette, scratch, and phase inventory
+
+This inventory describes the exact indexed paths currently owned by each
+scene. The `RenderEffect` resource record is used by P6 and P7; P2 and P5
+water still resolve scene-owned arena offsets through module globals. Similar
+field equations do not make their dimensions, stride, update order, or output
+target interchangeable. Asset dimensions and archive identities are detailed
+in [`ASSET_FORMATS.md`](ASSET_FORMATS.md) sections 3.3, 3.4, and 5.
+
+| Effect owner | Source views | Destination | Palette and index operation | Scratch and lifetime | Ordered phase |
+|---|---|---|---|---|---|
+| [P3 tunnel and rolling composition](../port/core/parts/p3.asm) | `_tableToonel` supplies two 32,000-entry UV lookup planes; `_yayo` is the 256x256 tunnel texture. `scr_tab` is the rolling set of 320x200 mesh images. | Tunnel pixels first fill `skrin`; the transparent rolling-screen copy and sun are composited into the same 320x200 indexed image. Mesh faces draw into `scr_tab[0]`; `skrin` is copied to the presented framebuffer. | The tunnel lookup samples two texture indices per output word. `copy` skips source index 0. The 64x64 `s2.dat` sun skips key `0x60`. `mypal` is active with `tunel_pal` installed in entries 240..255; no per-pixel palette write occurs. | Scene state includes `_tableToonel`, `_yayo`, `skrin`, the `scr_tab` ring, `licznik`, `p_x/p_y`, `_mulek`, `step`, and `sun_step`; face interpolation uses the worker's `RWS_P3` slice. | Wait/sample ModPos; run tunnel lookup; scroll/copy nonzero pixels from the selected rolling screen; blit sun; copy `skrin` to framebuffer and present; clear and draw the next mesh into the ring head; roll the ring. This one-frame pipeline is intentional. |
+| [P6 bump map](../port/core/parts/p6.asm) | `death.dat` is a 320x200 height field; `mapa.dat` is a 128x128 lighting LUT; `jaszczur.dat` is a 320x200 bank-select mask. `TABLICA3` supplies the per-frame light position. | `RF_CURRENT_TARGET`, interior columns 1..318 and rows 1..197. The outer border is not written by the bump kernel. | The LUT result is the indexed pixel; a nonzero mask adds 128 to select the second bank. The scene installs white first, then fades the two-bank `death.pal` into the DAC. The bump kernel itself does not mutate the palette. | P6 passes resolved height/LUT/mask views and the two bump offsets through `RWS_EFFECT`; `P6_STATE` holds row/column-local bump values. `licznik`, `plee`, `ramki`, and the fade counter remain scene state. | Fade palette if due; select the table light position; select the screen target and calculate bump pixels; wait one retrace and present; query ModPos for the `0x1C3F` exit. |
+| [P2 reflective strip water](../port/core/parts/water.p2.inc) | Two 320x200 signed-16 ripple pages; the `P2/WATER/TAB` 3x2-word drop path; `absence.dat` sampled from row 60; `water.abc` as the full-frame backdrop. | Scene `_screen`: copy the full 320x200 backdrop, then write one pixel per field cell into rows 61..140 (320x80 strip). | `out = (sample * ((128-vgrad)&255)) >> 8`; `absence.pal` is installed for this phase. The drawing pass writes indices only. | `_bufor1/2` and `nPage` are shared legacy symbols, allocated as two 320x200 int16 pages by this phase. `licznik`, `water_x/y`, and `inner` are scene-local state. | Inject the drop into page 1; copy `water.abc`; draw from the current page; calculate the next page; increment `nPage`; wait and present; query ModPos through `0x073F`. The outer transition then restores the saved stadium frame under its white-palette retrace before the world palette resumes. |
+| [P5 reflective water texture](../port/core/parts/water.p5.inc) | Two 128x128 signed-16 ripple pages; `do_water` (128x128); the current `_screen` image for the torus reflection; `P5/TABLICA3` for RIP drops. | `_waterWorld`, a 256x256 indexed texture bound as `textury[0]`. The reflection is OR-merged into it; the water draw writes a 2x2 block per ripple cell. | Reflection input is masked to 5 bits before OR. The water draw stores `((sample*inner)>>8)&31`; `2WORLD.PAL` remains scene-owned. | P5 allocates the shared `_bufor1/2` symbols as 128x128 int16 pages. `torus_ustep_village_page`, `water_x/y`, `inner`, and the RIP cursor are P5 state; its source-defined duplicate `+256` drop poke is preserved. | Draw torus/reflection; OR the reflection into `_waterWorld`; render the VR world, which samples that texture; draw the next 2x2 water field into `_waterWorld`; update the other ripple page and page index; advance the camera; wait, draw sun, and present. The world draw must stay between the reflection merge and the water rewrite. |
+| [P7 seven-phase water](../port/core/inc/water.inc) | A 160x100 indexed picture per phase, built by choosing nonzero bytes from that phase's overlay over `woda.dat`; a 160x100 int16 initial field per phase; two padded 160x100 ripple pages; a one-byte `TABLICA3` drop path. | `RF_CURRENT_TARGET`, 2x2 upscale of the 160x100 field into screen rows 1..198 (99 output rows). | The picture index is multiplied by `((128-vgrad)&255)` and the high byte is written to four pixels. `woda.pal` is the active palette; each phase flashes/steps the DAC toward white at its ModPos gates. | P7 passes picture/page views and page index through `RWS_EFFECT`; `P7_STATE` keeps water coordinates and inner value. `nPage`, phase counters, drop cursor, and resource allocations are scene state. Page allocations include the 640-byte guard padding required by the source neighbor reads. | For each phase, load its image overlay and initial state, mix the image, perform the palette transition, then inject a drop, draw the current page, calculate the next page, increment `nPage`, wait and present. The six phase exits and final fade remain at their existing ModPos thresholds. |
+
+P2 and P5 link against `_bufor1/2` defined with P7's legacy globals, but each
+scene allocates those symbols at its own field size. P2 owns 320x200 pages;
+P5 owns 128x128 pages; P7 owns padded 160x100 pages. Those symbols are storage
+plumbing only and do not define a shared water layout. P2/P5's direct global
+access and the P6/P7 resource-record split are current integration boundaries,
+not a reason to merge their simulation kernels in this item.
+
+#### P5 sprite, image, and dissolve contracts
+
+| Operation | Source view and destination | Palette/index operation | Scratch and lifetime | Ordered phase |
+|---|---|---|---|---|
+| [P1 dissolve and logo](../port/core/parts/p1.asm) | The three 320x200 `_wlk` masks gate the live indexed `scr_addr` in place. The selected `_logo1..4` view is blitted into `scr_addr`; `cut_tab1` supplies the two frame-arm boundaries. | Dissolve keeps only indices 80..159 whose mask byte is at or below the current level, otherwise writing index 0. The arms add 80/160 to their source indices and write 132/212 at their boundary pixels. Logo index 0 is transparent; nonzero logo indices receive `+240`. The scene palette owns the resulting indices. | `_Znik1..3`, their three byte levels, `cut_tab1`, `l_addr`, `l_add`, `l_x/y`, and `l_sub` are scene-local. | Each main-loop iteration rebuilds the frame arms and current logo, then applies the ModPos-selected dissolve window; the 3D object draw and the later present/flash gates keep their existing order. |
+| [P2 sun](../port/core/parts/p2.asm) | `klatki.dat`, 36 64x64 frames, blitted to `_screen` at `(254,141)`. | Index 0 is transparent; all other indices are copied unchanged under the active P2 palette. The existing linear blit is not clipped at the 320x200 bottom edge. | `sun_step` selects/advances the frame using the VBL delta; the animation blob is loaded once at scene setup. | After the VR world draw and before `Ekran` presents each regular P2 frame. |
+| [P3 sun](../port/core/parts/p3.asm) | `s2.dat`, 36 64x64 frames, blitted to `skrin` at `(254,142)`. | Index `0x60` is transparent; other indices are copied unchanged under the P3 palette. The existing linear blit extends past row 199. | `sun_step` and the loaded frame stack are P3 scene state. | After tunnel and rolling-screen composition, before `skrin` is copied to the framebuffer and presented. |
+| [P4 logo](../port/core/parts/p4.asm) | `logo_a.dat`, 15 64x50 frames, blitted to `scr_addr` at `(255,4)` after the mesh. | Index 0 is transparent; other indices are copied without remapping under the active P4 palette. | `sun_step` selects the frame and advances from the scene's retrace delta; the archive view is loaded once. | After each sorted P4 mesh draw; the palette/picture outro starts only after the P4 ModPos exit gate. |
+| [P5 intro plates and sun](../port/core/parts/p5.asm) | `w1.dat`..`w4.dat` are full 320x200 views copied to `_screen`; `2world.inc` supplies 19 64x64 sun frames at `(254,141)`. | Plate bytes are copied as palette indices while `_pal` fades in and `intro_fade` performs its timed brighten. Sun index 0 is transparent; other sun indices are copied unchanged. | `_adr1`, `znikanie`, the selected image offset, and `sun_step` are scene state. The separately loaded `voodka.dat`/`h1..h4.dat` blobs have no live blit consumer and are not image sources in this contract. | During each intro plate, copy the image, call `napis1` (retrace wait plus sun), then present and run its palette/ModPos step. After the intro gates, the live loop draws the sun after water update and before `Ekran`. |
+| [P8 sun](../port/core/parts/p8_more.asm) | `log.inc`, 19 64x64 frames, blitted to `scr_addr` at `(254,-2)`. | Index `0x60` is transparent; other indices are copied unchanged. The negative top origin and legacy linear placement are retained; the 64-row loop has no clipping branch. | `sun_step` and the loaded frame stack are P8 state. | After mesh faces and before the scene's control/fade and presentation sequence. |
+| [P4 picture outro](../port/core/parts/p4.asm) | `tull.inc` plus its `pic_pal`; copy the 320x200 image to `framebuffer_off`. | The indexed image remains fixed. The DAC begins at white and steps its 768 components toward `pic_pal`; the later ModPos flash is a palette operation. | `white`, `pic_pal`, and `ile_fade` are P4 outro state. | Begins after the P4 main-render gate; each palette step is retrace-paced and explicitly presented, followed by the `0x1338`-gated flash sequence. |
+| [P8 picture outro](../port/core/parts/p8.asm) | `last.dat` (320x199) and `last.pal`; copy slices to `framebuffer_off`: rows 0..99, then 100..159, then 160..198. | Index bytes are copied unchanged. `bialy` brackets the reveals, `last_pal` is installed between slices, and the final fade mutates the DAC through the `white` buffer. | `last_pic`, `last_pal`, `white`, and `ile_fade` live through the outro; the cleared row 199 remains black. | Starts after the P8 main phase at ModPos `0x2700`; each reveal and palette fade is explicitly retrace-paced/presented, with the existing `0x2705` and `0x2708` waits. |
+
+These contracts make target, palette, scratch, and ordering explicit without
+introducing a generic effect dispatcher or changing code ownership. Existing
+asset indexes, sizes, palette semantics, and frame extents remain defined by
+the asset references above; the next P5 item separately governs which
+identical low-level helpers may be shared and forbids changing simulation/draw
+order while doing so.
+
+Validation at this inventory update: `tablica3.crosscheck`,
+`renderer_contract_baseline.integrity`, and all eight enhanced P1..P8 scene
+smokes passed in Release. These scene smokes prove startup and presentation,
+not full-frame visual parity. This item changes documentation only, so no
+renderer benchmark or performance claim was added.
 
 ### P6 — Extend enhanced geometry by measured scene need
 
