@@ -473,6 +473,16 @@ elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         PROPERTIES COMPILE_OPTIONS "-mavx2")
 endif()
 
+# Perspective division and guarded 2/4/8-pixel quotient-plane trials. The
+# executable remains a validation/benchmark candidate and is not in renderer
+# dispatch; its oracle checks the declared UV error and nearest-index contract.
+add_executable(geometry_perspective_probe
+    tools/validate/geometry_perspective_probe.cpp)
+target_compile_definitions(geometry_perspective_probe PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+add_test(NAME geometry.perspective_candidates
+    COMMAND geometry_perspective_probe)
+
 # swiatynia_city_path_selftest: swiatynia city camera-path data
 # (TRASA!/WIDOKI) + selection logic. Parses the reference text tables and
 # cross-checks the NASM data byte-exact + the canonical camera selection over
@@ -1455,6 +1465,7 @@ set(VOODKA_UNIT_TESTS
     enhanced_renderer.post_filter
     vprep.crosscheck
     geometry.simd_candidates
+    geometry.perspective_candidates
     vr_object_draw.crosscheck
     vr_world_loop.crosscheck
     renderer_contract.layout

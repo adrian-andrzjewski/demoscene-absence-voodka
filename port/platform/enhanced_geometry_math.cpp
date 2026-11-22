@@ -163,6 +163,49 @@ int64_t preparedEdgeAtFixedPoint(const ScreenVertex vertices[3],
            coefficientX * (px - start.x);
 }
 
+TriangleSampleRectClass classifyTriangleSampleRect(
+    const ScreenVertex vertices[3], const TriangleRasterSetup& setup,
+    int64_t minX, int64_t minY, int64_t maxX, int64_t maxY) {
+    constexpr int64_t kMaximumSampleCoordinate = 1ll << 20;
+    if (!vertices || setup.area <= 0 || minX > maxX || minY > maxY ||
+        minX < -kMaximumSampleCoordinate ||
+        minY < -kMaximumSampleCoordinate ||
+        maxX > kMaximumSampleCoordinate ||
+        maxY > kMaximumSampleCoordinate ||
+        !areTriangleCoordinatesSafeForEdgeMath(vertices))
+        return TriangleSampleRectClass::Invalid;
+
+    static constexpr size_t kEdgeStartVertex[3] = {1, 2, 0};
+    bool allEdgesContainRect = true;
+    for (size_t edge = 0; edge < 3; ++edge) {
+        const ScreenVertex& start = vertices[kEdgeStartVertex[edge]];
+        const int64_t coefficientX = setup.edgeStepX[edge] / 256;
+        const int64_t coefficientY = setup.edgeStepY[edge] / 256;
+        const int64_t x0 = minX - start.x;
+        const int64_t x1 = maxX - start.x;
+        const int64_t y0 = minY - start.y;
+        const int64_t y1 = maxY - start.y;
+        const int64_t edgeValues[4]{
+            coefficientY * y0 + coefficientX * x0,
+            coefficientY * y0 + coefficientX * x1,
+            coefficientY * y1 + coefficientX * x0,
+            coefficientY * y1 + coefficientX * x1,
+        };
+        const auto limits = std::minmax_element(edgeValues, edgeValues + 4);
+        const bool includesZero =
+            (setup.topLeftMask & (1u << edge)) != 0;
+        if (*limits.second < 0 ||
+            (*limits.second == 0 && !includesZero))
+            return TriangleSampleRectClass::Outside;
+        if (*limits.first < 0 ||
+            (*limits.first == 0 && !includesZero))
+            allEdgesContainRect = false;
+    }
+    return allEdgesContainRect
+        ? TriangleSampleRectClass::Inside
+        : TriangleSampleRectClass::Intersecting;
+}
+
 void initializeTriangleRasterSetup(TriangleRasterSetup& setup,
                                    const ScreenVertex vertices[3],
                                    int64_t positiveArea, bool coverageGrid,

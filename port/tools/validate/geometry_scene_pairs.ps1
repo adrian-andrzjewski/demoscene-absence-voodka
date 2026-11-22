@@ -5,7 +5,13 @@ param(
     [Parameter(Mandatory = $true)] [string]$SeedDirectory,
     [Parameter(Mandatory = $true)] [string]$OutputDirectory,
     [string[]]$ScenarioNames = @("p4", "p5"),
-    [ValidateSet("ssaa2", "ssaa4")] [string]$ModeName = "ssaa2",
+    [ValidateSet("none", "ssaa2", "ssaa4")] [string]$ModeName = "ssaa2",
+    [ValidateSet("8", "16", "32")] [string]$ControlTileSize = "16",
+    [ValidateSet("8", "16", "32")] [string]$CandidateTileSize = "16",
+    [switch]$ControlCoarseTileReject,
+    [switch]$CandidateCoarseTileReject,
+    [switch]$ControlNoCoarseTileReject,
+    [switch]$CandidateNoCoarseTileReject,
     [ValidateRange(7, 32)] [int]$Pairs = 7
 )
 
@@ -16,6 +22,14 @@ $CandidateExecutable = (Resolve-Path -LiteralPath $CandidateExecutable).Path
 $SeedDirectory = (Resolve-Path -LiteralPath $SeedDirectory).Path
 $ScenarioNames = @($ScenarioNames | ForEach-Object { $_ -split "," } |
     ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if (($ControlCoarseTileReject -and $ControlNoCoarseTileReject) -or
+    ($CandidateCoarseTileReject -and $CandidateNoCoarseTileReject)) {
+    throw "Coarse rejection on/off controls are mutually exclusive per renderer"
+}
+$controlCoarseTilePolicy = if ($ControlNoCoarseTileReject) { "off" }
+    elseif ($ControlCoarseTileReject) { "on" } else { "default" }
+$candidateCoarseTilePolicy = if ($CandidateNoCoarseTileReject) { "off" }
+    elseif ($CandidateCoarseTileReject) { "on" } else { "default" }
 $Runner = Join-Path $PSScriptRoot "aa_benchmark.ps1"
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $OutputDirectory) {
@@ -28,11 +42,25 @@ if (Test-Path -LiteralPath $OutputDirectory) {
 }
 
 function Invoke-Campaign([string]$Executable, [string]$Name,
-                         [int]$Pair, [string[]]$Scenes) {
+                         [int]$Pair, [string[]]$Scenes,
+                         [string]$TileSize, [string]$CoarseTilePolicy) {
     $directory = Join-Path $OutputDirectory ("pair-{0:D2}-{1}" -f $Pair, $Name)
-    & $Runner -Executable $Executable -SeedDirectory $SeedDirectory `
-        -ScenarioNames $Scenes -ModeNames $ModeName -Repetitions 2 `
-        -OutputDirectory $directory | Out-Host
+    $runnerArgs = @{
+        Executable = $Executable
+        SeedDirectory = $SeedDirectory
+        ScenarioNames = $Scenes
+        ModeNames = $ModeName
+        Repetitions = 2
+        OutputDirectory = $directory
+        TileSize = [int]$TileSize
+    }
+    if ($CoarseTilePolicy -eq "on") {
+        $runnerArgs.CoarseTileReject = $true
+    } elseif ($CoarseTilePolicy -eq "off") {
+        $runnerArgs.DisableCoarseTileReject = $true
+    }
+    & $Runner @runnerArgs `
+        | Out-Host
     $summaryPath = Join-Path $directory "summary.csv"
     if (-not (Test-Path -LiteralPath $summaryPath -PathType Leaf)) {
         throw "$Name pair $Pair did not produce summary.csv"
@@ -96,11 +124,15 @@ function Assert-FrameHashesMatch($ControlRows, $CandidateRows,
 $pairedRows = [System.Collections.Generic.List[object]]::new()
 for ($pair = 1; $pair -le $Pairs; $pair++) {
     if (($pair % 2) -eq 1) {
-        $control = Invoke-Campaign $ControlExecutable "control" $pair $ScenarioNames
-        $candidate = Invoke-Campaign $CandidateExecutable "candidate" $pair $ScenarioNames
+        $control = Invoke-Campaign $ControlExecutable "control" $pair $ScenarioNames `
+            $ControlTileSize $controlCoarseTilePolicy
+        $candidate = Invoke-Campaign $CandidateExecutable "candidate" $pair $ScenarioNames `
+            $CandidateTileSize $candidateCoarseTilePolicy
     } else {
-        $candidate = Invoke-Campaign $CandidateExecutable "candidate" $pair $ScenarioNames
-        $control = Invoke-Campaign $ControlExecutable "control" $pair $ScenarioNames
+        $candidate = Invoke-Campaign $CandidateExecutable "candidate" $pair $ScenarioNames `
+            $CandidateTileSize $candidateCoarseTilePolicy
+        $control = Invoke-Campaign $ControlExecutable "control" $pair $ScenarioNames `
+            $ControlTileSize $controlCoarseTilePolicy
     }
     Assert-FrameHashesMatch $control $candidate $ModeName $pair
     foreach ($scene in $ScenarioNames) {
@@ -133,6 +165,10 @@ for ($pair = 1; $pair -le $Pairs; $pair++) {
         $pairedRows.Add([pscustomobject]@{
             Scene = $scene
             Pair = $pair
+            ControlTileSize = [int]$ControlTileSize
+            CandidateTileSize = [int]$CandidateTileSize
+            ControlCoarseTilePolicy = $controlCoarseTilePolicy
+            CandidateCoarseTilePolicy = $candidateCoarseTilePolicy
             ControlRasterP50Ms = $controlRaster
             CandidateRasterP50Ms = $candidateRaster
             RasterRegressionPercent = 100.0 * ($candidateRaster - $controlRaster) / $controlRaster

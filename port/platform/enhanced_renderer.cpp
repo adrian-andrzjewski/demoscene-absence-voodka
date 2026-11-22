@@ -894,6 +894,11 @@ struct TileRenderStats {
     uint64_t nearestSamples = 0;
     uint64_t bilinearSamples = 0;
     uint64_t indexedTexelReads = 0;
+    uint64_t edgeOutsideReferences = 0;
+    uint64_t edgeIntersectingReferences = 0;
+    uint64_t edgeInsideReferences = 0;
+    uint64_t coarseRejectedReferences = 0;
+    uint64_t coarseRejectedCoverageSamples = 0;
     uint64_t ewaSamples = 0;
     uint64_t ewaTexelTaps = 0;
     uint64_t ewaFallbackSamples = 0;
@@ -1227,6 +1232,19 @@ public:
             (tileSize != 0 && tileSize != 8 && tileSize != 16 && tileSize != 32))
             return 0;
         benchmarkTileSize_ = tileSize;
+        return 1;
+    }
+
+    int setCoarseTileRejectionForBenchmark(int enabled) {
+        if (activeFrame_ || (enabled != 0 && enabled != 1)) return 0;
+        coarseTileRejectionForBenchmark_ = enabled != 0;
+        coarseTileRejectionOverrideSet_ = true;
+        return 1;
+    }
+
+    int setTileWorkProfileForBenchmark(int enabled) {
+        if (activeFrame_ || (enabled != 0 && enabled != 1)) return 0;
+        tileWorkProfileForBenchmark_ = enabled != 0;
         return 1;
     }
 #endif
@@ -1604,6 +1622,17 @@ public:
         return 1;
     }
 
+#if defined(VOODKA_REFERENCE_BUILD) || \
+    defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+    uint32_t getLastTileWorkProfile(
+        VoodkaEnhancedTileWorkProfileV1* profile) const {
+        if (!profile || !hasLastTileWorkProfile_) return 0;
+        *profile = lastTileWorkProfile_;
+        return 1;
+    }
+#endif
+
     uint32_t prepareMeshClipOutcodesV1(
         VoodkaRenderWorkerContext* worker, const int32_t* cameraXYZ,
         uint32_t vertexCount, uint8_t* outcodes, uint32_t outcodeCapacity,
@@ -1833,6 +1862,7 @@ public:
         projectedSceneProfile_ = nullptr;
         hasLastTimingStats_ = false;
         hasLastGeometryProfile_ = false;
+        hasLastTileWorkProfile_ = false;
 
         rasterScale_ =
             aaConfig_.mode == VK_ENHANCED_AA_COVERAGE4 ||
@@ -1853,6 +1883,10 @@ public:
             sizeof(VoodkaEnhancedGeometryProfileV1);
         frameGeometryProfile_.version =
             VK_ENHANCED_GEOMETRY_PROFILE_VERSION_1;
+        frameTileWorkProfile_ = {};
+        frameTileWorkProfile_.struct_size =
+            sizeof(VoodkaEnhancedTileWorkProfileV1);
+        frameTileWorkProfile_.version = 1;
         visibilityStats_ = {};
         visibilityStats_.struct_size = sizeof(VoodkaEnhancedVisibilityStatsV1);
         visibilityStats_.version = VK_ENHANCED_VISIBILITY_STATS_VERSION_1;
@@ -2396,6 +2430,10 @@ public:
                 fallback_ || aaFallbackReason_ != VK_ENHANCED_AA_FALLBACK_NONE;
             frameAAStats_.allocation_high_water = frameStorageBytes();
             if (fallback_) {
+                frameTileWorkProfile_ = {};
+                frameTileWorkProfile_.struct_size =
+                    sizeof(VoodkaEnhancedTileWorkProfileV1);
+                frameTileWorkProfile_.version = 1;
                 frameTimingStats_.setup_wall_ns = 0;
                 frameTimingStats_.raster_wall_ns = 0;
                 frameTimingStats_.material_shading_worker_ns = 0;
@@ -2429,6 +2467,9 @@ public:
             lastRefinementStats_ = frameRefinementStats_;
             frameGeometryProfile_.frame_id = frameStats_.frame_id;
             lastGeometryProfile_ = frameGeometryProfile_;
+            frameTileWorkProfile_.frame_id = frameStats_.frame_id;
+            lastTileWorkProfile_ = frameTileWorkProfile_;
+            hasLastTileWorkProfile_ = true;
             visibilityStats_.frame_id = frameStats_.frame_id;
             lastVisibilityStats_ = visibilityStats_;
             hasLastGeometryProfile_ = true;
@@ -2447,6 +2488,7 @@ public:
             hasLastTimingStats_ = false;
             hasLastRefinementStats_ = false;
             hasLastGeometryProfile_ = false;
+            hasLastTileWorkProfile_ = false;
             hasLastVisibilityStats_ = false;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
@@ -4174,6 +4216,62 @@ private:
                executor_.workerCount() > 1;
     }
 
+    bool coarseTileRejectionEnabled() const {
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+        if (coarseTileRejectionOverrideSet_)
+            return coarseTileRejectionForBenchmark_;
+#endif
+        // Camera-space P2/P5 frames carry the explicit world-scene contract
+        // established at beginSceneFrameV1. The exact projected adapters
+        // remain on the unclassified path until their own workload qualifies.
+        return sceneFrameContractActive_;
+    }
+
+    bool tileWorkProfileEnabled() const {
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+        return tileWorkProfileForBenchmark_;
+#else
+        return false;
+#endif
+    }
+
+    bool classifyAndMaybeRejectTileRect(
+        const ScreenVertex vertices[3], const TriangleRasterSetup& setup,
+        int64_t minSampleX, int64_t minSampleY,
+        int64_t maxSampleX, int64_t maxSampleY,
+        uint64_t candidateSamples, TileRenderStats* stats) const {
+        const bool rejectEnabled = coarseTileRejectionEnabled();
+        const bool profileEnabled = stats && tileWorkProfileEnabled();
+        if (!profileEnabled && !rejectEnabled) return false;
+        const auto classification = geometry::classifyTriangleSampleRect(
+            vertices, setup, minSampleX, minSampleY, maxSampleX, maxSampleY);
+        if (profileEnabled) {
+            switch (classification) {
+            case geometry::TriangleSampleRectClass::Outside:
+                ++stats->edgeOutsideReferences;
+                break;
+            case geometry::TriangleSampleRectClass::Intersecting:
+                ++stats->edgeIntersectingReferences;
+                break;
+            case geometry::TriangleSampleRectClass::Inside:
+                ++stats->edgeInsideReferences;
+                break;
+            case geometry::TriangleSampleRectClass::Invalid:
+                break;
+            }
+        }
+        if (classification != geometry::TriangleSampleRectClass::Outside ||
+            !rejectEnabled)
+            return false;
+        if (profileEnabled) {
+            ++stats->coarseRejectedReferences;
+            stats->coarseRejectedCoverageSamples += candidateSamples;
+        }
+        return true;
+    }
+
     uint32_t tileSizeForCurrentBuild() const {
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
@@ -4261,6 +4359,41 @@ private:
             return false;
         if (statsEnabled_)
             frameGeometryProfile_.tile_references = referenceCount;
+        if (statsEnabled_ && tileWorkProfileEnabled()) {
+            frameTileWorkProfile_.tile_size = tileSize;
+            frameTileWorkProfile_.tiles_x = tilesX_;
+            frameTileWorkProfile_.tiles_y = tilesY_;
+            frameTileWorkProfile_.tile_count = tileCount;
+            frameTileWorkProfile_.tile_references = referenceCount;
+            for (uint32_t tile = 0; tile < tileCount; ++tile) {
+                const uint32_t referenceBegin = tileOffsets_[tile];
+                const uint32_t referenceEnd = tileOffsets_[tile + 1];
+                const uint32_t tileReferences = referenceEnd - referenceBegin;
+                if (tileReferences == 0) {
+                    ++frameTileWorkProfile_.empty_tile_count;
+                    continue;
+                }
+                ++frameTileWorkProfile_.occupied_tile_count;
+                frameTileWorkProfile_.maximum_references_per_tile =
+                    std::max<uint64_t>(
+                        frameTileWorkProfile_.maximum_references_per_tile,
+                        tileReferences);
+                uint32_t triangleReferences = 0;
+                for (uint32_t ref = referenceBegin; ref < referenceEnd; ++ref) {
+                    const uint32_t preparedIndex = refs_[ref];
+                    if (preparedIndex < prepared_.size() &&
+                        prepared_[preparedIndex].kind ==
+                            PrimitiveKind::Triangle)
+                        ++triangleReferences;
+                }
+                frameTileWorkProfile_.triangle_references +=
+                    triangleReferences;
+                frameTileWorkProfile_.maximum_triangles_per_tile =
+                    std::max<uint64_t>(
+                        frameTileWorkProfile_.maximum_triangles_per_tile,
+                        triangleReferences);
+            }
+        }
         return true;
     }
 
@@ -4288,6 +4421,16 @@ private:
     void accumulateTileStats() {
         if (statsEnabled_) {
             for (const TileRenderStats& tile : tileStats_) {
+                frameTileWorkProfile_.edge_outside_references +=
+                    tile.edgeOutsideReferences;
+                frameTileWorkProfile_.edge_intersecting_references +=
+                    tile.edgeIntersectingReferences;
+                frameTileWorkProfile_.edge_inside_references +=
+                    tile.edgeInsideReferences;
+                frameTileWorkProfile_.coarse_rejected_references +=
+                    tile.coarseRejectedReferences;
+                frameTileWorkProfile_.coarse_rejected_coverage_samples +=
+                    tile.coarseRejectedCoverageSamples;
                 frameStats_.covered_samples += tile.coveredSamples;
                 frameStats_.shaded_samples += tile.shadedSamples;
                 frameStats_.nearest_samples += tile.nearestSamples;
@@ -5912,6 +6055,31 @@ private:
         if (firstX > lastX || firstY > lastY) return;
 
         if (setup.area <= 0) return;
+        const int lastGroupX = firstX + ((lastX - firstX) / 2) * 2;
+        const int lastGroupY = firstY + ((lastY - firstY) / 2) * 2;
+        const int firstLogicalGroupX = firstX & ~1;
+        const int firstLogicalGroupY = firstY & ~1;
+        const int lastLogicalGroupX = lastGroupX & ~1;
+        const int lastLogicalGroupY = lastGroupY & ~1;
+        const int64_t sampleMinimumOffset =
+            activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE ? 16 : 64;
+        const int64_t sampleMaximumOffset = 512 - sampleMinimumOffset;
+        const uint64_t candidateGroupsX =
+            static_cast<uint64_t>((lastX - firstX) / 2 + 1);
+        const uint64_t candidateGroupsY =
+            static_cast<uint64_t>((lastY - firstY) / 2 + 1);
+        if (classifyAndMaybeRejectTileRect(
+                p.vertex, setup,
+                static_cast<int64_t>(firstLogicalGroupX) * 256 +
+                    sampleMinimumOffset,
+                static_cast<int64_t>(firstLogicalGroupY) * 256 +
+                    sampleMinimumOffset,
+                static_cast<int64_t>(lastLogicalGroupX) * 256 +
+                    sampleMaximumOffset,
+                static_cast<int64_t>(lastLogicalGroupY) * 256 +
+                    sampleMaximumOffset,
+                candidateGroupsX * candidateGroupsY * 4u, stats))
+            return;
         const double inverseArea = setup.inverseArea;
         const auto sampleCovered = [topLeftMask = setup.topLeftMask](
             int64_t e0, int64_t e1, int64_t e2) {
@@ -6215,6 +6383,17 @@ private:
         if (minX > maxX || minY > maxY) return;
 
         if (setup.area <= 0) return;
+        const uint64_t candidateSamples =
+            static_cast<uint64_t>(maxX - minX + 1) *
+            static_cast<uint64_t>(maxY - minY + 1);
+        if (classifyAndMaybeRejectTileRect(
+                p.vertex, setup,
+                static_cast<int64_t>(minX) * 256 + 128,
+                static_cast<int64_t>(minY) * 256 + 128,
+                static_cast<int64_t>(maxX) * 256 + 128,
+                static_cast<int64_t>(maxY) * 256 + 128,
+                candidateSamples, stats))
+            return;
         const int64_t startX = static_cast<int64_t>(minX) * 256 + 128;
         const int64_t startY = static_cast<int64_t>(minY) * 256 + 128;
         const int64_t stepX0 = setup.edgeStepX[0];
@@ -6880,6 +7059,9 @@ private:
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
     uint32_t benchmarkTileSize_ = 0;
+    bool coarseTileRejectionForBenchmark_ = false;
+    bool coarseTileRejectionOverrideSet_ = false;
+    bool tileWorkProfileForBenchmark_ = false;
 #endif
     bool activeFrame_ = false;
     bool fallback_ = false;
@@ -6907,6 +7089,9 @@ private:
     bool hasLastGeometryProfile_ = false;
     VoodkaEnhancedGeometryProfileV1 frameGeometryProfile_{};
     VoodkaEnhancedGeometryProfileV1 lastGeometryProfile_{};
+    bool hasLastTileWorkProfile_ = false;
+    VoodkaEnhancedTileWorkProfileV1 frameTileWorkProfile_{};
+    VoodkaEnhancedTileWorkProfileV1 lastTileWorkProfile_{};
     VoodkaEnhancedGeometryProfileV1 pendingSceneGeometryProfile_{};
     bool hasLastVisibilityStats_ = false;
     VoodkaEnhancedVisibilityStatsV1 visibilityStats_{};
@@ -7070,6 +7255,15 @@ extern "C" uint32_t vk_enhanced_get_last_visibility_stats_v1(
     return g_renderer.getLastVisibilityStats(stats);
 }
 
+#if defined(VOODKA_REFERENCE_BUILD) || \
+    defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+extern "C" uint32_t vk_enhanced_get_last_tile_work_profile_v1(
+    VoodkaEnhancedTileWorkProfileV1* profile) {
+    return g_renderer.getLastTileWorkProfile(profile);
+}
+#endif
+
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 extern "C" void vk_enhanced_get_last_ewa_stats(
@@ -7083,6 +7277,15 @@ extern "C" uint32_t vk_enhanced_active_workers(void) {
 
 extern "C" int vk_enhanced_set_tile_size_for_benchmark(uint32_t tileSize) {
     return g_renderer.setTileSizeForBenchmark(tileSize);
+}
+
+extern "C" int vk_enhanced_set_coarse_tile_rejection_for_benchmark(
+    int enabled) {
+    return g_renderer.setCoarseTileRejectionForBenchmark(enabled);
+}
+
+extern "C" int vk_enhanced_set_tile_work_profile_for_benchmark(int enabled) {
+    return g_renderer.setTileWorkProfileForBenchmark(enabled);
 }
 
 extern "C" int vk_enhanced_set_filter_backend(uint32_t backend) {

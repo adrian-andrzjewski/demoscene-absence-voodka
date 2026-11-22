@@ -8,7 +8,12 @@ param(
     [ValidateRange(2, 8)]
     [int]$Repetitions = 2,
     [ValidateRange(256, 16777216)]
-    [int]$AdaptiveBudget = 262144
+    [int]$AdaptiveBudget = 262144,
+    [ValidateRange(0, 32)]
+    [int]$TileSize = 0,
+    [switch]$CoarseTileReject,
+    [switch]$DisableCoarseTileReject,
+    [switch]$TileProfile
 )
 
 Set-StrictMode -Version Latest
@@ -23,6 +28,12 @@ if ($ScenarioNames | Where-Object { $_ -notin $allowedScenarios }) {
 }
 if ($ModeNames | Where-Object { $_ -notin $allowedModes }) {
     throw "Unknown mode. Choose from: $($allowedModes -join ', ')"
+}
+if ($TileSize -notin @(0, 8, 16, 32)) {
+    throw "TileSize must be 0 (renderer policy), 8, 16, or 32"
+}
+if ($CoarseTileReject -and $DisableCoarseTileReject) {
+    throw "CoarseTileReject and DisableCoarseTileReject are mutually exclusive"
 }
 
 function Quote-WindowsArgument([string]$Value) {
@@ -117,29 +128,30 @@ function Invoke-Profile([string]$RunName, [string[]]$Arguments) {
 try {
     [Environment]::SetEnvironmentVariable("VOODKA_NOAUDIO", "1", "Process")
     foreach ($scenario in $scenarios) {
-        $seedTimeline = $scenario.Timeline
-        if ([string]::IsNullOrWhiteSpace($seedTimeline)) {
-            if (-not [string]::IsNullOrWhiteSpace($SeedDirectory)) {
-                $seedTimeline = Join-Path $SeedDirectory `
-                    "seed-$($scenario.Name)\$($scenario.Name).timeline.txt"
-                if (-not (Test-Path -LiteralPath $seedTimeline -PathType Leaf)) {
-                    throw "Seed timeline is missing: $seedTimeline"
-                }
-            } else {
-                $seedDir = Join-Path $OutputDirectory "seed-$($scenario.Name)"
-                New-Item -ItemType Directory -Path $seedDir | Out-Null
-                $seedTimeline = Join-Path $seedDir "$($scenario.Name).timeline.txt"
-                $seedArgs = @("--libxmp-audio") + $scenario.Start + @(
-                    "--renderer=exact", "--profile", (Join-Path $seedDir "profile"),
-                    "--timeline", $seedTimeline,
-                    "--record-from-modpos=$(Convert-ToHexModPos $scenario.From)",
-                    "--record-through-modpos=$(Convert-ToHexModPos $scenario.Through)",
-                    "--record-exit-through-modpos", "--auto-close-ms=120000"
-                )
-                Invoke-Profile "$($scenario.Name)-seed" $seedArgs
+        $seedTimeline = $null
+        if (-not [string]::IsNullOrWhiteSpace($SeedDirectory)) {
+            $seedTimeline = Join-Path $SeedDirectory `
+                "seed-$($scenario.Name)\$($scenario.Name).timeline.txt"
+            if (-not (Test-Path -LiteralPath $seedTimeline -PathType Leaf)) {
+                throw "Seed timeline is missing: $seedTimeline"
             }
-        } elseif (-not (Test-Path -LiteralPath $seedTimeline -PathType Leaf)) {
-            throw "$($scenario.Name) timeline fixture is missing: $seedTimeline"
+        } elseif (-not [string]::IsNullOrWhiteSpace($scenario.Timeline)) {
+            $seedTimeline = $scenario.Timeline
+            if (-not (Test-Path -LiteralPath $seedTimeline -PathType Leaf)) {
+                throw "$($scenario.Name) timeline fixture is missing: $seedTimeline"
+            }
+        } else {
+            $seedDir = Join-Path $OutputDirectory "seed-$($scenario.Name)"
+            New-Item -ItemType Directory -Path $seedDir | Out-Null
+            $seedTimeline = Join-Path $seedDir "$($scenario.Name).timeline.txt"
+            $seedArgs = @("--libxmp-audio") + $scenario.Start + @(
+                "--renderer=exact", "--profile", (Join-Path $seedDir "profile"),
+                "--timeline", $seedTimeline,
+                "--record-from-modpos=$(Convert-ToHexModPos $scenario.From)",
+                "--record-through-modpos=$(Convert-ToHexModPos $scenario.Through)",
+                "--record-exit-through-modpos", "--auto-close-ms=120000"
+            )
+            Invoke-Profile "$($scenario.Name)-seed" $seedArgs
         }
 
         foreach ($mode in $modes) {
@@ -155,7 +167,21 @@ try {
                     "--record-through-modpos=$(Convert-ToHexModPos $scenario.Through)",
                     "--record-exit-through-modpos", "--auto-close-ms=120000"
                 ) + $mode.Args
-                if ($mode.Name -ne "exact") { $args += $commonEnhanced }
+                if ($mode.Name -ne "exact") {
+                    $args += $commonEnhanced
+                    if ($TileSize -ne 0) {
+                        $args += "--geometry-tile-size=$TileSize"
+                    }
+                    if ($CoarseTileReject) {
+                        $args += "--geometry-coarse-tile-reject"
+                    }
+                    if ($DisableCoarseTileReject) {
+                        $args += "--geometry-no-coarse-tile-reject"
+                    }
+                    if ($TileProfile) {
+                        $args += "--geometry-tile-profile"
+                    }
+                }
                 Invoke-Profile $runName $args
 
                 $metricsPath = Join-Path $profileDir "metrics.csv"
@@ -233,6 +259,9 @@ try {
                 }
                 $allRuns.Add([pscustomobject]@{
                     Scene = $scenario.Name; Mode = $mode.Name; Repeat = $repeat
+                    TileSize = $TileSize
+                    CoarseTileReject = [bool]$CoarseTileReject
+                    TileProfile = [bool]$TileProfile
                     Frames = $rows.Count; ExpectedFrames = 0; MissedPresents = 0
                     RendererFrames = $active.Count
                     PresentIntervalP50Us = [Math]::Round((Get-Percentile $intervals.ToArray() 0.50), 2)

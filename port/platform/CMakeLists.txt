@@ -117,7 +117,8 @@ target_compile_definitions(VOODKA PRIVATE VOODKA_ASSEMBLY_PLATFORM=1)
 # VOODKA so C++, the CRT, and libxmp cannot enter the production graph.
 add_executable(VOODKA_REFERENCE WIN32 ${VOODKA_REFERENCE_SOURCES})
 configure_voodka_platform_target(VOODKA_REFERENCE)
-target_compile_definitions(VOODKA_REFERENCE PRIVATE VOODKA_REFERENCE_BUILD=1)
+target_compile_definitions(VOODKA_REFERENCE PRIVATE
+    VOODKA_REFERENCE_BUILD=1 VOODKA_ENHANCED_RENDERER_BENCHMARKING=1)
 target_link_libraries(VOODKA_REFERENCE PRIVATE xmp_static)
 
 # ---- VIRTUAL viewer (standalone VR-engine test shell) -----------------------

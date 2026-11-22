@@ -524,33 +524,46 @@ reproduction commands are recorded in
 Methods, exactness coverage, timings, limitations, and reproduction commands
 are recorded in [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md).
 
-### P6 — Tune perspective recovery and tile hierarchy
+### P6 — Tune perspective recovery and tile hierarchy `[complete 2026-11-22; P2/P5 coarse rejection promoted]`
 
-- Measure reciprocal cost, tile-edge classification rate, tile occupancy,
-  and triangles per tile.
-- Compare scalar divide, reciprocal plus Newton-Raphson, and two/four/eight
-  pixel blocks against the double oracle. Add coarse tile rejection only for
-  workloads where it reduces total work.
-- Keep stable order and deterministic depth ties. Benchmark tile size per
+- [x] Measure reciprocal cost, tile-edge classification rate, tile occupancy,
+  and triangles per tile. Tile classification telemetry is opt-in, and the
+  normal profile path does not include its extra edge-evaluation cost.
+- [x] Compare scalar divide, shared double reciprocal, float reciprocal plus
+  Newton-Raphson, and two/four/eight pixel blocks against the double oracle.
+  Add a conservative coarse tile rejection candidate and compare both policy
+  settings against the unchanged scalar per-sample coverage oracle.
+- [x] Keep stable order and deterministic depth ties. Benchmark tile size per
   scene and scale; do not hardcode a new universal size from a single case.
-- Acceptance: UV/sample error stays inside the declared enhanced tolerance,
-  indexed compatibility remains exact for projected adapters, and
-  improvements appear in repeated full-frame timings.
+- [x] Acceptance: classifier and coarse-rejection output match the per-sample
+  top-left coverage path, including randomized and worker/scale parity cases.
+  Sampled P2/P5 captures remain index- and palette-hash exact. Coarse
+  rejection improves raster time on both scenes in seven paired captures, with
+  95% confidence intervals excluding zero, so it is enabled for the P2/P5
+  camera-space route only. The nearest-sample reciprocal guard prevents all
+  tested sample-index changes, but its cost overwhelms any divide savings.
+  Tile-size intervals include zero; the existing tile policy remains.
+
+Methods, timing intervals, candidate rejection, sampling limits, and replay
+commands are in [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md).
 
 ### P7 — Integrate by scene and maintain the evidence
 
 - Begin with P2/P5, which already provide camera-space input and use the
-  enhanced clipping/projection path. Keep P1/P3/P4/P8 projected adapters and
-  P6/P7 effects on their current contracts until a distinct migration is
-  justified.
+  enhanced clipping/projection path. Keep P1/P3/P4/P8
+  projected adapters and P6/P7 effects on their current contracts because
+  the completed geometry experiments did not justify a migration that would
+  alter their scene-owned math.
 - Run scene-smoke, transition, exact-fallback, memory-budget, and visual
-  capture comparisons after each adapter changes.
+  capture comparisons after the geometry changes. Preserve exact/indexed
+  output parity on the sampled P2/P5 candidate matrix.
 - Update the renderer index and architecture record with measured results,
-  accepted differences, rejected candidates, and target CPU.
-- Acceptance: no worker races; allocation failure produces a complete exact
-  frame or fails closed before partial enhanced pixels are committed; all
-  scene transitions remain stable; performance claims name the CPU,
-  resolution, path, workload, and whether they include presentation.
+  accepted boundaries, rejected candidates, and target CPU.
+- Acceptance: the complete local test matrix passes; worker and failure
+  behavior are covered by renderer parity/failure tests; all scene transitions
+  and exact-mode paths in the suite remain stable. Performance claims identify
+  the CPU, resolution, render path, workload, and stage boundaries. Native host
+  evidence is not represented as DOS/386 qualification.
 
 ## References
 
@@ -569,6 +582,6 @@ are recorded in [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.m
   The manual discusses SIMD data layout, gather trade-offs, and the precision
   cost of approximate reciprocal and refinement.
 - The architecture proposal reflects source inspection and prior renderer
-  evidence. Completed P0-P3 implementation and validation results are tracked in
-  [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md); future
-  checklist items remain proposals until implemented and gated there.
+  evidence. Completed P0-P6 implementation and validation results are tracked in
+  [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md); P7 remains
+  open until final integration validation is complete.

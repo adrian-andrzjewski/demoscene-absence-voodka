@@ -462,11 +462,37 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             const std::string depth = optionValue("--enhanced-depth");
             const std::string filter = optionValue("--enhanced-filter");
             const std::string colorSpace = optionValue("--enhanced-color-space");
+            uint32_t geometryTileSize = 0;
             bool valid =
                 parseRendererNumber("--enhanced-scale", 2,
                                     VK_ENHANCED_MAX_SCALE, options.scale) &&
                 parseRendererNumber("--enhanced-workers", 0,
-                                    VK_ENHANCED_MAX_WORKERS, options.workers);
+                                    VK_ENHANCED_MAX_WORKERS, options.workers) &&
+                parseRendererNumber("--geometry-tile-size", 0, 32,
+                                    geometryTileSize);
+            if (geometryTileSize != 0 && geometryTileSize != 8 &&
+                geometryTileSize != 16 && geometryTileSize != 32)
+                valid = false;
+            const bool coarseTileReject =
+                cmd.find("--geometry-coarse-tile-reject") !=
+                std::string::npos;
+            const bool disableCoarseTileReject =
+                cmd.find("--geometry-no-coarse-tile-reject") !=
+                std::string::npos;
+            const bool coarseTilePolicySpecified =
+                coarseTileReject || disableCoarseTileReject;
+            if (coarseTileReject && disableCoarseTileReject) valid = false;
+            const bool geometryTileProfile =
+                cmd.find("--geometry-tile-profile") != std::string::npos;
+            if (valid &&
+                (!vk_enhanced_set_tile_size_for_benchmark(geometryTileSize) ||
+                 !vk_enhanced_set_tile_work_profile_for_benchmark(
+                     geometryTileProfile ? 1 : 0)))
+                valid = false;
+            if (valid && coarseTilePolicySpecified &&
+                !vk_enhanced_set_coarse_tile_rejection_for_benchmark(
+                    coarseTileReject ? 1 : 0))
+                valid = false;
             const bool adaptiveBudgetSpecified =
                 !optionValue("--aa-budget").empty();
             if (!parseRendererNumber("--aa-budget", 262144u, 16777216u,
@@ -579,6 +605,13 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                              options.workers,
                              aaConfig.mode == VK_ENHANCED_AA_ADAPTIVE
                                  ? aaConfig.refinement_budget : 0);
+                if (geometryTileSize != 0 || coarseTilePolicySpecified ||
+                    geometryTileProfile)
+                    vk::logPrint("[app] geometry benchmark tile-size=%u coarse-reject=%s tile-profile=%u\n",
+                                 geometryTileSize,
+                                 !coarseTilePolicySpecified ? "scene-default"
+                                   : (coarseTileReject ? "on" : "off"),
+                                 geometryTileProfile ? 1u : 0u);
                 vk::logPrint("[app] enhanced mesh geometry: P1/P2/P3/P4/P5/P8; indexed effects: P6/P7\n");
             } else {
                 vk::logPrint("[app] invalid or unavailable enhanced renderer options; using exact renderer\n");

@@ -1,4 +1,4 @@
-# Geometry Processing Baseline and P0-P5 Results
+# Geometry Processing Baseline and P0-P6 Results
 
 Recorded 2026-11-21 and extended 2026-11-22 for the geometry-processing
 architecture work. P0 established the diagnostic reference for later items;
@@ -8,9 +8,11 @@ reference. P2 results compare frame-local P2/P5 outcodes against the committed
 P1 control. P3 modularizes the enhanced geometry math and tile binning without
 changing its C/NASM ABI; paired P2/P5 timing compares that refactor with the
 committed P2 build. P4 records exact compatibility arithmetic improvements.
-P5 records a benchmark-only native layout/SIMD trial; no geometry candidate
-was promoted into automatic production dispatch because the measured gains
-did not establish a whole-scene improvement.
+P5 records a benchmark-only native layout/SIMD trial. P6 records perspective
+recovery and tile hierarchy experiments: approximate recovery and a universal
+tile-size change were rejected, while exact coarse tile rejection was promoted
+for the P2/P5 camera-space path after repeatable whole-render gains. P7 remains
+open for final integration verification and evidence maintenance.
 
 ## Machine and workload
 
@@ -548,3 +550,123 @@ Run the exactness test and paired local kernels with:
 rtk ctest --test-dir .\port\build\Release -C Release -R "^geometry.simd_candidates$" --output-on-failure
 rtk .\port\bin\Release\geometry_simd_probe.exe --bench
 ```
+
+## P6 - Perspective recovery and tile hierarchy candidates
+
+P6 adds a conservative sample-rectangle classifier to the extracted geometry
+math module. It uses the same quantized 1/256-pixel vertices, edge equations,
+and top-left inclusion rule as raster coverage. For a tile rectangle it
+returns `Outside`, `Intersecting`, `Inside`, or `Invalid`. Coarse rejection
+skips per-sample edge tests only when all rectangle samples are proven outside.
+It is enabled by default for the P2/P5 camera-space world path after seven-pair
+timings showed a repeatable gain; projected scene adapters remain unchanged.
+The reference executable and test harness can explicitly force it on or off.
+Tile work counters and edge-classification counters are separately opt-in so
+diagnostic instrumentation does not inflate normal profile timings. Stable
+primitive order and tile ownership are unchanged.
+
+The renderer benchmark can select tile sizes 8, 16, or 32 and compare the
+coarse rejection candidate. Correctness coverage includes 512 randomized
+rectangle classifications against per-sample edge evaluation, exact frame
+hash parity for P2/P5, and raster parity at scales 1/2/4, coverage4/adaptive,
+and one/four workers. The perspective probe compares two full double divides,
+a shared double reciprocal, float reciprocal plus one double Newton step,
+and 2/4/8-pixel blocks. Approximate paths are guarded against the double
+reference at the enhanced UV error boundary; nearest-sampled recovery also
+checks the exact floor index.
+
+### P6 candidate results
+
+All timings below are native Windows x64 Release on the AMD Ryzen 5 3600. The
+indexed logical framebuffer is 320x200. Scene pairs used P2 and P5 samples
+from seeded replay timelines with matching frame keys, index hashes, palette
+hashes, and renderer frame counts. Seven alternating pairs were run with two
+repeats each. The reported confidence intervals are paired 95% intervals;
+negative timing change means the candidate was faster.
+
+| Candidate | P2 raster change (95% CI) | P5 raster change (95% CI) | Result |
+|---|---:|---:|---|
+| 8-pixel tiles vs 16 | +1.26% [-1.62%, +3.73%] | +3.80% [-1.18%, +6.64%] | No repeatable gain; median regresses slightly. |
+| 32-pixel tiles vs 16 | -1.43% [-4.45%, +3.64%] | -1.87% [-5.31%, +0.77%] | Median improves; intervals include zero. |
+| Coarse rejection on vs off, 16-pixel tiles | -3.52% [-5.19%, -1.70%] | -5.76% [-8.67%, -4.39%] | Repeatable raster improvement; enabled on P2/P5. |
+
+The matching render/resolve changes are +1.12% [-1.68%, +3.66%] on P2 and
++3.31% [-1.59%, +6.62%] on P5 for 8-pixel tiles; -1.38% [-4.29%, +3.51%]
+and -1.78% [-5.29%, +0.94%] for 32-pixel tiles. All tile-size intervals
+include zero, so the existing policy remains. Coarse rejection's render/resolve
+change is -3.31% [-5.17%, -1.64%] on P2 and -5.66% [-8.66%, -4.07%] on P5.
+Both its raster and render intervals exclude zero, meeting the adoption gate
+for this camera-space workload. The default path now uses it on P2/P5; its
+explicit off switch remains available for parity and benchmark controls.
+
+A synthetic single-worker tile sweep, five pairs per point, produced these
+raster p50 times in milliseconds:
+
+| Scale | 8-pixel tiles | 16-pixel tiles | 32-pixel tiles |
+|---:|---:|---:|---:|
+| 1x | 12.7258 | 12.0533 | 11.9417 |
+| 2x | 50.3825 | 48.6239 | 49.3975 |
+| 4x | 198.4459 | 187.4232 | 185.6483 |
+
+This workload weakly favors 32 pixels at 1x/4x and 16 pixels at 2x. The
+spread is small enough that no universal tile size change is justified.
+
+With the optional edge profiler at 16-pixel tiles, the sampled P2 workload
+averaged 1,000 tiles/frame: 778.8 occupied, 221.2 empty, 7,115.5 triangle
+references, and a maximum of 134.7 references in one tile. The triangle-edge
+classifier reported 2,109.5 outside (29.6%), 4,265.3 intersecting (59.9%),
+and 740.6 inside (10.4%) references. P5 averaged 674.95 occupied and 325.05
+empty tiles, 4,267.65 references, and at most 23.25 references/tile; its
+edge classifications were 1,680 outside (39.4%), 2,420.75 intersecting
+(56.7%), and 166.9 inside (3.9%). Separate rejection-enabled diagnostic
+passes observed 2,109.5 / 1,680 coarse-rejected references per P2/P5 frame,
+respectively. These counters show potential skipped coverage tests, not
+equivalent saved covered samples. Profiling mode is diagnostic and its timing
+is excluded from acceptance.
+
+The reciprocal probe found shared double reciprocal within measurement noise
+of two divides (-0.54% median speed change, 95% CI [-28.40%, +23.57%]); float
+reciprocal plus Newton was 36.30% slower on the tested workload (CI
+[-53.29%, +4.66%]). Adding the nearest-sample guard made it 2,473.16% slower.
+For 2/4/8-pixel blocks, guarded bilinear variants were 88.77%, 180.49%, and
+169.13% slower than the divide baseline; nearest variants were 719.92%,
+844.25%, and 640.23% slower. Confidence intervals for the reported timings
+overlap substantially, but none suggests a practical win.
+
+The maximum observed float-reciprocal UV error was 2.1584e-5, below the
+1/4096 enhanced tolerance. Raw approximate nearest sampling nevertheless
+changed 686 of 4,096 adversarial boundary indices. The conservative nearest
+guard produced zero index changes in those probes. In block tests, guarded
+nearest recovery also produced zero changes while raw block evaluation
+changed 1 / 118 / 3,011 samples for widths 2 / 4 / 8, respectively. The
+guard's correction cost removes the approximate reciprocal benefit. Exact
+projected-adapter output is therefore preserved; no approximate recovery is
+enabled in the production path.
+
+The focused Release build succeeded. `enhanced_renderer.unit`,
+`enhanced_renderer.parallel`, and `geometry.perspective_candidates` passed
+(3/3). All sampled P2/P5 paired captures had matching frame counts and index /
+palette hashes across 8/16/32 tiles and rejection on/off. The benchmark also
+verified telemetry CSV header/row alignment. This validates the candidate's
+correctness, not a general visual certification of every frame or target.
+
+Reproduce the arithmetic candidates, focused tests, tile sweep, and scene
+pair controls with:
+
+```powershell
+rtk .\port\bin\Release\geometry_perspective_probe.exe --bench
+rtk ctest --test-dir .\port\build\Release -C Release -R "enhanced_renderer.unit|enhanced_renderer.parallel|geometry.perspective_candidates" --output-on-failure
+rtk .\port\bin\Release\enhanced_renderer_bench.exe --tile-sweep --tile-scale 1 --tile-workers 1
+rtk .\port\bin\Release\enhanced_renderer_bench.exe --tile-sweep --tile-scale 2 --tile-workers 1
+rtk .\port\bin\Release\enhanced_renderer_bench.exe --tile-sweep --tile-scale 4 --tile-workers 1
+```
+
+The seven-pair scene experiments use `geometry_scene_pairs.ps1` with the P2/P5
+sample fixture. Tile-size runs select `-ControlTileSize 16` and a candidate
+size of 8 or 32 with coarse rejection disabled for both sides, isolating tile
+size. The rejection run compares `-ControlNoCoarseTileReject` against the
+P2/P5 scene-default policy. All three timing campaigns were repeated after
+moving occupancy accounting behind the explicit tile-profile control. The
+fixture captures representative replay windows, not a full-length visual
+inspection. Candidate details and generated captures are kept in ignored
+`port/build/Release/` outputs.

@@ -61,6 +61,13 @@ struct TriangleRasterSetup {
     double inverseTextureHeight = 0.0;
 };
 
+enum class TriangleSampleRectClass : uint8_t {
+    Invalid,
+    Outside,
+    Intersecting,
+    Inside,
+};
+
 /* Signed distances for the canonical near, far, left, right, top, bottom
  * frustum planes. The plane boundary is inclusive (distance == 0). */
 double clipPlaneDistance(const ClipVertex& vertex, unsigned plane);
@@ -84,6 +91,12 @@ bool areTriangleCoordinatesSafeForEdgeMath(const ScreenVertex* vertices);
 int64_t preparedEdgeAtFixedPoint(const ScreenVertex vertices[3],
                                  const TriangleRasterSetup& setup,
                                  size_t edgeIndex, int64_t px, int64_t py);
+/* Conservatively classify every sample in an axis-aligned fixed-point
+ * rectangle. Outside is safe for tile rejection; Inside proves all points
+ * are covered under the triangle's top-left rule. */
+TriangleSampleRectClass classifyTriangleSampleRect(
+    const ScreenVertex vertices[3], const TriangleRasterSetup& setup,
+    int64_t minX, int64_t minY, int64_t maxX, int64_t maxY);
 void initializeTriangleRasterSetup(TriangleRasterSetup& setup,
                                    const ScreenVertex vertices[3],
                                    int64_t positiveArea, bool coverageGrid,

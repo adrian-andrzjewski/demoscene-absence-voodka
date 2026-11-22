@@ -4084,6 +4084,16 @@ bool testPreparedTriangleSetupTileParity() {
     struct TileSizeReset {
         ~TileSizeReset() { vk_enhanced_set_tile_size_for_benchmark(0); }
     } tileSizeReset;
+    struct CoarseRejectReset {
+        ~CoarseRejectReset() {
+            vk_enhanced_set_coarse_tile_rejection_for_benchmark(0);
+        }
+    } coarseRejectReset;
+    struct TileWorkProfileReset {
+        ~TileWorkProfileReset() {
+            vk_enhanced_set_tile_work_profile_for_benchmark(0);
+        }
+    } tileWorkProfileReset;
     setGrayPalette();
     const auto firstTexture = solidTexture(93);
     const auto secondTexture = solidTexture(177);
@@ -4121,15 +4131,63 @@ bool testPreparedTriangleSetupTileParity() {
 
     const auto renderVariant = [&](uint32_t tileSize, uint32_t workers,
                                    uint32_t scale, uint32_t aaMode,
+                                   bool coarseReject,
                                    std::vector<uint8_t>& pixels) {
-        if (!vk_enhanced_set_tile_size_for_benchmark(tileSize)) return false;
+        if (!vk_enhanced_set_tile_size_for_benchmark(tileSize) ||
+            !vk_enhanced_set_coarse_tile_rejection_for_benchmark(
+                coarseReject ? 1 : 0) ||
+            !vk_enhanced_set_tile_work_profile_for_benchmark(1))
+            return false;
         Surface surface(0);
         const Options options{scale, 0, VK_ENHANCED_FILTER_NEAREST, workers};
         const uint32_t refinementBudget =
             aaMode == VK_ENHANCED_AA_ADAPTIVE ? 1u << 20 : 0;
         if (!render(jobs, {}, options, surface, true, aaMode,
-                    refinementBudget) || !surface.guardsIntact())
+                    refinementBudget) || !surface.guardsIntact()) {
+            std::printf("[enhanced_renderer] tile render failed tile=%u workers=%u scale=%u aa=%u coarse=%u\n",
+                        tileSize, workers, scale, aaMode,
+                        coarseReject ? 1u : 0u);
             return false;
+        }
+        VoodkaEnhancedRendererStats stats{};
+        VoodkaEnhancedTileWorkProfileV1 tileProfile{};
+        const uint32_t rasterScale =
+            aaMode == VK_ENHANCED_AA_COVERAGE4 ||
+                    aaMode == VK_ENHANCED_AA_ADAPTIVE
+                ? 2u : scale;
+        const uint32_t expectedTiles = static_cast<uint32_t>(
+            tileGridCount(rasterScale, tileSize));
+        const bool gotStats = vk_enhanced_get_last_stats(&stats) != 0;
+        const bool gotTileProfile =
+            vk_enhanced_get_last_tile_work_profile_v1(&tileProfile) != 0;
+        if (!gotStats || !gotTileProfile ||
+            tileProfile.frame_id != stats.frame_id ||
+            tileProfile.tile_size != tileSize ||
+            tileProfile.tile_count != expectedTiles ||
+            tileProfile.empty_tile_count + tileProfile.occupied_tile_count !=
+                tileProfile.tile_count ||
+            tileProfile.tile_references != tileProfile.triangle_references ||
+            tileProfile.edge_outside_references +
+                    tileProfile.edge_intersecting_references +
+                    tileProfile.edge_inside_references == 0 ||
+            (coarseReject && tileProfile.coarse_rejected_references == 0)) {
+            std::printf("[enhanced_renderer] tile profile failed stats=%u profile=%u frame=%llu/%llu tile=%u/%u count=%llu/%u empty=%llu occupied=%llu refs=%llu triangles=%llu edge=%llu/%llu/%llu rejected=%llu\n",
+                        gotStats ? 1u : 0u, gotTileProfile ? 1u : 0u,
+                        static_cast<unsigned long long>(tileProfile.frame_id),
+                        static_cast<unsigned long long>(stats.frame_id),
+                        tileProfile.tile_size, tileSize,
+                        static_cast<unsigned long long>(tileProfile.tile_count),
+                        expectedTiles,
+                        static_cast<unsigned long long>(tileProfile.empty_tile_count),
+                        static_cast<unsigned long long>(tileProfile.occupied_tile_count),
+                        static_cast<unsigned long long>(tileProfile.tile_references),
+                        static_cast<unsigned long long>(tileProfile.triangle_references),
+                        static_cast<unsigned long long>(tileProfile.edge_outside_references),
+                        static_cast<unsigned long long>(tileProfile.edge_intersecting_references),
+                        static_cast<unsigned long long>(tileProfile.edge_inside_references),
+                        static_cast<unsigned long long>(tileProfile.coarse_rejected_references));
+            return false;
+        }
         pixels = surface.logicalPixels();
         return true;
     };
@@ -4148,7 +4206,7 @@ bool testPreparedTriangleSetupTileParity() {
     constexpr uint32_t tileSizes[] = {8, 16, 32};
     for (const RenderCase& testCase : cases) {
         std::vector<uint8_t> reference;
-        if (!renderVariant(16, 1, testCase.scale, testCase.aaMode,
+        if (!renderVariant(16, 1, testCase.scale, testCase.aaMode, false,
                            reference))
             return check(false, "prepared triangle setup parity",
                          "reference tile render failed");
@@ -4156,17 +4214,24 @@ bool testPreparedTriangleSetupTileParity() {
             for (uint32_t workers : {1u, 4u}) {
                 std::vector<uint8_t> candidate;
                 if (!renderVariant(tileSize, workers, testCase.scale,
-                                   testCase.aaMode, candidate) ||
+                                   testCase.aaMode, false, candidate) ||
                     candidate != reference)
                     return check(false, "prepared triangle setup parity",
                                  "tile size or worker count changed indexed output");
             }
         }
+        std::vector<uint8_t> coarseRejected;
+        if (!renderVariant(16, 1, testCase.scale, testCase.aaMode, true,
+                           coarseRejected) || coarseRejected != reference)
+            return check(false, "coarse tile rejection parity",
+                         "conservative edge rejection changed indexed output");
     }
-    if (!vk_enhanced_set_tile_size_for_benchmark(0))
+    if (!vk_enhanced_set_tile_size_for_benchmark(0) ||
+        !vk_enhanced_set_coarse_tile_rejection_for_benchmark(0) ||
+        !vk_enhanced_set_tile_work_profile_for_benchmark(0))
         return check(false, "prepared triangle setup parity",
-                     "could not restore the renderer tile-size override");
-    std::puts("[enhanced_renderer] prepared triangle setup preserves shared-edge, degenerate, tile-crossing, scale, AA, and worker output across 8/16/32 tiles");
+                     "could not restore renderer tile benchmark settings");
+    std::puts("[enhanced_renderer] tile sizes 8/16/32 and conservative edge rejection preserve shared-edge, degenerate, tile-crossing, scale, AA, and worker output; tile profiles match each frame");
     return true;
 }
 
@@ -4178,6 +4243,96 @@ bool testGeometryMathContracts() {
     ClipVertex inside{0.0, 0.0, depth, 0.5, 1.25, 2.5, 5.0};
     if (!check(clipOutcode(inside) == 0,
                "geometry clip contract", "central point was outside the frustum"))
+        return false;
+
+    const auto coveredAt = [](const ScreenVertex vertices[3],
+                              const TriangleRasterSetup& setup,
+                              int64_t x, int64_t y) {
+        for (size_t edge = 0; edge < 3; ++edge) {
+            const int64_t value = preparedEdgeAtFixedPoint(
+                vertices, setup, edge, x, y);
+            if (value < 0 ||
+                (value == 0 && (setup.topLeftMask & (1u << edge)) == 0))
+                return false;
+        }
+        return true;
+    };
+    ScreenVertex classifierTriangle[3]{{0, 0}, {4096, 0}, {0, 4096}};
+    const int64_t classifierArea = edgeFunction(
+        classifierTriangle[0], classifierTriangle[1],
+        classifierTriangle[2].x, classifierTriangle[2].y);
+    TriangleRasterSetup classifierSetup{};
+    initializeTriangleRasterSetup(classifierSetup, classifierTriangle,
+                                  classifierArea, false, 1, 1);
+    if (!check(classifyTriangleSampleRect(classifierTriangle, classifierSetup,
+                                         256, 256, 512, 512) ==
+                       TriangleSampleRectClass::Inside &&
+                   classifyTriangleSampleRect(classifierTriangle,
+                                             classifierSetup,
+                                             1536, 1536, 2560, 2560) ==
+                       TriangleSampleRectClass::Intersecting &&
+                   classifyTriangleSampleRect(classifierTriangle,
+                                             classifierSetup,
+                                             4608, 0, 5120, 512) ==
+                       TriangleSampleRectClass::Outside &&
+                   classifyTriangleSampleRect(classifierTriangle,
+                                             classifierSetup,
+                                             -(1ll << 21), 0, 0, 512) ==
+                       TriangleSampleRectClass::Invalid,
+               "triangle rectangle classification",
+               "inside, intersecting, outside, or range handling changed"))
+        return false;
+
+    uint32_t classifierRandom = 0x6d2b79f5u;
+    const auto nextClassifierRandom = [&classifierRandom]() {
+        classifierRandom = classifierRandom * 1664525u + 1013904223u;
+        return classifierRandom;
+    };
+    for (uint32_t trial = 0; trial < 512; ++trial) {
+        ScreenVertex vertices[3]{};
+        for (ScreenVertex& vertex : vertices) {
+            vertex.x = static_cast<int32_t>(nextClassifierRandom() % 8193u) - 4096;
+            vertex.y = static_cast<int32_t>(nextClassifierRandom() % 8193u) - 4096;
+        }
+        int64_t area = edgeFunction(vertices[0], vertices[1],
+                                    vertices[2].x, vertices[2].y);
+        if (area == 0) continue;
+        if (area < 0) {
+            std::swap(vertices[1], vertices[2]);
+            area = -area;
+        }
+        TriangleRasterSetup setup{};
+        initializeTriangleRasterSetup(setup, vertices, area, false, 1, 1);
+        const int64_t x0 =
+            static_cast<int32_t>(nextClassifierRandom() % 8193u) - 4096;
+        const int64_t y0 =
+            static_cast<int32_t>(nextClassifierRandom() % 8193u) - 4096;
+        const int64_t x1 = x0 + nextClassifierRandom() % 1025u;
+        const int64_t y1 = y0 + nextClassifierRandom() % 1025u;
+        const TriangleSampleRectClass classification =
+            classifyTriangleSampleRect(vertices, setup, x0, y0, x1, y1);
+        if (classification == TriangleSampleRectClass::Invalid)
+            return check(false, "triangle rectangle classification",
+                         "safe generated rectangle was rejected");
+        for (int64_t y : {y0, y1}) {
+            for (int64_t x : {x0, x1}) {
+                const bool covered = coveredAt(vertices, setup, x, y);
+                if ((classification == TriangleSampleRectClass::Outside &&
+                     covered) ||
+                    (classification == TriangleSampleRectClass::Inside &&
+                     !covered))
+                    return check(false, "triangle rectangle classification",
+                                 "classification contradicted exact edge coverage");
+            }
+        }
+    }
+    TriangleRasterSetup invalidClassifierSetup{};
+    if (!check(classifyTriangleSampleRect(classifierTriangle,
+                                         invalidClassifierSetup,
+                                         0, 0, 1, 1) ==
+                       TriangleSampleRectClass::Invalid,
+               "triangle rectangle classification",
+               "zero-area setup was accepted"))
         return false;
 
     for (unsigned plane = 0; plane < kClipPlaneCount; ++plane) {

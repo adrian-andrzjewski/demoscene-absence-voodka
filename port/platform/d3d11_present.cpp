@@ -494,7 +494,15 @@ static void writeFrameMetricsHeader(FILE* output) {
         "transformed_vertices,outcode_vertices,instances_tested,"
         "instances_common_outside,triangles_instance_rejected,"
         "triangles_trivially_rejected,triangles_inside_fast_path,"
-        "clip_planes_evaluated,outcode_wall_ns,p4_scene_submit_wall_ns\n");
+        "clip_planes_evaluated,outcode_wall_ns,p4_scene_submit_wall_ns,"
+        "geometry_tile_size,geometry_tiles_x,geometry_tiles_y,"
+        "geometry_tile_count,geometry_empty_tiles,geometry_occupied_tiles,"
+        "geometry_tile_references,geometry_triangle_references,"
+        "geometry_max_references_per_tile,geometry_max_triangles_per_tile,"
+        "geometry_edge_outside_references,"
+        "geometry_edge_intersecting_references,"
+        "geometry_edge_inside_references,geometry_coarse_rejected_references,"
+        "geometry_coarse_rejected_coverage_samples\n");
 }
 #endif
 
@@ -609,6 +617,10 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
         if (!vk_enhanced_get_last_visibility_stats_v1(&visibilityStats) ||
             !stats.frame_id || visibilityStats.frame_id != stats.frame_id)
             visibilityStats = {};
+        VoodkaEnhancedTileWorkProfileV1 tileWorkProfile{};
+        if (!vk_enhanced_get_last_tile_work_profile_v1(&tileWorkProfile) ||
+            !stats.frame_id || tileWorkProfile.frame_id != stats.frame_id)
+            tileWorkProfile = {};
         VoodkaEnhancedRefinementStatsV1 refinementStats{};
         if (!vk_enhanced_get_last_refinement_stats_v1(&refinementStats) ||
             !stats.frame_id || refinementStats.frame_id != stats.frame_id)
@@ -625,7 +637,8 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%016llx,%016llx,"
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
-            "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
+            "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
+            "%u,%u,%u,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
             static_cast<unsigned long long>(presentIndex),
             static_cast<unsigned long long>(getFrameCounter()),
             static_cast<unsigned long long>(getQpcUs()),
@@ -713,7 +726,29 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
             static_cast<unsigned long long>(
                 visibilityStats.clip_planes_evaluated),
             static_cast<unsigned long long>(visibilityStats.outcode_wall_ns),
-            static_cast<unsigned long long>(p4SceneSubmitWallNs));
+            static_cast<unsigned long long>(p4SceneSubmitWallNs),
+            tileWorkProfile.tile_size,
+            tileWorkProfile.tiles_x,
+            tileWorkProfile.tiles_y,
+            static_cast<unsigned long long>(tileWorkProfile.tile_count),
+            static_cast<unsigned long long>(tileWorkProfile.empty_tile_count),
+            static_cast<unsigned long long>(tileWorkProfile.occupied_tile_count),
+            static_cast<unsigned long long>(tileWorkProfile.tile_references),
+            static_cast<unsigned long long>(tileWorkProfile.triangle_references),
+            static_cast<unsigned long long>(
+                tileWorkProfile.maximum_references_per_tile),
+            static_cast<unsigned long long>(
+                tileWorkProfile.maximum_triangles_per_tile),
+            static_cast<unsigned long long>(
+                tileWorkProfile.edge_outside_references),
+            static_cast<unsigned long long>(
+                tileWorkProfile.edge_intersecting_references),
+            static_cast<unsigned long long>(
+                tileWorkProfile.edge_inside_references),
+            static_cast<unsigned long long>(
+                tileWorkProfile.coarse_rejected_references),
+            static_cast<unsigned long long>(
+                tileWorkProfile.coarse_rejected_coverage_samples));
         };
         writeMetadata(g_recMeta);
         writeMetadata(g_profileMeta);

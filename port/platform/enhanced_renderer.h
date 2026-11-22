@@ -402,6 +402,30 @@ typedef struct VoodkaEnhancedGeometryProfileV1 {
     uint64_t present_call_wall_ns;
 } VoodkaEnhancedGeometryProfileV1;
 
+/* Validation/profile-only tile distribution and coarse edge-classification
+ * data. Kept separate from the stable renderer/profile records. */
+typedef struct VoodkaEnhancedTileWorkProfileV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint64_t frame_id;
+    uint32_t tile_size;
+    uint32_t tiles_x;
+    uint32_t tiles_y;
+    uint32_t reserved;
+    uint64_t tile_count;
+    uint64_t empty_tile_count;
+    uint64_t occupied_tile_count;
+    uint64_t tile_references;
+    uint64_t triangle_references;
+    uint64_t maximum_references_per_tile;
+    uint64_t maximum_triangles_per_tile;
+    uint64_t edge_outside_references;
+    uint64_t edge_intersecting_references;
+    uint64_t edge_inside_references;
+    uint64_t coarse_rejected_references;
+    uint64_t coarse_rejected_coverage_samples;
+} VoodkaEnhancedTileWorkProfileV1;
+
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 typedef struct VoodkaEnhancedEwaStatsV1 {
@@ -469,11 +493,19 @@ uint32_t vk_enhanced_get_last_geometry_profile_v1(
 uint64_t vk_enhanced_take_p4_scene_submit_wall_ns_v1(void);
 uint32_t vk_enhanced_get_last_visibility_stats_v1(
     VoodkaEnhancedVisibilityStatsV1* stats);
+#if defined(VOODKA_REFERENCE_BUILD) || \
+    defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+uint32_t vk_enhanced_get_last_tile_work_profile_v1(
+    VoodkaEnhancedTileWorkProfileV1* profile);
+#endif
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 uint32_t vk_enhanced_active_workers(void);
 /* Manual benchmark/test controls. These are absent from the shipped demo. */
 int vk_enhanced_set_tile_size_for_benchmark(uint32_t tile_size);
+int vk_enhanced_set_coarse_tile_rejection_for_benchmark(int enabled);
+int vk_enhanced_set_tile_work_profile_for_benchmark(int enabled);
 int vk_enhanced_set_filter_backend(uint32_t backend);
 uint32_t vk_enhanced_get_filter_backend(void);
 int vk_enhanced_set_perspective_backend(uint32_t backend);
@@ -592,6 +624,7 @@ static_assert(sizeof(VoodkaEnhancedFrameQualityV1) == 16);
 static_assert(sizeof(VoodkaEnhancedRgbaFrameV1) == 32);
 static_assert(sizeof(VoodkaEnhancedRendererStats) == 80);
 static_assert(sizeof(VoodkaEnhancedGeometryProfileV1) == 168);
+static_assert(sizeof(VoodkaEnhancedTileWorkProfileV1) == 128);
 #endif
 
 #endif
