@@ -5,8 +5,9 @@
 **Scope:** the original DOS game renderer, the native Windows exact path, and
 the enhanced reference renderer. This document began as an architecture
 proposal. Its 2026-11-22 status update includes the implemented P1/P3/P4/P8
-double transform and camera-input path, default selection, P4 matrix-convention
-correction, and paired capture evidence. The remaining checklist describes
+double transform and camera-input path, default selection, the shared source
+matrix-sign correction that fixed P1's projected shape, and paired capture
+evidence. The remaining checklist describes
 work needed to extend that path to P2/P5 and complete visual and performance
 qualification.
 
@@ -51,7 +52,7 @@ separately migrated and qualified.
 | P1 — oko + szklo | Double camera XYZ/UV by default; `--enhanced-transform=legacy` selects integer scene transform, while `--enhanced-input=projected` retains integer screen XY. | Shared double Euler transform starts from int16 source vertices and integer angle units. Legacy rotate_shape/rotate_normals and p_calc still run for scene logic, visibility/order, and recovery; p_calc divides by z−3600 using per-frame zoom and screen shifts. Authored 8.8 UVs are promoted to double. | Remove duplicate legacy transform/projection only after visibility/order no longer depend on them; preserve normal-derived UV generation, mesh sort, face culling, palette timing, dissolve, and logo passes. |
 | P2 — swiatynia city | Camera-space triangle; signed int32 XYZ and packed 8.8 UVs. | Shared VR path: vprep/vrot use Q15 integer matrix arithmetic and integer camera translation. Exact vk_persp divides by z+2960; enhanced clipping/projection happens again in C++. | Feed source V3D positions and camera pose to the shared double transform before Q15 narrowing. Preserve world order, face rules, material selection, and later water/picture/palette passes. |
 | P3 — tunel + wygibasy | Double camera XYZ and two double UV lanes by default; legacy transform and projected compatibility input are selectable. | Shared double Euler transform feeds enhanced camera geometry. Original integer shape rotation, P3 preparation/deformation, and p_calc still run for scene logic and fallback; p_calc divides by z−6200 and uses per-frame zoom and shifts. Authored UV lanes are promoted from 8.8. | Remove duplicate legacy transform/projection only after scene decisions no longer depend on them. Preserve both UV lanes, two nearest indexed fetches followed by modulo-256 addition, tunnel lookup, rolling-screen, sun, palette, and retrace order. |
-| P4 — processorek Nevosolek | Double camera XYZ/UV by default; legacy transform and projected compatibility input are selectable. | Shared double transform matches P4's prep_rot1/2 matrix coefficient signs (one differs from the generic convention). Legacy fixed-point object/camera matrices and XY remain for visibility/order and recovery. The camera profile keeps focal scales 192/160, center 160/100, and depth z+7600. | Remove duplicate legacy matrices only after scene decisions no longer depend on them. Preserve mesh groups, morph preparation, legacy visibility flags, sort order, normal/environment UV generation, palette offsets, logo, and outro. |
+| P4 — processorek Nevosolek | Double camera XYZ/UV by default; legacy transform and projected compatibility input are selectable. | Shared double transform uses the source `ENGINE.ASM`/P4 `prep_rot1/2` coefficient sign, as do P1/P3/P8. Legacy fixed-point object/camera matrices and XY remain for visibility/order and recovery. The camera profile keeps focal scales 192/160, center 160/100, and depth z+7600. | Remove duplicate legacy matrices only after scene decisions no longer depend on them. Preserve mesh groups, morph preparation, legacy visibility flags, sort order, normal/environment UV generation, palette offsets, logo, and outro. |
 | P5 — torus ustep village | Camera-space triangle; signed int32 XYZ and packed 8.8 UVs. | P2/P5 shared world transforms use Q15 integer matrix arithmetic. Enhanced clip/project is double after that integer transform. Torus deformation is scene/frame dependent. | Feed source V3D positions and camera pose to the shared double transform before Q15 narrowing; carry torus deformation in double. Preserve mirror bake, world water polygon, ripple update, sun, and palette sequence. |
 | P6 — gratki | No triangle geometry. | Indexed bump-map kernel and palette schedule. | Remain on the 2D compatibility path. |
 | P7 — gratki + woda | No triangle geometry. | Indexed phase mixer, water simulation, and page swaps. | Remain on the 2D compatibility path. |
@@ -314,11 +315,15 @@ acceptance gate.
 The [numeric contract tests](GEOMETRY_NUMERIC_CONTRACTS.md#validation-coverage)
 cover the custom camera profiles' side, near, and far clipping, projection
 signs, and interpolation of both UV lanes. The renderer self-test also covers
-fractional double transforms, normal UV output, P4's matrix sign, and double
-camera V2 submission. A synchronized P4 floating/legacy camera capture at
-ModPos `0x1000` / VBL 918 showed the full cave and central geometry aligned
-after the P4 coefficient correction. These checks do not establish
-whole-timeline original-DOS visual parity or lower-end CPU performance.
+fractional double transforms, normal UV output, the source matrix sign across
+P1/P3/P4/P8, and double camera V2 submission. Enhanced P1 checkpoints at
+ModPos `0x100` and `0x200` show the broad head/eye silhouette restored rather
+than collapsed. At `0x300`, geometry is broadly aligned but logos differ; the
+captures are 10 VBL frames apart, so deterministic VBL replay remains
+necessary. A synchronized P4 floating/legacy camera capture at ModPos
+`0x1000` / VBL 918 showed the full cave and central geometry aligned. These
+checks do not establish whole-timeline original-DOS visual parity or lower-end
+CPU performance.
 
 ## Prioritized implementation checklist
 
@@ -333,7 +338,8 @@ whole-timeline original-DOS visual parity or lower-end CPU performance.
 2. [x] **Add the versioned camera-input and floating transform path.**
    P1/P3/P4/P8 submit double camera XYZ/UV lanes through V2 records and use a
    shared double Euler batch transform by default. The regression test covers
-   fractional translation, normal-derived UVs, and P4's distinct matrix sign.
+   fractional translation, normal-derived UVs, and the source matrix sign for
+   all four scenes; its original P1/P3/P8 sign error is fixed.
    Integer source positions/angles and promoted 8.8 authored UVs remain the
    input precision limits. P2/P5 are not yet connected to this transform API.
 
@@ -354,8 +360,9 @@ whole-timeline original-DOS visual parity or lower-end CPU performance.
 
 5. [x] **Submit P4 and P8 through the shared double transform.** Their double
    XYZ and UV attributes reach common clipping/projection by default. P4 uses
-   its verified `prep_rot1/2` coefficient sign; the paired scene capture
-   confirms the former full-model displacement is corrected at the measured
+   the same `prep_rot1/2` coefficient sign used by the shared source engine;
+   P1/P3/P4/P8 now use that sign consistently. The paired P4 scene capture
+   confirms its earlier full-model displacement is corrected at the measured
    checkpoint. P8 retains its axis conventions. Scene visibility, sorting,
    and palette offsets remain intact; original transforms still run for those
    decisions and exact recovery.

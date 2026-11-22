@@ -61,7 +61,7 @@ bypasses enhanced rendering options. When `--aa` is explicit, any supplied
 | [P1, oko + szklo](../port/core/parts/p1.asm) | Double camera triangles use shared clipping/projection and tiled rasterization. The original integer transform, face sort, culling, and logo/palette timing still run for scene decisions and recovery. | Texture is 256x200; V2 UVs come from `attr0` (authored 8.8 promoted to double); inherited nearest/bilinear filtering and palette-aware resolve apply. | If adapter setup fails, P1 uses `vk_tm_face`. Later collection or bounded-storage failure replays copied triangles through the scene's exact callback into the untouched indexed target. |
 | [P2, swiatynia city](../port/core/parts/p2.asm) | Native enhanced VR-world geometry. Uses conservative exact tile rejection; scene water, picture, and palette passes retain their scheduled order. | World adapter uses configured filter, output, and depth policy. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
 | [P3, tunel + wygibasy](../port/core/parts/p3.asm) | Double camera triangles use common clipping/projection by default. Original transform, tunnel lookup, rolling-screen copy, sorting, and culling remain for scene decisions and recovery. `--enhanced-transform=legacy` keeps the old transform; `projected` keeps the previous input route. | `attr1` feeds the 256x152 `map`; `attr0` feeds the 256x200 `lgmap`; V2 carries both UV lanes as double (authored 8.8 promoted). Raw 8-bit indices are summed modulo 256. Both channels use nearest sampling so filtering cannot change index arithmetic. | Setup failure keeps P3's exact dual-map face routine. Later failure replays immutable command copies through its worker-scratch exact callback. |
-| [P4, processorek Nevosolek](../port/core/parts/p4.asm) | Double camera triangles use common clipping/projection by default. The shared transform matches P4's `prep_rot1/2` matrix sign; original mesh preparation, depth sort, visibility, logo, and outro still run. `legacy` and `projected` preserve the earlier routes. | Four material selectors describe one 256x172 texture and three 256x200 textures. V2 UVs use `attr0`; normal-derived UVs can be double; each material applies its face palette-index offset. | Setup failure uses the active exact P4 rasterizer. Later failure reconstructs its bounded draw record and replays commands through the exact callback. |
+| [P4, processorek Nevosolek](../port/core/parts/p4.asm) | Double camera triangles use common clipping/projection by default. The shared transform uses the source `ENGINE.ASM`/P4 `prep_rot1/2` coefficient sign; original mesh preparation, depth sort, visibility, logo, and outro still run. `legacy` and `projected` preserve the earlier routes. | Four material selectors describe one 256x172 texture and three 256x200 textures. V2 UVs use `attr0`; normal-derived UVs can be double; each material applies its face palette-index offset. | Setup failure uses the active exact P4 rasterizer. Later failure reconstructs its bounded draw record and replays commands through the exact callback. |
 | [P5, torus ustep village](../port/core/parts/p5.asm) | Native enhanced VR-world geometry. Uses conservative exact tile rejection. The torus, mirror bake, water polygon, ripple update, and palette passes retain scene order. | World adapter uses configured filter, output, and depth policy. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
 | [P6, gratki](../port/core/parts/p6.asm) | Indexed bump-map effect; it has no 3D geometry. | Scene-owned lookup, index banks, and palette timing remain unchanged. | Indexed compatibility presentation keeps the completed indexed frame if conversion or RGBA output is unavailable. |
 | [P7, gratki + woda](../port/core/parts/p7.asm) | Indexed phase mixer and ripple renderer; it has no 3D geometry. | Scene-owned source sampling, page swap, palette phases, and frame order remain unchanged. | Indexed compatibility presentation keeps the completed indexed frame if conversion or RGBA output is unavailable. |
@@ -88,16 +88,27 @@ integer/fixed-point transforms but still submits camera triangles. The separate
 `--enhanced-input=projected` mode retains integer screen XY and affine
 interpolation.
 
-P4's transform convention has a scene-specific coefficient sign in
-`prep_rot1/2`; it differs from the generic engine Euler matrix. The shared
-helper now applies that sign for P4 positions and inverse-object normal UVs.
-The regression self-test checks P4 and generic conventions. At one synchronized
-P4 checkpoint (ModPos `0x1000`, VBL 918), floating and legacy camera captures
-both submit 565 input triangles and clip 179; their raster primitive counts are
-420 and 427. The corrected double camera vertices were within 2.966 source
-units of the retained integer camera positions at sampled active vertices at
-scene entry. This validates the identified transform mismatch and recovery at
-those checkpoints, not full DOS visual parity or whole-timeline approval.
+The shared floating Euler helper now uses the source matrix convention for all
+P1/P3/P4/P8 scenes. In particular, the coefficient from source Z to camera Y
+is `cx*sy*sz - sx*cz` in both the shared DOS `ENGINE.ASM` and P4's
+`prep_rot1/2`; the earlier floating helper used the opposite sign for P1/P3/P8
+and selected the source sign only for P4. That reversed the source-Z
+contribution to camera Y in active poses, visibly distorting P1's projected
+head. The self-test now checks the source sign for all four scenes.
+After the correction, enhanced P1 captures at ModPos `0x100` and `0x200` show
+the broad head/eye silhouettes again rather than the collapsed/thin shape seen
+before the fix. At `0x300`, the geometry orientation is broadly aligned, but
+the logo differs (`SZUDI` exact versus `WARLOCK` enhanced); the compared
+captures share ModPos and presentation index but are 10 VBL frames apart. The
+recording route replays ModPos rather than VBL, so exact overlay-phase pairing
+remains open and these images do not establish full scene or DOS visual parity.
+
+The separate P4 floating/legacy checkpoint (ModPos `0x1000`, VBL 918) has 565
+input triangles on both paths and clips 179; raster primitive counts are 420
+and 427. At sampled active vertices at P4 entry, corrected double camera
+positions were within 2.966 source units of the retained integer positions.
+This validates those checkpoints, not full DOS visual parity or whole-timeline
+approval.
 
 These four camera-input scenes still disable per-pixel depth testing and keep
 their painter submission order; reciprocal depth currently supports UV
@@ -130,32 +141,63 @@ gains and parity limits are recorded in
 
 `enhanced_renderer.unit` exercises projected compatibility sampling, camera
 projection and clipping (including custom near/far/side profiles), perspective
-UV setup, the floating scene transform and fractional output, P4's matrix sign,
-double camera V2 submission, P3's dual-map index addition, per-scene exact
-fallback callbacks, coverage, filtering, palette output, bounded storage, and
-worker consistency.
-After the 2026-11-22 floating-transform update, Release rebuilt successfully
-and the unit test, default P1/P3/P4/P8 scene smokes, and
-`render.exact_opt_out` passed 6/6. Direct P1/P3/P4/P8 launches with
-`--enhanced-transform=legacy` also exited successfully.
+UV setup, the floating scene transform and fractional output, the source matrix
+sign across P1/P3/P4/P8, double camera V2 submission, P3's dual-map index
+addition, per-scene exact fallback callbacks, coverage, filtering, palette
+output, bounded storage, and worker consistency.
+After the matrix-sign correction, Release rebuilt successfully and
+`enhanced_renderer.unit` plus the default P1/P3/P4/P8 scene smokes passed 5/5.
+An earlier 6/6 run also passed `render.exact_opt_out`; direct
+P1/P3/P4/P8 launches with `--enhanced-transform=legacy` exited successfully
+during floating-transform validation.
 The eight `render.enhanced_pN_scene` CTests run without renderer or quality
 overrides; `render.exact_opt_out` checks that explicit exact rendering still
 starts. The P1-through-P8 launches all completed in the validated run, and a
 direct default P1 launch confirmed the enhanced-default and six-scene geometry
-startup messages in `voodka.log`. Recorded P1/P3/P4/P8 frames reported nonzero
-enhanced primitive counts and no fallback, and one frame from each scene was
-inspected visually. The all-scene CTest set and full enhanced-default playback
-were run before the camera-input default change. That playback reached
-P1/P2/P3/P5/P6/P7/P8 in the authored timeline, crossed P5 into P6, and exited normally. The final
-log reported 10,312 geometry presents, 7,303 compatibility presents, and zero
-enhanced fallbacks. P4 is a separately selected scene and passed its own smoke
-and visual capture. A same-camera P4 pair shows the corrected floating
-transform and the legacy integer transform at ModPos `0x1000` / VBL 918; the
-images are in [`camera-input-captures/README.md`](camera-input-captures/README.md#p4-transform-regression-pair).
-These checks do not establish whole-demo visual equivalence or
-hardware-independent frame-time claims. Synchronized P2/P5
-capture evidence and its timing limits are recorded in
+startup messages in `voodka.log`. The eight scene smoke tests and direct
+P1-through-P8 launches completed before the matrix-sign correction. Three
+full enhanced-default timeline runs were completed
+before the P1 matrix-sign fix on 2026-11-22 with
+`VOODKA_REFERENCE.exe --renderer=enhanced --libxmp-audio`: one with raw frame
+recording and two without it (one collected renderer timing). All three reached
+ModPos `9992` (order 39, row 8) and exited normally. Startup reported
+`input=camera transform=floating`; the active 3D scenes were P1/P2/P3/P4/P5/P8,
+while P6/P7 remained their intended indexed 2D effects. The profiled run logged
+10,322 geometry presentations, 7,290 compatibility presentations, and zero
+enhanced-renderer fallbacks. P4's scene-submit counter was nonzero on 1,746
+frames (VBL 6164–7912), confirming that P4 ran in the natural sequence.
+Representative recorded frames from P1/P2/P3/P4/P5/P8 were inspected, but that
+spot review missed the P1 distortion later found in paired checkpoints. It was
+not sufficient evidence to approve every scene's projection.
+
+That pre-fix profile CSV contains 17,612 presentation rows. Presentation
+intervals were p50 14.28 ms, p95 15.09 ms, and p99 26.02 ms. Its 425.7 ms maximum is not a
+renderer frame time: at the P3 handoff, `prepare_twist` deliberately performs
+32 animation-history iterations, each with `WaitVbl`, before the next scene
+frame is presented. The P4 outro also holds a still image between its
+music-timed palette flashes. Those legacy scene waits remain visible as gaps in
+a per-presentation CSV; changing them would alter the authored timing. The
+profile did not establish hardware-independent frame-time claims. A later
+post-fix full run is recorded below. Synchronized P2/P5 capture evidence and
+its timing limits are recorded in
 [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md#p6-bounded-frame-storage-and-exact-fallback).
+
+After the matrix-sign fix, a profiled full run started with
+`input=camera transform=floating`, was paused by a Space event at ModPos `0x3`,
+then resumed and completed all eight scenes through ModPos `9992` (order 39,
+row 8). It exited normally with 8,605 enhanced geometry presentations, 8,735
+compatibility presentations, and zero enhanced-renderer fallbacks.
+P1/P2/P3/P4/P5/P8 used geometry; P6/P7 retained their intended indexed 2D
+effects. P4's enhanced
+scene-submit counter was nonzero during its natural sequence segment. The
+profile CSV has 17,340 presentation rows. This verifies full-timeline routing
+after the fix, not whole-timeline image parity. Its presentation intervals
+include the manual pause and intentional scene waits, so they are not a clean
+measure of renderer cost or hardware-independent performance.
+
+A same-camera P4 pair shows the corrected floating transform and the legacy
+integer transform at ModPos `0x1000` / VBL 918; the images are in
+[`camera-input-captures/README.md`](camera-input-captures/README.md#p4-transform-regression-pair).
 
 `render.enhanced_p5_exit` runs P5 through its `0x1b40` exit boundary. The old
 epilogue restored 0x28 bytes after reserving 0x38 bytes, leaving the return

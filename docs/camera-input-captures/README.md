@@ -16,9 +16,9 @@ The numeric comparison and its limits are in [`ORIGINAL_VS_ENHANCED_RENDERER.md`
 These captures use the same camera-space input, timeline, ModPos (`0x1000`),
 and VBL frame (918). The left image uses the default shared floating-point
 transform. The right image uses `--enhanced-transform=legacy`. The floating
-image was captured after correcting P4's matrix coefficient sign to match its
-`prep_rot1/2` convention. Both images are 320x200 indexed output converted
-with the frame palette.
+image was captured after correcting the shared floating matrix to the source
+`ENGINE.ASM`/P4 `prep_rot1/2` coefficient sign. Both images are 320x200 indexed
+output converted with the frame palette.
 
 | Floating transform (default) | Legacy integer transform |
 |---|---|
@@ -27,4 +27,4 @@ with the frame palette.
 The scene geometry returns to the expected cave and central-object layout.
 The pair demonstrates this checkpoint regression fix; it does not establish
 whole-timeline or DOS-image parity. See the P4 transform analysis in
-[`ORIGINAL_VS_ENHANCED_RENDERER.md`](../ORIGINAL_VS_ENHANCED_RENDERER.md#floating-transform-behavior-and-the-p4-correction).
+[`ORIGINAL_VS_ENHANCED_RENDERER.md`](../ORIGINAL_VS_ENHANCED_RENDERER.md#floating-transform-behavior-and-the-p1-matrix-sign-regression).

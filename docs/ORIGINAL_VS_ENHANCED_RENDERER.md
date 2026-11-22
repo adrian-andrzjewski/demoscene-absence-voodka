@@ -37,6 +37,15 @@ omitted `--enhanced-input`. The log reported
 status 0. The focused renderer unit test, default camera-input P1/P3/P4/P8
 scene smokes, and exact opt-out smoke passed 6/6.
 
+Three full enhanced-default playbacks completed before the P1 matrix-sign fix.
+After the fix, a fourth profiled run was resumed after a Space pause at ModPos
+`0x3` and completed all eight scenes through ModPos `9992`; the final log
+reported 8,605 geometry presentations, 8,735 compatibility presentations,
+and zero enhanced fallbacks. It verifies full-sequence routing after the fix,
+not complete image parity. The run's timing caveats, including the manual
+pause, P3 pre-roll, and P4 palette-flash holds, are documented in
+[`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md#validation-status).
+
 ## Pipeline comparison
 
 | Stage | Original DOS / exact route | Enhanced reference route |
@@ -77,11 +86,37 @@ That common mapper is only a baseline: P3/P4/P8 have related scene-local scanlin
 
 All six 3D routes share clip/project math but retain separate scene contracts and ordering. P1/P3/P4/P8 add a shared double transform before submission; their compatibility scene calculations still produce integer transforms and projected records for visibility, ordering, scene behavior, and exact fallback. P2/P5 still use integer/Q15 scene transforms. The new transform API consumes int16 model positions and existing integer angle units, and authored 8.8 UVs are promoted rather than reconstructed at higher source precision. Thus the enhanced camera route avoids screen-XY narrowing and transform-matrix truncation on P1/P3/P4/P8, but it has not replaced all scene math or removed legacy work.
 
-### Floating transform behavior and the P4 correction
+### Floating transform behavior and the P1 matrix-sign regression
 
 `--enhanced-transform=floating` is the reference default for P1/P3/P4/P8 when camera input is selected. The shared batch helper evaluates the existing 1024-unit Euler angles with double trigonometry, keeps matrix coefficients and vertex products in double, and applies the scene translation before V2 submission. `--enhanced-transform=legacy` preserves the former integer/fixed-point transform. If `--enhanced-input=projected` is selected, the transform option does not affect the projected compatibility input.
 
-P4 required a scene-specific matrix convention. Its `prep_rot1/2` assembly matrix reverses one coefficient's sign compared with the generic engine matrix ([P4 matrix setup](../port/core/parts/p4.asm#L1305)). Applying the generic convention had displaced active vertices by thousands of camera-space units and made the complete model collapse toward the bottom of its perspective composition. The enhanced transform now selects P4's coefficient sign, including its normal-derived UV transform. A numeric regression test checks both the P4 and generic conventions. At the active vertices sampled at P4 entry, the corrected double positions differ from the retained legacy integer camera positions by at most 2.966 source units. In paired camera captures at ModPos `0x1000` / VBL 918, the outer cave shell and central geometry align again; both paths submit 565 triangles and clip 179, with 420 double-path raster primitives versus 427 legacy-transform primitives. The [P4 floating/legacy capture pair](camera-input-captures/README.md#p4-transform-regression-pair) makes the full-scene comparison reviewable. This confirms the P4 transform regression is fixed at that checkpoint; it is not full DOS-image parity. The occlusion policy itself remains P4's painter-sorted opaque face order, with per-pixel depth disabled.
+The source matrix convention is shared: both DOS `ENGINE.ASM` and P4's
+`prep_rot1/2` compute the camera-Y-from-source-Z coefficient as
+`cx*sy*sz - sx*cz` ([shared source matrix](../demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM#L395),
+[P4 matrix setup](../demoscene-absence-voodka-master/CODE/P4/P4.ASM#L944)).
+The earlier floating helper used the opposite sign for P1/P3/P8 and selected
+the source sign only for P4. In active poses, that reversed the source-Z
+contribution to camera Y and visibly distorted the P1 head. The helper now
+uses the source sign for all P1/P3/P4/P8 scenes, including normal-derived UV
+transforms; the regression test checks all four scene IDs.
+
+Enhanced P1 captures after the fix show the broad head/eye silhouette again at
+ModPos `0x100` and `0x200` (presentation indices 330 and 778), rather than the
+collapsed/thin shape seen before the correction. At `0x300` (index 1227),
+geometry orientation is broadly aligned, but the exact and enhanced logos
+differ (`SZUDI` versus `WARLOCK`). These captures share ModPos and presentation
+index but are 10 VBL frames apart because recording replays ModPos, not VBL.
+This leaves exact overlay-phase pairing open; the captures are visual
+checkpoints, not synchronized pixel-parity evidence.
+
+At a separate P4 floating/legacy checkpoint (ModPos `0x1000` / VBL 918), both
+paths submit 565 input triangles and clip 179, with 420 floating-path raster
+primitives versus 427 legacy-transform primitives. At sampled active vertices
+at P4 entry, corrected double positions differ from retained legacy integer
+camera positions by at most 2.966 source units. The [P4 floating/legacy capture
+pair](camera-input-captures/README.md#p4-transform-regression-pair) makes that
+comparison reviewable. This is checkpoint evidence, not full DOS-image parity.
+P4 still uses painter-sorted opaque faces with per-pixel depth disabled.
 
 The V1 profiles encode the corresponding legacy screen equations in a shared
 positive-depth convention:
@@ -198,7 +233,7 @@ Enhanced frames use bounded private storage, with a 96 MiB renderer-owned frame 
 | P1 — oko + szklo | Integer transform, culling, painter order, UV generation, logos and palette timing still run for scene decisions/recovery. | Shared double transform and camera-space raster by default; 256x200 texture, attr0 UVs, six-plane clip/project, perspective UV, painter order; `legacy` transform and `projected` input options. |
 | P2 — swiatynia city | Scene/world transforms, visibility/sort records, water and picture/palette passes. | Camera-space shared raster; six-plane clipping, perspective UVs, inverse-depth testing by default, configured nearest/bilinear. |
 | P3 — tunel + wygibasy | Integer transform, tunnel lookup, rolling-screen copy, face order, and two-map byte arithmetic still run for scene decisions/recovery. | Shared double transform and camera-space raster by default; attr1 samples map and attr0 samples lgmap; both UV lanes are perspective-correct, raw indices add modulo 256 with nearest sampling; `legacy` transform and `projected` input options. |
-| P4 — processorek Nevosolek | Integer mesh transforms, visibility, depth-sort order, material/normal-derived UV production, logos and outro still run for scene decisions/recovery. | Shared double transform with P4's matrix sign, camera-space clipping/raster, four material profiles, per-face palette offsets, perspective UV and painter order; `legacy` transform and `projected` input options. |
+| P4 — processorek Nevosolek | Integer mesh transforms, visibility, depth-sort order, material/normal-derived UV production, logos and outro still run for scene decisions/recovery. | Shared double transform using the common source matrix sign, camera-space clipping/raster, four material profiles, per-face palette offsets, perspective UV and painter order; `legacy` transform and `projected` input options. |
 | P5 — torus ustep village | World/camera transforms and scene scheduling; mirror bake, water polygon/ripple and palette passes. | Camera-space route like P2; six-plane clipping, perspective UVs, inverse-depth testing by default. |
 | P6 — gratki | Indexed bump-map kernel and palette timing. | No 3D geometry migration; effect kernel remains indexed. Geometry AA modes do not change it. |
 | P7 — gratki + woda | Indexed phase mixer, page swaps and water simulation. | No 3D geometry migration; effect kernel remains indexed. Geometry AA modes do not change it. |
@@ -224,9 +259,9 @@ The code and current project docs explicitly leave lower-end CPU qualification o
 ## Actionable remaining-work checklist
 
 1. [ ] **Close the runtime performance gate.** Capture full-timeline p50/p95 render and end-to-end frame intervals with the default workers on a declared lower-end modern x64 CPU. Record scene, AA mode, filter, output mode, worker count, missed 70 Hz retraces, memory high-water, and fallback counts. Promotion gate: no missed retraces on the chosen host and no unreported scene whose p95 exceeds 14.29 ms.
-2. [x] **Preserve floating precision through P1/P3/P4/P8 submission.** The shared transform helper computes double camera positions (including P4's scene-specific matrix convention) and normal-derived UVs where requested. Camera V2 carries double XYZ/UV values into six-plane clipping, projection, and perspective-correct interpolation. The legacy integer transform, projected input, and exact renderer remain available. Authored positions/angles and 8.8 UV sources still limit source precision.
+2. [x] **Preserve floating precision through P1/P3/P4/P8 submission.** The shared transform helper computes double camera positions with the common source matrix convention and normal-derived UVs where requested. Camera V2 carries double XYZ/UV values into six-plane clipping, projection, and perspective-correct interpolation. The legacy integer transform, projected input, and exact renderer remain available. Authored positions/angles and 8.8 UV sources still limit source precision.
 3. [ ] **Extend the double transform to P2/P5.** Convert source V3D positions and scene poses before Q15 truncation; carry torus deformation in double. Preserve world order, scene timing, water/mirror passes, and the current depth policy. Validate paired frames at near/far/side crossings and through scene transitions.
-4. [ ] **Validate the intended image against original DOS captures.** Review near/side clipping and perspective UV changes for each scene against original reference frames across representative camera states, transitions, and overlays. The P4 floating/legacy pair confirms the scene-wide sign bug is corrected at one checkpoint; it does not establish whole-scene DOS visual parity.
+4. [ ] **Validate the intended image against original DOS captures.** Review near/side clipping and perspective UV changes for each scene against original reference frames across representative camera states, transitions, and overlays. The P1 silhouette checkpoints and P4 floating/legacy pair cover targeted regressions only; they do not establish whole-scene DOS visual parity. Add deterministic VBL-synchronized capture replay before drawing conclusions about P1's ModPos `0x300` logo phase.
 5. [ ] **Finish built-in material metadata.** Migrate P2/P5 from the legacy assumed 256x256 descriptor to loader-provided dimensions, stride, format, palette identity, wrap, and mip chain. Add per-material filter selection to the authored scene profiles. Keep P3 dual-map addition nearest and modulo-256; do not filter palette indices before this operation.
 5. [ ] **Extend visibility/depth only with explicit scene data.** Define equal-depth ties and the interaction of per-pixel depth with logos, water, sun overlays, painter-sorted transparent faces, and palette passes before enabling depth in P1/P3/P4/P8. Acceptance requires shared-edge, near-plane, intersecting-geometry, overlay-order, and exact-fallback captures.
 6. [ ] **Optimize measured hot loops before changing defaults.** Profile raster coverage, depth, texture sampling, palette resolve, binning, and worker scheduling independently. Any SIMD path should vectorize measured hot work, retain a scalar oracle, and show repeatable checksum-identical improvement across worker counts. Current SIMD color/perspective candidates do not win consistently on the recorded host.
