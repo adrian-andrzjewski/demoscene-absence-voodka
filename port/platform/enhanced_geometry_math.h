@@ -22,14 +22,14 @@ struct ProjectionParameters {
     double focalY = kProjectionFocal;
     double centerX = kProjectionXCenter;
     double centerY = kProjectionYCenter;
-    double nearDepth = kNearDepth;
+    double nearDepth = kNearDepth; // positive view depth after input adaptation
     double farDepth = kFarDepth;
 };
 
 struct ClipVertex {
     double x = 0.0;
     double y = 0.0;
-    double depth = 0.0;
+    double depth = 0.0; // positive camera-forward view depth
     double u = 0.0;
     double v = 0.0;
     double u1 = 0.0;

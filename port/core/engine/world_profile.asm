@@ -14,9 +14,13 @@ section .rdata align=8
 ; adapter applies the six inclusive near/far/view planes before perspective
 ; divide, canonicalizes either winding for top-left coverage, and constructs
 ; perspective-correct UV/depth planes. Repeating texture coordinates and the
-; configured depth policy remain explicit at the renderer boundary. P5's
-; deformed torus is re-prepared per frame with no persistent geometry cache.
-; The exact path keeps the original integer projection and texture mapper.
+; configured depth policy remain explicit at the renderer boundary. Every
+; enhanced camera Z is mapped through the common frame adapter to positive
+; view depth; larger reciprocal depth is always nearer. This far-to-near world
+; sort remains only as deterministic submission order for exact-depth ties and
+; scene composition. P5's deformed torus is re-prepared per frame with no
+; persistent geometry cache. The exact path keeps the original integer
+; projection and texture mapper.
 global vk_vr_world_profile_p2
 vk_vr_world_profile_p2:
         dd VK_VR_WORLD_PROFILE_V1_SIZE

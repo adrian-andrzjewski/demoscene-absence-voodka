@@ -1687,11 +1687,11 @@ public:
              ++vertexIndex) {
             const int32_t* source = cameraXYZ +
                 static_cast<size_t>(vertexIndex) * 3u;
-            const ClipVertex vertex{
-                static_cast<double>(source[0]),
-                static_cast<double>(source[1]),
-                static_cast<double>(source[2]) + kProjectionDepthOffset,
-            };
+            double viewDepth = 0.0;
+            if (!cameraDepthToViewDepth(source[2], viewDepth)) return 0;
+            const ClipVertex vertex{static_cast<double>(source[0]),
+                                    static_cast<double>(source[1]),
+                                    viewDepth};
             const uint32_t outcode = clipOutcode(vertex);
             outcodes[vertexIndex] = static_cast<uint8_t>(outcode);
             commonOutcode &= outcode;
@@ -1906,6 +1906,8 @@ public:
                 frame, worker, projection->scene_id))
             return 0;
         cameraProjectionProfile_ = *projection;
+        cameraDepthScale_ = projection->camera_depth_scale;
+        cameraDepthOffset_ = projection->camera_depth_offset;
         cameraProjection_ = {
             projection->focal_x,
             projection->focal_y,
@@ -1985,6 +1987,8 @@ public:
         sceneFrameContractActive_ = false;
         projectedSceneProfile_ = nullptr;
         cameraProjectionActive_ = false;
+        cameraDepthScale_ = 1.0;
+        cameraDepthOffset_ = kProjectionDepthOffset;
         hasLastTimingStats_ = false;
         hasLastGeometryProfile_ = false;
         hasLastTileWorkProfile_ = false;
@@ -4176,9 +4180,21 @@ private:
                 primitive.texture.filter = kTextureFilterTrilinear;
     }
 
+    bool cameraDepthToViewDepth(double cameraZ, double& viewDepth) const {
+        if (!std::isfinite(cameraZ)) return false;
+        if (cameraDepthScale_ == 1.0)
+            viewDepth = cameraZ + cameraDepthOffset_;
+        else if (cameraDepthScale_ == -1.0)
+            viewDepth = cameraDepthOffset_ - cameraZ;
+        else
+            viewDepth = cameraZ * cameraDepthScale_ + cameraDepthOffset_;
+        return std::isfinite(viewDepth);
+    }
+
     bool preparePoint(const Command& command, uint32_t commandIndex) {
-        const double depth = static_cast<double>(command.pointCamera[2]) +
-                             kProjectionDepthOffset;
+        double depth = 0.0;
+        if (!cameraDepthToViewDepth(command.pointCamera[2], depth))
+            return false;
         if (depth < kNearDepth || depth > kFarDepth) return true;
         const double x = command.pointCamera[0];
         const double y = command.pointCamera[1];
@@ -4215,10 +4231,13 @@ private:
         for (size_t i = 0; i < 3; ++i) {
             const auto& source = command.input.vertex[i];
             const uint32_t packed = source.uv_8_8;
+            double viewDepth = 0.0;
+            if (!cameraDepthToViewDepth(source.camera_z, viewDepth))
+                return false;
             first[i] = {
                 static_cast<double>(source.camera_x),
                 static_cast<double>(source.camera_y),
-                static_cast<double>(source.camera_z) + kProjectionDepthOffset,
+                viewDepth,
                 static_cast<double>(packed & 0xffffu) / 256.0,
                 static_cast<double>(packed >> 16) / 256.0,
             };
@@ -4458,14 +4477,9 @@ private:
                 !std::isfinite(v0) || !std::isfinite(u1) ||
                 !std::isfinite(v1))
                 return false;
-            first[i] = {
-                cameraX,
-                cameraY,
-                cameraZ * cameraProjectionProfile_.camera_depth_scale +
-                    cameraProjectionProfile_.camera_depth_offset,
-                u0, v0, u1, v1,
-            };
-            if (!std::isfinite(first[i].depth)) return false;
+            double viewDepth = 0.0;
+            if (!cameraDepthToViewDepth(cameraZ, viewDepth)) return false;
+            first[i] = {cameraX, cameraY, viewDepth, u0, v0, u1, v1};
             const uint32_t outcode = clipOutcode(first[i], cameraProjection_);
             unionOutcode |= outcode;
             commonOutcode &= outcode;
@@ -7473,6 +7487,8 @@ private:
     bool cameraProjectionActive_ = false;
     VoodkaEnhancedCameraProjectionV1 cameraProjectionProfile_{};
     ProjectionParameters cameraProjection_{};
+    double cameraDepthScale_ = 1.0;
+    double cameraDepthOffset_ = kProjectionDepthOffset;
     uint64_t sceneFrameId_ = 0;
     VoodkaRenderFrameContext* frame_ = nullptr;
     VoodkaRenderWorkerContext* worker_ = nullptr;

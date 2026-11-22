@@ -199,7 +199,7 @@ typedef struct VoodkaEnhancedRefinementStatsV1 {
 typedef struct VoodkaEnhancedVertexInput {
     int32_t camera_x;
     int32_t camera_y;
-    int32_t camera_z;
+    int32_t camera_z; /* frame adapter maps this source Z to positive view depth */
     uint32_t uv_8_8; /* low/high words are unsigned 8.8 U/V */
 } VoodkaEnhancedVertexInput;
 
@@ -291,10 +291,14 @@ typedef struct VoodkaEnhancedSceneTransformInputV1 {
     double normal_uv_bias_v;
 } VoodkaEnhancedSceneTransformInputV1;
 
-/* Per-frame perspective transform for legacy scenes. focal and center values
- * follow the scene's screen-space convention; camera_depth_scale and offset
- * map source camera_z to positive view depth. The common clipper applies
- * near, far, left, right, top, and bottom planes in double precision. */
+/* Per-frame perspective adapter for scene camera coordinates. focal and center
+ * values follow the scene's screen-space convention; camera_depth_scale and
+ * offset map source camera_z to positive view depth. Once adapted, every
+ * enhanced path clips and projects the same positive view-depth coordinate;
+ * q = 1 / view_depth, with larger q always nearer. Painter submission order
+ * only resolves exact depth ties and preserves separate pass composition.
+ * The common clipper applies near, far, left, right, top, and bottom planes in
+ * double precision. */
 typedef struct VoodkaEnhancedCameraProjectionV1 {
     uint32_t struct_size;
     uint32_t version;

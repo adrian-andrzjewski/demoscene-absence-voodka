@@ -24,9 +24,9 @@ ties and orders separate overlay/effect passes.
 
 | Status | What code currently does |
 | --- | --- |
-| **Implemented** | Original/exact scene-specific painter sorting; enhanced P1-P5/P8 camera-space clipping, projection, perspective UV interpolation, and per-pixel inverse-depth tests for opaque triangles; deterministic first-submitted ownership at equal reciprocal depth. |
-| **Partially implemented** | P1/P3/P4/P8 scene adapters still transform source geometry and UVs using scene-specific code before camera submission. Legacy integer screen-projected input remains depth-disabled and affine. Scene sorts remain in the enhanced path as tie-order and pass-order inputs. P5's off-screen 3D reflection still uses the legacy painter drawer; P2/P5 water, sun, and palette composition passes are ordered 2D work outside the main opaque depth batch. |
-| **Not implemented** | A common positive view-depth convention at every scene boundary; a general transparent-depth contract; hierarchical Z/occlusion rejection; depth on the exact path; scene-wide proof that removing painter sorts preserves intended images. |
+| **Implemented** | Original/exact scene-specific painter sorting; enhanced P1-P5/P8 camera-space clipping, projection, perspective UV interpolation, and per-pixel inverse-depth tests for opaque triangles; one positive view-depth convention with larger reciprocal depth always nearer; deterministic first-submitted ownership at equal reciprocal depth. |
+| **Partially implemented** | P1/P3/P4/P8 scene adapters still transform source geometry and UVs using scene-specific code before camera submission, and retain scene-specific depth scale/offset values at that input boundary. Legacy integer screen-projected input remains depth-disabled and affine. Legacy scene sorts remain as deterministic tie and pass order. P5's off-screen 3D reflection still uses the legacy painter drawer; P2/P5 water, sun, and palette composition passes are ordered 2D work outside the main opaque depth batch. |
+| **Not implemented** | A general transparent-depth contract; hierarchical Z/occlusion rejection; depth on the exact path; scene-wide proof that removing painter sorts preserves intended images. |
 
 ## Renderer paths and actual depth use
 
@@ -162,31 +162,38 @@ quadratic if the world sizes grow.
 
 The app initializes the enhanced options with `zbuffer=1` by default
 ([`app.cpp`](../port/platform/app.cpp#L451)). The renderer owns a float depth
-array, clears it to 0 at frame start, and stores positive reciprocal depth
-`q=1/z`. Because larger `q` is nearer, a fragment passes when its interpolated
-`q` is strictly greater than the stored value. Raster interpolation uses
-double intermediates and stores accepted depth as float. Equality fails, so
-the first submitted fragment wins exact-depth ties. This is deterministic
-because the tile binner scatters primitives in submission order and does not
-sort within a tile ([`enhanced_tile_binner.h`](../port/platform/enhanced_tile_binner.h#L81)).
+array, clears it to 0 at frame start, and stores positive reciprocal view depth
+`q=1/viewDepth`. Every camera-space input first passes through
+`cameraDepthToViewDepth`: the default P2/P5 world adapter uses
+`sourceZ + kProjectionDepthOffset`; P1/P3/P8 frame profiles use their
+`-sourceZ + offset` adapters, and P4 uses `sourceZ + offset`. The common clipper
+and rasterizer only consume positive camera-forward view depth; larger `q` is
+always nearer. A fragment passes when its interpolated `q` is strictly greater
+than the stored value. Raster interpolation uses double intermediates and
+stores accepted depth as float. Equality fails, so the first submitted
+fragment wins exact-depth ties. This is deterministic because the tile binner
+scatters primitives in submission order and does not sort within a tile
+([`enhanced_tile_binner.h`](../port/platform/enhanced_tile_binner.h#L81)).
 
 The world-triangle route reaches `prepareTriangle`; its `PreparedPrimitive`
-defaults to `depthTest=true` ([`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp#L865),
-[`prepareTriangle`](../port/platform/enhanced_renderer.cpp#L4175)). P2/P5 submit
+defaults to `depthTest=true` ([`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp#L883),
+[`prepareTriangle`](../port/platform/enhanced_renderer.cpp#L4222)). P2/P5 submit
 these camera-space inputs after their existing painter traversal
-([`p2draw.asm`](../port/core/engine/p2draw.asm#L379)). They clip against the
-shared six-plane camera frustum, project, and interpolate reciprocal depth and
-UV-over-depth values. Per-sample depth testing then rejects fragments behind
-the current opaque surface before texture sampling and color resolve.
+([`p2draw.asm`](../port/core/engine/p2draw.asm#L379)). Camera points, triangles,
+and the P2/P5 mesh outcode prepass all use the same frame-scoped source-Z
+adapter. They then clip against the shared six-plane camera frustum, project,
+and interpolate reciprocal depth and UV-over-depth values. Per-sample depth
+testing rejects fragments behind the current opaque surface before texture
+sampling and color resolve.
 
 P1/P3/P4/P8 camera-space input now converges on `prepareProjectedPolygon` with
-depth testing enabled. The scene projection profile converts each scene's
-camera Z into positive view depth before common clipping and projection; the
-resulting reciprocal depth drives both perspective attribute recovery and
+depth testing enabled. Their frame profile adapts the source camera Z to the
+same positive view-depth convention before common clipping and projection;
+the resulting reciprocal depth drives both perspective attribute recovery and
 per-pixel opaque visibility. The legacy screen-projected adapter still uses
 constant `invDepth=1` and depth testing off, preserving its affine UV mapping
 and painter behavior. The renderer's pixel-level depth compare and write are
-visible in [the raster loop](../port/platform/enhanced_renderer.cpp#L6669).
+visible in [the raster loop](../port/platform/enhanced_renderer.cpp#L6685).
 
 At default scale 2, a 320x200 frame has 640x400 internal samples, so the float
 depth array occupies about 0.98 MiB; scale 4 uses about 3.91 MiB. The array is
@@ -427,6 +434,37 @@ array when enabled.
   `render.enhanced_p5_scene`, and `render.enhanced_p5_exit` integrations passed;
   all 48 Release unit tests passed on 2026-11-22.
 
+- **P1.3 — common positive view-depth convention: implementation complete.**
+  `cameraDepthToViewDepth` is now the single enhanced-renderer adapter from
+  source camera Z to the depth coordinate consumed by clipping, projection,
+  and rasterization. P2/P5 and the generic camera-space route default to
+  `sourceZ + kProjectionDepthOffset`; P1/P3/P8 provide their existing
+  `-sourceZ + offset` frame adapters, and P4 provides `sourceZ + offset`.
+  The mesh outcode prepass, point path, integer camera triangle path, and
+  double camera triangle path now call the same adapter. The shared clip
+  vertex represents positive camera-forward view depth, and the visibility
+  compare is always `q = 1/viewDepth`, where larger q is nearer, regardless
+  of source-Z sign.
+
+  Scene-specific world and face sorting remains at the submission boundary.
+  It does not determine which non-tied opaque fragment wins; it supplies stable
+  first-submitted ownership for exact-depth ties and preserves scheduled
+  composition order. The original/exact renderer and its source conventions
+  are unchanged. A unit fixture compares P1/P3/P4/P8 sign/offset adapters with
+  the default world adapter: all produce identical coverage for equivalent
+  view depths, and near/far visibility matches a near-only reference in both
+  submission orders. Validation: the complete Release build succeeded and all
+  48 Unit tests passed; all nine relevant scene integrations passed, including
+  P1-P5, P8, the P5 exit boundary, exact opt-out, and the exact P4 scene.
+  Replayed paired windows for P1/P2/P3/P4/P5/P8 and compared their raw indexed
+  captures with the prior active-depth checkpoint: all 2,488 exact frames and
+  all 2,488 enhanced frames were byte-identical scene by scene, frame keys
+  matched, and enhanced geometry had zero fallbacks. Outputs are preserved in
+  the ignored `port/build/depth-baseline-20261122/paired-depth-convention-20261122/`
+  directory. A dedicated before/after CPU benchmark was not part of this
+  convention refactor; the scale and full-scene performance matrix remains in
+  the later optimization checklist.
+
 ### P0 — Establish the observable contract
 
 - [x] Document the current scene-to-depth policy in code-facing API terms;
@@ -449,9 +487,11 @@ array when enabled.
   remain ordered. Main triangles and supported point submissions use the
   shared depth surface; captured P2/P5 timelines contained no points. P5's
   off-screen mirror object remains a separate exact-compatible painter pass.
-- [ ] Replace per-scene depth offsets and sort-direction assumptions in the
+- [x] Replace per-scene depth offsets and sort-direction assumptions in the
   enhanced path with a common documented view-depth convention. Keep adapters
-  for original scene conventions at submission boundaries.
+  for original scene conventions at submission boundaries. Source Z is mapped
+  once to positive view depth; `q = 1/viewDepth` is nearer when larger. Legacy
+  sorting remains only as tie and pass order, and the exact route is unchanged.
 - [ ] Define opaque depth ties explicitly; test coplanar faces, duplicate
   geometry, and material overlays so output does not depend accidentally on
   source enumeration.

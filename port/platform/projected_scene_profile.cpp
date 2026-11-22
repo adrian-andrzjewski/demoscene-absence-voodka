@@ -1,6 +1,8 @@
-// Scene-owned projected mesh material contracts. Geometry is already
-// transformed and culled by each source scene; these immutable profiles only
-// describe texture layout, UV lanes, palette operations, and exact replay.
+// Scene-owned mesh material and exact-replay contracts. The integer projected
+// adapter retains legacy painter behavior, while camera-space submissions use
+// the frame's depth adapter and shared positive-view-depth clip/project path.
+// These immutable profiles describe texture layout, UV lanes, palette
+// operations, and the exact scene replay callback.
 #include "enhanced_renderer.h"
 
 extern "C" {
@@ -39,11 +41,11 @@ constexpr MaterialProfile materialProfile(
 }
 
 const MaterialProfile kP1Materials[] = {
-    // P1 submits integer screen pixels and unsigned 8.8 UVs from attr0 after
-    // its own transform, visibility, and ordering. Both windings are accepted
-    // and canonicalized by enhanced setup; clipping is viewport-bounds only,
-    // depth is disabled, and repeat wrapping preserves the mapper's address
-    // contract. Tile command order is the painter-order tie rule.
+    // P1's integer projected adapter submits screen pixels and unsigned 8.8
+    // UVs from attr0 after its legacy transform, visibility, and ordering.
+    // That adapter stays viewport-clipped and painter-ordered. The camera
+    // adapter uses the shared six-plane clipper and per-pixel depth path.
+    // Repeat wrapping preserves the mapper's address contract.
     materialProfile(256, 200, 0, 0,
                     VK_ENHANCED_PROJECTED_UV_ATTR0,
                     VK_ENHANCED_PROJECTED_UV_ATTR0,
@@ -54,11 +56,11 @@ const MaterialProfile kP1Materials[] = {
 const MaterialProfile kP3Materials[] = {
     // P3's exact face samples attr1 from texture0 (map) and attr0 from
     // texture1 (lgmap), adding their raw palette indices modulo 256.
-    // P3 also owns camera transform, visibility, and stable painter order
-    // before submitting integer screen pixels. There is no camera-space clip
-    // stage on this adapter; setup bounds coverage to the viewport. It accepts
-    // either winding, disables depth, repeats both maps, and uses nearest
-    // sampling because filtering either lane changes byte-index addition.
+    // P3's integer projected adapter retains its scene-owned transform,
+    // visibility, and stable painter order; it has no camera-space clipping or
+    // depth. Its camera adapter uses the shared depth path. Both maps repeat
+    // and use nearest sampling because filtering either lane changes indexed
+    // byte addition.
     materialProfile(256, 152, 256, 200,
                     VK_ENHANCED_PROJECTED_UV_ATTR1,
                     VK_ENHANCED_PROJECTED_UV_ATTR0,
@@ -67,11 +69,10 @@ const MaterialProfile kP3Materials[] = {
 };
 
 const MaterialProfile kP4Materials[] = {
-    // P4 supplies already projected integer screen pixels and attr0's
-    // unsigned 8.8 UVs after scene-owned transform, visibility, and depth sort.
-    // The enhanced adapter canonicalizes either winding, clips to viewport
-    // bounds, preserves painter order with depth disabled, repeats, and adds
-    // the face palette offset through the material contract.
+    // P4's integer projected adapter preserves scene-owned transform,
+    // visibility, and depth sort, then clips only to viewport bounds. Its
+    // camera adapter uses shared view depth and six-plane clipping. Both
+    // preserve repeat wrapping and the face palette offset.
     materialProfile(256, 172, 0, 0, 0, 0,
                     VK_ENHANCED_PROJECTED_MATERIAL_INDEX_OFFSET,
                     VK_ENHANCED_PROJECTED_FILTER_INHERIT),
@@ -87,10 +88,10 @@ const MaterialProfile kP4Materials[] = {
 };
 
 const MaterialProfile kP8Materials[] = {
-    // P8 has the same projected-coordinate and painter-order contract as P4;
-    // its two source textures retain their distinct dimensions and each face
-    // selects the palette offset. Winding is canonicalized, depth is disabled,
-    // UVs repeat, and viewport clipping occurs during triangle setup.
+    // P8's integer projected adapter preserves scene order and viewport-only
+    // clipping; its camera adapter uses shared view depth and six-plane
+    // clipping. The two source textures retain distinct dimensions and each
+    // face selects the palette offset. UVs repeat.
     materialProfile(256, 172, 0, 0, 0, 0,
                     VK_ENHANCED_PROJECTED_MATERIAL_INDEX_OFFSET,
                     VK_ENHANCED_PROJECTED_FILTER_INHERIT),

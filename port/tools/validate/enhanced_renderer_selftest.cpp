@@ -4159,6 +4159,199 @@ bool testFloatingSceneTransformAndCameraInput() {
                "nearest projected surface depended on submission order"))
         return false;
 
+    const std::vector<uint8_t> zeroTexture(256u * 200u, 0);
+    nearMaterial.texture1 = zeroTexture.data();
+    farMaterial.texture1 = zeroTexture.data();
+    const std::vector<uint8_t> worldNearTexture(256u * 256u, 180);
+    const std::vector<uint8_t> worldFarTexture(256u * 256u, 60);
+    VoodkaRenderMaterial worldNearMaterial{};
+    worldNearMaterial.texture0 = worldNearTexture.data();
+    VoodkaRenderMaterial worldFarMaterial{};
+    worldFarMaterial.texture0 = worldFarTexture.data();
+    const auto worldNearInput = simpleTriangle(5000);
+    const auto worldFarInput = simpleTriangle(7000);
+    const auto renderWorldDepthOrder = [&](bool nearFirst, bool includeFar,
+                                           Surface& target,
+                                           uint64_t* coveredSamples) {
+        if (!check(vk_enhanced_begin_frame(
+                       &target.frame, target.worker.get()) != 0,
+                   "world depth convention", "world frame did not start"))
+            return false;
+        const auto submitNear = [&]() {
+            vk_enhanced_submit_triangle(
+                target.worker.get(), &depthTriangle, &worldNearMaterial,
+                &worldNearInput);
+        };
+        const auto submitFar = [&]() {
+            vk_enhanced_submit_triangle(
+                target.worker.get(), &depthTriangle, &worldFarMaterial,
+                &worldFarInput);
+        };
+        if (!includeFar) {
+            submitNear();
+        } else if (nearFirst) {
+            submitNear();
+            submitFar();
+        } else {
+            submitFar();
+            submitNear();
+        }
+        vk_enhanced_end_frame(&target.frame, target.worker.get());
+        VoodkaEnhancedDepthStatsV1 depthStats{};
+        VoodkaEnhancedRendererStats rendererStats{};
+        const bool statsRead =
+            vk_enhanced_get_last_depth_stats_v1(&depthStats) != 0 &&
+            vk_enhanced_get_last_stats(&rendererStats) != 0;
+        const uint64_t expectedPrimitives = includeFar ? 2u : 1u;
+        const bool valid = statsRead &&
+            depthStats.frame_id == rendererStats.frame_id &&
+            depthStats.status == VK_ENHANCED_DEPTH_STATUS_ACTIVE &&
+            depthStats.prepared_depth_test_primitives == expectedPrimitives &&
+            depthStats.effective_depth_test_primitives == expectedPrimitives &&
+            rendererStats.primitive_count == expectedPrimitives &&
+            rendererStats.fallback == 0 && target.guardsIntact();
+        if (coveredSamples) *coveredSamples = rendererStats.covered_samples;
+        if (!valid)
+            std::fprintf(stderr,
+                "[enhanced_renderer] world adapter depthStatus=%u prepared=%llu effective=%llu primitives=%llu fallback=%llu center=%u guards=%u\n",
+                depthStats.status,
+                static_cast<unsigned long long>(
+                    depthStats.prepared_depth_test_primitives),
+                static_cast<unsigned long long>(
+                    depthStats.effective_depth_test_primitives),
+                static_cast<unsigned long long>(rendererStats.primitive_count),
+                static_cast<unsigned long long>(rendererStats.fallback),
+                target.at(160, 100), target.guardsIntact() ? 1u : 0u);
+        return check(
+            valid,
+            "world depth convention",
+            "default world adapter did not keep the nearest surface");
+    };
+    Surface worldNearReference(5), worldNearThenFar(5), worldFarThenNear(5);
+    uint64_t worldCoveredSamples = 0;
+    if (!renderWorldDepthOrder(true, false, worldNearReference,
+                               &worldCoveredSamples) ||
+        !renderWorldDepthOrder(true, true, worldNearThenFar, nullptr) ||
+        !renderWorldDepthOrder(false, true, worldFarThenNear, nullptr) ||
+        !check(worldNearThenFar.logicalPixels() ==
+                   worldNearReference.logicalPixels() &&
+                   worldFarThenNear.logicalPixels() ==
+                   worldNearReference.logicalPixels(),
+               "world depth convention",
+               "world visibility depended on painter submission direction"))
+        return false;
+
+    struct CameraDepthAdapterCase {
+        uint32_t sceneId;
+        double depthScale;
+        double depthOffset;
+        const char* name;
+    };
+    constexpr CameraDepthAdapterCase depthAdapters[]{
+        {VK_RENDER_SCENE_P1, -1.0, 3600.0, "P1"},
+        {VK_RENDER_SCENE_P3, -1.0, 6200.0, "P3"},
+        {VK_RENDER_SCENE_P4, 1.0, 7600.0, "P4"},
+        {VK_RENDER_SCENE_P8, -1.0, 7600.0, "P8"},
+    };
+    const auto makeAdaptedCameraTriangle = [](
+        const VoodkaEnhancedTriangleInput& source, double viewDepth,
+        const CameraDepthAdapterCase& adapter) {
+        VoodkaEnhancedCameraTriangleInputV2 camera{};
+        camera.struct_size = sizeof(camera);
+        camera.version = VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2;
+        for (size_t i = 0; i < 3; ++i) {
+            const VoodkaEnhancedVertexInput& vertex = source.vertex[i];
+            camera.vertex[i] = {
+                static_cast<double>(vertex.camera_x),
+                static_cast<double>(vertex.camera_y),
+                (viewDepth - adapter.depthOffset) / adapter.depthScale,
+                static_cast<double>(vertex.uv_8_8 & 0xffffu) / 256.0,
+                static_cast<double>(vertex.uv_8_8 >> 16) / 256.0,
+                0.0, 0.0};
+        }
+        return camera;
+    };
+    const auto renderAdaptedDepthOrder = [&](
+        const CameraDepthAdapterCase& adapter, bool nearFirst,
+        bool includeFar, Surface& target, uint64_t* coveredSamples) {
+        const VoodkaEnhancedCameraProjectionV1 sceneProjection{
+            sizeof(VoodkaEnhancedCameraProjectionV1),
+            VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+            adapter.sceneId, 0,
+            185.0, 185.0, 160.0, 100.0,
+            adapter.depthScale, adapter.depthOffset, 1.0, 262144.0};
+        if (!check(vk_enhanced_begin_scene_input_frame_v1(
+                       &target.frame, target.worker.get(),
+                       &sceneProjection) == 2,
+                   "common view-depth convention",
+                   "camera scene did not select the shared depth path"))
+            return false;
+        const auto nearCamera = makeAdaptedCameraTriangle(
+            worldNearInput, 5000.0, adapter);
+        const auto farCamera = makeAdaptedCameraTriangle(
+            worldFarInput, 7000.0, adapter);
+        const auto submitNear = [&]() {
+            vk_enhanced_submit_camera_triangle_v2(
+                target.worker.get(), &depthTriangle, &nearMaterial,
+                &nearCamera);
+        };
+        const auto submitFar = [&]() {
+            vk_enhanced_submit_camera_triangle_v2(
+                target.worker.get(), &depthTriangle, &farMaterial,
+                &farCamera);
+        };
+        if (!includeFar) {
+            submitNear();
+        } else if (nearFirst) {
+            submitNear();
+            submitFar();
+        } else {
+            submitFar();
+            submitNear();
+        }
+        vk_enhanced_end_frame(&target.frame, target.worker.get());
+        VoodkaEnhancedDepthStatsV1 depthStats{};
+        VoodkaEnhancedRendererStats rendererStats{};
+        const uint64_t expectedPrimitives = includeFar ? 2u : 1u;
+        const bool rendered =
+            vk_enhanced_get_last_depth_stats_v1(&depthStats) != 0 &&
+            vk_enhanced_get_last_stats(&rendererStats) != 0 &&
+            depthStats.frame_id == rendererStats.frame_id &&
+            depthStats.status == VK_ENHANCED_DEPTH_STATUS_ACTIVE &&
+            depthStats.prepared_depth_test_primitives == expectedPrimitives &&
+            depthStats.effective_depth_test_primitives == expectedPrimitives &&
+            rendererStats.primitive_count == expectedPrimitives &&
+            rendererStats.fallback == 0 && target.guardsIntact();
+        if (coveredSamples) *coveredSamples = rendererStats.covered_samples;
+        if (!rendered)
+            std::fprintf(stderr,
+                "[enhanced_renderer] view-depth adapter %s depthStatus=%u prepared=%llu effective=%llu fallback=%llu primitives=%llu\n",
+                adapter.name, depthStats.status,
+                static_cast<unsigned long long>(
+                    depthStats.prepared_depth_test_primitives),
+                static_cast<unsigned long long>(
+                    depthStats.effective_depth_test_primitives),
+                static_cast<unsigned long long>(rendererStats.fallback),
+                static_cast<unsigned long long>(rendererStats.primitive_count));
+        return check(rendered,
+                     "common view-depth convention",
+                     "scene depth adapter did not prepare the expected primitives");
+    };
+    for (const CameraDepthAdapterCase& adapter : depthAdapters) {
+        Surface reference(5), nearFirst(5), farFirst(5);
+        uint64_t adaptedCoveredSamples = 0;
+        if (!renderAdaptedDepthOrder(adapter, true, false, reference,
+                                     &adaptedCoveredSamples) ||
+            !renderAdaptedDepthOrder(adapter, true, true, nearFirst, nullptr) ||
+            !renderAdaptedDepthOrder(adapter, false, true, farFirst, nullptr) ||
+            !check(nearFirst.logicalPixels() == reference.logicalPixels() &&
+                       farFirst.logicalPixels() == reference.logicalPixels() &&
+                       adaptedCoveredSamples == worldCoveredSamples,
+                   "common view-depth convention",
+                   "scene depth sign/offset changed visibility, projection, or coverage"))
+            return false;
+    }
+
     Surface fallbackSurface(5);
     if (!check(vk_enhanced_begin_scene_input_frame_v1(
                    &fallbackSurface.frame, fallbackSurface.worker.get(),
