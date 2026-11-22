@@ -692,9 +692,45 @@ array when enabled.
   1 and slower at scales 2/4. Keep depth enabled for correctness; do not claim
   a general speedup from this allocation/clear optimization. The longer
   all-scene scale matrix remains under the later playback item.
-- [ ] Benchmark front-to-back opaque submission and conservative hierarchical
-  tile depth rejection against the current painter order. Keep only variants
-  that improve full-scene CPU time without changing captures.
+- [x] Benchmark front-to-back opaque submission and conservative hierarchical
+  tile depth rejection against the current painter order. **No candidate is
+  retained:** the acceptance gate requires both unchanged indexed captures and
+  a repeatable full-scene CPU win. The temporary reference-only experiments
+  were removed after measurement.
+
+  The front-to-back candidate grouped only depth-tested primitives whose
+  outward-rounded reciprocal-depth intervals were disjoint, preserving source
+  order within overlapping groups. It was compared against the painter-order
+  path on P1/P2/P3/P4/P5/P8 at scale 1, two repeats, with synchronized exact
+  timelines and no renderer fallbacks. It reordered 60,285 P2 slots, 20,655 P5
+  slots, and smaller counts in P1/P3/P4; it moved no P8 slots. Despite fewer
+  shaded samples in selected windows, average warm setup+raster+resolve p50
+  regressed in every scene:
+
+  | Scene | Painter p50 (ms) | Front-to-back p50 (ms) | Change |
+  | --- | ---: | ---: | ---: |
+  | P1 | 5.63 | 5.90 | +4.8% |
+  | P2 | 16.08 | 16.57 | +3.0% |
+  | P3 | 2.51 | 2.57 | +2.6% |
+  | P4 | 13.53 | 14.52 | +7.3% |
+  | P5 | 6.15 | 6.25 | +1.7% |
+  | P8 | 11.19 | 11.91 | +6.4% |
+
+  The candidate also changed index/palette hashes at shared VBL/ModPos keys in
+  P1 (158 compared rows) and P4 (738 compared rows). P2, P3, P5, and P8 matched
+  on their common keys. The cross-scene differences show that vertex-depth
+  intervals alone are not a sufficient production proof of tie/material/pass
+  equivalence. No scene opts into this reorder.
+
+  The hierarchical-Z candidate required a tile to be fully covered, then used
+  its conservative minimum stored reciprocal depth to reject a reference only
+  when the primitive's expanded maximum reciprocal depth could not pass. A
+  synthetic full-tile test and P2/P5 captures were hash-identical. In the
+  original painter order it rejected only 62 P2 references across 474 frames
+  and 148 P5 references across 219 frames. Combining it with front-to-back
+  ordering raised those counts to 2,615 and 6,807, but did not improve P2 CPU
+  and was neutral within noise for P5; per-tile scans and state therefore do
+  not justify shipping this feature.
 - [ ] Compare full-frame and tile-local depth storage for cache behavior,
   memory use, worker scaling, and adaptive-AA samples.
 - [ ] Record performance at scale 1, 2, and 4 with depth on/off, including
