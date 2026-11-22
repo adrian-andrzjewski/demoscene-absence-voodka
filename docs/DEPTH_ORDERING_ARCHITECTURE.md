@@ -11,10 +11,13 @@ The original DOS path and the native exact path are painter renderers. They
 sort faces or object instances with compact scene-specific integer keys, then
 write opaque indexed pixels in that order. They have no per-pixel depth test.
 The enhanced renderer now uses per-pixel inverse-depth testing by default for
-all mesh scenes (P1-P5 and P8), on top of retained scene and face painter
-sorting. P1/P3/P4/P8 camera-space submissions are clipped and projected by the
-shared floating-point path, then marked depth-tested; P2/P5 world submissions
-already used the same opaque depth surface. The legacy integer screen-projected
+the main opaque mesh batches in P1-P5 and P8, on top of retained scene and face
+painter sorting. P1/P3/P4/P8 camera-space submissions are clipped and projected
+by the shared floating-point path, then marked depth-tested. P2/P5 main world
+triangles use the same depth surface, and the shared P2/P5 object drawer sends
+camera-space point primitives through it when those object types are present.
+P5 also renders a separate 3D water-reflection image through the legacy painter
+path before its depth-tested main world. The legacy integer screen-projected
 adapter remains painter-ordered with constant reciprocal depth, and P6/P7
 remain indexed 2D effects. Painter submission order still resolves equal-depth
 ties and orders separate overlay/effect passes.
@@ -22,7 +25,7 @@ ties and orders separate overlay/effect passes.
 | Status | What code currently does |
 | --- | --- |
 | **Implemented** | Original/exact scene-specific painter sorting; enhanced P1-P5/P8 camera-space clipping, projection, perspective UV interpolation, and per-pixel inverse-depth tests for opaque triangles; deterministic first-submitted ownership at equal reciprocal depth. |
-| **Partially implemented** | P1/P3/P4/P8 scene adapters still transform source geometry and UVs using scene-specific code before camera submission. Legacy integer screen-projected input remains depth-disabled and affine. Scene sorts remain in the enhanced path as tie-order and pass-order inputs. P2/P5 point and non-triangle passes still need a complete bypass audit. |
+| **Partially implemented** | P1/P3/P4/P8 scene adapters still transform source geometry and UVs using scene-specific code before camera submission. Legacy integer screen-projected input remains depth-disabled and affine. Scene sorts remain in the enhanced path as tie-order and pass-order inputs. P5's off-screen 3D reflection still uses the legacy painter drawer; P2/P5 water, sun, and palette composition passes are ordered 2D work outside the main opaque depth batch. |
 | **Not implemented** | A common positive view-depth convention at every scene boundary; a general transparent-depth contract; hierarchical Z/occlusion rejection; depth on the exact path; scene-wide proof that removing painter sorts preserves intended images. |
 
 ## Renderer paths and actual depth use
@@ -49,15 +52,17 @@ legacy projected adapter for P1/P3/P4/P8.
 | Scene | DOS and exact ordering | Enhanced default | Effective occlusion |
 | --- | --- | --- | --- |
 | **P1 — oko + szklo** | Per-face key is the low 16 bits of the three transformed vertex Z values summed with 16000. Shared radix sort orders that key ascending; `show` walks the resulting table forwards. The scene uses an integer projected-space backface test. | Double camera-space input reaches the shared clip/project path; prepared opaque polygons use per-pixel reciprocal-depth testing. The screen-projected adapter remains depth-disabled. | Per-pixel depth resolves opaque intersections; original order remains the equal-depth tie order. Legacy key wrap remains in the exact route. |
-| **P2 — swiatynia city** | World instances are sorted far-to-near using camera-forward `zet`; each object then sorts faces by a biased sum of its three vertex depths shifted right four bits. Neither stage writes or tests per-pixel depth. | `p2draw` still sorts the world and each object's faces, then submits camera-space triangles. Prepared world triangles retain the default `depthTest=true`; the inverse-depth surface is active by default. | Per-pixel depth selects the nearest submitted opaque fragment even when the approximate object/face painter order is wrong. Separate scene effects still obey their scheduled passes. |
+| **P2 — swiatynia city** | World instances are sorted far-to-near using camera-forward `zet`; each object then sorts faces by a biased sum of its three vertex depths shifted right four bits. Neither stage writes or tests per-pixel depth. | `p2loop` retains visibility and world ordering; `p2draw` retains face ordering and submits camera-space triangles. Type-0 point objects use the camera-space point adapter while the enhanced frame is active. Main-scene captures had no point submissions. | The captured main world uses per-pixel depth for opaque triangles. The shared point path uses the same depth surface, though the P2 capture window does not exercise it. `sloneczko` and the `pikus` water-picture stage are direct indexed 2D composition. |
 | **P3 — tunel + wygibasy** | Uses the same low-16-bit sum-of-three-Z key and forward walk as P1, plus its own two-map indexed face mapper and screen-space backface test. | Camera-space clipping/projection and perspective interpolation use per-pixel depth; the two indexed maps still use nearest sampling for their byte-index addition. | Per-pixel depth resolves opaque intersections; original order remains the equal-depth tie order. |
 | **P4 — processorek Nevosolek** | Builds a per-face camera-space center key `p_z + 12000`, rejects centers outside scene bounds, radix sorts, then walks the sorted table backwards. | Double camera input and shared clipping/projection use per-pixel depth. Scene sorting and group submission remain as stable tie and pass order until the scene-wide audit completes. | Per-pixel depth resolves opaque overlap; current legacy traversal determines equal-depth ownership. |
-| **P5 — torus ustep village** | Uses the P2 two-level painter scheme. The world key is shifted right four bits before sorting; the per-object face sort also discards four low bits from each vertex depth before summing. | Same enhanced world-triangle route as P2: painter order is retained, and the default prepared triangles use per-pixel inverse depth. | Per-pixel depth resolves opaque world-triangle visibility. Water, mirror, ripple, and palette work still follows the scene's separate pass order. |
+| **P5 — torus ustep village** | Uses the P2 two-level painter scheme. The world key is shifted right four bits before sorting; the per-object face sort also discards four low bits from each vertex depth before summing. | Main-world triangles and any type-0 points submitted by `p2draw` use per-pixel inverse depth. Captured main-scene frames contained no point submissions. Before that batch, `rysujCiulusa` draws a mirrored object to `_screen` with `vk_prepare_object`/`vk_draw_object` outside an enhanced frame; it uses the legacy painter path and copies its result into `_waterWorld`. | Main-world opaque geometry is depth-resolved. The off-screen 3D reflection is not; it is a separate compatibility render and remains a known visibility limitation. Water ripple updates, sun sprite, and palette work are ordered auxiliary passes. |
 | **P6 — gratki** | Indexed bump-map effect; no mesh, face sort, or depth test. | Compatibility indexed effect and presentation path. | No 3D visibility problem. |
 | **P7 — gratki + woda** | Indexed image/ripple-page effect; no mesh, face sort, or depth test. | Compatibility indexed effect and presentation path. | No 3D visibility problem. |
 | **P8 — nad czerwonym lampa** | Uses a per-face center key `p_z + 8000`, scene-specific bounds, a forward walk through the sorted table, and face-specific backface exceptions. | Double camera input and shared clipping/projection use per-pixel depth. Existing traversal remains the tie and pass order. | Per-pixel depth resolves opaque overlap; original order owns equal-depth ties. |
 
 Primary code references: [shared DOS radix sort](../demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM#L584), [P1 face ordering](../demoscene-absence-voodka-master/CODE/P1/P1.ASM#L529), [P3 face ordering](../demoscene-absence-voodka-master/CODE/P3/P3.ASM#L614), [P4 face-center key and reverse walk](../demoscene-absence-voodka-master/CODE/P4/P4.ASM#L1143), [P8 face-center key and forward walk](../demoscene-absence-voodka-master/CODE/P8/P8.ASM#L1230), [world visibility](../demoscene-absence-voodka-master/CODE/P5/VIRTUAL.INC#L103), [P2 world sort](../demoscene-absence-voodka-master/CODE/INC/VIRSORT.PM#L5), [P5 world sort](../demoscene-absence-voodka-master/CODE/P5/VIRSORT.PM#L5), and [P2/P5 face sort](../demoscene-absence-voodka-master/CODE/P5/BITSORT.PM#L32).
+
+Port submission and pass boundaries: [P2/P5 enhanced world-frame traversal](../port/core/engine/p2loop.asm#L330), [camera-space point submission](../port/core/engine/p2draw.asm#L202), [camera-space triangle submission](../port/core/engine/p2draw.asm#L371), [P2 sun and water-picture effects](../port/core/parts/p2.asm#L649), [P5 reflection pass and enhanced world batch](../port/core/parts/p5.asm#L411), and [P5 reflection object drawer](../port/core/parts/p5.asm#L533).
 
 The separate `VIRTUAL.exe` port loads and reports object records, then idles; it
 does not render a 3D scene ([`virtual_main.cpp`](../port/platform/virtual_main.cpp#L1)).
@@ -210,12 +215,26 @@ array when enabled.
 
 ### Remaining limitations
 
-- **Submission coverage still needs auditing:** P1/P3/P4/P8 camera-space mesh
-  triangles and P2/P5 world triangles are depth-tested, but every P2/P5 point,
-  overlay, and auxiliary pass has not yet been classified. The P4 outer/inner
-  sphere path now uses per-pixel depth in captured mesh frames; the finite
-  capture window and spot visual review do not certify every pose or separate
-  pass.
+- **P5 reflection bypasses enhanced depth:** `rysujCiulusa` renders a mirrored
+  3D object with `vk_prepare_object`/`vk_draw_object` before the enhanced world
+  frame begins. The drawer sees no enhanced-active frame flag there, so its
+  triangles use the exact-compatible painter rasterizer and write to `_screen`;
+  that image is then copied into `_waterWorld`. This is separate from the main
+  depth-tested world batch and is a remaining enhanced-visibility gap.
+- **P2/P5 point coverage is code-supported but not scene-capture exercised:**
+  `p2draw` submits type-0 object points with camera-space XYZ through
+  `vk_enhanced_submit_point` during an active enhanced frame. The paired P2 and
+  P5 main-scene captures contained no points. A renderer-level mixed
+  point/triangle fixture now verifies that points and triangles share the same
+  depth surface independent of submission order.
+- **Ordered 2D composition bypasses scene depth by design:** P2's sun sprite
+  and water-picture stage and P5's sun sprite, ripple target, and palette work
+  run as direct indexed composition passes. Their ordering is supplied by the
+  scene schedule; they are not depth-tested mesh submissions. P5's reflected
+  3D object is distinct from those 2D effects and remains a bypass above.
+- **Finite visual review remains bounded:** the P4 outer/inner sphere path uses
+  per-pixel depth in captured mesh frames, but the finite capture window and
+  spot review do not certify every pose or every separate pass.
 - **Painter order still runs in P2/P5:** the Z buffer repairs opaque triangle
   visibility, but redundant sorting and per-object ordering remain. They can
   still affect equal-depth ties and scene effects outside the submitted
@@ -386,6 +405,28 @@ array when enabled.
   planned tile-level optimizations remain open. `aa_benchmark.ps1` now accepts
   `-DepthMode on|off` to reproduce the controlled comparison.
 
+- **P1.2 — P2/P5 world, point, and auxiliary-pass audit: complete.** The
+  shared `p2loop` visibility/world traversal opens and closes the enhanced
+  frame around the main object walk. `p2draw` sends the main mesh faces as
+  camera-space triangles and sends type-0 objects as camera-space points; both
+  reach primitives whose default policy is depth-tested. Paired main-scene
+  telemetry showed active depth in all 474 P2 geometry frames (327-1,022
+  effective depth primitives) and all 219 P5 geometry frames (25-312); both
+  capture windows had zero point submissions. The renderer unit fixture
+  confirms point-only depth activation and point/triangle near-over-far
+  ordering with both primitive types submitted first.
+
+  The audit also found and documented a distinct exception: P5 calls
+  `rysujCiulusa` before the enhanced world frame, renders the mirrored object
+  with the exact-compatible painter drawer to `_screen`, then copies that
+  indexed image into `_waterWorld`. P2's `sloneczko` and `pikus` water-picture
+  stage, and P5's `sloneczko` and water ripple target, are separate ordered 2D
+  passes. No P2/P5 main-world triangle or point path bypass was found; P5's
+  reflection pass remains a known 3D depth gap for a later migration item.
+  Validation: the targeted `render.enhanced_p2_scene`,
+  `render.enhanced_p5_scene`, and `render.enhanced_p5_exit` integrations passed;
+  all 48 Release unit tests passed on 2026-11-22.
+
 ### P0 — Establish the observable contract
 
 - [x] Document the current scene-to-depth policy in code-facing API terms;
@@ -403,9 +444,11 @@ array when enabled.
   P1/P3/P4/P8. Confirm those faces receive valid positive depth and that the
   exact fallback remains painter-compatible. Camera-space triangles are
   active in paired scene captures; exact-route frame hashes remain identical.
-- [ ] Audit P2/P5's world and face submission for any triangle or point path
+- [x] Audit P2/P5's world and face submission for any triangle or point path
   that bypasses depth, and document which separate scene passes intentionally
-  remain ordered.
+  remain ordered. Main triangles and supported point submissions use the
+  shared depth surface; captured P2/P5 timelines contained no points. P5's
+  off-screen mirror object remains a separate exact-compatible painter pass.
 - [ ] Replace per-scene depth offsets and sort-direction assumptions in the
   enhanced path with a common documented view-depth convention. Keep adapters
   for original scene conventions at submission boundaries.

@@ -4666,11 +4666,113 @@ bool testInternalResolutionAndPoint() {
         {{0, 0, -2000}, {160, 100}, 64}, // behind the near plane
         {{200000, 0, 2590}, {400, 100}, 64}, // outside the right plane
     };
-    if (!check(render({}, points, {}, pointSurface), "point path",
+    if (!check(render({}, points,
+                      {1, 1, VK_ENHANCED_FILTER_NEAREST, 1}, pointSurface),
+               "point path",
                "point render touched a framebuffer guard"))
         return false;
-    return check(pointSurface.at(160, 100) == 64, "point path",
-                 "camera-space point was not projected into the framebuffer");
+    VoodkaEnhancedDepthStatsV1 pointDepthStats{};
+    if (!check(pointSurface.at(160, 100) == 64 &&
+                   vk_enhanced_get_last_depth_stats_v1(&pointDepthStats) != 0 &&
+                   pointDepthStats.status == VK_ENHANCED_DEPTH_STATUS_ACTIVE &&
+                   pointDepthStats.prepared_depth_test_primitives == 1 &&
+                   pointDepthStats.effective_depth_test_primitives == 1,
+               "point depth policy",
+               "camera-space point was not projected through active depth testing"))
+        return false;
+
+    const auto verifyPointTriangleOrder = [&](const PointJob& point,
+                                              const TriangleJob& triangle,
+                                              bool pointFirst,
+                                              uint8_t expected,
+                                              const char* name) {
+        const VoodkaEnhancedRendererOptions depthConfig{
+            VK_ENHANCED_RENDERER_TILED, 1, 1,
+            VK_ENHANCED_FILTER_NEAREST, 1,
+            VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+        const VoodkaEnhancedAAConfigV1 noAA{
+            sizeof(VoodkaEnhancedAAConfigV1),
+            VK_ENHANCED_AA_CONFIG_VERSION_1, VK_ENHANCED_AA_NONE,
+            VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+                VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+            0, 0};
+        Surface target(0);
+        if (!check(vk_enhanced_configure_aa_v1(&noAA) != 0 &&
+                       vk_enhanced_configure(&depthConfig) != 0 &&
+                       vk_enhanced_begin_frame(
+                           &target.frame, target.worker.get()) != 0,
+                   name, "mixed point/triangle frame did not start"))
+            return false;
+        VoodkaRenderTriangle exactTriangle{};
+        exactTriangle.flags = 1;
+        VoodkaRenderMaterial triangleMaterial{};
+        triangleMaterial.texture0 = triangle.texture;
+        const auto submitPoint = [&]() {
+            vk_enhanced_submit_point(
+                target.worker.get(), point.camera, point.screen, point.color);
+        };
+        const auto submitTriangle = [&]() {
+            vk_enhanced_submit_triangle(
+                target.worker.get(), &exactTriangle, &triangleMaterial,
+                &triangle.input);
+        };
+        if (pointFirst) {
+            submitPoint();
+            submitTriangle();
+        } else {
+            submitTriangle();
+            submitPoint();
+        }
+        vk_enhanced_end_frame(&target.frame, target.worker.get());
+        VoodkaEnhancedDepthStatsV1 depthStats{};
+        VoodkaEnhancedRendererStats rendererStats{};
+        const bool depthStatsRead =
+            vk_enhanced_get_last_depth_stats_v1(&depthStats) != 0;
+        const bool rendererStatsRead =
+            vk_enhanced_get_last_stats(&rendererStats) != 0;
+        const bool valid = target.at(160, 100) == expected &&
+            target.guardsIntact() && depthStatsRead && rendererStatsRead &&
+            depthStats.frame_id == rendererStats.frame_id &&
+            depthStats.status == VK_ENHANCED_DEPTH_STATUS_ACTIVE &&
+            depthStats.prepared_depth_test_primitives == 2 &&
+            depthStats.effective_depth_test_primitives == 2 &&
+            rendererStats.primitive_count == 2 && rendererStats.fallback == 0;
+        if (!valid)
+            std::fprintf(stderr,
+                "[enhanced_renderer] mixed depth fixture %s pointFirst=%u pixel=%u expected=%u depthStatus=%u prepared=%llu effective=%llu primitiveCount=%llu fallback=%llu\n",
+                name, pointFirst ? 1u : 0u, target.at(160, 100), expected,
+                depthStats.status,
+                static_cast<unsigned long long>(
+                    depthStats.prepared_depth_test_primitives),
+                static_cast<unsigned long long>(
+                    depthStats.effective_depth_test_primitives),
+                static_cast<unsigned long long>(rendererStats.primitive_count),
+                static_cast<unsigned long long>(rendererStats.fallback));
+        return check(valid, name,
+                     "point and triangle did not share order-independent depth");
+    };
+    const std::vector<uint8_t> farTriangleTexture = solidTexture(60);
+    const std::vector<uint8_t> nearTriangleTexture = solidTexture(180);
+    const TriangleJob farTriangle{
+        simpleTriangle(7550), farTriangleTexture.data()};
+    const TriangleJob nearTriangle{
+        simpleTriangle(5550), nearTriangleTexture.data()};
+    const PointJob nearPoint{{0, 0, 2590}, {160, 100}, 64};
+    const PointJob farPoint{{0, 0, 4590}, {160, 100}, 64};
+    Surface nearTriangleReference(0);
+    if (!check(render({nearTriangle}, {},
+                      {1, 1, VK_ENHANCED_FILTER_NEAREST, 1},
+                      nearTriangleReference),
+               "point/triangle depth reference",
+               "isolated near triangle did not render"))
+        return false;
+    if (!verifyPointTriangleOrder(nearPoint, farTriangle, true, 64,
+                                  "near point over far triangle") ||
+        !verifyPointTriangleOrder(farPoint, nearTriangle, false,
+                                  nearTriangleReference.at(160, 100),
+                                  "near triangle over far point"))
+        return false;
+    return true;
 }
 
 bool testPreparedTriangleSetupTileParity() {
