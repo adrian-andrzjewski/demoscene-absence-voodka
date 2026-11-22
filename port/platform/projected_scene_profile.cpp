@@ -39,6 +39,11 @@ constexpr MaterialProfile materialProfile(
 }
 
 const MaterialProfile kP1Materials[] = {
+    // P1 submits integer screen pixels and unsigned 8.8 UVs from attr0 after
+    // its own transform, visibility, and ordering. Both windings are accepted
+    // and canonicalized by enhanced setup; clipping is viewport-bounds only,
+    // depth is disabled, and repeat wrapping preserves the mapper's address
+    // contract. Tile command order is the painter-order tie rule.
     materialProfile(256, 200, 0, 0,
                     VK_ENHANCED_PROJECTED_UV_ATTR0,
                     VK_ENHANCED_PROJECTED_UV_ATTR0,
@@ -49,6 +54,11 @@ const MaterialProfile kP1Materials[] = {
 const MaterialProfile kP3Materials[] = {
     // P3's exact face samples attr1 from texture0 (map) and attr0 from
     // texture1 (lgmap), adding their raw palette indices modulo 256.
+    // P3 also owns camera transform, visibility, and stable painter order
+    // before submitting integer screen pixels. There is no camera-space clip
+    // stage on this adapter; setup bounds coverage to the viewport. It accepts
+    // either winding, disables depth, repeats both maps, and uses nearest
+    // sampling because filtering either lane changes byte-index addition.
     materialProfile(256, 152, 256, 200,
                     VK_ENHANCED_PROJECTED_UV_ATTR1,
                     VK_ENHANCED_PROJECTED_UV_ATTR0,
@@ -57,6 +67,11 @@ const MaterialProfile kP3Materials[] = {
 };
 
 const MaterialProfile kP4Materials[] = {
+    // P4 supplies already projected integer screen pixels and attr0's
+    // unsigned 8.8 UVs after scene-owned transform, visibility, and depth sort.
+    // The enhanced adapter canonicalizes either winding, clips to viewport
+    // bounds, preserves painter order with depth disabled, repeats, and adds
+    // the face palette offset through the material contract.
     materialProfile(256, 172, 0, 0, 0, 0,
                     VK_ENHANCED_PROJECTED_MATERIAL_INDEX_OFFSET,
                     VK_ENHANCED_PROJECTED_FILTER_INHERIT),
@@ -72,6 +87,10 @@ const MaterialProfile kP4Materials[] = {
 };
 
 const MaterialProfile kP8Materials[] = {
+    // P8 has the same projected-coordinate and painter-order contract as P4;
+    // its two source textures retain their distinct dimensions and each face
+    // selects the palette offset. Winding is canonicalized, depth is disabled,
+    // UVs repeat, and viewport clipping occurs during triangle setup.
     materialProfile(256, 172, 0, 0, 0, 0,
                     VK_ENHANCED_PROJECTED_MATERIAL_INDEX_OFFSET,
                     VK_ENHANCED_PROJECTED_FILTER_INHERIT),

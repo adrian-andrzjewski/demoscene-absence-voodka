@@ -361,6 +361,7 @@ set_tests_properties(cpu_renderer.crosscheck PROPERTIES SKIP_RETURN_CODE 77)
 add_executable(enhanced_renderer_selftest
     tools/validate/enhanced_renderer_selftest.cpp
     platform/enhanced_renderer.cpp
+    platform/enhanced_geometry_math.cpp
     platform/aa_post_filter.cpp
     platform/projected_scene_profile.cpp
     platform/render_resource_adapter.cpp
@@ -378,6 +379,7 @@ add_test(NAME enhanced_renderer.parallel
 add_executable(aa_geometry_selftest
     tools/validate/aa_geometry_selftest.cpp
     platform/enhanced_renderer.cpp
+    platform/enhanced_geometry_math.cpp
     platform/aa_post_filter.cpp
     platform/projected_scene_profile.cpp
     platform/render_resource_adapter.cpp
@@ -394,6 +396,7 @@ add_test(NAME enhanced_renderer.geometry_quality COMMAND aa_geometry_selftest)
 add_executable(enhanced_renderer_bench
     tools/validate/enhanced_renderer_bench.cpp
     platform/enhanced_renderer.cpp
+    platform/enhanced_geometry_math.cpp
     platform/aa_post_filter.cpp
     platform/render_resource_adapter.cpp
     platform/enhanced_renderer_avx2.cpp)

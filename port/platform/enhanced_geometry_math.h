@@ -1,0 +1,95 @@
+#ifndef VOODKA_ENHANCED_GEOMETRY_MATH_H
+#define VOODKA_ENHANCED_GEOMETRY_MATH_H
+
+#include <cstddef>
+#include <cstdint>
+
+namespace voodka::enhanced::geometry {
+
+inline constexpr uint32_t kClipPlaneCount = 6;
+inline constexpr size_t kClipVertexCapacity = 12;
+inline constexpr size_t kMaximumClipOutputVertices = 11;
+inline constexpr double kProjectionFocal = 185.0;
+inline constexpr double kProjectionXCenter = 160.0;
+inline constexpr double kProjectionYCenter = 100.0;
+inline constexpr double kProjectionDepthOffset = 185.0 * 16.0;
+inline constexpr double kNearDepth = kProjectionDepthOffset + 1.0;
+inline constexpr double kFarDepth = 262144.0;
+inline constexpr int32_t kMaximumSafeTriangleCoordinate = (1 << 30) - 1;
+
+struct ClipVertex {
+    double x = 0.0;
+    double y = 0.0;
+    double depth = 0.0;
+    double u = 0.0;
+    double v = 0.0;
+    double u1 = 0.0;
+    double v1 = 0.0;
+};
+
+struct ScreenVertex {
+    int32_t x = 0;
+    int32_t y = 0;
+    double invDepth = 0.0;
+    double uOverDepth = 0.0;
+    double vOverDepth = 0.0;
+    double u1OverDepth = 0.0;
+    double v1OverDepth = 0.0;
+};
+
+struct TriangleAttributePlaneGradients {
+    double reciprocalDepthDx = 0.0;
+    double reciprocalDepthDy = 0.0;
+    double uOverDepthDx = 0.0;
+    double uOverDepthDy = 0.0;
+    double vOverDepthDx = 0.0;
+    double vOverDepthDy = 0.0;
+    double u1OverDepthDx = 0.0;
+    double u1OverDepthDy = 0.0;
+    double v1OverDepthDx = 0.0;
+    double v1OverDepthDy = 0.0;
+};
+
+struct TriangleRasterSetup {
+    int64_t area = 0;
+    double inverseArea = 0.0;
+    int64_t edgeStepX[3]{};
+    int64_t edgeStepY[3]{};
+    uint8_t topLeftMask = 0;
+    TriangleAttributePlaneGradients attributeGradients{};
+    double inverseTextureWidth = 0.0;
+    double inverseTextureHeight = 0.0;
+};
+
+/* Signed distances for the canonical near, far, left, right, top, bottom
+ * frustum planes. The plane boundary is inclusive (distance == 0). */
+double clipPlaneDistance(const ClipVertex& vertex, unsigned plane);
+uint32_t clipOutcode(const ClipVertex& vertex);
+ClipVertex interpolateClipVertex(const ClipVertex& a, const ClipVertex& b,
+                                 double t);
+bool clipPolygonAgainstPlane(const ClipVertex* input, size_t inputCount,
+                             ClipVertex* output, size_t& outputCount,
+                             unsigned plane);
+
+/* Project camera-space values to signed 1/256-pixel coordinates. This keeps
+ * the legacy round-to-nearest rule and rejects invalid depth/overflow before
+ * narrowing to int32. */
+bool projectClipVertex(const ClipVertex& input, uint32_t rasterScale,
+                       ScreenVertex& output);
+
+int64_t edgeFunction(const ScreenVertex& a, const ScreenVertex& b,
+                     int64_t px, int64_t py);
+bool isTopLeftEdge(const ScreenVertex& a, const ScreenVertex& b);
+bool areTriangleCoordinatesSafeForEdgeMath(const ScreenVertex* vertices);
+int64_t preparedEdgeAtFixedPoint(const ScreenVertex vertices[3],
+                                 const TriangleRasterSetup& setup,
+                                 size_t edgeIndex, int64_t px, int64_t py);
+void initializeTriangleRasterSetup(TriangleRasterSetup& setup,
+                                   const ScreenVertex vertices[3],
+                                   int64_t positiveArea, bool coverageGrid,
+                                   uint32_t textureWidth,
+                                   uint32_t textureHeight);
+
+}  // namespace voodka::enhanced::geometry
+
+#endif

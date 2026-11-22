@@ -9,6 +9,14 @@ section .rdata align=8
 
 ; P2 and P5 share the 48-byte World schema and direct object/type table
 ; indexing. P5's original VIRSORT.PM shifts the signed depth key by four.
+; Geometry contract: p2draw.asm submits camera-space indexed vertices after
+; the legacy world/face visibility and painter-order decisions. The enhanced
+; adapter applies the six inclusive near/far/view planes before perspective
+; divide, canonicalizes either winding for top-left coverage, and constructs
+; perspective-correct UV/depth planes. Repeating texture coordinates and the
+; configured depth policy remain explicit at the renderer boundary. P5's
+; deformed torus is re-prepared per frame with no persistent geometry cache.
+; The exact path keeps the original integer projection and texture mapper.
 global vk_vr_world_profile_p2
 vk_vr_world_profile_p2:
         dd VK_VR_WORLD_PROFILE_V1_SIZE

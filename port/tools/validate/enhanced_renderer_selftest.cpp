@@ -1,4 +1,6 @@
 #include "enhanced_renderer.h"
+#include "enhanced_geometry_math.h"
+#include "enhanced_tile_binner.h"
 #include "render_resource_adapter.h"
 
 #include <algorithm>
@@ -3164,6 +3166,7 @@ bool renderProjectedFixture(uint32_t sceneId, uint32_t materialIndex,
 }
 
 bool testProjectedSceneAdapters() {
+    RendererStatsScope statsScope;
     const auto* p1 = vk_render_get_enhanced_projected_scene_profile_v1(
         VK_RENDER_SCENE_P1);
     const auto* p3 = vk_render_get_enhanced_projected_scene_profile_v1(
@@ -3263,6 +3266,55 @@ bool testProjectedSceneAdapters() {
                    "invalid material did not replay through its scene callback"))
             return false;
     }
+
+    // An arithmetic failure during preparation must replay the whole ordered
+    // command list before any partially prepared enhanced image is committed.
+    const VoodkaEnhancedRendererOptions overflowOptions{
+        VK_ENHANCED_RENDERER_TILED, 4, 0, VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    if (!check(vk_enhanced_configure(&overflowOptions) != 0,
+               "projected numeric fallback", "scale-4 setup failed"))
+        return false;
+    Surface overflowSurface(5);
+    if (!check(vk_enhanced_begin_projected_scene_frame_v1(
+                   &overflowSurface.frame, overflowSurface.worker.get(),
+                   VK_RENDER_SCENE_P1) != 0,
+               "projected numeric fallback", "P1 frame setup failed"))
+        return false;
+    VoodkaRenderMaterial overflowMaterial{};
+    overflowMaterial.texture0 = p1Texture.data();
+    VoodkaRenderTriangle validTriangle{};
+    validTriangle.xy[0] = 40; validTriangle.xy[1] = 40;
+    validTriangle.xy[2] = 140; validTriangle.xy[3] = 40;
+    validTriangle.xy[4] = 80; validTriangle.xy[5] = 120;
+    validTriangle.material_index = 0;
+    validTriangle.flags = 1;
+    VoodkaRenderTriangle overflowingTriangle = validTriangle;
+    overflowingTriangle.xy[0] = std::numeric_limits<int32_t>::max();
+    const int projectedFallbacksBefore = g_projectedFallbackCalls[0];
+    g_exactFallbackCalls = 0;
+    g_exactFallbackTarget = {
+        overflowSurface.pixels, kWidth, kHeight, kPitch};
+    vk_enhanced_submit_projected_triangle_v1(
+        overflowSurface.worker.get(), &validTriangle, &overflowMaterial);
+    vk_enhanced_submit_projected_triangle_v1(
+        overflowSurface.worker.get(), &overflowingTriangle, &overflowMaterial);
+    vk_enhanced_end_frame(&overflowSurface.frame,
+                          overflowSurface.worker.get());
+    g_exactFallbackTarget = {};
+    VoodkaEnhancedRendererStats overflowStats{};
+    const bool overflowStatsRead = vk_enhanced_get_last_stats(&overflowStats) != 0;
+    const bool wholeFrameReplayed =
+        g_projectedFallbackCalls[0] == projectedFallbacksBefore + 2 &&
+        g_exactFallbackCalls == 2 && overflowSurface.at(0, 0) == 11 &&
+        overflowSurface.at(1, 0) == 48 && overflowSurface.guardsIntact();
+    g_exactFallbackCalls = 0;
+    if (!check(overflowStatsRead && overflowStats.fallback == 1 &&
+                   wholeFrameReplayed,
+               "projected numeric fallback",
+               "overflow committed partial enhanced output or skipped exact replay"))
+        return false;
+
     g_exactFallbackCalls = 0;
     std::puts("[enhanced_renderer] P1/P3/P4/P8 projected meshes share tiled rasterization; P3 dual-map sums and scene-specific exact replay passed");
     return true;
@@ -4098,6 +4150,173 @@ bool testPreparedTriangleSetupTileParity() {
                      "could not restore the renderer tile-size override");
     std::puts("[enhanced_renderer] prepared triangle setup preserves shared-edge, degenerate, tile-crossing, scale, AA, and worker output across 8/16/32 tiles");
     return true;
+}
+
+bool testGeometryMathContracts() {
+    using namespace voodka::enhanced::geometry;
+    using voodka::enhanced::tiles::PrimitiveBounds;
+
+    const double depth = kNearDepth + 1000.0;
+    ClipVertex inside{0.0, 0.0, depth, 0.5, 1.25, 2.5, 5.0};
+    if (!check(clipOutcode(inside) == 0,
+               "geometry clip contract", "central point was outside the frustum"))
+        return false;
+
+    for (unsigned plane = 0; plane < kClipPlaneCount; ++plane) {
+        ClipVertex boundary = inside;
+        ClipVertex outside = inside;
+        ClipVertex interior = inside;
+        switch (plane) {
+        case 0:
+            boundary.depth = kNearDepth;
+            outside.depth = kNearDepth - 1.0;
+            interior.depth = kNearDepth + 1.0;
+            break;
+        case 1:
+            boundary.depth = kFarDepth;
+            outside.depth = kFarDepth + 1.0;
+            interior.depth = kFarDepth - 1.0;
+            break;
+        case 2: {
+            const double limit = -(kProjectionXCenter / kProjectionFocal) * depth;
+            boundary.x = limit;
+            outside.x = limit - 1.0;
+            interior.x = limit + 1.0;
+            break;
+        }
+        case 3: {
+            const double limit = ((VK_RENDER_WIDTH - kProjectionXCenter) /
+                                  kProjectionFocal) * depth;
+            boundary.x = limit;
+            outside.x = limit + 1.0;
+            interior.x = limit - 1.0;
+            break;
+        }
+        case 4: {
+            const double limit = -(kProjectionYCenter / kProjectionFocal) * depth;
+            boundary.y = limit;
+            outside.y = limit - 1.0;
+            interior.y = limit + 1.0;
+            break;
+        }
+        default: {
+            const double limit = ((VK_RENDER_HEIGHT - kProjectionYCenter) /
+                                  kProjectionFocal) * depth;
+            boundary.y = limit;
+            outside.y = limit + 1.0;
+            interior.y = limit - 1.0;
+            break;
+        }
+        }
+        if (!check(std::abs(clipPlaneDistance(boundary, plane)) < 1.0e-8 &&
+                       (clipOutcode(boundary) & (1u << plane)) == 0 &&
+                       (clipOutcode(outside) & (1u << plane)) != 0 &&
+                       (clipOutcode(interior) & (1u << plane)) == 0,
+                   "geometry clip contract",
+                   "inclusive boundary or canonical plane bit changed"))
+            return false;
+    }
+    if (!check(!std::isfinite(clipPlaneDistance(inside, kClipPlaneCount)),
+               "geometry clip contract", "invalid plane index was accepted"))
+        return false;
+
+    ClipVertex input[3]{
+        {0.0, 0.0, kNearDepth - 10.0, 0.0, 0.0, 2.0, 4.0},
+        {10.0, 0.0, kNearDepth + 10.0, 10.0, 2.0, 4.0, 8.0},
+        {0.0, 10.0, kNearDepth + 10.0, 20.0, 4.0, 6.0, 12.0},
+    };
+    ClipVertex clipped[kClipVertexCapacity]{};
+    size_t clippedCount = 0;
+    if (!check(clipPolygonAgainstPlane(input, 3, clipped, clippedCount, 0) &&
+                   clippedCount == 4 && clipped[0].u == 10.0 &&
+                   clipped[0].v == 2.0 && clipped[0].u1 == 4.0 &&
+                   clipped[0].v1 == 8.0 && clipped[1].u == 5.0 &&
+                   clipped[1].v == 1.0 && clipped[1].u1 == 3.0 &&
+                   clipped[1].v1 == 6.0,
+               "geometry clipping contract", "near-plane polygon was not clipped"))
+        return false;
+    for (size_t i = 0; i < clippedCount; ++i) {
+        if (!check(clipPlaneDistance(clipped[i], 0) >= -1.0e-9,
+                   "geometry clipping contract",
+                   "clipped output retained an outside vertex"))
+            return false;
+    }
+    if (!check(!clipPolygonAgainstPlane(input, 3, clipped, clippedCount, 6),
+               "geometry clipping contract", "invalid clip plane did not fail"))
+        return false;
+
+    ScreenVertex projected{};
+    inside = {0.0, 0.0, kNearDepth + 1000.0, 0.5, 1.25, 2.5, 5.0};
+    if (!check(projectClipVertex(inside, 2, projected) &&
+                   projected.x == 160 * 2 * 256 &&
+                   projected.y == 100 * 2 * 256 &&
+                   projected.invDepth == 1.0 / inside.depth &&
+                   projected.uOverDepth == inside.u / inside.depth &&
+                   !projectClipVertex(inside, 0, projected) &&
+                   !projectClipVertex(inside, 5, projected),
+               "geometry projection contract",
+               "projection scale, 1/256 quantization, or rejection changed"))
+        return false;
+    ClipVertex invalidProjection = inside;
+    invalidProjection.depth = 0.0;
+    if (!check(!projectClipVertex(invalidProjection, 1, projected),
+               "geometry projection contract",
+               "zero depth reached perspective divide"))
+        return false;
+    invalidProjection = inside;
+    invalidProjection.x = std::numeric_limits<double>::max();
+    if (!check(!projectClipVertex(invalidProjection, 4, projected),
+               "geometry projection contract",
+               "unrepresentable screen coordinate was narrowed"))
+        return false;
+
+    const std::array<PrimitiveBounds, 2> bounds{{
+        {0, 0, 31, 15},
+        {16, 0, 16, 15},
+    }};
+    const auto boundsAt = [&bounds](size_t index) { return bounds[index]; };
+    uint32_t counts[2]{};
+    uint64_t referenceCount = 0;
+    if (!check(voodka::enhanced::tiles::countReferences(
+                   bounds.size(), boundsAt, 32, 16, 16, 2, 1, 8,
+                   counts, 2, referenceCount) &&
+                   counts[0] == 1 && counts[1] == 2 && referenceCount == 3,
+               "tile-bin contract", "overlap counts or bounds changed"))
+        return false;
+    uint32_t offsets[3]{};
+    uint32_t cursor[3]{};
+    uint32_t references[3]{};
+    if (!check(voodka::enhanced::tiles::buildOffsets(
+                   counts, 2, offsets, 3, referenceCount) &&
+                   offsets[0] == 0 && offsets[1] == 1 && offsets[2] == 3,
+               "tile-bin contract", "exclusive prefix offsets changed"))
+        return false;
+    std::copy(std::begin(offsets), std::end(offsets), std::begin(cursor));
+    if (!check(voodka::enhanced::tiles::scatterReferences(
+                   bounds.size(), boundsAt, 32, 16, 16, 2, 1,
+                   offsets, 3, cursor, 3, references, 3) &&
+                   references[0] == 0 && references[1] == 0 &&
+                   references[2] == 1,
+               "tile-bin contract", "stable painter-order scatter changed"))
+        return false;
+
+    std::fill(std::begin(counts), std::end(counts), 0u);
+    if (!check(!voodka::enhanced::tiles::countReferences(
+                   bounds.size(), boundsAt, 32, 16, 16, 2, 1, 2,
+                   counts, 2, referenceCount),
+               "tile-bin failure contract",
+               "reference budget overflow was accepted"))
+        return false;
+    const std::array<PrimitiveBounds, 1> invalidBounds{{{-1, 0, 1, 1}}};
+    const auto invalidBoundsAt = [&invalidBounds](size_t index) {
+        return invalidBounds[index];
+    };
+    std::fill(std::begin(counts), std::end(counts), 0u);
+    return check(!voodka::enhanced::tiles::countReferences(
+                     invalidBounds.size(), invalidBoundsAt, 32, 16, 16,
+                     2, 1, 8, counts, 2, referenceCount),
+                 "tile-bin failure contract",
+                 "negative primitive bounds were accepted");
 }
 
 bool testClipOutcodeCacheParity() {
@@ -5198,6 +5417,7 @@ int main(int argc, char** argv) {
           testSyntheticFilterQuality(reportDirectory) &&
           testFilterKernelBackendParity(reportDirectory) &&
           testPreparedTriangleSetupTileParity() &&
+          testGeometryMathContracts() &&
           testClipOutcodeCacheParity();
     if (!ok) return 1;
     if (g_exactFallbackCalls != 0) {

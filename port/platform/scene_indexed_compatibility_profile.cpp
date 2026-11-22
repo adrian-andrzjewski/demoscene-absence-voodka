@@ -40,6 +40,8 @@ constexpr VoodkaRenderIndexedCompatibilityProfileV1 kProfiles[] = {
     {VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_V1_SIZE,
      VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_VERSION_1,
      VK_RENDER_SCENE_P6,
+     // P6 is a direct indexed bump-map kernel: geometry, winding, UVs, depth,
+     // and texture wrapping do not enter this adapter contract.
      kCompatibilityBackends,
      kCompatibilityOutputs,
      VK_RENDER_PIXEL_FORMAT_INDEX8,
@@ -50,6 +52,9 @@ constexpr VoodkaRenderIndexedCompatibilityProfileV1 kProfiles[] = {
     {VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_V1_SIZE,
      VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_VERSION_1,
      VK_RENDER_SCENE_P7,
+     // P7 is an ordered indexed phase mixer and water simulation. It has no
+     // triangle coordinates or interpolation policy; source-owned page and
+     // palette ordering remain outside geometry processing.
      kCompatibilityBackends,
      kCompatibilityOutputs,
      VK_RENDER_PIXEL_FORMAT_INDEX8,

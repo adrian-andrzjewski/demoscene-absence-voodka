@@ -1,10 +1,12 @@
-# Geometry Processing Baseline and P0-P2 Results
+# Geometry Processing Baseline and P0-P3 Results
 
 Recorded 2026-11-21 for the geometry-processing architecture work. This
 P0 established the diagnostic reference for later items; its opt-in profiling
 instrumentation does not itself claim a performance improvement. P1 results
 compare prepared triangle setup against that reference. P2 results compare
-frame-local P2/P5 outcodes against the committed P1 control.
+frame-local P2/P5 outcodes against the committed P1 control. P3 modularizes
+the enhanced geometry math and tile binning without changing its C/NASM ABI;
+paired P2/P5 timing compares that refactor with the committed P2 build.
 
 ## Machine and workload
 
@@ -350,3 +352,57 @@ The seven-pair data is produced by `geometry_scene_pairs.ps1` with control
 commit `f4b8213`, candidate executable, P2/P5 scenarios, `ssaa2`, and
 `-Pairs 7`. Raw profiles and capture artifacts remain in ignored
 `port/build/Release/`.
+
+## P3 - Geometry math modules and numeric contracts
+
+`enhanced_geometry_math.h/.cpp` now owns camera clip distances, outcodes,
+polygon clipping, checked projection quantization, edge arithmetic, and
+one-time triangle-plane setup. `enhanced_tile_binner.h` owns reusable bounded
+tile counts, exclusive offsets, and stable submission-order scatter. The
+renderer remains the frame owner for allocation preflight and palette/mip/AA
+state. Command validation/resource adaptation, raster, sampling, and resolve
+are explicit phases in the orchestrator; palette-coupled sampling and resolve
+remain in that shared owner to avoid adding copies or a second state API. No
+public C/NASM record or exact renderer path changed.
+
+Scene-adjacent adapter comments and the supported ranges, formulas, and failure
+policy are recorded in
+[`GEOMETRY_NUMERIC_CONTRACTS.md`](GEOMETRY_NUMERIC_CONTRACTS.md). Direct unit
+coverage checks all six inclusive frustum boundaries, near-plane interpolation
+across every UV lane, projection rounding and rejection, safe edge extrema,
+tile offset/order and reference-budget failures, plus a valid command followed
+by an overflowing projected command. That failure fixture confirms both
+commands replay through P1's exact callback and no partially rendered enhanced
+surface is exposed.
+
+Release build completed. The updated `enhanced_renderer.unit`,
+`enhanced_renderer.parallel`, and `enhanced_renderer.geometry_quality` tests
+passed. The P1/P2/P3/P4/P5/P8 scene smokes and P5 exit smoke passed in the
+focused integration run. Seven alternating P2/P5 pairs at scale 2 compared the
+refactor against control commit `be028ad`; the harness accepted every block
+only after equal frame keys, index hashes, palette hashes, and renderer frame
+counts:
+
+| Scene | Raster median change | Raster 95% CI | Render/resolve median change | Render/resolve 95% CI |
+|---|---:|---:|---:|---:|
+| P2 | +3.71% | [-0.96%, +8.68%] | +3.80% | [-0.82%, +8.68%] |
+| P5 | +0.85% | [-3.67%, +5.17%] | +0.77% | [-3.74%, +4.86%] |
+
+Both whole-render intervals include zero. P2's wider interval does not rule out
+a moderate slowdown; the host showed substantial run-order/thermal drift. The
+refactor therefore claims no speedup and does not change renderer dispatch. It
+is retained for the clearer checked math/binner boundaries and verified output
+parity. The captures and paired timing rows are in ignored
+`port/build/Release/geometry-p3-refactor-ab/`.
+
+Reproduce the P2/P5 timing comparison with the P2 control executable at
+`be028ad`, the current Release candidate, the existing seeded workload, and:
+
+```powershell
+rtk powershell -NoProfile -ExecutionPolicy Bypass -File .\port\tools\validate\geometry_scene_pairs.ps1 `
+  -ControlExecutable .\port\build\geometry-p2-control-worktree\port\bin\Release\VOODKA_REFERENCE.exe `
+  -CandidateExecutable .\port\bin\Release\VOODKA_REFERENCE.exe `
+  -SeedDirectory .\port\build\Release\geometry-p1-final-candidate `
+  -ScenarioNames p2,p5 -ModeName ssaa2 -Pairs 7 `
+  -OutputDirectory .\port\build\Release\geometry-p3-refactor-ab
+```

@@ -453,17 +453,30 @@ camera/instance transform reuse meant no second matrix cache was introduced;
 frame-local outcodes are copied into commands instead of retaining a persistent
 cache across P5 deformation frames.
 
-### P3 — Separate math modules and formalize numeric contracts
+### P3 — Separate math modules and formalize numeric contracts `[complete 2026-11-22]`
 
-- Split the enhanced implementation conceptually into command validation,
-  transform/clip/project, setup, binning, raster kernels, and sampler/resolve
-  modules without changing public ABI.
-- Document per-scene winding, clip, UV, depth, wrap, and ordering contracts
-  beside each adapter profile.
-- Define overflow ranges for clip coordinates, 1/256-pixel coordinates,
-  64-bit edge equations, and plane values.
-- Acceptance: module tests exercise each public boundary and failure route;
-  full-frame deterministic output and exact replay remain intact.
+- [x] Extract pure clip/project/edge/setup math into
+  `enhanced_geometry_math.h/.cpp` and stable count/prefix/scatter into
+  `enhanced_tile_binner.h`. Keep frame-state, palette/mip/AA ownership in the
+  orchestrator; command validation, raster, sampler, and resolve phases are
+  explicitly grouped without introducing another state owner.
+- [x] Record P1/P2/P3/P4/P5/P6/P7/P8 coordinate, winding, clip, UV, depth,
+  wrap, and ordering policies beside the relevant projected/world/effect
+  adapter profiles.
+- [x] Define camera clip, 8.8 UV, 1/256-pixel, 64-bit edge, reciprocal-depth,
+  and polygon-capacity ranges with fail-closed exact replay policy in
+  [GEOMETRY_NUMERIC_CONTRACTS.md](GEOMETRY_NUMERIC_CONTRACTS.md).
+- [x] Acceptance: direct math/binner boundary and failure tests pass; overflow
+  after a valid command replays the complete ordered exact frame; P1/P2/P3/P4/
+  P5/P8 scene and P5 exit smokes pass; seven paired P2/P5 capture runs have
+  identical frame keys and index/palette hashes. Whole-render timing intervals
+  include zero; no speedup is claimed.
+
+The extraction keeps the public C/NASM ABI and exact route unchanged. Palette
+and mip-coupled sampling/resolve remain with the frame owner to avoid duplicate
+state. Module map, scene contracts, numeric bounds, validation, and paired timing
+evidence are recorded in [GEOMETRY_NUMERIC_CONTRACTS.md](GEOMETRY_NUMERIC_CONTRACTS.md)
+and [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md).
 
 ### P4 — Optimize compatibility math only against its integer oracle
 
@@ -524,7 +537,8 @@ cache across P5 deformation frames.
   [CPU renderer modernization](CPU_RENDERER_MODERNIZATION.md),
   [world architecture](WORLD_ARCHITECTURE.md),
   [P4/P8 reconstruction](P4_P8_SCENES.md), and
-  [asset formats](ASSET_FORMATS.md).
+  [asset formats](ASSET_FORMATS.md), and
+  [geometry numeric contracts](GEOMETRY_NUMERIC_CONTRACTS.md).
 - Juan Pineda, [A Parallel Algorithm for Polygon Rasterization](https://doi.org/10.1145/54852.378457),
   SIGGRAPH 1988. Edge equations support incremental coverage evaluation and
   independent sample tests, which motivate the enhanced tile setup described
@@ -533,6 +547,6 @@ cache across P5 deformation frames.
   The manual discusses SIMD data layout, gather trade-offs, and the precision
   cost of approximate reciprocal and refinement.
 - The architecture proposal reflects source inspection and prior renderer
-  evidence. P0 implementation and validation results are tracked in
+  evidence. Completed P0-P3 implementation and validation results are tracked in
   [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md); future
   checklist items remain proposals until implemented and gated there.
