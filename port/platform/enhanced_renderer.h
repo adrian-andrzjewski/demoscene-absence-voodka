@@ -32,6 +32,13 @@ enum {
     VK_ENHANCED_CAMERA_PROJECTION_V1_SIZE = 80,
     VK_ENHANCED_CAMERA_TRIANGLE_VERSION_1 = 1,
     VK_ENHANCED_CAMERA_TRIANGLE_V1_SIZE = 76,
+    VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2 = 2,
+    VK_ENHANCED_CAMERA_TRIANGLE_V2_SIZE = 184,
+    VK_ENHANCED_SCENE_TRANSFORM_VERSION_1 = 1,
+    VK_ENHANCED_SCENE_TRANSFORM_V1_SIZE = 120,
+    VK_ENHANCED_SCENE_TRANSFORM_MODE_LEGACY = 0,
+    VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING = 1,
+    VK_ENHANCED_SCENE_TRANSFORM_FLAG_NORMAL_UV0 = 1,
     VK_ENHANCED_VISIBILITY_STATS_VERSION_1 = 1,
     VK_ENHANCED_P2_OUTCODE_CAPACITY = 1024,
     VK_ENHANCED_PROFILE_STAGE_TRANSFORM = 1,
@@ -231,6 +238,53 @@ typedef struct VoodkaEnhancedCameraTriangleInputV1 {
     uint32_t reserved;
     VoodkaEnhancedCameraVertexInputV1 vertex[3];
 } VoodkaEnhancedCameraTriangleInputV1;
+
+/* Camera-space V2 carries transformed positions and texture coordinates as
+ * doubles. It avoids narrowing after the common scene-pose transform and
+ * preserves fractional normal-derived UVs through perspective interpolation. */
+typedef struct VoodkaEnhancedCameraVertexInputV2 {
+    double camera_x;
+    double camera_y;
+    double camera_z;
+    double uv0_u;
+    double uv0_v;
+    double uv1_u;
+    double uv1_v;
+} VoodkaEnhancedCameraVertexInputV2;
+
+typedef struct VoodkaEnhancedCameraTriangleInputV2 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t flags;
+    uint32_t reserved;
+    VoodkaEnhancedCameraVertexInputV2 vertex[3];
+} VoodkaEnhancedCameraTriangleInputV2;
+
+/* Frame-scoped scene transform request. Source positions and normals are
+ * signed 16-bit XYZ triples with the supplied byte stride. Output positions
+ * are tightly packed double XYZ triples; optional normal_uv0 is a tightly
+ * packed double UV pair per vertex. Scene id selects the existing Euler
+ * matrix convention (including P4's prep_rot1/2 coefficient sign); matrix
+ * composition and vertex math use double precision. */
+typedef struct VoodkaEnhancedSceneTransformInputV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t scene_id;
+    uint32_t vertex_count;
+    uint32_t source_stride_bytes;
+    uint32_t flags;
+    const int16_t* source_positions;
+    double* camera_positions;
+    const int16_t* source_normals;
+    double* normal_uv0;
+    int32_t object_angle[3];
+    int32_t camera_angle[3];
+    double translation_x;
+    double translation_y;
+    double translation_z;
+    double normal_uv_bias_u;
+    double normal_uv_bias_v;
+} VoodkaEnhancedSceneTransformInputV1;
 
 /* Per-frame perspective transform for legacy scenes. focal and center values
  * follow the scene's screen-space convention; camera_depth_scale and offset
@@ -597,6 +651,13 @@ int vk_enhanced_begin_projected_scene_frame_v1(
  * PROJECTED for compatibility; VOODKA_REFERENCE selects CAMERA by default.
  * CAMERA uses the common double-precision clip/project path for P1/P3/P4/P8. */
 int vk_enhanced_set_scene_input_mode_v1(uint32_t mode);
+/* The reference application selects FLOATING by default for camera input.
+ * LEGACY retains the integer/fixed-point scene transform and V1 attributes. */
+int vk_enhanced_set_scene_transform_mode_v1(uint32_t mode);
+/* Transforms one scene's source vertices into double camera-space output.
+ * Returns 1 when applied, 0 when the selected route uses legacy transforms. */
+int vk_enhanced_transform_scene_vertices_v1(
+    const VoodkaEnhancedSceneTransformInputV1* input);
 /* Returns 1 for the legacy projected adapter, 2 for the camera-space adapter,
  * and 0 if frame setup fails. */
 int vk_enhanced_begin_scene_input_frame_v1(
@@ -611,6 +672,11 @@ void vk_enhanced_submit_camera_triangle_v1(
     const VoodkaRenderTriangle* exact_triangle,
     const VoodkaRenderMaterial* material,
     const VoodkaEnhancedCameraTriangleInputV1* input);
+void vk_enhanced_submit_camera_triangle_v2(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exact_triangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedCameraTriangleInputV2* input);
 /* P2/P5 scene adapter entry. texture_bases contains selector-resolved arena
  * pointers indexed by the scene profile's texture slots. The renderer builds
  * its frame-lifetime V1 target, palette, texture, material, and scene views
@@ -685,6 +751,20 @@ static_assert(offsetof(VoodkaEnhancedCameraProjectionV1, focal_x) == 16);
 static_assert(offsetof(VoodkaEnhancedCameraProjectionV1, camera_depth_scale) ==
               48);
 static_assert(offsetof(VoodkaEnhancedCameraProjectionV1, far_depth) == 72);
+static_assert(sizeof(VoodkaEnhancedCameraVertexInputV2) == 56);
+static_assert(sizeof(VoodkaEnhancedCameraTriangleInputV2) ==
+              VK_ENHANCED_CAMERA_TRIANGLE_V2_SIZE);
+static_assert(offsetof(VoodkaEnhancedCameraTriangleInputV2, vertex) == 16);
+static_assert(sizeof(VoodkaEnhancedSceneTransformInputV1) ==
+              VK_ENHANCED_SCENE_TRANSFORM_V1_SIZE);
+static_assert(offsetof(VoodkaEnhancedSceneTransformInputV1, source_positions) ==
+              24);
+static_assert(offsetof(VoodkaEnhancedSceneTransformInputV1, object_angle) ==
+              56);
+static_assert(offsetof(VoodkaEnhancedSceneTransformInputV1, translation_x) ==
+              80);
+static_assert(offsetof(VoodkaEnhancedSceneTransformInputV1,
+                       normal_uv_bias_v) == 112);
 static_assert(sizeof(VoodkaEnhancedVisibilityStatsV1) == 88);
 static_assert(sizeof(VoodkaEnhancedMipLevelV1) == 32);
 static_assert(sizeof(VoodkaEnhancedTextureViewV1) == 80);

@@ -4,7 +4,14 @@ extern vk_enhanced_begin_projected_scene_frame_v1
 extern vk_enhanced_submit_projected_triangle_v1
 extern vk_enhanced_begin_scene_input_frame_v1
 extern vk_enhanced_submit_camera_triangle_v1
+extern vk_enhanced_submit_camera_triangle_v2
+extern vk_enhanced_transform_scene_vertices_v1
 extern vk_enhanced_end_frame
+
+section .rdata align=8
+p8_inv256: dq 0.00390625
+
+section .text
 
 ; ===================== prepare ================================================
 prepare:
@@ -249,6 +256,54 @@ show:
         mov     [rbp + P8_WORKER], rdx
         cmp     dword [rel ile], 0
         je      .zexit
+
+        lea     r10, [rel camera_transform_request]
+        mov     dword [r10 + EST_SIZE], EST_V1_SIZE
+        mov     dword [r10 + EST_VERSION], EST_V1_VERSION
+        mov     dword [r10 + EST_SCENE_ID], VK_RENDER_SCENE_P8
+        mov     dword [r10 + EST_VERTEX_COUNT], p_len
+        mov     dword [r10 + EST_SOURCE_STRIDE], 6
+        mov     dword [r10 + EST_FLAGS], EST_FLAG_NORMAL_UV0
+        lea     rax, [rel shape]
+        mov     [r10 + EST_SOURCE_POSITIONS], rax
+        lea     rax, [rel camera_xyz_double]
+        mov     [r10 + EST_CAMERA_POSITIONS], rax
+        mov     eax, [rel n_vert_a]
+        add     rax, qword [rel Code32_addr]
+        mov     [r10 + EST_SOURCE_NORMALS], rax
+        lea     rax, [rel camera_uv0_double]
+        mov     [r10 + EST_NORMAL_UV0], rax
+        movsx   eax, word [rel r_x]
+        mov     [r10 + EST_OBJECT_ANGLE_X], eax
+        movsx   eax, word [rel r_y]
+        mov     [r10 + EST_OBJECT_ANGLE_Y], eax
+        movsx   eax, word [rel r_z]
+        mov     [r10 + EST_OBJECT_ANGLE_Z], eax
+        movsx   eax, word [rel cm_x]
+        mov     [r10 + EST_CAMERA_ANGLE_X], eax
+        movsx   eax, word [rel cm_y]
+        mov     [r10 + EST_CAMERA_ANGLE_Y], eax
+        movsx   eax, word [rel cm_z]
+        mov     [r10 + EST_CAMERA_ANGLE_Z], eax
+        mov     eax, [rel o_x]
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + EST_TRANSLATION_X], xmm0
+        mov     eax, [rel o_y]
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + EST_TRANSLATION_Y], xmm0
+        mov     eax, [rel o_z]
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + EST_TRANSLATION_Z], xmm0
+        mov     eax, 128
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + EST_NORMAL_UV_BIAS_U], xmm0
+        mov     eax, 108
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + EST_NORMAL_UV_BIAS_V], xmm0
+        mov     rcx, r10
+        call    vk_enhanced_transform_scene_vertices_v1
+        mov     [rbp + P8_FLOAT_TRANSFORM], eax
+
         mov     rax, [rbp + P8_FRAME]
         mov     rdx, [rax + RF_BACKBUFFER]
         mov     [rax + RF_CURRENT_TARGET], rdx
@@ -303,6 +358,7 @@ show:
         mov     rsi, rax
 .lop:
         push    rsi
+        mov     dword [rbp + P8_NORMAL_UV_MODE], 0
         movzx   eax, word [rsi+2]
         mov     ebx, 6
         xor     edx, edx
@@ -366,6 +422,7 @@ show:
 .no_plane:
         or      r10b, r10b
         jz      .nshading
+        mov     dword [rbp + P8_NORMAL_UV_MODE], 1
         ; ---- phong shading (ob object, n_rot) ----
         mov     eax, [rel n_rot_a]
         add     rax, qword [rel Code32_addr]
@@ -478,6 +535,8 @@ mov     eax, dword [r11 + rbx*2]
         add     rsp, 0x28
         jmp     .hide
 .camera_draw:
+        cmp     dword [rbp + P8_FLOAT_TRANSFORM], 1
+        je      .camera_draw_v2
         lea     r9, [rbp + P8_CAMERA_INPUT]
         mov     dword [r9 + ECT_SIZE], ECT_V1_SIZE
         mov     dword [r9 + ECT_VERSION], ECT_V1_VERSION
@@ -530,6 +589,117 @@ mov     eax, dword [r11 + rbx*2]
         lea     r8, [rbp + P8_MATERIAL]
         sub     rsp, 0x28
         call    vk_enhanced_submit_camera_triangle_v1
+        add     rsp, 0x28
+        jmp     .hide
+.camera_draw_v2:
+        lea     r10, [rbp + P8_TRIANGLE]
+        lea     r9, [rbp + P8_CAMERA_INPUT]
+        mov     dword [r9 + ECT2_SIZE], ECT_V2_SIZE
+        mov     dword [r9 + ECT2_VERSION], ECT_V2_VERSION
+        mov     dword [r9 + ECT2_FLAGS], 0
+        mov     dword [r9 + ECT2_RESERVED], 0
+        mov     r8d, edi
+        lea     r11, [rel camera_xyz_double]
+        lea     rsi, [rel camera_uv0_double]
+
+        movzx   ebx, word [r13 + r8]
+        lea     rdi, [rbx + rbx*2]
+        shl     rdi, 2
+        movsd   xmm0, [r11 + rdi]
+        movsd   [r9 + ECT2_VERTEX0 + ECV2_CAMERA_X], xmm0
+        movsd   xmm0, [r11 + rdi + 8]
+        movsd   [r9 + ECT2_VERTEX0 + ECV2_CAMERA_Y], xmm0
+        movsd   xmm0, [r11 + rdi + 16]
+        movsd   [r9 + ECT2_VERTEX0 + ECV2_CAMERA_Z], xmm0
+        cmp     dword [rbp + P8_NORMAL_UV_MODE], 1
+        jne     .camera_uv0_legacy_0
+        lea     rdi, [rbx*8]
+        movsd   xmm0, [rsi + rdi]
+        movsd   [r9 + ECT2_VERTEX0 + ECV2_UV0_U], xmm0
+        movsd   xmm0, [rsi + rdi + 8]
+        movsd   [r9 + ECT2_VERTEX0 + ECV2_UV0_V], xmm0
+        jmp     .camera_uv1_zero_0
+.camera_uv0_legacy_0:
+        movzx   eax, word [r10 + RT_ATTR0 + 0]
+        cvtsi2sd xmm0, eax
+        mulsd   xmm0, [rel p8_inv256]
+        movsd   [r9 + ECT2_VERTEX0 + ECV2_UV0_U], xmm0
+        movzx   eax, word [r10 + RT_ATTR0 + 2]
+        cvtsi2sd xmm0, eax
+        mulsd   xmm0, [rel p8_inv256]
+        movsd   [r9 + ECT2_VERTEX0 + ECV2_UV0_V], xmm0
+.camera_uv1_zero_0:
+        pxor    xmm0, xmm0
+        movsd   [r9 + ECT2_VERTEX0 + ECV2_UV1_U], xmm0
+        movsd   [r9 + ECT2_VERTEX0 + ECV2_UV1_V], xmm0
+
+        movzx   ebx, word [r13 + r8 + 2]
+        lea     rdi, [rbx + rbx*2]
+        shl     rdi, 2
+        movsd   xmm0, [r11 + rdi]
+        movsd   [r9 + ECT2_VERTEX1 + ECV2_CAMERA_X], xmm0
+        movsd   xmm0, [r11 + rdi + 8]
+        movsd   [r9 + ECT2_VERTEX1 + ECV2_CAMERA_Y], xmm0
+        movsd   xmm0, [r11 + rdi + 16]
+        movsd   [r9 + ECT2_VERTEX1 + ECV2_CAMERA_Z], xmm0
+        cmp     dword [rbp + P8_NORMAL_UV_MODE], 1
+        jne     .camera_uv0_legacy_1
+        lea     rdi, [rbx*8]
+        movsd   xmm0, [rsi + rdi]
+        movsd   [r9 + ECT2_VERTEX1 + ECV2_UV0_U], xmm0
+        movsd   xmm0, [rsi + rdi + 8]
+        movsd   [r9 + ECT2_VERTEX1 + ECV2_UV0_V], xmm0
+        jmp     .camera_uv1_zero_1
+.camera_uv0_legacy_1:
+        movzx   eax, word [r10 + RT_ATTR0 + 4]
+        cvtsi2sd xmm0, eax
+        mulsd   xmm0, [rel p8_inv256]
+        movsd   [r9 + ECT2_VERTEX1 + ECV2_UV0_U], xmm0
+        movzx   eax, word [r10 + RT_ATTR0 + 6]
+        cvtsi2sd xmm0, eax
+        mulsd   xmm0, [rel p8_inv256]
+        movsd   [r9 + ECT2_VERTEX1 + ECV2_UV0_V], xmm0
+.camera_uv1_zero_1:
+        pxor    xmm0, xmm0
+        movsd   [r9 + ECT2_VERTEX1 + ECV2_UV1_U], xmm0
+        movsd   [r9 + ECT2_VERTEX1 + ECV2_UV1_V], xmm0
+
+        movzx   ebx, word [r13 + r8 + 4]
+        lea     rdi, [rbx + rbx*2]
+        shl     rdi, 2
+        movsd   xmm0, [r11 + rdi]
+        movsd   [r9 + ECT2_VERTEX2 + ECV2_CAMERA_X], xmm0
+        movsd   xmm0, [r11 + rdi + 8]
+        movsd   [r9 + ECT2_VERTEX2 + ECV2_CAMERA_Y], xmm0
+        movsd   xmm0, [r11 + rdi + 16]
+        movsd   [r9 + ECT2_VERTEX2 + ECV2_CAMERA_Z], xmm0
+        cmp     dword [rbp + P8_NORMAL_UV_MODE], 1
+        jne     .camera_uv0_legacy_2
+        lea     rdi, [rbx*8]
+        movsd   xmm0, [rsi + rdi]
+        movsd   [r9 + ECT2_VERTEX2 + ECV2_UV0_U], xmm0
+        movsd   xmm0, [rsi + rdi + 8]
+        movsd   [r9 + ECT2_VERTEX2 + ECV2_UV0_V], xmm0
+        jmp     .camera_uv1_zero_2
+.camera_uv0_legacy_2:
+        movzx   eax, word [r10 + RT_ATTR0 + 8]
+        cvtsi2sd xmm0, eax
+        mulsd   xmm0, [rel p8_inv256]
+        movsd   [r9 + ECT2_VERTEX2 + ECV2_UV0_U], xmm0
+        movzx   eax, word [r10 + RT_ATTR0 + 10]
+        cvtsi2sd xmm0, eax
+        mulsd   xmm0, [rel p8_inv256]
+        movsd   [r9 + ECT2_VERTEX2 + ECV2_UV0_V], xmm0
+.camera_uv1_zero_2:
+        pxor    xmm0, xmm0
+        movsd   [r9 + ECT2_VERTEX2 + ECV2_UV1_U], xmm0
+        movsd   [r9 + ECT2_VERTEX2 + ECV2_UV1_V], xmm0
+
+        mov     rcx, [rbp + P8_WORKER]
+        mov     rdx, r10
+        lea     r8, [rbp + P8_MATERIAL]
+        sub     rsp, 0x28
+        call    vk_enhanced_submit_camera_triangle_v2
         add     rsp, 0x28
         jmp     .hide
 .exact_draw:

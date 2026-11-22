@@ -181,7 +181,9 @@
 %define P4_WORKER                           184
 %define P4_CAMERA_PROFILE                   192
 %define P4_CAMERA_INPUT                     272
-%define P4_INPUT_MODE                       352
+%define P4_INPUT_MODE                       456
+%define P4_FLOAT_TRANSFORM                  460
+%define P4_NORMAL_UV_MODE                   464
 
 ; P8's original fixed-point scan converter mutates its submitted triangle.
 ; Keep that triangle, material, and edge-walk scratch private to the worker.
@@ -201,7 +203,9 @@
 %define P8_MEM                              164
 %define P8_CAMERA_PROFILE                   176
 %define P8_CAMERA_INPUT                     256
-%define P8_INPUT_MODE                       336
+%define P8_INPUT_MODE                       440
+%define P8_FLOAT_TRANSFORM                  444
+%define P8_NORMAL_UV_MODE                   448
 
 ; P6 bump-map and P7 water effects append worker-local loop state after the
 ; common effect record. Scene-owned animation values remain part-owned.
@@ -293,13 +297,57 @@
 %define ECV_UV0_8_8                            12
 %define ECV_UV1_8_8                            16
 
+%define ECT_V2_SIZE                           184
+%define ECT_V2_VERSION                          2
+%define ECT2_SIZE                               0
+%define ECT2_VERSION                            4
+%define ECT2_FLAGS                              8
+%define ECT2_RESERVED                          12
+%define ECT2_VERTEX0                            16
+%define ECT2_VERTEX1                            72
+%define ECT2_VERTEX2                           128
+%define ECV2_CAMERA_X                           0
+%define ECV2_CAMERA_Y                           8
+%define ECV2_CAMERA_Z                          16
+%define ECV2_UV0_U                             24
+%define ECV2_UV0_V                             32
+%define ECV2_UV1_U                             40
+%define ECV2_UV1_V                             48
+
+; Versioned source-space scene transform request; outputs use double lanes.
+%define EST_V1_SIZE                           120
+%define EST_V1_VERSION                          1
+%define EST_SIZE                                0
+%define EST_VERSION                             4
+%define EST_SCENE_ID                            8
+%define EST_VERTEX_COUNT                       12
+%define EST_SOURCE_STRIDE                      16
+%define EST_FLAGS                              20
+%define EST_FLAG_NORMAL_UV0                     1
+%define EST_SOURCE_POSITIONS                   24
+%define EST_CAMERA_POSITIONS                   32
+%define EST_SOURCE_NORMALS                     40
+%define EST_NORMAL_UV0                         48
+%define EST_OBJECT_ANGLE_X                     56
+%define EST_OBJECT_ANGLE_Y                     60
+%define EST_OBJECT_ANGLE_Z                     64
+%define EST_CAMERA_ANGLE_X                     68
+%define EST_CAMERA_ANGLE_Y                     72
+%define EST_CAMERA_ANGLE_Z                     76
+%define EST_TRANSLATION_X                      80
+%define EST_TRANSLATION_Y                      88
+%define EST_TRANSLATION_Z                      96
+%define EST_NORMAL_UV_BIAS_U                  104
+%define EST_NORMAL_UV_BIAS_V                  112
+
 ; P1 textured head triangle/material submission state.
 %define RWS_P1                              123392
 %define P1_TRIANGLE                         0
 %define P1_MATERIAL                         64
 %define P1_CAMERA_PROFILE                   112
 %define P1_CAMERA_INPUT                     192
-%define P1_INPUT_MODE                       272
+%define P1_INPUT_MODE                       376
+%define P1_FLOAT_TRANSFORM                  380
 
 ; P3 dual-texture triangle/material submission state.
 %define RWS_P3_TRIANGLE                     RWS_P3
@@ -307,7 +355,8 @@
 %define P3_MATERIAL                         64
 %define P3_CAMERA_PROFILE                   192
 %define P3_CAMERA_INPUT                     272
-%define P3_INPUT_MODE                       352
+%define P3_INPUT_MODE                       456
+%define P3_FLOAT_TRANSFORM                  460
 %define P3_DX1                              112
 %define P3_DY1                              116
 %define P3_DX2                              120

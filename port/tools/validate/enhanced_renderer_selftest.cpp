@@ -3609,6 +3609,152 @@ bool testDitherAndRgbaOutput(const std::string& reportDirectory) {
     return true;
 }
 
+bool testFloatingSceneTransformAndCameraInput() {
+    RendererStatsScope statsScope;
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 0, VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0 &&
+                   vk_enhanced_configure_aa_v1(&aaConfig) != 0 &&
+                   vk_enhanced_configure(&config) != 0,
+               "floating scene transform", "renderer configuration failed") ||
+        !check(vk_enhanced_set_scene_input_mode_v1(
+                   VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) != 0 &&
+                   vk_enhanced_set_scene_transform_mode_v1(
+                       VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING) != 0,
+               "floating scene transform", "camera/floating mode was rejected"))
+        return false;
+
+    const std::array<int16_t, 6> positions{{100, 0, 10, 0, 100, 0}};
+    const std::array<int16_t, 6> normals{{100, 0, 0, 0, 100, 0}};
+    std::array<double, 6> cameraPositions{};
+    std::array<double, 4> normalUv{};
+    VoodkaEnhancedSceneTransformInputV1 transform{};
+    transform.struct_size = sizeof(transform);
+    transform.version = VK_ENHANCED_SCENE_TRANSFORM_VERSION_1;
+    transform.scene_id = VK_RENDER_SCENE_P1;
+    transform.vertex_count = 2;
+    transform.source_stride_bytes = 3 * sizeof(int16_t);
+    transform.flags = VK_ENHANCED_SCENE_TRANSFORM_FLAG_NORMAL_UV0;
+    transform.source_positions = positions.data();
+    transform.camera_positions = cameraPositions.data();
+    transform.source_normals = normals.data();
+    transform.normal_uv0 = normalUv.data();
+    transform.object_angle[2] = 256;
+    transform.translation_x = 0.25;
+    transform.translation_y = 0.5;
+    transform.translation_z = 0.125;
+    transform.normal_uv_bias_u = 128.25;
+    transform.normal_uv_bias_v = 108.5;
+    if (!check(vk_enhanced_transform_scene_vertices_v1(&transform) != 0 &&
+                   std::abs(cameraPositions[0] - 0.25) < 1.0e-10 &&
+                   std::abs(cameraPositions[1] - 100.5) < 1.0e-10 &&
+                   std::abs(cameraPositions[2] - 10.125) < 1.0e-10 &&
+                   std::abs(cameraPositions[3] + 99.75) < 1.0e-10 &&
+                   std::abs(cameraPositions[4] - 0.5) < 1.0e-10 &&
+                   std::abs(normalUv[0] - 128.25) < 1.0e-10 &&
+                   std::abs(normalUv[1] - 8.5) < 1.0e-10,
+               "floating scene transform",
+               "Euler pose, fractional translation, or normal UV precision changed"))
+        return false;
+
+    const std::array<int16_t, 3> p4Position{{0, 0, 3666}};
+    std::array<double, 3> p4Camera{};
+    VoodkaEnhancedSceneTransformInputV1 p4Transform{};
+    p4Transform.struct_size = sizeof(p4Transform);
+    p4Transform.version = VK_ENHANCED_SCENE_TRANSFORM_VERSION_1;
+    p4Transform.scene_id = VK_RENDER_SCENE_P4;
+    p4Transform.vertex_count = 1;
+    p4Transform.source_stride_bytes = 3 * sizeof(int16_t);
+    p4Transform.source_positions = p4Position.data();
+    p4Transform.camera_positions = p4Camera.data();
+    p4Transform.object_angle[0] = 328;
+    constexpr double kPi = 3.14159265358979323846;
+    const double p4Sine = std::sin(328.0 * 2.0 * kPi / 1024.0);
+    if (!check(vk_enhanced_transform_scene_vertices_v1(&p4Transform) != 0 &&
+                   p4Camera[1] < 0.0 &&
+                   std::abs(p4Camera[1] + p4Sine * 3666.0) < 1.0,
+               "P4 matrix compatibility",
+               "P4's object matrix no longer matches prep_rot1 coefficient signs"))
+        return false;
+    p4Transform.scene_id = VK_RENDER_SCENE_P1;
+    if (!check(vk_enhanced_transform_scene_vertices_v1(&p4Transform) != 0 &&
+                   p4Camera[1] > 0.0 &&
+                   std::abs(p4Camera[1] - p4Sine * 3666.0) < 1.0,
+               "shared Euler matrix convention",
+               "the standard scene matrix unexpectedly inherited P4's convention"))
+        return false;
+
+    VoodkaEnhancedSceneTransformInputV1 invalidTransform = transform;
+    invalidTransform.normal_uv0 = nullptr;
+    if (!check(vk_enhanced_transform_scene_vertices_v1(
+                   &invalidTransform) == 0,
+               "floating scene transform validation",
+               "unpaired normal and UV output pointers were accepted"))
+        return false;
+
+    if (!check(vk_enhanced_set_scene_transform_mode_v1(
+                   VK_ENHANCED_SCENE_TRANSFORM_MODE_LEGACY) != 0 &&
+                   vk_enhanced_transform_scene_vertices_v1(&transform) == 0 &&
+                   vk_enhanced_set_scene_transform_mode_v1(
+                       VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING) != 0,
+               "floating scene transform compatibility",
+               "legacy transform selection did not preserve the old route"))
+        return false;
+
+    Surface surface(5);
+    const VoodkaEnhancedCameraProjectionV1 projection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        VK_RENDER_SCENE_P1,
+        0,
+        100.0, 100.0, 160.0, 100.0,
+        1.0, 0.0, 1.0, 1000.0};
+    if (!check(vk_enhanced_begin_scene_input_frame_v1(
+                   &surface.frame, surface.worker.get(), &projection) == 2,
+               "double camera input", "camera-space frame was not selected"))
+        return false;
+
+    std::vector<uint8_t> texture(256u * 200u, 37);
+    VoodkaRenderMaterial material{};
+    material.texture0 = texture.data();
+    VoodkaRenderTriangle exactTriangle{};
+    exactTriangle.material_index = 0;
+    exactTriangle.flags = 1;
+    VoodkaEnhancedCameraTriangleInputV2 input{};
+    input.struct_size = sizeof(input);
+    input.version = VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2;
+    input.vertex[0] = {-100.25, -40.25, 100.5, 31.25, 42.75,
+                       0.0, 0.0};
+    input.vertex[1] = {-20.25, -40.25, 100.5, 31.25, 42.75,
+                       0.0, 0.0};
+    input.vertex[2] = {-80.25, 39.75, 100.5, 31.25, 42.75,
+                       0.0, 0.0};
+    vk_enhanced_submit_camera_triangle_v2(
+        surface.worker.get(), &exactTriangle, &material, &input);
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+
+    VoodkaEnhancedRendererStats stats{};
+    const bool statsRead = vk_enhanced_get_last_stats(&stats) != 0;
+    const bool rendered = statsRead && stats.primitive_count == 1 &&
+        stats.fallback == 0 && surface.at(90, 80) == 37 &&
+        surface.at(10, 10) == 5 && surface.guardsIntact();
+    const bool restored =
+        vk_enhanced_set_scene_input_mode_v1(
+            VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED) != 0 &&
+        vk_enhanced_set_scene_transform_mode_v1(
+            VK_ENHANCED_SCENE_TRANSFORM_MODE_LEGACY) != 0;
+    return check(rendered && restored,
+                 "double camera input",
+                 "double camera/UV triangle did not clip, project, and rasterize cleanly");
+}
+
 bool testRenderStatistics() {
     setGrayPalette();
     const auto texture = solidTexture(110);
@@ -5642,6 +5788,7 @@ int main(int argc, char** argv) {
           testSceneFrameContract() &&
           testAllScenePresentationAdapter() &&
           testProjectedSceneAdapters() &&
+          testFloatingSceneTransformAndCameraInput() &&
           testDitherAndRgbaOutput(reportDirectory) &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&

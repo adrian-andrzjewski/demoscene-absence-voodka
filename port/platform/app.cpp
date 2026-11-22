@@ -436,6 +436,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         const std::string renderer = optionValue("--renderer");
         const std::string enhancedOutput = optionValue("--enhanced-output");
         const std::string enhancedInput = optionValue("--enhanced-input");
+        const std::string enhancedTransform =
+            optionValue("--enhanced-transform");
         const std::string enhancedAa = optionValue("--aa");
         const std::string postAa = optionValue("--post-aa");
         if (renderer == "exact") {
@@ -464,9 +466,17 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             bool valid = true;
             uint32_t sceneInputMode =
                 VK_ENHANCED_SCENE_INPUT_MODE_CAMERA;
+            uint32_t sceneTransformMode =
+                VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING;
             if (enhancedInput == "camera")
                 sceneInputMode = VK_ENHANCED_SCENE_INPUT_MODE_CAMERA;
             else if (!enhancedInput.empty() && enhancedInput != "projected")
+                valid = false;
+            if (enhancedTransform == "legacy")
+                sceneTransformMode =
+                    VK_ENHANCED_SCENE_TRANSFORM_MODE_LEGACY;
+            else if (!enhancedTransform.empty() &&
+                     enhancedTransform != "floating")
                 valid = false;
             const std::string depth = optionValue("--enhanced-depth");
             const std::string filter = optionValue("--enhanced-filter");
@@ -585,6 +595,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             if (valid && vk_enhanced_configure_aa_v1(&aaConfig) &&
                 vk_enhanced_configure(&options) &&
                 vk_enhanced_set_scene_input_mode_v1(sceneInputMode) &&
+                vk_enhanced_set_scene_transform_mode_v1(
+                    sceneTransformMode) &&
                 vk_enhanced_set_output_mode(outputMode) &&
                 vk_enhanced_configure_post_filter_v1(&postFilterConfig)) {
                 const char* colorSpaceName =
@@ -602,10 +614,13 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                     : options.scale == 1 ? "none"
                     : options.scale == 2 ? "ssaa2"
                     : options.scale == 3 ? "ssaa3" : "ssaa4";
-                vk::logPrint("[app] renderer=enhanced%s input=%s aa=%s post-aa=%s scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u aa-budget=%u\n",
+                vk::logPrint("[app] renderer=enhanced%s input=%s transform=%s aa=%s post-aa=%s scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u aa-budget=%u\n",
                              renderer.empty() ? " (default)" : "",
                              sceneInputMode == VK_ENHANCED_SCENE_INPUT_MODE_CAMERA
                                  ? "camera" : "projected",
+                             sceneTransformMode ==
+                                     VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING
+                                 ? "floating" : "legacy",
                              aaName,
                              postFilterConfig.mode == VK_ENHANCED_POST_FILTER_FXAA
                                  ? "fxaa" : "none",

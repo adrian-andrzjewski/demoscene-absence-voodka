@@ -175,6 +175,10 @@ pts_src:  resw (224+256+256)*3
 pts_tab:  resw f_len*3
 rcalc:    resw p_len*2
 camera_xyz: resd p_len*3     ; camera-space XYZ retained before projection
+align 8
+camera_xyz_double: resq p_len*3
+camera_uv0_double: resq p_len*2
+camera_transform_request: resb EST_V1_SIZE
 check:    resw p_len
 ile:      resd 1
 

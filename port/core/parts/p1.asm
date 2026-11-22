@@ -74,6 +74,8 @@ extern vk_enhanced_begin_projected_scene_frame_v1
 extern vk_enhanced_submit_projected_triangle_v1
 extern vk_enhanced_begin_scene_input_frame_v1
 extern vk_enhanced_submit_camera_triangle_v1
+extern vk_enhanced_submit_camera_triangle_v2
+extern vk_enhanced_transform_scene_vertices_v1
 extern vk_enhanced_end_frame
 
 p_num   EQU 602
@@ -101,6 +103,10 @@ plane:      resd 1          ; 602*2 words  (projected)
 zet_tab:    resd 1          ; 1156 dwords  (draw order scratch)
 shape_a:    resd 1          ; shape arena offset
 con_a:      resd 1          ; con arena offset
+align 8
+camera_xyz_double: resq p_num*3
+camera_uv0_double: resq p_num*2
+camera_transform_request: resb EST_V1_SIZE
 
 l_addr:     resd 1          ; logo index 0..3 (from logo_tab entry)
 l_add:      resd 1
@@ -858,6 +864,48 @@ show:
         ; Explicit renderer inputs occupy the Win64 home area. Per-triangle
         ; mutation and material resolution live in the serial worker scratch.
         VK_RENDER_SAVE_CONTEXT
+
+        ; Build the shared floating transform from original source points.
+        lea     r10, [rel camera_transform_request]
+        mov     dword [r10 + EST_SIZE], EST_V1_SIZE
+        mov     dword [r10 + EST_VERSION], EST_V1_VERSION
+        mov     dword [r10 + EST_SCENE_ID], VK_RENDER_SCENE_P1
+        mov     dword [r10 + EST_VERTEX_COUNT], p_num
+        mov     dword [r10 + EST_SOURCE_STRIDE], 6
+        mov     dword [r10 + EST_FLAGS], EST_FLAG_NORMAL_UV0
+        mov     eax, [rel shape_a]
+        add     rax, qword [rel Code32_addr]
+        mov     [r10 + EST_SOURCE_POSITIONS], rax
+        lea     rax, [rel camera_xyz_double]
+        mov     [r10 + EST_CAMERA_POSITIONS], rax
+        mov     eax, [rel n_vert]
+        add     rax, qword [rel Code32_addr]
+        mov     [r10 + EST_SOURCE_NORMALS], rax
+        lea     rax, [rel camera_uv0_double]
+        mov     [r10 + EST_NORMAL_UV0], rax
+        movsx   eax, word [rel r_x]
+        mov     [r10 + EST_OBJECT_ANGLE_X], eax
+        movsx   eax, word [rel r_y]
+        mov     [r10 + EST_OBJECT_ANGLE_Y], eax
+        movsx   eax, word [rel r_z]
+        mov     [r10 + EST_OBJECT_ANGLE_Z], eax
+        mov     dword [r10 + EST_CAMERA_ANGLE_X], 0
+        mov     dword [r10 + EST_CAMERA_ANGLE_Y], 0
+        mov     dword [r10 + EST_CAMERA_ANGLE_Z], 0
+        mov     qword [r10 + EST_TRANSLATION_X], 0
+        mov     qword [r10 + EST_TRANSLATION_Y], 0
+        mov     qword [r10 + EST_TRANSLATION_Z], 0
+        mov     eax, 128
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + EST_NORMAL_UV_BIAS_U], xmm0
+        mov     eax, 108
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + EST_NORMAL_UV_BIAS_V], xmm0
+        mov     rcx, r10
+        call    vk_enhanced_transform_scene_vertices_v1
+        mov     r10, [rbp + 24]
+        mov     [r10 + RW_SCRATCH + RWS_P1 + P1_FLOAT_TRANSFORM], eax
+
         mov     rax, [rbp + 24]
         lea     r10, [rax + RW_SCRATCH + RWS_P1 + P1_MATERIAL]
         movzx   ecx, word [rel map_sel]
@@ -998,13 +1046,94 @@ show:
         mov     dword [r11 + RT_MATERIAL_INDEX], 0
         mov     rax, [rbp + 24]
         cmp     dword [rax + RW_SCRATCH + RWS_P1 + P1_INPUT_MODE], 2
-        je      .camera_submit
+        jne     .projected_submit
+        cmp     dword [rax + RW_SCRATCH + RWS_P1 + P1_FLOAT_TRANSFORM], 1
+        je      .camera_submit_v2
+        jmp     .camera_submit
+.projected_submit:
         mov     rcx, [rbp + 24]
         mov     rdx, r11
         mov     rax, [rbp + 24]
         lea     r8, [rax + RW_SCRATCH + RWS_P1 + P1_MATERIAL]
         sub     rsp, 0x28
         call    vk_enhanced_submit_projected_triangle_v1
+        add     rsp, 0x28
+        jmp     .hide
+.camera_submit_v2:
+        mov     r10, r11
+        mov     rax, [rbp + 24]
+        lea     r9, [rax + RW_SCRATCH + RWS_P1 + P1_CAMERA_INPUT]
+        mov     dword [r9 + ECT2_SIZE], ECT_V2_SIZE
+        mov     dword [r9 + ECT2_VERSION], ECT_V2_VERSION
+        mov     dword [r9 + ECT2_FLAGS], 0
+        mov     dword [r9 + ECT2_RESERVED], 0
+        mov     r8d, edi
+        lea     r11, [rel camera_xyz_double]
+        lea     rsi, [rel camera_uv0_double]
+
+        movzx   ebx, word [r13 + r8]
+        lea     rdi, [rbx + rbx*2]
+        shl     rdi, 2
+        movsd   xmm0, [r11 + rdi]
+        movsd   [r9 + ECT2_VERTEX0 + ECV2_CAMERA_X], xmm0
+        movsd   xmm0, [r11 + rdi + 8]
+        movsd   [r9 + ECT2_VERTEX0 + ECV2_CAMERA_Y], xmm0
+        movsd   xmm0, [r11 + rdi + 16]
+        movsd   [r9 + ECT2_VERTEX0 + ECV2_CAMERA_Z], xmm0
+        lea     rdi, [rbx*8]
+        movsd   xmm0, [rsi + rdi]
+        movsd   [r9 + ECT2_VERTEX0 + ECV2_UV0_U], xmm0
+        movsd   xmm0, [rsi + rdi + 8]
+        movsd   [r9 + ECT2_VERTEX0 + ECV2_UV0_V], xmm0
+        mov     dword [r9 + ECT2_VERTEX0 + ECV2_UV1_U], 0
+        mov     dword [r9 + ECT2_VERTEX0 + ECV2_UV1_U + 4], 0
+        mov     dword [r9 + ECT2_VERTEX0 + ECV2_UV1_V], 0
+        mov     dword [r9 + ECT2_VERTEX0 + ECV2_UV1_V + 4], 0
+
+        movzx   ebx, word [r13 + r8 + 2]
+        lea     rdi, [rbx + rbx*2]
+        shl     rdi, 2
+        movsd   xmm0, [r11 + rdi]
+        movsd   [r9 + ECT2_VERTEX1 + ECV2_CAMERA_X], xmm0
+        movsd   xmm0, [r11 + rdi + 8]
+        movsd   [r9 + ECT2_VERTEX1 + ECV2_CAMERA_Y], xmm0
+        movsd   xmm0, [r11 + rdi + 16]
+        movsd   [r9 + ECT2_VERTEX1 + ECV2_CAMERA_Z], xmm0
+        lea     rdi, [rbx*8]
+        movsd   xmm0, [rsi + rdi]
+        movsd   [r9 + ECT2_VERTEX1 + ECV2_UV0_U], xmm0
+        movsd   xmm0, [rsi + rdi + 8]
+        movsd   [r9 + ECT2_VERTEX1 + ECV2_UV0_V], xmm0
+        mov     dword [r9 + ECT2_VERTEX1 + ECV2_UV1_U], 0
+        mov     dword [r9 + ECT2_VERTEX1 + ECV2_UV1_U + 4], 0
+        mov     dword [r9 + ECT2_VERTEX1 + ECV2_UV1_V], 0
+        mov     dword [r9 + ECT2_VERTEX1 + ECV2_UV1_V + 4], 0
+
+        movzx   ebx, word [r13 + r8 + 4]
+        lea     rdi, [rbx + rbx*2]
+        shl     rdi, 2
+        movsd   xmm0, [r11 + rdi]
+        movsd   [r9 + ECT2_VERTEX2 + ECV2_CAMERA_X], xmm0
+        movsd   xmm0, [r11 + rdi + 8]
+        movsd   [r9 + ECT2_VERTEX2 + ECV2_CAMERA_Y], xmm0
+        movsd   xmm0, [r11 + rdi + 16]
+        movsd   [r9 + ECT2_VERTEX2 + ECV2_CAMERA_Z], xmm0
+        lea     rdi, [rbx*8]
+        movsd   xmm0, [rsi + rdi]
+        movsd   [r9 + ECT2_VERTEX2 + ECV2_UV0_U], xmm0
+        movsd   xmm0, [rsi + rdi + 8]
+        movsd   [r9 + ECT2_VERTEX2 + ECV2_UV0_V], xmm0
+        mov     dword [r9 + ECT2_VERTEX2 + ECV2_UV1_U], 0
+        mov     dword [r9 + ECT2_VERTEX2 + ECV2_UV1_U + 4], 0
+        mov     dword [r9 + ECT2_VERTEX2 + ECV2_UV1_V], 0
+        mov     dword [r9 + ECT2_VERTEX2 + ECV2_UV1_V + 4], 0
+
+        mov     rcx, [rbp + 24]
+        mov     rdx, r10
+        mov     rax, [rbp + 24]
+        lea     r8, [rax + RW_SCRATCH + RWS_P1 + P1_MATERIAL]
+        sub     rsp, 0x28
+        call    vk_enhanced_submit_camera_triangle_v2
         add     rsp, 0x28
         jmp     .hide
 .camera_submit:
