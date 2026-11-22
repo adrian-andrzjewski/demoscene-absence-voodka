@@ -52,10 +52,10 @@ bypasses enhanced rendering options. When `--aa` is explicit, any supplied
 | Scene | Geometry/effect path in the reference executable | Material behavior | Failure behavior |
 |---|---|---|---|
 | [P1, oko + szklo](../port/core/parts/p1.asm) | Projected triangles use the shared tiled rasterizer. Scene transforms, face sort, culling, and logo/palette timing remain in P1. | Texture is 256x200; UVs come from `attr0`; inherited nearest/bilinear filtering and palette-aware resolve apply. | If adapter setup fails, P1 uses `vk_tm_face`. Later collection or bounded-storage failure replays copied triangles through the scene's exact callback into the untouched indexed target. |
-| [P2, swiatynia city](../port/core/parts/p2.asm) | Native enhanced VR-world geometry. Scene water, picture, and palette passes retain their scheduled order. | World adapter uses configured filter, output, and depth policy. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
+| [P2, swiatynia city](../port/core/parts/p2.asm) | Native enhanced VR-world geometry. Uses conservative exact tile rejection; scene water, picture, and palette passes retain their scheduled order. | World adapter uses configured filter, output, and depth policy. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
 | [P3, tunel + wygibasy](../port/core/parts/p3.asm) | Projected triangles use the shared tiled rasterizer; tunnel lookup, rolling-screen copy, scene sorting, and culling remain in P3. | `attr1` feeds the 256x152 `map`; `attr0` feeds the 256x200 `lgmap`; raw 8-bit indices are summed modulo 256. Both channels use nearest sampling so filtering cannot change index arithmetic. | Setup failure keeps P3's exact dual-map face routine. Later failure replays immutable command copies through its worker-scratch exact callback. |
 | [P4, processorek Nevosolek](../port/core/parts/p4.asm) | Projected triangles use the shared tiled rasterizer; P4 retains mesh transforms, depth sort, visibility, logo, and outro. | Four material selectors describe one 256x172 texture and three 256x200 textures. Scene UVs use `attr0`; each material applies its face palette-index offset. | Setup failure uses the active exact P4 rasterizer. Later failure reconstructs its bounded draw record and replays commands through the exact callback. |
-| [P5, torus ustep village](../port/core/parts/p5.asm) | Native enhanced VR-world geometry. The torus, mirror bake, water polygon, ripple update, and palette passes retain scene order. | World adapter uses configured filter, output, and depth policy. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
+| [P5, torus ustep village](../port/core/parts/p5.asm) | Native enhanced VR-world geometry. Uses conservative exact tile rejection. The torus, mirror bake, water polygon, ripple update, and palette passes retain scene order. | World adapter uses configured filter, output, and depth policy. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
 | [P6, gratki](../port/core/parts/p6.asm) | Indexed bump-map effect; it has no 3D geometry. | Scene-owned lookup, index banks, and palette timing remain unchanged. | Indexed compatibility presentation keeps the completed indexed frame if conversion or RGBA output is unavailable. |
 | [P7, gratki + woda](../port/core/parts/p7.asm) | Indexed phase mixer and ripple renderer; it has no 3D geometry. | Scene-owned source sampling, page swap, palette phases, and frame order remain unchanged. | Indexed compatibility presentation keeps the completed indexed frame if conversion or RGBA output is unavailable. |
 | [P8, nad czerwonym lampa](../port/core/parts/p8.asm) | Projected triangles use the shared tiled rasterizer; P8 retains transforms, painter sort, environment lookup, sun, flashes, and outro. | Two material selectors describe 256x172 and 256x200 textures. Scene UVs use `attr0`; each material applies its face palette-index offset. | Setup failure uses P8's exact face rasterizer. Later failure replays worker-scratch copies through the exact callback. |
@@ -71,6 +71,20 @@ frame storage at 96 MiB, commands at 131,072, prepared primitives at 262,144,
 tile references at 8,388,608, and generated mips at 8 MiB. Caller-owned
 textures, targets, and worker stacks are outside that budget. If worker startup
 fails, rendering remains enhanced and uses the serial tile path.
+
+For P2/P5, the rasterizer classifies each triangle against the tile's candidate
+sample rectangle using the same fixed-point edge equations and top-left rule as
+per-sample coverage. It skips a tile reference only when an edge proves every
+candidate sample lies outside. Intersecting, inside, and invalid classifications
+retain the ordinary sample loop, so the shortcut never changes coverage,
+interpolation, depth, or submission order. This exact rejection is enabled by
+default only while the P2/P5 camera-space frame contract is active. The other
+projected scene adapters keep the unclassified path. Reference-only benchmark
+controls `--geometry-coarse-tile-reject` and
+`--geometry-no-coarse-tile-reject` force the policy on or off for measurement;
+`--geometry-tile-profile` separately enables work counters. The measured P2/P5
+gains and parity limits are recorded in
+[`GEOMETRY_PROCESSING_BASELINE.md`](GEOMETRY_PROCESSING_BASELINE.md).
 
 ## Validation status
 

@@ -1,4 +1,4 @@
-# Geometry Processing Baseline and P0-P6 Results
+# Geometry Processing Baseline and P0-P7 Results
 
 Recorded 2026-11-21 and extended 2026-11-22 for the geometry-processing
 architecture work. P0 established the diagnostic reference for later items;
@@ -11,8 +11,8 @@ committed P2 build. P4 records exact compatibility arithmetic improvements.
 P5 records a benchmark-only native layout/SIMD trial. P6 records perspective
 recovery and tile hierarchy experiments: approximate recovery and a universal
 tile-size change were rejected, while exact coarse tile rejection was promoted
-for the P2/P5 camera-space path after repeatable whole-render gains. P7 remains
-open for final integration verification and evidence maintenance.
+for the P2/P5 camera-space path after repeatable whole-render gains. P7 records
+final integration verification and the unchanged scene-adapter boundaries.
 
 ## Machine and workload
 
@@ -670,3 +670,38 @@ moving occupancy accounting behind the explicit tile-profile control. The
 fixture captures representative replay windows, not a full-length visual
 inspection. Candidate details and generated captures are kept in ignored
 `port/build/Release/` outputs.
+
+## P7 - Final integration verification
+
+No scene adapter migration was justified by the geometry evidence. P2/P5 keep
+their camera-space input and clipping/projection path; P1/P3/P4/P8 keep their
+projected scene-owned transforms and raster contracts; P6/P7 remain indexed 2D
+effects. The exact coarse rejection classifier is enabled by default only
+while the P2/P5 world-scene frame contract is active. Forcing it off in the
+reference executable reproduced the same sampled frame keys and index /
+palette hashes (124 P2 and 56 P5 frame keys over two repeats). Explicit tile
+profiling confirmed the new default rejects an average 2,109.5 P2 and 1,680
+P5 tile references per sampled frame; forced-off reports zero.
+
+The final Release build and complete local matrix ran as:
+
+```powershell
+rtk powershell -NoProfile -ExecutionPolicy Bypass -File .\port\build.ps1 `
+  -Config Release -Test -TestSuite All
+```
+
+CTest registered 117 cases: 116 passed and one was skipped. The skipped
+`pal.repro` provenance check reports missing archival
+`reference/source/demoscene-absence-voodka-master/CODE/P3/P3.OBJ`,
+`P4/P4.OBJ`, and `P8/P8.OBJ`; the asset-byte extraction check requires those
+original object files. It is not a renderer failure. All renderer-relevant
+checks passed, including enhanced geometry unit/parallel/quality tests,
+perspective and SIMD candidate probes, P1/P2/P3/P4/P5/P6/P7/P8 enhanced scene
+smokes, P5 exit, exact opt-out, exact P4 full-frame parity, and the memory /
+fallback contract suite. The run also exercised D3D11 and WASAPI integrations.
+
+This establishes compatibility on the measured Windows x64 host and the
+captured replay windows. It does not claim a full-length visual review or
+performance result on DOSBox, a physical 386, or other CPUs. Scene-specific
+performance claims remain limited to P2/P5 at 320x200 logical resolution on
+the AMD Ryzen 5 3600.

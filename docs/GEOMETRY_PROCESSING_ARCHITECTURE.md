@@ -547,23 +547,26 @@ are recorded in [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.m
 Methods, timing intervals, candidate rejection, sampling limits, and replay
 commands are in [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md).
 
-### P7 — Integrate by scene and maintain the evidence
+### P7 — Integrate by scene and maintain the evidence `[complete 2026-11-22]`
 
-- Begin with P2/P5, which already provide camera-space input and use the
-  enhanced clipping/projection path. Keep P1/P3/P4/P8
-  projected adapters and P6/P7 effects on their current contracts because
-  the completed geometry experiments did not justify a migration that would
-  alter their scene-owned math.
-- Run scene-smoke, transition, exact-fallback, memory-budget, and visual
-  capture comparisons after the geometry changes. Preserve exact/indexed
-  output parity on the sampled P2/P5 candidate matrix.
-- Update the renderer index and architecture record with measured results,
-  accepted boundaries, rejected candidates, and target CPU.
-- Acceptance: the complete local test matrix passes; worker and failure
-  behavior are covered by renderer parity/failure tests; all scene transitions
-  and exact-mode paths in the suite remain stable. Performance claims identify
-  the CPU, resolution, render path, workload, and stage boundaries. Native host
-  evidence is not represented as DOS/386 qualification.
+- [x] Keep P2/P5 on their camera-space clipping/projection path. Keep P1/P3/P4/P8
+  projected adapters and P6/P7 effects on their current contracts; no adapter
+  migration met the evidence threshold to change scene-owned math.
+- [x] Validate the P2/P5 coarse-rejection default against forced-off indexed
+  captures (124 P2 and 56 P5 frame keys matched), exercise tile scales/workers
+  in the renderer parity matrix, and run the complete Release test matrix including
+  scene transitions, exact opt-out, fallback, memory-budget, and enhanced
+  visual-quality checks.
+- [x] Update the renderer index, architecture proposal, and baseline with the
+  measured result, rejected candidates, supported boundaries, and CPU.
+- [x] Acceptance: `-TestSuite All` completed with 116 passed and one skipped;
+  the skipped `pal.repro` check requires archival P3/P4/P8 OMF inputs absent
+  from this checkout. Worker/failure tests, all enhanced scene smokes, and the
+  exact path passed. Performance claims name the CPU, resolution, path,
+  workload, and measurement boundary. No DOS/386 qualification is inferred.
+
+Final integration details and the provenance-test skip are recorded in
+[GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md).
 
 ## References
 
@@ -582,6 +585,5 @@ commands are in [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.m
   The manual discusses SIMD data layout, gather trade-offs, and the precision
   cost of approximate reciprocal and refinement.
 - The architecture proposal reflects source inspection and prior renderer
-  evidence. Completed P0-P6 implementation and validation results are tracked in
-  [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md); P7 remains
-  open until final integration validation is complete.
+  evidence. Completed P0-P7 implementation and validation results are tracked in
+  [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md).
