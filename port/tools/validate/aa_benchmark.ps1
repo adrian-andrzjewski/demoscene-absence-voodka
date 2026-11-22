@@ -251,14 +251,39 @@ try {
                 $warmPresent = @($warm | ForEach-Object { [double]$_.presentation_wall_ns / 1.0e6 })
                 $maxAllocation = [uint64]0
                 $fallbackFrames = [uint64]0
+                $coveredSamples = [uint64]0
+                $shadedSamples = [uint64]0
+                $depthBufferBytes = [uint64]0
+                $depthPreparedPrimitives = [uint64]0
+                $depthEffectivePrimitives = [uint64]0
                 if ($active.Count -gt 0) {
                     $allocationStats = $active | Measure-Object -Property aa_allocation_high_water -Maximum
                     $fallbackStats = $active | Measure-Object -Property fallback -Sum
+                    $coveredStats = $active | Measure-Object -Property covered_samples -Sum
+                    $shadedStats = $active | Measure-Object -Property shaded_samples -Sum
+                    $depthBufferStats = $active | Measure-Object -Property depth_buffer_bytes -Maximum
+                    $depthPreparedStats = $active | Measure-Object -Property depth_prepared_primitives -Sum
+                    $depthEffectiveStats = $active | Measure-Object -Property depth_effective_primitives -Sum
                     if ($null -ne $allocationStats.Maximum) {
                         $maxAllocation = [uint64]$allocationStats.Maximum
                     }
                     if ($null -ne $fallbackStats.Sum) {
                         $fallbackFrames = [uint64]$fallbackStats.Sum
+                    }
+                    if ($null -ne $coveredStats.Sum) {
+                        $coveredSamples = [uint64]$coveredStats.Sum
+                    }
+                    if ($null -ne $shadedStats.Sum) {
+                        $shadedSamples = [uint64]$shadedStats.Sum
+                    }
+                    if ($null -ne $depthBufferStats.Maximum) {
+                        $depthBufferBytes = [uint64]$depthBufferStats.Maximum
+                    }
+                    if ($null -ne $depthPreparedStats.Sum) {
+                        $depthPreparedPrimitives = [uint64]$depthPreparedStats.Sum
+                    }
+                    if ($null -ne $depthEffectiveStats.Sum) {
+                        $depthEffectivePrimitives = [uint64]$depthEffectiveStats.Sum
                     }
                 }
                 $allRuns.Add([pscustomobject]@{
@@ -287,6 +312,13 @@ try {
                     WarmPresentationP50Ms = [Math]::Round((Get-Percentile $warmPresent 0.50), 4)
                     MaxAllocationBytes = $maxAllocation
                     FallbackFrames = $fallbackFrames
+                    CoveredSamples = $coveredSamples
+                    ShadedSamples = $shadedSamples
+                    CoveredNotShadedSamples = [Math]::Max(
+                        0L, [long]$coveredSamples - [long]$shadedSamples)
+                    DepthBufferBytes = $depthBufferBytes
+                    DepthPreparedPrimitives = $depthPreparedPrimitives
+                    DepthEffectivePrimitives = $depthEffectivePrimitives
                     MetricsPath = "$runName/profile/metrics.csv"
                 })
                 Write-Host ("{0}: presents={1}, renderer={2}, present p50/p95={3}/{4} us" -f $runName, $rows.Count, $active.Count, (Get-Percentile $intervals.ToArray() 0.50), (Get-Percentile $intervals.ToArray() 0.95))

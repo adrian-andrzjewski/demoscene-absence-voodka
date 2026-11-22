@@ -778,9 +778,103 @@ array when enabled.
   the 1–4 MB depth surfaces are small relative to the renderer's 96 MB frame
   memory budget. Benchmark summaries and captures are retained under
   `port/build/Release/depth-store-{full,tile}-*` (ignored build output).
-- [ ] Record performance at scale 1, 2, and 4 with depth on/off, including
-  P2/P5 overdraw and all-scene playback. Report CPU time and frame pacing
-  separately.
+- [x] Record performance at scale 1, 2, and 4 with depth on/off, including
+  P2/P5 overdraw and all depth-active scene windows. Report CPU time and frame
+  pacing separately.
+
+  The Release `aa_benchmark.ps1` run covered P1/P2/P3/P4/P5/P8 with `none`,
+  `ssaa2`, and `ssaa4`, two repeats, and `--enhanced-workers=0` (auto; eight
+  effective workers on this AMD Ryzen 5 3600 host). The depth-off run reused
+  the depth-on exact seed timelines for P1/P3/P4/P8 and the same checked-in
+  timelines for P2/P5. Each depth setting produced 14,922 enhanced presents;
+  all repeated index hashes matched, no presents were missing, and no frames
+  fell back to the exact renderer. Palette hashes matched the exact reference
+  at every common key. Across paired enhanced on/off rows, 12,386 of 14,922
+  index hashes changed while all palette hashes stayed identical, confirming
+  that depth changes visible indexed occlusion rather than palette timing.
+
+  The benchmark now exports `CoveredSamples`, `ShadedSamples`,
+  `CoveredNotShadedSamples`, `DepthBufferBytes`, and effective depth primitive
+  totals in `summary.csv`. `CoveredNotShadedSamples` is the per-window sum of
+  covered minus shaded samples. In the opaque P2/P5 camera paths, every covered
+  sample has positive clipped reciprocal depth, so this measures samples
+  rejected by depth. With depth disabled, the counter was zero. The table uses
+  the mean of two repeat totals; the rejection share is nearly constant across
+  scale:
+
+  | Scene | Scale | Covered samples | Depth-rejected samples | Rejected share | Depth bytes |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | P2 | 1 | 42,569,057 | 267,660 | 0.629% | 256,000 |
+  | P2 | 2 | 170,269,355 | 1,070,337 | 0.629% | 1,024,000 |
+  | P2 | 4 | 681,094,540 | 4,282,250 | 0.629% | 4,096,000 |
+  | P5 | 1 | 9,850,833 | 67,443 | 0.685% | 256,000 |
+  | P5 | 2 | 39,403,733 | 270,031 | 0.685% | 1,024,000 |
+  | P5 | 4 | 157,615,020 | 1,080,079 | 0.685% | 4,096,000 |
+
+  Warm renderer CPU is setup+raster+resolve in milliseconds. Each cell below
+  is depth on/off; p50 and p95 are the means of the two per-run percentiles.
+  CPU time excludes the separately reported presentation intervals.
+
+  | Scene | Scale | CPU p50 on/off (ms) | CPU p95 on/off (ms) |
+  | --- | ---: | ---: | ---: |
+  | P1 | 1 | 1.22 / 1.15 | 1.50 / 1.48 |
+  | P1 | 2 | 4.93 / 4.84 | 5.80 / 5.65 |
+  | P1 | 4 | 19.59 / 16.57 | 24.72 / 19.16 |
+  | P2 | 1 | 3.27 / 2.85 | 4.66 / 3.52 |
+  | P2 | 2 | 12.93 / 11.11 | 16.30 / 14.30 |
+  | P2 | 4 | 42.46 / 38.55 | 59.16 / 47.51 |
+  | P3 | 1 | 0.67 / 0.60 | 0.87 / 0.76 |
+  | P3 | 2 | 3.29 / 3.13 | 3.93 / 4.01 |
+  | P3 | 4 | 11.38 / 10.35 | 13.42 / 12.04 |
+  | P4 | 1 | 2.73 / 2.53 | 3.20 / 3.49 |
+  | P4 | 2 | 11.21 / 10.22 | 13.00 / 11.54 |
+  | P4 | 4 | 39.55 / 35.56 | 48.99 / 40.82 |
+  | P5 | 1 | 5.68 / 4.88 | 7.85 / 5.77 |
+  | P5 | 2 | 20.90 / 19.51 | 24.45 / 21.98 |
+  | P5 | 4 | 80.94 / 74.66 | 95.42 / 83.69 |
+  | P8 | 1 | 2.10 / 1.94 | 2.35 / 2.42 |
+  | P8 | 2 | 9.61 / 8.42 | 11.79 / 9.17 |
+  | P8 | 4 | 32.60 / 29.91 | 37.50 / 34.52 |
+
+  Presentation intervals use QPC timestamps; each cell is depth on/off. The
+  final column is the mean number of intervals per repeat over 14.29 ms (the
+  70 Hz budget). All rows had zero missing presents; total skipped VBL ticks
+  were 96 in each depth setting. Scale 4 exceeds the budget throughout these
+  scene windows, even with depth disabled. P2/P5 scale 2 and P2/P4/P5/P8 scale
+  4 are the largest pacing risks. P6/P7 are intentionally absent from this
+  depth matrix: their passes are indexed 2D effects and use no 3D depth
+  surface. This is full coverage of the six depth-active scene windows, not a
+  continuous music-synchronized eight-scene playback qualification.
+
+  | Scene | Scale | Present p50 on/off (ms) | Present p95 on/off (ms) | Intervals over budget on/off |
+  | --- | ---: | ---: | ---: | ---: |
+  | P1 | 1 | 6.94 / 6.94 | 6.99 / 6.97 | 0 / 0 |
+  | P1 | 2 | 6.95 / 6.95 | 7.54 / 7.39 | 0 / 0 |
+  | P1 | 4 | 25.14 / 22.16 | 31.02 / 24.59 | 328 / 328 |
+  | P2 | 1 | 6.94 / 6.94 | 7.11 / 6.97 | 2 / 0 |
+  | P2 | 2 | 14.85 / 12.92 | 18.54 / 16.42 | 312 / 101 |
+  | P2 | 4 | 48.08 / 43.90 | 64.62 / 52.98 | 471 / 471 |
+  | P3 | 1 | 6.94 / 6.94 | 6.97 / 6.96 | 0 / 0 |
+  | P3 | 2 | 6.94 / 6.94 | 6.97 / 6.97 | 0 / 0 |
+  | P3 | 4 | 16.97 / 15.89 | 18.95 / 17.43 | 448 / 357 |
+  | P4 | 1 | 6.94 / 6.94 | 6.99 / 6.97 | 1 / 1 |
+  | P4 | 2 | 12.89 / 11.87 | 14.87 / 13.25 | 38 / 6 |
+  | P4 | 4 | 44.83 / 40.92 | 54.71 / 46.54 | 452 / 452 |
+  | P5 | 1 | 7.04 / 6.94 | 11.46 / 7.95 | 2 / 0 |
+  | P5 | 2 | 21.77 / 20.64 | 25.91 / 23.53 | 138 / 136 |
+  | P5 | 4 | 82.52 / 76.29 | 100.70 / 88.90 | 219 / 219 |
+  | P8 | 1 | 6.94 / 6.94 | 7.02 / 6.99 | 1 / 0 |
+  | P8 | 2 | 11.53 / 10.12 | 14.81 / 13.44 | 36 / 14 |
+  | P8 | 4 | 38.33 / 35.47 | 43.94 / 40.58 | 558 / 558 |
+
+  Depth adds renderer CPU in every scale-4 scene; the on/off CPU gap widens
+  with sample count, while the sample-rejection rate remains below 0.7% in
+  P2/P5. The results therefore confirm a measurable, correctness-driven cost,
+  not a general performance benefit. The captured windows use unpaced,
+  audio-disabled timeline replay and automated worker selection. They qualify
+  repeatable CPU throughput and presentation intervals per scene, not live
+  audio synchronization or a continuous full-demo run. Reports are retained
+  under `port/build/Release/depth-perf-{on,off}-all-*` (ignored build output).
 
 ### P3 — Preserve compatibility and retire redundant work safely
 
