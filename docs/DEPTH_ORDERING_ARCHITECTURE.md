@@ -33,7 +33,7 @@ depth-format work.
 | --- | --- |
 | **Implemented** | Original/exact scene-specific painter sorting; enhanced P1-P5/P8 camera-space clipping, projection, perspective UV interpolation, and per-pixel inverse-depth tests for opaque triangles; one positive view-depth convention with larger reciprocal depth always nearer; deterministic first-submitted ownership when reciprocal depths encode to the same float, including duplicate geometry and P4 palette-offset materials. |
 | **Partially implemented** | P1/P3/P4/P8 scene adapters still transform source geometry and UVs using scene-specific code before camera submission, and retain scene-specific depth scale/offset values at that input boundary. Legacy integer screen-projected input remains depth-disabled and affine. Legacy scene sorts remain as deterministic tie and pass order. P5's off-screen 3D reflection still uses the legacy painter drawer. A blended-geometry policy is specified but no current scene submits blended 3D content, so there is no runtime transparent queue or no-write depth path. |
-| **Not implemented** | Hierarchical Z/occlusion rejection; depth on the exact path; scene-wide proof that removing painter sorts preserves intended images; higher-precision depth storage for resolving distinct depths that collapse to the same float. |
+| **Not implemented** | Hierarchical Z/occlusion rejection; depth on the exact path; higher-precision depth storage for resolving distinct depths that collapse to the same float. No painter sort has been approved for production removal: the tested reorder regressed CPU and changed P1/P4 output. |
 
 ## Renderer paths and actual depth use
 
@@ -61,7 +61,7 @@ legacy projected adapter for P1/P3/P4/P8.
 | **P1 — oko + szklo** | Per-face key is the low 16 bits of the three transformed vertex Z values summed with 16000. Shared radix sort orders that key ascending; `show` walks the resulting table forwards. The scene uses an integer projected-space backface test. | Double camera-space input reaches the shared clip/project path; prepared opaque polygons use per-pixel reciprocal-depth testing. The screen-projected adapter remains depth-disabled. | Per-pixel depth resolves opaque intersections; original order remains the equal-depth tie order. Legacy key wrap remains in the exact route. |
 | **P2 — swiatynia city** | World instances are sorted far-to-near using camera-forward `zet`; each object then sorts faces by a biased sum of its three vertex depths shifted right four bits. Neither stage writes or tests per-pixel depth. | `p2loop` retains visibility and world ordering; `p2draw` retains face ordering and submits camera-space triangles. Type-0 point objects use the camera-space point adapter while the enhanced frame is active. Main-scene captures had no point submissions. | The captured main world uses per-pixel depth for opaque triangles. The shared point path uses the same depth surface, though the P2 capture window does not exercise it. `sloneczko` and the `pikus` water-picture stage are direct indexed 2D composition. |
 | **P3 — tunel + wygibasy** | Uses the same low-16-bit sum-of-three-Z key and forward walk as P1, plus its own two-map indexed face mapper and screen-space backface test. | Camera-space clipping/projection and perspective interpolation use per-pixel depth; the two indexed maps still use nearest sampling for their byte-index addition. | Per-pixel depth resolves opaque intersections; original order remains the equal-depth tie order. |
-| **P4 — processorek Nevosolek** | Builds a per-face camera-space center key `p_z + 12000`, rejects centers outside scene bounds, radix sorts, then walks the sorted table backwards. | Double camera input and shared clipping/projection use per-pixel depth. Scene sorting and group submission remain as stable tie and pass order until the scene-wide audit completes. | Per-pixel depth resolves opaque overlap; current legacy traversal determines equal-depth ownership. |
+| **P4 — processorek Nevosolek** | Builds a per-face camera-space center key `p_z + 12000`, rejects centers outside scene bounds, radix sorts, then walks the sorted table backwards. | Double camera input and shared clipping/projection use per-pixel depth. Scene sorting and group submission remain as stable tie and pass order after the scene-wide audit. | Per-pixel depth resolves opaque overlap; current legacy traversal determines equal-depth ownership. |
 | **P5 — torus ustep village** | Uses the P2 two-level painter scheme. The world key is shifted right four bits before sorting; the per-object face sort also discards four low bits from each vertex depth before summing. | Main-world triangles and any type-0 points submitted by `p2draw` use per-pixel inverse depth. Captured main-scene frames contained no point submissions. Before that batch, `rysujCiulusa` draws a mirrored object to `_screen` with `vk_prepare_object`/`vk_draw_object` outside an enhanced frame; it uses the legacy painter path and copies its result into `_waterWorld`. | Main-world opaque geometry is depth-resolved. The off-screen 3D reflection is not; it is a separate compatibility render and remains a known visibility limitation. Water ripple updates, sun sprite, and palette work are ordered auxiliary passes. |
 | **P6 — gratki** | Indexed bump-map effect; no mesh, face sort, or depth test. | Compatibility indexed effect and presentation path. | No 3D visibility problem. |
 | **P7 — gratki + woda** | Indexed image/ripple-page effect; no mesh, face sort, or depth test. | Compatibility indexed effect and presentation path. | No 3D visibility problem. |
@@ -878,33 +878,86 @@ array when enabled.
 
 ### P3 — Preserve compatibility and retire redundant work safely
 
-- [ ] Require bit-identical exact-route frame captures before and after any
+- [x] Require bit-identical exact-route frame captures before and after any
   shared-renderer change.
-- [ ] After every enhanced 3D scene passes paired captures across motion and
-  transition boundaries, remove only the painter sorts that no longer serve
-  compatibility, tie ordering, or a separate pass contract.
-- [ ] Keep DOS source and exact-renderer behavior isolated from enhanced depth
-  migration; record unavoidable visual differences explicitly.
+
+  The pre-depth source revision (`1654f0c`) and current enhanced-era source were
+  rebuilt with the local VS2026/NASM toolchain. A paced exact run recorded a
+  VBL/ModPos timeline for each scene; both builds then replayed that identical
+  trace unpaced with `--renderer=exact`. The per-present VBL/ModPos sequences
+  matched, and SHA-256 over each complete `frames.raw` stream matched. Each
+  record includes all 64,000 indexed pixels and the 768-byte palette. Across
+  P1-P8 this verifies 17,726 bit-identical presentations. This is source-revision
+  parity: the rebuilt pre-depth executable SHA-256 was
+  `a38f31aa4b23330a9eef6cdec9977de9ef5ec6109a25a1597785ac274d88c4c9`, and the
+  current executable used for replay was
+  `d7062e1485d8c0a556b93f1a99bd94faae02f4c0cabd137112adb1bd4b022c4c`. The
+  rebuilt pre-depth executable is not byte-identical to the older executable
+  (`d36041e3382559360ae7d6cebf4c8af98a2776a1b36f5a32b7540efb0ad7b35e`) whose
+  hash is recorded in the archived capture fixture.
+
+  | Scene | Frames | Identical raw-stream SHA-256 |
+  | --- | ---: | --- |
+  | P1 | 1,901 | `80b19c9ec0c0da342169c737d0ebc3adb85a2a8470feee11004742da6e72fa87` |
+  | P2 | 3,536 | `6bf5d93642214fa35d5c5319b319433f5a7ecc1a38cedfca95ebd49316791efe` |
+  | P3 | 973 | `063780cc17f2156008fb0a30d4318b8dcfb95bb0a936a3702163116e6c2c81b9` |
+  | P4 | 2,648 | `08e18d542a0ee0ddfdff492fc003e3a020944e8d639b38c0ecb747fa63fca412` |
+  | P5 | 3,434 | `74833fd16778b81c83aeff92640169fd87736302adba4be988b4f5a0db16af60` |
+  | P6 | 541 | `ecc76ceb5faded99d00953ff2203375982d7f4f57a3056de9fa345aa440c2d41` |
+  | P7 | 1,810 | `82b9bc2d512dafd7c78c35cf34f2951316855422f6e1edfce3ae90dd5c3fc94a` |
+  | P8 | 2,883 | `baf1d9aa331db9023b68e21632ad234485c5eece1fec0ac3a7c71f7acd3f5f0b` |
+
+- [x] Audit painter sorts after paired motion/transition captures; remove only
+  sorts shown to be redundant.
+
+  The enhanced depth-on/off captures exercise the full selected windows for
+  every 3D scene (P1-P5 and P8), including their motion and scene-boundary
+  transitions. P2.2 also tested front-to-back ordering across all six scenes.
+  That candidate changed indexed output in P1 and P4 and regressed CPU p50 in
+  every scene, so it was removed. No remaining sort met the evidence gate for
+  removal. The P1/P3/P4/P8 face radix walks remain the exact-compatible
+  submission order and deterministic equal-depth tie order; P2/P5 retain the
+  world-instance and per-object face ordering used by their shared world walk;
+  P5's off-screen reflection remains a separate legacy painter pass. No sort
+  was removed from production.
+
+- [x] Keep DOS source and exact-renderer behavior isolated from enhanced depth
+  migration; document the observed visual differences.
+
+  The source changes since `1654f0c` are confined to `docs/` and `port/`; the
+  original DOS tree, its read-only mirror, and the shipped release were not
+  changed. The paired exact captures above show no indexed-image or palette
+  difference between the pre-depth source revision and the current exact path.
+  DOS runtime behavior was not rebuilt or qualified because its external EOS
+  toolchain is not part of this repository.
+
+  Enhanced depth-on/off runs produced different indexed-image hashes in 12,386
+  of 14,922 paired presentations; all 14,922 palette hashes matched. This is
+  the expected image change when opaque overlaps select the nearest surface
+  instead of following painter overwrite order. It is separate from exact-mode
+  output. The captures establish where output changed, but a hash alone does
+  not certify the artistic intent of every changed pixel. The P5 reflection
+  remains painter-ordered, and there is no active blended 3D material; those
+  visibility cases remain open architecture limits.
 
 ## Evidence boundary
 
-This document began as a source audit. P0.1-P0.3, P1.1-P1.5.3, and the P2
-pass-policy audit have since
-been implemented or validated and exercised with unit tests, scene smokes, and
-paired raw captures where noted. P1.1's sampled renders show depth active in the default camera-space
-paths and preserve exact-route hashes. The captures cover bounded timeline
-windows and selected poses; they are not a full-frame-by-frame visual sign-off.
-The two-repeat scale-1 depth on/off benchmark is directional host evidence, not
-the required scale 1/2/4 and all-scene performance qualification. The remaining
-checklist items still need implementation and their stated validation gates.
+P0-P3, the depth-tested scene integration, pass-policy audit, and benchmark
+checklist are complete. The exact-route compatibility gate compared 17,726
+presentations across all eight scenes using identical replayed VBL/ModPos
+traces. Enhanced depth-on/off qualification covered 14,922 presentations per
+setting across P1-P5/P8 at scales 1, 2, and 4, with two repeats, no renderer
+fallbacks, stable repeated hashes, and separate CPU/pacing measurements.
+These are bounded per-scene captures and host measurements, not an uninterrupted
+audio-synchronized full-demo qualification, DOS hardware test, or visual sign-off
+for every changed enhanced pixel.
 
-The renderer unit suite now also submits camera-space near/far triangles in
-both orders and checks that the active depth policy picks the same nearest
-surface. The projected adapter fixture verifies that its depth policy remains
-unused. Production-scene depth routing is additionally checked through
-per-frame `frames.csv` depth counters and synchronized captures; validation of
-every motion phase remains open under later checklist items. The P2 pass-policy
-test validates all 8 scene plans, every pass classification, main versus
-auxiliary depth access, zero-key cutouts, and the disabled P2 sprite declaration.
-There is no active blended 3D material to validate; the no-write/back-to-front
-rule is a documented future contract, not a rendering feature.
+The renderer unit suite submits camera-space near/far triangles in both orders
+and checks that the active depth policy picks the same nearest surface. The
+projected adapter fixture verifies that its depth policy remains unused.
+Production-scene depth routing is checked through per-frame `frames.csv` depth
+counters and synchronized captures. The P2 pass-policy test validates all 8
+scene plans, every pass classification, main versus auxiliary depth access,
+zero-key cutouts, and the disabled P2 sprite declaration. There is no active
+blended 3D material to validate; the no-write/back-to-front rule remains a
+future feature contract, not a rendering capability.
