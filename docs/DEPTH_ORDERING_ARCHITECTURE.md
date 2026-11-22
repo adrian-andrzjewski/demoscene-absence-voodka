@@ -1,0 +1,389 @@
+# Depth Ordering and Visibility Architecture
+
+## Scope and conclusion
+
+This report follows visibility and draw order through the original DOS demo,
+the native port's exact compatibility renderer, the enhanced CPU renderer, and
+the separate model inspection tools. The eight demo parts do not all render
+3D: P1-P5 and P8 submit mesh geometry; P6 and P7 are indexed 2D effects.
+
+The original DOS path and the native exact path are painter renderers. They
+sort faces or object instances with compact scene-specific integer keys, then
+write opaque indexed pixels in that order. They have no per-pixel depth test.
+The enhanced renderer is only partly a depth renderer today. P2/P5 camera-space
+triangles use a per-pixel inverse-depth test by default, on top of retained
+scene and face painter sorting. P1/P3/P4/P8 use the shared camera clipping,
+projection, and perspective-attribute path by default, but the common prepared
+polygon routine explicitly turns depth testing off for those commands. Their
+occlusion still comes from the legacy painter submission order. The global
+depth option therefore does not mean that every enhanced 3D scene uses depth
+ordering.
+
+| Status | What code currently does |
+| --- | --- |
+| **Implemented** | Original/exact scene-specific painter sorting; enhanced P2/P5 camera-space clipping and perspective UV interpolation; enhanced P2/P5 per-pixel inverse-depth testing when depth is enabled; tiled rasterization with deterministic submission order. |
+| **Partially implemented** | Enhanced P1/P3/P4/P8 camera-space transforms, clipping, projection, and perspective-correct UV interpolation. Their per-pixel depth test is disabled, and their existing scene ordering remains authoritative. The separate projected compatibility input is also depth-disabled and uses constant reciprocal depth. |
+| **Not implemented** | One shared depth policy for all opaque 3D scenes; a general transparent-depth contract; hierarchical Z/occlusion rejection; a depth buffer on the exact path; scene-wide proof that replacing painter order preserves intended images. |
+
+## Renderer paths and actual depth use
+
+There are three materially different paths in the repository:
+
+1. **Original DOS renderer:** TASM scene code, shared radix-sort support,
+   indexed scan converters, and no Z buffer.
+2. **Native exact renderer:** NASM x64 compatibility code preserves the
+   scene-owned order and raster behavior. Its shared engine sort remains a
+   four-pass radix sort; P2/P5's world-object sort is a stable insertion sort
+   port. It also has no per-pixel depth surface.
+3. **Enhanced reference renderer:** tiled C++ triangle preparation and
+   rasterization. `VOODKA_REFERENCE.exe` defaults to this path with depth
+   enabled globally; `--renderer=exact` selects the compatibility path and
+   `--enhanced-depth=off` disables the enhanced depth surface.
+
+The table describes what each scene actually uses. “Camera input” means the
+enhanced default submission path; `--enhanced-input=projected` selects the
+legacy projected adapter for P1/P3/P4/P8.
+
+| Scene | DOS and exact ordering | Enhanced default | Effective occlusion |
+| --- | --- | --- | --- |
+| **P1 — oko + szklo** | Per-face key is the low 16 bits of the three transformed vertex Z values summed with 16000. Shared radix sort orders that key ascending; `show` walks the resulting table forwards. The scene uses an integer projected-space backface test. | Double camera-space input reaches the shared clip/project path. Reciprocal depth is retained for perspective UV recovery, but the prepared polygon sets `depthTest=false`. | Painter order only. Intersections and key wrap/quantization remain unresolved. |
+| **P2 — swiatynia city** | World instances are sorted far-to-near using camera-forward `zet`; each object then sorts faces by a biased sum of its three vertex depths shifted right four bits. Neither stage writes or tests per-pixel depth. | `p2draw` still sorts the world and each object's faces, then submits camera-space triangles. Prepared world triangles retain the default `depthTest=true`; the inverse-depth surface is active by default. | Per-pixel depth selects the nearest submitted opaque fragment even when the approximate object/face painter order is wrong. Separate scene effects still obey their scheduled passes. |
+| **P3 — tunel + wygibasy** | Uses the same low-16-bit sum-of-three-Z key and forward walk as P1, plus its own two-map indexed face mapper and screen-space backface test. | Camera-space clipping/projection and perspective interpolation are active. The common projected-polygon preparation disables the depth test; the two indexed maps still use nearest sampling for their byte-index addition. | Painter order only. Camera-space depth is not used for visibility. |
+| **P4 — processorek Nevosolek** | Builds a per-face camera-space center key `p_z + 12000`, rejects centers outside scene bounds, radix sorts, then walks the sorted table backwards. | Double camera input and shared clipping/projection are enabled. The polygon path sets `depthTest=false`; scene sorting and group submission remain relevant. | Painter order only. The depth value used for perspective UVs does not resolve overlapping faces. |
+| **P5 — torus ustep village** | Uses the P2 two-level painter scheme. The world key is shifted right four bits before sorting; the per-object face sort also discards four low bits from each vertex depth before summing. | Same enhanced world-triangle route as P2: painter order is retained, and the default prepared triangles use per-pixel inverse depth. | Per-pixel depth resolves opaque world-triangle visibility. Water, mirror, ripple, and palette work still follows the scene's separate pass order. |
+| **P6 — gratki** | Indexed bump-map effect; no mesh, face sort, or depth test. | Compatibility indexed effect and presentation path. | No 3D visibility problem. |
+| **P7 — gratki + woda** | Indexed image/ripple-page effect; no mesh, face sort, or depth test. | Compatibility indexed effect and presentation path. | No 3D visibility problem. |
+| **P8 — nad czerwonym lampa** | Uses a per-face center key `p_z + 8000`, scene-specific bounds, a forward walk through the sorted table, and face-specific backface exceptions. | Double camera input and shared clipping/projection are enabled. The prepared polygon still sets `depthTest=false`; original painter order is retained. | Painter order only. |
+
+Primary code references: [shared DOS radix sort](../demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM#L584), [P1 face ordering](../demoscene-absence-voodka-master/CODE/P1/P1.ASM#L529), [P3 face ordering](../demoscene-absence-voodka-master/CODE/P3/P3.ASM#L614), [P4 face-center key and reverse walk](../demoscene-absence-voodka-master/CODE/P4/P4.ASM#L1143), [P8 face-center key and forward walk](../demoscene-absence-voodka-master/CODE/P8/P8.ASM#L1230), [world visibility](../demoscene-absence-voodka-master/CODE/P5/VIRTUAL.INC#L103), [P2 world sort](../demoscene-absence-voodka-master/CODE/INC/VIRSORT.PM#L5), [P5 world sort](../demoscene-absence-voodka-master/CODE/P5/VIRSORT.PM#L5), and [P2/P5 face sort](../demoscene-absence-voodka-master/CODE/P5/BITSORT.PM#L32).
+
+The separate `VIRTUAL.exe` port loads and reports object records, then idles; it
+does not render a 3D scene ([`virtual_main.cpp`](../port/platform/virtual_main.cpp#L1)).
+The asset viewer is a diagnostic D3D11 model viewer, not the demo renderer. It
+allocates a D24/S8 depth texture, clears it, and binds its view, but its source
+does not explicitly create or bind a depth-stencil state, so it relies on the
+D3D11 context's default state rather than an explicit viewer policy
+([`renderer.cpp`](../port/tools/asset_viewer/renderer.cpp#L78)). The demo's D3D11
+presentation layer displays the indexed frame; it does not render the demo's
+3D triangles with a GPU Z buffer.
+
+## Algorithms, keys, and precision
+
+### Original DOS and exact compatibility path
+
+#### Coordinate spaces and precision
+
+The sort keys are formed before screen projection, but they are not expressed
+in one common depth space. P1/P3 use transformed vertex Z words and then
+project with scene offsets 3600 and 6200. P4/P8 transform object vertices into
+their scene camera coordinates, derive a face center, and use distinct
+projection denominators and key biases. P2/P5 compute camera-forward depth
+from each world-record origin for world ordering, then use transformed
+camera-space vertex depths for the per-object face key. Their authored world
+and mesh coordinates use the legacy fixed-unit representation described in
+[`WORLD_ARCHITECTURE.md`](WORLD_ARCHITECTURE.md#L249).
+
+That means a “depth key” can refer to a transformed vertex sum, a face center,
+or an object origin, depending on the stage. The values are not directly
+comparable between scenes or even between the world and face sort stages of
+P2/P5. The DOS and exact routes narrow these values through 16-bit words before
+sorting; projection also writes integer screen coordinates. P1/P3/P4/P8's
+enhanced V2 camera contract instead carries double camera positions and double
+UV lanes, although many authored UVs still originate as 8.8 values. P2/P5's
+enhanced triangle contract carries int32 camera XYZ and packed 8.8 UVs, which
+the C++ preparation promotes to double after the legacy scene transforms. The
+enhanced arithmetic therefore preserves precision present at its input; it
+cannot restore precision already lost in a scene transform or asset field.
+The contracts are defined in
+[`enhanced_renderer.h`](../port/platform/enhanced_renderer.h#L197) for P2/P5
+and [`enhanced_renderer.h`](../port/platform/enhanced_renderer.h#L244) for the
+double camera V2 route.
+
+#### Sort structures and keys
+
+The shared engine sorter allocates scratch for 1200 dwords per each of 16
+buckets and performs four stable least-significant-digit passes, one nibble at
+a time. It therefore sorts only bits 0-15 of each packed dword. Higher bits
+carry the face or record index, but do not contribute to the sort key. Stable
+scatter/gather keeps source order for equal low-16-bit keys. The P2/P5 sort
+macros use the same four-nibble idea with 1000-entry bucket capacity; their
+descending variants gather buckets 15 down to 0.
+
+The keys are heuristics, not geometric visibility tests:
+
+- P1/P3 sum three transformed vertex Z words, add 16000 in a 16-bit register,
+  and use that low word. This is proportional to a face centroid only while
+  the sum does not wrap; no division is needed for ordering, but precision is
+  limited to the wrapped 16-bit sum.
+- P4/P8 use a transformed face center, scene-specific bias, center bounds, and
+  a direction encoded partly in traversal (P4 backwards, P8 forwards). Scene
+  depth offsets and signed ranges differ, so raw key values are not comparable
+  between parts.
+- P2/P5 first order world records by the camera-forward depth of each record's
+  origin. They then order each object's faces by a sum of three `z >> 4`
+  values plus 15000. P5 additionally shifts the world key by four. This loses
+  low depth bits and allows one object's faces to interleave only with that
+  object's other faces, not with faces from another object.
+
+These routines have no per-fragment visibility data. A face center or world
+origin can be a poor proxy for the depths of a large polygon. Sorting cannot
+produce a valid total order for intersecting surfaces or cyclic overlap. A
+16-bit wrap can invert distant keys, and quantized ties leave visibility to
+source order. Scene-specific backface tests remove some faces but do not solve
+front-to-back visibility; their 16-bit projected-area arithmetic has its own
+overflow and winding constraints.
+
+The exact scene paths also do not share a camera-space triangle clipper. They
+use scene-specific center bounds, vertex rejection, projected scan bounds, or
+mapper clipping. Those rules can reject or bound work, but they do not
+consistently clip a partially visible triangle against the camera near, far,
+and side planes before perspective division.
+
+The exact port keeps these compatibility contracts. The P2/P5 world sorter in
+[`vvis.asm`](../port/core/engine/vvis.asm#L183) is a stable insertion sort over
+`(int16)low16(zet) >> shift`, using the profile's direction. Its worst case is
+O(n²), compared with four radix passes in DOS. The measured scene sizes are
+small (212 world records in P2 and 45 in P5), so this is bounded work; face
+sorting still uses the ported four-pass radix path in
+[`p2draw.asm`](../port/core/engine/p2draw.asm#L400). P1/P3/P4/P8 use the shared
+ported sorter. Exact triangle drawing remains painter-based throughout.
+The insertion-sort worst-case comparison counts at those scene sizes are
+22,366 for P2 and 990 for P5; this is not a likely frame bottleneck, but it is
+quadratic if the world sizes grow.
+
+### Enhanced renderer
+
+The app initializes the enhanced options with `zbuffer=1` by default
+([`app.cpp`](../port/platform/app.cpp#L451)). The renderer owns a float depth
+array, clears it to 0 at frame start, and stores positive reciprocal depth
+`q=1/z`. Because larger `q` is nearer, a fragment passes when its interpolated
+`q` is strictly greater than the stored value. Raster interpolation uses
+double intermediates and stores accepted depth as float. Equality fails, so
+the first submitted fragment wins exact-depth ties. This is deterministic
+because the tile binner scatters primitives in submission order and does not
+sort within a tile ([`enhanced_tile_binner.h`](../port/platform/enhanced_tile_binner.h#L81)).
+
+The world-triangle route reaches `prepareTriangle`; its `PreparedPrimitive`
+defaults to `depthTest=true` ([`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp#L865),
+[`prepareTriangle`](../port/platform/enhanced_renderer.cpp#L4175)). P2/P5 submit
+these camera-space inputs after their existing painter traversal
+([`p2draw.asm`](../port/core/engine/p2draw.asm#L379)). They clip against the
+shared six-plane camera frustum, project, and interpolate reciprocal depth and
+UV-over-depth values. Per-sample depth testing then rejects fragments behind
+the current opaque surface before texture sampling and color resolve.
+
+The P1/P3/P4/P8 camera input route also computes camera-space reciprocal depth
+and perspective-correct attributes, but converges on
+`prepareProjectedPolygon`, where `primitive.depthTest=false` is assigned for
+each output triangle ([`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp#L4488)).
+The projected compatibility input goes through the same disabled path and
+uses constant `invDepth=1`, preserving affine legacy UV mapping. This is why
+the global `--enhanced-depth=on` setting does not enable occlusion for those
+four scenes. Their reciprocal depth is useful for perspective UV recovery,
+not hidden-surface removal. The renderer's pixel-level depth compare and write
+are visible in [the raster loop](../port/platform/enhanced_renderer.cpp#L6624).
+
+At default scale 2, a 320x200 frame has 640x400 internal samples, so the float
+depth array occupies about 0.98 MiB; scale 4 uses about 3.91 MiB. The array is
+allocated and cleared whenever global depth is enabled, including frames whose
+prepared geometry has depth testing disabled. P1/P3/P4/P8 therefore pay this
+clear/storage cost without getting depth occlusion. Adaptive anti-aliasing has
+a separate per-refinement-sample depth array when enabled.
+
+## Accuracy, artifacts, and performance
+
+### What improves
+
+- **P2/P5 opaque overlaps:** per-pixel depth no longer depends on approximate
+  world-origin or per-object face order. Intersecting opaque triangles can
+  choose the nearest surface independently at each covered sample, provided
+  their submitted camera-space depths and clipping are valid.
+- **Camera-space preparation:** enhanced scene inputs clip against near, far,
+  and side planes before divide. That avoids projecting arbitrary behind-camera
+  vertices as the old integer screen-coordinate routes did.
+- **Perspective interpolation:** the camera-space path interpolates `1/z`,
+  `u/z`, and `v/z`, then divides attributes by reciprocal depth. This reduces
+  the affine texture distortion of the projected compatibility path.
+- **Parallel ownership:** tiles have disjoint pixel writes, so depth comparison
+  and update need no cross-worker atomic operation. Submission order remains
+  deterministic within each tile.
+
+### Remaining limitations
+
+- **Coverage is partial:** P1/P3/P4/P8 still have painter-only occlusion even
+  though they already carry camera depth. This is the largest correctness gap
+  for the stated all-scenes goal.
+- **P4 overlap vulnerability:** its enhanced triangles explicitly opt out of
+  the depth test. A face-center sort cannot guarantee visibility between
+  nested or overlapping surfaces, including the outer/inner sphere case raised
+  during prior P4 debugging. This identifies an architectural gap; it does not
+  by itself identify which mesh or frame caused a particular visual artifact.
+- **Painter order still runs in P2/P5:** the Z buffer repairs opaque triangle
+  visibility, but redundant sorting and per-object ordering remain. They can
+  still affect equal-depth ties and scene effects outside the submitted
+  triangle batch.
+- **No explicit transparency contract:** the depth path is suitable for
+  opaque indexed triangles. Any future blended, keyed, or order-dependent
+  surface needs an explicit depth-test/depth-write policy. A normal opaque Z
+  write would incorrectly hide later transparent fragments.
+- **No hierarchical Z:** current tile rejection proves that a triangle covers
+  no sample in a tile; it does not prove that the tile is already occluded by
+  nearer geometry. There is no per-tile depth range or early occlusion cull.
+- **Depth is not infinite precision:** camera and interpolation math uses
+  doubles in important enhanced paths, but the stored depth value is float.
+  Very close surfaces, coplanar overlays, and equal-depth samples remain
+  sensitive to input precision and the strict first-writer tie rule.
+- **Unnecessary depth bandwidth:** the global depth array is cleared even when
+  all current scene triangles disable depth. Conversely, P2/P5's far-to-near
+  painter submission is not arranged to maximize early rejection of hidden
+  fragments; most fragments pass before nearer surfaces arrive.
+- **The exact route stays legacy:** no software depth surface is present on the
+  shipped exact path, by design. It preserves the original output contract
+  rather than applying these visibility changes.
+
+### Painter versus depth and other options
+
+| Method | Strengths | Limitations | Fit here |
+| --- | --- | --- | --- |
+| Painter sorting | Small memory footprint; preserves the DOS image and intentional draw sequence; cheap when objects are simple and non-intersecting. | One scalar key cannot represent per-pixel order for intersecting or cyclically overlapping polygons. Object-center and face-center keys fail for large depth spans. | Keep for exact compatibility, transparent passes, deterministic tie policy, and scene scheduling. Do not use as the sole visibility mechanism for general opaque 3D. |
+| Per-pixel Z buffer | Correct nearest opaque surface per sample; independent of submission order; handles intersecting triangles and partial occlusion. | Costs depth storage and bandwidth; needs reliable camera depth and clipping; coplanar geometry still ties or fights; not sufficient for transparency. | Recommended default for all enhanced opaque mesh scenes. Existing P2/P5 path establishes a usable implementation to generalize. |
+| BSP / polygon splitting | Can establish an order for fixed polygon sets and some intersecting geometry without a per-pixel buffer. | Splitting can grow geometry; dynamic camera/object transforms require rebuilds; cyclic or translucent cases remain complex. | Poor primary fit for eight animated, camera-driven scenes. Consider only for static specialized effects. |
+| A-buffer / order-independent transparency | Represents multiple fragments where conventional Z writes lose transparency order. | High and variable CPU memory/work; more complex resolve; likely too costly for the current DOS-style indexed effects without evidence of need. | Reserve for a measured transparent scene requirement. Start with explicit back-to-front transparent lists and no depth writes. |
+
+## Recommended reusable architecture
+
+1. **Make depth a batch/material contract.** Define explicit opaque,
+   cutout, blended, and overlay policies: depth compare, depth write, tie rule,
+   and color/index operation. Do not infer depth behavior from a scene ID or
+   from one global `zbuffer` flag.
+2. **Use one camera-space input contract for all enhanced 3D geometry.** Every
+   scene should submit pre-narrowing positions, source UVs, and stable primitive
+   identity. Centralize camera transform, six-plane clipping, projection,
+   perspective division, and depth setup. Keep exact screen-space submission
+   available for compatibility replay and legacy comparisons.
+3. **Use per-sample depth for opaque triangles in every 3D scene.** Carry a
+   single documented positive view-depth convention through clipping and
+   projection. Interpolate reciprocal clip W (or equivalent positive view
+   depth) and attributes-over-W; test and write depth with a documented
+   monotonic comparison. Keep painter order only for equal-depth ties and
+   explicit ordered passes, not as a competing opaque visibility rule.
+4. **Separate transparency and scene composition.** Opaque world geometry
+   writes depth. Transparent geometry depth-tests but normally does not write
+   depth and is submitted back-to-front, or uses a separately justified
+   order-independent method. Logos, palette flashes, water/picture stages,
+   and full-screen effects remain explicit later passes with documented depth
+   state.
+5. **Keep tile determinism and optimize after correctness.** Preserve exclusive
+   tile ownership. Measure tile-local depth storage or lazy tile clears,
+   front-to-back opaque order, and conservative hierarchical-Z rejection. Any
+   primitive reordering must leave material side effects and transparent
+   scheduling unchanged.
+6. **Retire legacy sorts only after evidence.** Keep their order for the exact
+   renderer. In enhanced scenes, remove redundant world/face sorts only after
+   depth-on captures prove the intended image at representative poses and full
+   scene transitions. Preserve a stable submission ID for equal-depth output.
+
+## Prioritized implementation and validation checklist
+
+### Implementation progress
+
+- **P0.1 — observable scene depth policy: complete.** The enhanced renderer
+  now exposes `vk_enhanced_get_last_depth_stats_v1` when renderer statistics
+  are enabled. `VoodkaEnhancedDepthStatsV1` reports the global
+  `zbuffer_configured` option separately from the per-frame
+  `prepared_depth_test_primitives` and `effective_depth_test_primitives`;
+  `status` distinguishes disabled, configured-but-unused, active, and exact
+  fallback frames, while `depth_buffer_bytes` reports the allocated float
+  surface size. This does not change scene submission or rendering behavior.
+  The renderer unit suite verifies a depth-active camera frame, a depth-off
+  painter frame, and a projected scene configured for Z but submitting no
+  depth-enabled primitives. Release build and all 48 unit tests passed on
+  2026-11-22. Runtime scene captures and performance qualification remain open
+  checklist items.
+
+### P0 — Establish the observable contract
+
+- [x] Document the current scene-to-depth policy in code-facing API terms;
+  make a depth-enabled scene distinguishable from a globally enabled but
+  depth-disabled one.
+- [ ] Capture exact and enhanced output with matching ModPos **and VBL/frame
+  phase** for P1, P2, P3, P4, P5, and P8 before changing their visibility.
+- [ ] Add renderer-level cases for equal-depth ties, near/far overlap rendered
+  in both submission orders, intersecting triangles, and triangles crossing
+  each of the six clip planes. Compare against a double-precision reference.
+
+### P1 — Complete opaque depth coverage
+
+- [ ] Enable and verify per-pixel depth for the default camera-space paths in
+  P1/P3/P4/P8. Confirm those faces receive valid positive depth and that the
+  exact fallback remains painter-compatible.
+- [ ] Audit P2/P5's world and face submission for any triangle or point path
+  that bypasses depth, and document which separate scene passes intentionally
+  remain ordered.
+- [ ] Replace per-scene depth offsets and sort-direction assumptions in the
+  enhanced path with a common documented view-depth convention. Keep adapters
+  for original scene conventions at submission boundaries.
+- [ ] Define opaque depth ties explicitly; test coplanar faces, duplicate
+  geometry, and material overlays so output does not depend accidentally on
+  source enumeration.
+
+### P1 — Preserve attributes and clipping correctness
+
+- [ ] Keep source position and UV precision until shared clipping. Validate
+  generated clip vertices preserve depth and every UV lane through near/far/
+  side intersections.
+- [ ] Verify double-precision reference results across near/far extremes,
+  nearly parallel edges, very small triangles, and camera profiles with
+  different source depth signs.
+- [ ] Exercise P3's dual indexed-map operation and P4/P8 palette-offset
+  materials under depth reordering; preserve their exact per-triangle color
+  semantics.
+
+### P2 — Add explicit non-opaque and overlay rules
+
+- [ ] Classify every material/pass as opaque, cutout, blended, or overlay.
+- [ ] For transparent content, depth-test without depth writes and provide a
+  deterministic back-to-front list first. Add A-buffer or approximate OIT only
+  if captures show a requirement that sorting cannot meet.
+- [ ] State which water, mirror, sun, logo, picture, flash, and palette passes
+  read/write scene depth and which intentionally bypass it.
+
+### P2 — Optimize measured depth cost
+
+- [ ] Skip depth allocation/clear for frames with no depth-tested primitives;
+  measure clear bandwidth by scene and configured scale.
+- [ ] Benchmark front-to-back opaque submission and conservative hierarchical
+  tile depth rejection against the current painter order. Keep only variants
+  that improve full-scene CPU time without changing captures.
+- [ ] Compare full-frame and tile-local depth storage for cache behavior,
+  memory use, worker scaling, and adaptive-AA samples.
+- [ ] Record performance at scale 1, 2, and 4 with depth on/off, including
+  P2/P5 overdraw and all-scene playback. Report CPU time and frame pacing
+  separately.
+
+### P3 — Preserve compatibility and retire redundant work safely
+
+- [ ] Require bit-identical exact-route frame captures before and after any
+  shared-renderer change.
+- [ ] After every enhanced 3D scene passes paired captures across motion and
+  transition boundaries, remove only the painter sorts that no longer serve
+  compatibility, tie ordering, or a separate pass contract.
+- [ ] Keep DOS source and exact-renderer behavior isolated from enhanced depth
+  migration; record unavoidable visual differences explicitly.
+
+## Evidence boundary
+
+This is a source audit, not a runtime visual or performance qualification. No
+implementation was changed, and no tests were run for this report. Existing
+scene-smoke targets are configured to exercise the adapters; they do not by themselves prove
+depth-order correctness across all poses. The all-scene paired captures and
+performance gates above remain open work.
+
+The repository already has a synthetic renderer self-test that draws two
+overlapping triangles in both submission orders and checks that enabling depth
+selects the same nearest surface ([`enhanced_renderer_selftest.cpp`](../port/tools/validate/enhanced_renderer_selftest.cpp#L2307)).
+The geometry self-test separately asserts painter-order behavior for projected
+scene adapters ([`aa_geometry_selftest.cpp`](../port/tools/validate/aa_geometry_selftest.cpp#L845)).
+Those checks cover the generic modes; they do not establish that each
+production scene is routed to the intended depth mode or that depth-on captures
+match the intended composition.

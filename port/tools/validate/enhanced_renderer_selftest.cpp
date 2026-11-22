@@ -2305,6 +2305,7 @@ bool testInvalidTextureViewsFallBack() {
 }
 
 bool testDepthBufferAndPainterOrder() {
+    RendererStatsScope statsScope;
     const auto nearTexture = solidTexture(180);
     const auto farTexture = solidTexture(60);
     const TriangleJob nearJob{simpleTriangle(3960), nearTexture.data()};
@@ -2326,9 +2327,28 @@ bool testDepthBufferAndPainterOrder() {
     if (!check(depthA.first && depthB.first && depthA.second == depthB.second,
                "z-buffer", "nearest surface depends on submission order"))
         return false;
+    VoodkaEnhancedDepthStatsV1 activeDepthStats{};
+    if (!check(vk_enhanced_get_last_depth_stats_v1(&activeDepthStats) &&
+                   activeDepthStats.zbuffer_configured == 1 &&
+                   activeDepthStats.status == VK_ENHANCED_DEPTH_STATUS_ACTIVE &&
+                   activeDepthStats.prepared_depth_test_primitives == 2 &&
+                   activeDepthStats.effective_depth_test_primitives == 2 &&
+                   activeDepthStats.depth_buffer_bytes ==
+                       static_cast<uint64_t>(kWidth) * kHeight * sizeof(float),
+               "depth policy stats",
+               "camera-space triangles were not reported as depth-tested"))
+        return false;
     const auto painter = drawOrder(nearThenFar, false);
+    VoodkaEnhancedDepthStatsV1 disabledDepthStats{};
     return check(painter.first && painter.second < depthA.second,
-                 "painter order", "disabled z-buffer did not preserve last draw");
+                 "painter order", "disabled z-buffer did not preserve last draw") &&
+           check(vk_enhanced_get_last_depth_stats_v1(&disabledDepthStats) &&
+                     disabledDepthStats.zbuffer_configured == 0 &&
+                     disabledDepthStats.status ==
+                         VK_ENHANCED_DEPTH_STATUS_DISABLED &&
+                     disabledDepthStats.effective_depth_test_primitives == 0,
+                 "depth policy stats",
+                 "disabled global depth was reported as active");
 }
 
 bool testPaletteFilterAndShading() {
@@ -3159,6 +3179,17 @@ bool renderProjectedFixture(uint32_t sceneId, uint32_t materialIndex,
     vk_enhanced_submit_projected_triangle_v1(
         surface.worker.get(), &triangle, &material);
     vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+
+    VoodkaEnhancedDepthStatsV1 depthStats{};
+    if (!check(vk_enhanced_get_last_depth_stats_v1(&depthStats) &&
+                   depthStats.zbuffer_configured == 1 &&
+                   depthStats.status ==
+                       VK_ENHANCED_DEPTH_STATUS_CONFIGURED_UNUSED &&
+                   depthStats.prepared_depth_test_primitives == 0 &&
+                   depthStats.effective_depth_test_primitives == 0,
+               name,
+               "global depth configuration hid the projected scene's disabled depth policy"))
+        return false;
 
     return check(surface.at(80, 70) == expectedIndex &&
                      surface.at(10, 10) == 5 && surface.guardsIntact(),

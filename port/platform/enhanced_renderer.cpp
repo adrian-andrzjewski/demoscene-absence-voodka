@@ -1638,6 +1638,12 @@ public:
         return hasLastStats_ ? 1u : 0u;
     }
 
+    uint32_t getLastDepthStats(VoodkaEnhancedDepthStatsV1* stats) const {
+        if (!stats || !hasLastDepthStats_) return 0;
+        *stats = lastDepthStats_;
+        return 1;
+    }
+
     uint32_t getLastGeometryProfile(
         VoodkaEnhancedGeometryProfileV1* profile) const {
         if (!profile || !hasLastGeometryProfile_) return 0;
@@ -2227,6 +2233,7 @@ public:
         }
         fallback_ = false;
         frameStats_ = {};
+        frameDepthStats_ = {};
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
         frameEwaStats_ = {};
@@ -2728,6 +2735,27 @@ public:
 #endif
             }
             lastStats_ = frameStats_;
+            frameDepthStats_.struct_size = sizeof(frameDepthStats_);
+            frameDepthStats_.version = VK_ENHANCED_DEPTH_STATS_VERSION_1;
+            frameDepthStats_.frame_id = frameStats_.frame_id;
+            frameDepthStats_.zbuffer_configured = options_.zbuffer ? 1u : 0u;
+            frameDepthStats_.effective_depth_test_primitives =
+                options_.zbuffer && !fallback_
+                    ? frameDepthStats_.prepared_depth_test_primitives : 0u;
+            frameDepthStats_.depth_buffer_bytes =
+                static_cast<uint64_t>(depth_.size()) * sizeof(float);
+            if (fallback_) {
+                frameDepthStats_.status = VK_ENHANCED_DEPTH_STATUS_FALLBACK;
+            } else if (!options_.zbuffer) {
+                frameDepthStats_.status = VK_ENHANCED_DEPTH_STATUS_DISABLED;
+            } else if (frameDepthStats_.effective_depth_test_primitives == 0) {
+                frameDepthStats_.status =
+                    VK_ENHANCED_DEPTH_STATUS_CONFIGURED_UNUSED;
+            } else {
+                frameDepthStats_.status = VK_ENHANCED_DEPTH_STATUS_ACTIVE;
+            }
+            lastDepthStats_ = frameDepthStats_;
+            hasLastDepthStats_ = true;
             lastAAStats_ = frameAAStats_;
             lastTimingStats_ = frameTimingStats_;
             lastRefinementStats_ = frameRefinementStats_;
@@ -2750,6 +2778,7 @@ public:
             hasLastStats_ = true;
         } else {
             hasLastStats_ = false;
+            hasLastDepthStats_ = false;
             hasLastAAStats_ = false;
             hasLastTimingStats_ = false;
             hasLastRefinementStats_ = false;
@@ -4081,6 +4110,8 @@ private:
              !ensurePreparedCapacity(prepared_.size() + 1)))
             return false;
         prepared_.push_back(primitive);
+        if (statsEnabled_ && primitive.depthTest)
+            ++frameDepthStats_.prepared_depth_test_primitives;
         return true;
     }
 
@@ -7473,6 +7504,7 @@ private:
     bool hasPresentPalette_ = false;
     bool statsEnabled_ = false;
     bool hasLastStats_ = false;
+    bool hasLastDepthStats_ = false;
     bool hasLastAAStats_ = false;
     bool hasLastRefinementStats_ = false;
     uint64_t additionalProbePixelBudget_ =
@@ -7480,6 +7512,8 @@ private:
     uint64_t renderFrameSerial_ = 0;
     VoodkaEnhancedRendererStats frameStats_{};
     VoodkaEnhancedRendererStats lastStats_{};
+    VoodkaEnhancedDepthStatsV1 frameDepthStats_{};
+    VoodkaEnhancedDepthStatsV1 lastDepthStats_{};
     VoodkaEnhancedAAStatsV1 frameAAStats_{};
     VoodkaEnhancedAAStatsV1 lastAAStats_{};
     bool hasLastTimingStats_ = false;
@@ -7628,6 +7662,11 @@ extern "C" void vk_enhanced_set_stats_enabled(int enabled) {
 extern "C" uint32_t vk_enhanced_get_last_stats(
     VoodkaEnhancedRendererStats* stats) {
     return g_renderer.getLastStats(stats);
+}
+
+extern "C" uint32_t vk_enhanced_get_last_depth_stats_v1(
+    VoodkaEnhancedDepthStatsV1* stats) {
+    return g_renderer.getLastDepthStats(stats);
 }
 
 extern "C" void vk_enhanced_profile_stage_v1(uint32_t stage,

@@ -34,6 +34,11 @@ enum {
     VK_ENHANCED_CAMERA_TRIANGLE_V1_SIZE = 76,
     VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2 = 2,
     VK_ENHANCED_CAMERA_TRIANGLE_V2_SIZE = 184,
+    VK_ENHANCED_DEPTH_STATS_VERSION_1 = 1,
+    VK_ENHANCED_DEPTH_STATUS_DISABLED = 0,
+    VK_ENHANCED_DEPTH_STATUS_CONFIGURED_UNUSED = 1,
+    VK_ENHANCED_DEPTH_STATUS_ACTIVE = 2,
+    VK_ENHANCED_DEPTH_STATUS_FALLBACK = 3,
     VK_ENHANCED_SCENE_TRANSFORM_VERSION_1 = 1,
     VK_ENHANCED_SCENE_TRANSFORM_V1_SIZE = 120,
     VK_ENHANCED_SCENE_TRANSFORM_MODE_LEGACY = 0,
@@ -475,6 +480,24 @@ typedef struct VoodkaEnhancedRendererStats {
     uint64_t fallback;
 } VoodkaEnhancedRendererStats;
 
+/* Describes the effective per-frame software depth path. zbuffer_configured
+ * reports the renderer-wide option; prepared_depth_test_primitives reports
+ * commands whose prepared primitive policy enables a depth comparison;
+ * effective_depth_test_primitives is zero when the option is off or the
+ * frame falls back to exact rendering. This separates an allocated/global
+ * depth surface from scenes that actually submit depth-tested geometry. */
+typedef struct VoodkaEnhancedDepthStatsV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint64_t frame_id;
+    uint32_t zbuffer_configured;
+    uint32_t status;
+    uint64_t prepared_depth_test_primitives;
+    uint64_t effective_depth_test_primitives;
+    uint64_t depth_buffer_bytes;
+    uint64_t reserved[2];
+} VoodkaEnhancedDepthStatsV1;
+
 /* Opt-in workload and pipeline profile. Worker timings are summed across
  * workers; wall timings measure the serial stage or complete dispatch. */
 typedef struct VoodkaEnhancedGeometryProfileV1 {
@@ -579,6 +602,9 @@ uint32_t vk_enhanced_prepare_present_frame_v1(
 uint64_t vk_enhanced_get_palette_epoch(void);
 void vk_enhanced_set_stats_enabled(int enabled);
 uint32_t vk_enhanced_get_last_stats(VoodkaEnhancedRendererStats* stats);
+/* Available when renderer statistics are enabled, after an enhanced frame. */
+uint32_t vk_enhanced_get_last_depth_stats_v1(
+    VoodkaEnhancedDepthStatsV1* stats);
 /* Called by optional assembly markers and the presenter only when profile
  * collection is enabled. Stage values use VK_ENHANCED_PROFILE_STAGE_*. */
 extern uint32_t vk_enhanced_profile_enabled;
@@ -773,6 +799,7 @@ static_assert(sizeof(VoodkaEnhancedSamplerStateV2) == 24);
 static_assert(sizeof(VoodkaEnhancedFrameQualityV1) == 16);
 static_assert(sizeof(VoodkaEnhancedRgbaFrameV1) == 32);
 static_assert(sizeof(VoodkaEnhancedRendererStats) == 80);
+static_assert(sizeof(VoodkaEnhancedDepthStatsV1) == 64);
 static_assert(sizeof(VoodkaEnhancedGeometryProfileV1) == 168);
 static_assert(sizeof(VoodkaEnhancedTileWorkProfileV1) == 128);
 #endif
