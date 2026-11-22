@@ -501,17 +501,28 @@ Implementation, probe methods, measurements, target boundaries, and
 reproduction commands are recorded in
 [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md).
 
-### P5 — Trial native SoA/SIMD geometry batches
+### P5 — Trial native SoA/SIMD geometry batches `[complete 2026-11-22; no production promotion]`
 
-- Add a benchmark-only SoA/AoSoA transform candidate for the actual mesh sizes
-  and reuse it across transform, outcode, and optional normal lanes.
-- Test scalar, SSE2, and AVX2 with runtime dispatch and safe tails. Measure
-  input conversion, transform, and downstream cache behavior together.
-- Try pixel SIMD for edge masks and plane stepping before texture gather.
-- Acceptance: exact candidate hashes match the scalar oracle; candidate
-  improves the named stage and whole-scene median outside run variance; no
-  regression exceeds the agreed whole-render budget. Keep slow candidates
-  forced-only or remove them from auto dispatch.
+- [x] Add a benchmark-only SoA/AoSoA transform candidate for P2/P5 mesh
+  cardinalities and carry the layout through transform, outcode generation,
+  and face-indexed reads. Normals remain separate because the legacy normal
+  transform has a distinct object-space arithmetic contract.
+- [x] Compare scalar, SSE2, and runtime-gated AVX2 with 4/128/346-vertex
+  workloads plus a 347-vertex safe-tail case. Time packing, transform,
+  outcodes, and downstream face reads together.
+- [x] Compare scalar/SSE2/AVX2 edge-mask batches at 8/16/32 sample spans.
+  Perspective-plane stepping already has a separate tested SSE2/AVX2 pair
+  path; its full-render benchmark has not justified automatic dispatch.
+- [x] Acceptance evaluation: candidate output hashes and transformed values
+  match the production scalar oracle. The 346-vertex AVX2 SoA/AoSoA synthetic
+  pipeline is about 2.3% faster and AVX2 16/32-sample edge masks improve their
+  isolated kernel, but there is no measured whole-scene win. SSE2 and smaller
+  mesh candidates do not show a repeatable gain. Keep all new candidates in
+  benchmark-only code; do not add them to production dispatch. This closes the
+  trial, not the production-promotion gate.
+
+Methods, exactness coverage, timings, limitations, and reproduction commands
+are recorded in [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md).
 
 ### P6 — Tune perspective recovery and tile hierarchy
 

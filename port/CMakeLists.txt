@@ -451,6 +451,28 @@ target_include_directories(vprep_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform"
 target_link_libraries(vprep_selftest PRIVATE vprep_core_objects)
 add_test(NAME vprep.crosscheck COMMAND vprep_selftest)
 
+# Geometry SIMD layout trial: exact production transform oracle, P2/P5 mesh
+# cardinalities, packing/transform/outcode/face-read cost, and edge-mask kernels.
+# AVX2 code is isolated from baseline dispatch in its own TU.
+add_executable(geometry_simd_probe
+    tools/validate/geometry_simd_probe.cpp
+    tools/validate/geometry_simd_avx2.cpp
+    platform/enhanced_geometry_math.cpp)
+target_compile_definitions(geometry_simd_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(geometry_simd_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/tools/validate"
+    "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/core/engine")
+target_link_libraries(geometry_simd_probe PRIVATE vprep_core_objects kernel32)
+add_test(NAME geometry.simd_candidates COMMAND geometry_simd_probe)
+if(MSVC)
+    set_source_files_properties(tools/validate/geometry_simd_avx2.cpp
+        PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set_source_files_properties(tools/validate/geometry_simd_avx2.cpp
+        PROPERTIES COMPILE_OPTIONS "-mavx2")
+endif()
+
 # swiatynia_city_path_selftest: swiatynia city camera-path data
 # (TRASA!/WIDOKI) + selection logic. Parses the reference text tables and
 # cross-checks the NASM data byte-exact + the canonical camera selection over
@@ -1432,6 +1454,7 @@ set(VOODKA_UNIT_TESTS
     enhanced_renderer.geometry_quality
     enhanced_renderer.post_filter
     vprep.crosscheck
+    geometry.simd_candidates
     vr_object_draw.crosscheck
     vr_world_loop.crosscheck
     renderer_contract.layout

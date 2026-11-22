@@ -12,7 +12,7 @@ holds the reconstruction and validation notes for the active port.
 | [`ARCHITECTURE_ASSESSMENT.md`](ARCHITECTURE_ASSESSMENT.md) | whole-repository architecture review with dated current-status updates |
 | [`CPU_RENDERER_MODERNIZATION.md`](CPU_RENDERER_MODERNIZATION.md) | CPU renderer kernel analysis, modernization options, and benchmark boundaries |
 | [`GEOMETRY_PROCESSING_ARCHITECTURE.md`](GEOMETRY_PROCESSING_ARCHITECTURE.md) | geometry, clipping, precision, raster setup, and SIMD architecture proposal |
-| [`GEOMETRY_PROCESSING_BASELINE.md`](GEOMETRY_PROCESSING_BASELINE.md) | P0 measurement baseline and verified P1–P4 geometry-processing results |
+| [`GEOMETRY_PROCESSING_BASELINE.md`](GEOMETRY_PROCESSING_BASELINE.md) | P0 measurement baseline and verified P1–P5 geometry-processing results |
 | [`GEOMETRY_NUMERIC_CONTRACTS.md`](GEOMETRY_NUMERIC_CONTRACTS.md) | enhanced geometry modules, per-scene contracts, numeric bounds, and failure rules |
 | [`SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](SOFTWARE_ANTIALIASING_ARCHITECTURE.md) | CPU anti-aliasing architecture, trade-offs, and prioritized validation plan |
 | [TEXTURE_FILTERING_ARCHITECTURE.md](TEXTURE_FILTERING_ARCHITECTURE.md) | palette-aware filtering proposal, deterministic capture evidence, and implementation roadmap |

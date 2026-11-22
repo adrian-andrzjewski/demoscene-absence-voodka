@@ -1,12 +1,16 @@
-# Geometry Processing Baseline and P0-P3 Results
+# Geometry Processing Baseline and P0-P5 Results
 
-Recorded 2026-11-21 for the geometry-processing architecture work. This
-P0 established the diagnostic reference for later items; its opt-in profiling
-instrumentation does not itself claim a performance improvement. P1 results
-compare prepared triangle setup against that reference. P2 results compare
-frame-local P2/P5 outcodes against the committed P1 control. P3 modularizes
-the enhanced geometry math and tile binning without changing its C/NASM ABI;
-paired P2/P5 timing compares that refactor with the committed P2 build.
+Recorded 2026-11-21 and extended 2026-11-22 for the geometry-processing
+architecture work. P0 established the diagnostic reference for later items;
+its opt-in profiling instrumentation does not itself claim a performance
+improvement. P1 results compare prepared triangle setup against that
+reference. P2 results compare frame-local P2/P5 outcodes against the committed
+P1 control. P3 modularizes the enhanced geometry math and tile binning without
+changing its C/NASM ABI; paired P2/P5 timing compares that refactor with the
+committed P2 build. P4 records exact compatibility arithmetic improvements.
+P5 records a benchmark-only native layout/SIMD trial; no geometry candidate
+was promoted into automatic production dispatch because the measured gains
+did not establish a whole-scene improvement.
 
 ## Machine and workload
 
@@ -474,4 +478,73 @@ rtk python .\port\tools\validate\p4_profile_compare.py `
 rtk .\port\bin\Release\processorek_nevosolek_math_probe.exe --bench
 rtk .\port\bin\Release\processorek_nevosolek_raster_probe.exe --bench-stages 512
 rtk ctest --test-dir .\port\build\Release -C Release -R "assembly_p4_scene|assembly_p4_fullframe|enhanced_p4_scene" --output-on-failure
+```
+
+## P5 - Native geometry layout and pixel-kernel trial
+
+`geometry_simd_probe` is a validation-only executable. It compares packed
+structure-of-arrays (SoA) and eight-lane array-of-structures-of-arrays (AoSoA)
+layouts against the production scalar vertex transform. SSE2 is tested as the
+x64 baseline; the AVX2 translation unit is isolated and called only after the
+existing CPUID, OSXSAVE, and XCR0 YMM-state checks succeed. AVX2 transform tails
+fall back to scalar. Normal lanes were not fused: the original normal matrix
+uses a separate object-space contract and is not consumed by the camera-space
+transform/outcode/face-read pipeline measured here.
+
+The geometry workloads use the shipped common-wall, P5 torus, and P2 torus
+cardinalities (4 vertices/2 faces, 128/256, and 346/688). Input coordinates
+and face index patterns are seeded synthetic values, not decoded production
+mesh records. The timer includes AoS-to-SoA/AoSoA packing, transform, exact
+six-plane outcodes, and downstream face-indexed reads/checksum in the chosen
+layout. The scalar baseline includes its AoS copy, `vk_transform_scalar`, the
+same outcodes, and reads. An additional 347-vertex case verifies a non-vector
+tail. Verification compares transformed coordinates and outcodes element by
+element as well as the face consumer hash.
+
+One seven-pair Release run on the AMD Ryzen 5 3600 measured the following best
+AVX2 pipeline layout per cardinality. Negative pipeline changes are faster;
+the interval is the paired 95% confidence interval.
+
+| Vertices / faces | Candidate | Median change | 95% CI | Interpretation |
+|---:|---|---:|---:|---|
+| 4 / 2 | SoA AVX2 | +21.12% | [+19.19%, +27.11%] | Packing and dispatch dominate this small mesh. |
+| 128 / 256 | AoSoA AVX2 | -1.86% | [-3.68%, +0.43%] | Interval includes zero; no established gain. |
+| 346 / 688 | AoSoA AVX2 | -2.32% | [-3.41%, -1.10%] | Small synthetic pipeline gain; SoA measured -2.28% [-3.67%, -0.71%]. |
+
+Separate geometry-derived coverage rows test 1,024 seeded triangle spans at
+each width with exact top-left comparisons, 64-bit edge boundaries around
+2^40, and row tails. Positive values in this table are the scalar/SIMD kernel
+speedup. SSE2 was slower at every width (-23.89%, -33.97%, and -33.30% for
+8/16/32 samples). AVX2 measured:
+
+| Span width | AVX2 coverage speedup | 95% CI | Interpretation |
+|---:|---:|---:|---|
+| 8 | +1.07% | [-16.39%, +8.95%] | Within run variance. |
+| 16 | +18.39% | [+16.92%, +20.76%] | Isolated kernel gain. |
+| 32 | +30.03% | [+23.36%, +38.67%] | Isolated kernel gain; wider than the common tile width. |
+
+The coverage kernel advances edge values in two- or four-sample vectors, and
+the parity test checks its masks against the scalar top-left rule. This does
+not include attribute-plane evaluation, texture reads, shading, or a complete
+tile worker. The production renderer's two-pixel perspective-plane/recovery
+kernel is a separate tested SSE2/AVX2 implementation; its measurements and
+parity evidence are in [ENHANCED_RENDERER.md](ENHANCED_RENDERER.md#paired-perspective-batch).
+That path remains opt-in because repeated whole-frame synthetic rankings were
+inconsistent.
+
+No candidate was connected to production tile dispatch, so there is no
+whole-scene SIMD comparison, no measured production frame gain, and no reason
+to alter CPU feature selection. The trial therefore satisfies the architectural
+experiment and correctness gates but does not satisfy production promotion.
+Keeping benchmark-only code makes the result reproducible without exposing a
+new output path or regression risk to users. A future promotion requires a
+scene adapter and repeated full-frame equality/timing on representative P2/P5
+captures. P5 does not claim a DOS/386 result; its AVX2 candidate is native x64
+only.
+
+Run the exactness test and paired local kernels with:
+
+```powershell
+rtk ctest --test-dir .\port\build\Release -C Release -R "^geometry.simd_candidates$" --output-on-failure
+rtk .\port\bin\Release\geometry_simd_probe.exe --bench
 ```
