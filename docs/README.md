@@ -8,6 +8,8 @@ holds the reconstruction and validation notes for the active port.
 
 | Document | Topic |
 | --- | --- |
+| [UNIFIED_PERSPECTIVE_PROJECTION_ARCHITECTURE.md](UNIFIED_PERSPECTIVE_PROJECTION_ARCHITECTURE.md) | source audit and staged plan for floating-point projection across all 3D scenes |
+| [ORIGINAL_VS_ENHANCED_RENDERER.md](ORIGINAL_VS_ENHANCED_RENDERER.md) | source-grounded side-by-side comparison of the DOS/exact and enhanced renderers |
 | [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md) | all-scene renderer assessment, current enhanced geometry routes, and migration record |
 | [`ARCHITECTURE_ASSESSMENT.md`](ARCHITECTURE_ASSESSMENT.md) | whole-repository architecture review with dated current-status updates |
 | [`CPU_RENDERER_MODERNIZATION.md`](CPU_RENDERER_MODERNIZATION.md) | CPU renderer kernel analysis, modernization options, and benchmark boundaries |
