@@ -209,6 +209,134 @@ VoodkaEnhancedTriangleInput simpleTriangle(int depth, double u = 0.0,
                         {kSimpleX[2], kSimpleY[2], depth, u, v});
 }
 
+struct DepthReferenceVertex {
+    double x = 0.0;
+    double y = 0.0;
+    double depth = 0.0;
+};
+
+bool depthReferenceAt(const TriangleJob& job, double sampleX,
+                      double sampleY, double& reciprocalDepth,
+                      double& minimumWeight) {
+    DepthReferenceVertex vertex[3]{};
+    for (size_t i = 0; i < 3; ++i) {
+        const VoodkaEnhancedVertexInput& source = job.input.vertex[i];
+        const double depth = static_cast<double>(source.camera_z) + kDepthOffset;
+        if (!(depth > 0.0) || !std::isfinite(depth)) return false;
+        vertex[i] = {160.0 + 185.0 * source.camera_x / depth,
+                     100.0 + 185.0 * source.camera_y / depth, depth};
+    }
+    const DepthReferenceVertex& a = vertex[0];
+    const DepthReferenceVertex& b = vertex[1];
+    const DepthReferenceVertex& c = vertex[2];
+    const double area = (b.x - a.x) * (c.y - a.y) -
+                        (b.y - a.y) * (c.x - a.x);
+    if (std::abs(area) < 1.0e-12) return false;
+    const double w0 = ((b.x - sampleX) * (c.y - sampleY) -
+                       (b.y - sampleY) * (c.x - sampleX)) / area;
+    const double w1 = ((c.x - sampleX) * (a.y - sampleY) -
+                       (c.y - sampleY) * (a.x - sampleX)) / area;
+    const double w2 = 1.0 - w0 - w1;
+    minimumWeight = std::min({w0, w1, w2});
+    if (minimumWeight < -1.0e-10) return false;
+    reciprocalDepth = w0 / a.depth + w1 / b.depth + w2 / c.depth;
+    return reciprocalDepth > 0.0 && std::isfinite(reciprocalDepth);
+}
+
+struct DoubleCameraVertex {
+    double x = 0.0;
+    double y = 0.0;
+    double depth = 0.0;
+};
+
+double referenceClipDistance(const DoubleCameraVertex& vertex,
+                             unsigned plane) {
+    constexpr double nearDepth = 185.0 * 16.0 + 1.0;
+    constexpr double farDepth = 262144.0;
+    switch (plane) {
+    case 0: return vertex.depth - nearDepth;
+    case 1: return farDepth - vertex.depth;
+    case 2: return vertex.x + (160.0 / 185.0) * vertex.depth;
+    case 3: return ((320.0 - 160.0) / 185.0) * vertex.depth - vertex.x;
+    case 4: return vertex.y + (100.0 / 185.0) * vertex.depth;
+    case 5: return ((200.0 - 100.0) / 185.0) * vertex.depth - vertex.y;
+    default: return -std::numeric_limits<double>::infinity();
+    }
+}
+
+std::vector<DepthReferenceVertex> referenceClipToFrustum(
+    const TriangleJob& job) {
+    std::vector<DoubleCameraVertex> polygon;
+    polygon.reserve(9);
+    for (size_t i = 0; i < 3; ++i) {
+        const VoodkaEnhancedVertexInput& source = job.input.vertex[i];
+        polygon.push_back({static_cast<double>(source.camera_x),
+                           static_cast<double>(source.camera_y),
+                           static_cast<double>(source.camera_z) + kDepthOffset});
+    }
+    for (unsigned plane = 0; plane < 6 && !polygon.empty(); ++plane) {
+        std::vector<DoubleCameraVertex> output;
+        output.reserve(polygon.size() + 1);
+        DoubleCameraVertex previous = polygon.back();
+        double previousDistance = referenceClipDistance(previous, plane);
+        bool previousInside = previousDistance >= 0.0;
+        for (const DoubleCameraVertex& current : polygon) {
+            const double currentDistance = referenceClipDistance(current, plane);
+            const bool currentInside = currentDistance >= 0.0;
+            if (currentInside != previousInside) {
+                const double t = previousDistance /
+                    (previousDistance - currentDistance);
+                output.push_back({
+                    previous.x + (current.x - previous.x) * t,
+                    previous.y + (current.y - previous.y) * t,
+                    previous.depth + (current.depth - previous.depth) * t});
+            }
+            if (currentInside) output.push_back(current);
+            previous = current;
+            previousDistance = currentDistance;
+            previousInside = currentInside;
+        }
+        polygon.swap(output);
+    }
+
+    std::vector<DepthReferenceVertex> projected;
+    projected.reserve(polygon.size());
+    for (const DoubleCameraVertex& vertex : polygon) {
+        if (!(vertex.depth > 0.0)) return {};
+        projected.push_back({160.0 + 185.0 * vertex.x / vertex.depth,
+                             100.0 + 185.0 * vertex.y / vertex.depth,
+                             vertex.depth});
+    }
+    return projected;
+}
+
+bool referencePolygonSample(const std::vector<DepthReferenceVertex>& polygon,
+                            double x, double y, double edgeMargin,
+                            bool& inside) {
+    if (polygon.size() < 3) return false;
+    double signedArea = 0.0;
+    for (size_t i = 0; i < polygon.size(); ++i) {
+        const auto& a = polygon[i];
+        const auto& b = polygon[(i + 1) % polygon.size()];
+        signedArea += a.x * b.y - a.y * b.x;
+    }
+    if (std::abs(signedArea) < 1.0e-12) return false;
+    const bool positive = signedArea > 0.0;
+    double minimumDistance = std::numeric_limits<double>::infinity();
+    inside = true;
+    for (size_t i = 0; i < polygon.size(); ++i) {
+        const auto& a = polygon[i];
+        const auto& b = polygon[(i + 1) % polygon.size()];
+        const double dx = b.x - a.x;
+        const double dy = b.y - a.y;
+        const double cross = dx * (y - a.y) - dy * (x - a.x);
+        const double distance = std::abs(cross) / std::hypot(dx, dy);
+        minimumDistance = std::min(minimumDistance, distance);
+        if (positive ? cross < 0.0 : cross > 0.0) inside = false;
+    }
+    return minimumDistance > edgeMargin;
+}
+
 VoodkaEnhancedRendererOptions rendererOptions(const Options& options) {
     return {VK_ENHANCED_RENDERER_TILED, options.scale, options.zbuffer,
             options.filter, options.workers, options.colorSpace};
@@ -485,6 +613,79 @@ bool testNearAndFrustumClipping() {
     return check(std::all_of(sidePixels.begin(), sidePixels.end(),
                              [](uint8_t c) { return c == 0; }),
                  "frustum clipping", "triangle wholly outside a side plane was drawn");
+}
+
+bool testSixClipPlanesAgainstDoubleReference() {
+    setGrayPalette();
+    const auto texture = solidTexture(220);
+    struct ClipCase {
+        const char* name;
+        ProjectedVertex vertex[3];
+    };
+    const ClipCase cases[] = {
+        {"near", {{70, 45, 2500, 0, 0},
+                   {250, 45, 5550, 0, 0},
+                   {160, 175, 5550, 0, 0}}},
+        {"far", {{70, 45, 300000, 0, 0},
+                  {250, 45, 200000, 0, 0},
+                  {160, 175, 200000, 0, 0}}},
+        {"left", {{-100, 45, 5550, 0, 0},
+                   {250, 45, 5550, 0, 0},
+                   {160, 175, 5550, 0, 0}}},
+        {"right", {{70, 45, 5550, 0, 0},
+                    {420, 45, 5550, 0, 0},
+                    {160, 175, 5550, 0, 0}}},
+        {"top", {{70, -60, 5550, 0, 0},
+                  {250, 45, 5550, 0, 0},
+                  {160, 175, 5550, 0, 0}}},
+        {"bottom", {{70, 45, 5550, 0, 0},
+                     {250, 45, 5550, 0, 0},
+                     {160, 260, 5550, 0, 0}}},
+    };
+    for (const ClipCase& clipCase : cases) {
+        const TriangleJob job{
+            makeTriangle(clipCase.vertex[0], clipCase.vertex[1],
+                         clipCase.vertex[2]), texture.data()};
+        const std::vector<DepthReferenceVertex> polygon =
+            referenceClipToFrustum(job);
+        if (!check(polygon.size() == 4, clipCase.name,
+                   "double reference did not intersect exactly one clip plane"))
+            return false;
+
+        Surface surface(0);
+        if (!check(render({job}, {}, {1, 1, VK_ENHANCED_FILTER_NEAREST, 1},
+                          surface), clipCase.name,
+                   "clipped triangle failed or wrote through a framebuffer guard"))
+            return false;
+        size_t insideSamples = 0;
+        size_t outsideSamples = 0;
+        for (uint32_t y = 0; y < kHeight; ++y) {
+            for (uint32_t x = 0; x < kWidth; ++x) {
+                bool inside = false;
+                if (!referencePolygonSample(polygon, x + 0.5, y + 0.5,
+                                            1.25, inside))
+                    continue;
+                const uint8_t actual = surface.at(x, y);
+                if (inside) {
+                    ++insideSamples;
+                    if (actual == 0)
+                        return check(false, clipCase.name,
+                                     "double-reference interior pixel was clipped away");
+                } else {
+                    ++outsideSamples;
+                    if (actual != 0)
+                        return check(false, clipCase.name,
+                                     "double-reference exterior pixel was rasterized");
+                }
+            }
+        }
+        if (!check(insideSamples > 500 && outsideSamples > 500,
+                   clipCase.name,
+                   "reference did not exercise both robust interior and exterior samples"))
+            return false;
+    }
+    std::puts("[enhanced_renderer] near/far/left/right/top/bottom clipping matches double-precision coverage away from edges");
+    return true;
 }
 
 bool testTopLeftCoverage() {
@@ -2340,15 +2541,92 @@ bool testDepthBufferAndPainterOrder() {
         return false;
     const auto painter = drawOrder(nearThenFar, false);
     VoodkaEnhancedDepthStatsV1 disabledDepthStats{};
-    return check(painter.first && painter.second < depthA.second,
-                 "painter order", "disabled z-buffer did not preserve last draw") &&
-           check(vk_enhanced_get_last_depth_stats_v1(&disabledDepthStats) &&
-                     disabledDepthStats.zbuffer_configured == 0 &&
-                     disabledDepthStats.status ==
-                         VK_ENHANCED_DEPTH_STATUS_DISABLED &&
-                     disabledDepthStats.effective_depth_test_primitives == 0,
-                 "depth policy stats",
-                 "disabled global depth was reported as active");
+    if (!check(painter.first && painter.second < depthA.second,
+               "painter order", "disabled z-buffer did not preserve last draw") ||
+        !check(vk_enhanced_get_last_depth_stats_v1(&disabledDepthStats) &&
+                   disabledDepthStats.zbuffer_configured == 0 &&
+                   disabledDepthStats.status ==
+                       VK_ENHANCED_DEPTH_STATUS_DISABLED &&
+                   disabledDepthStats.effective_depth_test_primitives == 0,
+               "depth policy stats",
+               "disabled global depth was reported as active"))
+        return false;
+
+    const TriangleJob tieA{simpleTriangle(5550), nearTexture.data()};
+    const TriangleJob tieB{simpleTriangle(5550), farTexture.data()};
+    Surface tieAOnly(0), tieBOnly(0), tieAB(0), tieBA(0);
+    const Options depthOptions{1, 1, VK_ENHANCED_FILTER_NEAREST, 1};
+    if (!check(render({tieA}, {}, depthOptions, tieAOnly) &&
+                   render({tieB}, {}, depthOptions, tieBOnly) &&
+                   render({tieA, tieB}, {}, depthOptions, tieAB) &&
+                   render({tieB, tieA}, {}, depthOptions, tieBA),
+               "equal-depth tie", "one of the coplanar draws failed"))
+        return false;
+    if (!check(tieAOnly.at(160, 100) != tieBOnly.at(160, 100) &&
+                   tieAB.at(160, 100) == tieAOnly.at(160, 100) &&
+                   tieBA.at(160, 100) == tieBOnly.at(160, 100),
+               "equal-depth tie",
+               "strict depth equality did not preserve the first submitted primitive"))
+        return false;
+
+    const auto intersectingA = makeTriangle(
+        {50, 40, 4500, 0, 0}, {270, 40, 8500, 0, 0},
+        {160, 180, 6500, 0, 0});
+    const auto intersectingB = makeTriangle(
+        {50, 40, 8500, 0, 0}, {270, 40, 4500, 0, 0},
+        {160, 180, 6500, 0, 0});
+    const TriangleJob intersectA{intersectingA, nearTexture.data()};
+    const TriangleJob intersectB{intersectingB, farTexture.data()};
+    Surface isolatedA(0), isolatedB(0), intersectionAB(0), intersectionBA(0);
+    if (!check(render({intersectA}, {}, {}, isolatedA) &&
+                   render({intersectB}, {}, {}, isolatedB) &&
+                   render({intersectA, intersectB}, {}, depthOptions,
+                          intersectionAB) &&
+                   render({intersectB, intersectA}, {}, depthOptions,
+                          intersectionBA),
+               "intersecting depth", "one of the crossing planes failed to render"))
+        return false;
+
+    double leftA = 0.0, leftB = 0.0, leftWeightA = 0.0, leftWeightB = 0.0;
+    double rightA = 0.0, rightB = 0.0, rightWeightA = 0.0, rightWeightB = 0.0;
+    if (!check(depthReferenceAt(intersectA, 100.5, 100.5, leftA, leftWeightA) &&
+                   depthReferenceAt(intersectB, 100.5, 100.5, leftB, leftWeightB) &&
+                   leftA > leftB &&
+                   depthReferenceAt(intersectA, 220.5, 100.5, rightA, rightWeightA) &&
+                   depthReferenceAt(intersectB, 220.5, 100.5, rightB, rightWeightB) &&
+                   rightB > rightA,
+               "intersecting depth reference",
+               "double-precision reciprocal-depth ordering did not cross the triangle"))
+        return false;
+
+    size_t checkedIntersectionSamples = 0;
+    size_t aNearSamples = 0;
+    size_t bNearSamples = 0;
+    for (uint32_t y = 45; y < 165; ++y) {
+        for (uint32_t x = 40; x < 280; ++x) {
+            double qa = 0.0, qb = 0.0, weightA = 0.0, weightB = 0.0;
+            if (!depthReferenceAt(intersectA, x + 0.5, y + 0.5, qa, weightA) ||
+                !depthReferenceAt(intersectB, x + 0.5, y + 0.5, qb, weightB) ||
+                weightA < 0.03 || weightB < 0.03 ||
+                std::abs(qa - qb) < 1.0e-8)
+                continue;
+            const bool aIsNearer = qa > qb;
+            const uint8_t expected = aIsNearer
+                ? isolatedA.at(x, y) : isolatedB.at(x, y);
+            if (!check(intersectionAB.at(x, y) == expected &&
+                           intersectionBA.at(x, y) == expected,
+                       "intersecting depth reference",
+                       "per-pixel visibility disagreed with double reciprocal-depth order"))
+                return false;
+            ++checkedIntersectionSamples;
+            if (aIsNearer) ++aNearSamples;
+            else ++bNearSamples;
+        }
+    }
+    return check(checkedIntersectionSamples > 5000 && aNearSamples > 1000 &&
+                     bNearSamples > 1000,
+                 "intersecting depth reference",
+                 "the oracle did not compare substantial regions on both sides of the crossing");
 }
 
 bool testPaletteFilterAndShading() {
@@ -5798,6 +6076,7 @@ int main(int argc, char** argv) {
         ? testParallelDeterminism()
         : testExactModeRemainsSeparate() &&
           testNearAndFrustumClipping() &&
+          testSixClipPlanesAgainstDoubleReference() &&
           testTopLeftCoverage() &&
           testPerspectiveCorrectUv() &&
           testTextureWrapSeam() &&

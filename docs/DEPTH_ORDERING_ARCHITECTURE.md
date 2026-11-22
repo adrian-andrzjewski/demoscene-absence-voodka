@@ -328,6 +328,18 @@ a separate per-refinement-sample depth array when enabled.
   configured-but-unused for depth, as established by P0.1.
   This establishes a comparison baseline; it does not yet prove that changing
   P1/P3/P4/P8 visibility preserves their intended images.
+- **P0.3 — depth and clipping regression fixtures: complete.** The enhanced
+  renderer unit suite now checks the existing near/far overlap in both draw
+  orders, the strict equal-depth first-submitted tie rule, and two intersecting
+  planes whose nearest surface changes across the image. An independent
+  double-precision reciprocal-depth oracle checks more than 5,000 interior
+  pixels and requires both planes to win substantial regions. Six separate
+  triangle cases cross the near, far, left, right, top, and bottom planes; an
+  independent double-precision Sutherland–Hodgman reference checks covered and
+  uncovered sample centers at least 1.25 pixels from polygon edges. This edge
+  margin isolates clipping and visibility from the rasterizer's separate
+  top-left ownership rules. Release build and all 48 unit tests passed on
+  2026-11-22; no renderer behavior changed.
 
 ### P0 — Establish the observable contract
 
@@ -336,7 +348,7 @@ a separate per-refinement-sample depth array when enabled.
   depth-disabled one.
 - [x] Capture exact and enhanced output with matching ModPos **and VBL/frame
   phase** for P1, P2, P3, P4, P5, and P8 before changing their visibility.
-- [ ] Add renderer-level cases for equal-depth ties, near/far overlap rendered
+- [x] Add renderer-level cases for equal-depth ties, near/far overlap rendered
   in both submission orders, intersecting triangles, and triangles crossing
   each of the six clip planes. Compare against a double-precision reference.
 
