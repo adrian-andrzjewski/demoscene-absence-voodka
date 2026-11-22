@@ -300,13 +300,41 @@ a separate per-refinement-sample depth array when enabled.
   depth-enabled primitives. Release build and all 48 unit tests passed on
   2026-11-22. Runtime scene captures and performance qualification remain open
   checklist items.
+- **P0.2 — paired scene baseline: complete.** Captured exact and enhanced raw
+  indexed frames with deterministic ModPos replay and matched VBL/repeated-
+  present keys `(vbl_frame, modpos, occurrence)` for P1/P2/P3/P4/P5/P8.
+  P1/P3/P4/P8 use the scene timeline seeds emitted by `aa_benchmark.ps1`;
+  P2/P5 use the checked-in exact timeline fixtures. The P5 window is the main
+  scene at `0x1600` (the next valid tracker position after its overlay intro),
+  not its geometry-free opening at `0x1400`.
+
+  | Scene | Paired frames | Enhanced raster frames | Fallbacks | Indexed hashes different | Palette hashes different |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | P1 | 330 | 330 | 0 | 318 | 0 |
+  | P2 | 474 | 474 | 0 | 474 | 0 |
+  | P3 | 449 | 449 | 0 | 449 | 0 |
+  | P4 | 453 | 452 | 0 | 452 | 0 |
+  | P5 | 222 | 219 | 0 | 219 | 0 |
+  | P8 | 560 | 559 | 0 | 559 | 0 |
+
+  The captures and summaries are preserved under the ignored
+  `port/build/depth-baseline-20261122/` validation directory. Exact/enhanced
+  pixel differences are the pre-migration baseline, not a bit-parity failure;
+  palette hashes match in every paired frame. Sampled images were visually
+  reviewed, including P4 mid-scene, P2's transition, and P5's live-water
+  entry/motion. The enhanced renderer had no fallback in the captured windows.
+  “Enhanced raster frames” means `renderer_frame > 0`; it does not mean that
+  every frame used the per-pixel depth test. P1/P3/P4/P8 remain
+  configured-but-unused for depth, as established by P0.1.
+  This establishes a comparison baseline; it does not yet prove that changing
+  P1/P3/P4/P8 visibility preserves their intended images.
 
 ### P0 — Establish the observable contract
 
 - [x] Document the current scene-to-depth policy in code-facing API terms;
   make a depth-enabled scene distinguishable from a globally enabled but
   depth-disabled one.
-- [ ] Capture exact and enhanced output with matching ModPos **and VBL/frame
+- [x] Capture exact and enhanced output with matching ModPos **and VBL/frame
   phase** for P1, P2, P3, P4, P5, and P8 before changing their visibility.
 - [ ] Add renderer-level cases for equal-depth ties, near/far overlap rendered
   in both submission orders, intersecting triangles, and triangles crossing
