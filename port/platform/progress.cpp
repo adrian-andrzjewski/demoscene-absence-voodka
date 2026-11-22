@@ -40,6 +40,7 @@ const Scene kScenes[] = {
     { 0x0400, SceneId::SwiatyniaCity,       kSwiatyniaCityName,        "Camera fly-through"    },
     { 0x0730, SceneId::SwiatyniaCity,       kSwiatyniaCityName,        "Reflective water"      },
     { 0x0B40, SceneId::TunelWygibasy,       kTunelWygibasyName,        "Twisted landscape"     },
+    { 0x0D40, SceneId::ProcessorekNevosolek, kProcessorekNevosolekName, "Multi-object 3D viewer" },
     { 0x1400, SceneId::TorusUstepVillage,   kTorusUstepVillageName,    "Torus over water"      },
     { 0x1B40, SceneId::Gratki,              kGratkiName,               "2D bump mapping"       },
     { 0x1C40, SceneId::GratkiWoda,          kGratkiWodaName,           "7-phase water"         },
