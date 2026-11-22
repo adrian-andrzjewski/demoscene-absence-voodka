@@ -81,6 +81,7 @@ bool follows(const VoodkaRenderPassPlanV1& plan, uint32_t phase,
 }  // namespace
 
 int main() {
+    uint32_t disabledPassCount = 0;
     for (uint32_t scene = VK_RENDER_SCENE_P1; scene <= VK_RENDER_SCENE_P8;
          ++scene) {
         const VoodkaRenderPassPlanV1* plan =
@@ -132,14 +133,102 @@ int main() {
                 (step.operation < VK_RENDER_PASS_OP_PALETTE_LOAD ||
                  step.operation > VK_RENDER_PASS_OP_PALETTE_RESTORE))
                 return fail("palette step operation differs", scene);
+
+            const VoodkaRenderPassDepthPolicyV1* policy =
+                vk_render_get_scene_pass_depth_policy_v1(
+                    scene, step.phase, step.ordinal);
+            if (!policy ||
+                policy->struct_size != VK_RENDER_PASS_DEPTH_POLICY_V1_SIZE ||
+                policy->version != VK_RENDER_PASS_DEPTH_POLICY_VERSION_1 ||
+                policy->content_class < VK_RENDER_PASS_CONTENT_OPAQUE ||
+                policy->content_class > VK_RENDER_PASS_CONTENT_CONTROL ||
+                policy->target > VK_RENDER_PASS_TARGET_PRESENTATION ||
+                policy->coverage > VK_RENDER_PASS_COVERAGE_SOURCE_DEFINED ||
+                policy->exact_ordering > VK_RENDER_PASS_ORDER_PRESENTATION ||
+                policy->enhanced_ordering > VK_RENDER_PASS_ORDER_PRESENTATION ||
+                policy->exact_depth_test > 1 || policy->exact_depth_write > 1 ||
+                policy->enhanced_depth_test > 1 ||
+                policy->enhanced_depth_write > 1 ||
+                (policy->flags & ~VK_RENDER_PASS_DEPTH_POLICY_FLAG_NOT_ENABLED))
+                return fail("missing or malformed visibility policy", scene);
+            if ((policy->exact_depth_write && !policy->exact_depth_test) ||
+                (policy->enhanced_depth_write && !policy->enhanced_depth_test))
+                return fail("depth writes require depth testing", scene);
+
+            if (policy->content_class == VK_RENDER_PASS_CONTENT_OPAQUE) {
+                if (policy->coverage != VK_RENDER_PASS_COVERAGE_FULL ||
+                    policy->exact_depth_test || policy->exact_depth_write)
+                    return fail("opaque pass contract differs", scene);
+                if (policy->target == VK_RENDER_PASS_TARGET_MAIN_COLOR) {
+                    if (policy->enhanced_depth_test != 1 ||
+                        policy->enhanced_depth_write != 1 ||
+                        policy->exact_ordering !=
+                            VK_RENDER_PASS_ORDER_LEGACY_PAINTER ||
+                        policy->enhanced_ordering !=
+                            VK_RENDER_PASS_ORDER_PER_PIXEL_NEAREST)
+                        return fail("main opaque visibility contract differs",
+                                    scene);
+                } else if (policy->target ==
+                           VK_RENDER_PASS_TARGET_AUXILIARY_COLOR) {
+                    if (policy->enhanced_depth_test ||
+                        policy->enhanced_depth_write ||
+                        policy->exact_ordering !=
+                            VK_RENDER_PASS_ORDER_LEGACY_PAINTER ||
+                        policy->enhanced_ordering !=
+                            VK_RENDER_PASS_ORDER_LEGACY_PAINTER)
+                        return fail("auxiliary opaque policy differs", scene);
+                } else {
+                    return fail("opaque pass has invalid color target", scene);
+                }
+            } else if (policy->content_class ==
+                       VK_RENDER_PASS_CONTENT_CUTOUT) {
+                if (policy->coverage !=
+                        VK_RENDER_PASS_COVERAGE_ZERO_INDEX_KEY ||
+                    policy->exact_depth_test || policy->exact_depth_write ||
+                    policy->enhanced_depth_test || policy->enhanced_depth_write)
+                    return fail("cutout pass must bypass scene depth", scene);
+            } else if (policy->content_class ==
+                       VK_RENDER_PASS_CONTENT_OVERLAY) {
+                if (policy->exact_depth_test || policy->exact_depth_write ||
+                    policy->enhanced_depth_test || policy->enhanced_depth_write)
+                    return fail("overlay pass must bypass scene depth", scene);
+                if (step.operation == VK_RENDER_PASS_OP_WATER_DRAW &&
+                    policy->target !=
+                        (scene == VK_RENDER_SCENE_P5
+                             ? VK_RENDER_PASS_TARGET_AUXILIARY_COLOR
+                             : VK_RENDER_PASS_TARGET_MAIN_COLOR))
+                    return fail("water draw target differs", scene);
+            } else if (policy->content_class ==
+                       VK_RENDER_PASS_CONTENT_CONTROL) {
+                if (policy->exact_depth_test || policy->exact_depth_write ||
+                    policy->enhanced_depth_test || policy->enhanced_depth_write)
+                    return fail("control pass cannot access scene depth", scene);
+            } else {
+                return fail("no active blended scene pass is supported", scene);
+            }
+            if (policy->flags & VK_RENDER_PASS_DEPTH_POLICY_FLAG_NOT_ENABLED) {
+                ++disabledPassCount;
+                if (scene != VK_RENDER_SCENE_P2 ||
+                    step.kind != VK_RENDER_PASS_KIND_EFFECT ||
+                    step.operation != VK_RENDER_PASS_OP_SPRITE_DRAW)
+                    return fail("unexpected disabled pass declaration", scene);
+            }
         }
         if (setupCount != 1 || !hasPresent)
             return fail("plan lacks its unique setup or presentation", scene);
     }
 
-    if (vk_render_get_scene_pass_plan_v1(0) != nullptr ||
+    if (disabledPassCount != 1 ||
+        vk_render_get_scene_pass_plan_v1(0) != nullptr ||
         vk_render_get_scene_pass_plan_v1(VK_RENDER_SCENE_P8 + 1) != nullptr)
         return fail("out-of-range scene ID returned a plan");
+    if (vk_render_get_scene_pass_depth_policy_v1(
+            VK_RENDER_SCENE_P1, VK_RENDER_PASS_PHASE_SETUP, 1) != nullptr ||
+        vk_render_get_scene_pass_depth_policy_v1(
+            VK_RENDER_SCENE_P1, VK_RENDER_PASS_PHASE_SETUP, 0) == nullptr ||
+        vk_render_get_scene_pass_depth_policy_v1(
+            VK_RENDER_SCENE_P8 + 1, VK_RENDER_PASS_PHASE_FRAME, 0) != nullptr)
+        return fail("invalid pass policy queries must return null");
 
     const VoodkaRenderPassPlanV1& p1 =
         *vk_render_get_scene_pass_plan_v1(VK_RENDER_SCENE_P1);
@@ -245,7 +334,7 @@ int main() {
         p7NextFlash == p7.step_count)
         return fail("repeated P7 phase boundary order differs", p7.scene_id);
 
-    std::puts("renderer_contract.pass_plan: eight immutable plans, P2/P5 water separation, and source-order invariants passed");
+    std::puts("renderer_contract.pass_plan: eight immutable plans, per-pass visibility policies, P5 auxiliary depth isolation, and source-order invariants passed");
     return 0;
 }
 

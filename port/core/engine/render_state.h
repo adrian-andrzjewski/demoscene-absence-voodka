@@ -80,6 +80,8 @@ enum {
     VK_RENDER_PASS_PLAN_V1_SIZE = 24,
     VK_RENDER_PASS_STEP_VERSION_1 = 1,
     VK_RENDER_PASS_STEP_V1_SIZE = 32,
+    VK_RENDER_PASS_DEPTH_POLICY_VERSION_1 = 1,
+    VK_RENDER_PASS_DEPTH_POLICY_V1_SIZE = 48,
     VK_RENDER_SCENE_MESH_PLAN_VERSION_1 = 1,
     VK_RENDER_SCENE_MESH_PLAN_V1_SIZE = 48,
     VK_RENDER_MESH_GROUP_VERSION_1 = 1,
@@ -129,6 +131,27 @@ enum {
     VK_RENDER_PASS_OP_FRAME_PRESENT = 23,
     VK_RENDER_PASS_OP_SCENE_OUTRO = 24,
     VK_RENDER_PASS_OP_PAGE_ADVANCE = 25,
+    VK_RENDER_PASS_CONTENT_OPAQUE = 1,
+    VK_RENDER_PASS_CONTENT_CUTOUT = 2,
+    VK_RENDER_PASS_CONTENT_BLENDED = 3,
+    VK_RENDER_PASS_CONTENT_OVERLAY = 4,
+    VK_RENDER_PASS_CONTENT_CONTROL = 5,
+    VK_RENDER_PASS_TARGET_NONE = 0,
+    VK_RENDER_PASS_TARGET_MAIN_COLOR = 1,
+    VK_RENDER_PASS_TARGET_AUXILIARY_COLOR = 2,
+    VK_RENDER_PASS_TARGET_PALETTE = 3,
+    VK_RENDER_PASS_TARGET_PRESENTATION = 4,
+    VK_RENDER_PASS_COVERAGE_FULL = 0,
+    VK_RENDER_PASS_COVERAGE_ZERO_INDEX_KEY = 1,
+    VK_RENDER_PASS_COVERAGE_SOURCE_DEFINED = 2,
+    VK_RENDER_PASS_ORDER_NONE = 0,
+    VK_RENDER_PASS_ORDER_SOURCE = 1,
+    VK_RENDER_PASS_ORDER_LEGACY_PAINTER = 2,
+    VK_RENDER_PASS_ORDER_PER_PIXEL_NEAREST = 3,
+    VK_RENDER_PASS_ORDER_BACK_TO_FRONT = 4,
+    VK_RENDER_PASS_ORDER_PALETTE_STATE = 5,
+    VK_RENDER_PASS_ORDER_PRESENTATION = 6,
+    VK_RENDER_PASS_DEPTH_POLICY_FLAG_NOT_ENABLED = 1u << 0,
     VK_RENDER_MESH_UV_KIND_CON2_POSITION = 0,
     VK_RENDER_MESH_UV_KIND_PROJECTED_PLANE = 1,
     VK_RENDER_MESH_UV_KIND_NORMAL_DERIVED = 2,
@@ -427,6 +450,27 @@ typedef struct VoodkaRenderPassPlanV1 {
     const VoodkaRenderPassStepV1* steps;
 } VoodkaRenderPassPlanV1;
 
+/* Read-only visibility contract for one scene pass. It describes the current
+ * renderer behavior; it does not schedule or execute a pass. Opaque scene
+ * geometry uses the scene's painter order in exact mode and per-sample depth
+ * test/write in the enhanced path. A future blended 3D pass must use
+ * back-to-front ordering, depth test enabled, and depth writes disabled.
+ * Zero-index coverage is reserved for explicitly keyed 2D cutouts. */
+typedef struct VoodkaRenderPassDepthPolicyV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t content_class;
+    uint32_t target;
+    uint32_t coverage;
+    uint32_t exact_ordering;
+    uint32_t enhanced_ordering;
+    uint32_t exact_depth_test;
+    uint32_t exact_depth_write;
+    uint32_t enhanced_depth_test;
+    uint32_t enhanced_depth_write;
+    uint32_t flags;
+} VoodkaRenderPassDepthPolicyV1;
+
 /* Immutable adapter metadata for composite P4/P8 meshes. Face ranges refer to
  * source-order con1 records; the renderer's existing painter traversal still
  * selects their execution order. vertex ranges refer to each scene's prepared
@@ -659,6 +703,14 @@ static_assert(sizeof(VoodkaRenderPassPlanV1) == VK_RENDER_PASS_PLAN_V1_SIZE);
 static_assert(offsetof(VoodkaRenderPassPlanV1, scene_id) == 8);
 static_assert(offsetof(VoodkaRenderPassPlanV1, step_count) == 12);
 static_assert(offsetof(VoodkaRenderPassPlanV1, steps) == 16);
+
+static_assert(sizeof(VoodkaRenderPassDepthPolicyV1) ==
+              VK_RENDER_PASS_DEPTH_POLICY_V1_SIZE);
+static_assert(offsetof(VoodkaRenderPassDepthPolicyV1, content_class) == 8);
+static_assert(offsetof(VoodkaRenderPassDepthPolicyV1, exact_ordering) == 20);
+static_assert(offsetof(VoodkaRenderPassDepthPolicyV1, exact_depth_test) == 28);
+static_assert(offsetof(VoodkaRenderPassDepthPolicyV1, enhanced_depth_write) ==
+              40);
 
 static_assert(sizeof(VoodkaRenderMeshGroupV1) == VK_RENDER_MESH_GROUP_V1_SIZE);
 static_assert(offsetof(VoodkaRenderMeshGroupV1, group_id) == 8);

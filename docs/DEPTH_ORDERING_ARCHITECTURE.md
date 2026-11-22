@@ -32,8 +32,8 @@ depth-format work.
 | Status | What code currently does |
 | --- | --- |
 | **Implemented** | Original/exact scene-specific painter sorting; enhanced P1-P5/P8 camera-space clipping, projection, perspective UV interpolation, and per-pixel inverse-depth tests for opaque triangles; one positive view-depth convention with larger reciprocal depth always nearer; deterministic first-submitted ownership when reciprocal depths encode to the same float, including duplicate geometry and P4 palette-offset materials. |
-| **Partially implemented** | P1/P3/P4/P8 scene adapters still transform source geometry and UVs using scene-specific code before camera submission, and retain scene-specific depth scale/offset values at that input boundary. Legacy integer screen-projected input remains depth-disabled and affine. Legacy scene sorts remain as deterministic tie and pass order. P5's off-screen 3D reflection still uses the legacy painter drawer; P2/P5 water, sun, and palette composition passes are ordered 2D work outside the main opaque depth batch. |
-| **Not implemented** | A general transparent-depth contract; hierarchical Z/occlusion rejection; depth on the exact path; scene-wide proof that removing painter sorts preserves intended images; higher-precision depth storage for resolving distinct depths that collapse to the same float. |
+| **Partially implemented** | P1/P3/P4/P8 scene adapters still transform source geometry and UVs using scene-specific code before camera submission, and retain scene-specific depth scale/offset values at that input boundary. Legacy integer screen-projected input remains depth-disabled and affine. Legacy scene sorts remain as deterministic tie and pass order. P5's off-screen 3D reflection still uses the legacy painter drawer. A blended-geometry policy is specified but no current scene submits blended 3D content, so there is no runtime transparent queue or no-write depth path. |
+| **Not implemented** | Hierarchical Z/occlusion rejection; depth on the exact path; scene-wide proof that removing painter sorts preserves intended images; higher-precision depth storage for resolving distinct depths that collapse to the same float. |
 
 ## Renderer paths and actual depth use
 
@@ -70,6 +70,50 @@ legacy projected adapter for P1/P3/P4/P8.
 Primary code references: [shared DOS radix sort](../demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM#L584), [P1 face ordering](../demoscene-absence-voodka-master/CODE/P1/P1.ASM#L529), [P3 face ordering](../demoscene-absence-voodka-master/CODE/P3/P3.ASM#L614), [P4 face-center key and reverse walk](../demoscene-absence-voodka-master/CODE/P4/P4.ASM#L1143), [P8 face-center key and forward walk](../demoscene-absence-voodka-master/CODE/P8/P8.ASM#L1230), [world visibility](../demoscene-absence-voodka-master/CODE/P5/VIRTUAL.INC#L103), [P2 world sort](../demoscene-absence-voodka-master/CODE/INC/VIRSORT.PM#L5), [P5 world sort](../demoscene-absence-voodka-master/CODE/P5/VIRSORT.PM#L5), and [P2/P5 face sort](../demoscene-absence-voodka-master/CODE/P5/BITSORT.PM#L32).
 
 Port submission and pass boundaries: [P2/P5 enhanced world-frame traversal](../port/core/engine/p2loop.asm#L330), [camera-space point submission](../port/core/engine/p2draw.asm#L202), [camera-space triangle submission](../port/core/engine/p2draw.asm#L371), [P2 sun and water-picture effects](../port/core/parts/p2.asm#L649), [P5 reflection pass and enhanced world batch](../port/core/parts/p5.asm#L411), and [P5 reflection object drawer](../port/core/parts/p5.asm#L533).
+
+## Pass material and depth contract
+
+The reference port now exposes a versioned, read-only depth policy for every
+step in the eight immutable scene pass plans through
+[`vk_render_get_scene_pass_depth_policy_v1`](../port/platform/scene_pass_plan.h#L17).
+The policy reports content class, color target, coverage rule, exact and
+enhanced ordering, and depth-test/write state. It is diagnostic metadata; NASM
+scene code still owns execution order, and the query does not schedule work or
+change renderer behavior. `renderer_contract.pass_plan` validates each
+published step and its policy.
+
+| Current content/pass | Scenes and code path | Exact compatibility | Enhanced/default | Main scene depth |
+| --- | --- | --- | --- | --- |
+| Opaque 3D geometry | P1/P3/P4/P8 `OBJECT_DRAW`; P2/P5 `WORLD_DRAW` | Scene painter order; no test/write | Per-pixel nearest-surface test/write for camera-space inputs | Read and written by enhanced geometry |
+| P5 opaque reflection geometry | P5 `OBJECT_DRAW` via `rysujCiulusa`, outside the active enhanced frame | Legacy painter into `_screen` | Same legacy painter; auxiliary image is copied into `_waterWorld` | Not read or written |
+| Keyed cutout | P1/P4 logos; P2/P3/P5/P8 sun sprites; P7 phase mix; P5 `MIRROR_BAKE` composite | Source order; zero index skips the write where the source implements that key | Same ordered indexed operation; no depth state | Not read or written |
+| Ordered 2D effects | P1 indexed effect; P2 water-picture; P3 tunnel/screen effects; P2/P7 water draw; P6 bump map; P8 outro image/effects | Source-defined indexed writes | Same ordered indexed writes | Not read or written |
+| Auxiliary water updates | P2/P5/P7 `RIPPLE_UPDATE`; P5 water draw and mirror composite | Source-ordered writes to auxiliary water/image state | Same; auxiliary state is later sampled/composited | Not read or written |
+| Palette state | Palette load/fade/flash/restore in the scene plans | Ordered palette mutation | Ordered palette mutation | Not read or written; changes indexed-color interpretation |
+| Scene state, retrace, presentation | Setup/update/wait/present steps | Source/timeline order | Source/timeline order | No depth access |
+
+The enhanced 3D material records do not expose alpha or cutout flags
+([`VoodkaRenderMaterialViewV1`](../port/core/engine/render_state.h#L378)), and
+the triangle rasterizer shades and stores every covered sample
+([`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp#L5414)). It
+treats sampled palette indices as color rather than discarding index zero.
+Current 3D materials are therefore opaque, including texels whose index is
+zero. Zero-key tests are implemented in separate 2D
+sprite/logo/composite code. P7's `mieszanie` is a nonzero-index selection
+between two indexed images, not alpha blending. The `P2 SPRITE_DRAW` step is
+present in descriptive metadata but has no scene-code call site; it is marked
+`NOT_ENABLED` by the policy query and must not be counted as an active pass.
+
+There is no blended 3D submission in the shipped scenes. For future blended
+geometry, the policy contract is depth test on, depth write off, stable
+back-to-front order. The metadata schema reserves ordering and depth-state
+values for that policy, but no current pass instantiates them and it does not
+implement a transparent command list or blend/composite operation. An
+A-buffer or order-independent transparency path is not justified by current
+scene content or captures. Revisit it only after a real blended asset/pass
+shows sorting artifacts.
+
+The source-order audit for auxiliary composition is backed by [`p2.asm`](../port/core/parts/p2.asm#L649) (zero-key sun and direct water-picture blit), [`p4.asm`](../port/core/parts/p4.asm#L2332) (zero-key logo), [`p5.asm`](../port/core/parts/p5.asm#L411) (reflection and water ordering), [`p7_mix.asm`](../port/core/parts/p7_mix.asm#L1) (nonzero-index selection), and the static pass/policy mapping in [`scene_pass_plan.cpp`](../port/platform/scene_pass_plan.cpp#L12).
 
 The separate `VIRTUAL.exe` port loads and reports object records, then idles; it
 does not render a 3D scene ([`virtual_main.cpp`](../port/platform/virtual_main.cpp#L1)).
@@ -253,10 +297,11 @@ array when enabled.
   visibility, but redundant sorting and per-object ordering remain. They can
   still affect equal-depth ties and scene effects outside the submitted
   triangle batch.
-- **No explicit transparency contract:** the depth path is suitable for
-  opaque indexed triangles. Any future blended, keyed, or order-dependent
-  surface needs an explicit depth-test/depth-write policy. A normal opaque Z
-  write would incorrectly hide later transparent fragments.
+- **No runtime blended-geometry path:** current meshes are opaque and the
+  separate keyed 2D effects bypass depth. The versioned pass metadata now
+  states the future rule (depth-test, no depth-write, stable back-to-front),
+  but no transparent queue, blend operator, or per-fragment resolve exists.
+  A normal opaque Z write would incorrectly hide later transparent fragments.
 - **No hierarchical Z:** current tile rejection proves that a triangle covers
   no sample in a tile; it does not prove that the tile is already occluded by
   nearer geometry. There is no per-tile depth range or early occlusion cull.
@@ -588,12 +633,18 @@ array when enabled.
 
 ### P2 — Add explicit non-opaque and overlay rules
 
-- [ ] Classify every material/pass as opaque, cutout, blended, or overlay.
-- [ ] For transparent content, depth-test without depth writes and provide a
-  deterministic back-to-front list first. Add A-buffer or approximate OIT only
-  if captures show a requirement that sorting cannot meet.
-- [ ] State which water, mirror, sun, logo, picture, flash, and palette passes
-  read/write scene depth and which intentionally bypass it.
+- [x] Classify every current scene pass as opaque, cutout, overlay, or control
+  through the versioned metadata query; no blended 3D pass exists. The P2
+  `SPRITE_DRAW` plan entry is explicitly marked not enabled.
+- [x] Audit transparent content and specify the conditional policy: there are
+  no blended 3D submissions to route today; future blended geometry must depth
+  test without depth writes and use stable back-to-front ordering. No runtime
+  transparent queue was added without applicable content. A-buffer/OIT remains
+  conditional on a captured sorting failure.
+- [x] Record exact/enhanced depth state and targets for water, mirror, sun,
+  logo, picture, flash, and palette passes. The P5 reflection remains an
+  auxiliary painter pass; the other listed content is ordered indexed 2D or
+  palette work outside scene depth.
 
 ### P2 — Optimize measured depth cost
 
@@ -620,7 +671,8 @@ array when enabled.
 
 ## Evidence boundary
 
-This document began as a source audit. P0.1-P0.3 and P1.1-P1.5.1 have since
+This document began as a source audit. P0.1-P0.3, P1.1-P1.5.3, and the P2
+pass-policy audit have since
 been implemented or validated and exercised with unit tests, scene smokes, and
 paired raw captures where noted. P1.1's sampled renders show depth active in the default camera-space
 paths and preserve exact-route hashes. The captures cover bounded timeline
@@ -634,5 +686,8 @@ both orders and checks that the active depth policy picks the same nearest
 surface. The projected adapter fixture verifies that its depth policy remains
 unused. Production-scene depth routing is additionally checked through
 per-frame `frames.csv` depth counters and synchronized captures; validation of
-every motion phase, overlay contract, and blend mode remains open under later
-checklist items.
+every motion phase remains open under later checklist items. The P2 pass-policy
+test validates all 8 scene plans, every pass classification, main versus
+auxiliary depth access, zero-key cutouts, and the disabled P2 sprite declaration.
+There is no active blended 3D material to validate; the no-write/back-to-front
+rule is a documented future contract, not a rendering feature.

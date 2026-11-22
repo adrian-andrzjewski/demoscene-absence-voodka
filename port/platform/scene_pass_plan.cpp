@@ -5,6 +5,137 @@
 
 namespace {
 
+constexpr VoodkaRenderPassDepthPolicyV1 makeDepthPolicy(
+    uint32_t contentClass, uint32_t target, uint32_t coverage,
+    uint32_t exactOrdering, uint32_t enhancedOrdering, uint32_t exactDepthTest,
+    uint32_t exactDepthWrite, uint32_t enhancedDepthTest,
+    uint32_t enhancedDepthWrite, uint32_t flags = 0) {
+    return {VK_RENDER_PASS_DEPTH_POLICY_V1_SIZE,
+            VK_RENDER_PASS_DEPTH_POLICY_VERSION_1,
+            contentClass,
+            target,
+            coverage,
+            exactOrdering,
+            enhancedOrdering,
+            exactDepthTest,
+            exactDepthWrite,
+            enhancedDepthTest,
+            enhancedDepthWrite,
+            flags};
+}
+
+constexpr VoodkaRenderPassDepthPolicyV1 kOpaqueMainGeometry =
+    makeDepthPolicy(VK_RENDER_PASS_CONTENT_OPAQUE,
+                    VK_RENDER_PASS_TARGET_MAIN_COLOR,
+                    VK_RENDER_PASS_COVERAGE_FULL,
+                    VK_RENDER_PASS_ORDER_LEGACY_PAINTER,
+                    VK_RENDER_PASS_ORDER_PER_PIXEL_NEAREST, 0, 0, 1, 1);
+constexpr VoodkaRenderPassDepthPolicyV1 kOpaqueAuxiliaryGeometry =
+    makeDepthPolicy(VK_RENDER_PASS_CONTENT_OPAQUE,
+                    VK_RENDER_PASS_TARGET_AUXILIARY_COLOR,
+                    VK_RENDER_PASS_COVERAGE_FULL,
+                    VK_RENDER_PASS_ORDER_LEGACY_PAINTER,
+                    VK_RENDER_PASS_ORDER_LEGACY_PAINTER, 0, 0, 0, 0);
+constexpr VoodkaRenderPassDepthPolicyV1 kKeyedMainCutout =
+    makeDepthPolicy(VK_RENDER_PASS_CONTENT_CUTOUT,
+                    VK_RENDER_PASS_TARGET_MAIN_COLOR,
+                    VK_RENDER_PASS_COVERAGE_ZERO_INDEX_KEY,
+                    VK_RENDER_PASS_ORDER_SOURCE,
+                    VK_RENDER_PASS_ORDER_SOURCE, 0, 0, 0, 0);
+constexpr VoodkaRenderPassDepthPolicyV1 kKeyedAuxiliaryCutout =
+    makeDepthPolicy(VK_RENDER_PASS_CONTENT_CUTOUT,
+                    VK_RENDER_PASS_TARGET_AUXILIARY_COLOR,
+                    VK_RENDER_PASS_COVERAGE_ZERO_INDEX_KEY,
+                    VK_RENDER_PASS_ORDER_SOURCE,
+                    VK_RENDER_PASS_ORDER_SOURCE, 0, 0, 0, 0);
+constexpr VoodkaRenderPassDepthPolicyV1 kDeclaredKeyedMainCutout =
+    makeDepthPolicy(VK_RENDER_PASS_CONTENT_CUTOUT,
+                    VK_RENDER_PASS_TARGET_MAIN_COLOR,
+                    VK_RENDER_PASS_COVERAGE_ZERO_INDEX_KEY,
+                    VK_RENDER_PASS_ORDER_SOURCE,
+                    VK_RENDER_PASS_ORDER_SOURCE, 0, 0, 0, 0,
+                    VK_RENDER_PASS_DEPTH_POLICY_FLAG_NOT_ENABLED);
+constexpr VoodkaRenderPassDepthPolicyV1 kMainOverlay =
+    makeDepthPolicy(VK_RENDER_PASS_CONTENT_OVERLAY,
+                    VK_RENDER_PASS_TARGET_MAIN_COLOR,
+                    VK_RENDER_PASS_COVERAGE_SOURCE_DEFINED,
+                    VK_RENDER_PASS_ORDER_SOURCE,
+                    VK_RENDER_PASS_ORDER_SOURCE, 0, 0, 0, 0);
+constexpr VoodkaRenderPassDepthPolicyV1 kAuxiliaryOverlay =
+    makeDepthPolicy(VK_RENDER_PASS_CONTENT_OVERLAY,
+                    VK_RENDER_PASS_TARGET_AUXILIARY_COLOR,
+                    VK_RENDER_PASS_COVERAGE_SOURCE_DEFINED,
+                    VK_RENDER_PASS_ORDER_SOURCE,
+                    VK_RENDER_PASS_ORDER_SOURCE, 0, 0, 0, 0);
+constexpr VoodkaRenderPassDepthPolicyV1 kPaletteState =
+    makeDepthPolicy(VK_RENDER_PASS_CONTENT_CONTROL,
+                    VK_RENDER_PASS_TARGET_PALETTE,
+                    VK_RENDER_PASS_COVERAGE_FULL,
+                    VK_RENDER_PASS_ORDER_PALETTE_STATE,
+                    VK_RENDER_PASS_ORDER_PALETTE_STATE, 0, 0, 0, 0);
+constexpr VoodkaRenderPassDepthPolicyV1 kControl =
+    makeDepthPolicy(VK_RENDER_PASS_CONTENT_CONTROL,
+                    VK_RENDER_PASS_TARGET_NONE,
+                    VK_RENDER_PASS_COVERAGE_FULL,
+                    VK_RENDER_PASS_ORDER_NONE,
+                    VK_RENDER_PASS_ORDER_NONE, 0, 0, 0, 0);
+constexpr VoodkaRenderPassDepthPolicyV1 kPresentation =
+    makeDepthPolicy(VK_RENDER_PASS_CONTENT_CONTROL,
+                    VK_RENDER_PASS_TARGET_PRESENTATION,
+                    VK_RENDER_PASS_COVERAGE_FULL,
+                    VK_RENDER_PASS_ORDER_PRESENTATION,
+                    VK_RENDER_PASS_ORDER_PRESENTATION, 0, 0, 0, 0);
+
+const VoodkaRenderPassDepthPolicyV1* depthPolicyForStep(
+    uint32_t sceneId, const VoodkaRenderPassStepV1& step) {
+    if (step.kind == VK_RENDER_PASS_KIND_GEOMETRY) {
+        if (step.operation == VK_RENDER_PASS_OP_WORLD_DRAW ||
+            step.operation == VK_RENDER_PASS_OP_OBJECT_DRAW) {
+            return sceneId == VK_RENDER_SCENE_P5 &&
+                           step.operation == VK_RENDER_PASS_OP_OBJECT_DRAW
+                ? &kOpaqueAuxiliaryGeometry
+                : &kOpaqueMainGeometry;
+        }
+        return nullptr;
+    }
+    if (step.kind == VK_RENDER_PASS_KIND_PALETTE_COMMIT)
+        return &kPaletteState;
+    if (step.kind == VK_RENDER_PASS_KIND_PRESENT)
+        return &kPresentation;
+    if (step.kind == VK_RENDER_PASS_KIND_SCENE_SETUP ||
+        step.kind == VK_RENDER_PASS_KIND_STATE_UPDATE ||
+        step.kind == VK_RENDER_PASS_KIND_WAIT_RETRACE)
+        return &kControl;
+
+    if (step.kind != VK_RENDER_PASS_KIND_EFFECT) return nullptr;
+    switch (step.operation) {
+        case VK_RENDER_PASS_OP_MIRROR_BAKE:
+            return sceneId == VK_RENDER_SCENE_P5
+                ? &kKeyedAuxiliaryCutout : nullptr;
+        case VK_RENDER_PASS_OP_LOGO_DRAW:
+        case VK_RENDER_PASS_OP_SUN_DRAW:
+        case VK_RENDER_PASS_OP_PHASE_MIX:
+            return &kKeyedMainCutout;
+        case VK_RENDER_PASS_OP_SPRITE_DRAW:
+            return sceneId == VK_RENDER_SCENE_P2
+                ? &kDeclaredKeyedMainCutout : nullptr;
+        case VK_RENDER_PASS_OP_RIPPLE_UPDATE:
+            return &kAuxiliaryOverlay;
+        case VK_RENDER_PASS_OP_WATER_DRAW:
+            return sceneId == VK_RENDER_SCENE_P5
+                ? &kAuxiliaryOverlay : &kMainOverlay;
+        case VK_RENDER_PASS_OP_INDEXED_DRAW:
+        case VK_RENDER_PASS_OP_TUNNEL_DRAW:
+        case VK_RENDER_PASS_OP_BUMP_DRAW:
+        case VK_RENDER_PASS_OP_IMAGE_DRAW:
+        case VK_RENDER_PASS_OP_SCREEN_ROLL:
+        case VK_RENDER_PASS_OP_SCENE_OUTRO:
+            return &kMainOverlay;
+        default:
+            return nullptr;
+    }
+}
+
 #define VK_PASS(phase_, ordinal_, kind_, operation_, cadence_)                 \
     {VK_RENDER_PASS_STEP_V1_SIZE, VK_RENDER_PASS_STEP_VERSION_1, (phase_),      \
      (ordinal_), (kind_), (operation_), (cadence_), 0}
@@ -305,4 +436,18 @@ extern "C" const VoodkaRenderPassPlanV1* vk_render_get_scene_pass_plan_v1(
         return nullptr;
     const VoodkaRenderPassPlanV1& plan = kPlans[scene_id - VK_RENDER_SCENE_P1];
     return plan.scene_id == scene_id ? &plan : nullptr;
+}
+
+extern "C" const VoodkaRenderPassDepthPolicyV1*
+vk_render_get_scene_pass_depth_policy_v1(uint32_t scene_id, uint32_t phase,
+                                         uint32_t ordinal) {
+    const VoodkaRenderPassPlanV1* plan =
+        vk_render_get_scene_pass_plan_v1(scene_id);
+    if (!plan || phase > VK_RENDER_PASS_PHASE_OUTRO) return nullptr;
+    for (uint32_t i = 0; i < plan->step_count; ++i) {
+        const VoodkaRenderPassStepV1& step = plan->steps[i];
+        if (step.phase == phase && step.ordinal == ordinal)
+            return depthPolicyForStep(scene_id, step);
+    }
+    return nullptr;
 }
