@@ -6,6 +6,10 @@
 %define VK_RENDER_HEIGHT                    200
 %define VK_RENDER_PITCH                     320
 %define VK_RENDER_WORKER_SCRATCH_BYTES      131072
+%define VK_ENHANCED_P2_OUTCODE_CAPACITY     1024
+; P2/P5 outcodes alias TXTR scratch only during enhanced command collection;
+; exact replay may reuse TXTR after all masks have been copied into commands.
+%define RWS_P2_OUTCODES                     123648
 
 ; VoodkaVrWorldProfileV1 (must match render_state.h)
 %define VK_VR_WORLD_PROFILE_VERSION_1       1
@@ -227,13 +231,27 @@
 %define P2D_RENDER_MODE                     304
 %define P2D_EXACT_FALLBACK                  308
 %define P2D_ENHANCED_INPUT                  320
-%define P2D_TEXTURE_SLOT                   368
-%define P2D_STATE_BYTES                     376
+%define P2D_TEXTURE_SLOT                    400
+%define P2D_OUTCODES                        408
+%define P2D_OUTCODES_READY                  416
+%define P2D_INSTANCE_OUTCODE                420
+%define P2D_STATE_BYTES                     424
 
-; VoodkaEnhancedTriangleInput / VoodkaEnhancedVertexInput C ABI.
-%define ERT_VERTEX0                           0
-%define ERT_VERTEX1                          16
-%define ERT_VERTEX2                          32
+; VoodkaEnhancedTriangleInputV2 / VoodkaEnhancedVertexInput C ABI.
+%define ERT_V2_SIZE                            80
+%define ERT_V2_VERSION                         2
+%define ERT_SIZE                               0
+%define ERT_VERSION                            4
+%define ERT_FLAGS                              8
+%define ERT_INSTANCE_OUTCODE                  12
+%define ERT_FLAG_CLIP_OUTCODES                 1
+%define ERT_VERTEX0                            16
+%define ERT_VERTEX1                            32
+%define ERT_VERTEX2                            48
+%define ERT_OUTCODE0                          64
+%define ERT_OUTCODE1                          68
+%define ERT_OUTCODE2                          72
+%define ERT_RESERVED                          76
 %define ERV_CAMERA_X                           0
 %define ERV_CAMERA_Y                           4
 %define ERV_CAMERA_Z                           8

@@ -30,7 +30,8 @@ DEFAULT REL
 
 extern vk_persp
 extern vk_tm_face
-extern vk_enhanced_submit_triangle
+extern vk_enhanced_prepare_mesh_clip_outcodes_v1
+extern vk_enhanced_submit_triangle_v3
 extern vk_enhanced_submit_point
 
 ; Mutable draw state and the current triangle are aliases into the worker.
@@ -56,7 +57,7 @@ extern vk_enhanced_submit_point
 %define p_2           rbp + P2D_TRIANGLE + RT_ATTR0 + 4
 %define p_3           rbp + P2D_TRIANGLE + RT_ATTR0 + 8
 
-%macro PZ_ENHANCED_VERTEX 3
+%macro PZ_ENHANCED_VERTEX 4
         mov     ebx, [r14 + r12 + %1]
         movsxd  rcx, ebx
         lea     rcx, [rcx + rcx*2]
@@ -70,6 +71,13 @@ extern vk_enhanced_submit_point
         mov     [rdi + %2 + ERV_CAMERA_Z], edx
         mov     eax, [rbp + P2D_TRIANGLE + RT_ATTR0 + %3]
         mov     [rdi + %2 + ERV_UV_8_8], eax
+        xor     eax, eax
+        cmp     dword [rbp + P2D_OUTCODES_READY], 0
+        je      %%no_outcode
+        mov     rdx, [rbp + P2D_OUTCODES]
+        movzx   eax, byte [rdx + rbx]
+%%no_outcode:
+        mov     [rdi + %4], eax
 %endmacro
 
 section .text
@@ -94,7 +102,7 @@ pz_entry:
         push    r13
         push    r14
         push    r15
-        sub     rsp, 0x28
+        sub     rsp, 0x38
         mov     rbp, rdx
         add     rbp, RW_SCRATCH + RWS_P2DRAW
         mov     [rbp + P2D_FRAME], rcx
@@ -124,6 +132,28 @@ pz_common:
         mov     ebx, [r13 + 60]
         lea     rax, [rax + rbx]
         mov     [pz_copy], rax
+
+        ; Camera-space positions are shared by the indexed face table. Build
+        ; six-plane outcodes once per transformed vertex in worker-local
+        ; scratch; this buffer is consumed before exact replay can reuse TXTR.
+        mov     dword [rbp + P2D_OUTCODES_READY], 0
+        mov     dword [rbp + P2D_INSTANCE_OUTCODE], 0
+        cmp     dword [pz_render_mode], 0
+        je      .outcodes_ready
+        mov     rax, [rbp + P2D_WORKER]
+        lea     r9, [rax + RW_SCRATCH + RWS_P2_OUTCODES]
+        mov     [rbp + P2D_OUTCODES], r9
+        mov     qword [rsp + 0x20], VK_ENHANCED_P2_OUTCODE_CAPACITY
+        lea     rax, [rbp + P2D_INSTANCE_OUTCODE]
+        mov     [rsp + 0x28], rax
+        mov     rcx, [rbp + P2D_WORKER]
+        mov     rdx, [pz_copy]
+        mov     r8d, [r13 + 4]
+        call    vk_enhanced_prepare_mesh_clip_outcodes_v1
+        test    eax, eax
+        jz      .outcodes_ready
+        mov     dword [rbp + P2D_OUTCODES_READY], 1
+.outcodes_ready:
 
         ; ---- project copy-vert(nov) -> wsp2d ----
         ; Keep the legacy projection for exact fallback eligibility and point
@@ -328,14 +358,25 @@ pz_walk:
         mov     eax, [rbp + P2D_TEXTURE_SLOT]
         mov     [rbp + P2D_TRIANGLE + RT_MATERIAL_INDEX], eax
         lea     rdi, [rbp + P2D_ENHANCED_INPUT]
-        PZ_ENHANCED_VERTEX 0, ERT_VERTEX0, 0
-        PZ_ENHANCED_VERTEX 4, ERT_VERTEX1, 4
-        PZ_ENHANCED_VERTEX 8, ERT_VERTEX2, 8
+        mov     dword [rdi + ERT_SIZE], ERT_V2_SIZE
+        mov     dword [rdi + ERT_VERSION], ERT_V2_VERSION
+        mov     dword [rdi + ERT_RESERVED], 0
+        mov     dword [rdi + ERT_FLAGS], 0
+        mov     dword [rdi + ERT_INSTANCE_OUTCODE], 0
+        cmp     dword [rbp + P2D_OUTCODES_READY], 0
+        je      .outcode_input_ready
+        mov     dword [rdi + ERT_FLAGS], ERT_FLAG_CLIP_OUTCODES
+        mov     eax, [rbp + P2D_INSTANCE_OUTCODE]
+        mov     [rdi + ERT_INSTANCE_OUTCODE], eax
+.outcode_input_ready:
+        PZ_ENHANCED_VERTEX 0, ERT_VERTEX0, 0, ERT_OUTCODE0
+        PZ_ENHANCED_VERTEX 4, ERT_VERTEX1, 4, ERT_OUTCODE1
+        PZ_ENHANCED_VERTEX 8, ERT_VERTEX2, 8, ERT_OUTCODE2
         mov     rcx, [rbp + P2D_WORKER]
         lea     rdx, [rbp + P2D_TRIANGLE]
         mov     r8, [rbp + P2D_MATERIAL]
         lea     r9, [rbp + P2D_ENHANCED_INPUT]
-        call    vk_enhanced_submit_triangle
+        call    vk_enhanced_submit_triangle_v3
         jmp     .next
 .notdrawn:
         mov     rdi, [pz_rec]
@@ -590,7 +631,7 @@ pz_isvisible:
         ret
 
 pz_end:
-        add     rsp, 0x28
+        add     rsp, 0x38
         pop     r15
         pop     r14
         pop     r13

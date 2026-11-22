@@ -1,9 +1,10 @@
-# Geometry Processing Baseline and P1 Results
+# Geometry Processing Baseline and P0-P2 Results
 
 Recorded 2026-11-21 for the geometry-processing architecture work. This
 P0 established the diagnostic reference for later items; its opt-in profiling
 instrumentation does not itself claim a performance improvement. P1 results
-below compare the prepared triangle setup against that reference.
+compare prepared triangle setup against that reference. P2 results compare
+frame-local P2/P5 outcodes against the committed P1 control.
 
 ## Machine and workload
 
@@ -268,3 +269,84 @@ rtk powershell -NoProfile -ExecutionPolicy Bypass -File .\port\tools\validate\ge
 The paired P4/P5 profile campaign is reproduced with `geometry_scene_pairs.ps1`
 using the same P0 control executable, candidate executable, and seed directory.
 Raw timings, profiles, and captures stay in ignored `port/build/Release/`.
+
+## P2 - P2/P5 frame-local visibility and outcode reuse
+
+Implemented 2026-11-22 in the native x64 enhanced renderer. The legacy scene
+adapter already computes the camera matrix once per frame and transforms every
+indexed mesh vertex once per instance in `vk_prepare_object`; P2 therefore does
+not add another matrix cache or repeat vertex transforms. The new work classifies
+each transformed camera-space vertex once for the six canonical clip planes.
+The per-instance common mask is the AND of every vertex outcode, so an instance
+outside any shared plane can be rejected conservatively. Triangle common and
+union masks reject outside faces, bypass clipping for inside faces, and run only
+the plane passes needed for mixed faces.
+
+`VoodkaEnhancedTriangleInputV2` carries six-bit masks through a versioned
+assembly/C++ boundary. A bounded 1,024-byte worker scratch buffer is reused for
+each instance and copied into immutable commands before raster preparation;
+there is no persistent cache key to become stale when P5 deforms its torus.
+Failed capacity checks use the existing six-plane path. Exact triangle commands
+remain available for full-frame fallback. `p2draw.asm` and `p2loop.asm` now
+declare their `render_state.inc` build dependency in both production and
+selftest targets; this prevents an incremental build from mixing old and new
+P2 draw-state offsets.
+
+### Correctness and scene parity
+
+The active-outcode Release build passed the focused six-test set:
+`enhanced_renderer.unit`, `enhanced_renderer.parallel`,
+`enhanced_renderer.geometry_quality`, `render.enhanced_p2_scene`,
+`render.enhanced_p5_scene`, and `render.enhanced_p5_exit`. The full frame matrix
+compared P1 control to P2 candidate at exact, 1x, 2x, and 4x for both scenes.
+All 5,539 common frame keys had identical index and palette hashes. P2 4x had
+29 fewer captured frames than the control across two repeats due to real-time
+frame cadence; all shared frames remained identical. The seven alternating
+P2/P5 2x scene pairs independently checked equal frame keys and hashes before
+accepting their timings.
+
+### Visibility work and paired timings
+
+Median warm P2 frames classify 998 vertices across 164 object instances, with
+89 instances sharing an outside plane mask, 178 face submissions rejected by
+those instance masks, 5 additional trivially rejected faces, and 772 fully
+inside faces. The outcode pass costs 23.8 microseconds per frame. Median warm
+P5 frames classify 244 vertices across 30 instances, reject 30 faces by common
+instance masks, reject 2 more faces trivially, and use the all-inside fast path
+for 14 faces; the outcode pass costs 6.6 microseconds.
+
+Seven alternating control/candidate pairs at 2x used the same P2/P5 seeded
+timelines, one raster worker, and two repeats per block. Stage deltas are paired
+percentage changes; intervals are 95% confidence intervals over the mean
+change. Whole-render intervals include zero and do not establish a speedup.
+
+| Scene | Clip/projection median change | Clip/projection 95% CI | Setup median change | Render/resolve median change | Render/resolve 95% CI |
+|---|---:|---:|---:|---:|---:|
+| P2 | -46.44% | [-50.01%, -44.09%] | -26.41% | +1.32% | [-8.86%, +4.89%] |
+| P5 | -54.77% | [-58.45%, -47.99%] | -34.80% | +2.18% | [-9.79%, +18.51%] |
+
+The clip/projection reduction is repeatable, while whole-scene results are
+within measurement spread and slightly positive at the median. Keep this as a
+clip-stage optimization; do not claim an overall scene speedup or use these
+results to change renderer dispatch. The host showed substantial thermal and
+run-order drift, particularly in P5, so the broad whole-scene intervals are a
+material limit on the conclusion.
+
+The full P2/P5 capture matrix and paired profiles are reproducible with:
+
+```powershell
+rtk powershell -NoProfile -ExecutionPolicy Bypass -File .\port\tools\validate\aa_benchmark.ps1 `
+  -Executable .\port\bin\Release\VOODKA_REFERENCE.exe `
+  -SeedDirectory .\port\build\Release\geometry-p1-final-candidate `
+  -ScenarioNames p2,p5 -ModeNames exact,none,ssaa2,ssaa4 `
+  -Repetitions 2 -OutputDirectory .\port\build\Release\geometry-p2-final-candidate
+rtk python .\port\tools\validate\geometry_frame_compare.py `
+  .\port\build\Release\geometry-p1-final-candidate `
+  .\port\build\Release\geometry-p2-final-candidate --scenes p2,p5 `
+  --modes exact,none,ssaa2,ssaa4
+```
+
+The seven-pair data is produced by `geometry_scene_pairs.ps1` with control
+commit `f4b8213`, candidate executable, P2/P5 scenarios, `ssaa2`, and
+`-Pairs 7`. Raw profiles and capture artifacts remain in ignored
+`port/build/Release/`.

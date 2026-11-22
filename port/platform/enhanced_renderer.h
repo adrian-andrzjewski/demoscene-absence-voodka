@@ -23,6 +23,11 @@ enum {
     VK_ENHANCED_AA_CONFIG_VERSION_1 = 1,
     VK_ENHANCED_AA_STATS_VERSION_1 = 1,
     VK_ENHANCED_GEOMETRY_PROFILE_VERSION_1 = 1,
+    VK_ENHANCED_TRIANGLE_INPUT_VERSION_2 = 2,
+    VK_ENHANCED_TRIANGLE_INPUT_V2_SIZE = 80,
+    VK_ENHANCED_TRIANGLE_INPUT_FLAG_CLIP_OUTCODES = 1,
+    VK_ENHANCED_VISIBILITY_STATS_VERSION_1 = 1,
+    VK_ENHANCED_P2_OUTCODE_CAPACITY = 1024,
     VK_ENHANCED_PROFILE_STAGE_TRANSFORM = 1,
     VK_ENHANCED_PROFILE_STAGE_SORT = 2,
     VK_ENHANCED_PROFILE_STAGE_PROJECTION = 3,
@@ -182,6 +187,40 @@ typedef struct VoodkaEnhancedVertexInput {
 typedef struct VoodkaEnhancedTriangleInput {
     VoodkaEnhancedVertexInput vertex[3];
 } VoodkaEnhancedTriangleInput;
+
+/* Versioned camera-space triangle input carrying clip-plane classification
+ * prepared once per transformed mesh vertex. Outcodes use the six canonical
+ * enhanced clip planes; zero means inside all planes. `instance_outcode` is
+ * the AND of every vertex outcode in the current mesh instance, allowing a
+ * conservative whole-instance rejection while the exact triangle remains
+ * queued for bounded fallback. */
+typedef struct VoodkaEnhancedTriangleInputV2 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t flags;
+    uint32_t instance_outcode;
+    VoodkaEnhancedVertexInput vertex[3];
+    uint32_t vertex_outcodes[3];
+    uint32_t reserved;
+} VoodkaEnhancedTriangleInputV2;
+
+/* Opt-in counters for the P2/P5 camera-space path. V1 renderer geometry
+ * profiles remain ABI-stable; these supplemental counters report the
+ * frame-scoped vertex/outcode reuse and conservative visibility decisions. */
+typedef struct VoodkaEnhancedVisibilityStatsV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint64_t frame_id;
+    uint64_t transformed_vertices;
+    uint64_t outcode_vertices;
+    uint64_t instances_tested;
+    uint64_t instances_common_outside;
+    uint64_t triangles_instance_rejected;
+    uint64_t triangles_trivially_rejected;
+    uint64_t triangles_inside_fast_path;
+    uint64_t clip_planes_evaluated;
+    uint64_t outcode_wall_ns;
+} VoodkaEnhancedVisibilityStatsV1;
 
 /* Scene-owned contract for projected meshes whose legacy scene code already
  * owns transforms, clipping, visibility, and painter order. Material profiles
@@ -424,6 +463,8 @@ void vk_enhanced_profile_presentation_v1(uint64_t upload_wall_ns,
                                          uint64_t present_call_wall_ns);
 uint32_t vk_enhanced_get_last_geometry_profile_v1(
     VoodkaEnhancedGeometryProfileV1* profile);
+uint32_t vk_enhanced_get_last_visibility_stats_v1(
+    VoodkaEnhancedVisibilityStatsV1* stats);
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 uint32_t vk_enhanced_active_workers(void);
@@ -504,6 +545,18 @@ void vk_enhanced_submit_triangle_v2(
     const VoodkaEnhancedTriangleInput* input,
     const VoodkaEnhancedTextureViewV1* texture_view,
     const VoodkaEnhancedSamplerStateV2* sampler_state);
+/* P2/P5 mesh path. The outcode array is frame-local and valid only until the
+ * current object draw completes. Capacity and the common instance mask are
+ * checked before the triangle is copied into the frame command stream. */
+uint32_t vk_enhanced_prepare_mesh_clip_outcodes_v1(
+    VoodkaRenderWorkerContext* worker, const int32_t* camera_xyz,
+    uint32_t vertex_count, uint8_t* outcodes, uint32_t outcode_capacity,
+    uint32_t* instance_outcode);
+void vk_enhanced_submit_triangle_v3(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exact_triangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedTriangleInputV2* input);
 void vk_enhanced_submit_point(VoodkaRenderWorkerContext* worker,
                               const int32_t camera_xyz[3],
                               const int32_t screen_xy[2], uint32_t color);
@@ -521,6 +574,12 @@ static_assert(sizeof(VoodkaEnhancedTimingStatsV1) == 56);
 static_assert(sizeof(VoodkaEnhancedRefinementStatsV1) == 72);
 static_assert(sizeof(VoodkaEnhancedVertexInput) == 16);
 static_assert(sizeof(VoodkaEnhancedTriangleInput) == 48);
+static_assert(sizeof(VoodkaEnhancedTriangleInputV2) ==
+              VK_ENHANCED_TRIANGLE_INPUT_V2_SIZE);
+static_assert(offsetof(VoodkaEnhancedTriangleInputV2, vertex) == 16);
+static_assert(offsetof(VoodkaEnhancedTriangleInputV2, vertex_outcodes) == 64);
+static_assert(offsetof(VoodkaEnhancedTriangleInputV2, reserved) == 76);
+static_assert(sizeof(VoodkaEnhancedVisibilityStatsV1) == 88);
 static_assert(sizeof(VoodkaEnhancedMipLevelV1) == 32);
 static_assert(sizeof(VoodkaEnhancedTextureViewV1) == 80);
 static_assert(sizeof(VoodkaEnhancedSamplerStateV1) == 20);

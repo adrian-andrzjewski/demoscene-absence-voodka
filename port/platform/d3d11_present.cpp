@@ -490,7 +490,11 @@ static void writeFrameMetricsHeader(FILE* output) {
         "triangle_setup_wall_ns,binning_wall_ns,raster_non_sampling_worker_ns,"
         "sampling_worker_ns,upload_wall_ns,draw_wall_ns,present_call_wall_ns,"
         "input_triangles,input_vertex_references,input_points,"
-        "clipped_triangles,rejected_triangles,prepared_triangles,tile_references\n");
+        "clipped_triangles,rejected_triangles,prepared_triangles,tile_references,"
+        "transformed_vertices,outcode_vertices,instances_tested,"
+        "instances_common_outside,triangles_instance_rejected,"
+        "triangles_trivially_rejected,triangles_inside_fast_path,"
+        "clip_planes_evaluated,outcode_wall_ns\n");
 }
 #endif
 
@@ -601,6 +605,10 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
         if (!vk_enhanced_get_last_geometry_profile_v1(&geometryProfile) ||
             !stats.frame_id || geometryProfile.frame_id != stats.frame_id)
             geometryProfile = {};
+        VoodkaEnhancedVisibilityStatsV1 visibilityStats{};
+        if (!vk_enhanced_get_last_visibility_stats_v1(&visibilityStats) ||
+            !stats.frame_id || visibilityStats.frame_id != stats.frame_id)
+            visibilityStats = {};
         VoodkaEnhancedRefinementStatsV1 refinementStats{};
         if (!vk_enhanced_get_last_refinement_stats_v1(&refinementStats) ||
             !stats.frame_id || refinementStats.frame_id != stats.frame_id)
@@ -615,7 +623,7 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%016llx,%016llx,"
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
-            "%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
+            "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
             static_cast<unsigned long long>(presentIndex),
             static_cast<unsigned long long>(getFrameCounter()),
             static_cast<unsigned long long>(getQpcUs()),
@@ -687,7 +695,22 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
                 geometryProfile.rejected_triangles),
             static_cast<unsigned long long>(
                 geometryProfile.prepared_triangles),
-            static_cast<unsigned long long>(geometryProfile.tile_references));
+            static_cast<unsigned long long>(geometryProfile.tile_references),
+            static_cast<unsigned long long>(
+                visibilityStats.transformed_vertices),
+            static_cast<unsigned long long>(visibilityStats.outcode_vertices),
+            static_cast<unsigned long long>(visibilityStats.instances_tested),
+            static_cast<unsigned long long>(
+                visibilityStats.instances_common_outside),
+            static_cast<unsigned long long>(
+                visibilityStats.triangles_instance_rejected),
+            static_cast<unsigned long long>(
+                visibilityStats.triangles_trivially_rejected),
+            static_cast<unsigned long long>(
+                visibilityStats.triangles_inside_fast_path),
+            static_cast<unsigned long long>(
+                visibilityStats.clip_planes_evaluated),
+            static_cast<unsigned long long>(visibilityStats.outcode_wall_ns));
         };
         writeMetadata(g_recMeta);
         writeMetadata(g_profileMeta);

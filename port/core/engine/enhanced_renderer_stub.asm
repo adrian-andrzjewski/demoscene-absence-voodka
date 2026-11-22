@@ -34,6 +34,15 @@ global vk_enhanced_submit_triangle
 vk_enhanced_submit_triangle:
         ret
 
+global vk_enhanced_prepare_mesh_clip_outcodes_v1
+vk_enhanced_prepare_mesh_clip_outcodes_v1:
+        xor     eax, eax
+        ret
+
+global vk_enhanced_submit_triangle_v3
+vk_enhanced_submit_triangle_v3:
+        ret
+
 global vk_enhanced_submit_projected_triangle_v1
 vk_enhanced_submit_projected_triangle_v1:
         ret

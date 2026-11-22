@@ -69,6 +69,8 @@ set(VOODKA_CORE_ASM
 add_library(voodka_core STATIC ${VOODKA_CORE_ASM})
 add_dependencies(voodka_core voodka_embedded_payloads)
 target_link_libraries(voodka_core PUBLIC voodka_xz_decoder)
+set_source_files_properties(engine/p2draw.asm engine/p2loop.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties("${VOODKA_EMBEDDED_ASM}" PROPERTIES
     OBJECT_DEPENDS "${VOODKA_PAYLOAD};${VOODKA_PAYLOAD_SIZES}")
 target_compile_options(voodka_core PRIVATE

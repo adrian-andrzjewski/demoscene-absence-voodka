@@ -254,6 +254,57 @@ bool render(const std::vector<TriangleJob>& triangles,
     return surface.guardsIntact();
 }
 
+bool renderWithClipOutcodes(const std::vector<TriangleJob>& triangles,
+                            const Options& options, Surface& surface,
+                            uint32_t aaMode = VK_ENHANCED_AA_NONE) {
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        aaMode,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    const VoodkaEnhancedRendererOptions config = rendererOptions(options);
+    if (!vk_enhanced_configure_aa_v1(&aaConfig) ||
+        !vk_enhanced_configure(&config) ||
+        !vk_enhanced_begin_frame(&surface.frame, surface.worker.get()))
+        return false;
+
+    for (const TriangleJob& job : triangles) {
+        int32_t cameraXYZ[9]{};
+        for (size_t i = 0; i < 3; ++i) {
+            cameraXYZ[i * 3u + 0u] = job.input.vertex[i].camera_x;
+            cameraXYZ[i * 3u + 1u] = job.input.vertex[i].camera_y;
+            cameraXYZ[i * 3u + 2u] = job.input.vertex[i].camera_z;
+        }
+        uint8_t outcodes[3]{};
+        uint32_t instanceOutcode = 0;
+        if (vk_enhanced_prepare_mesh_clip_outcodes_v1(
+                surface.worker.get(), cameraXYZ, 3, outcodes, 2,
+                &instanceOutcode) != 0 ||
+            !vk_enhanced_prepare_mesh_clip_outcodes_v1(
+                surface.worker.get(), cameraXYZ, 3, outcodes, 3,
+                &instanceOutcode))
+            return false;
+        VoodkaEnhancedTriangleInputV2 input{};
+        input.struct_size = sizeof(input);
+        input.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+        input.flags = VK_ENHANCED_TRIANGLE_INPUT_FLAG_CLIP_OUTCODES;
+        input.instance_outcode = instanceOutcode;
+        std::copy(std::begin(job.input.vertex), std::end(job.input.vertex),
+                  std::begin(input.vertex));
+        for (size_t i = 0; i < 3; ++i)
+            input.vertex_outcodes[i] = outcodes[i];
+        VoodkaRenderTriangle exactTriangle{};
+        exactTriangle.flags = 1;
+        VoodkaRenderMaterial material{};
+        material.texture0 = job.texture;
+        vk_enhanced_submit_triangle_v3(surface.worker.get(), &exactTriangle,
+                                       &material, &input);
+    }
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    return surface.guardsIntact();
+}
+
 bool renderWithView(const std::vector<TriangleJob>& triangles,
                     const VoodkaEnhancedTextureViewV1& textureView,
                     const VoodkaEnhancedSamplerStateV1* samplerState,
@@ -4049,6 +4100,61 @@ bool testPreparedTriangleSetupTileParity() {
     return true;
 }
 
+bool testClipOutcodeCacheParity() {
+    RendererStatsScope statsScope;
+    setGrayPalette();
+    const auto insideTexture = solidTexture(101);
+    const auto clippedTexture = solidTexture(209);
+    const std::vector<TriangleJob> jobs{
+        {makeTriangle({80, 45, 5550, 0, 0},
+                      {250, 45, 5550, 255, 0},
+                      {160, 175, 5550, 128, 255}), insideTexture.data()},
+        {makeTriangle({80, 45, 2900, 40, 40},
+                      {250, 45, 4700, 80, 40},
+                      {160, 175, 4700, 60, 90}), clippedTexture.data()},
+        {makeTriangle({350, 100, 5550, 20, 20},
+                      {250, 50, 5550, 80, 20},
+                      {250, 150, 5550, 80, 80}), clippedTexture.data()},
+        {makeTriangle({370, 40, 5550, 0, 0},
+                      {390, 80, 5550, 0, 0},
+                      {365, 150, 5550, 0, 0}), clippedTexture.data()},
+        {makeTriangle({80, 45, 300000, 40, 40},
+                      {250, 45, 300000, 80, 40},
+                      {160, 175, 300000, 60, 90}), clippedTexture.data()},
+    };
+
+    for (uint32_t scale : {1u, 2u, 4u}) {
+        const Options options{scale, 0, VK_ENHANCED_FILTER_NEAREST, 1};
+        Surface reference(0), candidate(0);
+        if (!check(render(jobs, {}, options, reference),
+                   "outcode scalar reference", "reference frame failed") ||
+            !check(renderWithClipOutcodes(jobs, options, candidate),
+                   "outcode cached frame", "outcode frame failed") ||
+            !check(reference.logicalPixels() == candidate.logicalPixels(),
+                   "outcode parity",
+                   "cached outcodes changed near, side, far, or interior pixels"))
+            return false;
+    }
+
+    VoodkaEnhancedVisibilityStatsV1 stats{};
+    if (!check(vk_enhanced_get_last_visibility_stats_v1(&stats) != 0 &&
+                   stats.struct_size == sizeof(stats) &&
+                   stats.version == VK_ENHANCED_VISIBILITY_STATS_VERSION_1 &&
+                   stats.transformed_vertices == jobs.size() * 3u &&
+                   stats.outcode_vertices == jobs.size() * 3u &&
+                   stats.instances_tested == jobs.size() &&
+                   stats.instances_common_outside > 0 &&
+                   stats.triangles_instance_rejected > 0 &&
+                   stats.triangles_inside_fast_path > 0 &&
+                   stats.clip_planes_evaluated > 0 &&
+                   stats.outcode_wall_ns > 0,
+               "outcode counters",
+               "frame-scoped transform reuse, instance bounds, or clip counters were incomplete"))
+        return false;
+    std::puts("[enhanced_renderer] cached mesh outcodes preserve coverage and bypass inside/outside clip work");
+    return true;
+}
+
 struct Rgb {
     double r = 0.0;
     double g = 0.0;
@@ -5091,7 +5197,8 @@ int main(int argc, char** argv) {
           testInternalResolutionAndPoint() &&
           testSyntheticFilterQuality(reportDirectory) &&
           testFilterKernelBackendParity(reportDirectory) &&
-          testPreparedTriangleSetupTileParity();
+          testPreparedTriangleSetupTileParity() &&
+          testClipOutcodeCacheParity();
     if (!ok) return 1;
     if (g_exactFallbackCalls != 0) {
         std::fprintf(stderr, "[enhanced_renderer] unexpected exact fallback in synthetic cases\n");

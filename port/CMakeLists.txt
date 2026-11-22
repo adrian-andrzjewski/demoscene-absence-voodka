@@ -534,6 +534,9 @@ add_library(vr_world_loop_core_objects STATIC
     core/engine/persp.asm
 )
 add_dependencies(vr_world_loop_core_objects voodka_sin)
+set_source_files_properties(
+    core/engine/p2draw.asm core/engine/p2loop.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc")
 target_include_directories(vr_world_loop_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/core/inc"

@@ -52,6 +52,8 @@ constexpr double kFarDepth = 262144.0;
 constexpr size_t kInitialCommandCapacity = 16384;
 constexpr size_t kMaximumCommandCapacity = 131072;
 constexpr size_t kMaximumPreparedPrimitiveCapacity = 262144;
+constexpr uint32_t kMaximumClipOutcodeVertices =
+    VK_ENHANCED_P2_OUTCODE_CAPACITY;
 constexpr int32_t kMaximumSafeTriangleCoordinate = (1 << 30) - 1;
 constexpr size_t kMaximumTileReferences = 8u * 1024u * 1024u;
 constexpr uint32_t kSmallestSupportedTileSize = 8;
@@ -401,6 +403,9 @@ enum class PrimitiveKind : uint32_t {
 struct Command {
     PrimitiveKind kind = PrimitiveKind::Triangle;
     VoodkaEnhancedTriangleInput input{};
+    uint32_t clipOutcodes[3]{};
+    uint32_t instanceOutcode = 0;
+    bool hasClipOutcodes = false;
     VoodkaRenderTriangle exactTriangle{};
     VoodkaRenderMaterial material{};
     VoodkaEnhancedTextureViewV1 textureView{};
@@ -1259,6 +1264,15 @@ ClipVertex interpolate(const ClipVertex& a, const ClipVertex& b, double t) {
     };
 }
 
+uint32_t clipOutcode(const ClipVertex& vertex) {
+    uint32_t outcode = 0;
+    for (unsigned plane = 0; plane < 6; ++plane) {
+        if (planeDistance(vertex, plane) < 0.0)
+            outcode |= 1u << plane;
+    }
+    return outcode;
+}
+
 bool clipAgainstPlane(const ClipVertex* input, size_t inputCount,
                       ClipVertex* output, size_t& outputCount,
                       unsigned plane) {
@@ -1789,6 +1803,53 @@ public:
         return 1;
     }
 
+    uint32_t getLastVisibilityStats(
+        VoodkaEnhancedVisibilityStatsV1* stats) const {
+        if (!stats || !hasLastVisibilityStats_) return 0;
+        *stats = lastVisibilityStats_;
+        return 1;
+    }
+
+    uint32_t prepareMeshClipOutcodesV1(
+        VoodkaRenderWorkerContext* worker, const int32_t* cameraXYZ,
+        uint32_t vertexCount, uint8_t* outcodes, uint32_t outcodeCapacity,
+        uint32_t* instanceOutcode) {
+        if (!activeFrame_ || worker != worker_ || !cameraXYZ || !outcodes ||
+            !instanceOutcode || vertexCount == 0 ||
+            vertexCount > outcodeCapacity ||
+            vertexCount > kMaximumClipOutcodeVertices ||
+            outcodeCapacity > kMaximumClipOutcodeVertices)
+            return 0;
+
+        const auto start = statsEnabled_
+            ? RendererClock::now() : RendererClock::time_point{};
+        uint32_t commonOutcode = 0x3fu;
+        for (uint32_t vertexIndex = 0; vertexIndex < vertexCount;
+             ++vertexIndex) {
+            const int32_t* source = cameraXYZ +
+                static_cast<size_t>(vertexIndex) * 3u;
+            const ClipVertex vertex{
+                static_cast<double>(source[0]),
+                static_cast<double>(source[1]),
+                static_cast<double>(source[2]) + kProjectionDepthOffset,
+            };
+            const uint32_t outcode = clipOutcode(vertex);
+            outcodes[vertexIndex] = static_cast<uint8_t>(outcode);
+            commonOutcode &= outcode;
+        }
+        *instanceOutcode = commonOutcode;
+        if (statsEnabled_) {
+            visibilityStats_.transformed_vertices += vertexCount;
+            visibilityStats_.outcode_vertices += vertexCount;
+            ++visibilityStats_.instances_tested;
+            if (commonOutcode != 0)
+                ++visibilityStats_.instances_common_outside;
+            visibilityStats_.outcode_wall_ns +=
+                elapsedNanoseconds(start, RendererClock::now());
+        }
+        return 1;
+    }
+
     uint32_t getLastAAStats(VoodkaEnhancedAAStatsV1* stats) const {
         if (!stats || !hasLastAAStats_) return 0;
         *stats = lastAAStats_;
@@ -1998,6 +2059,9 @@ public:
             sizeof(VoodkaEnhancedGeometryProfileV1);
         frameGeometryProfile_.version =
             VK_ENHANCED_GEOMETRY_PROFILE_VERSION_1;
+        visibilityStats_ = {};
+        visibilityStats_.struct_size = sizeof(VoodkaEnhancedVisibilityStatsV1);
+        visibilityStats_.version = VK_ENHANCED_VISIBILITY_STATS_VERSION_1;
         frameGeometryProfile_.scene_transform_wall_ns =
             pendingSceneGeometryProfile_.scene_transform_wall_ns;
         frameGeometryProfile_.scene_sort_wall_ns =
@@ -2267,6 +2331,75 @@ public:
         submit(command);
     }
 
+    void submitTriangleV3(
+        VoodkaRenderWorkerContext* worker,
+        const VoodkaRenderTriangle* exactTriangle,
+        const VoodkaRenderMaterial* material,
+        const VoodkaEnhancedTriangleInputV2* input) {
+        if (!activeFrame_ || worker != worker_ || !exactTriangle ||
+            !material || !input)
+            return;
+
+        Command command{};
+        command.kind = PrimitiveKind::Triangle;
+        std::copy(std::begin(input->vertex), std::end(input->vertex),
+                  std::begin(command.input.vertex));
+        command.exactTriangle = *exactTriangle;
+        command.material = *material;
+        const uint32_t allowedFlags =
+            VK_ENHANCED_TRIANGLE_INPUT_FLAG_CLIP_OUTCODES;
+        if (input->struct_size != sizeof(VoodkaEnhancedTriangleInputV2) ||
+            input->version != VK_ENHANCED_TRIANGLE_INPUT_VERSION_2 ||
+            input->reserved != 0 || (input->flags & ~allowedFlags) != 0) {
+            fallbackAll();
+            drawExact(command);
+            return;
+        }
+        if (input->flags & VK_ENHANCED_TRIANGLE_INPUT_FLAG_CLIP_OUTCODES) {
+            bool validOutcodes = input->instance_outcode <= 0x3fu;
+            uint32_t triangleCommonOutcode = 0x3fu;
+            for (size_t i = 0; i < 3; ++i) {
+                validOutcodes &= input->vertex_outcodes[i] <= 0x3fu;
+                triangleCommonOutcode &= input->vertex_outcodes[i];
+                command.clipOutcodes[i] = input->vertex_outcodes[i];
+            }
+            validOutcodes &=
+                (input->instance_outcode & ~triangleCommonOutcode) == 0;
+            if (validOutcodes) {
+                command.hasClipOutcodes = true;
+                command.instanceOutcode = input->instance_outcode;
+            }
+        }
+
+        if (sceneFrameContractActive_) {
+            const uint32_t materialIndex = exactTriangle->material_index;
+            if (materialIndex >= sceneFrameContract_.frame.material_count ||
+                (sceneFrameContract_.enhancedTextureMask &
+                 (1u << materialIndex)) == 0) {
+                fallbackAll();
+                drawExact(command);
+                return;
+            }
+            command.textureView =
+                sceneFrameContract_.enhancedTextures[materialIndex];
+            command.samplerState =
+                sceneFrameContract_.enhancedSamplers[materialIndex];
+        } else {
+            VoodkaRenderTextureViewV1 resourceView{};
+            if (!voodka::render::makeLegacyIndexedTextureViewV1(
+                    material->texture0, 256u * 256u, 256u, 256u, 256u, 0,
+                    paletteEpoch_, &resourceView) ||
+                !voodka::render::toEnhancedTextureViewV1(
+                    &resourceView, &command.textureView)) {
+                fallbackAll();
+                drawExact(command);
+                return;
+            }
+            command.samplerState = defaultSamplerState();
+        }
+        submit(command);
+    }
+
     void submitProjectedTriangleV1(
         VoodkaRenderWorkerContext* worker,
         const VoodkaRenderTriangle* exactTriangle,
@@ -2500,7 +2633,10 @@ public:
             lastRefinementStats_ = frameRefinementStats_;
             frameGeometryProfile_.frame_id = frameStats_.frame_id;
             lastGeometryProfile_ = frameGeometryProfile_;
+            visibilityStats_.frame_id = frameStats_.frame_id;
+            lastVisibilityStats_ = visibilityStats_;
             hasLastGeometryProfile_ = true;
+            hasLastVisibilityStats_ = true;
             hasLastAAStats_ = true;
             hasLastTimingStats_ = true;
             hasLastRefinementStats_ = true;
@@ -2515,6 +2651,7 @@ public:
             hasLastTimingStats_ = false;
             hasLastRefinementStats_ = false;
             hasLastGeometryProfile_ = false;
+            hasLastVisibilityStats_ = false;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
             lastEwaStats_ = {};
@@ -3952,15 +4089,60 @@ private:
         ClipVertex* input = first;
         ClipVertex* output = second;
         bool wasClipped = false;
-        for (unsigned plane = 0; plane < 6; ++plane) {
-            for (size_t i = 0; i < count; ++i)
-                wasClipped = wasClipped ||
-                    planeDistance(input[i], plane) < 0.0;
-            size_t outputCount = 0;
-            if (!clipAgainstPlane(input, count, output, outputCount, plane)) return false;
-            count = outputCount;
-            std::swap(input, output);
-            if (count < 3) break;
+        if (command.hasClipOutcodes) {
+            if (command.instanceOutcode != 0) {
+                if (statsEnabled_) {
+                    ++visibilityStats_.triangles_instance_rejected;
+                    ++frameGeometryProfile_.clipped_triangles;
+                }
+                return true;
+            }
+            uint32_t commonOutcode = 0x3fu;
+            uint32_t unionOutcode = 0;
+            for (uint32_t outcode : command.clipOutcodes) {
+                commonOutcode &= outcode;
+                unionOutcode |= outcode;
+            }
+            if (commonOutcode != 0) {
+                if (statsEnabled_) {
+                    ++visibilityStats_.triangles_trivially_rejected;
+                    ++frameGeometryProfile_.clipped_triangles;
+                }
+                return true;
+            }
+            if (unionOutcode == 0) {
+                if (statsEnabled_)
+                    ++visibilityStats_.triangles_inside_fast_path;
+            } else {
+                wasClipped = true;
+                if (statsEnabled_) {
+                    for (unsigned plane = 0; plane < 6; ++plane)
+                        visibilityStats_.clip_planes_evaluated +=
+                            (unionOutcode >> plane) & 1u;
+                }
+                for (unsigned plane = 0; plane < 6; ++plane) {
+                    if ((unionOutcode & (1u << plane)) == 0) continue;
+                    size_t outputCount = 0;
+                    if (!clipAgainstPlane(input, count, output, outputCount,
+                                          plane))
+                        return false;
+                    count = outputCount;
+                    std::swap(input, output);
+                    if (count < 3) break;
+                }
+            }
+        } else {
+            for (unsigned plane = 0; plane < 6; ++plane) {
+                for (size_t i = 0; i < count; ++i)
+                    wasClipped = wasClipped ||
+                        planeDistance(input[i], plane) < 0.0;
+                size_t outputCount = 0;
+                if (!clipAgainstPlane(input, count, output, outputCount, plane))
+                    return false;
+                count = outputCount;
+                std::swap(input, output);
+                if (count < 3) break;
+            }
         }
         if (statsEnabled_ && wasClipped)
             ++frameGeometryProfile_.clipped_triangles;
@@ -6940,6 +7122,9 @@ private:
     VoodkaEnhancedGeometryProfileV1 frameGeometryProfile_{};
     VoodkaEnhancedGeometryProfileV1 lastGeometryProfile_{};
     VoodkaEnhancedGeometryProfileV1 pendingSceneGeometryProfile_{};
+    bool hasLastVisibilityStats_ = false;
+    VoodkaEnhancedVisibilityStatsV1 visibilityStats_{};
+    VoodkaEnhancedVisibilityStatsV1 lastVisibilityStats_{};
     std::array<RendererClock::time_point, 5> sceneProfileStageStarts_{};
     std::array<bool, 5> sceneProfileStageActive_{};
     std::array<bool, 5> sceneProfileStageInFrame_{};
@@ -7085,6 +7270,11 @@ extern "C" void vk_enhanced_profile_presentation_v1(
 extern "C" uint32_t vk_enhanced_get_last_geometry_profile_v1(
     VoodkaEnhancedGeometryProfileV1* profile) {
     return g_renderer.getLastGeometryProfile(profile);
+}
+
+extern "C" uint32_t vk_enhanced_get_last_visibility_stats_v1(
+    VoodkaEnhancedVisibilityStatsV1* stats) {
+    return g_renderer.getLastVisibilityStats(stats);
 }
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
@@ -7265,6 +7455,23 @@ extern "C" void vk_enhanced_submit_triangle_v2(
     const VoodkaEnhancedSamplerStateV2* samplerState) {
     g_renderer.submitTriangleV2(worker, exactTriangle, material, input,
                                 textureView, samplerState);
+}
+
+extern "C" uint32_t vk_enhanced_prepare_mesh_clip_outcodes_v1(
+    VoodkaRenderWorkerContext* worker, const int32_t* cameraXYZ,
+    uint32_t vertexCount, uint8_t* outcodes, uint32_t outcodeCapacity,
+    uint32_t* instanceOutcode) {
+    return g_renderer.prepareMeshClipOutcodesV1(
+        worker, cameraXYZ, vertexCount, outcodes, outcodeCapacity,
+        instanceOutcode);
+}
+
+extern "C" void vk_enhanced_submit_triangle_v3(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exactTriangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedTriangleInputV2* input) {
+    g_renderer.submitTriangleV3(worker, exactTriangle, material, input);
 }
 
 extern "C" void vk_enhanced_submit_point(

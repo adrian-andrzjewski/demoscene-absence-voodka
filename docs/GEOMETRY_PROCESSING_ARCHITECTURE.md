@@ -428,16 +428,30 @@ does not alter automatic renderer dispatch, the DOS/386 renderer, or the exact
 renderer contract. Its measured stage gains remain below the global threshold
 for automatic dispatch changes.
 
-### P2 — Add conservative hierarchical visibility and cache reuse
+### P2 — Add conservative hierarchical visibility and cache reuse `[complete 2026-11-22]`
 
-- Compute instance bounds and frame-local transform matrices once.
-- Produce vertex outcodes alongside transformed positions, reuse each
-  transformed vertex for all indexed faces, and clip only mixed-outcode faces.
-- Version scratch by mesh, instance transform, deformation generation, and
-  frame so P5 animation cannot reuse stale torus data.
-- Acceptance: exact policy retains its old visibility decisions; enhanced
-  captures match before/after; counters show rejected work and transform reuse.
-  Require whole-scene CPU timing evidence before keeping added cache state.
+- [x] Reuse the existing once-per-frame camera matrix and once-per-instance
+  transformed indexed vertices; build a conservative common-plane instance
+  bound from their camera-space outcodes.
+- [x] Produce six-plane vertex outcodes alongside transformed positions,
+  reject common-outcode instances/faces, bypass clipping for inside faces, and
+  evaluate only mixed-face planes.
+- [x] Keep the scratch frame/transform safe by recomputing masks for each
+  transformed instance and copying them into the submitted command. P5 cannot
+  reuse stale torus masks. Capacity failure uses the legacy clip path.
+- [x] Acceptance: exact mode and exact fallback retain the old behavior;
+  P2/P5 exact/1x/2x/4x indexed and palette hashes match on every common frame;
+  counters confirm vertex reuse and rejected work; seven paired 2x scene runs
+  provide whole-scene timing evidence. Clip/projection time improves by 46%
+  (P2) and 55% (P5), while whole-scene intervals include zero and show no
+  statistically established speedup or regression.
+
+Implementation, C ABI and scratch layout, incremental-build dependency, parity
+coverage, performance intervals, and reproducible commands are recorded in
+[GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md). Existing
+camera/instance transform reuse meant no second matrix cache was introduced;
+frame-local outcodes are copied into commands instead of retaining a persistent
+cache across P5 deformation frames.
 
 ### P3 — Separate math modules and formalize numeric contracts
 
