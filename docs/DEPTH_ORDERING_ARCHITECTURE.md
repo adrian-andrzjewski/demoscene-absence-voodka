@@ -500,6 +500,18 @@ array when enabled.
   P2 scale/depth performance matrix; any additional float-conversion cost
   remains unmeasured at this point.
 
+- **P1.5.1 — double attributes through clipping: validation complete.** The
+  existing `ClipVertex` already stores camera X/Y, positive view depth, and
+  both UV pairs as doubles; `prepareCameraProjectedTriangle` copies the V2
+  values directly before invoking the shared six-plane clipper. No renderer
+  implementation change was required. Regression coverage now independently
+  computes two edge intersections for every canonical plane and compares all
+  seven output values (X, Y, depth, U0/V0, U1/V1), while checking finiteness
+  and inside-plane results. A separate V2 scene submission crosses the near
+  plane with fractional camera coordinates and UVs and verifies active depth,
+  clipped-triangle telemetry, visible samples, and intact framebuffer guards.
+  The Release renderer target built and `enhanced_renderer.unit` passed.
+
 ### P0 — Establish the observable contract
 
 - [x] Document the current scene-to-depth policy in code-facing API terms;
@@ -535,9 +547,10 @@ array when enabled.
 
 ### P1 — Preserve attributes and clipping correctness
 
-- [ ] Keep source position and UV precision until shared clipping. Validate
-  generated clip vertices preserve depth and every UV lane through near/far/
-  side intersections.
+- [x] Keep source position and UV precision until shared clipping. Validate
+  generated clip vertices preserve position, depth, and all four UV lanes
+  through near/far/side intersections with an independent double reference;
+  verify a fractional V2 camera triangle reaches the shared clip and depth path.
 - [ ] Verify double-precision reference results across near/far extremes,
   nearly parallel edges, very small triangles, and camera profiles with
   different source depth signs.
@@ -579,9 +592,9 @@ array when enabled.
 
 ## Evidence boundary
 
-This document began as a source audit. P0.1-P0.3 and P1.1-P1.4 have since been
-implemented and exercised with unit tests, scene smokes, and paired raw
-captures where noted. P1.1's sampled renders show depth active in the default camera-space
+This document began as a source audit. P0.1-P0.3 and P1.1-P1.5.1 have since
+been implemented or validated and exercised with unit tests, scene smokes, and
+paired raw captures where noted. P1.1's sampled renders show depth active in the default camera-space
 paths and preserve exact-route hashes. The captures cover bounded timeline
 windows and selected poses; they are not a full-frame-by-frame visual sign-off.
 The two-repeat scale-1 depth on/off benchmark is directional host evidence, not

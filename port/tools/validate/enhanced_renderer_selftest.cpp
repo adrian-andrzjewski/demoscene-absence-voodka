@@ -4180,6 +4180,50 @@ bool testFloatingSceneTransformAndCameraInput() {
                "nearest projected surface depended on submission order"))
         return false;
 
+    VoodkaEnhancedCameraTriangleInputV2 clippedDoubleInput{};
+    clippedDoubleInput.struct_size = sizeof(clippedDoubleInput);
+    clippedDoubleInput.version = VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2;
+    clippedDoubleInput.vertex[0] = {
+        -0.125, -0.375, 0.5, 10.125, 20.875, 30.25, 40.625};
+    clippedDoubleInput.vertex[1] = {
+        30.125, -20.375, 100.5, 80.75, 30.125, 70.25, 10.5};
+    clippedDoubleInput.vertex[2] = {
+        0.25, 30.625, 100.5, 40.375, 90.875, 11.25, 100.75};
+    Surface clippedDoubleSurface(5);
+    if (!check(vk_enhanced_begin_scene_input_frame_v1(
+                   &clippedDoubleSurface.frame,
+                   clippedDoubleSurface.worker.get(), &projection) == 2,
+               "double camera clipping",
+               "fractional V2 clip fixture did not select camera input"))
+        return false;
+    vk_enhanced_submit_camera_triangle_v2(
+        clippedDoubleSurface.worker.get(), &depthTriangle, &nearMaterial,
+        &clippedDoubleInput);
+    vk_enhanced_end_frame(&clippedDoubleSurface.frame,
+                          clippedDoubleSurface.worker.get());
+    VoodkaEnhancedRendererStats clippedDoubleStats{};
+    VoodkaEnhancedDepthStatsV1 clippedDoubleDepthStats{};
+    VoodkaEnhancedGeometryProfileV1 clippedDoubleGeometry{};
+    const auto clippedDoublePixels = clippedDoubleSurface.logicalPixels();
+    if (!check(vk_enhanced_get_last_stats(&clippedDoubleStats) != 0 &&
+                   vk_enhanced_get_last_depth_stats_v1(
+                       &clippedDoubleDepthStats) != 0 &&
+                   vk_enhanced_get_last_geometry_profile_v1(
+                       &clippedDoubleGeometry) != 0 &&
+                   clippedDoubleStats.fallback == 0 &&
+                   clippedDoubleDepthStats.status ==
+                       VK_ENHANCED_DEPTH_STATUS_ACTIVE &&
+                   clippedDoubleDepthStats.effective_depth_test_primitives > 0 &&
+                   clippedDoubleGeometry.clipped_triangles == 1 &&
+                   clippedDoubleStats.covered_samples > 0 &&
+                   std::any_of(clippedDoublePixels.begin(),
+                               clippedDoublePixels.end(),
+                               [](uint8_t value) { return value != 5; }) &&
+                   clippedDoubleSurface.guardsIntact(),
+               "double camera clipping",
+               "fractional camera-space geometry failed near clipping or depth submission"))
+        return false;
+
     const std::vector<uint8_t> zeroTexture(256u * 200u, 0);
     nearMaterial.texture1 = zeroTexture.data();
     farMaterial.texture1 = zeroTexture.data();
@@ -5512,6 +5556,160 @@ bool testGeometryMathContracts() {
                "configurable far clipping",
                "far intersections failed to carry both UV lanes"))
         return false;
+
+    const ProjectionParameters attributeProjection{};
+    const auto referencePlaneDistance = [&](const ClipVertex& vertex,
+                                            unsigned plane) {
+        switch (plane) {
+        case 0: return vertex.depth - attributeProjection.nearDepth;
+        case 1: return attributeProjection.farDepth - vertex.depth;
+        case 2: return attributeProjection.centerX * vertex.depth +
+                       attributeProjection.focalX * vertex.x;
+        case 3: return (VK_RENDER_WIDTH - attributeProjection.centerX) *
+                           vertex.depth -
+                       attributeProjection.focalX * vertex.x;
+        case 4: return attributeProjection.centerY * vertex.depth +
+                       attributeProjection.focalY * vertex.y;
+        case 5: return (VK_RENDER_HEIGHT - attributeProjection.centerY) *
+                           vertex.depth -
+                       attributeProjection.focalY * vertex.y;
+        default: return std::numeric_limits<double>::quiet_NaN();
+        }
+    };
+    const auto referenceInterpolate = [](const ClipVertex& a,
+                                         const ClipVertex& b, double t) {
+        const auto lerp = [t](double av, double bv) {
+            return av + (bv - av) * t;
+        };
+        return ClipVertex{
+            lerp(a.x, b.x), lerp(a.y, b.y), lerp(a.depth, b.depth),
+            lerp(a.u, b.u), lerp(a.v, b.v),
+            lerp(a.u1, b.u1), lerp(a.v1, b.v1)};
+    };
+    const auto closeAttribute = [](double actual, double expected) {
+        return std::abs(actual - expected) <=
+            1.0e-11 * std::max(1.0, std::abs(expected));
+    };
+    const auto sameClipAttributes = [&](const ClipVertex& actual,
+                                        const ClipVertex& expected) {
+        return closeAttribute(actual.x, expected.x) &&
+               closeAttribute(actual.y, expected.y) &&
+               closeAttribute(actual.depth, expected.depth) &&
+               closeAttribute(actual.u, expected.u) &&
+               closeAttribute(actual.v, expected.v) &&
+               closeAttribute(actual.u1, expected.u1) &&
+               closeAttribute(actual.v1, expected.v1);
+    };
+    for (unsigned plane = 0; plane < kClipPlaneCount; ++plane) {
+        ClipVertex source[3]{};
+        const double sideDistances[3]{-0.05, 0.04, 0.12};
+        for (size_t i = 0; i < std::size(source); ++i) {
+            ClipVertex& vertex = source[i];
+            vertex.depth = 7000.25 + static_cast<double>(i) * 611.375;
+            vertex.x = -41.125 + static_cast<double>(i) * 73.625;
+            vertex.y = 29.375 - static_cast<double>(i) * 58.875;
+            vertex.u = 13.125 + static_cast<double>(i) * 111.375;
+            vertex.v = 7.75 + static_cast<double>(i) * 29.125;
+            vertex.u1 = 241.5 - static_cast<double>(i) * 47.875;
+            vertex.v1 = 3.25 + static_cast<double>(i) * 83.625;
+            if (plane == 0) {
+                const double distances[]{-11.25, 35.5, 81.75};
+                vertex.depth = attributeProjection.nearDepth + distances[i];
+            } else if (plane == 1) {
+                const double distances[]{-125.0, 85.5, 300.25};
+                vertex.depth = attributeProjection.farDepth - distances[i];
+            } else {
+                const double normalized = sideDistances[i];
+                const double distance = normalized * vertex.depth;
+                switch (plane) {
+                case 2:
+                    vertex.x = (distance - attributeProjection.centerX *
+                                vertex.depth) / attributeProjection.focalX;
+                    break;
+                case 3:
+                    vertex.x = ((VK_RENDER_WIDTH - attributeProjection.centerX) *
+                                vertex.depth - distance) /
+                               attributeProjection.focalX;
+                    break;
+                case 4:
+                    vertex.y = (distance - attributeProjection.centerY *
+                                vertex.depth) / attributeProjection.focalY;
+                    break;
+                case 5:
+                    vertex.y = ((VK_RENDER_HEIGHT - attributeProjection.centerY) *
+                                vertex.depth - distance) /
+                               attributeProjection.focalY;
+                    break;
+                default: break;
+                }
+            }
+        }
+
+        double sourceDistances[3]{};
+        for (size_t i = 0; i < std::size(source); ++i)
+            sourceDistances[i] = referencePlaneDistance(source[i], plane);
+        if (!check(sourceDistances[0] < 0.0 && sourceDistances[1] > 0.0 &&
+                       sourceDistances[2] > 0.0,
+                   "clip attribute reference",
+                   "constructed attribute triangle did not cross one plane"))
+            return false;
+
+        ClipVertex output[kClipVertexCapacity]{};
+        size_t outputCount = 0;
+        if (!check(clipPolygonAgainstPlane(source, std::size(source), output,
+                                           outputCount, plane,
+                                           attributeProjection) &&
+                       outputCount == 4,
+                   "clip attribute reference",
+                   "single-plane clip did not produce two intersections"))
+            return false;
+
+        ClipVertex expectedIntersections[2]{};
+        size_t expectedCount = 0;
+        size_t previous = std::size(source) - 1;
+        for (size_t current = 0; current < std::size(source); ++current) {
+            if ((sourceDistances[previous] >= 0.0) !=
+                (sourceDistances[current] >= 0.0)) {
+                const double t = sourceDistances[previous] /
+                    (sourceDistances[previous] - sourceDistances[current]);
+                expectedIntersections[expectedCount++] = referenceInterpolate(
+                    source[previous], source[current], t);
+            }
+            previous = current;
+        }
+        if (!check(expectedCount == 2,
+                   "clip attribute reference",
+                   "independent double reference expected two crossings"))
+            return false;
+        for (size_t i = 0; i < expectedCount; ++i) {
+            const bool found = std::any_of(
+                output, output + outputCount,
+                [&](const ClipVertex& candidate) {
+                    return sameClipAttributes(candidate,
+                                              expectedIntersections[i]);
+                });
+            if (!check(found,
+                       "clip attribute reference",
+                       "intersection lost camera position, depth, or a UV lane"))
+                return false;
+        }
+        for (size_t i = 0; i < outputCount; ++i) {
+            const double distance = referencePlaneDistance(output[i], plane);
+            const double tolerance = 1.0e-10 *
+                std::max(1.0, std::abs(output[i].depth));
+            if (!check(std::isfinite(output[i].x) &&
+                           std::isfinite(output[i].y) &&
+                           std::isfinite(output[i].depth) &&
+                           std::isfinite(output[i].u) &&
+                           std::isfinite(output[i].v) &&
+                           std::isfinite(output[i].u1) &&
+                           std::isfinite(output[i].v1) &&
+                           distance >= -tolerance,
+                       "clip attribute reference",
+                       "clipped output was non-finite or remained outside"))
+                return false;
+        }
+    }
 
     const std::array<PrimitiveBounds, 2> bounds{{
         {0, 0, 31, 15},
