@@ -13,6 +13,8 @@ param(
     [int]$AdaptiveBudget = 262144,
     [ValidateRange(0, 32)]
     [int]$TileSize = 0,
+    [ValidateRange(0, 8)]
+    [int]$Workers = 1,
     [switch]$CoarseTileReject,
     [switch]$DisableCoarseTileReject,
     [switch]$TileProfile
@@ -114,7 +116,7 @@ $modes = @(
 )
 if (-not ($ModeNames -contains "exact")) { $ModeNames += "exact" }
 $modes = @($modes | Where-Object { $ModeNames -contains $_.Name })
-$commonEnhanced = @("--enhanced-depth=$DepthMode", "--enhanced-filter=bilinear", "--enhanced-workers=1", "--enhanced-color-space=display")
+$commonEnhanced = @("--enhanced-depth=$DepthMode", "--enhanced-filter=bilinear", "--enhanced-workers=$Workers", "--enhanced-color-space=display")
 $oldNoAudio = [Environment]::GetEnvironmentVariable("VOODKA_NOAUDIO", "Process")
 $exeDirectory = Split-Path -Parent $Executable
 $allFrames = [System.Collections.Generic.List[object]]::new()

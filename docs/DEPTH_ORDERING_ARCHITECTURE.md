@@ -731,8 +731,53 @@ array when enabled.
   ordering raised those counts to 2,615 and 6,807, but did not improve P2 CPU
   and was neutral within noise for P5; per-tile scans and state therefore do
   not justify shipping this feature.
-- [ ] Compare full-frame and tile-local depth storage for cache behavior,
+- [x] Compare full-frame and tile-local depth storage for cache behavior,
   memory use, worker scaling, and adaptive-AA samples.
+
+  A temporary benchmark-only tile-local candidate was compared with the
+  production full-frame vector using the same P2/P5 timelines, two repeats,
+  the indexed-plus-palette frame hashes, and explicit one- and four-worker
+  runs. The adaptive comparison used four workers. `aa_benchmark.ps1` now has
+  a `-Workers` argument so these worker counts can be reproduced. The
+  candidate kept one 16x16 depth scratch tile per worker; adaptive refinement
+  used a separate per-worker 8x8 logical-pixel block with 256 depth samples
+  per logical pixel. Exclusive tile ownership kept scratch accesses race-free.
+
+  The table reports the mean of the two warm renderer CPU p50 values in
+  milliseconds (`WarmRenderResolveP50Ms`). Negative change means tile-local
+  was faster. The full and tile-local index/palette hashes matched for every
+  paired frame in each of the three P2/P5 worker-and-AA run pairs (2,784 rows
+  per pair, including both repeats and exact-route rows); every enhanced run
+  had zero fallback frames.
+
+  | Mode | Workers | Scene | Full-frame p50 | Tile-local p50 | Change |
+  | --- | ---: | --- | ---: | ---: | ---: |
+  | none | 1 | P2 | 17.12 | 16.53 | -3.4% |
+  | none | 1 | P5 | 6.41 | 6.30 | -1.8% |
+  | none | 4 | P2 | 4.92 | 4.87 | -1.0% |
+  | none | 4 | P5 | 5.28 | 5.17 | -2.0% |
+  | adaptive | 4 | P2 | 24.87 | 25.80 | +3.7% |
+  | adaptive | 4 | P5 | 32.42 | 35.15 | +8.4% |
+
+  On regular scale-1 frames, the main depth storage fell from 256,000 bytes
+  to 1,024 bytes at one worker or 4,096 bytes at four workers. Adaptive mode
+  rasterizes at scale 2: the main depth surface fell from 1,024,000 bytes to
+  4,096 bytes at four workers. The maximum frame-storage high-water mark
+  decreased by about 252 KB on regular frames and 1.81 MB on adaptive P2/P5
+  frames. Adaptive refinement work was unchanged: P2 granted the full 262,144
+  work units in each of 474 frames, and P5 did so in each of 219 frames.
+
+  The full-frame vector already has linear row-major access within each tile;
+  tile-local storage reduces the depth working set and lets each worker reuse
+  its small scratch. No hardware cache-miss counters were available in this
+  run, so the CPU timings are the measured cache-behavior proxy. They show no
+  repeatable regular-raster gain and show a clear adaptive-AA regression.
+  Per-tile scratch initialization also moves work into the parallel raster
+  phase. The candidate was removed; production keeps full-frame depth storage
+  because its measured adaptive cost is lower, its access path is simpler, and
+  the 1–4 MB depth surfaces are small relative to the renderer's 96 MB frame
+  memory budget. Benchmark summaries and captures are retained under
+  `port/build/Release/depth-store-{full,tile}-*` (ignored build output).
 - [ ] Record performance at scale 1, 2, and 4 with depth on/off, including
   P2/P5 overdraw and all-scene playback. Report CPU time and frame pacing
   separately.
