@@ -355,9 +355,11 @@ Build and run the existing validation suite with:
 rtk pwsh -NoProfile -Command "& '.\port\build.ps1' -Config Release -Test"
 ```
 
-The current registry contains 114 CTests covering the assembly, data, audio,
-and rendering slices. They do not by themselves prove palette-flash timing or
-pixel fidelity; see [`BUILDING.md`](BUILDING.md) for suite and evidence limits.
+The current registry contains 117 CTests covering the assembly, data, audio,
+and rendering slices. The 2026-11-22 full Release run completed with 116
+passed and one skipped (`pal.repro`, because archival P3/P4/P8 OMF inputs are
+absent). These tests do not by themselves prove palette-flash timing or pixel
+fidelity; see [`BUILDING.md`](BUILDING.md) for suite and evidence limits.
 
 For a runtime capture:
 

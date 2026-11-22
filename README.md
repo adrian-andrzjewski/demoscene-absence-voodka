@@ -299,11 +299,12 @@ For a clean rebuild:
 The script initializes the Visual Studio environment, configures CMake for
 x64, explicitly selects the vendored NASM, builds the demo and tools, and can
 run the portable unit suite or the full local matrix. The current registry
-contains **114 tests**: 45 unit tests, 68 integration tests, and one unlabelled
-presentation-layout test. Together they cover assembly/reference equivalence,
-enhanced rendering, all eight scene routes, archive and palette reproducibility,
-V3D/V3M decoding,
-water tables, tracker/mixer PCM, WASAPI lifecycle, timeline behavior,
+contains **117 tests**: 48 unit tests, 68 integration tests, and one unlabelled
+presentation-layout test. The 2026-11-22 full run completed with 116 passed;
+`pal.repro` was skipped because the archival P3/P4/P8 OMF inputs are not in
+this checkout. The suites cover assembly/reference equivalence, enhanced
+rendering, all eight scene routes, archive and palette reproducibility, V3D/V3M
+decoding, water tables, tracker/mixer PCM, WASAPI lifecycle, timeline behavior,
 shutdown, relocation hygiene, and asset-viewer parsing. See
 [`docs/BUILDING.md`](docs/BUILDING.md) for suite definitions and labels.
 
@@ -481,7 +482,9 @@ of the active reconstruction documentation) and the key notes below:
 - [`docs/CPU_RENDERER_MODERNIZATION.md`](docs/CPU_RENDERER_MODERNIZATION.md) —
   CPU kernel analysis and SIMD measurements
 - [`docs/GEOMETRY_PROCESSING_ARCHITECTURE.md`](docs/GEOMETRY_PROCESSING_ARCHITECTURE.md)
-  — staged geometry-processing proposal and implementation checklist
+  — geometry-processing architecture and completed implementation checklist
+- [`docs/GEOMETRY_PROCESSING_BASELINE.md`](docs/GEOMETRY_PROCESSING_BASELINE.md)
+  — measured geometry changes, validation evidence, and benchmark boundaries
 - [`docs/PORTING_NOTES.md`](docs/PORTING_NOTES.md) — architecture and hard-won
   invariants
 - [`docs/ASSET_FORMATS.md`](docs/ASSET_FORMATS.md) — reconstructed binary

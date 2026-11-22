@@ -308,13 +308,14 @@ for the output order, metric definitions, command example, and measured snapshot
 ctest --test-dir port\build\Release -C Release --output-on-failure -L "^unit$"
 ```
 
-The command above is the 43-test portable unit suite. It contains
+The command above is the 48-test portable unit suite. It contains
 NASM-vs-C++ cross-checks (engine, CPU rasterizer, VR pipeline, swiatynia city
 (P2) algorithms, toonel, palette), enhanced-renderer raster/filter/quality and
 all-scene frame-adapter checks, the exact indexed-frame/palette baseline
 integrity fixture, versioned render-contract C/NASM layout checks,
 deterministic P4 raster and shared P3/P4/P8 scanline-setup checks, and
-ABI/bridge checks backed by in-process fakes. It does not open a window,
+geometry SIMD and perspective candidate probes, and ABI/bridge checks backed
+by in-process fakes. It does not open a window,
 activate D3D11/WASAPI, or launch a demo executable; some cases exercise worker
 pool code.
 
@@ -323,11 +324,12 @@ The `render.assembly_p4_fullframe` integration test explicitly selects
 exact production rasterizer with the exact reference model after the enhanced
 renderer became the default.
 
-With Python available, the 114-test local matrix is split into 45 unit tests,
-68 integration tests, and one unlabelled layout test. Without Python, five
-Python-driven checks (`pal.repro`, `jjdj.repro`, `build.addr32`,
-`renderer_contract_baseline.integrity`, and `render.assembly_p4_fullframe`)
-are not registered (109 tests total).
+The current local matrix registers 117 tests: 48 unit tests, 68 integration
+tests, and one unlabelled layout test. The 2026-11-22 full Release run
+completed with 116 passed and one skipped: `pal.repro` requires archival
+P3/P4/P8 OMF inputs that are absent from this checkout. CMake requires Python
+for configuration, so the Python-driven checks are part of the supported test
+registry.
 The opt-in renderer performance tests are not part of these counts; enabling
 `VOODKA_REGISTER_PERFORMANCE_TESTS` adds three tests under the `performance`
 label, outside both default suites.

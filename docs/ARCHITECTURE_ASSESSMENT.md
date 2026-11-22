@@ -11,6 +11,31 @@ The enhanced C++ renderer is a module of `VOODKA_REFERENCE`, not a separate
 production executable. The shipped `VOODKA.exe` continues to use the exact
 NASM rendering path.
 
+## Geometry processing update (2026-11-22)
+
+The P0-P7 geometry-processing plan is complete for the measured Windows x64
+reference-renderer scope. The enhanced renderer now has reusable geometry math
+and tile-binning modules, frame-local P2/P5 clip outcodes, prepared triangle
+setup, exact P4 arithmetic improvements, and benchmarked SIMD and perspective
+candidates. SIMD transform candidates remain benchmark-only because their
+small synthetic wins did not establish a repeatable whole-scene improvement.
+P2/P5 coarse tile rejection is enabled by default after seven paired runs
+showed raster reductions of 3.52% (95% CI 1.70%-5.19%) and 5.76% (4.39%-8.67%)
+respectively, with matching render/resolve reductions of 3.31% (1.64%-5.17%)
+and 5.66% (4.07%-8.66%). Frame-key, index, and palette parity remained exact
+for the sampled forced-off comparisons. Results and reproduction details are
+in [`GEOMETRY_PROCESSING_BASELINE.md`](GEOMETRY_PROCESSING_BASELINE.md); the
+supported scene contracts remain documented in
+[`GEOMETRY_NUMERIC_CONTRACTS.md`](GEOMETRY_NUMERIC_CONTRACTS.md).
+
+The 2026-11-22 Release matrix registered 117 CTests: 116 passed and `pal.repro`
+was skipped because archival P3/P4/P8 OMF inputs are absent. All renderer
+checks and scene smokes passed. These results qualify the tested Windows x64
+host and captured workloads only; the lower-end modern CPU qualification in
+[`SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](SOFTWARE_ANTIALIASING_ARCHITECTURE.md)
+and DOS/386 performance remain open. The original 2026-11-19 and 2026-11-21
+assessment sections below are retained as dated history.
+
 ## Current implementation update (2026-11-21)
 
 This assessment's source audit is dated 2026-11-19 and did not run a build or
