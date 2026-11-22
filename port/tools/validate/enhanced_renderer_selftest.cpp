@@ -2570,6 +2570,27 @@ bool testDepthBufferAndPainterOrder() {
                "strict depth equality did not preserve the first submitted primitive"))
         return false;
 
+    const TriangleJob duplicateNear{simpleTriangle(3000), nearTexture.data()};
+    const TriangleJob duplicateFar{simpleTriangle(3000), farTexture.data()};
+    Surface duplicateOnly(0), duplicateFarOnly(0),
+        duplicateNearThenFar(0), duplicateFarThenNear(0);
+    if (!check(render({duplicateNear}, {}, depthOptions, duplicateOnly) &&
+                   render({duplicateFar}, {}, depthOptions, duplicateFarOnly) &&
+                   render({duplicateNear, duplicateFar}, {}, depthOptions,
+                          duplicateNearThenFar) &&
+                   render({duplicateFar, duplicateNear}, {}, depthOptions,
+                          duplicateFarThenNear),
+               "duplicate opaque geometry",
+               "duplicate coplanar geometry did not render"))
+        return false;
+    if (!check(duplicateNearThenFar.logicalPixels() ==
+                   duplicateOnly.logicalPixels() &&
+                   duplicateFarThenNear.logicalPixels() ==
+                   duplicateFarOnly.logicalPixels(),
+               "duplicate opaque geometry",
+               "float depth rounding let a duplicate overwrite the first surface"))
+        return false;
+
     const auto intersectingA = makeTriangle(
         {50, 40, 4500, 0, 0}, {270, 40, 8500, 0, 0},
         {160, 180, 6500, 0, 0});
@@ -4352,6 +4373,84 @@ bool testFloatingSceneTransformAndCameraInput() {
             return false;
     }
 
+    const CameraDepthAdapterCase& p4Adapter = depthAdapters[2];
+    const VoodkaEnhancedCameraProjectionV1 p4Projection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        p4Adapter.sceneId, 0,
+        185.0, 185.0, 160.0, 100.0,
+        p4Adapter.depthScale, p4Adapter.depthOffset, 1.0, 262144.0};
+    const auto p4Coplanar = makeAdaptedCameraTriangle(
+        worldNearInput, 3000.0, p4Adapter);
+    VoodkaRenderMaterial p4MaterialA = worldNearMaterial;
+    VoodkaRenderMaterial p4MaterialB = worldNearMaterial;
+    p4MaterialA.color_offset = 13;
+    p4MaterialB.color_offset = 41;
+    const auto renderP4MaterialTie = [&](bool submitBFirst, bool includeSecond,
+                                         const VoodkaRenderMaterial& first,
+                                         const VoodkaRenderMaterial& second,
+                                         Surface& target) {
+        if (vk_enhanced_begin_scene_input_frame_v1(
+                &target.frame, target.worker.get(), &p4Projection) != 2)
+            return false;
+        const auto submit = [&](const VoodkaRenderMaterial& material) {
+            vk_enhanced_submit_camera_triangle_v2(
+                target.worker.get(), &depthTriangle, &material, &p4Coplanar);
+        };
+        if (!submitBFirst) {
+            submit(first);
+            if (includeSecond) submit(second);
+        } else {
+            submit(second);
+            if (includeSecond) submit(first);
+        }
+        vk_enhanced_end_frame(&target.frame, target.worker.get());
+        VoodkaEnhancedDepthStatsV1 depthStats{};
+        VoodkaEnhancedRendererStats rendererStats{};
+        const uint64_t minimumPrimitives = includeSecond ? 2u : 1u;
+        const bool valid = vk_enhanced_get_last_depth_stats_v1(&depthStats) != 0 &&
+            vk_enhanced_get_last_stats(&rendererStats) != 0 &&
+            depthStats.frame_id == rendererStats.frame_id &&
+            depthStats.status == VK_ENHANCED_DEPTH_STATUS_ACTIVE &&
+            depthStats.effective_depth_test_primitives >= minimumPrimitives &&
+            rendererStats.primitive_count >= minimumPrimitives &&
+            rendererStats.fallback == 0 && target.guardsIntact();
+        if (!valid)
+            std::fprintf(stderr,
+                "[enhanced_renderer] P4 material tie stats second=%u depthStatus=%u effective=%llu fallback=%llu primitives=%llu guards=%u\n",
+                includeSecond ? 1u : 0u, depthStats.status,
+                static_cast<unsigned long long>(
+                    depthStats.effective_depth_test_primitives),
+                static_cast<unsigned long long>(rendererStats.fallback),
+                static_cast<unsigned long long>(rendererStats.primitive_count),
+                target.guardsIntact() ? 1u : 0u);
+        return valid;
+    };
+    Surface p4MaterialAOnly(5), p4MaterialBOnly(5),
+        p4MaterialAB(5), p4MaterialBA(5);
+    if (!check(renderP4MaterialTie(false, false, p4MaterialA, p4MaterialB,
+                                   p4MaterialAOnly) &&
+                   renderP4MaterialTie(false, false, p4MaterialB, p4MaterialA,
+                                       p4MaterialBOnly) &&
+                   renderP4MaterialTie(false, true, p4MaterialA, p4MaterialB,
+                                       p4MaterialAB) &&
+                   renderP4MaterialTie(true, true, p4MaterialA, p4MaterialB,
+                                       p4MaterialBA),
+               "P4 material tie setup",
+               "palette-offset coplanar camera faces failed to render"))
+        return false;
+    if (!check(p4MaterialAOnly.at(160, 100) !=
+                   p4MaterialBOnly.at(160, 100),
+               "P4 palette-offset material fixture",
+               "the P4 material offsets did not produce different indexed texels") ||
+        !check(p4MaterialAB.logicalPixels() ==
+                   p4MaterialAOnly.logicalPixels() &&
+                   p4MaterialBA.logicalPixels() ==
+                   p4MaterialBOnly.logicalPixels(),
+               "P4 palette-offset tie",
+               "equal-depth material overlay did not preserve its first face"))
+        return false;
+
     Surface fallbackSurface(5);
     if (!check(vk_enhanced_begin_scene_input_frame_v1(
                    &fallbackSurface.frame, fallbackSurface.worker.get(),
@@ -4964,6 +5063,23 @@ bool testInternalResolutionAndPoint() {
         !verifyPointTriangleOrder(farPoint, nearTriangle, false,
                                   nearTriangleReference.at(160, 100),
                                   "near triangle over far point"))
+        return false;
+
+    const PointJob coplanarPoint{{0, 0, 2590}, {160, 100}, 64};
+    const TriangleJob coplanarTriangle{
+        simpleTriangle(5550), nearTriangleTexture.data()};
+    Surface coplanarTriangleReference(0);
+    if (!check(render({coplanarTriangle}, {},
+                      {1, 1, VK_ENHANCED_FILTER_NEAREST, 1},
+                      coplanarTriangleReference),
+               "point/triangle equal-depth reference",
+               "coplanar triangle reference did not render") ||
+        !verifyPointTriangleOrder(coplanarPoint, coplanarTriangle, true, 64,
+                                  "first coplanar point keeps depth tie") ||
+        !verifyPointTriangleOrder(
+            coplanarPoint, coplanarTriangle, false,
+            coplanarTriangleReference.at(160, 100),
+            "first coplanar triangle keeps depth tie"))
         return false;
     return true;
 }

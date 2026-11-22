@@ -22,11 +22,18 @@ adapter remains painter-ordered with constant reciprocal depth, and P6/P7
 remain indexed 2D effects. Painter submission order still resolves equal-depth
 ties and orders separate overlay/effect passes.
 
+The rasterizer quantizes each reciprocal-depth candidate to the depth buffer's
+float representation before both comparison and storage. A strict
+greater-than comparison gives first-submitted ownership when encoded float
+depths tie. Distinct double depths that round to the same float therefore also
+tie; this finite-precision limit is explicit and must be considered by future
+depth-format work.
+
 | Status | What code currently does |
 | --- | --- |
-| **Implemented** | Original/exact scene-specific painter sorting; enhanced P1-P5/P8 camera-space clipping, projection, perspective UV interpolation, and per-pixel inverse-depth tests for opaque triangles; one positive view-depth convention with larger reciprocal depth always nearer; deterministic first-submitted ownership at equal reciprocal depth. |
+| **Implemented** | Original/exact scene-specific painter sorting; enhanced P1-P5/P8 camera-space clipping, projection, perspective UV interpolation, and per-pixel inverse-depth tests for opaque triangles; one positive view-depth convention with larger reciprocal depth always nearer; deterministic first-submitted ownership when reciprocal depths encode to the same float, including duplicate geometry and P4 palette-offset materials. |
 | **Partially implemented** | P1/P3/P4/P8 scene adapters still transform source geometry and UVs using scene-specific code before camera submission, and retain scene-specific depth scale/offset values at that input boundary. Legacy integer screen-projected input remains depth-disabled and affine. Legacy scene sorts remain as deterministic tie and pass order. P5's off-screen 3D reflection still uses the legacy painter drawer; P2/P5 water, sun, and palette composition passes are ordered 2D work outside the main opaque depth batch. |
-| **Not implemented** | A general transparent-depth contract; hierarchical Z/occlusion rejection; depth on the exact path; scene-wide proof that removing painter sorts preserves intended images. |
+| **Not implemented** | A general transparent-depth contract; hierarchical Z/occlusion rejection; depth on the exact path; scene-wide proof that removing painter sorts preserves intended images; higher-precision depth storage for resolving distinct depths that collapse to the same float. |
 
 ## Renderer paths and actual depth use
 
@@ -465,6 +472,34 @@ array when enabled.
   convention refactor; the scale and full-scene performance matrix remains in
   the later optimization checklist.
 
+- **P1.4 — explicit opaque depth ties: implementation complete.** All depth
+  comparisons now convert the reciprocal-depth candidate to the depth buffer's
+  stored `float` precision before comparing, then store that same value. This
+  makes the strict `candidate > stored` rule consistent across scalar and
+  perspective raster paths, coverage-4, adaptive refinement, camera points,
+  and refinement depth. Equal encoded values keep the first submitted opaque
+  primitive; distinct double values that round to the same float are explicitly
+  treated as ties. No depth bias or material-dependent exception was added.
+
+  Renderer tests cover two coplanar materials in both orders, exact duplicate
+  triangles at a depth whose reciprocal previously rounded below its double
+  candidate, full-frame equality against the first-drawn reference, mixed
+  point/triangle ties, and P4 camera faces using different palette offsets.
+  The P4 fixture compares full indexed images, so the material's scene-profile
+  color-offset operation is exercised as part of depth ownership. The initial
+  duplicate test failed before the fix at view depth 3000, reproducing the
+  inconsistent float/double comparison; the renderer unit test passes after
+  the correction. The Release build and all 48 Unit tests passed. Nine scene
+  integrations passed (exact P4, enhanced P1-P5/P8, P5 exit, and exact opt-out).
+  Replayed all six paired scene windows: 2,488 exact frames and 2,488 enhanced
+  frames were byte-identical to the P1.3 checkpoint, timeline keys matched,
+  and enhanced geometry had zero fallbacks. Captures are preserved under the
+  ignored `port/build/depth-baseline-20261122/paired-depth-ties-20261122/`.
+  The policy change fixes a synthetic duplicate case and does not change these
+  scene captures. A dedicated before/after CPU benchmark is deferred to the
+  P2 scale/depth performance matrix; any additional float-conversion cost
+  remains unmeasured at this point.
+
 ### P0 — Establish the observable contract
 
 - [x] Document the current scene-to-depth policy in code-facing API terms;
@@ -492,9 +527,11 @@ array when enabled.
   for original scene conventions at submission boundaries. Source Z is mapped
   once to positive view depth; `q = 1/viewDepth` is nearer when larger. Legacy
   sorting remains only as tie and pass order, and the exact route is unchanged.
-- [ ] Define opaque depth ties explicitly; test coplanar faces, duplicate
-  geometry, and material overlays so output does not depend accidentally on
-  source enumeration.
+- [x] Define opaque depth ties explicitly; test coplanar faces, duplicate
+  geometry, P4 palette-offset material overlays, and mixed point/triangle
+  overlap. The strict compare operates on the same float value that is stored;
+  the first submitted primitive wins when encoded depths match. Distinct
+  double depths inside one float bucket remain order-sensitive by policy.
 
 ### P1 — Preserve attributes and clipping correctness
 
@@ -542,9 +579,9 @@ array when enabled.
 
 ## Evidence boundary
 
-This document began as a source audit. P0.1-P0.3 and P1.1 have since been
-implemented, built, and exercised with unit tests, scene smokes, and paired raw
-captures. P1.1's sampled renders show depth active in the default camera-space
+This document began as a source audit. P0.1-P0.3 and P1.1-P1.4 have since been
+implemented and exercised with unit tests, scene smokes, and paired raw
+captures where noted. P1.1's sampled renders show depth active in the default camera-space
 paths and preserve exact-route hashes. The captures cover bounded timeline
 windows and selected poses; they are not a full-frame-by-frame visual sign-off.
 The two-repeat scale-1 depth on/off benchmark is directional host evidence, not

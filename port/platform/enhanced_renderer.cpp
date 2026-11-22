@@ -5384,12 +5384,13 @@ private:
                         const double q = w0 * v0.invDepth +
                                          w1 * v1.invDepth +
                                          w2 * v2.invDepth;
+                        const float depthValue = static_cast<float>(q);
                         const size_t sample = slotBase + sampleIndex;
                         if (!(q > 0.0) || (p.depthTest && options_.zbuffer &&
-                            q <= refinementDepth_[sample]))
+                            depthValue <= refinementDepth_[sample]))
                             continue;
                         if (p.depthTest && options_.zbuffer)
-                            refinementDepth_[sample] = static_cast<float>(q);
+                            refinementDepth_[sample] = depthValue;
                         const double uOverQ = w0 * v0.uOverDepth +
                             w1 * v1.uOverDepth + w2 * v2.uOverDepth;
                         const double vOverQ = w0 * v0.vOverDepth +
@@ -5436,6 +5437,7 @@ private:
     }
 
     void rasterPoint(const PreparedPrimitive& p, TileRenderStats* stats) {
+        const float pointDepth = static_cast<float>(p.pointInvDepth);
         if (activeAAMode_ == VK_ENHANCED_AA_COVERAGE4 ||
             activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
             const int groupX = p.minX & ~1;
@@ -5477,11 +5479,11 @@ private:
                     const size_t pixel =
                         static_cast<size_t>(groupY + sy) * pitch_ +
                         groupX + sx;
-                    if (options_.zbuffer && p.pointInvDepth <= depth_[pixel])
+                    if (options_.zbuffer && pointDepth <= depth_[pixel])
                         continue;
                     visibleMask |= static_cast<uint8_t>(1u << sampleIndex);
                     if (options_.zbuffer)
-                        depth_[pixel] = static_cast<float>(p.pointInvDepth);
+                        depth_[pixel] = pointDepth;
                     color_[pixel] = index;
                     if (!workingColor_.empty())
                         std::copy_n(workingSample, 3,
@@ -5505,8 +5507,8 @@ private:
         const size_t pixel = static_cast<size_t>(p.minY) * pitch_ + p.minX;
         if (stats) ++stats->coveredSamples;
         if (options_.zbuffer) {
-            if (p.pointInvDepth <= depth_[pixel]) return;
-            depth_[pixel] = static_cast<float>(p.pointInvDepth);
+            if (pointDepth <= depth_[pixel]) return;
+            depth_[pixel] = pointDepth;
         }
         if (stats) ++stats->shadedSamples;
         const Command& command = commands_[p.exactCommand];
@@ -6680,14 +6682,15 @@ private:
                             sample.v1OverQ = w0 * v0.v1OverDepth +
                                 w1 * v1.v1OverDepth + w2 * v2.v1OverDepth;
                         }
+                        const float sampleDepth =
+                            static_cast<float>(sample.q);
                         if (sample.q > 0.0 &&
                             (!p.depthTest || !options_.zbuffer ||
-                             sample.q > depth_[sample.pixel])) {
+                             sampleDepth > depth_[sample.pixel])) {
                             visibleMask |= static_cast<uint8_t>(
                                 1u << sampleIndex);
                             if (p.depthTest && options_.zbuffer)
-                                depth_[sample.pixel] =
-                                    static_cast<float>(sample.q);
+                                depth_[sample.pixel] = sampleDepth;
                         }
                     }
                 }
@@ -6948,13 +6951,15 @@ private:
                         sampleCovered(e0 + stepX0, e1 + stepX1,
                                       e2 + stepX2);
                     const double secondQ = q + dqdx;
+                    const float firstDepth = static_cast<float>(q);
+                    const float secondDepth = static_cast<float>(secondQ);
                     const size_t firstPixel =
                         static_cast<size_t>(y) * pitch_ + blockX;
                     const size_t secondPixel = firstPixel + 1;
                     const bool bothPassDepth = q > 0.0 && secondQ > 0.0 &&
                         (!p.depthTest || !options_.zbuffer ||
-                         (q > depth_[firstPixel] &&
-                          secondQ > depth_[secondPixel]));
+                         (firstDepth > depth_[firstPixel] &&
+                          secondDepth > depth_[secondPixel]));
                     if (bothCovered && bothPassDepth) {
                         hasPerspectivePair =
                             perspectivePairKernel_(
@@ -7053,13 +7058,14 @@ private:
                                            oracleW2 * v2.vOverDepth;
                         }
 #endif
-                        if (hasPerspectivePair ||
-                            (sampleQ > 0.0 &&
-                             (!p.depthTest || !options_.zbuffer ||
-                              sampleQ > depth_[pixel]))) {
+                        const float sampleDepth =
+                            static_cast<float>(sampleQ);
+                        if (sampleQ > 0.0 &&
+                            (!p.depthTest || !options_.zbuffer ||
+                             sampleDepth > depth_[pixel])) {
                             if (stats) ++stats->shadedSamples;
                             if (p.depthTest && options_.zbuffer)
-                                depth_[pixel] = static_cast<float>(sampleQ);
+                                depth_[pixel] = sampleDepth;
                             double u = 0.0;
                             double v = 0.0;
                             PerspectiveUv mipFilterFootprint{};
