@@ -504,7 +504,7 @@ static void writeFrameMetricsHeader(FILE* output) {
         "geometry_edge_inside_references,geometry_coarse_rejected_references,"
         "geometry_coarse_rejected_coverage_samples,depth_status,"
         "depth_prepared_primitives,depth_effective_primitives,"
-        "depth_buffer_bytes\n");
+        "depth_buffer_bytes,depth_storage_wall_ns,depth_clear_wall_ns\n");
 }
 #endif
 
@@ -609,6 +609,10 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
         if (!vk_enhanced_get_last_depth_stats_v1(&depthStats) ||
             !stats.frame_id || depthStats.frame_id != stats.frame_id)
             depthStats = {};
+        VoodkaEnhancedDepthStatsV2 depthStatsV2{};
+        if (!vk_enhanced_get_last_depth_stats_v2(&depthStatsV2) ||
+            !stats.frame_id || depthStatsV2.frame_id != stats.frame_id)
+            depthStatsV2 = {};
         VoodkaEnhancedAAStatsV1 aaStats{};
         if (!vk_enhanced_get_last_aa_stats_v1(&aaStats)) aaStats = {};
         VoodkaEnhancedTimingStatsV1 timingStats{};
@@ -645,7 +649,7 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
             "%u,%u,%u,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
-            "%u,%llu,%llu,%llu\n",
+            "%u,%llu,%llu,%llu,%llu,%llu\n",
             static_cast<unsigned long long>(presentIndex),
             static_cast<unsigned long long>(getFrameCounter()),
             static_cast<unsigned long long>(getQpcUs()),
@@ -761,7 +765,10 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
                 depthStats.prepared_depth_test_primitives),
             static_cast<unsigned long long>(
                 depthStats.effective_depth_test_primitives),
-            static_cast<unsigned long long>(depthStats.depth_buffer_bytes));
+            static_cast<unsigned long long>(depthStats.depth_buffer_bytes),
+            static_cast<unsigned long long>(
+                depthStatsV2.depth_storage_wall_ns),
+            static_cast<unsigned long long>(depthStatsV2.depth_clear_wall_ns));
         };
         writeMetadata(g_recMeta);
         writeMetadata(g_profileMeta);

@@ -1644,6 +1644,12 @@ public:
         return 1;
     }
 
+    uint32_t getLastDepthStatsV2(VoodkaEnhancedDepthStatsV2* stats) const {
+        if (!stats || !hasLastDepthStatsV2_) return 0;
+        *stats = lastDepthStatsV2_;
+        return 1;
+    }
+
     uint32_t getLastGeometryProfile(
         VoodkaEnhancedGeometryProfileV1* profile) const {
         if (!profile || !hasLastGeometryProfile_) return 0;
@@ -2064,8 +2070,6 @@ public:
                 storage.rgbaPostFilterScratch = std::max(
                     storage.rgbaPostFilterScratch,
                     static_cast<size_t>(frame->width) * frame->height * 4u);
-            if (options_.zbuffer)
-                storage.depth = std::max(storage.depth, pixels);
             if ((statsEnabled_ &&
                  activeAAMode_ != VK_ENHANCED_AA_NONE) ||
                 activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE)
@@ -2089,10 +2093,6 @@ public:
                     storage.refinementWorkingColor = std::max(
                         storage.refinementWorkingColor,
                         maxRefinementPixels * kAdaptiveRefinementSamples * 3u);
-                if (options_.zbuffer)
-                    storage.refinementDepth = std::max(
-                        storage.refinementDepth,
-                        maxRefinementPixels * kAdaptiveRefinementSamples);
             }
             if (!frameStorageWithinBudget(storage))
                 return VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET;
@@ -2118,9 +2118,7 @@ public:
                     else
                         rgbaOutput_.clear();
                 }
-                if (options_.zbuffer)
-                    depth_.resize(pixels);
-                else
+                if (!options_.zbuffer)
                     depth_.clear();
                 if (activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
                     const size_t maxRefinementPixels = std::min(
@@ -2137,10 +2135,7 @@ public:
                             maxRefinementPixels * kAdaptiveRefinementSamples * 3u);
                     else
                         refinementWorkingColor_.clear();
-                    if (options_.zbuffer)
-                        refinementDepth_.resize(
-                            maxRefinementPixels * kAdaptiveRefinementSamples);
-                    else
+                    if (!options_.zbuffer)
                         refinementDepth_.clear();
                 }
                 if ((statsEnabled_ &&
@@ -2218,7 +2213,6 @@ public:
         for (GeneratedMipChain& chain : generatedMipCache_)
             chain.pinnedThisFrame = false;
 
-        std::fill(depth_.begin(), depth_.end(), 0.0f);
         for (uint32_t y = 0; y < height_; ++y) {
             const uint32_t logicalY = y / rasterScale_;
             for (uint32_t x = 0; x < width_; ++x) {
@@ -2238,6 +2232,9 @@ public:
         fallback_ = false;
         frameStats_ = {};
         frameDepthStats_ = {};
+        frameDepthStatsV2_ = {};
+        frameDepthStatsV2_.struct_size = sizeof(frameDepthStatsV2_);
+        frameDepthStatsV2_.version = VK_ENHANCED_DEPTH_STATS_VERSION_2;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
         frameEwaStats_ = {};
@@ -2649,7 +2646,7 @@ public:
             try {
                 const auto setupStart = statsEnabled_
                     ? RendererClock::now() : RendererClock::time_point{};
-                if (!preparePrimitives()) {
+                if (!preparePrimitives() || !prepareDepthSurface()) {
                     fallbackAll();
                 } else {
                     applyAnisotropicQualityBudget();
@@ -2748,6 +2745,14 @@ public:
                     ? frameDepthStats_.prepared_depth_test_primitives : 0u;
             frameDepthStats_.depth_buffer_bytes =
                 static_cast<uint64_t>(depth_.size()) * sizeof(float);
+            frameDepthStatsV2_.frame_id = frameStats_.frame_id;
+            frameDepthStatsV2_.zbuffer_configured = options_.zbuffer ? 1u : 0u;
+            frameDepthStatsV2_.prepared_depth_test_primitives =
+                frameDepthStats_.prepared_depth_test_primitives;
+            frameDepthStatsV2_.effective_depth_test_primitives =
+                frameDepthStats_.effective_depth_test_primitives;
+            frameDepthStatsV2_.depth_buffer_bytes =
+                frameDepthStats_.depth_buffer_bytes;
             if (fallback_) {
                 frameDepthStats_.status = VK_ENHANCED_DEPTH_STATUS_FALLBACK;
             } else if (!options_.zbuffer) {
@@ -2758,8 +2763,11 @@ public:
             } else {
                 frameDepthStats_.status = VK_ENHANCED_DEPTH_STATUS_ACTIVE;
             }
+            frameDepthStatsV2_.status = frameDepthStats_.status;
             lastDepthStats_ = frameDepthStats_;
+            lastDepthStatsV2_ = frameDepthStatsV2_;
             hasLastDepthStats_ = true;
+            hasLastDepthStatsV2_ = true;
             lastAAStats_ = frameAAStats_;
             lastTimingStats_ = frameTimingStats_;
             lastRefinementStats_ = frameRefinementStats_;
@@ -2783,6 +2791,7 @@ public:
         } else {
             hasLastStats_ = false;
             hasLastDepthStats_ = false;
+            hasLastDepthStatsV2_ = false;
             hasLastAAStats_ = false;
             hasLastTimingStats_ = false;
             hasLastRefinementStats_ = false;
@@ -4057,6 +4066,66 @@ private:
                     ++frameGeometryProfile_.rejected_triangles;
             }
         }
+        return true;
+    }
+
+    bool prepareDepthSurface() {
+        if (!options_.zbuffer) {
+            depth_.clear();
+            refinementDepth_.clear();
+            return true;
+        }
+        const bool hasDepthTestedPrimitive = std::any_of(
+            prepared_.begin(), prepared_.end(),
+            [](const PreparedPrimitive& primitive) {
+                return primitive.depthTest;
+            });
+        if (!hasDepthTestedPrimitive) return true;
+
+        const size_t pixels = static_cast<size_t>(width_) * height_;
+        FrameStoragePlan storage = currentFrameStoragePlan();
+        storage.depth = std::max(storage.depth, pixels);
+        if (activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
+            const size_t logicalPixels =
+                static_cast<size_t>(frame_->width) * frame_->height;
+            const size_t maxRefinementPixels = std::min(
+                logicalPixels,
+                static_cast<size_t>(aaConfig_.refinement_budget) /
+                    kAdaptiveRefinementSamples);
+            storage.refinementDepth = std::max(
+                storage.refinementDepth,
+                maxRefinementPixels * kAdaptiveRefinementSamples);
+        }
+        if (!frameStorageWithinBudget(storage)) return false;
+
+        const auto storageStart = statsEnabled_
+            ? RendererClock::now() : RendererClock::time_point{};
+        try {
+            depth_.resize(pixels);
+            if (activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
+                const size_t logicalPixels =
+                    static_cast<size_t>(frame_->width) * frame_->height;
+                const size_t maxRefinementPixels = std::min(
+                    logicalPixels,
+                    static_cast<size_t>(aaConfig_.refinement_budget) /
+                        kAdaptiveRefinementSamples);
+                refinementDepth_.resize(
+                    maxRefinementPixels * kAdaptiveRefinementSamples);
+            }
+        } catch (...) {
+            return false;
+        }
+        if (!frameStorageWithinBudget(currentFrameStoragePlan())) return false;
+        if (statsEnabled_)
+            frameDepthStatsV2_.depth_storage_wall_ns = elapsedNanoseconds(
+                storageStart, RendererClock::now());
+
+        const auto clearStart = statsEnabled_
+            ? RendererClock::now() : RendererClock::time_point{};
+        std::fill(depth_.begin(), depth_.end(), 0.0f);
+        if (statsEnabled_)
+            frameDepthStatsV2_.depth_clear_wall_ns = elapsedNanoseconds(
+                clearStart, RendererClock::now());
         return true;
     }
 
@@ -7527,6 +7596,7 @@ private:
     bool statsEnabled_ = false;
     bool hasLastStats_ = false;
     bool hasLastDepthStats_ = false;
+    bool hasLastDepthStatsV2_ = false;
     bool hasLastAAStats_ = false;
     bool hasLastRefinementStats_ = false;
     uint64_t additionalProbePixelBudget_ =
@@ -7536,6 +7606,8 @@ private:
     VoodkaEnhancedRendererStats lastStats_{};
     VoodkaEnhancedDepthStatsV1 frameDepthStats_{};
     VoodkaEnhancedDepthStatsV1 lastDepthStats_{};
+    VoodkaEnhancedDepthStatsV2 frameDepthStatsV2_{};
+    VoodkaEnhancedDepthStatsV2 lastDepthStatsV2_{};
     VoodkaEnhancedAAStatsV1 frameAAStats_{};
     VoodkaEnhancedAAStatsV1 lastAAStats_{};
     bool hasLastTimingStats_ = false;
@@ -7689,6 +7761,11 @@ extern "C" uint32_t vk_enhanced_get_last_stats(
 extern "C" uint32_t vk_enhanced_get_last_depth_stats_v1(
     VoodkaEnhancedDepthStatsV1* stats) {
     return g_renderer.getLastDepthStats(stats);
+}
+
+extern "C" uint32_t vk_enhanced_get_last_depth_stats_v2(
+    VoodkaEnhancedDepthStatsV2* stats) {
+    return g_renderer.getLastDepthStatsV2(stats);
 }
 
 extern "C" void vk_enhanced_profile_stage_v1(uint32_t stage,

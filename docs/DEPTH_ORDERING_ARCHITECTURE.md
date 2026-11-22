@@ -648,8 +648,50 @@ array when enabled.
 
 ### P2 — Optimize measured depth cost
 
-- [ ] Skip depth allocation/clear for frames with no depth-tested primitives;
-  measure clear bandwidth by scene and configured scale.
+- [x] Skip depth allocation/clear for frames with no depth-tested primitives;
+  measure clear bandwidth by scene and configured scale. `prepareDepthSurface`
+  now runs after primitive preparation, provisions and clears depth only when a
+  prepared primitive actually tests depth, and leaves reusable capacity intact
+  on unused frames. Empty-frame, projected-only, and active/empty/active tests
+  verify zero unused-frame storage/clear work and no stale depth on reuse.
+  Depth-stats V2 adds opt-in storage-resize and full-frame clear timings to
+  `frames.csv` without changing the V1 ABI.
+
+  Two-repeat P2/P5 timeline benchmarks (`aa_benchmark.ps1`, depth on/off,
+  scales 1/2/4) produced repeat-stable index/palette hashes, matched VBL/ModPos
+  keys, and no enhanced-renderer fallbacks. Active depth coverage was 474/474
+  P2 frames and 219/219 P5 frames. The clear timing below is the median of warm
+  depth-on frames from the first repeat; reported storage includes vector
+  resize/value-initialization time and is distinct from the steady-state clear.
+
+  | Scene | Scale | Depth bytes | Clear p50 / max (us) |
+  | --- | ---: | ---: | ---: |
+  | P2 | 1 | 256,000 | 15.3 / 50.8 |
+  | P2 | 2 | 1,024,000 | 62.9 / 223.5 |
+  | P2 | 4 | 4,096,000 | 271.9 / 562.7 |
+  | P5 | 1 | 256,000 | 16.1 / 26.8 |
+  | P5 | 2 | 1,024,000 | 65.0 / 112.4 |
+  | P5 | 4 | 4,096,000 | 269.4 / 395.6 |
+
+  Warm renderer CPU is setup+raster+resolve; present interval is reported
+  separately. These are directional host measurements, not physical-hardware
+  qualification:
+
+  | Scene | Scale | CPU p50 on/off (ms) | CPU p95 on/off (ms) | Present interval p95 on/off (ms) |
+  | --- | ---: | ---: | ---: | ---: |
+  | P2 | 1 | 15.88 / 16.42 | 19.84 / 20.88 | 21.23 / 21.99 |
+  | P2 | 2 | 59.00 / 59.12 | 75.73 / 77.37 | 77.77 / 79.28 |
+  | P2 | 4 | 218.44 / 227.32 | 275.18 / 300.04 | 282.93 / 306.03 |
+  | P5 | 1 | 5.89 / 6.18 | 13.21 / 12.23 | 15.72 / 15.07 |
+  | P5 | 2 | 24.02 / 23.67 | 49.27 / 49.86 | 50.54 / 50.28 |
+  | P5 | 4 | 89.65 / 85.21 | 187.35 / 178.25 | 189.90 / 182.54 |
+
+  The steady-state clear is a small part of frame CPU even at scale 4. Depth
+  rejects about 0.66% of covered P2 samples and 0.78% of covered P5 samples in
+  these windows. P2 improves modestly with depth, while P5 is neutral at scale
+  1 and slower at scales 2/4. Keep depth enabled for correctness; do not claim
+  a general speedup from this allocation/clear optimization. The longer
+  all-scene scale matrix remains under the later playback item.
 - [ ] Benchmark front-to-back opaque submission and conservative hierarchical
   tile depth rejection against the current painter order. Keep only variants
   that improve full-scene CPU time without changing captures.

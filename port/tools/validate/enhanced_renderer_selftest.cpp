@@ -2512,6 +2512,22 @@ bool testDepthBufferAndPainterOrder() {
     const auto farTexture = solidTexture(60);
     const TriangleJob nearJob{simpleTriangle(3960), nearTexture.data()};
     const TriangleJob farJob{simpleTriangle(7960), farTexture.data()};
+    const Options depthOptions{1, 1, VK_ENHANCED_FILTER_NEAREST, 1};
+    Surface initiallyUnusedDepthSurface(0);
+    if (!check(render({}, {}, depthOptions, initiallyUnusedDepthSurface),
+               "initial unused depth surface", "empty enhanced frame failed"))
+        return false;
+    VoodkaEnhancedDepthStatsV2 initiallyUnusedDepthStats{};
+    if (!check(vk_enhanced_get_last_depth_stats_v2(
+                       &initiallyUnusedDepthStats) &&
+                   initiallyUnusedDepthStats.status ==
+                       VK_ENHANCED_DEPTH_STATUS_CONFIGURED_UNUSED &&
+                   initiallyUnusedDepthStats.depth_buffer_bytes == 0 &&
+                   initiallyUnusedDepthStats.depth_storage_wall_ns == 0 &&
+                   initiallyUnusedDepthStats.depth_clear_wall_ns == 0,
+               "initial unused depth surface",
+               "empty frame allocated or cleared a new depth surface"))
+        return false;
     const uint8_t nearThenFar[] = {0, 1};
     const uint8_t farThenNear[] = {1, 0};
     auto drawOrder = [&](const uint8_t* order, bool depth) {
@@ -2540,6 +2556,40 @@ bool testDepthBufferAndPainterOrder() {
                "depth policy stats",
                "camera-space triangles were not reported as depth-tested"))
         return false;
+    VoodkaEnhancedDepthStatsV2 activeDepthStatsV2{};
+    if (!check(vk_enhanced_get_last_depth_stats_v2(&activeDepthStatsV2) &&
+                   activeDepthStatsV2.struct_size == sizeof(activeDepthStatsV2) &&
+                   activeDepthStatsV2.version ==
+                       VK_ENHANCED_DEPTH_STATS_VERSION_2 &&
+                   activeDepthStatsV2.frame_id == activeDepthStats.frame_id &&
+                   activeDepthStatsV2.depth_buffer_bytes ==
+                       activeDepthStats.depth_buffer_bytes &&
+                   activeDepthStatsV2.depth_clear_wall_ns > 0,
+               "depth clear telemetry",
+               "active frame did not report its depth initialization"))
+        return false;
+
+    Surface unusedDepthSurface(0);
+    if (!check(render({}, {}, depthOptions, unusedDepthSurface),
+               "unused depth surface", "empty enhanced frame failed"))
+        return false;
+    VoodkaEnhancedDepthStatsV2 unusedDepthStats{};
+    if (!check(vk_enhanced_get_last_depth_stats_v2(&unusedDepthStats) &&
+                   unusedDepthStats.status ==
+                       VK_ENHANCED_DEPTH_STATUS_CONFIGURED_UNUSED &&
+                   unusedDepthStats.prepared_depth_test_primitives == 0 &&
+                   unusedDepthStats.effective_depth_test_primitives == 0 &&
+                   unusedDepthStats.depth_clear_wall_ns == 0 &&
+                   unusedDepthStats.depth_storage_wall_ns == 0,
+               "unused depth surface",
+               "depth storage was resized or cleared without a depth-tested primitive"))
+        return false;
+    const auto afterUnusedDepth = drawOrder(farThenNear, true);
+    if (!check(afterUnusedDepth.first && afterUnusedDepth.second == depthA.second,
+               "lazy depth clear",
+               "reused depth storage retained stale values after an unused frame"))
+        return false;
+
     const auto painter = drawOrder(nearThenFar, false);
     VoodkaEnhancedDepthStatsV1 disabledDepthStats{};
     if (!check(painter.first && painter.second < depthA.second,
@@ -2556,7 +2606,6 @@ bool testDepthBufferAndPainterOrder() {
     const TriangleJob tieA{simpleTriangle(5550), nearTexture.data()};
     const TriangleJob tieB{simpleTriangle(5550), farTexture.data()};
     Surface tieAOnly(0), tieBOnly(0), tieAB(0), tieBA(0);
-    const Options depthOptions{1, 1, VK_ENHANCED_FILTER_NEAREST, 1};
     if (!check(render({tieA}, {}, depthOptions, tieAOnly) &&
                    render({tieB}, {}, depthOptions, tieBOnly) &&
                    render({tieA, tieB}, {}, depthOptions, tieAB) &&
@@ -7329,7 +7378,8 @@ int main(int argc, char** argv) {
     }
     const bool ok = parallelOnly
         ? testParallelDeterminism()
-        : testExactModeRemainsSeparate() &&
+        : testDepthBufferAndPainterOrder() &&
+          testExactModeRemainsSeparate() &&
           testNearAndFrustumClipping() &&
           testSixClipPlanesAgainstDoubleReference() &&
           testTopLeftCoverage() &&
@@ -7342,7 +7392,6 @@ int main(int argc, char** argv) {
           testEwaMipSampling(reportDirectory) &&
           testAnisotropicQualityBudgets(reportDirectory) &&
           testInvalidTextureViewsFallBack() &&
-          testDepthBufferAndPainterOrder() &&
           testPaletteNormalizationEpochAndQuantizer() &&
           testPerspectivePlaneRecovery() &&
           testPerspectiveBlockErrorBudget() &&
