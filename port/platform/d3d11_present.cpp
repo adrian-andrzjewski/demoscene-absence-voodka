@@ -502,7 +502,9 @@ static void writeFrameMetricsHeader(FILE* output) {
         "geometry_edge_outside_references,"
         "geometry_edge_intersecting_references,"
         "geometry_edge_inside_references,geometry_coarse_rejected_references,"
-        "geometry_coarse_rejected_coverage_samples\n");
+        "geometry_coarse_rejected_coverage_samples,depth_status,"
+        "depth_prepared_primitives,depth_effective_primitives,"
+        "depth_buffer_bytes\n");
 }
 #endif
 
@@ -603,6 +605,10 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
     if (g_recMeta || g_profileMeta) {
         VoodkaEnhancedRendererStats stats{};
         if (!vk_enhanced_get_last_stats(&stats)) stats = {};
+        VoodkaEnhancedDepthStatsV1 depthStats{};
+        if (!vk_enhanced_get_last_depth_stats_v1(&depthStats) ||
+            !stats.frame_id || depthStats.frame_id != stats.frame_id)
+            depthStats = {};
         VoodkaEnhancedAAStatsV1 aaStats{};
         if (!vk_enhanced_get_last_aa_stats_v1(&aaStats)) aaStats = {};
         VoodkaEnhancedTimingStatsV1 timingStats{};
@@ -638,7 +644,8 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%016llx,%016llx,"
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
-            "%u,%u,%u,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
+            "%u,%u,%u,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
+            "%u,%llu,%llu,%llu\n",
             static_cast<unsigned long long>(presentIndex),
             static_cast<unsigned long long>(getFrameCounter()),
             static_cast<unsigned long long>(getQpcUs()),
@@ -748,7 +755,13 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
             static_cast<unsigned long long>(
                 tileWorkProfile.coarse_rejected_references),
             static_cast<unsigned long long>(
-                tileWorkProfile.coarse_rejected_coverage_samples));
+                tileWorkProfile.coarse_rejected_coverage_samples),
+            depthStats.status,
+            static_cast<unsigned long long>(
+                depthStats.prepared_depth_test_primitives),
+            static_cast<unsigned long long>(
+                depthStats.effective_depth_test_primitives),
+            static_cast<unsigned long long>(depthStats.depth_buffer_bytes));
         };
         writeMetadata(g_recMeta);
         writeMetadata(g_profileMeta);

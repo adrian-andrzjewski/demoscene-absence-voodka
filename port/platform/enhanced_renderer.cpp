@@ -4405,7 +4405,7 @@ private:
         }
 
         return prepareProjectedPolygon(command, commandIndex, polygon, 3,
-                                       hasSecondary);
+                                       hasSecondary, false);
     }
 
     bool prepareCameraProjectedTriangle(const Command& command,
@@ -4513,13 +4513,13 @@ private:
         OptionalStageTimer setupTimer(
             statsEnabled_, frameGeometryProfile_.triangle_setup_wall_ns);
         return prepareProjectedPolygon(command, commandIndex, polygon, count,
-                                       hasSecondary);
+                                       hasSecondary, true);
     }
 
     bool prepareProjectedPolygon(const Command& command,
                                  uint32_t commandIndex,
                                  const ScreenVertex* polygon, size_t count,
-                                 bool hasSecondary) {
+                                 bool hasSecondary, bool depthTest) {
         if (!polygon || count < 3 ||
             count > geometry::kMaximumClipOutputVertices)
             return false;
@@ -4562,7 +4562,7 @@ private:
             primitive.materialHint = command.materialHint;
             primitive.shade = 15;
             primitive.materialOperation = command.materialOperation;
-            primitive.depthTest = false;
+            primitive.depthTest = depthTest;
             const TriangleBoundsResult bounds = setTriangleBounds(primitive);
             if (bounds == TriangleBoundsResult::AllocationFailure ||
                 bounds == TriangleBoundsResult::ArithmeticFailure)

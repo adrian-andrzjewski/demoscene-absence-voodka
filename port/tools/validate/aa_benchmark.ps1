@@ -5,6 +5,8 @@ param(
     [string]$SeedDirectory,
     [string[]]$ScenarioNames = @("p1", "p2", "p3", "p4", "p5", "p8"),
     [string[]]$ModeNames = @("exact", "none", "ssaa2", "ssaa4", "coverage4", "adaptive"),
+    [ValidateSet("on", "off")]
+    [string]$DepthMode = "on",
     [ValidateRange(2, 8)]
     [int]$Repetitions = 2,
     [ValidateRange(256, 16777216)]
@@ -112,7 +114,7 @@ $modes = @(
 )
 if (-not ($ModeNames -contains "exact")) { $ModeNames += "exact" }
 $modes = @($modes | Where-Object { $ModeNames -contains $_.Name })
-$commonEnhanced = @("--enhanced-depth=on", "--enhanced-filter=bilinear", "--enhanced-workers=1", "--enhanced-color-space=display")
+$commonEnhanced = @("--enhanced-depth=$DepthMode", "--enhanced-filter=bilinear", "--enhanced-workers=1", "--enhanced-color-space=display")
 $oldNoAudio = [Environment]::GetEnvironmentVariable("VOODKA_NOAUDIO", "Process")
 $exeDirectory = Split-Path -Parent $Executable
 $allFrames = [System.Collections.Generic.List[object]]::new()

@@ -33,6 +33,7 @@ constexpr std::array<int, 3> kSimpleY{60, 60, 160};
 std::array<uint8_t, 768> g_palette{};
 int g_exactFallbackCalls = 0;
 std::array<int, 4> g_projectedFallbackCalls{};
+std::vector<uint32_t> g_projectedFallbackOrder;
 struct ExactFallbackTarget {
     uint8_t* pixels = nullptr;
     uint32_t width = 0;
@@ -3920,8 +3921,9 @@ bool testDitherAndRgbaOutput(const std::string& reportDirectory) {
 
 bool testFloatingSceneTransformAndCameraInput() {
     RendererStatsScope statsScope;
+    setGrayPalette();
     const VoodkaEnhancedRendererOptions config{
-        VK_ENHANCED_RENDERER_TILED, 1, 0, VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 1,
         VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
     const VoodkaEnhancedAAConfigV1 aaConfig{
         sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
@@ -4049,15 +4051,158 @@ bool testFloatingSceneTransformAndCameraInput() {
 
     VoodkaEnhancedRendererStats stats{};
     const bool statsRead = vk_enhanced_get_last_stats(&stats) != 0;
+    VoodkaEnhancedDepthStatsV1 cameraDepthStats{};
+    const bool cameraDepthStatsRead =
+        vk_enhanced_get_last_depth_stats_v1(&cameraDepthStats) != 0;
     const bool rendered = statsRead && stats.primitive_count == 1 &&
         stats.fallback == 0 && surface.at(90, 80) == 37 &&
-        surface.at(10, 10) == 5 && surface.guardsIntact();
+        surface.at(10, 10) == 5 && surface.guardsIntact() &&
+        cameraDepthStatsRead && cameraDepthStats.frame_id == stats.frame_id &&
+        cameraDepthStats.zbuffer_configured == 1 &&
+        cameraDepthStats.status == VK_ENHANCED_DEPTH_STATUS_ACTIVE &&
+        cameraDepthStats.prepared_depth_test_primitives == 1 &&
+        cameraDepthStats.effective_depth_test_primitives == 1;
+    if (!check(rendered, "double camera input depth policy",
+               "camera-space projected geometry did not enable effective depth testing"))
+        return false;
+
+    std::vector<uint8_t> nearTexture(256u * 200u, 180);
+    std::vector<uint8_t> farTexture(256u * 200u, 60);
+    const double farDepth = 200.5;
+    const double nearDepth = 100.5;
+    const double farScale = farDepth / nearDepth;
+    const auto makeCameraTriangle = [](double depth, double xyScale) {
+        VoodkaEnhancedCameraTriangleInputV2 camera{};
+        camera.struct_size = sizeof(camera);
+        camera.version = VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2;
+        camera.vertex[0] = {-30.0 * xyScale, -30.0 * xyScale, depth,
+                            31.25, 42.75, 0.0, 0.0};
+        camera.vertex[1] = { 30.0 * xyScale, -30.0 * xyScale, depth,
+                            31.25, 42.75, 0.0, 0.0};
+        camera.vertex[2] = {  0.0 * xyScale,  30.0 * xyScale, depth,
+                            31.25, 42.75, 0.0, 0.0};
+        return camera;
+    };
+    const auto nearCameraTriangle = makeCameraTriangle(nearDepth, 1.0);
+    const auto farCameraTriangle = makeCameraTriangle(farDepth, farScale);
+    VoodkaRenderMaterial nearMaterial{};
+    nearMaterial.texture0 = nearTexture.data();
+    VoodkaRenderMaterial farMaterial{};
+    farMaterial.texture0 = farTexture.data();
+    VoodkaRenderTriangle depthTriangle{};
+    depthTriangle.material_index = 0;
+    depthTriangle.flags = 1;
+    const auto renderCameraDepthOrder = [&](bool nearFirst, Surface& target) {
+        if (vk_enhanced_begin_scene_input_frame_v1(
+                &target.frame, target.worker.get(), &projection) != 2)
+            return false;
+        const auto submitNear = [&]() {
+            vk_enhanced_submit_camera_triangle_v2(
+                target.worker.get(), &depthTriangle, &nearMaterial,
+                &nearCameraTriangle);
+        };
+        const auto submitFar = [&]() {
+            vk_enhanced_submit_camera_triangle_v2(
+                target.worker.get(), &depthTriangle, &farMaterial,
+                &farCameraTriangle);
+        };
+        if (nearFirst) {
+            submitNear();
+            submitFar();
+        } else {
+            submitFar();
+            submitNear();
+        }
+        vk_enhanced_end_frame(&target.frame, target.worker.get());
+        VoodkaEnhancedDepthStatsV1 depthStats{};
+        VoodkaEnhancedRendererStats rendererStats{};
+        const bool depthStatsRead =
+            vk_enhanced_get_last_depth_stats_v1(&depthStats) != 0;
+        const bool rendererStatsRead =
+            vk_enhanced_get_last_stats(&rendererStats) != 0;
+        const bool valid = depthStatsRead && rendererStatsRead &&
+            depthStats.frame_id == rendererStats.frame_id &&
+            depthStats.status == VK_ENHANCED_DEPTH_STATUS_ACTIVE &&
+            depthStats.prepared_depth_test_primitives == 2 &&
+            depthStats.effective_depth_test_primitives == 2 &&
+            rendererStats.fallback == 0 && target.guardsIntact();
+        if (!valid) {
+            std::fprintf(stderr,
+                "[enhanced_renderer] camera-depth fixture nearFirst=%u depthRead=%u rendererRead=%u depthFrame=%llu rendererFrame=%llu status=%u prepared=%llu effective=%llu fallback=%llu primitives=%llu\n",
+                nearFirst ? 1u : 0u, depthStatsRead ? 1u : 0u,
+                rendererStatsRead ? 1u : 0u,
+                static_cast<unsigned long long>(depthStats.frame_id),
+                static_cast<unsigned long long>(rendererStats.frame_id),
+                depthStats.status,
+                static_cast<unsigned long long>(
+                    depthStats.prepared_depth_test_primitives),
+                static_cast<unsigned long long>(
+                    depthStats.effective_depth_test_primitives),
+                static_cast<unsigned long long>(rendererStats.fallback),
+                static_cast<unsigned long long>(rendererStats.primitive_count));
+        }
+        return valid;
+    };
+    Surface nearThenFar(5), farThenNear(5);
+    const bool nearThenFarRendered =
+        renderCameraDepthOrder(true, nearThenFar);
+    const bool farThenNearRendered =
+        renderCameraDepthOrder(false, farThenNear);
+    if (nearThenFar.at(160, 90) != 180 || farThenNear.at(160, 90) != 180)
+        std::fprintf(stderr,
+            "[enhanced_renderer] camera-depth fixture center indices nearThenFar=%u farThenNear=%u\n",
+            nearThenFar.at(160, 90), farThenNear.at(160, 90));
+    if (!check(nearThenFarRendered && farThenNearRendered &&
+                   nearThenFar.at(160, 90) == 180 &&
+                   farThenNear.at(160, 90) == 180,
+               "camera-space depth ordering",
+               "nearest projected surface depended on submission order"))
+        return false;
+
+    Surface fallbackSurface(5);
+    if (!check(vk_enhanced_begin_scene_input_frame_v1(
+                   &fallbackSurface.frame, fallbackSurface.worker.get(),
+                   &projection) == 2,
+               "camera-space exact fallback",
+               "camera-space fallback frame was not selected"))
+        return false;
+    VoodkaRenderTriangle firstFallbackTriangle = depthTriangle;
+    firstFallbackTriangle.attr0[0] = 111;
+    VoodkaRenderTriangle secondFallbackTriangle = depthTriangle;
+    secondFallbackTriangle.attr0[0] = 222;
+    VoodkaEnhancedCameraTriangleInputV2 invalidCameraTriangle =
+        nearCameraTriangle;
+    invalidCameraTriangle.vertex[0].camera_x =
+        std::numeric_limits<double>::quiet_NaN();
+    g_projectedFallbackOrder.clear();
+    vk_enhanced_submit_camera_triangle_v2(
+        fallbackSurface.worker.get(), &firstFallbackTriangle, &nearMaterial,
+        &nearCameraTriangle);
+    vk_enhanced_submit_camera_triangle_v2(
+        fallbackSurface.worker.get(), &secondFallbackTriangle, &nearMaterial,
+        &invalidCameraTriangle);
+    vk_enhanced_end_frame(&fallbackSurface.frame,
+                          fallbackSurface.worker.get());
+    VoodkaEnhancedRendererStats fallbackRendererStats{};
+    VoodkaEnhancedDepthStatsV1 fallbackDepthStats{};
+    if (!check(vk_enhanced_get_last_stats(&fallbackRendererStats) != 0 &&
+                   vk_enhanced_get_last_depth_stats_v1(&fallbackDepthStats) != 0 &&
+                   fallbackRendererStats.fallback == 1 &&
+                   fallbackDepthStats.status ==
+                       VK_ENHANCED_DEPTH_STATUS_FALLBACK &&
+                   fallbackDepthStats.effective_depth_test_primitives == 0 &&
+                   g_projectedFallbackOrder ==
+                       std::vector<uint32_t>{111, 222},
+               "camera-space exact fallback",
+               "invalid camera input did not replay the exact painter list in order"))
+        return false;
+
     const bool restored =
         vk_enhanced_set_scene_input_mode_v1(
             VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED) != 0 &&
         vk_enhanced_set_scene_transform_mode_v1(
             VK_ENHANCED_SCENE_TRANSFORM_MODE_LEGACY) != 0;
-    return check(rendered && restored,
+    return check(restored,
                  "double camera input",
                  "double camera/UV triangle did not clip, project, and rasterize cleanly");
 }
@@ -6030,6 +6175,7 @@ extern "C" void vk_p1_draw_triangle(VoodkaRenderWorkerContext* worker,
                                       const VoodkaRenderTriangle* triangle,
                                       const VoodkaRenderMaterial* material) {
     ++g_projectedFallbackCalls[0];
+    g_projectedFallbackOrder.push_back(triangle->attr0[0]);
     vk_tm_face(worker, triangle, material);
 }
 
@@ -6037,6 +6183,7 @@ extern "C" void vk_p3_draw_triangle(VoodkaRenderWorkerContext* worker,
                                       const VoodkaRenderTriangle* triangle,
                                       const VoodkaRenderMaterial* material) {
     ++g_projectedFallbackCalls[1];
+    g_projectedFallbackOrder.push_back(triangle->attr0[0]);
     vk_tm_face(worker, triangle, material);
 }
 
@@ -6044,6 +6191,7 @@ extern "C" void vk_p4_draw_triangle(VoodkaRenderWorkerContext* worker,
                                       const VoodkaRenderTriangle* triangle,
                                       const VoodkaRenderMaterial* material) {
     ++g_projectedFallbackCalls[2];
+    g_projectedFallbackOrder.push_back(triangle->attr0[0]);
     vk_tm_face(worker, triangle, material);
 }
 
@@ -6051,6 +6199,7 @@ extern "C" void vk_p8_draw_triangle(VoodkaRenderWorkerContext* worker,
                                       const VoodkaRenderTriangle* triangle,
                                       const VoodkaRenderMaterial* material) {
     ++g_projectedFallbackCalls[3];
+    g_projectedFallbackOrder.push_back(triangle->attr0[0]);
     vk_tm_face(worker, triangle, material);
 }
 
