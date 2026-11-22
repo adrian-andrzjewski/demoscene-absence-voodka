@@ -30,6 +30,16 @@ vk_enhanced_begin_projected_scene_frame_v1:
         xor     eax, eax
         ret
 
+global vk_enhanced_set_scene_input_mode_v1
+vk_enhanced_set_scene_input_mode_v1:
+        xor     eax, eax
+        ret
+
+global vk_enhanced_begin_scene_input_frame_v1
+vk_enhanced_begin_scene_input_frame_v1:
+        xor     eax, eax
+        ret
+
 global vk_enhanced_submit_triangle
 vk_enhanced_submit_triangle:
         ret
@@ -45,6 +55,10 @@ vk_enhanced_submit_triangle_v3:
 
 global vk_enhanced_submit_projected_triangle_v1
 vk_enhanced_submit_projected_triangle_v1:
+        ret
+
+global vk_enhanced_submit_camera_triangle_v1
+vk_enhanced_submit_camera_triangle_v1:
         ret
 
 global vk_enhanced_submit_point

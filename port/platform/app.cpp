@@ -378,8 +378,9 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         autoPauseMs = parseMs("--auto-pause-ms");
         autoCloseMs = parseMs("--auto-close-ms");
 
-        // The high-quality tiled path is opt-in and exists only in the C++
-        // reference executable. The shipped assembly target remains exact.
+        // The tiled path is the reference executable default. Its explicit
+        // exact route and projected scene-input compatibility route remain
+        // available for parity comparisons; production stays assembly-exact.
         auto optionValue = [&](const char* flag) -> std::string {
             auto p = cmd.find(flag);
             while (p != std::string::npos) {
@@ -434,6 +435,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         }
         const std::string renderer = optionValue("--renderer");
         const std::string enhancedOutput = optionValue("--enhanced-output");
+        const std::string enhancedInput = optionValue("--enhanced-input");
         const std::string enhancedAa = optionValue("--aa");
         const std::string postAa = optionValue("--post-aa");
         if (renderer == "exact") {
@@ -459,11 +461,18 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 VK_ENHANCED_POST_FILTER_CONFIG_VERSION_1,
                 VK_ENHANCED_POST_FILTER_NONE, 0};
             uint32_t outputMode = VK_ENHANCED_OUTPUT_INDEXED;
+            bool valid = true;
+            uint32_t sceneInputMode =
+                VK_ENHANCED_SCENE_INPUT_MODE_CAMERA;
+            if (enhancedInput == "camera")
+                sceneInputMode = VK_ENHANCED_SCENE_INPUT_MODE_CAMERA;
+            else if (!enhancedInput.empty() && enhancedInput != "projected")
+                valid = false;
             const std::string depth = optionValue("--enhanced-depth");
             const std::string filter = optionValue("--enhanced-filter");
             const std::string colorSpace = optionValue("--enhanced-color-space");
             uint32_t geometryTileSize = 0;
-            bool valid =
+            valid = valid &&
                 parseRendererNumber("--enhanced-scale", 2,
                                     VK_ENHANCED_MAX_SCALE, options.scale) &&
                 parseRendererNumber("--enhanced-workers", 0,
@@ -575,6 +584,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             }
             if (valid && vk_enhanced_configure_aa_v1(&aaConfig) &&
                 vk_enhanced_configure(&options) &&
+                vk_enhanced_set_scene_input_mode_v1(sceneInputMode) &&
                 vk_enhanced_set_output_mode(outputMode) &&
                 vk_enhanced_configure_post_filter_v1(&postFilterConfig)) {
                 const char* colorSpaceName =
@@ -592,8 +602,10 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                     : options.scale == 1 ? "none"
                     : options.scale == 2 ? "ssaa2"
                     : options.scale == 3 ? "ssaa3" : "ssaa4";
-                vk::logPrint("[app] renderer=enhanced%s aa=%s post-aa=%s scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u aa-budget=%u\n",
+                vk::logPrint("[app] renderer=enhanced%s input=%s aa=%s post-aa=%s scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u aa-budget=%u\n",
                              renderer.empty() ? " (default)" : "",
+                             sceneInputMode == VK_ENHANCED_SCENE_INPUT_MODE_CAMERA
+                                 ? "camera" : "projected",
                              aaName,
                              postFilterConfig.mode == VK_ENHANCED_POST_FILTER_FXAA
                                  ? "fxaa" : "none",

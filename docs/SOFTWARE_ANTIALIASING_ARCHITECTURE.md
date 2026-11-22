@@ -46,8 +46,9 @@ explicit no-AA enhanced setting. Do not make AA a dependency of the shipped
 
 The renderer produces a 320x200 INDEX8 target and a 768-byte VGA palette.
 Enhanced geometry is collected, prepared, binned into tiles, rasterized by the
-CPU, and resolved back to the logical target. P1/P3/P4/P8 use projected scene
-profiles; P2/P5 use the world adapter. Scene order, material index arithmetic,
+CPU, and resolved back to the logical target. P1/P3/P4/P8 use camera-space
+input by default and retain projected input as a compatibility mode; P2/P5 use
+the world adapter. Scene order, material index arithmetic,
 palette events, water, mirrors, logos, and other ordered passes remain
 scene-owned. The reference renderer already has bounded frame storage, worker
 tiles, per-scene exact fallback, and indexed, ordered-dither, and RGBA8 output

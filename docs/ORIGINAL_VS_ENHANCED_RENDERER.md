@@ -2,24 +2,49 @@
 
 **Audit date:** 2026-11-22
 
-**Scope:** the archival DOS renderer and the Windows port's exact/fidelity path versus the optional tiled CPU backend in VOODKA_REFERENCE. “Exact” here means the legacy scene raster route in the port; the name alone does not establish byte-for-byte parity with DOS output across platform presentation. This is a source analysis; no implementation files were changed.
+**Scope:** the archival DOS renderer and the Windows port's exact/fidelity path versus the tiled CPU backend in VOODKA_REFERENCE. “Exact” here means the legacy scene raster route in the port; the name alone does not establish byte-for-byte parity with DOS output across platform presentation. This is a source analysis with paired enhanced-input scene captures.
 
 ## Conclusion
 
-The enhanced renderer is a new triangle raster backend around the existing scene code. It consolidates the six 3D scenes into one CPU rasterizer, adds subpixel coverage, palette-aware color filtering, optional depth, camera-space clipping and perspective-correct UVs for P2/P5, and parallel tile execution. It is a real image-quality improvement where those features apply, especially for triangle edges and P2/P5 texture projection.
+The enhanced renderer is a shared triangle raster backend around the existing scene code. It consolidates all six 3D scenes into one CPU rasterizer, adds subpixel coverage, palette-aware color filtering, camera-space clipping and perspective-correct UVs for all six 3D scene routes, and parallel tile execution. P2/P5 already submitted camera-space geometry. P1/P3/P4/P8 now do so by default in VOODKA_REFERENCE; `--enhanced-input=projected` retains their earlier affine adapter and `--renderer=exact` selects the legacy scene rasterizers.
 
-It is not a full replacement geometry engine. Scene transforms, projection, culling, face sorting, UV creation, indexed effects, and many overlays still come from the original-style assembly scenes. Four of the six 3D scenes submit integer screen-space triangles, so their new raster pass cannot recover camera depth, perspective-correct UVs, or subpixel transform precision that was discarded before submission. P6/P7 do not use the geometry backend.
+It is not a full replacement geometry engine. Scene transforms, culling, face sorting, UV creation, indexed effects, and many overlays still come from the NASM scene code. The new P1/P3/P4/P8 contract keeps each scene's transformed camera XYZ before its integer screen projection and applies shared double-precision clipping and projection. The transforms themselves keep their existing fixed-point/integer precision, and source UVs remain 8.8. P1/P3/P4/P8 still preserve painter order without per-pixel depth testing. P6/P7 do not use the geometry backend.
 
-“Enhanced” also does not mean “faster” or “pixel-identical.” The default reference mode uses 2x supersampling and bilinear filtering, which changes pixels and multiplies sample work. The exact route remains available, and the shipped VOODKA.exe stays assembly-only. The enhanced C++ sources are part of VOODKA_REFERENCE, which shares the NASM scene core with the shipped executable; it is not an independent port of the scenes.
+“Enhanced” also does not mean “faster” or “pixel-identical.” The reference default uses 2x supersampling and generally bilinear filtering; P3 keeps nearest sampling for its dual-index material arithmetic. These settings change pixels and multiply sample work. The exact route remains available, and the shipped VOODKA.exe stays assembly-only. The enhanced C++ sources are part of VOODKA_REFERENCE, which shares the NASM scene core with the shipped executable; it is not an independent port of the scenes.
+
+## Runtime smoke
+
+On 2026-11-22, launched port/bin/Release/VOODKA_REFERENCE.exe with
+--renderer=enhanced --libxmp-audio. The process opened the titled demo window
+and remained running on the last check. Its log reported renderer=enhanced,
+SSAA2, scale 2, depth on, bilinear filtering, display-RGB working space,
+indexed output, automatic workers, and the reference presenter. Startup also
+reported enhanced mesh geometry for P1/P2/P3/P4/P5/P8 and indexed effects for
+P6/P7.
+
+The log advanced through P1's texture-mapped head and logo overlay into P2's
+Reflective water scene at ModPos 0x0730. Audio loaded and the D3D11 reference
+presenter initialized. This confirms the requested enhanced launch and
+progression into P2; it is not a full-playthrough result, frame-time
+measurement, or visual-quality review. The computer-use screenshot helper was
+unavailable in this session, so the evidence is the window handle and runtime
+log rather than an inspected screenshot.
+
+After the camera-input default was enabled, a Release launch of
+`VOODKA_REFERENCE.exe --renderer=enhanced --libxmp-audio --part 3 --auto-close-ms 2500`
+omitted `--enhanced-input`. The log reported
+`renderer=enhanced input=camera`, entered P3 at ModPos 0x0b40, and exited with
+status 0. The focused renderer unit test, default camera-input P1/P3/P4/P8
+scene smokes, and exact opt-out smoke passed 6/6.
 
 ## Pipeline comparison
 
 | Stage | Original DOS / exact route | Enhanced reference route |
 |---|---|---|
-| Scene work | Scene-specific TASM/NASM transforms, visibility tests, face keys, ordering, UV generation, palette operations, and effect passes. | The same scene code still owns most of those jobs. P1/P3/P4/P8 submit projected triangles; P2/P5 submit camera-space world triangles. |
-| Projection and clipping | Projection is scene-specific, often integer division into integer screen coordinates. Visibility and raster bounds are handled by scene code and the mapper; there is no shared six-plane polygon clip before all triangle rasterization. | P2/P5 camera-space input gets six-plane near/far/left/right/top/bottom clipping, projection, and viewport bounds. Projected P1/P3/P4/P8 input only gets raster-bound clipping; it is not sent back through camera-space clipping. |
+| Scene work | Scene-specific TASM/NASM transforms, visibility tests, face keys, ordering, UV generation, palette operations, and effect passes. | The same scene code still owns most of those jobs. P1/P3/P4/P8 submit camera XYZ and source UVs; P2/P5 submit world geometry; P6/P7 remain indexed effects. |
+| Projection and clipping | Projection is scene-specific, often integer division into integer screen coordinates. Visibility and raster bounds are handled by scene code and the mapper; there is no shared six-plane polygon clip before all triangle rasterization. | Camera-space input for P1/P2/P3/P4/P5/P8 gets six-plane near/far/left/right/top/bottom clipping and double-precision projection onto a 1/256-pixel grid. P1/P3/P4/P8 can select their former integer projected path with `--enhanced-input=projected`. |
 | Triangle fill | Hand-written scanline/edge walkers split triangles into spans and step texture coordinates. P1 uses the shared tm_face; P3/P4/P8 have scene-local face routines. | A shared edge-function triangle setup uses 24.8 screen coordinates, winding normalization, and the top-left ownership rule. Triangles are binned into 16x16 tiles by default. |
-| Pixel visibility | Painter ordering and per-scene visibility determine which indexed pixel is written. The triangle mapper has no per-pixel depth buffer. | Tile references preserve submission order. Projected scenes disable depth and remain painter ordered. P2/P5 use optional inverse-depth tests, enabled by the reference executable’s defaults. |
+| Pixel visibility | Painter ordering and per-scene visibility determine which indexed pixel is written. The triangle mapper has no per-pixel depth buffer. | Tile references preserve submission order. P1/P3/P4/P8 retain painter order and do not test depth per pixel. P2/P5 use inverse-depth tests, enabled by the reference executable's defaults. |
 | Texture sampling | One 8-bit texture index is fetched at the interpolated nearest texel. P3’s special mapper adds two raw map indices. | Nearest and bilinear are available to built-in materials. Samples are interpreted through the VGA palette and resolved in the selected color space. More filters exist in the V1 API but are not wired into built-in scene materials. |
 | Output | 320x200 indexed framebuffer and VGA palette; the Windows presenter enlarges the image with point sampling. | Raster at an internal scale of 1–4, resolve to the same logical 320x200 output, then present. Indexed remains default; ordered-dither and RGBA8 are optional. The window enlargement remains point sampled. |
 | Parallel work | Serial scene and face loops. | Disjoint tiles can run on up to eight workers. A tile owns its color and depth writes; command order is retained within that tile. |
@@ -46,11 +71,54 @@ That common mapper is only a baseline: P3/P4/P8 have related scene-local scanlin
 
 ### Two geometry contracts, not one
 
-**P1/P3/P4/P8: projected-triangle adapter.** These scenes still transform, cull, order, and project in NASM. The adapter receives integer screen X/Y plus unsigned 8.8 UV attributes. It promotes those integer coordinates to the enhanced subpixel grid, assigns constant reciprocal depth, disables depth tests, and keeps affine screen-space UV interpolation and painter ordering ([prepareProjectedTriangle](../port/platform/enhanced_renderer.cpp#L4061), [scene material profiles](../port/platform/projected_scene_profile.cpp#L41)). This replaces the pixel filler, not the scene’s geometry pipeline.
+**P1/P3/P4/P8: camera-space contract by default, projected adapter for compatibility.** The scenes still transform, cull, order, and create UVs in NASM. Before the legacy integer XY projection, they now submit camera XYZ and packed 8.8 UV attributes through a versioned camera-input record. A per-frame profile expresses each scene's existing focal lengths, center, and camera-depth sign/offset; shared double-precision clipping applies near/far/left/right/top/bottom planes and projects survivors onto the raster's 1/256-pixel grid. The rasterizer interpolates reciprocal depth and UV-over-depth, then recovers perspective-correct texture coordinates. These scenes preserve painter order and keep per-pixel depth testing disabled. `--enhanced-input=projected` selects the earlier integer-XY, affine-UV route; `--renderer=exact` remains a separate legacy raster route ([camera input ABI](../port/platform/enhanced_renderer.h#L231), [P1 profile/submission](../port/core/parts/p1.asm#L870), [P3 profile/submission](../port/core/parts/p3.asm#L943), [P4 camera retention/submission](../port/core/parts/p4.asm#L1706), [P8 camera retention/submission](../port/core/parts/p8_rot.asm#L680), [shared clip/project path](../port/platform/enhanced_renderer.cpp#L4260)).
 
 **P2/P5: camera-space world adapter.** These scenes pass camera-space vertices and UVs. Enhanced preparation clips polygons against six frustum planes, projects the survivors to 1/256-pixel coordinates, and stores q=1/depth, u*q, and v*q. During rasterization, UV is recovered as u=(u*q)/q and v=(v*q)/q ([prepareTriangle](../port/platform/enhanced_renderer.cpp#L3909), [clip/project math](../port/platform/enhanced_geometry_math.cpp#L10), [projection](../port/platform/enhanced_geometry_math.cpp#L52)). The P2/P5 assembly path prepares transformed vertices and outcodes, then submits camera-space triangles ([P2 draw](../port/core/engine/p2draw.asm#L343), [world frame route](../port/core/engine/p2loop.asm#L148)).
 
-This is the key geometry distinction: only P2/P5 gain the shared camera clip and perspective-correct interpolation. The other four 3D scenes retain affine UVs and integer screen positions even though the raster core itself supports higher precision.
+P2/P5 and the new P1/P3/P4/P8 camera path share the clip/project math but retain separate scene contracts and existing scene ordering. The projected compatibility route remains available. The camera path avoids narrowing XY to integer pixels before submission; it does not convert the original scene rotations or UV generators to floating point. Scene setup also still calculates the old projected records so current culling, ordering, and fallback behavior remain unchanged; the camera route currently adds clipping/projection work instead of removing those legacy divisions.
+
+The V1 profiles encode the corresponding legacy screen equations in a shared
+positive-depth convention:
+
+| Scene | Focal X/Y | Center X/Y | Positive view depth | UV input |
+|---|---|---|---|---|
+| P1 | `-zoomx`, `-zoomy` | `sh_x`, `sh_y` | `3600 - camera_z` | `attr0` |
+| P3 | `-(zoom+32)`, `-zoom` | `sh_x`, `sh_y` | `6200 - camera_z` | `attr0` / `attr1` for `lgmap` / `map` |
+| P4 | `192`, `160` | `160`, `100` | `camera_z + 7600` | `attr0` |
+| P8 | `-(zoom+32)`, `zoom` | `160`, `100` | `7600 - camera_z` | `attr0` |
+
+These values preserve each scene's existing sign and zoom conventions. Near
+and far depth are currently 1 and 262144 source units for all four profiles;
+side planes derive from the profile's focal length and image center.
+
+### Paired projected-versus-camera captures
+
+On 2026-11-22, each P1/P3/P4/P8 scene was captured once with
+`--enhanced-input=projected` while recording a frame-by-frame ModPos timeline,
+then again with `--enhanced-input=camera` replaying that timeline. Captures
+used `VOODKA_NOAUDIO=1`, the enhanced renderer, and a 2500 ms auto-close.
+Startup and record-window offsets differed, so comparisons use only rows with
+the same `vbl_frame` and `modpos`. Each raw record has 64,000 indexed pixels
+and a 768-byte palette.
+
+| Scene | Paired frames | Frames with pixel changes | Indexed pixels changed | Mean absolute index delta | Camera clip/project time across pairs |
+|---|---:|---:|---:|---:|---:|
+| P1 | 50 | 49/50 | 32,975 / 3,200,000 (1.0%) | 0.5023 | 9.76 ms |
+| P3 | 163 | 163/163 | 4,351,983 / 10,432,000 (41.7%) | 10.7342 | 18.95 ms |
+| P4 | 130 | 128/130 | 5,598,599 / 8,320,000 (67.3%) | 35.8061 | 26.33 ms |
+| P8 | 175 | 171/175 | 4,450,491 / 11,200,000 (39.7%) | 8.7254 | 28.79 ms |
+
+All matched palette records were identical. The measured clip/project stage
+averaged approximately 0.12 to 0.20 ms per paired frame in these captures;
+this does not represent full render cost or a controlled performance test.
+Pixel percentages and index delta are exact indexed-buffer comparisons, not
+perceptual quality scores. These pairs show that the camera path clips and
+perspective-corrects the scene inputs, but do not establish parity against
+original DOS captures or prove which visual change is preferred.
+Representative paired samples are saved in
+[`camera-input-captures/`](camera-input-captures/README.md). Clip/project
+timings are instrumentation totals for these capture frames, not a controlled
+performance benchmark.
 
 ### Rasterization and depth
 
@@ -72,7 +140,7 @@ The enhanced output defaults to 8-bit indexed pixels. Optional ordered dithering
 
 ### Anti-aliasing and visual accuracy
 
-The default reference configuration rasterizes at scale 2 (640x400 internal samples for a 320x200 frame), resolves to the logical target, and then uses point sampling for window enlargement. This improves geometric edge coverage and can smooth texture sampling, but it is not a native 640x400 final image. It cannot restore subpixel geometry lost by the projected adapters.
+The default reference configuration rasterizes at scale 2 (640x400 internal samples for a 320x200 frame), resolves to the logical target, and then uses point sampling for window enlargement. This improves geometric edge coverage and can smooth texture sampling, but it is not a native 640x400 final image. Camera input avoids integer-pixel XY narrowing before projection, but cannot restore detail already lost to the scene's integer/fixed-point transforms. The optional projected adapter still starts from integer screen coordinates.
 
 Implemented geometry modes are:
 
@@ -114,14 +182,14 @@ Enhanced frames use bounded private storage, with a 96 MiB renderer-owned frame 
 
 | Scene | Original-style work retained | Enhanced route and active changes |
 |---|---|---|
-| P1 — oko + szklo | Transform, culling, painter order, UV generation, logos and palette timing. | Projected shared raster; 256x200 texture, attr0 UVs, inherited nearest/bilinear, affine UVs, no depth. |
+| P1 — oko + szklo | Transform, culling, painter order, UV generation, logos and palette timing. | Camera-space shared raster by default; 256x200 texture, attr0 UVs, six-plane clip/project, perspective UV, painter order; `projected` compatibility route. |
 | P2 — swiatynia city | Scene/world transforms, visibility/sort records, water and picture/palette passes. | Camera-space shared raster; six-plane clipping, perspective UVs, inverse-depth testing by default, configured nearest/bilinear. |
-| P3 — tunel + wygibasy | Tunnel lookup, rolling-screen copy, face order, and two-map byte arithmetic. | Projected shared raster; attr1 samples map and attr0 samples lgmap; raw indices add modulo 256 with nearest sampling; no depth or perspective UV. |
-| P4 — processorek Nevosolek | Mesh transforms, visibility, depth-sort order, material/normal-derived UV production, logos and outro. | Projected shared raster; four material profiles and per-face palette offsets; affine UVs and painter order, no depth. |
+| P3 — tunel + wygibasy | Tunnel lookup, rolling-screen copy, face order, and two-map byte arithmetic. | Camera-space shared raster by default; attr1 samples map and attr0 samples lgmap; both UV lanes are perspective-correct, raw indices add modulo 256 with nearest sampling; `projected` compatibility route. |
+| P4 — processorek Nevosolek | Mesh transforms, visibility, depth-sort order, material/normal-derived UV production, logos and outro. | Camera-space shared raster by default; four material profiles and per-face palette offsets, perspective UV and painter order; `projected` compatibility route. |
 | P5 — torus ustep village | World/camera transforms and scene scheduling; mirror bake, water polygon/ripple and palette passes. | Camera-space route like P2; six-plane clipping, perspective UVs, inverse-depth testing by default. |
 | P6 — gratki | Indexed bump-map kernel and palette timing. | No 3D geometry migration; effect kernel remains indexed. Geometry AA modes do not change it. |
 | P7 — gratki + woda | Indexed phase mixer, page swaps and water simulation. | No 3D geometry migration; effect kernel remains indexed. Geometry AA modes do not change it. |
-| P8 — nad czerwonym lampa | Mesh transforms, painter sort, per-face material/UV setup, sun, flashes and outro. | Projected shared raster; two material profiles and per-face palette offsets; affine UVs and painter order, no depth. |
+| P8 — nad czerwonym lampa | Mesh transforms, painter sort, per-face material/UV setup, sun, flashes and outro. | Camera-space shared raster by default; two material profiles and per-face palette offsets, perspective UV and painter order; `projected` compatibility route. |
 
 The pass order is still scene-owned. A logo, water layer, flash, palette transition, or outro is not silently converted into a triangle material by the shared rasterizer. P6/P7 use the compatibility presentation path, while the six 3D scenes use enhanced geometry in the reference executable ([per-scene contracts](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities), [P6/P7 compatibility profiles](../port/platform/scene_indexed_compatibility_profile.cpp#L43)).
 
@@ -133,21 +201,22 @@ The enhanced path modernizes triangle coverage, clipping and texture math in sel
 
 | Status | Features |
 |---|---|
-| Implemented and active by default in VOODKA_REFERENCE | Shared tiled raster for P1/P2/P3/P4/P5/P8; SSAA2; bilinear inherited texture filter except P3 nearest; display-RGB working space; indexed output; automatic worker selection; inverse depth on P2/P5; conservative coarse tile rejection on P2/P5. |
-| Implemented but opt-in | Exact-vs-enhanced selection; scale 1/3/4; SSAA4; coverage4; adaptive refinement and budget; FXAA; ordered dither; RGBA output; linear-light or compatibility color; nearest global filtering; advanced V1 mip filters; explicit SIMD filter/perspective backends in test/benchmark builds. There is no named --aa=ssaa3 option, but --enhanced-scale=3 is accepted when --aa is omitted. |
-| Partially implemented / not connected to authored scenes | Camera-space clipping, perspective UVs, and depth are only used by P2/P5. V1 advanced samplers and mips are implemented but built-in scene profiles do not request them. P1/P3/P4/P8 have only integer projected vertices and affine UVs. P2/P5 still enter through the legacy texture descriptor rather than loader-provided V1 dimensions/mips. |
-| Deferred or not implemented | TAA is deferred because the scenes do not supply motion vectors, stable surface IDs, disocclusion data, or complete history-reset triggers. No all-scene camera-space geometry contract, universally active SIMD raster kernel, or lower-end modern CPU qualification is present. |
+| Implemented and active by default in VOODKA_REFERENCE | Shared tiled raster and camera-space clipping/projection for P1/P2/P3/P4/P5/P8; perspective-correct UVs for camera-input texture lanes; SSAA2; bilinear inherited filter except P3 nearest; display-RGB working space; indexed output; automatic worker selection; inverse depth and coarse tile rejection on P2/P5. |
+| Implemented but opt-in | Exact renderer (`--renderer=exact`); projected P1/P3/P4/P8 compatibility input; scale 1/3/4; SSAA4; coverage4; adaptive refinement and budget; FXAA; ordered dither; RGBA output; linear-light or compatibility color; nearest global filtering; advanced V1 mip filters; explicit SIMD filter/perspective backends in test/benchmark builds. There is no named `--aa=ssaa3`, but `--enhanced-scale=3` is accepted when `--aa` is omitted. |
+| Partially implemented / not connected to authored scenes | P1/P3/P4/P8 scene transforms retain existing integer/fixed-point precision and UV sources remain 8.8; those four scenes still use painter order without per-pixel depth tests. V1 advanced samplers and mips are not requested by built-in profiles. P2/P5 still enter through the legacy texture descriptor rather than loader-provided V1 dimensions/mips. |
+| Deferred or not implemented | TAA is deferred because the scenes do not supply motion vectors, stable surface IDs, disocclusion data, or complete history-reset triggers. No shared floating-point transform layer, universally active SIMD raster kernel, or lower-end modern CPU qualification is present. |
 
 The code and current project docs explicitly leave lower-end CPU qualification open and identify P2/P5 loader-provided texture dimensions as follow-up work. The additional items in the checklist below are engineering recommendations from this comparison, not claims about an already approved project schedule.
 
 ## Actionable remaining-work checklist
 
 1. [ ] **Close the runtime performance gate.** Capture full-timeline p50/p95 render and end-to-end frame intervals with the default workers on a declared lower-end modern x64 CPU. Record scene, AA mode, filter, output mode, worker count, missed 70 Hz retraces, memory high-water, and fallback counts. Promotion gate: no missed retraces on the chosen host and no unreported scene whose p95 exceeds 14.29 ms.
-2. [ ] **Preserve source precision through scene submission.** For P1/P3/P4/P8, make a camera-space or high-precision projected input contract available before the current integer screen-coordinate narrowing. Add common near/far/side clipping and perspective attributes where the scene has source depth/UV data. Keep the current exact and projected adapters as compatibility routes until paired scene captures establish the intended image change.
-3. [ ] **Finish built-in material metadata.** Migrate P2/P5 from the legacy assumed 256x256 descriptor to loader-provided dimensions, stride, format, palette identity, wrap, and mip chain. Add per-material filter selection to the authored scene profiles. Keep P3 dual-map addition nearest and modulo-256; do not filter palette indices before this operation.
-4. [ ] **Extend visibility/depth only with explicit scene data.** Supply depth for projected scenes if their transformed geometry can provide it, then define equal-depth ties and the interaction with logos, water, sun overlays, painter-sorted transparent faces, and palette passes. Acceptance requires shared-edge, near-plane, intersecting-geometry, overlay-order, and exact-fallback captures.
-5. [ ] **Optimize measured hot loops before changing defaults.** Profile raster coverage, depth, texture sampling, palette resolve, binning, and worker scheduling independently. Any SIMD path should vectorize work that measurements show dominates, retain a scalar oracle, and show repeatable checksum-identical improvement in representative scenes across worker counts. Current SIMD color/perspective candidates do not meet that gate.
-6. [ ] **Set AA defaults using both image and frame-time gates.** Keep the geometric quality target at boundary coverage MAE <= 0.05 and test texture detail, thin features, palette edges, and scene transitions. Before promoting a mode, require at least 20% p50 improvement over SSAA2 on representative scenes, no scene p95 regression above 5%, and no missed 70 Hz retraces. Coverage4 currently misses the 0.05 quality target; adaptive meets it but is too slow in recorded scene profiles.
+2. [x] **Preserve source precision through scene submission.** P1/P3/P4/P8 now submit camera XYZ and 8.8 UVs before legacy integer XY narrowing; the shared path applies six-plane clipping, double-precision projection, and perspective-correct UV interpolation. Camera input is the enhanced default; `--enhanced-input=projected` and `--renderer=exact` preserve compatibility. Paired captures are recorded above. Scene transforms themselves are not yet floating point.
+3. [ ] **Validate the intended image against original DOS captures.** Review near/side clipping and perspective UV changes for each scene against original reference frames across representative camera states, transitions, and overlays. The paired camera/projected captures prove the route changes output; they do not establish DOS visual parity or a preferred image.
+4. [ ] **Finish built-in material metadata.** Migrate P2/P5 from the legacy assumed 256x256 descriptor to loader-provided dimensions, stride, format, palette identity, wrap, and mip chain. Add per-material filter selection to the authored scene profiles. Keep P3 dual-map addition nearest and modulo-256; do not filter palette indices before this operation.
+5. [ ] **Extend visibility/depth only with explicit scene data.** Define equal-depth ties and the interaction of per-pixel depth with logos, water, sun overlays, painter-sorted transparent faces, and palette passes before enabling depth in P1/P3/P4/P8. Acceptance requires shared-edge, near-plane, intersecting-geometry, overlay-order, and exact-fallback captures.
+6. [ ] **Optimize measured hot loops before changing defaults.** Profile raster coverage, depth, texture sampling, palette resolve, binning, and worker scheduling independently. Any SIMD path should vectorize measured hot work, retain a scalar oracle, and show repeatable checksum-identical improvement across worker counts. Current SIMD color/perspective candidates do not win consistently on the recorded host.
+7. [ ] **Set AA defaults using both image and frame-time gates.** Keep the geometric quality target at boundary coverage MAE <= 0.05 and test texture detail, thin features, palette edges, and scene transitions. Before promoting a mode, require at least 20% p50 improvement over SSAA2 on representative scenes, no scene p95 regression above 5%, and no missed 70 Hz retraces. Coverage4 currently misses the 0.05 quality target; adaptive meets it but is too slow in recorded scene profiles.
 
 
 ## Source map

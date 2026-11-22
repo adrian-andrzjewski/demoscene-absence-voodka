@@ -30,10 +30,43 @@ double clipPlaneDistance(const ClipVertex& vertex, unsigned plane) {
     }
 }
 
+double clipPlaneDistance(const ClipVertex& vertex, unsigned plane,
+                         const ProjectionParameters& projection) {
+    if (projection.focalX == kProjectionFocal &&
+        projection.focalY == kProjectionFocal &&
+        projection.centerX == kProjectionXCenter &&
+        projection.centerY == kProjectionYCenter &&
+        projection.nearDepth == kNearDepth &&
+        projection.farDepth == kFarDepth)
+        return clipPlaneDistance(vertex, plane);
+    switch (plane) {
+    case 0: return vertex.depth - projection.nearDepth;
+    case 1: return projection.farDepth - vertex.depth;
+    case 2: return projection.centerX * vertex.depth +
+                   projection.focalX * vertex.x;
+    case 3:
+        return (VK_RENDER_WIDTH - projection.centerX) * vertex.depth -
+               projection.focalX * vertex.x;
+    case 4: return projection.centerY * vertex.depth +
+                   projection.focalY * vertex.y;
+    case 5:
+        return (VK_RENDER_HEIGHT - projection.centerY) * vertex.depth -
+               projection.focalY * vertex.y;
+    default:
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+}
+
 uint32_t clipOutcode(const ClipVertex& vertex) {
+    static constexpr ProjectionParameters kDefaultProjection{};
+    return clipOutcode(vertex, kDefaultProjection);
+}
+
+uint32_t clipOutcode(const ClipVertex& vertex,
+                     const ProjectionParameters& projection) {
     uint32_t outcode = 0;
     for (unsigned plane = 0; plane < kClipPlaneCount; ++plane) {
-        if (clipPlaneDistance(vertex, plane) < 0.0)
+        if (clipPlaneDistance(vertex, plane, projection) < 0.0)
             outcode |= 1u << plane;
     }
     return outcode;
@@ -55,6 +88,15 @@ ClipVertex interpolateClipVertex(const ClipVertex& a, const ClipVertex& b,
 bool clipPolygonAgainstPlane(const ClipVertex* input, size_t inputCount,
                              ClipVertex* output, size_t& outputCount,
                              unsigned plane) {
+    static constexpr ProjectionParameters kDefaultProjection{};
+    return clipPolygonAgainstPlane(input, inputCount, output, outputCount,
+                                   plane, kDefaultProjection);
+}
+
+bool clipPolygonAgainstPlane(const ClipVertex* input, size_t inputCount,
+                             ClipVertex* output, size_t& outputCount,
+                             unsigned plane,
+                             const ProjectionParameters& projection) {
     outputCount = 0;
     if (plane >= kClipPlaneCount || inputCount > kClipVertexCapacity ||
         (inputCount != 0 && (!input || !output)))
@@ -62,11 +104,13 @@ bool clipPolygonAgainstPlane(const ClipVertex* input, size_t inputCount,
     if (inputCount == 0) return true;
 
     ClipVertex previous = input[inputCount - 1];
-    double previousDistance = clipPlaneDistance(previous, plane);
+    double previousDistance =
+        clipPlaneDistance(previous, plane, projection);
     bool previousInside = previousDistance >= 0.0;
     for (size_t i = 0; i < inputCount; ++i) {
         const ClipVertex current = input[i];
-        const double currentDistance = clipPlaneDistance(current, plane);
+        const double currentDistance =
+            clipPlaneDistance(current, plane, projection);
         const bool currentInside = currentDistance >= 0.0;
         if (currentInside != previousInside) {
             const double denominator = previousDistance - currentDistance;
@@ -89,6 +133,13 @@ bool clipPolygonAgainstPlane(const ClipVertex* input, size_t inputCount,
 
 bool projectClipVertex(const ClipVertex& input, uint32_t rasterScale,
                        ScreenVertex& output) {
+    static constexpr ProjectionParameters kDefaultProjection{};
+    return projectClipVertex(input, kDefaultProjection, rasterScale, output);
+}
+
+bool projectClipVertex(const ClipVertex& input,
+                       const ProjectionParameters& projection,
+                       uint32_t rasterScale, ScreenVertex& output) {
     if (rasterScale == 0 || rasterScale > 4 ||
         !(input.depth > 0.0) || !std::isfinite(input.depth) ||
         !std::isfinite(input.x) || !std::isfinite(input.y) ||
@@ -98,10 +149,10 @@ bool projectClipVertex(const ClipVertex& input, uint32_t rasterScale,
 
     const double inverseDepth = 1.0 / input.depth;
     const double screenX =
-        (kProjectionXCenter + kProjectionFocal * input.x * inverseDepth) *
+        (projection.centerX + projection.focalX * input.x * inverseDepth) *
         rasterScale;
     const double screenY =
-        (kProjectionYCenter + kProjectionFocal * input.y * inverseDepth) *
+        (projection.centerY + projection.focalY * input.y * inverseDepth) *
         rasterScale;
     const double fixedX = screenX * 256.0;
     const double fixedY = screenY * 256.0;

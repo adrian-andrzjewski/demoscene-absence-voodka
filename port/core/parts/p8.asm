@@ -174,6 +174,7 @@ check_a8: resd 1      ;   overrun module .bss in the port; contains them safely)
 pts_src:  resw (224+256+256)*3
 pts_tab:  resw f_len*3
 rcalc:    resw p_len*2
+camera_xyz: resd p_len*3     ; camera-space XYZ retained before projection
 check:    resw p_len
 ile:      resd 1
 

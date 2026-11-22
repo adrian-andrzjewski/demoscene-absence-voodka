@@ -683,6 +683,12 @@ palette hashes (124 P2 and 56 P5 frame keys over two repeats). Explicit tile
 profiling confirmed the new default rejects an average 2,109.5 P2 and 1,680
 P5 tile references per sampled frame; forced-off reports zero.
 
+On 2026-11-22, P1/P3/P4/P8 gained a default camera-space input contract with
+common clipping/projection and a selectable projected compatibility path. That
+follow-up was requested for precision and perspective-correct attributes; it
+is separate from the tile-rejection benchmark above. The measurements here do
+not qualify its full-scene performance.
+
 The final Release build and complete local matrix ran as:
 
 ```powershell

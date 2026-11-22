@@ -17,6 +17,15 @@ inline constexpr double kNearDepth = kProjectionDepthOffset + 1.0;
 inline constexpr double kFarDepth = 262144.0;
 inline constexpr int32_t kMaximumSafeTriangleCoordinate = (1 << 30) - 1;
 
+struct ProjectionParameters {
+    double focalX = kProjectionFocal;
+    double focalY = kProjectionFocal;
+    double centerX = kProjectionXCenter;
+    double centerY = kProjectionYCenter;
+    double nearDepth = kNearDepth;
+    double farDepth = kFarDepth;
+};
+
 struct ClipVertex {
     double x = 0.0;
     double y = 0.0;
@@ -71,18 +80,29 @@ enum class TriangleSampleRectClass : uint8_t {
 /* Signed distances for the canonical near, far, left, right, top, bottom
  * frustum planes. The plane boundary is inclusive (distance == 0). */
 double clipPlaneDistance(const ClipVertex& vertex, unsigned plane);
+double clipPlaneDistance(const ClipVertex& vertex, unsigned plane,
+                         const ProjectionParameters& projection);
 uint32_t clipOutcode(const ClipVertex& vertex);
+uint32_t clipOutcode(const ClipVertex& vertex,
+                     const ProjectionParameters& projection);
 ClipVertex interpolateClipVertex(const ClipVertex& a, const ClipVertex& b,
                                  double t);
 bool clipPolygonAgainstPlane(const ClipVertex* input, size_t inputCount,
                              ClipVertex* output, size_t& outputCount,
                              unsigned plane);
+bool clipPolygonAgainstPlane(const ClipVertex* input, size_t inputCount,
+                             ClipVertex* output, size_t& outputCount,
+                             unsigned plane,
+                             const ProjectionParameters& projection);
 
 /* Project camera-space values to signed 1/256-pixel coordinates. This keeps
  * the legacy round-to-nearest rule and rejects invalid depth/overflow before
  * narrowing to int32. */
 bool projectClipVertex(const ClipVertex& input, uint32_t rasterScale,
                        ScreenVertex& output);
+bool projectClipVertex(const ClipVertex& input,
+                       const ProjectionParameters& projection,
+                       uint32_t rasterScale, ScreenVertex& output);
 
 int64_t edgeFunction(const ScreenVertex& a, const ScreenVertex& b,
                      int64_t px, int64_t py);

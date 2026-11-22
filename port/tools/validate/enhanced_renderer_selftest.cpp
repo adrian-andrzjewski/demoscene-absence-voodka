@@ -4443,6 +4443,67 @@ bool testGeometryMathContracts() {
                "unrepresentable screen coordinate was narrowed"))
         return false;
 
+    const ProjectionParameters negativeFocalProjection{
+        -192.0, 160.0, 160.0, 100.0, 10.0, 1200.0};
+    const double negativeFocalDepth = 1000.0;
+    ClipVertex cameraBoundary{
+        160.0 * negativeFocalDepth / 192.0, 0.0,
+        negativeFocalDepth, 3.0, 7.0, 11.0, 13.0};
+    ClipVertex cameraOutside = cameraBoundary;
+    cameraOutside.x += 1.0;
+    if (!check(std::abs(clipPlaneDistance(cameraBoundary, 2,
+                                         negativeFocalProjection)) < 1.0e-9 &&
+                   (clipOutcode(cameraBoundary,
+                                negativeFocalProjection) & (1u << 2)) == 0 &&
+                   (clipOutcode(cameraOutside,
+                                negativeFocalProjection) & (1u << 2)) != 0 &&
+                   projectClipVertex(cameraBoundary,
+                                     negativeFocalProjection, 1, projected) &&
+                   projected.x == 0 && projected.y == 100 * 256 &&
+                   std::abs(projected.uOverDepth - 3.0 / negativeFocalDepth) <
+                       1.0e-12,
+               "configurable camera projection",
+               "negative focal sign, side clipping, or perspective setup changed"))
+        return false;
+
+    ClipVertex nearCrossing[3]{
+        {0.0, 0.0, 5.0, 0.0, 0.0, 0.0, 0.0},
+        {20.0, 0.0, 20.0, 12.0, 2.0, 15.0, 12.0},
+        {0.0, 20.0, 20.0, 24.0, 4.0, 18.0, 8.0},
+    };
+    ClipVertex nearClipped[kClipVertexCapacity]{};
+    size_t nearClippedCount = 0;
+    if (!check(clipPolygonAgainstPlane(
+                   nearCrossing, 3, nearClipped, nearClippedCount, 0,
+                   negativeFocalProjection) && nearClippedCount == 4 &&
+                   nearClipped[1].depth == 10.0 &&
+                   nearClipped[1].u == 4.0 &&
+                   nearClipped[1].u1 == 5.0 &&
+                   nearClipped[1].v1 == 4.0,
+               "configurable perspective clipping",
+               "near intersections failed to carry both UV lanes"))
+        return false;
+
+    ClipVertex farCrossing[3]{
+        {0.0, 0.0, 1100.0, 1.0, 2.0, 3.0, 4.0},
+        {0.0, 20.0, 1300.0, 21.0, 22.0, 23.0, 24.0},
+        {20.0, 0.0, 1100.0, 31.0, 32.0, 33.0, 34.0},
+    };
+    ClipVertex farClipped[kClipVertexCapacity]{};
+    size_t farClippedCount = 0;
+    if (!check(clipPolygonAgainstPlane(
+                   farCrossing, 3, farClipped, farClippedCount, 1,
+                   negativeFocalProjection) && farClippedCount == 4 &&
+                   farClipped[1].depth == 1200.0 &&
+                   farClipped[1].u == 11.0 &&
+                   farClipped[1].u1 == 13.0 &&
+                   farClipped[1].v1 == 14.0 &&
+                   farClipped[2].u == 26.0 &&
+                   farClipped[2].u1 == 28.0,
+               "configurable far clipping",
+               "far intersections failed to carry both UV lanes"))
+        return false;
+
     const std::array<PrimitiveBounds, 2> bounds{{
         {0, 0, 31, 15},
         {16, 0, 16, 15},

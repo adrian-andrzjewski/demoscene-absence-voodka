@@ -36,16 +36,19 @@ host and captured workloads only; the lower-end modern CPU qualification in
 and DOS/386 performance remain open. The original 2026-11-19 and 2026-11-21
 assessment sections below are retained as dated history.
 
-## Current implementation update (2026-11-21)
+## Current implementation update (2026-11-22)
 
 This assessment's source audit is dated 2026-11-19 and did not run a build or
-tests. Since that audit, the reference renderer now defaults all 3D geometry
-in P1/P2/P3/P4/P5/P8 to the shared tiled C++ renderer. P2/P5 submit VR-world
-geometry; P1/P3/P4/P8 submit projected triangles through scene adapters. P6
-and P7 remain indexed 2D effects and use the shared compatibility output
-handoff. `--renderer=exact` explicitly selects the legacy route, and the
-shipped `VOODKA.exe` remains exact-only. Route limits and validation evidence
-are maintained in [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) and
+tests. The reference renderer defaults all 3D geometry in P1/P2/P3/P4/P5/P8
+to the shared tiled C++ renderer. P2/P5 submit VR-world geometry; P1/P3/P4/P8
+now submit camera-space triangles through common clipping and projection by
+default, with `--enhanced-input=projected` preserving their earlier affine
+route. The camera coordinates come from the existing integer/fixed-point scene
+transforms, and UV inputs remain 8.8. P6/P7 remain indexed 2D effects and use
+the shared compatibility output handoff. `--renderer=exact` explicitly
+selects the legacy route, and the shipped `VOODKA.exe` remains exact-only.
+Route limits and validation evidence are maintained in
+[`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) and
 [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md).
 
 The reference renderer also exposes `none`, `coverage4`, `adaptive`, `ssaa2`,
@@ -96,10 +99,11 @@ Scene code renders indexed 320×200 frames. The video helper copies the backbuff
 Scene-specific transforms, visibility rules, material setup, and timing remain
 separate. In the reference executable, the enhanced tiled rasterizer now serves
 all six 3D scenes through two adapters: P2/P5 provide VR-world commands, while
-P1/P3/P4/P8 provide projected triangles. P6/P7 keep their effect-specific
+P1/P3/P4/P8 provide camera-space triangles by default; their previous
+projected input remains a compatibility route. P6/P7 keep their effect-specific
 rasterizers and share only the indexed output handoff. This consolidates
-coverage and sampling without forcing the distinct scene pipelines into one
-geometry representation. [World-engine scope](WORLD_ARCHITECTURE.md#L20),
+coverage, clipping, projection, and sampling without forcing the distinct
+scene pipelines into one transform representation. [World-engine scope](WORLD_ARCHITECTURE.md#L20),
 [enhanced routes](ENHANCED_RENDERER.md#L1), [P4/P8 details](P4_P8_SCENES.md#L879)
 
 The repository documents approximately 70 fps, but this is not a bottleneck profile. A local, uncommitted profiler defines a PRESENT stage, while instrumentation calls appear around the framebuffer copy and pacing wait only. No present stamp appears in the presenter path, so presentation cost would be classified as COMPOSE. The profiler is included by the current modified core source list; its overhead also affects the path being measured. Do not use its stage breakdown for optimization until presenter timing and measurement overhead are validated. [Profiler stage definitions](../port/core/eos_replace/perf.asm#L60), [copy instrumentation](../port/core/inc/video.inc#L49), [wait instrumentation](../port/platform/timer.asm#L149)

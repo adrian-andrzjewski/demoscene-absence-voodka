@@ -4,11 +4,14 @@
 
 This document records the architecture assessment of the original DOS renderer and its x64 port, plus the first implemented and measured AVX2 slice. Keep the original indexed-color renderer as the behavioral reference and any enhanced software-rendering backend separate. Geometry and rasterization stay on the CPU; D3D11 remains the presentation path.
 
-> **Current routing update (2026-11-21):** this assessment predates the
+> **Current routing update (2026-11-22):** this assessment predates the
 > all-scene enhanced default. `VOODKA_REFERENCE.exe` now routes P1/P2/P3/P4/P5/P8
 > geometry through the shared tiled renderer by default; P2/P5 use the VR-world
-> adapter and P1/P3/P4/P8 use projected triangles. P6/P7 remain indexed effects.
-> The exact path and shipped `VOODKA.exe` remain available as fidelity routes.
+> adapter and P1/P3/P4/P8 use camera-space input by default with common
+> clipping/projection. `--enhanced-input=projected` preserves their previous
+> affine adapter. Scene transforms remain integer/fixed-point; P6/P7 remain
+> indexed effects. The exact path and shipped `VOODKA.exe` remain fidelity
+> routes.
 > See [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) for the current contract.
 
 The renderer is a family of scene-specific kernels rather than one general engine. P2/P5 use the shared world renderer; P4/P8 use a face-centroid transform/sort path; P3, P6, and P7 have specialized tunnel, bump-map, and water kernels. Share asset decoding, frame setup, and explicit triangle/material records, but preserve specialized effects where their arithmetic defines the scene.

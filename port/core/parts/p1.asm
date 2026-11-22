@@ -72,6 +72,8 @@ extern vk_tm_face
 extern sel_base_table
 extern vk_enhanced_begin_projected_scene_frame_v1
 extern vk_enhanced_submit_projected_triangle_v1
+extern vk_enhanced_begin_scene_input_frame_v1
+extern vk_enhanced_submit_camera_triangle_v1
 extern vk_enhanced_end_frame
 
 p_num   EQU 602
@@ -868,11 +870,46 @@ show:
         mov     rdx, [rax + RF_BACKBUFFER]
         mov     [rax + RF_CURRENT_TARGET], rdx
         and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
-        mov     rcx, rax
+        mov     r10, [rbp + 24]
+        lea     r10, [r10 + RW_SCRATCH + RWS_P1 + P1_CAMERA_PROFILE]
+        mov     dword [r10 + ECP_SIZE], ECP_V1_SIZE
+        mov     dword [r10 + ECP_VERSION], ECP_V1_VERSION
+        mov     dword [r10 + ECP_SCENE_ID], VK_RENDER_SCENE_P1
+        mov     dword [r10 + ECP_FLAGS], 0
+        movsx   eax, word [rel zoomx]
+        neg     eax
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_FOCAL_X], xmm0
+        movsx   eax, word [rel zoomy]
+        neg     eax
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_FOCAL_Y], xmm0
+        movsx   eax, word [rel sh_x]
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_CENTER_X], xmm0
+        movsx   eax, word [rel sh_y]
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_CENTER_Y], xmm0
+        mov     eax, -1
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_DEPTH_SCALE], xmm0
+        mov     eax, 3600
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_DEPTH_OFFSET], xmm0
+        mov     eax, 1
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_NEAR_DEPTH], xmm0
+        mov     eax, 262144
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_FAR_DEPTH], xmm0
+        mov     rcx, [rbp + 16]
         mov     rdx, [rbp + 24]
-        mov     r8d, VK_RENDER_SCENE_P1
-        call    vk_enhanced_begin_projected_scene_frame_v1
-        test    eax, eax
+        mov     r8, r10
+        call    vk_enhanced_begin_scene_input_frame_v1
+        mov     r10d, eax
+        mov     rax, [rbp + 24]
+        mov     [rax + RW_SCRATCH + RWS_P1 + P1_INPUT_MODE], r10d
+        test    r10d, r10d
         jz      .enhanced_begin_done
         mov     rax, [rbp + 16]
         or      dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
@@ -959,12 +996,71 @@ show:
         jz      .exact_face
         mov     dword [r11 + RT_FLAGS], 1
         mov     dword [r11 + RT_MATERIAL_INDEX], 0
+        mov     rax, [rbp + 24]
+        cmp     dword [rax + RW_SCRATCH + RWS_P1 + P1_INPUT_MODE], 2
+        je      .camera_submit
         mov     rcx, [rbp + 24]
         mov     rdx, r11
         mov     rax, [rbp + 24]
         lea     r8, [rax + RW_SCRATCH + RWS_P1 + P1_MATERIAL]
         sub     rsp, 0x28
         call    vk_enhanced_submit_projected_triangle_v1
+        add     rsp, 0x28
+        jmp     .hide
+.camera_submit:
+        mov     rax, [rbp + 24]
+        lea     r9, [rax + RW_SCRATCH + RWS_P1 + P1_CAMERA_INPUT]
+        mov     dword [r9 + ECT_SIZE], ECT_V1_SIZE
+        mov     dword [r9 + ECT_VERSION], ECT_V1_VERSION
+        mov     dword [r9 + ECT_FLAGS], 0
+        mov     dword [r9 + ECT_RESERVED], 0
+        mov     r8d, edi                ; preserve face's con byte offset
+        mov     eax, [rel rcalc]
+        add     rax, qword [rel Code32_addr]
+        mov     r10, rax                ; rotated camera XYZ (6 bytes/vertex)
+
+        movzx   ebx, word [r13 + r8]
+        lea     edi, [rbx + rbx*2]
+        movsx   eax, word [r10 + rdi]
+        mov     [r9 + ECT_VERTEX0 + ECV_CAMERA_X], eax
+        movsx   eax, word [r10 + rdi + 2]
+        mov     [r9 + ECT_VERTEX0 + ECV_CAMERA_Y], eax
+        movsx   eax, word [r10 + rdi + 4]
+        mov     [r9 + ECT_VERTEX0 + ECV_CAMERA_Z], eax
+        mov     eax, [r11 + RT_ATTR0 + 0]
+        mov     [r9 + ECT_VERTEX0 + ECV_UV0_8_8], eax
+        mov     dword [r9 + ECT_VERTEX0 + ECV_UV1_8_8], 0
+
+        movzx   ebx, word [r13 + r8 + 2]
+        lea     edi, [rbx + rbx*2]
+        movsx   eax, word [r10 + rdi]
+        mov     [r9 + ECT_VERTEX1 + ECV_CAMERA_X], eax
+        movsx   eax, word [r10 + rdi + 2]
+        mov     [r9 + ECT_VERTEX1 + ECV_CAMERA_Y], eax
+        movsx   eax, word [r10 + rdi + 4]
+        mov     [r9 + ECT_VERTEX1 + ECV_CAMERA_Z], eax
+        mov     eax, [r11 + RT_ATTR0 + 4]
+        mov     [r9 + ECT_VERTEX1 + ECV_UV0_8_8], eax
+        mov     dword [r9 + ECT_VERTEX1 + ECV_UV1_8_8], 0
+
+        movzx   ebx, word [r13 + r8 + 4]
+        lea     edi, [rbx + rbx*2]
+        movsx   eax, word [r10 + rdi]
+        mov     [r9 + ECT_VERTEX2 + ECV_CAMERA_X], eax
+        movsx   eax, word [r10 + rdi + 2]
+        mov     [r9 + ECT_VERTEX2 + ECV_CAMERA_Y], eax
+        movsx   eax, word [r10 + rdi + 4]
+        mov     [r9 + ECT_VERTEX2 + ECV_CAMERA_Z], eax
+        mov     eax, [r11 + RT_ATTR0 + 8]
+        mov     [r9 + ECT_VERTEX2 + ECV_UV0_8_8], eax
+        mov     dword [r9 + ECT_VERTEX2 + ECV_UV1_8_8], 0
+
+        mov     rcx, [rbp + 24]
+        mov     rdx, r11
+        mov     rax, [rbp + 24]
+        lea     r8, [rax + RW_SCRATCH + RWS_P1 + P1_MATERIAL]
+        sub     rsp, 0x28
+        call    vk_enhanced_submit_camera_triangle_v1
         add     rsp, 0x28
         jmp     .hide
 .exact_face:

@@ -9,13 +9,15 @@ scale-4, and stateless FXAA modes are available only in the reference
 executable. Their measured quality/performance gates are recorded in
 [`SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](SOFTWARE_ANTIALIASING_ARCHITECTURE.md).
 
-P1, P3, P4, and P8 submit already projected triangles to a shared scene
-adapter. The scene code still owns transforms, face visibility, painter sort,
-UV generation, frame timing, and synchronized effects. P2/P5 use their shared
-VR-world geometry adapter, which owns camera clipping and perspective-correct
-UV interpolation. P6/P7 are indexed 2D effects and keep their scene-owned
-bump-map and water kernels. Logos, tunnel copies, water pages, mirror bakes,
-sun overlays, palette changes, and outros keep their existing ordered passes.
+P1, P3, P4, and P8 submit camera-space triangles to the common clipping and
+projection path by default. Their scene code still owns transforms, face
+visibility, painter sort, UV generation, frame timing, and synchronized
+effects. `--enhanced-input=projected` selects the previous projected-triangle
+adapter for compatibility; `--renderer=exact` selects the scene's exact path.
+P2/P5 use their shared VR-world geometry adapter. P6/P7 are indexed 2D effects
+and keep their scene-owned bump-map and water kernels. Logos, tunnel copies,
+water pages, mirror bakes, sun overlays, palette changes, and outros keep their
+existing ordered passes.
 
 Build `VOODKA_REFERENCE.exe` with `port/build.ps1 -Config Release`, then run
 the default enhanced path:
@@ -29,6 +31,7 @@ Use `--renderer=exact` to opt out, or set `--renderer=enhanced` explicitly.
 | Option | Values | Default | Effect |
 |---|---|---|---|
 | `--renderer` | `exact`, `enhanced` | `enhanced` | Select the renderer in the reference executable. |
+| `--enhanced-input` | `camera`, `projected` | `camera` | Select the camera-space clip/project contract or the previous projected input for P1/P3/P4/P8. P2/P5 and indexed scenes are unaffected. |
 | `--enhanced-scale` | `1` to `4` | `2` | Internal supersampling scale before palette-aware resolve. |
 | `--enhanced-depth` | `on`, `off` | `on` | Enable inverse-depth testing for world-space triangles; projected scene adapters retain painter ordering. |
 | `--enhanced-filter` | `nearest`, `bilinear` | `bilinear` | Select the inherited indexed texture filter. P3's palette-index sum is always nearest-sampled. |
@@ -53,18 +56,35 @@ bypasses enhanced rendering options. When `--aa` is explicit, any supplied
 |---|---|---|---|
 | [P1, oko + szklo](../port/core/parts/p1.asm) | Projected triangles use the shared tiled rasterizer. Scene transforms, face sort, culling, and logo/palette timing remain in P1. | Texture is 256x200; UVs come from `attr0`; inherited nearest/bilinear filtering and palette-aware resolve apply. | If adapter setup fails, P1 uses `vk_tm_face`. Later collection or bounded-storage failure replays copied triangles through the scene's exact callback into the untouched indexed target. |
 | [P2, swiatynia city](../port/core/parts/p2.asm) | Native enhanced VR-world geometry. Uses conservative exact tile rejection; scene water, picture, and palette passes retain their scheduled order. | World adapter uses configured filter, output, and depth policy. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
-| [P3, tunel + wygibasy](../port/core/parts/p3.asm) | Projected triangles use the shared tiled rasterizer; tunnel lookup, rolling-screen copy, scene sorting, and culling remain in P3. | `attr1` feeds the 256x152 `map`; `attr0` feeds the 256x200 `lgmap`; raw 8-bit indices are summed modulo 256. Both channels use nearest sampling so filtering cannot change index arithmetic. | Setup failure keeps P3's exact dual-map face routine. Later failure replays immutable command copies through its worker-scratch exact callback. |
-| [P4, processorek Nevosolek](../port/core/parts/p4.asm) | Projected triangles use the shared tiled rasterizer; P4 retains mesh transforms, depth sort, visibility, logo, and outro. | Four material selectors describe one 256x172 texture and three 256x200 textures. Scene UVs use `attr0`; each material applies its face palette-index offset. | Setup failure uses the active exact P4 rasterizer. Later failure reconstructs its bounded draw record and replays commands through the exact callback. |
+| [P3, tunel + wygibasy](../port/core/parts/p3.asm) | Camera-space triangles use common clipping and projection by default; tunnel lookup, rolling-screen copy, scene sorting, and culling remain in P3. `projected` keeps the previous route. | `attr1` feeds the 256x152 `map`; `attr0` feeds the 256x200 `lgmap`; raw 8-bit indices are summed modulo 256. Both channels use nearest sampling so filtering cannot change index arithmetic. Camera input perspective-corrects both UV lanes. | Setup failure keeps P3's exact dual-map face routine. Later failure replays immutable command copies through its worker-scratch exact callback. |
+| [P4, processorek Nevosolek](../port/core/parts/p4.asm) | Camera-space triangles use common clipping and projection by default; P4 retains mesh transforms, depth sort, visibility, logo, and outro. `projected` keeps the previous route. | Four material selectors describe one 256x172 texture and three 256x200 textures. Scene UVs use `attr0`; each material applies its face palette-index offset. | Setup failure uses the active exact P4 rasterizer. Later failure reconstructs its bounded draw record and replays commands through the exact callback. |
 | [P5, torus ustep village](../port/core/parts/p5.asm) | Native enhanced VR-world geometry. Uses conservative exact tile rejection. The torus, mirror bake, water polygon, ripple update, and palette passes retain scene order. | World adapter uses configured filter, output, and depth policy. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
 | [P6, gratki](../port/core/parts/p6.asm) | Indexed bump-map effect; it has no 3D geometry. | Scene-owned lookup, index banks, and palette timing remain unchanged. | Indexed compatibility presentation keeps the completed indexed frame if conversion or RGBA output is unavailable. |
 | [P7, gratki + woda](../port/core/parts/p7.asm) | Indexed phase mixer and ripple renderer; it has no 3D geometry. | Scene-owned source sampling, page swap, palette phases, and frame order remain unchanged. | Indexed compatibility presentation keeps the completed indexed frame if conversion or RGBA output is unavailable. |
-| [P8, nad czerwonym lampa](../port/core/parts/p8.asm) | Projected triangles use the shared tiled rasterizer; P8 retains transforms, painter sort, environment lookup, sun, flashes, and outro. | Two material selectors describe 256x172 and 256x200 textures. Scene UVs use `attr0`; each material applies its face palette-index offset. | Setup failure uses P8's exact face rasterizer. Later failure replays worker-scratch copies through the exact callback. |
+| [P8, nad czerwonym lampa](../port/core/parts/p8.asm) | Camera-space triangles use common clipping and projection by default; P8 retains transforms, painter sort, environment lookup, sun, flashes, and outro. `projected` keeps the previous route. | Two material selectors describe 256x172 and 256x200 textures. Scene UVs use `attr0`; each material applies its face palette-index offset. | Setup failure uses P8's exact face rasterizer. Later failure replays worker-scratch copies through the exact callback. |
 
-Projected adapters use affine screen-space interpolation because their scene
-code has already projected vertices and supplied legacy 8.8 UVs. They disable
-depth testing for the command and preserve scene submission order. The world
-adapter keeps its perspective correction, clipping, depth policy, and existing
-exact-eligibility bit. Enhanced pixels remain in private staging until resource
+P1/P3/P4/P8's default camera input carries signed 32-bit camera XYZ and packed
+8.8 UV lanes in a versioned triangle contract. Their per-frame profiles map
+the legacy camera depth convention into positive view depth, then the shared
+double-precision clipper applies near, far, left, right, top, and bottom planes
+before projection to the 1/256-pixel raster grid. It carries reciprocal depth
+and UV-over-depth planes so texture coordinates are perspective-correct. The
+current scene profiles use near depth 1 and far depth 262144. The scene source
+still computes its legacy projected records for existing visibility/order
+logic and exact fallback, so camera input adds shared clip/project work without
+yet removing the old integer divides. The scene transforms themselves retain
+their existing integer/fixed-point math
+(P1/P3's transformed XYZ is signed 16-bit; P4/P8 retain 32-bit XYZ), and source
+UVs remain 8.8. This preserves the scene's existing source precision while
+avoiding the earlier integer screen-coordinate narrowing; it is not a wholesale
+floating-point rewrite of the scene transforms.
+
+These four camera-input scenes still disable per-pixel depth testing and keep
+their painter submission order; reciprocal depth currently supports UV
+recovery, not occlusion. `--enhanced-input=projected` retains the prior affine
+screen-space path and integer XY input. The P2/P5 world adapter keeps its own
+perspective correction, clipping, depth policy, and exact-eligibility bit.
+Enhanced pixels remain in private staging until resource
 and tile-bin preflight plus rasterization succeed; exact callbacks write into
 the original target if those steps fail. The reference renderer caps owned
 frame storage at 96 MiB, commands at 131,072, prepared primitives at 262,144,
@@ -78,8 +98,8 @@ per-sample coverage. It skips a tile reference only when an edge proves every
 candidate sample lies outside. Intersecting, inside, and invalid classifications
 retain the ordinary sample loop, so the shortcut never changes coverage,
 interpolation, depth, or submission order. This exact rejection is enabled by
-default only while the P2/P5 camera-space frame contract is active. The other
-projected scene adapters keep the unclassified path. Reference-only benchmark
+default only while the P2/P5 camera-space frame contract is active. P1/P3/P4/P8
+do not use this shortcut in camera or projected input mode. Reference-only benchmark
 controls `--geometry-coarse-tile-reject` and
 `--geometry-no-coarse-tile-reject` force the policy on or off for measurement;
 `--geometry-tile-profile` separately enables work counters. The measured P2/P5
@@ -88,17 +108,21 @@ gains and parity limits are recorded in
 
 ## Validation status
 
-`enhanced_renderer.unit` exercises projected sampling for P1/P3/P4/P8,
-P3's dual-map index addition, per-scene exact fallback callbacks, clipping,
+`enhanced_renderer.unit` exercises projected compatibility sampling, camera
+projection and clipping (including custom near/far/side profiles), perspective
+UV setup, P3's dual-map index addition, per-scene exact fallback callbacks,
 coverage, filtering, palette output, bounded storage, and worker consistency.
+After the 2026-11-22 camera-input default change, the unit test, default
+camera-input launches for P1/P3/P4/P8, and `render.exact_opt_out` passed 6/6.
 The eight `render.enhanced_pN_scene` CTests run without renderer or quality
 overrides; `render.exact_opt_out` checks that explicit exact rendering still
 starts. The P1-through-P8 launches all completed in the validated run, and a
 direct default P1 launch confirmed the enhanced-default and six-scene geometry
 startup messages in `voodka.log`. Recorded P1/P3/P4/P8 frames reported nonzero
 enhanced primitive counts and no fallback, and one frame from each scene was
-inspected visually. Full enhanced-default playback reached P1/P2/P3/P5/P6/P7/P8
-in the authored timeline, crossed P5 into P6, and exited normally. The final
+inspected visually. The all-scene CTest set and full enhanced-default playback
+were run before the camera-input default change. That playback reached
+P1/P2/P3/P5/P6/P7/P8 in the authored timeline, crossed P5 into P6, and exited normally. The final
 log reported 10,312 geometry presents, 7,303 compatibility presents, and zero
 enhanced fallbacks. P4 is a separately selected scene and passed its own smoke
 and visual capture. These checks do not establish whole-demo visual

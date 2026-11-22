@@ -179,6 +179,9 @@
 %define P4_DRAW_ARGS                        112
 %define P4_FRAME                            176
 %define P4_WORKER                           184
+%define P4_CAMERA_PROFILE                   192
+%define P4_CAMERA_INPUT                     272
+%define P4_INPUT_MODE                       352
 
 ; P8's original fixed-point scan converter mutates its submitted triangle.
 ; Keep that triangle, material, and edge-walk scratch private to the worker.
@@ -196,6 +199,9 @@
 %define P8_PD2                              156
 %define P8_POM                              160
 %define P8_MEM                              164
+%define P8_CAMERA_PROFILE                   176
+%define P8_CAMERA_INPUT                     256
+%define P8_INPUT_MODE                       336
 
 ; P6 bump-map and P7 water effects append worker-local loop state after the
 ; common effect record. Scene-owned animation values remain part-owned.
@@ -257,15 +263,51 @@
 %define ERV_CAMERA_Z                           8
 %define ERV_UV_8_8                            12
 
+; Versioned camera-space input for P1/P3/P4/P8.
+%define ECP_V1_SIZE                            80
+%define ECP_V1_VERSION                         1
+%define ECP_SIZE                               0
+%define ECP_VERSION                            4
+%define ECP_SCENE_ID                           8
+%define ECP_FLAGS                              12
+%define ECP_FOCAL_X                            16
+%define ECP_FOCAL_Y                            24
+%define ECP_CENTER_X                           32
+%define ECP_CENTER_Y                           40
+%define ECP_DEPTH_SCALE                        48
+%define ECP_DEPTH_OFFSET                       56
+%define ECP_NEAR_DEPTH                         64
+%define ECP_FAR_DEPTH                          72
+%define ECT_V1_SIZE                            76
+%define ECT_V1_VERSION                         1
+%define ECT_SIZE                                0
+%define ECT_VERSION                             4
+%define ECT_FLAGS                               8
+%define ECT_RESERVED                           12
+%define ECT_VERTEX0                             16
+%define ECT_VERTEX1                             36
+%define ECT_VERTEX2                             56
+%define ECV_CAMERA_X                            0
+%define ECV_CAMERA_Y                            4
+%define ECV_CAMERA_Z                            8
+%define ECV_UV0_8_8                            12
+%define ECV_UV1_8_8                            16
+
 ; P1 textured head triangle/material submission state.
 %define RWS_P1                              123392
 %define P1_TRIANGLE                         0
 %define P1_MATERIAL                         64
+%define P1_CAMERA_PROFILE                   112
+%define P1_CAMERA_INPUT                     192
+%define P1_INPUT_MODE                       272
 
 ; P3 dual-texture triangle/material submission state.
 %define RWS_P3_TRIANGLE                     RWS_P3
 %define P3_TRIANGLE                         0
 %define P3_MATERIAL                         64
+%define P3_CAMERA_PROFILE                   192
+%define P3_CAMERA_INPUT                     272
+%define P3_INPUT_MODE                       352
 %define P3_DX1                              112
 %define P3_DY1                              116
 %define P3_DX2                              120

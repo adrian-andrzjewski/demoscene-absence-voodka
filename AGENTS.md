@@ -58,10 +58,12 @@ above, with its byte-identical mirror under `reference/source/`.
   (`bridge.cpp`) exposes the only C symbols NASM may call (`vk_*`).
 - **Enhanced renderer:** `VOODKA_REFERENCE.exe` defaults to the tiled software
   path for all 3D geometry. P2/P5 submit world geometry; P1/P3/P4/P8 submit
-  projected triangles through the shared rasterizer; P6/P7 retain their indexed
-  2D effects. `--renderer=exact` selects the explicit exact opt-out. Shipped
-  `VOODKA.exe` remains exact-only. Reference AA modes and their measured gates
-  are documented in `docs/SOFTWARE_ANTIALIASING_ARCHITECTURE.md`; see also
+  camera-space triangles through common clipping and projection by default;
+  `--enhanced-input=projected` retains their projected compatibility route.
+  P6/P7 retain their indexed 2D effects. `--renderer=exact` selects the exact
+  scene path. Shipped `VOODKA.exe` remains exact-only. Reference AA modes and
+  their measured gates are documented in
+  `docs/SOFTWARE_ANTIALIASING_ARCHITECTURE.md`; see also
   `docs/ENHANCED_RENDERER.md` for the CLI contract.
 - **Memory model:** the whole demo universe is one arena (64MB). The demo
   stores 32-bit `Code32_addr`-relative arena offsets in dwords; add the qword

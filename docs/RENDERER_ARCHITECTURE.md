@@ -4,7 +4,7 @@
 
 This document began as a source review of the original DOS demo, the native x64
 port, the enhanced renderer, and the adjacent model tools. The current-status
-section below records the 2026-11-21 all-3D-scene adapter implementation;
+section below records the 2026-11-22 camera-input follow-up;
 historical audit sections retain the earlier evidence and decisions.
 
 VOODKA has eight authored scenes, but it does not have eight copies of one
@@ -22,45 +22,57 @@ explicit opt-out. Consolidate rasterization and material handling where the
 input contracts permit it, while preserving specialized scene transforms,
 ordering, effects, and timing.
 
-## Current implementation status (2026-11-21)
+## Current implementation status (2026-11-22)
 
-P1, P3, P4, and P8 now submit projected triangles through the shared enhanced
-rasterizer. P2 and P5 continue to use their enhanced VR-world route. P6/P7 are
-indexed 2D effects and do not submit geometry. Thus the reference executable's
-default geometry route is enhanced for all six 3D scenes; it does not replace
-the effect kernels or scene schedule.
+P1, P3, P4, and P8 submit camera-space triangles through common clipping and
+projection by default. `--enhanced-input=projected` keeps their previous
+integer-XY adapter. P2 and P5 continue to use their enhanced VR-world route.
+P6/P7 are indexed 2D effects and do not submit geometry. Scene transforms,
+visibility, sorting, effect kernels, and schedule remain scene-owned.
 
 | Owner | Responsibility | Boundary and dependency |
 |---|---|---|
-| `port/core/parts/p1.asm`, `p3.asm`, `p4.asm`, `p8_more.asm` | Retain scene transforms, sorting, backface visibility, UV construction, material selection, and timing. Submit projected screen coordinates and packed legacy UV attributes. | Depends on the existing render-state ABI and scene-owned worker scratch. P3 submits both UV lanes for its dual-map material. |
+| `port/core/parts/p1.asm`, `p3.asm`, `p4.asm`, `p8_more.asm`, `p8_rot.asm` | Retain scene transforms, sorting, backface visibility, UV construction, material selection, and timing. Submit transformed camera XYZ and packed UVs by default; retain projected coordinates for compatibility and scene logic. | Depends on existing offsets, the versioned camera profile/input records, and scene-owned worker scratch. P1/P3 source XYZ is signed 16-bit; P4/P8 retain 32-bit XYZ. P3 submits both UV lanes. |
 | `port/platform/projected_scene_profile.cpp` | Publish immutable material dimensions, UV-lane selection, sampler policy, palette operation, and the scene's exact replay callback. | Selected by scene ID; depends on the P1/P3/P4/P8 assembly callback symbols. No profile is exposed for P2/P5 or the P6/P7 effects. |
-| `port/platform/enhanced_renderer.h/.cpp` | Collect immutable projected commands; rasterize shared tiled coverage; sample indexed textures; apply material index operations; resolve scale, palette, and output. | Receives frame, worker, profile, scene texture pointers, and palette from the reference platform. Projected commands preserve painter submission order and bypass depth testing. |
+| `port/platform/enhanced_renderer.h/.cpp` | Collect immutable camera or projected commands; run shared six-plane clip/project for camera input; rasterize tiled coverage; sample indexed textures; apply material index operations; resolve scale, palette, and output. | Receives frame, worker, profile, scene texture pointers, and palette from the reference platform. P1/P3/P4/P8 preserve painter order and bypass per-pixel depth testing. |
 | Scene exact replay callbacks | Copy immutable commands into worker-owned scratch where exact kernels mutate input, then invoke the existing P1/P3/P4/P8 rasterizer. | Used when enhanced collection, preparation, storage, or tile-bin preflight fails. P2/P5 retain their own exact-eligibility callback contract. |
 | `port/core/parts/p6.asm`, `p7.asm` and water includes | Keep bump-map, phase mixing, ripple update, and palette/page timing. | These paths remain serial indexed effects because they contain no 3D geometry. |
 
-The projected adapter intentionally shares screen-space rasterization rather
-than taking ownership of scene transforms. It uses affine UV interpolation to
-match these scene call sites, where projection has already happened. P3 uses
-nearest sampling for both maps and adds raw indices modulo 256. P1 inherits the
-configured texture filter; P4/P8 retain per-face palette-index offsets. Exact
-callbacks use worker-local scratch so the legacy mutable scan converters never
-receive renderer-owned immutable commands directly.
+The default camera adapter preserves transformed camera XYZ before legacy
+integer screen XY, then applies shared double-precision six-plane clipping and
+projection with perspective-correct UV lanes. Scene transforms and UV
+generation remain unchanged; P1/P3 source XYZ is signed 16-bit and UV inputs
+remain 8.8. The projected adapter remains available for compatibility and
+uses affine UV interpolation. P3 uses nearest sampling for both maps and adds
+raw indices modulo 256. P1 inherits the configured texture filter; P4/P8
+retain per-face palette-index offsets. Exact callbacks use worker-local
+scratch so legacy mutable scan converters never receive renderer-owned
+immutable commands directly.
 
-Validation added with this change: `enhanced_renderer.unit` exercises P1/P3/P4/P8
-material profiles, indexed pixels, P3 dual-map addition, and each exact fallback
-callback. `render.enhanced_p1_scene` through `render.enhanced_p8_scene` omit
+Earlier validation for the projected adapter covered P1/P3/P4/P8 material
+profiles, indexed pixels, P3 dual-map addition, and exact fallback callbacks.
+The camera-input update adds custom near/far/side clipping and perspective-UV
+tests. `render.enhanced_p1_scene` through `render.enhanced_p8_scene` omit
 `--renderer=enhanced` and all enhanced quality overrides;
 `render.exact_opt_out` covers explicit exact selection. The scene smokes verify
 startup and execution under the configured defaults. A direct P1 launch also
 confirmed the enhanced-default and six-scene geometry messages in
 `voodka.log`. Captured P1/P3/P4/P8 frames had nonzero enhanced primitive counts
 and zero fallback; selected images were inspected. Full enhanced-default
-playback reached the authored P1/P2/P3/P5/P6/P7/P8 timeline, crossed P5 into
-P6, and exited normally with 10,312 geometry presents, 7,303 compatibility
-presents, and zero enhanced fallbacks. P4 is outside that song schedule and
-passed its separate scene smoke. These checks do not establish full-timeline
-visual parity or scene-level frame-time improvement. The shipped
+playback (before the camera-input default change) reached the authored
+P1/P2/P3/P5/P6/P7/P8 timeline, crossed P5 into P6, and exited normally with
+10,312 geometry presents, 7,303 compatibility presents, and zero enhanced
+fallbacks. P4 is outside that song schedule and passed its separate scene
+smoke. These checks do not establish full-timeline visual parity or
+scene-level frame-time improvement. The shipped
 `VOODKA.exe` remains exact-only by its assembly-only build contract.
+
+On 2026-11-22, `enhanced_renderer.unit`, default camera-input launches for
+P1/P3/P4/P8, and `render.exact_opt_out` passed 6/6. Paired camera/projected
+captures were compared by VBL frame and ModPos; sample images are in
+[`camera-input-captures/README.md`](camera-input-captures/README.md). These
+captures establish the input-route image changes but do not establish full
+timeline or original-DOS parity.
 
 The P5 boundary regression test, `render.enhanced_p5_exit`, exercises the
 scene's return at ModPos `0x1b40`. It also guards a stack imbalance found during
@@ -144,7 +156,8 @@ proven, the table records separate UV, palette, culling, or pass rules.
   points. The shipped `VOODKA.exe` uses it.
 - The **enhanced renderer** is a tiled C++ path in
   [`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp). P2/P5
-  submit world geometry; P1/P3/P4/P8 submit projected triangles through
+  submit world geometry; P1/P3/P4/P8 submit camera-space triangles by default
+  and keep a projected compatibility mode. Their materials use
   [`projected_scene_profile.cpp`](../port/platform/projected_scene_profile.cpp).
   P6/P7 retain indexed effect kernels. It is the reference executable's
   default, with `--renderer=exact` as an explicit opt-out. The shipped
@@ -1213,7 +1226,8 @@ remain serial and no alternate parallel implementation exists to measure.
 
 - [x] Publish per-scene backend capabilities and fallback eligibility.
 - [x] Keep P6/P7 on indexed compatibility presentation; route P1/P3/P4/P8
-  projected meshes through the shared geometry adapter.
+  camera-space meshes through shared clipping/projection by default and retain
+  projected input as a compatibility option.
 - [x] For each added adapter, compare exact baseline, enhanced indexed output,
   palette output, and timing. Keep enhanced-only filtering/depth/output
   options opt-in.
@@ -1225,7 +1239,7 @@ remain serial and no alternate parallel implementation exists to measure.
 [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities)
 publishes the active reference-renderer backend, scene-level filtering and
 output support, and the actual fallback scope for P1 through P8. The table
-distinguishes the native P2/P5 VR-world route and projected P1/P3/P4/P8 route
+distinguishes the native P2/P5 VR-world route and camera-input P1/P3/P4/P8 default
 from the P6/P7 indexed effects.
 
 The scope uses separate adapter contracts: P2/P5's
@@ -1246,17 +1260,22 @@ and fallback callbacks; scene smokes do not claim full-timeline image parity.
 #### P6 compatibility-only scene entry gate
 
 The versioned VR-world scene entry accepts P2/P5 only. P1/P3/P4/P8 use the
-projected-scene entry, while P6/P7 stay on indexed effects; P4/P8 mesh plans
-remain descriptive metadata, separate from projected material registration.
-`enhanced_renderer.unit` attempts the VR-world entry with non-world scene IDs
-and verifies rejection occurs before frame activation, with the renderer still
-reusable afterward. It also validates the four projected-scene profiles.
+versioned scene-input entry, which selects camera-space input by default and
+the projected-scene route for compatibility; P6/P7 stay on indexed effects.
+P4/P8 mesh plans remain descriptive metadata, separate from material
+registration. `enhanced_renderer.unit` attempts the VR-world entry with
+non-world scene IDs and verifies rejection occurs before frame activation,
+with the renderer still reusable afterward. It validates the four material
+profiles and the custom camera clip/project math.
 
 Validation: `enhanced_renderer.unit`,
 `renderer_contract.compatibility_profile`, `renderer_contract.mesh_plan`, all
 eight default-enhanced P1..P8 scene smokes, and `render.exact_opt_out` passed
-in Release. The scene smokes establish route execution and presentation, not
-full-timeline parity or performance.
+in Release. The 2026-11-22 focused run also passed camera-input launches for
+P1/P3/P4/P8 and the exact opt-out, 6/6. Paired ModPos/VBL captures compare the
+projected and camera input modes; they establish image changes but not
+original-DOS parity or whole-scene performance. Scene smokes establish route
+execution and presentation only.
 
 #### P6 exact-baseline, indexed-output, and timing comparison
 

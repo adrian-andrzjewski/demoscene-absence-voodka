@@ -3,28 +3,31 @@
 **Audit date:** 2026-11-22
 
 **Scope:** the original DOS game renderer, the native Windows exact path, and
-the enhanced reference renderer. This is an architecture proposal based on the
-current source and renderer contracts. No implementation files were changed.
+the enhanced reference renderer. This document began as an architecture
+proposal. Its 2026-11-22 status update includes the implemented P1/P3/P4/P8
+camera-input contract, default selection, and paired capture evidence; the
+remaining checklist describes work needed to reach a shared floating-point
+transform pipeline.
 
 ## Executive recommendation
 
-The native port already has a reusable enhanced triangle rasterizer, but the
-geometry reaching it has two different contracts. P2/P5 submit camera-space
-triangles; P1/P3/P4/P8 submit integer screen coordinates after their own
-fixed-point transforms and projections. The P2/P5 clip/project code uses
-double precision, but its input positions were already rounded by integer
-scene transforms and its UVs are still packed unsigned 8.8 values. Therefore
-the current implementation does not provide floating-point projection from
-source geometry for all 3D scenes.
+The native port has a reusable enhanced triangle rasterizer and now receives
+camera-space triangles for every 3D scene by default in VOODKA_REFERENCE.
+P1/P3/P4/P8 submit their transformed camera XYZ and source 8.8 UVs before
+their legacy integer XY narrowing; P2/P5 use the existing VR-world contract.
+All six routes use shared double-precision clipping and projection. The input
+positions still come from scene-owned integer/fixed-point transforms, so the
+renderer does not yet provide a shared floating-point transform pipeline.
 
-The required change is a new common scene-to-raster contract, not an inverse
-projection of the existing screen-space triangles. All six 3D scenes must
-provide pre-projection geometry, per-frame pose, camera parameters, and
-material attributes to one double-precision transform, clip, and project
-pipeline. That pipeline must clip before division, retain homogeneous W,
-interpolate depth and attributes with perspective correction, and feed one
-shared rasterizer. Scene adapters may preserve camera calibration, material
-rules, culling, ordering, and effects; they must not pre-project vertices.
+The first implementation milestone is complete: the enhanced default uses
+camera-space input and a common double-precision clip/project stage for all six
+3D geometry scenes. The remaining architectural target is one shared
+transform, clip, and project pipeline. Scene transforms still run in
+scene-owned assembly; P1/P3 camera XYZ is signed 16-bit, P4/P8 retain 32-bit
+XYZ, and UV inputs remain 8.8. The shared stage clips before division, carries
+reciprocal depth and UV-over-depth, and feeds the tiled rasterizer. Scene
+adapters continue to own culling, ordering, and effects. The projected input
+path remains an explicit compatibility option.
 
 This is stricter than the earlier
 [geometry-processing proposal](GEOMETRY_PROCESSING_ARCHITECTURE.md), which
@@ -43,35 +46,33 @@ separately migrated and qualified.
 
 | Scene | Current enhanced geometry input | Current transform and projection path | Requirement for the unified path |
 |---|---|---|---|
-| P1 — oko + szklo | Projected triangle; integer screen XY and packed 8.8 UVs. | Shared integer rotate_shape/rotate_normals; p_calc divides by z−3600 using per-frame zoom and screen shifts. | Supply model-space or posed 3D vertices before p_calc. Preserve normal-derived UV generation, mesh sort, face culling, palette timing, dissolve, and logo passes. |
+| P1 — oko + szklo | Camera-space XYZ and packed 8.8 UVs by default; `--enhanced-input=projected` retains integer screen XY. | Shared integer rotate_shape/rotate_normals; legacy p_calc still divides by z−3600 using per-frame zoom and screen shifts. | Move transforms into a shared floating-point pose path when capture validation permits. Preserve normal-derived UV generation, mesh sort, face culling, palette timing, dissolve, and logo passes. |
 | P2 — swiatynia city | Camera-space triangle; signed int32 XYZ and packed 8.8 UVs. | Shared VR path: vprep/vrot use Q15 integer matrix arithmetic and integer camera translation. Exact vk_persp divides by z+2960; enhanced clipping/projection happens again in C++. | Replace Q15 position transforms with double transforms from source mesh and scene pose. Preserve world order, face rules, material selection, and later water/picture/palette passes. |
-| P3 — tunel + wygibasy | Projected triangle with two packed UV lanes. | Shared integer shape rotation plus P3 preparation/deformation; p_calc divides by z−6200 and uses per-frame zoom and shifts. | Provide 3D vertices before projection and preserve both UV lanes. Keep the two nearest indexed fetches followed by modulo-256 index addition, plus tunnel lookup, rolling-screen, sun, palette, and retrace order. |
-| P4 — processorek Nevosolek | Projected triangle; integer screen XY and packed UVs. | Scene-specific object/camera matrix work uses fixed-point multiply/shift; VK_P4_PROJECT_XY_V1 divides by z+7600 with focal scales 192/160 and center 160/100. | Export unprojected composed meshes and a double pose. Preserve mesh groups, morph preparation, legacy visibility flags, sort order, normal/environment UV generation, palette offsets, logo, and outro. |
+| P3 — tunel + wygibasy | Camera-space XYZ and two packed UV lanes by default; projected compatibility input is available. | Shared integer shape rotation plus P3 preparation/deformation; legacy p_calc divides by z−6200 and uses per-frame zoom and shifts. | Move transforms into a shared floating-point pose path when capture validation permits. Preserve both UV lanes, two nearest indexed fetches followed by modulo-256 addition, tunnel lookup, rolling-screen, sun, palette, and retrace order. |
+| P4 — processorek Nevosolek | 32-bit camera-space XYZ and packed UV by default; projected compatibility input is available. | Scene-specific object/camera matrix work uses fixed-point multiply/shift; the camera profile keeps focal scales 192/160, center 160/100, and depth z+7600. Legacy XY is still produced for existing visibility/order logic. | Move composed pose transforms into the shared floating-point stage. Preserve mesh groups, morph preparation, legacy visibility flags, sort order, normal/environment UV generation, palette offsets, logo, and outro. |
 | P5 — torus ustep village | Camera-space triangle; signed int32 XYZ and packed 8.8 UVs. | P2/P5 shared world transforms use Q15 integer matrix arithmetic. Enhanced clip/project is double after that integer transform. Torus deformation is scene/frame dependent. | Keep the shared world adapter, but feed it double transformed vertices and double deformed torus positions. Preserve mirror bake, world water polygon, ripple update, sun, and palette sequence. |
 | P6 — gratki | No triangle geometry. | Indexed bump-map kernel and palette schedule. | Remain on the 2D compatibility path. |
 | P7 — gratki + woda | No triangle geometry. | Indexed phase mixer, water simulation, and page swaps. | Remain on the 2D compatibility path. |
-| P8 — nad czerwonym lampa | Projected triangle; integer screen XY and packed UVs. | Scene-specific fixed-point object/camera transforms; p8_rot projects with denominator z−7600, X scale +192, Y scale −160, and center 160/100. | Export unprojected mesh groups and double pose. Preserve P8's distinct axis signs, face visibility rule, painter sequence, environment UVs, per-face palette offsets, sun, flashes, and outro. |
+| P8 — nad czerwonym lampa | 32-bit camera-space XYZ and packed UV by default; projected compatibility input is available. | Scene-specific fixed-point object/camera transforms; the camera profile maps positive depth to 7600−z and preserves P8's zoom signs and center 160/100. Legacy XY is still produced for existing visibility/order logic. | Move composed pose transforms into the shared floating-point stage. Preserve P8's distinct axis signs, face visibility rule, painter sequence, environment UVs, per-face palette offsets, sun, flashes, and outro. |
 
 The source inventory is documented in the current
 [renderer architecture](RENDERER_ARCHITECTURE.md#current-renderer-inventory),
 [P4/P8 reconstruction](P4_P8_SCENES.md), and
 [enhanced renderer contract](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities).
-P1/P3/P4/P8 use the shared enhanced rasterizer only after their own
-projection. P2/P5 reach the shared camera-space path, but their transform
-results are integers. The current enhanced numeric contract confirms both
-boundaries: projected-scene inputs are integer pixels, while camera-space
-inputs are int32 positions and 8.8 UVs, converted to double only in the
-enhanced preparation stage ([numeric contracts](GEOMETRY_NUMERIC_CONTRACTS.md#scene-adapter-contracts)).
+P1/P3/P4/P8 now use the common camera-input path by default. `--enhanced-input=projected`
+selects the earlier integer-pixel compatibility input. P2/P5 remain on their
+world route. All camera inputs are converted to double in enhanced preparation,
+but the scene-owned transforms and 8.8 UV sources are not converted to double
+before submission ([numeric contracts](GEOMETRY_NUMERIC_CONTRACTS.md#scene-adapter-contracts)).
 
 The original DOS executable and the native VOODKA.exe exact route retain
-scene-specific integer projection and raster behavior. In the native port,
-P1/P2 use the shared textured mapper, P3 has its dual-map span routine, P4
-uses the bounded NASM P4 rasterizer, and P8 has a local face routine; the DOS
-P4/P8 paths are scene-local as well. The reference executable's enhanced
-default already routes all six 3D scenes through one tile rasterizer, but
-four arrive only after projection. Consequently, replacing the enhanced
-pixel filler alone cannot meet the requested geometry contract; the
-scene-to-raster inputs and transforms must change.
+scene-specific integer projection and raster behavior. The reference
+executable now routes all six 3D scenes through shared tiled rasterization and
+camera-space clipping/projection. P1/P3/P4/P8 preserve transformed camera XYZ
+before legacy integer XY narrowing; their original transforms, visibility,
+and ordering still run. The remaining target is to move those transforms into
+a shared floating-point pose stage and verify the camera profiles against DOS
+reference frames.
 
 ### Existing projection equations to preserve as camera profiles
 
@@ -88,13 +89,14 @@ profiles, not replace them with one arbitrary FOV:
 | P8 | D = z - 7600; sx = 160 + 192*x/D; sy = 100 - 160*y/D. | P8's opposite denominator/Y signs; its view transform must preserve the current orientation and winding. |
 
 These equations are calibration constraints, not a recommendation to retain
-integer division. In the new path, each adapter must map its legacy camera
-coordinates into one declared positive-forward view space, put the offsets
-and sign changes into matrices/profile fields, and then use the same
-homogeneous projection and clipping implementation. P1/P3 zoom and shifts
-remain per-frame state. Near-plane rules must be explicitly chosen from the
-visible geometry; replacing a zero divisor with one or allowing signed
-division through zero is not a clipping policy.
+integer division. The current camera profiles already map the legacy depth
+signs/offsets and focal lengths into positive view depth, then use the shared
+double-precision near/far/side clipper and projection. P1/P3 zoom and shifts
+remain per-frame state. The current P1/P3/P4/P8 profiles use near depth 1 and
+far depth 262144; original-DOS capture review must confirm those limits. The
+legacy scene XY calculations still run for existing visibility/order and
+fallback behavior. The remaining target is to remove those duplicate integer
+divides only after scene decisions no longer depend on them.
 
 ## Proposed architecture
 
@@ -102,11 +104,12 @@ division through zero is not a clipping policy.
 
 Add a new versioned POD sidecar for enhanced geometry. Do not change the
 established C/NASM frame, triangle, worker, or render-state layouts in place.
-The current triangle record stores integer XY and packed attribute lanes, and
-the current world input stores int32 camera XYZ plus packed 8.8 UVs; neither
-can carry the precision needed by this proposal
+The projected triangle record stores integer XY and packed attribute lanes.
+The new camera input record stores int32 camera XYZ and packed 8.8 UVs, which
+preserves source camera coordinates before screen-pixel narrowing but does not
+carry double transformed positions or UVs
 ([render_state.h](../port/core/engine/render_state.h#L220),
-[enhanced_renderer.h](../port/platform/enhanced_renderer.h#L188)).
+[enhanced_renderer.h](../port/platform/enhanced_renderer.h#L231)).
 
 The new input should describe:
 
@@ -295,16 +298,18 @@ acceptance gate.
 
 | Status | Current evidence |
 |---|---|
-| Implemented and reusable | Shared enhanced tile rasterization, six-plane P2/P5 clipping, double projection and attribute planes, reciprocal-depth interpolation, indexed material resolve, worker-safe bins, bounded staging. |
-| Partially implemented | P2/P5 begin enhanced clipping/projection in double, but their positions were produced by Q15/integer transforms and their UV inputs are 8.8. Raster X/Y are quantized to 1/256 pixel and depth storage is float. |
-| Not connected to the unified path | P1/P3/P4/P8 float transforms, camera-space submission, clip-plane clipping, perspective-correct UVs, and depth testing. Their enhanced path still receives projected integer XY and packed 8.8 UVs. |
-| Not implemented | Common double transform API, double UV input records, shared per-scene camera profiles, all-six-scene FP default, all-scene depth policy, and unified scalar failure fallback. |
+| Implemented and reusable | Shared enhanced tile rasterization and double-precision six-plane clipping/projection for all six 3D scene routes; versioned P1/P3/P4/P8 camera input; reciprocal-depth and perspective UV planes; indexed material resolve, worker-safe bins, bounded staging. |
+| Partially implemented | Every scene's positions still come from its existing integer/fixed-point transforms; UV inputs remain 8.8; raster X/Y quantize to 1/256 pixel. Only P2/P5 enable per-pixel depth testing. Existing integer XY projection still runs in P1/P3/P4/P8 for scene visibility/order and fallback paths. |
+| Compatibility paths | `--enhanced-input=projected` preserves affine integer-XY input for P1/P3/P4/P8; `--renderer=exact` selects the scene's exact rasterizer. These are not the enhanced default. |
+| Not implemented | Shared double transform API and double UV input, explicit homogeneous matrix/W pipeline, P1/P3/P4/P8 per-pixel depth policy, original-DOS visual acceptance, and lower-end CPU performance qualification. |
 
-The existing [numeric contract tests](GEOMETRY_NUMERIC_CONTRACTS.md#validation-coverage)
-already cover clip planes, double clipping/intersection, checked projection,
-viewport quantization, edge bounds, and enhanced setup failure. They do not
-prove double transforms for any scene, perspective-correct sampling for P1/P3/
-P4/P8, or a no-projected-input default route.
+The [numeric contract tests](GEOMETRY_NUMERIC_CONTRACTS.md#validation-coverage)
+cover the custom camera profiles' side, near, and far clipping, projection
+signs, and interpolation of both UV lanes. `enhanced_renderer.unit`, default
+P1/P3/P4/P8 scene launches, and the exact opt-out smoke passed in the Release
+build. Paired VBL/ModPos captures establish the camera-versus-projected image
+change. They do not prove double transforms, original-DOS visual parity, or
+lower-end CPU performance.
 
 ## Prioritized implementation checklist
 
@@ -316,11 +321,12 @@ P4/P8, or a no-projected-input default route.
    extremes, palette changes, and outro boundaries. Keep exact captures as
    the authored-look reference.
 
-2. [ ] **Add the versioned double geometry ABI and scalar math oracle.**
-   Define source vertices, double pose/camera records, UV lanes, material
-   operations, command sequence, and explicit capacities without changing
-   existing C/NASM offsets. Add analytic projection and independent
-   high-precision reference fixtures before routing a scene.
+2. [x] **Add the versioned camera-input ABI and scalar clip/project path.**
+   P1/P3/P4/P8 submit camera XYZ and packed UV lanes through sized/versioned
+   records without changing established C/NASM offsets. Double-precision
+   profile math, near/far/side clipping, and perspective UV setup are covered
+   by the renderer self-test. The ABI still accepts source integer positions
+   and 8.8 UVs; the double-transform API remains in item 3.
 
 3. [ ] **Move P2/P5 transforms to the shared double path.** These scenes
    already provide camera-space geometry to enhanced clipping, so they
@@ -330,27 +336,25 @@ P4/P8, or a no-projected-input default route.
    the new input mode, existing pass timing is unchanged, and deterministic
    captures show no geometry disappearing at the near/far planes.
 
-4. [ ] **Migrate P1 and P3 before their p_calc projection.** Export their
-   source or prepared 3D vertices and frame zoom/shift to the shared context.
-   Preserve their rotation order and normal-derived UV construction. For P3,
-   test both UV planes and modulo-256 palette-index addition separately.
-   Acceptance: zero enhanced calls to the projected-triangle API from either
-   scene and identical ModPos/VBL event and pass-order checkpoints. Compare
-   image changes with per-scene fidelity metrics, not exact pixel hashes.
+4. [x] **Submit P1 and P3 camera input before integer XY narrowing.** Their
+   transformed camera coordinates, per-frame zoom/shift, and UV lanes now reach
+   the shared clip/project path by default; P3 carries both map UV lanes and
+   keeps nearest sampling plus modulo-256 index addition. The projected
+   adapter remains selectable. The original transforms and legacy XY records
+   still run for compatibility and scene visibility/order logic.
 
-5. [ ] **Migrate P4 and P8 pose builders.** Convert their composed object and
-   camera transforms, animation/morph state, and per-vertex positions to
-   double before projection. Preserve their distinct focal/Y signs, visibility
-   flags, face order, and palette offsets. Acceptance: all mesh groups and
-   intentionally unculled faces are present; no triangle reaches the
-   default renderer as screen XY.
+5. [x] **Submit P4 and P8 camera input before integer XY narrowing.** Their
+   32-bit transformed XYZ and material UVs now reach common clipping/projection
+   by default. The profiles preserve P4's focal/depth signs and P8's axis
+   conventions, while scene visibility, sorting, and palette offsets remain
+   intact. The camera path still uses integer/fixed-point pose builders.
 
-6. [ ] **Make the unified path the reference default and close bypasses.**
-   Route all six 3D scene IDs and 3D point primitives through the same
-   transform/clip/project/raster contract. Keep P6/P7 on indexed effects.
-   Add counters/assertions proving that a default 3D frame has no projected
-   geometry submissions and no exact fallback. Exact mode remains the
-   explicit compatibility opt-out.
+6. [x] **Make camera input the enhanced reference default.** P1/P3/P4/P8 now
+   use camera input; P2/P5 keep their world route. All six 3D geometry routes
+   use the shared clip/project/raster math, while P6/P7 remain indexed effects.
+   `--enhanced-input=projected` and `--renderer=exact` remain explicit
+   compatibility selections. A shared transform stage and complete full-demo
+   acceptance remain open.
 
 7. [ ] **Validate projection, clipping, interpolation, and depth.** Add tests
    for known camera points, each scene's legacy camera mapping, shared-edge

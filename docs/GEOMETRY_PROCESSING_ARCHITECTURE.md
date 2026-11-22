@@ -23,13 +23,14 @@ materials, order-sensitive effects, and exact replay. The architecture should
 share stable data contracts and reusable kernels without forcing every scene
 or effect through one generalized shader.
 
-This distinction matters because the current reference executable uses the
-shared enhanced rasterizer for six 3D scenes, but only P2/P5 provide camera
-space geometry to its transform/clip/project preparation path. P1/P3/P4/P8
-still perform their scene transforms, visibility decisions, and painter
-ordering before submitting projected triangles. P6/P7 remain indexed 2D
-effects. See the current [renderer inventory](RENDERER_ARCHITECTURE.md#current-renderer-inventory)
-and [enhanced renderer contract](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities).
+Implementation update (2026-11-22): all six 3D geometry routes now submit
+camera-space input to shared double-precision clipping/projection in
+VOODKA_REFERENCE. P1/P3/P4/P8 use versioned camera input by default, while
+`--enhanced-input=projected` preserves their previous adapter. Scene transforms,
+visibility decisions, painter ordering, and UV generation remain scene-owned;
+P6/P7 remain indexed 2D effects. See the current
+[renderer inventory](RENDERER_ARCHITECTURE.md#current-renderer-inventory) and
+[enhanced renderer contract](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities).
 
 ## Current pipeline and source findings
 
@@ -549,9 +550,10 @@ commands are in [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.m
 
 ### P7 — Integrate by scene and maintain the evidence `[complete 2026-11-22]`
 
-- [x] Keep P2/P5 on their camera-space clipping/projection path. Keep P1/P3/P4/P8
-  projected adapters and P6/P7 effects on their current contracts; no adapter
-  migration met the evidence threshold to change scene-owned math.
+- [x] Keep P2/P5 on their camera-space clipping/projection path. The 2026-11-21
+  baseline retained projected P1/P3/P4/P8 adapters; the 2026-11-22 follow-up
+  added camera-space input by default while retaining the projected route for
+  compatibility. Scene-owned transforms and P6/P7 effects remain unchanged.
 - [x] Validate the P2/P5 coarse-rejection default against forced-off indexed
   captures (124 P2 and 56 P5 frame keys matched), exercise tile scales/workers
   in the renderer parity matrix, and run the complete Release test matrix including

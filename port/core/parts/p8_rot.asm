@@ -449,6 +449,7 @@ rotate:
         push    r13
         push    r14
         sub     rsp, 0x20
+        lea     r11, [rel camera_xyz]
         mov     edi, [rel check_a8]
         add     rdi, qword [rel Code32_addr]
         xor     ax, ax
@@ -665,6 +666,17 @@ lea     rdi, [r14+rsi*2]           ; rcalc = dword array (4B/vertex)
         add     ebp, eax
         add     ebp, [rel o_z]
         mov     [rel p_z], ebp
+
+        ; rsi is 2 * vertex index; retain all three camera-space values
+        ; before the legacy integer division writes the projected pair.
+        lea     r10, [rsi + rsi*2]
+        shl     r10, 1
+        mov     eax, [rel p_x]
+        mov     [r11 + r10], eax
+        mov     eax, [rel p_y]
+        mov     [r11 + r10 + 4], eax
+        mov     eax, [rel p_z]
+        mov     [r11 + r10 + 8], eax
         sub     ebp, 7600
         mov     eax, zoom+32
         imul    dword [rel p_x]

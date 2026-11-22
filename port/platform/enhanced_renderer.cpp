@@ -58,6 +58,7 @@ using geometry::initializeTriangleRasterSetup;
 using geometry::isTopLeftEdge;
 using geometry::preparedEdgeAtFixedPoint;
 using geometry::projectClipVertex;
+using geometry::ProjectionParameters;
 
 constexpr int kLogicalWidth = VK_RENDER_WIDTH;
 constexpr int kLogicalHeight = VK_RENDER_HEIGHT;
@@ -435,6 +436,8 @@ struct Command {
     VoodkaEnhancedExactTriangleFallbackV1 exactFallback = nullptr;
     uint32_t materialOperation = VK_ENHANCED_PROJECTED_MATERIAL_INDEXED;
     bool projected = false;
+    bool cameraProjected = false;
+    VoodkaEnhancedCameraTriangleInputV1 cameraInput{};
     uint32_t materialHint = VK_ENHANCED_MATERIAL_HINT_ORDINARY_COLOR;
     int32_t pointCamera[3]{};
     int32_t pointScreen[2]{};
@@ -1081,6 +1084,30 @@ bool isValidProjectedSceneProfileV1(
     return true;
 }
 
+bool isValidCameraProjectionV1(
+    const VoodkaEnhancedCameraProjectionV1* profile) {
+    return profile &&
+        profile->struct_size == sizeof(VoodkaEnhancedCameraProjectionV1) &&
+        profile->version == VK_ENHANCED_CAMERA_PROJECTION_VERSION_1 &&
+        (profile->scene_id == VK_RENDER_SCENE_P1 ||
+         profile->scene_id == VK_RENDER_SCENE_P3 ||
+         profile->scene_id == VK_RENDER_SCENE_P4 ||
+         profile->scene_id == VK_RENDER_SCENE_P8) &&
+        profile->flags == 0 &&
+        std::isfinite(profile->focal_x) && profile->focal_x != 0.0 &&
+        std::isfinite(profile->focal_y) && profile->focal_y != 0.0 &&
+        std::isfinite(profile->center_x) &&
+        profile->center_x >= 0.0 && profile->center_x <= kLogicalWidth &&
+        std::isfinite(profile->center_y) &&
+        profile->center_y >= 0.0 && profile->center_y <= kLogicalHeight &&
+        std::isfinite(profile->camera_depth_scale) &&
+        profile->camera_depth_scale != 0.0 &&
+        std::isfinite(profile->camera_depth_offset) &&
+        std::isfinite(profile->near_depth) && profile->near_depth > 0.0 &&
+        std::isfinite(profile->far_depth) &&
+        profile->far_depth > profile->near_depth;
+}
+
 class TileExecutor {
 public:
     ~TileExecutor() { stop(); }
@@ -1339,6 +1366,7 @@ public:
         rgbaFrameReady_ = false;
         sceneFrameContractActive_ = false;
         projectedSceneProfile_ = nullptr;
+        cameraProjectionActive_ = false;
         filterKernels_ = filterKernels;
         perspectivePairKernel_ = perspectiveKernels->perspectivePair;
         if (options.renderer == VK_ENHANCED_RENDERER_EXACT)
@@ -1794,6 +1822,48 @@ public:
         return 1;
     }
 
+    int setSceneInputModeV1(uint32_t mode) {
+        if (activeFrame_ ||
+            (mode != VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED &&
+             mode != VK_ENHANCED_SCENE_INPUT_MODE_CAMERA))
+            return 0;
+        sceneInputMode_ = mode;
+        return 1;
+    }
+
+    int beginSceneInputFrameV1(
+        VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
+        const VoodkaEnhancedCameraProjectionV1* projection) {
+        cameraProjectionActive_ = false;
+        if (sceneInputMode_ == VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED) {
+            if (!projection ||
+                projection->struct_size <
+                    sizeof(VoodkaEnhancedCameraProjectionV1) ||
+                projection->version !=
+                    VK_ENHANCED_CAMERA_PROJECTION_VERSION_1)
+                return 0;
+            return beginProjectedSceneFrameV1(
+                       frame, worker, projection->scene_id)
+                ? 1 : 0;
+        }
+
+        if (!isValidCameraProjectionV1(projection) ||
+            !beginProjectedSceneFrameV1(
+                frame, worker, projection->scene_id))
+            return 0;
+        cameraProjectionProfile_ = *projection;
+        cameraProjection_ = {
+            projection->focal_x,
+            projection->focal_y,
+            projection->center_x,
+            projection->center_y,
+            projection->near_depth,
+            projection->far_depth,
+        };
+        cameraProjectionActive_ = true;
+        return 2;
+    }
+
     int beginFrameV1(VoodkaRenderFrameContext* frame,
                      VoodkaRenderWorkerContext* worker,
                      const VoodkaEnhancedFrameQualityV1* quality) {
@@ -1860,6 +1930,7 @@ public:
         rgbaFrameReady_ = false;
         sceneFrameContractActive_ = false;
         projectedSceneProfile_ = nullptr;
+        cameraProjectionActive_ = false;
         hasLastTimingStats_ = false;
         hasLastGeometryProfile_ = false;
         hasLastTileWorkProfile_ = false;
@@ -2281,6 +2352,79 @@ public:
             // This operation is defined over 8-bit palette indices. Filtering
             // either map in RGB would change the modulo-256 sum, so preserve
             // the source's nearest texel lookup for this material only.
+            command.samplerState.filter = VK_ENHANCED_FILTER_NEAREST;
+            command.secondarySamplerState.filter = VK_ENHANCED_FILTER_NEAREST;
+        }
+        submit(command);
+    }
+
+    void submitCameraTriangleV1(
+        VoodkaRenderWorkerContext* worker,
+        const VoodkaRenderTriangle* exactTriangle,
+        const VoodkaRenderMaterial* material,
+        const VoodkaEnhancedCameraTriangleInputV1* input) {
+        if (!cameraProjectionActive_) {
+            submitProjectedTriangleV1(worker, exactTriangle, material);
+            return;
+        }
+        if (!activeFrame_ || worker != worker_ || !exactTriangle ||
+            !material || !input || !projectedSceneProfile_)
+            return;
+
+        Command command{};
+        command.kind = PrimitiveKind::Triangle;
+        command.projected = true;
+        command.cameraProjected = true;
+        command.cameraInput = *input;
+        command.exactTriangle = *exactTriangle;
+        command.material = *material;
+        command.exactFallback = projectedSceneProfile_->exact_fallback;
+        const bool validInput =
+            input->struct_size ==
+                sizeof(VoodkaEnhancedCameraTriangleInputV1) &&
+            input->version == VK_ENHANCED_CAMERA_TRIANGLE_VERSION_1 &&
+            input->flags == 0 && input->reserved == 0 &&
+            cameraProjectionProfile_.scene_id ==
+                projectedSceneProfile_->scene_id;
+        if (!validInput) {
+            fallbackAll();
+            drawExact(command);
+            return;
+        }
+
+        const uint32_t materialIndex = exactTriangle->material_index;
+        if (materialIndex >= projectedSceneProfile_->material_count) {
+            fallbackAll();
+            drawExact(command);
+            return;
+        }
+        const VoodkaEnhancedProjectedMaterialProfileV1& profile =
+            projectedSceneProfile_->materials[materialIndex];
+        command.materialOperation = profile.material_operation;
+        const int32_t indexOffset = profile.material_operation ==
+                VK_ENHANCED_PROJECTED_MATERIAL_INDEX_OFFSET
+            ? static_cast<int32_t>(material->color_offset) : 0;
+        if (!makeProjectedTextureView(
+                material->texture0, profile.texture0_width,
+                profile.texture0_height, profile.texture0_row_stride,
+                indexOffset, command.textureView) ||
+            !makeProjectedSamplerState(profile, command.samplerState)) {
+            fallbackAll();
+            drawExact(command);
+            return;
+        }
+        if (profile.material_operation ==
+            VK_ENHANCED_PROJECTED_MATERIAL_INDEX_ADD) {
+            if (!makeProjectedTextureView(
+                    material->texture1, profile.texture1_width,
+                    profile.texture1_height, profile.texture1_row_stride, 0,
+                    command.secondaryTextureView) ||
+                !makeProjectedSamplerState(profile,
+                                           command.secondarySamplerState)) {
+                fallbackAll();
+                drawExact(command);
+                return;
+            }
             command.samplerState.filter = VK_ENHANCED_FILTER_NEAREST;
             command.secondarySamplerState.filter = VK_ENHANCED_FILTER_NEAREST;
         }
@@ -4060,6 +4204,8 @@ private:
 
     bool prepareProjectedTriangle(const Command& command,
                                   uint32_t commandIndex) {
+        if (command.cameraProjected)
+            return prepareCameraProjectedTriangle(command, commandIndex);
         OptionalStageTimer setupTimer(
             statsEnabled_, frameGeometryProfile_.triangle_setup_wall_ns);
         if (!projectedSceneProfile_) return false;
@@ -4105,9 +4251,107 @@ private:
             }
         }
 
+        return prepareProjectedPolygon(command, commandIndex, polygon, 3,
+                                       hasSecondary);
+    }
+
+    bool prepareCameraProjectedTriangle(const Command& command,
+                                        uint32_t commandIndex) {
+        if (!cameraProjectionActive_ || !projectedSceneProfile_)
+            return false;
+        const uint32_t materialIndex = command.exactTriangle.material_index;
+        if (materialIndex >= projectedSceneProfile_->material_count)
+            return false;
+        const bool hasSecondary = command.materialOperation ==
+            VK_ENHANCED_PROJECTED_MATERIAL_INDEX_ADD;
+
+        OptionalStageTimer clipProjectionTimer(
+            statsEnabled_, frameGeometryProfile_.clip_projection_wall_ns);
+        ClipVertex first[geometry::kClipVertexCapacity]{};
+        ClipVertex second[geometry::kClipVertexCapacity]{};
+        uint32_t unionOutcode = 0;
+        uint32_t commonOutcode = 0x3fu;
+        for (size_t i = 0; i < 3; ++i) {
+            const VoodkaEnhancedCameraVertexInputV1& source =
+                command.cameraInput.vertex[i];
+            const uint32_t outcode = clipOutcode(
+                {static_cast<double>(source.camera_x),
+                 static_cast<double>(source.camera_y),
+                 static_cast<double>(source.camera_z) *
+                         cameraProjectionProfile_.camera_depth_scale +
+                     cameraProjectionProfile_.camera_depth_offset,
+                 0.0, 0.0, 0.0, 0.0},
+                cameraProjection_);
+            unionOutcode |= outcode;
+            commonOutcode &= outcode;
+            first[i] = {
+                static_cast<double>(source.camera_x),
+                static_cast<double>(source.camera_y),
+                static_cast<double>(source.camera_z) *
+                    cameraProjectionProfile_.camera_depth_scale +
+                    cameraProjectionProfile_.camera_depth_offset,
+                static_cast<double>(source.uv0_8_8 & 0xffffu) / 256.0,
+                static_cast<double>(source.uv0_8_8 >> 16) / 256.0,
+                static_cast<double>(source.uv1_8_8 & 0xffffu) / 256.0,
+                static_cast<double>(source.uv1_8_8 >> 16) / 256.0,
+            };
+        }
+        if (commonOutcode != 0) {
+            if (statsEnabled_)
+                ++frameGeometryProfile_.clipped_triangles;
+            return true;
+        }
+
+        ClipVertex* input = first;
+        ClipVertex* output = second;
+        size_t count = 3;
+        bool wasClipped = unionOutcode != 0;
+        if (unionOutcode != 0) {
+            for (unsigned plane = 0; plane < geometry::kClipPlaneCount;
+                 ++plane) {
+                if ((unionOutcode & (1u << plane)) == 0) continue;
+                size_t outputCount = 0;
+                if (!clipPolygonAgainstPlane(
+                        input, count, output, outputCount, plane,
+                        cameraProjection_))
+                    return false;
+                std::swap(input, output);
+                count = outputCount;
+                if (outputCount < 3) {
+                    if (statsEnabled_ && wasClipped)
+                        ++frameGeometryProfile_.clipped_triangles;
+                    return true;
+                }
+            }
+        }
+        if (statsEnabled_ && wasClipped)
+            ++frameGeometryProfile_.clipped_triangles;
+        if (count < 3 || count > geometry::kMaximumClipOutputVertices)
+            return count < 3;
+
+        ScreenVertex polygon[geometry::kClipVertexCapacity]{};
+        for (size_t i = 0; i < count; ++i) {
+            if (!projectClipVertex(input[i], cameraProjection_, rasterScale_,
+                                   polygon[i]))
+                return false;
+        }
+        clipProjectionTimer.stop();
+        OptionalStageTimer setupTimer(
+            statsEnabled_, frameGeometryProfile_.triangle_setup_wall_ns);
+        return prepareProjectedPolygon(command, commandIndex, polygon, count,
+                                       hasSecondary);
+    }
+
+    bool prepareProjectedPolygon(const Command& command,
+                                 uint32_t commandIndex,
+                                 const ScreenVertex* polygon, size_t count,
+                                 bool hasSecondary) {
+        if (!polygon || count < 3 ||
+            count > geometry::kMaximumClipOutputVertices)
+            return false;
+
         PreparedPrimitive primitive{};
         primitive.kind = PrimitiveKind::Triangle;
-        std::copy(std::begin(polygon), std::end(polygon), primitive.vertex);
 
         const auto fillTextureState = [this](
             const VoodkaEnhancedTextureViewV1& view,
@@ -4136,17 +4380,23 @@ private:
             fillTextureState(command.secondaryTextureView,
                              command.secondarySamplerState,
                              primitive.secondaryTexture);
-        primitive.exactCommand = commandIndex;
-        primitive.materialHint = command.materialHint;
-        primitive.shade = 15;
-        primitive.materialOperation = command.materialOperation;
-        primitive.depthTest = false;
-        const TriangleBoundsResult bounds = setTriangleBounds(primitive);
-        if (bounds == TriangleBoundsResult::AllocationFailure ||
-            bounds == TriangleBoundsResult::ArithmeticFailure)
-            return false;
-        if (bounds == TriangleBoundsResult::Culled) return true;
-        return appendPrepared(primitive);
+        for (size_t i = 1; i + 1 < count; ++i) {
+            primitive.vertex[0] = polygon[0];
+            primitive.vertex[1] = polygon[i];
+            primitive.vertex[2] = polygon[i + 1];
+            primitive.exactCommand = commandIndex;
+            primitive.materialHint = command.materialHint;
+            primitive.shade = 15;
+            primitive.materialOperation = command.materialOperation;
+            primitive.depthTest = false;
+            const TriangleBoundsResult bounds = setTriangleBounds(primitive);
+            if (bounds == TriangleBoundsResult::AllocationFailure ||
+                bounds == TriangleBoundsResult::ArithmeticFailure)
+                return false;
+            if (bounds == TriangleBoundsResult::Culled) continue;
+            if (!appendPrepared(primitive)) return false;
+        }
+        return true;
     }
 
     TriangleBoundsResult setTriangleBounds(PreparedPrimitive& p) {
@@ -7043,6 +7293,10 @@ private:
     SceneFrameContractStorage sceneFrameContract_{};
     bool sceneFrameContractActive_ = false;
     const VoodkaEnhancedProjectedSceneProfileV1* projectedSceneProfile_ = nullptr;
+    uint32_t sceneInputMode_ = VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED;
+    bool cameraProjectionActive_ = false;
+    VoodkaEnhancedCameraProjectionV1 cameraProjectionProfile_{};
+    ProjectionParameters cameraProjection_{};
     uint64_t sceneFrameId_ = 0;
     VoodkaRenderFrameContext* frame_ = nullptr;
     VoodkaRenderWorkerContext* worker_ = nullptr;
@@ -7406,11 +7660,30 @@ extern "C" int vk_enhanced_begin_projected_scene_frame_v1(
     return g_renderer.beginProjectedSceneFrameV1(frame, worker, sceneId);
 }
 
+extern "C" int vk_enhanced_set_scene_input_mode_v1(uint32_t mode) {
+    return g_renderer.setSceneInputModeV1(mode);
+}
+
+extern "C" int vk_enhanced_begin_scene_input_frame_v1(
+    VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
+    const VoodkaEnhancedCameraProjectionV1* projection) {
+    return g_renderer.beginSceneInputFrameV1(frame, worker, projection);
+}
+
 extern "C" void vk_enhanced_submit_projected_triangle_v1(
     VoodkaRenderWorkerContext* worker,
     const VoodkaRenderTriangle* exactTriangle,
     const VoodkaRenderMaterial* material) {
     g_renderer.submitProjectedTriangleV1(worker, exactTriangle, material);
+}
+
+extern "C" void vk_enhanced_submit_camera_triangle_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exactTriangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedCameraTriangleInputV1* input) {
+    g_renderer.submitCameraTriangleV1(
+        worker, exactTriangle, material, input);
 }
 
 extern "C" int vk_enhanced_begin_scene_frame_v1(

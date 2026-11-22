@@ -539,8 +539,9 @@ covers the VR *world* engine (swiatynia city/torus ustep village (P2/P5)/VIRTUAL
 ### 10.5 Enhanced reference route
 
 `VOODKA_REFERENCE.exe` now defaults to enhanced geometry. P2/P5 continue to
-use the shared VR-world adapter described here; P1/P3/P4/P8 use projected
-triangle adapters documented in
+use the shared VR-world adapter described here; P1/P3/P4/P8 use camera-space
+input with shared clipping/projection by default, while their projected
+triangle adapter remains selectable for compatibility. Details are documented in
 [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities).
 `--renderer=exact` selects the exact reference path, and shipped `VOODKA.exe`
 remains assembly-only. P2/P5 enhanced geometry is rendered into private

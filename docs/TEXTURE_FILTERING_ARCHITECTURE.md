@@ -6,7 +6,8 @@ This document records the texture-filtering implementation and evidence from the
 
 The target is a high-quality CPU software renderer for all 3D geometry in
 `VOODKA_REFERENCE`. P2/P5 use the shared VR-world adapter; P1/P3/P4/P8 use
-projected-triangle scene profiles. P6/P7 remain indexed effects. The shipped
+camera-space input by default with material profiles shared by the camera and
+projected compatibility paths. P6/P7 remain indexed effects. The shipped
 exact renderer remains available for historical appearance and deterministic
 comparisons.
 
@@ -69,7 +70,7 @@ The enhanced path now exposes `VoodkaEnhancedTextureViewV1` and `VoodkaEnhancedS
 
 `vk_enhanced_submit_triangle_v1` validates structure size/version, the INDEX8 base format, overflow-safe byte extent, stride, optional mip count and dimensions, and sampler enums before queueing work. Nearest/bilinear sample the base INDEX8 image; V1 trilinear, anisotropic, and EWA modes sample caller-provided INDEX8/RGB8 levels or generated palette-aware levels. INDEX8 levels use the palette and index transform; RGB8 levels are display-encoded and converted into the selected working space. With no caller mips, a nonzero `palette_identity` opts into generated mip preparation. It must uniquely identify the texture content version and change whenever source bytes are replaced; zero disables generation and caching. The renderer keys generated chains by this identity, both producer and renderer palette epochs, dimensions/stride, transform, wrap modes, and color space. The index-offset transform adds modulo 256 before palette lookup and before mip reduction. Sampling uses the declared row stride and dimensions, with independent repeat/clamp behavior on U and V; a null sampler inherits the global nearest/bilinear filter and repeats both axes. If no mip chain is available, all three mip filters resolve to base-level bilinear during primitive preparation.
 
-Texture and mip pointers must remain immutable and valid through `vk_enhanced_end_frame`. Invalid descriptors invoke the existing exact fallback. The exact material ABI and legacy assembly submit symbol remain unchanged; its wrapper synthesizes the prior 256x256 repeat view. P1/P3/P4/P8 projected-scene profiles provide material dimensions to the renderer; P2/P5 still use the legacy descriptor until their loader boundary can provide validated dimensions. Resolve descriptors once per triangle, not per pixel.
+Texture and mip pointers must remain immutable and valid through `vk_enhanced_end_frame`. Invalid descriptors invoke the existing exact fallback. The exact material ABI and legacy assembly submit symbol remain unchanged; its wrapper synthesizes the prior 256x256 repeat view. The P1/P3/P4/P8 material profiles in `projected_scene_profile.cpp` provide dimensions to both camera and projected input modes; P2/P5 still use the legacy descriptor until their loader boundary can provide validated dimensions. Resolve descriptors once per triangle, not per pixel.
 
 The renderer captures the raw 768-byte VGA palette at frame start. A changed palette increments a 64-bit epoch and rebuilds its derived tables before tile work begins; changing color-space mode also rebuilds the tables but does not change the palette epoch. The snapshot stores both the exact compatibility bytes and normalized display RGB8 values, plus sRGB-decoded Q16 linear values. Values outside the VGA DAC range are clamped before expansion. The palette epoch is exposed to enhanced clients and forms part of the generated-mip cache key. Texture resources remain immutable during tile execution.
 

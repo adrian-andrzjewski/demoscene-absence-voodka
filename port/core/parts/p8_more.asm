@@ -2,6 +2,8 @@ section .text
 
 extern vk_enhanced_begin_projected_scene_frame_v1
 extern vk_enhanced_submit_projected_triangle_v1
+extern vk_enhanced_begin_scene_input_frame_v1
+extern vk_enhanced_submit_camera_triangle_v1
 extern vk_enhanced_end_frame
 
 ; ===================== prepare ================================================
@@ -251,10 +253,40 @@ show:
         mov     rdx, [rax + RF_BACKBUFFER]
         mov     [rax + RF_CURRENT_TARGET], rdx
         and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
-        mov     rcx, rax
+        lea     r10, [rbp + P8_CAMERA_PROFILE]
+        mov     dword [r10 + ECP_SIZE], ECP_V1_SIZE
+        mov     dword [r10 + ECP_VERSION], ECP_V1_VERSION
+        mov     dword [r10 + ECP_SCENE_ID], VK_RENDER_SCENE_P8
+        mov     dword [r10 + ECP_FLAGS], 0
+        mov     eax, -(zoom+32)
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_FOCAL_X], xmm0
+        mov     eax, zoom
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_FOCAL_Y], xmm0
+        mov     eax, 160
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_CENTER_X], xmm0
+        mov     eax, 100
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_CENTER_Y], xmm0
+        mov     eax, -1
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_DEPTH_SCALE], xmm0
+        mov     eax, 7600
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_DEPTH_OFFSET], xmm0
+        mov     eax, 1
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_NEAR_DEPTH], xmm0
+        mov     eax, 262144
+        cvtsi2sd xmm0, eax
+        movsd   [r10 + ECP_FAR_DEPTH], xmm0
+        mov     rcx, [rbp + P8_FRAME]
         mov     rdx, [rbp + P8_WORKER]
-        mov     r8d, VK_RENDER_SCENE_P8
-        call    vk_enhanced_begin_projected_scene_frame_v1
+        mov     r8, r10
+        call    vk_enhanced_begin_scene_input_frame_v1
+        mov     [rbp + P8_INPUT_MODE], eax
         test    eax, eax
         jz      .enhanced_begin_done
         mov     rax, [rbp + P8_FRAME]
@@ -436,11 +468,68 @@ mov     eax, dword [r11 + rbx*2]
         test    dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
         jz      .exact_draw
         mov     dword [rbp + P8_TRIANGLE + RT_FLAGS], 1
+        cmp     dword [rbp + P8_INPUT_MODE], 2
+        je      .camera_draw
         mov     rcx, [rbp + P8_WORKER]
         lea     rdx, [rbp + P8_TRIANGLE]
         lea     r8, [rbp + P8_MATERIAL]
         sub     rsp, 0x28
         call    vk_enhanced_submit_projected_triangle_v1
+        add     rsp, 0x28
+        jmp     .hide
+.camera_draw:
+        lea     r9, [rbp + P8_CAMERA_INPUT]
+        mov     dword [r9 + ECT_SIZE], ECT_V1_SIZE
+        mov     dword [r9 + ECT_VERSION], ECT_V1_VERSION
+        mov     dword [r9 + ECT_FLAGS], 0
+        mov     dword [r9 + ECT_RESERVED], 0
+        mov     r8d, edi                ; preserve face's con byte offset
+        lea     r10, [rel camera_xyz]
+
+        movzx   ebx, word [r13 + r8]
+        lea     edi, [rbx + rbx*2]
+        shl     edi, 1
+        mov     eax, [r10 + rdi]
+        mov     [r9 + ECT_VERTEX0 + ECV_CAMERA_X], eax
+        mov     eax, [r10 + rdi + 4]
+        mov     [r9 + ECT_VERTEX0 + ECV_CAMERA_Y], eax
+        mov     eax, [r10 + rdi + 8]
+        mov     [r9 + ECT_VERTEX0 + ECV_CAMERA_Z], eax
+        mov     eax, [rbp + P8_TRIANGLE + RT_ATTR0 + 0]
+        mov     [r9 + ECT_VERTEX0 + ECV_UV0_8_8], eax
+        mov     dword [r9 + ECT_VERTEX0 + ECV_UV1_8_8], 0
+
+        movzx   ebx, word [r13 + r8 + 2]
+        lea     edi, [rbx + rbx*2]
+        shl     edi, 1
+        mov     eax, [r10 + rdi]
+        mov     [r9 + ECT_VERTEX1 + ECV_CAMERA_X], eax
+        mov     eax, [r10 + rdi + 4]
+        mov     [r9 + ECT_VERTEX1 + ECV_CAMERA_Y], eax
+        mov     eax, [r10 + rdi + 8]
+        mov     [r9 + ECT_VERTEX1 + ECV_CAMERA_Z], eax
+        mov     eax, [rbp + P8_TRIANGLE + RT_ATTR0 + 4]
+        mov     [r9 + ECT_VERTEX1 + ECV_UV0_8_8], eax
+        mov     dword [r9 + ECT_VERTEX1 + ECV_UV1_8_8], 0
+
+        movzx   ebx, word [r13 + r8 + 4]
+        lea     edi, [rbx + rbx*2]
+        shl     edi, 1
+        mov     eax, [r10 + rdi]
+        mov     [r9 + ECT_VERTEX2 + ECV_CAMERA_X], eax
+        mov     eax, [r10 + rdi + 4]
+        mov     [r9 + ECT_VERTEX2 + ECV_CAMERA_Y], eax
+        mov     eax, [r10 + rdi + 8]
+        mov     [r9 + ECT_VERTEX2 + ECV_CAMERA_Z], eax
+        mov     eax, [rbp + P8_TRIANGLE + RT_ATTR0 + 8]
+        mov     [r9 + ECT_VERTEX2 + ECV_UV0_8_8], eax
+        mov     dword [r9 + ECT_VERTEX2 + ECV_UV1_8_8], 0
+
+        mov     rcx, [rbp + P8_WORKER]
+        lea     rdx, [rbp + P8_TRIANGLE]
+        lea     r8, [rbp + P8_MATERIAL]
+        sub     rsp, 0x28
+        call    vk_enhanced_submit_camera_triangle_v1
         add     rsp, 0x28
         jmp     .hide
 .exact_draw:

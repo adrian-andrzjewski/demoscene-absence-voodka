@@ -175,9 +175,10 @@ pointer advancement.**
   retained only in `VOODKA_REFERENCE.exe` for differential validation.
 - The enhanced renderer is reference-only. `VOODKA_REFERENCE.exe` defaults
   all 3D scene geometry to its C++ tiled path: P2/P5 submit VR-world geometry,
-  while P1/P3/P4/P8 submit projected triangles through scene adapters. P6/P7
-  remain indexed 2D effects and use the compatibility output handoff. The
-  explicit `--renderer=exact` option preserves the exact route, and the
+  while P1/P3/P4/P8 submit camera-space triangles through common clipping and
+  projection. `--enhanced-input=projected` preserves their prior projected
+  adapter. P6/P7 remain indexed 2D effects and use the compatibility output
+  handoff. The explicit `--renderer=exact` option preserves the exact route, and the
   shipped `VOODKA.exe` remains exact-only. Enhanced staging and owned frame
   storage are bounded at 96 MiB; failed preparation/bin planning replays
   eligible work through the exact path, while presenter failure keeps the
