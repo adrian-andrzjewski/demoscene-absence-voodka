@@ -4780,6 +4780,266 @@ bool testDepthProjectionNumericLimits() {
                  "camera input mode was not restored after depth range probes");
 }
 
+bool testDepthReorderedSceneMaterials() {
+    RendererStatsScope statsScope;
+    setGrayPalette();
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 1,
+        VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0 &&
+                   vk_enhanced_configure_aa_v1(&aaConfig) != 0 &&
+                   vk_enhanced_configure(&config) != 0 &&
+                   vk_enhanced_set_scene_input_mode_v1(
+                       VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) != 0,
+               "depth material ordering", "renderer configuration failed"))
+        return false;
+
+    struct DepthAdapter {
+        uint32_t sceneId;
+        double scale;
+        double offset;
+        const char* name;
+    };
+    constexpr DepthAdapter p3Adapter{VK_RENDER_SCENE_P3, -1.0, 6200.0,
+                                     "P3"};
+    constexpr DepthAdapter p4Adapter{VK_RENDER_SCENE_P4, 1.0, 7600.0,
+                                     "P4"};
+    constexpr DepthAdapter p8Adapter{VK_RENDER_SCENE_P8, -1.0, 7600.0,
+                                     "P8"};
+    constexpr double screenX[]{60.25, 260.125, 160.5};
+    constexpr double screenY[]{60.375, 60.25, 160.625};
+    using UvQuad = std::array<double, 4>;
+    const std::array<UvQuad, 3> nearUv{{
+        UvQuad{10.125, 20.75, 41.75, 8.125},
+        UvQuad{70.875, 25.375, 8.625, 78.5},
+        UvQuad{33.5, 91.25, 122.125, 111.875},
+    }};
+    const auto makeInput = [&](const DepthAdapter& adapter, double depth,
+                               const std::array<UvQuad, 3>& uv) {
+        VoodkaEnhancedCameraTriangleInputV2 input{};
+        input.struct_size = sizeof(input);
+        input.version = VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2;
+        for (size_t i = 0; i < 3; ++i) {
+            input.vertex[i] = {
+                (screenX[i] - 160.0) * depth / 185.0,
+                (screenY[i] - 100.0) * depth / 185.0,
+                (depth - adapter.offset) / adapter.scale,
+                uv[i][0], uv[i][1], uv[i][2], uv[i][3]};
+        }
+        return input;
+    };
+    const auto makeProfile = [&](const DepthAdapter& adapter) {
+        return VoodkaEnhancedCameraProjectionV1{
+            sizeof(VoodkaEnhancedCameraProjectionV1),
+            VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+            adapter.sceneId, 0,
+            185.0, 185.0, 160.0, 100.0,
+            adapter.scale, adapter.offset, 1.0, 262144.0};
+    };
+    VoodkaRenderTriangle triangle{};
+    triangle.material_index = 0;
+    triangle.flags = 1;
+
+    const auto renderOrdered = [&](const DepthAdapter& adapter,
+                                   const VoodkaEnhancedCameraTriangleInputV2& firstInput,
+                                   const VoodkaRenderMaterial& firstMaterial,
+                                   const VoodkaEnhancedCameraTriangleInputV2* secondInput,
+                                   const VoodkaRenderMaterial* secondMaterial,
+                                   bool secondFirst, Surface& target) {
+        const VoodkaEnhancedCameraProjectionV1 profile =
+            makeProfile(adapter);
+        if (vk_enhanced_begin_scene_input_frame_v1(
+                &target.frame, target.worker.get(), &profile) != 2)
+            return false;
+        const auto submit = [&](
+            const VoodkaEnhancedCameraTriangleInputV2& input,
+            const VoodkaRenderMaterial& material) {
+            vk_enhanced_submit_camera_triangle_v2(
+                target.worker.get(), &triangle, &material, &input);
+        };
+        if (secondInput && secondMaterial && secondFirst) {
+            submit(*secondInput, *secondMaterial);
+            submit(firstInput, firstMaterial);
+        } else {
+            submit(firstInput, firstMaterial);
+            if (secondInput && secondMaterial)
+                submit(*secondInput, *secondMaterial);
+        }
+        vk_enhanced_end_frame(&target.frame, target.worker.get());
+        VoodkaEnhancedDepthStatsV1 depthStats{};
+        VoodkaEnhancedRendererStats rendererStats{};
+        const uint64_t minimumPrimitives =
+            secondInput && secondMaterial ? 2u : 1u;
+        return vk_enhanced_get_last_depth_stats_v1(&depthStats) != 0 &&
+            vk_enhanced_get_last_stats(&rendererStats) != 0 &&
+            depthStats.frame_id == rendererStats.frame_id &&
+            depthStats.status == VK_ENHANCED_DEPTH_STATUS_ACTIVE &&
+            depthStats.effective_depth_test_primitives >= minimumPrimitives &&
+            rendererStats.primitive_count >= minimumPrimitives &&
+            rendererStats.fallback == 0 && target.guardsIntact();
+    };
+
+    std::vector<uint8_t> p3Map(256u * 152u);
+    std::vector<uint8_t> p3LightMap(256u * 200u);
+    std::vector<uint8_t> p3FarMap(256u * 152u, 0);
+    std::vector<uint8_t> p3FarLightMap(256u * 200u, 0);
+    for (uint32_t y = 0; y < 152; ++y)
+        for (uint32_t x = 0; x < 256; ++x)
+            p3Map[static_cast<size_t>(y) * 256u + x] =
+                static_cast<uint8_t>((x * 13u + y * 7u + 19u) & 255u);
+    for (uint32_t y = 0; y < 200; ++y)
+        for (uint32_t x = 0; x < 256; ++x)
+            p3LightMap[static_cast<size_t>(y) * 256u + x] =
+                static_cast<uint8_t>((x * 5u + y * 17u + 71u) & 255u);
+    VoodkaRenderMaterial p3NearMaterial{};
+    p3NearMaterial.texture0 = p3Map.data();
+    p3NearMaterial.texture1 = p3LightMap.data();
+    VoodkaRenderMaterial p3FarMaterial{};
+    p3FarMaterial.texture0 = p3FarMap.data();
+    p3FarMaterial.texture1 = p3FarLightMap.data();
+    const auto p3Near = makeInput(p3Adapter, 5000.0, nearUv);
+    const auto p3Far = makeInput(p3Adapter, 7000.0, nearUv);
+
+    const auto expectedP3AtCenter = [&](
+        const VoodkaEnhancedCameraTriangleInputV2& input) {
+        double px[3]{};
+        double py[3]{};
+        for (size_t i = 0; i < 3; ++i) {
+            const auto& vertex = input.vertex[i];
+            const double viewDepth =
+                vertex.camera_z * p3Adapter.scale + p3Adapter.offset;
+            px[i] = std::llround((160.0 + 185.0 * vertex.camera_x /
+                                  viewDepth) * 256.0) / 256.0;
+            py[i] = std::llround((100.0 + 185.0 * vertex.camera_y /
+                                  viewDepth) * 256.0) / 256.0;
+        }
+        const double sampleX = 160.5;
+        const double sampleY = 100.5;
+        const double denominator =
+            (py[1] - py[2]) * (px[0] - px[2]) +
+            (px[2] - px[1]) * (py[0] - py[2]);
+        const double weight0 =
+            ((py[1] - py[2]) * (sampleX - px[2]) +
+             (px[2] - px[1]) * (sampleY - py[2])) / denominator;
+        const double weight1 =
+            ((py[2] - py[0]) * (sampleX - px[2]) +
+             (px[0] - px[2]) * (sampleY - py[2])) / denominator;
+        const double weight2 = 1.0 - weight0 - weight1;
+        const double u0 = weight0 * input.vertex[0].uv0_u +
+                          weight1 * input.vertex[1].uv0_u +
+                          weight2 * input.vertex[2].uv0_u;
+        const double v0 = weight0 * input.vertex[0].uv0_v +
+                          weight1 * input.vertex[1].uv0_v +
+                          weight2 * input.vertex[2].uv0_v;
+        const double u1 = weight0 * input.vertex[0].uv1_u +
+                          weight1 * input.vertex[1].uv1_u +
+                          weight2 * input.vertex[2].uv1_u;
+        const double v1 = weight0 * input.vertex[0].uv1_v +
+                          weight1 * input.vertex[1].uv1_v +
+                          weight2 * input.vertex[2].uv1_v;
+        const uint32_t x0 = static_cast<uint32_t>(std::floor(u0)) & 255u;
+        const uint32_t y0 = static_cast<uint32_t>(std::floor(v0)) % 152u;
+        const uint32_t x1 = static_cast<uint32_t>(std::floor(u1)) & 255u;
+        const uint32_t y1 = static_cast<uint32_t>(std::floor(v1)) % 200u;
+        return static_cast<uint8_t>(
+            static_cast<uint32_t>(p3Map[static_cast<size_t>(y0) * 256u + x0]) +
+            static_cast<uint32_t>(p3LightMap[
+                static_cast<size_t>(y1) * 256u + x1]));
+    };
+
+    Surface p3NearOnly(5), p3FarOnly(5), p3NearFar(5), p3FarNear(5);
+    if (!check(renderOrdered(p3Adapter, p3Near, p3NearMaterial,
+                             nullptr, nullptr, false, p3NearOnly) &&
+                   renderOrdered(p3Adapter, p3Far, p3FarMaterial,
+                                 nullptr, nullptr, false, p3FarOnly) &&
+                   renderOrdered(p3Adapter, p3Near, p3NearMaterial,
+                                 &p3Far, &p3FarMaterial, false, p3NearFar) &&
+                   renderOrdered(p3Adapter, p3Near, p3NearMaterial,
+                                 &p3Far, &p3FarMaterial, true, p3FarNear),
+               "P3 dual-map depth ordering",
+               "P3 camera material or depth-order frame failed") ||
+        !check(p3NearOnly.at(160, 100) == expectedP3AtCenter(p3Near) &&
+                   p3NearOnly.at(160, 100) != p3FarOnly.at(160, 100) &&
+                   p3NearFar.logicalPixels() == p3NearOnly.logicalPixels() &&
+                   p3FarNear.logicalPixels() == p3NearOnly.logicalPixels(),
+               "P3 dual-map depth ordering",
+               "dual-map nearest surface differed from the double UV reference"))
+        return false;
+
+    auto uv0Variant = nearUv;
+    auto uv1Variant = nearUv;
+    for (UvQuad& uv : uv0Variant) {
+        uv[0] += 19.25;
+        uv[1] += 7.5;
+    }
+    for (UvQuad& uv : uv1Variant) {
+        uv[2] += 23.125;
+        uv[3] += 11.75;
+    }
+    const auto p3Uv0Variant = makeInput(p3Adapter, 5000.0, uv0Variant);
+    const auto p3Uv1Variant = makeInput(p3Adapter, 5000.0, uv1Variant);
+    Surface p3Uv0Surface(5), p3Uv1Surface(5);
+    if (!check(renderOrdered(p3Adapter, p3Uv0Variant, p3NearMaterial,
+                             nullptr, nullptr, false, p3Uv0Surface) &&
+                   renderOrdered(p3Adapter, p3Uv1Variant, p3NearMaterial,
+                                 nullptr, nullptr, false, p3Uv1Surface),
+               "P3 dual-map UV lanes", "UV-lane variants failed to render") ||
+        !check(p3Uv0Surface.at(160, 100) ==
+                   expectedP3AtCenter(p3Uv0Variant) &&
+                   p3Uv1Surface.at(160, 100) ==
+                   expectedP3AtCenter(p3Uv1Variant) &&
+                   p3Uv0Surface.at(160, 100) != p3NearOnly.at(160, 100) &&
+                   p3Uv1Surface.at(160, 100) != p3NearOnly.at(160, 100),
+               "P3 dual-map UV lanes",
+               "either UV lane was ignored or failed the independent texel oracle"))
+        return false;
+
+    const auto offsetTexture = solidTexture(90);
+    for (const DepthAdapter& adapter : {p4Adapter, p8Adapter}) {
+        VoodkaRenderMaterial nearMaterial{};
+        VoodkaRenderMaterial farMaterial{};
+        nearMaterial.texture0 = offsetTexture.data();
+        farMaterial.texture0 = offsetTexture.data();
+        nearMaterial.color_offset = 13;
+        farMaterial.color_offset = 41;
+        const auto nearInput = makeInput(adapter, 5000.0, nearUv);
+        const auto farInput = makeInput(adapter, 7000.0, nearUv);
+        Surface nearOnly(5), farOnly(5), nearFar(5), farNear(5);
+        if (!check(renderOrdered(adapter, nearInput, nearMaterial,
+                                 nullptr, nullptr, false, nearOnly) &&
+                       renderOrdered(adapter, farInput, farMaterial,
+                                     nullptr, nullptr, false, farOnly) &&
+                       renderOrdered(adapter, nearInput, nearMaterial,
+                                     &farInput, &farMaterial, false, nearFar) &&
+                       renderOrdered(adapter, nearInput, nearMaterial,
+                                     &farInput, &farMaterial, true, farNear),
+                   "palette-offset depth ordering",
+                   "scene material or depth-order frame failed") ||
+            !check(nearOnly.at(160, 100) == 103 &&
+                       farOnly.at(160, 100) == 131 &&
+                       nearFar.logicalPixels() == nearOnly.logicalPixels() &&
+                       farNear.logicalPixels() == nearOnly.logicalPixels(),
+                   "palette-offset depth ordering",
+                   "scene palette offsets changed or far material won depth"))
+            return false;
+        std::printf("[enhanced_renderer] %s palette offsets 13/41 preserve near material under both submission orders\n",
+                    adapter.name);
+    }
+
+    const bool restored = vk_enhanced_set_scene_input_mode_v1(
+        VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED) != 0;
+    return check(restored,
+                 "depth material ordering",
+                 "camera input mode was not restored after material tests");
+}
+
 bool testRenderStatistics() {
     setGrayPalette();
     const auto texture = solidTexture(110);
@@ -7093,6 +7353,7 @@ int main(int argc, char** argv) {
           testProjectedSceneAdapters() &&
           testFloatingSceneTransformAndCameraInput() &&
           testDepthProjectionNumericLimits() &&
+          testDepthReorderedSceneMaterials() &&
           testDitherAndRgbaOutput(reportDirectory) &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&

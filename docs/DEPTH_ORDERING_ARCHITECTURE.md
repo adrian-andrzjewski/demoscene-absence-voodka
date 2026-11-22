@@ -525,6 +525,18 @@ array when enabled.
   while mapping to the same positive view-depth convention. The Release
   renderer target built and the complete renderer self-test passed.
 
+- **P1.5.3 — scene material semantics under depth reordering: validation
+  complete.** P3 camera submissions use separate patterned map/lightmap
+  textures; the center texel is checked against an independent double
+  barycentric and nearest-index oracle, and each UV lane is varied separately
+  to prove both inputs contribute. A farther P3 surface with different map
+  data is submitted before and after the near surface; both results equal the
+  full near-only image. P4 and P8 camera submissions similarly compare
+  palette-offset materials at view depths 5000 and 7000. Offsets 13 and 41
+  yield indices 103 and 131 in isolation, while the near offset-13 image wins
+  in both orders. All cases report active depth and zero fallback. The Release
+  renderer target and `enhanced_renderer.unit` passed.
+
 ### P0 — Establish the observable contract
 
 - [x] Document the current scene-to-depth policy in code-facing API terms;
@@ -568,9 +580,11 @@ array when enabled.
   nearly parallel edges, subpixel triangles, and camera profiles with different
   source depth signs. The 1.01-to-262143 depth range rendered identically in all
   four P1/P3/P4/P8 adapters; near/far intersections match the double oracle.
-- [ ] Exercise P3's dual indexed-map operation and P4/P8 palette-offset
+- [x] Exercise P3's dual indexed-map operation and P4/P8 palette-offset
   materials under depth reordering; preserve their exact per-triangle color
-  semantics.
+  semantics. P3 is checked against a double UV/index oracle with independent
+  lane variation; P4/P8 offsets retain their indices and nearest-surface
+  ownership in either submission order.
 
 ### P2 — Add explicit non-opaque and overlay rules
 
