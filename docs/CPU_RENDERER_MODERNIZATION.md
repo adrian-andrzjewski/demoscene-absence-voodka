@@ -7,11 +7,13 @@ This document records the architecture assessment of the original DOS renderer a
 > **Current routing update (2026-11-22):** this assessment predates the
 > all-scene enhanced default. `VOODKA_REFERENCE.exe` now routes P1/P2/P3/P4/P5/P8
 > geometry through the shared tiled renderer by default; P2/P5 use the VR-world
-> adapter and P1/P3/P4/P8 use camera-space input by default with common
-> clipping/projection. `--enhanced-input=projected` preserves their previous
-> affine adapter. Scene transforms remain integer/fixed-point; P6/P7 remain
-> indexed effects. The exact path and shipped `VOODKA.exe` remain fidelity
-> routes.
+> adapter after their Q15 transforms, while P1/P3/P4/P8 use the shared double
+> Euler transform and camera-space input by default. Their original integer
+> transforms still run for scene logic and exact recovery. Use
+> `--enhanced-transform=legacy` to select that prior transform or
+> `--enhanced-input=projected` to select their previous affine adapter. P6/P7
+> remain indexed effects. The exact path and shipped `VOODKA.exe` remain
+> fidelity routes.
 > See [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) for the current contract.
 
 The renderer is a family of scene-specific kernels rather than one general engine. P2/P5 use the shared world renderer; P4/P8 use a face-centroid transform/sort path; P3, P6, and P7 have specialized tunnel, bump-map, and water kernels. Share asset decoding, frame setup, and explicit triangle/material records, but preserve specialized effects where their arithmetic defines the scene.

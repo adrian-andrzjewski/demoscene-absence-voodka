@@ -25,10 +25,13 @@ or effect through one generalized shader.
 
 Implementation update (2026-11-22): all six 3D geometry routes now submit
 camera-space input to shared double-precision clipping/projection in
-VOODKA_REFERENCE. P1/P3/P4/P8 use versioned camera input by default, while
-`--enhanced-input=projected` preserves their previous adapter. Scene transforms,
-visibility decisions, painter ordering, and UV generation remain scene-owned;
-P6/P7 remain indexed 2D effects. See the current
+VOODKA_REFERENCE. P1/P3/P4/P8 use a shared double Euler transform and V2 double
+camera XYZ/UV input by default. Their original transforms still run for
+visibility, ordering, scene decisions, and exact recovery; `--enhanced-transform=legacy`
+selects the older transform, while `--enhanced-input=projected` selects their
+previous integer-XY adapter. P2/P5 continue to use Q15 scene transforms, so
+the shared double pose path does not yet cover those two scenes. P6/P7 remain
+indexed 2D effects. See the current
 [renderer inventory](RENDERER_ARCHITECTURE.md#current-renderer-inventory) and
 [enhanced renderer contract](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities).
 
@@ -553,7 +556,10 @@ commands are in [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.m
 - [x] Keep P2/P5 on their camera-space clipping/projection path. The 2026-11-21
   baseline retained projected P1/P3/P4/P8 adapters; the 2026-11-22 follow-up
   added camera-space input by default while retaining the projected route for
-  compatibility. Scene-owned transforms and P6/P7 effects remain unchanged.
+  compatibility. The later floating-transform follow-up adds double pose math
+  to P1/P3/P4/P8 while preserving their integer scene path for scene decisions
+  and recovery. P2/P5 transforms and P6/P7 effects remain on their existing
+  arithmetic paths.
 - [x] Validate the P2/P5 coarse-rejection default against forced-off indexed
   captures (124 P2 and 56 P5 frame keys matched), exercise tile scales/workers
   in the renderer parity matrix, and run the complete Release test matrix including

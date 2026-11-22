@@ -24,30 +24,34 @@ ordering, effects, and timing.
 
 ## Current implementation status (2026-11-22)
 
-P1, P3, P4, and P8 submit camera-space triangles through common clipping and
-projection by default. `--enhanced-input=projected` keeps their previous
-integer-XY adapter. P2 and P5 continue to use their enhanced VR-world route.
-P6/P7 are indexed 2D effects and do not submit geometry. Scene transforms,
-visibility, sorting, effect kernels, and schedule remain scene-owned.
+P1, P3, P4, and P8 use the shared double Euler transform and submit double
+camera-space triangles through common clipping and projection by default.
+Their original integer transforms still run for visibility, sorting, other
+scene decisions, and exact recovery. `--enhanced-transform=legacy` selects the
+previous integer/fixed-point transform; `--enhanced-input=projected` keeps the
+earlier integer-XY adapter. P2 and P5 continue to use their enhanced VR-world
+route after Q15 transforms. P6/P7 are indexed 2D effects and do not submit
+geometry. Effect kernels and schedule remain scene-owned.
 
 | Owner | Responsibility | Boundary and dependency |
 |---|---|---|
-| `port/core/parts/p1.asm`, `p3.asm`, `p4.asm`, `p8_more.asm`, `p8_rot.asm` | Retain scene transforms, sorting, backface visibility, UV construction, material selection, and timing. Submit transformed camera XYZ and packed UVs by default; retain projected coordinates for compatibility and scene logic. | Depends on existing offsets, the versioned camera profile/input records, and scene-owned worker scratch. P1/P3 source XYZ is signed 16-bit; P4/P8 retain 32-bit XYZ. P3 submits both UV lanes. |
+| `port/core/parts/p1.asm`, `p3.asm`, `p4.asm`, `p8_more.asm`, `p8_rot.asm` | Submit enhanced camera XYZ/UV from the shared double Euler transform by default while keeping original transforms for scene logic and exact recovery. Retain projected coordinates for compatibility and scene decisions. | Depends on existing offsets, the versioned transform/camera records, and scene-owned worker scratch. Transform source positions are signed int16, angles retain existing integer units, and authored UVs promote from 8.8. P3 submits both UV lanes; P4 uses its distinct matrix coefficient sign. |
 | `port/platform/projected_scene_profile.cpp` | Publish immutable material dimensions, UV-lane selection, sampler policy, palette operation, and the scene's exact replay callback. | Selected by scene ID; depends on the P1/P3/P4/P8 assembly callback symbols. No profile is exposed for P2/P5 or the P6/P7 effects. |
-| `port/platform/enhanced_renderer.h/.cpp` | Collect immutable camera or projected commands; run shared six-plane clip/project for camera input; rasterize tiled coverage; sample indexed textures; apply material index operations; resolve scale, palette, and output. | Receives frame, worker, profile, scene texture pointers, and palette from the reference platform. P1/P3/P4/P8 preserve painter order and bypass per-pixel depth testing. |
+| `port/platform/enhanced_renderer.h/.cpp` | Collect immutable double camera or projected commands; accept versioned double scene transform requests; run shared six-plane clip/project for camera input; rasterize tiled coverage; sample indexed textures; apply material index operations; resolve scale, palette, and output. | Receives frame, worker, profile, scene texture pointers, and palette from the reference platform. P1/P3/P4/P8 preserve painter order and bypass per-pixel depth testing. |
 | Scene exact replay callbacks | Copy immutable commands into worker-owned scratch where exact kernels mutate input, then invoke the existing P1/P3/P4/P8 rasterizer. | Used when enhanced collection, preparation, storage, or tile-bin preflight fails. P2/P5 retain their own exact-eligibility callback contract. |
 | `port/core/parts/p6.asm`, `p7.asm` and water includes | Keep bump-map, phase mixing, ripple update, and palette/page timing. | These paths remain serial indexed effects because they contain no 3D geometry. |
 
-The default camera adapter preserves transformed camera XYZ before legacy
-integer screen XY, then applies shared double-precision six-plane clipping and
-projection with perspective-correct UV lanes. Scene transforms and UV
-generation remain unchanged; P1/P3 source XYZ is signed 16-bit and UV inputs
-remain 8.8. The projected adapter remains available for compatibility and
-uses affine UV interpolation. P3 uses nearest sampling for both maps and adds
-raw indices modulo 256. P1 inherits the configured texture filter; P4/P8
-retain per-face palette-index offsets. Exact callbacks use worker-local
-scratch so legacy mutable scan converters never receive renderer-owned
-immutable commands directly.
+The default camera adapter for P1/P3/P4/P8 computes camera XYZ with double
+matrix coefficients and products before legacy integer screen XY narrowing.
+The transform helper consumes signed int16 source vertices and existing
+integer angle units; authored UVs promote from 8.8, while normal-derived UVs
+can be calculated in double. The original transforms and UV paths still run
+for scene decisions and exact recovery. The projected adapter remains
+available for compatibility and uses affine UV interpolation. P3 uses nearest
+sampling for both maps and adds raw indices modulo 256. P1 inherits the
+configured texture filter; P4/P8 retain per-face palette-index offsets. Exact
+callbacks use worker-local scratch so legacy mutable scan converters never
+receive renderer-owned immutable commands directly.
 
 Earlier validation for the projected adapter covered P1/P3/P4/P8 material
 profiles, indexed pixels, P3 dual-map addition, and exact fallback callbacks.
@@ -73,6 +77,15 @@ captures were compared by VBL frame and ModPos; sample images are in
 [`camera-input-captures/README.md`](camera-input-captures/README.md). These
 captures establish the input-route image changes but do not establish full
 timeline or original-DOS parity.
+
+The later floating-transform update adds tests for double vertex transforms,
+fractional translation, normal UV generation, V2 camera submission, and P4's
+matrix convention. P4's `prep_rot1/2` matrix reverses one coefficient sign
+relative to the generic engine matrix; after matching that sign, paired camera
+captures at ModPos `0x1000` / VBL 918 again show the cave and central geometry
+at the expected location. This is a checkpoint regression fix, not full-demo
+visual acceptance. P2/P5 still use Q15 transforms, and P1/P3/P4/P8 still run
+their integer paths for scene logic and fallback.
 
 The P5 boundary regression test, `render.enhanced_p5_exit`, exercises the
 scene's return at ModPos `0x1b40`. It also guards a stack imbalance found during
@@ -126,14 +139,14 @@ because more than one path uses scanlines.
 
 | Scene | Ordered pass and palette events | Timing/synchronization source | Backend and fallback support |
 |---|---|---|---|
-| **P1** | Commit the completed backbuffer when the scene phase requests `Ekran`; clear, rotate/project, sort, and rasterize the next mesh; overlay the active logo in its later phase. Brighten/restore the palette only after the indexed frame commit. | `WaitVbl` paces frames; `GetModPos` selects dissolve/logo phases and the `0x0300` palette interval. | Reference default submits projected triangles. `--renderer=exact` uses `vk_tm_face`; bounded enhanced failures replay through the P1 exact callback. |
+| **P1** | Commit the completed backbuffer when the scene phase requests `Ekran`; clear, rotate/project, sort, and rasterize the next mesh; overlay the active logo in its later phase. Brighten/restore the palette only after the indexed frame commit. | `WaitVbl` paces frames; `GetModPos` selects dissolve/logo phases and the `0x0300` palette interval. | Reference default uses the shared double Euler transform and V2 camera-space input before clipping/projection; original integer work remains for scene logic and exact recovery. `--enhanced-transform=legacy` and `--enhanced-input=projected` retain compatibility routes. `--renderer=exact` uses `vk_tm_face`; bounded enhanced failures replay through the P1 exact callback. |
 | **P2** | Update camera/world state; render the VR world; draw the sun; wait/present; apply the scheduled palette commit. At the `0x0730` transition, fade to white, show the water picture/flash, then enter the separate Main2 world-and-water sequence. | Audio `GetModPos` selects camera, fade, flash, and phase boundaries; `WaitVbl` provides the retrace cadence. | Reference default submits P2 triangles. The exact route uses `vk_tm_face`; later enhanced setup/binning failures replay exact-eligible commands. Water and effect passes stay scene-specific. |
-| **P3** | Per loop, sample ModPos and update the tunnel parameters; build the tunnel lookup and scrolling copy, draw the sun, and present the current rolling-screen image. Then clear and prepare the next mesh frame, transform/sort/draw its dual-texture faces, and roll the screen ring for the next commit. Keep the palette flash at its existing retrace boundary. | One `WaitVbl` per frame; ModPos selects table-driven motion, palette ramp, flash flags, and exit. The port deliberately avoids a second retrace wait in the same iteration. | Reference default submits projected dual-map triangles. `--renderer=exact` uses the scene face kernel; resource/budget failures replay exact commands through the P3 callback. |
-| **P4** | Wait/sample ModPos; update camera path and composed meshes; rotate/project and cull face centres; rotate normals; sort and draw faces; draw logo; then perform palette/picture outro events at their source positions. | `WaitVbl` plus audio ModPos drive camera records, flashes, and outro gates. | Reference default submits projected triangles. `--renderer=exact` uses the bounded P4 rasterizer (NASM in production, C++ parity implementation in reference); enhanced failures replay through its exact callback. |
+| **P3** | Per loop, sample ModPos and update the tunnel parameters; build the tunnel lookup and scrolling copy, draw the sun, and present the current rolling-screen image. Then clear and prepare the next mesh frame, transform/sort/draw its dual-texture faces, and roll the screen ring for the next commit. Keep the palette flash at its existing retrace boundary. | One `WaitVbl` per frame; ModPos selects table-driven motion, palette ramp, flash flags, and exit. The port deliberately avoids a second retrace wait in the same iteration. | Reference default uses the shared double Euler transform and V2 camera-space input for both texture-coordinate lanes, then shared clipping/projection. The original integer path remains for scene logic and exact recovery; `--enhanced-transform=legacy` and `--enhanced-input=projected` retain compatibility routes. `--renderer=exact` uses the scene face kernel; resource/budget failures replay exact commands through the P3 callback. |
+| **P4** | Wait/sample ModPos; update camera path and composed meshes; rotate/project and cull face centres; rotate normals; sort and draw faces; draw logo; then perform palette/picture outro events at their source positions. | `WaitVbl` plus audio ModPos drive camera records, flashes, and outro gates. | Reference default uses the shared double Euler transform and V2 camera-space input, including P4's scene-specific matrix convention, before shared clipping/projection. Original integer work remains for scene logic and exact recovery; `--enhanced-transform=legacy` and `--enhanced-input=projected` retain compatibility routes. `--renderer=exact` uses the bounded P4 rasterizer (NASM in production, C++ parity implementation in reference); enhanced failures replay through its exact callback. |
 | **P5** | Run the scene's palette/text intro passes; update camera and morph state; draw the torus from its fixed camera into the screen; bake the mirrored strip into the water target; clear and render the shared VR world, including its water polygon; draw water and update the next ripple page; wait, draw sun, and present. Keep torus, mirror bake, world water polygon, and ripple update tied to the same frame. | `GetModPos` selects flight/fade/scripted camera phases; `WaitVbl` and the scene's frame delta advance morph, angles, and ripple state. | Reference default submits P5 world triangles. Exact fallback remains available for eligible commands; mirror and water passes remain on their dedicated scene kernels. |
 | **P6** | Initialize white palette and fade toward `death.pal`; each frame select bump offsets, run `CalculateBump`, wait/present the indexed target, then sample ModPos for exit. | `WaitVbl` controls the per-frame bump animation; `GetModPos` gates fade and scene exit. | Enhanced mode uses compatibility presentation around the exact bump effect; no triangle backend route. |
 | **P7** | At each phase boundary, mix/load that phase's images and palette and perform the scheduled flash. Per frame: draw the current water page, calculate the next page, advance the page index, wait/present, then evaluate ModPos and the ending fade. | `WaitVbl` paces page updates; `GetModPos` selects phase, flash, and ending fade boundaries. | Enhanced mode uses compatibility presentation around the exact water effect; no triangle backend route. |
-| **P8** | Wait/sample ModPos and perform any flash; consume the camera record; update normal lookup and object/camera transforms; sort/draw faces; draw sun and control pass; advance rotation/fade. Outro pictures and palette changes explicitly present at their source boundaries. | `WaitVbl` drives frames; ModPos selects camera path, music-synchronized flashes, fades, and outro. | Reference default submits projected triangles. `--renderer=exact` uses its scene-local face kernel; enhanced failures replay through the P8 exact callback. |
+| **P8** | Wait/sample ModPos and perform any flash; consume the camera record; update normal lookup and object/camera transforms; sort/draw faces; draw sun and control pass; advance rotation/fade. Outro pictures and palette changes explicitly present at their source boundaries. | `WaitVbl` drives frames; ModPos selects camera path, music-synchronized flashes, fades, and outro. | Reference default uses the shared double Euler transform and V2 camera-space input before shared clipping/projection. Original integer work remains for scene logic and exact recovery; `--enhanced-transform=legacy` and `--enhanced-input=projected` retain compatibility routes. `--renderer=exact` uses its scene-local face kernel; enhanced failures replay through the P8 exact callback. |
 
 Across all rows, the shipped `VOODKA.exe` uses the exact indexed route. In
 `VOODKA_REFERENCE.exe`, enhanced geometry is the default for P1/P2/P3/P4/P5/P8;

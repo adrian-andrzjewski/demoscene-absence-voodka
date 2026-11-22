@@ -40,13 +40,16 @@ assessment sections below are retained as dated history.
 
 This assessment's source audit is dated 2026-11-19 and did not run a build or
 tests. The reference renderer defaults all 3D geometry in P1/P2/P3/P4/P5/P8
-to the shared tiled C++ renderer. P2/P5 submit VR-world geometry; P1/P3/P4/P8
-now submit camera-space triangles through common clipping and projection by
-default, with `--enhanced-input=projected` preserving their earlier affine
-route. The camera coordinates come from the existing integer/fixed-point scene
-transforms, and UV inputs remain 8.8. P6/P7 remain indexed 2D effects and use
-the shared compatibility output handoff. `--renderer=exact` explicitly
-selects the legacy route, and the shipped `VOODKA.exe` remains exact-only.
+to the shared tiled C++ renderer. P2/P5 submit VR-world geometry after their
+existing Q15 transforms. P1/P3/P4/P8 use a shared double Euler transform and
+double camera-space submission by default; their original integer transforms
+still run for visibility, ordering, other scene decisions, and exact recovery.
+Authored UVs are promoted from 8.8, while P4/P8 normal-derived UVs can be
+computed in double. `--enhanced-transform=legacy` selects the prior
+integer/fixed-point transform and `--enhanced-input=projected` selects their
+earlier affine route. P6/P7 remain indexed 2D effects and use the shared
+compatibility output handoff. `--renderer=exact` explicitly selects the legacy
+route, and the shipped `VOODKA.exe` remains exact-only.
 Route limits and validation evidence are maintained in
 [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) and
 [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md).

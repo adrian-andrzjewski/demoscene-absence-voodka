@@ -57,11 +57,13 @@ above, with its byte-identical mirror under `reference/source/`.
   TASM parts); `port/platform/*.cpp` is the EOS replacement. The bridge
   (`bridge.cpp`) exposes the only C symbols NASM may call (`vk_*`).
 - **Enhanced renderer:** `VOODKA_REFERENCE.exe` defaults to the tiled software
-  path for all 3D geometry. P2/P5 submit world geometry; P1/P3/P4/P8 submit
-  camera-space triangles through common clipping and projection by default;
-  `--enhanced-input=projected` retains their projected compatibility route.
-  P6/P7 retain their indexed 2D effects. `--renderer=exact` selects the exact
-  scene path. Shipped `VOODKA.exe` remains exact-only. Reference AA modes and
+  path for all 3D geometry. P2/P5 submit world geometry; P1/P3/P4/P8 use a
+  shared double Euler transform and submit camera-space triangles through
+  common clipping and projection by default. `--enhanced-transform=legacy`
+  selects their prior integer/fixed-point transform;
+  `--enhanced-input=projected` retains their earlier projected compatibility
+  route. P6/P7 retain their indexed 2D effects. `--renderer=exact` selects the
+  exact scene path. Shipped `VOODKA.exe` remains exact-only. Reference AA modes and
   their measured gates are documented in
   `docs/SOFTWARE_ANTIALIASING_ARCHITECTURE.md`; see also
   `docs/ENHANCED_RENDERER.md` for the CLI contract.
