@@ -4543,6 +4543,243 @@ bool testFloatingSceneTransformAndCameraInput() {
                  "double camera/UV triangle did not clip, project, and rasterize cleanly");
 }
 
+bool testDepthProjectionNumericLimits() {
+    RendererStatsScope statsScope;
+    using namespace voodka::enhanced::geometry;
+    setGrayPalette();
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 1,
+        VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0 &&
+                   vk_enhanced_configure_aa_v1(&aaConfig) != 0 &&
+                   vk_enhanced_configure(&config) != 0 &&
+                   vk_enhanced_set_scene_input_mode_v1(
+                       VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) != 0,
+               "depth numeric limits", "renderer configuration failed"))
+        return false;
+
+    const voodka::enhanced::geometry::ProjectionParameters projection{
+        185.0, 185.0, 160.0, 100.0, 1.0, 262144.0};
+    const auto referenceDistance = [&](const ClipVertex& vertex,
+                                       unsigned plane) {
+        switch (plane) {
+        case 0: return vertex.depth - projection.nearDepth;
+        case 1: return projection.farDepth - vertex.depth;
+        case 2: return projection.centerX * vertex.depth +
+                       projection.focalX * vertex.x;
+        case 3: return (VK_RENDER_WIDTH - projection.centerX) *
+                           vertex.depth - projection.focalX * vertex.x;
+        case 4: return projection.centerY * vertex.depth +
+                       projection.focalY * vertex.y;
+        case 5: return (VK_RENDER_HEIGHT - projection.centerY) *
+                           vertex.depth - projection.focalY * vertex.y;
+        default: return std::numeric_limits<double>::quiet_NaN();
+        }
+    };
+    const auto referenceInterpolate = [](const ClipVertex& a,
+                                         const ClipVertex& b, double t) {
+        const auto lerp = [t](double av, double bv) {
+            return av + (bv - av) * t;
+        };
+        return ClipVertex{
+            lerp(a.x, b.x), lerp(a.y, b.y), lerp(a.depth, b.depth),
+            lerp(a.u, b.u), lerp(a.v, b.v),
+            lerp(a.u1, b.u1), lerp(a.v1, b.v1)};
+    };
+    const auto close = [](double actual, double expected, double tolerance) {
+        return std::abs(actual - expected) <= tolerance *
+            std::max(1.0, std::abs(expected));
+    };
+    const auto sameAttributes = [&](const ClipVertex& actual,
+                                    const ClipVertex& expected) {
+        return close(actual.x, expected.x, 2.0e-11) &&
+               close(actual.y, expected.y, 2.0e-11) &&
+               close(actual.depth, expected.depth, 2.0e-11) &&
+               close(actual.u, expected.u, 2.0e-11) &&
+               close(actual.v, expected.v, 2.0e-11) &&
+               close(actual.u1, expected.u1, 2.0e-11) &&
+               close(actual.v1, expected.v1, 2.0e-11);
+    };
+    const auto verifyExtremeClip = [&](unsigned plane,
+                                       const double depths[3],
+                                       const char* name) {
+        ClipVertex input[3]{};
+        for (size_t i = 0; i < std::size(input); ++i) {
+            input[i] = {
+                -0.125 + static_cast<double>(i) * 0.375,
+                0.25 - static_cast<double>(i) * 0.625,
+                depths[i],
+                11.125 + static_cast<double>(i) * 127.375,
+                3.75 + static_cast<double>(i) * 41.625,
+                251.5 - static_cast<double>(i) * 61.875,
+                9.25 + static_cast<double>(i) * 93.125};
+        }
+        ClipVertex clipped[kClipVertexCapacity]{};
+        size_t clippedCount = 0;
+        if (!check(clipPolygonAgainstPlane(
+                       input, std::size(input), clipped, clippedCount, plane,
+                       projection) && clippedCount == 4,
+                   name, "extreme-depth edge did not produce a clipped quad"))
+            return false;
+
+        double distances[3]{};
+        for (size_t i = 0; i < std::size(input); ++i)
+            distances[i] = referenceDistance(input[i], plane);
+        ClipVertex expected[2]{};
+        size_t expectedCount = 0;
+        size_t previous = std::size(input) - 1;
+        for (size_t current = 0; current < std::size(input); ++current) {
+            if ((distances[previous] >= 0.0) !=
+                (distances[current] >= 0.0)) {
+                const double t = distances[previous] /
+                    (distances[previous] - distances[current]);
+                expected[expectedCount++] = referenceInterpolate(
+                    input[previous], input[current], t);
+            }
+            previous = current;
+        }
+        if (!check(expectedCount == 2, name,
+                   "double reference did not find two plane crossings"))
+            return false;
+        for (size_t i = 0; i < expectedCount; ++i) {
+            if (!check(std::any_of(
+                           clipped, clipped + clippedCount,
+                           [&](const ClipVertex& candidate) {
+                               return sameAttributes(candidate, expected[i]);
+                           }),
+                       name,
+                       "extreme or near-parallel crossing diverged from double reference"))
+                return false;
+        }
+        return true;
+    };
+
+    const double nearParallelDepths[]{
+        1.0 - 1.0e-10, 1.0 + 1.0e-10, 1.0 + 1.0e-9};
+    const double farExtremeDepths[]{
+        262144.0 + 0.125, 262144.0 - 0.25, 262144.0 - 1.0};
+    if (!verifyExtremeClip(0, nearParallelDepths,
+                           "near-plane parallel-edge stability") ||
+        !verifyExtremeClip(1, farExtremeDepths,
+                           "far-plane extreme-depth stability"))
+        return false;
+
+    struct DepthAdapter {
+        uint32_t sceneId;
+        double scale;
+        double offset;
+        const char* name;
+    };
+    constexpr DepthAdapter adapters[]{
+        {VK_RENDER_SCENE_P1, -1.0, 3600.0, "P1"},
+        {VK_RENDER_SCENE_P3, -1.0, 6200.0, "P3"},
+        {VK_RENDER_SCENE_P4, 1.0, 7600.0, "P4"},
+        {VK_RENDER_SCENE_P8, -1.0, 7600.0, "P8"},
+    };
+    constexpr double nearDepth = 1.01;
+    constexpr double farDepth = 262143.0;
+    constexpr double screenX[]{160.2, 160.9, 160.2};
+    constexpr double screenY[]{100.2, 100.2, 100.9};
+    const auto texel0 = solidTexture(180);
+    const auto texel1 = solidTexture(0);
+    VoodkaRenderMaterial material{};
+    material.texture0 = texel0.data();
+    material.texture1 = texel1.data();
+    VoodkaRenderTriangle triangle{};
+    triangle.material_index = 0;
+    triangle.flags = 1;
+    std::vector<uint8_t> commonReference;
+
+    const auto renderAtDepth = [&](const DepthAdapter& adapter, double depth,
+                                   Surface& target,
+                                   VoodkaEnhancedRendererStats& rendererStats) {
+        VoodkaEnhancedCameraProjectionV1 cameraProjection{
+            sizeof(VoodkaEnhancedCameraProjectionV1),
+            VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+            adapter.sceneId, 0,
+            185.0, 185.0, 160.0, 100.0,
+            adapter.scale, adapter.offset, 1.0, 262144.0};
+        VoodkaEnhancedCameraTriangleInputV2 input{};
+        input.struct_size = sizeof(input);
+        input.version = VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2;
+        for (size_t i = 0; i < 3; ++i) {
+            input.vertex[i] = {
+                (screenX[i] - 160.0) * depth / 185.0,
+                (screenY[i] - 100.0) * depth / 185.0,
+                (depth - adapter.offset) / adapter.scale,
+                17.125 + static_cast<double>(i) * 0.375,
+                31.25 + static_cast<double>(i) * 0.625,
+                71.75 - static_cast<double>(i) * 0.25,
+                19.125 + static_cast<double>(i) * 1.125};
+        }
+        if (vk_enhanced_begin_scene_input_frame_v1(
+                &target.frame, target.worker.get(), &cameraProjection) != 2)
+            return false;
+        vk_enhanced_submit_camera_triangle_v2(
+            target.worker.get(), &triangle, &material, &input);
+        vk_enhanced_end_frame(&target.frame, target.worker.get());
+        VoodkaEnhancedDepthStatsV1 depthStats{};
+        const auto pixels = target.logicalPixels();
+        return vk_enhanced_get_last_stats(&rendererStats) != 0 &&
+            vk_enhanced_get_last_depth_stats_v1(&depthStats) != 0 &&
+            depthStats.status == VK_ENHANCED_DEPTH_STATUS_ACTIVE &&
+            depthStats.effective_depth_test_primitives > 0 &&
+            rendererStats.primitive_count > 0 &&
+            rendererStats.covered_samples == 1 &&
+            rendererStats.shaded_samples == 1 && rendererStats.fallback == 0 &&
+            target.at(160, 100) == 180 &&
+            std::count(pixels.begin(), pixels.end(), uint8_t{180}) == 1 &&
+            std::count(pixels.begin(), pixels.end(), uint8_t{5}) + 1 ==
+                pixels.size() && target.guardsIntact();
+    };
+
+    for (const DepthAdapter& adapter : adapters) {
+        const double nearSourceZ = (nearDepth - adapter.offset) / adapter.scale;
+        const double farSourceZ = (farDepth - adapter.offset) / adapter.scale;
+        const bool sourceSignsMatch = adapter.scale < 0.0
+            ? nearSourceZ > 0.0 && farSourceZ < 0.0
+            : nearSourceZ < 0.0 && farSourceZ > 0.0;
+        Surface nearSurface(5), farSurface(5);
+        VoodkaEnhancedRendererStats nearStats{}, farStats{};
+        if (!check(sourceSignsMatch,
+                   "scene depth source sign",
+                   "adapter no longer spans its source-coordinate depth signs") ||
+            !check(renderAtDepth(adapter, nearDepth, nearSurface, nearStats) &&
+                       renderAtDepth(adapter, farDepth, farSurface, farStats),
+                   "depth numeric limits",
+                   "small triangle failed at a near/far depth extreme") ||
+            !check(nearSurface.logicalPixels() == farSurface.logicalPixels() &&
+                       nearStats.covered_samples == farStats.covered_samples,
+                   "depth numeric limits",
+                   "view-depth scaling or camera sign changed projected coverage"))
+            return false;
+        if (commonReference.empty())
+            commonReference = nearSurface.logicalPixels();
+        else if (!check(commonReference == nearSurface.logicalPixels(),
+                        "scene depth adapter parity",
+                        "P1/P3/P4/P8 source depth signs changed the projected result"))
+            return false;
+        std::printf(
+            "[enhanced_renderer] %s near/far sourceZ=%+.8f/%+.8f samples=%llu/%llu\n",
+            adapter.name, nearSourceZ, farSourceZ,
+            static_cast<unsigned long long>(nearStats.covered_samples),
+            static_cast<unsigned long long>(farStats.covered_samples));
+    }
+
+    const bool restored = vk_enhanced_set_scene_input_mode_v1(
+        VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED) != 0;
+    return check(restored,
+                 "depth numeric limits",
+                 "camera input mode was not restored after depth range probes");
+}
+
 bool testRenderStatistics() {
     setGrayPalette();
     const auto texture = solidTexture(110);
@@ -6855,6 +7092,7 @@ int main(int argc, char** argv) {
           testAllScenePresentationAdapter() &&
           testProjectedSceneAdapters() &&
           testFloatingSceneTransformAndCameraInput() &&
+          testDepthProjectionNumericLimits() &&
           testDitherAndRgbaOutput(reportDirectory) &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&

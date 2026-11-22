@@ -512,6 +512,19 @@ array when enabled.
   clipped-triangle telemetry, visible samples, and intact framebuffer guards.
   The Release renderer target built and `enhanced_renderer.unit` passed.
 
+- **P1.5.2 — depth-range and projection stability: validation complete.** The
+  clipping tests compare a near-edge crossing separated by only `1e-10`
+  view-depth units and a far-edge crossing around the configured `262144`
+  limit against an independent double interpolation oracle. They verify the
+  generated positions, depths, and all UV lanes. A separate subpixel triangle
+  occupies less than one logical pixel and is rendered at view depths `1.01`
+  and `262143` through P1, P3, P4, and P8 adapters. Every combination writes
+  exactly the expected center sample, preserves identical projected coverage,
+  and reports active depth without fallback. The fixture also asserts that
+  each scene's source camera Z spans its expected positive and negative signs
+  while mapping to the same positive view-depth convention. The Release
+  renderer target built and the complete renderer self-test passed.
+
 ### P0 — Establish the observable contract
 
 - [x] Document the current scene-to-depth policy in code-facing API terms;
@@ -551,9 +564,10 @@ array when enabled.
   generated clip vertices preserve position, depth, and all four UV lanes
   through near/far/side intersections with an independent double reference;
   verify a fractional V2 camera triangle reaches the shared clip and depth path.
-- [ ] Verify double-precision reference results across near/far extremes,
-  nearly parallel edges, very small triangles, and camera profiles with
-  different source depth signs.
+- [x] Verify double-precision reference results across near/far extremes,
+  nearly parallel edges, subpixel triangles, and camera profiles with different
+  source depth signs. The 1.01-to-262143 depth range rendered identically in all
+  four P1/P3/P4/P8 adapters; near/far intersections match the double oracle.
 - [ ] Exercise P3's dual indexed-map operation and P4/P8 palette-offset
   materials under depth reordering; preserve their exact per-triangle color
   semantics.
