@@ -421,7 +421,7 @@ build_matrix:
         add     ebx, eax
         sar     ebx, 15
         mov     [rel ob5], ebx
-        ; ob6 = (s_x*c_z - c_x*s_y*s_z) >> 15
+        ; ob6 = (c_x*s_y*s_z - s_x*c_z) >> 15
         mov     eax, [rel s_x]
         imul    dword [rel c_z]
         mov     ebx, [rel c_x]

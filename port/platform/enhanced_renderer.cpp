@@ -1876,8 +1876,7 @@ public:
                    input->object_angle, input->camera_angle,
                    input->translation_x, input->translation_y,
                    input->translation_z, input->normal_uv_bias_u,
-                   input->normal_uv_bias_v,
-                   input->scene_id == VK_RENDER_SCENE_P4);
+                   input->normal_uv_bias_v);
     }
 
     int beginSceneInputFrameV1(

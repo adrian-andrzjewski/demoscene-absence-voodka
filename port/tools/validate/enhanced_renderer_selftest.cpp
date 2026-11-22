@@ -3677,19 +3677,17 @@ bool testFloatingSceneTransformAndCameraInput() {
     p4Transform.object_angle[0] = 328;
     constexpr double kPi = 3.14159265358979323846;
     const double p4Sine = std::sin(328.0 * 2.0 * kPi / 1024.0);
-    if (!check(vk_enhanced_transform_scene_vertices_v1(&p4Transform) != 0 &&
-                   p4Camera[1] < 0.0 &&
-                   std::abs(p4Camera[1] + p4Sine * 3666.0) < 1.0,
-               "P4 matrix compatibility",
-               "P4's object matrix no longer matches prep_rot1 coefficient signs"))
-        return false;
-    p4Transform.scene_id = VK_RENDER_SCENE_P1;
-    if (!check(vk_enhanced_transform_scene_vertices_v1(&p4Transform) != 0 &&
-                   p4Camera[1] > 0.0 &&
-                   std::abs(p4Camera[1] - p4Sine * 3666.0) < 1.0,
-               "shared Euler matrix convention",
-               "the standard scene matrix unexpectedly inherited P4's convention"))
-        return false;
+    const uint32_t eulerScenes[]{VK_RENDER_SCENE_P1, VK_RENDER_SCENE_P3,
+                                 VK_RENDER_SCENE_P4, VK_RENDER_SCENE_P8};
+    for (uint32_t sceneId : eulerScenes) {
+        p4Transform.scene_id = sceneId;
+        if (!check(vk_enhanced_transform_scene_vertices_v1(&p4Transform) != 0 &&
+                       p4Camera[1] < 0.0 &&
+                       std::abs(p4Camera[1] + p4Sine * 3666.0) < 1.0,
+                   "scene Euler matrix compatibility",
+                   "the floating matrix does not match the source ob6 sign"))
+            return false;
+    }
 
     VoodkaEnhancedSceneTransformInputV1 invalidTransform = transform;
     invalidTransform.normal_uv0 = nullptr;

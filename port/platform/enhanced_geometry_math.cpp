@@ -382,8 +382,7 @@ double sceneCos(int64_t angleUnits) {
     return std::cos(static_cast<double>(normalized) * (kTwoPi / 1024.0));
 }
 
-void buildSceneEulerMatrix1024Wide(const int64_t angles[3], double m[9],
-                                   bool processorekMatrixConvention = false) {
+void buildSceneEulerMatrix1024Wide(const int64_t angles[3], double m[9]) {
     const double sx = sceneSin(angles[0]);
     const double cx = sceneCos(angles[0]);
     const double sy = sceneSin(angles[1]);
@@ -399,9 +398,10 @@ void buildSceneEulerMatrix1024Wide(const int64_t angles[3], double m[9],
     m[2] = sx * sz + cx * sy * cz;
     m[3] = cy * sz;
     m[4] = cx * cz + sx * sy * sz;
-    m[5] = processorekMatrixConvention
-        ? cx * sy * sz - sx * cz
-        : sx * cz - cx * sy * sz;
+    // ENGINE.ASM and P4.ASM both build ob6 as (cx*sy*sz - sx*cz).
+    // Keep that source convention here; the opposite sign reverses the
+    // source-Z contribution to camera Y when this coefficient is nonzero.
+    m[5] = cx * sy * sz - sx * cz;
     m[6] = -sy;
     m[7] = sx * cy;
     m[8] = cx * cy;
@@ -429,8 +429,7 @@ bool transformSceneVerticesDouble(
     double* cameraPositions, double* normalUv0,
     const int32_t objectAngles[3], const int32_t cameraAngles[3],
     double translationX, double translationY, double translationZ,
-    double normalUvBiasU, double normalUvBiasV,
-    bool processorekMatrixConvention) {
+    double normalUvBiasU, double normalUvBiasV) {
     if (!sourcePositions || !cameraPositions || !objectAngles ||
         !cameraAngles || vertexCount == 0 || vertexCount > 65536 ||
         sourceStrideBytes < 3 * sizeof(int16_t) ||
@@ -448,10 +447,8 @@ bool transformSceneVerticesDouble(
                                       objectAngles[2]};
     const int64_t wideCameraAngles[3]{cameraAngles[0], cameraAngles[1],
                                       cameraAngles[2]};
-    buildSceneEulerMatrix1024Wide(wideObjectAngles, objectMatrix,
-                                  processorekMatrixConvention);
-    buildSceneEulerMatrix1024Wide(wideCameraAngles, cameraMatrix,
-                                  processorekMatrixConvention);
+    buildSceneEulerMatrix1024Wide(wideObjectAngles, objectMatrix);
+    buildSceneEulerMatrix1024Wide(wideCameraAngles, cameraMatrix);
 
     double normalMatrix[9]{};
     if (normalUv0) {
@@ -460,8 +457,7 @@ bool transformSceneVerticesDouble(
             -static_cast<int64_t>(objectAngles[1]),
             -static_cast<int64_t>(objectAngles[2]),
         };
-        buildSceneEulerMatrix1024Wide(inverseObjectAngles, normalMatrix,
-                                      processorekMatrixConvention);
+        buildSceneEulerMatrix1024Wide(inverseObjectAngles, normalMatrix);
     }
 
     const auto* sourceBytes =

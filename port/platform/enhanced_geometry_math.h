@@ -125,18 +125,16 @@ void initializeTriangleRasterSetup(TriangleRasterSetup& setup,
 
 /* Build the scene engine's 1024-unit Euler convention in double precision. */
 void buildSceneEulerMatrix1024(const int32_t angles[3], double matrix[9]);
-/* Apply object rotation, camera rotation, then camera translation to signed
- * 16-bit source vertices. Optional normal UV output applies the inverse object
- * rotation and adds the supplied U/V bias. P4 passes true to preserve its
- * prep_rot1/2 matrix coefficient sign convention. */
+/* Apply the source engine's object rotation, camera rotation, then camera
+ * translation to signed 16-bit source vertices. Optional normal UV output
+ * applies the inverse object rotation and adds the supplied U/V bias. */
 bool transformSceneVerticesDouble(
     const int16_t* sourcePositions, size_t sourceStrideBytes,
     size_t vertexCount, const int16_t* sourceNormals,
     double* cameraPositions, double* normalUv0,
     const int32_t objectAngles[3], const int32_t cameraAngles[3],
     double translationX, double translationY, double translationZ,
-    double normalUvBiasU, double normalUvBiasV,
-    bool processorekMatrixConvention = false);
+    double normalUvBiasU, double normalUvBiasV);
 
 }  // namespace voodka::enhanced::geometry
 
