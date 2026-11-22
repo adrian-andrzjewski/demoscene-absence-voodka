@@ -125,6 +125,65 @@ int runBenchmark(const ProcessorekNevosolekDrawArgs* cases, size_t caseCount,
     return 0;
 }
 
+int runStageBenchmark(int repetitions) {
+    std::array<uint8_t, 65536> texture{};
+    texture.fill(1);
+    std::array<uint8_t, kPixels> setupScreen{};
+    std::array<uint8_t, kPixels> fillScreen{};
+    setupScreen.fill(0xa5);
+    fillScreen.fill(0xa5);
+    const uint32_t uv = packedUv88(0, 0);
+    ProcessorekNevosolekDrawArgs setupOnly = {
+        {400, 0, 719, 0, 560, 198}, {uv, uv, uv},
+        texture.data(), setupScreen.data(), 0};
+    ProcessorekNevosolekDrawArgs filled = {
+        {0, 0, 319, 0, 160, 198}, {uv, uv, uv},
+        texture.data(), fillScreen.data(), 0};
+
+    if (!checkTriangle(setupOnly, texture, 0) ||
+        !checkTriangle(filled, texture, 1))
+        return 1;
+    vk_processorek_nevosolek_draw_triangle_asm(&filled);
+    const size_t coveredPixels = static_cast<size_t>(std::count_if(
+        fillScreen.begin(), fillScreen.end(),
+        [](uint8_t value) { return value != 0xa5; }));
+    if (coveredPixels == 0) {
+        std::fprintf(stderr, "P4 fill benchmark produced no covered pixels\n");
+        return 1;
+    }
+
+    std::array<double, 7> setupNs{};
+    std::array<double, 7> fillNs{};
+    auto measure = [&](ProcessorekNevosolekDrawArgs& triangle,
+                       uint8_t* screen, double& nsPerTriangle) {
+        triangle.screen = screen;
+        const auto begin = std::chrono::steady_clock::now();
+        for (int repetition = 0; repetition < repetitions; ++repetition)
+            vk_processorek_nevosolek_draw_triangle_asm(&triangle);
+        const auto end = std::chrono::steady_clock::now();
+        nsPerTriangle = std::chrono::duration<double, std::nano>(end - begin)
+                             .count() / repetitions;
+    };
+    for (size_t sample = 0; sample < setupNs.size(); ++sample) {
+        if ((sample & 1u) == 0) {
+            measure(setupOnly, setupScreen.data(), setupNs[sample]);
+            measure(filled, fillScreen.data(), fillNs[sample]);
+        } else {
+            measure(filled, fillScreen.data(), fillNs[sample]);
+            measure(setupOnly, setupScreen.data(), setupNs[sample]);
+        }
+    }
+    std::sort(setupNs.begin(), setupNs.end());
+    std::sort(fillNs.begin(), fillNs.end());
+    const double setupMedian = setupNs[setupNs.size() / 2];
+    const double fillMedian = fillNs[fillNs.size() / 2];
+    const double deltaPerPixel = (fillMedian - setupMedian) / coveredPixels;
+    std::fprintf(stderr,
+                 "P4 scanline stages: offscreen setup/row walk %.1f ns/triangle; %zu-pixel fill %.1f ns/triangle; incremental pixel loop %.3f ns/pixel\n",
+                 setupMedian, coveredPixels, fillMedian, deltaPerPixel);
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -155,6 +214,10 @@ int main(int argc, char** argv) {
         const int repetitions = argc >= 3 ? (std::max)(1, std::atoi(argv[2])) : 256;
         return runBenchmark(cases, sizeof(cases) / sizeof(cases[0]),
                             texture.data(), repetitions);
+    }
+    if (argc >= 2 && std::strcmp(argv[1], "--bench-stages") == 0) {
+        const int repetitions = argc >= 3 ? (std::max)(1, std::atoi(argv[2])) : 1024;
+        return runStageBenchmark(repetitions);
     }
 
     size_t caseIndex = 0;

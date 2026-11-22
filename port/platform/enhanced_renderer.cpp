@@ -1383,11 +1383,25 @@ public:
         if (!enabled) {
             sceneProfileStageActive_.fill(false);
             pendingSceneGeometryProfile_ = {};
+            p4SceneSubmitStageActive_ = false;
+            p4SceneSubmitWallNs_ = 0;
         }
     }
 
     void profileStage(uint32_t stage, uint32_t begin) {
-        if (!statsEnabled_ || stage == 0 || stage >= sceneProfileStageStarts_.size())
+        if (!statsEnabled_ || stage == 0) return;
+        if (stage == VK_ENHANCED_PROFILE_STAGE_P4_SCENE_SUBMIT) {
+            if (begin) {
+                p4SceneSubmitStageStart_ = RendererClock::now();
+                p4SceneSubmitStageActive_ = true;
+            } else if (p4SceneSubmitStageActive_) {
+                p4SceneSubmitWallNs_ += elapsedNanoseconds(
+                    p4SceneSubmitStageStart_, RendererClock::now());
+                p4SceneSubmitStageActive_ = false;
+            }
+            return;
+        }
+        if (stage >= sceneProfileStageStarts_.size())
             return;
         const size_t index = stage;
         if (begin) {
@@ -1404,6 +1418,12 @@ public:
             addSceneStageTime(frameGeometryProfile_, stage, elapsed);
         else
             addSceneStageTime(pendingSceneGeometryProfile_, stage, elapsed);
+    }
+
+    uint64_t takeP4SceneSubmitWallNs() {
+        const uint64_t elapsed = p4SceneSubmitWallNs_;
+        p4SceneSubmitWallNs_ = 0;
+        return elapsed;
     }
 
     void profilePresentation(uint64_t uploadNs, uint64_t drawNs,
@@ -6894,6 +6914,9 @@ private:
     std::array<RendererClock::time_point, 5> sceneProfileStageStarts_{};
     std::array<bool, 5> sceneProfileStageActive_{};
     std::array<bool, 5> sceneProfileStageInFrame_{};
+    RendererClock::time_point p4SceneSubmitStageStart_{};
+    bool p4SceneSubmitStageActive_ = false;
+    uint64_t p4SceneSubmitWallNs_ = 0;
     VoodkaEnhancedRefinementStatsV1 frameRefinementStats_{};
     VoodkaEnhancedRefinementStatsV1 lastRefinementStats_{};
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
@@ -7036,6 +7059,10 @@ extern "C" void vk_enhanced_profile_presentation_v1(
 extern "C" uint32_t vk_enhanced_get_last_geometry_profile_v1(
     VoodkaEnhancedGeometryProfileV1* profile) {
     return g_renderer.getLastGeometryProfile(profile);
+}
+
+extern "C" uint64_t vk_enhanced_take_p4_scene_submit_wall_ns_v1(void) {
+    return g_renderer.takeP4SceneSubmitWallNs();
 }
 
 extern "C" uint32_t vk_enhanced_get_last_visibility_stats_v1(

@@ -32,6 +32,7 @@ enum {
     VK_ENHANCED_PROFILE_STAGE_SORT = 2,
     VK_ENHANCED_PROFILE_STAGE_PROJECTION = 3,
     VK_ENHANCED_PROFILE_STAGE_TRANSFORM_PROJECT = 4,
+    VK_ENHANCED_PROFILE_STAGE_P4_SCENE_SUBMIT = 5,
     VK_ENHANCED_AA_NONE = 0,
     VK_ENHANCED_AA_COVERAGE4 = 1,
     VK_ENHANCED_AA_ADAPTIVE = 2,
@@ -463,6 +464,9 @@ void vk_enhanced_profile_presentation_v1(uint64_t upload_wall_ns,
                                          uint64_t present_call_wall_ns);
 uint32_t vk_enhanced_get_last_geometry_profile_v1(
     VoodkaEnhancedGeometryProfileV1* profile);
+/* Consumes the optional P4 face-submission timing accumulated since the last
+ * presenter read. This remains separate from the versioned geometry record. */
+uint64_t vk_enhanced_take_p4_scene_submit_wall_ns_v1(void);
 uint32_t vk_enhanced_get_last_visibility_stats_v1(
     VoodkaEnhancedVisibilityStatsV1* stats);
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \

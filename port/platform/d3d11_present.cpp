@@ -494,7 +494,7 @@ static void writeFrameMetricsHeader(FILE* output) {
         "transformed_vertices,outcode_vertices,instances_tested,"
         "instances_common_outside,triangles_instance_rejected,"
         "triangles_trivially_rejected,triangles_inside_fast_path,"
-        "clip_planes_evaluated,outcode_wall_ns\n");
+        "clip_planes_evaluated,outcode_wall_ns,p4_scene_submit_wall_ns\n");
 }
 #endif
 
@@ -613,6 +613,8 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
         if (!vk_enhanced_get_last_refinement_stats_v1(&refinementStats) ||
             !stats.frame_id || refinementStats.frame_id != stats.frame_id)
             refinementStats = {};
+        const uint64_t p4SceneSubmitWallNs =
+            vk_enhanced_take_p4_scene_submit_wall_ns_v1();
         const uint64_t indexHash = fnv1a64(frame, kFramebufferBytes);
         const uint64_t paletteHash = fnv1a64(g_pal, kPaletteBytes);
         const uint64_t presentIndex = g_presentIndex++;
@@ -623,7 +625,7 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%016llx,%016llx,"
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
-            "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
+            "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
             static_cast<unsigned long long>(presentIndex),
             static_cast<unsigned long long>(getFrameCounter()),
             static_cast<unsigned long long>(getQpcUs()),
@@ -710,7 +712,8 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
                 visibilityStats.triangles_inside_fast_path),
             static_cast<unsigned long long>(
                 visibilityStats.clip_planes_evaluated),
-            static_cast<unsigned long long>(visibilityStats.outcode_wall_ns));
+            static_cast<unsigned long long>(visibilityStats.outcode_wall_ns),
+            static_cast<unsigned long long>(p4SceneSubmitWallNs));
         };
         writeMetadata(g_recMeta);
         writeMetadata(g_profileMeta);

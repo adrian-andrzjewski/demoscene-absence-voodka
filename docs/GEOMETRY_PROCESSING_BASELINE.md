@@ -406,3 +406,72 @@ rtk powershell -NoProfile -ExecutionPolicy Bypass -File .\port\tools\validate\ge
   -ScenarioNames p2,p5 -ModeName ssaa2 -Pairs 7 `
   -OutputDirectory .\port\build\Release\geometry-p3-refactor-ab
 ```
+
+## P4 - Exact compatibility math and stage accounting
+
+P4's fixed-point transform, sort, scanline interpolation, and byte-indexed
+texture semantics remain the compatibility contract. The native x64 port
+already marks `rotate` (transform plus projection), normal transform, and
+`bit_sort` separately. Projection shares the `rotate` loop, so its two signed
+`IDIV`s are measured with the production arithmetic macro in a standalone
+probe rather than adding a per-vertex profiling callback. The `show` face
+submission loop has its own opt-in stage timer. The scanline probe compares a
+fully clipped/off-screen triangle with an equivalent large visible fill to
+estimate the incremental per-covered-pixel cost; it reports the setup/row-walk
+base and the pixel-loop delta separately.
+
+`port/core/parts/p4.asm` now maps the unsigned face byte offset to the same
+`con3` record once. The previous loop divided the same u16 offset by six twice,
+reloaded it, and repeated the record-address calculation. The new
+`VK_P4_FACE_INDEX_FROM_OFFSET_V1` uses `imul 0xAAAB` and `shr 18`; its result is
+exact for all 65,536 unsigned 16-bit inputs. A retained offset and one computed
+record index feed the existing material reads. `VK_P4_PROJECT_XY_V1` factors
+the exact camera-space integer projection used by the original port loop. It
+retains both signed divisions and 16-bit destination wrap; it is not an
+approximate reciprocal path. Both macros are NASM-only and live under
+`port/core/parts/`; no original DOS TASM source, protected mirror, or release
+file changed.
+
+### P4 measured results
+
+The Release probes and exact P4 captures ran on the Windows host CPU recorded
+for this session (AMD Ryzen 5 3600, 6 cores / 12 threads). The profiling rows
+exclude presentation from the named `show` stage but include its face/material
+submission work. Seven alternating exact control/candidate pairs, two replay
+repeats per pair, matched every captured index and palette hash (6,314 exact
+frame keys). After ignoring the first 30 presents of each repeat, the P4 face
+submission median changed from 202,400 ns to 192,550 ns, a paired median
+improvement of 4.51%; the paired 95% confidence interval is [-6.17%, -3.12%].
+Every pair improved (2.30% to 7.59%). This is a named stage result, not a
+whole-frame or DOS/386 speedup claim.
+
+| Probe | Result | Meaning |
+|---|---:|---|
+| u16 face offset oracle | 65,536 / 65,536 exact | Multiply/shift quotient equals unsigned `/6` throughout the input domain. |
+| Face lookup microbenchmark | 10.29 ns/face old; 1.68 ns/face new; 6.11x | Controlled record lookup kernel, not full scene timing. |
+| Production P4 face submission | 202,400 ns -> 192,550 ns; -4.51% paired median | Seven exact replay pairs; 95% CI [-6.17%, -3.12%]. |
+| Integer projection kernel | 9.60 ns/vertex pair | 567 camera-space vertices; shared production macro; all emitted XY words compared to an independent 64-bit signed-division oracle. |
+| Scanline probe | 535.2 ns setup/row walk; 32,807.2 ns for 31,940 pixels; 1.010 ns/pixel delta | The delta is estimated by subtracting matched setup/row-walk cost; it includes texture indexing and byte access. |
+
+The arithmetic probe's CTest is `processorek_nevosolek.math`; the raster parity
+and boundary suite is `processorek_nevosolek.raster`. The Release unit suite
+passed 46/46. `render.assembly_p4_scene`,
+`render.assembly_p4_fullframe`, and `render.enhanced_p4_scene` passed. The
+full-frame check compared six complete indexed frame and palette checkpoints
+under the captured ModPos trace (2,589 production presents). The source-boundary
+audit confirms changes are confined to the native x64 `port/` path plus
+documentation; this environment has neither the external TASM/EOS DOS build
+setup nor a physical 386. No DOS emulator or physical-hardware timing is
+inferred from host results.
+
+Recheck the archived face-stage comparison and rerun the arithmetic/raster
+probes with the commands below. The paired campaign and validator are stored under
+`port/build/Release/geometry-p4-face-quotient/exact-pairs/`:
+
+```powershell
+rtk python .\port\tools\validate\p4_profile_compare.py `
+  .\port\build\Release\geometry-p4-face-quotient\exact-pairs
+rtk .\port\bin\Release\processorek_nevosolek_math_probe.exe --bench
+rtk .\port\bin\Release\processorek_nevosolek_raster_probe.exe --bench-stages 512
+rtk ctest --test-dir .\port\build\Release -C Release -R "assembly_p4_scene|assembly_p4_fullframe|enhanced_p4_scene" --output-on-failure
+```

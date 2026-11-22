@@ -1003,6 +1003,17 @@ target_include_directories(processorek_nevosolek_raster_probe PRIVATE
 add_test(NAME processorek_nevosolek.raster COMMAND processorek_nevosolek_raster_probe)
 set_tests_properties(processorek_nevosolek.raster PROPERTIES TIMEOUT 10)
 
+# Exhaustively verify P4's exact unsigned 16-bit divide-by-six reduction and
+# expose a reproducible two-IDIV versus MUL/SHR kernel benchmark.
+add_executable(processorek_nevosolek_math_probe
+    tools/validate/p4_math_probe.cpp
+    tools/validate/p4_math_probe.asm)
+target_include_directories(processorek_nevosolek_math_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/parts")
+add_test(NAME processorek_nevosolek.math
+    COMMAND processorek_nevosolek_math_probe)
+set_tests_properties(processorek_nevosolek.math PROPERTIES TIMEOUT 10)
+
 # Compile the production shared scanline setup macros in a leaf ABI wrapper and
 # compare their single/dual-UV outputs against an independent integer model.
 add_executable(renderer_scanline_setup_selftest
@@ -1438,6 +1449,7 @@ set(VOODKA_UNIT_TESTS
     win32.app_host
     win32.platform_abi
     processorek_nevosolek.raster
+    processorek_nevosolek.math
     audio.dispatch
     audio.lookup
     audio.seek_controller

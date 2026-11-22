@@ -478,17 +478,28 @@ state. Module map, scene contracts, numeric bounds, validation, and paired timin
 evidence are recorded in [GEOMETRY_NUMERIC_CONTRACTS.md](GEOMETRY_NUMERIC_CONTRACTS.md)
 and [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md).
 
-### P4 — Optimize compatibility math only against its integer oracle
+### P4 — Optimize compatibility math only against its integer oracle `[complete 2026-11-22]`
 
-- Profile transform, sort, projection divide, scanline setup, and per-pixel
-  address calculation separately for the original assembly-compatible work.
-- Remove redundant work and hoist constants first. Consider reciprocal or
-  lookup replacements for integer projection only when their output can be
-  proven identical over the full input range.
-- Keep any new instructions outside the 386 DOS compatibility binary.
-- Acceptance: per-frame indexed pixels and palette are byte-identical; DOS
-  build/instruction audit confirms the target ISA; emulator timing is labeled
-  separately from physical 386 hardware results.
+- [x] Keep distinct frame-profile markers for P4 transform/project, normal
+  transform, sort, and face submission; add separate projection-math and
+  scanline/pixel-loop probes where the fused exact kernels cannot be split
+  without changing their assembly contract.
+- [x] Remove duplicate face-offset loads and the two unsigned divisions by six
+  in P4's face submission loop using exact multiply/shift quotient math. Factor
+  the existing signed integer XY projection into a shared port-only macro; do
+  not replace its signed divide with an approximate reciprocal.
+- [x] Keep all new assembly and arithmetic probes under `port/`; leave the
+  TASM DOS source, protected mirror, and shipped release unchanged.
+- [x] Acceptance: production P4 exact frame checkpoints and indexed pixel /
+  palette comparisons match; all unsigned 16-bit face offsets match `/6`; the
+  native exact face-submit stage improves in a seven-pair comparison. Build
+  and target boundaries are audited. Native Windows timing is reported
+  separately; no DOSBox or physical 386 performance result is claimed because
+  the external TASM/EOS toolchain and physical target are unavailable here.
+
+Implementation, probe methods, measurements, target boundaries, and
+reproduction commands are recorded in
+[GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md).
 
 ### P5 — Trial native SoA/SIMD geometry batches
 

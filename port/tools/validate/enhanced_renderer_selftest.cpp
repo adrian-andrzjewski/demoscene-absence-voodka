@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <thread>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -3918,6 +3919,23 @@ bool testCoverageAA() {
                  "coverage4 config reset", "could not restore none mode");
 }
 
+bool testP4SceneSubmitProfile() {
+    vk_enhanced_set_stats_enabled(1);
+    vk_enhanced_profile_stage_v1(
+        VK_ENHANCED_PROFILE_STAGE_P4_SCENE_SUBMIT, 1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    vk_enhanced_profile_stage_v1(
+        VK_ENHANCED_PROFILE_STAGE_P4_SCENE_SUBMIT, 0);
+    const uint64_t elapsed =
+        vk_enhanced_take_p4_scene_submit_wall_ns_v1();
+    const uint64_t drained =
+        vk_enhanced_take_p4_scene_submit_wall_ns_v1();
+    vk_enhanced_set_stats_enabled(0);
+    return check(elapsed >= 1000000ull && drained == 0,
+                 "P4 scene submission profile",
+                 "opt-in timing was missing or was not consumed once");
+}
+
 bool testTileBinMemoryPreflightFallback() {
     constexpr size_t kMemoryBudgetBytes = 23u * 1024u * 1024u;
     constexpr uint32_t kTriangleCount = 600;
@@ -5418,7 +5436,8 @@ int main(int argc, char** argv) {
           testFilterKernelBackendParity(reportDirectory) &&
           testPreparedTriangleSetupTileParity() &&
           testGeometryMathContracts() &&
-          testClipOutcodeCacheParity();
+          testClipOutcodeCacheParity() &&
+          testP4SceneSubmitProfile();
     if (!ok) return 1;
     if (g_exactFallbackCalls != 0) {
         std::fprintf(stderr, "[enhanced_renderer] unexpected exact fallback in synthetic cases\n");

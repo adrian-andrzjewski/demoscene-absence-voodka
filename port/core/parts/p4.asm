@@ -38,6 +38,7 @@ DEFAULT REL
 %include "render_state.inc"
 %include "render_profile.inc"
 %include "p4_mesh_plan.inc"
+%include "p4_math.inc"
 
 extern _screen
 extern _scr_Addr
@@ -1702,18 +1703,8 @@ rotate:
         mov     [rel p_z], ebp
 
         ; project
-        mov     ebp, [rel p_z]
-        add     ebp, 7600
-        mov     eax, zoom+32
-        imul    dword [rel p_x]
-        idiv    ebp
-        add     ax, 160
-        mov     [r15], ax
-        mov     eax, zoom
-        imul    dword [rel p_y]
-        idiv    ebp
-        add     ax, 100
-        mov     [r15+2], ax
+        VK_P4_PROJECT_XY_V1 dword [rel p_x], dword [rel p_y], \
+            dword [rel p_z], r15
 
 .skip:
         add     rbx, 2
@@ -1797,14 +1788,15 @@ show:
         ; r15 = rcalc base (module .bss)
         lea     r15, [rel rcalc]
 
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_P4_SCENE_SUBMIT
 .lop:
         push    rsi
 
         ; ---- con3 record for this face ----
         movzx   eax, word [rsi+2]
-        mov     ebx, 6
-        xor     edx, edx
-        div     ebx
+        mov     edi, eax                 ; retain byte offset for con1/con2
+        VK_P4_FACE_INDEX_FROM_OFFSET_V1 eax
+        mov     r11d, eax                ; shared con3 record index
         shl     eax, 3
         lea     rbx, [rel con3]
         mov     eax, [rbx+rax]              ; map index 0..3
@@ -1816,19 +1808,12 @@ show:
         mov     r14, [rbx + rax*8]          ; texture base (fs)
         mov     [r12 + P4_MATERIAL + RM_TEXTURE0], r14
 
-        movzx   edi, word [rsi+2]           ; face byte offset into con table
-
-        movzx   eax, word [rsi+2]
-        mov     ebx, 6
-        xor     edx, edx
-        div     ebx
-        shl     eax, 3
         lea     rbx, [rel con3]
-        movzx   edx, word [rbx+rax+4]       ; {plane hi, color lo}
+        movzx   edx, word [rbx+r11*8+4]     ; {plane hi, color lo}
         mov     [r12 + P4_MATERIAL + RM_COLOR_OFFSET], edx
-        movzx   ecx, byte [rbx+rax+6]       ; vis
+        movzx   ecx, byte [rbx+r11*8+6]     ; vis
         mov     r9, rcx
-        movzx   r10d, byte [rbx+rax+7]      ; phong
+        movzx   r10d, byte [rbx+r11*8+7]    ; phong
 
         or      dh, dh
         jz      .no_plane
@@ -2004,6 +1989,7 @@ show:
         sub     rsi, 4
         dec     dword [rel ile]
         jne     .lop
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_P4_SCENE_SUBMIT
 .zexit:
         mov     rax, [r12 + P4_FRAME]
         test    dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE

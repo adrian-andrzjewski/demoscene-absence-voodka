@@ -85,6 +85,7 @@ set(_voodka_p4_asm_dependencies
     "${CMAKE_CURRENT_SOURCE_DIR}/parts/proc.pal"
     "${CMAKE_CURRENT_SOURCE_DIR}/parts/metal.pal"
     "${CMAKE_CURRENT_SOURCE_DIR}/parts/p4_mesh_plan.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/parts/p4_math.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties(parts/p4.asm PROPERTIES
     OBJECT_DEPENDS "${_voodka_p4_asm_dependencies}")
