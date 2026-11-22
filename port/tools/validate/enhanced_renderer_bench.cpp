@@ -34,6 +34,8 @@ std::array<uint8_t, 768> g_palette{};
 LARGE_INTEGER g_qpcFrequency{};
 uint32_t g_colorSpace = VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB;
 uint32_t g_tileSize = 16;
+uint32_t g_tileSweepScale = 0;
+uint32_t g_tileSweepWorkers = 0;
 volatile uint64_t g_cacheFlushSink = 0;
 
 struct TriangleJob {
@@ -800,6 +802,9 @@ bool runTileScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
         for (size_t workerIndex = 0; workerIndex < kWorkerCounts.size();
              ++workerIndex) {
             const uint32_t requestedWorkers = kWorkerCounts[workerIndex];
+            if (g_tileSweepWorkers != 0 &&
+                requestedWorkers != g_tileSweepWorkers)
+                continue;
             CandidateSummary& summary = summaries[tileIndex][workerIndex];
             summary.frameTimes.reserve(kTileSweepPairs * 24u);
             summary.pairedSpeedups.reserve(kTileSweepPairs);
@@ -886,6 +891,9 @@ bool runTileScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
     for (size_t tileIndex = 0; tileIndex < kTileSizes.size(); ++tileIndex) {
         for (size_t workerIndex = 0; workerIndex < kWorkerCounts.size();
              ++workerIndex) {
+            if (g_tileSweepWorkers != 0 &&
+                kWorkerCounts[workerIndex] != g_tileSweepWorkers)
+                continue;
             const CandidateSummary& summary = summaries[tileIndex][workerIndex];
             std::printf("%u,%u,%u,%u,%u,%u,%llu,%.4f,%.4f,%.4f,%.4f,%.4f,%016llx,%llu,%llu,%llu,%llu,%llu\n",
                 kTileSizes[tileIndex], scale, kWidth * scale,
@@ -906,10 +914,18 @@ bool runTileScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
                 static_cast<unsigned long long>(summary.stats.indexed_texel_reads));
         }
     }
-    std::fprintf(stderr,
-        "tile_sweep_verified cpu=\"%s\" logical=%u scale=%u tile_sizes=8|16|32 workers=1|2|4|8 pairs=%u checksum=%016llx\n",
-        cpu, logicalProcessors, scale, kTileSweepPairs,
-        static_cast<unsigned long long>(referenceChecksum));
+    if (g_tileSweepWorkers != 0) {
+        std::fprintf(stderr,
+            "tile_sweep_verified cpu=\"%s\" logical=%u scale=%u tile_sizes=8|16|32 workers=%u pairs=%u checksum=%016llx\n",
+            cpu, logicalProcessors, scale, g_tileSweepWorkers,
+            kTileSweepPairs,
+            static_cast<unsigned long long>(referenceChecksum));
+    } else {
+        std::fprintf(stderr,
+            "tile_sweep_verified cpu=\"%s\" logical=%u scale=%u tile_sizes=8|16|32 workers=1|2|4|8 pairs=%u checksum=%016llx\n",
+            cpu, logicalProcessors, scale, kTileSweepPairs,
+            static_cast<unsigned long long>(referenceChecksum));
+    }
     return true;
 }
 
@@ -917,8 +933,13 @@ bool measureTileSweep(const char* cpu, uint32_t logicalProcessors,
                       const Workload& workload) {
     std::puts("tile_size,scale,width,height,requested_workers,effective_workers,frames,p50_ms,p95_ms,paired_speedup_p50,paired_speedup_mad,configure_p50_ms,checksum,primitive_count,tile_count,covered_samples,shaded_samples,indexed_texel_reads");
     bool ok = true;
-    for (const uint32_t scale : {1u, 2u, 4u})
-        ok = runTileScale(cpu, logicalProcessors, scale, workload) && ok;
+    if (g_tileSweepScale != 0) {
+        ok = runTileScale(cpu, logicalProcessors, g_tileSweepScale,
+                          workload) && ok;
+    } else {
+        for (const uint32_t scale : {1u, 2u, 4u})
+            ok = runTileScale(cpu, logicalProcessors, scale, workload) && ok;
+    }
     g_tileSize = 16;
     return ok;
 }
@@ -1797,6 +1818,23 @@ int main(int argc, char** argv) {
             perspectiveOnly = true;
         } else if (argument == "--tile-sweep") {
             tileSweep = true;
+        } else if (argument == "--tile-scale" && i + 1 < argc) {
+            const std::string value = argv[++i];
+            if (value != "1" && value != "2" && value != "4") {
+                std::fprintf(stderr, "invalid tile-sweep scale: %s\n",
+                             value.c_str());
+                return 2;
+            }
+            g_tileSweepScale = static_cast<uint32_t>(std::stoul(value));
+        } else if (argument == "--tile-workers" && i + 1 < argc) {
+            const std::string value = argv[++i];
+            if (value != "1" && value != "2" && value != "4" &&
+                value != "8") {
+                std::fprintf(stderr, "invalid tile-sweep worker count: %s\n",
+                             value.c_str());
+                return 2;
+            }
+            g_tileSweepWorkers = static_cast<uint32_t>(std::stoul(value));
         } else if (argument == "--output-modes") {
             outputModes = true;
         } else if (argument == "--aa") {
@@ -1818,6 +1856,11 @@ int main(int argc, char** argv) {
                 "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--palette-only|--mip-cache|--trilinear|--anisotropic|--ewa|--simd|--perspective|--tile-sweep|--output-modes|--aa]\n");
             return 2;
         }
+    }
+    if ((g_tileSweepScale != 0 || g_tileSweepWorkers != 0) && !tileSweep) {
+        std::fprintf(stderr,
+            "--tile-scale and --tile-workers require --tile-sweep\n");
+        return 2;
     }
     makePalette();
     if (paletteOnly) return measurePaletteRebuild() ? 0 : 1;
