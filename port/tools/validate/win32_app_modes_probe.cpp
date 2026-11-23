@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstring>
 #include "demo_entry.h"
-#include "scene_names.h"
+#include "scene_catalog.h"
 #include "voodka_abi.h"
 
 extern "C" int asm_parse_command_line(const char* commandLine);

@@ -7,6 +7,7 @@
 // scene pacing is deterministic and independent of display refresh rate.
 
 #include "platform_abi.h"
+#include "timeline_api.h"
 #include <windows.h>
 
 namespace vk {

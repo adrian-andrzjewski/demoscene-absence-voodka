@@ -1,6 +1,7 @@
 // win32_timeline_probe.cpp - byte-level witness for the production timeline.
 
 #include "platform_abi.h"
+#include "timeline_api.h"
 
 #include <cstdio>
 #include <fstream>

@@ -28,7 +28,8 @@ def nasm_declarations(root: Path) -> tuple[dict[str, list[str]], dict[str, list[
     imports: dict[str, list[str]] = defaultdict(list)
     providers: dict[str, list[str]] = defaultdict(list)
     decorated: list[str] = []
-    roots = (root / "port" / "core", root / "port" / "platform", root / "port" / "tools" / "validate")
+    roots = (root / "port" / "core", root / "port" / "platform",
+             root / "port" / "demo", root / "port" / "tools" / "validate")
     for base in roots:
         if not base.is_dir():
             continue
@@ -94,7 +95,8 @@ def c_linkage_ranges(text: str) -> list[tuple[int, int]]:
 
 def shared_header_declarations(root: Path) -> dict[str, list[str]]:
     declarations: dict[str, list[str]] = defaultdict(list)
-    roots = (root / "port" / "core", root / "port" / "platform")
+    roots = (root / "port" / "core", root / "port" / "platform",
+             root / "port" / "demo")
     for base in roots:
         for path in sorted((*base.rglob("*.h"), *base.rglob("*.hpp"))):
             text = clean_header(path.read_text(encoding="utf-8-sig"))
@@ -111,7 +113,8 @@ def shared_header_declarations(root: Path) -> dict[str, list[str]]:
 
 def production_cpp_references(root: Path) -> set[str]:
     names: set[str] = set()
-    roots = (root / "port" / "core", root / "port" / "platform")
+    roots = (root / "port" / "core", root / "port" / "platform",
+             root / "port" / "demo")
     for base in roots:
         for path in sorted((*base.rglob("*.c"), *base.rglob("*.cc"), *base.rglob("*.cpp"), *base.rglob("*.cxx"))):
             text = clean_header(path.read_text(encoding="utf-8-sig"))
@@ -121,7 +124,8 @@ def production_cpp_references(root: Path) -> set[str]:
 
 def assembly_call_sites(root: Path) -> dict[str, list[str]]:
     calls: dict[str, list[str]] = defaultdict(list)
-    roots = (root / "port" / "core", root / "port" / "platform", root / "port" / "tools" / "validate")
+    roots = (root / "port" / "core", root / "port" / "platform",
+             root / "port" / "demo", root / "port" / "tools" / "validate")
     call_re = re.compile(r"^\s*(call|jmp)\s+(?:near\s+)?([A-Za-z_.$?@][A-Za-z0-9_.$?@]*)\b", re.IGNORECASE)
     for base in roots:
         if not base.is_dir():

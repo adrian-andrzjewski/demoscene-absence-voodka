@@ -2,6 +2,7 @@
 // header; this executable exists to keep C compatibility in the build graph.
 
 #include "voodka_abi.h"
+#include "demo_timeline_abi.h"
 
 int main(void) {
     return sizeof(VoodkaAppStartupConfig) == 64u &&

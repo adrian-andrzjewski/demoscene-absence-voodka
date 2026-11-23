@@ -9,7 +9,8 @@
 // logging stays sparse and correlates cleanly with what is on screen.
 
 #include "platform_abi.h"
-#include "scene_names.h"
+#include "timeline_api.h"
+#include "scene_catalog.h"
 #include "window_title.h"
 #include <windows.h>
 #include <cstdio>
@@ -33,7 +34,7 @@ struct Scene {
 const Scene kScenes[] = {
 #define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label)
 #define VK_CUE(scene, position, effect, label) {position, SceneId::scene, effect},
-#include "../demo/voodka/timeline/scene_catalog.def"
+#include "scene_catalog.def"
 #undef VK_CUE
 #undef VK_SCENE
 };

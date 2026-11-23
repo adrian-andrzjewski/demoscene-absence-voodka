@@ -1,4 +1,4 @@
-// scene_names.h - C++ view of the Demo-owned scene catalog.
+// scene_catalog.h - C++ view of the Demo-owned scene catalog.
 #pragma once
 
 #include <cstddef>
@@ -10,7 +10,7 @@ enum class SceneId : uint8_t {
 #define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) \
     symbol = id,
 #define VK_CUE(scene, modpos, effect, label)
-#include "../demo/voodka/timeline/scene_catalog.def"
+#include "scene_catalog.def"
 #undef VK_CUE
 #undef VK_SCENE
 };
@@ -28,7 +28,7 @@ constexpr SceneDefinition kSceneCatalog[] = {
 #define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) \
     {SceneId::symbol, token, display, start, end, #entry},
 #define VK_CUE(scene, modpos, effect, label)
-#include "../demo/voodka/timeline/scene_catalog.def"
+#include "scene_catalog.def"
 #undef VK_CUE
 #undef VK_SCENE
 };

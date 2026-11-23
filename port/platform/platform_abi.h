@@ -86,24 +86,6 @@ void     timerInit();          // start the QPC epoch and 70 Hz pacing clock
 uint64_t getFrameCounter();   // absolute completed emulated retrace ticks
 void     waitVbl();           // block for the next pacing boundary
 uint64_t getQpcUs();          // monotonic microseconds since timerInit
-void     timelineInit(const char* path); // optional per-frame A/V witness
-void     timelineFrame(uint64_t frame, uint64_t qpcUs, uint32_t modpos);
-void     timelineClose();
-#if defined(VOODKA_REFERENCE_BUILD)
-bool     timelineReplayInit(const char* path, bool fast); // reference capture stimulus
-bool     timelineReplayModPos(uint64_t frame, uint32_t* modpos);
-bool     timelineReplayFast();
-#endif
-
-// ---- progress reporting ------------------------------------------------------
-// Centralized run-progress: updates the window title + structured log whenever
-// the active scene/effect changes (driven by the ModPos timeline). Numeric
-// part terminology remains only where it documents the historical selector.
-void progressInit(void* hwnd);   // set the HWND whose title reflects progress
-void progressUpdate();           // call once per frame (waitVbl); emits on change
-#if defined(VOODKA_REFERENCE_BUILD)
-uint32_t currentFrameModPos();   // ModPos sampled for the current VBL interval
-#endif
 
 // ---- pause / resume (Space key) ----------------------------------------------
 bool isPaused();            // current pause state (1 = paused)

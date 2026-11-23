@@ -1,7 +1,8 @@
 // win32_progress_abi_probe.cpp - decorated vk:: progress ABI witness.
 
-#include "voodka_abi.h"
+#include "demo_timeline_abi.h"
 #include "platform_abi.h"
+#include "timeline_api.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -91,10 +92,37 @@ int main() {
 
     vk_progress_init(nullptr);
     vk::progressInit(nullptr);
+    unsigned sampleCount = 0;
+    char previousExpected[512] = {};
     for (unsigned i = 0; i < sizeof cues / sizeof cues[0]; ++i) {
+        if (i != 0) {
+            g_modpos = cues[i].modpos - 1;
+            g_frame = 17 + sampleCount;
+            g_qpc = 123456 + sampleCount;
+            ++sampleCount;
+            vk_progress_update();
+            vk::progressUpdate();
+            if (g_timeline_calls != static_cast<int>(sampleCount) ||
+                g_reference_timeline_calls != static_cast<int>(sampleCount) ||
+                g_last_frame != g_frame || g_reference_frame != g_frame ||
+                g_last_qpc != g_qpc || g_reference_qpc != g_qpc ||
+                g_last_modpos != g_modpos || g_reference_modpos != g_modpos ||
+                g_log_calls != static_cast<int>(i) ||
+                g_reference_log_calls != static_cast<int>(i) ||
+                std::strcmp(g_log, previousExpected) != 0 ||
+                std::strcmp(g_reference_log, previousExpected) != 0) {
+                std::fprintf(stderr,
+                    "pre-cue boundary %u changed progress early: modpos=0x%x logs=%d/%d previous=%s exact=%s reference=%s\n",
+                    i, g_modpos, g_log_calls, g_reference_log_calls,
+                    previousExpected, g_log, g_reference_log);
+                return 1;
+            }
+        }
+
         g_modpos = cues[i].modpos;
-        g_frame = 17 + i;
-        g_qpc = 123456 + i;
+        g_frame = 17 + sampleCount;
+        g_qpc = 123456 + sampleCount;
+        ++sampleCount;
         g_elapsed = 12.5;
         vk_progress_update();
         vk::progressUpdate();
@@ -105,7 +133,7 @@ int main() {
             "elapsed=00:12.5 modpos=0x%x scene_index=%u\n",
             cues[i].part, cues[i].scene, cues[i].effect,
             cues[i].modpos, i + 1);
-        if (g_timeline_calls != static_cast<int>(i + 1) ||
+        if (g_timeline_calls != static_cast<int>(sampleCount) ||
             g_last_frame != g_frame || g_last_qpc != g_qpc ||
             g_last_modpos != cues[i].modpos ||
             g_log_calls != static_cast<int>(i + 1) ||
@@ -119,7 +147,7 @@ int main() {
                 g_last_modpos, cues[i].modpos, g_log, expected);
             return 1;
         }
-        if (g_reference_timeline_calls != static_cast<int>(i + 1) ||
+        if (g_reference_timeline_calls != static_cast<int>(sampleCount) ||
             g_reference_frame != g_frame || g_reference_qpc != g_qpc ||
             g_reference_modpos != cues[i].modpos ||
             g_reference_log_calls != static_cast<int>(i + 1) ||
@@ -135,15 +163,18 @@ int main() {
                 g_reference_log, expected);
             return 2;
         }
+        std::snprintf(previousExpected, sizeof previousExpected, "%s", expected);
     }
 
     // Timeline emission is per frame, but cue logging is transition-only.
-    ++g_frame;
-    ++g_qpc;
-    g_modpos = cues[12].modpos + 1;
+    g_frame = 17 + sampleCount;
+    g_qpc = 123456 + sampleCount;
+    ++sampleCount;
+    g_modpos = 0x2708; // catalog terminal marker is not a progress cue
     vk_progress_update();
     vk::progressUpdate();
-    if (g_timeline_calls != 14 || g_reference_timeline_calls != 14 ||
+    if (g_timeline_calls != static_cast<int>(sampleCount) ||
+        g_reference_timeline_calls != static_cast<int>(sampleCount) ||
         g_log_calls != 13 || g_reference_log_calls != 13 ||
         g_last_modpos != g_modpos || g_reference_modpos != g_modpos) {
         return 3;

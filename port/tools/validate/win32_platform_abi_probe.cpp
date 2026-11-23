@@ -1,6 +1,7 @@
 // win32_platform_abi_probe.cpp - production decorated C++ ABI witness.
 
 #include "voodka_abi.h"
+#include "demo_timeline_abi.h"
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>

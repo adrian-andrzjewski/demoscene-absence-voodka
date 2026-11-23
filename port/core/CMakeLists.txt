@@ -15,6 +15,11 @@ set(VOODKA_ENGINE_WIN32_ASM
     eos_replace/d3d11_asm_present.asm
 )
 
+# Demo scene progress is policy over the shared Engine clock/audio services.
+set(VOODKA_DEMO_TIMELINE_ASM
+    ../demo/voodka/timeline/bridge_progress.asm
+)
+
 # Demo-bound host/service adapters stay in the Demo closure. The shared audio
 # orchestration is currently coupled to app, timeline, and Demo-owned worker
 # state, so it is not yet an Engine.Platform.Win32 module.
@@ -29,7 +34,6 @@ set(VOODKA_DEMO_PLATFORM_ASM
     ../platform/audio_workers.asm
     ../platform/bridge_arena.asm
     ../platform/bridge_pause.asm
-    ../platform/bridge_progress.asm
     ../platform/bridge_application.asm
     ../platform/timer.asm
     ../platform/audio_dispatch.asm
@@ -98,6 +102,7 @@ set(VOODKA_DEMO_ASM
     parts/p7.asm
     parts/p7_mix.asm
     parts/p8.asm
+    ${VOODKA_DEMO_TIMELINE_ASM}
     ${VOODKA_DEMO_PLATFORM_ASM}
   )
 
@@ -162,7 +167,7 @@ set_source_files_properties(
     eos_replace/boot.asm
     eos_replace/win32_app_modes.asm
     ../platform/bridge_application.asm
-    ../platform/bridge_progress.asm
+    ../demo/voodka/timeline/bridge_progress.asm
     PROPERTIES OBJECT_DEPENDS "${_voodka_scene_catalog}")
 set_source_files_properties(parts/p2.asm parts/p5.asm parts/p7.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/water_ripple_step.inc")
@@ -177,8 +182,9 @@ target_include_directories(voodka_demo_voodka PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/parts"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine"
     "${CMAKE_CURRENT_SOURCE_DIR}/data"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
 )
+target_include_directories(voodka_demo_voodka PRIVATE
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 
 # sine tables are generated at configure->build time before assembling
 add_dependencies(voodka_demo_voodka voodka_sin)

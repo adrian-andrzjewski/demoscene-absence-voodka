@@ -10,7 +10,8 @@
 // pointer from sel_base_table and do base+index addressing.
 
 #include "platform_abi.h"
-#include "scene_names.h"
+#include "timeline_api.h"
+#include "scene_catalog.h"
 #include "pal_range.h"
 #include "p4_raster_reference.h"
 #include <cstdint>

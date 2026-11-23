@@ -7,8 +7,9 @@
 //   returns.
 
 #include "platform_abi.h"
+#include "timeline_api.h"
 #include "demo_entry.h"
-#include "scene_names.h"
+#include "scene_catalog.h"
 #include "window_title.h"
 #if defined(VOODKA_REFERENCE_BUILD)
 #include "enhanced_renderer.h"

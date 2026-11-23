@@ -970,10 +970,12 @@ set_tests_properties(win32.log_api PROPERTIES TIMEOUT 10)
 # formatter and Win32 file handle/write/flush/close boundary byte-for-byte.
 add_executable(win32_timeline_probe
     tools/validate/win32_timeline_probe.cpp
-    platform/timeline.cpp)
+    demo/voodka/timeline/timeline.cpp)
 target_compile_definitions(win32_timeline_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_ASSEMBLY_PLATFORM=1)
-target_include_directories(win32_timeline_probe PRIVATE platform)
+target_include_directories(win32_timeline_probe PRIVATE
+    platform
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_link_libraries(win32_timeline_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.timeline_sink COMMAND win32_timeline_probe)
 set_tests_properties(win32.timeline_sink PROPERTIES TIMEOUT 10)
@@ -1021,8 +1023,8 @@ set_tests_properties(win32.pause_abi PROPERTIES TIMEOUT 10)
 # per-frame timeline calls, elapsed formatting, and transition-only logging.
 add_executable(win32_progress_abi_probe
     tools/validate/win32_progress_abi_probe.cpp
-    platform/progress.cpp
-    platform/bridge_progress.asm
+    demo/voodka/timeline/progress.cpp
+    demo/voodka/timeline/bridge_progress.asm
     core/eos_replace/win32_log_format.asm)
 target_compile_definitions(win32_progress_abi_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_REFERENCE_BUILD=1)
@@ -1065,7 +1067,8 @@ set_tests_properties(win32.music_path PROPERTIES TIMEOUT 10)
 add_executable(win32_app_modes_probe
     tools/validate/win32_app_modes_probe.cpp)
 target_include_directories(win32_app_modes_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/platform")
+    "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_compile_definitions(win32_app_modes_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(win32_app_modes_probe PRIVATE voodka_runtime_test_support kernel32)
@@ -1086,7 +1089,8 @@ set_tests_properties(win32.app_startup PROPERTIES TIMEOUT 10)
 
 add_executable(voodka_abi_header_c_probe
     tools/validate/voodka_abi_header_c.c)
-target_include_directories(voodka_abi_header_c_probe PRIVATE core/inc)
+target_include_directories(voodka_abi_header_c_probe PRIVATE
+    core/inc "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 add_test(NAME abi.header_c COMMAND voodka_abi_header_c_probe)
 
 # Validation witness: exercise the shipped NASM host's logging,
@@ -1109,7 +1113,8 @@ add_executable(win32_platform_abi_probe
 target_compile_definitions(win32_platform_abi_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_platform_abi_probe PRIVATE
-    platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
+    platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_link_libraries(win32_platform_abi_probe PRIVATE kernel32)
 add_test(NAME win32.platform_abi COMMAND win32_platform_abi_probe)
 set_tests_properties(win32.platform_abi PROPERTIES TIMEOUT 10)
@@ -1278,7 +1283,8 @@ add_executable(timer_asm_probe
     core/eos_replace/win32_log.asm)
 target_compile_definitions(timer_asm_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(timer_asm_probe PRIVATE
-    platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
+    platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_link_libraries(timer_asm_probe PRIVATE kernel32)
 add_test(NAME timer.asm_probe COMMAND timer_asm_probe)
 set_tests_properties(timer.asm_probe PROPERTIES TIMEOUT 10)
@@ -1330,7 +1336,8 @@ add_executable(bridge_shutdown_probe
     tools/validate/bridge_shutdown_probe.cpp
     platform/bridge_shutdown.asm)
 target_compile_definitions(bridge_shutdown_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(bridge_shutdown_probe PRIVATE core/inc)
+target_include_directories(bridge_shutdown_probe PRIVATE
+    core/inc "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_link_libraries(bridge_shutdown_probe PRIVATE kernel32)
 add_test(NAME bridge.shutdown COMMAND bridge_shutdown_probe)
 set_tests_properties(bridge.shutdown PROPERTIES TIMEOUT 10)

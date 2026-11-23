@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <windows.h>
 #include "voodka_abi.h"
+#include "demo_timeline_abi.h"
 
 namespace vk {
 

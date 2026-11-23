@@ -6,6 +6,7 @@
 // unchanged when --timeline is not supplied.
 
 #include "platform_abi.h"
+#include "timeline_api.h"
 
 #include <cstdio>
 #include <cstdarg>

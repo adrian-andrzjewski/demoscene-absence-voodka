@@ -231,8 +231,6 @@ uint32_t vk_platform_load_internal_file_impl(const char* name);
 const void* vk_platform_archive_bytes_impl(void);
 uint64_t vk_platform_archive_size_impl(void);
 
-void vk_progress_init(void* hwnd);
-void vk_progress_update(void);
 void vk_app_log_cpu_renderer_impl(int32_t selected_or_error,
                                   int32_t requested_mode);
 void vk_pause_toggle_impl(void);
@@ -258,11 +256,6 @@ int32_t vk_diagnostics_readback_enabled_impl(void);
 void vk_log_init(void);
 void vk_log_flush(void);
 void vk_log_shutdown(void);
-void vk_timeline_init(const char* path);
-void vk_timeline_frame(uint64_t frame,
-                       uint64_t qpc_us,
-                       uint32_t modpos);
-void vk_timeline_close(void);
 
 // Application-mode adapters are owned by the Demo/product composition. Init
 // functions return 1 on success and 0 on failure; shutdown_and_exit does not

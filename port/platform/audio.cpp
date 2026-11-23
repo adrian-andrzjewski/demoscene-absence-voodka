@@ -19,6 +19,7 @@
 //    so the demo timeline still advances without a sound device.
 
 #include "platform_abi.h"
+#include "timeline_api.h"
 #include <windows.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>

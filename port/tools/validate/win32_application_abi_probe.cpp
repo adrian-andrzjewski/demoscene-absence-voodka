@@ -6,6 +6,7 @@
 // while making the shipped NASM bridge independently testable.
 
 #include "voodka_abi.h"
+#include "demo_timeline_abi.h"
 
 #include <cstdint>
 #include <cstddef>

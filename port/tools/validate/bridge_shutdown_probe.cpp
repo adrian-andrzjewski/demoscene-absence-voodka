@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstdio>
 #include "voodka_abi.h"
+#include "demo_timeline_abi.h"
 
 extern "C" {
 void vk_shutdown_input();
