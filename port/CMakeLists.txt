@@ -71,6 +71,53 @@ set(VOODKA_DATA_DIR "${CMAKE_BINARY_DIR}/data")
 set(VOODKA_DAT "${VOODKA_DATA_DIR}/vodka.dat")
 set(VOODKA_MOD "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
 
+# Resolve manifest-listed files at configure time so build tools can schedule
+# archive regeneration when a payload changes. The manifest format starts
+# with a count; WORLD.TXT also has one non-input output-name line after it.
+function(voodka_manifest_inputs output_var manifest base_directory skip_after_count strip_dane_prefix)
+    file(STRINGS "${manifest}" _manifest_lines)
+    if(NOT _manifest_lines)
+        message(FATAL_ERROR "Asset manifest is missing or empty: ${manifest}")
+    endif()
+    list(POP_FRONT _manifest_lines _declared_count)
+    if(NOT _declared_count MATCHES "^[0-9]+$")
+        message(FATAL_ERROR "Asset manifest has an invalid entry count: ${manifest}")
+    endif()
+    if(skip_after_count GREATER 0)
+        list(SUBLIST _manifest_lines ${skip_after_count} -1 _manifest_lines)
+    endif()
+    list(LENGTH _manifest_lines _actual_count)
+    if(NOT "${_actual_count}" STREQUAL "${_declared_count}")
+        message(FATAL_ERROR
+            "Asset manifest ${manifest} declares ${_declared_count} inputs but lists ${_actual_count}")
+    endif()
+
+    set(_resolved_inputs)
+    foreach(_entry IN LISTS _manifest_lines)
+        string(STRIP "${_entry}" _entry)
+        string(REPLACE "\\" "/" _entry "${_entry}")
+        if(strip_dane_prefix)
+            if(NOT _entry MATCHES "^[Dd][Aa][Nn][Ee]/[^/]+$")
+                message(FATAL_ERROR
+                    "VODKA.TXT entry must be a file under its DANE directory: ${_entry}")
+            endif()
+            string(REGEX REPLACE "^[Dd][Aa][Nn][Ee]/" "" _entry "${_entry}")
+        elseif(_entry MATCHES "(^/|^[A-Za-z]:|(^|/)\.\.(/|$))")
+            message(FATAL_ERROR "Asset manifest input must be relative: ${_entry}")
+        endif()
+
+        set(_input "${base_directory}/${_entry}")
+        if(NOT EXISTS "${_input}")
+            message(FATAL_ERROR "Asset manifest input does not exist: ${_input}")
+        endif()
+        list(APPEND _resolved_inputs "${_input}")
+    endforeach()
+    set("${output_var}" "${_resolved_inputs}" PARENT_SCOPE)
+endfunction()
+
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${VOODKA_MANIFEST}")
+voodka_manifest_inputs(VOODKA_DANE_INPUTS "${VOODKA_MANIFEST}" "${VOODKA_DANE}" 0 TRUE)
+
 # Python is needed only to generate the compressed runtime payload. Keep it
 # optional at configure time so Engine, Toolset, and viewer-only builds do not
 # acquire an unrelated runtime-packaging prerequisite. Python-driven tests are
@@ -124,7 +171,7 @@ add_custom_command(
     OUTPUT "${VOODKA_DAT}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${VOODKA_DATA_DIR}"
     COMMAND vodka_pack "${VOODKA_MANIFEST}" "${VOODKA_DANE}" "${VOODKA_DAT}"
-    DEPENDS vodka_pack "${VOODKA_MANIFEST}"
+    DEPENDS vodka_pack "${VOODKA_MANIFEST}" ${VOODKA_DANE_INPUTS}
     COMMENT "Packing vodka.dat from reference DANE/ (LINKER.PAS semantics)"
     VERBATIM
 )
@@ -174,12 +221,17 @@ endif()
 # ---- VIRTUAL viewer object archive (WORLD.PAS semantics) --------------------
 set(VOODKA_WORLD_MANIFEST
     "${CMAKE_SOURCE_DIR}/../demoscene-absence-voodka-master/VIRTUAL/OBJECTS/WORLD.TXT")
+set(VOODKA_WORLD_SOURCE_DIR
+    "${CMAKE_SOURCE_DIR}/../demoscene-absence-voodka-master/VIRTUAL/OBJECTS")
 set(VOODKA_WORLD "${VOODKA_DATA_DIR}/world")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${VOODKA_WORLD_MANIFEST}")
+voodka_manifest_inputs(VOODKA_WORLD_INPUTS "${VOODKA_WORLD_MANIFEST}"
+    "${VOODKA_WORLD_SOURCE_DIR}" 1 FALSE)
 add_custom_command(
     OUTPUT "${VOODKA_WORLD}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${VOODKA_DATA_DIR}"
     COMMAND world_pack "${VOODKA_WORLD_MANIFEST}" "${VOODKA_WORLD}"
-    DEPENDS world_pack "${VOODKA_WORLD_MANIFEST}"
+    DEPENDS world_pack "${VOODKA_WORLD_MANIFEST}" ${VOODKA_WORLD_INPUTS}
     COMMENT "Packing VIRTUAL objects/world (WORLD.PAS semantics)"
     VERBATIM
 )

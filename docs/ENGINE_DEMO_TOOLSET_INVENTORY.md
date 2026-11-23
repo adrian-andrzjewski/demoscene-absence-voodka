@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-23 16:11 UTC
+**Snapshot:** 2026-11-23 16:24 UTC
 
 **Configuration:** Release
 
@@ -2210,15 +2210,15 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 These outputs and producer/consumer edges were checked in the project's CMake files.
 Paths reflect the configured source/build roots above.
 
-- **voodka_data / vodka_pack:** canonical VODKA.TXT and files under DANE produce `<build>/data/vodka.dat`, isolated to the CMake binary tree. The product/reference/viewer closures request this generator explicitly; it is not an unconditional ALL dependency. See port/CMakeLists.txt and port/tools/vodka_pack/vodka_pack.cpp.
+- **voodka_data / vodka_pack:** canonical VODKA.TXT and all 76 listed DANE files produce `<build>/data/vodka.dat`, isolated to the CMake binary tree. The manifest is a configure dependency and every listed asset is a file dependency. Product/reference/viewer closures request this generator explicitly; it is not an unconditional ALL dependency. See port/CMakeLists.txt and port/tools/vodka_pack/vodka_pack.cpp.
 - **voodka_embedded_payloads / compress_assets.py:** vodka.dat and music/amnezja2.mod produce generated/voodka_payload.bin and generated/voodka_payload_sizes.inc in the CMake binary tree; embedded_runtime.asm is configured from core/eos_replace/embedded_runtime.asm.in.
 - **voodka_shaders / d3d11_shader_compile:** the shader compiler source emits generated/voodka_present_vs.cso and generated/voodka_present_ps.cso; d3d11_shader_paths.inc is configured from its template and consumed by assembly.
-- **voodka_world / world_pack:** WORLD.TXT and its listed V3D inputs produce `<build>/data/world`; VIRTUAL and the asset viewer stage it next to their executables.
+- **voodka_world / world_pack:** WORLD.TXT and both listed V3D inputs are configure/file dependencies for `<build>/data/world`; VIRTUAL and the asset viewer stage it next to their executables.
 - **voodka_sin / sin_tables:** generates `<build>/generated/sin_tables.asm`; the tracked `core/inc/sin_tables.asm` remains the byte-identity baseline, not a build output.
 - **extract_v3d_assets / extract_v3d:** vodka.dat is extracted into the asset-viewer binary directory and a .stamp gates the viewer and parser selftest.
 - **Runtime binaries:** runtime, library, and archive outputs are rooted at the CMake binary tree's `bin/<CONFIG>` directory. The explicit config path also keeps independent binary trees separate.
 
-**Incremental dependency gap:** the current vodka_data command declares vodka_pack and VODKA.TXT, but not the DANE files read by the manifest. The voodka_world command declares world_pack and WORLD.TXT, but not the listed V3D inputs. Editing an asset may therefore leave a stale archive in an incremental build. Checklist item B10 adds these manifest-listed inputs; generated outputs already live in isolated CMake binary trees.
+**Incremental dependency contract:** changing a manifest reconfigures CMake; changing a listed DANE or V3D file rebuilds only its owning archive. Unlisted files do not trigger these packers. The configure step validates each manifest count and every resolved input path.
 
 ## Registered CTest tests
 
