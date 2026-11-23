@@ -5,7 +5,7 @@
 ; 567-vertex model space. Per-face texture mapping over 4 textures (sw.inc,
 ; v_txr1.inc, proc.inc, metal.inc) with three mapping modes (plane-pkt,
 ; phong-n_rot, standard-pos). P4's active bounded textured-triangle rasterizer
-; is in the platform layer.
+; is in the Demo scene module `demo/voodka/scenes/p4/p4_raster.asm`.
 ; Euler-angle object (ob1..9) + camera (ca1..9) rotation matrices, a 2,964-key
 ; camera path (vodka 74 -> trasa.dat; swing-clamp ruchow=2,951), a scrolling
 ; logo overlay and a picture + flash outro.

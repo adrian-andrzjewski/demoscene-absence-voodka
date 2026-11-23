@@ -1150,11 +1150,12 @@ set_tests_properties(win32.platform_abi PROPERTIES TIMEOUT 10)
 # against the C++ reference algorithm on deterministic triangle cases.
 add_executable(processorek_nevosolek_raster_probe
     tools/validate/p4_raster_probe.cpp
-    platform/p4_raster.asm)
+    demo/voodka/scenes/p4/p4_raster.asm)
 target_compile_definitions(processorek_nevosolek_raster_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(processorek_nevosolek_raster_probe PRIVATE
     platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace"
-    "${CMAKE_SOURCE_DIR}/core/engine")
+    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4")
 add_test(NAME processorek_nevosolek.raster COMMAND processorek_nevosolek_raster_probe)
 set_tests_properties(processorek_nevosolek.raster PROPERTIES TIMEOUT 10)
 

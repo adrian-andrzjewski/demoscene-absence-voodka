@@ -116,7 +116,7 @@ both the default enhanced and explicit exact P5 exit runs pass.
 | P1, oko + szklo | Indexed 2D composition with textured triangle calls into `tm_face`; palette fades and image/shape operations. Port: [`p1.asm`](../port/core/parts/p1.asm), [`txtr.asm`](../port/core/engine/txtr.asm), [`v2d.asm`](../port/core/engine/v2d.asm). | Dissolve/shape sequence, logo selection, and palette timing. |
 | P2, swiatynia city | 212-record VR world. Shared camera matrix, visibility, world painter sort, object preparation, face sorting/draw dispatch, then `tm_face`. Port: [`p2.asm`](../port/core/parts/p2.asm), [`p2loop.asm`](../port/demo/voodka/scenes/shared_vr/p2loop.asm), [`p2draw.asm`](../port/demo/voodka/scenes/shared_vr/p2draw.asm). | Camera/still selection, world angles, sun, drops, and the stadium's distinct water/picture stage in [`water.p2.inc`](../port/demo/voodka/scenes/p2/water.p2.inc). World lighting is baked into indexed assets. |
 | P3, tunel + wygibasy | Tunnel/mesh transforms and painter ordering use shared engine routines; a scene-local mapped face routine and palette ramp produce the tunnel image. Port: [`p3.asm`](../port/core/parts/p3.asm). | Tunnel lookup/deformation, row/face mapping, palette construction, and scroll/copy order. |
-| P4, processorek Nevosolek | Multi-mesh object composition. Reuses engine normal calculation, normal rotation, and sorting, but owns mesh assembly, camera/object transforms, projection, material selection, and draw order. Production raster entry is [`p4_raster.asm`](../port/platform/p4_raster.asm); [`p4_raster_reference.h`](../port/platform/p4_raster_reference.h) is its C++ parity model. | Composite mesh offsets, camera path, face palette offset, logo/picture passes, and the legacy painter traversal. |
+| P4, processorek Nevosolek | Multi-mesh object composition. Reuses engine normal calculation, normal rotation, and sorting, but owns mesh assembly, camera/object transforms, projection, material selection, and draw order. Production raster entry is [`p4_raster.asm`](../port/demo/voodka/scenes/p4/p4_raster.asm); [`p4_raster_reference.h`](../port/demo/voodka/scenes/p4/p4_raster_reference.h) is its C++ parity model. | Composite mesh offsets, camera path, face palette offset, logo/picture passes, and the legacy painter traversal. |
 | P5, torus ustep village | 45-record VR world routed through the same port loop and face mapper as P2. It has its own world/camera data and sort-key shift. Port: [`p5.asm`](../port/core/parts/p5.asm), [`p5_world.inc`](../port/demo/voodka/scenes/p5/p5_world.inc). | Torus morphing, mirror bake, render-to-texture water, and the order of torus, mirror, and water passes in [`water.p5.inc`](../port/demo/voodka/scenes/p5/water.p5.inc). |
 | P6, gratki | Direct indexed bump-map effect with scene-owned offset/state updates. Port: [`p6.asm`](../port/core/parts/p6.asm). | Bump offsets, source image/palette, and frame-to-frame state. |
 | P7, gratki + woda | Height-field ripple update and indexed image mapping; the 160x100 image is expanded to the 320x200 target. Port: [`water.inc`](../port/core/inc/water.inc), [`p7.asm`](../port/core/parts/p7.asm). | Seven phase-specific image/palette pairs, page swapping, draw-before-update ordering, and fades. `vk_p7_mix` has its own scalar/AVX2 implementation. |
@@ -1015,8 +1015,9 @@ scene-kernel parity captures.
 The working P3/P4/P8 TASM files have the same hashes as their protected
 `reference/source/` copies. Their source `face` labels are at
 `CODE/P3/P3.ASM:777`, `CODE/P4/P4.ASM:1487`, and `CODE/P8/P8.ASM:1573`;
-the corresponding port paths are `p3.asm:1108`, `p4_raster.asm:48` plus its
-paired `p4_raster_reference.h`, and `p8_more.asm:440`.
+the corresponding port paths are `p3.asm:1108`,
+`demo/voodka/scenes/p4/p4_raster.asm:48` plus its paired
+`demo/voodka/scenes/p4/p4_raster_reference.h`, and `p8_more.asm:440`.
 
 | Mechanic | P3 | P4 | P8 |
 |---|---|---|---|
@@ -1080,7 +1081,7 @@ both texture streams; P4/P8 keep their own viewport clipping, row transitions,
 span direction, and specialized indexed-pixel kernels.
 
 The macro callers are P3 [`p3.asm`](../port/core/parts/p3.asm), P4's bounded
-NASM scanner [`p4_raster.asm`](../port/platform/p4_raster.asm), and P8
+NASM scanner [`p4_raster.asm`](../port/demo/voodka/scenes/p4/p4_raster.asm), and P8
 [`p8_more.asm`](../port/core/parts/p8_more.asm). Their source files declare
 the include dependency in CMake so an incremental build reassembles every
 consumer when the shared arithmetic changes. The direct test
@@ -1399,11 +1400,10 @@ primitive/tile references.
 
 #### P7.1 Runtime kernel inventory and cleanup decision
 
-`port/core/CMakeLists.txt` compiles the scene entry points and shared NASM
-engine into `voodka_core`; `port/platform/CMakeLists.txt` links that library
-into both `VOODKA` and `VOODKA_REFERENCE`. The shipped platform adds
-`p4_raster.asm`, while the reference platform keeps its C++ parity implementation
-in `p4_raster_reference.h`/`bridge.cpp`. Renderer probes and self-tests are
+`port/core/CMakeLists.txt` compiles the scene entry points, shared NASM engine,
+and Demo P4 raster module into `voodka_demo_voodka`; `port/platform/CMakeLists.txt`
+composes that archive into `VOODKA` and `VOODKA_REFERENCE`. Demo.Reference's
+bridge uses the C++ parity implementation in `p4_raster_reference.h`. Renderer probes and self-tests are
 separate targets in `port/CMakeLists.txt` and remain available as references.
 
 The call-site inventory found one superseded production kernel: the historical
@@ -1423,7 +1423,7 @@ roles and were not removed:
 | `txtr.asm:vk_tm_face` | Called directly by P1; called by the shared P2/P5 object drawer for the exact indexed route and exact fallback. | Keep. The enhanced route submits a separate immutable triangle while exact replay still needs this kernel. |
 | `p2draw.asm` | Called from the P2/P5 VR-world render loop; selects exact `vk_tm_face` or enhanced submission at the object-draw boundary. | Keep. It owns shared face traversal and route selection, not a redundant raster implementation. |
 | P3 `face` | Called from P3's rolling-screen mesh pass; performs the two-texture wrapping sum and its own directional spans. | Keep. Its attributes and byte operation differ from the single-texture routes. |
-| P4 `vk_processorek_nevosolek_draw_triangle` | Called from P4 `show`; production NASM entry in `port/platform/p4_raster.asm`, parity implementation in the reference target. | Keep. This is the active bounded P4 rasterizer and has independent raster and complete-frame parity coverage. |
+| P4 `vk_processorek_nevosolek_draw_triangle` | Called from P4 `show`; production NASM entry in `port/demo/voodka/scenes/p4/p4_raster.asm`, parity implementation in Demo.Reference. | Keep. This is the active bounded P4 rasterizer and has independent raster and complete-frame parity coverage. |
 | P8 `face` | Called by P8's sorted mesh draw; uses P8-owned texture and screen state. | Keep. Similar coverage setup does not establish the same traversal or pixel contract. |
 | P2/P5/P7 water and P6 bump/P7 phase mix | Called in scene-owned update/presentation order. P2/P5/P7 share only the already-extracted ripple recurrence. | Keep scene-local loops. Their dimensions, buffers, palette timing, composition, and synchronization differ. |
 
@@ -1513,8 +1513,8 @@ evidence and run results are recorded in the corresponding checklist sections.
 | Shared engine | `demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM`, `MROTATE.PM`, `PERSP.PM`, `BITSORT.PM`, `NORMALS.PM` | `port/core/engine/engine.asm`, `mrotate.asm`, `persp.asm`, `normals.asm` |
 | VR worlds | `CODE/INC/VIRTUAL.INC`, `VIRTUAL2.INC`, `OBJECTS.PM`, `OBJECTS2.PM`, `CODE/P2/P2.AS^`, `CODE/P5/P5.AS^` | Engine: `port/core/engine/{vprep,vrot,vvis}.asm`; Demo: `port/demo/voodka/scenes/shared_vr/{p2loop,p2draw}.asm`, `port/demo/voodka/scenes/p2/{p2path,p2world}.asm`, `port/core/parts/{p2,p5}.asm` |
 | Shared textured face | `CODE/INC/TXTR.ASM`; P1 and `OBJECTS.PM` calls | `port/core/engine/txtr.asm`; `port/core/parts/p1.asm` |
-| P3/P4/P8 renderers | `CODE/P3/P3.ASM`, `CODE/P4/P4.ASM`, `CODE/P8/P8.ASM` | `port/core/parts/p3.asm`, `p4.asm`, `p8_more.asm`; `port/platform/p4_raster.asm` and its reference model |
+| P3/P4/P8 renderers | `CODE/P3/P3.ASM`, `CODE/P4/P4.ASM`, `CODE/P8/P8.ASM` | `port/core/parts/p3.asm`, `p4.asm`, `p8_more.asm`; `port/demo/voodka/scenes/p4/p4_raster.asm` and its reference model |
 | Water and bump effects | `CODE/P2/WATER`, `CODE/P5/WATER.PM`, `CODE/P6/P6.AS^`, `CODE/P7/WATER.PM` | `port/demo/voodka/scenes/p2/water.p2.inc`, `port/demo/voodka/scenes/p5/water.p5.inc`, `port/demo/voodka/scenes/p6/p6.asm`; `port/core/inc/water.inc`, `port/core/parts/p7.asm` |
-| Enhanced/render output | N/A | `port/platform/enhanced_renderer.h/.cpp`, `port/core/engine/render_state.h/.inc`, `port/platform/d3d11_present.cpp`, `port/platform/p4_raster_reference.h` |
+| Enhanced/render output | N/A | `port/platform/enhanced_renderer.h/.cpp`, `port/core/engine/render_state.h/.inc`, `port/platform/d3d11_present.cpp`; P4 raster reference model: `port/demo/voodka/scenes/p4/p4_raster_reference.h` |
 | Adjacent model tools | `VIRTUAL/OBJECTS/WORLD.PAS`, `CODE/WORLD` | `port/tools/world_pack`, `port/tools/asset_viewer` |
 

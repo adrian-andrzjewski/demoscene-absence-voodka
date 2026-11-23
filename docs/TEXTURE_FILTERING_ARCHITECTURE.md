@@ -25,7 +25,7 @@ Build the enhanced renderer around explicit texture metadata, a palette snapshot
 
 ### Exact production path
 
-The shipped VOODKA executable uses the assembly renderer. The shared triangle mapper steps fixed-point texture attributes along scanlines and spans, then fetches one 8-bit texel index. P4 has a separate mapper with its own palette-index shade arithmetic. Those semantics are part of the legacy image and must remain available. See [txtr.asm](../port/core/engine/txtr.asm#L1) and [P4 raster reference](../port/platform/p4_raster_reference.h#L123).
+The shipped VOODKA executable uses the assembly renderer. The shared triangle mapper steps fixed-point texture attributes along scanlines and spans, then fetches one 8-bit texel index. P4 has a separate mapper with its own palette-index shade arithmetic. Those semantics are part of the legacy image and must remain available. See [txtr.asm](../port/core/engine/txtr.asm#L1) and [P4 raster reference](../port/demo/voodka/scenes/p4/p4_raster_reference.h#L123).
 
 The D3D11 assembly and C++ presenters use point sampling with clamp addressing to enlarge the indexed framebuffer. This is presentation scaling, separate from material texture filtering. Keep it point-filtered to preserve the source pixel grid. See [assembly presenter](../port/core/eos_replace/d3d11_asm_present.asm#L649) and [C++ presenter](../port/platform/d3d11_present.cpp#L204).
 

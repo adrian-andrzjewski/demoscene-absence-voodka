@@ -43,7 +43,6 @@ set(VOODKA_DEMO_PLATFORM_ASM
     ../platform/bridge_file_input.asm
     ../platform/bridge_shutdown.asm
     ../platform/bridge_log.asm
-    ../platform/p4_raster.asm
     ../platform/win32_d3d_dispatch.asm
 )
 
@@ -97,6 +96,7 @@ set(VOODKA_DEMO_ASM
     parts/p2.asm
     parts/p3.asm
     parts/p4.asm
+    ../demo/voodka/scenes/p4/p4_raster.asm
     parts/p5.asm
     parts/p6.asm
     parts/p7.asm
@@ -206,7 +206,7 @@ set_property(SOURCE parts/p2.asm APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/water.p2.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/p2_watertab.asm")
 set_property(SOURCE parts/p5.asm APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/p5_world.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/p5_trasa.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/water.p5.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/p5_tablica3.asm")
-set_source_files_properties(../platform/p4_raster.asm PROPERTIES
+set_source_files_properties(../demo/voodka/scenes/p4/p4_raster.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/scanline_setup.inc")
 
 # NASM include paths

@@ -156,9 +156,10 @@ The NASM helper clips each row before writing and has no floating-point work
 in its pixel loop. `processorek_nevosolek.raster` compares complete frame
 buffers against the C++ source model, including clipped and overflow cases.
 
-In the port, P4 `show` submits its prepared face to the bounded platform
-scanner in `port/platform/p4_raster.asm`; the reference target uses the paired
-C++ model in `p4_raster_reference.h`. The unused in-file P4 `face` body and its
+In the port, P4 `show` submits its prepared face to the bounded Demo P4
+scanner in `port/demo/voodka/scenes/p4/p4_raster.asm`; the reference target
+uses the paired C++ model in `port/demo/voodka/scenes/p4/p4_raster_reference.h`.
+The unused in-file P4 `face` body and its
 private scratch have been removed. The canonical TASM source remains in the
 original source tree, while the active scan converter and P4 scene contract
 remain unchanged.

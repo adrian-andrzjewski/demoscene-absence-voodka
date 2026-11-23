@@ -109,7 +109,7 @@ about 25.7x faster. These results favor measured, kernel-specific dispatch over
 an AVX2-wide default. See
 [the SIMD assessment](CPU_RENDERER_MODERNIZATION.md#implemented-initial-simd-slice-2026-11-19).
 
-The current [P4 exact rasterizer](../port/platform/p4_raster.asm#L1) uses
+The current [P4 exact rasterizer](../port/demo/voodka/scenes/p4/p4_raster.asm#L1) uses
 signed integer division to calculate slopes during setup and advances packed
 UV values with integer additions in the pixel loop. It contains no floating
 point division in that loop. An older statement in the CPU modernization

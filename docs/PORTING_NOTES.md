@@ -204,7 +204,8 @@ pointer advancement.**
   eligible work through the exact path, while presenter failure keeps the
   completed indexed frame. See [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md)
   for the route matrix and limits.
-- P4 `show` calls the bounded platform rasterizer in `platform/p4_raster.asm`.
+- P4 `show` calls the bounded Demo rasterizer in
+  `demo/voodka/scenes/p4/p4_raster.asm`.
   Its unused duplicate in-file rasterizer and private scratch have been
   removed from `core/parts/p4.asm`; the canonical TASM source and C++ parity
   model remain available for reference and the production-kernel/full-frame

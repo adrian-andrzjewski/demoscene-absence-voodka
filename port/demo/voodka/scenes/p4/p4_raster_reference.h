@@ -1,8 +1,8 @@
 #pragma once
 
-// C++ model of CODE/P4/P4.ASM's integer face scan converter. This is used by
-// VOODKA_REFERENCE and the NASM raster probe; the shipped renderer remains
-// the assembly implementation in p4_raster.asm.
+// Demo P4 integer face scan converter model. VOODKA_REFERENCE uses this for
+// its exact-compatible callback, and Toolset validation compares it with the
+// shipped NASM implementation in p4_raster.asm.
 
 #include <algorithm>
 #include <cstddef>
