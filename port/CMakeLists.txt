@@ -1280,7 +1280,7 @@ add_test(NAME timer.asm_probe COMMAND timer_asm_probe)
 set_tests_properties(timer.asm_probe PROPERTIES TIMEOUT 10)
 
 # Phase 3B.6.7C.2 bridge gate: exercise NASM selector, palette, present, and
-# fixed-arena-pointer C ABI services.
+# fixed-arena-pointer and capacity C ABI services.
 add_executable(bridge_services_probe
     tools/validate/bridge_services_probe.cpp
     platform/bridge_services.asm)

@@ -940,9 +940,10 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
 
     // ---- self-test or run the demo core (assembly) --------------------------
     uint8_t* ab = vk::arena();
+    const uint64_t arenaBytes = vk::arenaSize();
     int rcode = 0;
 #if !defined(VOODKA_REFERENCE_BUILD)
-    rcode = asm_voodka_run_mode(ab, 64ull * 1024 * 1024, &DemoStart32);
+    rcode = asm_voodka_run_mode(ab, arenaBytes, &DemoStart32);
 #else
 #if defined(VOODKA_REFERENCE_BUILD)
     std::string cmdline = commandLine ? commandLine : "";
@@ -978,7 +979,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         vk::logPrint("[app] arena=%p starting demo core\n", (void*)ab);
         SetUnhandledExceptionFilter(&vk_crash_report);
         const VoodkaDemoEntryFn demoEntry = &DemoStart32;
-        rcode = demoEntry(ab, 64ull * 1024 * 1024);
+        rcode = demoEntry(ab, arenaBytes);
     }
 #endif
 

@@ -11,6 +11,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// The host reserves one fixed arena for the lifetime of the Demo callback.
+// This capacity is part of the x64 product contract, not an allocation hint.
+#define VOODKA_ARENA_SIZE_BYTES UINT64_C(0x04000000)
+
 #if defined(__cplusplus)
 #define VOODKA_ABI_ASSERT(condition, message) static_assert(condition, message)
 #else
@@ -85,10 +89,13 @@ VOODKA_ABI_ASSERT(sizeof(ProcessorekNevosolekDrawArgs) == 64,
 extern "C" {
 #endif
 
-// The arena is owned by the platform host. Its base and returned pointers are
-// borrowed until platform shutdown. Allocation returns a 32-bit arena offset,
-// or zero on failure; free marks an offset released without reclaiming memory.
+// Engine memory view: the host-owned arena is borrowed until platform
+// shutdown. Size is zero when no arena is active.
 uint64_t vk_arena_get(void);
+uint64_t vk_arena_size(void);
+
+// Demo/EOS compatibility allocator: return a zeroed 16-byte-aligned 32-bit
+// offset; free does not reclaim bump-allocator storage.
 uint32_t vk_arena_alloc(uint32_t bytes);
 void vk_arena_free(uint32_t offset);
 
@@ -185,6 +192,7 @@ int32_t vk_input_quit_requested_impl(void);
 int32_t vk_platform_init_impl(void);
 void vk_platform_shutdown_impl(void);
 uint8_t* vk_platform_arena_base_impl(void);
+uint64_t vk_platform_arena_size_impl(void);
 uint32_t vk_platform_arena_alloc_impl(uint32_t bytes);
 void vk_platform_arena_free_impl(uint32_t offset);
 uint32_t vk_platform_load_internal_file_impl(const char* name);

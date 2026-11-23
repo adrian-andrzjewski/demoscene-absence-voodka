@@ -6,6 +6,10 @@
 %ifndef VOODKA_ABI_INC
 %define VOODKA_ABI_INC
 
+; Keep synchronized with VOODKA_ARENA_SIZE_BYTES in voodka_abi.h. The arena
+; provider probe checks the runtime capacity against that C ABI constant.
+%define VOODKA_ARENA_SIZE_BYTES         0x04000000
+
 %define VOODKA_APP_CFG_HWND              0
 %define VOODKA_APP_CFG_REC_DIR            8
 %define VOODKA_APP_CFG_DIAG_DIR           16

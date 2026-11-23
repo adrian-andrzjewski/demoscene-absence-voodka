@@ -8,10 +8,12 @@
 extern "C" void vk_log_printf(const char*, ...) {}
 
 int main() {
+    if (vk_platform_arena_size_impl() != 0) return 13;
     if (!vk_platform_init_impl()) return 1;
 
     uint8_t* base = vk_platform_arena_base_impl();
     if (!base) return 2;
+    if (vk_platform_arena_size_impl() != VOODKA_ARENA_SIZE_BYTES) return 14;
 
     const uint32_t first = vk_platform_arena_alloc_impl(1);
     // The archive is decoded into the arena during platformInit, so normal
@@ -43,6 +45,7 @@ int main() {
 
     vk_platform_shutdown_impl();
     if (vk_platform_arena_base_impl() != nullptr ||
+        vk_platform_arena_size_impl() != 0 ||
         vk_platform_archive_bytes_impl() != nullptr ||
         vk_platform_archive_size_impl() != 0) return 12;
     return 0;

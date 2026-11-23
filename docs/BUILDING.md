@@ -552,7 +552,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `win32_log_format_probe` | Phase 3B.6.4-5 byte-level MSVC-oracle comparison for NASM integer/string/pointer/fixed-float formatting (CTest `win32.log_format`) |
 | `win32_log_api_probe` | Phase 3B.6.4 real production `vk::logPrint` va_list/formatter/sink integration witness (CTest `win32.log_api`) |
 | `win32_timeline_probe` | Phase 3B.6.6 byte-level production NASM timeline formatter/file-sink witness (CTest `win32.timeline_sink`) |
-| `win32_arena_probe` | Phase 3B.6.7A/C.6.1 production NASM arena/embedded-archive service, decorated `vk::` namespace ABI, copy, alignment, and teardown witness (CTest `win32.arena_service`) |
+| `win32_arena_probe` | Production NASM arena/embedded-archive service, live 64 MiB capacity, copy, 16-byte alignment, and teardown witness (CTest `win32.arena_service`) |
 | `win32_input_abi_probe` | Phase 3B.6.7C.6.2 production decorated `vk::` input ABI, worker, key-map, ESC, and quit-state witness (CTest `win32.input_abi`) |
 | `win32_pause_abi_probe` | Phase 3B.6.7C.6.3 production decorated `vk::` pause ABI, atomic transitions, logging, and audio-pump witness (CTest `win32.pause_abi`) |
 | `win32_progress_abi_probe` | Phase 3B.6.7C.6.4 production decorated `vk::` progress ABI, scene/timeline/formatting and transition-log witness (CTest `win32.progress_abi`) |
@@ -575,7 +575,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `audio_seek_probe` | Phase 3B.6.7B.9.6 NASM pause/seek/producer-ack/ring-flush/prebuffer/resume transaction with real producer and consumer helpers (CTest `audio.seek`) |
 | `audio_workers_probe` | Phase 3B.6.7B.9.5 NASM worker startup, prebuffer, rollback, join, `CreateThread`/wait/close ownership, early-exit and failure paths (CTest `audio.workers`) |
 | `timer_asm_probe` | Phase 3B.6.7C.1 NASM QPC initialization, 70 Hz pacing, pause parking, and per-frame hook gate (CTest `timer.asm_probe`) |
-| `bridge_services_probe` | Phase 3B.6.7C.2 NASM selector, arena, palette, present, and fixed-overlay-pointer ABI gate (CTest `bridge.services`) |
+| `bridge_services_probe` | NASM selector, arena base/capacity, palette, present, and fixed-overlay-pointer ABI gate (CTest `bridge.services`) |
 | `bridge_timing_audio_probe` | Phase 3B.6.7C.3 NASM wait-vbl delta, ModPos, elapsed-audio, playback, and seek ABI gate (CTest `bridge.timing_audio`) |
 | `bridge_file_probe` | Phase 3B.6.7C.4 NASM archive/file forwarding and unknown/null diagnostic gate (CTest `bridge.file`) |
 | `bridge_input_probe` | Phase 3B.6.7C.4 NASM 128-byte normalized key-map copy and bounds gate (CTest `bridge.input`) |
@@ -591,7 +591,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `VOODKA` shutdown coordinator | Phase 3B.6.1 production NASM atomic shutdown claim, teardown ordering, window destruction, log close, and quit-to-ExitProcess handoff; reference retains C++ behavior |
 | `VOODKA` crash formatter | Phase 3B.6.2 production NASM exception-record/context formatting and log-flush handoff; reference retains the C++ formatter |
 | `VOODKA` log sink | Phase 3B.6.3 production NASM path/file/critical-section/write/flush/close sink; Phase 3B.6.4-6 NASM integer/string/pointer/fixed-float/timeline formatting and file output; reference/VIRTUAL retain C++ paths |
-| `VOODKA` arena/archive service | Phase 3B.6.7A production NASM 64 MiB arena, embedded archive access, aligned zeroed allocation, and cached `Load_internal_file`; reference/VIRTUAL retain C++ paths |
+| `VOODKA` arena/archive service | Production NASM 64 MiB arena; `vk_arena_get`/`vk_arena_size` expose the live base/capacity to the Demo callback; embedded archive access, aligned zeroed allocation, and cached `Load_internal_file`; reference/VIRTUAL retain C++ paths |
 | `VOODKA` soundtrack path service | Phase 3B.6.7B.1 production NASM embedded-module identity and stable `const char*` audio handoff; reference retains the C++ resolver |
 | `VOODKA` mode/entry dispatcher | Phase 3B.6.7B.2 production NASM selector precedence, part-start ModPos table, self-test/audio-check modes, crash-filter handoff, and product-supplied Demo callback result propagation |
 | `VOODKA` startup coordinator | Phase 3B.6.7B.3 production NASM progress/input/arena/timing/audio/presenter/diagnostic/automation order and ordinary-failure rollback; reference retains C++ behavior |

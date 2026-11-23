@@ -9,8 +9,8 @@ BITS 64
 DEFAULT REL
 
 %include "win64_abi.inc"
+%include "voodka_abi.inc"
 
-%define kArenaSize              0x04000000
 %define kArenaCursorStart       0x00040000
 
 %define MEM_COMMIT              0x00001000
@@ -32,6 +32,7 @@ extern voodka_decode_embedded_asset
 global asm_arena_platform_init
 global asm_arena_platform_shutdown
 global asm_arena_base
+global asm_arena_size
 global asm_arena_alloc
 global asm_arena_free
 global asm_arena_load_internal_file
@@ -65,7 +66,7 @@ asm_arena_platform_init:
         jne     .already_ready
 
         xor     ecx, ecx
-        mov     edx, kArenaSize
+        mov     edx, VOODKA_ARENA_SIZE_BYTES
         mov     r8d, MEM_RESERVE | MEM_COMMIT
         mov     r9d, PAGE_READWRITE
         call    VirtualAlloc
@@ -159,6 +160,16 @@ asm_arena_base:
         mov     rax, [rel asm_arena_base_ptr]
         ret
 
+; uint64_t asm_arena_size(void) -- zero until the arena is active.
+asm_arena_size:
+        cmp     qword [rel asm_arena_base_ptr], 0
+        je      .inactive
+        mov     rax, VOODKA_ARENA_SIZE_BYTES
+        ret
+.inactive:
+        xor     eax, eax
+        ret
+
 ; uint32_t asm_arena_alloc(uint32_t bytes)
 asm_arena_alloc:
         push    rbp
@@ -173,7 +184,7 @@ asm_arena_alloc:
         mov     edx, eax
         add     edx, ecx
         jc      .exhausted
-        cmp     edx, kArenaSize
+        cmp     edx, VOODKA_ARENA_SIZE_BYTES
         ja      .exhausted
         mov     [rel asm_arena_cursor], edx
         mov     r8, [rel asm_arena_base_ptr]

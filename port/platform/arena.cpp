@@ -13,6 +13,7 @@
 extern "C" int asm_arena_platform_init(const char* repositoryRoot);
 extern "C" void asm_arena_platform_shutdown(void);
 extern "C" uint8_t* asm_arena_base(void);
+extern "C" uint64_t asm_arena_size(void);
 extern "C" uint32_t asm_arena_alloc(uint32_t bytes);
 extern "C" void asm_arena_free(uint32_t offset);
 extern "C" uint32_t asm_arena_load_internal_file(const char* name);
@@ -27,6 +28,10 @@ const uint32_t kFramebufferOffset = 0x00020000;
 
 uint8_t* arena() {
     return asm_arena_base();
+}
+
+uint64_t arenaSize() {
+    return asm_arena_size();
 }
 
 bool platformInit() {
@@ -87,7 +92,7 @@ namespace vk {
 
 namespace {
 
-constexpr DWORD kArenaSize = 64 * 1024 * 1024;   // 64 MB, plenty for all parts
+constexpr DWORD kArenaSize = static_cast<DWORD>(VOODKA_ARENA_SIZE_BYTES);
 uint8_t* g_arena = nullptr;
 uint32_t g_arenaCursor = 0;
 bool     g_arenaReady = false;
@@ -132,6 +137,7 @@ bool loadArchive() {
 }  // namespace
 
 uint8_t* arena() { return g_arena; }
+uint64_t arenaSize() { return g_arenaReady ? VOODKA_ARENA_SIZE_BYTES : 0; }
 
 // The two VGA overlay regions live at FIXED arena offsets so the NASM core
 // and the D3D presenter agree without further plumbing:

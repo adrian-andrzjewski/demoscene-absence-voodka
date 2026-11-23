@@ -37,14 +37,20 @@ paths, water/bump data, MOD, presentation conversion) see
 
 ## Memory model (the one arena rule)
 
-- The whole demo universe is **one 64 MB arena** (`win32_arena.asm`,
-  `VirtualAlloc`). The demo stores 32-bit `Code32_addr`-relative offsets in
-  dwords; add the qword `Code32_addr` base before dereferencing.
+- The whole demo universe is **one 64 MiB arena** (`win32_arena.asm`,
+  `VirtualAlloc`). `VOODKA_ARENA_SIZE_BYTES` in `voodka_abi.h` and
+  `voodka_abi.inc` names the fixed capacity; `vk_arena_get()` and
+  `vk_arena_size()` expose the live base/capacity, with size zero outside the
+  arena lifetime. The host passes those values into the Demo entry callback.
+  The demo stores 32-bit `Code32_addr`-relative offsets in dwords; add the
+  qword `Code32_addr` base before dereferencing.
 - Two VGA overlays are at fixed arena offsets (`platform_abi.h`):
   `kBackbufferOffset = 0x10000` (parts draw here; the old `_screen`) and
   `kFramebufferOffset = 0x20000` (presented; the old `0xA0000`).
-- Allocation is a bump allocator (`arenaAlloc`), free is a no-op - exactly
-  like the original's EOS usage pattern (parts allocate, nobody frees mid-part).
+- Allocation is a 16-byte-aligned, zeroing bump allocator (`arenaAlloc`); free
+  is a no-op, matching the original EOS usage pattern (parts allocate, nobody
+  frees mid-part). Exhaustion keeps the existing fatal termination path because
+  legacy EOS callers do not recover from an allocation failure.
 - **There is NO module `.data`/`.bss` capacity limit.** Combined module data
   is ~40 KB and rip-relative `[rel X]` reaches any image offset. The early
   "arena migration" belief was a misdiagnosis - see the processorek Nevosolek (P4) case study below.

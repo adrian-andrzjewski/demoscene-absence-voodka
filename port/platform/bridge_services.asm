@@ -15,6 +15,7 @@ DEFAULT REL
 %define SELECTOR_COUNT EOS_MAX_SELECTORS
 
 extern asm_arena_base
+extern asm_arena_size
 extern asm_arena_alloc
 extern asm_arena_free
 extern vk_renderer_set_palette_impl
@@ -35,6 +36,7 @@ global vk_framebuffer_offset
 global vk_backbuffer_offset
 global vk_selector_reset_impl
 global vk_arena_get
+global vk_arena_size
 global vk_arena_alloc
 global vk_arena_free
 global vk_render_active_scene_id
@@ -51,6 +53,10 @@ vk_arena_get:
         call    asm_arena_base
         add     rsp, 0x28
         ret
+
+; uint64_t vk_arena_size(void)
+vk_arena_size:
+        jmp     asm_arena_size
 
 ; uint32_t vk_arena_alloc(uint32_t bytes)
 vk_arena_alloc:

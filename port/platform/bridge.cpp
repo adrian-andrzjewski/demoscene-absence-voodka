@@ -44,6 +44,7 @@ uint64_t sel_base_table[512];
 uint32_t vk_render_active_scene_id = 0;
 
 uint64_t vk_arena_get(void)             { return (uint64_t)(uintptr_t)vk::arena(); }
+uint64_t vk_arena_size(void)            { return vk::arenaSize(); }
 uint32_t vk_arena_alloc(uint32_t bytes) { return vk::arenaAlloc(bytes); }
 void     vk_arena_free(uint32_t off)    { vk::arenaFree(off); }
 

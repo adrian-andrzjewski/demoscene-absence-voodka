@@ -12,6 +12,7 @@ DEFAULT REL
 extern asm_arena_platform_init
 extern asm_arena_platform_shutdown
 extern asm_arena_base
+extern asm_arena_size
 extern asm_arena_alloc
 extern asm_arena_free
 extern asm_arena_load_internal_file
@@ -21,6 +22,7 @@ extern asm_arena_archive_path
 extern vk_log_printf
 
 global vk_platform_arena_base_impl
+global vk_platform_arena_size_impl
 global vk_platform_init_impl
 global vk_platform_shutdown_impl
 global vk_platform_arena_alloc_impl
@@ -41,6 +43,10 @@ section .text
 ; uint8_t* vk::arena(void)
 vk_platform_arena_base_impl:
         jmp     asm_arena_base
+
+; uint64_t vk_platform_arena_size_impl(void)
+vk_platform_arena_size_impl:
+        jmp     asm_arena_size
 
 ; bool vk::platformInit(void)
 vk_platform_init_impl:

@@ -27,6 +27,7 @@ extern asm_shutdown_all
 extern asm_voodka_initialize_subsystems
 extern asm_voodka_apply_entry_seek
 extern vk_arena_get
+extern vk_arena_size
 extern asm_voodka_run_mode
 
 global asm_voodka_host_main
@@ -171,8 +172,9 @@ asm_voodka_host_main:
         call    asm_voodka_apply_entry_seek
         call    vk_arena_get
         mov     r14, rax
+        call    vk_arena_size
+        mov     rdx, rax
         mov     rcx, r14
-        mov     edx, 0x04000000              ; 64 MiB arena contract
         mov     r8, [rbp - 0x30]             ; Demo entry callback
         call    asm_voodka_run_mode
         mov     r13d, eax                    ; application result

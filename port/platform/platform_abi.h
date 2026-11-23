@@ -38,6 +38,7 @@ using AppStartupConfig = ::VoodkaAppStartupConfig;
 
 // ---- arena memory ----------------------------------------------------------
 uint8_t* arena();                     // base of the demo arena
+uint64_t arenaSize();                 // capacity; zero until the arena is active
 bool     platformInit();              // allocate arena + layout overlay regions
 void     platformShutdown();          // release the arena and archive
 uint32_t arenaAlloc(uint32_t bytes);  // allocate zeroed block -> offset (linear)
