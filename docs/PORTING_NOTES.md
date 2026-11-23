@@ -304,6 +304,15 @@ pointer advancement.**
   so a normal return cannot reach `WinMain`'s tail. The normal tail uses the
   same `vk::shutdownAll()` sequence without the process exit.
 
+The exact NASM host and reference C++ host have separate composition roots and
+providers. Their current startup order, partial-failure owners, WASAPI/COM
+thread lifetime, shutdown sequence, target ownership split, and test evidence
+are recorded in the C07 section of
+[`ENGINE_DEMO_TOOLSET_ARCHITECTURE.md`](ENGINE_DEMO_TOOLSET_ARCHITECTURE.md).
+The focused Release lifecycle selection passed 15/15 on 2026-11-23. This does
+not claim process-wide leak detection or runtime D3D device-loss recovery; the
+intermittent no-record shutdown issue remains open in the runtime baseline.
+
 ## Build hygiene
 
 - **Always use the vendored NASM 2.16.03** (`modules/nasm/nasm.exe`). A
