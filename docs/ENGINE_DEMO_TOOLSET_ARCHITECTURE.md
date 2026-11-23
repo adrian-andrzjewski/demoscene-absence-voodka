@@ -1,6 +1,6 @@
 # VOODKA Engine, Demo, and Toolset Architecture
 
-**Status:** Refined implementation blueprint; architecture planning only
+**Status:** Migration execution in progress; this document and its checklist are the implementation record
 
 **Source review:** 2026-11-23
 **Scope:** Recovered DOS sources and assets, native Windows x64 port, exact and reference products, VIRTUAL, build graph, tools, and validation.
@@ -303,9 +303,9 @@ Each row is one reviewable task. Rows may be delivered separately after dependen
 | [x] A01 | Export every CMake target, source list, direct dependency, generated input/output, compile definition/include path and registered test. | None | [Generated Release inventory](ENGINE_DEMO_TOOLSET_INVENTORY.md) reconciles with the configured CMake File API and CTest JSON: 131 targets, 731 target source entries, 117 registered tests; generated artifact edges were checked against CMake source. |
 | [x] A02 | Trace unresolved symbols and NASM/C/C++ calls across voodka_core, production platform, reference sources and product entry. Record stack/register/layout and reverse references. | A01 | [Configured COFF report](ENGINE_DEMO_TOOLSET_SYMBOL_BOUNDARIES.md) records 132 exact and 109 reference product cross-group symbol references with object providers/consumers and ABI class; source-backed entry, EOS/service, host, audio, renderer and decoder boundaries are listed above. It identifies the hidden source-group references and defines the composition-root/contract split that removes them without an Engine-to-Demo target dependency. |
 | [ ] A03 | Capture/identify baseline exact output for eight scenes and transitions: frame/palette checkpoints, VPMD frame/ModPos, audio lifecycle, frame rate and final ModPos. Preserve commands, revision, hashes and machine/device class. | None | Evidence covers scenes/boundaries, fullscreen/integer scaling and P8 outro; missing data is listed, not inferred. |
-| [ ] A04 | Map every VODKA.TXT row/index to numeric call sites/packaged bytes; map WORLD.TXT and music; record protected tree hashes. | None | All 76 rows have stable indices/source paths; reference source/release hashes recorded; no second editable manifest. |
-| [ ] A05 | Record timing semantics from bridge/timer/audio: wait_vbl units/delta, ModPos order/row, marker publication point, frame-record fields, pause/seek. | None | Contract distinguishes QPC, retrace delta, published marker, buffer copy and endpoint consumption; no timestamp is called audible without endpoint evidence. |
-| [ ] A06 | Classify tests/scripts as unit, integration, parity, desktop, D3D11, WASAPI, performance, production static and release package. | A01 | Existing labels/scripts map to gates; shared-core reference runs are non-independent; CI/desktop gaps are explicit. |
+| [x] A04 | Map every VODKA.TXT row/index to numeric call sites/packaged bytes; map WORLD.TXT and music; record protected tree hashes. | None | [Asset baseline report](ENGINE_DEMO_TOOLSET_ASSET_BASELINE.md) maps all 76 canonical rows, TASM/NASM direct call sites, music, WORLD.TXT inputs/archive and three protected tree hashes. `vodka.golden_hash` confirms the generated archive against the release; no editable second manifest was introduced. |
+| [x] A05 | Record timing semantics from bridge/timer/audio: wait_vbl units/delta, ModPos order/row, marker publication point, frame-record fields, pause/seek. | None | The timing contract below distinguishes QPC, retrace delta, render-buffer-published ModPos, PCM copy and endpoint consumption. A QPC frequency conversion defect found during capture was fixed in `8cc0d86`; `timer.asm_probe` now checks advancing QPC and low CPU use while waiting. |
+| [x] A06 | Classify tests/scripts as unit, integration, parity, desktop, D3D11, WASAPI, performance, production static and release package. | A01 | The evidence-class table below maps current CTest labels, orthogonal capability labels, parity probes and release scripts; it records that shared-scene reference runs are not independent and that CI does not qualify desktop playback. |
 
 ### B. CMake and build-area separation
 
@@ -461,6 +461,23 @@ These are existing commands/scripts to use during implementation; none were run 
 - Audio checks include oracle, MOD, live tracker/ring, WASAPI, controller, lifecycle, sync and seek tests. A test proves only its covered behavior, not audible endpoint equivalence.
 - Preserve labels from port/CMakeLists.txt: unit, integration, requires-desktop, requires-d3d11, requires-wasapi and performance. All must include unlabelled tests.
 
+### Evidence classes and current gates
+
+| Evidence class | Current gate and representative evidence | What it establishes / limit |
+| --- | --- | --- |
+| Unit | `port/build.ps1 -Config Release -Test -TestSuite Unit`; CTest `unit` label (48 registered in the baseline). | Deterministic component contracts with fakes or fixtures. It does not establish desktop, driver, audible output, or whole-demo behavior. |
+| Integration | `port/build.ps1 -Config Release -Test -TestSuite Integration`; CTest `integration` label (68 registered in the baseline). | Cross-component and real-host paths. Capability labels identify tests requiring a desktop, D3D11, or WASAPI endpoint. |
+| Unlabelled/all | `-TestSuite All` also runs the unlabelled `presentation.layout` check. | Keep unlabelled tests visible in All; do not silently drop or relabel them as unit/integration. |
+| Parity/data identity | `engine.crosscheck`, `txtr.crosscheck`, `v3d.crosscheck`, `vodka.golden_hash`, `virtual.world_golden`, `pal.integrity`, `jjdj.repro`, and the renderer contract fixtures. | Byte/model comparisons and provenance checks. Tests using the shared NASM scene core are not independent whole-scene oracles; the checked-in P8 fixtures are checkpoint evidence only. |
+| Desktop | `requires-desktop` integration tests, including `render.assembly_p4_scene` and full playback. | Exercises a real HWND/message pump. A hidden-window launch is not equivalent; the production verifier now launches the GUI visibly after the hidden P4 smoke reproduced an access violation. |
+| D3D11 | `requires-d3d11` integration tests and production scene captures. | Exercises the active Windows D3D11 path, presentation and readback. It does not establish output parity for every frame without a comparison fixture. |
+| WASAPI | `requires-wasapi` probes and `audio.live_wasapi_*` tests. | Exercises the current render endpoint and buffer publication. Published ModPos is before `ReleaseBuffer`; it is not endpoint-consumed or audible time. |
+| Performance | Opt-in `VOODKA_REGISTER_PERFORMANCE_TESTS` / CTest `performance`, plus the dedicated benchmark scripts. | Host/configuration-specific measurement only. It is not part of default Unit/Integration acceptance and does not justify a default change without parity and repeatability evidence. |
+| Production static | `port/verify_production.ps1 -Config Release -SkipHardwareRuns`. | Checks PE, imports, embedded payload and production source/link closure without claiming live graphics/audio playback. |
+| Release package | `port/package_release.ps1` and the package verification workflow. | Checks executable-only package contents, archive identity and configured smoke. Hosted `-SkipHardwareSmoke` does not qualify a live packaged session. |
+| Full playback | `port/verify_production.ps1 -Config Release -RunTests -TestSuite Integration -FullRun`. | Supervised process exit, monotone timeline and terminal ModPos on this supported desktop. It does not prove original physical DOS hardware compatibility or endpoint-audible synchronization. |
+| DOS hardware | External TASM/TLINK/EOS inputs and a compatible emulator/physical target. | Not available in the ordinary native build. No Windows build, unit test, or DOSBox capture is physical-hardware qualification. |
+
 ## Source map and related references
 
 - [Whole-repository assessment](ARCHITECTURE_ASSESSMENT.md)
@@ -481,7 +498,9 @@ These are existing commands/scripts to use during implementation; none were run 
 
 - **A01 complete:** [Configured CMake/CTest inventory](ENGINE_DEMO_TOOLSET_INVENTORY.md) records the Release graph and the source-defined generated-artifact edges. The inventory exporter is [export_cmake_inventory.py](../port/tools/validate/export_cmake_inventory.py).
 - **A02 complete:** [Configured COFF symbol boundary inventory](ENGINE_DEMO_TOOLSET_SYMBOL_BOUNDARIES.md) was generated from the same Release object files with MSVC dumpbin. It is paired with the source-backed ABI table and exact/reference composition analysis above. A02 does not claim that all future contract migrations are already implemented; C01 and B05 remain open.
+- **A04 complete:** [Asset and protected-tree baseline](ENGINE_DEMO_TOOLSET_ASSET_BASELINE.md) is generated from the canonical manifest, source call sites, music/world inputs and protected trees. `vodka.golden_hash` passed in the current Integration run before this update.
+- **A05 complete:** Timing units and publication points are source-backed above. The `8cc0d86` regression fix converts the integer QPC frequency correctly; focused timer and scene P4 gates pass.
+- **A06 complete:** Evidence classes and limits are tabulated above. The current Integration run is still in progress; the baseline CTest registration remains 48 unit, 68 integration and one unlabelled test, with `pal.repro` dependent on absent archived OMF inputs.
 - **Baseline build/test complete:** Release build succeeded with VS 2026 and vendored NASM; full CTest reported 116 passed, one skipped (`pal.repro`, missing archival OMF inputs), and no failures.
-- **Migration status:** The Engine/Demo/Toolset target split has not started. Remaining checklist items are open; no runtime architecture change is claimed.
-
-No full eight-scene recording baseline or endpoint-audible timing qualification has been captured yet.
+- **Migration status:** Runtime timer and production verification tooling corrections are implemented. Target separation and ownership extraction remain open; no completed Engine/Demo/Toolset target split is claimed.
+- **A03:** A complete exact capture exists in ignored build evidence and covers all eight scenes, transitions and the P8 outro, but its initial detached run did not retain the process exit code. A supervised `-FullRun` is currently running; A03 remains open until that run and its evidence report are reviewed.
