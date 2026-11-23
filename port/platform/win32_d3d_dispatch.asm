@@ -9,6 +9,7 @@ BITS 64
 DEFAULT REL
 
 %include "win64_abi.inc"
+%include "render_state.inc"
 
 %define GENERIC_WRITE               0x40000000
 %define FILE_SHARE_READ             0x00000001
@@ -34,8 +35,7 @@ extern VirtualAlloc
 extern VirtualFree
 
 extern asm_present_init
-extern asm_present_set_palette
-extern asm_present_draw
+extern voodka_engine_present_indexed_v1
 extern asm_present_readback
 extern asm_present_present
 extern asm_present_shutdown
@@ -64,6 +64,8 @@ global vk_diagnostics_readback_enabled_impl
 section .bss
 align 8
 d3d_palette:            resb PALETTE_BYTES
+d3d_target_view:        resb VK_RENDER_TARGET_VIEW_V1_SIZE
+d3d_palette_view:       resb VK_RENDER_PALETTE_VIEW_V1_SIZE
 d3d_hwnd:               resq 1
 d3d_width:              resd 1
 d3d_height:             resd 1
@@ -697,12 +699,29 @@ vk_renderer_present_frame_impl:
         mov     r12, rax
         mov     rcx, r12
         call    d3d_record_frame
-        lea     rcx, [rel d3d_palette]
-        call    asm_present_set_palette
-        call    vk_arena_get
-        mov     rcx, rax
-        mov     edx, FRAMEBUFFER_OFFSET
-        call    asm_present_draw
+        mov     dword [rel d3d_target_view + RTV1_STRUCT_SIZE], VK_RENDER_TARGET_VIEW_V1_SIZE
+        mov     dword [rel d3d_target_view + RTV1_VERSION], VK_RENDER_TARGET_VIEW_VERSION_1
+        mov     [rel d3d_target_view + RTV1_PIXELS], r12
+        mov     qword [rel d3d_target_view + RTV1_BYTE_LENGTH], FRAMEBUFFER_BYTES
+        mov     dword [rel d3d_target_view + RTV1_WIDTH], VK_RENDER_WIDTH
+        mov     dword [rel d3d_target_view + RTV1_HEIGHT], VK_RENDER_HEIGHT
+        mov     dword [rel d3d_target_view + RTV1_ROW_STRIDE_BYTES], VK_RENDER_PITCH
+        mov     dword [rel d3d_target_view + RTV1_FORMAT], VK_RENDER_PIXEL_FORMAT_INDEX8
+        mov     dword [rel d3d_target_view + RTV1_FLAGS], 0
+        mov     dword [rel d3d_target_view + RTV1_RESERVED], 0
+        mov     dword [rel d3d_palette_view + RPV1_STRUCT_SIZE], VK_RENDER_PALETTE_VIEW_V1_SIZE
+        mov     dword [rel d3d_palette_view + RPV1_VERSION], VK_RENDER_PALETTE_VIEW_VERSION_1
+        lea     rax, [rel d3d_palette]
+        mov     [rel d3d_palette_view + RPV1_ENTRIES], rax
+        mov     qword [rel d3d_palette_view + RPV1_BYTE_LENGTH], VK_RENDER_DAC_RGB6_PALETTE_BYTES
+        mov     qword [rel d3d_palette_view + RPV1_CONTENT_IDENTITY], 0
+        mov     dword [rel d3d_palette_view + RPV1_ENTRY_COUNT], VK_RENDER_DAC_RGB6_ENTRY_COUNT
+        mov     dword [rel d3d_palette_view + RPV1_FORMAT], VK_RENDER_PALETTE_FORMAT_DAC_RGB6
+        mov     dword [rel d3d_palette_view + RPV1_FLAGS], 0
+        mov     dword [rel d3d_palette_view + RPV1_RESERVED], 0
+        lea     rcx, [rel d3d_target_view]
+        lea     rdx, [rel d3d_palette_view]
+        call    voodka_engine_present_indexed_v1
         test    eax, eax
         jz      .present_draw_ok
         mov     edx, eax

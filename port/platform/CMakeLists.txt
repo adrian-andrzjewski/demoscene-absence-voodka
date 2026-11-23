@@ -49,6 +49,7 @@ add_library(voodka_demo_reference STATIC ${VOODKA_REFERENCE_SOURCES})
 target_include_directories(voodka_demo_reference PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/core/inc"
+    "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_BINARY_DIR}/generated")
 target_compile_definitions(voodka_demo_reference PRIVATE
     NOMINMAX

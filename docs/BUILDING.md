@@ -545,7 +545,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `audio_live_wasapi_probe --seek` | Phase 2O pause, producer quiescence, PCM/marker ring flush, tracker/mixer reposition, post-seek refill, and A/V timeline validation (CTest `audio.live_wasapi_seek`) |
 | `audio_live_wasapi_probe --stress` | Phase 2P three-seek live stress across one producer/ring/WASAPI worker, segment PCM/timeline validation, and clean teardown (CTest `audio.live_wasapi_stress`) |
 | `audio_live_wasapi_probe --longrun` | Phase 2Q sustained 15-second assembly producer/ring/WASAPI transfer and teardown gate (CTest `audio.live_wasapi_longrun`) |
-| `d3d11_asm_present_probe` | Phase 1B standalone NASM D3D11/COM presenter, GPU readback, Present, and Release gate (CTest `d3d11.asm_present_probe`) |
+| `d3d11_asm_present_probe` | Engine indexed-view validation, padded-row upload, RGB6 palette conversion, GPU readback/scaling/bars, Present, and Release gate (CTest `d3d11.asm_present_probe`) |
 | `win32_runtime_probe` | Phase 3A no-CRT NASM process, HWND/WndProc, message pump, worker/event, exception-filter registration, and teardown gate (CTest `win32.runtime_probe`) |
 | `win32_crash_probe` | Phase 3B.6.2 synthetic `EXCEPTION_POINTERS`/Win64 varargs witness for the production NASM crash formatter (CTest `win32.crash_report`) |
 | `win32_log_probe` | Phase 3B.6.3 production NASM file sink, critical section, flush/close, and on-disk marker witness (CTest `win32.log_sink`) |
@@ -568,7 +568,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `renderer_contract_baseline.py` | Exact P1–P8 indexed frame/palette fixtures, previews, present-index-to-ModPos/VBL/QPC integrity, and complete P2/P5 VBL replay traces (CTest `renderer_contract_baseline.integrity`) |
 | `VOODKA --part 4 --auto-close-ms 3000` | Phase 3B.6.7C P4 live-scene smoke gate covering the assembly face loop and rasterizer saved-register contract (CTest `render.assembly_p4_scene`) |
 | `p4_production_frame_parity.py` | Production NASM vs C++ P4 complete indexed-frame/palette checkpoints, paired by VBL and ModPos from a production-trace replay (CTest `render.assembly_p4_fullframe`) |
-| `win32_d3d_dispatch_probe` | Phase 3B.6.7B.7 production NASM D3D11 service ABI, palette/frame recording and VBL/ModPos metadata, readback diagnostics, Win32 file handles, and lifecycle witness (CTest `win32.d3d_dispatch`) |
+| `win32_d3d_dispatch_probe` | Production Demo-to-Engine V1 target/palette view handoff, byte-identical frame/palette recording and VBL/ModPos metadata, readback diagnostics, Win32 file handles, and lifecycle witness (CTest `win32.d3d_dispatch`) |
 | `audio_dispatch_probe` | Phase 3B.6.7B.8 production NASM namespace-vk audio forwarding, disabled-mode defaults, log ABI, and shutdown witness (CTest `audio.dispatch`) |
 | `audio_lookup_probe` | Phase 3B.6.7B.9.1 NASM lower-bound seek-index primitive vs `std::lower_bound` over duplicate and boundary tables (CTest `audio.lookup`) |
 | `audio_sync_probe` | Phase 3B.6.7B.9.3 NASM state publish/increment/acknowledgement loop with a real Win32 helper thread (CTest `audio.sync`) |

@@ -4,15 +4,16 @@
 
 #include <windows.h>
 #include <objbase.h>
+#include "render_state.h"
 
 #include <cstdint>
 #include <cstdio>
 #include <vector>
 
 extern "C" uint32_t asm_present_init(HWND hwnd, uint32_t width, uint32_t height);
-extern "C" void asm_present_set_palette(const uint8_t* interleavedRgb6);
-extern "C" uint32_t asm_present_draw(const uint8_t* arenaBase,
-                                      uint32_t framebufferOffset);
+extern "C" uint32_t voodka_engine_present_indexed_v1(
+    const VoodkaRenderTargetViewV1* target,
+    const VoodkaRenderPaletteViewV1* palette);
 extern "C" uint32_t asm_present_readback(uint8_t* out, uint32_t capacity);
 extern "C" int32_t asm_present_present(void);
 extern "C" void asm_present_shutdown(void);
@@ -32,9 +33,9 @@ static uint8_t vgaTo8(uint8_t value) {
 }
 
 int main() {
-    constexpr uint32_t kLogicWidth = 320;
-    constexpr uint32_t kLogicHeight = 200;
-    constexpr uint32_t kFramebufferOffset = 0x20000;
+    constexpr uint32_t kLogicWidth = VK_RENDER_WIDTH;
+    constexpr uint32_t kLogicHeight = VK_RENDER_HEIGHT;
+    constexpr uint32_t kSourceStride = VK_RENDER_WIDTH + 16;
     constexpr uint32_t kDxgiStatusOccluded = 0x087A0001u;
 
     const wchar_t* className = L"VOODKA_D3D11_ASM_PRESENTER_PROBE";
@@ -51,19 +52,39 @@ int main() {
     const HRESULT comHr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     const bool comInitialized = SUCCEEDED(comHr);
 
-    std::vector<uint8_t> arena(kFramebufferOffset + kLogicWidth * kLogicHeight);
-    std::vector<uint8_t> palette(768);
-    for (uint32_t i = 0; i < 256; ++i) {
+    std::vector<uint8_t> source(
+        static_cast<size_t>(kLogicHeight - 1) * kSourceStride + kLogicWidth,
+        0xcd);
+    std::vector<uint8_t> palette(VK_RENDER_DAC_RGB6_PALETTE_BYTES);
+    for (uint32_t i = 0; i < VK_RENDER_DAC_RGB6_ENTRY_COUNT; ++i) {
         palette[i * 3 + 0] = static_cast<uint8_t>(i & 63u);
         palette[i * 3 + 1] = static_cast<uint8_t>((i * 3u) & 63u);
         palette[i * 3 + 2] = static_cast<uint8_t>((63u - i) & 63u);
     }
     for (uint32_t y = 0; y < kLogicHeight; ++y) {
         for (uint32_t x = 0; x < kLogicWidth; ++x) {
-            arena[kFramebufferOffset + y * kLogicWidth + x] =
+            source[static_cast<size_t>(y) * kSourceStride + x] =
                 static_cast<uint8_t>(((x / 80u) + (y / 50u) * 2u) & 7u);
         }
     }
+
+    VoodkaRenderTargetViewV1 target{};
+    target.struct_size = sizeof(target);
+    target.version = VK_RENDER_TARGET_VIEW_VERSION_1;
+    target.pixels = source.data();
+    target.byte_length = source.size();
+    target.width = kLogicWidth;
+    target.height = kLogicHeight;
+    target.row_stride_bytes = kSourceStride;
+    target.format = VK_RENDER_PIXEL_FORMAT_INDEX8;
+
+    VoodkaRenderPaletteViewV1 paletteView{};
+    paletteView.struct_size = sizeof(paletteView);
+    paletteView.version = VK_RENDER_PALETTE_VIEW_VERSION_1;
+    paletteView.entries = palette.data();
+    paletteView.byte_length = palette.size();
+    paletteView.entry_count = VK_RENDER_DAC_RGB6_ENTRY_COUNT;
+    paletteView.format = VK_RENDER_PALETTE_FORMAT_DAC_RGB6;
 
     struct Case { uint32_t width; uint32_t height; };
     const Case cases[] = {{640, 400}, {1920, 1080}};
@@ -96,8 +117,36 @@ int main() {
                                  test.height * 4u);
 
         if (init == 0) {
-            asm_present_set_palette(palette.data());
-            draw = asm_present_draw(arena.data(), kFramebufferOffset);
+            VoodkaRenderTargetViewV1 invalidTarget = target;
+            invalidTarget.row_stride_bytes = kLogicWidth - 1;
+            const bool rejectsNull =
+                voodka_engine_present_indexed_v1(nullptr, &paletteView) != 0;
+            const bool rejectsShortStride =
+                voodka_engine_present_indexed_v1(&invalidTarget, &paletteView) != 0;
+            invalidTarget = target;
+            invalidTarget.byte_length =
+                static_cast<uint64_t>(kLogicHeight - 1) * kSourceStride +
+                kLogicWidth - 1;
+            const bool rejectsShortBuffer =
+                voodka_engine_present_indexed_v1(&invalidTarget, &paletteView) != 0;
+            VoodkaRenderPaletteViewV1 invalidPalette = paletteView;
+            invalidPalette.format = VK_RENDER_PALETTE_FORMAT_RGB8;
+            const bool rejectsPaletteFormat =
+                voodka_engine_present_indexed_v1(&target, &invalidPalette) != 0;
+            invalidPalette = paletteView;
+            invalidPalette.byte_length = palette.size() - 1;
+            const bool rejectsShortPalette =
+                voodka_engine_present_indexed_v1(&target, &invalidPalette) != 0;
+            palette[0] = 64;
+            const bool rejectsNonSixBitChannel =
+                voodka_engine_present_indexed_v1(&target, &paletteView) != 0;
+            palette[0] = 0;
+            const bool invalidViewsRejected = rejectsNull && rejectsShortStride &&
+                rejectsShortBuffer && rejectsPaletteFormat &&
+                rejectsShortPalette && rejectsNonSixBitChannel;
+            draw = invalidViewsRejected
+                ? voodka_engine_present_indexed_v1(&target, &paletteView)
+                : 1u;
             if (draw == 0)
                 readback = asm_present_readback(
                     gpu.data(), static_cast<uint32_t>(gpu.size()));

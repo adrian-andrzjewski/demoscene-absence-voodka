@@ -5,6 +5,8 @@
 %define VK_RENDER_WIDTH                     320
 %define VK_RENDER_HEIGHT                    200
 %define VK_RENDER_PITCH                     320
+%define VK_RENDER_DAC_RGB6_ENTRY_COUNT      256
+%define VK_RENDER_DAC_RGB6_PALETTE_BYTES    768
 %define VK_RENDER_WORKER_SCRATCH_BYTES      131072
 %define VK_ENHANCED_P2_OUTCODE_CAPACITY     1024
 ; P2/P5 outcodes alias TXTR scratch only during enhanced command collection;

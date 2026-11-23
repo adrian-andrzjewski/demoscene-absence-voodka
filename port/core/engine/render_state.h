@@ -12,6 +12,8 @@ enum {
     VK_RENDER_WIDTH = 320,
     VK_RENDER_HEIGHT = 200,
     VK_RENDER_PITCH = 320,
+    VK_RENDER_DAC_RGB6_ENTRY_COUNT = 256,
+    VK_RENDER_DAC_RGB6_PALETTE_BYTES = 768,
     VK_RENDER_WORKER_SCRATCH_BYTES = 131072,
     VK_RENDER_SCRATCH_SORT_ADDRS = 16384,
     VK_RENDER_SCRATCH_SORT_BUCKETS = 16512,
@@ -300,8 +302,12 @@ typedef struct VoodkaRenderTargetViewV1 {
     uint32_t reserved;
 } VoodkaRenderTargetViewV1;
 
-/* Palette flags are reserved and zero in V1. content_identity is stable for
- * palette bytes and changes when they change; palette epoch is frame-owned. */
+/* Palette flags are reserved and zero in V1. A zero content_identity means
+ * the consumer must treat the view as uncached; nonzero identities remain
+ * stable for the same bytes and change when those bytes change. Palette epoch
+ * is frame-owned.
+ * The compatibility display palette has 256 interleaved DAC_RGB6 entries
+ * (768 bytes total), with each channel in [0, 63]. */
 typedef struct VoodkaRenderPaletteViewV1 {
     uint32_t struct_size;
     uint32_t version;

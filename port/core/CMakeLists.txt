@@ -107,11 +107,16 @@ add_library(voodka_engine_win32 STATIC ${VOODKA_ENGINE_WIN32_ASM})
 target_include_directories(voodka_engine_win32 PRIVATE
     "${VOODKA_GENERATED_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine"
     "${CMAKE_CURRENT_SOURCE_DIR}/eos_replace")
 target_link_libraries(voodka_engine_win32 PUBLIC
     voodka_engine_core
     d3d11 dxgi ole32 kernel32)
 add_dependencies(voodka_engine_win32 voodka_shaders)
+set_source_files_properties(eos_replace/d3d11_asm_present.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
+set_source_files_properties(../platform/win32_d3d_dispatch.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 
 add_library(voodka_demo_voodka STATIC ${VOODKA_DEMO_ASM})
 add_dependencies(voodka_demo_voodka voodka_embedded_payloads)

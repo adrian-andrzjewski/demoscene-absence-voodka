@@ -10,6 +10,7 @@ DEFAULT REL
 
 %include "win64_abi.inc"
 %include "d3d11_shader_paths.inc"
+%include "render_state.inc"
 
 %define D3D_DRIVER_TYPE_HARDWARE        1
 %define D3D_FEATURE_LEVEL_11_0          0xB000
@@ -152,8 +153,7 @@ DEFAULT REL
 extern D3D11CreateDeviceAndSwapChain
 
 global asm_present_init
-global asm_present_set_palette
-global asm_present_draw
+global voodka_engine_present_indexed_v1
 global asm_present_readback
 global asm_present_present
 global asm_present_shutdown
@@ -193,7 +193,6 @@ pres_view_x:            resd 1
 pres_view_y:            resd 1
 pres_view_width:        resd 1
 pres_view_height:       resd 1
-pres_palette:           resb 768
 
 section .data
 align 4
@@ -656,21 +655,13 @@ asm_present_init:
         pop     rbp
         ret
 
-; void asm_present_set_palette(const uint8_t* interleavedRgb6)
-asm_present_set_palette:
-        push    rsi
-        push    rdi
-        mov     rsi, rcx
-        lea     rdi, [rel pres_palette]
-        mov     ecx, 768
-        cld
-        rep movsb
-        pop     rdi
-        pop     rsi
-        ret
-
-; uint32_t asm_present_draw(const uint8_t* arenaBase, uint32_t framebufferOffset)
-asm_present_draw:
+; uint32_t voodka_engine_present_indexed_v1(
+;     const VoodkaRenderTargetViewV1* target,
+;     const VoodkaRenderPaletteViewV1* palette)
+; V1 supports the original 320x200 INDEX8 surface and 256-entry RGB6 DAC
+; palette. Target rows may have padding; this synchronous call borrows both
+; payloads until the upload/draw has completed.
+voodka_engine_present_indexed_v1:
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -684,9 +675,59 @@ asm_present_draw:
         ; keeping RSP%16==0 at the call site.
         sub     rsp, 0x38
 
-        mov     r12, rcx
-        mov     eax, edx
-        add     r12, rax
+        test    rcx, rcx
+        jz      .draw_invalid
+        test    rdx, rdx
+        jz      .draw_invalid
+        cmp     dword [rcx + RTV1_STRUCT_SIZE], VK_RENDER_TARGET_VIEW_V1_SIZE
+        jne     .draw_invalid
+        cmp     dword [rcx + RTV1_VERSION], VK_RENDER_TARGET_VIEW_VERSION_1
+        jne     .draw_invalid
+        cmp     dword [rcx + RTV1_WIDTH], VK_RENDER_WIDTH
+        jne     .draw_invalid
+        cmp     dword [rcx + RTV1_HEIGHT], VK_RENDER_HEIGHT
+        jne     .draw_invalid
+        cmp     dword [rcx + RTV1_FORMAT], VK_RENDER_PIXEL_FORMAT_INDEX8
+        jne     .draw_invalid
+        cmp     dword [rcx + RTV1_FLAGS], 0
+        jne     .draw_invalid
+        cmp     dword [rcx + RTV1_RESERVED], 0
+        jne     .draw_invalid
+        mov     r12, [rcx + RTV1_PIXELS]
+        test    r12, r12
+        jz      .draw_invalid
+        mov     r15d, [rcx + RTV1_ROW_STRIDE_BYTES]
+        cmp     r15d, VK_RENDER_WIDTH
+        jb      .draw_invalid
+        mov     rax, r15
+        imul    rax, VK_RENDER_HEIGHT - 1
+        add     rax, VK_RENDER_WIDTH
+        cmp     [rcx + RTV1_BYTE_LENGTH], rax
+        jb      .draw_invalid
+
+        cmp     dword [rdx + RPV1_STRUCT_SIZE], VK_RENDER_PALETTE_VIEW_V1_SIZE
+        jne     .draw_invalid
+        cmp     dword [rdx + RPV1_VERSION], VK_RENDER_PALETTE_VIEW_VERSION_1
+        jne     .draw_invalid
+        cmp     dword [rdx + RPV1_ENTRY_COUNT], VK_RENDER_DAC_RGB6_ENTRY_COUNT
+        jne     .draw_invalid
+        cmp     dword [rdx + RPV1_FORMAT], VK_RENDER_PALETTE_FORMAT_DAC_RGB6
+        jne     .draw_invalid
+        cmp     dword [rdx + RPV1_FLAGS], 0
+        jne     .draw_invalid
+        cmp     dword [rdx + RPV1_RESERVED], 0
+        jne     .draw_invalid
+        mov     r14, [rdx + RPV1_ENTRIES]
+        test    r14, r14
+        jz      .draw_invalid
+        cmp     qword [rdx + RPV1_BYTE_LENGTH], VK_RENDER_DAC_RGB6_PALETTE_BYTES
+        jb      .draw_invalid
+        cmp     qword [rel pres_context], 0
+        je      .draw_invalid
+        cmp     qword [rel pres_index_texture], 0
+        je      .draw_invalid
+        cmp     qword [rel pres_palette_texture], 0
+        je      .draw_invalid
 
         ; Upload indexed framebuffer row-by-row honoring RowPitch.
         mov     rcx, [rel pres_context]
@@ -703,13 +744,15 @@ asm_present_draw:
         mov     rdi, [rel pres_mapped + MAPPED_PDATA]
         mov     ebx, [rel pres_mapped + MAPPED_ROW_PITCH]
         mov     rsi, r12
-        mov     r13d, 200
-        sub     ebx, 320
+        mov     r13d, VK_RENDER_HEIGHT
+        sub     ebx, VK_RENDER_WIDTH
+        sub     r15d, VK_RENDER_WIDTH
         cld
 .index_row:
-        mov     ecx, 320
+        mov     ecx, VK_RENDER_WIDTH
         rep movsb
         add     rdi, rbx             ; RowPitch minus the copied row width.
+        add     rsi, r15             ; Source stride minus the copied row width.
         dec     r13d
         jnz     .index_row
         mov     rcx, [rel pres_context]
@@ -731,27 +774,33 @@ asm_present_draw:
         test    eax, eax
         js      .draw_fail
         mov     rdi, [rel pres_mapped + MAPPED_PDATA]
-        lea     rsi, [rel pres_palette]
-        mov     r13d, 256
-        mov     r14d, 63
+        mov     rsi, r14
+        mov     r13d, VK_RENDER_DAC_RGB6_ENTRY_COUNT
+        mov     r15d, 63
 .palette_entry:
         movzx   eax, byte [rsi]
+        cmp     eax, 63
+        ja      .palette_value_invalid
         imul    eax, 255
         add     eax, 31
         xor     edx, edx
-        div     r14d
+        div     r15d
         mov     [rdi], al
         movzx   eax, byte [rsi + 1]
+        cmp     eax, 63
+        ja      .palette_value_invalid
         imul    eax, 255
         add     eax, 31
         xor     edx, edx
-        div     r14d
+        div     r15d
         mov     [rdi + 1], al
         movzx   eax, byte [rsi + 2]
+        cmp     eax, 63
+        ja      .palette_value_invalid
         imul    eax, 255
         add     eax, 31
         xor     edx, edx
-        div     r14d
+        div     r15d
         mov     [rdi + 2], al
         mov     byte [rdi + 3], 255
         add     rsi, 3
@@ -855,7 +904,17 @@ asm_present_draw:
         call    qword [rax + CONTEXT_DRAW * 8]
         xor     eax, eax
         jmp     .draw_return
+.palette_value_invalid:
+        mov     rcx, [rel pres_context]
+        mov     rdx, [rel pres_palette_texture]
+        xor     r8d, r8d
+        mov     rax, [rcx]
+        call    qword [rax + CONTEXT_UNMAP * 8]
+        jmp     .draw_invalid
 .draw_fail:
+        mov     eax, 1
+        jmp     .draw_return
+.draw_invalid:
         mov     eax, 1
 .draw_return:
         add     rsp, 0x38

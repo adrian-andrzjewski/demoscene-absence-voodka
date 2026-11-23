@@ -169,16 +169,24 @@ pointer advancement.**
 - Parts render 320x200x256 into the backbuffer; `Ekran`/`ShowPicture`
   (`core/inc/video.inc`) copies backbuffer -> framebuffer and calls
   `vk_present_frame`.
-- `d3d11_asm_present.asm` uploads the 64,000-byte index frame to an R8
-  texture and the 768-byte palette to a 256x1 texture; a point-sampled quad
-  maps indices through the palette - pixel-identical to VGA DAC behavior. It
-  draws into the largest centered integer-scaled 320x200 rectangle inside the
-  output and clears the remainder to black. The default is a 4x upscale into a
-  1280x800 window; `--fullscreen-1920x1080` selects the borderless monitor path.
-  The shipped
-  `win32_d3d_dispatch.asm` exposes the platform ABI; recording, diagnostics,
-  and the complete presenter lifecycle are NASM-owned. The C++ presenter is
-  retained only in `VOODKA_REFERENCE.exe` for differential validation.
+- The Demo adapter in `win32_d3d_dispatch.asm` resolves the fixed framebuffer
+  overlay into a `VoodkaRenderTargetViewV1` and submits it with a
+  `VoodkaRenderPaletteViewV1` through `voodka_engine_present_indexed_v1`.
+  Engine validates the version, 320x200 INDEX8 shape, row stride and byte span,
+  256-entry DAC_RGB6 palette, channel range and reserved fields. Source rows
+  may be padded; the upload copies 320 active pixels per row. Both views and
+  their bytes are borrowed only until the synchronous upload/draw returns.
+- `d3d11_asm_present.asm` uploads the indexed surface to an R8 texture and the
+  768-byte palette to a 256x1 texture; a point-sampled quad maps indices through
+  the palette - pixel-identical to VGA DAC behavior. Palette conversion uses
+  rounded `(v*255+31)/63`. It draws into the largest centered integer-scaled
+  320x200 rectangle inside the output and clears the remainder to black. The
+  default is a 4x upscale into a 1280x800 window;
+  `--fullscreen-1920x1080` selects the borderless monitor path. The caller owns
+  VBL/ModPos recording, optional diagnostics, and the explicit `Present(0)`
+  point; Engine owns the D3D11 device/resources, upload/draw, readback service,
+  Present call and COM release on the shipped path. The C++ presenter remains
+  an independent `VOODKA_REFERENCE.exe` oracle pending E04.
 - The enhanced renderer is reference-only. `VOODKA_REFERENCE.exe` defaults
   all 3D scene geometry to its C++ tiled path: P2/P5 submit VR-world geometry,
   while P1/P3/P4/P8 submit camera-space triangles through common clipping and

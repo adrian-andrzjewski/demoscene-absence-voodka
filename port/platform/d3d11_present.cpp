@@ -8,6 +8,7 @@
 
 #include "platform_abi.h"
 #include "presentation_layout.h"
+#include "render_state.h"
 #if defined(VOODKA_REFERENCE_BUILD)
 #include "enhanced_renderer.h"
 extern "C" uint32_t vk_render_active_scene_id;
@@ -60,8 +61,9 @@ uint64_t g_enhancedFallbackPresentFrames = 0;
 #endif
 
 extern "C" uint32_t asm_present_init(void* hwnd, uint32_t width, uint32_t height);
-extern "C" void asm_present_set_palette(const uint8_t* rgb6);
-extern "C" uint32_t asm_present_draw(const uint8_t* arenaBase, uint32_t framebufferOffset);
+extern "C" uint32_t voodka_engine_present_indexed_v1(
+    const VoodkaRenderTargetViewV1* target,
+    const VoodkaRenderPaletteViewV1* palette);
 extern "C" uint32_t asm_present_readback(uint8_t* out, uint32_t capacity);
 extern "C" int32_t asm_present_present(void);
 extern "C" void asm_present_shutdown(void);
@@ -319,7 +321,6 @@ void setPalette(const uint8_t r[256], const uint8_t g[256], const uint8_t b[256]
         g_pal[i * 3 + 1] = g[i] & 63;
         g_pal[i * 3 + 2] = b[i] & 63;
     }
-    if (g_asmPresenter) asm_present_set_palette(g_pal);
 }
 
 void currentPalette(uint8_t out[768]) {
@@ -870,29 +871,39 @@ void presentFrame() {
 
     if (g_asmPresenter) {
         // Self-test writes g_pal directly, while normal frames reach this
-        // point through vk_set_palette.  Re-submit the small palette every
-        // frame so both paths have identical ownership semantics.
+        // point through vk_set_palette. Both paths submit the same borrowed
+        // palette and indexed surface views to the Engine presenter.
+        VoodkaRenderTargetViewV1 target{};
+        target.struct_size = sizeof(target);
+        target.version = VK_RENDER_TARGET_VIEW_VERSION_1;
+        target.pixels = arena() + kFramebufferOffset;
+        target.byte_length = kFramebufferBytes;
+        target.width = kScreenW;
+        target.height = kScreenH;
+        target.row_stride_bytes = kScreenW;
+        target.format = VK_RENDER_PIXEL_FORMAT_INDEX8;
+
+        VoodkaRenderPaletteViewV1 palette{};
+        palette.struct_size = sizeof(palette);
+        palette.version = VK_RENDER_PALETTE_VIEW_VERSION_1;
+        palette.entries = g_pal;
+        palette.byte_length = sizeof(g_pal);
+        palette.entry_count = VK_RENDER_DAC_RGB6_ENTRY_COUNT;
+        palette.format = VK_RENDER_PALETTE_FORMAT_DAC_RGB6;
 #if defined(VOODKA_REFERENCE_BUILD)
-        const auto asmUploadStart = profileCollect
-            ? std::chrono::steady_clock::now()
-            : std::chrono::steady_clock::time_point{};
-#endif
-        asm_present_set_palette(g_pal);
-#if defined(VOODKA_REFERENCE_BUILD)
-        if (profileCollect)
-            profileUploadNs = static_cast<uint64_t>(
-                std::chrono::duration_cast<std::chrono::nanoseconds>(
-                    std::chrono::steady_clock::now() - asmUploadStart).count());
         const auto drawStart = profileCollect
             ? std::chrono::steady_clock::now()
             : std::chrono::steady_clock::time_point{};
 #endif
-        uint32_t drawResult = asm_present_draw(arena(), kFramebufferOffset);
+        uint32_t drawResult =
+            voodka_engine_present_indexed_v1(&target, &palette);
 #if defined(VOODKA_REFERENCE_BUILD)
-        if (profileCollect)
+        if (profileCollect) {
+            profileUploadNs = 0;
             profileDrawNs = static_cast<uint64_t>(
                 std::chrono::duration_cast<std::chrono::nanoseconds>(
                     std::chrono::steady_clock::now() - drawStart).count());
+        }
 #endif
         if (drawResult != 0) {
             logPrint("[d3d] assembly presenter draw failed (%u)\n", drawResult);

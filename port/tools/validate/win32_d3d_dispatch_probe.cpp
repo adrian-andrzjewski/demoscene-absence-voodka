@@ -1,6 +1,7 @@
 // win32_d3d_dispatch_probe.cpp - production NASM D3D11 service witness.
 
 #include "voodka_abi.h"
+#include "render_state.h"
 #include <windows.h>
 
 #include <array>
@@ -22,7 +23,6 @@ constexpr size_t kGpuBytes = 128u * 64u * 4u;
 std::array<uint8_t, kArenaBytes> g_arena{};
 std::array<uint8_t, kPaletteBytes> g_uploadedPalette{};
 int g_initCalls = 0;
-int g_setPaletteCalls = 0;
 int g_drawCalls = 0;
 int g_readbackCalls = 0;
 int g_presentCalls = 0;
@@ -147,14 +147,32 @@ extern "C" uint32_t asm_present_init(void*, uint32_t width, uint32_t height) {
     ++g_initCalls;
     return width == 128 && height == 64 ? 0u : 1u;
 }
-extern "C" void asm_present_set_palette(const uint8_t* palette) {
-    ++g_setPaletteCalls;
-    std::memcpy(g_uploadedPalette.data(), palette, kPaletteBytes);
-}
-extern "C" uint32_t asm_present_draw(const uint8_t* arena, uint32_t offset) {
+extern "C" uint32_t voodka_engine_present_indexed_v1(
+    const VoodkaRenderTargetViewV1* target,
+    const VoodkaRenderPaletteViewV1* palette) {
     ++g_drawCalls;
-    g_lastDrawOffset = offset;
-    return arena == g_arena.data() && offset == 0x20000 ? 0u : 1u;
+    if (!target || !palette ||
+        target->struct_size != sizeof(*target) ||
+        target->version != VK_RENDER_TARGET_VIEW_VERSION_1 ||
+        target->pixels != g_arena.data() + 0x20000 ||
+        target->byte_length != kFrameBytes ||
+        target->width != VK_RENDER_WIDTH ||
+        target->height != VK_RENDER_HEIGHT ||
+        target->row_stride_bytes != VK_RENDER_PITCH ||
+        target->format != VK_RENDER_PIXEL_FORMAT_INDEX8 ||
+        target->flags != 0 || target->reserved != 0 ||
+        palette->struct_size != sizeof(*palette) ||
+        palette->version != VK_RENDER_PALETTE_VIEW_VERSION_1 ||
+        palette->entries == nullptr ||
+        palette->byte_length != VK_RENDER_DAC_RGB6_PALETTE_BYTES ||
+        palette->entry_count != VK_RENDER_DAC_RGB6_ENTRY_COUNT ||
+        palette->format != VK_RENDER_PALETTE_FORMAT_DAC_RGB6 ||
+        palette->flags != 0 || palette->reserved != 0)
+        return 1;
+    g_lastDrawOffset = static_cast<uint32_t>(
+        target->pixels - g_arena.data());
+    std::memcpy(g_uploadedPalette.data(), palette->entries, kPaletteBytes);
+    return 0;
 }
 extern "C" uint32_t asm_present_readback(uint8_t* out, uint32_t capacity) {
     ++g_readbackCalls;
@@ -226,13 +244,15 @@ int main() {
         !checkRecordedMetadata(metadata, expectedVblFrames, expectedModPos, 2) ||
         !checkRepeatedFile(source, frame, kFrameBytes, 2) ||
         !checkRepeatedFile(palettePath, palette.data(), kPaletteBytes, 2) ||
-        !checkGpuFile(gpu, 2)) return 5;
+        !checkGpuFile(gpu, 2) ||
+        std::memcmp(g_uploadedPalette.data(), palette.data(), kPaletteBytes) != 0)
+        return 5;
 
     vk_diagnostics_readback_shutdown_impl();
     vk_recording_close_impl();
     vk_renderer_shutdown_impl();
     const bool ok =
-        g_initCalls == 1 && g_setPaletteCalls == 2 && g_drawCalls == 2 &&
+        g_initCalls == 1 && g_drawCalls == 2 &&
         g_readbackCalls == 2 && g_lastReadbackCapacity == kGpuBytes &&
         g_presentCalls == 2 && g_shutdownCalls == 1 &&
         g_updateInputCalls == 2 && g_shutdownExitCalls == 0 &&
@@ -240,9 +260,9 @@ int main() {
         g_log.find("assembly readback diagnostics on ->") != std::string::npos;
     if (!ok) {
         std::fprintf(stderr,
-            "dispatch counters init=%d palette=%d draw=%d readback=%d "
+            "dispatch counters init=%d draw=%d readback=%d "
             "present=%d shutdown=%d input=%d exit=%d offset=%u log=%s\n",
-            g_initCalls, g_setPaletteCalls, g_drawCalls, g_readbackCalls,
+            g_initCalls, g_drawCalls, g_readbackCalls,
             g_presentCalls, g_shutdownCalls, g_updateInputCalls,
             g_shutdownExitCalls, g_lastDrawOffset, g_log.c_str());
     }

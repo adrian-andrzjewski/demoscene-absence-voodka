@@ -385,6 +385,8 @@ int main() {
         VK_RENDER_INDEXED_EFFECT_WATER_SIMULATION,
         VK_RENDER_INDEXED_EFFECT_PALETTE_EVENTS,
         VK_RENDER_INDEXED_EFFECT_KNOWN_MASK,
+        VK_RENDER_DAC_RGB6_ENTRY_COUNT,
+        VK_RENDER_DAC_RGB6_PALETTE_BYTES,
     };
 
     for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i) {

@@ -1175,7 +1175,8 @@ add_executable(win32_d3d_dispatch_probe
     core/eos_replace/win32_log.asm)
 target_compile_definitions(win32_d3d_dispatch_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_d3d_dispatch_probe PRIVATE
-    platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
+    platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/core/eos_replace")
 target_link_libraries(win32_d3d_dispatch_probe PRIVATE kernel32)
 add_test(NAME win32.d3d_dispatch COMMAND win32_d3d_dispatch_probe)
 set_tests_properties(win32.d3d_dispatch PROPERTIES TIMEOUT 10)
@@ -1367,6 +1368,8 @@ add_test(NAME d3d11.asm_probe COMMAND d3d11_asm_probe)
 
 add_executable(d3d11_asm_present_probe tools/validate/d3d11_asm_present_probe.cpp)
 target_compile_definitions(d3d11_asm_present_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(d3d11_asm_present_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine")
 target_link_libraries(d3d11_asm_present_probe PRIVATE
     voodka_runtime_test_support d3d11 dxgi ole32 user32 gdi32
 )

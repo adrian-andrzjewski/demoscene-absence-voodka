@@ -15,6 +15,12 @@
 // This capacity is part of the x64 product contract, not an allocation hint.
 #define VOODKA_ARENA_SIZE_BYTES UINT64_C(0x04000000)
 
+// Engine presentation consumes borrowed, synchronous indexed-image views.
+// Concrete layouts are in render_state.h; keep this boundary independent of
+// scene and renderer policy declarations.
+struct VoodkaRenderTargetViewV1;
+struct VoodkaRenderPaletteViewV1;
+
 #if defined(__cplusplus)
 #define VOODKA_ABI_ASSERT(condition, message) static_assert(condition, message)
 #else
@@ -128,6 +134,16 @@ void* vk_backbuffer_ptr(void);
 void* vk_framebuffer_ptr(void);
 uint32_t vk_framebuffer_offset(void);
 uint32_t vk_backbuffer_offset(void);
+
+// Engine.Win32 indexed presentation service. V1 accepts a 320x200 INDEX8
+// target (row_stride_bytes >= width and byte_length covering the final row)
+// and a 256-entry, 768-byte interleaved DAC_RGB6 palette (channels 0..63).
+// The views and referenced bytes are borrowed only for this synchronous call.
+// Returns zero on success and nonzero for invalid views or upload failure.
+// Swapchain Present and recording order remain owned by the caller.
+uint32_t voodka_engine_present_indexed_v1(
+    const struct VoodkaRenderTargetViewV1* target,
+    const struct VoodkaRenderPaletteViewV1* palette);
 
 // Compatibility audio controls preserve the existing backend result. Seek
 // functions return the reached ModPos, or zero if the requested seek fails.
