@@ -16,8 +16,11 @@ foreach(_voodka_production_source IN LISTS VOODKA_PLATFORM_SOURCES)
     endif()
 endforeach()
 
-set(VOODKA_REFERENCE_SOURCES
+set(VOODKA_REFERENCE_ENTRY_SOURCES
     app.cpp
+)
+
+set(VOODKA_REFERENCE_SOURCES
     log.cpp
     timeline.cpp
     timer.cpp
@@ -38,6 +41,27 @@ set(VOODKA_REFERENCE_SOURCES
     d3d11_present.cpp
     audio.cpp
 )
+
+# The reference executable owns only its entry/composition root. Host services,
+# enhanced rendering, and reference-only scene policy live in this archive; the
+# final product root supplies Demo and Engine dependencies explicitly.
+add_library(voodka_demo_reference STATIC ${VOODKA_REFERENCE_SOURCES})
+target_include_directories(voodka_demo_reference PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_SOURCE_DIR}/core/inc"
+    "${CMAKE_SOURCE_DIR}/tools/validate"
+    "${CMAKE_BINARY_DIR}/generated")
+target_compile_definitions(voodka_demo_reference PRIVATE
+    NOMINMAX
+    WIN32_LEAN_AND_MEAN
+    VOODKA_REFERENCE_BUILD=1
+    VOODKA_ENHANCED_RENDERER_BENCHMARKING=1
+    ${VOODKA_DEBUG_TITLE_DEFINITION})
+if(MSVC)
+    target_compile_options(voodka_demo_reference PRIVATE
+        $<$<COMPILE_LANGUAGE:CXX>:/W4>)
+endif()
+target_link_libraries(voodka_demo_reference PRIVATE xmp_static)
 
 add_executable(VOODKA WIN32 ${VOODKA_PLATFORM_SOURCES})
 set_target_properties(VOODKA PROPERTIES LINKER_LANGUAGE ASM_NASM)
@@ -88,11 +112,11 @@ target_compile_definitions(VOODKA PRIVATE VOODKA_ASSEMBLY_PLATFORM=1)
 
 # Non-shipped behavioral oracle. This target is intentionally separate from
 # VOODKA so C++, the CRT, and libxmp cannot enter the production graph.
-add_executable(VOODKA_REFERENCE WIN32 ${VOODKA_REFERENCE_SOURCES})
+add_executable(VOODKA_REFERENCE WIN32 ${VOODKA_REFERENCE_ENTRY_SOURCES})
+target_link_libraries(VOODKA_REFERENCE PRIVATE voodka_demo_reference)
 configure_voodka_platform_target(VOODKA_REFERENCE)
 target_compile_definitions(VOODKA_REFERENCE PRIVATE
     VOODKA_REFERENCE_BUILD=1 VOODKA_ENHANCED_RENDERER_BENCHMARKING=1)
-target_link_libraries(VOODKA_REFERENCE PRIVATE xmp_static)
 
 # ---- VIRTUAL viewer (standalone VR-engine test shell) -----------------------
 add_executable(VIRTUAL WIN32 virtual_main.cpp arena.cpp log.cpp)
