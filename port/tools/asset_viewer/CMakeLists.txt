@@ -26,6 +26,7 @@ add_custom_target(extract_v3d_assets DEPENDS "${ASSET_VIEWER_DATA_DIR}/.stamp")
 # ---- the viewer ---------------------------------------------------------------
 add_executable(asset_viewer WIN32 viewer_main.cpp v3d_parser.cpp datas_parser.cpp renderer.cpp)
 target_compile_definitions(asset_viewer PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+voodka_enable_repo_root_fallback(asset_viewer)
 target_link_libraries(asset_viewer PRIVATE d3d11 d3dcompiler dxgi)
 add_dependencies(asset_viewer extract_v3d_assets)
 if(MSVC)
@@ -37,6 +38,7 @@ add_executable(asset_viewer_selftest selftest.cpp v3d_parser.cpp datas_parser.cp
 target_compile_definitions(asset_viewer_selftest PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN
     ASSET_VIEWER_DATA_DIR="${ASSET_VIEWER_DATA_DIR}")
+voodka_enable_repo_root_fallback(asset_viewer_selftest)
 add_dependencies(asset_viewer_selftest extract_v3d_assets)
 add_test(NAME v3d.viewer_parse COMMAND asset_viewer_selftest)
 set_property(TEST v3d.viewer_parse APPEND PROPERTY LABELS "integration")

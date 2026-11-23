@@ -33,7 +33,14 @@ enable_testing()
 # cross-check tests. The shipped VOODKA.exe embeds all runtime payloads and
 # never needs this path on another machine.
 get_filename_component(VOODKA_REPO_ROOT "${CMAKE_SOURCE_DIR}/.." ABSOLUTE)
-add_compile_definitions(VOODKA_REPO_ROOT="${VOODKA_REPO_ROOT}")
+
+# Add the checkout fallback only to reference, viewer, and validation targets
+# whose sources actually resolve files from the working tree. Keep the path out
+# of Engine and the shipped image's compile environments.
+function(voodka_enable_repo_root_fallback target)
+    target_compile_definitions(${target} PRIVATE
+        "VOODKA_REPO_ROOT=\"${VOODKA_REPO_ROOT}\"")
+endfunction()
 
 if(NOT WIN32)
     message(FATAL_ERROR "VOODKA port currently targets Windows only (Win32 x64).")
@@ -509,6 +516,7 @@ add_library(swiatynia_city_path_core_objects STATIC
 target_include_directories(swiatynia_city_path_core_objects PRIVATE "${CMAKE_SOURCE_DIR}/core/data")
 add_executable(swiatynia_city_path_selftest tools/validate/p2path_selftest.cpp)
 target_compile_definitions(swiatynia_city_path_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+voodka_enable_repo_root_fallback(swiatynia_city_path_selftest)
 target_include_directories(swiatynia_city_path_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(swiatynia_city_path_selftest PRIVATE swiatynia_city_path_core_objects)
 add_test(NAME swiatynia_city.path.crosscheck COMMAND swiatynia_city_path_selftest)
@@ -532,6 +540,7 @@ target_include_directories(swiatynia_city_world_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace")
 add_executable(swiatynia_city_world_selftest tools/validate/p2world_selftest.cpp)
 target_compile_definitions(swiatynia_city_world_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+voodka_enable_repo_root_fallback(swiatynia_city_world_selftest)
 target_include_directories(swiatynia_city_world_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(swiatynia_city_world_selftest PRIVATE swiatynia_city_world_core_objects)
 add_test(NAME swiatynia_city.world.crosscheck COMMAND swiatynia_city_world_selftest)
@@ -676,15 +685,18 @@ add_test(
 # ---- v3d.crosscheck: real .V3D/.V3M assets decoded by the ported loader -----
 add_executable(v3d_crosscheck tools/validate/v3d_crosscheck.cpp)
 target_compile_definitions(v3d_crosscheck PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+voodka_enable_repo_root_fallback(v3d_crosscheck)
 target_link_libraries(v3d_crosscheck PRIVATE loader_core_objects)
 add_test(NAME v3d.crosscheck COMMAND v3d_crosscheck)
 
 # ---- tablica3.crosscheck: generated NASM tables vs original TASM tables ----
 add_executable(tablica3_crosscheck tools/validate/tablica3_crosscheck.cpp)
+voodka_enable_repo_root_fallback(tablica3_crosscheck)
 add_test(NAME tablica3.crosscheck COMMAND tablica3_crosscheck)
 
 # ---- pal.integrity: recovered palettes identical + 6-bit clean --------------
 add_executable(pal_integrity tools/validate/pal_integrity.cpp)
+voodka_enable_repo_root_fallback(pal_integrity)
 add_test(NAME pal.integrity COMMAND pal_integrity)
 
 # ---- python-based checks (skipped when no interpreter is available) ---------
@@ -992,6 +1004,7 @@ set_tests_properties(win32.application_abi PROPERTIES TIMEOUT 10)
 add_executable(win32_music_path_probe tools/validate/win32_music_path_probe.cpp)
 target_compile_definitions(win32_music_path_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
+voodka_enable_repo_root_fallback(win32_music_path_probe)
 target_link_libraries(win32_music_path_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.music_path COMMAND win32_music_path_probe)
 set_tests_properties(win32.music_path PROPERTIES TIMEOUT 10)

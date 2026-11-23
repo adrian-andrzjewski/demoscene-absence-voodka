@@ -49,7 +49,6 @@ add_library(voodka_demo_reference STATIC ${VOODKA_REFERENCE_SOURCES})
 target_include_directories(voodka_demo_reference PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/core/inc"
-    "${CMAKE_SOURCE_DIR}/tools/validate"
     "${CMAKE_BINARY_DIR}/generated")
 target_compile_definitions(voodka_demo_reference PRIVATE
     NOMINMAX
@@ -57,6 +56,7 @@ target_compile_definitions(voodka_demo_reference PRIVATE
     VOODKA_REFERENCE_BUILD=1
     VOODKA_ENHANCED_RENDERER_BENCHMARKING=1
     ${VOODKA_DEBUG_TITLE_DEFINITION})
+voodka_enable_repo_root_fallback(voodka_demo_reference)
 if(MSVC)
     target_compile_options(voodka_demo_reference PRIVATE
         $<$<COMPILE_LANGUAGE:CXX>:/W4>)
@@ -72,7 +72,6 @@ target_link_options(VOODKA PRIVATE
 
 function(configure_voodka_platform_target target)
 target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(${target} PRIVATE "${CMAKE_SOURCE_DIR}/tools/validate")
 target_include_directories(${target} PRIVATE "${CMAKE_BINARY_DIR}/generated")
 target_link_libraries(${target} PRIVATE
     voodka_demo_voodka
@@ -115,6 +114,7 @@ target_compile_definitions(VOODKA PRIVATE VOODKA_ASSEMBLY_PLATFORM=1)
 add_executable(VOODKA_REFERENCE WIN32 ${VOODKA_REFERENCE_ENTRY_SOURCES})
 target_link_libraries(VOODKA_REFERENCE PRIVATE voodka_demo_reference)
 configure_voodka_platform_target(VOODKA_REFERENCE)
+voodka_enable_repo_root_fallback(VOODKA_REFERENCE)
 target_compile_definitions(VOODKA_REFERENCE PRIVATE
     VOODKA_REFERENCE_BUILD=1 VOODKA_ENHANCED_RENDERER_BENCHMARKING=1)
 
@@ -128,6 +128,7 @@ if(MSVC)
     target_compile_options(VIRTUAL PRIVATE /W4)
     target_compile_definitions(VIRTUAL PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
+voodka_enable_repo_root_fallback(VIRTUAL)
 target_link_libraries(VIRTUAL PRIVATE user32)
 add_dependencies(VIRTUAL voodka_world)
 add_custom_command(TARGET VIRTUAL POST_BUILD
