@@ -5,6 +5,7 @@ BITS 64
 DEFAULT REL
 
 %include "render_state.inc"
+%include "demo_scene_ids.inc"
 
 section .rdata align=4
 

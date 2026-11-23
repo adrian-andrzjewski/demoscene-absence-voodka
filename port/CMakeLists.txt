@@ -663,11 +663,14 @@ add_executable(renderer_contract_layout_selftest
     core/engine/render_contract_abi.asm
 )
 set_source_files_properties(core/engine/render_contract_abi.asm PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc")
+    OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_scene_ids.inc;${CMAKE_SOURCE_DIR}/demo/voodka/timeline/scene_catalog.def")
 target_compile_definitions(renderer_contract_layout_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(renderer_contract_layout_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
 )
 add_test(NAME renderer_contract.layout COMMAND renderer_contract_layout_selftest)
 

@@ -452,14 +452,6 @@
 %define VK_RENDER_WRAP_CLAMP                         1
 %define VK_RENDER_VIEW_FLAG_PALETTE_DEPENDENT        1
 %define VK_RENDER_TARGET_FLAG_WRITABLE               1
-%define VK_RENDER_SCENE_P1                           1
-%define VK_RENDER_SCENE_P2                           2
-%define VK_RENDER_SCENE_P3                           3
-%define VK_RENDER_SCENE_P4                           4
-%define VK_RENDER_SCENE_P5                           5
-%define VK_RENDER_SCENE_P6                           6
-%define VK_RENDER_SCENE_P7                           7
-%define VK_RENDER_SCENE_P8                           8
 
 ; VoodkaRenderTargetViewV1
 %define RTV1_STRUCT_SIZE                             0

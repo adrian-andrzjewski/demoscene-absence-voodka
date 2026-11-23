@@ -163,6 +163,18 @@ set_source_files_properties(parts/p8.asm PROPERTIES
 # rebuild when catalog rows change.
 set(_voodka_scene_catalog
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline/scene_catalog.def")
+set(_voodka_demo_scene_ids_inc
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_scene_ids.inc")
+set_property(SOURCE
+    parts/p1.asm
+    parts/p2.asm
+    parts/p3.asm
+    parts/p4.asm
+    parts/p5.asm
+    parts/p8.asm
+    APPEND PROPERTY OBJECT_DEPENDS
+    "${_voodka_demo_scene_ids_inc}"
+    "${_voodka_scene_catalog}")
 set_source_files_properties(
     eos_replace/boot.asm
     eos_replace/win32_app_modes.asm
@@ -184,7 +196,8 @@ target_include_directories(voodka_demo_voodka PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/data"
 )
 target_include_directories(voodka_demo_voodka PRIVATE
-    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render")
 
 # sine tables are generated at configure->build time before assembling
 add_dependencies(voodka_demo_voodka voodka_sin)

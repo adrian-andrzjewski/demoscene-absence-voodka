@@ -36,6 +36,7 @@ DEFAULT REL
 %include "pal.inc"
 %include "vodka.inc"
 %include "render_state.inc"
+%include "demo_scene_ids.inc"
 %include "render_profile.inc"
 
 

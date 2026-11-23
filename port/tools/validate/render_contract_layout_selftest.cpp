@@ -1,6 +1,8 @@
 // render_contract_layout_selftest.cpp - compare the C and NASM sidecar ABIs.
 
 #include "../../core/engine/render_state.h"
+#include "../../demo/voodka/render/demo_scene_ids.h"
+#include "../../demo/voodka/timeline/scene_catalog.h"
 #include "../../platform/enhanced_renderer.h"
 
 #include <cstddef>
@@ -12,6 +14,22 @@ extern "C" const uint32_t vk_render_contract_abi_manifest[];
 #define ABI_OFFSET(type, field) static_cast<uint32_t>(offsetof(type, field))
 
 int main() {
+    static_assert(VK_RENDER_SCENE_P1 ==
+                  static_cast<uint32_t>(vk::SceneId::OkoSzklo));
+    static_assert(VK_RENDER_SCENE_P2 ==
+                  static_cast<uint32_t>(vk::SceneId::SwiatyniaCity));
+    static_assert(VK_RENDER_SCENE_P3 ==
+                  static_cast<uint32_t>(vk::SceneId::TunelWygibasy));
+    static_assert(VK_RENDER_SCENE_P4 ==
+                  static_cast<uint32_t>(vk::SceneId::ProcessorekNevosolek));
+    static_assert(VK_RENDER_SCENE_P5 ==
+                  static_cast<uint32_t>(vk::SceneId::TorusUstepVillage));
+    static_assert(VK_RENDER_SCENE_P6 ==
+                  static_cast<uint32_t>(vk::SceneId::Gratki));
+    static_assert(VK_RENDER_SCENE_P7 ==
+                  static_cast<uint32_t>(vk::SceneId::GratkiWoda));
+    static_assert(VK_RENDER_SCENE_P8 ==
+                  static_cast<uint32_t>(vk::SceneId::NadCzerwonymLampa));
     static_assert(VK_RENDER_PIXEL_FORMAT_INDEX8 == VK_ENHANCED_TEXEL_INDEX8);
     static_assert(VK_RENDER_PIXEL_FORMAT_RGB8 == VK_ENHANCED_TEXEL_RGB8);
     static_assert(VK_RENDER_SAMPLER_FILTER_INHERIT ==

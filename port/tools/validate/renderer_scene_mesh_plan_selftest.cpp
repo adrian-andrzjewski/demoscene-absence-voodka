@@ -1,5 +1,6 @@
 // Validate static P4/P8 mesh-group and material adapters emitted by NASM.
 #include "../../core/engine/render_state.h"
+#include "../../demo/voodka/render/demo_scene_ids.h"
 
 #include <cstddef>
 #include <cstdint>

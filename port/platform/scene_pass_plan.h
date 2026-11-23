@@ -2,6 +2,7 @@
 #define VOODKA_SCENE_PASS_PLAN_H
 
 #include "../core/engine/render_state.h"
+#include "../demo/voodka/render/demo_scene_ids.h"
 
 #ifdef __cplusplus
 extern "C" {
