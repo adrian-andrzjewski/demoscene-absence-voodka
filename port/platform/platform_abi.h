@@ -81,11 +81,11 @@ void diagReadbackInit(const char* dir);   // start readback capture into dir
 void diagReadbackShutdown();
 bool diagReadbackEnabled();
 
-// ---- timing ----------------------------------------------------------------
-void     timerInit();          // start the 70Hz retrace emulation
-uint64_t getFrameCounter();   // VGA-retrace emulated counter
-void     waitVbl();           // block until next presented retrace tick
-uint64_t getQpcUs();          // high-resolution microseconds since app start
+// ---- host timing -----------------------------------------------------------
+void     timerInit();          // start the QPC epoch and 70 Hz pacing clock
+uint64_t getFrameCounter();   // absolute completed emulated retrace ticks
+void     waitVbl();           // block for the next pacing boundary
+uint64_t getQpcUs();          // monotonic microseconds since timerInit
 void     timelineInit(const char* path); // optional per-frame A/V witness
 void     timelineFrame(uint64_t frame, uint64_t qpcUs, uint32_t modpos);
 void     timelineClose();

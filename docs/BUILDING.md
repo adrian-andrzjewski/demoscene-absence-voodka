@@ -483,12 +483,17 @@ worker teardown ordering, ring closure, and runtime clearing.
 wrappers, duplicate lower-bound behavior, negative-input rejection, and
 status-0/status-2 seek metadata contracts.
 `timer.asm_probe` validates NASM QPC initialization, monotonic microseconds,
-70 Hz frame pacing, pause parking/resume, and per-frame input/progress hooks.
+70 Hz absolute frame progression, pause parking/resume, and per-frame
+input/progress hooks. `bridge.timing_audio` separately validates that the EOS
+`wait_vbl` adapter returns tick deltas (including first, multi-tick, and zero
+progress) without polling audio; ModPos and elapsed-audio values have separate
+sampling and units.
 `bridge.services` validates the NASM selector table, arena forwarders,
 interleaved/planar palette ABI, bounded palette-range updates, present
 forwarding, and fixed framebuffer overlay pointers.
-`bridge.timing_audio` validates the NASM wait-vbl delta state, ModPos pump
-ordering, elapsed-audio conversion, playback controls, and seek forwarding.
+`bridge.timing_audio` validates the NASM wait-vbl delta state, separation from
+audio polling, last-requested ModPos snapshot, elapsed-audio conversion,
+playback controls, and seek forwarding.
 `bridge.file` validates NASM archive-name/offset forwarding and preserves
 unknown/null-file diagnostic logging. `bridge.input` validates the bounded
 128-entry normalized key-map copy. `win32.input_abi` validates the decorated

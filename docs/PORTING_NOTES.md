@@ -83,8 +83,14 @@ never in the repo). The port reimplements the used services:
 - `eos_replace/eos_dispatch.asm` adapts the EOS register convention to the
   MS x64 ABI and forwards to NASM-owned platform services:
   memory/selector alloc, `wait_vbl`, `Get_Info` (ModPos), file load.
-- `wait_vbl` = QPC-paced ~70 Hz retrace emulation (`platform/timer.asm`),
-  sleep+spin.
+- `platform/timer.asm` owns the exact host timing provider: QPC microseconds,
+  an absolute ~70 Hz emulated retrace counter, pause-aware sleep+spin pacing.
+  The EOS `wait_vbl` bridge is a Demo compatibility adapter that subtracts
+  successive absolute counters and returns a tick delta (first result from
+  zero); scene code depends on this being a delta, not elapsed microseconds.
+- Audio synchronization is sampled independently: `Get_Info` pumps the audio
+  transport and returns `(order << 8) | row`; recorded VPMD ModPos is the last
+  scene-requested sample. Audio elapsed time is not the host QPC clock.
 - Audio services (`Load_module`/`Play_module`/`Stop_module`...) are
   deliberate no-ops in the dispatcher: the module is loaded and auto-started
   by the NASM audio service before `DemoStart32` runs. Only nad czerwonym lampa (P8)'s final

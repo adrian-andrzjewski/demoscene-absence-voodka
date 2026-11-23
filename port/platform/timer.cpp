@@ -1,10 +1,10 @@
 // timer.cpp - high-resolution timing + VGA-retrace emulation.
 //
 // The original demo paces every effect on the VGA retrace tick (~70 Hz on a
-// 320x200x256 mode 13h). We emulate that tick exactly: waitVbl() blocks until
-// the next 70.07 Hz boundary in QPC time, then returns the running counter.
-// Nothing depends on the monitor's actual refresh rate, so scene pacing is
-// deterministic and identical to the original.
+// 320x200x256 mode 13h). We emulate that tick on QPC time: waitVbl() blocks
+// until the next 70 Hz boundary and advances the absolute counter returned
+// separately by getFrameCounter(). Nothing depends on monitor refresh, so
+// scene pacing is deterministic and independent of display refresh rate.
 
 #include "platform_abi.h"
 #include <windows.h>
@@ -78,7 +78,7 @@ void waitVbl() {
         QueryPerformanceCounter((LARGE_INTEGER*)&g_nextTickCount);
     }
 
-    // The disable-latency + Sleep(0) spin target is ~70.07 Hz.
+    // The disable-latency + Sleep(0) spin target is ~70 Hz.
     int64_t period = usToCount(g_nominalPeriodUs);
 #if defined(VOODKA_REFERENCE_BUILD)
     if (!timelineReplayFast()) {

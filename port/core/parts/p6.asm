@@ -131,7 +131,7 @@ scene_gratki:
         add     rsp, 0x20
 
         WaitVbl
-        mov     [rel ramki], eax        ; wait_vbl returns counter in eax
+        mov     [rel ramki], eax        ; wait_vbl returns frame-tick delta
         Ekran
 
         call    GetModPos

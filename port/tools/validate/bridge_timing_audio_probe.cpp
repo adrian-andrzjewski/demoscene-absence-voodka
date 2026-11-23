@@ -7,6 +7,7 @@
 extern "C" {
 uint64_t vk_wait_vbl();
 uint32_t vk_get_modpos();
+uint32_t vk_get_modpos_snapshot();
 uint64_t vk_audio_elapsed_us();
 int vk_audio_play();
 int vk_audio_stop();
@@ -18,7 +19,8 @@ uint32_t vk_audio_seek_order(int order);
 }
 
 namespace {
-uint32_t g_frameCounter = 0;
+uint64_t g_frameCounter = 0;
+uint64_t g_frameDeltaPerWait = 0;
 uint32_t g_modPos = 0;
 double g_elapsedSeconds = 0.0;
 uint32_t g_waitCalls = 0;
@@ -30,6 +32,7 @@ int g_lastOrder = 0;
 
 extern "C" void vk_timer_wait_vbl() {
     ++g_waitCalls;
+    g_frameCounter += g_frameDeltaPerWait;
 }
 
 extern "C" uint64_t vk_timer_get_frame_counter() {
@@ -79,18 +82,31 @@ static bool check(bool condition, const char* message) {
 int main() {
     bool ok = true;
 
-    g_frameCounter = 7;
-    ok &= check(vk_wait_vbl() == 7, "first wait-vbl returns current counter");
-    g_frameCounter = 9;
-    ok &= check(vk_wait_vbl() == 2, "wait-vbl returns frame delta");
-    ok &= check(g_waitCalls == 2, "wait-vbl forwards exactly once per call");
-    ok &= check(vk_wait_vbl() == 0, "unchanged counter produces zero delta");
-
     g_modPos = 0x1234;
+    g_elapsedSeconds = 1.25;
+    g_frameDeltaPerWait = 7;
+    ok &= check(vk_wait_vbl() == 7 && g_frameCounter == 7,
+                "first wait returns absolute progress from zero as tick delta");
+    g_frameDeltaPerWait = 2;
+    ok &= check(vk_wait_vbl() == 2 && g_frameCounter == 9,
+                "wait returns completed-frame delta after a multi-tick stall");
+    g_frameDeltaPerWait = 0;
+    ok &= check(vk_wait_vbl() == 0 && g_frameCounter == 9,
+                "unchanged host frame counter produces zero delta");
+    g_frameDeltaPerWait = 1;
+    ok &= check(vk_wait_vbl() == 1 && g_frameCounter == 10,
+                "host tick progression is independent of audio position/time");
+    ok &= check(g_waitCalls == 4 && g_pumpCalls == 0,
+                "each wait forwards once without polling the audio snapshot");
+
     ok &= check(vk_get_modpos() == 0x1234 && g_pumpCalls == 1,
                 "ModPos query pumps audio before reading position");
+    ok &= check(vk_get_modpos_snapshot() == 0x1234,
+                "recording snapshot retains the last scene-requested ModPos");
+    g_modPos = 0x2345;
+    ok &= check(vk_get_modpos_snapshot() == 0x1234,
+                "audio movement does not change the last-requested snapshot");
 
-    g_elapsedSeconds = 1.25;
     ok &= check(vk_audio_elapsed_us() == 1250000,
                 "audio elapsed seconds convert to microseconds");
     ok &= check(vk_audio_play() == -7 && vk_audio_stop() == 13,

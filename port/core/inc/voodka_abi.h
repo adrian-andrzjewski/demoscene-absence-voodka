@@ -112,12 +112,24 @@ uint16_t vk_selector_alloc(uint64_t base, uint64_t limit);
 void vk_selector_free(uint16_t handle);
 uint64_t vk_selector_base(uint16_t handle);
 
-// wait_vbl blocks for the next host retrace emulation and returns the tick
-// delta since its previous call. get_modpos pumps audio before returning the
-// published (order << 8) | row synchronization value.
+// Host clock provider. qpc_us is monotonic microseconds since timer init;
+// frame_counter is the absolute number of completed emulated retrace ticks.
+// timer_wait_vbl blocks until one paced boundary and advances that counter.
+void vk_timer_init(void);
+uint64_t vk_timer_get_qpc_us(void);
+uint64_t vk_timer_get_frame_counter(void);
+void vk_timer_wait_vbl(void);
+
+// Demo/EOS compatibility adapter. wait_vbl blocks through the provider and
+// returns the absolute frame-counter delta since its previous call (zero on
+// no progress; the first result is measured from zero). It is a tick count,
+// not a duration. get_modpos separately pumps audio and returns the published
+// (order << 8) | row value; audio elapsed time uses the audio transport clock.
 uint64_t vk_wait_vbl(void);
 uint32_t vk_get_modpos(void);
+// Returns the last value sampled through vk_get_modpos without polling audio.
 uint32_t vk_get_modpos_snapshot(void);
+// Audio-transport elapsed time, in microseconds.
 uint64_t vk_audio_elapsed_us(void);
 
 // Internal archive loads return a 32-bit arena offset, or zero on failure.
@@ -170,10 +182,9 @@ uint32_t vk_audio_backend_seek_ms(int32_t milliseconds);
 uint32_t vk_audio_backend_seek_order(int32_t order);
 int32_t vk_audio_backend_self_check(int32_t seconds);
 
-// Assembly controller callbacks. The reference composition provides C
-// adapters; the exact composition provides equivalent NASM services.
+// Assembly audio-controller callback. The reference composition provides a
+// C adapter; the exact composition provides an equivalent NASM service.
 int32_t vk_audio_is_paused(void);
-uint64_t vk_timer_get_qpc_us(void);
 
 // Exact product NASM services. These are fixed C ABI providers consumed by
 // sibling assembly modules; the reference executable keeps these operations
@@ -215,9 +226,6 @@ uint32_t vk_platform_load_internal_file_impl(const char* name);
 const void* vk_platform_archive_bytes_impl(void);
 uint64_t vk_platform_archive_size_impl(void);
 
-void vk_timer_init(void);
-uint64_t vk_timer_get_frame_counter(void);
-void vk_timer_wait_vbl(void);
 void vk_progress_init(void* hwnd);
 void vk_progress_update(void);
 void vk_app_log_cpu_renderer_impl(int32_t selected_or_error,

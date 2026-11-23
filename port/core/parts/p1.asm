@@ -320,15 +320,15 @@ scene_oko_szklo:
         call    p_calc
         VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_PROJECTION
 
-        ; wait_vbl -> eax = frame counter
+        ; wait_vbl -> eax = frame-tick delta (normally 1)
         mov     eax, EOS_WAIT_VBL
         call    eos_dispatch
         mov     [rel ramki], eax
 
-        ; Angular increments. The original added ramki*2 / ramki*4 per frame
-        ; (ramki = running 70Hz frame counter), which grows quadratically and
-        ; spins the head several full turns per frame once ramki climbs - too
-        ; fast to be readable. The user chose a slower, constant-rate rotation:
+        ; Use constant angular increments rather than multiplying by an
+        ; accumulated frame number, which would grow quadratically and spin the
+        ; head several full turns per frame. The port preserves this slower,
+        ; constant-rate rotation:
         ; small per-frame steps give a gentle tumble that completes only a few
         ; full turns across the whole part (angles are mod-1024 in the matrix).
         add     word [r_z], 1
