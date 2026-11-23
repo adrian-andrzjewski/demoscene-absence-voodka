@@ -41,7 +41,6 @@ extern "C" LONG WINAPI vk_crash_report(EXCEPTION_POINTERS* ep) {
 #endif
 
 // bridge symbols (extern "C"): select which scene the assembly core runs
-extern "C" void vk_set_entry_scene(int scenePart);
 extern "C" LRESULT CALLBACK asm_voodka_wndproc(HWND, UINT, WPARAM, LPARAM);
 extern "C" HWND asm_create_voodka_window(HINSTANCE);
 extern "C" void asm_destroy_voodka_window(HWND, HINSTANCE);
@@ -57,12 +56,9 @@ extern "C" int32_t asm_voodka_arg_auto_pause(void);
 extern "C" int32_t asm_voodka_arg_auto_close(void);
 #if !defined(VOODKA_REFERENCE_BUILD)
 extern "C" int asm_voodka_apply_entry_seek(void);
-extern "C" int asm_voodka_initialize_subsystems(const vk::AppStartupConfig*);
 extern "C" int asm_voodka_run_mode(uint8_t*, uint64_t, VoodkaDemoEntryFn);
 extern "C" int asm_lifecycle_start(void* hwnd, int32_t pauseMs, int32_t closeMs);
 extern "C" void asm_shutdown_set_window(HWND, HINSTANCE);
-extern "C" void asm_shutdown_all(void);
-extern "C" void asm_shutdown_and_exit(void);
 #endif
 
 namespace {

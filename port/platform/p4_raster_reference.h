@@ -7,18 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-
-struct ProcessorekNevosolekDrawArgs {
-    int32_t xy[6];
-    uint32_t uv[3];
-    const uint8_t* texture;
-    uint8_t* screen;
-    uint32_t color;
-};
-
-static_assert(offsetof(ProcessorekNevosolekDrawArgs, texture) == 40);
-static_assert(offsetof(ProcessorekNevosolekDrawArgs, screen) == 48);
-static_assert(offsetof(ProcessorekNevosolekDrawArgs, color) == 56);
+#include "voodka_abi.h"
 
 namespace p4_raster_reference {
 

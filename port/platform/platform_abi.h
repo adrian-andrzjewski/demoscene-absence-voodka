@@ -21,42 +21,20 @@
 //   waitVbl() emulates the VGA retrace tick (~70 Hz) via a high-res clock;
 //   getFrameCounter() mirrors the original `ramki`. 
 //
-// All cross-boundary functions are extern "C" and follow the MS x64 ABI
-// (rcx,rdx,r8,r9 + 32-byte shadow space). The NASM dispatcher (eos.inc)
-// adapts the EOS register calling convention to these prototypes.
+// Functions declared in this namespace are the private C++ platform API. The
+// stable unmangled product boundary is declared separately in voodka_abi.h;
+// NASM sources must not import these C++ names directly.
 
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include "voodka_abi.h"
 
 namespace vk {
 
-// Stable POD contract for the production NASM startup coordinator. The
-// reference executable intentionally keeps the C++ sequence as its oracle;
-// VOODKA passes this record once so assembly owns ordering and rollback.
-struct AppStartupConfig {
-    void* hwnd;
-    const char* recDir;
-    const char* diagDir;
-    const char* timelinePath;
-    const char* musicPath;
-    int32_t asmAudio;
-    int32_t referenceAudio;
-    int32_t asmPresenter;
-    int32_t autoPauseMs;
-    int32_t autoCloseMs;
-};
-static_assert(offsetof(AppStartupConfig, hwnd) == 0);
-static_assert(offsetof(AppStartupConfig, recDir) == 8);
-static_assert(offsetof(AppStartupConfig, diagDir) == 16);
-static_assert(offsetof(AppStartupConfig, timelinePath) == 24);
-static_assert(offsetof(AppStartupConfig, musicPath) == 32);
-static_assert(offsetof(AppStartupConfig, asmAudio) == 40);
-static_assert(offsetof(AppStartupConfig, referenceAudio) == 44);
-static_assert(offsetof(AppStartupConfig, asmPresenter) == 48);
-static_assert(offsetof(AppStartupConfig, autoPauseMs) == 52);
-static_assert(offsetof(AppStartupConfig, autoCloseMs) == 56);
-static_assert(sizeof(AppStartupConfig) == 64);
+// Source-compatibility alias for the reference host and existing probes. The
+// record itself is globally declared in the C-compatible product ABI header.
+using AppStartupConfig = ::VoodkaAppStartupConfig;
 
 // ---- arena memory ----------------------------------------------------------
 uint8_t* arena();                     // base of the demo arena

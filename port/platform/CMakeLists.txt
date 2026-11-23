@@ -126,7 +126,9 @@ target_link_libraries(VOODKA_REFERENCE PRIVATE xmp_static)
 
 # ---- VIRTUAL viewer (standalone VR-engine test shell) -----------------------
 add_executable(VIRTUAL WIN32 virtual_main.cpp arena.cpp log.cpp)
-target_include_directories(VIRTUAL PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(VIRTUAL PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../core/inc")
 target_link_libraries(VIRTUAL PRIVATE loader_core_objects)
 if(MSVC)
     target_compile_options(VIRTUAL PRIVATE /W4)

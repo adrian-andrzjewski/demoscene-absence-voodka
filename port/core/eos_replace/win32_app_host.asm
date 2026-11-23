@@ -9,17 +9,7 @@ BITS 64
 DEFAULT REL
 
 %include "win64_abi.inc"
-
-%define CFG_HWND              0
-%define CFG_REC_DIR           8
-%define CFG_DIAG_DIR          16
-%define CFG_TIMELINE_PATH     24
-%define CFG_MUSIC_PATH        32
-%define CFG_ASM_AUDIO         40
-%define CFG_REFERENCE_AUDIO   44
-%define CFG_ASM_PRESENTER     48
-%define CFG_AUTO_PAUSE        52
-%define CFG_AUTO_CLOSE        56
+%include "voodka_abi.inc"
 
 extern asm_log_init
 extern vk_log_printf
@@ -43,7 +33,7 @@ global asm_voodka_host_main
 
 section .bss
 align 8
-app_startup_config: resb 64
+app_startup_config: resb VOODKA_APP_CFG_SIZE
 
 section .data
 app_session_message: db "---- VOODKA x64 port session ----", 10, 0
@@ -82,10 +72,10 @@ asm_voodka_host_main:
 
         ; Fill the fixed startup record from assembly-owned argument storage.
         lea     r15, [rel app_startup_config]
-        mov     [r15 + CFG_ASM_PRESENTER], dword 1
+        mov     [r15 + VOODKA_APP_CFG_ASM_PRESENTER], dword 1
 
         call    asm_voodka_arg_record
-        mov     [r15 + CFG_REC_DIR], rax
+        mov     [r15 + VOODKA_APP_CFG_REC_DIR], rax
         test    rax, rax
         jz      .no_record
         lea     rcx, [rel app_record_message]
@@ -98,7 +88,7 @@ asm_voodka_host_main:
 .record_done:
 
         call    asm_voodka_arg_diag
-        mov     [r15 + CFG_DIAG_DIR], rax
+        mov     [r15 + VOODKA_APP_CFG_DIAG_DIR], rax
         test    rax, rax
         jz      .diag_done
         lea     rcx, [rel app_diag_message]
@@ -107,7 +97,7 @@ asm_voodka_host_main:
 .diag_done:
 
         call    asm_voodka_arg_timeline
-        mov     [r15 + CFG_TIMELINE_PATH], rax
+        mov     [r15 + VOODKA_APP_CFG_TIMELINE_PATH], rax
         test    rax, rax
         jz      .timeline_done
         lea     rcx, [rel app_timeline_message]
@@ -120,10 +110,10 @@ asm_voodka_host_main:
 
         call    asm_voodka_arg_libxmp
         and     eax, 1
-        mov     [r15 + CFG_REFERENCE_AUDIO], eax
+        mov     [r15 + VOODKA_APP_CFG_REFERENCE_AUDIO], eax
         mov     ecx, 1
         sub     ecx, eax
-        mov     [r15 + CFG_ASM_AUDIO], ecx
+        mov     [r15 + VOODKA_APP_CFG_ASM_AUDIO], ecx
         test    eax, eax
         jz      .assembly_audio
         lea     rcx, [rel app_reference_audio_message]
@@ -135,7 +125,7 @@ asm_voodka_host_main:
 .audio_log_done:
 
         call    asm_voodka_arg_auto_pause
-        mov     [r15 + CFG_AUTO_PAUSE], eax
+        mov     [r15 + VOODKA_APP_CFG_AUTO_PAUSE_MS], eax
         test    eax, eax
         js      .pause_done
         lea     rcx, [rel app_pause_message]
@@ -144,7 +134,7 @@ asm_voodka_host_main:
 .pause_done:
 
         call    asm_voodka_arg_auto_close
-        mov     [r15 + CFG_AUTO_CLOSE], eax
+        mov     [r15 + VOODKA_APP_CFG_AUTO_CLOSE_MS], eax
         test    eax, eax
         js      .close_done
         lea     rcx, [rel app_close_message]
@@ -155,7 +145,7 @@ asm_voodka_host_main:
         call    asm_voodka_arg_music
         mov     rcx, rax
         call    vk_app_resolve_music_path
-        mov     [r15 + CFG_MUSIC_PATH], rax
+        mov     [r15 + VOODKA_APP_CFG_MUSIC_PATH], rax
 
         mov     rcx, r12
         call    asm_create_voodka_window
@@ -168,7 +158,7 @@ asm_voodka_host_main:
         mov     eax, 1
         jmp     .done
 .window_ready:
-        mov     [r15 + CFG_HWND], r13
+        mov     [r15 + VOODKA_APP_CFG_HWND], r13
         mov     rcx, r13
         mov     rdx, r12
         call    asm_shutdown_set_window

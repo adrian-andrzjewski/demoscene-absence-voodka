@@ -51,6 +51,7 @@
 %define RF_CAMERA_MATRIX                    80
 %define RF_TRACE_BUFFER                     144
 %define RF_TRACE_CAPACITY                   152
+%define RF_RESERVED                         156
 %define RF_CURRENT_TARGET                   160
 %define RF_SIZE                             168
 %define VK_RENDER_FLAG_ENHANCED_ACTIVE      0x80000000
@@ -59,7 +60,9 @@
 %define RW_FRAME                            0
 %define RW_WORKER_INDEX                     8
 %define RW_SCRATCH_BYTES                    12
+%define RW_RESERVED                         16
 %define RW_SCRATCH                          64
+%define RW_SIZE                             131136
 
 ; VoodkaRenderTriangle
 %define RT_XY                               0
@@ -79,6 +82,7 @@
 %define RM_FLAGS                            28
 %define RM_SHADE_OFFSET                     32
 %define RM_COLOR_OFFSET                     36
+%define RM_RESERVED                         40
 %define RM_SIZE                             48
 
 ; VoodkaRenderEffect

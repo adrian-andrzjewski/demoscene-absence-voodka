@@ -9,17 +9,7 @@ BITS 64
 DEFAULT REL
 
 %include "win64_abi.inc"
-
-%define CFG_HWND              0
-%define CFG_REC_DIR           8
-%define CFG_DIAG_DIR          16
-%define CFG_TIMELINE_PATH     24
-%define CFG_MUSIC_PATH        32
-%define CFG_ASM_AUDIO         40
-%define CFG_REFERENCE_AUDIO   44
-%define CFG_ASM_PRESENTER     48
-%define CFG_AUTO_PAUSE        52
-%define CFG_AUTO_CLOSE        56
+%include "voodka_abi.inc"
 
 extern vk_app_progress_init
 extern vk_app_input_init
@@ -64,10 +54,10 @@ asm_voodka_initialize_subsystems:
         sub     rsp, 0x28                    ; RSP%16 == 0 at every CALL
         mov     r12, rcx                     ; stable config pointer
 
-        mov     rcx, [r12 + CFG_HWND]
+        mov     rcx, [r12 + VOODKA_APP_CFG_HWND]
         call    vk_app_progress_init
 
-        mov     rcx, [r12 + CFG_HWND]
+        mov     rcx, [r12 + VOODKA_APP_CFG_HWND]
         call    vk_app_input_init
         test    eax, eax
         jnz     .input_ok
@@ -93,21 +83,21 @@ asm_voodka_initialize_subsystems:
 .platform_live:
         call    vk_app_timer_init
 
-        mov     rcx, [r12 + CFG_TIMELINE_PATH]
+        mov     rcx, [r12 + VOODKA_APP_CFG_TIMELINE_PATH]
         call    vk_app_timeline_init
-        mov     rcx, [r12 + CFG_REC_DIR]
+        mov     rcx, [r12 + VOODKA_APP_CFG_REC_DIR]
         call    vk_app_rec_init
 
-        mov     rcx, [r12 + CFG_MUSIC_PATH]
+        mov     rcx, [r12 + VOODKA_APP_CFG_MUSIC_PATH]
         call    vk_app_log_music
-        mov     ecx, [r12 + CFG_ASM_AUDIO]
+        mov     ecx, [r12 + VOODKA_APP_CFG_ASM_AUDIO]
         call    vk_app_audio_set_mode
-        mov     rcx, [r12 + CFG_MUSIC_PATH]
+        mov     rcx, [r12 + VOODKA_APP_CFG_MUSIC_PATH]
         mov     edx, 44100
         call    vk_app_audio_init
         test    eax, eax
         jnz     .audio_ok
-        mov     ecx, [r12 + CFG_REFERENCE_AUDIO]
+        mov     ecx, [r12 + VOODKA_APP_CFG_REFERENCE_AUDIO]
         call    vk_app_log_audio_failure
         call    vk_app_shutdown_all
         xor     eax, eax
@@ -119,12 +109,12 @@ asm_voodka_initialize_subsystems:
         jz      .audio_live
         call    vk_app_shutdown_and_exit
 .audio_live:
-        mov     ecx, [r12 + CFG_ASM_PRESENTER]
+        mov     ecx, [r12 + VOODKA_APP_CFG_ASM_PRESENTER]
         call    vk_app_set_assembly_presenter
         ; The window bootstrap owns the selected geometry. Query the actual
         ; client area so borderless and windowed modes use the same output
         ; dimensions in the D3D11 swap chain.
-        mov     rcx, [r12 + CFG_HWND]
+        mov     rcx, [r12 + VOODKA_APP_CFG_HWND]
         lea     rdx, [rel app_client_rect]
         call    GetClientRect
         test    eax, eax
@@ -138,7 +128,7 @@ asm_voodka_initialize_subsystems:
         mov     edx, 1280
         mov     r8d, 800
 .present_size_ready:
-        mov     rcx, [r12 + CFG_HWND]
+        mov     rcx, [r12 + VOODKA_APP_CFG_HWND]
         call    vk_app_present_init
         test    eax, eax
         jnz     .present_ok
@@ -148,7 +138,7 @@ asm_voodka_initialize_subsystems:
         jmp     .done
 .present_ok:
 
-        mov     rcx, [r12 + CFG_DIAG_DIR]
+        mov     rcx, [r12 + VOODKA_APP_CFG_DIAG_DIR]
         call    vk_app_diag_init
         call    vk_app_quit_requested
         test    eax, eax
@@ -156,9 +146,9 @@ asm_voodka_initialize_subsystems:
         call    vk_app_shutdown_and_exit
 .diag_live:
 
-        mov     rcx, [r12 + CFG_HWND]
-        mov     edx, [r12 + CFG_AUTO_PAUSE]
-        mov     r8d, [r12 + CFG_AUTO_CLOSE]
+        mov     rcx, [r12 + VOODKA_APP_CFG_HWND]
+        mov     edx, [r12 + VOODKA_APP_CFG_AUTO_PAUSE_MS]
+        mov     r8d, [r12 + VOODKA_APP_CFG_AUTO_CLOSE_MS]
         call    asm_lifecycle_start
         test    eax, eax
         jnz     .automation_ok
@@ -167,8 +157,8 @@ asm_voodka_initialize_subsystems:
         xor     eax, eax
         jmp     .done
 .automation_ok:
-        mov     ecx, [r12 + CFG_AUTO_PAUSE]
-        mov     edx, [r12 + CFG_AUTO_CLOSE]
+        mov     ecx, [r12 + VOODKA_APP_CFG_AUTO_PAUSE_MS]
+        mov     edx, [r12 + VOODKA_APP_CFG_AUTO_CLOSE_MS]
         call    vk_app_log_automation
         mov     eax, 1
 .done:

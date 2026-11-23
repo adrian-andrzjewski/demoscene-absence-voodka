@@ -1,0 +1,224 @@
+// voodka_abi.h - fixed-width C boundary shared by NASM and C/C++ adapters.
+//
+// This is a product ABI contract, not the internal C++ platform API. Function
+// calls use the Microsoft x64 ABI: RCX/RDX/R8/R9 carry the first four integer
+// or pointer arguments, RAX carries scalar results, callers reserve 32 bytes
+// of shadow space, and RSP is 16-byte aligned at each CALL instruction.
+
+#ifndef VOODKA_ABI_H
+#define VOODKA_ABI_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#if defined(__cplusplus)
+#define VOODKA_ABI_ASSERT(condition, message) static_assert(condition, message)
+#else
+#define VOODKA_ABI_ASSERT(condition, message) _Static_assert(condition, message)
+#endif
+
+// Startup configuration is constructed by the host and borrowed by the
+// assembly startup coordinator for the duration of that call. Pointer fields
+// are process addresses and therefore 64-bit in this Windows x64 ABI.
+typedef struct VoodkaAppStartupConfig {
+    void* hwnd;
+    const char* recDir;
+    const char* diagDir;
+    const char* timelinePath;
+    const char* musicPath;
+    int32_t asmAudio;
+    int32_t referenceAudio;
+    int32_t asmPresenter;
+    int32_t autoPauseMs;
+    int32_t autoCloseMs;
+} VoodkaAppStartupConfig;
+
+VOODKA_ABI_ASSERT(sizeof(void*) == 8, "VOODKA ABI requires 64-bit pointers");
+VOODKA_ABI_ASSERT(offsetof(VoodkaAppStartupConfig, hwnd) == 0,
+                  "VoodkaAppStartupConfig.hwnd offset");
+VOODKA_ABI_ASSERT(offsetof(VoodkaAppStartupConfig, recDir) == 8,
+                  "VoodkaAppStartupConfig.recDir offset");
+VOODKA_ABI_ASSERT(offsetof(VoodkaAppStartupConfig, diagDir) == 16,
+                  "VoodkaAppStartupConfig.diagDir offset");
+VOODKA_ABI_ASSERT(offsetof(VoodkaAppStartupConfig, timelinePath) == 24,
+                  "VoodkaAppStartupConfig.timelinePath offset");
+VOODKA_ABI_ASSERT(offsetof(VoodkaAppStartupConfig, musicPath) == 32,
+                  "VoodkaAppStartupConfig.musicPath offset");
+VOODKA_ABI_ASSERT(offsetof(VoodkaAppStartupConfig, asmAudio) == 40,
+                  "VoodkaAppStartupConfig.asmAudio offset");
+VOODKA_ABI_ASSERT(offsetof(VoodkaAppStartupConfig, referenceAudio) == 44,
+                  "VoodkaAppStartupConfig.referenceAudio offset");
+VOODKA_ABI_ASSERT(offsetof(VoodkaAppStartupConfig, asmPresenter) == 48,
+                  "VoodkaAppStartupConfig.asmPresenter offset");
+VOODKA_ABI_ASSERT(offsetof(VoodkaAppStartupConfig, autoPauseMs) == 52,
+                  "VoodkaAppStartupConfig.autoPauseMs offset");
+VOODKA_ABI_ASSERT(offsetof(VoodkaAppStartupConfig, autoCloseMs) == 56,
+                  "VoodkaAppStartupConfig.autoCloseMs offset");
+VOODKA_ABI_ASSERT(sizeof(VoodkaAppStartupConfig) == 64,
+                  "VoodkaAppStartupConfig size");
+
+// P4 assembly passes this caller-owned draw record to the exact NASM raster
+// or the reference C++ oracle. Texture is read-only; screen is writable for
+// the duration of the call. The function has no status result.
+typedef struct ProcessorekNevosolekDrawArgs {
+    int32_t xy[6];
+    uint32_t uv[3];
+    const uint8_t* texture;
+    uint8_t* screen;
+    uint32_t color;
+} ProcessorekNevosolekDrawArgs;
+
+VOODKA_ABI_ASSERT(offsetof(ProcessorekNevosolekDrawArgs, xy) == 0,
+                  "ProcessorekNevosolekDrawArgs.xy offset");
+VOODKA_ABI_ASSERT(offsetof(ProcessorekNevosolekDrawArgs, uv) == 24,
+                  "ProcessorekNevosolekDrawArgs.uv offset");
+VOODKA_ABI_ASSERT(offsetof(ProcessorekNevosolekDrawArgs, texture) == 40,
+                  "ProcessorekNevosolekDrawArgs.texture offset");
+VOODKA_ABI_ASSERT(offsetof(ProcessorekNevosolekDrawArgs, screen) == 48,
+                  "ProcessorekNevosolekDrawArgs.screen offset");
+VOODKA_ABI_ASSERT(offsetof(ProcessorekNevosolekDrawArgs, color) == 56,
+                  "ProcessorekNevosolekDrawArgs.color offset");
+VOODKA_ABI_ASSERT(sizeof(ProcessorekNevosolekDrawArgs) == 64,
+                  "ProcessorekNevosolekDrawArgs size");
+
+#if defined(__cplusplus)
+extern "C" {
+#endif
+
+// The arena is owned by the platform host. Its base and returned pointers are
+// borrowed until platform shutdown. Allocation returns a 32-bit arena offset,
+// or zero on failure; free marks an offset released without reclaiming memory.
+uint64_t vk_arena_get(void);
+uint32_t vk_arena_alloc(uint32_t bytes);
+void vk_arena_free(uint32_t offset);
+
+// Selector handles are owned by the platform selector table. Allocation
+// returns a 16-bit handle or 0xffff when no slot is available; freeing an
+// invalid handle is ignored. The limit is retained for the EOS adapter.
+uint16_t vk_selector_alloc(uint64_t base, uint64_t limit);
+void vk_selector_free(uint16_t handle);
+uint64_t vk_selector_base(uint16_t handle);
+
+// wait_vbl blocks for the next host retrace emulation and returns the tick
+// delta since its previous call. get_modpos pumps audio before returning the
+// published (order << 8) | row synchronization value.
+uint64_t vk_wait_vbl(void);
+uint32_t vk_get_modpos(void);
+uint64_t vk_audio_elapsed_us(void);
+
+// Internal archive loads return a 32-bit arena offset, or zero on failure.
+uint32_t vk_load_internal_file(const char* name);
+
+// Indexed presentation consumes 768-byte RGB data. Palette input is copied;
+// palette output receives the current 768-byte 6-bit VGA palette. Buffer
+// pointers are borrowed arena views; present_frame completes one present.
+void vk_set_palette(const uint8_t* rgb);
+void vk_get_palette(uint8_t* out);
+void vk_set_palette_range(const uint8_t* src, uint32_t start, uint32_t count);
+void vk_present_frame(void);
+void* vk_backbuffer_ptr(void);
+void* vk_framebuffer_ptr(void);
+uint32_t vk_framebuffer_offset(void);
+uint32_t vk_backbuffer_offset(void);
+
+// Compatibility audio controls preserve the existing backend result. Seek
+// functions return the reached ModPos, or zero if the requested seek fails.
+int32_t vk_audio_play(void);
+int32_t vk_audio_stop(void);
+void vk_audio_clear(void);
+void vk_audio_set_pattern(int32_t position);
+uint32_t vk_audio_seek_rows(uint32_t modpos);
+uint32_t vk_audio_seek_ms(int32_t milliseconds);
+uint32_t vk_audio_seek_order(int32_t order);
+
+// Application-mode adapters are owned by the Demo/product composition. Init
+// functions return 1 on success and 0 on failure; shutdown_and_exit does not
+// return. Logging callbacks have no failure result.
+void vk_set_entry_scene(int32_t scene_part);
+int32_t vk_get_entry_scene(void);
+void vk_app_seek_modpos(uint32_t requested);
+void vk_app_seek_ms(int32_t milliseconds);
+void vk_app_seek_order(int32_t order);
+void vk_app_seek_part(uint32_t part, uint32_t modpos);
+void vk_app_seek_scene(uint32_t part, uint32_t modpos);
+int32_t vk_scene_part_from_name(const char* token);
+void vk_app_no_entry_seek(void);
+void vk_app_log_selftest(void);
+void vk_app_selftest_pattern(void);
+int32_t vk_app_diag_readback_enabled(void);
+void vk_app_present_frame(void);
+void vk_app_log_audio_check(int32_t seconds);
+int32_t vk_app_audio_self_check(int32_t seconds);
+void vk_app_log_demo_start(uint64_t arena_base);
+void vk_app_log_cpu_renderer(int32_t selected_or_error,
+                             int32_t requested_mode);
+void vk_app_progress_init(void* hwnd);
+int32_t vk_app_input_init(void* hwnd);
+int32_t vk_app_platform_init(void);
+int32_t vk_app_quit_requested(void);
+void vk_app_shutdown_all(void);
+void vk_app_shutdown_and_exit(void);
+void vk_app_timer_init(void);
+void vk_app_timeline_init(const char* path);
+void vk_app_rec_init(const char* directory);
+void vk_app_log_music(const char* path);
+void vk_app_audio_set_mode(int32_t enabled);
+int32_t vk_app_audio_init(const char* path, int32_t sample_rate);
+void vk_app_log_input_failure(void);
+void vk_app_log_arena_failure(void);
+void vk_app_log_audio_failure(int32_t reference_audio);
+void vk_app_set_assembly_presenter(int32_t enabled);
+int32_t vk_app_present_init(void* hwnd, int32_t width, int32_t height);
+void vk_app_diag_init(const char* directory);
+void vk_app_log_present_failure(void);
+void vk_app_log_automation_failure(void);
+void vk_app_log_automation(int32_t pause_ms, int32_t close_ms);
+const char* vk_app_resolve_music_path(const char* override_path);
+
+// Window callbacks update platform-owned input/quit state. Scancodes are
+// truncated to the original 8-bit map. key_map_copy writes 128 status bytes.
+void vk_key_down(uint32_t scancode);
+void vk_key_up(uint32_t scancode);
+void vk_pause_toggle(void);
+void vk_request_quit(void);
+void vk_platform_update_input(void);
+int32_t vk_platform_quit_requested(void);
+void vk_key_map_copy(uint8_t* destination);
+
+// Shutdown callbacks stop and join workers before releasing their owner.
+void vk_shutdown_input(void);
+void vk_shutdown_audio(void);
+void vk_shutdown_recording(void);
+void vk_shutdown_diagnostics(void);
+void vk_shutdown_timeline(void);
+void vk_shutdown_present(void);
+void vk_shutdown_selectors(void);
+void vk_shutdown_platform(void);
+void vk_shutdown_log_flush(void);
+void vk_shutdown_log_shutdown(void);
+
+// Diagnostic formatter is a C variadic bridge; the log subsystem owns output.
+void vk_log_printf(const char* format, ...);
+
+// P4 raster dispatch consumes the fixed record above and returns no status.
+void vk_processorek_nevosolek_draw_triangle(
+    const ProcessorekNevosolekDrawArgs* args);
+
+// Assembly product lifecycle entrypoints. Startup returns 1 on full success,
+// 0 after ordinary initialization failure and rollback. Shutdown is terminal.
+int32_t asm_voodka_initialize_subsystems(
+    const VoodkaAppStartupConfig* config);
+void asm_shutdown_all(void);
+void asm_shutdown_and_exit(void);
+
+// Process-global selector and active-scene records are owned by the runtime.
+extern uint64_t sel_base_table[512];
+extern uint32_t vk_render_active_scene_id;
+
+#if defined(__cplusplus)
+} // extern "C"
+#endif
+
+#undef VOODKA_ABI_ASSERT
+
+#endif // VOODKA_ABI_H

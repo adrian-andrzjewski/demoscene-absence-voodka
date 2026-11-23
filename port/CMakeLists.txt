@@ -999,6 +999,11 @@ target_link_libraries(win32_app_startup_probe PRIVATE voodka_runtime_test_suppor
 add_test(NAME win32.app_startup COMMAND win32_app_startup_probe)
 set_tests_properties(win32.app_startup PROPERTIES TIMEOUT 10)
 
+add_executable(voodka_abi_header_c_probe
+    tools/validate/voodka_abi_header_c.c)
+target_include_directories(voodka_abi_header_c_probe PRIVATE core/inc)
+add_test(NAME abi.header_c COMMAND voodka_abi_header_c_probe)
+
 # Validation witness: exercise the shipped NASM host's logging,
 # configuration-record construction, window failure, startup failure, seek,
 # callback forwarding, arena-size, and final-shutdown order with ABI stubs.
@@ -1285,6 +1290,7 @@ add_executable(presentation_layout_test
 target_compile_definitions(presentation_layout_test PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(presentation_layout_test PRIVATE platform)
+target_include_directories(presentation_layout_test PRIVATE core/inc)
 add_test(NAME presentation.layout COMMAND presentation_layout_test)
 set_tests_properties(presentation.layout PROPERTIES TIMEOUT 10)
 
@@ -1484,6 +1490,7 @@ set(VOODKA_UNIT_TESTS
     win32.application_abi
     win32.app_modes
     win32.app_startup
+    abi.header_c
     win32.app_host
     win32.platform_abi
     processorek_nevosolek.raster
