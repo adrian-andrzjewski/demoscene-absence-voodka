@@ -15,7 +15,7 @@ behavior. Nothing in that reference graph is required at runtime by the demo.
 | Visual Studio 2022 (Build Tools suffice) | 2026 also accepted; `build.ps1` prefers 2022 and picks a matching CMake generator |
 | CMake >= 3.24 | on PATH |
 | PowerShell 7+ | for `build.ps1` |
-| Python 3 | build-time standard-library compressor used to generate the deterministic payload |
+| Python 3 | Required for payload-consuming areas (All/Exact/Reference/Validation); standard-library compressor generates the deterministic payload |
 | NASM | **vendored** in `modules/` - the production demo core/platform is NASM |
 | libxmp | **vendored** in `modules/` - reference/oracle tooling only; never linked into `VOODKA.exe` |
 
@@ -44,8 +44,12 @@ target graph stable:
 .\build.ps1 -Config Release -Area Validation -Test
 ```
 
-`All` preserves the full developer build by omitting CMake's `--target`
-option. Other areas map to `voodka_area_engine`, `voodka_area_exact`,
+`All`, `Exact`, `Reference`, and `Validation` require Python 3 to compress the
+canonical archive and music payload embedded in the products. `Engine`,
+`Viewers`, and `Toolset` configure and build without Python. Python-backed
+CTest checks are omitted when no interpreter is available. `All` preserves the
+full developer build by omitting CMake's `--target` option. Other areas map to
+`voodka_area_engine`, `voodka_area_exact`,
 `voodka_area_reference`, `voodka_area_viewers`, `voodka_area_toolset`, or
 `voodka_area_validation`. Product dependencies and required code generators
 are built through their declared dependency edges.
@@ -368,12 +372,13 @@ The `render.assembly_p4_fullframe` integration test explicitly selects
 exact production rasterizer with the exact reference model after the enhanced
 renderer became the default.
 
-The current local matrix registers 117 tests: 48 unit tests, 68 integration
-tests, and one unlabelled layout test. The 2026-11-22 full Release run
-completed with 116 passed and one skipped: `pal.repro` requires archival
-P3/P4/P8 OMF inputs that are absent from this checkout. CMake requires Python
-for configuration, so the Python-driven checks are part of the supported test
-registry.
+With Python available, the current local matrix registers 119 tests: 50 unit
+tests, 68 integration tests, and one unlabelled layout test. The 2026-11-23
+full Release run completed with 118 passed and one skipped: `pal.repro` requires
+archival P3/P4/P8 OMF inputs that are absent from this checkout. CMake
+configuration is Python-optional; the six Python-driven checks are omitted
+when no interpreter is available. Payload-consuming build areas still require
+Python for compression.
 The opt-in renderer performance tests are not part of these counts; enabling
 `VOODKA_REGISTER_PERFORMANCE_TESTS` adds three tests under the `performance`
 label, outside both default suites.

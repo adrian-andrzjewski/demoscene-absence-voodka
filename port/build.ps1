@@ -31,11 +31,12 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Capture Python before VsDevCmd replaces PATH. The compressor uses only
-# Python's standard-library LZMA2 encoder; Python is build-time only.
+# Capture Python before VsDevCmd replaces PATH. Only product areas that embed
+# the compressed runtime payload require the standard-library LZMA2 compressor.
 $pythonExecutable = (Get-Command python.exe -ErrorAction SilentlyContinue).Source
-if (-not $pythonExecutable) {
-    throw "Python 3 is required to generate the deterministic compressed payload."
+$payloadAreas = @("All", "Exact", "Reference", "Validation")
+if (-not $pythonExecutable -and $Area -in $payloadAreas) {
+    throw "Python 3 is required for -Area $Area because it embeds the compressed runtime payload."
 }
 
 # Do not let an inherited DOS/Watcom toolchain contaminate MSVC detection.
@@ -151,6 +152,10 @@ $cmakeD = Join-Path $buildDir $Config
 New-Item -ItemType Directory -Force -Path $cmakeD | Out-Null
 
 $nasmpath = Join-Path $root "modules\nasm\nasm.exe"
+$configureCommand = "cmake -S `"$port`" -B `"$cmakeD`" -G `"$cmakeGenerator`" -A x64 `"-DCMAKE_ASM_NASM_COMPILER=$nasmpath`""
+if ($pythonExecutable) {
+    $configureCommand += " `"-DPython3_EXECUTABLE=$pythonExecutable`""
+}
 $buildTarget = switch ($Area) {
     "All" { $null }
     "Engine" { "voodka_area_engine" }
@@ -170,7 +175,7 @@ $scriptLines = @(
     "call `"$importFile`""
     'if errorlevel 1 exit /b 1'
     "set `"NASM=$nasmpath`""
-    "cmake -S `"$port`" -B `"$cmakeD`" -G `"$cmakeGenerator`" -A x64 `"-DCMAKE_ASM_NASM_COMPILER=$nasmpath`" `"-DPython3_EXECUTABLE=$pythonExecutable`""
+    $configureCommand
     'if errorlevel 1 exit /b 1'
     $buildCommand
     'if errorlevel 1 exit /b 1'

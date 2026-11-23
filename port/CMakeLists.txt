@@ -59,7 +59,11 @@ set(VOODKA_MANIFEST "${CMAKE_SOURCE_DIR}/../demoscene-absence-voodka-master/CODE
 set(VOODKA_DAT "${CMAKE_SOURCE_DIR}/data/vodka.dat")
 set(VOODKA_MOD "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
 
-find_package(Python3 COMPONENTS Interpreter REQUIRED)
+# Python is needed only to generate the compressed runtime payload. Keep it
+# optional at configure time so Engine, Toolset, and viewer-only builds do not
+# acquire an unrelated runtime-packaging prerequisite. Python-driven tests are
+# registered only when an interpreter is available.
+find_package(Python3 COMPONENTS Interpreter QUIET)
 set(VOODKA_COMPRESSOR "${CMAKE_SOURCE_DIR}/tools/compress_assets.py")
 set(VOODKA_PAYLOAD "${CMAKE_BINARY_DIR}/generated/voodka_payload.bin")
 set(VOODKA_PAYLOAD_SIZES "${CMAKE_BINARY_DIR}/generated/voodka_payload_sizes.inc")
@@ -110,19 +114,31 @@ add_custom_command(
     DEPENDS vodka_pack "${VOODKA_MANIFEST}"
     COMMENT "Packing vodka.dat from reference DANE/ (LINKER.PAS semantics)"
 )
-add_custom_target(voodka_data ALL DEPENDS "${VOODKA_DAT}")
-add_custom_command(
-    OUTPUT "${VOODKA_PAYLOAD}" "${VOODKA_PAYLOAD_SIZES}"
-    COMMAND "${Python3_EXECUTABLE}" "${VOODKA_COMPRESSOR}"
-            --archive "${VOODKA_DAT}"
-            --module "${VOODKA_MOD}"
-            --output "${VOODKA_PAYLOAD}"
-            --inc "${VOODKA_PAYLOAD_SIZES}"
-    DEPENDS "${VOODKA_COMPRESSOR}" "${VOODKA_DAT}" "${VOODKA_MOD}"
-    COMMENT "Compressing VOODKA runtime payloads with XZ/LZMA2 extreme"
-    VERBATIM)
-add_custom_target(voodka_embedded_payloads DEPENDS
-    "${VOODKA_PAYLOAD}" "${VOODKA_PAYLOAD_SIZES}")
+add_custom_target(voodka_data DEPENDS "${VOODKA_DAT}")
+if(Python3_Interpreter_FOUND)
+    add_custom_command(
+        OUTPUT "${VOODKA_PAYLOAD}" "${VOODKA_PAYLOAD_SIZES}"
+        COMMAND "${Python3_EXECUTABLE}" "${VOODKA_COMPRESSOR}"
+                --archive "${VOODKA_DAT}"
+                --module "${VOODKA_MOD}"
+                --output "${VOODKA_PAYLOAD}"
+                --inc "${VOODKA_PAYLOAD_SIZES}"
+        DEPENDS "${VOODKA_COMPRESSOR}" "${VOODKA_DAT}" "${VOODKA_MOD}"
+        COMMENT "Compressing VOODKA runtime payloads with XZ/LZMA2 extreme"
+        VERBATIM)
+    add_custom_target(voodka_embedded_payloads DEPENDS
+        "${VOODKA_PAYLOAD}" "${VOODKA_PAYLOAD_SIZES}")
+else()
+    # Keep product targets representable in a Python-free configure. If a user
+    # explicitly builds a payload consumer outside build.ps1, fail at the
+    # consumer edge with a clear prerequisite message.
+    add_custom_target(voodka_embedded_payloads
+        COMMAND "${CMAKE_COMMAND}" -E echo
+                "Python 3 is required to generate the compressed VOODKA runtime payload."
+        COMMAND "${CMAKE_COMMAND}" -E false
+        COMMENT "Cannot build payload-consuming products without Python 3"
+        VERBATIM)
+endif()
 
 # Minimal XZ Embedded/LZMA2 decoder used by both runtime payloads.  The
 # vendored decoder is compiled in single-call mode with a fixed no-CRT
@@ -151,7 +167,7 @@ add_custom_command(
     DEPENDS world_pack "${VOODKA_WORLD_MANIFEST}"
     COMMENT "Packing VIRTUAL objects/world (WORLD.PAS semantics)"
 )
-add_custom_target(voodka_world ALL DEPENDS "${VOODKA_WORLD}")
+add_custom_target(voodka_world DEPENDS "${VOODKA_WORLD}")
 # golden: the repacked archive must be byte-identical to the shipped one
 add_test(NAME virtual.world_golden
          COMMAND "${CMAKE_COMMAND}" -E compare_files "${VOODKA_WORLD}"
@@ -167,7 +183,7 @@ add_custom_command(
     COMMENT "Generating sine tables (sin + sinus)"
     VERBATIM
 )
-add_custom_target(voodka_sin ALL DEPENDS "${VOODKA_SIN}")
+add_custom_target(voodka_sin DEPENDS "${VOODKA_SIN}")
 
 # ---- engine cross-check test ------------------------------------------------
 # engine_selftest: C++ reference vs the ported NASM engine (engine.asm --
@@ -672,7 +688,6 @@ add_executable(pal_integrity tools/validate/pal_integrity.cpp)
 add_test(NAME pal.integrity COMMAND pal_integrity)
 
 # ---- python-based checks (skipped when no interpreter is available) ---------
-find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
     # palette recovery reproducibility (OBJ LEDATA -> committed .pal)
     add_test(NAME pal.repro
@@ -1511,13 +1526,16 @@ set(VOODKA_UNIT_TESTS
     audio.lookup
     audio.seek_controller
     bridge.services
-    abi.asm_symbols
     bridge.timing_audio
     bridge.file
     bridge.input
     bridge.shutdown
-    bridge.log
-    renderer_contract_baseline.integrity)
+    bridge.log)
+if(Python3_Interpreter_FOUND)
+    list(APPEND VOODKA_UNIT_TESTS
+        abi.asm_symbols
+        renderer_contract_baseline.integrity)
+endif()
 
 # Everything below crosses a machine, filesystem, archive, real-time, Win32,
 # graphics, audio, or packaged-runtime boundary.  These remain in the build
