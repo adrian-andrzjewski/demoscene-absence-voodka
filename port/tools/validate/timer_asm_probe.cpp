@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <windows.h>
 
 namespace vk {
 
@@ -45,17 +46,52 @@ static bool check(bool condition, const char* message) {
     return condition;
 }
 
+static uint64_t fileTimeTicks(const FILETIME& time) {
+    return (static_cast<uint64_t>(time.dwHighDateTime) << 32) |
+           static_cast<uint64_t>(time.dwLowDateTime);
+}
+
 int main() {
     bool ok = true;
     vk::timerInit();
     const uint64_t before = vk::getQpcUs();
+    FILETIME cpuCreateBefore{}, cpuExitBefore{}, cpuKernelBefore{}, cpuUserBefore{};
+    const bool cpuBeforeOk = GetThreadTimes(GetCurrentThread(), &cpuCreateBefore,
+                                            &cpuExitBefore, &cpuKernelBefore,
+                                            &cpuUserBefore) != FALSE;
     vk::waitVbl();
     const uint64_t after = vk::getQpcUs();
     const uint64_t firstFrame = vk::getFrameCounter();
     vk::waitVbl();
     const uint64_t secondFrame = vk::getFrameCounter();
-    ok &= check(after >= before && firstFrame == 1 && secondFrame == 2,
-                "QPC monotonicity and 70 Hz frame publication");
+    FILETIME cpuCreateAfter{}, cpuExitAfter{}, cpuKernelAfter{}, cpuUserAfter{};
+    const bool cpuAfterOk = GetThreadTimes(GetCurrentThread(), &cpuCreateAfter,
+                                           &cpuExitAfter, &cpuKernelAfter,
+                                           &cpuUserAfter) != FALSE;
+    const uint64_t cpuBefore = fileTimeTicks(cpuKernelBefore) +
+                               fileTimeTicks(cpuUserBefore);
+    const uint64_t cpuAfter = fileTimeTicks(cpuKernelAfter) +
+                              fileTimeTicks(cpuUserAfter);
+    const uint64_t cpuElapsedUs = cpuAfter >= cpuBefore
+                                      ? (cpuAfter - cpuBefore) / 10
+                                      : UINT64_MAX;
+    if (!(before < after && after - before >= 20000)) {
+        LARGE_INTEGER frequency{};
+        LARGE_INTEGER counter{};
+        QueryPerformanceFrequency(&frequency);
+        QueryPerformanceCounter(&counter);
+        std::fprintf(stderr,
+                     "timer asm: before=%llu after=%llu host_qpc=%lld frequency=%lld\n",
+                     static_cast<unsigned long long>(before),
+                     static_cast<unsigned long long>(after),
+                     static_cast<long long>(counter.QuadPart),
+                     static_cast<long long>(frequency.QuadPart));
+    }
+    ok &= check(before < after && after - before >= 20000 &&
+                    firstFrame == 1 && secondFrame == 2,
+                "QPC advances across two 70 Hz frame boundaries");
+    ok &= check(cpuBeforeOk && cpuAfterOk && cpuElapsedUs < 18000,
+                "retrace pacing sleeps instead of busy-waiting for full intervals");
     ok &= check(vk::g_progressUpdates == 2 && vk::g_inputUpdates >= 2,
                 "per-frame input and progress hooks");
 

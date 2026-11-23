@@ -84,7 +84,9 @@ section .text
         sub     rax, [rel timer_start_count]
         cvtsi2sd xmm0, rax
         mulsd   xmm0, [rel timer_one_million]
-        divsd   xmm0, qword [rel timer_qpc_frequency]
+        ; The stored frequency is an integer count, not an IEEE-754 double.
+        cvtsi2sd xmm1, qword [rel timer_qpc_frequency]
+        divsd   xmm0, xmm1
         cvttsd2si rax, xmm0
         add     rsp, 0x28
         ret
@@ -160,7 +162,9 @@ timer_maybe_shutdown:
 
         cvtsi2sd xmm0, r12
         mulsd   xmm0, [rel timer_one_thousand]
-        divsd   xmm0, qword [rel timer_qpc_frequency]
+        ; Convert the integer frequency before using scalar floating division.
+        cvtsi2sd xmm1, qword [rel timer_qpc_frequency]
+        divsd   xmm0, xmm1
         cvttsd2si rax, xmm0
         cmp     rax, 1
         jle     .wait_pace
