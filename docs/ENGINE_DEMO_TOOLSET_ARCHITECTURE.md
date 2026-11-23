@@ -272,13 +272,13 @@ Solid arrows are API/source or link dependencies. Dotted arrows are build-time i
 
 Record every target, source, link input, cross-language symbol, generated output, asset index and validation class. Capture approved per-scene exact output/timeline evidence and pin the observed audio/timing contract. Do not infer ownership from directory names.
 
-### Phase 1 - partition configuration and graph without moving files
+### Phase 1 - invert the entry dependency, then partition targets
 
-Create target/option groups at current paths. Separate Engine-only, exact Demo, reference, viewer, Toolset, and validation configuration. Make Python/generators conditional. Scope VOODKA_REPO_ROOT. Move generated outputs into the binary tree with an explicit golden check for the tracked sine table. Preserve production closure and labels.
+The source audit exposed an ordering loop in the initial checklist: Engine-only selection requires owned targets, but the target task depended on build-area options; meanwhile the generic mode dispatcher still called DemoStart32 directly. First define the fixed callback contract and remove that host-to-Demo symbol edge. Then create the named source-owner targets at current paths, and only then add selective build-area options. Keep files in place and preserve production closure.
 
-### Phase 2 - establish narrow contracts and acyclic composition
+### Phase 2 - establish service contracts and acyclic ownership
 
-Define true shared ABI layouts, one application-entry callback, lifecycle owners, indexed frame, memory, timing, audio snapshot and bounded asset views. Keep old service symbols as adapters. Split generic Engine providers from Demo consumers without changing NASM algorithms. Move scene policy out of render_state.h/.inc and C++ scene-plan files.
+Complete the true shared ABI layouts, lifecycle owners, indexed frame, memory, timing, audio snapshot and bounded asset views. Keep old service symbols as adapters while callers migrate. Split generic Engine providers from Demo consumers without changing NASM algorithms. Move scene policy out of render_state.h/.inc and C++ scene-plan files.
 
 ### Phase 3 - assign Demo ownership and exact compatibility
 
@@ -311,11 +311,11 @@ Each row is one reviewable task. Rows may be delivered separately after dependen
 
 | ID | Action | Depends | Acceptance and validation |
 | --- | --- | --- | --- |
-| [ ] B01 | Add explicit options/entry targets for Engine, exact Demo, reference, Toolset CLI, viewers and validation; retain a convenient full developer build. Keep current paths. | A01, A02 | Engine configure/build excludes Demo/Toolset executable targets; exact, reference and viewer targets are separately selectable; full workflow remains. |
+| [ ] B00 | Define the fixed C ABI Demo-entry callback (arena base, 64-bit size, integer status); make the generic mode dispatcher call the supplied pointer, and bind DemoStart32 only in each product composition root. | A02 | Engine host objects have no DemoStart32 or scene-symbol reference; exact and reference roots pass the same callback contract; arena arguments, status and startup/teardown order match the baseline. |
+| [ ] B01 | Add explicit options/entry targets for Engine, exact Demo, reference, Toolset CLI, viewers and validation; retain a convenient full developer build. Keep current paths. | A01, A02, B04 | Engine configure/build excludes Demo/Toolset executable targets; exact, reference and viewer targets are separately selectable; full workflow remains. |
 | [ ] B02 | Make Python conditional on payload compression; make each generator/shader tool conditional on consumers; remove unconditional ALL dependencies for unrelated world/viewer tools. | B01 | Engine-only configure succeeds without Python; exact still builds payload/shaders; VIRTUAL alone requests WORLD packing; no unrelated generator edge. |
 | [ ] B03 | Scope VOODKA_REPO_ROOT and tools/validate include paths to reference/tests that consume them. | B01 | Engine/shipped target definitions and includes contain no repo-root/Toolset path; intended development/reference fallback remains. |
-| [ ] B04 | Add named Engine.Contracts/Core/Win32, Demo.VOodka, Demo.Reference and Toolset target groups using current files. Use STATIC only for acyclic groups; use OBJECT only where A02 documents a cycle. | A02, B01 | Every source has one owner; target graph is a DAG; source/target report matches ownership; no behavior changes. |
-| [ ] B05 | Move the Demo entry call to product composition and pass it to generic host startup through one fixed C ABI callback. | A02, B04, C01 | Engine host has no undefined DemoStart32/scene symbol; exact/reference invoke same Demo entry with unchanged arena base/size/status and lifecycle order. |
+| [ ] B04 | Add named Engine.Contracts/Core/Win32, Demo.VOodka, Demo.Reference and Toolset target groups using current files. Use STATIC only for acyclic groups; use OBJECT only where A02 documents a cycle. | A02, B00 | Every source has one owner; target graph is a DAG; source/target report matches ownership; no behavior changes. |
 | [ ] B06 | Keep renderer selection as static exact stub/reference implementation with one checked hook ABI. | A02, B04, C01 | Production map has only exact stub; reference uses C++ backend; no runtime registry; ABI probes pass. |
 | [ ] B07 | Add target selection to build.ps1 and make Python/tool prerequisites conditional. | B01, B02 | Engine-only, exact-only, reference and Toolset commands build named targets; missing Python blocks only compression with a clear message. |
 | [ ] B08 | Redirect vodka.dat, world, shader and sine-table outputs to configuration-specific binary directories. Compare tracked sine table before changing NASM input. | A03, A04, B02 | Clean build leaves port/data and tracked port/core/inc/sin_tables.asm untouched; generated table matches baseline; Debug/Release do not overwrite. |
@@ -326,7 +326,7 @@ Each row is one reviewable task. Rows may be delivered separately after dependen
 
 | ID | Action | Depends | Acceptance and validation |
 | --- | --- | --- | --- |
-| [ ] C01 | Define authoritative ABI for actual NASM/C/C++ boundaries only: fixed-width types, offsets/sizes, call registers, stack alignment, ownership and errors. Replace assembly imports of compiler-decorated C++ names with stable C ABI adapters as those services are extracted. Keep probe-only structs local. | A02 | Each cross-language layout has one owner and matching assertions/probes; every NASM-to-C++ call uses a declared unmangled contract and meets stack/register rules; each failure/ownership rule is explicit; no global schema generator for private layouts. |
+| [ ] C01 | Define authoritative ABI for actual NASM/C/C++ boundaries only: fixed-width types, offsets/sizes, call registers, stack alignment, ownership and errors. Replace assembly imports of compiler-decorated C++ names with stable C ABI adapters as those services are extracted. Keep probe-only structs local. | A02, B04 | Each cross-language layout has one owner and matching assertions/probes; every NASM-to-C++ call uses a declared unmangled contract and meets stack/register rules; each failure/ownership rule is explicit; no global schema generator for private layouts. |
 | [ ] C02 | Define Engine memory ownership/API while retaining 64 MiB arena and exposing base/size to Demo callback. | A02, A03, C01 | Base, size, lifetime, alignment, zeroing, failure and shutdown are checked; Demo offsets and overlay addresses are identical. |
 | [ ] C03 | Define indexed frame/palette and present contract; assign D3D11 device/resource ownership to Engine.Platform.Win32. | A03, C01 | Contract records 320x200, stride, palette count, overlay compatibility, upload/present order, scaling/readback; checkpoints and frame records are byte-identical. |
 | [ ] C04 | Define host clock/wait_vbl separately from audio snapshot; retain current delta and call points in compatibility adapter. | A05, C01 | Trace shows same wait count/delta units/frame progression within baseline; Engine timing has no scene threshold. |
@@ -379,7 +379,7 @@ Each row is one reviewable task. Rows may be delivered separately after dependen
 | [ ] G03 | Update build/developer/release docs and docs index to actual names, prerequisites, build areas and Windows x64 support. | B01-B09, F01-F06, G01-G02 | Fresh-checkout instructions work from declared inputs; no stale paths/targets or portability claims. |
 | [ ] G04 | Run deterministic unit and data/ABI/parser/render/audio regressions after relevant extraction. | C01-C07, D01-D09, E01-E06, F01-F04 | Release Unit and applicable Integration commands pass; skips name missing interpreter/device/input; hashes/traces attached. |
 | [ ] G05 | Run exact eight-scene playback with audio on supported Windows x64 D3D11/WASAPI; record frames, palette, VBL and ModPos. | A03, G04 | All scenes/transitions finish with expected exit/final ModPos; checkpoints, presentation order, timing and underrun/teardown meet baseline. |
-| [ ] G06 | Run static production verification and release package validation from a clean checkout/build tree. | B05-B09, F05, G03-G05 | verify_production.ps1 -SkipHardwareRuns passes closure checks; package runs without checkout paths and excludes Toolset/reference/test objects. |
+| [ ] G06 | Run static production verification and release package validation from a clean checkout/build tree. | B00-B04, B06-B09, F05, G03-G05 | verify_production.ps1 -SkipHardwareRuns passes closure checks; package runs without checkout paths and excludes Toolset/reference/test objects. |
 | [ ] G07 | Reconcile known differences and close architecture gates with evidence references. | G04-G06 | Exact/reference differences and unsupported DOS/hardware claims explicit; each gate has evidence or is labeled open qualification. |
 
 ## Parallel execution plan and critical path
@@ -388,7 +388,7 @@ Each row is one reviewable task. Rows may be delivered separately after dependen
 
 After A01-A06 establish the shared baseline, these lanes can proceed concurrently:
 
-- **Build/configuration:** B01-B09, with one CMake integration owner resolving target/option conflicts.
+- **Build/configuration:** B00-B09, with one CMake integration owner resolving target/option conflicts.
 - **Audio/timing:** A05, C04-C05, and audio portions of C07/E03; coordinate at shared snapshot/ABI contract.
 - **Renderer/scene ownership:** A03, D01-D06, and E04-E05; one owner controls render_state.h/.inc and renderer ABI.
 - **Assets/tooling:** A04, B08, C06, D07, F01-F03; source manifest order cannot change.
@@ -398,7 +398,7 @@ After B04, disjoint source groups may move in parallel if each has one owner and
 
 ### Critical path
 
-A01/A02/A03/A05 -> B01/B04 -> C01 -> B05/B06 -> C02-C07 -> D01/D03/D04/D08/D09 -> E03/E04 -> G04 -> G05 -> G06 -> G07.
+A01/A02/A03/A05 -> B00 -> B04 -> B01 -> B02/B03/B07/B09; B04 -> C01 -> C02-C07 -> D01/D03/D04/D08/D09 -> E03/E04 -> G04 -> G05 -> G06 -> G07.
 
 Asset packaging (A04/B08/D07/F01/F02) can run alongside Engine contract/render work after manifest baseline. Viewers/parser work can run alongside runtime work after C06. Release qualification cannot close before exact playback and production closure checks.
 
@@ -498,7 +498,7 @@ These are existing commands/scripts to use during implementation; none were run 
 ## Execution status
 
 - **A01 complete:** [Configured CMake/CTest inventory](ENGINE_DEMO_TOOLSET_INVENTORY.md) records the Release graph and the source-defined generated-artifact edges. The inventory exporter is [export_cmake_inventory.py](../port/tools/validate/export_cmake_inventory.py).
-- **A02 complete:** [Configured COFF symbol boundary inventory](ENGINE_DEMO_TOOLSET_SYMBOL_BOUNDARIES.md) was generated from the same Release object files with MSVC dumpbin. It is paired with the source-backed ABI table and exact/reference composition analysis above. A02 does not claim that all future contract migrations are already implemented; C01 and B05 remain open.
+- **A02 complete:** [Configured COFF symbol boundary inventory](ENGINE_DEMO_TOOLSET_SYMBOL_BOUNDARIES.md) was generated from the same Release object files with MSVC dumpbin. It is paired with the source-backed ABI table and exact/reference composition analysis above. A02 does not claim that all future contract migrations are already implemented; C01 and B00 remain open.
 - **A03 complete:** [Supervised exact runtime baseline](ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md) was captured on 2026-11-23 from the exact NASM product built through `8cc0d86`. The recorded eight-scene process exited 0, reached audio ModPos `0x2803`, and preserved frame/palette, VPMD, timeline and selected fullscreen artifacts. All eight representative scene images were reviewed; three P8 checkpoints matched byte-for-byte. The no-record D3D11/window-shutdown fault is recorded as open and is not masked by the successful recorded run.
 - **A04 complete:** [Asset and protected-tree baseline](ENGINE_DEMO_TOOLSET_ASSET_BASELINE.md) is generated from the canonical manifest, source call sites, music/world inputs and protected trees. `vodka.golden_hash` passed in the current Integration run before this update.
 - **A05 complete:** Timing units and publication points are source-backed above. The `8cc0d86` regression fix converts the integer QPC frequency correctly; focused timer and scene P4 gates pass.
