@@ -17,6 +17,13 @@ void *voodka_xz_memmove(void *dst, const void *src, size_t size);
 void *voodka_xz_memset(void *dst, int value, size_t size);
 int voodka_xz_memcmp(const void *left, const void *right, size_t size);
 void voodka_xz_workspace_reset(void);
+/* Bounded VPK1 decoder called by the Win32 arena startup shim. Returns one
+ * only after validating the entry range and producing exactly output_size. */
+int voodka_decode_embedded_asset(unsigned int asset_id,
+                                 const unsigned char *payload,
+                                 unsigned int payload_size,
+                                 unsigned char *output,
+                                 unsigned int output_size);
 
 #ifdef __cplusplus
 }

@@ -567,6 +567,9 @@ int32_t vk_vr_world_render_frame_scene_v1(
     uint32_t mod_pos, uint32_t retrace_delta);
 extern const VoodkaVrWorldProfileV1 vk_vr_world_profile_p2;
 extern const VoodkaVrWorldProfileV1 vk_vr_world_profile_p5;
+/* Decode one packed object from `base + file_offset` and publish it in the
+ * selector-backed loader table. The loader owns its scratch allocations. */
+void vk_load_object(uint8_t* base, uint32_t file_offset, uint16_t selector);
 const VoodkaRenderSceneMeshPlanV1* vk_render_get_scene_mesh_plan_v1(
     uint32_t scene_id);
 const VoodkaRenderIndexedCompatibilityProfileV1*

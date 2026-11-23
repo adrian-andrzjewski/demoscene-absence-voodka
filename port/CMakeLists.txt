@@ -691,6 +691,13 @@ if(Python3_Interpreter_FOUND)
              "${CMAKE_BINARY_DIR}/core/voodka_demo_voodka.dir/$<CONFIG>"
              "${CMAKE_BINARY_DIR}/core/voodka_engine_core.dir/$<CONFIG>"
              "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>")
+    # C/ASM contract hygiene: every production-language vk_*/voodka_* import
+    # must have a shared header declaration, and decorated names are forbidden.
+    add_test(NAME abi.asm_symbols
+             COMMAND "${Python3_EXECUTABLE}"
+                     "${CMAKE_SOURCE_DIR}/tools/validate/check_asm_abi.py"
+                     --root "${CMAKE_SOURCE_DIR}/..")
+    set_tests_properties(abi.asm_symbols PROPERTIES TIMEOUT 10)
     # exact indexed frame, palette, preview, and per-present timing fixtures
     add_test(NAME renderer_contract_baseline.integrity
              COMMAND "${Python3_EXECUTABLE}"
@@ -1504,6 +1511,7 @@ set(VOODKA_UNIT_TESTS
     audio.lookup
     audio.seek_controller
     bridge.services
+    abi.asm_symbols
     bridge.timing_audio
     bridge.file
     bridge.input

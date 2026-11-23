@@ -690,6 +690,11 @@ vk_enhanced_test_scene_texture_view_v1(uint32_t slot);
 #endif
 int vk_enhanced_begin_frame(VoodkaRenderFrameContext* frame,
                             VoodkaRenderWorkerContext* worker);
+/* Exact indexed raster fallback used by the enhanced renderer when a scene
+ * command requests original-pipeline triangle coverage. */
+void vk_tm_face(VoodkaRenderWorkerContext* worker,
+                const VoodkaRenderTriangle* triangle,
+                const VoodkaRenderMaterial* material);
 /* Versioned frame entry point. A null quality policy is unlimited. */
 int vk_enhanced_begin_frame_v1(
     VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,

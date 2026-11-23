@@ -1,15 +1,15 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-23 12:47 UTC
+**Snapshot:** 2026-11-23 13:11 UTC
 
 **Configuration:** Release
 
-**CMake:** 4.4.2; generator Visual Studio 18 2026 (x64)
+**CMake:** 4.3.1-msvc1; generator Visual Studio 18 2026 (x64)
 
 **Source root:** <code>&lt;source&gt;</code>
 
 **Build root:** <code>&lt;build&gt;</code>
-**Configured targets:** 134; **target source entries:** 732; **registered tests:** 118
+**Configured targets:** 134; **target source entries:** 732; **registered tests:** 119
 
 This is a generated baseline snapshot of the configured Release graph. It includes CMake utility/internal targets because they are part of the configured graph. Generated CMake rule files listed as target sources are build-system entries, not hand-maintained project source files.
 
@@ -2150,6 +2150,12 @@ Paths reflect the configured source/build roots above.
 ## Registered CTest tests
 
 Commands and properties are taken from CTest's show-only JSON output; no test is run by this exporter.
+
+### <code>abi.asm_symbols</code>
+- **Labels:** <code>unit</code>
+- **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/check_asm_abi.py</code>, <code>--root</code>, <code>&lt;source&gt;/..</code>
+- **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
+- **TIMEOUT:** <code>10.0</code>
 
 ### <code>abi.header_c</code>
 - **Labels:** <code>unit</code>

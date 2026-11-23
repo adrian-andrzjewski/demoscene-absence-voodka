@@ -11,13 +11,13 @@
 //   VIRTUAL.exe --check   load + report + exit (for CTest)
 
 #include "platform_abi.h"
+#include "../core/engine/render_state.h"
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
 #include <vector>
 #include <string>
 
-extern "C" void vk_load_object(uint8_t* base, uint32_t fileOff, uint16_t texSel);
 extern "C" uint32_t lo_objects[10];
 extern "C" uint32_t lo_number;
 extern "C" uint32_t lo_bump;

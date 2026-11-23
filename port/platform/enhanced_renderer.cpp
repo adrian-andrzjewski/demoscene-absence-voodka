@@ -32,9 +32,6 @@
 
 #include <emmintrin.h>
 
-extern "C" void vk_tm_face(VoodkaRenderWorkerContext*,
-                            const VoodkaRenderTriangle*,
-                            const VoodkaRenderMaterial*);
 extern "C" void vk_get_palette(uint8_t* rgb768);
 extern "C" {
 uint32_t vk_enhanced_profile_enabled = 0;
