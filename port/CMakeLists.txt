@@ -201,23 +201,6 @@ else()
         VERBATIM)
 endif()
 
-# Minimal XZ Embedded/LZMA2 decoder used by both runtime payloads.  The
-# vendored decoder is compiled in single-call mode with a fixed no-CRT
-# workspace; no libxmp or C runtime code enters the shipped image.
-add_library(voodka_xz_decoder STATIC
-    core/eos_replace/xz_decode.c
-    core/eos_replace/xz_decoder_runtime.c
-    core/eos_replace/xz_crc32_minimal.c
-    "${CMAKE_SOURCE_DIR}/../modules/libxmp/src/depackers/xz_dec_lzma2.c"
-    "${CMAKE_SOURCE_DIR}/../modules/libxmp/src/depackers/xz_dec_stream.c")
-target_compile_definitions(voodka_xz_decoder PRIVATE VOODKA_XZ_MINIMAL=1)
-target_include_directories(voodka_xz_decoder PRIVATE
-    "${CMAKE_SOURCE_DIR}/../modules/libxmp/src/depackers"
-    "${CMAKE_SOURCE_DIR}/../modules/libxmp/include")
-if(MSVC)
-    target_compile_options(voodka_xz_decoder PRIVATE /O1 /Oi- /GS-)
-endif()
-
 # ---- VIRTUAL viewer object archive (WORLD.PAS semantics) --------------------
 set(VOODKA_WORLD_MANIFEST
     "${CMAKE_SOURCE_DIR}/../demoscene-absence-voodka-master/VIRTUAL/OBJECTS/WORLD.TXT")
@@ -910,6 +893,7 @@ add_test(NAME audio.live_ring
 add_subdirectory(tools/asset_viewer)
 
 # ---- platform layer + assembly core -----------------------------------------
+add_subdirectory(core/xz_decoder)
 add_subdirectory(core)
 add_subdirectory(platform)
 
