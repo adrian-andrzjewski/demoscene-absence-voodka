@@ -26,7 +26,7 @@ Build `VOODKA_REFERENCE.exe` with `port/build.ps1 -Config Release`, then run
 the default enhanced path:
 
 ```powershell
-.\port\bin\Release\VOODKA_REFERENCE.exe
+.\port\build\Release\bin\Release\VOODKA_REFERENCE.exe
 ```
 
 Use `--renderer=exact` to opt out, or set `--renderer=enhanced` explicitly.
@@ -225,9 +225,9 @@ presenter point-samples either indexed or RGBA output at the existing logical
 with `--asm-present` is rejected.
 
 ```powershell
-.\port\bin\Release\VOODKA_REFERENCE.exe --renderer=enhanced `
+.\port\build\Release\bin\Release\VOODKA_REFERENCE.exe --renderer=enhanced `
   --enhanced-output=rgba --enhanced-color-space=linear --enhanced-scale=2
-.\port\bin\Release\VOODKA_REFERENCE.exe --renderer=enhanced `
+.\port\build\Release\bin\Release\VOODKA_REFERENCE.exe --renderer=enhanced `
   --enhanced-output=ordered-dither --enhanced-color-space=display
 ```
 
@@ -266,9 +266,9 @@ frames plus the truecolor reference image with:
 $report = ".\palette-output-report"
 New-Item -ItemType Directory -Force $report | Out-Null
 New-Item -ItemType Directory -Force "$report\images" | Out-Null
-.\port\bin\Release\enhanced_renderer_selftest.exe --serial `
+.\port\build\Release\bin\Release\enhanced_renderer_selftest.exe --serial `
   --quality-report $report
-.\port\bin\Release\frames2img.exe `
+.\port\build\Release\bin\Release\frames2img.exe `
   "$report\palette_output_comparison.raw" "$report\images" 0 2
 ```
 
@@ -282,7 +282,7 @@ also contains `palette_output_truecolor.ppm` for direct inspection.
 Measure the output cost separately from presentation with:
 
 ```powershell
-.\port\bin\Release\enhanced_renderer_bench.exe `
+.\port\build\Release\bin\Release\enhanced_renderer_bench.exe `
   --output-modes --color-space display
 ```
 
@@ -328,9 +328,9 @@ perspective-only measurements did not show a repeatable gain; the shipped
 Run the exact-pixel parity test and the warm/cold backend benchmark with:
 
 ```powershell
-.\port\bin\Release\enhanced_renderer_selftest.exe --serial
-.\port\bin\Release\enhanced_renderer_bench.exe --simd --color-space display
-.\port\bin\Release\enhanced_renderer_bench.exe --perspective --color-space display
+.\port\build\Release\bin\Release\enhanced_renderer_selftest.exe --serial
+.\port\build\Release\bin\Release\enhanced_renderer_bench.exe --simd --color-space display
+.\port\build\Release\bin\Release\enhanced_renderer_bench.exe --perspective --color-space display
 ```
 
 The parity fixture compares all 320x200 indices for nearest, bilinear,
@@ -387,7 +387,7 @@ Build and run the manual Release benchmark from the configured build directory:
 
 ```powershell
 cmake --build <build-dir> --config Release --target enhanced_renderer_bench
-.\port\bin\Release\enhanced_renderer_bench.exe > enhanced-renderer.csv
+.\port\build\Release\bin\Release\enhanced_renderer_bench.exe > enhanced-renderer.csv
 ```
 
 It uses a fixed seeded batch of mixed-size textured triangles and reports CSV
@@ -403,7 +403,7 @@ the mode in its CSV. It also measures palette rebuild separately at the end.
 Use `--palette-only` to time nine palette changes without raster workload:
 
 ```powershell
-.\port\bin\Release\enhanced_renderer_bench.exe --color-space linear --palette-only
+.\port\build\Release\bin\Release\enhanced_renderer_bench.exe --color-space linear --palette-only
 ```
 
 ### Tile size and cache placement
@@ -411,7 +411,7 @@ Use `--palette-only` to time nine palette changes without raster workload:
 Run the tile-size comparison with `--tile-sweep`:
 
 ```powershell
-.\port\bin\Release\enhanced_renderer_bench.exe --tile-sweep --color-space display `
+.\port\build\Release\bin\Release\enhanced_renderer_bench.exe --tile-sweep --color-space display `
   > tile-sweep.csv
 ```
 
@@ -560,7 +560,7 @@ anisotropic, or EWA V1 filters.
 Run the manual cache benchmark in each working space with:
 
 ```powershell
-port\bin\Release\enhanced_renderer_bench.exe --mip-cache --color-space display
+port\build\Release\bin\Release\enhanced_renderer_bench.exe --mip-cache --color-space display
 ```
 
 It reports cold first-use, warm cache-hit, and palette-fade frame p50/MAD for a
@@ -602,7 +602,7 @@ included.
 Run the warm-filter comparison in each color space with:
 
 ```powershell
-port\bin\Release\enhanced_renderer_bench.exe --trilinear --color-space display
+port\build\Release\bin\Release\enhanced_renderer_bench.exe --trilinear --color-space display
 ```
 
 On the AMD Ryzen 5 3600 Release host, the scalar 48-triangle, 64x64-pixel
@@ -660,7 +660,7 @@ trilinear reduced the region to an average tone.
 Run the warmed stress comparison with:
 
 ```powershell
-port\bin\Release\enhanced_renderer_bench.exe --anisotropic --color-space display
+port\build\Release\bin\Release\enhanced_renderer_bench.exe --anisotropic --color-space display
 ```
 
 Across four AMD Ryzen 5 3600 Release runs, 48 overlapping 64x64 oblique-checker
@@ -713,7 +713,7 @@ trilinear, Feline, EWA, and dense-reference PNGs were converted and inspected.
 Run the EWA comparison in each working color space with:
 
 ```powershell
-port\bin\Release\enhanced_renderer_bench.exe --ewa --color-space display
+port\build\Release\bin\Release\enhanced_renderer_bench.exe --ewa --color-space display
 ```
 
 On the AMD Ryzen 5 3600 Release host, five batches of eight measured frames per
@@ -767,7 +767,7 @@ changes stayed within the test triangle and showed no new edge artifacts.
 Run the warmed stress comparison with:
 
 ```powershell
-port\bin\Release\enhanced_renderer_bench.exe --anisotropic --color-space display
+port\build\Release\bin\Release\enhanced_renderer_bench.exe --anisotropic --color-space display
 ```
 
 Across four Ryzen 5 3600 Release runs, the 48-overlapping-triangle 64x64
@@ -911,9 +911,9 @@ and a render-time report, provide a new or empty directory:
 ```powershell
 $report = "port\build\synthetic-filter-run"
 New-Item -ItemType Directory -Path $report | Out-Null
-.\port\bin\Release\enhanced_renderer_selftest.exe --serial --quality-report $report
+.\port\build\Release\bin\Release\enhanced_renderer_selftest.exe --serial --quality-report $report
 New-Item -ItemType Directory -Path "$report\checker-png" | Out-Null
-.\port\bin\Release\frames2img.exe `
+.\port\build\Release\bin\Release\frames2img.exe `
   "$report\checkerboard_scale1.raw" "$report\checker-png" 0 3
 ```
 

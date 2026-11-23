@@ -32,7 +32,7 @@ above, with its byte-identical mirror under `reference/source/`.
 
 - **Build:** run `port/build.ps1 -Config Release -Test` (auto-locates
   VS2022/2026, applies vcvars, runs CMake with vendored NASM). Output goes to
-  `port/bin/Release/VOODKA.exe`.
+  `port/build/Release/bin/Release/VOODKA.exe`.
   **Gotcha:** if you reconfigure with `cmake -B`, pass
   `-DCMAKE_ASM_NASM_COMPILER=D:/Project/voodka2/modules/nasm/nasm.exe`. The
   CMake cache can otherwise resolve a system NASM (e.g. 3.01) whose codegen
@@ -48,10 +48,13 @@ above, with its byte-identical mirror under `reference/source/`.
   `--record` dumps
   per-frame 320x200-index + 768-palette to `<dir>/frames.raw` and a
   `frames.meta` sidecar (VPMD v2: VBL frame + last scene-requested ModPos);
-  convert `frames.raw` with `port/bin/Release/frames2img.exe`.
-  `bin/<Config>/` is self-contained
-  (post-build stages `data/vodka.dat` + `music/amnezja2.mod` next to the
-  exe); `--music <file>` overrides the module path. Dev-tree fallbacks use
+  convert `frames.raw` with `port/build/Release/bin/Release/frames2img.exe`.
+  `build/<Config>/bin/<Config>/` contains the product/tool executables; generated
+  archives and tables live under the matching `port/build/<Config>/` tree.
+  The shipped `VOODKA.exe` embeds the archive and soundtrack; VIRTUAL and the
+  asset viewer stage their required data beside their executables. The reference
+  executable stages `vodka.dat` beside itself. `--music <file>` overrides the
+  module path. Dev-tree fallbacks use
   the configure-time `VOODKA_REPO_ROOT` define, not hardcoded paths.
 - **Architecture:** `port/core/*.asm` is the demo (faithful NASM x64 port of
   TASM parts); `port/platform/*.cpp` is the EOS replacement. The bridge

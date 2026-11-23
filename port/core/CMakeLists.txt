@@ -71,7 +71,7 @@ set(VOODKA_DEMO_ASM
     eos_replace/boot.asm
     eos_replace/toonel.asm
     inc/globals.asm
-    inc/sin_tables.asm
+    "${VOODKA_SIN}"
     engine/engine.asm
     engine/txtr.asm
     engine/persp.asm

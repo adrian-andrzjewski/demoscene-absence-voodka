@@ -75,7 +75,7 @@ function Convert-ToHexModPos([uint32]$Value) { return "0x{0:X4}" -f $Value }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 if ([string]::IsNullOrWhiteSpace($Executable)) {
-    $Executable = Join-Path $repoRoot "port\bin\Release\VOODKA_REFERENCE.exe"
+    $Executable = Join-Path $repoRoot "port\build\Release\bin\Release\VOODKA_REFERENCE.exe"
 }
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
 if (-not [string]::IsNullOrWhiteSpace($SeedDirectory)) {

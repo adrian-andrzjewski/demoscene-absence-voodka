@@ -20,13 +20,13 @@ param(
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $portRoot = Join-Path $repoRoot "port"
-$binDir = Join-Path $portRoot "bin\$Config"
 $buildDir = Join-Path $portRoot "build\$Config"
+$binDir = Join-Path $buildDir "bin\$Config"
 $exePath = Join-Path $binDir "VOODKA.exe"
-$archivePath = Join-Path $portRoot "data\vodka.dat"
+$archivePath = Join-Path $buildDir "data\vodka.dat"
 $modulePath = Join-Path $repoRoot "music\amnezja2.mod"
 $embeddedPayloadCheck = Join-Path $binDir "embedded_payload_check.exe"
-$compressedPayload = Join-Path $portRoot "build\$Config\generated\voodka_payload.bin"
+$compressedPayload = Join-Path $buildDir "generated\voodka_payload.bin"
 $projectPath = Join-Path $buildDir "platform\VOODKA.vcxproj"
 $runExePath = $exePath
 $runWorkingDirectory = $repoRoot

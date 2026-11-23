@@ -63,7 +63,6 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
     for (const char* p = VOODKA_REPO_ROOT; *p; ++p) {
         dev.push_back(static_cast<wchar_t>(static_cast<unsigned char>(*p)));
     }
-    cands.push_back(dev + L"/port/data/world");
     cands.push_back(dev + L"/demoscene-absence-voodka-master/VIRTUAL/OBJECTS/WORLD");
 
     std::vector<uint8_t> world;

@@ -14,10 +14,10 @@ $ErrorActionPreference = "Stop"
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 if ([string]::IsNullOrWhiteSpace($Executable)) {
-    $Executable = Join-Path $repoRoot "port\bin\Release\VOODKA_REFERENCE.exe"
+    $Executable = Join-Path $repoRoot "port\build\Release\bin\Release\VOODKA_REFERENCE.exe"
 }
 if ([string]::IsNullOrWhiteSpace($Frames2Img)) {
-    $Frames2Img = Join-Path $repoRoot "port\bin\Release\frames2img.exe"
+    $Frames2Img = Join-Path $repoRoot "port\build\Release\bin\Release\frames2img.exe"
 }
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
 $Frames2Img = (Resolve-Path -LiteralPath $Frames2Img).Path

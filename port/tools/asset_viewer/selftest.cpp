@@ -24,6 +24,9 @@
 #ifndef ASSET_VIEWER_DATA_DIR
 #error "ASSET_VIEWER_DATA_DIR must be defined by the build"
 #endif
+#ifndef ASSET_VIEWER_WORLD_ARCHIVE
+#error "ASSET_VIEWER_WORLD_ARCHIVE must be defined by the build"
+#endif
 #ifdef VOODKA_REPO_ROOT
 #else
 #error "VOODKA_REPO_ROOT must be defined by the build"
@@ -196,11 +199,11 @@ int main() {
 
     // ---- VIRTUAL/OBJECTS V3Ds (objects/world archive) -----------------------
     {
-        const std::string world = std::string(VOODKA_REPO_ROOT) + "/port/data/world";
+        const std::string world = ASSET_VIEWER_WORLD_ARCHIVE;
         std::vector<uint8_t> data;
         FILE* f = std::fopen(world.c_str(), "rb");
         if (!f) {
-            ck("port/data/world archive present (world_pack built it)", false);
+            ck("build-tree world archive present (world_pack built it)", false);
         } else {
             std::fseek(f, 0, SEEK_END);
             long n = std::ftell(f);

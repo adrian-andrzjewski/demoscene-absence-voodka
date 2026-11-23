@@ -309,7 +309,7 @@ def main() -> int:
     fullscreen_capture = args.fullscreen_capture_dir
     if fullscreen_capture is not None and not fullscreen_capture.is_absolute():
         fullscreen_capture = root / fullscreen_capture
-    executable = args.executable or root / "port/bin/Release/VOODKA.exe"
+    executable = args.executable or root / "port/build/Release/bin/Release/VOODKA.exe"
     if not executable.is_absolute():
         executable = root / executable
     revision = args.revision or git_revision(root)

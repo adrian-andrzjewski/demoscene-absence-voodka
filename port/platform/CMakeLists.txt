@@ -117,6 +117,13 @@ configure_voodka_platform_target(VOODKA_REFERENCE)
 voodka_enable_repo_root_fallback(VOODKA_REFERENCE)
 target_compile_definitions(VOODKA_REFERENCE PRIVATE
     VOODKA_REFERENCE_BUILD=1 VOODKA_ENHANCED_RENDERER_BENCHMARKING=1)
+add_custom_command(TARGET VOODKA_REFERENCE POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E make_directory
+            "$<TARGET_FILE_DIR:VOODKA_REFERENCE>/data"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${VOODKA_DAT}"
+            "$<TARGET_FILE_DIR:VOODKA_REFERENCE>/data/vodka.dat"
+    COMMENT "Staging the reference archive beside VOODKA_REFERENCE"
+    VERBATIM)
 
 # ---- VIRTUAL viewer (standalone VR-engine test shell) -----------------------
 add_executable(VIRTUAL WIN32 virtual_main.cpp arena.cpp log.cpp)
@@ -132,8 +139,10 @@ voodka_enable_repo_root_fallback(VIRTUAL)
 target_link_libraries(VIRTUAL PRIVATE user32)
 add_dependencies(VIRTUAL voodka_world)
 add_custom_command(TARGET VIRTUAL POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:VIRTUAL>/data"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${VOODKA_WORLD}"
             "$<TARGET_FILE_DIR:VIRTUAL>/data/world"
+    VERBATIM
 )
 add_test(NAME virtual.load COMMAND VIRTUAL --check)
 set_property(TEST virtual.load APPEND PROPERTY LABELS "integration")

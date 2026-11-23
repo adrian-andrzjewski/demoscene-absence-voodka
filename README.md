@@ -17,11 +17,14 @@ scratch space; all active development happens under `port/` and `docs/`.
 ```powershell
 cd port
 .\build.ps1 -Config Release -Test
-.\bin\Release\VOODKA.exe
+.\build\Release\bin\Release\VOODKA.exe
 ```
 
-The build produces the production `VOODKA.exe` in `port/bin/Release/`; the
-same directory also contains development and validation tools. The executable
+The build produces the production `VOODKA.exe` in
+`port/build/Release/bin/Release/`; the same directory also contains development
+and validation tools. Generated assets stay inside their CMake build tree, so
+separate configurations and alternate build trees cannot overwrite one another.
+The executable
 contains the packed data and soundtrack, so it runs from an otherwise empty
 directory. The window is 1280×800: an exact 4×, point-sampled presentation of
 the original 320×200 logical framebuffer. Use
@@ -333,23 +336,20 @@ no local tag or commit is created by CI.
 
 ### Build output
 
-`port/bin/Release/` contains development and validation outputs:
+The default Release CMake tree is `port/build/Release/`:
 
 ```text
-VOODKA.exe                 the complete demo
-VOODKA_REFERENCE.exe       non-shipped C++/libxmp behavioral oracle
-VIRTUAL.exe                standalone VR-engine loader/viewer harness
-asset_viewer.exe           explorer for the original 3D assets
-data/world                 packed VIRTUAL world objects
-*_selftest.exe              validation tools used by CTest
-frames2img.exe             recorded-frame converter
+bin/Release/               executables and development/validation tools
+data/vodka.dat             canonical packed runtime archive
+data/world                 packed VIRTUAL world archive
+generated/sin_tables.asm  build-local sine table; source copy is baseline only
 ```
 
 `VOODKA.exe` contains one compressed VPK1 payload: separate XZ/LZMA2 streams
 for `vodka.dat` and `amnezja2.mod`. Startup decodes them directly into their
 final runtime buffers, and the validator proves the results are bit-identical
-to the loose canonical inputs. The loose `port/data/vodka.dat` and
-`music/amnezja2.mod` files are build and validation inputs only; the shipped
+to the loose canonical inputs. The loose `port/build/Release/data/vodka.dat`
+and `music/amnezja2.mod` files are build and validation inputs only; the shipped
 executable never opens them at runtime. To reproduce the single-file release
 package after building, run:
 
@@ -366,7 +366,7 @@ sufficient to run the complete demo.
 From `port`:
 
 ```powershell
-.\bin\Release\VOODKA.exe
+.\build\Release\bin\Release\VOODKA.exe
 ```
 
 Useful entry and diagnostic options:

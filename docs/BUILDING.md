@@ -92,7 +92,7 @@ relocatable.
 > 3.x silently miscompiles `[rel X]` high-VA references (see
 > docs/PORTING_NOTES.md).
 
-## Outputs (`port/bin/<Config>/`)
+## Outputs (`port/build/<Config>/bin/<Config>/`)
 
 ```
 VOODKA.exe          the complete demo (NASM x64 + minimal no-CRT XZ decoder)
@@ -103,7 +103,7 @@ asset_viewer.exe   the V3D/V3M asset viewer (loads all 9 3D models from data/vod
 asset_viewer_selftest.exe  parse-only validation (CTest v3d.viewer_parse)
 vr_world_loop_selftest.exe P2/P5 profile, visibility, stable-sort, and draw-trace cross-check (CTest vr_world_loop.crosscheck)
 renderer_contract_layout_selftest.exe checks versioned C/NASM sidecar sizes, field offsets, and shared IDs (CTest renderer_contract.layout)
-data/world          VIRTUAL viewer object archive (byte-identical to the original)
+data/               staged runtime assets required by reference/viewer tools
 embedded_payload_check.exe  verifies one compressed payload and exact decoded bytes
 *_selftest.exe      cross-check test binaries + tools
 audio_oracle.exe    libxmp module/timing/PCM oracle for Phase 2 validation
@@ -126,12 +126,18 @@ audio_live_wasapi_probe.exe --stress repeated live-seek/teardown stress gate
 audio_live_wasapi_probe.exe --longrun sustained 15-second live handoff gate
 ```
 
+Generated build artifacts are in `port/build/<Config>/data/` and
+`port/build/<Config>/generated/`. The world archive is copied beside VIRTUAL and
+the asset viewer; the canonical `vodka.dat` is copied beside the reference
+executable and asset viewer. The shipped `VOODKA.exe` remains self-contained.
+
 `VOODKA.exe` is self-contained: its image contains one deterministic VPK1
 container with two XZ/LZMA2 streams. Startup decodes those streams directly
 into the final archive arena allocation and soundtrack buffer; the resulting
 `vodka.dat` and `amnezja2.mod` bytes are verified against the canonical inputs.
 Production runtime loading does not probe the filesystem for either payload.
-The loose archive and module remain build/validation inputs. For the playable
+The loose archive lives at `port/build/<Config>/data/vodka.dat`; the module is
+the canonical `music/amnezja2.mod`. They remain build/validation inputs. For the playable
 release bundle, use `port\package_release.ps1`; the standalone VIRTUAL viewer
 remains a development/validation tool and is not included in the demo release.
 
@@ -508,7 +514,7 @@ Python-based tests skip cleanly if no interpreter is found.
 |---|---|
 | `vodka_pack` | C++ port of LINKER.PAS; packs `data/vodka.dat` from VODKA.TXT + DANE |
 | `world_pack` | C++ port of WORLD.PAS; packs `data/world` from VIRTUAL/OBJECTS |
-| `sin_tables` | generates `core/inc/sin_tables.asm` (`vkSin`, `sinus`) |
+| `sin_tables` | generates `build/generated/sin_tables.asm` (`vkSin`, `sinus`); `core/inc/sin_tables.asm` is the checked-in byte baseline |
 | `tabl2nasm` | converts TASM TABLICA3 water tables to NASM includes |
 | `frames2img` | `frames.raw` -> PNG (dependency-free encoder) |
 | `extract_pals.py` | recovers compile-time palettes from the original OMF OBJs |

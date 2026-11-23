@@ -55,15 +55,20 @@ else()
 endif()
 
 # ---- output layout ----------------------------------------------------------
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
-set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
+# Keep every artifact under this CMake binary tree. The explicit $<CONFIG>
+# component prevents multi-config generators from appending a second shared
+# output location and isolates Debug/Release as well as independent build trees.
+set(VOODKA_CONFIG_OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${VOODKA_CONFIG_OUTPUT_DIR}")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${VOODKA_CONFIG_OUTPUT_DIR}")
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${VOODKA_CONFIG_OUTPUT_DIR}")
 
 # ---- data asset generation and single-codec embedding -----------------------
 set(VOODKA_DANE "${CMAKE_SOURCE_DIR}/../demoscene-absence-voodka-master/CODE/LINKER/DANE")
 set(VOODKA_DANE_REF "${CMAKE_SOURCE_DIR}/../reference/source/demoscene-absence-voodka-master/CODE/LINKER/DANE")
 set(VOODKA_MANIFEST "${CMAKE_SOURCE_DIR}/../demoscene-absence-voodka-master/CODE/LINKER/VODKA.TXT")
-set(VOODKA_DAT "${CMAKE_SOURCE_DIR}/data/vodka.dat")
+set(VOODKA_DATA_DIR "${CMAKE_BINARY_DIR}/data")
+set(VOODKA_DAT "${VOODKA_DATA_DIR}/vodka.dat")
 set(VOODKA_MOD "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
 
 # Python is needed only to generate the compressed runtime payload. Keep it
@@ -100,7 +105,7 @@ target_link_libraries(d3d11_shader_compile PRIVATE d3dcompiler)
 set(VOODKA_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
 set(VOODKA_D3D11_VS_CSO "${VOODKA_GENERATED_DIR}/voodka_present_vs.cso")
 set(VOODKA_D3D11_PS_CSO "${VOODKA_GENERATED_DIR}/voodka_present_ps.cso")
-file(MAKE_DIRECTORY "${VOODKA_GENERATED_DIR}")
+file(MAKE_DIRECTORY "${VOODKA_GENERATED_DIR}" "${VOODKA_DATA_DIR}")
 configure_file(
     "${CMAKE_SOURCE_DIR}/core/eos_replace/d3d11_shader_paths.inc.in"
     "${VOODKA_GENERATED_DIR}/d3d11_shader_paths.inc" @ONLY)
@@ -117,9 +122,11 @@ add_custom_target(voodka_shaders DEPENDS
 
 add_custom_command(
     OUTPUT "${VOODKA_DAT}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${VOODKA_DATA_DIR}"
     COMMAND vodka_pack "${VOODKA_MANIFEST}" "${VOODKA_DANE}" "${VOODKA_DAT}"
     DEPENDS vodka_pack "${VOODKA_MANIFEST}"
     COMMENT "Packing vodka.dat from reference DANE/ (LINKER.PAS semantics)"
+    VERBATIM
 )
 add_custom_target(voodka_data DEPENDS "${VOODKA_DAT}")
 if(Python3_Interpreter_FOUND)
@@ -167,12 +174,14 @@ endif()
 # ---- VIRTUAL viewer object archive (WORLD.PAS semantics) --------------------
 set(VOODKA_WORLD_MANIFEST
     "${CMAKE_SOURCE_DIR}/../demoscene-absence-voodka-master/VIRTUAL/OBJECTS/WORLD.TXT")
-set(VOODKA_WORLD "${CMAKE_SOURCE_DIR}/data/world")
+set(VOODKA_WORLD "${VOODKA_DATA_DIR}/world")
 add_custom_command(
     OUTPUT "${VOODKA_WORLD}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${VOODKA_DATA_DIR}"
     COMMAND world_pack "${VOODKA_WORLD_MANIFEST}" "${VOODKA_WORLD}"
     DEPENDS world_pack "${VOODKA_WORLD_MANIFEST}"
     COMMENT "Packing VIRTUAL objects/world (WORLD.PAS semantics)"
+    VERBATIM
 )
 add_custom_target(voodka_world DEPENDS "${VOODKA_WORLD}")
 # golden: the repacked archive must be byte-identical to the shipped one
@@ -181,15 +190,16 @@ add_test(NAME virtual.world_golden
  "${CMAKE_SOURCE_DIR}/../reference/source/demoscene-absence-voodka-master/VIRTUAL/OBJECTS/WORLD")
 
 # ---- sine tables (generated; used by the engine + MROTATE) -----------------
-set(VOODKA_SIN "${CMAKE_SOURCE_DIR}/core/inc/sin_tables.asm")
+set(VOODKA_SIN "${VOODKA_GENERATED_DIR}/sin_tables.asm")
 add_custom_command(
     OUTPUT "${VOODKA_SIN}"
     COMMAND sin_tables
-    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/core/inc"
+    WORKING_DIRECTORY "${VOODKA_GENERATED_DIR}"
     DEPENDS sin_tables
     COMMENT "Generating sine tables (sin + sinus)"
     VERBATIM
 )
+set_source_files_properties("${VOODKA_SIN}" PROPERTIES GENERATED TRUE)
 add_custom_target(voodka_sin DEPENDS "${VOODKA_SIN}")
 
 # ---- engine cross-check test ------------------------------------------------
@@ -199,7 +209,7 @@ add_custom_target(voodka_sin DEPENDS "${VOODKA_SIN}")
 add_library(engine_core_objects STATIC
     core/engine/engine.asm
     core/engine/engine_selftest.asm
-    core/inc/sin_tables.asm
+    "${VOODKA_SIN}"
 )
 target_include_directories(engine_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
@@ -259,7 +269,7 @@ add_test(NAME toonel.crosscheck COMMAND toonel_selftest)
 # byte-for-byte over random angles/vertices.
 add_library(mrotate_core_objects STATIC
     core/engine/mrotate.asm
-    core/inc/sin_tables.asm
+    "${VOODKA_SIN}"
 )
 add_dependencies(mrotate_core_objects voodka_sin)
 target_include_directories(mrotate_core_objects PRIVATE "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
@@ -274,7 +284,7 @@ add_test(NAME mrotate.crosscheck COMMAND mrotate_selftest)
 # angles; unused (zeroed) matrix entries verified too.
 add_library(cammat_core_objects STATIC
     core/engine/cammat.asm
-    core/inc/sin_tables.asm
+    "${VOODKA_SIN}"
 )
 add_dependencies(cammat_core_objects voodka_sin)
 target_include_directories(cammat_core_objects PRIVATE "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
@@ -338,7 +348,7 @@ add_library(vrot_core_objects STATIC
     core/engine/vrot.asm
     core/engine/mrotate.asm
     core/engine/cammat.asm
-    core/inc/sin_tables.asm
+    "${VOODKA_SIN}"
 )
 add_dependencies(vrot_core_objects voodka_sin)
 target_include_directories(vrot_core_objects PRIVATE "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
@@ -355,7 +365,7 @@ add_library(vvis_core_objects STATIC
     core/engine/simd_dispatch.asm
     core/engine/vvis.asm
     core/engine/cammat.asm
-    core/inc/sin_tables.asm
+    "${VOODKA_SIN}"
 )
 add_dependencies(vvis_core_objects voodka_sin)
 target_include_directories(vvis_core_objects PRIVATE
@@ -464,7 +474,7 @@ add_library(vprep_core_objects STATIC
     core/engine/vrot.asm
     core/engine/mrotate.asm
     core/engine/cammat.asm
-    core/inc/sin_tables.asm
+    "${VOODKA_SIN}"
 )
 add_dependencies(vprep_core_objects voodka_sin)
 target_include_directories(vprep_core_objects PRIVATE "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
@@ -530,7 +540,7 @@ add_library(swiatynia_city_world_core_objects STATIC
     core/engine/simd_dispatch.asm
     core/engine/vvis.asm
     core/engine/cammat.asm
-    core/inc/sin_tables.asm
+    "${VOODKA_SIN}"
 )
 add_dependencies(swiatynia_city_world_core_objects voodka_sin)
 target_include_directories(swiatynia_city_world_core_objects PRIVATE
@@ -583,7 +593,7 @@ add_library(vr_world_loop_core_objects STATIC
     core/engine/simd_dispatch.asm
     core/engine/vvis.asm
     core/engine/cammat.asm
-    core/inc/sin_tables.asm
+    "${VOODKA_SIN}"
     core/engine/mrotate.asm
     core/engine/vrot.asm
     core/engine/vprep.asm

@@ -364,7 +364,7 @@ fidelity; see [`BUILDING.md`](BUILDING.md) for suite and evidence limits.
 For a runtime capture:
 
 ```powershell
-rtk pwsh -NoProfile -Command "& '.\port\bin\Release\VOODKA.exe' --record 'D:\tmp\voodka-flash'"
+rtk pwsh -NoProfile -Command "& '.\port\build\Release\bin\Release\VOODKA.exe' --record 'D:\tmp\voodka-flash'"
 ```
 
 `frames.raw` consists of repeated records:

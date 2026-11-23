@@ -60,12 +60,6 @@ bool loadArchive() {
     std::vector<std::wstring> cands;
     cands.push_back(dir + L"data\\vodka.dat");
     cands.push_back(dir + L"vodka.dat");
-#ifdef VOODKA_REPO_ROOT
-    {
-        std::wstring dev(VOODKA_REPO_ROOT, VOODKA_REPO_ROOT + strlen(VOODKA_REPO_ROOT));
-        cands.push_back(dev + L"/port/data/vodka.dat");
-    }
-#endif
 
     for (const auto& c : cands) {
         HANDLE h = CreateFileW(c.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
@@ -332,9 +326,6 @@ void loadWorldModels() {
     std::vector<std::string> cands;
     cands.push_back(dir + "data\\world");
     cands.push_back(dir + "world");
-#ifdef VOODKA_REPO_ROOT
-    cands.push_back(std::string(VOODKA_REPO_ROOT) + "/port/data/world");
-#endif
 
     std::vector<uint8_t> data;
     for (const std::string& c : cands) {

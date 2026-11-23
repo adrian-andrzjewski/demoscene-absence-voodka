@@ -253,7 +253,7 @@ Compare captured scene hashes from the P0 deterministic seeds:
 
 ```powershell
 rtk powershell -NoProfile -ExecutionPolicy Bypass -File .\port\tools\validate\aa_benchmark.ps1 `
-  -Executable .\port\bin\Release\VOODKA_REFERENCE.exe `
+  -Executable .\port\build\Release\bin\Release\VOODKA_REFERENCE.exe `
   -SeedDirectory .\port\build\Release\geometry-p0-baseline `
   -ScenarioNames p1,p2,p3,p4,p5,p8 -ModeNames exact,none,ssaa2,ssaa4 `
   -Repetitions 2 -OutputDirectory .\port\build\Release\geometry-p1-final-candidate
@@ -268,8 +268,8 @@ the uninstrumented raster pairs with:
 
 ```powershell
 rtk powershell -NoProfile -ExecutionPolicy Bypass -File .\port\tools\validate\geometry_tile_pairs.ps1 `
-  -ControlBenchmark .\port\build\geometry-p0-source\port\bin\Release\enhanced_renderer_bench.exe `
-  -CandidateBenchmark .\port\bin\Release\enhanced_renderer_bench.exe `
+  -ControlBenchmark .\port\build\geometry-p0-source\port\build\Release\bin\Release\enhanced_renderer_bench.exe `
+  -CandidateBenchmark .\port\build\Release\bin\Release\enhanced_renderer_bench.exe `
   -OutputDirectory .\port\build\Release\geometry-p1-final-tile-pairs `
   -Scales 2,4 -Pairs 7
 ```
@@ -344,7 +344,7 @@ The full P2/P5 capture matrix and paired profiles are reproducible with:
 
 ```powershell
 rtk powershell -NoProfile -ExecutionPolicy Bypass -File .\port\tools\validate\aa_benchmark.ps1 `
-  -Executable .\port\bin\Release\VOODKA_REFERENCE.exe `
+  -Executable .\port\build\Release\bin\Release\VOODKA_REFERENCE.exe `
   -SeedDirectory .\port\build\Release\geometry-p1-final-candidate `
   -ScenarioNames p2,p5 -ModeNames exact,none,ssaa2,ssaa4 `
   -Repetitions 2 -OutputDirectory .\port\build\Release\geometry-p2-final-candidate
@@ -406,8 +406,8 @@ Reproduce the P2/P5 timing comparison with the P2 control executable at
 
 ```powershell
 rtk powershell -NoProfile -ExecutionPolicy Bypass -File .\port\tools\validate\geometry_scene_pairs.ps1 `
-  -ControlExecutable .\port\build\geometry-p2-control-worktree\port\bin\Release\VOODKA_REFERENCE.exe `
-  -CandidateExecutable .\port\bin\Release\VOODKA_REFERENCE.exe `
+  -ControlExecutable .\port\build\geometry-p2-control-worktree\port\build\Release\bin\Release\VOODKA_REFERENCE.exe `
+  -CandidateExecutable .\port\build\Release\bin\Release\VOODKA_REFERENCE.exe `
   -SeedDirectory .\port\build\Release\geometry-p1-final-candidate `
   -ScenarioNames p2,p5 -ModeName ssaa2 -Pairs 7 `
   -OutputDirectory .\port\build\Release\geometry-p3-refactor-ab
@@ -477,8 +477,8 @@ probes with the commands below. The paired campaign and validator are stored und
 ```powershell
 rtk python .\port\tools\validate\p4_profile_compare.py `
   .\port\build\Release\geometry-p4-face-quotient\exact-pairs
-rtk .\port\bin\Release\processorek_nevosolek_math_probe.exe --bench
-rtk .\port\bin\Release\processorek_nevosolek_raster_probe.exe --bench-stages 512
+rtk .\port\build\Release\bin\Release\processorek_nevosolek_math_probe.exe --bench
+rtk .\port\build\Release\bin\Release\processorek_nevosolek_raster_probe.exe --bench-stages 512
 rtk ctest --test-dir .\port\build\Release -C Release -R "assembly_p4_scene|assembly_p4_fullframe|enhanced_p4_scene" --output-on-failure
 ```
 
@@ -548,7 +548,7 @@ Run the exactness test and paired local kernels with:
 
 ```powershell
 rtk ctest --test-dir .\port\build\Release -C Release -R "^geometry.simd_candidates$" --output-on-failure
-rtk .\port\bin\Release\geometry_simd_probe.exe --bench
+rtk .\port\build\Release\bin\Release\geometry_simd_probe.exe --bench
 ```
 
 ## P6 - Perspective recovery and tile hierarchy candidates
@@ -654,11 +654,11 @@ Reproduce the arithmetic candidates, focused tests, tile sweep, and scene
 pair controls with:
 
 ```powershell
-rtk .\port\bin\Release\geometry_perspective_probe.exe --bench
+rtk .\port\build\Release\bin\Release\geometry_perspective_probe.exe --bench
 rtk ctest --test-dir .\port\build\Release -C Release -R "enhanced_renderer.unit|enhanced_renderer.parallel|geometry.perspective_candidates" --output-on-failure
-rtk .\port\bin\Release\enhanced_renderer_bench.exe --tile-sweep --tile-scale 1 --tile-workers 1
-rtk .\port\bin\Release\enhanced_renderer_bench.exe --tile-sweep --tile-scale 2 --tile-workers 1
-rtk .\port\bin\Release\enhanced_renderer_bench.exe --tile-sweep --tile-scale 4 --tile-workers 1
+rtk .\port\build\Release\bin\Release\enhanced_renderer_bench.exe --tile-sweep --tile-scale 1 --tile-workers 1
+rtk .\port\build\Release\bin\Release\enhanced_renderer_bench.exe --tile-sweep --tile-scale 2 --tile-workers 1
+rtk .\port\build\Release\bin\Release\enhanced_renderer_bench.exe --tile-sweep --tile-scale 4 --tile-workers 1
 ```
 
 The seven-pair scene experiments use `geometry_scene_pairs.ps1` with the P2/P5

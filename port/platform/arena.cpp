@@ -112,11 +112,6 @@ bool loadArchive() {
     std::vector<std::wstring> c2;
     c2.push_back(dir + L"data\\vodka.dat");
     c2.push_back(dir + L"vodka.dat");
-    // dev-tree fallback (configure-time repo root; ASCII-safe widening)
-    const char* root = VOODKA_REPO_ROOT;
-    const size_t rootLength = strlen(root);
-    std::wstring dev(root, root + rootLength);
-    c2.push_back(dev + L"/port/data/vodka.dat");
 
     for (auto& c : c2) {
         HANDLE h = CreateFileW(c.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,

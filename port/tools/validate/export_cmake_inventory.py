@@ -207,7 +207,8 @@ def main() -> int:
             "Paths reflect the configured source/build roots above.",
             "",
             "- **voodka_data / vodka_pack:** canonical VODKA.TXT and files under DANE produce "
-            "port/data/vodka.dat; this is currently a source-tree ignored output and the target is ALL. "
+            "`<build>/data/vodka.dat`, isolated to the CMake binary tree. The product/reference/viewer "
+            "closures request this generator explicitly; it is not an unconditional ALL dependency. "
             "See port/CMakeLists.txt and port/tools/vodka_pack/vodka_pack.cpp.",
             "- **voodka_embedded_payloads / compress_assets.py:** vodka.dat and "
             "music/amnezja2.mod produce generated/voodka_payload.bin and "
@@ -217,20 +218,19 @@ def main() -> int:
             "generated/voodka_present_vs.cso and generated/voodka_present_ps.cso; "
             "d3d11_shader_paths.inc is configured from its template and consumed by assembly.",
             "- **voodka_world / world_pack:** WORLD.TXT and its listed V3D inputs produce "
-            "port/data/world; this is currently a source-tree ignored output and the target is ALL. "
-            "VIRTUAL copies it beside the viewer after linking.",
-            "- **voodka_sin / sin_tables:** generates port/core/inc/sin_tables.asm, currently a "
-            "tracked source-tree output and an ALL target dependency of assembly consumers.",
+            "`<build>/data/world`; VIRTUAL and the asset viewer stage it next to their executables.",
+            "- **voodka_sin / sin_tables:** generates `<build>/generated/sin_tables.asm`; "
+            "the tracked `core/inc/sin_tables.asm` remains the byte-identity baseline, not a build output.",
             "- **extract_v3d_assets / extract_v3d:** vodka.dat is extracted into the asset-viewer "
             "binary directory and a .stamp gates the viewer and parser selftest.",
-            "- **Runtime binaries:** CMAKE_RUNTIME_OUTPUT_DIRECTORY, CMAKE_LIBRARY_OUTPUT_DIRECTORY, "
-            "and CMAKE_ARCHIVE_OUTPUT_DIRECTORY are rooted at port/bin, with configuration subfolders.",
+            "- **Runtime binaries:** runtime, library, and archive outputs are rooted at the CMake binary "
+            "tree's `bin/<CONFIG>` directory. The explicit config path also keeps independent binary trees separate.",
             "",
             "**Incremental dependency gap:** the current vodka_data command declares vodka_pack and "
             "VODKA.TXT, but not the DANE files read by the manifest. The voodka_world command declares "
             "world_pack and WORLD.TXT, but not the listed V3D inputs. Editing an asset may therefore "
             "leave a stale archive in an incremental build. Checklist item B10 adds these manifest-listed "
-            "inputs before moving either generator to configuration-specific build outputs.",
+            "inputs; generated outputs already live in isolated CMake binary trees.",
             "",
             "## Registered CTest tests",
             "",

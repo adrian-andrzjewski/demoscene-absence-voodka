@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-23 15:28 UTC
+**Snapshot:** 2026-11-23 16:00 UTC
 
 **Configuration:** Release
 
@@ -28,7 +28,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>aa_geometry_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/aa_geometry_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/aa_geometry_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/aa_geometry_selftest.exe</code>, <code>bin/Release/aa_geometry_selftest.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (7):**
   - <code>tools/validate/aa_geometry_selftest.cpp</code>
@@ -46,7 +46,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>aa_post_filter_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/aa_post_filter_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/aa_post_filter_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/aa_post_filter_selftest.exe</code>, <code>bin/Release/aa_post_filter_selftest.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/aa_post_filter_selftest.cpp</code>
@@ -80,8 +80,8 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>asset_viewer::@3bf89540d9951d3a2f39</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/asset_viewer.exe</code>, <code>&lt;source&gt;/bin/Release/asset_viewer.pdb</code>
-- **Direct target dependencies:** <code>extract_v3d_assets [extract_v3d_assets::@3bf89540d9951d3a2f39]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Artifacts:** <code>bin/Release/asset_viewer.exe</code>, <code>bin/Release/asset_viewer.pdb</code>
+- **Direct target dependencies:** <code>extract_v3d_assets [extract_v3d_assets::@3bf89540d9951d3a2f39]</code>, <code>voodka_world [voodka_world::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (4):**
   - <code>tools/asset_viewer/viewer_main.cpp</code>
   - <code>tools/asset_viewer/v3d_parser.cpp</code>
@@ -94,20 +94,20 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>asset_viewer_selftest::@3bf89540d9951d3a2f39</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/asset_viewer_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/asset_viewer_selftest.pdb</code>
-- **Direct target dependencies:** <code>extract_v3d_assets [extract_v3d_assets::@3bf89540d9951d3a2f39]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Artifacts:** <code>bin/Release/asset_viewer_selftest.exe</code>, <code>bin/Release/asset_viewer_selftest.pdb</code>
+- **Direct target dependencies:** <code>extract_v3d_assets [extract_v3d_assets::@3bf89540d9951d3a2f39]</code>, <code>voodka_world [voodka_world::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>tools/asset_viewer/selftest.cpp</code>
   - <code>tools/asset_viewer/v3d_parser.cpp</code>
   - <code>tools/asset_viewer/datas_parser.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [none]; definitions [<code>ASSET_VIEWER_DATA_DIR="D:/Project/voodka2/port/build/Release/tools/asset_viewer/data"</code>, <code>NOMINMAX</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [none]; definitions [<code>ASSET_VIEWER_DATA_DIR="D:/Project/voodka2/port/build/Release/tools/asset_viewer/data"</code>, <code>ASSET_VIEWER_WORLD_ARCHIVE="D:/Project/voodka2/port/build/Release/data/world"</code>, <code>NOMINMAX</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>audio_controller_probe</code> - <code>audio_controller_probe::@6890427a1f51a3e7e1df</code>
 
 - **Target ID:** <code>audio_controller_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_controller_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_controller_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_controller_probe.exe</code>, <code>bin/Release/audio_controller_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (4):**
   - <code>tools/validate/audio_controller_probe.cpp</code>
@@ -122,7 +122,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_dispatch_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_dispatch_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_dispatch_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_dispatch_probe.exe</code>, <code>bin/Release/audio_dispatch_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/audio_dispatch_probe.cpp</code>
@@ -135,7 +135,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_lifecycle_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_lifecycle_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_lifecycle_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_lifecycle_probe.exe</code>, <code>bin/Release/audio_lifecycle_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>tools/validate/audio_lifecycle_probe.cpp</code>
@@ -149,7 +149,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_live_ring_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_live_ring_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_live_ring_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_live_ring_probe.exe</code>, <code>bin/Release/audio_live_ring_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_live_ring_probe.cpp</code>
@@ -160,7 +160,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_live_tracker_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_live_tracker_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_live_tracker_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_live_tracker_probe.exe</code>, <code>bin/Release/audio_live_tracker_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_live_tracker_probe.cpp</code>
@@ -171,7 +171,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_live_wasapi_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_live_wasapi_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_live_wasapi_probe.exe</code>, <code>bin/Release/audio_live_wasapi_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_live_wasapi_probe.cpp</code>
@@ -182,7 +182,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_lookup_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_lookup_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_lookup_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_lookup_probe.exe</code>, <code>bin/Release/audio_lookup_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/audio_lookup_probe.cpp</code>
@@ -195,7 +195,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_mod_event_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_mod_event_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_mod_event_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_mod_event_probe.exe</code>, <code>bin/Release/audio_mod_event_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_mod_event_probe.cpp</code>
@@ -206,7 +206,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_mod_mixer_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_mod_mixer_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_mod_mixer_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_mod_mixer_probe.exe</code>, <code>bin/Release/audio_mod_mixer_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_mod_mixer_probe.cpp</code>
@@ -217,7 +217,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_mod_parse_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_mod_parse_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_mod_parse_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_mod_parse_probe.exe</code>, <code>bin/Release/audio_mod_parse_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_mod_parse_probe.cpp</code>
@@ -228,7 +228,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_mod_stream_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_mod_stream_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_mod_stream_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_mod_stream_probe.exe</code>, <code>bin/Release/audio_mod_stream_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_mod_stream_probe.cpp</code>
@@ -239,7 +239,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_mod_tick_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_mod_tick_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_mod_tick_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_mod_tick_probe.exe</code>, <code>bin/Release/audio_mod_tick_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_mod_tick_probe.cpp</code>
@@ -250,7 +250,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_mod_trace_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_mod_trace_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_mod_trace_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_mod_trace_probe.exe</code>, <code>bin/Release/audio_mod_trace_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_mod_trace_probe.cpp</code>
@@ -261,7 +261,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_mod_voice_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_mod_voice_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_mod_voice_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_mod_voice_probe.exe</code>, <code>bin/Release/audio_mod_voice_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_mod_voice_probe.cpp</code>
@@ -272,7 +272,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_oracle::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_oracle.exe</code>, <code>&lt;source&gt;/bin/Release/audio_oracle.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_oracle.exe</code>, <code>bin/Release/audio_oracle.pdb</code>
 - **Direct target dependencies:** <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_oracle.cpp</code>
@@ -283,7 +283,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_pcm_thread_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_pcm_thread_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_pcm_thread_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_pcm_thread_probe.exe</code>, <code>bin/Release/audio_pcm_thread_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_pcm_thread_probe.cpp</code>
@@ -294,7 +294,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_seek_controller_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_seek_controller_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_seek_controller_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_seek_controller_probe.exe</code>, <code>bin/Release/audio_seek_controller_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (4):**
   - <code>tools/validate/audio_seek_controller_probe.cpp</code>
@@ -309,7 +309,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_seek_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_seek_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_seek_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_seek_probe.exe</code>, <code>bin/Release/audio_seek_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>tools/validate/audio_seek_probe.cpp</code>
@@ -323,7 +323,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_sync_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_sync_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_sync_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_sync_probe.exe</code>, <code>bin/Release/audio_sync_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/audio_sync_probe.cpp</code>
@@ -336,7 +336,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_thread_asm_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_thread_asm_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_thread_asm_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_thread_asm_probe.exe</code>, <code>bin/Release/audio_thread_asm_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_thread_asm_probe.cpp</code>
@@ -347,7 +347,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_wasapi_asm_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_wasapi_asm_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_wasapi_asm_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_wasapi_asm_probe.exe</code>, <code>bin/Release/audio_wasapi_asm_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/audio_wasapi_asm_probe.cpp</code>
@@ -360,7 +360,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>audio_workers_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/audio_workers_probe.exe</code>, <code>&lt;source&gt;/bin/Release/audio_workers_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/audio_workers_probe.exe</code>, <code>bin/Release/audio_workers_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/audio_workers_probe.cpp</code>
@@ -373,7 +373,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>bridge_file_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/bridge_file_probe.exe</code>, <code>&lt;source&gt;/bin/Release/bridge_file_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/bridge_file_probe.exe</code>, <code>bin/Release/bridge_file_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/bridge_file_probe.cpp</code>
@@ -386,7 +386,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>bridge_input_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/bridge_input_probe.exe</code>, <code>&lt;source&gt;/bin/Release/bridge_input_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/bridge_input_probe.exe</code>, <code>bin/Release/bridge_input_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/bridge_input_probe.cpp</code>
@@ -399,7 +399,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>bridge_log_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/bridge_log_probe.exe</code>, <code>&lt;source&gt;/bin/Release/bridge_log_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/bridge_log_probe.exe</code>, <code>bin/Release/bridge_log_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>tools/validate/bridge_log_probe.cpp</code>
@@ -413,7 +413,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>bridge_services_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/bridge_services_probe.exe</code>, <code>&lt;source&gt;/bin/Release/bridge_services_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/bridge_services_probe.exe</code>, <code>bin/Release/bridge_services_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/bridge_services_probe.cpp</code>
@@ -426,7 +426,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>bridge_shutdown_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/bridge_shutdown_probe.exe</code>, <code>&lt;source&gt;/bin/Release/bridge_shutdown_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/bridge_shutdown_probe.exe</code>, <code>bin/Release/bridge_shutdown_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/bridge_shutdown_probe.cpp</code>
@@ -439,7 +439,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>bridge_timing_audio_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/bridge_timing_audio_probe.exe</code>, <code>&lt;source&gt;/bin/Release/bridge_timing_audio_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/bridge_timing_audio_probe.exe</code>, <code>bin/Release/bridge_timing_audio_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/bridge_timing_audio_probe.cpp</code>
@@ -452,12 +452,12 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>cammat_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/cammat_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/cammat_core_objects.lib</code>
 - **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>core/engine/cammat.asm</code>
-  - <code>core/inc/sin_tables.asm</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/9fbc188b0f7f47b41b27a8648503a0de/sin_tables.asm.rule</code> (generated)
+  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
+  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
 
@@ -465,7 +465,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>cammat_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/cammat_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/cammat_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/cammat_selftest.exe</code>, <code>bin/Release/cammat_selftest.pdb</code>
 - **Direct target dependencies:** <code>cammat_core_objects [cammat_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/cammat_selftest.cpp</code>
@@ -476,7 +476,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>cpu_renderer_bench::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/cpu_renderer_bench.exe</code>, <code>&lt;source&gt;/bin/Release/cpu_renderer_bench.pdb</code>
+- **Artifacts:** <code>bin/Release/cpu_renderer_bench.exe</code>, <code>bin/Release/cpu_renderer_bench.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/cpu_renderer_bench.cpp</code>
@@ -487,7 +487,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>cpu_renderer_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/cpu_renderer_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/cpu_renderer_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/cpu_renderer_selftest.exe</code>, <code>bin/Release/cpu_renderer_selftest.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/cpu_renderer_selftest.cpp</code>
@@ -498,7 +498,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>d3d11_asm_present_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/d3d11_asm_present_probe.exe</code>, <code>&lt;source&gt;/bin/Release/d3d11_asm_present_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/d3d11_asm_present_probe.exe</code>, <code>bin/Release/d3d11_asm_present_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/d3d11_asm_present_probe.cpp</code>
@@ -509,7 +509,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>d3d11_asm_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/d3d11_asm_probe.exe</code>, <code>&lt;source&gt;/bin/Release/d3d11_asm_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/d3d11_asm_probe.exe</code>, <code>bin/Release/d3d11_asm_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/d3d11_asm_probe.cpp</code>
@@ -522,7 +522,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>d3d11_shader_compile::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/d3d11_shader_compile.exe</code>, <code>&lt;source&gt;/bin/Release/d3d11_shader_compile.pdb</code>
+- **Artifacts:** <code>bin/Release/d3d11_shader_compile.exe</code>, <code>bin/Release/d3d11_shader_compile.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/d3d11_shader_compile.cpp</code>
@@ -533,7 +533,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>embedded_payload_check::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/embedded_payload_check.exe</code>, <code>&lt;source&gt;/bin/Release/embedded_payload_check.pdb</code>
+- **Artifacts:** <code>bin/Release/embedded_payload_check.exe</code>, <code>bin/Release/embedded_payload_check.pdb</code>
 - **Direct target dependencies:** <code>VOODKA [VOODKA::@06522778d3acbe1b37c9]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/embedded_payload_check.cpp</code>
@@ -544,13 +544,13 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>engine_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/engine_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/engine_core_objects.lib</code>
 - **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (4):**
   - <code>core/engine/engine.asm</code>
   - <code>core/engine/engine_selftest.asm</code>
-  - <code>core/inc/sin_tables.asm</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/9fbc188b0f7f47b41b27a8648503a0de/sin_tables.asm.rule</code> (generated)
+  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
+  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>]; definitions [none]; options [none]
 
@@ -558,7 +558,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>engine_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/engine_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/engine_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/engine_selftest.exe</code>, <code>bin/Release/engine_selftest.pdb</code>
 - **Direct target dependencies:** <code>engine_core_objects [engine_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/engine_selftest.cpp</code>
@@ -569,7 +569,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>enhanced_renderer_bench::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/enhanced_renderer_bench.exe</code>, <code>&lt;source&gt;/bin/Release/enhanced_renderer_bench.pdb</code>
+- **Artifacts:** <code>bin/Release/enhanced_renderer_bench.exe</code>, <code>bin/Release/enhanced_renderer_bench.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (6):**
   - <code>tools/validate/enhanced_renderer_bench.cpp</code>
@@ -586,7 +586,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>enhanced_renderer_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/enhanced_renderer_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/enhanced_renderer_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/enhanced_renderer_selftest.exe</code>, <code>bin/Release/enhanced_renderer_selftest.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (7):**
   - <code>tools/validate/enhanced_renderer_selftest.cpp</code>
@@ -604,7 +604,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>extract_v3d::@3bf89540d9951d3a2f39</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/extract_v3d.exe</code>, <code>&lt;source&gt;/bin/Release/extract_v3d.pdb</code>
+- **Artifacts:** <code>bin/Release/extract_v3d.exe</code>, <code>bin/Release/extract_v3d.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/asset_viewer/extract_v3d.cpp</code>
@@ -628,7 +628,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>frames2img::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/frames2img.exe</code>, <code>&lt;source&gt;/bin/Release/frames2img.pdb</code>
+- **Artifacts:** <code>bin/Release/frames2img.exe</code>, <code>bin/Release/frames2img.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/frames2img.cpp</code>
@@ -639,7 +639,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>geometry_perspective_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/geometry_perspective_probe.exe</code>, <code>&lt;source&gt;/bin/Release/geometry_perspective_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/geometry_perspective_probe.exe</code>, <code>bin/Release/geometry_perspective_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/geometry_perspective_probe.cpp</code>
@@ -650,7 +650,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>geometry_simd_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/geometry_simd_probe.exe</code>, <code>&lt;source&gt;/bin/Release/geometry_simd_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/geometry_simd_probe.exe</code>, <code>bin/Release/geometry_simd_probe.pdb</code>
 - **Direct target dependencies:** <code>vprep_core_objects [vprep_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>tools/validate/geometry_simd_probe.cpp</code>
@@ -664,7 +664,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>golden_hash_test::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/golden_hash_test.exe</code>, <code>&lt;source&gt;/bin/Release/golden_hash_test.pdb</code>
+- **Artifacts:** <code>bin/Release/golden_hash_test.exe</code>, <code>bin/Release/golden_hash_test.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/vodka_pack/golden_hash_test.cpp</code>
@@ -675,7 +675,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>loader_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/loader_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/loader_core_objects.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>core/engine/loader.asm</code>
@@ -687,7 +687,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>loader_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/loader_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/loader_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/loader_selftest.exe</code>, <code>bin/Release/loader_selftest.pdb</code>
 - **Direct target dependencies:** <code>loader_core_objects [loader_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/loader_selftest.cpp</code>
@@ -698,12 +698,12 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>mrotate_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/mrotate_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/mrotate_core_objects.lib</code>
 - **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>core/engine/mrotate.asm</code>
-  - <code>core/inc/sin_tables.asm</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/9fbc188b0f7f47b41b27a8648503a0de/sin_tables.asm.rule</code> (generated)
+  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
+  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
 
@@ -711,7 +711,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>mrotate_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/mrotate_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/mrotate_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/mrotate_selftest.exe</code>, <code>bin/Release/mrotate_selftest.pdb</code>
 - **Direct target dependencies:** <code>mrotate_core_objects [mrotate_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/mrotate_selftest.cpp</code>
@@ -722,7 +722,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>normals_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/normals_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/normals_core_objects.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>core/engine/normals.asm</code>
@@ -733,7 +733,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>normals_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/normals_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/normals_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/normals_selftest.exe</code>, <code>bin/Release/normals_selftest.pdb</code>
 - **Direct target dependencies:** <code>normals_core_objects [normals_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/normals_selftest.cpp</code>
@@ -744,7 +744,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>pal_integrity::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/pal_integrity.exe</code>, <code>&lt;source&gt;/bin/Release/pal_integrity.pdb</code>
+- **Artifacts:** <code>bin/Release/pal_integrity.exe</code>, <code>bin/Release/pal_integrity.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/pal_integrity.cpp</code>
@@ -755,7 +755,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>palette_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/palette_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/palette_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/palette_selftest.exe</code>, <code>bin/Release/palette_selftest.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/palette_selftest.cpp</code>
@@ -766,7 +766,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>persp_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/persp_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/persp_core_objects.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>core/engine/persp.asm</code>
@@ -777,7 +777,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>persp_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/persp_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/persp_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/persp_selftest.exe</code>, <code>bin/Release/persp_selftest.pdb</code>
 - **Direct target dependencies:** <code>persp_core_objects [persp_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/persp_selftest.cpp</code>
@@ -788,7 +788,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>presentation_layout_test::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/presentation_layout_test.exe</code>, <code>&lt;source&gt;/bin/Release/presentation_layout_test.pdb</code>
+- **Artifacts:** <code>bin/Release/presentation_layout_test.exe</code>, <code>bin/Release/presentation_layout_test.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/presentation_layout_test.cpp</code>
@@ -799,7 +799,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>processorek_nevosolek_math_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/processorek_nevosolek_math_probe.exe</code>, <code>&lt;source&gt;/bin/Release/processorek_nevosolek_math_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/processorek_nevosolek_math_probe.exe</code>, <code>bin/Release/processorek_nevosolek_math_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/p4_math_probe.cpp</code>
@@ -812,7 +812,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>processorek_nevosolek_raster_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/processorek_nevosolek_raster_probe.exe</code>, <code>&lt;source&gt;/bin/Release/processorek_nevosolek_raster_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/processorek_nevosolek_raster_probe.exe</code>, <code>bin/Release/processorek_nevosolek_raster_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/p4_raster_probe.cpp</code>
@@ -825,7 +825,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>renderer_contract_layout_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/renderer_contract_layout_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/renderer_contract_layout_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/renderer_contract_layout_selftest.exe</code>, <code>bin/Release/renderer_contract_layout_selftest.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/render_contract_layout_selftest.cpp</code>
@@ -838,7 +838,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>renderer_indexed_compatibility_profile_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/renderer_indexed_compatibility_profile_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/renderer_indexed_compatibility_profile_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/renderer_indexed_compatibility_profile_selftest.exe</code>, <code>bin/Release/renderer_indexed_compatibility_profile_selftest.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>tools/validate/renderer_indexed_compatibility_profile_selftest.cpp</code>
@@ -851,7 +851,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>renderer_scanline_setup_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/renderer_scanline_setup_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/renderer_scanline_setup_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/renderer_scanline_setup_selftest.exe</code>, <code>bin/Release/renderer_scanline_setup_selftest.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/scanline_setup_selftest.cpp</code>
@@ -864,7 +864,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>renderer_scene_mesh_plan_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/renderer_scene_mesh_plan_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/renderer_scene_mesh_plan_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/renderer_scene_mesh_plan_selftest.exe</code>, <code>bin/Release/renderer_scene_mesh_plan_selftest.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>tools/validate/renderer_scene_mesh_plan_selftest.cpp</code>
@@ -878,7 +878,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>renderer_scene_pass_plan_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/renderer_scene_pass_plan_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/renderer_scene_pass_plan_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/renderer_scene_pass_plan_selftest.exe</code>, <code>bin/Release/renderer_scene_pass_plan_selftest.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/renderer_scene_pass_plan_selftest.cpp</code>
@@ -890,7 +890,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>renderer_water_ripple_step_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/renderer_water_ripple_step_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/renderer_water_ripple_step_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/renderer_water_ripple_step_selftest.exe</code>, <code>bin/Release/renderer_water_ripple_step_selftest.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/water_ripple_step_selftest.cpp</code>
@@ -903,7 +903,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>sin_tables::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/sin_tables.exe</code>, <code>&lt;source&gt;/bin/Release/sin_tables.pdb</code>
+- **Artifacts:** <code>bin/Release/sin_tables.exe</code>, <code>bin/Release/sin_tables.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/vodka_pack/sin_tables.cpp</code>
@@ -914,7 +914,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>swiatynia_city_path_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/swiatynia_city_path_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/swiatynia_city_path_core_objects.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>core/engine/p2path.asm</code>
@@ -925,7 +925,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>swiatynia_city_path_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/swiatynia_city_path_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/swiatynia_city_path_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/swiatynia_city_path_selftest.exe</code>, <code>bin/Release/swiatynia_city_path_selftest.pdb</code>
 - **Direct target dependencies:** <code>swiatynia_city_path_core_objects [swiatynia_city_path_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/p2path_selftest.cpp</code>
@@ -936,15 +936,15 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>swiatynia_city_world_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/swiatynia_city_world_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/swiatynia_city_world_core_objects.lib</code>
 - **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (6):**
   - <code>core/engine/p2world.asm</code>
   - <code>core/engine/simd_dispatch.asm</code>
   - <code>core/engine/vvis.asm</code>
   - <code>core/engine/cammat.asm</code>
-  - <code>core/inc/sin_tables.asm</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/9fbc188b0f7f47b41b27a8648503a0de/sin_tables.asm.rule</code> (generated)
+  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
+  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/data</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
 
@@ -952,7 +952,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>swiatynia_city_world_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/swiatynia_city_world_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/swiatynia_city_world_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/swiatynia_city_world_selftest.exe</code>, <code>bin/Release/swiatynia_city_world_selftest.pdb</code>
 - **Direct target dependencies:** <code>swiatynia_city_world_core_objects [swiatynia_city_world_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/p2world_selftest.cpp</code>
@@ -963,7 +963,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>tabl2nasm::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/tabl2nasm.exe</code>, <code>&lt;source&gt;/bin/Release/tabl2nasm.pdb</code>
+- **Artifacts:** <code>bin/Release/tabl2nasm.exe</code>, <code>bin/Release/tabl2nasm.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/vodka_pack/tabl2nasm.cpp</code>
@@ -974,7 +974,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>tablica3_crosscheck::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/tablica3_crosscheck.exe</code>, <code>&lt;source&gt;/bin/Release/tablica3_crosscheck.pdb</code>
+- **Artifacts:** <code>bin/Release/tablica3_crosscheck.exe</code>, <code>bin/Release/tablica3_crosscheck.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/tablica3_crosscheck.cpp</code>
@@ -985,7 +985,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>timer_asm_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/timer_asm_probe.exe</code>, <code>&lt;source&gt;/bin/Release/timer_asm_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/timer_asm_probe.exe</code>, <code>bin/Release/timer_asm_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (5):**
   - <code>tools/validate/timer_asm_probe.cpp</code>
@@ -1001,7 +1001,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>toonel_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/toonel_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/toonel_core_objects.lib</code>
 - **Direct target dependencies:** <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>core/eos_replace/toonel.asm</code>
@@ -1012,7 +1012,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>toonel_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/toonel_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/toonel_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/toonel_selftest.exe</code>, <code>bin/Release/toonel_selftest.pdb</code>
 - **Direct target dependencies:** <code>toonel_core_objects [toonel_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/toonel_selftest.cpp</code>
@@ -1023,7 +1023,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>txtr_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/txtr_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/txtr_core_objects.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>core/engine/txtr.asm</code>
@@ -1035,7 +1035,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>txtr_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/txtr_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/txtr_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/txtr_selftest.exe</code>, <code>bin/Release/txtr_selftest.pdb</code>
 - **Direct target dependencies:** <code>txtr_core_objects [txtr_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/txtr_selftest.cpp</code>
@@ -1046,7 +1046,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>v2d_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/v2d_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/v2d_core_objects.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>core/engine/v2d.asm</code>
@@ -1057,7 +1057,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>v2d_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/v2d_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/v2d_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/v2d_selftest.exe</code>, <code>bin/Release/v2d_selftest.pdb</code>
 - **Direct target dependencies:** <code>v2d_core_objects [v2d_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/v2d_selftest.cpp</code>
@@ -1068,7 +1068,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>v3d_crosscheck::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/v3d_crosscheck.exe</code>, <code>&lt;source&gt;/bin/Release/v3d_crosscheck.pdb</code>
+- **Artifacts:** <code>bin/Release/v3d_crosscheck.exe</code>, <code>bin/Release/v3d_crosscheck.pdb</code>
 - **Direct target dependencies:** <code>loader_core_objects [loader_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/v3d_crosscheck.cpp</code>
@@ -1079,7 +1079,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>VIRTUAL::@06522778d3acbe1b37c9</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/VIRTUAL.exe</code>, <code>&lt;source&gt;/bin/Release/VIRTUAL.pdb</code>
+- **Artifacts:** <code>bin/Release/VIRTUAL.exe</code>, <code>bin/Release/VIRTUAL.pdb</code>
 - **Direct target dependencies:** <code>loader_core_objects [loader_core_objects::@6890427a1f51a3e7e1df]</code>, <code>voodka_world [voodka_world::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>platform/virtual_main.cpp</code>
@@ -1092,7 +1092,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>vodka_pack::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/vodka_pack.exe</code>, <code>&lt;source&gt;/bin/Release/vodka_pack.pdb</code>
+- **Artifacts:** <code>bin/Release/vodka_pack.exe</code>, <code>bin/Release/vodka_pack.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/vodka_pack/vodka_pack.cpp</code>
@@ -1103,7 +1103,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>VOODKA::@06522778d3acbe1b37c9</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/VOODKA.exe</code>, <code>&lt;source&gt;/bin/Release/VOODKA.pdb</code>
+- **Artifacts:** <code>bin/Release/VOODKA.exe</code>, <code>bin/Release/VOODKA.pdb</code>
 - **Direct target dependencies:** <code>voodka_data [voodka_data::@6890427a1f51a3e7e1df]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>platform/voodka_product_entry.asm</code>
@@ -1115,7 +1115,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>voodka_abi_header_c_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/voodka_abi_header_c_probe.exe</code>, <code>&lt;source&gt;/bin/Release/voodka_abi_header_c_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/voodka_abi_header_c_probe.exe</code>, <code>bin/Release/voodka_abi_header_c_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/voodka_abi_header_c.c</code>
@@ -1215,7 +1215,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (3):**
   - <code>&lt;build&gt;/CMakeFiles/voodka_data</code> (generated)
   - <code>&lt;build&gt;/CMakeFiles/43a60c57188550d6e894e96d28377fc0/voodka_data.rule</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/9f407734b257b82f5835a4216f5671b8/vodka.dat.rule</code> (generated)
+  - <code>&lt;build&gt;/CMakeFiles/0757a09749672a50ff0b2cc60ed78355/vodka.dat.rule</code> (generated)
 - **Compile groups:**
   - none
 
@@ -1223,7 +1223,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>voodka_demo_reference::@06522778d3acbe1b37c9</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/voodka_demo_reference.lib</code>
+- **Artifacts:** <code>bin/Release/voodka_demo_reference.lib</code>
 - **Direct target dependencies:** <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (19):**
   - <code>platform/log.cpp</code>
@@ -1252,7 +1252,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>voodka_demo_voodka::@57760688d1f824db5d9c</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/voodka_demo_voodka.lib</code>
+- **Artifacts:** <code>bin/Release/voodka_demo_voodka.lib</code>
 - **Direct target dependencies:** <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (71):**
   - <code>&lt;build&gt;/generated/embedded_runtime.asm</code>
@@ -1277,7 +1277,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/eos_replace/boot.asm</code>
   - <code>core/eos_replace/toonel.asm</code>
   - <code>core/inc/globals.asm</code>
-  - <code>core/inc/sin_tables.asm</code> (generated)
+  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
   - <code>core/engine/engine.asm</code>
   - <code>core/engine/txtr.asm</code>
   - <code>core/engine/persp.asm</code>
@@ -1339,7 +1339,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>&lt;build&gt;/CMakeFiles/voodka_embedded_payloads</code> (generated)
   - <code>&lt;build&gt;/CMakeFiles/43a60c57188550d6e894e96d28377fc0/voodka_embedded_payloads.rule</code> (generated)
   - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/voodka_payload.bin.rule</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/9f407734b257b82f5835a4216f5671b8/vodka.dat.rule</code> (generated)
+  - <code>&lt;build&gt;/CMakeFiles/0757a09749672a50ff0b2cc60ed78355/vodka.dat.rule</code> (generated)
 - **Compile groups:**
   - none
 
@@ -1347,7 +1347,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>voodka_engine_core::@57760688d1f824db5d9c</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/voodka_engine_core.lib</code>
+- **Artifacts:** <code>bin/Release/voodka_engine_core.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (7):**
   - <code>core/eos_replace/audio_mod.asm</code>
@@ -1364,7 +1364,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>voodka_engine_win32::@57760688d1f824db5d9c</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/voodka_engine_win32.lib</code>
+- **Artifacts:** <code>bin/Release/voodka_engine_win32.lib</code>
 - **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_shaders [voodka_shaders::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>core/eos_replace/audio_thread_probe.asm</code>
@@ -1388,7 +1388,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>VOODKA_REFERENCE::@06522778d3acbe1b37c9</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.pdb</code>
+- **Artifacts:** <code>bin/Release/VOODKA_REFERENCE.exe</code>, <code>bin/Release/VOODKA_REFERENCE.pdb</code>
 - **Direct target dependencies:** <code>voodka_data [voodka_data::@6890427a1f51a3e7e1df]</code>, <code>voodka_demo_reference [voodka_demo_reference::@06522778d3acbe1b37c9]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>platform/app.cpp</code>
@@ -1417,7 +1417,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (3):**
   - <code>&lt;build&gt;/CMakeFiles/voodka_sin</code> (generated)
   - <code>&lt;build&gt;/CMakeFiles/43a60c57188550d6e894e96d28377fc0/voodka_sin.rule</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/9fbc188b0f7f47b41b27a8648503a0de/sin_tables.asm.rule</code> (generated)
+  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
 - **Compile groups:**
   - none
 
@@ -1442,7 +1442,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (3):**
   - <code>&lt;build&gt;/CMakeFiles/voodka_world</code> (generated)
   - <code>&lt;build&gt;/CMakeFiles/43a60c57188550d6e894e96d28377fc0/voodka_world.rule</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/9f407734b257b82f5835a4216f5671b8/world.rule</code> (generated)
+  - <code>&lt;build&gt;/CMakeFiles/0757a09749672a50ff0b2cc60ed78355/world.rule</code> (generated)
 - **Compile groups:**
   - none
 
@@ -1450,7 +1450,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>voodka_xz_decoder::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/voodka_xz_decoder.lib</code>
+- **Artifacts:** <code>bin/Release/voodka_xz_decoder.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (5):**
   - <code>core/eos_replace/xz_decode.c</code>
@@ -1465,7 +1465,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>vprep_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/vprep_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/vprep_core_objects.lib</code>
 - **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (7):**
   - <code>core/engine/vprep.asm</code>
@@ -1473,8 +1473,8 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/engine/vrot.asm</code>
   - <code>core/engine/mrotate.asm</code>
   - <code>core/engine/cammat.asm</code>
-  - <code>core/inc/sin_tables.asm</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/9fbc188b0f7f47b41b27a8648503a0de/sin_tables.asm.rule</code> (generated)
+  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
+  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
 
@@ -1482,7 +1482,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>vprep_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/vprep_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/vprep_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/vprep_selftest.exe</code>, <code>bin/Release/vprep_selftest.pdb</code>
 - **Direct target dependencies:** <code>vprep_core_objects [vprep_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/vprep_selftest.cpp</code>
@@ -1493,7 +1493,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>vr_object_draw_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/vr_object_draw_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/vr_object_draw_core_objects.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (6):**
   - <code>core/engine/enhanced_renderer_stub.asm</code>
@@ -1509,7 +1509,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>vr_object_draw_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/vr_object_draw_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/vr_object_draw_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/vr_object_draw_selftest.exe</code>, <code>bin/Release/vr_object_draw_selftest.pdb</code>
 - **Direct target dependencies:** <code>vr_object_draw_core_objects [vr_object_draw_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/p2draw_selftest.cpp</code>
@@ -1520,7 +1520,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>vr_world_loop_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/vr_world_loop_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/vr_world_loop_core_objects.lib</code>
 - **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (18):**
   - <code>core/engine/enhanced_renderer_stub.asm</code>
@@ -1531,7 +1531,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/engine/simd_dispatch.asm</code>
   - <code>core/engine/vvis.asm</code>
   - <code>core/engine/cammat.asm</code>
-  - <code>core/inc/sin_tables.asm</code> (generated)
+  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
   - <code>core/engine/mrotate.asm</code>
   - <code>core/engine/vrot.asm</code>
   - <code>core/engine/vprep.asm</code>
@@ -1540,7 +1540,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/engine/txtr.asm</code>
   - <code>core/engine/v2d.asm</code>
   - <code>core/engine/persp.asm</code>
-  - <code>&lt;build&gt;/CMakeFiles/9fbc188b0f7f47b41b27a8648503a0de/sin_tables.asm.rule</code> (generated)
+  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/data</code>, <code>&lt;source&gt;/core/parts</code>]; definitions [none]; options [none]
 
@@ -1548,7 +1548,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>vr_world_loop_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/vr_world_loop_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/vr_world_loop_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/vr_world_loop_selftest.exe</code>, <code>bin/Release/vr_world_loop_selftest.pdb</code>
 - **Direct target dependencies:** <code>vr_world_loop_core_objects [vr_world_loop_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/p2loop_selftest.cpp</code>
@@ -1559,15 +1559,15 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>vrot_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/vrot_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/vrot_core_objects.lib</code>
 - **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (6):**
   - <code>core/engine/simd_dispatch.asm</code>
   - <code>core/engine/vrot.asm</code>
   - <code>core/engine/mrotate.asm</code>
   - <code>core/engine/cammat.asm</code>
-  - <code>core/inc/sin_tables.asm</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/9fbc188b0f7f47b41b27a8648503a0de/sin_tables.asm.rule</code> (generated)
+  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
+  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
 
@@ -1575,7 +1575,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>vrot_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/vrot_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/vrot_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/vrot_selftest.exe</code>, <code>bin/Release/vrot_selftest.pdb</code>
 - **Direct target dependencies:** <code>vrot_core_objects [vrot_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/vrot_selftest.cpp</code>
@@ -1586,14 +1586,14 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>vvis_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/vvis_core_objects.lib</code>
+- **Artifacts:** <code>bin/Release/vvis_core_objects.lib</code>
 - **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (5):**
   - <code>core/engine/simd_dispatch.asm</code>
   - <code>core/engine/vvis.asm</code>
   - <code>core/engine/cammat.asm</code>
-  - <code>core/inc/sin_tables.asm</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/9fbc188b0f7f47b41b27a8648503a0de/sin_tables.asm.rule</code> (generated)
+  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
+  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
 
@@ -1601,7 +1601,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>vvis_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/vvis_selftest.exe</code>, <code>&lt;source&gt;/bin/Release/vvis_selftest.pdb</code>
+- **Artifacts:** <code>bin/Release/vvis_selftest.exe</code>, <code>bin/Release/vvis_selftest.pdb</code>
 - **Direct target dependencies:** <code>vvis_core_objects [vvis_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/vvis_selftest.cpp</code>
@@ -1612,7 +1612,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_app_host_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_app_host_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_app_host_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_app_host_probe.exe</code>, <code>bin/Release/win32_app_host_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_app_host_probe.cpp</code>
@@ -1623,7 +1623,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_app_modes_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_app_modes_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_app_modes_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_app_modes_probe.exe</code>, <code>bin/Release/win32_app_modes_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_app_modes_probe.cpp</code>
@@ -1634,7 +1634,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_app_startup_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_app_startup_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_app_startup_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_app_startup_probe.exe</code>, <code>bin/Release/win32_app_startup_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_app_startup_probe.cpp</code>
@@ -1645,7 +1645,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_application_abi_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_application_abi_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_application_abi_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_application_abi_probe.exe</code>, <code>bin/Release/win32_application_abi_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/win32_application_abi_probe.cpp</code>
@@ -1658,7 +1658,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_arena_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_arena_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_arena_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_arena_probe.exe</code>, <code>bin/Release/win32_arena_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/win32_arena_probe.cpp</code>
@@ -1671,7 +1671,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_crash_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_crash_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_crash_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_crash_probe.exe</code>, <code>bin/Release/win32_crash_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_crash_probe.cpp</code>
@@ -1682,7 +1682,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_d3d_dispatch_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_d3d_dispatch_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_d3d_dispatch_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_d3d_dispatch_probe.exe</code>, <code>bin/Release/win32_d3d_dispatch_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (5):**
   - <code>tools/validate/win32_d3d_dispatch_probe.cpp</code>
@@ -1698,7 +1698,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_input_abi_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_input_abi_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_input_abi_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_input_abi_probe.exe</code>, <code>bin/Release/win32_input_abi_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_input_abi_probe.cpp</code>
@@ -1709,7 +1709,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_log_api_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_log_api_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_log_api_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_log_api_probe.exe</code>, <code>bin/Release/win32_log_api_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/win32_log_api_probe.cpp</code>
@@ -1721,7 +1721,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_log_format_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_log_format_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_log_format_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_log_format_probe.exe</code>, <code>bin/Release/win32_log_format_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_log_format_probe.cpp</code>
@@ -1732,7 +1732,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_log_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_log_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_log_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_log_probe.exe</code>, <code>bin/Release/win32_log_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_log_probe.cpp</code>
@@ -1743,7 +1743,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_music_path_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_music_path_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_music_path_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_music_path_probe.exe</code>, <code>bin/Release/win32_music_path_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_music_path_probe.cpp</code>
@@ -1754,7 +1754,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_pause_abi_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_pause_abi_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_pause_abi_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_pause_abi_probe.exe</code>, <code>bin/Release/win32_pause_abi_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/win32_pause_abi_probe.cpp</code>
@@ -1767,7 +1767,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_platform_abi_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_platform_abi_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_platform_abi_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_platform_abi_probe.exe</code>, <code>bin/Release/win32_platform_abi_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/win32_platform_abi_probe.cpp</code>
@@ -1780,7 +1780,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_progress_abi_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_progress_abi_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_progress_abi_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_progress_abi_probe.exe</code>, <code>bin/Release/win32_progress_abi_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>tools/validate/win32_progress_abi_probe.cpp</code>
@@ -1794,7 +1794,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_runtime_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_runtime_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_runtime_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_runtime_probe.exe</code>, <code>bin/Release/win32_runtime_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>core/eos_replace/win32_runtime_probe.asm</code>
@@ -1805,7 +1805,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>win32_timeline_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/win32_timeline_probe.exe</code>, <code>&lt;source&gt;/bin/Release/win32_timeline_probe.pdb</code>
+- **Artifacts:** <code>bin/Release/win32_timeline_probe.exe</code>, <code>bin/Release/win32_timeline_probe.pdb</code>
 - **Direct target dependencies:** <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/win32_timeline_probe.cpp</code>
@@ -1817,7 +1817,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>world_pack::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/world_pack.exe</code>, <code>&lt;source&gt;/bin/Release/world_pack.pdb</code>
+- **Artifacts:** <code>bin/Release/world_pack.exe</code>, <code>bin/Release/world_pack.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/world_pack/world_pack.cpp</code>
@@ -1828,7 +1828,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>xmp_shared::@d3d09a9b787f4d5b6893</code>
 - **Type:** <code>SHARED_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/libxmp.dll</code>, <code>&lt;source&gt;/bin/Release/libxmp.lib</code>, <code>&lt;source&gt;/bin/Release/libxmp.pdb</code>
+- **Artifacts:** <code>bin/Release/libxmp.dll</code>, <code>bin/Release/libxmp.lib</code>, <code>bin/Release/libxmp.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (175):**
   - <code>D:/Project/voodka2/modules/libxmp/src/virtual.c</code>
@@ -2013,7 +2013,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 
 - **Target ID:** <code>xmp_static::@d3d09a9b787f4d5b6893</code>
 - **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>&lt;source&gt;/bin/Release/libxmp-static.lib</code>
+- **Artifacts:** <code>bin/Release/libxmp-static.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (175):**
   - <code>D:/Project/voodka2/modules/libxmp/src/virtual.c</code>
@@ -2210,15 +2210,15 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 These outputs and producer/consumer edges were checked in the project's CMake files.
 Paths reflect the configured source/build roots above.
 
-- **voodka_data / vodka_pack:** canonical VODKA.TXT and files under DANE produce port/data/vodka.dat; this is currently a source-tree ignored output and the target is ALL. See port/CMakeLists.txt and port/tools/vodka_pack/vodka_pack.cpp.
+- **voodka_data / vodka_pack:** canonical VODKA.TXT and files under DANE produce `<build>/data/vodka.dat`, isolated to the CMake binary tree. The product/reference/viewer closures request this generator explicitly; it is not an unconditional ALL dependency. See port/CMakeLists.txt and port/tools/vodka_pack/vodka_pack.cpp.
 - **voodka_embedded_payloads / compress_assets.py:** vodka.dat and music/amnezja2.mod produce generated/voodka_payload.bin and generated/voodka_payload_sizes.inc in the CMake binary tree; embedded_runtime.asm is configured from core/eos_replace/embedded_runtime.asm.in.
 - **voodka_shaders / d3d11_shader_compile:** the shader compiler source emits generated/voodka_present_vs.cso and generated/voodka_present_ps.cso; d3d11_shader_paths.inc is configured from its template and consumed by assembly.
-- **voodka_world / world_pack:** WORLD.TXT and its listed V3D inputs produce port/data/world; this is currently a source-tree ignored output and the target is ALL. VIRTUAL copies it beside the viewer after linking.
-- **voodka_sin / sin_tables:** generates port/core/inc/sin_tables.asm, currently a tracked source-tree output and an ALL target dependency of assembly consumers.
+- **voodka_world / world_pack:** WORLD.TXT and its listed V3D inputs produce `<build>/data/world`; VIRTUAL and the asset viewer stage it next to their executables.
+- **voodka_sin / sin_tables:** generates `<build>/generated/sin_tables.asm`; the tracked `core/inc/sin_tables.asm` remains the byte-identity baseline, not a build output.
 - **extract_v3d_assets / extract_v3d:** vodka.dat is extracted into the asset-viewer binary directory and a .stamp gates the viewer and parser selftest.
-- **Runtime binaries:** CMAKE_RUNTIME_OUTPUT_DIRECTORY, CMAKE_LIBRARY_OUTPUT_DIRECTORY, and CMAKE_ARCHIVE_OUTPUT_DIRECTORY are rooted at port/bin, with configuration subfolders.
+- **Runtime binaries:** runtime, library, and archive outputs are rooted at the CMake binary tree's `bin/<CONFIG>` directory. The explicit config path also keeps independent binary trees separate.
 
-**Incremental dependency gap:** the current vodka_data command declares vodka_pack and VODKA.TXT, but not the DANE files read by the manifest. The voodka_world command declares world_pack and WORLD.TXT, but not the listed V3D inputs. Editing an asset may therefore leave a stale archive in an incremental build. Checklist item B10 adds these manifest-listed inputs before moving either generator to configuration-specific build outputs.
+**Incremental dependency gap:** the current vodka_data command declares vodka_pack and VODKA.TXT, but not the DANE files read by the manifest. The voodka_world command declares world_pack and WORLD.TXT, but not the listed V3D inputs. Editing an asset may therefore leave a stale archive in an incremental build. Checklist item B10 adds these manifest-listed inputs; generated outputs already live in isolated CMake binary trees.
 
 ## Registered CTest tests
 
@@ -2232,216 +2232,216 @@ Commands and properties are taken from CTest's show-only JSON output; no test is
 
 ### <code>abi.header_c</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/voodka_abi_header_c_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/voodka_abi_header_c_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.assembly_audio_fail_device</code>
 - **Labels:** <code>integration</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>audio.assembly_demo_close</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>, <code>--auto-close-ms</code>, <code>2000</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>, <code>--auto-close-ms</code>, <code>2000</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>audio.assembly_demo_oko_szklo</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>90.0</code>
 
 ### <code>audio.assembly_demo_pause</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>, <code>--auto-pause-ms</code>, <code>1000</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>, <code>--auto-pause-ms</code>, <code>1000</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>90.0</code>
 
 ### <code>audio.controller</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_controller_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_controller_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>audio.dispatch</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_dispatch_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_dispatch_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>audio.lifecycle</code>
 - **Labels:** <code>integration</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_lifecycle_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_lifecycle_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>audio.live_ring</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_live_ring_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_live_ring_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.live_tracker</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_live_tracker_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_live_tracker_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.live_wasapi_control</code>
 - **Labels:** <code>integration</code>, <code>requires-wasapi</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>--control</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>--control</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.live_wasapi_longrun</code>
 - **Labels:** <code>integration</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>--longrun</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>--longrun</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.live_wasapi_probe</code>
 - **Labels:** <code>integration</code>, <code>requires-wasapi</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.live_wasapi_seek</code>
 - **Labels:** <code>integration</code>, <code>requires-wasapi</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>--seek</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>--seek</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.live_wasapi_stress</code>
 - **Labels:** <code>integration</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>--stress</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>--stress</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.lookup</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_lookup_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_lookup_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>audio.mod_events</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_mod_event_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_mod_event_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.mod_parse</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_mod_parse_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_mod_parse_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.mod_pcm</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_mod_mixer_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_mod_mixer_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.mod_stream</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_mod_stream_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_mod_stream_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.mod_ticks</code>
 - **Labels:** <code>integration</code>, <code>palette-timing-equality</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_mod_tick_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_mod_tick_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.mod_trace</code>
 - **Labels:** <code>integration</code>, <code>palette-timing-equality</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_mod_trace_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_mod_trace_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.mod_voices</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_mod_voice_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_mod_voice_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.oracle</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_oracle.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>&lt;build&gt;/audio_oracle_report.txt</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_oracle.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>&lt;build&gt;/audio_oracle_report.txt</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.pcm_thread_probe</code>
 - **Labels:** <code>integration</code>, <code>requires-wasapi</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_pcm_thread_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_pcm_thread_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.production_reference_rejected</code>
 - **Labels:** <code>integration</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA.exe</code>, <code>--libxmp-audio</code>, <code>--scene</code>, <code>oko-szklo</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>--libxmp-audio</code>, <code>--scene</code>, <code>oko-szklo</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>audio.reference_demo_close</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--scene</code>, <code>oko-szklo</code>, <code>--auto-close-ms</code>, <code>2000</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--scene</code>, <code>oko-szklo</code>, <code>--auto-close-ms</code>, <code>2000</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>audio.seek</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_seek_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_seek_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>audio.seek_controller</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_seek_controller_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_seek_controller_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>audio.sync</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_sync_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_sync_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>audio.thread_asm_probe</code>
 - **Labels:** <code>integration</code>, <code>requires-wasapi</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_thread_asm_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_thread_asm_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.wasapi_asm_probe</code>
 - **Labels:** <code>integration</code>, <code>requires-wasapi</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_wasapi_asm_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_wasapi_asm_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.workers</code>
 - **Labels:** <code>integration</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/audio_workers_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/audio_workers_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>bridge.file</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/bridge_file_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/bridge_file_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>bridge.input</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/bridge_input_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/bridge_input_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>bridge.log</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/bridge_log_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/bridge_log_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>bridge.services</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/bridge_services_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/bridge_services_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>bridge.shutdown</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/bridge_shutdown_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/bridge_shutdown_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>bridge.timing_audio</code>
 - **Labels:** <code>palette-timing-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/bridge_timing_audio_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/bridge_timing_audio_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
@@ -2452,64 +2452,64 @@ Commands and properties are taken from CTest's show-only JSON output; no test is
 
 ### <code>cammat.crosscheck</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/cammat_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/cammat_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>cpu_renderer.crosscheck</code>
 - **Labels:** <code>indexed-frame-equality</code>, <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/cpu_renderer_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/cpu_renderer_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **SKIP_RETURN_CODE:** <code>77</code>
 
 ### <code>d3d11.asm_present_probe</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/d3d11_asm_present_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/d3d11_asm_present_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>d3d11.asm_probe</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/d3d11_asm_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/d3d11_asm_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>embedded.payload</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/embedded_payload_check.exe</code>, <code>&lt;source&gt;/bin/Release/VOODKA.exe</code>, <code>&lt;source&gt;/data/vodka.dat</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>&lt;build&gt;/generated/voodka_payload.bin</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/embedded_payload_check.exe</code>, <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>&lt;build&gt;/data/vodka.dat</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>&lt;build&gt;/generated/voodka_payload.bin</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>engine.crosscheck</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/engine_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/engine_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>enhanced_renderer.geometry_quality</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/aa_geometry_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/aa_geometry_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>enhanced_renderer.parallel</code>
 - **Labels:** <code>indexed-frame-equality</code>, <code>integration</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/enhanced_renderer_selftest.exe</code>, <code>--parallel</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/enhanced_renderer_selftest.exe</code>, <code>--parallel</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>enhanced_renderer.post_filter</code>
 - **Labels:** <code>enhanced-visual-quality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/aa_post_filter_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/aa_post_filter_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>enhanced_renderer.unit</code>
 - **Labels:** <code>enhanced-visual-quality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/enhanced_renderer_selftest.exe</code>, <code>--serial</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/enhanced_renderer_selftest.exe</code>, <code>--serial</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>geometry.perspective_candidates</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/geometry_perspective_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/geometry_perspective_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>geometry.simd_candidates</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/geometry_simd_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/geometry_simd_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>jjdj.repro</code>
@@ -2519,22 +2519,22 @@ Commands and properties are taken from CTest's show-only JSON output; no test is
 
 ### <code>loader.crosscheck</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/loader_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/loader_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>mrotate.crosscheck</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/mrotate_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/mrotate_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>normals.crosscheck</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/normals_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/normals_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>pal.integrity</code>
 - **Labels:** <code>integration</code>, <code>palette-timing-equality</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/pal_integrity.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/pal_integrity.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>pal.repro</code>
@@ -2545,140 +2545,140 @@ Commands and properties are taken from CTest's show-only JSON output; no test is
 
 ### <code>palette.crosscheck</code>
 - **Labels:** <code>palette-timing-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/palette_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/palette_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>persp.crosscheck</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/persp_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/persp_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>presentation.layout</code>
 - **Labels:** none
-- **Command:** <code>&lt;source&gt;/bin/Release/presentation_layout_test.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/presentation_layout_test.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>processorek_nevosolek.math</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/processorek_nevosolek_math_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/processorek_nevosolek_math_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>processorek_nevosolek.raster</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/processorek_nevosolek_raster_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/processorek_nevosolek_raster_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>render.assembly_p4_fullframe</code>
 - **Labels:** <code>indexed-frame-equality</code>, <code>integration</code>, <code>palette-timing-equality</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
-- **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/p4_production_frame_parity.py</code>, <code>&lt;source&gt;/bin/Release/VOODKA.exe</code>
+- **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/p4_production_frame_parity.py</code>, <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>90.0</code>
 
 ### <code>render.assembly_p4_scene</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA.exe</code>, <code>--part</code>, <code>4</code>, <code>--auto-close-ms</code>, <code>3000</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>--part</code>, <code>4</code>, <code>--auto-close-ms</code>, <code>3000</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_fxaa_post_filter</code>
 - **Labels:** <code>enhanced-visual-quality</code>, <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>1</code>, <code>--renderer=enhanced</code>, <code>--aa=coverage4</code>, <code>--enhanced-scale=1</code>, <code>--post-aa=fxaa</code>, <code>--enhanced-output=rgba</code>, <code>--auto-close-ms=2500</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>1</code>, <code>--renderer=enhanced</code>, <code>--aa=coverage4</code>, <code>--enhanced-scale=1</code>, <code>--post-aa=fxaa</code>, <code>--enhanced-output=rgba</code>, <code>--auto-close-ms=2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p1_scene</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>1</code>, <code>--auto-close-ms</code>, <code>2500</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>1</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p2_scene</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>2</code>, <code>--auto-close-ms</code>, <code>2500</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>2</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p3_scene</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>3</code>, <code>--auto-close-ms</code>, <code>2500</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>3</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p4_scene</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>4</code>, <code>--auto-close-ms</code>, <code>2500</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>4</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p5_exit</code>
 - **Labels:** <code>integration</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>5</code>, <code>--auto-close-ms</code>, <code>80000</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>5</code>, <code>--auto-close-ms</code>, <code>80000</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>100.0</code>
 
 ### <code>render.enhanced_p5_scene</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>5</code>, <code>--auto-close-ms</code>, <code>2500</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>5</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p6_scene</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>6</code>, <code>--auto-close-ms</code>, <code>2500</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>6</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p7_scene</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>7</code>, <code>--auto-close-ms</code>, <code>2500</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>7</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p8_scene</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>8</code>, <code>--auto-close-ms</code>, <code>2500</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>8</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.exact_opt_out</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--renderer=exact</code>, <code>--part</code>, <code>1</code>, <code>--auto-close-ms</code>, <code>1500</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--renderer=exact</code>, <code>--part</code>, <code>1</code>, <code>--auto-close-ms</code>, <code>1500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>renderer.scanline_setup</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/renderer_scanline_setup_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/renderer_scanline_setup_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>renderer.water_ripple_step</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/renderer_water_ripple_step_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/renderer_water_ripple_step_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>renderer_contract.compatibility_profile</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/renderer_indexed_compatibility_profile_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/renderer_indexed_compatibility_profile_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>renderer_contract.layout</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/renderer_contract_layout_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/renderer_contract_layout_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>renderer_contract.mesh_plan</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/renderer_scene_mesh_plan_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/renderer_scene_mesh_plan_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>renderer_contract.pass_plan</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/renderer_scene_pass_plan_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/renderer_scene_pass_plan_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>renderer_contract_baseline.integrity</code>
@@ -2688,194 +2688,194 @@ Commands and properties are taken from CTest's show-only JSON output; no test is
 
 ### <code>swiatynia_city.path.crosscheck</code>
 - **Labels:** <code>integration</code>, <code>math-kernel-equality</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/swiatynia_city_path_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/swiatynia_city_path_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>swiatynia_city.world.crosscheck</code>
 - **Labels:** <code>integration</code>, <code>math-kernel-equality</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/swiatynia_city_world_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/swiatynia_city_world_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>tablica3.crosscheck</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/tablica3_crosscheck.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/tablica3_crosscheck.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>timer.asm_probe</code>
 - **Labels:** <code>integration</code>, <code>palette-timing-equality</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/timer_asm_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/timer_asm_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>toonel.crosscheck</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/toonel_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/toonel_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>txtr.crosscheck</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/txtr_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/txtr_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>v2d.crosscheck</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/v2d_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/v2d_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>v3d.crosscheck</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/v3d_crosscheck.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/v3d_crosscheck.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>v3d.viewer_parse</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/asset_viewer_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/asset_viewer_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/tools/asset_viewer</code>
 
 ### <code>virtual.load</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VIRTUAL.exe</code>, <code>--check</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VIRTUAL.exe</code>, <code>--check</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/platform</code>
 
 ### <code>virtual.world_golden</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>C:/Program Files/Microsoft Visual Studio/18/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe</code>, <code>-E</code>, <code>compare_files</code>, <code>&lt;source&gt;/data/world</code>, <code>&lt;source&gt;/../reference/source/demoscene-absence-voodka-master/VIRTUAL/OBJECTS/WORLD</code>
+- **Command:** <code>C:/Program Files/Microsoft Visual Studio/18/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe</code>, <code>-E</code>, <code>compare_files</code>, <code>&lt;build&gt;/data/world</code>, <code>&lt;source&gt;/../reference/source/demoscene-absence-voodka-master/VIRTUAL/OBJECTS/WORLD</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>vodka.golden_hash</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/golden_hash_test.exe</code>, <code>&lt;source&gt;/data/vodka.dat</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/golden_hash_test.exe</code>, <code>&lt;build&gt;/data/vodka.dat</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>vprep.crosscheck</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/vprep_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/vprep_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>vr_object_draw.crosscheck</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/vr_object_draw_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/vr_object_draw_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>vr_world_loop.crosscheck</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/vr_world_loop_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/vr_world_loop_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>vrot.crosscheck</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/vrot_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/vrot_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>vvis.crosscheck</code>
 - **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/vvis_selftest.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/vvis_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>win32.app_host</code>
 - **Labels:** <code>runtime-stability</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_app_host_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_app_host_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.app_modes</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_app_modes_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_app_modes_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.app_startup</code>
 - **Labels:** <code>runtime-stability</code>, <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_app_startup_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_app_startup_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.application_abi</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_application_abi_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_application_abi_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.arena_service</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_arena_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_arena_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.crash_report</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_crash_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_crash_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.d3d_dispatch</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_d3d_dispatch_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_d3d_dispatch_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.input_abi</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_input_abi_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_input_abi_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.log_api</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_log_api_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_log_api_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.log_format</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_log_format_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_log_format_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.log_sink</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_log_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_log_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.music_path</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_music_path_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_music_path_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.pause_abi</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_pause_abi_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_pause_abi_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.platform_abi</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_platform_abi_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_platform_abi_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.production_entry</code>
 - **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>, <code>--auto-close-ms</code>, <code>2000</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>, <code>--auto-close-ms</code>, <code>2000</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>win32.progress_abi</code>
 - **Labels:** <code>unit</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_progress_abi_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_progress_abi_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.runtime_probe</code>
 - **Labels:** <code>integration</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_runtime_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_runtime_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.timeline_sink</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>&lt;source&gt;/bin/Release/win32_timeline_probe.exe</code>
+- **Command:** <code>&lt;build&gt;/bin/Release/win32_timeline_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>

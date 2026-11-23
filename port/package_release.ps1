@@ -80,11 +80,12 @@ function Invoke-IsolatedSmoke([string]$Executable, [string]$WorkingDirectory) {
 
 $repoRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $portRoot = Join-Path $repoRoot "port"
-$binRoot = Join-Path $portRoot "bin\$Config"
+$buildRoot = Join-Path $portRoot "build\$Config"
+$binRoot = Join-Path $buildRoot "bin\$Config"
 $sourceExe = Join-Path $binRoot "VOODKA.exe"
-$sourceData = Join-Path $portRoot "data\vodka.dat"
+$sourceData = Join-Path $buildRoot "data\vodka.dat"
 $sourceMusic = Join-Path $repoRoot "music\amnezja2.mod"
-$sourcePayload = Join-Path $portRoot "build\$Config\generated\voodka_payload.bin"
+$sourcePayload = Join-Path $buildRoot "generated\voodka_payload.bin"
 $payloadCheck = Join-Path $binRoot "embedded_payload_check.exe"
 
 foreach ($requiredSource in @($sourceExe, $sourceData, $sourceMusic, $sourcePayload, $payloadCheck)) {
