@@ -223,7 +223,9 @@ compared against the assembly production path. Production window
 class registration, monitor-aware geometry, creation, focus, and teardown are
 also implemented in `core/eos_replace/win32_app_window.asm`. Production raw
 command-line acquisition, module-handle acquisition, DPI setup, and direct
-`/ENTRY` startup are implemented in `core/eos_replace/win32_app_entry.asm`;
+`/ENTRY` startup are implemented in `platform/voodka_product_entry.asm`;
+that composition root binds `DemoStart32` and passes it to generic host code
+through the `VoodkaDemoEntryFn` callback declared in `platform/demo_entry.h`;
 the shipped image does not use CRT/STL initialization. Production raw
 command-line storage, exception-filter entry,
 and the global Escape watcher lifecycle are also implemented in
@@ -532,7 +534,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `VOODKA` log sink | Phase 3B.6.3 production NASM path/file/critical-section/write/flush/close sink; Phase 3B.6.4-6 NASM integer/string/pointer/fixed-float/timeline formatting and file output; reference/VIRTUAL retain C++ paths |
 | `VOODKA` arena/archive service | Phase 3B.6.7A production NASM 64 MiB arena, embedded archive access, aligned zeroed allocation, and cached `Load_internal_file`; reference/VIRTUAL retain C++ paths |
 | `VOODKA` soundtrack path service | Phase 3B.6.7B.1 production NASM embedded-module identity and stable `const char*` audio handoff; reference retains the C++ resolver |
-| `VOODKA` mode/entry dispatcher | Phase 3B.6.7B.2 production NASM selector precedence, part-start ModPos table, self-test/audio-check modes, crash-filter handoff, and DemoStart32 result propagation |
+| `VOODKA` mode/entry dispatcher | Phase 3B.6.7B.2 production NASM selector precedence, part-start ModPos table, self-test/audio-check modes, crash-filter handoff, and product-supplied Demo callback result propagation |
 | `VOODKA` startup coordinator | Phase 3B.6.7B.3 production NASM progress/input/arena/timing/audio/presenter/diagnostic/automation order and ordinary-failure rollback; reference retains C++ behavior |
 | `VOODKA --scene nad-czerwonym-lampa --auto-close-ms 30000` | Phase 1C shipped production assembly presenter later-scene lifecycle witness |
 | `win32_d3d_dispatch.asm` | Phase 3B.6.7B.7 production namespace-vk presenter/recording/readback dispatch (supersedes the now-removed `d3d11_dispatch.cpp`) |

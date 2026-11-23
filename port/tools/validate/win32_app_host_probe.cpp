@@ -1,12 +1,14 @@
 // win32_app_host_probe.cpp - deterministic NASM production-host witness.
 
 #include "platform_abi.h"
+#include "demo_entry.h"
 #include <cstdint>
 #include <cstring>
 
 extern "C" int asm_parse_command_line(const char* commandLine);
 extern "C" int asm_voodka_arg_fullscreen(void);
-extern "C" int asm_voodka_host_main(void* hInst, const char*, int);
+extern "C" int asm_voodka_host_main(
+    void* hInst, const char*, int, VoodkaDemoEntryFn demoEntry);
 
 namespace {
 
@@ -21,6 +23,7 @@ struct State {
     vk::AppStartupConfig startup{};
     uint64_t runBase = 0;
     uint64_t runSize = 0;
+    VoodkaDemoEntryFn runEntry = nullptr;
 };
 
 State g;
@@ -64,12 +67,16 @@ extern "C" int asm_voodka_initialize_subsystems(
 }
 extern "C" int asm_voodka_apply_entry_seek() { mark('K'); return 1; }
 extern "C" uint64_t vk_arena_get() { mark('A'); return 0x10000000ull; }
-extern "C" int asm_voodka_run_mode(uint8_t* base, uint64_t size) {
+extern "C" int asm_voodka_run_mode(
+    uint8_t* base, uint64_t size, VoodkaDemoEntryFn demoEntry) {
     mark('R');
     g.runBase = reinterpret_cast<uint64_t>(base);
     g.runSize = size;
+    g.runEntry = demoEntry;
     return g.runResult;
 }
+
+extern "C" int probe_demo_entry(uint8_t*, uint64_t) { return 0; }
 
 int main() {
     if (!asm_parse_command_line(
@@ -78,7 +85,8 @@ int main() {
             "--auto-close-ms 900 --fullscreen-1920x1080")) return 1;
     if (asm_voodka_arg_fullscreen() == 0) return 9;
     reset();
-    if (asm_voodka_host_main(reinterpret_cast<void*>(0xBEEF), nullptr, 0) != 73 ||
+    if (asm_voodka_host_main(reinterpret_cast<void*>(0xBEEF), nullptr, 0,
+                             &probe_demo_entry) != 73 ||
         !seq("JLLLLLLLLLMWHIKARS") ||
         g.startup.hwnd != g.window ||
         std::strcmp(g.startup.recDir, "capture") != 0 ||
@@ -88,12 +96,13 @@ int main() {
         g.startup.asmAudio != 0 || g.startup.referenceAudio != 1 ||
         g.startup.asmPresenter != 1 || g.startup.autoPauseMs != 125 ||
         g.startup.autoCloseMs != 900 || g.runBase != 0x10000000ull ||
-        g.runSize != 0x04000000ull) return 2;
+        g.runSize != 0x04000000ull || g.runEntry != &probe_demo_entry) return 2;
 
     if (!asm_parse_command_line("")) return 3;
     if (asm_voodka_arg_fullscreen() != 0) return 10;
     reset();
-    if (asm_voodka_host_main(reinterpret_cast<void*>(0xBEEF), nullptr, 0) != 73 ||
+    if (asm_voodka_host_main(reinterpret_cast<void*>(0xBEEF), nullptr, 0,
+                             &probe_demo_entry) != 73 ||
         !seq("JLLLLLMWHIKARS") ||
         g.startup.asmAudio != 1 || g.startup.referenceAudio != 0 ||
         g.startup.recDir != nullptr || g.startup.diagDir != nullptr ||
@@ -103,13 +112,15 @@ int main() {
     if (!asm_parse_command_line("--record capture")) return 5;
     reset();
     g.windowResult = 0;
-    if (asm_voodka_host_main(reinterpret_cast<void*>(0xBEEF), nullptr, 0) != 1 ||
+    if (asm_voodka_host_main(reinterpret_cast<void*>(0xBEEF), nullptr, 0,
+                             &probe_demo_entry) != 1 ||
         !seq("JLLLLLMWLS")) return 6;
 
     if (!asm_parse_command_line("--record capture")) return 7;
     reset();
     g.startupResult = 0;
-    if (asm_voodka_host_main(reinterpret_cast<void*>(0xBEEF), nullptr, 0) != 0 ||
+    if (asm_voodka_host_main(reinterpret_cast<void*>(0xBEEF), nullptr, 0,
+                             &probe_demo_entry) != 0 ||
         !seq("JLLLLLMWHI")) return 8;
 
     return 0;

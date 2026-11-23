@@ -1,10 +1,10 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-23 08:05 UTC
+**Snapshot:** 2026-11-23 10:15 UTC
 
 **Configuration:** Release
 
-**CMake:** 4.3.1-msvc1; generator Visual Studio 18 2026 (x64)
+**CMake:** 4.4.2; generator Visual Studio 18 2026 (x64)
 
 **Source root:** <code>&lt;source&gt;</code>
 
@@ -1105,7 +1105,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>&lt;source&gt;/bin/Release/VOODKA.exe</code>, <code>&lt;source&gt;/bin/Release/VOODKA.pdb</code>
 - **Direct target dependencies:** <code>voodka_core [voodka_core::@57760688d1f824db5d9c]</code>, <code>voodka_data [voodka_data::@6890427a1f51a3e7e1df]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (23):**
+- **Sources (24):**
   - <code>platform/audio_controller.asm</code>
   - <code>platform/audio_lifecycle.asm</code>
   - <code>platform/audio_lookup.asm</code>
@@ -1114,6 +1114,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>platform/audio_runtime_state.asm</code>
   - <code>platform/audio_sync.asm</code>
   - <code>platform/audio_workers.asm</code>
+  - <code>platform/voodka_product_entry.asm</code>
   - <code>platform/bridge_arena.asm</code>
   - <code>platform/bridge_pause.asm</code>
   - <code>platform/bridge_progress.asm</code>
@@ -1150,7 +1151,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>&lt;source&gt;/bin/Release/voodka_core.lib</code>
 - **Direct target dependencies:** <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_shaders [voodka_shaders::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (59):**
+- **Sources (58):**
   - <code>&lt;build&gt;/generated/embedded_runtime.asm</code>
   - <code>core/eos_replace/eos_dispatch.asm</code>
   - <code>core/eos_replace/audio_mod.asm</code>
@@ -1165,7 +1166,6 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/eos_replace/d3d11_asm_present.asm</code>
   - <code>core/eos_replace/win32_app_wndproc.asm</code>
   - <code>core/eos_replace/win32_app_window.asm</code>
-  - <code>core/eos_replace/win32_app_entry.asm</code>
   - <code>core/eos_replace/win32_app_host.asm</code>
   - <code>core/eos_replace/win32_crash.asm</code>
   - <code>core/eos_replace/win32_input.asm</code>
@@ -2624,7 +2624,7 @@ Commands and properties are taken from CTest's show-only JSON output; no test is
 
 ### <code>virtual.world_golden</code>
 - **Labels:** <code>integration</code>
-- **Command:** <code>C:/Program Files/CMake/bin/cmake.exe</code>, <code>-E</code>, <code>compare_files</code>, <code>&lt;source&gt;/data/world</code>, <code>&lt;source&gt;/../reference/source/demoscene-absence-voodka-master/VIRTUAL/OBJECTS/WORLD</code>
+- **Command:** <code>C:/Program Files/Microsoft Visual Studio/18/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe</code>, <code>-E</code>, <code>compare_files</code>, <code>&lt;source&gt;/data/world</code>, <code>&lt;source&gt;/../reference/source/demoscene-absence-voodka-master/VIRTUAL/OBJECTS/WORLD</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>vodka.golden_hash</code>

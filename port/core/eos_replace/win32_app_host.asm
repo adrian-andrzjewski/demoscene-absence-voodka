@@ -61,7 +61,8 @@ app_window_failure:   db "[app] assembly window bootstrap failed", 10, 0
 
 section .text
 
-; int asm_voodka_host_main(HINSTANCE hInst, LPSTR ignoredCommandLine, int)
+; int asm_voodka_host_main(HINSTANCE hInst, LPSTR ignoredCommandLine, int,
+;                          DemoEntryFn demoEntry)
 asm_voodka_host_main:
         push    rbp
         mov     rbp, rsp
@@ -69,8 +70,9 @@ asm_voodka_host_main:
         push    r13
         push    r14
         push    r15
-        sub     rsp, 0x20                    ; RSP%16 == 0 at every CALL
+        sub     rsp, 0x30                    ; 32-byte shadow + 16-byte locals
         mov     r12, rcx                     ; HINSTANCE
+        mov     [rbp - 0x30], r9             ; preserve product-supplied entry
 
         call    asm_log_init
         lea     rcx, [rel app_session_message]
@@ -181,12 +183,13 @@ asm_voodka_host_main:
         mov     r14, rax
         mov     rcx, r14
         mov     edx, 0x04000000              ; 64 MiB arena contract
+        mov     r8, [rbp - 0x30]             ; Demo entry callback
         call    asm_voodka_run_mode
         mov     r13d, eax                    ; application result
         call    asm_shutdown_all
         mov     eax, r13d
 .done:
-        add     rsp, 0x20
+        add     rsp, 0x30
         pop     r15
         pop     r14
         pop     r13

@@ -2,9 +2,9 @@
 //
 // Flow:
 //   WinMain -> create window -> init arena + archive -> init present ----
-//   -> init audio -> call DemoStart32 (the assembly demo core) on the main
-//   thread; the demo loop itself drives waitVbl/presentFrame. When it returns
-//   we wind down cleanly.
+//   -> init audio -> call the product-bound Demo callback on the main thread.
+//   The Demo loop drives waitVbl/presentFrame; the host winds down after it
+//   returns.
 
 #include "platform_abi.h"
 #include "demo_entry.h"
@@ -58,7 +58,7 @@ extern "C" int32_t asm_voodka_arg_auto_close(void);
 #if !defined(VOODKA_REFERENCE_BUILD)
 extern "C" int asm_voodka_apply_entry_seek(void);
 extern "C" int asm_voodka_initialize_subsystems(const vk::AppStartupConfig*);
-extern "C" int asm_voodka_run_mode(uint8_t*, uint64_t);
+extern "C" int asm_voodka_run_mode(uint8_t*, uint64_t, VoodkaDemoEntryFn);
 extern "C" int asm_lifecycle_start(void* hwnd, int32_t pauseMs, int32_t closeMs);
 extern "C" void asm_shutdown_set_window(HWND, HINSTANCE);
 extern "C" void asm_shutdown_all(void);
@@ -946,7 +946,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
     uint8_t* ab = vk::arena();
     int rcode = 0;
 #if !defined(VOODKA_REFERENCE_BUILD)
-    rcode = asm_voodka_run_mode(ab, 64ull * 1024 * 1024);
+    rcode = asm_voodka_run_mode(ab, 64ull * 1024 * 1024, &DemoStart32);
 #else
 #if defined(VOODKA_REFERENCE_BUILD)
     std::string cmdline = commandLine ? commandLine : "";
@@ -981,7 +981,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
     } else {
         vk::logPrint("[app] arena=%p starting demo core\n", (void*)ab);
         SetUnhandledExceptionFilter(&vk_crash_report);
-        rcode = DemoStart32(ab, 64ull * 1024 * 1024);
+        const VoodkaDemoEntryFn demoEntry = &DemoStart32;
+        rcode = demoEntry(ab, 64ull * 1024 * 1024);
     }
 #endif
 

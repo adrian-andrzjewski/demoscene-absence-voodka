@@ -4,8 +4,8 @@ This report is generated from the Release object files using MSVC dumpbin. For e
 
 ## Object groups
 
-- <code>voodka_core</code>: 59 object files, 264 defined external symbols, 150 unresolved external names before other groups/libraries.
-- <code>VOODKA</code>: 23 object files, 178 defined external symbols, 57 unresolved external names before other groups/libraries.
+- <code>voodka_core</code>: 58 object files, 262 defined external symbols, 145 unresolved external names before other groups/libraries.
+- <code>VOODKA</code>: 24 object files, 180 defined external symbols, 66 unresolved external names before other groups/libraries.
 - <code>VOODKA_REFERENCE</code>: 28 object files, 1923 defined external symbols, 199 unresolved external names before other groups/libraries.
 - <code>voodka_xz_decoder</code>: 5 object files, 19 defined external symbols, 0 unresolved external names before other groups/libraries.
 
@@ -130,6 +130,7 @@ Each bullet is one undefined external name and lists every consuming and providi
 - <code>asm_log_shutdown</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>win32_platform_abi.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>win32_log.obj</code>.
 - <code>asm_log_vformat</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>bridge_log.obj</code>, <code>bridge_progress.obj</code>, <code>win32_platform_abi.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>win32_log_format.obj</code>.
 - <code>asm_log_write</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>bridge_log.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>win32_log.obj</code>.
+- <code>asm_parse_command_line</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>voodka_product_entry.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>win32_args.obj</code>.
 - <code>asm_present_draw</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>win32_d3d_dispatch.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>d3d11_asm_present.obj</code>.
 - <code>asm_present_init</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>win32_d3d_dispatch.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>d3d11_asm_present.obj</code>.
 - <code>asm_present_present</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>win32_d3d_dispatch.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>d3d11_asm_present.obj</code>.
@@ -142,13 +143,15 @@ Each bullet is one undefined external name and lists every consuming and providi
 - <code>asm_timeline_flush</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>win32_platform_abi.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>win32_timeline.obj</code>.
 - <code>asm_timeline_open</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>win32_platform_abi.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>win32_timeline.obj</code>.
 - <code>asm_timeline_write</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>win32_platform_abi.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>win32_timeline.obj</code>.
+- <code>asm_voodka_host_main</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>voodka_product_entry.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>win32_app_host.obj</code>.
 - <code>asm_voodka_resolve_music_path</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>bridge_application.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>win32_paths.obj</code>.
+- <code>DemoStart32</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>voodka_product_entry.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>boot.obj</code>.
 - <code>vk_perf_frame_close</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>timer.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>perf.obj</code>.
 - <code>vk_perf_init</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>timer.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>perf.obj</code>.
 - <code>vk_perf_stamp_begin</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>timer.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>perf.obj</code>.
 - <code>vk_perf_stamp_end</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>VOODKA</code> / <code>timer.obj</code>; provider group/object(s): <code>voodka_core</code> / <code>perf.obj</code>.
 
-Product reference count: 132.
+Product reference count: 135.
 
 ### Product <code>VOODKA_REFERENCE</code>
 

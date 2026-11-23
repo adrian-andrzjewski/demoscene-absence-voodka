@@ -1,11 +1,13 @@
 // win32_app_modes_probe.cpp - deterministic NASM app-mode witness.
 
 #include <cstdint>
+#include "demo_entry.h"
 #include "scene_names.h"
 
 extern "C" int asm_parse_command_line(const char* commandLine);
 extern "C" int asm_voodka_apply_entry_seek(void);
-extern "C" int asm_voodka_run_mode(void* arenaBase, uint64_t arenaSize);
+extern "C" int asm_voodka_run_mode(
+    void* arenaBase, uint64_t arenaSize, VoodkaDemoEntryFn demoEntry);
 extern "C" int asm_voodka_arg_cpu_renderer(void);
 
 namespace {
@@ -181,35 +183,40 @@ int main() {
 
     if (!parse("--selftest --audiocheck 7")) return 13;
     resetState();
-    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), 0x04000000) != 0 ||
+    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), 0x04000000, nullptr) != 0 ||
         g.selftestLog != 1 || g.selftestPattern != 1 || g.presentCalls != 3 ||
         g.audioCheckSeconds != 0) return 14;
 
     if (!parse("--audiocheck 7")) return 15;
     resetState();
-    if (asm_voodka_run_mode(nullptr, 0) != 907 ||
+    if (asm_voodka_run_mode(nullptr, 0, nullptr) != 907 ||
         g.audioLogSeconds != 7 || g.audioCheckSeconds != 7) return 16;
 
     if (!parse("--audiocheck")) return 17;
     resetState();
-    if (asm_voodka_run_mode(nullptr, 0) != 920 ||
+    if (asm_voodka_run_mode(nullptr, 0, nullptr) != 920 ||
         g.audioLogSeconds != 20 || g.audioCheckSeconds != 20) return 18;
 
     if (!parse("")) return 19;
     resetState();
-    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), 0x04000000) != 73 ||
+    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), 0x04000000, &DemoStart32) != 73 ||
         g.cpuRendererLog < 0 || g.crashFilter != 1 || g.demoArena != 0x1234 ||
         g.demoSize != 0x04000000 || g.cpuRendererRequest != 0) return 20;
 
     if (!parse("--cpu-renderer=scalar")) return 31;
     resetState();
-    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), 0x04000000) != 73 ||
+    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), 0x04000000, &DemoStart32) != 73 ||
         g.cpuRendererLog != 0 || g.cpuRendererRequest != 1 ||
         g.crashFilter != 1) return 32;
 
     if (!parse("--cpu-renderer=bogus")) return 29;
     resetState();
-    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), 0x04000000) != 1 ||
+    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), 0x04000000, &DemoStart32) != 1 ||
         g.cpuRendererLog != -1 || g.crashFilter != 0 || g.demoSize != 0) return 30;
+
+    if (!parse("")) return 33;
+    resetState();
+    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), 0x04000000, nullptr) != 1 ||
+        g.crashFilter != 0 || g.demoSize != 0) return 34;
     return 0;
 }

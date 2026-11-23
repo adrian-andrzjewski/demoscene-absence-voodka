@@ -973,7 +973,7 @@ add_test(NAME win32.music_path COMMAND win32_music_path_probe)
 set_tests_properties(win32.music_path PROPERTIES TIMEOUT 10)
 
 # Validation witness: exercise NASM seek precedence, scene-start table,
-# self-test loop, audio-check default, and demo result propagation with C ABI
+# self-test loop, audio-check default, and product callback propagation with C ABI
 # service stubs; no window, GPU, or audio device is required.
 add_executable(win32_app_modes_probe
     tools/validate/win32_app_modes_probe.cpp)
@@ -999,7 +999,7 @@ set_tests_properties(win32.app_startup PROPERTIES TIMEOUT 10)
 
 # Validation witness: exercise the shipped NASM host's logging,
 # configuration-record construction, window failure, startup failure, seek,
-# run, arena-size, and final-shutdown order with ABI stubs.
+# callback forwarding, arena-size, and final-shutdown order with ABI stubs.
 add_executable(win32_app_host_probe
     tools/validate/win32_app_host_probe.cpp)
 target_compile_definitions(win32_app_host_probe PRIVATE

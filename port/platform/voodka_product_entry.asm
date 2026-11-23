@@ -1,8 +1,8 @@
-; win32_app_entry.asm - production x64 assembly process/host entry.
+; voodka_product_entry.asm - exact product composition root.
 ;
 ; The shipped target enters through asm_voodka_process_entry with no CRT.
-; asm_voodka_winmain remains a callable WinMain-shaped adapter for the
-; reference/ABI boundary and for differential host tests.
+; Both entry paths bind DemoStart32 here and pass it through the generic host
+; and mode layers as a fixed C ABI callback.
 
 BITS 64
 DEFAULT REL
@@ -19,6 +19,7 @@ extern FreeLibrary
 extern ExitProcess
 extern asm_parse_command_line
 extern asm_voodka_host_main
+extern DemoStart32
 
 global asm_voodka_winmain
 global asm_voodka_process_entry
@@ -140,6 +141,7 @@ asm_voodka_winmain:
         mov     rcx, r13                     ; HINSTANCE
         mov     rdx, r14                     ; raw command line
         xor     r8d, r8d                     ; nCmdShow is not used by host
+        lea     r9, [rel DemoStart32]         ; product root binds the Demo
         call    asm_voodka_host_main
 
         add     rsp, 0x28
@@ -175,6 +177,7 @@ asm_voodka_process_entry:
         mov     rcx, r12
         mov     rdx, r13
         xor     r8d, r8d                     ; nCmdShow is not used by host
+        lea     r9, [rel DemoStart32]         ; product root binds the Demo
         call    asm_voodka_host_main
 
         mov     ecx, eax

@@ -13,6 +13,7 @@ set(VOODKA_PLATFORM_COMMON_SOURCES
 
 set(VOODKA_PLATFORM_SOURCES
     ${VOODKA_PLATFORM_COMMON_SOURCES}
+    voodka_product_entry.asm
     bridge_arena.asm
     bridge_pause.asm
     bridge_progress.asm

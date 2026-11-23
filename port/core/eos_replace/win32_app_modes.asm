@@ -2,7 +2,7 @@
 ;
 ; The argument parser already owns the raw command-line interpretation. This
 ; layer owns the former app.cpp branch order, scene-start table, self-test loop,
-; audio-check default, crash-filter handoff, and DemoStart32 result return.
+; audio-check default, crash-filter handoff, and product callback result.
 ; Namespace-vk calls remain explicit fixed-layout ABI adapters; their
 ; implementations are NASM-owned in the production image.
 
@@ -39,7 +39,6 @@ extern vk_app_log_demo_start
 extern vk_app_log_cpu_renderer
 extern vk_simd_init
 extern asm_install_crash_filter
-extern DemoStart32
 extern Sleep
 
 global asm_voodka_apply_entry_seek
@@ -130,7 +129,8 @@ asm_voodka_apply_entry_seek:
         pop     rbp
         ret
 
-; int asm_voodka_run_mode(void* arenaBase, uint64_t arenaSize)
+; int asm_voodka_run_mode(void* arenaBase, uint64_t arenaSize,
+;                          int (*demoEntry)(void*, uint64_t))
 ; Runs one of the three production modes and returns its application status.
 asm_voodka_run_mode:
         push    rbp
@@ -138,10 +138,12 @@ asm_voodka_run_mode:
         push    r12
         push    r13
         push    r14
-        sub     rsp, 0x28                    ; RSP%16 == 0 at every CALL
+        push    r15
+        sub     rsp, 0x20                    ; RSP%16 == 0 at every CALL
 
         mov     r12, rcx                     ; arena base
         mov     r13, rdx                     ; arena size
+        mov     r15, r8                      ; product-supplied Demo callback
 
         call    asm_voodka_arg_selftest
         test    eax, eax
@@ -182,6 +184,8 @@ asm_voodka_run_mode:
         jmp     .done
 
 .run_demo:
+        test    r15, r15
+        jz      .demo_entry_missing
         call    asm_voodka_arg_cpu_renderer
         mov     ecx, eax
         call    vk_simd_init
@@ -198,12 +202,16 @@ asm_voodka_run_mode:
         call    asm_install_crash_filter
         mov     rcx, r12
         mov     rdx, r13
-        call    DemoStart32
+        call    r15
         jmp     .done
 .cpu_renderer_failed:
         mov     eax, 1
+        jmp     .done
+.demo_entry_missing:
+        mov     eax, 1
 .done:
-        add     rsp, 0x28
+        add     rsp, 0x20
+        pop     r15
         pop     r14
         pop     r13
         pop     r12
