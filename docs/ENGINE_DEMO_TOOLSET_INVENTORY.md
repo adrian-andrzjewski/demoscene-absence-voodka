@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-23 23:05 UTC
+**Snapshot:** 2026-11-23 23:23 UTC
 
 **Configuration:** Release
 
@@ -9,7 +9,7 @@
 **Source root:** <code>&lt;source&gt;</code>
 
 **Build root:** <code>&lt;build&gt;</code>
-**Configured targets:** 141; **target source entries:** 737; **registered tests:** 119
+**Configured targets:** 141; **target source entries:** 738; **registered tests:** 119
 
 This is a generated baseline snapshot of the configured Release graph. It includes CMake utility/internal targets because they are part of the configured graph. Generated CMake rule files listed as target sources are build-system entries, not hand-maintained project source files.
 
@@ -1254,7 +1254,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_demo_voodka.lib</code>
 - **Direct target dependencies:** <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@bff466da7e3ff7fd5edc]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (71):**
+- **Sources (72):**
   - <code>&lt;build&gt;/generated/embedded_runtime.asm</code>
   - <code>core/eos_replace/eos_dispatch.asm</code>
   - <code>core/eos_replace/audio_service.asm</code>
@@ -1295,6 +1295,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>demo/voodka/scenes/shared_vr/world_profile.asm</code>
   - <code>demo/voodka/scenes/shared_vr/p2draw.asm</code>
   - <code>demo/voodka/scenes/shared_vr/p2loop.asm</code>
+  - <code>demo/voodka/scenes/shared_water/water_state.asm</code>
   - <code>core/parts/p1.asm</code>
   - <code>core/parts/p2.asm</code>
   - <code>core/parts/p3.asm</code>

@@ -50,7 +50,7 @@ extern vk_prepare_object
 extern vk_draw_object
 extern sel_base_table
 
-; water consumers (defined in p7.asm / here)
+; Water scratch offsets are provided by the shared Demo water-state module.
 extern _bufor1
 extern _bufor2
 extern _obrazek

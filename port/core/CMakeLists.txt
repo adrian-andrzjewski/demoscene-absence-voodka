@@ -46,7 +46,7 @@ set(VOODKA_DEMO_PLATFORM_ASM
     ../platform/win32_d3d_dispatch.asm
 )
 
-# These 49 objects remain Demo-owned. Several use EOS-compatible globals,
+# These 50 objects remain Demo-owned. Several use EOS-compatible globals,
 # positional assets, scene profiles, or application policy; their historical
 # directory names do not make them Engine sources.
 set(VOODKA_DEMO_ASM
@@ -92,6 +92,7 @@ set(VOODKA_DEMO_ASM
     ../demo/voodka/scenes/shared_vr/world_profile.asm
     ../demo/voodka/scenes/shared_vr/p2draw.asm
     ../demo/voodka/scenes/shared_vr/p2loop.asm
+    ../demo/voodka/scenes/shared_water/water_state.asm
     parts/p1.asm
     parts/p2.asm
     parts/p3.asm

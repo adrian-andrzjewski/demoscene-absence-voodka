@@ -27,17 +27,13 @@ extern Code32_addr
 extern eos_dispatch
 extern white
 extern vk_p7_mix
+extern _obrazek, _bufor1, _bufor2, nPage
 
 section .data
-; Shared legacy offsets used by the P2/P5 water adapters.
-global _obrazek, _bufor1, _bufor2, nPage
+; P7-only water state. Shared arena offsets live in water_state.asm.
 ramki:      dd 0
-_obrazek:   dd 0
 _paleta:    dd 0
-_bufor1:    dd 0
-_bufor2:    dd 0
 _bufor3:    dd 0
-nPage:      dd 0
 _obrazek2:  dd 0
 ofset:      dd 0
 x_of:       dd 10

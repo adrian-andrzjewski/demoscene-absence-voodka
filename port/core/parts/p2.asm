@@ -821,7 +821,8 @@ _obidx:   dd 0
 _obrazek2: dd 0                     ; vodka 17 = absence.dat (refraction pic)
 _waterPIC: dd 0                     ; vodka 19 = water.abc  (backdrop)
 _paleta:   dd 0                     ; vodka 18 = absence.pal
-; _bufor1/_bufor2/nPage are provided by p7.asm (shared water page globals)
+; Shared arena offsets _bufor1/_bufor2/nPage are provided by
+; demo/voodka/scenes/shared_water/water_state.asm.
 licznik:  dd 0
 
 %include "p2_watertab.asm"   ; P2/WATER/TAB: the drop-path table (label watertab)
