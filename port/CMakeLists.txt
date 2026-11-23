@@ -598,8 +598,8 @@ add_test(NAME swiatynia_city.world.crosscheck COMMAND swiatynia_city_world_selft
 # every record {drawn,x1..y3,p1..p3} against a C++ reference.
 add_library(vr_object_draw_core_objects STATIC
     core/engine/enhanced_renderer_stub.asm
-    core/engine/p2draw.asm
-    core/engine/p2draw_selftest.asm
+    demo/voodka/scenes/shared_vr/p2draw.asm
+    tools/validate/p2draw_selftest.asm
     core/engine/txtr.asm
     core/engine/v2d.asm
     core/engine/persp.asm
@@ -608,7 +608,11 @@ target_include_directories(vr_object_draw_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render"
 )
+set_source_files_properties(demo/voodka/scenes/shared_vr/p2draw.asm PROPERTIES
+    OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 add_executable(vr_object_draw_selftest tools/validate/p2draw_selftest.cpp)
 target_compile_definitions(vr_object_draw_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(vr_object_draw_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
@@ -623,10 +627,10 @@ add_test(NAME vr_object_draw.crosscheck COMMAND vr_object_draw_selftest)
 # (Real-render path links the full prepare/draw dependency set for scene use.)
 add_library(vr_world_loop_core_objects STATIC
     core/engine/enhanced_renderer_stub.asm
-    core/engine/p2loop.asm
+    demo/voodka/scenes/shared_vr/p2loop.asm
     core/engine/p2world.asm
     core/engine/p5world_test.asm
-    demo/voodka/render/world_profile.asm
+    demo/voodka/scenes/shared_vr/world_profile.asm
     core/engine/simd_dispatch.asm
     core/engine/vvis.asm
     core/engine/cammat.asm
@@ -634,19 +638,19 @@ add_library(vr_world_loop_core_objects STATIC
     core/engine/mrotate.asm
     core/engine/vrot.asm
     core/engine/vprep.asm
-    core/engine/p2draw.asm
-    core/engine/p2draw_selftest.asm
+    demo/voodka/scenes/shared_vr/p2draw.asm
+    tools/validate/p2draw_selftest.asm
     core/engine/txtr.asm
     core/engine/v2d.asm
     core/engine/persp.asm
 )
 add_dependencies(vr_world_loop_core_objects voodka_sin)
 set_source_files_properties(
-    core/engine/p2draw.asm core/engine/p2loop.asm PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc")
-set_property(SOURCE core/engine/p2loop.asm APPEND PROPERTY OBJECT_DEPENDS
-    "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
-set_source_files_properties(demo/voodka/render/world_profile.asm PROPERTIES
+    demo/voodka/scenes/shared_vr/p2draw.asm
+    demo/voodka/scenes/shared_vr/p2loop.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
+set_source_files_properties(demo/voodka/scenes/shared_vr/world_profile.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 target_include_directories(vr_world_loop_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"

@@ -230,3 +230,36 @@
 %define RICP1_PALETTE_FORMAT                24
 %define RICP1_INDEXED_EFFECT_MASK           28
 %define RICP1_RESERVED                     32
+
+; Shared P2/P5 worker-local object adapter. P2D offsets are relative to
+; worker->scratch + RWS_P2DRAW. Outcodes alias RWS_TXTR only while enhanced
+; command collection copies each vertex mask into the queued commands.
+%define VK_ENHANCED_P2_OUTCODE_CAPACITY      1024
+%define RWS_P2DRAW                          122880
+%define RWS_P2_OUTCODES                     123648
+%define P2D_BASE                            0
+%define P2D_REC                             8
+%define P2D_TEX                             16
+%define P2D_COPY                            24
+%define P2D_WSP                             32
+%define P2D_MODE                            40
+%define P2D_SKIP                            44
+%define P2D_VIS                             45
+%define P2D_COUNT                           48
+%define P2D_AFACE                           56
+%define P2D_ORDER                           64
+%define P2D_WORKER                          72
+%define P2D_MATERIAL                        80
+%define P2D_FRAME                           88
+%define P2D_SORT_ADDRS                      96
+%define P2D_TRIANGLE                        128
+%define P2D_BUCKET_COUNTS                   192
+%define P2D_MATERIAL_RECORD                 256
+%define P2D_RENDER_MODE                     304
+%define P2D_EXACT_FALLBACK                  308
+%define P2D_ENHANCED_INPUT                  320
+%define P2D_TEXTURE_SLOT                    400
+%define P2D_OUTCODES                        408
+%define P2D_OUTCODES_READY                  416
+%define P2D_INSTANCE_OUTCODE                420
+%define P2D_STATE_BYTES                     424

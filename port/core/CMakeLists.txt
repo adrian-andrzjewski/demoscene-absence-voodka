@@ -90,9 +90,9 @@ set(VOODKA_DEMO_ASM
     engine/vprep.asm
     engine/p2path.asm
     engine/p2world.asm
-    ../demo/voodka/render/world_profile.asm
-    engine/p2draw.asm
-    engine/p2loop.asm
+    ../demo/voodka/scenes/shared_vr/world_profile.asm
+    ../demo/voodka/scenes/shared_vr/p2draw.asm
+    ../demo/voodka/scenes/shared_vr/p2loop.asm
     parts/p1.asm
     parts/p2.asm
     parts/p3.asm
@@ -128,12 +128,13 @@ add_dependencies(voodka_demo_voodka voodka_embedded_payloads)
 target_link_libraries(voodka_demo_voodka PUBLIC
     voodka_engine_core
     voodka_xz_decoder)
-set_source_files_properties(engine/p2draw.asm engine/p2loop.asm PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
-set_property(SOURCE engine/p2loop.asm APPEND PROPERTY OBJECT_DEPENDS
-    "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 set_source_files_properties(
-    "${CMAKE_SOURCE_DIR}/demo/voodka/render/world_profile.asm"
+    ../demo/voodka/scenes/shared_vr/p2draw.asm
+    ../demo/voodka/scenes/shared_vr/p2loop.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
+set_source_files_properties(
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr/world_profile.asm"
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 set_source_files_properties("${VOODKA_EMBEDDED_ASM}" PROPERTIES
@@ -191,6 +192,8 @@ set_source_files_properties(
     PROPERTIES OBJECT_DEPENDS "${_voodka_scene_catalog}")
 set_source_files_properties(parts/p2.asm parts/p5.asm parts/p7.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/water_ripple_step.inc")
+set_property(SOURCE parts/p2.asm parts/p5.asm APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 set_source_files_properties(../platform/p4_raster.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/scanline_setup.inc")
 

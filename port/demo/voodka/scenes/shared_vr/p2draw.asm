@@ -26,6 +26,7 @@ DEFAULT REL
 
 %include "eos.inc"
 %include "render_state.inc"
+%include "demo_render_contract.inc"
 %include "render_profile.inc"
 
 extern vk_persp

@@ -8,10 +8,6 @@
 %define VK_RENDER_DAC_RGB6_ENTRY_COUNT      256
 %define VK_RENDER_DAC_RGB6_PALETTE_BYTES    768
 %define VK_RENDER_WORKER_SCRATCH_BYTES      131072
-%define VK_ENHANCED_P2_OUTCODE_CAPACITY     1024
-; P2/P5 outcodes alias TXTR scratch only during enhanced command collection;
-; exact replay may reuse TXTR after all masks have been copied into commands.
-%define RWS_P2_OUTCODES                     123648
 
 ; VoodkaRenderFrameContext
 %define RF_ARENA_BASE                       0
@@ -148,7 +144,6 @@
 %define RWS_P8_BYTES                        16384
 %define RWS_COMMON                          122880
 %define RWS_COMMON_BYTES                    8192
-%define RWS_P2DRAW                          122880
 %define RWS_TXTR                            123648
 %define RWS_P3                              124672
 %define RWS_EFFECT                          122880
@@ -200,34 +195,6 @@
 %define P7_WATER_X                          0
 %define P7_WATER_Y                          2
 %define P7_INNER_WATER                      4
-
-; P2/P5 object draw state, relative to RWS_P2DRAW.
-%define P2D_BASE                            0
-%define P2D_REC                             8
-%define P2D_TEX                             16
-%define P2D_COPY                            24
-%define P2D_WSP                             32
-%define P2D_MODE                            40
-%define P2D_SKIP                            44
-%define P2D_VIS                             45
-%define P2D_COUNT                           48
-%define P2D_AFACE                           56
-%define P2D_ORDER                           64
-%define P2D_WORKER                          72
-%define P2D_MATERIAL                        80
-%define P2D_FRAME                           88
-%define P2D_SORT_ADDRS                      96
-%define P2D_TRIANGLE                        128
-%define P2D_BUCKET_COUNTS                   192
-%define P2D_MATERIAL_RECORD                 256
-%define P2D_RENDER_MODE                     304
-%define P2D_EXACT_FALLBACK                  308
-%define P2D_ENHANCED_INPUT                  320
-%define P2D_TEXTURE_SLOT                    400
-%define P2D_OUTCODES                        408
-%define P2D_OUTCODES_READY                  416
-%define P2D_INSTANCE_OUTCODE                420
-%define P2D_STATE_BYTES                     424
 
 ; VoodkaEnhancedTriangleInputV2 / VoodkaEnhancedVertexInput C ABI.
 %define ERT_V2_SIZE                            80

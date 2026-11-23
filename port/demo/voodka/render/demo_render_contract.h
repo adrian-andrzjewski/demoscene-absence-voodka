@@ -139,6 +139,41 @@ enum {
     VK_RENDER_INDEXED_EFFECT_KNOWN_MASK = (1u << 10) - 1u,
 };
 
+// Worker-local storage used by the shared P2/P5 object adapter. P2D offsets
+// are relative to `worker->scratch + RWS_P2DRAW`; the outcode array aliases
+// the TXTR region only while enhanced commands copy the per-vertex masks.
+enum {
+    VK_ENHANCED_P2_OUTCODE_CAPACITY = 1024,
+    RWS_P2DRAW = 122880,
+    RWS_P2_OUTCODES = 123648,
+    P2D_BASE = 0,
+    P2D_REC = 8,
+    P2D_TEX = 16,
+    P2D_COPY = 24,
+    P2D_WSP = 32,
+    P2D_MODE = 40,
+    P2D_SKIP = 44,
+    P2D_VIS = 45,
+    P2D_COUNT = 48,
+    P2D_AFACE = 56,
+    P2D_ORDER = 64,
+    P2D_WORKER = 72,
+    P2D_MATERIAL = 80,
+    P2D_FRAME = 88,
+    P2D_SORT_ADDRS = 96,
+    P2D_TRIANGLE = 128,
+    P2D_BUCKET_COUNTS = 192,
+    P2D_MATERIAL_RECORD = 256,
+    P2D_RENDER_MODE = 304,
+    P2D_EXACT_FALLBACK = 308,
+    P2D_ENHANCED_INPUT = 320,
+    P2D_TEXTURE_SLOT = 400,
+    P2D_OUTCODES = 408,
+    P2D_OUTCODES_READY = 416,
+    P2D_INSTANCE_OUTCODE = 420,
+    P2D_STATE_BYTES = 424,
+};
+
 /* Static, source-ordered scene pass metadata. These records describe the
  * existing scene-owned sequence for adapters and diagnostics; they do not
  * schedule work or advance scene state. */
@@ -326,6 +361,9 @@ static_assert(sizeof(VoodkaRenderIndexedCompatibilityProfileV1) ==
               VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_V1_SIZE);
 static_assert(offsetof(VoodkaRenderIndexedCompatibilityProfileV1,
                        reserved) == 32);
+static_assert(RWS_P2DRAW + P2D_STATE_BYTES <= RWS_P2_OUTCODES);
+static_assert(RWS_P2_OUTCODES + VK_ENHANCED_P2_OUTCODE_CAPACITY <=
+              VK_RENDER_WORKER_SCRATCH_BYTES);
 #endif
 
 #endif

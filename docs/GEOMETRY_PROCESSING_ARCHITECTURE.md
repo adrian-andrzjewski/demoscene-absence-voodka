@@ -42,11 +42,11 @@ indexed 2D effects. See the current
 The P2/P5 path builds world visibility and stable painter order, prepares each
 object in camera space, projects its vertices, sorts faces, performs its
 scene-owned visibility checks, and calls the indexed textured-face mapper.
-Relevant port code is in [p2loop.asm](../port/core/engine/p2loop.asm#L1),
+Relevant port code is in [p2loop.asm](../port/demo/voodka/scenes/shared_vr/p2loop.asm#L1),
 [vprep.asm](../port/core/engine/vprep.asm#L1),
 [vrot.asm](../port/core/engine/vrot.asm#L1),
 [persp.asm](../port/core/engine/persp.asm#L1), and
-[p2draw.asm](../port/core/engine/p2draw.asm#L77). The original units use
+[p2draw.asm](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L77). The original units use
 scaled integer world coordinates, turn-table angles, fixed-point matrices,
 and integer projection. Legacy triangle mapping uses scanline edge and
 attribute stepping; see [txtr.asm](../port/core/engine/txtr.asm#L1).

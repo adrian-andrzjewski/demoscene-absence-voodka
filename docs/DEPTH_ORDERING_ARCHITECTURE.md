@@ -69,7 +69,7 @@ legacy projected adapter for P1/P3/P4/P8.
 
 Primary code references: [shared DOS radix sort](../demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM#L584), [P1 face ordering](../demoscene-absence-voodka-master/CODE/P1/P1.ASM#L529), [P3 face ordering](../demoscene-absence-voodka-master/CODE/P3/P3.ASM#L614), [P4 face-center key and reverse walk](../demoscene-absence-voodka-master/CODE/P4/P4.ASM#L1143), [P8 face-center key and forward walk](../demoscene-absence-voodka-master/CODE/P8/P8.ASM#L1230), [world visibility](../demoscene-absence-voodka-master/CODE/P5/VIRTUAL.INC#L103), [P2 world sort](../demoscene-absence-voodka-master/CODE/INC/VIRSORT.PM#L5), [P5 world sort](../demoscene-absence-voodka-master/CODE/P5/VIRSORT.PM#L5), and [P2/P5 face sort](../demoscene-absence-voodka-master/CODE/P5/BITSORT.PM#L32).
 
-Port submission and pass boundaries: [P2/P5 enhanced world-frame traversal](../port/core/engine/p2loop.asm#L330), [camera-space point submission](../port/core/engine/p2draw.asm#L202), [camera-space triangle submission](../port/core/engine/p2draw.asm#L371), [P2 sun and water-picture effects](../port/core/parts/p2.asm#L649), [P5 reflection pass and enhanced world batch](../port/core/parts/p5.asm#L411), and [P5 reflection object drawer](../port/core/parts/p5.asm#L533).
+Port submission and pass boundaries: [P2/P5 enhanced world-frame traversal](../port/demo/voodka/scenes/shared_vr/p2loop.asm#L330), [camera-space point submission](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L202), [camera-space triangle submission](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L371), [P2 sun and water-picture effects](../port/core/parts/p2.asm#L649), [P5 reflection pass and enhanced world batch](../port/core/parts/p5.asm#L411), and [P5 reflection object drawer](../port/core/parts/p5.asm#L533).
 
 ## Pass material and depth contract
 
@@ -203,7 +203,7 @@ The exact port keeps these compatibility contracts. The P2/P5 world sorter in
 O(n²), compared with four radix passes in DOS. The measured scene sizes are
 small (212 world records in P2 and 45 in P5), so this is bounded work; face
 sorting still uses the ported four-pass radix path in
-[`p2draw.asm`](../port/core/engine/p2draw.asm#L400). P1/P3/P4/P8 use the shared
+[`p2draw.asm`](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L400). P1/P3/P4/P8 use the shared
 ported sorter. Exact triangle drawing remains painter-based throughout.
 The insertion-sort worst-case comparison counts at those scene sizes are
 22,366 for P2 and 990 for P5; this is not a likely frame bottleneck, but it is
@@ -230,7 +230,7 @@ The world-triangle route reaches `prepareTriangle`; its `PreparedPrimitive`
 defaults to `depthTest=true` ([`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp#L883),
 [`prepareTriangle`](../port/platform/enhanced_renderer.cpp#L4222)). P2/P5 submit
 these camera-space inputs after their existing painter traversal
-([`p2draw.asm`](../port/core/engine/p2draw.asm#L379)). Camera points, triangles,
+([`p2draw.asm`](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L379)). Camera points, triangles,
 and the P2/P5 mesh outcode prepass all use the same frame-scoped source-Z
 adapter. They then clip against the shared six-plane camera frustum, project,
 and interpolate reciprocal depth and UV-over-depth values. Per-sample depth

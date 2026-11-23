@@ -415,8 +415,8 @@ CPU performance.
   [vprep.asm](../port/core/engine/vprep.asm#L37),
   [vrot.asm](../port/core/engine/vrot.asm#L1),
   [persp.asm](../port/core/engine/persp.asm#L1),
-  [p2draw.asm legacy projection](../port/core/engine/p2draw.asm#L158),
-  [enhanced camera-space submission](../port/core/engine/p2draw.asm#L379).
+  [p2draw.asm legacy projection](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L158),
+  [enhanced camera-space submission](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L379).
 - P4/P8 transforms and projection:
   [p4.asm](../port/core/parts/p4.asm#L1464),
   [p4_math.inc](../port/core/parts/p4_math.inc#L13),

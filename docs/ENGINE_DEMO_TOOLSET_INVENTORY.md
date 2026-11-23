@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-23 21:27 UTC
+**Snapshot:** 2026-11-23 21:57 UTC
 
 **Configuration:** Release
 
@@ -1292,9 +1292,9 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/engine/vprep.asm</code>
   - <code>core/engine/p2path.asm</code>
   - <code>core/engine/p2world.asm</code>
-  - <code>demo/voodka/render/world_profile.asm</code>
-  - <code>core/engine/p2draw.asm</code>
-  - <code>core/engine/p2loop.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/world_profile.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/p2draw.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/p2loop.asm</code>
   - <code>core/parts/p1.asm</code>
   - <code>core/parts/p2.asm</code>
   - <code>core/parts/p3.asm</code>
@@ -1497,13 +1497,13 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (6):**
   - <code>core/engine/enhanced_renderer_stub.asm</code>
-  - <code>core/engine/p2draw.asm</code>
-  - <code>core/engine/p2draw_selftest.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/p2draw.asm</code>
+  - <code>tools/validate/p2draw_selftest.asm</code>
   - <code>core/engine/txtr.asm</code>
   - <code>core/engine/v2d.asm</code>
   - <code>core/engine/persp.asm</code>
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [none]; options [none]
 
 ### <code>vr_object_draw_selftest</code> - <code>vr_object_draw_selftest::@6890427a1f51a3e7e1df</code>
 
@@ -1524,10 +1524,10 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (18):**
   - <code>core/engine/enhanced_renderer_stub.asm</code>
-  - <code>core/engine/p2loop.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/p2loop.asm</code>
   - <code>core/engine/p2world.asm</code>
   - <code>core/engine/p5world_test.asm</code>
-  - <code>demo/voodka/render/world_profile.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/world_profile.asm</code>
   - <code>core/engine/simd_dispatch.asm</code>
   - <code>core/engine/vvis.asm</code>
   - <code>core/engine/cammat.asm</code>
@@ -1535,8 +1535,8 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/engine/mrotate.asm</code>
   - <code>core/engine/vrot.asm</code>
   - <code>core/engine/vprep.asm</code>
-  - <code>core/engine/p2draw.asm</code>
-  - <code>core/engine/p2draw_selftest.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/p2draw.asm</code>
+  - <code>tools/validate/p2draw_selftest.asm</code>
   - <code>core/engine/txtr.asm</code>
   - <code>core/engine/v2d.asm</code>
   - <code>core/engine/persp.asm</code>

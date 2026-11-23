@@ -331,7 +331,7 @@ flowchart TD
 ```
 
 Both P2.AS^ and P5.AS^ implement exactly this skeleton (swiatynia city (P2) in `Main`/`Main2`,
-torus ustep village (P5) in `Main`); `port/core/engine/p2loop.asm` is the NASM port of the
+torus ustep village (P5) in `Main`); `port/demo/voodka/scenes/shared_vr/p2loop.asm` is the NASM port of the
 "calc visibility → world sort → walk" part, with a `trace` mode that records
 the dispatch order for the CTest.
 
@@ -587,9 +587,9 @@ indirection.
 | Visibility | `VIRTUAL.INC CalculateVisiblating` | `core/engine/vvis.asm vk_calc_visibility` | identical (shrd-15) |
 | World sort | `VIRSORT.PM VirSort` (P2 shift 0 / P5 shift 4) | `core/engine/vvis.asm vk_virsort_profiled` | same shifted signed-low16 key; stable profile-selected direction |
 | Projection | `PERSP.PM` | `core/engine/persp.asm` | identical |
-| Draw dispatch | `OBJECTS.PM DrawZielonyLudek` | `core/engine/p2draw.asm` | fidelity port (+trace mode) |
+| Draw dispatch | `OBJECTS.PM DrawZielonyLudek` | `demo/voodka/scenes/shared_vr/p2draw.asm` | fidelity port (+trace mode) |
 | Texture mapper | `TXTR.ASM tm_face` | `core/engine/txtr.asm` | instruction-identical |
-| World render loop | `P2.AS^`/`P5.AS^` inline | `core/engine/p2loop.asm vk_vr_world_render_frame_profiled` | fidelity port with explicit P2/P5 layout profiles; legacy ABI wrapper retained |
+| World render loop | `P2.AS^`/`P5.AS^` inline | `demo/voodka/scenes/shared_vr/p2loop.asm vk_vr_world_render_frame_profiled` | fidelity port with explicit P2/P5 layout profiles; legacy ABI wrapper retained |
 | swiatynia city (P2) water stage | `P2/WATER/WATER.PM` | `core/parts/water.p2.inc` | faithful (2026-08-05 rewrite) |
 | torus ustep village (P5) water RTT + mirror | `P5/WATER.PM` + `P5.AS^` rysujCiulusa/mirror | `core/parts/p5.asm` + `water.p5.inc` | faithful (mirror + drawWater + tex0 polygon) |
 | torus ustep village (P5) morph | `P5.AS^ MakeMorphTable` | `core/parts/p5.asm` | faithful (incl. CalcRest delta rewind, KNOWN_DIFFERENCES) |
@@ -655,7 +655,7 @@ v/f counts match the documented format.
   profile value and sorts far-to-near.
 - **World profile ABI**: `VoodkaVrWorldProfileV1` is an 80-byte, versioned
   C/NASM record declared by `port/demo/voodka/render/demo_render_contract.h`
-  and `demo_render_contract.inc`. `port/demo/voodka/render/world_profile.asm`
+  and `demo_render_contract.inc`. `port/demo/voodka/scenes/shared_vr/world_profile.asm`
   owns immutable P2/P5 descriptors; the generic frame and worker records it
   borrows remain Engine-owned in `port/core/engine/render_state.h/.inc`. The
   profiled loop validates record offsets/stride,
