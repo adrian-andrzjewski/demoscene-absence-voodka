@@ -1,6 +1,7 @@
 // Verify that scene-owned indexed effects have a bounded output profile and
 // remain associated with the scene pass contracts that describe their order.
 #include "scene_pass_plan.h"
+#include "../../demo/voodka/render/demo_render_contract.h"
 
 #include <cstdint>
 #include <cstdio>

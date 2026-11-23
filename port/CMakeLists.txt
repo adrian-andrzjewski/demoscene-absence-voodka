@@ -662,13 +662,13 @@ target_include_directories(vr_world_loop_selftest PRIVATE "${CMAKE_SOURCE_DIR}/p
 target_link_libraries(vr_world_loop_selftest PRIVATE vr_world_loop_core_objects)
 add_test(NAME vr_world_loop.crosscheck COMMAND vr_world_loop_selftest)
 
-# Engine and Demo render ABI: compare every C size/offset and shared policy ID
-# to the constants NASM sees across the generic and scene-owned contracts.
+# Toolset validation: compare Engine and Demo render ABI layouts/IDs against
+# the generic and Demo-owned NASM contracts.
 add_executable(renderer_contract_layout_selftest
     tools/validate/render_contract_layout_selftest.cpp
-    core/engine/render_contract_abi.asm
+    tools/validate/render_contract_abi.asm
 )
-set_source_files_properties(core/engine/render_contract_abi.asm PROPERTIES
+set_source_files_properties(tools/validate/render_contract_abi.asm PROPERTIES
     OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_scene_ids.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc;${CMAKE_SOURCE_DIR}/demo/voodka/timeline/scene_catalog.def")
 target_compile_definitions(renderer_contract_layout_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -689,6 +689,7 @@ target_compile_definitions(renderer_scene_pass_plan_selftest PRIVATE NOMINMAX WI
 target_include_directories(renderer_scene_pass_plan_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render"
 )
 add_test(NAME renderer_contract.pass_plan COMMAND renderer_scene_pass_plan_selftest)
 
@@ -704,6 +705,7 @@ target_compile_definitions(renderer_indexed_compatibility_profile_selftest PRIVA
 target_include_directories(renderer_indexed_compatibility_profile_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render"
 )
 add_test(NAME renderer_contract.compatibility_profile
     COMMAND renderer_indexed_compatibility_profile_selftest)
@@ -713,13 +715,14 @@ add_test(NAME renderer_contract.compatibility_profile
 add_executable(renderer_scene_mesh_plan_selftest
     tools/validate/renderer_scene_mesh_plan_selftest.cpp
     platform/scene_mesh_plan.cpp
-    core/engine/scene_mesh_plan_manifest.asm
+    tools/validate/scene_mesh_plan_manifest.asm
 )
 set(_mesh_plan_manifest_dependencies
     "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc"
     "${CMAKE_SOURCE_DIR}/core/parts/p4_mesh_plan.inc"
     "${CMAKE_SOURCE_DIR}/core/parts/p8_mesh_plan.inc")
-set_source_files_properties(core/engine/scene_mesh_plan_manifest.asm PROPERTIES
+set_source_files_properties(tools/validate/scene_mesh_plan_manifest.asm PROPERTIES
     OBJECT_DEPENDS "${_mesh_plan_manifest_dependencies}")
 target_compile_definitions(renderer_scene_mesh_plan_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(renderer_scene_mesh_plan_selftest PRIVATE

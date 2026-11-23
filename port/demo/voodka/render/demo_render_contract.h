@@ -15,6 +15,221 @@ enum {
     VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY = 10,
 };
 
+// Demo-owned descriptions for scene passes, the composite P4/P8 meshes, and
+// the indexed compatibility effects already produced by the exact scenes.
+// These records are adapter/diagnostic metadata; scene code remains the owner
+// of execution order, transforms, and effect state.
+enum {
+    VK_RENDER_PASS_PLAN_VERSION_1 = 1,
+    VK_RENDER_PASS_PLAN_V1_SIZE = 24,
+    VK_RENDER_PASS_STEP_VERSION_1 = 1,
+    VK_RENDER_PASS_STEP_V1_SIZE = 32,
+    VK_RENDER_PASS_DEPTH_POLICY_VERSION_1 = 1,
+    VK_RENDER_PASS_DEPTH_POLICY_V1_SIZE = 48,
+    VK_RENDER_SCENE_MESH_PLAN_VERSION_1 = 1,
+    VK_RENDER_SCENE_MESH_PLAN_V1_SIZE = 48,
+    VK_RENDER_MESH_GROUP_VERSION_1 = 1,
+    VK_RENDER_MESH_GROUP_V1_SIZE = 48,
+    VK_RENDER_MESH_MATERIAL_VERSION_1 = 1,
+    VK_RENDER_MESH_MATERIAL_V1_SIZE = 44,
+    VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_VERSION_1 = 1,
+    VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_V1_SIZE = 36,
+    VK_RENDER_PASS_PHASE_SETUP = 0,
+    VK_RENDER_PASS_PHASE_INTRO = 1,
+    VK_RENDER_PASS_PHASE_FRAME = 2,
+    VK_RENDER_PASS_PHASE_TRANSITION = 3,
+    VK_RENDER_PASS_PHASE_SECONDARY = 4,
+    VK_RENDER_PASS_PHASE_OUTRO = 5,
+    VK_RENDER_PASS_KIND_SCENE_SETUP = 1,
+    VK_RENDER_PASS_KIND_STATE_UPDATE = 2,
+    VK_RENDER_PASS_KIND_GEOMETRY = 3,
+    VK_RENDER_PASS_KIND_EFFECT = 4,
+    VK_RENDER_PASS_KIND_PALETTE_COMMIT = 5,
+    VK_RENDER_PASS_KIND_WAIT_RETRACE = 6,
+    VK_RENDER_PASS_KIND_PRESENT = 7,
+    VK_RENDER_PASS_CADENCE_ONCE = 0,
+    VK_RENDER_PASS_CADENCE_PER_FRAME = 1,
+    VK_RENDER_PASS_CADENCE_CONDITIONAL = 2,
+    VK_RENDER_PASS_OP_SCENE_SETUP = 1,
+    VK_RENDER_PASS_OP_STATE_UPDATE = 2,
+    VK_RENDER_PASS_OP_CAMERA_MORPH_UPDATE = 3,
+    VK_RENDER_PASS_OP_WORLD_DRAW = 4,
+    VK_RENDER_PASS_OP_OBJECT_DRAW = 5,
+    VK_RENDER_PASS_OP_INDEXED_DRAW = 6,
+    VK_RENDER_PASS_OP_TUNNEL_DRAW = 7,
+    VK_RENDER_PASS_OP_BUMP_DRAW = 8,
+    VK_RENDER_PASS_OP_WATER_DRAW = 9,
+    VK_RENDER_PASS_OP_MIRROR_BAKE = 10,
+    VK_RENDER_PASS_OP_RIPPLE_UPDATE = 11,
+    VK_RENDER_PASS_OP_SUN_DRAW = 12,
+    VK_RENDER_PASS_OP_LOGO_DRAW = 13,
+    VK_RENDER_PASS_OP_SPRITE_DRAW = 14,
+    VK_RENDER_PASS_OP_IMAGE_DRAW = 15,
+    VK_RENDER_PASS_OP_SCREEN_ROLL = 16,
+    VK_RENDER_PASS_OP_PHASE_MIX = 17,
+    VK_RENDER_PASS_OP_PALETTE_LOAD = 18,
+    VK_RENDER_PASS_OP_PALETTE_FADE = 19,
+    VK_RENDER_PASS_OP_PALETTE_FLASH = 20,
+    VK_RENDER_PASS_OP_PALETTE_RESTORE = 21,
+    VK_RENDER_PASS_OP_WAIT_RETRACE = 22,
+    VK_RENDER_PASS_OP_FRAME_PRESENT = 23,
+    VK_RENDER_PASS_OP_SCENE_OUTRO = 24,
+    VK_RENDER_PASS_OP_PAGE_ADVANCE = 25,
+    VK_RENDER_PASS_CONTENT_OPAQUE = 1,
+    VK_RENDER_PASS_CONTENT_CUTOUT = 2,
+    VK_RENDER_PASS_CONTENT_BLENDED = 3,
+    VK_RENDER_PASS_CONTENT_OVERLAY = 4,
+    VK_RENDER_PASS_CONTENT_CONTROL = 5,
+    VK_RENDER_PASS_TARGET_NONE = 0,
+    VK_RENDER_PASS_TARGET_MAIN_COLOR = 1,
+    VK_RENDER_PASS_TARGET_AUXILIARY_COLOR = 2,
+    VK_RENDER_PASS_TARGET_PALETTE = 3,
+    VK_RENDER_PASS_TARGET_PRESENTATION = 4,
+    VK_RENDER_PASS_COVERAGE_FULL = 0,
+    VK_RENDER_PASS_COVERAGE_ZERO_INDEX_KEY = 1,
+    VK_RENDER_PASS_COVERAGE_SOURCE_DEFINED = 2,
+    VK_RENDER_PASS_ORDER_NONE = 0,
+    VK_RENDER_PASS_ORDER_SOURCE = 1,
+    VK_RENDER_PASS_ORDER_LEGACY_PAINTER = 2,
+    VK_RENDER_PASS_ORDER_PER_PIXEL_NEAREST = 3,
+    VK_RENDER_PASS_ORDER_BACK_TO_FRONT = 4,
+    VK_RENDER_PASS_ORDER_PALETTE_STATE = 5,
+    VK_RENDER_PASS_ORDER_PRESENTATION = 6,
+    VK_RENDER_PASS_DEPTH_POLICY_FLAG_NOT_ENABLED = 1u << 0,
+    VK_RENDER_MESH_UV_KIND_CON2_POSITION = 0,
+    VK_RENDER_MESH_UV_KIND_PROJECTED_PLANE = 1,
+    VK_RENDER_MESH_UV_KIND_NORMAL_DERIVED = 2,
+    VK_RENDER_MESH_TRANSFORM_GROUP_STATIC = 0,
+    VK_RENDER_MESH_TRANSFORM_GROUP_P4_ANIMATED = 1,
+    VK_RENDER_MESH_TRANSFORM_GROUP_P8_HERO_1 = 1,
+    VK_RENDER_MESH_TRANSFORM_GROUP_P8_HERO_2 = 2,
+    VK_RENDER_MESH_TRANSFORM_GROUP_P8_HERO_3 = 3,
+    VK_RENDER_MESH_GROUP_FLAG_BACKFACE_CULL = 1u << 0,
+    VK_RENDER_MESH_GROUP_P4_BASE_SHAPE = 1,
+    VK_RENDER_MESH_GROUP_P4_AUXILIARY_PLATE = 2,
+    VK_RENDER_MESH_GROUP_P4_PLANE = 3,
+    VK_RENDER_MESH_GROUP_P4_CPU_DETAIL = 4,
+    VK_RENDER_MESH_GROUP_P4_CHROME = 5,
+    VK_RENDER_MESH_GROUP_P8_UPPER_RING = 1,
+    VK_RENDER_MESH_GROUP_P8_CAP_PLANE = 2,
+    VK_RENDER_MESH_GROUP_P8_CAP_TRANSITION = 3,
+    VK_RENDER_MESH_GROUP_P8_HERO_1 = 4,
+    VK_RENDER_MESH_GROUP_P8_HERO_2 = 5,
+    VK_RENDER_MESH_GROUP_P8_HERO_3 = 6,
+    VK_RENDER_MESH_GROUP_P8_LOWER_CLOSURE = 7,
+    VK_RENDER_MESH_MATERIAL_P4_SW_BASE = 1,
+    VK_RENDER_MESH_MATERIAL_P4_V_TXR1 = 2,
+    VK_RENDER_MESH_MATERIAL_P4_SW_PLANE = 3,
+    VK_RENDER_MESH_MATERIAL_P4_PROC = 4,
+    VK_RENDER_MESH_MATERIAL_P4_METAL = 5,
+    VK_RENDER_MESH_MATERIAL_P8_SW_BASE = 1,
+    VK_RENDER_MESH_MATERIAL_P8_SW_PLANE = 2,
+    VK_RENDER_MESH_MATERIAL_P8_SW_CAP = 3,
+    VK_RENDER_MESH_MATERIAL_P8_METAL = 4,
+    VK_RENDER_INDEXED_EFFECT_MASK_FADE = 1u << 0,
+    VK_RENDER_INDEXED_EFFECT_LOGO_OVERLAY = 1u << 1,
+    VK_RENDER_INDEXED_EFFECT_TUNNEL_LOOKUP = 1u << 2,
+    VK_RENDER_INDEXED_EFFECT_CUSTOM_DUAL_TEXTURE_RASTER = 1u << 3,
+    VK_RENDER_INDEXED_EFFECT_SUN_SPRITE = 1u << 4,
+    VK_RENDER_INDEXED_EFFECT_SCREEN_ROLL = 1u << 5,
+    VK_RENDER_INDEXED_EFFECT_BUMP_MAP = 1u << 6,
+    VK_RENDER_INDEXED_EFFECT_PHASE_IMAGE_MIX = 1u << 7,
+    VK_RENDER_INDEXED_EFFECT_WATER_SIMULATION = 1u << 8,
+    VK_RENDER_INDEXED_EFFECT_PALETTE_EVENTS = 1u << 9,
+    VK_RENDER_INDEXED_EFFECT_KNOWN_MASK = (1u << 10) - 1u,
+};
+
+/* Static, source-ordered scene pass metadata. These records describe the
+ * existing scene-owned sequence for adapters and diagnostics; they do not
+ * schedule work or advance scene state. */
+typedef struct VoodkaRenderPassStepV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t phase;
+    uint32_t ordinal;
+    uint32_t kind;
+    uint32_t operation;
+    uint32_t cadence;
+    uint32_t flags;
+} VoodkaRenderPassStepV1;
+
+typedef struct VoodkaRenderPassPlanV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t scene_id;
+    uint32_t step_count;
+    const VoodkaRenderPassStepV1* steps;
+} VoodkaRenderPassPlanV1;
+
+typedef struct VoodkaRenderPassDepthPolicyV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t content_class;
+    uint32_t target;
+    uint32_t coverage;
+    uint32_t exact_ordering;
+    uint32_t enhanced_ordering;
+    uint32_t exact_depth_test;
+    uint32_t exact_depth_write;
+    uint32_t enhanced_depth_test;
+    uint32_t enhanced_depth_write;
+    uint32_t flags;
+} VoodkaRenderPassDepthPolicyV1;
+
+typedef struct VoodkaRenderMeshGroupV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t group_id;
+    uint32_t transform_group_id;
+    uint32_t first_face;
+    uint32_t face_count;
+    uint32_t first_vertex;
+    uint32_t vertex_count;
+    uint32_t material_id;
+    uint32_t uv_kind;
+    uint32_t flags;
+    uint32_t reserved;
+} VoodkaRenderMeshGroupV1;
+
+typedef struct VoodkaRenderMeshMaterialV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t material_id;
+    uint32_t texture_slot;
+    uint32_t shading_operation;
+    uint32_t sampler_filter;
+    uint32_t wrap_u;
+    uint32_t wrap_v;
+    uint32_t flags;
+    int32_t index_offset;
+    uint32_t reserved;
+} VoodkaRenderMeshMaterialV1;
+
+typedef struct VoodkaRenderSceneMeshPlanV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t scene_id;
+    uint32_t group_count;
+    uint32_t material_count;
+    uint32_t face_count;
+    uint32_t vertex_count;
+    uint32_t reserved;
+    const VoodkaRenderMeshGroupV1* groups;
+    const VoodkaRenderMeshMaterialV1* materials;
+} VoodkaRenderSceneMeshPlanV1;
+
+typedef struct VoodkaRenderIndexedCompatibilityProfileV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t scene_id;
+    uint32_t backend_capabilities;
+    uint32_t output_capabilities;
+    uint32_t target_format;
+    uint32_t palette_format;
+    uint32_t indexed_effect_mask;
+    uint32_t reserved;
+} VoodkaRenderIndexedCompatibilityProfileV1;
+
 // Demo-owned contract for the shared P2/P5 world walk. Offsets are byte
 // offsets in world records and object/texture tables. Version 1 occupies
 // 80 bytes; the renderer reads only fields covered by `size`.
@@ -61,6 +276,11 @@ int32_t vk_vr_world_render_frame_scene_v1(
     const VoodkaVrWorldProfileV1* profile, uint32_t scene_id,
     uint32_t mod_pos, uint32_t retrace_delta);
 
+const VoodkaRenderSceneMeshPlanV1* vk_render_get_scene_mesh_plan_v1(
+    uint32_t scene_id);
+const VoodkaRenderIndexedCompatibilityProfileV1*
+vk_render_get_indexed_compatibility_profile_v1(uint32_t scene_id);
+
 extern const VoodkaVrWorldProfileV1 vk_vr_world_profile_p2;
 extern const VoodkaVrWorldProfileV1 vk_vr_world_profile_p5;
 
@@ -86,6 +306,26 @@ static_assert(offsetof(VoodkaVrWorldProfileV1, texture_slot_bias) == 64);
 static_assert(offsetof(VoodkaVrWorldProfileV1, texture_slot_count) == 68);
 static_assert(offsetof(VoodkaVrWorldProfileV1, max_world_records) == 72);
 static_assert(offsetof(VoodkaVrWorldProfileV1, angles_offset_bytes) == 76);
+
+static_assert(sizeof(VoodkaRenderPassStepV1) == VK_RENDER_PASS_STEP_V1_SIZE);
+static_assert(offsetof(VoodkaRenderPassStepV1, flags) == 28);
+static_assert(sizeof(VoodkaRenderPassPlanV1) == VK_RENDER_PASS_PLAN_V1_SIZE);
+static_assert(offsetof(VoodkaRenderPassPlanV1, steps) == 16);
+static_assert(sizeof(VoodkaRenderPassDepthPolicyV1) ==
+              VK_RENDER_PASS_DEPTH_POLICY_V1_SIZE);
+static_assert(offsetof(VoodkaRenderPassDepthPolicyV1, flags) == 44);
+static_assert(sizeof(VoodkaRenderMeshGroupV1) == VK_RENDER_MESH_GROUP_V1_SIZE);
+static_assert(offsetof(VoodkaRenderMeshGroupV1, reserved) == 44);
+static_assert(sizeof(VoodkaRenderMeshMaterialV1) ==
+              VK_RENDER_MESH_MATERIAL_V1_SIZE);
+static_assert(offsetof(VoodkaRenderMeshMaterialV1, reserved) == 40);
+static_assert(sizeof(VoodkaRenderSceneMeshPlanV1) ==
+              VK_RENDER_SCENE_MESH_PLAN_V1_SIZE);
+static_assert(offsetof(VoodkaRenderSceneMeshPlanV1, materials) == 40);
+static_assert(sizeof(VoodkaRenderIndexedCompatibilityProfileV1) ==
+              VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_V1_SIZE);
+static_assert(offsetof(VoodkaRenderIndexedCompatibilityProfileV1,
+                       reserved) == 32);
 #endif
 
 #endif

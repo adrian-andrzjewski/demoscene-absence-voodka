@@ -193,9 +193,11 @@ proven, the table records separate UV, palette, culling, or pass rules.
   `VOODKA.exe` remains the separate exact-only assembly target.
 - [`render_state.h`](../port/core/engine/render_state.h) and
   [`render_state.inc`](../port/core/engine/render_state.inc) define the
-  established C/NASM frame, material, effect, triangle, worker, and P2/P5
-  profile ABIs, plus the versioned render sidecars and static scene pass-plan
-  records described in P2/P3 below. The established offsets are preserved.
+  generic Engine frame, material, effect, triangle, worker, and versioned view
+  ABIs. Demo scene IDs, P2/P5 world profiles, pass/depth plans, P4/P8 mesh
+  plans, and indexed-effect compatibility profiles live in
+  [`demo_render_contract.h`](../port/demo/voodka/render/demo_render_contract.h)
+  and its NASM include. The established offsets are preserved.
   The enhanced API also has versioned texture, sampler, quality, and output records in
   [`enhanced_renderer.h`](../port/platform/enhanced_renderer.h).
 - The **V3D asset viewer** is a separate Win32/D3D11 diagnostic renderer with
@@ -812,12 +814,14 @@ is the pixel-exact adapter evidence for this item.
 
 #### P2 contract validation decisions and evidence
 
-The test-only NASM manifest in `render_contract_abi.asm` exports every V1
-sidecar size, version, field offset, and shared policy ID. The C++ comparison
-uses each record's actual `sizeof` and every `offsetof`; `render_state.h` also
-has compile-time assertions tying the ABI size constants and field offsets to
-the C++ layouts. This checks the actual C/NASM records in addition to checking
-that the published size constants remain correct.
+The Toolset's test-only NASM manifest in
+[`render_contract_abi.asm`](../port/tools/validate/render_contract_abi.asm)
+exports every V1 sidecar size, version, field offset, and shared policy ID.
+The C++ comparison uses each record's actual `sizeof` and every `offsetof`;
+Engine-owned layouts are declared in `render_state.h`, and Demo-owned layouts
+are declared in `demo_render_contract.h`. The companion mesh manifest also
+lives under `port/tools/validate/`. This checks the actual C/NASM records in
+addition to checking that the published size constants remain correct.
 
 Input profiles are rejected at the P2/P5 scene-entry boundary before a frame
 starts: the entry checks the world-profile version and minimum size, supported
@@ -857,11 +861,12 @@ they add no per-pixel validation.
 
 #### P3 ordered pass plan decisions and evidence
 
-[`render_state.h`](../port/core/engine/render_state.h) appends the sized,
-versioned `VoodkaRenderPassPlanV1` and `VoodkaRenderPassStepV1` records without
-changing any established or existing V1 offsets. The matching NASM constants
-are in [`render_state.inc`](../port/core/engine/render_state.inc), and
-[`render_contract_abi.asm`](../port/core/engine/render_contract_abi.asm)
+[`demo_render_contract.h`](../port/demo/voodka/render/demo_render_contract.h)
+owns the sized, versioned `VoodkaRenderPassPlanV1`,
+`VoodkaRenderPassStepV1`, and `VoodkaRenderPassDepthPolicyV1` records without
+changing established Engine offsets. Matching NASM constants and offsets are
+in [`demo_render_contract.inc`](../port/demo/voodka/render/demo_render_contract.inc),
+and the Toolset's [`render_contract_abi.asm`](../port/tools/validate/render_contract_abi.asm)
 exports their sizes, field offsets, and policy IDs to
 `renderer_contract.layout`. The reference renderer's
 [`scene_pass_plan.h`](../port/platform/scene_pass_plan.h) query
@@ -956,7 +961,7 @@ performance claim; the adapter is descriptive and does no frame-loop work.
 
 #### P3 indexed-effect compatibility adapter decisions and evidence
 
-`VoodkaRenderIndexedCompatibilityProfileV1` gives P1, P3, P6, and P7 a
+The Demo-owned `VoodkaRenderIndexedCompatibilityProfileV1` gives P1, P3, P6, and P7 a
 process-lifetime description of their indexed target and DAC6 palette,
 compatibility output capability, and effect-family mask. P1 identifies its
 mask fade, logos, and palette events. P3 identifies the tunnel lookup,

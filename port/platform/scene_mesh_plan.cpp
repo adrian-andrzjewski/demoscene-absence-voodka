@@ -2,7 +2,7 @@
 // material arrays are emitted by the NASM scene includes, beside the exact
 // con3 constants they describe. This query is metadata-only and is called at
 // adapter/setup boundaries, never from the face or pixel loops.
-#include "../core/engine/render_state.h"
+#include "../demo/voodka/render/demo_render_contract.h"
 #include "../demo/voodka/render/demo_scene_ids.h"
 
 extern "C" {

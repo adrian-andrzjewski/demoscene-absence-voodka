@@ -2,7 +2,7 @@
 // rendering into the legacy indexed framebuffer. These profiles identify the
 // source-owned effect families at the output boundary; they do not schedule
 // effects or create geometry commands.
-#include "../core/engine/render_state.h"
+#include "../demo/voodka/render/demo_render_contract.h"
 #include "../demo/voodka/render/demo_scene_ids.h"
 
 namespace {
