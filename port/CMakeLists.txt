@@ -188,6 +188,7 @@ add_custom_target(voodka_world DEPENDS "${VOODKA_WORLD}")
 add_test(NAME virtual.world_golden
          COMMAND "${CMAKE_COMMAND}" -E compare_files "${VOODKA_WORLD}"
  "${CMAKE_SOURCE_DIR}/../reference/source/demoscene-absence-voodka-master/VIRTUAL/OBJECTS/WORLD")
+set_property(TEST virtual.world_golden APPEND PROPERTY LABELS "area-viewers")
 
 # ---- sine tables (generated; used by the engine + MROTATE) -----------------
 set(VOODKA_SIN "${VOODKA_GENERATED_DIR}/sin_tables.asm")
@@ -1835,6 +1836,20 @@ set_property(TEST
     render.enhanced_p5_scene
     render.enhanced_p5_exit
     APPEND PROPERTY LABELS "requires-wasapi")
+
+# CTest remains complete for every configure because the CMake target graph is
+# deliberately stable. Add orthogonal ownership labels so area-specific build
+# profiles can select only tests whose executables/artifacts they build. The
+# root-level executable probes are the Validation area's responsibility; the
+# generated VIRTUAL world archive check is consumed by Viewers.
+get_property(_voodka_root_tests DIRECTORY PROPERTY TESTS)
+set(_voodka_viewer_tests virtual.world_golden)
+foreach(_voodka_test IN LISTS _voodka_root_tests)
+    if(_voodka_test IN_LIST _voodka_viewer_tests)
+        continue()
+    endif()
+    set_property(TEST "${_voodka_test}" APPEND PROPERTY LABELS "area-validation")
+endforeach()
 
 # Named build areas keep the existing source tree and shared full-build
 # workflow while allowing developers to build one product or utility layer at

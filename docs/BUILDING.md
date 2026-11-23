@@ -56,6 +56,12 @@ are built through their declared dependency edges.
 `-Test` defaults to Unit for `All` and `Validation`, and to the three viewer
 checks for `Viewers`. Integration and full-matrix CTest runs require `-Area
 All` because they launch both products and exercise cross-area dependencies.
+CTest also exposes `area-validation` and `area-viewers` ownership labels. The
+Validation profile intersects its Unit label with `area-validation`; the
+Viewers profile selects `area-viewers`. These labels are orthogonal to Unit,
+Integration, desktop, D3D11, WASAPI, parity, and performance labels. Raw CTest
+without filters still runs every registered test, including
+`presentation.layout`.
 
 ### Current CMake ownership targets
 

@@ -183,7 +183,11 @@ $scriptLines = @(
 if ($Test) {
     switch ($effectiveTestSuite) {
         "Unit" {
-            $scriptLines += "ctest --test-dir `"$cmakeD`" -C $Config --output-on-failure --label-regex `"^unit$`""
+            if ($Area -eq "Validation") {
+                $scriptLines += "ctest --test-dir `"$cmakeD`" -C $Config --output-on-failure --label-regex `"^unit$`" --label-regex `"^area-validation$`""
+            } else {
+                $scriptLines += "ctest --test-dir `"$cmakeD`" -C $Config --output-on-failure --label-regex `"^unit$`""
+            }
         }
         "Integration" {
             $scriptLines += "ctest --test-dir `"$cmakeD`" -C $Config --output-on-failure --label-regex `"^integration$`""
@@ -192,7 +196,7 @@ if ($Test) {
             $scriptLines += "ctest --test-dir `"$cmakeD`" -C $Config --output-on-failure"
         }
         "Viewers" {
-            $scriptLines += "ctest --test-dir `"$cmakeD`" -C $Config --output-on-failure -R `"^(virtual.world_golden|v3d.viewer_parse|virtual.load)$`""
+            $scriptLines += "ctest --test-dir `"$cmakeD`" -C $Config --output-on-failure --label-regex `"^area-viewers$`""
         }
     }
     $scriptLines += 'if errorlevel 1 exit /b 1'

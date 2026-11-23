@@ -302,8 +302,10 @@ For a clean rebuild:
 The script initializes the Visual Studio environment, configures CMake for
 x64, explicitly selects the vendored NASM, builds the demo and tools, and can
 run the portable unit suite or the full local matrix. The current registry
-contains **117 tests**: 48 unit tests, 68 integration tests, and one unlabelled
-presentation-layout test. The 2026-11-22 full run completed with 116 passed;
+contains **119 tests**: 50 unit tests, 68 integration tests, and one
+suite-unclassified presentation-layout test. The Validation and Viewers build
+profiles also select tests by their `area-validation` and `area-viewers`
+ownership labels. The 2026-11-23 full run completed with 118 passed;
 `pal.repro` was skipped because the archival P3/P4/P8 OMF inputs are not in
 this checkout. The suites cover assembly/reference equivalence, enhanced
 rendering, all eight scene routes, archive and palette reproducibility, V3D/V3M

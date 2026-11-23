@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-23 16:00 UTC
+**Snapshot:** 2026-11-23 16:11 UTC
 
 **Configuration:** Release
 
@@ -2225,657 +2225,657 @@ Paths reflect the configured source/build roots above.
 Commands and properties are taken from CTest's show-only JSON output; no test is run by this exporter.
 
 ### <code>abi.asm_symbols</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/check_asm_abi.py</code>, <code>--root</code>, <code>&lt;source&gt;/..</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>abi.header_c</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/voodka_abi_header_c_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.assembly_audio_fail_device</code>
-- **Labels:** <code>integration</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>audio.assembly_demo_close</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>, <code>--auto-close-ms</code>, <code>2000</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>audio.assembly_demo_oko_szklo</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>90.0</code>
 
 ### <code>audio.assembly_demo_pause</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>, <code>--auto-pause-ms</code>, <code>1000</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>90.0</code>
 
 ### <code>audio.controller</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_controller_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>audio.dispatch</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_dispatch_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>audio.lifecycle</code>
-- **Labels:** <code>integration</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_lifecycle_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>audio.live_ring</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_live_ring_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.live_tracker</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_live_tracker_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.live_wasapi_control</code>
-- **Labels:** <code>integration</code>, <code>requires-wasapi</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-wasapi</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>--control</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.live_wasapi_longrun</code>
-- **Labels:** <code>integration</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>--longrun</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.live_wasapi_probe</code>
-- **Labels:** <code>integration</code>, <code>requires-wasapi</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-wasapi</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.live_wasapi_seek</code>
-- **Labels:** <code>integration</code>, <code>requires-wasapi</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-wasapi</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>--seek</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.live_wasapi_stress</code>
-- **Labels:** <code>integration</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_live_wasapi_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>--stress</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.lookup</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_lookup_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>audio.mod_events</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_mod_event_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.mod_parse</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_mod_parse_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.mod_pcm</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_mod_mixer_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.mod_stream</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_mod_stream_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.mod_ticks</code>
-- **Labels:** <code>integration</code>, <code>palette-timing-equality</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>palette-timing-equality</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_mod_tick_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.mod_trace</code>
-- **Labels:** <code>integration</code>, <code>palette-timing-equality</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>palette-timing-equality</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_mod_trace_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.mod_voices</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_mod_voice_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.oracle</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_oracle.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>&lt;build&gt;/audio_oracle_report.txt</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.pcm_thread_probe</code>
-- **Labels:** <code>integration</code>, <code>requires-wasapi</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-wasapi</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_pcm_thread_probe.exe</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.production_reference_rejected</code>
-- **Labels:** <code>integration</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>--libxmp-audio</code>, <code>--scene</code>, <code>oko-szklo</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>audio.reference_demo_close</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--scene</code>, <code>oko-szklo</code>, <code>--auto-close-ms</code>, <code>2000</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>audio.seek</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_seek_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>audio.seek_controller</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_seek_controller_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>audio.sync</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_sync_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>audio.thread_asm_probe</code>
-- **Labels:** <code>integration</code>, <code>requires-wasapi</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-wasapi</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_thread_asm_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.wasapi_asm_probe</code>
-- **Labels:** <code>integration</code>, <code>requires-wasapi</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-wasapi</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_wasapi_asm_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>audio.workers</code>
-- **Labels:** <code>integration</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/audio_workers_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>bridge.file</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/bridge_file_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>bridge.input</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/bridge_input_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>bridge.log</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/bridge_log_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>bridge.services</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/bridge_services_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>bridge.shutdown</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/bridge_shutdown_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>bridge.timing_audio</code>
-- **Labels:** <code>palette-timing-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>palette-timing-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/bridge_timing_audio_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>build.addr32</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/audit_addr32.py</code>, <code>&lt;build&gt;/core/voodka_demo_voodka.dir/Release</code>, <code>&lt;build&gt;/core/voodka_engine_core.dir/Release</code>, <code>&lt;build&gt;/core/voodka_engine_win32.dir/Release</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>cammat.crosscheck</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/cammat_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>cpu_renderer.crosscheck</code>
-- **Labels:** <code>indexed-frame-equality</code>, <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>indexed-frame-equality</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/cpu_renderer_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **SKIP_RETURN_CODE:** <code>77</code>
 
 ### <code>d3d11.asm_present_probe</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/d3d11_asm_present_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>d3d11.asm_probe</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/d3d11_asm_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>embedded.payload</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/embedded_payload_check.exe</code>, <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>&lt;build&gt;/data/vodka.dat</code>, <code>D:/Project/voodka2/music/amnezja2.mod</code>, <code>&lt;build&gt;/generated/voodka_payload.bin</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>engine.crosscheck</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/engine_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>enhanced_renderer.geometry_quality</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/aa_geometry_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>enhanced_renderer.parallel</code>
-- **Labels:** <code>indexed-frame-equality</code>, <code>integration</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>indexed-frame-equality</code>, <code>integration</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/enhanced_renderer_selftest.exe</code>, <code>--parallel</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>enhanced_renderer.post_filter</code>
-- **Labels:** <code>enhanced-visual-quality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>enhanced-visual-quality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/aa_post_filter_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>enhanced_renderer.unit</code>
-- **Labels:** <code>enhanced-visual-quality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>enhanced-visual-quality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/enhanced_renderer_selftest.exe</code>, <code>--serial</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>geometry.perspective_candidates</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/geometry_perspective_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>geometry.simd_candidates</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/geometry_simd_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>jjdj.repro</code>
-- **Labels:** <code>integration</code>, <code>palette-timing-equality</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>palette-timing-equality</code>
 - **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/pal_jjdj_check.py</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>loader.crosscheck</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/loader_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>mrotate.crosscheck</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/mrotate_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>normals.crosscheck</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/normals_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>pal.integrity</code>
-- **Labels:** <code>integration</code>, <code>palette-timing-equality</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>palette-timing-equality</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/pal_integrity.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>pal.repro</code>
-- **Labels:** <code>integration</code>, <code>palette-timing-equality</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>palette-timing-equality</code>
 - **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/pal_repro_check.py</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **SKIP_RETURN_CODE:** <code>77</code>
 
 ### <code>palette.crosscheck</code>
-- **Labels:** <code>palette-timing-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>palette-timing-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/palette_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>persp.crosscheck</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/persp_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>presentation.layout</code>
-- **Labels:** none
+- **Labels:** <code>area-validation</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/presentation_layout_test.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>processorek_nevosolek.math</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/processorek_nevosolek_math_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>processorek_nevosolek.raster</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/processorek_nevosolek_raster_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>render.assembly_p4_fullframe</code>
-- **Labels:** <code>indexed-frame-equality</code>, <code>integration</code>, <code>palette-timing-equality</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>indexed-frame-equality</code>, <code>integration</code>, <code>palette-timing-equality</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
 - **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/p4_production_frame_parity.py</code>, <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>90.0</code>
 
 ### <code>render.assembly_p4_scene</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>--part</code>, <code>4</code>, <code>--auto-close-ms</code>, <code>3000</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_fxaa_post_filter</code>
-- **Labels:** <code>enhanced-visual-quality</code>, <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>enhanced-visual-quality</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>1</code>, <code>--renderer=enhanced</code>, <code>--aa=coverage4</code>, <code>--enhanced-scale=1</code>, <code>--post-aa=fxaa</code>, <code>--enhanced-output=rgba</code>, <code>--auto-close-ms=2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p1_scene</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>1</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p2_scene</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>2</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p3_scene</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>3</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p4_scene</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>4</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p5_exit</code>
-- **Labels:** <code>integration</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>5</code>, <code>--auto-close-ms</code>, <code>80000</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>100.0</code>
 
 ### <code>render.enhanced_p5_scene</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>5</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p6_scene</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>6</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p7_scene</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>7</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.enhanced_p8_scene</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--part</code>, <code>8</code>, <code>--auto-close-ms</code>, <code>2500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>render.exact_opt_out</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>--libxmp-audio</code>, <code>--renderer=exact</code>, <code>--part</code>, <code>1</code>, <code>--auto-close-ms</code>, <code>1500</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>renderer.scanline_setup</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/renderer_scanline_setup_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>renderer.water_ripple_step</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/renderer_water_ripple_step_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>renderer_contract.compatibility_profile</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/renderer_indexed_compatibility_profile_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>renderer_contract.layout</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/renderer_contract_layout_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>renderer_contract.mesh_plan</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/renderer_scene_mesh_plan_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>renderer_contract.pass_plan</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/renderer_scene_pass_plan_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>renderer_contract_baseline.integrity</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/renderer_contract_baseline.py</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>swiatynia_city.path.crosscheck</code>
-- **Labels:** <code>integration</code>, <code>math-kernel-equality</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>math-kernel-equality</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/swiatynia_city_path_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>swiatynia_city.world.crosscheck</code>
-- **Labels:** <code>integration</code>, <code>math-kernel-equality</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>math-kernel-equality</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/swiatynia_city_world_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>tablica3.crosscheck</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/tablica3_crosscheck.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>timer.asm_probe</code>
-- **Labels:** <code>integration</code>, <code>palette-timing-equality</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>palette-timing-equality</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/timer_asm_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>toonel.crosscheck</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/toonel_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>txtr.crosscheck</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/txtr_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>v2d.crosscheck</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/v2d_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>v3d.crosscheck</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/v3d_crosscheck.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>v3d.viewer_parse</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-viewers</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/asset_viewer_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/tools/asset_viewer</code>
 
 ### <code>virtual.load</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-viewers</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VIRTUAL.exe</code>, <code>--check</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/platform</code>
 
 ### <code>virtual.world_golden</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-viewers</code>, <code>integration</code>
 - **Command:** <code>C:/Program Files/Microsoft Visual Studio/18/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe</code>, <code>-E</code>, <code>compare_files</code>, <code>&lt;build&gt;/data/world</code>, <code>&lt;source&gt;/../reference/source/demoscene-absence-voodka-master/VIRTUAL/OBJECTS/WORLD</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>vodka.golden_hash</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/golden_hash_test.exe</code>, <code>&lt;build&gt;/data/vodka.dat</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>vprep.crosscheck</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/vprep_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>vr_object_draw.crosscheck</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/vr_object_draw_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>vr_world_loop.crosscheck</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/vr_world_loop_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>vrot.crosscheck</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/vrot_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>vvis.crosscheck</code>
-- **Labels:** <code>math-kernel-equality</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>math-kernel-equality</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/vvis_selftest.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>win32.app_host</code>
-- **Labels:** <code>runtime-stability</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>runtime-stability</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_app_host_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.app_modes</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_app_modes_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.app_startup</code>
-- **Labels:** <code>runtime-stability</code>, <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>runtime-stability</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_app_startup_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.application_abi</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_application_abi_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.arena_service</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_arena_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.crash_report</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_crash_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.d3d_dispatch</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_d3d_dispatch_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.input_abi</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_input_abi_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.log_api</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_log_api_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.log_format</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_log_format_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.log_sink</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_log_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.music_path</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_music_path_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.pause_abi</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_pause_abi_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.platform_abi</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_platform_abi_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.production_entry</code>
-- **Labels:** <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-d3d11</code>, <code>requires-desktop</code>, <code>requires-wasapi</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/VOODKA.exe</code>, <code>--scene</code>, <code>oko-szklo</code>, <code>--auto-close-ms</code>, <code>2000</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
 
 ### <code>win32.progress_abi</code>
-- **Labels:** <code>unit</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_progress_abi_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.runtime_probe</code>
-- **Labels:** <code>integration</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>, <code>requires-desktop</code>, <code>runtime-stability</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_runtime_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
 
 ### <code>win32.timeline_sink</code>
-- **Labels:** <code>integration</code>
+- **Labels:** <code>area-validation</code>, <code>integration</code>
 - **Command:** <code>&lt;build&gt;/bin/Release/win32_timeline_probe.exe</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>

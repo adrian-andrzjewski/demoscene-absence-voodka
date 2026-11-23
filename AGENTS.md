@@ -198,20 +198,22 @@ p2draw.asm + `prep_sort` in the swiatynia city / torus ustep village (P2/P5) ini
   `asset_viewer_selftest` (CTest `v3d.viewer_parse`) validates all 27
   (headers/counts/indexes/spin + the DATAS inventory counts + the world
   objects).
-- **Tests:** 117 CTests in the configured matrix; run the full matrix with
+- **Tests:** 119 CTests in the configured matrix; run the full matrix with
   `port/build.ps1 -Config Release -Test -TestSuite All`. Sources are in
-  `port/tools/validate/` (the old empty `port/tests/` was removed). Every
-  test carries an explicit `unit` or `integration` label, set from the
-  `VOODKA_UNIT_TESTS` / `VOODKA_INTEGRATION_TESTS` lists at the bottom of
-  `port/CMakeLists.txt`; adding a test requires an intentional suite
-  decision. 48 unit + 68 integration + 1 unlabelled (`presentation.layout`,
-  only run under `-TestSuite All`). The 2026-11-22 full run completed with
-  116 passed and `pal.repro` skipped because the archival P3/P4/P8 OMF inputs
-  are absent from this checkout.
-  - **Unit (48):** engine and CPU-renderer cross-checks, enhanced renderer
+  `port/tools/validate/` (the old empty `port/tests/` was removed). Unit and
+  integration membership is set by the `VOODKA_UNIT_TESTS` /
+  `VOODKA_INTEGRATION_TESTS` lists at the bottom of `port/CMakeLists.txt`;
+  adding a test requires an intentional suite decision. CTest also assigns
+  `area-validation` and `area-viewers` ownership labels so the Validation and
+  Viewers build profiles select only their tests. The registry has 50 unit +
+  68 integration + 1 suite-unclassified (`presentation.layout`, included in
+  `-TestSuite All`). The 2026-11-23 full run completed with 118 passed and
+  `pal.repro` skipped because the archival P3/P4/P8 OMF inputs are absent from
+  this checkout.
+  - **Unit (50):** engine and CPU-renderer cross-checks, enhanced renderer
     raster/filter/quality checks, `processorek_nevosolek.raster`,
     `renderer.scanline_setup`, `renderer.water_ripple_step`, geometry SIMD and
-    perspective candidate probes, audio, Win32/bridge ABI checks, and
+    perspective candidate probes, audio, Win32/bridge ABI and symbol checks, and
     `embedded.payload` (the VPK1 payload decodes to the expected
     sizes/identities).
   - **Integration (68):** archive/asset reproducibility

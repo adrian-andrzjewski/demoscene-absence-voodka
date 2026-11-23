@@ -145,4 +145,4 @@ add_custom_command(TARGET VIRTUAL POST_BUILD
     VERBATIM
 )
 add_test(NAME virtual.load COMMAND VIRTUAL --check)
-set_property(TEST virtual.load APPEND PROPERTY LABELS "integration")
+set_property(TEST virtual.load APPEND PROPERTY LABELS "integration;area-viewers")
