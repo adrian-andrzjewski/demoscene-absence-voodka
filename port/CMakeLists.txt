@@ -352,7 +352,7 @@ add_executable(cpu_renderer_selftest tools/validate/cpu_renderer_selftest.cpp)
 target_include_directories(cpu_renderer_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(cpu_renderer_selftest PRIVATE voodka_core kernel32)
+target_link_libraries(cpu_renderer_selftest PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME cpu_renderer.crosscheck COMMAND cpu_renderer_selftest)
 set_tests_properties(cpu_renderer.crosscheck PROPERTIES SKIP_RETURN_CODE 77)
 
@@ -430,7 +430,7 @@ endif()
 # it does not gate correctness tests or change backend policy automatically.
 add_executable(cpu_renderer_bench tools/validate/cpu_renderer_bench.cpp)
 target_include_directories(cpu_renderer_bench PRIVATE "${CMAKE_SOURCE_DIR}/core/engine")
-target_link_libraries(cpu_renderer_bench PRIVATE voodka_core kernel32)
+target_link_libraries(cpu_renderer_bench PRIVATE voodka_runtime_test_support kernel32)
 
 # vprep_selftest: VR object-prepare pipeline (PrepareObjectVirtual ->
 # vprep.asm) over the verified rotate/transform primitives. Verifies copy,
@@ -688,7 +688,9 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME build.addr32
              COMMAND "${Python3_EXECUTABLE}"
                      "${CMAKE_SOURCE_DIR}/tools/validate/audit_addr32.py"
-                     "${CMAKE_BINARY_DIR}/core/voodka_core.dir/$<CONFIG>")
+             "${CMAKE_BINARY_DIR}/core/voodka_demo_voodka.dir/$<CONFIG>"
+             "${CMAKE_BINARY_DIR}/core/voodka_engine_core.dir/$<CONFIG>"
+             "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>")
     # exact indexed frame, palette, preview, and per-present timing fixtures
     add_test(NAME renderer_contract_baseline.integrity
              COMMAND "${Python3_EXECUTABLE}"
@@ -713,7 +715,7 @@ add_executable(audio_mod_parse_probe tools/validate/audio_mod_parse_probe.cpp)
 target_compile_definitions(audio_mod_parse_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_mod_parse_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_mod_parse_probe PRIVATE xmp_static voodka_core)
+target_link_libraries(audio_mod_parse_probe PRIVATE xmp_static voodka_engine_core)
 add_test(NAME audio.mod_parse
          COMMAND audio_mod_parse_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
@@ -722,7 +724,7 @@ add_executable(audio_mod_trace_probe tools/validate/audio_mod_trace_probe.cpp)
 target_compile_definitions(audio_mod_trace_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_mod_trace_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_mod_trace_probe PRIVATE xmp_static voodka_core)
+target_link_libraries(audio_mod_trace_probe PRIVATE xmp_static voodka_engine_core)
 add_test(NAME audio.mod_trace
          COMMAND audio_mod_trace_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
@@ -731,7 +733,7 @@ add_executable(audio_mod_event_probe tools/validate/audio_mod_event_probe.cpp)
 target_compile_definitions(audio_mod_event_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_mod_event_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_mod_event_probe PRIVATE xmp_static voodka_core)
+target_link_libraries(audio_mod_event_probe PRIVATE xmp_static voodka_engine_core)
 add_test(NAME audio.mod_events
          COMMAND audio_mod_event_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
@@ -740,7 +742,7 @@ add_executable(audio_mod_voice_probe tools/validate/audio_mod_voice_probe.cpp)
 target_compile_definitions(audio_mod_voice_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_mod_voice_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_mod_voice_probe PRIVATE xmp_static voodka_core)
+target_link_libraries(audio_mod_voice_probe PRIVATE xmp_static voodka_engine_core)
 add_test(NAME audio.mod_voices
          COMMAND audio_mod_voice_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
@@ -749,7 +751,7 @@ add_executable(audio_mod_tick_probe tools/validate/audio_mod_tick_probe.cpp)
 target_compile_definitions(audio_mod_tick_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_mod_tick_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_mod_tick_probe PRIVATE xmp_static voodka_core)
+target_link_libraries(audio_mod_tick_probe PRIVATE xmp_static voodka_engine_core)
 add_test(NAME audio.mod_ticks
          COMMAND audio_mod_tick_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
@@ -759,7 +761,7 @@ add_executable(audio_mod_mixer_probe
 target_compile_definitions(audio_mod_mixer_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_mod_mixer_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_mod_mixer_probe PRIVATE xmp_static voodka_core)
+target_link_libraries(audio_mod_mixer_probe PRIVATE xmp_static voodka_engine_core)
 add_test(NAME audio.mod_pcm
          COMMAND audio_mod_mixer_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
@@ -774,7 +776,7 @@ target_compile_definitions(audio_mod_stream_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_mod_stream_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_mod_stream_probe PRIVATE voodka_core)
+target_link_libraries(audio_mod_stream_probe PRIVATE voodka_runtime_test_support)
 add_test(NAME audio.mod_stream
          COMMAND audio_mod_stream_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
@@ -788,7 +790,7 @@ target_compile_definitions(audio_live_tracker_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_live_tracker_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_live_tracker_probe PRIVATE voodka_core)
+target_link_libraries(audio_live_tracker_probe PRIVATE voodka_engine_core)
 add_test(NAME audio.live_tracker
          COMMAND audio_live_tracker_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
@@ -802,7 +804,7 @@ target_compile_definitions(audio_live_ring_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_live_ring_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_live_ring_probe PRIVATE voodka_core)
+target_link_libraries(audio_live_ring_probe PRIVATE voodka_engine_core)
 add_test(NAME audio.live_ring
          COMMAND audio_live_ring_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
@@ -851,7 +853,7 @@ set_tests_properties(win32.runtime_probe PROPERTIES TIMEOUT 10)
 # values, including the fifth/sixth Win64 stack arguments.
 add_executable(win32_crash_probe tools/validate/win32_crash_probe.cpp)
 target_compile_definitions(win32_crash_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(win32_crash_probe PRIVATE voodka_core kernel32)
+target_link_libraries(win32_crash_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.crash_report COMMAND win32_crash_probe)
 set_tests_properties(win32.crash_report PROPERTIES TIMEOUT 10)
 
@@ -859,7 +861,7 @@ set_tests_properties(win32.crash_report PROPERTIES TIMEOUT 10)
 # critical section, flush, close, and on-disk marker through the real path.
 add_executable(win32_log_probe tools/validate/win32_log_probe.cpp)
 target_compile_definitions(win32_log_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(win32_log_probe PRIVATE voodka_core kernel32)
+target_link_libraries(win32_log_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.log_sink COMMAND win32_log_probe)
 set_tests_properties(win32.log_sink PROPERTIES TIMEOUT 10)
 
@@ -867,7 +869,7 @@ set_tests_properties(win32.log_sink PROPERTIES TIMEOUT 10)
 # formatter against the MSVC printf oracle, including Win64 va_list slots.
 add_executable(win32_log_format_probe tools/validate/win32_log_format_probe.cpp)
 target_compile_definitions(win32_log_format_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(win32_log_format_probe PRIVATE voodka_core)
+target_link_libraries(win32_log_format_probe PRIVATE voodka_runtime_test_support)
 add_test(NAME win32.log_format COMMAND win32_log_format_probe)
 set_tests_properties(win32.log_format PROPERTIES TIMEOUT 10)
 
@@ -879,7 +881,7 @@ add_executable(win32_log_api_probe
 target_compile_definitions(win32_log_api_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_ASSEMBLY_PLATFORM=1)
 target_include_directories(win32_log_api_probe PRIVATE platform)
-target_link_libraries(win32_log_api_probe PRIVATE voodka_core kernel32)
+target_link_libraries(win32_log_api_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.log_api COMMAND win32_log_api_probe)
 set_tests_properties(win32.log_api PROPERTIES TIMEOUT 10)
 
@@ -891,7 +893,7 @@ add_executable(win32_timeline_probe
 target_compile_definitions(win32_timeline_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_ASSEMBLY_PLATFORM=1)
 target_include_directories(win32_timeline_probe PRIVATE platform)
-target_link_libraries(win32_timeline_probe PRIVATE voodka_core kernel32)
+target_link_libraries(win32_timeline_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.timeline_sink COMMAND win32_timeline_probe)
 set_tests_properties(win32.timeline_sink PROPERTIES TIMEOUT 10)
 
@@ -906,7 +908,7 @@ target_include_directories(win32_arena_probe PRIVATE platform)
 target_include_directories(win32_arena_probe PRIVATE
     "${CMAKE_BINARY_DIR}/generated"
     "${CMAKE_SOURCE_DIR}/core/eos_replace")
-target_link_libraries(win32_arena_probe PRIVATE voodka_core kernel32 user32)
+target_link_libraries(win32_arena_probe PRIVATE voodka_runtime_test_support kernel32 user32)
 add_test(NAME win32.arena_service COMMAND win32_arena_probe)
 set_tests_properties(win32.arena_service PROPERTIES TIMEOUT 10)
 
@@ -917,7 +919,7 @@ add_executable(win32_input_abi_probe
 target_compile_definitions(win32_input_abi_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_input_abi_probe PRIVATE platform)
-target_link_libraries(win32_input_abi_probe PRIVATE voodka_core kernel32 user32)
+target_link_libraries(win32_input_abi_probe PRIVATE voodka_runtime_test_support kernel32 user32)
 add_test(NAME win32.input_abi COMMAND win32_input_abi_probe)
 set_tests_properties(win32.input_abi PROPERTIES TIMEOUT 10)
 
@@ -968,7 +970,7 @@ set_tests_properties(win32.application_abi PROPERTIES TIMEOUT 10)
 add_executable(win32_music_path_probe tools/validate/win32_music_path_probe.cpp)
 target_compile_definitions(win32_music_path_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(win32_music_path_probe PRIVATE voodka_core kernel32)
+target_link_libraries(win32_music_path_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.music_path COMMAND win32_music_path_probe)
 set_tests_properties(win32.music_path PROPERTIES TIMEOUT 10)
 
@@ -981,7 +983,7 @@ target_include_directories(win32_app_modes_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/platform")
 target_compile_definitions(win32_app_modes_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(win32_app_modes_probe PRIVATE voodka_core kernel32)
+target_link_libraries(win32_app_modes_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.app_modes COMMAND win32_app_modes_probe)
 set_tests_properties(win32.app_modes PROPERTIES TIMEOUT 10)
 
@@ -993,7 +995,7 @@ add_executable(win32_app_startup_probe
 target_compile_definitions(win32_app_startup_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_app_startup_probe PRIVATE platform)
-target_link_libraries(win32_app_startup_probe PRIVATE voodka_core kernel32)
+target_link_libraries(win32_app_startup_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.app_startup COMMAND win32_app_startup_probe)
 set_tests_properties(win32.app_startup PROPERTIES TIMEOUT 10)
 
@@ -1005,7 +1007,7 @@ add_executable(win32_app_host_probe
 target_compile_definitions(win32_app_host_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_app_host_probe PRIVATE platform)
-target_link_libraries(win32_app_host_probe PRIVATE voodka_core kernel32)
+target_link_libraries(win32_app_host_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.app_host COMMAND win32_app_host_probe)
 set_tests_properties(win32.app_host PROPERTIES TIMEOUT 10)
 
@@ -1267,14 +1269,14 @@ add_executable(d3d11_asm_probe
     core/eos_replace/d3d11_asm_probe.asm)
 target_compile_definitions(d3d11_asm_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(d3d11_asm_probe PRIVATE
-    voodka_core d3d11 dxgi ole32 user32 gdi32
+    voodka_runtime_test_support d3d11 dxgi ole32 user32 gdi32
 )
 add_test(NAME d3d11.asm_probe COMMAND d3d11_asm_probe)
 
 add_executable(d3d11_asm_present_probe tools/validate/d3d11_asm_present_probe.cpp)
 target_compile_definitions(d3d11_asm_present_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(d3d11_asm_present_probe PRIVATE
-    voodka_core d3d11 dxgi ole32 user32 gdi32
+    voodka_runtime_test_support d3d11 dxgi ole32 user32 gdi32
 )
 add_test(NAME d3d11.asm_present_probe COMMAND d3d11_asm_present_probe)
 
@@ -1294,8 +1296,10 @@ add_executable(audio_wasapi_asm_probe
     core/eos_replace/audio_wasapi_probe.asm)
 target_compile_definitions(audio_wasapi_asm_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(audio_wasapi_asm_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/inc")
 target_link_libraries(audio_wasapi_asm_probe PRIVATE
-    voodka_core ole32 kernel32)
+    voodka_engine_win32 ole32 kernel32)
 add_test(NAME audio.wasapi_asm_probe COMMAND audio_wasapi_asm_probe)
 
 # Phase 2H feasibility gate: the NASM worker owns its COM apartment, WASAPI
@@ -1308,7 +1312,7 @@ target_compile_definitions(audio_thread_asm_probe PRIVATE
 target_include_directories(audio_thread_asm_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate")
 target_link_libraries(audio_thread_asm_probe PRIVATE
-    voodka_core ole32 kernel32)
+    voodka_engine_win32 ole32 kernel32)
 add_test(NAME audio.thread_asm_probe COMMAND audio_thread_asm_probe)
 
 # Phase 2I feasibility gate: the host pre-renders the exact native assembly
@@ -1326,7 +1330,7 @@ target_compile_definitions(audio_pcm_thread_probe PRIVATE
 target_include_directories(audio_pcm_thread_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate")
 target_link_libraries(audio_pcm_thread_probe PRIVATE
-    voodka_core ole32 kernel32)
+    voodka_engine_win32 ole32 kernel32)
 add_test(NAME audio.pcm_thread_probe
          COMMAND audio_pcm_thread_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
@@ -1344,7 +1348,7 @@ target_compile_definitions(audio_live_wasapi_probe PRIVATE
 target_include_directories(audio_live_wasapi_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate")
 target_link_libraries(audio_live_wasapi_probe PRIVATE
-    voodka_core ole32 kernel32)
+    voodka_engine_win32 ole32 kernel32)
 add_test(NAME audio.live_wasapi_probe
          COMMAND audio_live_wasapi_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")

@@ -1,8 +1,6 @@
-# core/CMakeLists.txt - the NASM production core and its validated data tables.
+# core/CMakeLists.txt - Engine and VOODKA NASM source ownership at current paths.
 
-set(VOODKA_CORE_ASM
-    "${VOODKA_EMBEDDED_ASM}"
-    eos_replace/eos_dispatch.asm
+set(VOODKA_ENGINE_AUDIO_ASM
     eos_replace/audio_mod.asm
     eos_replace/audio_tracker.asm
     eos_replace/audio_event.asm
@@ -10,11 +8,20 @@ set(VOODKA_CORE_ASM
     eos_replace/audio_effects.asm
     eos_replace/audio_pcm.asm
     eos_replace/audio_ring.asm
-    # audio_thread_probe.asm is the production WASAPI worker implementation;
-    # its historical filename is retained for source/provenance continuity.
+)
+
+set(VOODKA_ENGINE_WIN32_ASM
     eos_replace/audio_thread_probe.asm
-    eos_replace/audio_service.asm
     eos_replace/d3d11_asm_present.asm
+)
+
+# These 49 objects remain Demo-owned. Several use EOS-compatible globals,
+# positional assets, scene profiles, or application policy; their historical
+# directory names do not make them Engine sources.
+set(VOODKA_DEMO_ASM
+    "${VOODKA_EMBEDDED_ASM}"
+    eos_replace/eos_dispatch.asm
+    eos_replace/audio_service.asm
     eos_replace/win32_app_wndproc.asm
     eos_replace/win32_app_window.asm
     eos_replace/win32_app_host.asm
@@ -65,14 +72,28 @@ set(VOODKA_CORE_ASM
     parts/p8.asm
   )
 
-add_library(voodka_core STATIC ${VOODKA_CORE_ASM})
-add_dependencies(voodka_core voodka_embedded_payloads)
-target_link_libraries(voodka_core PUBLIC voodka_xz_decoder)
+add_library(voodka_engine_core STATIC ${VOODKA_ENGINE_AUDIO_ASM})
+
+add_library(voodka_engine_win32 STATIC ${VOODKA_ENGINE_WIN32_ASM})
+target_include_directories(voodka_engine_win32 PRIVATE
+    "${VOODKA_GENERATED_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/eos_replace")
+target_link_libraries(voodka_engine_win32 PUBLIC
+    voodka_engine_core
+    d3d11 dxgi ole32 kernel32)
+add_dependencies(voodka_engine_win32 voodka_shaders)
+
+add_library(voodka_demo_voodka STATIC ${VOODKA_DEMO_ASM})
+add_dependencies(voodka_demo_voodka voodka_embedded_payloads)
+target_link_libraries(voodka_demo_voodka PUBLIC
+    voodka_engine_core
+    voodka_xz_decoder)
 set_source_files_properties(engine/p2draw.asm engine/p2loop.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties("${VOODKA_EMBEDDED_ASM}" PROPERTIES
     OBJECT_DEPENDS "${VOODKA_PAYLOAD};${VOODKA_PAYLOAD_SIZES}")
-target_compile_options(voodka_core PRIVATE
+target_compile_options(voodka_demo_voodka PRIVATE
     ${VOODKA_DEBUG_TITLE_ASM_OPTION})
 
 # NASM does not emit dependency edges for INCBIN payloads. Keep P4's embedded
@@ -101,7 +122,7 @@ set_source_files_properties(parts/p2.asm parts/p5.asm parts/p7.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/water_ripple_step.inc")
 
 # NASM include paths
-target_include_directories(voodka_core PUBLIC
+target_include_directories(voodka_demo_voodka PUBLIC
     "${VOODKA_GENERATED_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/eos_replace"
     "${CMAKE_CURRENT_SOURCE_DIR}/inc"
@@ -111,5 +132,11 @@ target_include_directories(voodka_core PUBLIC
 )
 
 # sine tables are generated at configure->build time before assembling
-add_dependencies(voodka_core voodka_sin)
-add_dependencies(voodka_core voodka_shaders)
+add_dependencies(voodka_demo_voodka voodka_sin)
+
+# A convenience link surface for existing cross-subsystem probes only. Product
+# targets link their Engine and Demo owners explicitly in platform/CMakeLists.
+add_library(voodka_runtime_test_support INTERFACE)
+target_link_libraries(voodka_runtime_test_support INTERFACE
+    voodka_demo_voodka
+    voodka_engine_win32)

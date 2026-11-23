@@ -32,6 +32,23 @@ cd port
 .\build.ps1 -Clean                   # wipe port/build first
 ```
 
+### Current CMake ownership targets
+
+The native build now exposes the first Engine/Demo ownership split without
+moving source files:
+
+| Target | Current owner |
+|---|---|
+| `voodka_engine_core` | OS-independent NASM MOD tracker, mixer, event/voice state, PCM and ring code. |
+| `voodka_engine_win32` | WASAPI audio worker and D3D11 indexed presenter; links Engine.Core and Windows libraries. |
+| `voodka_demo_voodka` | Remaining 49 legacy core objects, including EOS compatibility, host/app policy, P1-P8, and the P2/P5 VR code. |
+| `VOODKA`, `VOODKA_REFERENCE` | Product composition roots that link the Engine/Demo archives with their exact or reference bridge sources. |
+| `voodka_runtime_test_support` | Test-only interface for cross-subsystem probes; not linked by either product. |
+
+This is a staged boundary, not the final source layout. Common platform bridges,
+reference policy, and Toolset target selection remain migration work; see the
+[Engine/Demo/Toolset architecture plan](ENGINE_DEMO_TOOLSET_ARCHITECTURE.md).
+
 The script locates VS via `vswhere`, imports the x64 dev environment, then
 configures with a CMake generator that **matches the detected Visual Studio
 major version** (`Visual Studio 17 2022` for v17, `Visual Studio 18 2026` for

@@ -80,7 +80,9 @@ function(configure_voodka_platform_target target)
 target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(${target} PRIVATE "${CMAKE_SOURCE_DIR}/tools/validate")
 target_include_directories(${target} PRIVATE "${CMAKE_BINARY_DIR}/generated")
-target_link_libraries(${target} PRIVATE voodka_core)
+target_link_libraries(${target} PRIVATE
+    voodka_demo_voodka
+    voodka_engine_win32)
 
 if(MSVC)
     # Keep C++ warning flags off NASM sources.  CMake otherwise appends /W4

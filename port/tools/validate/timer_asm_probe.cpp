@@ -60,9 +60,10 @@ int main() {
                                             &cpuExitBefore, &cpuKernelBefore,
                                             &cpuUserBefore) != FALSE;
     vk::waitVbl();
-    const uint64_t after = vk::getQpcUs();
     const uint64_t firstFrame = vk::getFrameCounter();
     vk::waitVbl();
+    // The elapsed assertion below covers both 70 Hz boundaries.
+    const uint64_t after = vk::getQpcUs();
     const uint64_t secondFrame = vk::getFrameCounter();
     FILETIME cpuCreateAfter{}, cpuExitAfter{}, cpuKernelAfter{}, cpuUserAfter{};
     const bool cpuAfterOk = GetThreadTimes(GetCurrentThread(), &cpuCreateAfter,
