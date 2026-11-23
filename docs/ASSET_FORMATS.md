@@ -278,7 +278,7 @@ Port: identical (`p5.asm:597-705`).
 
 swiatynia city (P2) world (`CODE/INC/WORLD`, 212 records) and torus ustep village (P5) world (`CODE/P5/WORLD`, 45):
 `+0 visible, +4/8/12 x,y,z, +16 object no, +20/24/28 angles, +32/36/40 angle
-adders, +44 texture slot`. Ports: `core/data/p2world.inc`,
+adders, +44 texture slot`. Ports: `demo/voodka/scenes/p2/p2world.inc`,
 `parts/p5_world.inc` (verbatim data, cross-checked by `swiatynia_city.world.crosscheck`).
 `CODE/WORLD/WORLD.V3D` (2,164 B = 4 + 45×48) is a *world table* in a
 misnamed extension — a **dev snapshot of the torus ustep village (P5) world**: 44/45 records are
@@ -410,7 +410,7 @@ Text sources and their compiled binary node arrays.
   `ModPos > 0x63f`; index = `ModPos & 0x3f` (0..63) × 28 B → reads exactly
   the 64-entry table, **no over-read** (the flag triggers the `plum` flash).
   Earlier notes claiming 49 entries with a benign over-read were wrong.
-- Ports: `core/data/p2trasa.inc`, `core/data/p2widoki.inc` (NASM `%rep`
+- Ports: `demo/voodka/scenes/p2/p2trasa.inc`, `demo/voodka/scenes/p2/p2widoki.inc` (NASM `%rep`
   mirror of the original expansion), `parts/p5_trasa.inc` verbatim;
   `swiatynia_city.path.crosscheck` validates the camera switch logic.
 
@@ -424,8 +424,8 @@ the drop cursor, not random points. Variants:
 
 | File | Buffer width | Used by |
 |---|---|---|
-| `P2/WATER/TAB` | 320 | **the table swiatynia city (P2)'s water actually uses** (`WATER.PM:106`) → port `p2_watertab.asm` (label `watertab`) |
-| `P2/TABLICA3` ≡ `P7/TABLICA3` (byte-identical) | 320/160 | gratki + woda (P7) production water (`woda` macro); the swiatynia city (P2) copy is unreferenced by the original build |
+| `P2/WATER/TAB` | 320 | **the table swiatynia city (P2)'s water actually uses** (`WATER.PM:106`) → port `demo/voodka/scenes/p2/p2_watertab.asm` (label `watertab`) |
+| `P2/TABLICA3` ≡ `P7/TABLICA3` (byte-identical) | 320/160 | gratki + woda (P7) production water (`woda` macro); the swiatynia city (P2) copy is unreferenced by the original build and remains at `demo/voodka/scenes/p2/p2_tablica3.asm` for provenance cross-checking only |
 | `P5/TABLICA3` | 128 | torus ustep village (P5) `RIP` drop path → port `p5_tablica3.asm` |
 | `INC/TABLICA3` (+ `INC/RIP`) | 128 | dead dev files (random-scatter variant; `P5/RIP` shadows `INC/RIP`) |
 
@@ -474,7 +474,7 @@ ripple state** (copied verbatim into `_bufor1`; measured value range
 `woda.dat` (`mieszanie`). Phase order: camorra, poison, substanc, tcman,
 hypnotiz, **motion (6th), pulse (7th)**.
 
-Port: `inc/water.inc` (gratki + woda (P7)), `parts/water.p5.inc` (torus ustep village (P5)), `parts/water.p2.inc`
+Port: `inc/water.inc` (gratki + woda (P7)), `parts/water.p5.inc` (torus ustep village (P5)), `demo/voodka/scenes/p2/water.p2.inc`
 (swiatynia city (P2) — added 2026-08-05, replacing a gratki + woda (P7) engine reuse that sampled the wrong
 picture and never installed `absence.pal`). Deliberate deviations, all
 documented in-code: row/col clamps instead of the original's out-of-grid DOS
@@ -652,7 +652,9 @@ ModPos drives scene sync, so the 70.0 vs 70.086 Hz (real 13h retrace)
 embedded in the release EXE); `objects/world` (world_pack golden); all five
 water drop tables (`tablica3.crosscheck`); V3D/V3M decode (`v3d.crosscheck`);
 the 6 OBJ-recovered palettes (`pal.integrity`/`pal.repro`); engine math
-(sqrt/rotate/sort/normals/persp/cammat/txtr/v2d/p2draw/p2loop/p2path/p2world);
+(sqrt/rotate/sort/normals/persp/cammat/txtr/v2d); Demo-owned scene code is
+under `demo/voodka/scenes/shared_vr/` (`p2draw`, `p2loop`) and
+`demo/voodka/scenes/p2/` (`p2path`, `p2world`).
 `build.addr32` reloc hygiene.
 
 **Runtime-verified this audit (frame-recorded):** tunel + wygibasy (P3) palette ramp == original

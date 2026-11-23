@@ -215,9 +215,9 @@ in `port/data/pal/`.
   gratki (P6)'s table is the bump-light path, not water. All five are covered by
   `tablica3.crosscheck`.
 - `CODE/P2/TRASA.!`, `P5/TRASA.!`, `P4/TRASA.DAT`, `COMS/TRASA.DAT` - camera
-  paths as text `dd` rows; ported to `core/data/p2trasa.inc` /
+  paths as text `dd` rows; ported to `demo/voodka/scenes/p2/p2trasa.inc` /
   `parts/p5_trasa.inc`. (See Format notes above; `P2/WIDOKI` →
-  `core/data/p2widoki.inc`.)
+  `demo/voodka/scenes/p2/p2widoki.inc`.)
 - `music/amnezja2.mod` - the music: **14-channel** module ("<>Amnezja<>" by
   Sudi; libxmp identifies it as "Fast Tracker 14CH", 42 orders, 31
   instruments, 39 patterns), 381,890 bytes. Loaded by the original via EOS /

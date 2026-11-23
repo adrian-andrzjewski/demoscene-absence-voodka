@@ -114,7 +114,7 @@ These are ported as memory variables with identical arithmetic:
 
 - gratki (P6) bump map: `BUMPXXX`/`BUMPYYY` -> `bump_x`/`bump_y` (`parts/p6.asm`)
 - gratki + woda (P7) water: `WaterX`/`WaterY`, `innerWater` patch sites (`core/inc/water.inc`);
-  same treatment for the swiatynia city (P2) water (`parts/water.p2.inc`, DESTINY=6) and the
+  same treatment for the swiatynia city (P2) water (`demo/voodka/scenes/p2/water.p2.inc`, DESTINY=6) and the
   torus ustep village (P5) water (`parts/water.p5.inc`, DESTINY=6, 16-bit index wrap)
 - nad czerwonym lampa (P8): `DESTINY` immediate
 - `cammat.asm`: VIRTUAL.INC SMC sites -> bss vars

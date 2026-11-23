@@ -291,7 +291,7 @@ would reduce the effective rate and change scene/audio timing.
 | `CODE/INC/PAL`, `pal_set`/DAC write | `port/core/inc/pal.inc:pal_set` | Uploads the 768-byte raw palette without presenting; normal palette behavior |
 | `CODE/INC/PAL`, retrace sequencing | `port/core/inc/pal.inc:pal_flash` | Explicit flash present, EOS retrace hold, restore present |
 | oko + szklo (P1) `pal_fadein10` toward `white` then `pal` | `port/core/parts/p1.asm` | `pal_flash_brighten`, one retrace, restore current `pal` |
-| swiatynia city (P2) WIDOKI seventh dword | `port/core/engine/p2path.asm` | Six camera dwords still go to `p2_cam_out`; dword seven goes to `vk_swiatynia_city_camera_flash_flag` |
+| swiatynia city (P2) WIDOKI seventh dword | `port/demo/voodka/scenes/p2/p2path.asm` | Six camera dwords still go to `p2_cam_out`; dword seven goes to `vk_swiatynia_city_camera_flash_flag` |
 | swiatynia city (P2) WIDOKI camera flash | `port/core/parts/p2.asm` | `pal_flash_current`, then `bolek` negation and `plum` guard |
 | swiatynia city (P2) `lampa` | `port/core/parts/p2.asm` | `pal_flash(white, _pal, 1)` under the original `lampa` one-shot condition |
 | swiatynia city (P2) water `stary` transition | `port/core/parts/p2.asm` | Copy `stary` to `framebuffer_off`, then `pal_flash(white, _pal, 1)` |

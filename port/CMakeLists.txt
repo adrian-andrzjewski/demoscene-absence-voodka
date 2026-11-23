@@ -558,9 +558,13 @@ add_test(NAME geometry.perspective_candidates
 # cross-checks the NASM data byte-exact + the canonical camera selection over
 # many ModPos / trasa_ruch samples.
 add_library(swiatynia_city_path_core_objects STATIC
-    core/engine/p2path.asm
+    demo/voodka/scenes/p2/p2path.asm
 )
-target_include_directories(swiatynia_city_path_core_objects PRIVATE "${CMAKE_SOURCE_DIR}/core/data")
+set_source_files_properties(demo/voodka/scenes/p2/p2path.asm PROPERTIES
+    OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/p2trasa.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/p2widoki.inc")
+target_include_directories(swiatynia_city_path_core_objects PRIVATE
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2")
 add_executable(swiatynia_city_path_selftest tools/validate/p2path_selftest.cpp)
 target_compile_definitions(swiatynia_city_path_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 voodka_enable_repo_root_fallback(swiatynia_city_path_selftest)
@@ -573,15 +577,17 @@ add_test(NAME swiatynia_city.path.crosscheck COMMAND swiatynia_city_path_selftes
 # Cross-checks the World data byte-exact and drives records through unit-8
 # CalculateVisiblating against a reference (integration).
 add_library(swiatynia_city_world_core_objects STATIC
-    core/engine/p2world.asm
+    demo/voodka/scenes/p2/p2world.asm
     core/engine/simd_dispatch.asm
     core/engine/vvis.asm
     core/engine/cammat.asm
     "${VOODKA_SIN}"
 )
 add_dependencies(swiatynia_city_world_core_objects voodka_sin)
+set_source_files_properties(demo/voodka/scenes/p2/p2world.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/p2world.inc")
 target_include_directories(swiatynia_city_world_core_objects PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/data"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2"
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/core/eos_replace")
@@ -628,7 +634,7 @@ add_test(NAME vr_object_draw.crosscheck COMMAND vr_object_draw_selftest)
 add_library(vr_world_loop_core_objects STATIC
     core/engine/enhanced_renderer_stub.asm
     demo/voodka/scenes/shared_vr/p2loop.asm
-    core/engine/p2world.asm
+    demo/voodka/scenes/p2/p2world.asm
     core/engine/p5world_test.asm
     demo/voodka/scenes/shared_vr/world_profile.asm
     core/engine/simd_dispatch.asm
@@ -656,7 +662,7 @@ target_include_directories(vr_world_loop_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine"
-    "${CMAKE_SOURCE_DIR}/core/data"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2"
     "${CMAKE_SOURCE_DIR}/core/parts"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
 )

@@ -81,7 +81,7 @@ all fixed and verified by frame recording (`--record` + palette/pixel diff):
     water engine (160x100 field, 2x2 upscale) sampling `obrazek.dat`, cleared
     the screen to black, and never installed `absence.pal` - ~1.5 s of
     all-white frames. Now a faithful port of `P2/WATER/WATER.PM`
-    (`parts/water.p2.inc`): 320x200 int16 field, 318x80 sim, 320x80 1:1 strip
+    (`demo/voodka/scenes/p2/water.p2.inc`): 320x200 int16 field, 318x80 sim, 320x80 1:1 strip
     at screen rows 61..140 sampling `absence.dat` over the `water.abc`
     backdrop, `absence.pal` installed via SetPal, drops from the correct
     `P2/WATER/TAB` table (`p2_watertab.asm`; the shared `P2/TABLICA3` copy is
