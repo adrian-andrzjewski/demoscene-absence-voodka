@@ -432,7 +432,7 @@ add_executable(enhanced_renderer_selftest
     platform/enhanced_renderer.cpp
     platform/enhanced_geometry_math.cpp
     platform/aa_post_filter.cpp
-    platform/projected_scene_profile.cpp
+    demo/voodka/reference/projected_scene_profile.cpp
     platform/render_resource_adapter.cpp
     platform/enhanced_renderer_avx2.cpp)
 target_compile_definitions(enhanced_renderer_selftest PRIVATE
@@ -451,7 +451,7 @@ add_executable(aa_geometry_selftest
     platform/enhanced_renderer.cpp
     platform/enhanced_geometry_math.cpp
     platform/aa_post_filter.cpp
-    platform/projected_scene_profile.cpp
+    demo/voodka/reference/projected_scene_profile.cpp
     platform/render_resource_adapter.cpp
     platform/enhanced_renderer_avx2.cpp)
 target_compile_definitions(aa_geometry_selftest PRIVATE
@@ -695,12 +695,13 @@ add_test(NAME renderer_contract.layout COMMAND renderer_contract_layout_selftest
 # Ordered, immutable descriptions of the current scene-owned pass sequences.
 add_executable(renderer_scene_pass_plan_selftest
     tools/validate/renderer_scene_pass_plan_selftest.cpp
-    platform/scene_pass_plan.cpp
+    demo/voodka/reference/scene_pass_plan.cpp
 )
 target_compile_definitions(renderer_scene_pass_plan_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(renderer_scene_pass_plan_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
 )
 add_test(NAME renderer_contract.pass_plan COMMAND renderer_scene_pass_plan_selftest)
@@ -709,14 +710,15 @@ add_test(NAME renderer_contract.pass_plan COMMAND renderer_scene_pass_plan_selft
 # are cross-checked against the corresponding ordered scene pass plans.
 add_executable(renderer_indexed_compatibility_profile_selftest
     tools/validate/renderer_indexed_compatibility_profile_selftest.cpp
-    platform/scene_indexed_compatibility_profile.cpp
-    platform/scene_pass_plan.cpp
+    demo/voodka/reference/scene_indexed_compatibility_profile.cpp
+    demo/voodka/reference/scene_pass_plan.cpp
 )
 target_compile_definitions(renderer_indexed_compatibility_profile_selftest PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(renderer_indexed_compatibility_profile_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
 )
 add_test(NAME renderer_contract.compatibility_profile
@@ -726,21 +728,23 @@ add_test(NAME renderer_contract.compatibility_profile
 # same source includes as the scene modules so layout and mappings stay paired.
 add_executable(renderer_scene_mesh_plan_selftest
     tools/validate/renderer_scene_mesh_plan_selftest.cpp
-    platform/scene_mesh_plan.cpp
+    demo/voodka/reference/scene_mesh_plan.cpp
     tools/validate/scene_mesh_plan_manifest.asm
 )
 set(_mesh_plan_manifest_dependencies
     "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc"
-    "${CMAKE_SOURCE_DIR}/core/parts/p4_mesh_plan.inc"
-    "${CMAKE_SOURCE_DIR}/core/parts/p8_mesh_plan.inc")
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/p4_mesh_plan.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/p8_mesh_plan.inc")
 set_source_files_properties(tools/validate/scene_mesh_plan_manifest.asm PROPERTIES
     OBJECT_DEPENDS "${_mesh_plan_manifest_dependencies}")
 target_compile_definitions(renderer_scene_mesh_plan_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(renderer_scene_mesh_plan_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine"
-    "${CMAKE_SOURCE_DIR}/core/parts"
     "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
 )
 add_test(NAME renderer_contract.mesh_plan COMMAND renderer_scene_mesh_plan_selftest)

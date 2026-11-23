@@ -2,8 +2,8 @@
 // material arrays are emitted by the NASM scene includes, beside the exact
 // con3 constants they describe. This query is metadata-only and is called at
 // adapter/setup boundaries, never from the face or pixel loops.
-#include "../demo/voodka/render/demo_render_contract.h"
-#include "../demo/voodka/render/demo_scene_ids.h"
+#include "../render/demo_render_contract.h"
+#include "../render/demo_scene_ids.h"
 
 extern "C" {
 extern const VoodkaRenderMeshGroupV1 vk_render_p4_mesh_groups_v1[];

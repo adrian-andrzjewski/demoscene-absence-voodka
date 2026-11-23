@@ -410,7 +410,7 @@ CPU performance.
 - P1/P3 projection and enhanced submissions:
   [p1.asm](../port/core/parts/p1.asm#L773),
   [p3.asm](../port/core/parts/p3.asm#L861),
-  [projected_scene_profile.cpp](../port/platform/projected_scene_profile.cpp#L35).
+  [projected_scene_profile.cpp](../port/demo/voodka/reference/projected_scene_profile.cpp#L35).
 - P2/P5 transforms, legacy projection, and camera-space submission:
   [vprep.asm](../port/core/engine/vprep.asm#L37),
   [vrot.asm](../port/core/engine/vrot.asm#L1),

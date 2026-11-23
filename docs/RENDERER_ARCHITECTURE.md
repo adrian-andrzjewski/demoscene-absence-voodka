@@ -36,7 +36,7 @@ geometry. Effect kernels and schedule remain scene-owned.
 | Owner | Responsibility | Boundary and dependency |
 |---|---|---|
 | `port/core/parts/p1.asm`, `p3.asm`, `p4.asm`, `p8_more.asm`, `p8_rot.asm` | Submit enhanced camera XYZ/UV from the shared double Euler transform by default while keeping original transforms for scene logic and exact recovery. Retain projected coordinates for compatibility and scene decisions. | Depends on existing offsets, the versioned transform/camera records, and scene-owned worker scratch. Transform source positions are signed int16, angles retain existing integer units, and authored UVs promote from 8.8. P3 submits both UV lanes; all four use the source `ENGINE.ASM`/P4 coefficient sign. |
-| `port/platform/projected_scene_profile.cpp` | Publish immutable material dimensions, UV-lane selection, sampler policy, palette operation, and the scene's exact replay callback. | Selected by scene ID; depends on the P1/P3/P4/P8 assembly callback symbols. No profile is exposed for P2/P5 or the P6/P7 effects. |
+| `port/demo/voodka/reference/projected_scene_profile.cpp` | Publish immutable material dimensions, UV-lane selection, sampler policy, palette operation, and the scene's exact replay callback. | Selected by scene ID; depends on the P1/P3/P4/P8 assembly callback symbols. No profile is exposed for P2/P5 or the P6/P7 effects. |
 | `port/platform/enhanced_renderer.h/.cpp` | Collect immutable double camera or projected commands; accept versioned double scene transform requests; run shared six-plane clip/project for camera input; rasterize tiled coverage; sample indexed textures; apply material index operations; resolve scale, palette, and output. | Receives frame, worker, profile, scene texture pointers, and palette from the reference platform. P1/P3/P4/P8 preserve painter order and bypass per-pixel depth testing. |
 | Scene exact replay callbacks | Copy immutable commands into worker-owned scratch where exact kernels mutate input, then invoke the existing P1/P3/P4/P8 rasterizer. | Used when enhanced collection, preparation, storage, or tile-bin preflight fails. P2/P5 retain their own exact-eligibility callback contract. |
 | `port/core/parts/p6.asm`, `p7.asm` and water includes | Keep bump-map, phase mixing, ripple update, and palette/page timing. | These paths remain serial indexed effects because they contain no 3D geometry. |
@@ -187,7 +187,7 @@ proven, the table records separate UV, palette, culling, or pass rules.
   [`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp). P2/P5
   submit world geometry; P1/P3/P4/P8 submit camera-space triangles by default
   and keep a projected compatibility mode. Their materials use
-  [`projected_scene_profile.cpp`](../port/platform/projected_scene_profile.cpp).
+  [`projected_scene_profile.cpp`](../port/demo/voodka/reference/projected_scene_profile.cpp).
   P6/P7 retain indexed effect kernels. It is the reference executable's
   default, with `--renderer=exact` as an explicit opt-out. The shipped
   `VOODKA.exe` remains the separate exact-only assembly target.
@@ -869,7 +869,7 @@ in [`demo_render_contract.inc`](../port/demo/voodka/render/demo_render_contract.
 and the Toolset's [`render_contract_abi.asm`](../port/tools/validate/render_contract_abi.asm)
 exports their sizes, field offsets, and policy IDs to
 `renderer_contract.layout`. The reference renderer's
-[`scene_pass_plan.h`](../port/platform/scene_pass_plan.h) query
+[`scene_pass_plan.h`](../port/demo/voodka/reference/scene_pass_plan.h) query
 `vk_render_get_scene_pass_plan_v1` returns an immutable process-lifetime plan
 for P1 through P8 and null for unsupported scene IDs. The exact-only
 executable keeps its existing assembly-owned schedule and does not link this
@@ -925,8 +925,8 @@ dispatch, water simulation work, palette operation, or render-loop call.
 
 #### P3 P4/P8 composite-mesh adapter decisions and evidence
 
-[`p4_mesh_plan.inc`](../port/core/parts/p4_mesh_plan.inc) and
-[`p8_mesh_plan.inc`](../port/core/parts/p8_mesh_plan.inc) describe the existing
+[`p4_mesh_plan.inc`](../port/demo/voodka/scenes/p4/p4_mesh_plan.inc) and
+[`p8_mesh_plan.inc`](../port/demo/voodka/scenes/p8/p8_mesh_plan.inc) describe the existing
 source-order face groups and their material records as sized V1 C/NASM data.
 Their face counts, texture slots, and palette-index offsets are the same
 constants used to emit each scene's legacy `con3` face-material table. Group

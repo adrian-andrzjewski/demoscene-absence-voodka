@@ -1,8 +1,8 @@
 #ifndef VOODKA_SCENE_PASS_PLAN_H
 #define VOODKA_SCENE_PASS_PLAN_H
 
-#include "../demo/voodka/render/demo_render_contract.h"
-#include "../demo/voodka/render/demo_scene_ids.h"
+#include "../render/demo_render_contract.h"
+#include "../render/demo_scene_ids.h"
 
 #ifdef __cplusplus
 extern "C" {

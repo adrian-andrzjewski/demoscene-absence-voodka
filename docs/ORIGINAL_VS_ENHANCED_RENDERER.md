@@ -171,7 +171,7 @@ This architecture can use multiple cores and skip empty or provably irrelevant t
 
 ### Texture and color behavior
 
-The legacy global texture choice is nearest or bilinear; the app defaults to bilinear. Scene profiles set P1/P4/P8 to inherit that choice and force P3 to nearest. P3 samples the two maps separately as raw indices, adds the bytes modulo 256, then resolves the result through the palette; filtering either input would change the legacy arithmetic ([P3 profile](../port/platform/projected_scene_profile.cpp#L54)).
+The legacy global texture choice is nearest or bilinear; the app defaults to bilinear. Scene profiles set P1/P4/P8 to inherit that choice and force P3 to nearest. P3 samples the two maps separately as raw indices, adds the bytes modulo 256, then resolves the result through the palette; filtering either input would change the legacy arithmetic ([P3 profile](../port/demo/voodka/reference/projected_scene_profile.cpp#L54)).
 
 Enhanced materials can describe INDEX8 or RGB8 textures, row stride, dimensions, wrap mode, optional mip chains, and palette/index transforms. Nearest and bilinear operate on texture colors in compatibility, display-RGB, or linear-light space. For indexed output, the renderer resolves the working color to the nearest palette entry; it does not average palette indices. P4/P8 per-face palette offsets are represented in the material contract, and the scene’s transformed-normal UV generation is still owned by the scene code.
 
@@ -239,7 +239,7 @@ Enhanced frames use bounded private storage, with a 96 MiB renderer-owned frame 
 | P7 — gratki + woda | Indexed phase mixer, page swaps and water simulation. | No 3D geometry migration; effect kernel remains indexed. Geometry AA modes do not change it. |
 | P8 — nad czerwonym lampa | Integer mesh transforms, painter sort, per-face material/UV setup, sun, flashes and outro still run for scene decisions/recovery. | Shared double transform and camera-space raster by default; two material profiles and per-face palette offsets, perspective UV and painter order; `legacy` transform and `projected` input options. |
 
-The pass order is still scene-owned. A logo, water layer, flash, palette transition, or outro is not silently converted into a triangle material by the shared rasterizer. P6/P7 use the compatibility presentation path, while the six 3D scenes use enhanced geometry in the reference executable ([per-scene contracts](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities), [P6/P7 compatibility profiles](../port/platform/scene_indexed_compatibility_profile.cpp#L43)).
+The pass order is still scene-owned. A logo, water layer, flash, palette transition, or outro is not silently converted into a triangle material by the shared rasterizer. P6/P7 use the compatibility presentation path, while the six 3D scenes use enhanced geometry in the reference executable ([per-scene contracts](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities), [P6/P7 compatibility profiles](../port/demo/voodka/reference/scene_indexed_compatibility_profile.cpp#L43)).
 
 ## How far this is from a state-of-the-art CPU renderer
 
@@ -272,6 +272,6 @@ The code and current project docs explicitly leave lower-end CPU qualification o
 
 - Original shared triangle mapper: [TXTR.ASM](../demoscene-absence-voodka-master/CODE/INC/TXTR.ASM#L79); original perspective helper: [PERSP.PM](../demoscene-absence-voodka-master/CODE/INC/PERSP.PM#L10).
 - Original object transforms and radix sort: [ENGINE.ASM](../demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM#L332), [sort setup and passes](../demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM#L584).
-- Enhanced geometry API and scene material profiles: [enhanced_renderer.h](../port/platform/enhanced_renderer.h#L192), [projected_scene_profile.cpp](../port/platform/projected_scene_profile.cpp#L41).
+- Enhanced geometry API and scene material profiles: [enhanced_renderer.h](../port/platform/enhanced_renderer.h#L192), [projected_scene_profile.cpp](../port/demo/voodka/reference/projected_scene_profile.cpp#L41).
 - Enhanced clipping, setup, tile bins, and raster: [enhanced_geometry_math.cpp](../port/platform/enhanced_geometry_math.cpp#L10), [enhanced_renderer.cpp](../port/platform/enhanced_renderer.cpp#L3909), [tile binning](../port/platform/enhanced_renderer.cpp#L4292), [tile raster](../port/platform/enhanced_renderer.cpp#L4645).
 - Current route, option and validation details: [ENHANCED_RENDERER.md](ENHANCED_RENDERER.md), [SOFTWARE_ANTIALIASING_ARCHITECTURE.md](SOFTWARE_ANTIALIASING_ARCHITECTURE.md), [GEOMETRY_PROCESSING_BASELINE.md](GEOMETRY_PROCESSING_BASELINE.md), [TEXTURE_FILTERING_ARCHITECTURE.md](TEXTURE_FILTERING_ARCHITECTURE.md).

@@ -33,10 +33,10 @@ set(VOODKA_REFERENCE_SOURCES
     enhanced_geometry_math.cpp
     aa_post_filter.cpp
     render_resource_adapter.cpp
-    scene_pass_plan.cpp
-    scene_mesh_plan.cpp
-    projected_scene_profile.cpp
-    scene_indexed_compatibility_profile.cpp
+    ../demo/voodka/reference/scene_pass_plan.cpp
+    ../demo/voodka/reference/scene_mesh_plan.cpp
+    ../demo/voodka/reference/projected_scene_profile.cpp
+    ../demo/voodka/reference/scene_indexed_compatibility_profile.cpp
     enhanced_renderer_avx2.cpp
     d3d11_present.cpp
     audio.cpp
@@ -48,6 +48,7 @@ set(VOODKA_REFERENCE_SOURCES
 add_library(voodka_demo_reference STATIC ${VOODKA_REFERENCE_SOURCES})
 target_include_directories(voodka_demo_reference PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"

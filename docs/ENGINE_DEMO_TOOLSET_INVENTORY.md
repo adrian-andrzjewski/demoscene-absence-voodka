@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-23 22:37 UTC
+**Snapshot:** 2026-11-23 22:44 UTC
 
 **Configuration:** Release
 
@@ -35,7 +35,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>platform/enhanced_renderer.cpp</code>
   - <code>platform/enhanced_geometry_math.cpp</code>
   - <code>platform/aa_post_filter.cpp</code>
-  - <code>platform/projected_scene_profile.cpp</code>
+  - <code>demo/voodka/reference/projected_scene_profile.cpp</code>
   - <code>platform/render_resource_adapter.cpp</code>
   - <code>platform/enhanced_renderer_avx2.cpp</code>
 - **Compile groups:**
@@ -593,7 +593,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>platform/enhanced_renderer.cpp</code>
   - <code>platform/enhanced_geometry_math.cpp</code>
   - <code>platform/aa_post_filter.cpp</code>
-  - <code>platform/projected_scene_profile.cpp</code>
+  - <code>demo/voodka/reference/projected_scene_profile.cpp</code>
   - <code>platform/render_resource_adapter.cpp</code>
   - <code>platform/enhanced_renderer_avx2.cpp</code>
 - **Compile groups:**
@@ -842,10 +842,10 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>tools/validate/renderer_indexed_compatibility_profile_selftest.cpp</code>
-  - <code>platform/scene_indexed_compatibility_profile.cpp</code>
-  - <code>platform/scene_pass_plan.cpp</code>
+  - <code>demo/voodka/reference/scene_indexed_compatibility_profile.cpp</code>
+  - <code>demo/voodka/reference/scene_pass_plan.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/reference</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>renderer_scanline_setup_selftest</code> - <code>renderer_scanline_setup_selftest::@6890427a1f51a3e7e1df</code>
 
@@ -868,11 +868,11 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>tools/validate/renderer_scene_mesh_plan_selftest.cpp</code>
-  - <code>platform/scene_mesh_plan.cpp</code>
+  - <code>demo/voodka/reference/scene_mesh_plan.cpp</code>
   - <code>tools/validate/scene_mesh_plan_manifest.asm</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/scenes/p4</code>, <code>&lt;source&gt;/demo/voodka/scenes/p8</code>, <code>&lt;source&gt;/demo/voodka/reference</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/scenes/p4</code>, <code>&lt;source&gt;/demo/voodka/scenes/p8</code>, <code>&lt;source&gt;/demo/voodka/reference</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
 
 ### <code>renderer_scene_pass_plan_selftest</code> - <code>renderer_scene_pass_plan_selftest::@6890427a1f51a3e7e1df</code>
 
@@ -882,9 +882,9 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/renderer_scene_pass_plan_selftest.cpp</code>
-  - <code>platform/scene_pass_plan.cpp</code>
+  - <code>demo/voodka/reference/scene_pass_plan.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/reference</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>renderer_water_ripple_step_selftest</code> - <code>renderer_water_ripple_step_selftest::@6890427a1f51a3e7e1df</code>
 
@@ -1238,15 +1238,15 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>platform/enhanced_geometry_math.cpp</code>
   - <code>platform/aa_post_filter.cpp</code>
   - <code>platform/render_resource_adapter.cpp</code>
-  - <code>platform/scene_pass_plan.cpp</code>
-  - <code>platform/scene_mesh_plan.cpp</code>
-  - <code>platform/projected_scene_profile.cpp</code>
-  - <code>platform/scene_indexed_compatibility_profile.cpp</code>
+  - <code>demo/voodka/reference/scene_pass_plan.cpp</code>
+  - <code>demo/voodka/reference/scene_mesh_plan.cpp</code>
+  - <code>demo/voodka/reference/projected_scene_profile.cpp</code>
+  - <code>demo/voodka/reference/scene_indexed_compatibility_profile.cpp</code>
   - <code>platform/enhanced_renderer_avx2.cpp</code>
   - <code>platform/d3d11_present.cpp</code>
   - <code>platform/audio.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/demo/voodka/render</code>, <code>&lt;source&gt;/demo/voodka/scenes/p4</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;build&gt;/generated</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>VOODKA_ENHANCED_RENDERER_BENCHMARKING=1</code>, <code>VOODKA_REFERENCE_BUILD=1</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>, <code>/W4</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/reference</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/demo/voodka/render</code>, <code>&lt;source&gt;/demo/voodka/scenes/p4</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;build&gt;/generated</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>VOODKA_ENHANCED_RENDERER_BENCHMARKING=1</code>, <code>VOODKA_REFERENCE_BUILD=1</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>, <code>/W4</code>]
 
 ### <code>voodka_demo_voodka</code> - <code>voodka_demo_voodka::@57760688d1f824db5d9c</code>
 
@@ -1327,7 +1327,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>platform/bridge_log.asm</code>
   - <code>platform/win32_d3d_dispatch.asm</code>
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/demo/voodka/render</code>, <code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/demo/voodka/scenes/p5</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/demo/voodka/render</code>, <code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/demo/voodka/scenes/p5</code>, <code>&lt;source&gt;/demo/voodka/scenes/p4</code>, <code>&lt;source&gt;/demo/voodka/scenes/p8</code>]; definitions [none]; options [none]
 
 ### <code>voodka_embedded_payloads</code> - <code>voodka_embedded_payloads::@6890427a1f51a3e7e1df</code>
 

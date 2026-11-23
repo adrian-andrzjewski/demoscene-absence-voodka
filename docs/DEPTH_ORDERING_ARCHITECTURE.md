@@ -75,7 +75,7 @@ Port submission and pass boundaries: [P2/P5 enhanced world-frame traversal](../p
 
 The reference port now exposes a versioned, read-only depth policy for every
 step in the eight immutable scene pass plans through
-[`vk_render_get_scene_pass_depth_policy_v1`](../port/platform/scene_pass_plan.h#L17).
+[`vk_render_get_scene_pass_depth_policy_v1`](../port/demo/voodka/reference/scene_pass_plan.h#L17).
 The policy reports content class, color target, coverage rule, exact and
 enhanced ordering, and depth-test/write state. It is diagnostic metadata; NASM
 scene code still owns execution order, and the query does not schedule work or
@@ -113,7 +113,7 @@ A-buffer or order-independent transparency path is not justified by current
 scene content or captures. Revisit it only after a real blended asset/pass
 shows sorting artifacts.
 
-The source-order audit for auxiliary composition is backed by [`p2.asm`](../port/core/parts/p2.asm#L649) (zero-key sun and direct water-picture blit), [`p4.asm`](../port/core/parts/p4.asm#L2332) (zero-key logo), [`p5.asm`](../port/core/parts/p5.asm#L411) (reflection and water ordering), [`p7_mix.asm`](../port/core/parts/p7_mix.asm#L1) (nonzero-index selection), and the static pass/policy mapping in [`scene_pass_plan.cpp`](../port/platform/scene_pass_plan.cpp#L12).
+The source-order audit for auxiliary composition is backed by [`p2.asm`](../port/core/parts/p2.asm#L649) (zero-key sun and direct water-picture blit), [`p4.asm`](../port/core/parts/p4.asm#L2332) (zero-key logo), [`p5.asm`](../port/core/parts/p5.asm#L411) (reflection and water ordering), [`p7_mix.asm`](../port/core/parts/p7_mix.asm#L1) (nonzero-index selection), and the static pass/policy mapping in [`scene_pass_plan.cpp`](../port/demo/voodka/reference/scene_pass_plan.cpp#L12).
 
 The separate `VIRTUAL.exe` port loads and reports object records, then idles; it
 does not render a 3D scene ([`virtual_main.cpp`](../port/platform/virtual_main.cpp#L1)).

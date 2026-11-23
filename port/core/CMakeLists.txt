@@ -158,7 +158,7 @@ set(_voodka_p4_asm_dependencies
     "${CMAKE_CURRENT_SOURCE_DIR}/parts/v_txr1.pal"
     "${CMAKE_CURRENT_SOURCE_DIR}/parts/proc.pal"
     "${CMAKE_CURRENT_SOURCE_DIR}/parts/metal.pal"
-    "${CMAKE_CURRENT_SOURCE_DIR}/parts/p4_mesh_plan.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/p4_mesh_plan.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/parts/p4_math.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
@@ -168,7 +168,7 @@ set_source_files_properties(parts/p3.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/scanline_setup.inc")
 set(_voodka_p8_asm_dependencies
     "${CMAKE_CURRENT_SOURCE_DIR}/parts/p8_more.asm"
-    "${CMAKE_CURRENT_SOURCE_DIR}/parts/p8_mesh_plan.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/p8_mesh_plan.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/scanline_setup.inc")
@@ -221,7 +221,9 @@ target_include_directories(voodka_demo_voodka PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5")
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8")
 
 # sine tables are generated at configure->build time before assembling
 add_dependencies(voodka_demo_voodka voodka_sin)
