@@ -3,6 +3,7 @@
 #include <cstdint>
 #include "demo_entry.h"
 #include "scene_names.h"
+#include "voodka_abi.h"
 
 extern "C" int asm_parse_command_line(const char* commandLine);
 extern "C" int asm_voodka_apply_entry_seek(void);
@@ -106,7 +107,8 @@ extern "C" void vk_app_log_demo_start(uint64_t arenaBase) {
     g.demoArena = arenaBase;
 }
 
-extern "C" void vk_app_log_cpu_renderer(int selectedOrError, int requestedMode) {
+extern "C" void vk_app_log_cpu_renderer_impl(int selectedOrError,
+                                               int requestedMode) {
     g.cpuRendererLog = selectedOrError;
     g.cpuRendererRequest = requestedMode;
 }

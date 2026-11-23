@@ -196,6 +196,8 @@ uint64_t vk_timer_get_frame_counter(void);
 void vk_timer_wait_vbl(void);
 void vk_progress_init(void* hwnd);
 void vk_progress_update(void);
+void vk_app_log_cpu_renderer_impl(int32_t selected_or_error,
+                                  int32_t requested_mode);
 void vk_pause_toggle_impl(void);
 void vk_selector_reset_impl(void);
 
@@ -244,8 +246,6 @@ void vk_app_present_frame(void);
 void vk_app_log_audio_check(int32_t seconds);
 int32_t vk_app_audio_self_check(int32_t seconds);
 void vk_app_log_demo_start(uint64_t arena_base);
-void vk_app_log_cpu_renderer(int32_t selected_or_error,
-                             int32_t requested_mode);
 void vk_app_progress_init(void* hwnd);
 int32_t vk_app_input_init(void* hwnd);
 int32_t vk_app_platform_init(void);

@@ -53,7 +53,7 @@ global vk_app_present_frame
 global vk_app_log_audio_check
 global vk_app_audio_self_check
 global vk_app_log_demo_start
-global vk_app_log_cpu_renderer
+global vk_app_log_cpu_renderer_impl
 global vk_app_progress_init
 global vk_app_input_init
 global vk_app_platform_init
@@ -455,8 +455,8 @@ vk_app_log_demo_start:
         add     rsp, 0x28
         ret
 
-; void vk_app_log_cpu_renderer(int selectedOrError, int requestedMode)
-vk_app_log_cpu_renderer:
+; void vk_app_log_cpu_renderer_impl(int selectedOrError, int requestedMode)
+vk_app_log_cpu_renderer_impl:
         sub     rsp, 0x28
         test    ecx, ecx
         js      .error

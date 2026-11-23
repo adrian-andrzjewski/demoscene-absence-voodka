@@ -36,7 +36,7 @@ extern vk_app_present_frame
 extern vk_app_log_audio_check
 extern vk_app_audio_self_check
 extern vk_app_log_demo_start
-extern vk_app_log_cpu_renderer
+extern vk_app_log_cpu_renderer_impl
 extern vk_simd_init
 extern asm_install_crash_filter
 extern Sleep
@@ -194,7 +194,7 @@ asm_voodka_run_mode:
         call    asm_voodka_arg_cpu_renderer
         mov     edx, eax
         mov     ecx, r14d
-        call    vk_app_log_cpu_renderer
+        call    vk_app_log_cpu_renderer_impl
         test    r14d, r14d
         js      .cpu_renderer_failed
         mov     rcx, r12
