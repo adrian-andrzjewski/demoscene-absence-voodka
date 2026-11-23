@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-23 13:11 UTC
+**Snapshot:** 2026-11-23 13:28 UTC
 
 **Configuration:** Release
 
@@ -9,7 +9,7 @@
 **Source root:** <code>&lt;source&gt;</code>
 
 **Build root:** <code>&lt;build&gt;</code>
-**Configured targets:** 134; **target source entries:** 732; **registered tests:** 119
+**Configured targets:** 134; **target source entries:** 724; **registered tests:** 119
 
 This is a generated baseline snapshot of the configured Release graph. It includes CMake utility/internal targets because they are part of the configured graph. Generated CMake rule files listed as target sources are build-system entries, not hand-maintained project source files.
 
@@ -1105,30 +1105,8 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>&lt;source&gt;/bin/Release/VOODKA.exe</code>, <code>&lt;source&gt;/bin/Release/VOODKA.pdb</code>
 - **Direct target dependencies:** <code>voodka_data [voodka_data::@6890427a1f51a3e7e1df]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (24):**
-  - <code>platform/audio_controller.asm</code>
-  - <code>platform/audio_lifecycle.asm</code>
-  - <code>platform/audio_lookup.asm</code>
-  - <code>platform/audio_seek_controller.asm</code>
-  - <code>platform/audio_seek.asm</code>
-  - <code>platform/audio_runtime_state.asm</code>
-  - <code>platform/audio_sync.asm</code>
-  - <code>platform/audio_workers.asm</code>
+- **Sources (2):**
   - <code>platform/voodka_product_entry.asm</code>
-  - <code>platform/bridge_arena.asm</code>
-  - <code>platform/bridge_pause.asm</code>
-  - <code>platform/bridge_progress.asm</code>
-  - <code>platform/bridge_application.asm</code>
-  - <code>platform/timer.asm</code>
-  - <code>platform/audio_dispatch.asm</code>
-  - <code>platform/win32_platform_abi.asm</code>
-  - <code>platform/bridge_services.asm</code>
-  - <code>platform/bridge_timing_audio.asm</code>
-  - <code>platform/bridge_file_input.asm</code>
-  - <code>platform/bridge_shutdown.asm</code>
-  - <code>platform/bridge_log.asm</code>
-  - <code>platform/p4_raster.asm</code>
-  - <code>platform/win32_d3d_dispatch.asm</code>
   - <code>core/engine/enhanced_renderer_stub.asm</code>
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/tools/validate</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/data</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_ASSEMBLY_PLATFORM=1</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
@@ -1175,7 +1153,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>&lt;source&gt;/bin/Release/voodka_demo_voodka.lib</code>
 - **Direct target dependencies:** <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (49):**
+- **Sources (71):**
   - <code>&lt;build&gt;/generated/embedded_runtime.asm</code>
   - <code>core/eos_replace/eos_dispatch.asm</code>
   - <code>core/eos_replace/audio_service.asm</code>
@@ -1225,6 +1203,28 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/parts/p7.asm</code>
   - <code>core/parts/p7_mix.asm</code>
   - <code>core/parts/p8.asm</code>
+  - <code>platform/audio_controller.asm</code>
+  - <code>platform/audio_lifecycle.asm</code>
+  - <code>platform/audio_lookup.asm</code>
+  - <code>platform/audio_seek_controller.asm</code>
+  - <code>platform/audio_seek.asm</code>
+  - <code>platform/audio_runtime_state.asm</code>
+  - <code>platform/audio_sync.asm</code>
+  - <code>platform/audio_workers.asm</code>
+  - <code>platform/bridge_arena.asm</code>
+  - <code>platform/bridge_pause.asm</code>
+  - <code>platform/bridge_progress.asm</code>
+  - <code>platform/bridge_application.asm</code>
+  - <code>platform/timer.asm</code>
+  - <code>platform/audio_dispatch.asm</code>
+  - <code>platform/win32_platform_abi.asm</code>
+  - <code>platform/bridge_services.asm</code>
+  - <code>platform/bridge_timing_audio.asm</code>
+  - <code>platform/bridge_file_input.asm</code>
+  - <code>platform/bridge_shutdown.asm</code>
+  - <code>platform/bridge_log.asm</code>
+  - <code>platform/p4_raster.asm</code>
+  - <code>platform/win32_d3d_dispatch.asm</code>
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/data</code>]; definitions [<code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>]; options [none]
 
@@ -1289,7 +1289,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.exe</code>, <code>&lt;source&gt;/bin/Release/VOODKA_REFERENCE.pdb</code>
 - **Direct target dependencies:** <code>voodka_data [voodka_data::@6890427a1f51a3e7e1df]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@6890427a1f51a3e7e1df]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (28):**
+- **Sources (20):**
   - <code>platform/app.cpp</code>
   - <code>platform/log.cpp</code>
   - <code>platform/timeline.cpp</code>
@@ -1308,19 +1308,10 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>platform/projected_scene_profile.cpp</code>
   - <code>platform/scene_indexed_compatibility_profile.cpp</code>
   - <code>platform/enhanced_renderer_avx2.cpp</code>
-  - <code>platform/audio_controller.asm</code>
-  - <code>platform/audio_lifecycle.asm</code>
-  - <code>platform/audio_lookup.asm</code>
-  - <code>platform/audio_seek_controller.asm</code>
-  - <code>platform/audio_seek.asm</code>
-  - <code>platform/audio_runtime_state.asm</code>
-  - <code>platform/audio_sync.asm</code>
-  - <code>platform/audio_workers.asm</code>
   - <code>platform/d3d11_present.cpp</code>
   - <code>platform/audio.cpp</code>
 - **Compile groups:**
   - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/tools/validate</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/data</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>VOODKA_ENHANCED_RENDERER_BENCHMARKING=1</code>, <code>VOODKA_REFERENCE_BUILD=1</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>, <code>/W4</code>]
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/tools/validate</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/data</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>VOODKA_ENHANCED_RENDERER_BENCHMARKING=1</code>, <code>VOODKA_REFERENCE_BUILD=1</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
 
 ### <code>voodka_shaders</code> - <code>voodka_shaders::@6890427a1f51a3e7e1df</code>
 

@@ -1,38 +1,9 @@
 # platform/CMakeLists.txt - NASM production platform and C++ reference layer.
 
-set(VOODKA_PLATFORM_COMMON_SOURCES
-    audio_controller.asm
-    audio_lifecycle.asm
-    audio_lookup.asm
-    audio_seek_controller.asm
-    audio_seek.asm
-    audio_runtime_state.asm
-    audio_sync.asm
-    audio_workers.asm
-)
-
 set(VOODKA_PLATFORM_SOURCES
-    ${VOODKA_PLATFORM_COMMON_SOURCES}
     voodka_product_entry.asm
-    bridge_arena.asm
-    bridge_pause.asm
-    bridge_progress.asm
-    bridge_application.asm
-    timer.asm
-    audio_dispatch.asm
-    win32_platform_abi.asm
-    bridge_services.asm
-    bridge_timing_audio.asm
-    bridge_file_input.asm
-    bridge_shutdown.asm
-    bridge_log.asm
-    p4_raster.asm
-    win32_d3d_dispatch.asm
     ../core/engine/enhanced_renderer_stub.asm
 )
-
-set_source_files_properties(p4_raster.asm PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../core/engine/scanline_setup.inc")
 
 # The shipped platform is deliberately assembly-only. Keep this invariant at
 # configure time so an accidental C/C++ source addition cannot silently put
@@ -64,7 +35,6 @@ set(VOODKA_REFERENCE_SOURCES
     projected_scene_profile.cpp
     scene_indexed_compatibility_profile.cpp
     enhanced_renderer_avx2.cpp
-    ${VOODKA_PLATFORM_COMMON_SOURCES}
     d3d11_present.cpp
     audio.cpp
 )

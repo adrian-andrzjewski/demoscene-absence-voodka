@@ -15,6 +15,34 @@ set(VOODKA_ENGINE_WIN32_ASM
     eos_replace/d3d11_asm_present.asm
 )
 
+# Demo-bound host/service adapters stay in the Demo closure. The shared audio
+# orchestration is currently coupled to app, timeline, and Demo-owned worker
+# state, so it is not yet an Engine.Platform.Win32 module.
+set(VOODKA_DEMO_PLATFORM_ASM
+    ../platform/audio_controller.asm
+    ../platform/audio_lifecycle.asm
+    ../platform/audio_lookup.asm
+    ../platform/audio_seek_controller.asm
+    ../platform/audio_seek.asm
+    ../platform/audio_runtime_state.asm
+    ../platform/audio_sync.asm
+    ../platform/audio_workers.asm
+    ../platform/bridge_arena.asm
+    ../platform/bridge_pause.asm
+    ../platform/bridge_progress.asm
+    ../platform/bridge_application.asm
+    ../platform/timer.asm
+    ../platform/audio_dispatch.asm
+    ../platform/win32_platform_abi.asm
+    ../platform/bridge_services.asm
+    ../platform/bridge_timing_audio.asm
+    ../platform/bridge_file_input.asm
+    ../platform/bridge_shutdown.asm
+    ../platform/bridge_log.asm
+    ../platform/p4_raster.asm
+    ../platform/win32_d3d_dispatch.asm
+)
+
 # These 49 objects remain Demo-owned. Several use EOS-compatible globals,
 # positional assets, scene profiles, or application policy; their historical
 # directory names do not make them Engine sources.
@@ -70,6 +98,7 @@ set(VOODKA_DEMO_ASM
     parts/p7.asm
     parts/p7_mix.asm
     parts/p8.asm
+    ${VOODKA_DEMO_PLATFORM_ASM}
   )
 
 add_library(voodka_engine_core STATIC ${VOODKA_ENGINE_AUDIO_ASM})
@@ -120,6 +149,8 @@ set_source_files_properties(parts/p8.asm PROPERTIES
     OBJECT_DEPENDS "${_voodka_p8_asm_dependencies}")
 set_source_files_properties(parts/p2.asm parts/p5.asm parts/p7.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/water_ripple_step.inc")
+set_source_files_properties(../platform/p4_raster.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/scanline_setup.inc")
 
 # NASM include paths
 target_include_directories(voodka_demo_voodka PUBLIC
