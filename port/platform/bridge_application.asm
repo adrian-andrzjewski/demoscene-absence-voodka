@@ -121,34 +121,46 @@ app_present_failure_format: db '[app] D3D11 init failed', 10, 0
 app_automation_failure_format: db '[app] lifecycle automation initialization failed', 10, 0
 app_automation_format: db '[app] lifecycle automation: pause=%s close=%s', 10, 0
 
-scene_oko:          db 'oko + szklo', 0
-scene_swiatynia:    db 'swiatynia city', 0
-scene_tunel:        db 'tunel + wygibasy', 0
-scene_processorek:  db 'processorek Nevosolek', 0
-scene_torus:        db 'torus ustep village', 0
-scene_gratki:       db 'gratki', 0
-scene_gratki_woda:  db 'gratki + woda', 0
-scene_lampa:        db 'nad czerwonym lampa', 0
-
+align 8
 scene_name_table:
         dq 0
-        dq scene_oko
-        dq scene_swiatynia
-        dq scene_tunel
-        dq scene_processorek
-        dq scene_torus
-        dq scene_gratki
-        dq scene_gratki_woda
-        dq scene_lampa
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) dq display_label
+%define VK_CUE(scene, position, effect, label)
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
+scene_name_table_end:
+scene_name_count equ (scene_name_table_end - scene_name_table) / 8 - 1
 
-scene_token_oko:         db 'oko-szklo', 0
-scene_token_swiatynia:   db 'swiatynia-city', 0
-scene_token_tunel:       db 'tunel-wygibasy', 0
-scene_token_processorek: db 'processorek-nevosolek', 0
-scene_token_torus:       db 'torus-ustep-village', 0
-scene_token_gratki:      db 'gratki', 0
-scene_token_woda:        db 'gratki-woda', 0
-scene_token_lampa:       db 'nad-czerwonym-lampa', 0
+align 8
+scene_token_table:
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) dq token_label
+%define VK_CUE(scene, position, effect, label)
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
+scene_token_table_end:
+scene_token_count equ (scene_token_table_end - scene_token_table) / 8
+
+align 4
+scene_id_table:
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) dd id
+%define VK_CUE(scene, position, effect, label)
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
+
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) token_label: db token, 0
+%define VK_CUE(scene, position, effect, label)
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
+
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) display_label: db display, 0
+%define VK_CUE(scene, position, effect, label)
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
 
 section .text
 
@@ -192,7 +204,7 @@ scene_token_equals:
 
 ; const char* scene_name_for_part(uint32_t part)
 scene_name_for_part:
-        cmp     ecx, 8
+        cmp     ecx, scene_name_count
         ja      .unknown
         lea     rax, [rel scene_name_table]
         mov     rax, [rax + rcx * 8]
@@ -337,73 +349,26 @@ vk_scene_part_from_name:
         mov     [rbp - 8], rcx
         test    rcx, rcx
         jz      .scene_zero
-
+        mov     dword [rbp - 12], 0
+.scene_lookup:
+        mov     eax, [rbp - 12]
+        cmp     eax, scene_token_count
+        jae     .scene_zero
+        lea     rdx, [rel scene_token_table]
+        mov     rdx, [rdx + rax * 8]
         mov     rcx, [rbp - 8]
-        lea     rdx, [rel scene_token_oko]
         call    scene_token_equals
         test    eax, eax
-        jnz     .scene_one
-        mov     rcx, [rbp - 8]
-        lea     rdx, [rel scene_token_swiatynia]
-        call    scene_token_equals
-        test    eax, eax
-        jnz     .scene_two
-        mov     rcx, [rbp - 8]
-        lea     rdx, [rel scene_token_tunel]
-        call    scene_token_equals
-        test    eax, eax
-        jnz     .scene_three
-        mov     rcx, [rbp - 8]
-        lea     rdx, [rel scene_token_processorek]
-        call    scene_token_equals
-        test    eax, eax
-        jnz     .scene_four
-        mov     rcx, [rbp - 8]
-        lea     rdx, [rel scene_token_torus]
-        call    scene_token_equals
-        test    eax, eax
-        jnz     .scene_five
-        mov     rcx, [rbp - 8]
-        lea     rdx, [rel scene_token_gratki]
-        call    scene_token_equals
-        test    eax, eax
-        jnz     .scene_six
-        mov     rcx, [rbp - 8]
-        lea     rdx, [rel scene_token_woda]
-        call    scene_token_equals
-        test    eax, eax
-        jnz     .scene_seven
-        mov     rcx, [rbp - 8]
-        lea     rdx, [rel scene_token_lampa]
-        call    scene_token_equals
-        test    eax, eax
-        jnz     .scene_eight
+        jnz     .scene_match
+        inc     dword [rbp - 12]
+        jmp     .scene_lookup
+.scene_match:
+        mov     eax, [rbp - 12]
+        lea     rdx, [rel scene_id_table]
+        mov     eax, [rdx + rax * 4]
+        jmp     .scene_done
 .scene_zero:
         xor     eax, eax
-        jmp     .scene_done
-.scene_one:
-        mov     eax, 1
-        jmp     .scene_done
-.scene_two:
-        mov     eax, 2
-        jmp     .scene_done
-.scene_three:
-        mov     eax, 3
-        jmp     .scene_done
-.scene_four:
-        mov     eax, 4
-        jmp     .scene_done
-.scene_five:
-        mov     eax, 5
-        jmp     .scene_done
-.scene_six:
-        mov     eax, 6
-        jmp     .scene_done
-.scene_seven:
-        mov     eax, 7
-        jmp     .scene_done
-.scene_eight:
-        mov     eax, 8
 .scene_done:
         add     rsp, 0x20
         pop     rbp

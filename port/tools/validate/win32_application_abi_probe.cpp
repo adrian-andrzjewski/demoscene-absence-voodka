@@ -8,6 +8,7 @@
 #include "voodka_abi.h"
 
 #include <cstdint>
+#include <cstddef>
 #include <cstdio>
 #include <cstdarg>
 #include <cstdlib>
@@ -191,6 +192,57 @@ int main() {
           "scene parser must reject null");
     CHECK(vk_scene_part_from_name("not-a-scene") == 0,
           "scene parser must reject unknown selectors");
+
+    const struct {
+        uint32_t id;
+        uint32_t start;
+        const char* token;
+        const char* display;
+    } scenes[] = {
+        {1, 0x0000, "oko-szklo", "oko + szklo"},
+        {2, 0x0400, "swiatynia-city", "swiatynia city"},
+        {3, 0x0B40, "tunel-wygibasy", "tunel + wygibasy"},
+        {4, 0x0D40, "processorek-nevosolek", "processorek Nevosolek"},
+        {5, 0x1400, "torus-ustep-village", "torus ustep village"},
+        {6, 0x1B40, "gratki", "gratki"},
+        {7, 0x1C40, "gratki-woda", "gratki + woda"},
+        {8, 0x2040, "nad-czerwonym-lampa", "nad czerwonym lampa"},
+    };
+    for (const auto& scene : scenes) {
+        CHECK(vk_scene_part_from_name(scene.token) == static_cast<int>(scene.id),
+              "every catalog token must map to its stable part ID");
+        char normalized[64] = {};
+        std::size_t tokenLength = std::strlen(scene.token);
+        for (std::size_t i = 0; i < tokenLength; ++i) {
+            const char ch = scene.token[i];
+            normalized[i] = ch == '-' ? '_' :
+                (ch >= 'a' && ch <= 'z' ? static_cast<char>(ch - 'a' + 'A') : ch);
+        }
+        CHECK(vk_scene_part_from_name(normalized) == static_cast<int>(scene.id),
+              "all catalog tokens must preserve case and underscore normalization");
+
+        resetLog();
+        vk_app_seek_part(scene.id, scene.start);
+        char expectedPart[192];
+        std::snprintf(expectedPart, sizeof expectedPart,
+                      "seek --part %u (%s) -> ModPos 0x%x reached %u",
+                      scene.id, scene.display, scene.start, scene.start + 0x33);
+        CHECK(vk_get_entry_scene() == static_cast<int>(scene.id),
+              "part seek must set every catalog entry");
+        CHECK(logHas(expectedPart),
+              "part seek must use every catalog display name and start");
+
+        resetLog();
+        vk_app_seek_scene(scene.id, scene.start);
+        char expectedScene[192];
+        std::snprintf(expectedScene, sizeof expectedScene,
+                      "seek --scene %s -> ModPos 0x%x reached %u",
+                      scene.display, scene.start, scene.start + 0x33);
+        CHECK(vk_get_entry_scene() == static_cast<int>(scene.id),
+              "named scene seek must set every catalog entry");
+        CHECK(logHas(expectedScene),
+              "named scene seek must use every catalog display name and start");
+    }
 
     resetLog();
     vk_app_seek_modpos(0x1200);

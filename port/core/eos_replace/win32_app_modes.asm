@@ -47,8 +47,13 @@ global asm_voodka_run_mode
 section .data
 align 4
 scene_start_modpos:
-        dd      0x0000, 0x0400, 0x0B40, 0x0D40
-        dd      0x1400, 0x1B40, 0x1C40, 0x2040
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) dd start
+%define VK_CUE(scene, position, effect, label)
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
+scene_start_modpos_end:
+scene_start_count equ (scene_start_modpos_end - scene_start_modpos) / 4
 
 section .text
 
@@ -96,6 +101,8 @@ asm_voodka_apply_entry_seek:
         call    vk_scene_part_from_name
         test    eax, eax
         jz      .none
+        cmp     eax, scene_start_count
+        ja      .none
         mov     r12d, eax
         dec     eax
         lea     rdx, [rel scene_start_modpos]
@@ -109,7 +116,7 @@ asm_voodka_apply_entry_seek:
         call    asm_voodka_arg_part
         cmp     eax, 1
         jl      .none
-        cmp     eax, 8
+        cmp     eax, scene_start_count
         jg      .none
         mov     r12d, eax
         dec     eax

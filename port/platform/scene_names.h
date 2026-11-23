@@ -1,62 +1,76 @@
-// scene_names.h - canonical VOODKA scene terminology.
-//
-// These names come from the original VOODKA.NFO terminology as confirmed for
-// the port. Numeric part identifiers remain available only as stable
-// historical numeric selectors (for example, --part 5).
-
+// scene_names.h - C++ view of the Demo-owned scene catalog.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
-#include <cstring>
 
 namespace vk {
 
 enum class SceneId : uint8_t {
-    OkoSzklo = 1,
-    SwiatyniaCity = 2,
-    TunelWygibasy = 3,
-    ProcessorekNevosolek = 4,
-    TorusUstepVillage = 5,
-    Gratki = 6,
-    GratkiWoda = 7,
-    NadCzerwonymLampa = 8,
+#define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) \
+    symbol = id,
+#define VK_CUE(scene, modpos, effect, label)
+#include "../demo/voodka/timeline/scene_catalog.def"
+#undef VK_CUE
+#undef VK_SCENE
 };
 
-constexpr const char* kOkoSzkloName = "oko + szklo";
-constexpr const char* kSwiatyniaCityName = "swiatynia city";
-constexpr const char* kTunelWygibasyName = "tunel + wygibasy";
-constexpr const char* kProcessorekNevosolekName = "processorek Nevosolek";
-constexpr const char* kTorusUstepVillageName = "torus ustep village";
-constexpr const char* kGratkiName = "gratki";
-constexpr const char* kGratkiWodaName = "gratki + woda";
-constexpr const char* kNadCzerwonymLampaName = "nad czerwonym lampa";
+struct SceneDefinition {
+    SceneId id;
+    const char* token;
+    const char* name;
+    uint32_t startModPos;
+    uint32_t endModPos;
+    const char* entrySymbol;
+};
+
+constexpr SceneDefinition kSceneCatalog[] = {
+#define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) \
+    {SceneId::symbol, token, display, start, end, #entry},
+#define VK_CUE(scene, modpos, effect, label)
+#include "../demo/voodka/timeline/scene_catalog.def"
+#undef VK_CUE
+#undef VK_SCENE
+};
+
+constexpr size_t kSceneCatalogCount =
+    sizeof(kSceneCatalog) / sizeof(kSceneCatalog[0]);
+
+constexpr bool sceneCatalogIsOrdered() {
+    if (kSceneCatalogCount != 8) return false;
+    for (size_t i = 0; i < kSceneCatalogCount; ++i) {
+        if (static_cast<uint8_t>(kSceneCatalog[i].id) != i + 1 ||
+            kSceneCatalog[i].startModPos >= kSceneCatalog[i].endModPos)
+            return false;
+        if (i + 1 < kSceneCatalogCount &&
+            kSceneCatalog[i].endModPos != kSceneCatalog[i + 1].startModPos)
+            return false;
+    }
+    return true;
+}
+static_assert(sceneCatalogIsOrdered(),
+              "scene IDs and ModPos handoffs must remain contiguous");
+
+constexpr const SceneDefinition* sceneDefinition(SceneId id) {
+    for (const auto& scene : kSceneCatalog) {
+        if (scene.id == id) return &scene;
+    }
+    return nullptr;
+}
 
 constexpr const char* sceneName(SceneId id) {
-    switch (id) {
-    case SceneId::OkoSzklo: return kOkoSzkloName;
-    case SceneId::SwiatyniaCity: return kSwiatyniaCityName;
-    case SceneId::TunelWygibasy: return kTunelWygibasyName;
-    case SceneId::ProcessorekNevosolek: return kProcessorekNevosolekName;
-    case SceneId::TorusUstepVillage: return kTorusUstepVillageName;
-    case SceneId::Gratki: return kGratkiName;
-    case SceneId::GratkiWoda: return kGratkiWodaName;
-    case SceneId::NadCzerwonymLampa: return kNadCzerwonymLampaName;
-    }
-    return "unknown scene";
+    const SceneDefinition* scene = sceneDefinition(id);
+    return scene ? scene->name : "unknown scene";
 }
 
 constexpr uint32_t sceneStartModPos(SceneId id) {
-    switch (id) {
-    case SceneId::OkoSzklo: return 0x0000;
-    case SceneId::SwiatyniaCity: return 0x0400;
-    case SceneId::TunelWygibasy: return 0x0B40;
-    case SceneId::ProcessorekNevosolek: return 0x0D40;
-    case SceneId::TorusUstepVillage: return 0x1400;
-    case SceneId::Gratki: return 0x1B40;
-    case SceneId::GratkiWoda: return 0x1C40;
-    case SceneId::NadCzerwonymLampa: return 0x2040;
-    }
-    return 0;
+    const SceneDefinition* scene = sceneDefinition(id);
+    return scene ? scene->startModPos : 0;
+}
+
+constexpr uint32_t sceneEndModPos(SceneId id) {
+    const SceneDefinition* scene = sceneDefinition(id);
+    return scene ? scene->endModPos : 0;
 }
 
 constexpr int scenePart(SceneId id) {
@@ -78,22 +92,10 @@ inline bool sceneTokenEquals(const char* token, const char* expected) {
 }
 
 inline int scenePartFromToken(const char* token) {
-    if (sceneTokenEquals(token, "oko-szklo"))
-        return scenePart(SceneId::OkoSzklo);
-    if (sceneTokenEquals(token, "swiatynia-city"))
-        return scenePart(SceneId::SwiatyniaCity);
-    if (sceneTokenEquals(token, "tunel-wygibasy"))
-        return scenePart(SceneId::TunelWygibasy);
-    if (sceneTokenEquals(token, "processorek-nevosolek"))
-        return scenePart(SceneId::ProcessorekNevosolek);
-    if (sceneTokenEquals(token, "torus-ustep-village"))
-        return scenePart(SceneId::TorusUstepVillage);
-    if (sceneTokenEquals(token, "gratki"))
-        return scenePart(SceneId::Gratki);
-    if (sceneTokenEquals(token, "gratki-woda"))
-        return scenePart(SceneId::GratkiWoda);
-    if (sceneTokenEquals(token, "nad-czerwonym-lampa"))
-        return scenePart(SceneId::NadCzerwonymLampa);
+    if (!token) return 0;
+    for (const auto& scene : kSceneCatalog) {
+        if (sceneTokenEquals(token, scene.token)) return scenePart(scene.id);
+    }
     return 0;
 }
 

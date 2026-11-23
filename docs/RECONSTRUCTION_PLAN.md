@@ -146,9 +146,11 @@ are tracked in [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md),
 
 ## 4. Open questions / known approximations
 
-- **ModPos calibration** (Phase 3): `kPartStartModPos` is derived from the
-  parts' own exit thresholds; exact order/row at each scene transition in the
-  *original* (DIAMOND player) may differ by a row - to be measured.
+- **ModPos calibration** (Phase 3): the DOSBox comparison is complete and
+  the Demo `scene_catalog.def` now records the port's scene starts, handoffs,
+  and terminal marker. The remaining approximate wall-clock difference
+  against the original DIAMOND/SB16 path is documented in `KNOWN_DIFFERENCES.md`;
+  physical DOS playback is not qualified by this timing evidence.
 - **14-channel module**: unusual FastTracker 14CH format. DIAMOND was a custom
   player; the shipped NASM player and the C++/libxmp oracle may have playback
   nuances documented in

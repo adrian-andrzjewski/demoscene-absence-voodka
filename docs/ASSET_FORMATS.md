@@ -545,7 +545,7 @@ to order ≤ 41/row ≤ 63 (swiatynia city (P2) `0x0B3F` = order 11 row 63; unde
 `(order<<6)|row` it would need order 44 of 42). The AGENTS.md "(order<<6)"
 note was stale and has been corrected.
 
-Per-part exit constants (original source ↔ port `kPartStartModPos`):
+Per-scene handoff/terminal boundaries (original source ↔ Demo `scene_catalog.def`):
 
 | Boundary | Original condition | Port |
 |---|---|---|
@@ -556,7 +556,7 @@ Per-part exit constants (original source ↔ port `kPartStartModPos`):
 | torus ustep village (P5)→gratki (P6) | > 0x1B3F | 0x1B40 ✓ |
 | gratki (P6)→gratki + woda (P7) | > 0x1C3F | 0x1C40 ✓ |
 | gratki + woda (P7)→nad czerwonym lampa (P8) | ≥ 0x203F | 0x2040 (1 row late, seek-only) |
-| end | ≥ 0x2700 (nad czerwonym lampa (P8)), stops module at 0x2708 | 0x2640 ✓ |
+| end | ≥ 0x2700 (nad czerwonym lampa (P8)); port stops requesting ModPos at 0x2708 | 0x2708 (catalog terminal marker) |
 
 Orders 40–41 (patterns 37–38) are never played in either version.
 

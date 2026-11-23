@@ -44,14 +44,11 @@ _tableToonel: resd 1
 section .text
 extern vk_make_toonel
 
-extern scene_oko_szklo
-extern scene_swiatynia_city
-extern scene_tunel_wygibasy
-extern scene_processorek_nevosolek
-extern scene_torus_ustep_village
-extern scene_gratki
-extern scene_gratki_woda
-extern scene_nad_czerwonym_lampa
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) extern entry
+%define VK_CUE(scene, position, effect, label)
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
 
 ; Scene dispatch owns the active ID used by performance attribution and the
 ; reference indexed-output adapter. Both are scene-boundary stores, so neither
@@ -167,121 +164,41 @@ DemoStart32:
         call    vk_make_toonel
 
         ; ---- run the selected scene ----------------------------------------
-        ; vk_get_entry_scene(): 0 = full sequence (default), 1..8 = run only
-        ; that scene. The audio timeline was seeked by --scene or its numeric
-        ; --part historical selector.
+        ; vk_get_entry_scene(): 0 = full sequence (default), 1..catalog count
+        ; runs only that scene. The audio timeline was seeked by --scene or
+        ; its numeric --part historical selector.
         extern vk_get_entry_scene
         call    vk_get_entry_scene
-
-        cmp     eax, 0
-        je      .full_sequence
-        cmp     eax, 1
-        je      .single_oko_szklo
-        cmp     eax, 2
-        je      .single_swiatynia_city
-        cmp     eax, 3
-        je      .single_tunel_wygibasy
-        cmp     eax, 4
-        je      .single_processorek_nevosolek
-        cmp     eax, 5
-        je      .single_torus_ustep_village
-        cmp     eax, 6
-        je      .single_gratki
-        cmp     eax, 7
-        je      .single_gratki_woda
-        cmp     eax, 8
-        je      .single_nad_czerwonym_lampa
-        ; unknown single part: default to the full slice
-        jmp     .full_sequence
-
-.single_oko_szklo:
-        SCENE_ENTRY 1
+        test    eax, eax
+        jz      .full_sequence
+        cmp     eax, scene_entry_count
+        ja      .full_sequence
+        mov     r10d, eax
+        mov     dword [rel perf_scene_id], eax
+        mov     dword [rel vk_render_active_scene_id], eax
+        dec     r10d
+        lea     rax, [rel scene_entry_table]
+        mov     rax, [rax + r10 * 8]
         mov     rcx, r13
         mov     rdx, r14
-        call    scene_oko_szklo
-        jmp     .done
-.single_swiatynia_city:
-        SCENE_ENTRY 2
-        mov     rcx, r13
-        mov     rdx, r14
-        call    scene_swiatynia_city
-        jmp     .done
-.single_tunel_wygibasy:
-        SCENE_ENTRY 3
-        mov     rcx, r13
-        mov     rdx, r14
-        call    scene_tunel_wygibasy
-        jmp     .done
-.single_processorek_nevosolek:
-        SCENE_ENTRY 4
-        mov     rcx, r13
-        mov     rdx, r14
-        call    scene_processorek_nevosolek
-        jmp     .done
-.single_torus_ustep_village:
-        SCENE_ENTRY 5
-        mov     rcx, r13
-        mov     rdx, r14
-        call    scene_torus_ustep_village
-        jmp     .done
-.single_gratki:
-        SCENE_ENTRY 6
-        mov     rcx, r13
-        mov     rdx, r14
-        call    scene_gratki
-        jmp     .done
-.single_gratki_woda:
-        SCENE_ENTRY 7
-        mov     rcx, r13
-        mov     rdx, r14
-        call    scene_gratki_woda
-        jmp     .done
-.single_nad_czerwonym_lampa:
-        SCENE_ENTRY 8
-        mov     rcx, r13
-        mov     rdx, r14
-        call    scene_nad_czerwonym_lampa
+        call    rax
         jmp     .done
 
 .full_sequence:
-        ; current implemented slice: the eight scenes in order. processorek
-        ; Nevosolek (multi-object 3D viewer) runs the full scene from its own
-        ; ModPos window
-        ; (0x0D40..0x1400) and hands off to torus ustep village (P5) at 0x1400.
-        ; (run progress is reported centrally by the platform via the ModPos
-        ; timeline; see port/platform/progress.cpp)
-        SCENE_ENTRY 1
+        xor     ebx, ebx
+.scene_loop:
+        cmp     ebx, scene_entry_count
+        jae     .done
+        lea     ecx, [rbx + 1]
+        mov     dword [rel perf_scene_id], ecx
+        mov     dword [rel vk_render_active_scene_id], ecx
+        lea     rax, [rel scene_entry_table]
+        mov     rax, [rax + rbx * 8]
         mov     rcx, r13
         mov     rdx, r14
-        call    scene_oko_szklo
-        SCENE_ENTRY 2
-        mov     rcx, r13
-        mov     rdx, r14
-        call    scene_swiatynia_city
-        SCENE_ENTRY 3
-        mov     rcx, r13
-        mov     rdx, r14
-        call    scene_tunel_wygibasy
-        SCENE_ENTRY 4
-        mov     rcx, r13
-        mov     rdx, r14
-        call    scene_processorek_nevosolek
-        SCENE_ENTRY 5
-        mov     rcx, r13
-        mov     rdx, r14
-        call    scene_torus_ustep_village
-        SCENE_ENTRY 6
-        mov     rcx, r13
-        mov     rdx, r14
-        call    scene_gratki
-        SCENE_ENTRY 7
-        mov     rcx, r13
-        mov     rdx, r14
-        call    scene_gratki_woda
-        SCENE_ENTRY 8
-        mov     rcx, r13
-        mov     rdx, r14
-        call    scene_nad_czerwonym_lampa
+        call    rax
+        inc     ebx
+        jmp     .scene_loop
 
 .done:
         ; Phase-0: emit the stage/per-scene timing report. Idempotent, so the
@@ -301,5 +218,16 @@ DemoStart32:
 
 section .data
 archive_name: db "voodka.dat", 0
+
+section .rdata
+align 8
+scene_entry_table:
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) dq entry
+%define VK_CUE(scene, position, effect, label)
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
+scene_entry_table_end:
+scene_entry_count equ (scene_entry_table_end - scene_entry_table) / 8
 
 section .note.GNU-stack noalloc noexec nowrite progbits

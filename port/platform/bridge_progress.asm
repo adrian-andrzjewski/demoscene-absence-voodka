@@ -10,6 +10,13 @@ DEFAULT REL
 %include "win64_abi.inc"
 %include "window_title.inc"
 
+; Make scene IDs available to the cue rows emitted below.
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) symbol equ id
+%define VK_CUE(scene, position, effect, label)
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
+
 extern vk_audio_get_modpos_impl
 extern vk_timer_get_frame_counter
 extern vk_timer_get_qpc_us
@@ -52,60 +59,56 @@ progress_elapsed_format: db "%02d:%02d.%d", 0
 progress_production_title:
         VOODKA_EMIT_WINDOW_TITLE_W
 %if VOODKA_DEBUG_TITLE
-progress_title_format: db 'VOODKA (Absence) - Scene %d/8  %s  [%s]  t=%s  scene#%ld', 0
+progress_title_format: db 'VOODKA (Absence) - Scene %d/%d  %s  [%s]  t=%s  scene#%ld', 0
 %endif
-progress_log_format: db '[scene] part=%d/8 scene="%s" effect="%s" elapsed=%s modpos=0x%x scene_index=%ld', 10, 0
+progress_log_format: db '[scene] part=%d/%d scene="%s" effect="%s" elapsed=%s modpos=0x%x scene_index=%ld', 10, 0
 
-scene_modpos: dd 0x0000, 0x0100, 0x0200, 0x0300
-              dd 0x0400, 0x0730, 0x0B40, 0x1400
-              dd 0x1B40, 0x1C40, 0x2040
-scene_ids: db 1, 1, 1, 1, 2, 2, 3, 5, 6, 7, 8
+scene_modpos:
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label)
+%define VK_CUE(scene, position, effect, label) dd position
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
+scene_modpos_end:
+scene_cue_count equ (scene_modpos_end - scene_modpos) / 4
 
+scene_ids:
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label)
+%define VK_CUE(scene, position, effect, label) db scene
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
+
+align 8
 scene_names:
-        dq scene_oko
-        dq scene_oko
-        dq scene_oko
-        dq scene_oko
-        dq scene_swiatynia
-        dq scene_swiatynia
-        dq scene_tunel
-        dq scene_torus
-        dq scene_gratki
-        dq scene_gratki_woda
-        dq scene_lampa
+        dq 0
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) dq display_label
+%define VK_CUE(scene, position, effect, label)
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
+scene_names_end:
+scene_count equ (scene_names_end - scene_names) / 8 - 1
 
+align 8
 scene_effects:
-        dq effect_znik
-        dq effect_head
-        dq effect_logo
-        dq effect_fade
-        dq effect_camera
-        dq effect_reflective
-        dq effect_twisted
-        dq effect_torus
-        dq effect_bump
-        dq effect_water
-        dq effect_object
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label)
+%define VK_CUE(scene, position, effect, label) dq label
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
 
-scene_oko:          db 'oko + szklo', 0
-scene_swiatynia:    db 'swiatynia city', 0
-scene_tunel:       db 'tunel + wygibasy', 0
-scene_torus:       db 'torus ustep village', 0
-scene_gratki:      db 'gratki', 0
-scene_gratki_woda: db 'gratki + woda', 0
-scene_lampa:       db 'nad czerwonym lampa', 0
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) token_label: db token, 0
+%define VK_CUE(scene, position, effect, label) label: db effect, 0
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
 
-effect_znik:       db 'Znik fade-in', 0
-effect_head:       db 'Texture-mapped head', 0
-effect_logo:       db 'Logo overlay', 0
-effect_fade:       db 'Palette fade', 0
-effect_camera:     db 'Camera fly-through', 0
-effect_reflective: db 'Reflective water', 0
-effect_twisted:    db 'Twisted landscape', 0
-effect_torus:      db 'Torus over water', 0
-effect_bump:       db '2D bump mapping', 0
-effect_water:      db '7-phase water', 0
-effect_object:     db 'Rotating object view', 0
+%define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label) display_label: db display, 0
+%define VK_CUE(scene, position, effect, label)
+%include "scene_catalog.def"
+%undef VK_CUE
+%undef VK_SCENE
 
 section .text
 
@@ -152,7 +155,7 @@ vk_progress_update:
         xor     r15d, r15d
         mov     r10d, 1
 .find_scene:
-        cmp     r10d, 11
+        cmp     r10d, scene_cue_count
         jae     .scene_found
         lea     r11, [rel scene_modpos]
         cmp     r12d, [r11 + r10 * 4]
@@ -167,15 +170,15 @@ vk_progress_update:
         mov     [rel progress_last_scene], r15d
         inc     dword [rel progress_transition_count]
 
+        lea     r10, [rel scene_ids]
+        movzx   eax, byte [r10 + r15]
+        mov     [rsp + PROG_SCENE_ID], eax
         lea     r10, [rel scene_names]
-        mov     rax, [r10 + r15 * 8]
+        mov     rax, [r10 + rax * 8]
         mov     [rsp + PROG_SCENE_PTR], rax
         lea     r10, [rel scene_effects]
         mov     rax, [r10 + r15 * 8]
         mov     [rsp + PROG_EFFECT_PTR], rax
-        lea     r10, [rel scene_ids]
-        movzx   eax, byte [r10 + r15]
-        mov     [rsp + PROG_SCENE_ID], eax
 
         call    vk_audio_elapsed_seconds_impl
         movapd  xmm1, xmm0
@@ -212,14 +215,15 @@ vk_progress_update:
 %if VOODKA_DEBUG_TITLE
         mov     eax, [rsp + PROG_SCENE_ID]
         mov     [rsp + PROG_TITLE_VA], rax
+        mov     qword [rsp + PROG_TITLE_VA + 8], scene_count
         mov     rax, [rsp + PROG_SCENE_PTR]
-        mov     [rsp + PROG_TITLE_VA + 8], rax
-        mov     rax, [rsp + PROG_EFFECT_PTR]
         mov     [rsp + PROG_TITLE_VA + 16], rax
-        lea     rax, [rsp + PROG_TBUF]
+        mov     rax, [rsp + PROG_EFFECT_PTR]
         mov     [rsp + PROG_TITLE_VA + 24], rax
-        mov     eax, [rel progress_transition_count]
+        lea     rax, [rsp + PROG_TBUF]
         mov     [rsp + PROG_TITLE_VA + 32], rax
+        mov     eax, [rel progress_transition_count]
+        mov     [rsp + PROG_TITLE_VA + 40], rax
         lea     rcx, [rsp + PROG_TITLE]
         mov     edx, 256
         lea     r8, [rel progress_title_format]
@@ -233,19 +237,21 @@ vk_progress_update:
         call    SetWindowTextA
 .no_title:
 %endif
-        ; Six log arguments: the first four use registers and the final two
-        ; use the caller's Win64 stack slots.
+        ; Seven log arguments: the first four use registers and the final
+        ; three use the caller's Win64 stack slots.
         lea     rcx, [rel progress_log_format]
         mov     eax, [rsp + PROG_SCENE_ID]
         mov     edx, eax
-        mov     r8, [rsp + PROG_SCENE_PTR]
-        mov     r9, [rsp + PROG_EFFECT_PTR]
-        lea     rax, [rsp + PROG_TBUF]
+        mov     r8d, scene_count
+        mov     r9, [rsp + PROG_SCENE_PTR]
+        mov     rax, [rsp + PROG_EFFECT_PTR]
         mov     [rsp + 0x20], rax
-        mov     eax, r12d
+        lea     rax, [rsp + PROG_TBUF]
         mov     [rsp + 0x28], rax
-        mov     eax, [rel progress_transition_count]
+        mov     eax, r12d
         mov     [rsp + 0x30], rax
+        mov     eax, [rel progress_transition_count]
+        mov     [rsp + 0x38], rax
         call    vk_log_printf
 
 .done:

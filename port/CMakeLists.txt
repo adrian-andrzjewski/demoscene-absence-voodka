@@ -1021,12 +1021,14 @@ set_tests_properties(win32.pause_abi PROPERTIES TIMEOUT 10)
 # per-frame timeline calls, elapsed formatting, and transition-only logging.
 add_executable(win32_progress_abi_probe
     tools/validate/win32_progress_abi_probe.cpp
+    platform/progress.cpp
     platform/bridge_progress.asm
     core/eos_replace/win32_log_format.asm)
 target_compile_definitions(win32_progress_abi_probe PRIVATE
-    NOMINMAX WIN32_LEAN_AND_MEAN)
+    NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_REFERENCE_BUILD=1)
 target_include_directories(win32_progress_abi_probe PRIVATE
-    platform core/inc core/eos_replace)
+    platform core/inc core/eos_replace
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_link_libraries(win32_progress_abi_probe PRIVATE kernel32 user32)
 add_test(NAME win32.progress_abi COMMAND win32_progress_abi_probe)
 set_tests_properties(win32.progress_abi PROPERTIES TIMEOUT 10)
@@ -1041,6 +1043,7 @@ target_compile_definitions(win32_application_abi_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_application_abi_probe PRIVATE
     platform core/inc core/eos_replace
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_BINARY_DIR}/generated")
 target_link_libraries(win32_application_abi_probe PRIVATE kernel32)
 add_test(NAME win32.application_abi COMMAND win32_application_abi_probe)

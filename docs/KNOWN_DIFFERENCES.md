@@ -13,8 +13,9 @@ animation, rasterization, and outros, see docs/P4_P8_SCENES.md.
 - **Scene sync: matches.** All eight part transitions in the port occur at
   the same module positions as the original (least-squares residual <= ~1.7 s
   ~ 18 rows over 4 minutes; `reference/captures/README.md` has the table).
-  `kPartStartModPos` in `app.cpp` is validated; ModPos = (order<<8)|row
-  confirmed against the original's scene behavior.
+  The Demo-owned `scene_catalog.def` provides each scene start and handoff;
+  its selector mappings are validated against the original scene behavior.
+  ModPos = (order<<8)|row, confirmed from the original's scene behavior.
 - **Playback rate: the original plays ~5% slower.** Under DOSBox/SB16 the
   original's wall-clock scene times fit `W = B + M/0.950` (r = 0.950 vs
   the modern player's nominal ProTracker timeline). The demo stays internally in sync in
@@ -115,9 +116,10 @@ all fixed and verified by frame recording (`--record` + palette/pixel diff):
     `round(v*255/63)` exactly (`(v*255+31)/63`) in both - the linear mapping
     the VGA DAC's analog output implements.
 19. **`--scene torus-ustep-village` once seeked 2 orders early** (the historical
-    `--part 5` selector used `kPartStartModPos[4]` = 0x1200 =
-    processorek Nevosolek (P4)'s outro start; processorek Nevosolek (P4) exited at >= 0x1400). Fixed to 0x1400; progress.cpp
-    gained the missing "processorek Nevosolek (P4) tull outro" scene row (kept with processorek Nevosolek (P4)'s restore).
+    `--part 5` selector used the wrong 0x1200 P4 outro boundary; processorek
+    Nevosolek (P4) exits at >= 0x1400). Fixed to 0x1400. The Demo scene
+    catalog now records the P4 outro cue at 0x1200 and P5's seek/handoff at
+    0x1400; exact NASM and reference C++ progress probes compare all cue logs.
 20. **gratki (P6) exit compared a dword at the word var `ModPos`** (worked only
     because the adjacent `framebuffer_off` low word is 0). Now a word
     compare.

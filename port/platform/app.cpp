@@ -914,7 +914,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         } else if (cmd.find("--scene") != std::string::npos) {
             std::string token = tokenAfter("--scene");
             int scenePart = vk::scenePartFromToken(token.c_str());
-            if (scenePart >= 1 && scenePart <= 8) {
+            if (scenePart >= 1 &&
+                scenePart <= static_cast<int>(vk::kSceneCatalogCount)) {
                 vk::SceneId id = static_cast<vk::SceneId>(scenePart);
                 uint32_t start = vk::sceneStartModPos(id);
                 uint32_t reached = vk::audioSeekRows(start);
@@ -924,7 +925,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             } else {
                 vk::logPrint("[app] invalid --scene selector '%s'\n", token.c_str());
             }
-        } else if ((v = numAfter("--part")) >= 1 && v <= 8) {
+        } else if ((v = numAfter("--part")) >= 1 &&
+                   v <= static_cast<long>(vk::kSceneCatalogCount)) {
             vk::SceneId id = static_cast<vk::SceneId>(v);
             uint32_t start = vk::sceneStartModPos(id);
             uint32_t reached = vk::audioSeekRows(start);

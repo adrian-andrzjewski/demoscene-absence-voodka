@@ -8,7 +8,8 @@
 ; only sequences the swiatynia city (P2) stage: camera path selection, world angle adders, the
 ; two frame loops (Main world / Main2 water), the sun sprite, and the drops.
 ;
-; Timeline (ModPos): swiatynia city (P2) spans 0x0400..0x0B40 (per app.cpp kPartStartModPos).
+; Timeline (ModPos): swiatynia city (P2) spans 0x0400..0x0B40
+; (Demo scene_catalog.def).
 ;   Main  : world fly-through (camera from trasa/widoki), exits at >0x730.
 ;   wodda : fade + pikus water picture; Main2 loops camera+world until 0xB3F.
 ;

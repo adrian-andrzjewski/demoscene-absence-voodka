@@ -26,27 +26,18 @@ namespace {
 struct Scene {
     uint32_t modpos;     // first ModPos at which this scene is active
     SceneId  id;         // canonical scene identity
-    const char* scene;   // scene name
     const char* effect;  // major effect within the scene (may be element)
 };
 
-// Ascending by modpos. The boundary values come from the same timeline the
-// parts use (see app.cpp kPartStartModPos + per-part ModPos thresholds).
+// One cue stream drives the exact bridge and this reference implementation.
 const Scene kScenes[] = {
-    { 0x0000, SceneId::OkoSzklo,             kOkoSzkloName,             "Znik fade-in"          },
-    { 0x0100, SceneId::OkoSzklo,             kOkoSzkloName,             "Texture-mapped head"   },
-    { 0x0200, SceneId::OkoSzklo,             kOkoSzkloName,             "Logo overlay"          },
-    { 0x0300, SceneId::OkoSzklo,             kOkoSzkloName,             "Palette fade"          },
-    { 0x0400, SceneId::SwiatyniaCity,       kSwiatyniaCityName,        "Camera fly-through"    },
-    { 0x0730, SceneId::SwiatyniaCity,       kSwiatyniaCityName,        "Reflective water"      },
-    { 0x0B40, SceneId::TunelWygibasy,       kTunelWygibasyName,        "Twisted landscape"     },
-    { 0x0D40, SceneId::ProcessorekNevosolek, kProcessorekNevosolekName, "Multi-object 3D viewer" },
-    { 0x1400, SceneId::TorusUstepVillage,   kTorusUstepVillageName,    "Torus over water"      },
-    { 0x1B40, SceneId::Gratki,              kGratkiName,               "2D bump mapping"       },
-    { 0x1C40, SceneId::GratkiWoda,          kGratkiWodaName,           "7-phase water"         },
-    { 0x2040, SceneId::NadCzerwonymLampa,   kNadCzerwonymLampaName,    "Rotating object view"  },
+#define VK_SCENE(symbol, id, token, display, start, end, entry, token_label, display_label)
+#define VK_CUE(scene, position, effect, label) {position, SceneId::scene, effect},
+#include "../demo/voodka/timeline/scene_catalog.def"
+#undef VK_CUE
+#undef VK_SCENE
 };
-const int kSceneCount = (int)(sizeof(kScenes) / sizeof(kScenes[0]));
+const int kSceneCount = static_cast<int>(sizeof(kScenes) / sizeof(kScenes[0]));
 
 HWND g_hwnd = nullptr;
 int  g_lastScene = -1;      // index of the last scene emitted (-1 = none yet)
@@ -112,21 +103,25 @@ void progressUpdate() {
     char title[256];
 #if defined(VOODKA_ASSEMBLY_PLATFORM)
     formatAssembly(title, sizeof title,
-                   "VOODKA (Absence) - Scene %d/8  %s  [%s]  t=%s  scene#%ld",
-                   scenePart(s.id), s.scene, s.effect, tbuf, g_transitionCount);
+                   "VOODKA (Absence) - Scene %d/%d  %s  [%s]  t=%s  scene#%ld",
+                   scenePart(s.id), static_cast<int>(kSceneCatalogCount),
+                   sceneName(s.id), s.effect, tbuf, g_transitionCount);
 #else
     snprintf(title, sizeof title,
-             "VOODKA (Absence) - Scene %d/8  %s  [%s]  t=%s  scene#%ld",
-             scenePart(s.id), s.scene, s.effect, tbuf, g_transitionCount);
+             "VOODKA (Absence) - Scene %d/%d  %s  [%s]  t=%s  scene#%ld",
+             scenePart(s.id), static_cast<int>(kSceneCatalogCount),
+             sceneName(s.id), s.effect, tbuf, g_transitionCount);
 #endif
     if (g_hwnd) SetWindowTextA(g_hwnd, title);
 #else
     if (g_hwnd) SetWindowTextW(g_hwnd, kProductionWindowTitle);
 #endif
 
-    logPrint("[scene] part=%d/8 scene=\"%s\" effect=\"%s\" elapsed=%s "
+    logPrint("[scene] part=%d/%d scene=\"%s\" effect=\"%s\" elapsed=%s "
              "modpos=0x%x scene_index=%ld\n",
-             scenePart(s.id), s.scene, s.effect, tbuf, mp, g_transitionCount);
+             scenePart(s.id), static_cast<int>(kSceneCatalogCount),
+             sceneName(s.id), s.effect, tbuf, mp,
+             g_transitionCount);
 }
 
 #if defined(VOODKA_REFERENCE_BUILD)

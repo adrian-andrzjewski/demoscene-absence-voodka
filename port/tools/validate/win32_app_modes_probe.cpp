@@ -1,6 +1,8 @@
 // win32_app_modes_probe.cpp - deterministic NASM app-mode witness.
 
 #include <cstdint>
+#include <cstddef>
+#include <cstring>
 #include "demo_entry.h"
 #include "scene_names.h"
 #include "voodka_abi.h"
@@ -151,19 +153,38 @@ int main() {
 
     const struct {
         const char* commandLine;
+        const char* token;
+        const char* display;
+        const char* entry;
         uint32_t part;
         uint32_t modpos;
+        uint32_t endModPos;
     } namedScenes[] = {
-        { "--scene oko-szklo", 1, 0x0000 },
-        { "--scene swiatynia-city", 2, 0x0400 },
-        { "--scene tunel-wygibasy", 3, 0x0B40 },
-        { "--scene processorek-nevosolek", 4, 0x0D40 },
-        { "--scene torus-ustep-village", 5, 0x1400 },
-        { "--scene gratki", 6, 0x1B40 },
-        { "--scene gratki-woda", 7, 0x1C40 },
-        { "--scene nad-czerwonym-lampa", 8, 0x2040 },
+        { "--scene oko-szklo", "oko-szklo", "oko + szklo", "scene_oko_szklo", 1, 0x0000, 0x0400 },
+        { "--scene swiatynia-city", "swiatynia-city", "swiatynia city", "scene_swiatynia_city", 2, 0x0400, 0x0B40 },
+        { "--scene tunel-wygibasy", "tunel-wygibasy", "tunel + wygibasy", "scene_tunel_wygibasy", 3, 0x0B40, 0x0D40 },
+        { "--scene processorek-nevosolek", "processorek-nevosolek", "processorek Nevosolek", "scene_processorek_nevosolek", 4, 0x0D40, 0x1400 },
+        { "--scene torus-ustep-village", "torus-ustep-village", "torus ustep village", "scene_torus_ustep_village", 5, 0x1400, 0x1B40 },
+        { "--scene gratki", "gratki", "gratki", "scene_gratki", 6, 0x1B40, 0x1C40 },
+        { "--scene gratki-woda", "gratki-woda", "gratki + woda", "scene_gratki_woda", 7, 0x1C40, 0x2040 },
+        { "--scene nad-czerwonym-lampa", "nad-czerwonym-lampa", "nad czerwonym lampa", "scene_nad_czerwonym_lampa", 8, 0x2040, 0x2708 },
     };
-    for (const auto& scene : namedScenes) {
+    if (vk::kSceneCatalogCount != sizeof(namedScenes) / sizeof(namedScenes[0]))
+        return 35;
+    for (std::size_t i = 0; i < sizeof(namedScenes) / sizeof(namedScenes[0]); ++i) {
+        const auto& scene = namedScenes[i];
+        const auto& definition = vk::kSceneCatalog[i];
+        if (vk::scenePart(definition.id) != static_cast<int>(scene.part) ||
+            std::strcmp(definition.token, scene.token) != 0 ||
+            std::strcmp(definition.name, scene.display) != 0 ||
+            std::strcmp(definition.entrySymbol, scene.entry) != 0 ||
+            definition.startModPos != scene.modpos ||
+            definition.endModPos != scene.endModPos ||
+            vk::sceneStartModPos(definition.id) != scene.modpos ||
+            vk::sceneEndModPos(definition.id) != scene.endModPos ||
+            vk::scenePartFromToken(scene.token) != static_cast<int>(scene.part))
+            return 36;
+
         if (!parse(scene.commandLine)) return 23;
         resetState();
         if (asm_voodka_apply_entry_seek() != 1 || g.seekKind != 5 ||

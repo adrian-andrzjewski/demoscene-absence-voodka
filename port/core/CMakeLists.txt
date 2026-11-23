@@ -152,6 +152,18 @@ set(_voodka_p8_asm_dependencies
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/scanline_setup.inc")
 set_source_files_properties(parts/p8.asm PROPERTIES
     OBJECT_DEPENDS "${_voodka_p8_asm_dependencies}")
+
+# The Demo scene catalog is a shared C++/NASM input. NASM does not reliably
+# report nested include dependencies to CMake, so make every exact consumer
+# rebuild when catalog rows change.
+set(_voodka_scene_catalog
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline/scene_catalog.def")
+set_source_files_properties(
+    eos_replace/boot.asm
+    eos_replace/win32_app_modes.asm
+    ../platform/bridge_application.asm
+    ../platform/bridge_progress.asm
+    PROPERTIES OBJECT_DEPENDS "${_voodka_scene_catalog}")
 set_source_files_properties(parts/p2.asm parts/p5.asm parts/p7.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/water_ripple_step.inc")
 set_source_files_properties(../platform/p4_raster.asm PROPERTIES
@@ -165,6 +177,7 @@ target_include_directories(voodka_demo_voodka PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/parts"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine"
     "${CMAKE_CURRENT_SOURCE_DIR}/data"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
 )
 
 # sine tables are generated at configure->build time before assembling
