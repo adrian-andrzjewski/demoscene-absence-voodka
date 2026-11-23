@@ -1,4 +1,4 @@
-; Test-only ABI manifest for the versioned render sidecars in render_state.h.
+; Test-only ABI manifest for Engine and Demo render contracts.
 ; The C++ test compares each exported value with sizeof/offsetof and shared IDs.
 
 BITS 64
@@ -6,6 +6,7 @@ DEFAULT REL
 
 %include "render_state.inc"
 %include "demo_scene_ids.inc"
+%include "demo_render_contract.inc"
 
 section .rdata align=4
 
@@ -107,7 +108,7 @@ vk_render_contract_abi_manifest:
         dd VK_RENDER_SAMPLER_FILTER_BILINEAR, VK_RENDER_SAMPLER_FILTER_TRILINEAR
         dd VK_RENDER_SAMPLER_FILTER_ANISOTROPIC, VK_RENDER_SAMPLER_FILTER_EWA
         dd VK_RENDER_WRAP_REPEAT, VK_RENDER_WRAP_CLAMP
-        dd VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY
+        dd VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY
         dd VK_RENDER_VIEW_FLAG_PALETTE_DEPENDENT, VK_RENDER_TARGET_FLAG_WRITABLE
         dd VK_RENDER_SCENE_P1, VK_RENDER_SCENE_P2, VK_RENDER_SCENE_P3
         dd VK_RENDER_SCENE_P4, VK_RENDER_SCENE_P5, VK_RENDER_SCENE_P6

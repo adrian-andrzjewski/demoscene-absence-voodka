@@ -3,7 +3,7 @@
 BITS 64
 DEFAULT REL
 
-%include "render_state.inc"
+%include "demo_render_contract.inc"
 
 section .rdata align=8
 

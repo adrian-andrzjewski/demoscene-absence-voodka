@@ -90,7 +90,7 @@ set(VOODKA_DEMO_ASM
     engine/vprep.asm
     engine/p2path.asm
     engine/p2world.asm
-    engine/world_profile.asm
+    ../demo/voodka/render/world_profile.asm
     engine/p2draw.asm
     engine/p2loop.asm
     parts/p1.asm
@@ -130,6 +130,12 @@ target_link_libraries(voodka_demo_voodka PUBLIC
     voodka_xz_decoder)
 set_source_files_properties(engine/p2draw.asm engine/p2loop.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
+set_property(SOURCE engine/p2loop.asm APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
+set_source_files_properties(
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render/world_profile.asm"
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 set_source_files_properties("${VOODKA_EMBEDDED_ASM}" PROPERTIES
     OBJECT_DEPENDS "${VOODKA_PAYLOAD};${VOODKA_PAYLOAD_SIZES}")
 target_compile_options(voodka_demo_voodka PRIVATE

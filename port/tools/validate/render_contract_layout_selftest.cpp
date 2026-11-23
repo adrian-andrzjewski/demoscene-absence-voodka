@@ -1,6 +1,7 @@
-// render_contract_layout_selftest.cpp - compare the C and NASM sidecar ABIs.
+// render_contract_layout_selftest.cpp - compare the C and NASM render ABIs.
 
 #include "../../core/engine/render_state.h"
+#include "../../demo/voodka/render/demo_render_contract.h"
 #include "../../demo/voodka/render/demo_scene_ids.h"
 #include "../../demo/voodka/timeline/scene_catalog.h"
 #include "../../platform/enhanced_renderer.h"
@@ -257,7 +258,7 @@ int main() {
         VK_RENDER_SAMPLER_FILTER_BILINEAR, VK_RENDER_SAMPLER_FILTER_TRILINEAR,
         VK_RENDER_SAMPLER_FILTER_ANISOTROPIC, VK_RENDER_SAMPLER_FILTER_EWA,
         VK_RENDER_WRAP_REPEAT, VK_RENDER_WRAP_CLAMP,
-        VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY,
+        VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY,
         VK_RENDER_VIEW_FLAG_PALETTE_DEPENDENT, VK_RENDER_TARGET_FLAG_WRITABLE,
         VK_RENDER_SCENE_P1, VK_RENDER_SCENE_P2, VK_RENDER_SCENE_P3,
         VK_RENDER_SCENE_P4, VK_RENDER_SCENE_P5, VK_RENDER_SCENE_P6,

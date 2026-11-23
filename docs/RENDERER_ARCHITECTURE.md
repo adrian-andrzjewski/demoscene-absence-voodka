@@ -600,10 +600,12 @@ scene performance threshold or prove whole-demo speedup.
 #### P1 implementation decisions and evidence
 
 `VoodkaVrWorldProfileV1` is an 80-byte versioned C/NASM contract declared in
-[`render_state.h`](../port/core/engine/render_state.h) and mirrored in
-[`render_state.inc`](../port/core/engine/render_state.inc). C++ size/offset
-assertions guard the layout. Immutable P2/P5 descriptors live in
-[`world_profile.asm`](../port/core/engine/world_profile.asm): both use a
+[`demo_render_contract.h`](../port/demo/voodka/render/demo_render_contract.h)
+and mirrored in
+[`demo_render_contract.inc`](../port/demo/voodka/render/demo_render_contract.inc).
+C++ size/offset assertions and the shared C/NASM manifest guard the layout.
+Immutable P2/P5 descriptors live in
+[`world_profile.asm`](../port/demo/voodka/render/world_profile.asm): both use a
 48-byte record, visibility at `+0`, XYZ at `+4/+8/+12`, object slot at `+16`,
 texture slot at `+44`, and angles at `+20`. Both retain visibility threshold 1,
 stable far-to-near painter order, four-byte object entries (four slots),

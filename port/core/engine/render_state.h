@@ -18,10 +18,6 @@ enum {
     VK_RENDER_SCRATCH_SORT_ADDRS = 16384,
     VK_RENDER_SCRATCH_SORT_BUCKETS = 16512,
     VK_RENDER_SCRATCH_SORT_BUCKET_BYTES = 4800,
-    VK_VR_WORLD_PROFILE_VERSION_1 = 1,
-    VK_VR_WORLD_PROFILE_V1_SIZE = 80,
-    VK_VR_WORLD_SORT_NEAR_TO_FAR = -1,
-    VK_VR_WORLD_SORT_FAR_TO_NEAR = 1,
     VK_RENDER_FRAME_DESC_VERSION_1 = 1,
     VK_RENDER_FRAME_DESC_V1_SIZE = 96,
     VK_RENDER_SCENE_PROFILE_VERSION_1 = 1,
@@ -34,7 +30,6 @@ enum {
     VK_RENDER_TEXTURE_VIEW_V1_SIZE = 64,
     VK_RENDER_MATERIAL_VIEW_VERSION_1 = 1,
     VK_RENDER_MATERIAL_VIEW_V1_SIZE = 88,
-    VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY = 10,
     VK_RENDER_BACKEND_EXACT = 0,
     VK_RENDER_BACKEND_ENHANCED_GEOMETRY = 1,
     VK_RENDER_BACKEND_COMPATIBILITY_PRESENTATION = 2,
@@ -188,30 +183,6 @@ enum {
     VK_RENDER_INDEXED_EFFECT_PALETTE_EVENTS = 1u << 9,
     VK_RENDER_INDEXED_EFFECT_KNOWN_MASK = (1u << 10) - 1u,
 };
-
-// Scene-owned contract for the shared P2/P5 world walk. Offsets are byte
-// offsets in the world record and object/texture tables. The renderer reads
-// only the fields covered by `size`; version 1 occupies 80 bytes.
-typedef struct VoodkaVrWorldProfileV1 {
-    uint32_t size;
-    uint32_t version;
-    uint32_t world_record_stride_bytes;
-    uint32_t visible_offset_bytes;
-    uint32_t position_offset_bytes[3];
-    uint32_t object_slot_offset_bytes;
-    uint32_t texture_slot_offset_bytes;
-    int32_t minimum_visible_depth;
-    uint32_t sort_depth_shift;
-    int32_t sort_direction;
-    uint32_t object_table_stride_bytes;
-    int32_t object_slot_bias;
-    uint32_t object_slot_count;
-    uint32_t texture_table_stride_bytes;
-    int32_t texture_slot_bias;
-    uint32_t texture_slot_count;
-    uint32_t max_world_records;
-    uint32_t angles_offset_bytes;
-} VoodkaVrWorldProfileV1;
 
 typedef struct VoodkaRenderMaterial {
     const uint8_t* texture0;
@@ -543,28 +514,6 @@ typedef struct VoodkaRenderIndexedCompatibilityProfileV1 {
     uint32_t reserved;
 } VoodkaRenderIndexedCompatibilityProfileV1;
 
-// Shared P2/P5 world-loop entry points. The legacy entry retains its original
-// ten-argument ABI; new scene code supplies an immutable, sized profile.
-void vk_vr_world_render_frame(
-    uint8_t* base, int32_t* world, int32_t count, int32_t* world_zet,
-    int32_t* world_kol, const uint32_t* objects, const uint16_t* textures,
-    int32_t* trace, VoodkaRenderFrameContext* frame,
-    VoodkaRenderWorkerContext* worker);
-int32_t vk_vr_world_render_frame_profiled(
-    uint8_t* base, int32_t* world, int32_t count, int32_t* world_zet,
-    int32_t* world_kol, const uint32_t* objects, const uint16_t* textures,
-    int32_t* trace, VoodkaRenderFrameContext* frame,
-    VoodkaRenderWorkerContext* worker,
-    const VoodkaVrWorldProfileV1* profile);
-int32_t vk_vr_world_render_frame_scene_v1(
-    uint8_t* base, int32_t* world, int32_t count, int32_t* world_zet,
-    int32_t* world_kol, const uint32_t* objects, const uint16_t* textures,
-    int32_t* trace, VoodkaRenderFrameContext* frame,
-    VoodkaRenderWorkerContext* worker,
-    const VoodkaVrWorldProfileV1* profile, uint32_t scene_id,
-    uint32_t mod_pos, uint32_t retrace_delta);
-extern const VoodkaVrWorldProfileV1 vk_vr_world_profile_p2;
-extern const VoodkaVrWorldProfileV1 vk_vr_world_profile_p5;
 /* Decode one packed object from `base + file_offset` and publish it in the
  * selector-backed loader table. The loader owns its scratch allocations. */
 void vk_load_object(uint8_t* base, uint32_t file_offset, uint16_t selector);
@@ -606,24 +555,6 @@ static_assert(offsetof(VoodkaRenderWorkerContext, worker_index) == 8);
 static_assert(offsetof(VoodkaRenderWorkerContext, scratch_bytes) == 12);
 static_assert(offsetof(VoodkaRenderWorkerContext, scratch) == 64);
 static_assert(sizeof(VoodkaRenderWorkerContext) == 131136);
-
-static_assert(sizeof(VoodkaVrWorldProfileV1) == VK_VR_WORLD_PROFILE_V1_SIZE);
-static_assert(offsetof(VoodkaVrWorldProfileV1, world_record_stride_bytes) == 8);
-static_assert(offsetof(VoodkaVrWorldProfileV1, visible_offset_bytes) == 12);
-static_assert(offsetof(VoodkaVrWorldProfileV1, position_offset_bytes) == 16);
-static_assert(offsetof(VoodkaVrWorldProfileV1, object_slot_offset_bytes) == 28);
-static_assert(offsetof(VoodkaVrWorldProfileV1, texture_slot_offset_bytes) == 32);
-static_assert(offsetof(VoodkaVrWorldProfileV1, minimum_visible_depth) == 36);
-static_assert(offsetof(VoodkaVrWorldProfileV1, sort_depth_shift) == 40);
-static_assert(offsetof(VoodkaVrWorldProfileV1, sort_direction) == 44);
-static_assert(offsetof(VoodkaVrWorldProfileV1, object_table_stride_bytes) == 48);
-static_assert(offsetof(VoodkaVrWorldProfileV1, object_slot_bias) == 52);
-static_assert(offsetof(VoodkaVrWorldProfileV1, object_slot_count) == 56);
-static_assert(offsetof(VoodkaVrWorldProfileV1, texture_table_stride_bytes) == 60);
-static_assert(offsetof(VoodkaVrWorldProfileV1, texture_slot_bias) == 64);
-static_assert(offsetof(VoodkaVrWorldProfileV1, texture_slot_count) == 68);
-static_assert(offsetof(VoodkaVrWorldProfileV1, max_world_records) == 72);
-static_assert(offsetof(VoodkaVrWorldProfileV1, angles_offset_bytes) == 76);
 
 static_assert(sizeof(VoodkaRenderTargetViewV1) == VK_RENDER_TARGET_VIEW_V1_SIZE);
 static_assert(offsetof(VoodkaRenderTargetViewV1, pixels) == 8);

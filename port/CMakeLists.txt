@@ -439,7 +439,8 @@ target_compile_definitions(enhanced_renderer_selftest PRIVATE
     VOODKA_ENHANCED_RENDERER_TESTING)
 target_include_directories(enhanced_renderer_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
-    "${CMAKE_SOURCE_DIR}/core/engine")
+    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render")
 add_test(NAME enhanced_renderer.unit COMMAND enhanced_renderer_selftest --serial)
 add_test(NAME enhanced_renderer.parallel
     COMMAND enhanced_renderer_selftest --parallel)
@@ -625,7 +626,7 @@ add_library(vr_world_loop_core_objects STATIC
     core/engine/p2loop.asm
     core/engine/p2world.asm
     core/engine/p5world_test.asm
-    core/engine/world_profile.asm
+    demo/voodka/render/world_profile.asm
     core/engine/simd_dispatch.asm
     core/engine/vvis.asm
     core/engine/cammat.asm
@@ -643,12 +644,17 @@ add_dependencies(vr_world_loop_core_objects voodka_sin)
 set_source_files_properties(
     core/engine/p2draw.asm core/engine/p2loop.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc")
+set_property(SOURCE core/engine/p2loop.asm APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
+set_source_files_properties(demo/voodka/render/world_profile.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 target_include_directories(vr_world_loop_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/core/data"
     "${CMAKE_SOURCE_DIR}/core/parts"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render"
 )
 add_executable(vr_world_loop_selftest tools/validate/p2loop_selftest.cpp)
 target_compile_definitions(vr_world_loop_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -656,15 +662,15 @@ target_include_directories(vr_world_loop_selftest PRIVATE "${CMAKE_SOURCE_DIR}/p
 target_link_libraries(vr_world_loop_selftest PRIVATE vr_world_loop_core_objects)
 add_test(NAME vr_world_loop.crosscheck COMMAND vr_world_loop_selftest)
 
-# Versioned sidecar ABI: compare every C size/offset and shared policy ID to
-# the constants NASM sees, without changing the established render-state ABI.
+# Engine and Demo render ABI: compare every C size/offset and shared policy ID
+# to the constants NASM sees across the generic and scene-owned contracts.
 add_executable(renderer_contract_layout_selftest
     tools/validate/render_contract_layout_selftest.cpp
     core/engine/render_contract_abi.asm
 )
 set_source_files_properties(core/engine/render_contract_abi.asm PROPERTIES
     OBJECT_DEPENDS
-        "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_scene_ids.inc;${CMAKE_SOURCE_DIR}/demo/voodka/timeline/scene_catalog.def")
+        "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_scene_ids.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc;${CMAKE_SOURCE_DIR}/demo/voodka/timeline/scene_catalog.def")
 target_compile_definitions(renderer_contract_layout_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(renderer_contract_layout_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine"
@@ -720,6 +726,7 @@ target_include_directories(renderer_scene_mesh_plan_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/core/parts"
     "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render"
 )
 add_test(NAME renderer_contract.mesh_plan COMMAND renderer_scene_mesh_plan_selftest)
 
@@ -1093,7 +1100,8 @@ set_tests_properties(win32.app_startup PROPERTIES TIMEOUT 10)
 add_executable(voodka_abi_header_c_probe
     tools/validate/voodka_abi_header_c.c)
 target_include_directories(voodka_abi_header_c_probe PRIVATE
-    core/inc "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
+    core/inc "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render")
 add_test(NAME abi.header_c COMMAND voodka_abi_header_c_probe)
 
 # Validation witness: exercise the shipped NASM host's logging,

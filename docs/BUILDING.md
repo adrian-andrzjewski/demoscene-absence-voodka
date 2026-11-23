@@ -108,7 +108,7 @@ VIRTUAL.exe         the standalone VR-engine test viewer (Esc quits; --check loa
 asset_viewer.exe   the V3D/V3M asset viewer (loads all 9 3D models from data/vodka.dat)
 asset_viewer_selftest.exe  parse-only validation (CTest v3d.viewer_parse)
 vr_world_loop_selftest.exe P2/P5 profile, visibility, stable-sort, and draw-trace cross-check (CTest vr_world_loop.crosscheck)
-renderer_contract_layout_selftest.exe checks versioned C/NASM sidecar sizes, field offsets, and shared IDs (CTest renderer_contract.layout)
+renderer_contract_layout_selftest.exe checks Engine and Demo C/NASM render sizes, field offsets, and shared IDs (CTest renderer_contract.layout)
 data/               staged runtime assets required by reference/viewer tools
 embedded_payload_check.exe  verifies one compressed payload and exact decoded bytes
 *_selftest.exe      cross-check test binaries + tools

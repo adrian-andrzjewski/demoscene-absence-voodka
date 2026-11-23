@@ -654,9 +654,11 @@ v/f counts match the documented format.
   `virsort_shift` global. The key remains the signed low 16 bits shifted by the
   profile value and sorts far-to-near.
 - **World profile ABI**: `VoodkaVrWorldProfileV1` is an 80-byte, versioned
-  C/NASM record declared by `core/engine/render_state.h` and
-  `core/engine/render_state.inc`. `core/engine/world_profile.asm` owns immutable
-  P2/P5 descriptors. The profiled loop validates record offsets/stride,
+  C/NASM record declared by `port/demo/voodka/render/demo_render_contract.h`
+  and `demo_render_contract.inc`. `port/demo/voodka/render/world_profile.asm`
+  owns immutable P2/P5 descriptors; the generic frame and worker records it
+  borrows remain Engine-owned in `port/core/engine/render_state.h/.inc`. The
+  profiled loop validates record offsets/stride,
   object/texture table strides and slot counts, sort policy, and the 256-record
   worker bound once per frame, then caches values in the existing worker
   scratch. It does not allocate in the frame loop. The old ten-argument

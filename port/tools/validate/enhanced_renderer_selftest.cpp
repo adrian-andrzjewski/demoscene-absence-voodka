@@ -2,6 +2,7 @@
 #include "enhanced_geometry_math.h"
 #include "enhanced_tile_binner.h"
 #include "render_resource_adapter.h"
+#include "demo_render_contract.h"
 
 #include <algorithm>
 #include <array>
@@ -3031,7 +3032,7 @@ bool testSceneFrameContract() {
     surface.frame.current_target =
         reinterpret_cast<uintptr_t>(currentTarget.data());
     const std::vector<uint8_t> texture1 = solidTexture(29);
-    std::array<uint64_t, VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY> textureBases{};
+    std::array<uint64_t, VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> textureBases{};
     textureBases[3] = reinterpret_cast<uintptr_t>(texture1.data());
     VoodkaVrWorldProfileV1 profile{};
     profile.size = VK_VR_WORLD_PROFILE_V1_SIZE;
@@ -3039,7 +3040,7 @@ bool testSceneFrameContract() {
     profile.sort_depth_shift = 4;
     profile.sort_direction = VK_VR_WORLD_SORT_FAR_TO_NEAR;
     profile.texture_table_stride_bytes = sizeof(uint16_t);
-    profile.texture_slot_count = VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY;
+    profile.texture_slot_count = VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY;
     const VoodkaEnhancedRendererOptions config{
         VK_ENHANCED_RENDERER_TILED, 1, 0, VK_ENHANCED_FILTER_NEAREST, 1,
         VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
@@ -3134,7 +3135,7 @@ bool testSceneFrameContract() {
                    enhancedTexture->palette_epoch == descriptor->palette_epoch &&
                    vk_enhanced_test_scene_texture_view_v1(0) != nullptr &&
                    vk_enhanced_test_scene_texture_view_v1(
-                       VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY) == nullptr &&
+                       VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY) == nullptr &&
                    vk_enhanced_test_scene_frame_desc_v1() == descriptor,
                "scene contract stable storage",
                "adapted texture or descriptor lifetime differs"))
@@ -3208,46 +3209,46 @@ bool testSceneFrameContract() {
     VoodkaVrWorldProfileV1 invalidProfile = profile;
     invalidProfile.version = VK_VR_WORLD_PROFILE_VERSION_1 + 1;
     if (!rejectSceneSetup("scene contract version rejection", VK_RENDER_SCENE_P5,
-                          VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY, invalidProfile))
+                          VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY, invalidProfile))
         return false;
     invalidProfile = profile;
     invalidProfile.size = VK_VR_WORLD_PROFILE_V1_SIZE - 1;
     if (!rejectSceneSetup("scene contract size rejection", VK_RENDER_SCENE_P5,
-                          VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY, invalidProfile))
+                          VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY, invalidProfile))
         return false;
     invalidProfile = profile;
     invalidProfile.texture_slot_count =
-        VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY + 1;
+        VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY + 1;
     if (!rejectSceneSetup("scene contract capacity rejection", VK_RENDER_SCENE_P5,
-                          VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY + 1,
+                          VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY + 1,
                           invalidProfile))
         return false;
     invalidProfile = profile;
     invalidProfile.texture_slot_count -= 1;
     if (!rejectSceneSetup("scene contract slot mismatch rejection",
                           VK_RENDER_SCENE_P5,
-                          VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY,
+                          VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY,
                           invalidProfile))
         return false;
     invalidProfile = profile;
     invalidProfile.texture_table_stride_bytes = 1;
     if (!rejectSceneSetup("scene contract stride rejection", VK_RENDER_SCENE_P5,
-                          VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY, invalidProfile))
+                          VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY, invalidProfile))
         return false;
     invalidProfile = profile;
     invalidProfile.sort_depth_shift += 1;
     if (!rejectSceneSetup("scene contract scene range rejection",
                           VK_RENDER_SCENE_P5,
-                          VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY,
+                          VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY,
                           invalidProfile))
         return false;
     invalidProfile = profile;
     invalidProfile.sort_direction = 0;
     if (!rejectSceneSetup("scene contract enum rejection", VK_RENDER_SCENE_P5,
-                          VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY, invalidProfile))
+                          VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY, invalidProfile))
         return false;
     if (!rejectSceneSetup("scene contract scene ID rejection", 99,
-                          VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY, profile))
+                          VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY, profile))
         return false;
     constexpr std::array<uint32_t, 6> kCompatibilityOnlyScenes = {
         VK_RENDER_SCENE_P1, VK_RENDER_SCENE_P3, VK_RENDER_SCENE_P4,
@@ -3256,7 +3257,7 @@ bool testSceneFrameContract() {
     for (uint32_t sceneId : kCompatibilityOnlyScenes) {
         if (!rejectSceneSetup("compatibility-only scene geometry rejection",
                               sceneId,
-                              VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY, profile))
+                              VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY, profile))
             return false;
     }
     std::puts("[enhanced_renderer] P5 scene entry adapts slot-indexed legacy views and consumes the selected enhanced material for one frame");

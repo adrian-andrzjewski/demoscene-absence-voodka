@@ -1241,13 +1241,13 @@ public:
         VoodkaRenderPaletteViewV1 palette{};
         VoodkaRenderSceneProfileV1 profile{};
         std::array<VoodkaRenderTextureViewV1,
-                   VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY> textures{};
+                   VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> textures{};
         std::array<VoodkaRenderMaterialViewV1,
-                   VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY> materials{};
+                   VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> materials{};
         std::array<VoodkaEnhancedTextureViewV1,
-                   VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY> enhancedTextures{};
+                   VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> enhancedTextures{};
         std::array<VoodkaEnhancedSamplerStateV1,
-                   VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY> enhancedSamplers{};
+                   VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> enhancedSamplers{};
         uint32_t enhancedTextureMask = 0;
     };
 
@@ -1944,7 +1944,7 @@ public:
             worldProfile->version != VK_VR_WORLD_PROFILE_VERSION_1 ||
             textureCount == 0 ||
             worldProfile->texture_slot_count != textureCount ||
-            textureCount > VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY ||
+            textureCount > VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY ||
             worldProfile->texture_table_stride_bytes != sizeof(uint16_t) ||
             worldProfile->sort_depth_shift !=
                 (sceneId == VK_RENDER_SCENE_P5 ? 4u : 0u) ||

@@ -182,7 +182,7 @@ section .text
 global vk_virsort
 vk_virsort:
         movzx   r9d, byte [rel virsort_shift] ; legacy callers retain the old selector
-        mov     r10d, VK_VR_WORLD_SORT_FAR_TO_NEAR
+        mov     r10d, VK_RENDER_SORT_DIRECTION_FAR_TO_NEAR
         jmp     vk_virsort_impl
 
 global vk_virsort_profiled

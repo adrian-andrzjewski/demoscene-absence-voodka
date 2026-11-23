@@ -1,6 +1,7 @@
 // Validate static P4/P8 mesh-group and material adapters emitted by NASM.
 #include "../../core/engine/render_state.h"
 #include "../../demo/voodka/render/demo_scene_ids.h"
+#include "../../demo/voodka/render/demo_render_contract.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -80,7 +81,7 @@ bool validatePlan(const VoodkaRenderSceneMeshPlanV1& plan,
         if (material.struct_size != VK_RENDER_MESH_MATERIAL_V1_SIZE ||
             material.version != VK_RENDER_MESH_MATERIAL_VERSION_1 ||
             material.material_id != expected.id ||
-            material.texture_slot >= VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY ||
+            material.texture_slot >= VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY ||
             material.texture_slot != expected.textureSlot ||
             material.shading_operation != VK_RENDER_MATERIAL_OP_INDEX_OFFSET ||
             material.sampler_filter != VK_RENDER_SAMPLER_FILTER_NEAREST ||

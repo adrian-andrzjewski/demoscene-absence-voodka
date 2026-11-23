@@ -32,6 +32,7 @@ DEFAULT REL
 
 %include "eos.inc"
 %include "render_state.inc"
+%include "demo_render_contract.inc"
 %include "render_profile.inc"
 
 extern vk_calc_visibility
@@ -324,7 +325,7 @@ vk_vr_world_render_frame_profiled_entry:
         ; selector for every visible object.
         cmp     dword [pl_scene_adapter], 0
         je      .texture_bases_ready
-        cmp     dword [pl_texture_count], VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY
+        cmp     dword [pl_texture_count], VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY
         jne     .invalid_profile
         mov     rsi, [pl_textury]
         xor     ecx, ecx
@@ -338,7 +339,7 @@ vk_vr_world_render_frame_profiled_entry:
         mov     rax, [rdx + rax*8]
         mov     [r12 + PLS_TEXTURE_BASES + rcx*8], rax
         inc     ecx
-        cmp     ecx, VK_RENDER_SCENE_TEXTURE_SLOT_CAPACITY
+        cmp     ecx, VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY
         jb      .resolve_texture_bases
         mov     dword [r12 + PLS_TEXTURE_BASES_READY], 1
 .texture_bases_ready:

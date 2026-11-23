@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "../core/engine/render_state.h"
+#include "../demo/voodka/render/demo_render_contract.h"
 #include "../demo/voodka/render/demo_scene_ids.h"
 
 #ifdef __cplusplus

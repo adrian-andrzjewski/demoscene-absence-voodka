@@ -12,6 +12,7 @@
 #include <cstring>
 #include <vector>
 #include "../../core/engine/render_state.h"
+#include "../../demo/voodka/render/demo_render_contract.h"
 
 extern "C" void vk_make_camera_matrix(int ax,int ay,int az);
 extern "C" int32_t cam_matrix[16];
