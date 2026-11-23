@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include "voodka_abi.h"
 
 extern "C" {
 extern uint64_t sel_base_table[512];
@@ -38,10 +39,9 @@ extern "C" uint32_t asm_arena_alloc(uint32_t) {
 extern "C" void asm_arena_free(uint32_t) {
 }
 
-namespace vk {
-
-void setPalette(const uint8_t* const red, const uint8_t* const green,
-                const uint8_t* const blue) {
+extern "C" void vk_renderer_set_palette_impl(const uint8_t* red,
+                                             const uint8_t* green,
+                                             const uint8_t* blue) {
     std::memcpy(g_setRed, red, sizeof g_setRed);
     std::memcpy(g_setGreen, green, sizeof g_setGreen);
     std::memcpy(g_setBlue, blue, sizeof g_setBlue);
@@ -52,15 +52,13 @@ void setPalette(const uint8_t* const red, const uint8_t* const green,
     }
 }
 
-void currentPalette(uint8_t* const out) {
+extern "C" void vk_renderer_get_palette_impl(uint8_t* out) {
     std::memcpy(out, g_palette, sizeof g_palette);
 }
 
-void presentFrame() {
+extern "C" void vk_renderer_present_frame_impl() {
     ++g_presentCalls;
 }
-
-} // namespace vk
 
 static bool check(bool condition, const char* message) {
     if (!condition) std::fprintf(stderr, "bridge services: %s\n", message);

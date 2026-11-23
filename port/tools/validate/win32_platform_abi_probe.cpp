@@ -1,6 +1,6 @@
 // win32_platform_abi_probe.cpp - production decorated C++ ABI witness.
 
-#include "platform_abi.h"
+#include "voodka_abi.h"
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -93,17 +93,17 @@ extern "C" int asm_log_vformat(char* out, unsigned capacity, const char* fmt,
 }
 
 int main() {
-    vk::logInit();
-    vk::logPrint("probe %u\n", 7u);
-    vk::logFlush();
+    vk_log_init();
+    vk_log_printf("probe %u\n", 7u);
+    vk_log_flush();
     if (g.logInitCalls != 1 || g.logPrintfCalls != 2 ||
         g.logFlushCalls != 1 ||
         std::strstr(g.logText, "---- VOODKA x64 port session ----\n") == nullptr ||
         std::strstr(g.logText, "probe 7\n") == nullptr) return 1;
 
-    vk::timelineInit("timeline.raw");
-    vk::timelineFrame(42, 1000, 0x123);
-    vk::timelineClose();
+    vk_timeline_init("timeline.raw");
+    vk_timeline_frame(42, 1000, 0x123);
+    vk_timeline_close();
     const char expected[] =
         "# frame qpc_us modpos audio_elapsed_us\n"
         "42 1000 291 987654\n";
@@ -113,7 +113,7 @@ int main() {
         g.timelineLength != sizeof(expected) - 1 ||
         std::memcmp(g.timelineBytes, expected, sizeof(expected) - 1) != 0) return 2;
 
-    vk::logShutdown();
+    vk_log_shutdown();
     if (g.logShutdownCalls != 1) return 3;
     return 0;
 }

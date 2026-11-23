@@ -1,6 +1,6 @@
 // win32_d3d_dispatch_probe.cpp - production NASM D3D11 service witness.
 
-#include "platform_abi.h"
+#include "voodka_abi.h"
 #include <windows.h>
 
 #include <array>
@@ -120,9 +120,9 @@ void cleanup(const std::string& dir) {
 
 extern "C" uint32_t vk_get_modpos_snapshot() { return g_probeModPos; }
 
-namespace vk {
-uint64_t getFrameCounter() { return g_probeVblFrame; }
-} // namespace vk
+extern "C" uint64_t vk_timer_get_frame_counter() {
+    return g_probeVblFrame;
+}
 
 extern "C" uint64_t vk_arena_get() {
     return reinterpret_cast<uint64_t>(g_arena.data());
@@ -174,11 +174,11 @@ int main() {
     cleanup(dir);
     CreateDirectoryA(dir.c_str(), nullptr);
 
-    if (!vk::initPresent(nullptr, 128, 64)) {
+    if (!vk_renderer_present_init_impl(nullptr, 128, 64)) {
         std::fprintf(stderr, "presenter init failed: %s\n", g_log.c_str());
         return 1;
     }
-    vk::selfTestPattern();
+    vk_diagnostics_self_test_pattern_impl();
     const uint8_t* selfFrame = g_arena.data() + 0x20000;
     if (selfFrame[0] != 0 || selfFrame[79] != 0 || selfFrame[80] != 1 ||
         selfFrame[50 * 320] != 2) return 2;
@@ -189,9 +189,9 @@ int main() {
         g[i] = static_cast<uint8_t>(i + 1);
         b[i] = static_cast<uint8_t>(i + 2);
     }
-    vk::setPalette(r.data(), g.data(), b.data());
+    vk_renderer_set_palette_impl(r.data(), g.data(), b.data());
     std::array<uint8_t, kPaletteBytes> palette{};
-    vk::currentPalette(palette.data());
+    vk_renderer_get_palette_impl(palette.data());
     for (int i = 0; i < 256; ++i) {
         if (palette[i * 3 + 0] != (r[i] & 63) ||
             palette[i * 3 + 1] != (g[i] & 63) ||
@@ -201,19 +201,19 @@ int main() {
     auto* frame = g_arena.data() + 0x20000;
     for (size_t i = 0; i < kFrameBytes; ++i)
         frame[i] = static_cast<uint8_t>((i * 13u + 7u) & 0xff);
-    vk::recInit(dir.c_str());
-    vk::diagReadbackInit(dir.c_str());
-    if (!vk::diagReadbackEnabled()) {
+    vk_recording_init_impl(dir.c_str());
+    vk_diagnostics_readback_init_impl(dir.c_str());
+    if (!vk_diagnostics_readback_enabled_impl()) {
         std::fprintf(stderr, "diagnostic init failed: %s\n", g_log.c_str());
         cleanup(dir);
         return 4;
     }
     g_probeModPos = 0x0f20;
     g_probeVblFrame = 41;
-    vk::presentFrame();
+    vk_renderer_present_frame_impl();
     g_probeModPos = 0x1200;
     g_probeVblFrame = 42;
-    vk::presentFrame();
+    vk_renderer_present_frame_impl();
 
     const std::string frames = dir + "\\frames.raw";
     const std::string metadata = dir + "\\frames.meta";
@@ -228,9 +228,9 @@ int main() {
         !checkRepeatedFile(palettePath, palette.data(), kPaletteBytes, 2) ||
         !checkGpuFile(gpu, 2)) return 5;
 
-    vk::diagReadbackShutdown();
-    vk::recClose();
-    vk::shutdownPresent();
+    vk_diagnostics_readback_shutdown_impl();
+    vk_recording_close_impl();
+    vk_renderer_shutdown_impl();
     const bool ok =
         g_initCalls == 1 && g_setPaletteCalls == 2 && g_drawCalls == 2 &&
         g_readbackCalls == 2 && g_lastReadbackCapacity == kGpuBytes &&

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include "voodka_abi.h"
 
 extern "C" {
 void vk_shutdown_input();
@@ -30,16 +31,14 @@ void mark(uint32_t id) {
 extern "C" void asm_input_shutdown() { mark(1); }
 extern "C" void asm_arena_platform_shutdown() { mark(8); }
 
-namespace vk {
-void audioShutdown() { mark(2); }
-void recClose() { mark(3); }
-void diagReadbackShutdown() { mark(4); }
-void timelineClose() { mark(5); }
-void shutdownPresent() { mark(6); }
-void resetSelectors() { mark(7); }
-void logFlush() { mark(9); }
-void logShutdown() { mark(10); }
-} // namespace vk
+extern "C" void vk_audio_shutdown_impl() { mark(2); }
+extern "C" void vk_recording_close_impl() { mark(3); }
+extern "C" void vk_diagnostics_readback_shutdown_impl() { mark(4); }
+extern "C" void vk_timeline_close() { mark(5); }
+extern "C" void vk_renderer_shutdown_impl() { mark(6); }
+extern "C" void vk_selector_reset_impl() { mark(7); }
+extern "C" void vk_log_flush() { mark(9); }
+extern "C" void vk_log_shutdown() { mark(10); }
 
 static bool check(bool condition, const char* message) {
     if (!condition) std::fprintf(stderr, "bridge shutdown: %s\n", message);

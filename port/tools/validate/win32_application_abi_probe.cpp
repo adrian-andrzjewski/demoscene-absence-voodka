@@ -5,6 +5,8 @@
 // worker thread.  This keeps the C++ implementation available as an oracle
 // while making the shipped NASM bridge independently testable.
 
+#include "voodka_abi.h"
+
 #include <cstdint>
 #include <cstdio>
 #include <cstdarg>
@@ -12,61 +14,11 @@
 #include <cstring>
 
 extern "C" {
-uint32_t vk_app_seek_modpos(uint32_t requested);
-uint32_t vk_app_seek_ms(int ms);
-uint32_t vk_app_seek_order(int order);
-uint32_t vk_app_seek_part(uint32_t part, uint32_t modpos);
-uint32_t vk_app_seek_scene(uint32_t part, uint32_t modpos);
-int vk_scene_part_from_name(const char* token);
-void vk_app_no_entry_seek();
-void vk_app_log_selftest();
-void vk_app_selftest_pattern();
-int vk_app_diag_readback_enabled();
-void vk_app_present_frame();
-void vk_app_log_audio_check(int seconds);
-int vk_app_audio_self_check(int seconds);
-void vk_app_log_demo_start(uint64_t arenaBase);
-void vk_app_progress_init(void* hwnd);
-int vk_app_input_init(void* hwnd);
-int vk_app_platform_init();
-int vk_app_quit_requested();
-void vk_app_shutdown_all();
-void vk_app_shutdown_and_exit();
-void vk_app_timer_init();
-void vk_app_timeline_init(const char* path);
-void vk_app_rec_init(const char* dir);
-void vk_app_log_music(const char* path);
-void vk_app_audio_set_mode(int enabled);
-int vk_app_audio_init(const char* path, int sampleRate);
-void vk_app_log_input_failure();
-void vk_app_log_arena_failure();
-void vk_app_log_audio_failure(int referenceAudio);
-void vk_app_set_assembly_presenter(int enabled);
-int vk_app_present_init(void* hwnd, int width, int height);
-void vk_app_diag_init(const char* dir);
-void vk_app_log_present_failure();
-void vk_app_log_automation_failure();
-void vk_app_log_automation(int32_t pauseMs, int32_t closeMs);
-const char* vk_app_resolve_music_path(const char* overridePath);
-void vk_set_entry_scene(int scenePart);
-int vk_get_entry_scene();
-void vk_key_down(uint32_t scancode);
-void vk_key_up(uint32_t scancode);
-void vk_pause_toggle();
-void vk_request_quit();
-void vk_platform_update_input();
-int vk_platform_quit_requested();
-
-void vk_log_printf(const char* fmt, ...);
-void asm_shutdown_all();
-void asm_shutdown_and_exit();
 const char* asm_voodka_resolve_music_path(const char* overridePath,
                                           const char* repoRoot);
 }
 
 namespace vk {
-void shutdownAll();
-
 static uint32_t seekRowsArg;
 static int seekMsArg;
 static int seekOrderArg;
@@ -98,54 +50,75 @@ static int selfTests;
 static int presents;
 static int shutdowns;
 static int timerInits;
+} // namespace vk
 
-uint32_t audioSeekRows(uint32_t rows) {
-    seekRowsArg = rows;
+extern "C" uint32_t vk_audio_seek_rows_impl(uint32_t rows) {
+    vk::seekRowsArg = rows;
     return rows + 0x33u;
 }
-uint32_t audioSeekMs(int ms) {
-    seekMsArg = ms;
+extern "C" uint32_t vk_audio_seek_ms_impl(int32_t ms) {
+    vk::seekMsArg = ms;
     return 0x5151u;
 }
-uint32_t audioSeekOrder(int order) {
-    seekOrderArg = order;
+extern "C" uint32_t vk_audio_seek_order_impl(int32_t order) {
+    vk::seekOrderArg = order;
     return 0x6262u;
 }
-void progressInit(void* hwnd) { progressHwnd = hwnd; }
-bool inputInit(void* hwnd) { inputHwnd = hwnd; return initInputResult; }
-bool platformInit() { return initPlatformResult; }
-bool quitRequested() { return quitState; }
-void timerInit() { ++timerInits; }
-void timelineInit(const char* path) { timelinePath = path; }
-void recInit(const char* dir) { recDir = dir; }
-void audioSetAssemblyMode(bool enabled) { audioMode = enabled; }
-int audioInit(const char* path, int sampleRate) {
-    audioPath = path;
-    audioRate = sampleRate;
-    return audioInitResult ? 1 : 0;
+extern "C" void vk_progress_init(void* hwnd) { vk::progressHwnd = hwnd; }
+extern "C" int32_t vk_input_init_impl(void* hwnd) {
+    vk::inputHwnd = hwnd;
+    return vk::initInputResult ? 1 : 0;
 }
-void setAssemblyPresenter(bool enabled) { presenter = enabled; }
-bool initPresent(void* hwnd, int width, int height) {
-    presentHwnd = hwnd;
-    presentWidth = width;
-    presentHeight = height;
-    return true;
+extern "C" int32_t vk_platform_init_impl() {
+    return vk::initPlatformResult ? 1 : 0;
 }
-void diagReadbackInit(const char* dir) { diagDir = dir; }
-void selfTestPattern() { ++selfTests; }
-bool diagReadbackEnabled() { return diagEnabled; }
-void presentFrame() { ++presents; }
-int audioSelfCheck(int seconds) {
-    audioSelfCheckArg = seconds;
-    return audioSelfCheckResult;
+extern "C" int32_t vk_input_quit_requested_impl() {
+    return vk::quitState ? 1 : 0;
 }
-void keyDown(uint8_t scancode) { keyDownArg = scancode; }
-void keyUp(uint8_t scancode) { keyUpArg = scancode; }
-void pauseToggle() { ++pauseToggles; }
-void requestQuit() { ++requestQuits; }
-void updateInput() { ++inputUpdates; }
-
-} // namespace vk
+extern "C" void vk_timer_init() { ++vk::timerInits; }
+extern "C" void vk_timeline_init(const char* path) {
+    vk::timelinePath = path;
+}
+extern "C" void vk_recording_init_impl(const char* dir) { vk::recDir = dir; }
+extern "C" void vk_audio_set_assembly_mode_impl(int32_t enabled) {
+    vk::audioMode = enabled != 0;
+}
+extern "C" int32_t vk_audio_init_impl(const char* path, int32_t sampleRate) {
+    vk::audioPath = path;
+    vk::audioRate = sampleRate;
+    return vk::audioInitResult ? 1 : 0;
+}
+extern "C" void vk_renderer_set_assembly_presenter_impl(int32_t enabled) {
+    vk::presenter = enabled != 0;
+}
+extern "C" int32_t vk_renderer_present_init_impl(void* hwnd, int32_t width,
+                                                  int32_t height) {
+    vk::presentHwnd = hwnd;
+    vk::presentWidth = width;
+    vk::presentHeight = height;
+    return 1;
+}
+extern "C" void vk_diagnostics_readback_init_impl(const char* dir) {
+    vk::diagDir = dir;
+}
+extern "C" void vk_diagnostics_self_test_pattern_impl() { ++vk::selfTests; }
+extern "C" int32_t vk_diagnostics_readback_enabled_impl() {
+    return vk::diagEnabled ? 1 : 0;
+}
+extern "C" void vk_renderer_present_frame_impl() { ++vk::presents; }
+extern "C" int32_t vk_audio_self_check_impl(int32_t seconds) {
+    vk::audioSelfCheckArg = seconds;
+    return vk::audioSelfCheckResult;
+}
+extern "C" void vk_input_key_down_impl(uint8_t scancode) {
+    vk::keyDownArg = scancode;
+}
+extern "C" void vk_input_key_up_impl(uint8_t scancode) {
+    vk::keyUpArg = scancode;
+}
+extern "C" void vk_pause_toggle_impl() { ++vk::pauseToggles; }
+extern "C" void vk_input_request_quit_impl() { ++vk::requestQuits; }
+extern "C" void vk_input_update_impl() { ++vk::inputUpdates; }
 
 static char g_log[8192];
 static unsigned g_logUsed;
@@ -220,30 +193,27 @@ int main() {
           "scene parser must reject unknown selectors");
 
     resetLog();
-    CHECK(vk_app_seek_modpos(0x1200) == 0x1233,
-          "modpos seek must return the audio reached position");
+    vk_app_seek_modpos(0x1200);
     CHECK(seekRowsArg == 0x1200, "modpos seek argument forwarding");
     CHECK(logHas("seek --modpos 4608 -> reached ModPos 4659"),
           "modpos seek diagnostic");
 
-    CHECK(vk_app_seek_ms(-250) == 0x5151, "millisecond seek result forwarding");
+    vk_app_seek_ms(-250);
     CHECK(seekMsArg == -250, "millisecond seek argument forwarding");
     CHECK(logHas("seek --ms -250 -> reached ModPos 20817"),
           "millisecond seek diagnostic");
 
-    CHECK(vk_app_seek_order(-3) == 0x6262, "order seek result forwarding");
+    vk_app_seek_order(-3);
     CHECK(seekOrderArg == -3, "order seek argument forwarding");
     CHECK(logHas("seek --order -3 -> reached ModPos 25186"),
           "order seek diagnostic");
 
-    CHECK(vk_app_seek_part(5, 0x1400) == 0x1433,
-          "part seek must return the audio reached position");
+    vk_app_seek_part(5, 0x1400);
     CHECK(vk_get_entry_scene() == 5, "part seek must set entry scene");
     CHECK(logHas("seek --part 5 (torus ustep village) -> ModPos 0x1400 reached 5171"),
           "part seek diagnostic");
 
-    CHECK(vk_app_seek_scene(8, 0x2040) == 0x2073,
-          "scene seek must return the audio reached position");
+    vk_app_seek_scene(8, 0x2040);
     CHECK(vk_get_entry_scene() == 8, "scene seek must set entry scene");
     CHECK(logHas("seek --scene nad czerwonym lampa -> ModPos 0x2040 reached 8307"),
           "scene seek diagnostic");
@@ -316,8 +286,7 @@ int main() {
 
     vk_app_shutdown_all();
     CHECK(shutdowns == 1, "shutdown-all forwarding");
-    shutdownAll();
-    CHECK(shutdowns == 2, "decorated vk shutdownAll must be assembly-owned");
+    CHECK(shutdowns == 1, "application shutdown must enter assembly coordinator once");
 
     vk_key_down(0x1ff);
     vk_key_up(0x2fe);

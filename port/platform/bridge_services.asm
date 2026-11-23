@@ -17,9 +17,9 @@ DEFAULT REL
 extern asm_arena_base
 extern asm_arena_alloc
 extern asm_arena_free
-extern ?setPalette@vk@@YAXQEBE00@Z
-extern ?currentPalette@vk@@YAXQEAE@Z
-extern ?presentFrame@vk@@YAXXZ
+extern vk_renderer_set_palette_impl
+extern vk_renderer_get_palette_impl
+extern vk_renderer_present_frame_impl
 
 global sel_base_table
 global vk_selector_alloc
@@ -33,7 +33,7 @@ global vk_backbuffer_ptr
 global vk_framebuffer_ptr
 global vk_framebuffer_offset
 global vk_backbuffer_offset
-global ?resetSelectors@vk@@YAXXZ
+global vk_selector_reset_impl
 global vk_arena_get
 global vk_arena_alloc
 global vk_arena_free
@@ -105,7 +105,7 @@ vk_selector_base:
         ret
 
 ; void vk::resetSelectors(void)
-?resetSelectors@vk@@YAXXZ:
+vk_selector_reset_impl:
         lea     rdi, [rel sel_base_table]
         xor     eax, eax
         mov     ecx, SELECTOR_COUNT
@@ -136,7 +136,7 @@ vk_set_palette:
         lea     rcx, [rsp + 0x50]
         lea     rdx, [rsp + 0x150]
         lea     r8, [rsp + 0x250]
-        call    ?setPalette@vk@@YAXQEBE00@Z
+        call    vk_renderer_set_palette_impl
         add     rsp, 0x380
         pop     r13
         pop     r12
@@ -145,7 +145,7 @@ vk_set_palette:
 
 ; void vk_get_palette(uint8_t* out)
 vk_get_palette:
-        jmp     ?currentPalette@vk@@YAXQEAE@Z
+        jmp     vk_renderer_get_palette_impl
 
 ; void vk_set_palette_range(const uint8_t* src, uint32_t start,
 ;                            uint32_t count)
@@ -161,7 +161,7 @@ vk_set_palette_range:
         mov     r13d, edx
         mov     r14d, r8d
         lea     rcx, [rsp + 0x50]
-        call    ?currentPalette@vk@@YAXQEAE@Z
+        call    vk_renderer_get_palette_impl
         cmp     r13d, 256
         jae     .palette_range_done
         mov     eax, 256
@@ -206,7 +206,7 @@ vk_set_palette_range:
         lea     rcx, [rsp + 0x380]
         lea     rdx, [rsp + 0x480]
         lea     r8, [rsp + 0x580]
-        call    ?setPalette@vk@@YAXQEBE00@Z
+        call    vk_renderer_set_palette_impl
 .palette_range_done:
         add     rsp, 0x700
         pop     r15
@@ -218,7 +218,7 @@ vk_set_palette_range:
 
 ; void vk_present_frame(void)
 vk_present_frame:
-        jmp     ?presentFrame@vk@@YAXXZ
+        jmp     vk_renderer_present_frame_impl
 
 ; void* vk_backbuffer_ptr(void)
 vk_backbuffer_ptr:

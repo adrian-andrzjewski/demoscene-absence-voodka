@@ -10,11 +10,11 @@ DEFAULT REL
 %include "win64_abi.inc"
 %include "window_title.inc"
 
-extern ?getModPos@vk@@YAIXZ
-extern ?getFrameCounter@vk@@YA_KXZ
+extern vk_audio_get_modpos_impl
+extern vk_timer_get_frame_counter
 extern vk_timer_get_qpc_us
-extern ?timelineFrame@vk@@YAX_K0I@Z
-extern ?audioElapsedSec@vk@@YANXZ
+extern vk_timeline_frame
+extern vk_audio_elapsed_seconds_impl
 extern asm_log_vformat
 extern vk_log_printf
 %if VOODKA_DEBUG_TITLE
@@ -23,8 +23,8 @@ extern SetWindowTextA
 extern SetWindowTextW
 %endif
 
-global ?progressInit@vk@@YAXPEAX@Z
-global ?progressUpdate@vk@@YAXXZ
+global vk_progress_init
+global vk_progress_update
 
 %define PROG_TBUF       0x40
 %define PROG_TITLE      0x80
@@ -110,7 +110,7 @@ effect_object:     db 'Rotating object view', 0
 section .text
 
 ; void vk::progressInit(void* hwnd)
-?progressInit@vk@@YAXPEAX@Z:
+vk_progress_init:
         mov     [rel progress_hwnd], rcx
         mov     dword [rel progress_last_scene], -1
         mov     dword [rel progress_transition_count], 0
@@ -126,7 +126,7 @@ section .text
         ret
 
 ; void vk::progressUpdate(void)
-?progressUpdate@vk@@YAXXZ:
+vk_progress_update:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -135,9 +135,9 @@ section .text
         push    r15
         sub     rsp, 0x2A0                   ; aligned before every CALL
 
-        call    ?getModPos@vk@@YAIXZ
+        call    vk_audio_get_modpos_impl
         mov     r12d, eax                    ; ModPos
-        call    ?getFrameCounter@vk@@YA_KXZ
+        call    vk_timer_get_frame_counter
         mov     r13, rax                     ; frame
         call    vk_timer_get_qpc_us
         mov     r14, rax                     ; QPC microseconds
@@ -145,7 +145,7 @@ section .text
         mov     rcx, r13
         mov     rdx, r14
         mov     r8d, r12d
-        call    ?timelineFrame@vk@@YAX_K0I@Z
+        call    vk_timeline_frame
 
         ; Find the last scene boundary <= ModPos. The C++ table starts at
         ; index zero and advances only across already-reached boundaries.
@@ -177,7 +177,7 @@ section .text
         movzx   eax, byte [r10 + r15]
         mov     [rsp + PROG_SCENE_ID], eax
 
-        call    ?audioElapsedSec@vk@@YANXZ
+        call    vk_audio_elapsed_seconds_impl
         movapd  xmm1, xmm0
         divsd   xmm1, [rel progress_sixty]
         cvttsd2si eax, xmm1

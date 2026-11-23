@@ -10,30 +10,30 @@ DEFAULT REL
 
 %include "win64_abi.inc"
 
-extern ?audioSeekRows@vk@@YAII@Z
-extern ?audioSeekMs@vk@@YAIH@Z
-extern ?audioSeekOrder@vk@@YAIH@Z
-extern ?progressInit@vk@@YAXPEAX@Z
-extern ?inputInit@vk@@YA_NPEAX@Z
-extern ?platformInit@vk@@YA_NXZ
-extern ?quitRequested@vk@@YA_NXZ
-extern ?timerInit@vk@@YAXXZ
-extern ?timelineInit@vk@@YAXPEBD@Z
-extern ?recInit@vk@@YAXPEBD@Z
-extern ?audioSetAssemblyMode@vk@@YAX_N@Z
-extern ?audioInit@vk@@YAHPEBDH@Z
-extern ?setAssemblyPresenter@vk@@YAX_N@Z
-extern ?initPresent@vk@@YA_NPEAXHH@Z
-extern ?diagReadbackInit@vk@@YAXPEBD@Z
-extern ?selfTestPattern@vk@@YAXXZ
-extern ?diagReadbackEnabled@vk@@YA_NXZ
-extern ?presentFrame@vk@@YAXXZ
-extern ?audioSelfCheck@vk@@YAHH@Z
-extern ?keyDown@vk@@YAXE@Z
-extern ?keyUp@vk@@YAXE@Z
-extern ?pauseToggle@vk@@YAXXZ
-extern ?requestQuit@vk@@YAXXZ
-extern ?updateInput@vk@@YAXXZ
+extern vk_audio_seek_rows_impl
+extern vk_audio_seek_ms_impl
+extern vk_audio_seek_order_impl
+extern vk_progress_init
+extern vk_input_init_impl
+extern vk_platform_init_impl
+extern vk_input_quit_requested_impl
+extern vk_timer_init
+extern vk_timeline_init
+extern vk_recording_init_impl
+extern vk_audio_set_assembly_mode_impl
+extern vk_audio_init_impl
+extern vk_renderer_set_assembly_presenter_impl
+extern vk_renderer_present_init_impl
+extern vk_diagnostics_readback_init_impl
+extern vk_diagnostics_self_test_pattern_impl
+extern vk_diagnostics_readback_enabled_impl
+extern vk_renderer_present_frame_impl
+extern vk_audio_self_check_impl
+extern vk_input_key_down_impl
+extern vk_input_key_up_impl
+extern vk_pause_toggle_impl
+extern vk_input_request_quit_impl
+extern vk_input_update_impl
 extern asm_shutdown_all
 extern asm_shutdown_and_exit
 extern asm_voodka_resolve_music_path
@@ -60,8 +60,6 @@ global vk_app_platform_init
 global vk_app_quit_requested
 global vk_app_shutdown_all
 global vk_app_shutdown_and_exit
-global ?shutdownAll@vk@@YAXXZ
-global ?shutdownAndExit@vk@@YAXXZ
 global vk_app_timer_init
 global vk_app_timeline_init
 global vk_app_rec_init
@@ -213,7 +211,7 @@ vk_app_seek_modpos:
         push    r13
         sub     rsp, 0x20
         mov     r12d, ecx
-        call    ?audioSeekRows@vk@@YAII@Z
+        call    vk_audio_seek_rows_impl
         mov     r13d, eax
         lea     rcx, [rel app_seek_modpos_format]
         movsxd  rdx, r12d
@@ -234,7 +232,7 @@ vk_app_seek_ms:
         push    r13
         sub     rsp, 0x20
         mov     r12d, ecx
-        call    ?audioSeekMs@vk@@YAIH@Z
+        call    vk_audio_seek_ms_impl
         mov     r13d, eax
         lea     rcx, [rel app_seek_ms_format]
         movsxd  rdx, r12d
@@ -255,7 +253,7 @@ vk_app_seek_order:
         push    r13
         sub     rsp, 0x20
         mov     r12d, ecx
-        call    ?audioSeekOrder@vk@@YAIH@Z
+        call    vk_audio_seek_order_impl
         mov     r13d, eax
         lea     rcx, [rel app_seek_order_format]
         movsxd  rdx, r12d
@@ -279,7 +277,7 @@ vk_app_seek_part:
         mov     r12d, ecx
         mov     r13d, edx
         mov     ecx, r13d
-        call    ?audioSeekRows@vk@@YAII@Z
+        call    vk_audio_seek_rows_impl
         mov     r14d, eax
         mov     ecx, r12d
         call    scene_name_for_part
@@ -311,7 +309,7 @@ vk_app_seek_scene:
         mov     r12d, ecx
         mov     r13d, edx
         mov     ecx, r13d
-        call    ?audioSeekRows@vk@@YAII@Z
+        call    vk_audio_seek_rows_impl
         mov     r14d, eax
         mov     ecx, r12d
         call    scene_name_for_part
@@ -426,17 +424,17 @@ vk_app_log_selftest:
         ret
 
 vk_app_selftest_pattern:
-        jmp     ?selfTestPattern@vk@@YAXXZ
+        jmp     vk_diagnostics_self_test_pattern_impl
 
 vk_app_diag_readback_enabled:
         sub     rsp, 0x28
-        call    ?diagReadbackEnabled@vk@@YA_NXZ
+        call    vk_diagnostics_readback_enabled_impl
         movzx   eax, al
         add     rsp, 0x28
         ret
 
 vk_app_present_frame:
-        jmp     ?presentFrame@vk@@YAXXZ
+        jmp     vk_renderer_present_frame_impl
 
 vk_app_log_audio_check:
         sub     rsp, 0x28
@@ -447,7 +445,7 @@ vk_app_log_audio_check:
         ret
 
 vk_app_audio_self_check:
-        jmp     ?audioSelfCheck@vk@@YAHH@Z
+        jmp     vk_audio_self_check_impl
 
 vk_app_log_demo_start:
         sub     rsp, 0x28
@@ -492,45 +490,43 @@ vk_app_log_cpu_renderer:
         ret
 
 vk_app_progress_init:
-        jmp     ?progressInit@vk@@YAXPEAX@Z
+        jmp     vk_progress_init
 
 vk_app_input_init:
         sub     rsp, 0x28
-        call    ?inputInit@vk@@YA_NPEAX@Z
+        call    vk_input_init_impl
         movzx   eax, al
         add     rsp, 0x28
         ret
 
 vk_app_platform_init:
         sub     rsp, 0x28
-        call    ?platformInit@vk@@YA_NXZ
+        call    vk_platform_init_impl
         movzx   eax, al
         add     rsp, 0x28
         ret
 
 vk_app_quit_requested:
         sub     rsp, 0x28
-        call    ?quitRequested@vk@@YA_NXZ
+        call    vk_input_quit_requested_impl
         movzx   eax, al
         add     rsp, 0x28
         ret
 
 vk_app_shutdown_all:
-?shutdownAll@vk@@YAXXZ:
         jmp     asm_shutdown_all
 
 vk_app_shutdown_and_exit:
-?shutdownAndExit@vk@@YAXXZ:
         jmp     asm_shutdown_and_exit
 
 vk_app_timer_init:
-        jmp     ?timerInit@vk@@YAXXZ
+        jmp     vk_timer_init
 
 vk_app_timeline_init:
-        jmp     ?timelineInit@vk@@YAXPEBD@Z
+        jmp     vk_timeline_init
 
 vk_app_rec_init:
-        jmp     ?recInit@vk@@YAXPEBD@Z
+        jmp     vk_recording_init_impl
 
 vk_app_log_music:
         sub     rsp, 0x28
@@ -548,14 +544,14 @@ vk_app_log_music:
         ret
 
 vk_app_audio_set_mode:
-        jmp     ?audioSetAssemblyMode@vk@@YAX_N@Z
+        jmp     vk_audio_set_assembly_mode_impl
 
 vk_app_audio_init:
         test    rcx, rcx
         jnz     .audio_path_ready
         lea     rcx, [rel app_empty_string]
 .audio_path_ready:
-        jmp     ?audioInit@vk@@YAHPEBDH@Z
+        jmp     vk_audio_init_impl
 
 vk_app_log_input_failure:
         sub     rsp, 0x28
@@ -585,17 +581,17 @@ vk_app_log_audio_failure:
         ret
 
 vk_app_set_assembly_presenter:
-        jmp     ?setAssemblyPresenter@vk@@YAX_N@Z
+        jmp     vk_renderer_set_assembly_presenter_impl
 
 vk_app_present_init:
         sub     rsp, 0x28
-        call    ?initPresent@vk@@YA_NPEAXHH@Z
+        call    vk_renderer_present_init_impl
         movzx   eax, al
         add     rsp, 0x28
         ret
 
 vk_app_diag_init:
-        jmp     ?diagReadbackInit@vk@@YAXPEBD@Z
+        jmp     vk_diagnostics_readback_init_impl
 
 vk_app_log_present_failure:
         sub     rsp, 0x28
@@ -653,24 +649,24 @@ vk_get_entry_scene:
 
 vk_key_down:
         movzx   ecx, cl
-        jmp     ?keyDown@vk@@YAXE@Z
+        jmp     vk_input_key_down_impl
 
 vk_key_up:
         movzx   ecx, cl
-        jmp     ?keyUp@vk@@YAXE@Z
+        jmp     vk_input_key_up_impl
 
 vk_pause_toggle:
-        jmp     ?pauseToggle@vk@@YAXXZ
+        jmp     vk_pause_toggle_impl
 
 vk_request_quit:
-        jmp     ?requestQuit@vk@@YAXXZ
+        jmp     vk_input_request_quit_impl
 
 vk_platform_update_input:
-        jmp     ?updateInput@vk@@YAXXZ
+        jmp     vk_input_update_impl
 
 vk_platform_quit_requested:
         sub     rsp, 0x28
-        call    ?quitRequested@vk@@YA_NXZ
+        call    vk_input_quit_requested_impl
         movzx   eax, al
         add     rsp, 0x28
         ret

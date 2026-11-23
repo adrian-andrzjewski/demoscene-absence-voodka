@@ -78,41 +78,45 @@ int main() {
     const char* path = "probe.mod";
     bool ok = true;
 
-    ok &= check(vk::audioInit(path, 44100) == 17, "init result");
+    ok &= check(vk_audio_init_impl(path, 44100) == 17, "init result");
     ok &= check(g_initCalls == 1 && g_lastPath == path && g_lastRate == 44100,
                 "init forwarding");
-    ok &= check(vk::audioPlay() == 19 && vk::audioStop() == 23,
+    ok &= check(vk_audio_play_impl() == 19 && vk_audio_stop_impl() == 23,
                 "play/stop forwarding");
-    vk::audioPump();
+    vk_audio_pump_impl();
     ok &= check(g_pumpCalls == 1, "pump forwarding");
-    ok &= check(vk::getModPos() == 0x1234u && vk::getModLength() == 0x56u,
+    ok &= check(vk_audio_get_modpos_impl() == 0x1234u &&
+                    vk_audio_get_mod_length_impl() == 0x56u,
                 "position forwarding");
-    ok &= check(vk::audioElapsedSec() == 12.5, "elapsed forwarding");
-    ok &= check(vk::audioSeekRows(0x200) == 0x201 && g_lastValue == 0x200,
+    ok &= check(vk_audio_elapsed_seconds_impl() == 12.5, "elapsed forwarding");
+    ok &= check(vk_audio_seek_rows_impl(0x200) == 0x201 && g_lastValue == 0x200,
                 "row seek forwarding");
-    ok &= check(vk::audioSeekMs(500) == 502 && g_lastSigned == 500,
+    ok &= check(vk_audio_seek_ms_impl(500) == 502 && g_lastSigned == 500,
                 "millisecond seek forwarding");
-    ok &= check(vk::audioSeekOrder(7) == 10 && g_lastSigned == 7,
+    ok &= check(vk_audio_seek_order_impl(7) == 10 && g_lastSigned == 7,
                 "order seek forwarding");
-    ok &= check(vk::audioSelfCheck(4) == 29 && g_lastSigned == 4,
+    ok &= check(vk_audio_self_check_impl(4) == 29 && g_lastSigned == 4,
                 "self-check forwarding");
 
-    vk::audioSetAssemblyMode(false);
-    ok &= check(vk::audioInit(path, 22050) == 0, "disabled init result");
-    ok &= check(vk::audioPlay() == 0 && vk::audioStop() == 0,
+    vk_audio_set_assembly_mode_impl(0);
+    ok &= check(vk_audio_init_impl(path, 22050) == 0, "disabled init result");
+    ok &= check(vk_audio_play_impl() == 0 && vk_audio_stop_impl() == 0,
                 "disabled play/stop result");
-    vk::audioPump();
-    ok &= check(vk::getModPos() == 0 && vk::getModLength() == 0,
+    vk_audio_pump_impl();
+    ok &= check(vk_audio_get_modpos_impl() == 0 &&
+                    vk_audio_get_mod_length_impl() == 0,
                 "disabled scalar result");
-    ok &= check(vk::audioElapsedSec() == 0.0, "disabled elapsed result");
-    ok &= check(vk::audioSeekRows(1) == 0 && vk::audioSeekMs(2) == 0 &&
-                    vk::audioSeekOrder(3) == 0,
+    ok &= check(vk_audio_elapsed_seconds_impl() == 0.0,
+                "disabled elapsed result");
+    ok &= check(vk_audio_seek_rows_impl(1) == 0 &&
+                    vk_audio_seek_ms_impl(2) == 0 &&
+                    vk_audio_seek_order_impl(3) == 0,
                 "disabled seek result");
-    ok &= check(vk::audioSelfCheck(4) == 1, "disabled self-check result");
+    ok &= check(vk_audio_self_check_impl(4) == 1, "disabled self-check result");
     ok &= check(g_logCalls == 1 && g_initCalls == 1 && g_pumpCalls == 1,
                 "disabled calls do not reach player");
 
-    vk::audioShutdown();
+    vk_audio_shutdown_impl();
     ok &= check(g_shutdownCalls == 1, "shutdown always forwards");
     return ok ? 0 : 1;
 }

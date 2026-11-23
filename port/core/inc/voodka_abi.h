@@ -104,6 +104,7 @@ uint64_t vk_selector_base(uint16_t handle);
 // published (order << 8) | row synchronization value.
 uint64_t vk_wait_vbl(void);
 uint32_t vk_get_modpos(void);
+uint32_t vk_get_modpos_snapshot(void);
 uint64_t vk_audio_elapsed_us(void);
 
 // Internal archive loads return a 32-bit arena offset, or zero on failure.
@@ -150,6 +151,79 @@ int32_t vk_audio_backend_self_check(int32_t seconds);
 // adapters; the exact composition provides equivalent NASM services.
 int32_t vk_audio_is_paused(void);
 uint64_t vk_timer_get_qpc_us(void);
+
+// Exact product NASM services. These are fixed C ABI providers consumed by
+// sibling assembly modules; the reference executable keeps these operations
+// inside its C++ platform implementation and does not link the exact shims.
+void vk_audio_set_assembly_mode_impl(int32_t enabled);
+int32_t vk_audio_init_impl(const char* module_path, int32_t sample_rate);
+void vk_audio_shutdown_impl(void);
+int32_t vk_audio_play_impl(void);
+int32_t vk_audio_stop_impl(void);
+uint32_t vk_audio_get_modpos_impl(void);
+uint32_t vk_audio_get_mod_length_impl(void);
+double vk_audio_elapsed_seconds_impl(void);
+void vk_audio_pump_impl(void);
+uint32_t vk_audio_seek_rows_impl(uint32_t modpos);
+uint32_t vk_audio_seek_ms_impl(int32_t milliseconds);
+uint32_t vk_audio_seek_order_impl(int32_t order);
+int32_t vk_audio_self_check_impl(int32_t seconds);
+
+int32_t vk_input_init_impl(void* hwnd);
+void vk_input_shutdown_impl(void);
+int32_t vk_input_is_key_down_impl(int32_t scancode);
+void vk_input_update_impl(void);
+void vk_input_key_down_impl(uint8_t scancode);
+void vk_input_key_up_impl(uint8_t scancode);
+void vk_input_key_reset_impl(void);
+uint8_t* vk_input_raw_key_map_impl(void);
+void vk_input_clear_escape_queue_impl(void);
+int32_t vk_input_escape_queued_impl(void);
+void vk_input_request_quit_impl(void);
+int32_t vk_input_quit_requested_impl(void);
+
+int32_t vk_platform_init_impl(void);
+void vk_platform_shutdown_impl(void);
+uint8_t* vk_platform_arena_base_impl(void);
+uint32_t vk_platform_arena_alloc_impl(uint32_t bytes);
+void vk_platform_arena_free_impl(uint32_t offset);
+uint32_t vk_platform_load_internal_file_impl(const char* name);
+const void* vk_platform_archive_bytes_impl(void);
+uint64_t vk_platform_archive_size_impl(void);
+
+void vk_timer_init(void);
+uint64_t vk_timer_get_frame_counter(void);
+void vk_timer_wait_vbl(void);
+void vk_progress_init(void* hwnd);
+void vk_progress_update(void);
+void vk_pause_toggle_impl(void);
+void vk_selector_reset_impl(void);
+
+void vk_renderer_set_assembly_presenter_impl(int32_t enabled);
+int32_t vk_renderer_present_init_impl(void* hwnd,
+                                      int32_t width,
+                                      int32_t height);
+void vk_renderer_shutdown_impl(void);
+void vk_renderer_set_palette_impl(const uint8_t* red,
+                                 const uint8_t* green,
+                                 const uint8_t* blue);
+void vk_renderer_get_palette_impl(uint8_t* destination);
+void vk_renderer_present_frame_impl(void);
+void vk_recording_init_impl(const char* directory);
+void vk_recording_close_impl(void);
+void vk_diagnostics_self_test_pattern_impl(void);
+void vk_diagnostics_readback_init_impl(const char* directory);
+void vk_diagnostics_readback_shutdown_impl(void);
+int32_t vk_diagnostics_readback_enabled_impl(void);
+
+void vk_log_init(void);
+void vk_log_flush(void);
+void vk_log_shutdown(void);
+void vk_timeline_init(const char* path);
+void vk_timeline_frame(uint64_t frame,
+                       uint64_t qpc_us,
+                       uint32_t modpos);
+void vk_timeline_close(void);
 
 // Application-mode adapters are owned by the Demo/product composition. Init
 // functions return 1 on success and 0 on failure; shutdown_and_exit does not

@@ -1,8 +1,8 @@
-; bridge_arena.asm - production vk::arena namespace ABI.
+; bridge_arena.asm - exact product arena service ABI.
 ;
 ; The shipped target's arena implementation is already native in
-; win32_arena.asm.  This file replaces the last C++ namespace veneer while
-; retaining its decorated MSVC ABI and diagnostic behavior.
+; win32_arena.asm. This file exposes fixed C-callable services and preserves
+; the production archive diagnostics.
 
 BITS 64
 DEFAULT REL
@@ -20,22 +20,16 @@ extern asm_arena_archive_size
 extern asm_arena_archive_path
 extern vk_log_printf
 
-global ?kFramebufferOffset@vk@@3IB
-global ?kBackbufferOffset@vk@@3IB
-global ?arena@vk@@YAPEAEXZ
-global ?platformInit@vk@@YA_NXZ
-global ?platformShutdown@vk@@YAXXZ
-global ?arenaAlloc@vk@@YAII@Z
-global ?arenaFree@vk@@YAXI@Z
-global ?loadInternalFile@vk@@YAIPEBD@Z
-global ?archiveBytes@vk@@YAPEBXXZ
-global ?archiveSize@vk@@YA_KXZ
+global vk_platform_arena_base_impl
+global vk_platform_init_impl
+global vk_platform_shutdown_impl
+global vk_platform_arena_alloc_impl
+global vk_platform_arena_free_impl
+global vk_platform_load_internal_file_impl
+global vk_platform_archive_bytes_impl
+global vk_platform_archive_size_impl
 
 section .rdata
-align 4
-?kFramebufferOffset@vk@@3IB: dd 0x00020000
-?kBackbufferOffset@vk@@3IB:   dd 0x00010000
-
 arena_loaded_format: db "[arena] loaded archive %s (%u bytes)", 10, 0
 arena_ready_format: db "[arena] arena ready, 64 MB, base=%p", 10, 0
 arena_missing_format: db "[arena] warning: archive not found", 10, 0
@@ -45,11 +39,11 @@ arena_null_name: db "(null)", 0
 section .text
 
 ; uint8_t* vk::arena(void)
-?arena@vk@@YAPEAEXZ:
+vk_platform_arena_base_impl:
         jmp     asm_arena_base
 
 ; bool vk::platformInit(void)
-?platformInit@vk@@YA_NXZ:
+vk_platform_init_impl:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -91,19 +85,19 @@ section .text
         ret
 
 ; void vk::platformShutdown(void)
-?platformShutdown@vk@@YAXXZ:
+vk_platform_shutdown_impl:
         jmp     asm_arena_platform_shutdown
 
 ; uint32_t vk::arenaAlloc(uint32_t bytes)
-?arenaAlloc@vk@@YAII@Z:
+vk_platform_arena_alloc_impl:
         jmp     asm_arena_alloc
 
 ; void vk::arenaFree(uint32_t offset)
-?arenaFree@vk@@YAXI@Z:
+vk_platform_arena_free_impl:
         jmp     asm_arena_free
 
 ; uint32_t vk::loadInternalFile(const char* name)
-?loadInternalFile@vk@@YAIPEBD@Z:
+vk_platform_load_internal_file_impl:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -128,11 +122,11 @@ section .text
         ret
 
 ; const void* vk::archiveBytes(void)
-?archiveBytes@vk@@YAPEBXXZ:
+vk_platform_archive_bytes_impl:
         jmp     asm_arena_archive_base
 
 ; size_t vk::archiveSize(void)
-?archiveSize@vk@@YA_KXZ:
+vk_platform_archive_size_impl:
         jmp     asm_arena_archive_size
 
 section .note.GNU-stack noalloc noexec nowrite progbits

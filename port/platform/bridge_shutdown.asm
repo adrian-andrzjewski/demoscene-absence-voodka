@@ -8,15 +8,15 @@ BITS 64
 DEFAULT REL
 
 extern asm_input_shutdown
-extern ?audioShutdown@vk@@YAXXZ
-extern ?recClose@vk@@YAXXZ
-extern ?diagReadbackShutdown@vk@@YAXXZ
-extern ?timelineClose@vk@@YAXXZ
-extern ?shutdownPresent@vk@@YAXXZ
-extern ?resetSelectors@vk@@YAXXZ
+extern vk_audio_shutdown_impl
+extern vk_recording_close_impl
+extern vk_diagnostics_readback_shutdown_impl
+extern vk_timeline_close
+extern vk_renderer_shutdown_impl
+extern vk_selector_reset_impl
 extern asm_arena_platform_shutdown
-extern ?logFlush@vk@@YAXXZ
-extern ?logShutdown@vk@@YAXXZ
+extern vk_log_flush
+extern vk_log_shutdown
 
 global vk_shutdown_input
 global vk_shutdown_audio
@@ -35,30 +35,30 @@ vk_shutdown_input:
         jmp     asm_input_shutdown
 
 vk_shutdown_audio:
-        jmp     ?audioShutdown@vk@@YAXXZ
+        jmp     vk_audio_shutdown_impl
 
 vk_shutdown_recording:
-        jmp     ?recClose@vk@@YAXXZ
+        jmp     vk_recording_close_impl
 
 vk_shutdown_diagnostics:
-        jmp     ?diagReadbackShutdown@vk@@YAXXZ
+        jmp     vk_diagnostics_readback_shutdown_impl
 
 vk_shutdown_timeline:
-        jmp     ?timelineClose@vk@@YAXXZ
+        jmp     vk_timeline_close
 
 vk_shutdown_present:
-        jmp     ?shutdownPresent@vk@@YAXXZ
+        jmp     vk_renderer_shutdown_impl
 
 vk_shutdown_selectors:
-        jmp     ?resetSelectors@vk@@YAXXZ
+        jmp     vk_selector_reset_impl
 
 vk_shutdown_platform:
         jmp     asm_arena_platform_shutdown
 
 vk_shutdown_log_flush:
-        jmp     ?logFlush@vk@@YAXXZ
+        jmp     vk_log_flush
 
 vk_shutdown_log_shutdown:
-        jmp     ?logShutdown@vk@@YAXXZ
+        jmp     vk_log_shutdown
 
 section .note.GNU-stack noalloc noexec nowrite progbits

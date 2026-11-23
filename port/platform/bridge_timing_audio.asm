@@ -8,16 +8,16 @@
 BITS 64
 DEFAULT REL
 
-extern ?waitVbl@vk@@YAXXZ
-extern ?getFrameCounter@vk@@YA_KXZ
-extern ?audioPump@vk@@YAXXZ
-extern ?getModPos@vk@@YAIXZ
-extern ?audioElapsedSec@vk@@YANXZ
-extern ?audioPlay@vk@@YAHXZ
-extern ?audioStop@vk@@YAHXZ
-extern ?audioSeekRows@vk@@YAII@Z
-extern ?audioSeekMs@vk@@YAIH@Z
-extern ?audioSeekOrder@vk@@YAIH@Z
+extern vk_timer_wait_vbl
+extern vk_timer_get_frame_counter
+extern vk_audio_pump_impl
+extern vk_audio_get_modpos_impl
+extern vk_audio_elapsed_seconds_impl
+extern vk_audio_play_impl
+extern vk_audio_stop_impl
+extern vk_audio_seek_rows_impl
+extern vk_audio_seek_ms_impl
+extern vk_audio_seek_order_impl
 
 global vk_wait_vbl
 global vk_get_modpos
@@ -49,8 +49,8 @@ vk_wait_vbl:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 0x20                    ; RSP%16 == 0 at every CALL
-        call    ?waitVbl@vk@@YAXXZ
-        call    ?getFrameCounter@vk@@YA_KXZ
+        call    vk_timer_wait_vbl
+        call    vk_timer_get_frame_counter
         mov     rcx, [rel bridge_wait_vbl_previous]
         mov     [rel bridge_wait_vbl_previous], rax
         sub     rax, rcx
@@ -61,8 +61,8 @@ vk_wait_vbl:
 ; uint32_t vk_get_modpos(void)
 vk_get_modpos:
         sub     rsp, 0x28
-        call    ?audioPump@vk@@YAXXZ
-        call    ?getModPos@vk@@YAIXZ
+        call    vk_audio_pump_impl
+        call    vk_audio_get_modpos_impl
         mov     [rel bridge_last_modpos], eax
         add     rsp, 0x28
         ret
@@ -78,7 +78,7 @@ vk_get_modpos_snapshot:
 ; uint64_t vk_audio_elapsed_us(void)
 vk_audio_elapsed_us:
         sub     rsp, 0x28
-        call    ?audioElapsedSec@vk@@YANXZ
+        call    vk_audio_elapsed_seconds_impl
         mulsd   xmm0, [rel bridge_one_million]
         cvttsd2si rax, xmm0
         add     rsp, 0x28
@@ -86,11 +86,11 @@ vk_audio_elapsed_us:
 
 ; int vk_audio_play(void)
 vk_audio_play:
-        jmp     ?audioPlay@vk@@YAHXZ
+        jmp     vk_audio_play_impl
 
 ; int vk_audio_stop(void)
 vk_audio_stop:
-        jmp     ?audioStop@vk@@YAHXZ
+        jmp     vk_audio_stop_impl
 
 ; void vk_audio_clear(void)
 vk_audio_clear:
@@ -102,14 +102,14 @@ vk_audio_set_pattern:
 
 ; uint32_t vk_audio_seek_rows(uint32_t modpos)
 vk_audio_seek_rows:
-        jmp     ?audioSeekRows@vk@@YAII@Z
+        jmp     vk_audio_seek_rows_impl
 
 ; uint32_t vk_audio_seek_ms(int milliseconds)
 vk_audio_seek_ms:
-        jmp     ?audioSeekMs@vk@@YAIH@Z
+        jmp     vk_audio_seek_ms_impl
 
 ; uint32_t vk_audio_seek_order(int order)
 vk_audio_seek_order:
-        jmp     ?audioSeekOrder@vk@@YAIH@Z
+        jmp     vk_audio_seek_order_impl
 
 section .note.GNU-stack noalloc noexec nowrite progbits

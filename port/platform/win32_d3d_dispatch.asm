@@ -41,25 +41,25 @@ extern asm_present_present
 extern asm_present_shutdown
 extern vk_arena_get
 extern vk_framebuffer_ptr
-extern ?getFrameCounter@vk@@YA_KXZ
+extern vk_timer_get_frame_counter
 extern vk_get_modpos_snapshot
 extern vk_platform_update_input
 extern vk_platform_quit_requested
 extern vk_app_shutdown_and_exit
 extern vk_log_printf
 
-global ?initPresent@vk@@YA_NPEAXHH@Z
-global ?shutdownPresent@vk@@YAXXZ
-global ?setAssemblyPresenter@vk@@YAX_N@Z
-global ?setPalette@vk@@YAXQEBE00@Z
-global ?currentPalette@vk@@YAXQEAE@Z
-global ?presentFrame@vk@@YAXXZ
-global ?recInit@vk@@YAXPEBD@Z
-global ?recClose@vk@@YAXXZ
-global ?selfTestPattern@vk@@YAXXZ
-global ?diagReadbackInit@vk@@YAXPEBD@Z
-global ?diagReadbackShutdown@vk@@YAXXZ
-global ?diagReadbackEnabled@vk@@YA_NXZ
+global vk_renderer_present_init_impl
+global vk_renderer_shutdown_impl
+global vk_renderer_set_assembly_presenter_impl
+global vk_renderer_set_palette_impl
+global vk_renderer_get_palette_impl
+global vk_renderer_present_frame_impl
+global vk_recording_init_impl
+global vk_recording_close_impl
+global vk_diagnostics_self_test_pattern_impl
+global vk_diagnostics_readback_init_impl
+global vk_diagnostics_readback_shutdown_impl
+global vk_diagnostics_readback_enabled_impl
 
 section .bss
 align 8
@@ -262,7 +262,7 @@ d3d_free_diag_pixels:
         ret
 
 ; void vk::setAssemblyPresenter(bool enabled)
-?setAssemblyPresenter@vk@@YAX_N@Z:
+vk_renderer_set_assembly_presenter_impl:
         test    cl, cl
         jz      .presenter_cpp_message
         lea     rcx, [rel msg_presenter_asm]
@@ -272,7 +272,7 @@ d3d_free_diag_pixels:
         jmp     vk_log_printf
 
 ; bool vk::initPresent(void* hwnd, int width, int height)
-?initPresent@vk@@YA_NPEAXHH@Z:
+vk_renderer_present_init_impl:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 0x20
@@ -308,7 +308,7 @@ d3d_free_diag_pixels:
         ret
 
 ; void vk::shutdownPresent(void)
-?shutdownPresent@vk@@YAXXZ:
+vk_renderer_shutdown_impl:
         push    rbp
         mov     rbp, rsp
         push    rdi
@@ -329,7 +329,7 @@ d3d_free_diag_pixels:
 
 ; void vk::setPalette(const uint8_t r[256], const uint8_t g[256],
 ;                     const uint8_t b[256])
-?setPalette@vk@@YAXQEBE00@Z:
+vk_renderer_set_palette_impl:
         lea     r10, [rel d3d_palette]
         xor     r9d, r9d
 .palette_loop:
@@ -350,7 +350,7 @@ d3d_free_diag_pixels:
         ret
 
 ; void vk::currentPalette(uint8_t out[kPaletteBytes])
-?currentPalette@vk@@YAXQEAE@Z:
+vk_renderer_get_palette_impl:
         push    rbp
         mov     rbp, rsp
         push    rsi
@@ -365,7 +365,7 @@ d3d_free_diag_pixels:
         ret
 
 ; void vk::selfTestPattern(void)
-?selfTestPattern@vk@@YAXXZ:
+vk_diagnostics_self_test_pattern_impl:
         push    rbp
         mov     rbp, rsp
         push    rsi
@@ -427,13 +427,13 @@ d3d_free_diag_pixels:
         ret
 
 ; void vk::recInit(const char* dir)
-?recInit@vk@@YAXPEBD@Z:
+vk_recording_init_impl:
         push    rbp
         mov     rbp, rsp
         push    r12
         sub     rsp, 0x28
         mov     r12, rcx
-        call    ?recClose@vk@@YAXXZ
+        call    vk_recording_close_impl
         test    r12, r12
         jz      .rec_init_return
         mov     rcx, r12
@@ -479,7 +479,7 @@ d3d_free_diag_pixels:
         ret
 
 ; void vk::recClose(void)
-?recClose@vk@@YAXXZ:
+vk_recording_close_impl:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 0x20
@@ -514,7 +514,7 @@ d3d_record_frame:
         jz      .record_meta_done
         cmp     rcx, INVALID_HANDLE_VALUE
         je      .record_meta_done
-        call    ?getFrameCounter@vk@@YA_KXZ
+        call    vk_timer_get_frame_counter
         mov     [rbp - 0x30], rax
         call    vk_get_modpos_snapshot
         mov     [rbp - 0x28], eax
@@ -528,7 +528,7 @@ d3d_record_frame:
         ret
 
 ; void vk::diagReadbackShutdown(void)
-?diagReadbackShutdown@vk@@YAXXZ:
+vk_diagnostics_readback_shutdown_impl:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 0x20
@@ -549,13 +549,13 @@ d3d_record_frame:
         ret
 
 ; void vk::diagReadbackInit(const char* dir)
-?diagReadbackInit@vk@@YAXPEBD@Z:
+vk_diagnostics_readback_init_impl:
         push    rbp
         mov     rbp, rsp
         push    r12
         sub     rsp, 0x28
         mov     r12, rcx
-        call    ?diagReadbackShutdown@vk@@YAXXZ
+        call    vk_diagnostics_readback_shutdown_impl
         test    r12, r12
         jz      .diag_init_return
 
@@ -600,7 +600,7 @@ d3d_record_frame:
         lea     rcx, [rel msg_diag_open_fail]
         mov     rdx, r12
         call    vk_log_printf
-        call    ?diagReadbackShutdown@vk@@YAXXZ
+        call    vk_diagnostics_readback_shutdown_impl
 .diag_init_return:
         add     rsp, 0x28
         pop     r12
@@ -608,7 +608,7 @@ d3d_record_frame:
         ret
 
 ; bool vk::diagReadbackEnabled(void)
-?diagReadbackEnabled@vk@@YA_NXZ:
+vk_diagnostics_readback_enabled_impl:
         mov     eax, [rel d3d_diag_enabled]
         ret
 
@@ -670,7 +670,7 @@ d3d_capture_diag:
         ret
 
 ; void vk::presentFrame(void)
-?presentFrame@vk@@YAXXZ:
+vk_renderer_present_frame_impl:
         push    rbp
         mov     rbp, rsp
         push    r12

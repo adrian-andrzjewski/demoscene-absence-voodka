@@ -7,10 +7,6 @@
 
 namespace vk {
 
-void timerInit();
-uint64_t getFrameCounter();
-void waitVbl();
-
 namespace {
 bool g_paused = false;
 bool g_quit = false;
@@ -18,11 +14,11 @@ uint32_t g_inputUpdates = 0;
 uint32_t g_progressUpdates = 0;
 }
 
-void progressUpdate() {
-    ++g_progressUpdates;
-}
-
 } // namespace vk
+
+extern "C" void vk_progress_update() {
+    ++vk::g_progressUpdates;
+}
 
 extern "C" void vk_platform_update_input() {
     ++vk::g_inputUpdates;
@@ -50,18 +46,18 @@ static uint64_t fileTimeTicks(const FILETIME& time) {
 
 int main() {
     bool ok = true;
-    vk::timerInit();
+    vk_timer_init();
     const uint64_t before = vk_timer_get_qpc_us();
     FILETIME cpuCreateBefore{}, cpuExitBefore{}, cpuKernelBefore{}, cpuUserBefore{};
     const bool cpuBeforeOk = GetThreadTimes(GetCurrentThread(), &cpuCreateBefore,
                                             &cpuExitBefore, &cpuKernelBefore,
                                             &cpuUserBefore) != FALSE;
-    vk::waitVbl();
-    const uint64_t firstFrame = vk::getFrameCounter();
-    vk::waitVbl();
+    vk_timer_wait_vbl();
+    const uint64_t firstFrame = vk_timer_get_frame_counter();
+    vk_timer_wait_vbl();
     // The elapsed assertion below covers both 70 Hz boundaries.
     const uint64_t after = vk_timer_get_qpc_us();
-    const uint64_t secondFrame = vk::getFrameCounter();
+    const uint64_t secondFrame = vk_timer_get_frame_counter();
     FILETIME cpuCreateAfter{}, cpuExitAfter{}, cpuKernelAfter{}, cpuUserAfter{};
     const bool cpuAfterOk = GetThreadTimes(GetCurrentThread(), &cpuCreateAfter,
                                            &cpuExitAfter, &cpuKernelAfter,
@@ -95,9 +91,9 @@ int main() {
 
     vk::g_paused = true;
     vk::g_inputUpdates = 0;
-    const uint64_t pausedStart = vk::getFrameCounter();
-    vk::waitVbl();
-    ok &= check(vk::getFrameCounter() == pausedStart + 1 &&
+    const uint64_t pausedStart = vk_timer_get_frame_counter();
+    vk_timer_wait_vbl();
+    ok &= check(vk_timer_get_frame_counter() == pausedStart + 1 &&
                     vk::g_inputUpdates >= 3,
                 "pause parking and resume boundary");
 

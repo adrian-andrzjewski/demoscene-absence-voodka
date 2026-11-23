@@ -1,9 +1,9 @@
-; win32_platform_abi.asm - production namespace-vk logging/timeline ABI.
+; win32_platform_abi.asm - exact product logging/timeline C ABI.
 ;
 ; The C++ reference target keeps log.cpp and timeline.cpp as its oracle. The
-; shipped target exposes the same MSVC-decorated C++ symbols directly from
-; NASM, forwarding formatting to the proven assembly formatter/sink and
-; retaining vk_log_printf only as the narrow variadic bridge.
+; shipped target exposes fixed C-callable services from NASM, forwarding
+; formatting to the proven assembly formatter/sink and using vk_log_printf
+; as the narrow variadic bridge.
 
 BITS 64
 DEFAULT REL
@@ -21,13 +21,12 @@ extern asm_timeline_close
 extern vk_log_printf
 extern vk_audio_elapsed_us
 
-global ?logInit@vk@@YAXXZ
-global ?logPrint@vk@@YAXPEBDZZ
-global ?logFlush@vk@@YAXXZ
-global ?logShutdown@vk@@YAXXZ
-global ?timelineInit@vk@@YAXPEBD@Z
-global ?timelineFrame@vk@@YAX_K0I@Z
-global ?timelineClose@vk@@YAXXZ
+global vk_log_init
+global vk_log_flush
+global vk_log_shutdown
+global vk_timeline_init
+global vk_timeline_frame
+global vk_timeline_close
 
 section .data
 log_session_message: db "---- VOODKA x64 port session ----", 10, 0
@@ -39,7 +38,7 @@ timeline_frame_format: db "%llu %llu %u %llu", 10, 0
 section .text
 
 ; void vk::logInit(void)
-?logInit@vk@@YAXXZ:
+vk_log_init:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 0x20
@@ -50,20 +49,16 @@ section .text
         pop     rbp
         ret
 
-; void vk::logPrint(const char*, ...)
-?logPrint@vk@@YAXPEBDZZ:
-        jmp     vk_log_printf
-
 ; void vk::logFlush(void)
-?logFlush@vk@@YAXXZ:
+vk_log_flush:
         jmp     asm_log_flush
 
 ; void vk::logShutdown(void)
-?logShutdown@vk@@YAXXZ:
+vk_log_shutdown:
         jmp     asm_log_shutdown
 
 ; void vk::timelineInit(const char* path)
-?timelineInit@vk@@YAXPEBD@Z:
+vk_timeline_init:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -98,7 +93,7 @@ section .text
         ret
 
 ; void vk::timelineFrame(uint64_t frame, uint64_t qpcUs, uint32_t modpos)
-?timelineFrame@vk@@YAX_K0I@Z:
+vk_timeline_frame:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -136,7 +131,7 @@ section .text
         ret
 
 ; void vk::timelineClose(void)
-?timelineClose@vk@@YAXXZ:
+vk_timeline_close:
         call    asm_timeline_flush
         jmp     asm_timeline_close
 

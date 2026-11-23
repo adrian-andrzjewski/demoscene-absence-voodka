@@ -1,6 +1,6 @@
 // win32_progress_abi_probe.cpp - decorated vk:: progress ABI witness.
 
-#include "platform_abi.h"
+#include "voodka_abi.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -19,19 +19,16 @@ int g_log_calls = 0;
 char g_log[512] = {};
 }
 
-namespace vk {
-
-uint32_t getModPos() { return g_modpos; }
-uint64_t getFrameCounter() { return g_frame; }
-void timelineFrame(uint64_t frame, uint64_t qpcUs, uint32_t modpos) {
+extern "C" uint32_t vk_audio_get_modpos_impl() { return g_modpos; }
+extern "C" uint64_t vk_timer_get_frame_counter() { return g_frame; }
+extern "C" void vk_timeline_frame(uint64_t frame, uint64_t qpcUs,
+                                  uint32_t modpos) {
     ++g_timeline_calls;
     g_last_frame = frame;
     g_last_qpc = qpcUs;
     g_last_modpos = modpos;
 }
-double audioElapsedSec() { return g_elapsed; }
-
-}  // namespace vk
+extern "C" double vk_audio_elapsed_seconds_impl() { return g_elapsed; }
 
 extern "C" uint64_t vk_timer_get_qpc_us() { return g_qpc; }
 
@@ -44,8 +41,8 @@ extern "C" void vk_log_printf(const char* fmt, ...) {
 }
 
 int main() {
-    vk::progressInit(nullptr);
-    vk::progressUpdate();
+    vk_progress_init(nullptr);
+    vk_progress_update();
     if (g_timeline_calls != 1 || g_last_frame != 17 ||
         g_last_qpc != 123456 || g_last_modpos != 0) return 1;
     if (g_log_calls != 1) return 2;
@@ -57,14 +54,14 @@ int main() {
     // Timeline emission is per frame, but scene logging is transition-only.
     ++g_frame;
     ++g_qpc;
-    vk::progressUpdate();
+    vk_progress_update();
     if (g_timeline_calls != 2 || g_log_calls != 1) return 4;
 
     g_modpos = 0x0100;
     g_elapsed = 65.7;
     ++g_frame;
     ++g_qpc;
-    vk::progressUpdate();
+    vk_progress_update();
     if (g_timeline_calls != 3 || g_last_modpos != 0x0100 || g_log_calls != 2)
         return 5;
     if (std::strcmp(g_log,

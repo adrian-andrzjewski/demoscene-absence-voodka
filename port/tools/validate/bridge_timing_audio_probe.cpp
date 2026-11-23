@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include "voodka_abi.h"
 
 extern "C" {
 uint64_t vk_wait_vbl();
@@ -27,52 +28,48 @@ int g_lastMs = 0;
 int g_lastOrder = 0;
 }
 
-namespace vk {
-
-void waitVbl() {
+extern "C" void vk_timer_wait_vbl() {
     ++g_waitCalls;
 }
 
-uint64_t getFrameCounter() {
+extern "C" uint64_t vk_timer_get_frame_counter() {
     return g_frameCounter;
 }
 
-void audioPump() {
+extern "C" void vk_audio_pump_impl() {
     ++g_pumpCalls;
 }
 
-uint32_t getModPos() {
+extern "C" uint32_t vk_audio_get_modpos_impl() {
     return g_modPos;
 }
 
-double audioElapsedSec() {
+extern "C" double vk_audio_elapsed_seconds_impl() {
     return g_elapsedSeconds;
 }
 
-int audioPlay() {
+extern "C" int32_t vk_audio_play_impl() {
     return -7;
 }
 
-int audioStop() {
+extern "C" int32_t vk_audio_stop_impl() {
     return 13;
 }
 
-uint32_t audioSeekRows(uint32_t modpos) {
+extern "C" uint32_t vk_audio_seek_rows_impl(uint32_t modpos) {
     g_lastRows = modpos;
     return modpos + 0x100;
 }
 
-uint32_t audioSeekMs(int milliseconds) {
+extern "C" uint32_t vk_audio_seek_ms_impl(int32_t milliseconds) {
     g_lastMs = milliseconds;
     return static_cast<uint32_t>(milliseconds + 7);
 }
 
-uint32_t audioSeekOrder(int order) {
+extern "C" uint32_t vk_audio_seek_order_impl(int32_t order) {
     g_lastOrder = order;
     return static_cast<uint32_t>(order + 2);
 }
-
-} // namespace vk
 
 static bool check(bool condition, const char* message) {
     if (!condition) std::fprintf(stderr, "bridge timing/audio: %s\n", message);

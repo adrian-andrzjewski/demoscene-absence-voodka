@@ -15,7 +15,7 @@ extern vk_platform_update_input
 extern vk_audio_is_paused
 extern vk_platform_quit_requested
 extern vk_app_shutdown_and_exit
-extern ?progressUpdate@vk@@YAXXZ
+extern vk_progress_update
 
 ; Phase-0 stage timing (eos_replace/perf.asm). All three are diagnostics:
 ; vk_perf_add converts a TSC interval into the WAIT histogram and
@@ -27,10 +27,10 @@ extern vk_perf_stamp_begin
 extern vk_perf_stamp_end
 extern vk_perf_frame_close
 
-global ?timerInit@vk@@YAXXZ
+global vk_timer_init
 global vk_timer_get_qpc_us
-global ?getFrameCounter@vk@@YA_KXZ
-global ?waitVbl@vk@@YAXXZ
+global vk_timer_get_frame_counter
+global vk_timer_wait_vbl
 
 section .data
 timer_qpc_frequency:       dq 0
@@ -47,7 +47,7 @@ timer_twelve_hundred_us:   dq 1200.0
 section .text
 
 ; void vk::timerInit(void)
-?timerInit@vk@@YAXXZ:
+vk_timer_init:
         sub     rsp, 0x28                    ; RSP%16 == 0 at CALL
         lea     rcx, [rel timer_qpc_frequency]
         call    QueryPerformanceFrequency
@@ -92,7 +92,7 @@ vk_timer_get_qpc_us:
         ret
 
 ; uint64_t vk::getFrameCounter(void)
-?getFrameCounter@vk@@YA_KXZ:
+vk_timer_get_frame_counter:
         mov     rax, [rel timer_frame_counter]
         ret
 
@@ -106,7 +106,7 @@ timer_maybe_shutdown:
         ret
 
 ; void vk::waitVbl(void)
-?waitVbl@vk@@YAXXZ:
+vk_timer_wait_vbl:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -194,7 +194,7 @@ timer_maybe_shutdown:
         call    vk_perf_stamp_end
         call    vk_perf_frame_close
 
-        call    ?progressUpdate@vk@@YAXXZ
+        call    vk_progress_update
 
         add     rsp, 0x80
         pop     r15

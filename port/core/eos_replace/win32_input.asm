@@ -37,18 +37,18 @@ global asm_input_key_is_down
 global asm_input_clear_escape
 global asm_input_escape_queued
 global asm_input_update
-global ?inputInit@vk@@YA_NPEAX@Z
-global ?inputShutdown@vk@@YAXXZ
-global ?isKeyDown@vk@@YAHH@Z
-global ?updateInput@vk@@YAXXZ
-global ?keyDown@vk@@YAXE@Z
-global ?keyUp@vk@@YAXE@Z
-global ?keyReset@vk@@YAXXZ
-global ?rawKeyMap@vk@@YAPEAEXZ
-global ?clearEscapeQueue@vk@@YAXXZ
-global ?escapeQueued@vk@@YA_NXZ
-global ?requestQuit@vk@@YAXXZ
-global ?quitRequested@vk@@YA_NXZ
+global vk_input_init_impl
+global vk_input_shutdown_impl
+global vk_input_is_key_down_impl
+global vk_input_update_impl
+global vk_input_key_down_impl
+global vk_input_key_up_impl
+global vk_input_key_reset_impl
+global vk_input_raw_key_map_impl
+global vk_input_clear_escape_queue_impl
+global vk_input_escape_queued_impl
+global vk_input_request_quit_impl
+global vk_input_quit_requested_impl
 
 section .bss
 align 8
@@ -289,55 +289,55 @@ asm_input_update:
 ; WndProc path; the namespace quit state itself is owned here.
 
 ; bool vk::inputInit(void* hwnd)
-?inputInit@vk@@YA_NPEAX@Z:
+vk_input_init_impl:
         jmp     asm_input_init
 
 ; void vk::inputShutdown(void)
-?inputShutdown@vk@@YAXXZ:
+vk_input_shutdown_impl:
         jmp     asm_input_shutdown
 
 ; int vk::isKeyDown(int scancode)
-?isKeyDown@vk@@YAHH@Z:
+vk_input_is_key_down_impl:
         jmp     asm_input_key_is_down
 
 ; void vk::updateInput(void)
-?updateInput@vk@@YAXXZ:
+vk_input_update_impl:
         jmp     asm_input_update
 
 ; void vk::keyDown(uint8_t scancode)
-?keyDown@vk@@YAXE@Z:
+vk_input_key_down_impl:
         movzx   ecx, cl
         jmp     asm_input_key_down
 
 ; void vk::keyUp(uint8_t scancode)
-?keyUp@vk@@YAXE@Z:
+vk_input_key_up_impl:
         movzx   ecx, cl
         jmp     asm_input_key_up
 
 ; void vk::keyReset(void)
-?keyReset@vk@@YAXXZ:
+vk_input_key_reset_impl:
         jmp     asm_input_key_reset
 
 ; uint8_t* vk::rawKeyMap(void)
-?rawKeyMap@vk@@YAPEAEXZ:
+vk_input_raw_key_map_impl:
         jmp     asm_input_key_map
 
 ; void vk::clearEscapeQueue(void)
-?clearEscapeQueue@vk@@YAXXZ:
+vk_input_clear_escape_queue_impl:
         jmp     asm_input_clear_escape
 
 ; bool vk::escapeQueued(void)
-?escapeQueued@vk@@YA_NXZ:
+vk_input_escape_queued_impl:
         jmp     asm_input_escape_queued
 
 ; void vk::requestQuit(void)
-?requestQuit@vk@@YAXXZ:
+vk_input_request_quit_impl:
         mov     eax, 1
         xchg    dword [rel asm_input_quit_requested], eax
         ret
 
 ; bool vk::quitRequested(void)
-?quitRequested@vk@@YA_NXZ:
+vk_input_quit_requested_impl:
         xor     eax, eax
         lock cmpxchg dword [rel asm_input_quit_requested], eax
         setne   al

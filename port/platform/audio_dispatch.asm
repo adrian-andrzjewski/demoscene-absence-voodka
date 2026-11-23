@@ -23,19 +23,19 @@ extern vk_audio_backend_seek_order
 extern vk_audio_backend_self_check
 extern vk_log_printf
 
-global ?audioSetAssemblyMode@vk@@YAX_N@Z
-global ?audioInit@vk@@YAHPEBDH@Z
-global ?audioShutdown@vk@@YAXXZ
-global ?audioPlay@vk@@YAHXZ
-global ?audioStop@vk@@YAHXZ
-global ?getModPos@vk@@YAIXZ
-global ?getModLength@vk@@YAIXZ
-global ?audioElapsedSec@vk@@YANXZ
-global ?audioPump@vk@@YAXXZ
-global ?audioSeekRows@vk@@YAII@Z
-global ?audioSeekMs@vk@@YAIH@Z
-global ?audioSeekOrder@vk@@YAIH@Z
-global ?audioSelfCheck@vk@@YAHH@Z
+global vk_audio_set_assembly_mode_impl
+global vk_audio_init_impl
+global vk_audio_shutdown_impl
+global vk_audio_play_impl
+global vk_audio_stop_impl
+global vk_audio_get_modpos_impl
+global vk_audio_get_mod_length_impl
+global vk_audio_elapsed_seconds_impl
+global vk_audio_pump_impl
+global vk_audio_seek_rows_impl
+global vk_audio_seek_ms_impl
+global vk_audio_seek_order_impl
+global vk_audio_self_check_impl
 
 section .data
 audio_assembly_enabled: db 1
@@ -44,12 +44,12 @@ audio_disabled_message: db "[audio] libxmp reference path is unavailable in VOOD
 section .text
 
 ; void vk::audioSetAssemblyMode(bool enabled)
-?audioSetAssemblyMode@vk@@YAX_N@Z:
+vk_audio_set_assembly_mode_impl:
         mov     [rel audio_assembly_enabled], cl
         ret
 
 ; int vk::audioInit(const char* modPath, int sampleRate)
-?audioInit@vk@@YAHPEBDH@Z:
+vk_audio_init_impl:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_init_disabled
         jmp     vk_audio_backend_init
@@ -63,11 +63,11 @@ section .text
         ret
 
 ; void vk::audioShutdown(void)
-?audioShutdown@vk@@YAXXZ:
+vk_audio_shutdown_impl:
         jmp     vk_audio_backend_shutdown
 
 ; int vk::audioPlay(void)
-?audioPlay@vk@@YAHXZ:
+vk_audio_play_impl:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_play_disabled
         jmp     vk_audio_backend_play
@@ -76,7 +76,7 @@ section .text
         ret
 
 ; int vk::audioStop(void)
-?audioStop@vk@@YAHXZ:
+vk_audio_stop_impl:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_stop_disabled
         jmp     vk_audio_backend_stop
@@ -85,7 +85,7 @@ section .text
         ret
 
 ; uint32_t vk::getModPos(void)
-?getModPos@vk@@YAIXZ:
+vk_audio_get_modpos_impl:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_modpos_disabled
         jmp     vk_audio_backend_modpos
@@ -94,7 +94,7 @@ section .text
         ret
 
 ; uint32_t vk::getModLength(void)
-?getModLength@vk@@YAIXZ:
+vk_audio_get_mod_length_impl:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_modlength_disabled
         jmp     vk_audio_backend_mod_length
@@ -103,7 +103,7 @@ section .text
         ret
 
 ; double vk::audioElapsedSec(void)
-?audioElapsedSec@vk@@YANXZ:
+vk_audio_elapsed_seconds_impl:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_elapsed_disabled
         jmp     vk_audio_backend_elapsed_seconds
@@ -112,7 +112,7 @@ section .text
         ret
 
 ; void vk::audioPump(void)
-?audioPump@vk@@YAXXZ:
+vk_audio_pump_impl:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_pump_disabled
         jmp     vk_audio_backend_pump
@@ -120,7 +120,7 @@ section .text
         ret
 
 ; uint32_t vk::audioSeekRows(uint32_t modpos)
-?audioSeekRows@vk@@YAII@Z:
+vk_audio_seek_rows_impl:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_seek_rows_disabled
         jmp     vk_audio_backend_seek_rows
@@ -129,7 +129,7 @@ section .text
         ret
 
 ; uint32_t vk::audioSeekMs(int ms)
-?audioSeekMs@vk@@YAIH@Z:
+vk_audio_seek_ms_impl:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_seek_ms_disabled
         jmp     vk_audio_backend_seek_ms
@@ -138,7 +138,7 @@ section .text
         ret
 
 ; uint32_t vk::audioSeekOrder(int order)
-?audioSeekOrder@vk@@YAIH@Z:
+vk_audio_seek_order_impl:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_seek_order_disabled
         jmp     vk_audio_backend_seek_order
@@ -147,7 +147,7 @@ section .text
         ret
 
 ; int vk::audioSelfCheck(int seconds)
-?audioSelfCheck@vk@@YAHH@Z:
+vk_audio_self_check_impl:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_self_check_disabled
         jmp     vk_audio_backend_self_check

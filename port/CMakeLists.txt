@@ -1215,6 +1215,7 @@ add_executable(bridge_timing_audio_probe
     tools/validate/bridge_timing_audio_probe.cpp
     platform/bridge_timing_audio.asm)
 target_compile_definitions(bridge_timing_audio_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(bridge_timing_audio_probe PRIVATE core/inc)
 target_link_libraries(bridge_timing_audio_probe PRIVATE kernel32)
 add_test(NAME bridge.timing_audio COMMAND bridge_timing_audio_probe)
 set_tests_properties(bridge.timing_audio PROPERTIES TIMEOUT 10)
@@ -1243,6 +1244,7 @@ add_executable(bridge_shutdown_probe
     tools/validate/bridge_shutdown_probe.cpp
     platform/bridge_shutdown.asm)
 target_compile_definitions(bridge_shutdown_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(bridge_shutdown_probe PRIVATE core/inc)
 target_link_libraries(bridge_shutdown_probe PRIVATE kernel32)
 add_test(NAME bridge.shutdown COMMAND bridge_shutdown_probe)
 set_tests_properties(bridge.shutdown PROPERTIES TIMEOUT 10)

@@ -9,13 +9,13 @@ DEFAULT REL
 
 %include "win64_abi.inc"
 
-extern ?getModPos@vk@@YAIXZ
-extern ?audioElapsedSec@vk@@YANXZ
-extern ?audioPump@vk@@YAXXZ
+extern vk_audio_get_modpos_impl
+extern vk_audio_elapsed_seconds_impl
+extern vk_audio_pump_impl
 extern vk_log_printf
 
 global vk_audio_is_paused
-global ?pauseToggle@vk@@YAXXZ
+global vk_pause_toggle_impl
 
 section .bss
 align 4
@@ -36,7 +36,7 @@ vk_audio_is_paused:
         ret
 
 ; void vk::pauseToggle(void)
-?pauseToggle@vk@@YAXXZ:
+vk_pause_toggle_impl:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -56,9 +56,9 @@ vk_audio_is_paused:
         test    eax, eax                     ; old state: 0 = pause, 1 = resume
         jnz     .resumed
 
-        call    ?getModPos@vk@@YAIXZ
+        call    vk_audio_get_modpos_impl
         mov     r13d, eax
-        call    ?audioElapsedSec@vk@@YANXZ
+        call    vk_audio_elapsed_seconds_impl
         movq    r14, xmm0                    ; duplicate FP vararg in GP slot
         lea     rcx, [rel pause_paused_format]
         mov     edx, r13d
@@ -72,9 +72,9 @@ vk_audio_is_paused:
         ; the exact 1 -> 0 transition before the diagnostic calls.
         xor     eax, eax
         lock xchg dword [rel pause_state], eax
-        call    ?getModPos@vk@@YAIXZ
+        call    vk_audio_get_modpos_impl
         mov     r13d, eax
-        call    ?audioElapsedSec@vk@@YANXZ
+        call    vk_audio_elapsed_seconds_impl
         movq    r14, xmm0
         lea     rcx, [rel pause_resumed_format]
         mov     edx, r13d
@@ -83,7 +83,7 @@ vk_audio_is_paused:
         call    vk_log_printf
 
 .pump:
-        call    ?audioPump@vk@@YAXXZ
+        call    vk_audio_pump_impl
         add     rsp, 0x28
         pop     r14
         pop     r13
