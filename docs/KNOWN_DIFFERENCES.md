@@ -106,7 +106,7 @@ all fixed and verified by frame recording (`--record` + palette/pixel diff):
     into `_bufor1` every `calculateWater` call (crawling `P5/TABLICA3`);
     the port had none, so the water surface was static. Added to
     `water.p5.inc`, including the original's duplicated `[esi+256]` poke bug
-    and odd byte offsets; table converted as `p5_tablica3.asm` (covered by
+    and odd byte offsets; table converted as `demo/voodka/scenes/p5/p5_tablica3.asm` (covered by
     tablica3.crosscheck).
 17. **P7/P2-shared water drew 100 rows instead of 99** (`inc/water.inc`),
     writing 2 bytes past the 64,000-byte frame each frame. Fixed to the

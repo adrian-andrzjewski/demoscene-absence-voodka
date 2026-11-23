@@ -586,6 +586,8 @@ add_library(swiatynia_city_world_core_objects STATIC
 add_dependencies(swiatynia_city_world_core_objects voodka_sin)
 set_source_files_properties(demo/voodka/scenes/p2/p2world.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/p2world.inc")
+set_source_files_properties(tools/validate/p5world_test.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/p5_world.inc")
 target_include_directories(swiatynia_city_world_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2"
     "${CMAKE_SOURCE_DIR}/core/inc"
@@ -635,7 +637,7 @@ add_library(vr_world_loop_core_objects STATIC
     core/engine/enhanced_renderer_stub.asm
     demo/voodka/scenes/shared_vr/p2loop.asm
     demo/voodka/scenes/p2/p2world.asm
-    core/engine/p5world_test.asm
+    tools/validate/p5world_test.asm
     demo/voodka/scenes/shared_vr/world_profile.asm
     core/engine/simd_dispatch.asm
     core/engine/vvis.asm
@@ -663,7 +665,7 @@ target_include_directories(vr_world_loop_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2"
-    "${CMAKE_SOURCE_DIR}/core/parts"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
 )
 add_executable(vr_world_loop_selftest tools/validate/p2loop_selftest.cpp)

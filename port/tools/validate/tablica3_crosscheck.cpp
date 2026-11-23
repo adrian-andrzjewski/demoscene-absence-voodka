@@ -1,6 +1,6 @@
 // tablica3_crosscheck.cpp - CTest verifying the generated NASM water tables
 // (demo/voodka/scenes/p2/p{2_tablica3,p2_watertab}.asm,
-// core/parts/p{6,7}_tablica3.asm and p5_tablica3.asm,
+// core/parts/p{6,7}_tablica3.asm and demo/voodka/scenes/p5/p5_tablica3.asm,
 // produced by tools/vodka_pack/tabl2nasm) match the original TASM text tables
 // value-for-value.
 //
@@ -68,13 +68,14 @@ int main() {
     std::string ref = std::string(VOODKA_REPO_ROOT) + "/reference/source/demoscene-absence-voodka-master/CODE";
     std::string gen = std::string(VOODKA_REPO_ROOT) + "/port/core/parts";
     std::string p2gen = std::string(VOODKA_REPO_ROOT) + "/port/demo/voodka/scenes/p2";
+    std::string p5gen = std::string(VOODKA_REPO_ROOT) + "/port/demo/voodka/scenes/p5";
     check(ref + "/P2/TABLICA3", p2gen + "/p2_tablica3.asm", "P2/TABLICA3");
     check(ref + "/P6/TABLICA3", gen + "/p6_tablica3.asm", "P6/TABLICA3");
     check(ref + "/P7/TABLICA3", gen + "/p7_tablica3.asm", "P7/TABLICA3");
     // the table swiatynia city (P2)'s production water actually used (WATER.PM:106 `include
     // water\tab`) and the torus ustep village (P5) RIP drop path (P5/WATER.PM:6 -> P5/RIP -> TABLICA3)
     check(ref + "/P2/WATER/TAB", p2gen + "/p2_watertab.asm", "P2/WATER/TAB");
-    check(ref + "/P5/TABLICA3", gen + "/p5_tablica3.asm", "P5/TABLICA3");
+    check(ref + "/P5/TABLICA3", p5gen + "/p5_tablica3.asm", "P5/TABLICA3");
     if (failures == 0) { std::printf("tablica3.crosscheck: OK\n"); return 0; }
     std::printf("tablica3.crosscheck: %d failure(s)\n", failures);
     return 1;

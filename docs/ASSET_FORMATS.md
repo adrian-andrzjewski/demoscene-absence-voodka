@@ -279,7 +279,7 @@ Port: identical (`p5.asm:597-705`).
 swiatynia city (P2) world (`CODE/INC/WORLD`, 212 records) and torus ustep village (P5) world (`CODE/P5/WORLD`, 45):
 `+0 visible, +4/8/12 x,y,z, +16 object no, +20/24/28 angles, +32/36/40 angle
 adders, +44 texture slot`. Ports: `demo/voodka/scenes/p2/p2world.inc`,
-`parts/p5_world.inc` (verbatim data, cross-checked by `swiatynia_city.world.crosscheck`).
+`demo/voodka/scenes/p5/p5_world.inc` (verbatim data, cross-checked by `swiatynia_city.world.crosscheck`).
 `CODE/WORLD/WORLD.V3D` (2,164 B = 4 + 45×48) is a *world table* in a
 misnamed extension — a **dev snapshot of the torus ustep village (P5) world**: 44/45 records are
 byte-identical to `P5/WORLD`; only record 0 (the torus) differs (angle adders
@@ -411,7 +411,7 @@ Text sources and their compiled binary node arrays.
   the 64-entry table, **no over-read** (the flag triggers the `plum` flash).
   Earlier notes claiming 49 entries with a benign over-read were wrong.
 - Ports: `demo/voodka/scenes/p2/p2trasa.inc`, `demo/voodka/scenes/p2/p2widoki.inc` (NASM `%rep`
-  mirror of the original expansion), `parts/p5_trasa.inc` verbatim;
+  mirror of the original expansion), `demo/voodka/scenes/p5/p5_trasa.inc` verbatim;
   `swiatynia_city.path.crosscheck` validates the camera switch logic.
 
 ## 5. Water, bump & drop-path data
@@ -426,7 +426,7 @@ the drop cursor, not random points. Variants:
 |---|---|---|
 | `P2/WATER/TAB` | 320 | **the table swiatynia city (P2)'s water actually uses** (`WATER.PM:106`) → port `demo/voodka/scenes/p2/p2_watertab.asm` (label `watertab`) |
 | `P2/TABLICA3` ≡ `P7/TABLICA3` (byte-identical) | 320/160 | gratki + woda (P7) production water (`woda` macro); the swiatynia city (P2) copy is unreferenced by the original build and remains at `demo/voodka/scenes/p2/p2_tablica3.asm` for provenance cross-checking only |
-| `P5/TABLICA3` | 128 | torus ustep village (P5) `RIP` drop path → port `p5_tablica3.asm` |
+| `P5/TABLICA3` | 128 | torus ustep village (P5) `RIP` drop path → port `demo/voodka/scenes/p5/p5_tablica3.asm` |
 | `INC/TABLICA3` (+ `INC/RIP`) | 128 | dead dev files (random-scatter variant; `P5/RIP` shadows `INC/RIP`) |
 
 Port conversion: `tabl2nasm`; CTest `tablica3.crosscheck` now verifies all
@@ -474,7 +474,7 @@ ripple state** (copied verbatim into `_bufor1`; measured value range
 `woda.dat` (`mieszanie`). Phase order: camorra, poison, substanc, tcman,
 hypnotiz, **motion (6th), pulse (7th)**.
 
-Port: `inc/water.inc` (gratki + woda (P7)), `parts/water.p5.inc` (torus ustep village (P5)), `demo/voodka/scenes/p2/water.p2.inc`
+Port: `inc/water.inc` (gratki + woda (P7)), `demo/voodka/scenes/p5/water.p5.inc` (torus ustep village (P5)), `demo/voodka/scenes/p2/water.p2.inc`
 (swiatynia city (P2) — added 2026-08-05, replacing a gratki + woda (P7) engine reuse that sampled the wrong
 picture and never installed `absence.pal`). Deliberate deviations, all
 documented in-code: row/col clamps instead of the original's out-of-grid DOS
@@ -484,7 +484,7 @@ bytes past the 64,000-byte frame — fixed). The propagation sum itself keeps
 the original's 16-bit signed `ax/dx` arithmetic: an earlier port used 32-bit
 `movzx` loads that zero-extended negative ripple values into large positives,
 corrupting the average/diff/damping into full-field noise — fixed 2026-08-05
-in both `inc/water.inc` and `parts/water.p5.inc` (swiatynia city (P2) already used `ax`/`dx`).
+in both `inc/water.inc` and `demo/voodka/scenes/p5/water.p5.inc` (swiatynia city (P2) already used `ax`/`dx`).
 
 ### 5.5 Sine tables
 

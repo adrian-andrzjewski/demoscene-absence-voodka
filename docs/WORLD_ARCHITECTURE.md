@@ -50,8 +50,8 @@ Primary sources (all in `demoscene-absence-voodka-master/`):
 Port mirrors (in `port/`): generic `core/engine/{vprep,vrot,vvis,cammat,
 loader,mrotate,persp,txtr,normals}.asm`; Demo shared traversal/draw in
 `demo/voodka/scenes/shared_vr/{p2loop,p2draw,world_profile}.asm`; P2 camera,
-world, and table data in `demo/voodka/scenes/p2/`; P5 world/camera data in
-`core/parts/p5_world.inc` and `core/parts/p5_trasa.inc` pending D04c.
+world, and table data in `demo/voodka/scenes/p2/`; P5 world/camera data and
+water/drop-table code in `demo/voodka/scenes/p5/`.
 
 ---
 
@@ -579,9 +579,9 @@ indirection.
 |---|---|---|---|
 | Object load | `OBJECTS.PM Load_Object` | `core/engine/loader.asm vk_load_object` | field-exact (v3d.crosscheck) |
 | World table swiatynia city (P2) (212 rec) | `CODE/INC/WORLD` | `demo/voodka/scenes/p2/p2world.inc` | **byte-identical** (0/212 diffs, verified) |
-| World table torus ustep village (P5) (45 rec) | `CODE/P5/WORLD` | `core/parts/p5_world.inc` | byte-identical |
+| World table torus ustep village (P5) (45 rec) | `CODE/P5/WORLD` | `demo/voodka/scenes/p5/p5_world.inc` | byte-identical |
 | Camera path swiatynia city (P2) | `P2/TRASA.!` (2964) | `demo/voodka/scenes/p2/p2trasa.inc` | byte-identical |
-| Camera path torus ustep village (P5) | `P5/TRASA.!` (3876) | `core/parts/p5_trasa.inc` | byte-identical |
+| Camera path torus ustep village (P5) | `P5/TRASA.!` (3876) | `demo/voodka/scenes/p5/p5_trasa.inc` | byte-identical |
 | Still cams swiatynia city (P2) | `P2/WIDOKI` (64) | `demo/voodka/scenes/p2/p2widoki.inc` | byte-identical |
 | Obj prepare | `VIRTUAL.INC PrepareObjectVirtual` | `core/engine/vprep.asm` | fidelity port |
 | Obj rotate/transform | `MROTATE.PM` + `PLE2` | `core/engine/vrot.asm` | fidelity port |
@@ -593,7 +593,7 @@ indirection.
 | Texture mapper | `TXTR.ASM tm_face` | `core/engine/txtr.asm` | instruction-identical |
 | World render loop | `P2.AS^`/`P5.AS^` inline | `demo/voodka/scenes/shared_vr/p2loop.asm vk_vr_world_render_frame_profiled` | fidelity port with explicit P2/P5 layout profiles; legacy ABI wrapper retained |
 | swiatynia city (P2) water stage | `P2/WATER/WATER.PM` | `demo/voodka/scenes/p2/water.p2.inc` | faithful (2026-08-05 rewrite) |
-| torus ustep village (P5) water RTT + mirror | `P5/WATER.PM` + `P5.AS^` rysujCiulusa/mirror | `core/parts/p5.asm` + `water.p5.inc` | faithful (mirror + drawWater + tex0 polygon) |
+| torus ustep village (P5) water RTT + mirror | `P5/WATER.PM` + `P5.AS^` rysujCiulusa/mirror | `core/parts/p5.asm` + `demo/voodka/scenes/p5/water.p5.inc` | faithful (mirror + drawWater + tex0 polygon) |
 | torus ustep village (P5) morph | `P5.AS^ MakeMorphTable` | `core/parts/p5.asm` | faithful (incl. CalcRest delta rewind, KNOWN_DIFFERENCES) |
 | Selector indirection | `textury[]` + EOS selectors | `bridge.cpp sel_base_table` + `fs_sel` | semantic equivalent |
 | VIRTUAL archive | `WORLD.PAS` → `objects/world` | `tools/world_pack` golden | byte-identical archive |
