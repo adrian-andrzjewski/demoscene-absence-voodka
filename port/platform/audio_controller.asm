@@ -29,18 +29,18 @@ DEFAULT REL
 extern Sleep
 extern asm_audio_runtime_state
 extern asm_audio_issue_state
-extern ?isPaused@vk@@YA_NXZ
-extern ?getQpcUs@vk@@YA_KXZ
-extern ?updateInput@vk@@YAXXZ
-extern ?quitRequested@vk@@YA_NXZ
-extern ?shutdownAndExit@vk@@YAXXZ
-extern ?logPrint@vk@@YAXPEBDZZ
+extern vk_audio_is_paused
+extern vk_timer_get_qpc_us
+extern vk_platform_update_input
+extern vk_platform_quit_requested
+extern vk_app_shutdown_and_exit
+extern vk_log_printf
 
-global ?audioAsmModPos@vk@@YAIXZ
-global ?audioAsmModLength@vk@@YAIXZ
-global ?audioAsmElapsedSec@vk@@YANXZ
-global ?audioAsmPump@vk@@YAXXZ
-global ?audioAsmSelfCheck@vk@@YAHH@Z
+global vk_audio_backend_modpos
+global vk_audio_backend_mod_length
+global vk_audio_backend_elapsed_seconds
+global vk_audio_backend_pump
+global vk_audio_backend_self_check
 
 section .data
 audio_self_check_format:
@@ -52,7 +52,7 @@ audio_sample_rate:
 section .text
 
 ; uint32_t vk::audioAsmModPos(void)
-?audioAsmModPos@vk@@YAIXZ:
+vk_audio_backend_modpos:
         lea     rax, [rel asm_audio_runtime_state]
         cmp     dword [rax + RUNTIME_INITIALIZED], 0
         je      .modpos_zero
@@ -64,7 +64,7 @@ section .text
         ret
 
 ; uint32_t vk::audioAsmModLength(void)
-?audioAsmModLength@vk@@YAIXZ:
+vk_audio_backend_mod_length:
         lea     rax, [rel asm_audio_runtime_state]
         cmp     dword [rax + RUNTIME_INITIALIZED], 0
         je      .modlength_zero
@@ -75,7 +75,7 @@ section .text
         ret
 
 ; double vk::audioAsmElapsedSec(void)
-?audioAsmElapsedSec@vk@@YANXZ:
+vk_audio_backend_elapsed_seconds:
         lea     r10, [rel asm_audio_runtime_state]
         cmp     dword [r10 + RUNTIME_INITIALIZED], 0
         je      .elapsed_zero
@@ -96,7 +96,7 @@ section .text
         ret
 
 ; void vk::audioAsmPump(void)
-?audioAsmPump@vk@@YAXXZ:
+vk_audio_backend_pump:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -110,7 +110,7 @@ section .text
 
         cmp     dword [r12 + RUNTIME_PLAYING], 0
         je      .pump_paused
-        call    ?isPaused@vk@@YA_NXZ
+        call    vk_audio_is_paused
         test    al, al                         ; MSVC bool result is AL
         jnz     .pump_paused
         xor     edx, edx                    ; desired running state
@@ -137,7 +137,7 @@ section .text
         ret
 
 ; int vk::audioAsmSelfCheck(int seconds)
-?audioAsmSelfCheck@vk@@YAHH@Z:
+vk_audio_backend_self_check:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -155,27 +155,27 @@ section .text
 .selfcheck_seconds_ready:
         movsxd  r13, ecx
         imul    r13, 1000000
-        call    ?getQpcUs@vk@@YA_KXZ
+        call    vk_timer_get_qpc_us
         add     r13, rax                    ; deadline in microseconds
 
 .selfcheck_loop:
-        call    ?getQpcUs@vk@@YA_KXZ
+        call    vk_timer_get_qpc_us
         cmp     rax, r13
         jae     .selfcheck_report
-        call    ?updateInput@vk@@YAXXZ
-        call    ?quitRequested@vk@@YA_NXZ
+        call    vk_platform_update_input
+        call    vk_platform_quit_requested
         test    al, al                         ; MSVC bool result is AL
         jz      .selfcheck_no_quit
-        call    ?shutdownAndExit@vk@@YAXXZ
+        call    vk_app_shutdown_and_exit
 .selfcheck_no_quit:
-        call    ?audioAsmPump@vk@@YAXXZ
+        call    vk_audio_backend_pump
         mov     ecx, 10
         call    Sleep
         jmp     .selfcheck_loop
 
 .selfcheck_report:
         lea     r15, [r14 + RUNTIME_REPORT]
-        call    ?audioAsmElapsedSec@vk@@YANXZ
+        call    vk_audio_backend_elapsed_seconds
         movq    rdx, xmm0                   ; duplicate vararg FP in GPR
         mov     r8d, dword [r15 + REPORT_DEVICE_FRAMES]
         mov     r9d, dword [r15 + REPORT_UNDERRUN_EVENTS]
@@ -184,7 +184,7 @@ section .text
         mov     eax, dword [r15 + REPORT_WORKER_EXIT]
         mov     dword [rsp + 0x28], eax
         lea     rcx, [rel audio_self_check_format]
-        call    ?logPrint@vk@@YAXPEBDZZ
+        call    vk_log_printf
 
         cmp     dword [r15 + REPORT_UNDERRUN_EVENTS], 0
         jne     .selfcheck_failed

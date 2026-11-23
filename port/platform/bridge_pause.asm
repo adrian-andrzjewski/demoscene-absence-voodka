@@ -14,7 +14,7 @@ extern ?audioElapsedSec@vk@@YANXZ
 extern ?audioPump@vk@@YAXXZ
 extern vk_log_printf
 
-global ?isPaused@vk@@YA_NXZ
+global vk_audio_is_paused
 global ?pauseToggle@vk@@YAXXZ
 
 section .bss
@@ -29,7 +29,7 @@ pause_resumed_format: db "[pause] RESUMED ModPos=0x%x elapsed=%.2fs toggle=%ld",
 section .text
 
 ; bool vk::isPaused(void)
-?isPaused@vk@@YA_NXZ:
+vk_audio_is_paused:
         xor     eax, eax
         lock cmpxchg dword [rel pause_state], eax
         setne   al

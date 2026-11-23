@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include "audio_controller_abi.h"
+#include "voodka_abi.h"
 #include "audio_ring_abi.h"
 #include "audio_service_abi.h"
 #include "audio_workers_abi.h"
@@ -12,15 +13,6 @@
 #include <cstring>
 
 extern "C" unsigned char asm_audio_runtime_state[0x2000];
-
-namespace vk {
-
-int audioAsmInit(const char* path, int sampleRate);
-void audioAsmShutdown();
-int audioAsmPlay();
-int audioAsmStop();
-
-} // namespace vk
 
 namespace {
 uint8_t g_module[8]{};
@@ -141,13 +133,9 @@ extern "C" uint32_t __stdcall asm_audio_ring_thread_entry(void*) {
     return 0;
 }
 
-namespace vk {
-
-void logPrint(const char*, ...) {
+extern "C" void vk_log_printf(const char*, ...) {
     ++g_logCalls;
 }
-
-} // namespace vk
 
 static bool check(bool condition, const char* message) {
     if (!condition) std::fprintf(stderr, "audio lifecycle: %s\n", message);
@@ -161,12 +149,12 @@ int main() {
     SetEnvironmentVariableA("VOODKA_ASM_AUDIO_FAIL_DEVICE", nullptr);
 
     bool ok = true;
-    ok &= check(vk::audioAsmInit(nullptr, 44100) == 0 &&
+    ok &= check(vk_audio_backend_init(nullptr, 44100) == 0 &&
                     runtime->initialized == 0 && g_storageCalls == 0,
                 "null module path rejection");
 
     SetEnvironmentVariableA("VOODKA_ASM_AUDIO_FAIL_DEVICE", "1");
-    ok &= check(vk::audioAsmInit("ignored.mod", 44100) == 0 &&
+    ok &= check(vk_audio_backend_init("ignored.mod", 44100) == 0 &&
                     g_storageCalls == 0,
                 "forced device failure before storage");
     SetEnvironmentVariableA("VOODKA_ASM_AUDIO_FAIL_DEVICE", nullptr);
@@ -174,17 +162,17 @@ int main() {
     g_storageCalls = g_ringInitCalls = g_ringCloseCalls = 0;
     g_startCalls = g_stopCalls = g_logCalls = 0;
     g_lifecycleShapeOk = g_stopShapeOk = true;
-    ok &= check(vk::audioAsmInit("synthetic.mod", 44100) == 1 &&
+    ok &= check(vk_audio_backend_init("synthetic.mod", 44100) == 1 &&
                     runtime->initialized == 1 && runtime->playing == 1 &&
                     g_storageCalls == 1 && g_ringInitCalls == 1 &&
                     g_startCalls == 1 && g_lifecycleShapeOk,
                 "successful record construction and startup");
-    ok &= check(vk::audioAsmStop() == 1 && runtime->playing == 0,
+    ok &= check(vk_audio_backend_stop() == 1 && runtime->playing == 0,
                 "assembly stop publication");
-    ok &= check(vk::audioAsmPlay() == 1 && runtime->playing == 1,
+    ok &= check(vk_audio_backend_play() == 1 && runtime->playing == 1,
                 "assembly play publication");
 
-    vk::audioAsmShutdown();
+    vk_audio_backend_shutdown();
     ok &= check(runtime->initialized == 0 && runtime->playing == 0 &&
                     g_stopCalls == 1 && g_stopShapeOk &&
                     g_ringCloseCalls >= 1,

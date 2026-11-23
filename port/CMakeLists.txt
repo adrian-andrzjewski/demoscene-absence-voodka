@@ -1152,6 +1152,7 @@ add_executable(audio_controller_probe
     platform/audio_sync.asm
     platform/audio_runtime_state.asm)
 target_compile_definitions(audio_controller_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(audio_controller_probe PRIVATE core/inc)
 target_link_libraries(audio_controller_probe PRIVATE kernel32)
 add_test(NAME audio.controller COMMAND audio_controller_probe)
 set_tests_properties(audio.controller PROPERTIES TIMEOUT 10)
@@ -1163,6 +1164,7 @@ add_executable(audio_lifecycle_probe
     platform/audio_lifecycle.asm
     platform/audio_runtime_state.asm)
 target_compile_definitions(audio_lifecycle_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(audio_lifecycle_probe PRIVATE core/inc)
 target_link_libraries(audio_lifecycle_probe PRIVATE kernel32)
 add_test(NAME audio.lifecycle COMMAND audio_lifecycle_probe)
 set_tests_properties(audio.lifecycle PROPERTIES TIMEOUT 10)
@@ -1175,6 +1177,7 @@ add_executable(audio_seek_controller_probe
     platform/audio_lookup.asm
     platform/audio_runtime_state.asm)
 target_compile_definitions(audio_seek_controller_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(audio_seek_controller_probe PRIVATE core/inc)
 target_link_libraries(audio_seek_controller_probe PRIVATE kernel32)
 add_test(NAME audio.seek_controller COMMAND audio_seek_controller_probe)
 set_tests_properties(audio.seek_controller PROPERTIES TIMEOUT 10)

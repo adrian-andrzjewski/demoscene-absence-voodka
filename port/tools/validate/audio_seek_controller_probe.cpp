@@ -1,20 +1,13 @@
 // audio_seek_controller_probe.cpp - public seek wrapper ABI witness.
 
 #include "audio_controller_abi.h"
+#include "voodka_abi.h"
 #include "audio_seek_abi.h"
 
 #include <cstdint>
 #include <cstdio>
 
 extern "C" unsigned char asm_audio_runtime_state[0x2000];
-
-namespace vk {
-
-uint32_t audioAsmSeekRows(uint32_t modpos);
-uint32_t audioAsmSeekMs(int ms);
-uint32_t audioAsmSeekOrder(int order);
-
-} // namespace vk
 
 namespace {
 uint32_t g_modpos[] = {0x100, 0x200, 0x200, 0x500, 0x900};
@@ -59,34 +52,34 @@ int main() {
     runtime->storage.tickStarts = g_tickStarts;
 
     bool ok = true;
-    ok &= check(vk::audioAsmSeekRows(0x200) == 0,
+    ok &= check(vk_audio_backend_seek_rows(0x200) == 0,
                 "uninitialized ModPos defaults");
 
     runtime->initialized = 1;
     g_transactionCalls = 0;
     g_transactionShapeOk = true;
     g_transactionStatus = 1;
-    ok &= check(vk::audioAsmSeekRows(0x200) == 0x200 &&
+    ok &= check(vk_audio_backend_seek_rows(0x200) == 0x200 &&
                     g_transactionCalls == 1 && g_transactionShapeOk &&
                     runtime->seekBaseFrame == 1234 &&
                     runtime->seekSourceTick == 1 &&
                     runtime->seekTimeBase == 1.0,
                 "duplicate ModPos lookup and metadata commit");
 
-    ok &= check(vk::audioAsmSeekMs(10) == 0x200 &&
+    ok &= check(vk_audio_backend_seek_ms(10) == 0x200 &&
                     runtime->seekSourceTick == 1,
                 "millisecond lower-bound lookup");
-    ok &= check(vk::audioAsmSeekOrder(2) == 0x200 &&
+    ok &= check(vk_audio_backend_seek_order(2) == 0x200 &&
                     runtime->seekSourceTick == 1,
                 "order-to-ModPos lookup");
     const uint32_t callsBeforeInvalid = g_transactionCalls;
-    ok &= check(vk::audioAsmSeekMs(-1) == 0 &&
-                    vk::audioAsmSeekOrder(-1) == 0 &&
+    ok &= check(vk_audio_backend_seek_ms(-1) == 0 &&
+                    vk_audio_backend_seek_order(-1) == 0 &&
                     g_transactionCalls == callsBeforeInvalid,
                 "negative seek input rejection");
 
     g_transactionStatus = 2;
-    ok &= check(vk::audioAsmSeekRows(0x500) == 0 &&
+    ok &= check(vk_audio_backend_seek_rows(0x500) == 0 &&
                     runtime->seekSourceTick == 3 &&
                     runtime->seekBaseFrame == 1234,
                 "status-2 metadata preservation");
@@ -95,7 +88,7 @@ int main() {
     const uint32_t committedSource = runtime->seekSourceTick;
     const double committedTime = runtime->seekTimeBase;
     g_transactionStatus = 0;
-    ok &= check(vk::audioAsmSeekRows(0x900) == 0 &&
+    ok &= check(vk_audio_backend_seek_rows(0x900) == 0 &&
                     runtime->seekBaseFrame == committedBase &&
                     runtime->seekSourceTick == committedSource &&
                     runtime->seekTimeBase == committedTime,

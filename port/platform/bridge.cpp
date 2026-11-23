@@ -286,6 +286,12 @@ void vk_platform_update_input() {
 int vk_platform_quit_requested() {
     return vk::quitRequested() ? 1 : 0;
 }
+int32_t vk_audio_is_paused() {
+    return vk::isPaused() ? 1 : 0;
+}
+uint64_t vk_timer_get_qpc_us() {
+    return vk::getQpcUs();
+}
 
 #if !defined(VOODKA_ASSEMBLY_PLATFORM)
 // Production shutdown coordinator ABI. The order is owned by

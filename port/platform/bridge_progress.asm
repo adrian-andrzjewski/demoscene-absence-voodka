@@ -12,7 +12,7 @@ DEFAULT REL
 
 extern ?getModPos@vk@@YAIXZ
 extern ?getFrameCounter@vk@@YA_KXZ
-extern ?getQpcUs@vk@@YA_KXZ
+extern vk_timer_get_qpc_us
 extern ?timelineFrame@vk@@YAX_K0I@Z
 extern ?audioElapsedSec@vk@@YANXZ
 extern asm_log_vformat
@@ -139,7 +139,7 @@ section .text
         mov     r12d, eax                    ; ModPos
         call    ?getFrameCounter@vk@@YA_KXZ
         mov     r13, rax                     ; frame
-        call    ?getQpcUs@vk@@YA_KXZ
+        call    vk_timer_get_qpc_us
         mov     r14, rax                     ; QPC microseconds
 
         mov     rcx, r13

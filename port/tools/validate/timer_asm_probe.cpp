@@ -3,11 +3,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <windows.h>
+#include "voodka_abi.h"
 
 namespace vk {
 
 void timerInit();
-uint64_t getQpcUs();
 uint64_t getFrameCounter();
 void waitVbl();
 
@@ -18,28 +18,25 @@ uint32_t g_inputUpdates = 0;
 uint32_t g_progressUpdates = 0;
 }
 
-void updateInput() {
-    ++g_inputUpdates;
-    if (g_paused && g_inputUpdates >= 3) g_paused = false;
-}
-
-bool isPaused() {
-    return g_paused;
-}
-
-bool quitRequested() {
-    return g_quit;
-}
-
-void shutdownAndExit() {
-    g_quit = true;
-}
-
 void progressUpdate() {
     ++g_progressUpdates;
 }
 
 } // namespace vk
+
+extern "C" void vk_platform_update_input() {
+    ++vk::g_inputUpdates;
+    if (vk::g_paused && vk::g_inputUpdates >= 3) vk::g_paused = false;
+}
+extern "C" int32_t vk_audio_is_paused() {
+    return vk::g_paused ? 1 : 0;
+}
+extern "C" int32_t vk_platform_quit_requested() {
+    return vk::g_quit ? 1 : 0;
+}
+extern "C" void vk_app_shutdown_and_exit() {
+    vk::g_quit = true;
+}
 
 static bool check(bool condition, const char* message) {
     if (!condition) std::fprintf(stderr, "timer asm: %s\n", message);
@@ -54,7 +51,7 @@ static uint64_t fileTimeTicks(const FILETIME& time) {
 int main() {
     bool ok = true;
     vk::timerInit();
-    const uint64_t before = vk::getQpcUs();
+    const uint64_t before = vk_timer_get_qpc_us();
     FILETIME cpuCreateBefore{}, cpuExitBefore{}, cpuKernelBefore{}, cpuUserBefore{};
     const bool cpuBeforeOk = GetThreadTimes(GetCurrentThread(), &cpuCreateBefore,
                                             &cpuExitBefore, &cpuKernelBefore,
@@ -63,7 +60,7 @@ int main() {
     const uint64_t firstFrame = vk::getFrameCounter();
     vk::waitVbl();
     // The elapsed assertion below covers both 70 Hz boundaries.
-    const uint64_t after = vk::getQpcUs();
+    const uint64_t after = vk_timer_get_qpc_us();
     const uint64_t secondFrame = vk::getFrameCounter();
     FILETIME cpuCreateAfter{}, cpuExitAfter{}, cpuKernelAfter{}, cpuUserAfter{};
     const bool cpuAfterOk = GetThreadTimes(GetCurrentThread(), &cpuCreateAfter,

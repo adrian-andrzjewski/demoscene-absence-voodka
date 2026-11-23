@@ -31,16 +31,16 @@ extern "C" void vk_log_printf(const char* fmt, ...) {
 }
 
 int main() {
-    if (vk::isPaused()) return 1;
+    if (vk_audio_is_paused()) return 1;
 
     vk::pauseToggle();
-    if (!vk::isPaused() || g_pumps != 1 || g_log_calls != 1) return 2;
+    if (!vk_audio_is_paused() || g_pumps != 1 || g_log_calls != 1) return 2;
     if (std::strcmp(g_log,
                     "[pause] PAUSED  ModPos=0x1234 elapsed=12.50s toggle=1\n") != 0)
         return 3;
 
     vk::pauseToggle();
-    if (vk::isPaused() || g_pumps != 2 || g_log_calls != 2) return 4;
+    if (vk_audio_is_paused() || g_pumps != 2 || g_log_calls != 2) return 4;
     if (std::strcmp(g_log,
                     "[pause] RESUMED ModPos=0x1234 elapsed=12.50s toggle=2\n") != 0)
         return 5;

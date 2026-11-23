@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <cstdio>
 
+#include "voodka_abi.h"
+
 namespace {
 bool g_paused = false;
 uint64_t g_qpcUs = 0;
@@ -17,40 +19,30 @@ uint32_t g_logCalls = 0;
 uint32_t g_shutdownCalls = 0;
 }
 
-namespace vk {
-
-uint32_t audioAsmModPos();
-uint32_t audioAsmModLength();
-double audioAsmElapsedSec();
-void audioAsmPump();
-int audioAsmSelfCheck(int seconds);
-
-bool isPaused() {
-    return g_paused;
+extern "C" int32_t vk_audio_is_paused() {
+    return g_paused ? 1 : 0;
 }
 
-uint64_t getQpcUs() {
+extern "C" uint64_t vk_timer_get_qpc_us() {
     g_qpcUs += 600000;
     return g_qpcUs;
 }
 
-void updateInput() {
+extern "C" void vk_platform_update_input() {
     ++g_inputUpdates;
 }
 
-bool quitRequested() {
-    return false;
+extern "C" int32_t vk_platform_quit_requested() {
+    return 0;
 }
 
-void shutdownAndExit() {
+extern "C" void vk_app_shutdown_and_exit() {
     ++g_shutdownCalls;
 }
 
-void logPrint(const char*, ...) {
+extern "C" void vk_log_printf(const char*, ...) {
     ++g_logCalls;
 }
-
-} // namespace vk
 
 struct AckState {
     AudioLiveControl* control;
@@ -89,9 +81,9 @@ int main() {
     *runtime = AudioControllerRuntimeView{};
 
     bool ok = true;
-    ok &= check(vk::audioAsmModPos() == 0 &&
-                    vk::audioAsmModLength() == 0 &&
-                    vk::audioAsmElapsedSec() == 0.0,
+    ok &= check(vk_audio_backend_modpos() == 0 &&
+                    vk_audio_backend_mod_length() == 0 &&
+                    vk_audio_backend_elapsed_seconds() == 0.0,
                 "uninitialized query defaults");
 
     runtime->initialized = 1;
@@ -100,10 +92,10 @@ int main() {
     runtime->workerReport.publishedPcmFrame = 5410;
     runtime->seekBaseFrame = 1000;
     runtime->seekTimeBase = 1.5;
-    ok &= check(vk::audioAsmModPos() == 0x1234 &&
-                    vk::audioAsmModLength() == 42,
+    ok &= check(vk_audio_backend_modpos() == 0x1234 &&
+                    vk_audio_backend_mod_length() == 42,
                 "initialized query values");
-    ok &= check(std::fabs(vk::audioAsmElapsedSec() - 1.6) < 1e-12,
+    ok &= check(std::fabs(vk_audio_backend_elapsed_seconds() - 1.6) < 1e-12,
                 "elapsed-time calculation");
 
     AckState ack{&runtime->control};
@@ -114,7 +106,7 @@ int main() {
     }
 
     runtime->playing = 0;
-    vk::audioAsmPump();
+    vk_audio_backend_pump();
     ok &= check(runtime->control.requestedState == 1 &&
                     runtime->control.requestSequence == 1 &&
                     runtime->control.acknowledgedSequence == 1 &&
@@ -124,7 +116,7 @@ int main() {
 
     runtime->playing = 1;
     g_paused = false;
-    vk::audioAsmPump();
+    vk_audio_backend_pump();
     ok &= check(runtime->control.requestedState == 0 &&
                     runtime->control.requestSequence == 2 &&
                     runtime->control.acknowledgedSequence == 2 &&
@@ -133,14 +125,14 @@ int main() {
                 "resume pump publication");
 
     g_paused = true;
-    vk::audioAsmPump();
+    vk_audio_backend_pump();
     ok &= check(runtime->control.requestedState == 1 &&
                     runtime->control.requestSequence == 3 &&
                     runtime->lastControlState == 1,
                 "pause-flag pump publication");
 
     g_paused = false;
-    vk::audioAsmPump();
+    vk_audio_backend_pump();
     ok &= check(runtime->control.requestedState == 0 &&
                     runtime->control.requestSequence == 4 &&
                     runtime->lastControlState == 0,
@@ -156,14 +148,14 @@ int main() {
     g_shutdownCalls = 0;
     runtime->workerReport.underrunEvents = 0;
     runtime->workerReport.common.workerExit = 0;
-    ok &= check(vk::audioAsmSelfCheck(1) == 0 && g_inputUpdates != 0 &&
+    ok &= check(vk_audio_backend_self_check(1) == 0 && g_inputUpdates != 0 &&
                     g_logCalls == 1 && g_shutdownCalls == 0,
                 "self-check success/report");
 
     g_qpcUs = 0;
     g_logCalls = 0;
     runtime->workerReport.underrunEvents = 1;
-    ok &= check(vk::audioAsmSelfCheck(1) == 1 && g_logCalls == 1,
+    ok &= check(vk_audio_backend_self_check(1) == 1 && g_logCalls == 1,
                 "self-check failure report");
 
     return ok ? 0 : 1;

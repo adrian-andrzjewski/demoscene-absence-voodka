@@ -11,10 +11,10 @@ DEFAULT REL
 extern QueryPerformanceFrequency
 extern QueryPerformanceCounter
 extern Sleep
-extern ?updateInput@vk@@YAXXZ
-extern ?isPaused@vk@@YA_NXZ
-extern ?quitRequested@vk@@YA_NXZ
-extern ?shutdownAndExit@vk@@YAXXZ
+extern vk_platform_update_input
+extern vk_audio_is_paused
+extern vk_platform_quit_requested
+extern vk_app_shutdown_and_exit
 extern ?progressUpdate@vk@@YAXXZ
 
 ; Phase-0 stage timing (eos_replace/perf.asm). All three are diagnostics:
@@ -28,7 +28,7 @@ extern vk_perf_stamp_end
 extern vk_perf_frame_close
 
 global ?timerInit@vk@@YAXXZ
-global ?getQpcUs@vk@@YA_KXZ
+global vk_timer_get_qpc_us
 global ?getFrameCounter@vk@@YA_KXZ
 global ?waitVbl@vk@@YAXXZ
 
@@ -76,7 +76,7 @@ section .text
         ret
 
 ; uint64_t vk::getQpcUs(void)
-?getQpcUs@vk@@YA_KXZ:
+vk_timer_get_qpc_us:
         sub     rsp, 0x28
         lea     rcx, [rsp + 0x20]
         call    QueryPerformanceCounter
@@ -98,10 +98,10 @@ section .text
 
 ; Call the process-wide cancellation path at every timing choke point.
 timer_maybe_shutdown:
-        call    ?quitRequested@vk@@YA_NXZ
+        call    vk_platform_quit_requested
         test    al, al                         ; MSVC bool result is AL
         jz      .timer_maybe_done
-        call    ?shutdownAndExit@vk@@YAXXZ
+        call    vk_app_shutdown_and_exit
 .timer_maybe_done:
         ret
 
@@ -115,18 +115,18 @@ timer_maybe_shutdown:
         push    r15
         sub     rsp, 0x80                    ; RSP%16 == 0 at CALL
 
-        call    ?updateInput@vk@@YAXXZ
+        call    vk_platform_update_input
         call    timer_maybe_shutdown
-        call    ?isPaused@vk@@YA_NXZ
+        call    vk_audio_is_paused
         test    al, al                         ; MSVC bool result is AL
         jz      .wait_pace
 
 .wait_paused:
-        call    ?updateInput@vk@@YAXXZ
-        call    ?quitRequested@vk@@YA_NXZ
+        call    vk_platform_update_input
+        call    vk_platform_quit_requested
         test    al, al
         jnz     .wait_pause_exit
-        call    ?isPaused@vk@@YA_NXZ
+        call    vk_audio_is_paused
         test    al, al
         jz      .wait_pause_resumed
         mov     ecx, 5

@@ -32,19 +32,6 @@
 
 namespace vk {
 
-int  audioAsmInit(const char* modPath, int sampleRate);
-void audioAsmShutdown();
-int  audioAsmPlay();
-int  audioAsmStop();
-uint32_t audioAsmModPos();
-uint32_t audioAsmModLength();
-double audioAsmElapsedSec();
-void audioAsmPump();
-uint32_t audioAsmSeekRows(uint32_t modpos);
-uint32_t audioAsmSeekMs(int ms);
-uint32_t audioAsmSeekOrder(int order);
-int audioAsmSelfCheck(int seconds);
-
 namespace {
 constexpr int kSampleRate = 44100;
 constexpr int kChannels   = 2;
@@ -87,7 +74,7 @@ void audioSetAssemblyMode(bool enabled) {
 }
 
 uint32_t getModLength() {
-    if (g_asmAudioRequested) return audioAsmModLength();
+    if (g_asmAudioRequested) return ::vk_audio_backend_mod_length();
     if (!g_xmp) return 0;
     xmp_module_info mi;
     EnterCriticalSection(&g_xmpCs);
@@ -220,21 +207,21 @@ static bool seekRowsInternal(uint32_t rows) {
 }
 
 uint32_t audioSeekRows(uint32_t mp) {
-    if (g_asmAudioRequested) return audioAsmSeekRows(mp);
+    if (g_asmAudioRequested) return ::vk_audio_backend_seek_rows(mp);
     if (!g_xmp) return 0;
     if (!seekRowsInternal(modPosToRows(mp))) return 0;
     return getModPos();                 // reached ModPos (original encoding)
 }
 
 uint32_t audioSeekOrder(int order) {
-    if (g_asmAudioRequested) return audioAsmSeekOrder(order);
+    if (g_asmAudioRequested) return ::vk_audio_backend_seek_order(order);
     if (!g_xmp) return 0;
     if (!seekRowsInternal(modPosToRows((uint32_t)((long)order << 8)))) return 0;
     return getModPos();                 // order start, row 0
 }
 
 uint32_t audioSeekMs(int ms) {
-    if (g_asmAudioRequested) return audioAsmSeekMs(ms);
+    if (g_asmAudioRequested) return ::vk_audio_backend_seek_ms(ms);
     if (!g_xmp) return 0;
     xmp_frame_info fi;
     EnterCriticalSection(&g_xmpCs);
@@ -361,7 +348,7 @@ static DWORD WINAPI renderThread(LPVOID) {
 // ---------------------------------------------------------------------------
 void audioPump() {
     if (g_asmAudioRequested) {
-        audioAsmPump();
+        ::vk_audio_backend_pump();
         return;
     }
     if (!g_xmp) return;
@@ -423,7 +410,7 @@ uint32_t getModPos() {
     if (timelineReplayModPos(getFrameCounter(), &replayedModPos))
         return replayedModPos;
 #endif
-    if (g_asmAudioRequested) return audioAsmModPos();
+    if (g_asmAudioRequested) return ::vk_audio_backend_modpos();
     long base = _InterlockedOr(&g_posBase, 0);
     long o = _InterlockedOr(&g_order, 0), r = _InterlockedOr(&g_row, 0);
     // original-encoding ModPos: (orderIndex << 8) | row, monotonic across loops
@@ -439,7 +426,7 @@ static double getPlayedSeconds() {
 }
 
 double audioElapsedSec() {
-    if (g_asmAudioRequested) return audioAsmElapsedSec();
+    if (g_asmAudioRequested) return ::vk_audio_backend_elapsed_seconds();
     return getPlayedSeconds();
 }
 
@@ -546,7 +533,8 @@ static bool setupWasapi() {
 }
 
 int audioInit(const char* modPath, int) {
-    if (g_asmAudioRequested) return audioAsmInit(modPath, kSampleRate);
+    if (g_asmAudioRequested)
+        return ::vk_audio_backend_init(modPath, kSampleRate);
     if (!modPath) return 0;
     if (g_xmp) return 1;
     InitializeCriticalSection(&g_xmpCs);
@@ -598,7 +586,7 @@ int audioInit(const char* modPath, int) {
 
 void audioShutdown() {
     if (g_asmAudioRequested) {
-        audioAsmShutdown();
+        ::vk_audio_backend_shutdown();
         return;
     }
     InterlockedExchange(&g_playing, 0);
@@ -646,11 +634,11 @@ void audioShutdown() {
 }
 
 int audioPlay() {
-    if (g_asmAudioRequested) return audioAsmPlay();
+    if (g_asmAudioRequested) return ::vk_audio_backend_play();
     InterlockedExchange(&g_playing, 1); return 1;
 }
 int audioStop() {
-    if (g_asmAudioRequested) return audioAsmStop();
+    if (g_asmAudioRequested) return ::vk_audio_backend_stop();
     InterlockedExchange(&g_playing, 0); return 1;
 }
 
@@ -660,7 +648,8 @@ int audioStop() {
 // and return 0 (pass) / nonzero (fail).
 // ---------------------------------------------------------------------------
 int audioSelfCheck(int seconds) {
-    if (g_asmAudioRequested) return audioAsmSelfCheck(seconds);
+    if (g_asmAudioRequested)
+        return ::vk_audio_backend_self_check(seconds);
     if (seconds <= 0) seconds = 20;
     if (!g_xmp) { logPrint("[audio] self-check: FAIL, no module loaded\n"); return 1; }
 

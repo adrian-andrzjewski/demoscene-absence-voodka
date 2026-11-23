@@ -131,6 +131,26 @@ uint32_t vk_audio_seek_rows(uint32_t modpos);
 uint32_t vk_audio_seek_ms(int32_t milliseconds);
 uint32_t vk_audio_seek_order(int32_t order);
 
+// NASM audio-controller entrypoints are consumed by the C++ reference audio
+// owner. Their state and worker lifetime remain in the shared assembly core.
+int32_t vk_audio_backend_init(const char* module_path, int32_t sample_rate);
+void vk_audio_backend_shutdown(void);
+int32_t vk_audio_backend_play(void);
+int32_t vk_audio_backend_stop(void);
+uint32_t vk_audio_backend_modpos(void);
+uint32_t vk_audio_backend_mod_length(void);
+double vk_audio_backend_elapsed_seconds(void);
+void vk_audio_backend_pump(void);
+uint32_t vk_audio_backend_seek_rows(uint32_t modpos);
+uint32_t vk_audio_backend_seek_ms(int32_t milliseconds);
+uint32_t vk_audio_backend_seek_order(int32_t order);
+int32_t vk_audio_backend_self_check(int32_t seconds);
+
+// Assembly controller callbacks. The reference composition provides C
+// adapters; the exact composition provides equivalent NASM services.
+int32_t vk_audio_is_paused(void);
+uint64_t vk_timer_get_qpc_us(void);
+
 // Application-mode adapters are owned by the Demo/product composition. Init
 // functions return 1 on success and 0 on failure; shutdown_and_exit does not
 // return. Logging callbacks have no failure result.

@@ -1,6 +1,7 @@
 // audio_dispatch_probe.cpp - differential witness for the NASM audio ABI shim.
 
 #include "platform_abi.h"
+#include "voodka_abi.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -34,43 +35,39 @@ extern "C" void vk_log_printf(const char* fmt, ...) {
     }
 }
 
-namespace vk {
-
-int audioAsmInit(const char* path, int rate) {
+extern "C" int32_t vk_audio_backend_init(const char* path, int32_t rate) {
     ++g_initCalls;
     g_lastPath = path;
     g_lastRate = rate;
     return 17;
 }
-void audioAsmShutdown() { ++g_shutdownCalls; }
-int audioAsmPlay() { ++g_playCalls; return 19; }
-int audioAsmStop() { ++g_stopCalls; return 23; }
-uint32_t audioAsmModPos() { return 0x1234u; }
-uint32_t audioAsmModLength() { return 0x56u; }
-double audioAsmElapsedSec() { return 12.5; }
-void audioAsmPump() { ++g_pumpCalls; }
-uint32_t audioAsmSeekRows(uint32_t value) {
+extern "C" void vk_audio_backend_shutdown() { ++g_shutdownCalls; }
+extern "C" int32_t vk_audio_backend_play() { ++g_playCalls; return 19; }
+extern "C" int32_t vk_audio_backend_stop() { ++g_stopCalls; return 23; }
+extern "C" uint32_t vk_audio_backend_modpos() { return 0x1234u; }
+extern "C" uint32_t vk_audio_backend_mod_length() { return 0x56u; }
+extern "C" double vk_audio_backend_elapsed_seconds() { return 12.5; }
+extern "C" void vk_audio_backend_pump() { ++g_pumpCalls; }
+extern "C" uint32_t vk_audio_backend_seek_rows(uint32_t value) {
     ++g_seekRowsCalls;
     g_lastValue = value;
     return value + 1;
 }
-uint32_t audioAsmSeekMs(int value) {
+extern "C" uint32_t vk_audio_backend_seek_ms(int32_t value) {
     ++g_seekMsCalls;
     g_lastSigned = value;
     return static_cast<uint32_t>(value + 2);
 }
-uint32_t audioAsmSeekOrder(int value) {
+extern "C" uint32_t vk_audio_backend_seek_order(int32_t value) {
     ++g_seekOrderCalls;
     g_lastSigned = value;
     return static_cast<uint32_t>(value + 3);
 }
-int audioAsmSelfCheck(int value) {
+extern "C" int32_t vk_audio_backend_self_check(int32_t value) {
     ++g_selfCheckCalls;
     g_lastSigned = value;
     return 29;
 }
-
-} // namespace vk
 
 static bool check(bool condition, const char* message) {
     if (!condition) std::fprintf(stderr, "audio dispatch: %s\n", message);

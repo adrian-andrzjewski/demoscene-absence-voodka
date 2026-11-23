@@ -91,12 +91,12 @@ extern asm_audio_start_workers
 extern asm_audio_stop_workers
 extern asm_audio_producer_thread
 extern asm_audio_ring_thread_entry
-extern ?logPrint@vk@@YAXPEBDZZ
+extern vk_log_printf
 
-global ?audioAsmInit@vk@@YAHPEBDH@Z
-global ?audioAsmShutdown@vk@@YAXXZ
-global ?audioAsmPlay@vk@@YAHXZ
-global ?audioAsmStop@vk@@YAHXZ
+global vk_audio_backend_init
+global vk_audio_backend_shutdown
+global vk_audio_backend_play
+global vk_audio_backend_stop
 
 section .data
 audio_fail_environment:
@@ -221,7 +221,7 @@ audio_prepare_records:
         ret
 
 ; int vk::audioAsmInit(const char* modPath, int sampleRate)
-?audioAsmInit@vk@@YAHPEBDH@Z:
+vk_audio_backend_init:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -242,7 +242,7 @@ audio_prepare_records:
         test    eax, eax
         jz      .init_no_forced_failure
         lea     rcx, [rel audio_forced_failure_message]
-        call    ?logPrint@vk@@YAXPEBDZZ
+        call    vk_log_printf
         xor     eax, eax
         jmp     .init_done
 
@@ -261,7 +261,7 @@ audio_prepare_records:
         jz      .init_storage_ready
         lea     rcx, [rel audio_storage_failure_format]
         mov     edx, r14d
-        call    ?logPrint@vk@@YAXPEBDZZ
+        call    vk_log_printf
         call    audio_clear_runtime
         xor     eax, eax
         jmp     .init_done
@@ -278,7 +278,7 @@ audio_prepare_records:
         test    eax, eax
         jz      .init_ring_ready
         lea     rcx, [rel audio_ring_failure_message]
-        call    ?logPrint@vk@@YAXPEBDZZ
+        call    vk_log_printf
         call    audio_clear_runtime
         xor     eax, eax
         jmp     .init_done
@@ -300,19 +300,19 @@ audio_prepare_records:
         mov     dword [rsp + 0x20], eax
         mov     eax, [r12 + RUNTIME_RING + 16]
         mov     dword [rsp + 0x28], eax
-        call    ?logPrint@vk@@YAXPEBDZZ
+        call    vk_log_printf
         jmp     .init_worker_failure
 .init_worker_status_not_prebuffer:
         cmp     r14d, 2
         jne     .init_worker_early_exit
         lea     rcx, [rel audio_worker_creation_failure_message]
-        call    ?logPrint@vk@@YAXPEBDZZ
+        call    vk_log_printf
         jmp     .init_worker_failure
 .init_worker_early_exit:
         lea     rcx, [rel audio_worker_exit_failure_message]
-        call    ?logPrint@vk@@YAXPEBDZZ
+        call    vk_log_printf
 .init_worker_failure:
-        call    ?audioAsmShutdown@vk@@YAXXZ
+        call    vk_audio_backend_shutdown
         xor     eax, eax
         jmp     .init_done
 
@@ -323,7 +323,7 @@ audio_prepare_records:
         xchg    dword [r12 + RUNTIME_INITIALIZED], eax
         lea     rcx, [rel audio_active_format]
         mov     edx, [r12 + RUNTIME_STORAGE + STORAGE_ORDER_COUNT]
-        call    ?logPrint@vk@@YAXPEBDZZ
+        call    vk_log_printf
         mov     eax, 1
         jmp     .init_done
 
@@ -339,7 +339,7 @@ audio_prepare_records:
         ret
 
 ; void vk::audioAsmShutdown(void)
-?audioAsmShutdown@vk@@YAXXZ:
+vk_audio_backend_shutdown:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -386,7 +386,7 @@ audio_prepare_records:
         mov     edx, [r12 + RUNTIME_REPORT + REPORT_DEVICE_FRAMES]
         mov     r8d, [r12 + RUNTIME_REPORT + REPORT_UNDERRUN_EVENTS]
         mov     r9d, [r12 + RUNTIME_REPORT + REPORT_SNAPSHOT_UPDATES]
-        call    ?logPrint@vk@@YAXPEBDZZ
+        call    vk_log_printf
         call    audio_clear_runtime
 .shutdown_done:
         add     rsp, 0xA0
@@ -398,7 +398,7 @@ audio_prepare_records:
         ret
 
 ; int vk::audioAsmPlay(void)
-?audioAsmPlay@vk@@YAHXZ:
+vk_audio_backend_play:
         lea     rax, [rel asm_audio_runtime_state]
         mov     edx, 1
         xchg    dword [rax + RUNTIME_PLAYING], edx
@@ -406,7 +406,7 @@ audio_prepare_records:
         ret
 
 ; int vk::audioAsmStop(void)
-?audioAsmStop@vk@@YAHXZ:
+vk_audio_backend_stop:
         lea     rax, [rel asm_audio_runtime_state]
         xor     edx, edx
         xchg    dword [rax + RUNTIME_PLAYING], edx

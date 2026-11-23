@@ -37,9 +37,9 @@ extern asm_audio_runtime_state
 extern asm_audio_lower_bound_u32
 extern asm_audio_seek_transaction
 
-global ?audioAsmSeekRows@vk@@YAII@Z
-global ?audioAsmSeekMs@vk@@YAIH@Z
-global ?audioAsmSeekOrder@vk@@YAIH@Z
+global vk_audio_backend_seek_rows
+global vk_audio_backend_seek_ms
+global vk_audio_backend_seek_order
 
 section .data
 audio_seek_sample_rate:
@@ -95,7 +95,7 @@ audio_seek_tick:
         ret
 
 ; uint32_t vk::audioAsmSeekRows(uint32_t modpos)
-?audioAsmSeekRows@vk@@YAII@Z:
+vk_audio_backend_seek_rows:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -131,7 +131,7 @@ audio_seek_tick:
         ret
 
 ; uint32_t vk::audioAsmSeekMs(int ms)
-?audioAsmSeekMs@vk@@YAIH@Z:
+vk_audio_backend_seek_ms:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -169,7 +169,7 @@ audio_seek_tick:
         ret
 
 ; uint32_t vk::audioAsmSeekOrder(int order)
-?audioAsmSeekOrder@vk@@YAIH@Z:
+vk_audio_backend_seek_order:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -181,7 +181,7 @@ audio_seek_tick:
         test    ecx, ecx
         js      .order_zero
         shl     ecx, 8
-        call    ?audioAsmSeekRows@vk@@YAII@Z
+        call    vk_audio_backend_seek_rows
         jmp     .order_done
 .order_zero:
         xor     eax, eax

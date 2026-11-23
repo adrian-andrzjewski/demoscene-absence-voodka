@@ -23,7 +23,6 @@ namespace vk {
 
 uint32_t getModPos() { return g_modpos; }
 uint64_t getFrameCounter() { return g_frame; }
-uint64_t getQpcUs() { return g_qpc; }
 void timelineFrame(uint64_t frame, uint64_t qpcUs, uint32_t modpos) {
     ++g_timeline_calls;
     g_last_frame = frame;
@@ -33,6 +32,8 @@ void timelineFrame(uint64_t frame, uint64_t qpcUs, uint32_t modpos) {
 double audioElapsedSec() { return g_elapsed; }
 
 }  // namespace vk
+
+extern "C" uint64_t vk_timer_get_qpc_us() { return g_qpc; }
 
 extern "C" void vk_log_printf(const char* fmt, ...) {
     va_list ap;

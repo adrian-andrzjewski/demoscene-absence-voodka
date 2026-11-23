@@ -9,18 +9,18 @@ DEFAULT REL
 
 %include "win64_abi.inc"
 
-extern ?audioAsmInit@vk@@YAHPEBDH@Z
-extern ?audioAsmShutdown@vk@@YAXXZ
-extern ?audioAsmPlay@vk@@YAHXZ
-extern ?audioAsmStop@vk@@YAHXZ
-extern ?audioAsmModPos@vk@@YAIXZ
-extern ?audioAsmModLength@vk@@YAIXZ
-extern ?audioAsmElapsedSec@vk@@YANXZ
-extern ?audioAsmPump@vk@@YAXXZ
-extern ?audioAsmSeekRows@vk@@YAII@Z
-extern ?audioAsmSeekMs@vk@@YAIH@Z
-extern ?audioAsmSeekOrder@vk@@YAIH@Z
-extern ?audioAsmSelfCheck@vk@@YAHH@Z
+extern vk_audio_backend_init
+extern vk_audio_backend_shutdown
+extern vk_audio_backend_play
+extern vk_audio_backend_stop
+extern vk_audio_backend_modpos
+extern vk_audio_backend_mod_length
+extern vk_audio_backend_elapsed_seconds
+extern vk_audio_backend_pump
+extern vk_audio_backend_seek_rows
+extern vk_audio_backend_seek_ms
+extern vk_audio_backend_seek_order
+extern vk_audio_backend_self_check
 extern vk_log_printf
 
 global ?audioSetAssemblyMode@vk@@YAX_N@Z
@@ -52,7 +52,7 @@ section .text
 ?audioInit@vk@@YAHPEBDH@Z:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_init_disabled
-        jmp     ?audioAsmInit@vk@@YAHPEBDH@Z
+        jmp     vk_audio_backend_init
 
 .audio_init_disabled:
         sub     rsp, 0x28
@@ -64,13 +64,13 @@ section .text
 
 ; void vk::audioShutdown(void)
 ?audioShutdown@vk@@YAXXZ:
-        jmp     ?audioAsmShutdown@vk@@YAXXZ
+        jmp     vk_audio_backend_shutdown
 
 ; int vk::audioPlay(void)
 ?audioPlay@vk@@YAHXZ:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_play_disabled
-        jmp     ?audioAsmPlay@vk@@YAHXZ
+        jmp     vk_audio_backend_play
 .audio_play_disabled:
         xor     eax, eax
         ret
@@ -79,7 +79,7 @@ section .text
 ?audioStop@vk@@YAHXZ:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_stop_disabled
-        jmp     ?audioAsmStop@vk@@YAHXZ
+        jmp     vk_audio_backend_stop
 .audio_stop_disabled:
         xor     eax, eax
         ret
@@ -88,7 +88,7 @@ section .text
 ?getModPos@vk@@YAIXZ:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_modpos_disabled
-        jmp     ?audioAsmModPos@vk@@YAIXZ
+        jmp     vk_audio_backend_modpos
 .audio_modpos_disabled:
         xor     eax, eax
         ret
@@ -97,7 +97,7 @@ section .text
 ?getModLength@vk@@YAIXZ:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_modlength_disabled
-        jmp     ?audioAsmModLength@vk@@YAIXZ
+        jmp     vk_audio_backend_mod_length
 .audio_modlength_disabled:
         xor     eax, eax
         ret
@@ -106,7 +106,7 @@ section .text
 ?audioElapsedSec@vk@@YANXZ:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_elapsed_disabled
-        jmp     ?audioAsmElapsedSec@vk@@YANXZ
+        jmp     vk_audio_backend_elapsed_seconds
 .audio_elapsed_disabled:
         pxor    xmm0, xmm0
         ret
@@ -115,7 +115,7 @@ section .text
 ?audioPump@vk@@YAXXZ:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_pump_disabled
-        jmp     ?audioAsmPump@vk@@YAXXZ
+        jmp     vk_audio_backend_pump
 .audio_pump_disabled:
         ret
 
@@ -123,7 +123,7 @@ section .text
 ?audioSeekRows@vk@@YAII@Z:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_seek_rows_disabled
-        jmp     ?audioAsmSeekRows@vk@@YAII@Z
+        jmp     vk_audio_backend_seek_rows
 .audio_seek_rows_disabled:
         xor     eax, eax
         ret
@@ -132,7 +132,7 @@ section .text
 ?audioSeekMs@vk@@YAIH@Z:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_seek_ms_disabled
-        jmp     ?audioAsmSeekMs@vk@@YAIH@Z
+        jmp     vk_audio_backend_seek_ms
 .audio_seek_ms_disabled:
         xor     eax, eax
         ret
@@ -141,7 +141,7 @@ section .text
 ?audioSeekOrder@vk@@YAIH@Z:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_seek_order_disabled
-        jmp     ?audioAsmSeekOrder@vk@@YAIH@Z
+        jmp     vk_audio_backend_seek_order
 .audio_seek_order_disabled:
         xor     eax, eax
         ret
@@ -150,7 +150,7 @@ section .text
 ?audioSelfCheck@vk@@YAHH@Z:
         cmp     byte [rel audio_assembly_enabled], 0
         je      .audio_self_check_disabled
-        jmp     ?audioAsmSelfCheck@vk@@YAHH@Z
+        jmp     vk_audio_backend_self_check
 .audio_self_check_disabled:
         mov     eax, 1
         ret
