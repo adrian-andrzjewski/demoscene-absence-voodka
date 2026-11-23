@@ -133,6 +133,7 @@ $scriptLines = @(
     "cmake -S `"$port`" -B `"$cmakeD`" -G `"$cmakeGenerator`" -A x64 `"-DCMAKE_ASM_NASM_COMPILER=$nasmpath`" `"-DPython3_EXECUTABLE=$pythonExecutable`""
     'if errorlevel 1 exit /b 1'
     "cmake --build `"$cmakeD`" --config $Config --parallel"
+    'if errorlevel 1 exit /b 1'
 )
 if ($Test) {
     switch ($TestSuite) {
