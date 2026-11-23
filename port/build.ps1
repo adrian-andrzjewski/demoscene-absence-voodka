@@ -9,20 +9,22 @@
 # package manager or DOS toolchain is required.
 #
 # Usage:
-#   .\build.ps1                # configure + build Debug
-#   .\build.ps1 -Config Release
-#   .\build.ps1 -Clean
-#   .\build.ps1 -Test                       # portable unit suite
-#   .\build.ps1 -Test -TestSuite Integration # runtime/filesystem integration suite
-#   .\build.ps1 -Test -TestSuite All         # complete local matrix
+#   .\build.ps1 -Config Release -Area Engine
+#   .\build.ps1 -Config Release -Area Exact
+#   .\build.ps1 -Config Release -Area Reference
+#   .\build.ps1 -Config Release -Area Viewers -Test
+#   .\build.ps1 -Config Release -Area Validation -Test
+#   .\build.ps1 -Config Release -Area All -Test -TestSuite All
 
 param(
     [ValidateSet("Debug", "Release")]
     [string]$Config = "Debug",
+    [ValidateSet("All", "Engine", "Exact", "Reference", "Viewers", "Toolset", "Validation")]
+    [string]$Area = "All",
     [switch]$Clean,
     [switch]$Test,
-    [ValidateSet("Unit", "Integration", "All")]
-    [string]$TestSuite = "Unit",
+    [ValidateSet("Auto", "Unit", "Integration", "All", "Viewers")]
+    [string]$TestSuite = "Auto",
     # Compatibility alias for callers of the former hardware-exclusion mode.
     [switch]$CiSafeTests
 )
@@ -47,10 +49,34 @@ foreach ($envName in @("WATCOM", "WATCOMC", "EDPATH", "INCLUDE", "LIB", "CC", "C
 }
 
 if ($CiSafeTests) {
-    if ($TestSuite -ne "Unit") {
+    if ($TestSuite -notin @("Auto", "Unit")) {
         throw "-CiSafeTests is an alias for -TestSuite Unit and cannot be combined with another test suite."
     }
+    $TestSuite = "Unit"
     Write-Warning "-CiSafeTests is deprecated; the default -TestSuite Unit is now the portable unit suite."
+}
+
+$effectiveTestSuite = $TestSuite
+if ($effectiveTestSuite -eq "Auto") {
+    switch ($Area) {
+        { $_ -in @("All", "Validation") } { $effectiveTestSuite = "Unit"; break }
+        "Viewers" { $effectiveTestSuite = "Viewers"; break }
+        default { $effectiveTestSuite = $null }
+    }
+}
+if ($Test) {
+    if ($Area -notin @("All", "Validation", "Viewers")) {
+        throw "CTest is available for -Area All, Validation, or Viewers; build other areas and run their focused CTest probes separately."
+    }
+    if ($Area -eq "Validation" -and $effectiveTestSuite -ne "Unit") {
+        throw "-Area Validation contains the self-contained unit probes; integration suites require -Area All."
+    }
+    if ($Area -eq "Viewers" -and $effectiveTestSuite -ne "Viewers") {
+        throw "-Area Viewers uses -TestSuite Viewers (or omit -TestSuite)."
+    }
+    if ($Area -eq "All" -and -not $effectiveTestSuite) {
+        throw "Choose -TestSuite Unit, Integration, All, or Viewers for -Area All."
+    }
 }
 # Repo root derived from this script's location (port/build.ps1 -> repo root);
 # keeps the build relocatable across machines/checkouts.
@@ -125,6 +151,20 @@ $cmakeD = Join-Path $buildDir $Config
 New-Item -ItemType Directory -Force -Path $cmakeD | Out-Null
 
 $nasmpath = Join-Path $root "modules\nasm\nasm.exe"
+$buildTarget = switch ($Area) {
+    "All" { $null }
+    "Engine" { "voodka_area_engine" }
+    "Exact" { "voodka_area_exact" }
+    "Reference" { "voodka_area_reference" }
+    "Viewers" { "voodka_area_viewers" }
+    "Toolset" { "voodka_area_toolset" }
+    "Validation" { "voodka_area_validation" }
+}
+$buildCommand = "cmake --build `"$cmakeD`" --config $Config"
+if ($buildTarget) {
+    $buildCommand += " --target $buildTarget"
+}
+$buildCommand += " --parallel"
 
 $scriptLines = @(
     "call `"$importFile`""
@@ -132,11 +172,11 @@ $scriptLines = @(
     "set `"NASM=$nasmpath`""
     "cmake -S `"$port`" -B `"$cmakeD`" -G `"$cmakeGenerator`" -A x64 `"-DCMAKE_ASM_NASM_COMPILER=$nasmpath`" `"-DPython3_EXECUTABLE=$pythonExecutable`""
     'if errorlevel 1 exit /b 1'
-    "cmake --build `"$cmakeD`" --config $Config --parallel"
+    $buildCommand
     'if errorlevel 1 exit /b 1'
 )
 if ($Test) {
-    switch ($TestSuite) {
+    switch ($effectiveTestSuite) {
         "Unit" {
             $scriptLines += "ctest --test-dir `"$cmakeD`" -C $Config --output-on-failure --label-regex `"^unit$`""
         }
@@ -145,6 +185,9 @@ if ($Test) {
         }
         "All" {
             $scriptLines += "ctest --test-dir `"$cmakeD`" -C $Config --output-on-failure"
+        }
+        "Viewers" {
+            $scriptLines += "ctest --test-dir `"$cmakeD`" -C $Config --output-on-failure -R `"^(virtual.world_golden|v3d.viewer_parse|virtual.load)$`""
         }
     }
     $scriptLines += 'if errorlevel 1 exit /b 1'

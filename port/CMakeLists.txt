@@ -1795,4 +1795,40 @@ set_property(TEST
     render.enhanced_p5_exit
     APPEND PROPERTY LABELS "requires-wasapi")
 
+# Named build areas keep the existing source tree and shared full-build
+# workflow while allowing developers to build one product or utility layer at
+# a time. The generator executables are normal Toolset targets; product targets
+# pull only the generators they need through explicit custom-command edges.
+add_custom_target(voodka_area_engine
+    DEPENDS voodka_engine_core voodka_engine_win32)
+add_custom_target(voodka_area_exact DEPENDS VOODKA)
+add_custom_target(voodka_area_reference DEPENDS VOODKA_REFERENCE)
+add_custom_target(voodka_area_viewers
+    DEPENDS VIRTUAL asset_viewer asset_viewer_selftest)
+
+set(_voodka_toolset_cli_targets
+    vodka_pack
+    tabl2nasm
+    frames2img
+    sin_tables
+    world_pack
+    d3d11_shader_compile)
+add_custom_target(voodka_area_toolset
+    DEPENDS ${_voodka_toolset_cli_targets})
+
+# Every other executable in this directory is a probe, self-test, renderer
+# check, or benchmark. Derive that group from actual target declarations so a
+# new validation executable joins the Validation area automatically.
+get_property(_voodka_root_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+set(_voodka_validation_targets)
+foreach(_voodka_target IN LISTS _voodka_root_targets)
+    get_target_property(_voodka_target_type "${_voodka_target}" TYPE)
+    if(_voodka_target_type STREQUAL "EXECUTABLE"
+       AND NOT _voodka_target IN_LIST _voodka_toolset_cli_targets)
+        list(APPEND _voodka_validation_targets "${_voodka_target}")
+    endif()
+endforeach()
+add_custom_target(voodka_area_validation
+    DEPENDS ${_voodka_validation_targets})
+
 message(STATUS "VOODKA x64 port configured. NASM: ${CMAKE_ASM_NASM_COMPILER}")

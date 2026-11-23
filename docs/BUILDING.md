@@ -32,6 +32,27 @@ cd port
 .\build.ps1 -Clean                   # wipe port/build first
 ```
 
+Area profiles build a named CMake target group while keeping the configured
+target graph stable:
+
+```powershell
+.\build.ps1 -Config Release -Area Engine
+.\build.ps1 -Config Release -Area Exact
+.\build.ps1 -Config Release -Area Reference
+.\build.ps1 -Config Release -Area Viewers -Test
+.\build.ps1 -Config Release -Area Toolset
+.\build.ps1 -Config Release -Area Validation -Test
+```
+
+`All` preserves the full developer build by omitting CMake's `--target`
+option. Other areas map to `voodka_area_engine`, `voodka_area_exact`,
+`voodka_area_reference`, `voodka_area_viewers`, `voodka_area_toolset`, or
+`voodka_area_validation`. Product dependencies and required code generators
+are built through their declared dependency edges.
+`-Test` defaults to Unit for `All` and `Validation`, and to the three viewer
+checks for `Viewers`. Integration and full-matrix CTest runs require `-Area
+All` because they launch both products and exercise cross-area dependencies.
+
 ### Current CMake ownership targets
 
 The native build now exposes the first Engine/Demo ownership split without
@@ -41,13 +62,17 @@ moving source files:
 |---|---|
 | `voodka_engine_core` | OS-independent NASM MOD tracker, mixer, event/voice state, PCM and ring code. |
 | `voodka_engine_win32` | WASAPI audio worker and D3D11 indexed presenter; links Engine.Core and Windows libraries. |
-| `voodka_demo_voodka` | Remaining 49 legacy core objects, including EOS compatibility, host/app policy, P1-P8, and the P2/P5 VR code. |
+| `voodka_demo_voodka` | 49 scene/core objects plus 22 shared audio and exact compatibility adapters, including EOS compatibility, host/app policy, P1-P8, and P2/P5 VR code. |
+| `voodka_demo_reference` | 19 reference C++ host, audio, enhanced-renderer, and scene-policy sources; private libxmp dependency. |
 | `VOODKA`, `VOODKA_REFERENCE` | Product composition roots that link the Engine/Demo archives with their exact or reference bridge sources. |
 | `voodka_runtime_test_support` | Test-only interface for cross-subsystem probes; not linked by either product. |
 
-This is a staged boundary, not the final source layout. Common platform bridges,
-reference policy, and Toolset target selection remain migration work; see the
-[Engine/Demo/Toolset architecture plan](ENGINE_DEMO_TOOLSET_ARCHITECTURE.md).
+The area targets are `voodka_area_engine`, `voodka_area_exact`,
+`voodka_area_reference`, `voodka_area_viewers`, `voodka_area_toolset`, and
+`voodka_area_validation`. Engine builds may build `d3d11_shader_compile` as a
+required shader-generation tool; it is a build-time prerequisite and is not
+linked into Engine. These are staged ownership/build boundaries, not the final
+source layout; see the [Engine/Demo/Toolset architecture plan](ENGINE_DEMO_TOOLSET_ARCHITECTURE.md).
 
 The script locates VS via `vswhere`, imports the x64 dev environment, then
 configures with a CMake generator that **matches the detected Visual Studio
