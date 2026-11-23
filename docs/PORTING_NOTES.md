@@ -242,12 +242,39 @@ pointer advancement.**
   event-driven WASAPI render worker at 44,100 Hz / 2 ch. The module is a
   14-channel FastTracker file ("<>Amnezja<>", 42 orders). libxmp 4.6.2 is
   retained only for `VOODKA_REFERENCE.exe` and host-side differential tests.
+- Current ownership is split: parser/tracker/mixer/ring objects are in
+  `voodka_engine_core`; the WASAPI worker is in `voodka_engine_win32`; module
+  initialization, lifecycle, pause/seek orchestration, and EOS adapters remain
+  in the Demo archive. `audio_service.asm` reads the generated embedded module
+  directly, and the legacy init path/rate arguments do not select a new module
+  or output format for the exact assembly backend. This is a compatibility
+  adapter, not the Engine module API.
+- The Engine.Audio extraction contract accepts bounded immutable module bytes
+  and an explicit supported profile. The current profile remains the checked-in
+  module at 44,100 Hz stereo signed-16 PCM; fixed module/tick/ring tables occupy
+  module `.bss`, separately from the 64 MiB demo arena. The SPSC sample and
+  marker rings each have 16,384 entries; startup waits for 8,192 PCM frames
+  before creating the WASAPI consumer. A short consumer read zero-fills the
+  tail and increments the underrun counter.
 - `ModPos = (order << 8) | row` is the demo's timeline currency; the parts
   poll it via EOS `Get_Info`. The NASM audio controller tracks it with loop handling and
   supports canonical scene seeks (`--scene`) plus historical numeric
   `--part`, `--modpos`, `--ms`, and `--order`. Scene-start constants
   (`win32_app_modes.asm`) are calibration-tuned - see
   `docs/KNOWN_DIFFERENCES.md`.
+- The worker publishes ModPos after the corresponding PCM prefix has been
+  copied into its current WASAPI render buffer and before `ReleaseBuffer`. This
+  is a render-buffer publication point, not endpoint-consumed or audible time.
+  Elapsed audio and ModPos are separate observations rather than one atomic
+  snapshot. The VPMD recording value is the last ModPos requested by a scene
+  and is not polled from audio again after rendering.
+- Pause/resume acknowledgements occur at the render boundary while the worker
+  continues feeding silence. A seek pauses the consumer, quiesces the producer,
+  flushes PCM and marker rings, commits/rebuilds/refills tracker state, then
+  resumes. Legacy seek services return ModPos or zero on failure; because zero
+  is valid, Engine.Audio must introduce a separate transaction status and
+  reached-ModPos output before callers migrate. On shutdown the WASAPI
+  consumer is joined before the producer.
 
 ## Lifecycle / global quit (the quit path)
 

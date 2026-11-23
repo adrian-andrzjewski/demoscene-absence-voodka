@@ -157,8 +157,10 @@ uint32_t voodka_engine_present_indexed_v1(
     const struct VoodkaRenderTargetViewV1* target,
     const struct VoodkaRenderPaletteViewV1* palette);
 
-// Compatibility audio controls preserve the existing backend result. Seek
-// functions return the reached ModPos, or zero if the requested seek fails.
+// Compatibility audio controls preserve the existing backend result. Legacy
+// seek functions return the reached ModPos and collapse failure to zero, so
+// their result is ambiguous when zero is a valid ModPos. Keep this behavior
+// for EOS callers until they use a status-bearing Engine.Audio seek contract.
 int32_t vk_audio_play(void);
 int32_t vk_audio_stop(void);
 void vk_audio_clear(void);
@@ -167,8 +169,11 @@ uint32_t vk_audio_seek_rows(uint32_t modpos);
 uint32_t vk_audio_seek_ms(int32_t milliseconds);
 uint32_t vk_audio_seek_order(int32_t order);
 
-// NASM audio-controller entrypoints are consumed by the C++ reference audio
-// owner. Their state and worker lifetime remain in the shared assembly core.
+// Current Demo-owned NASM audio-controller entrypoints. Demo.Reference's C++
+// audio layer can select them for assembly playback; runtime orchestration is
+// in Demo, tracker/ring algorithms are in Engine.Core, and WASAPI worker code
+// is in Engine.Win32. Keep this compatibility ABI until E03 moves lifecycle
+// ownership into Engine.Audio.
 int32_t vk_audio_backend_init(const char* module_path, int32_t sample_rate);
 void vk_audio_backend_shutdown(void);
 int32_t vk_audio_backend_play(void);

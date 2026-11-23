@@ -311,6 +311,85 @@ it currently imports Demo shutdown/progress and diagnostic hooks. E07 moves
 the provider only after lifecycle and audio ownership can remove those edges;
 the compatibility adapter and scene call points remain Demo-owned.
 
+### Audio transport, lifecycle, and snapshot contract
+
+The current audio implementation has three distinct ownership layers. The
+seven OS-independent tracker/parser/mixer/ring objects are in
+`voodka_engine_core`; the production WASAPI worker is in
+`voodka_engine_win32`; and runtime initialization, worker coordination,
+pause/seek transactions, EOS adapters, and timeline queries remain in the
+Demo archive. `audio_service.asm` currently reads the generated embedded MOD
+symbol directly, so the core archive is algorithmically OS-independent but
+not yet a reusable module service. `audio_thread_probe.asm` also combines the
+production ring worker with validation entrypoints and report layouts; that
+source boundary must be split before Engine ships without Toolset seams.
+
+The target ownership is:
+
+| Owner | Responsibility |
+| --- | --- |
+| Engine.Audio | Validate a bounded immutable module view and supported playback configuration; own tracker/mixer state, PCM and marker ring, producer lifecycle, pause/seek transaction, and scalar transport queries. Audio storage has an explicit size/lifetime contract and remains separate from the Demo's 64 MiB arena unless a later measured design changes that decision. |
+| Engine.Platform.Win32 | Own WASAPI COM setup, render worker, event/buffer protocol, worker acknowledgement, device failure reporting, and thread teardown. It consumes PCM/markers through the Engine.Audio transport contract and imports no Demo policy or Toolset reports. |
+| Demo | Own the embedded `amnezja2.mod` asset, CLI/file resolution, the currently supported 14-channel FastTracker profile and fixed 44.1 kHz stereo signed-16 output selection, EOS service translation, and scene/timeline thresholds. The current legacy init signature is an adapter: the exact assembly backend uses its embedded module and fixed profile rather than the supplied path/rate. |
+| Demo.Reference | Keep the libxmp backend as a separately composed reference path and oracle. It is not a dependency of Engine or the shipped exact product. |
+| Toolset | Own oracle inputs, synthetic module fixtures, probe workers, diagnostic report structures, converters, and test-only entrypoints. Private report layouts stay out of public Engine headers and shipped link closure. |
+
+The Engine-facing module API accepts a byte pointer plus byte length and an
+explicit supported configuration, returns a typed success/unsupported/
+invalid/resource failure, and never opens a Demo path or refers to the
+embedded payload symbol. The current parser rejects data outside its bounded
+module profile; this extraction does not promise arbitrary MOD compatibility.
+The checked-in 14-channel module and current 44,100 Hz, stereo, signed-16 PCM
+format remain the compatibility profile until a separate parity-qualified
+change is accepted.
+
+Playback, stop, pause, resume, shutdown, and initialization are distinct
+operations. Play/stop change playback progression; full shutdown stops and
+joins workers and releases the runtime. Pause/resume are acknowledged at a
+render boundary, with the worker continuing to service WASAPI using silence
+while scene and audio progression are parked. Current startup creates the
+producer, waits for at least 8,192 of the 16,384 PCM ring frames to prebuffer,
+then creates the WASAPI worker; the current bounded waits are 5 seconds.
+Startup failure rolls back created workers/resources. Shutdown signals and
+joins/closes the WASAPI consumer before the producer, then clears runtime
+state. Ring overrun/underrun counters are observable; a short consumer read
+zero-fills the missing tail and increments underrun state. These capacities
+and policies are current compatibility facts, not hard-coded requirements
+for a future backend.
+
+Seek is a transaction across the consumer, producer, PCM ring, marker ring,
+and tracker/mixer state: pause and acknowledge the consumer, quiesce the
+producer, capture the consumed PCM boundary, flush both rings, commit the
+target, rebuild/refill, and resume. The new Engine result carries a status
+separate from reached ModPos, with at least `not_committed`,
+`committed_paused`, and `committed_running`. `reached_modpos` is an output
+value, so `0x0000` remains a valid position. A failed resume/refill after
+commit reports committed-but-paused and leaves cleanup/retry policy to the
+caller; it must not masquerade as an untouched failure. The current legacy
+`vk_audio_backend_seek_*` / `vk_audio_seek_*` adapters collapse failure to
+zero and therefore remain ambiguous at ModPos zero. Keep them unchanged for
+EOS compatibility until every production caller uses the new status-bearing
+service; test both the Engine outcome and legacy mapping.
+
+Audio position and elapsed time remain separate scalar observations. The
+producer publishes ordered `(source PCM frame, ModPos)` markers. The WASAPI
+worker advances the published marker after the matching PCM prefix has been
+copied into the current render buffer and before `ReleaseBuffer`; this is a
+render-buffer-published position, not endpoint-consumed or audible time. The
+elapsed query derives from published PCM-frame count at 44,100 frames/second
+plus the seek base. They are not currently one atomic sample, so do not add an
+aggregate snapshot struct without a consumer that requires and can provide a
+coherent publication point. Scene `vk_get_modpos()` pumps then reads the
+transport; `vk_get_modpos_snapshot()` independently caches the last value
+requested by a scene for VPMD recording. That recording field is not a fresh
+audio query and not the terminal audio marker.
+
+The implementation has fixed module `.bss` storage for module/tick tables,
+ring samples, and markers; it is outside the 64 MiB Demo arena. Extraction
+makes those capacities and lifetime Engine.Audio-owned and preserves current
+bounds until parity tests cover a replacement. Probe FNV hashes and report
+structures stay in Toolset.
+
 ### Dependency diagrams
 
 Current high-level coupling:
@@ -437,7 +516,7 @@ Each row is one reviewable task. Rows may be delivered separately after dependen
 | [x] C02 | Define Engine memory ownership/API while retaining 64 MiB arena and exposing base/size to Demo callback. Keep EOS-relative offsets and fixed overlay meanings in Demo compatibility. | A02, A03, C01c | `VOODKA_ARENA_SIZE_BYTES` names the fixed capacity in the shared C/NASM contracts; `vk_arena_get` and `vk_arena_size` expose the live provider values, and exact/reference hosts pass them to the callback. `win32.arena_service` checks inactive/active/shutdown size, actual 64 MiB capacity, 16-byte alignment, zeroing, archive placement and unchanged 0x10000/0x20000 overlays; `bridge.services` checks shared base/size forwarding; `win32.app_host`, `win32.app_modes`, and `win32.app_startup` check callback arguments and startup-failure behavior. Release and Debug All builds pass; all ten focused ABI/arena/host/exact-and-reference P4/production-entry tests pass in both configurations; and `verify_production.ps1 -SkipHardwareRuns` passes in both configurations. Legacy EOS offset values and scene behavior are unchanged. The concrete providers remain in Demo targets until E01. |
 | [x] C03 | Define the indexed frame/palette contract and production Engine.Win32 presentation service; keep overlay interpretation, VBL/ModPos recording and present sequencing in Demo compatibility. | A03, C01c | `voodka_engine_present_indexed_v1` consumes the versioned V1 views; the production service validates dimensions, stride/length, formats, palette count/range, flags and lifetime. Exact and reference assembly-presenter adapters preserve fixed overlays and ordering. Release/Debug `Area All` builds, `render_contract.layout`, `d3d11.asm_present_probe`, `win32.d3d_dispatch`, `renderer_contract_baseline.integrity`, `presentation.layout`, `abi.asm_symbols`, both production-entry tests, both static production verifiers, and Release P4 recorded parity pass. The C++ reference D3D implementation remains an independent oracle pending E04. The no-record P4 auto-close gate is still intermittent as recorded in A03. |
 | [x] C04 | Define host clock/wait_vbl separately from audio snapshot; retain current delta and call points in compatibility adapter. | A05, C01c | `voodka_abi.h` gives QPC microseconds, absolute frame ticks, EOS wait delta, audio-published ModPos, audio elapsed time, and last-requested recording ModPos separate contracts. `bridge.timing_audio` verifies first/multi-tick/zero deltas and that waits do not poll or advance audio state; `timer.asm_probe` verifies paced frame progression and pause/input/progress behavior. The existing EOS call sites and A03 VPMD/timeline baseline are unchanged; no scene threshold enters the timer. Provider movement is sequenced as E07 after lifecycle/audio ownership because current timer hooks are Demo-owned. |
-| [ ] C05 | Define Engine.Audio module lifecycle, pause/seek, PCM transport and snapshot around current tracker/ring/WASAPI worker. | A05, C01c | ModPos, producer tick/frame marker, copy/publication point, underrun and teardown explicit; existing oracle/live/lifecycle/sync tests pass unchanged. |
+| [x] C05 | Define Engine.Audio module lifecycle, pause/seek, PCM transport and snapshot around current tracker/ring/WASAPI worker. | A05, C01c | The contract above separates Engine.Audio, Engine.Platform.Win32, Demo, Demo.Reference, and Toolset ownership; defines bounded module/config input, PCM/marker capacities, pause acknowledgement, seek transaction outcomes and valid zero ModPos, underrun zero-fill, shutdown order, render-buffer publication, scalar timing values, and legacy adapters. Source-backed ABI comments and `PORTING_NOTES.md` record current implementation limits. Release CTest selection `^(audio\..*|abi\.header_c|abi\.asm_symbols)$` passed 34/34, including MOD/oracle/live, controller/lifecycle/seek/sync/worker, WASAPI probe/control/seek/stress/long-run, exact audio pause/close/device-failure, reference close, ABI header/symbol, and production-reference rejection tests. No runtime behavior changed. |
 | [ ] C06 | Define bounded asset-provider/format-reader interfaces; classify runtime loaders as generic or Demo-specific before moving. | A02, A04, C01c | V3D/V3M/world/archive byte/bounds semantics specified; independent viewer cross-check remains; no manifest order or scene policy in Engine. |
 | [ ] C07 | Document Engine startup/rollback/shutdown for window, arena, decoder, archive, audio worker, WASAPI/COM, D3D11 and callbacks. | A02, C02-C05 | Startup failure, close, normal exit, worker/device failure each identify one owner and release/join; lifecycle probes pass with no leaks/reordering. |
 
@@ -461,11 +540,14 @@ Each row is one reviewable task. Rows may be delivered separately after dependen
 | --- | --- | --- | --- |
 | [ ] E01 | Move verified arena allocator/provider into Engine.Memory without changing Demo offset adapter. | C02, D08 | Memory selftests cover bounds/alignment/failure; existing users/frame checkpoints unchanged. |
 | [ ] E02 | Move generic archive/mesh readers and format views into Engine.Assets; keep packers and asset names in Toolset/Demo. | C06, D07 | virtual.load, virtual.world_golden, v3d.crosscheck, v3d.viewer_parse and archive fixtures pass; malformed bounds fail safely; no manifest dependency. |
-| [ ] E03 | Move exact tracker/PCM transport into Engine.Audio and WASAPI ownership into Engine.Platform.Win32; libxmp stays reference-only. | C05, C07, D09 | Audio oracle/MOD/live/WASAPI/sync/seek/lifecycle tests pass; PCM/timeline and full-scene audio traces meet baseline; no libxmp in production. |
+| [ ] E03a | Give Engine.Audio a bounded immutable module view and explicit supported configuration; remove direct embedded-payload references from Engine code while Demo supplies the module bytes. | C05, C06, A04 | Engine init validates null/length/capacity/profile and returns typed failure; no Engine object imports Demo embedded symbols or paths; canonical module bytes/hash and existing MOD parser/trace/PCM tests remain unchanged. |
+| [ ] E03b | Split the production WASAPI ring worker from `audio_thread_probe.asm` validation entrypoints, report layouts, and diagnostic-only state. | C05, C07, A06 | Engine.Platform.Win32 contains only production worker services; all worker probe modes and reports link from Toolset validation sources; production PE/object closure contains no probe entrypoint or Toolset report symbol; current WASAPI PCM-prefix/publication tests pass. |
+| [ ] E03c | Move audio runtime lifecycle, pause/seek orchestration, transport queries, and worker coordination from Demo into Engine.Audio, retaining EOS/legacy adapters in Demo. | C05, C07, D08, E03a, E03b | Engine owns init/rollback/play/stop/pause/resume/seek/shutdown state; seek returns an explicit transaction status plus reached ModPos and treats zero as valid; adapters preserve existing scene-call behavior. Controller, lifecycle, sync, seek, live-ring and teardown tests pass. |
+| [ ] E03d | Compose exact and reference audio backends against the Engine contract; keep libxmp and its oracle/reference behavior in Demo.Reference/Toolset. | D09, E03a, E03b, E03c | Shipped VOODKA links no libxmp/reference/probe objects; VOODKA_REFERENCE retains its selected backend and CLI behavior; oracle/MOD/live/WASAPI tests and full-scene audio/timeline traces match A03. |
 | [ ] E04 | Move indexed surface/D3D11 presenter into Engine.Render/Engine.Platform.Win32; scene policy remains Demo-owned. | C03, D03-D06 | P1-P8 frames/palettes and renderer_contract_baseline.integrity pass; scaling/bars remain exact. |
 | [ ] E05 | Move math/geometry kernels into Engine.Core only with scene-neutral contracts and independent parity models. | A02, A03, D04, D05 | Each kernel has two real consumers or an Engine contract and independent test; outputs match; rejected candidates stay Demo-owned. |
 | [ ] E06 | Reconcile shared ABI include/header locations after groups stabilize; remove duplicate definitions only when automated offset checks cover all consumers. | C01c, B04b3, D03, E01-E07 | No boundary has competing definitions; ABI probes/link checks pass; private test reports stay private. |
-| [ ] E07 | Move the QPC epoch, 70 Hz pacing, and absolute frame counter into Engine.Platform.Win32 after input/cancel/pause services have Engine owners. Return cancellation status instead of calling Demo shutdown; keep EOS delta conversion, progress, diagnostics, and reference timeline-fast policy in Demo at the existing pacing boundary. | C04, C07, D08, D09, E03 | Engine.Win32 imports no Demo symbols; `vk_timer_*` units and absolute progression remain unchanged; the Demo adapter handles cancellation and preserves progress/diagnostic call order; reference timeline-fast replay stays unpaced; first/stall/pause deltas and all EOS wait sites match baseline; `timer.asm_probe`, `bridge.timing_audio`, exact/reference timing parity, and recorded scene/timeline parity pass. |
+| [ ] E07 | Move the QPC epoch, 70 Hz pacing, and absolute frame counter into Engine.Platform.Win32 after input/cancel/pause services have Engine owners. Return cancellation status instead of calling Demo shutdown; keep EOS delta conversion, progress, diagnostics, and reference timeline-fast policy in Demo at the existing pacing boundary. | C04, C07, D08, D09, E03a-E03d | Engine.Win32 imports no Demo symbols; `vk_timer_*` units and absolute progression remain unchanged; the Demo adapter handles cancellation and preserves progress/diagnostic call order; reference timeline-fast replay stays unpaced; first/stall/pause deltas and all EOS wait sites match baseline; `timer.asm_probe`, `bridge.timing_audio`, exact/reference timing parity, and recorded scene/timeline parity pass. |
 
 ### F. Toolset isolation
 
@@ -474,7 +556,7 @@ Each row is one reviewable task. Rows may be delivered separately after dependen
 | [ ] F01 | Make vodka_pack consume canonical manifest and explicit source/output arguments; archive output is build-tree only. | A04, B02, B08, B10, D07 | vodka.golden_hash and embedded.payload identities match; no source output; packer does not link runtime modules. |
 | [ ] F02 | Isolate compression, world_pack, sine/table/palette/V3D/shader generators and converters as executables with declared artifact contracts. | B02, B08, B10, C06 | Each consumer requests only its generator; outputs deterministic or documented; world golden and tracked sine baseline match. |
 | [ ] F03 | Put VIRTUAL and asset_viewer under Toolset targets; preserve VIRTUAL's Engine loader dependency and the independent viewer parser. | C06, E02 | Inventory remains 27 models; virtual.load/world golden/v3d.viewer_parse pass; neither viewer is a VOODKA dependency. |
-| [ ] F04 | Partition validation target includes/links so only named probes consume private seams; fixtures stay read-only. | A06, B03, B09, C01c | VOODKA/Engine do not include tools/validate; each probe has declared links; tests do not modify protected source/captures/release data. |
+| [ ] F04 | Partition validation target includes/links so only named probes consume private seams; fixtures stay read-only. | A06, B03, B09, C01c, E03b | VOODKA/Engine do not include tools/validate; each probe has declared links; audio worker report/test APIs are absent from production; tests do not modify protected source/captures/release data. |
 | [ ] F05 | Retarget build verification/release scripts; keep package self-contained. | B07, B08, F01, F02 | CI still performs Release Unit, verify_production.ps1 -SkipHardwareRuns and package_release.ps1; file/hash set and packaged P4 smoke unchanged. |
 | [ ] F06 | Keep benchmarks/diagnostics optional; reports include host/config, warmup, paired samples, uncertainty, renderer/audio mode and output parity. | A06, B09, F04 | Not part of default production/Unit/Integration; synthetic results do not qualify defaults without correctness/host evidence. |
 
@@ -497,7 +579,7 @@ Each row is one reviewable task. Rows may be delivered separately after dependen
 After A01-A06 establish the shared baseline, these lanes can proceed concurrently:
 
 - **Build/configuration:** B00, B04a, B02/B03/B07/B08/B09/B10/B11, with one CMake integration owner resolving target/option conflicts. B04b1 waits for C01c's service contracts; B01 waits for B04b3; B10 and B11 wait for output isolation in B08.
-- **Audio/timing:** A05, C04-C05, and audio portions of C07/E03; coordinate at shared snapshot/ABI contract.
+- **Audio/timing:** A05 and C04-C05 define the contract; C07 and E03a-E03d then execute in dependency order, with probe partitioning coordinated with F04.
 - **Renderer/scene ownership:** A03, D01-D06, and E04-E05; one owner controls render_state.h/.inc and renderer ABI.
 - **Assets/tooling:** A04, B08, C06, D07, F01-F03; source manifest order cannot change.
 - **Validation/release:** A06 and F04-F06; retarget after target names settle.
@@ -506,7 +588,7 @@ After B04a, disjoint service groups may be assigned in parallel if each has one 
 
 ### Critical path
 
-A01/A02/A03/A05 -> B00 -> B04a -> C01a -> C01b1 -> C01b2 -> C01b3 -> C01c -> B04b1 -> B04b2 -> B04b3 -> B01 -> B02/B03/B07/B09; B04b3 -> B04c; C01c -> C02-C07 -> D01/D03/D04/D08/D09 -> E03/E04/E07 -> G04 -> G05 -> G06 -> G07.
+A01/A02/A03/A05 -> B00 -> B04a -> C01a -> C01b1 -> C01b2 -> C01b3 -> C01c -> B04b1 -> B04b2 -> B04b3 -> B01 -> B02/B03/B07/B09; B04b3 -> B04c; C01c -> C02-C07 -> D01/D03/D04/D08/D09 -> E03a-E03d/E04/E07 -> G04 -> G05 -> G06 -> G07.
 
 The independent build-artifact lane is A04/B02 -> B08 -> B10 -> F01/F02, with B08 -> B11 for Debug compiler-option compatibility.
 
@@ -547,6 +629,8 @@ A gate closes only with linked evidence, not successful compilation alone.
 | Move a scene profile into Engine because it is under core/engine | Scene IDs/thresholds become generic and exact parity is at risk. | D03-D05 assign by consumer. Revert target/path change if Demo policy remains in Engine. |
 | Add a new lifecycle framework for all scenes | Assembly gains state machines, duplicate wrappers and timing risk. | Keep P1-P8 entries; use one app callback and declarative catalog; no per-scene virtual classes. |
 | Change ModPos to endpoint time | Scene transitions shift relative to original render scheduling. | Preserve published marker; collect endpoint data separately; reject trace changes without explicit fidelity decision. |
+| Move audio while Engine reads the embedded asset or includes probe report APIs | Engine remains Demo-coupled or shipped products retain test-only seams. | E03a removes direct payload imports; E03b splits production worker from probes and checks PE/object closure before moving lifecycle code. |
+| Preserve the legacy seek result as the Engine contract | A failed seek can look like valid ModPos zero, and a post-commit failure can look uncommitted. | E03c returns transaction status separately from reached ModPos; keep legacy mapping only in Demo adapters and test committed-paused outcomes explicitly. |
 | Keep source-tree generator writes | Builds dirty tracked sine table or share ignored outputs/configurations. | B08 moves outputs to configuration-specific binary dirs. Keep ignored artifacts until hashes compare; do not delete user outputs. |
 | Rebuild asset IDs from a second manifest | Numeric indices point at wrong assets. | VODKA.TXT remains sole editable ordering; named generator and byte golden block reorder. |
 | Treat VOODKA_REFERENCE as independent | Shared scene defect appears to pass both products. | Label shared-core tests; use captures/models/independent parser for independent evidence. |
@@ -631,5 +715,6 @@ These are the validation commands used during migration. On 2026-11-23, the full
 - **C02 complete:** The fixed arena capacity is named in the shared C/NASM contracts, and `vk_arena_size()` reports the live provider capacity (64 MiB active, zero outside its lifetime). Exact and reference hosts pass the queried base/size to the Demo callback. Arena and bridge probes verify live size, init/shutdown, 16-byte alignment, zeroing, archive placement, base/size forwarding, startup failure behavior, and unchanged overlay offsets. Release and Debug All builds plus ten focused tests per configuration pass; both production verifiers pass with the exact PE/import contract intact. The concrete providers remain in Demo targets pending E01. The legacy allocator's fatal exhaustion behavior is explicitly retained because the EOS callers have no recoverable error path.
 - **C03 complete:** The exact and reference assembly-presenter adapters build `VoodkaRenderTargetViewV1` / `VoodkaRenderPaletteViewV1` from their current frame and palette, then call `voodka_engine_present_indexed_v1`. Engine validates V1 sizes/versions, fixed 320x200 INDEX8 geometry, stride/last-row bounds, RGB6 count/length/channel range, flags and reserved fields. The uploader honors padded source rows; compatibility overlays remain Demo-owned. The recorder and diagnostic order are documented in the contract section. Release and Debug All builds, seven focused contract/ABI/presenter/production-entry tests in each configuration, Release `render.assembly_p4_fullframe`, both `verify_production.ps1 -SkipHardwareRuns` checks, and regenerated 141-target/736-source/119-test and COFF inventories pass. The Release parity test matched exact production and reference indexed frames/palettes at the P4 VBL/ModPos checkpoints. The no-record P4 auto-close smoke failed intermittently in repeated runs and passed in a separate run; this matches the open D3D shutdown limitation in A03 and is not represented as qualified. C++ reference D3D resources remain an independent oracle until E04.
 - **C04 complete:** `voodka_abi.h` now defines QPC microseconds, absolute retrace ticks, `vk_wait_vbl` tick deltas, audio ModPos/elapsed time, and the last scene-requested recording snapshot as separate values. The timing probe covers initial, multi-tick, no-progress, and subsequent deltas while asserting that waits do not pump audio; the timer probe covers pacing, pause, input, and progress hooks. Release and Debug `Area All` builds, five focused contract/timing/presentation tests per configuration, and the ABI symbol/header checks in both configurations pass. Release `render.assembly_p4_fullframe` passed in 57.4 seconds with exact/reference indexed-frame and palette parity at the paired P4 VBL/ModPos checkpoints. No EOS wait call site or runtime timing logic changed. The provider remains Demo-linked until E07 removes its progress/shutdown/diagnostic reverse edges.
+- **C05 complete:** Source inspection confirmed separate Engine.Core tracker/ring, Engine.Win32 WASAPI worker, and Demo lifecycle/seek ownership; direct embedded-module coupling; mixed production/probe worker exports; fixed `.bss` audio storage; and render-buffer marker publication before `ReleaseBuffer`. The contract now specifies bounded module/config input, the current 14-channel/44.1 kHz/stereo/signed-16 profile, pause/seek/lifecycle semantics, committed-paused seek outcomes, valid ModPos zero, scalar non-atomic position/elapsed observations, and Toolset-only reports. Legacy ABI comments and `PORTING_NOTES.md` match those facts. Release audio and ABI selection passed 34/34 tests, including all registered WASAPI endpoint cases and exact/reference close/seek/audio gates; no runtime behavior changed.
 - **B06 complete:** Renderer selection remains a compile-time product composition: shipped `VOODKA` links the exact NASM stub and `VOODKA_REFERENCE` receives the C++ enhanced renderer. The exact PE/source closure and import contract pass static verification. The shared header/symbol audit and focused ABI/runtime entry checks pass; no renderer registry or new runtime selection layer is required.
 - **Migration status:** Runtime timer, production verification tooling, entry dependency inversion, B04a source ownership, B04b1 exact compatibility ownership, B04b2 reference-library composition, B04b3 graph/inventory audit, B06 renderer selection, C01a shared layouts, C01b1-C01b3 ABI migration slices, C01c declaration/call-frame audit, C02 memory and C03 indexed presentation contracts, and B01/B02/B03/B07/B08/B09/B10/B11 target, prerequisite, path-scoping, generated-output, test-ownership, explicit manifest-input, Debug compiler-compatibility, and Engine boundary work are implemented. B04c and further source ownership extraction remain open; the complete Engine/Demo/Toolset migration is not yet claimed.
