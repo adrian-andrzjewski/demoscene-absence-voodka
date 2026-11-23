@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-23 22:44 UTC
+**Snapshot:** 2026-11-23 23:05 UTC
 
 **Configuration:** Release
 
@@ -1301,7 +1301,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/parts/p4.asm</code>
   - <code>demo/voodka/scenes/p4/p4_raster.asm</code>
   - <code>core/parts/p5.asm</code>
-  - <code>core/parts/p6.asm</code>
+  - <code>demo/voodka/scenes/p6/p6.asm</code>
   - <code>core/parts/p7.asm</code>
   - <code>core/parts/p7_mix.asm</code>
   - <code>core/parts/p8.asm</code>
@@ -1327,7 +1327,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>platform/bridge_log.asm</code>
   - <code>platform/win32_d3d_dispatch.asm</code>
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/demo/voodka/render</code>, <code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/demo/voodka/scenes/p5</code>, <code>&lt;source&gt;/demo/voodka/scenes/p4</code>, <code>&lt;source&gt;/demo/voodka/scenes/p8</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/demo/voodka/render</code>, <code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/demo/voodka/scenes/p5</code>, <code>&lt;source&gt;/demo/voodka/scenes/p4</code>, <code>&lt;source&gt;/demo/voodka/scenes/p6</code>, <code>&lt;source&gt;/demo/voodka/scenes/p8</code>]; definitions [none]; options [none]
 
 ### <code>voodka_embedded_payloads</code> - <code>voodka_embedded_payloads::@6890427a1f51a3e7e1df</code>
 

@@ -112,7 +112,7 @@ base pointers; the texture mappers read the base up front
 The original patches instruction immediates, which is read-only under DEP.
 These are ported as memory variables with identical arithmetic:
 
-- gratki (P6) bump map: `BUMPXXX`/`BUMPYYY` -> `bump_x`/`bump_y` (`parts/p6.asm`)
+- gratki (P6) bump map: `BUMPXXX`/`BUMPYYY` -> `bump_x`/`bump_y` (`demo/voodka/scenes/p6/p6.asm`)
 - gratki + woda (P7) water: `WaterX`/`WaterY`, `innerWater` patch sites (`core/inc/water.inc`);
   same treatment for the swiatynia city (P2) water (`demo/voodka/scenes/p2/water.p2.inc`, DESTINY=6) and the
   torus ustep village (P5) water (`demo/voodka/scenes/p5/water.p5.inc`, DESTINY=6, 16-bit index wrap)

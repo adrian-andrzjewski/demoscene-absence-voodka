@@ -61,10 +61,10 @@ The current generated archive is 2731687 bytes, SHA-256 `8d5c31d5281d79640fbc166
 | 47 | `dane\h2.dat` | 14976 | `8e0010e2b7b513cb032dc01f80da35b995be3b0163709a90f3748b96ddc1605b` | demoscene-absence-voodka-master/CODE/P5/P5.AS^:248 | port/core/parts/p5.asm:261 |
 | 48 | `dane\h3.dat` | 14976 | `c2de2adaca294f904912a7813a32bfb7d181a48c7e3007e0b5da05263d8f7b1c` | demoscene-absence-voodka-master/CODE/P5/P5.AS^:276 | port/core/parts/p5.asm:287 |
 | 49 | `dane\h4.dat` | 14976 | `85ab0af0d2b7bb54099d6065d1f235a4302267e0220031d6ccab494a37525499` | demoscene-absence-voodka-master/CODE/P5/P5.AS^:316 | port/core/parts/p5.asm:314 |
-| 50 | `dane\death.dat` | 64000 | `217e03a7160828eb7dc8ae6c9ff194ca9c6268a0f03bd8accde341061349bf4f` | demoscene-absence-voodka-master/CODE/P6/P6.AS^:38 | port/core/parts/p6.asm:67 |
-| 51 | `dane\death.pal` | 768 | `c46543735bb8ad7fcd4a8eeda2e22dd4ebc4405bbfdf292c6de277b0d09f2f0e` | demoscene-absence-voodka-master/CODE/P6/P6.AS^:39 | port/core/parts/p6.asm:68 |
-| 52 | `dane\mapa.dat` | 16384 | `486f31c4cf0c5b7a42cee5b5e87b15e770f1c3ab03acc6306cbebffb0c094e61` | demoscene-absence-voodka-master/CODE/P6/P6.AS^:37 | port/core/parts/p6.asm:66 |
-| 53 | `dane\jaszczur.dat` | 64000 | `aa35434d58f69d4d212422a6ddb5df45d56a9ab8c9118eb8155a44c6424a6ef2` | demoscene-absence-voodka-master/CODE/P6/P6.AS^:40 | port/core/parts/p6.asm:69 |
+| 50 | `dane\death.dat` | 64000 | `217e03a7160828eb7dc8ae6c9ff194ca9c6268a0f03bd8accde341061349bf4f` | demoscene-absence-voodka-master/CODE/P6/P6.AS^:38 | port/demo/voodka/scenes/p6/p6.asm:67 |
+| 51 | `dane\death.pal` | 768 | `c46543735bb8ad7fcd4a8eeda2e22dd4ebc4405bbfdf292c6de277b0d09f2f0e` | demoscene-absence-voodka-master/CODE/P6/P6.AS^:39 | port/demo/voodka/scenes/p6/p6.asm:68 |
+| 52 | `dane\mapa.dat` | 16384 | `486f31c4cf0c5b7a42cee5b5e87b15e770f1c3ab03acc6306cbebffb0c094e61` | demoscene-absence-voodka-master/CODE/P6/P6.AS^:37 | port/demo/voodka/scenes/p6/p6.asm:66 |
+| 53 | `dane\jaszczur.dat` | 64000 | `aa35434d58f69d4d212422a6ddb5df45d56a9ab8c9118eb8155a44c6424a6ef2` | demoscene-absence-voodka-master/CODE/P6/P6.AS^:40 | port/demo/voodka/scenes/p6/p6.asm:69 |
 | 54 | `dane\pulse.dat` | 16000 | `7ac12a3393cc23de1c4149b86a6f28cb212284113e7e5e7b78b4bd1106ea4ce6` | demoscene-absence-voodka-master/CODE/P7/P7.AS^:188 | port/core/parts/p7.asm:207 |
 | 55 | `dane\pls.dat` | 32000 | `b1deffa27c7f050cf448f05a8dfc5ffa9c89834a4aec86fde30d8529a77c46b6` | demoscene-absence-voodka-master/CODE/P7/P7.AS^:189 | port/core/parts/p7.asm:208 |
 | 56 | `dane\camorra.dat` | 16000 | `c14be042a80ee83fb98d8d2a61c77dd07c1d7df9d3675b38d7311301f2e58cd0` | demoscene-absence-voodka-master/CODE/P7/P7.AS^:62 | (no direct numeric call) |
