@@ -66,7 +66,12 @@ function Invoke-ProductionRun(
     [string]$WorkingDirectory
 ) {
     Write-Host "Running $Name..."
-    $process = Start-Process -FilePath $ExecutablePath -ArgumentList $Arguments -WorkingDirectory $WorkingDirectory -WindowStyle Hidden -PassThru
+    # The D3D11/desktop smoke requires a real visible HWND.  Hiding this GUI
+    # process makes the production path fail with an access violation on the
+    # supported Windows 10 host, while the same invocation exits cleanly when
+    # shown.  Keep it visible so this gate exercises the shipped presentation
+    # path instead of a different hidden-window configuration.
+    $process = Start-Process -FilePath $ExecutablePath -ArgumentList $Arguments -WorkingDirectory $WorkingDirectory -PassThru
     Wait-Process -InputObject $process -Timeout $TimeoutSeconds -ErrorAction SilentlyContinue | Out-Null
     $process.Refresh()
     if (-not $process.HasExited) {
