@@ -1,0 +1,470 @@
+# VOODKA Engine, Demo, and Toolset Architecture
+
+**Status:** Refined implementation blueprint; architecture planning only
+
+**Source review:** 2026-11-23
+**Scope:** Recovered DOS sources and assets, native Windows x64 port, exact and reference products, VIRTUAL, build graph, tools, and validation.
+
+## Executive decision
+
+The repository contains the ingredients for three areas, but its build graph and source ownership do not yet make them independent. The main problem is not a lack of abstractions. One NASM library mixes platform startup, audio, presentation, reusable routines, VOODKA scene code, scene-specific VR data, and all eight scenes. Root CMake also configures production, reference, viewers, generators, and tests together.
+
+The target is a small set of acyclic build modules with explicit ownership and one composition root per product:
+
+- **Engine** owns reusable runtime contracts and implementations: bounded memory and asset services, the exact tracker/PCM transport, platform timing, Windows host/input, WASAPI, indexed-frame presentation, and only renderer/math kernels with proven scene-neutral contracts.
+- **Demo** owns VOODKA scene entry points and effects, the shared P2/P5 VR scene system, scene and timeline policy, EOS compatibility, fixed DOS-compatible memory views, scene profiles/data, and asset identity.
+- **Toolset** owns packers, generators, converters, viewers, diagnostics, benchmarks, validation harnesses, and release/build utilities. Tools can be build-time inputs; no Toolset binary or library is linked or loaded by a running product.
+- **Product composition roots** wire Engine services to a Demo entry point. Engine never imports Demo symbols. Demo depends on Engine contracts. There is no runtime plugin system and no per-scene polymorphic rewrite.
+- **Windows x64 remains the only supported native platform.** Engine boundaries isolate the existing Win32 implementation; they do not claim Linux, DOS, or another backend.
+- Exact output and timing behavior remain migration contracts. Enhanced rendering and libxmp stay with the reference product. The XZ decoder remains the documented small C/no-CRT production exception.
+
+Start with target ownership and build graph changes at current paths. Move files only after the target boundary and call graph are proven. The proposed directories are an eventual organization, not a mass-move requirement.
+
+## Scope and compatibility rules
+
+This is a plan, not a claim that the architecture is implemented. Preserve these repository facts and product contracts:
+
+1. The recovered TASM source and DANE assets under [demoscene-absence-voodka-master](../demoscene-absence-voodka-master/README.md) remain the canonical reconstruction source. [reference/source](../reference/source/README.md) and [reference/release](../reference/release/README.md) remain provenance copies, never migration destinations.
+2. The original DOS build still requires external TASM/TLINK/EOS material. A native build, emulator capture, or static source audit does not qualify physical DOS compatibility.
+3. Shipped VOODKA remains an exact NASM x64 product with no C++ runtime, CRT, libxmp playback library, enhanced renderer, viewer, or test object. The existing minimal freestanding XZ decoder and its vendored depacker sources are the one C production component.
+4. The logic framebuffer remains 320x200 indexed pixels with a 256-entry palette. Preserve the current arena overlays at 0x10000 and 0x20000, palette conversion/rounding, explicit present points, point-sampled integer scaling, black bars, and frame-recording contract.
+5. Preserve the 64 MiB arena and 32-bit base-relative offsets at the assembly compatibility boundary. Add observability behind this boundary; do not change the legacy representation during module extraction.
+6. Preserve EOS dispatch behavior, including wait_vbl delta semantics, ModPos encoding as order in the high byte and row in the low byte, service call points, and scene exit/stack/register behavior.
+7. The scene clock uses the audio-published ModPos contract. The WASAPI probe's marker walk occurs after PCM is copied into the current render buffer and before ReleaseBuffer. Describe this as a render-buffer-published marker, not endpoint-consumed or audible position. Do not change scene timing to a guessed hardware clock.
+8. P1-P8 remain exact scene paths. P2/P5 share a VR renderer within Demo; two scene consumers do not make its profiles or policy Engine-neutral. P6/P7 remain indexed effects.
+9. VOODKA_REFERENCE shares the NASM scene core with production. It is a useful alternate host/render/audio path, but not an independent whole-scene oracle.
+10. Preserve deterministic archive/payload identities, positional asset indices, existing CLI behavior, current CTest suite labels, and the distinction between unit, integration, desktop, D3D11, WASAPI, performance, and release evidence.
+
+## Verified starting state
+
+On 2026-11-23, the Release build completed with Visual Studio 2026 and the vendored NASM. The full existing CTest matrix reported 116 passed, 1 skipped, and 0 failed across 117 tests (48 unit, 68 integration, 1 unlabelled); the skip was pal.repro because archival OMF inputs are unavailable. The run exercised this host's desktop, D3D11, and WASAPI integrations. This is a pre-migration software baseline, not proof of full eight-scene visual parity, endpoint-audible synchronization, or DOS hardware compatibility.
+
+## Current architecture assessment
+
+### Products, targets, and actual ownership
+
+| Current area | Source-backed responsibility | Assessment |
+| --- | --- | --- |
+| Recovered source and release evidence | TASM entry and P1-P8, include files, VODKA.TXT/DANE assets, VIRTUAL sources, reference mirror/release, captures. | Canonical provenance/content inputs, outside the native Engine source tree. |
+| Root native build | [port/CMakeLists.txt](../port/CMakeLists.txt) configures Windows-only products, C/C++/NASM, Python, shaders, archive/payload generation, VIRTUAL, selftests, probes, and CTest registration. | One configure step couples all areas. Python is required even for a desired Engine-only build. |
+| voodka_core | [port/core/CMakeLists.txt](../port/core/CMakeLists.txt) builds one static NASM library. It includes EOS dispatch, tracker/mixer/PCM/WASAPI worker, D3D11 assembly presenter, Win32 process/window/input/lifecycle/shutdown/log/arena/timeline, math/loader/VR, and P1-P8. | Name and directory do not describe a reusable Engine boundary. It mixes provider services and the VOODKA application. |
+| Production VOODKA | [port/platform/CMakeLists.txt](../port/platform/CMakeLists.txt) links NASM platform sources to voodka_core and Win32 libraries. A configure-time check prohibits C/C++ in that source list. | Correct no-C++ product rule. Assembly platform code is in platform/, while much platform code is in voodka_core. Minimal XZ decoder is separate. |
+| VOODKA_REFERENCE | C++ host, enhanced renderer, C++ audio, scene plans/profiles, repeated common NASM service sources, and libxmp link to voodka_core. | Reference policy and reusable host services are mixed; it cannot independently validate the shared NASM scenes. |
+| VIRTUAL and asset viewer | VIRTUAL links loader_core_objects and consumes WORLD data. The V3D viewer has a separate parser for archive assets, DATAS meshes, and VIRTUAL world objects. | Toolset viewers. Keep the independent parser as a cross-check until format contracts prove safe consolidation. |
+| Packers and generated data | vodka_pack, world_pack, sin_tables, table/shader generators, and compress_assets.py are wired from root CMake. | Real Toolset content, but generator dependencies are not isolated from product configuration. |
+| Tests and validation | CTest targets/probes are mostly declared in root CMake and live mainly under port/tools/validate. Unit/integration lists and desktop/D3D11/WASAPI/performance labels already exist. | Preserve and partition existing evidence; do not duplicate probes just to match directories. |
+| Dependencies | Vendored NASM; libxmp is used by reference audio, while XZ depacker sources feed the minimal production decoder. | Preserve the production/reference dependency distinction. |
+
+### Concrete coupling and architectural defects
+
+1. **One library hides multiple owners.** voodka_core contains platform host services and Demo scene logic. Broad include directories expose EOS, scene, engine, data, and generated headers to each consumer.
+2. **Scene policy leaks into apparent Engine interfaces.** port/core/engine/render_state.h and render_state.inc contain P1-P8 IDs, VoodkaVrWorldProfileV1, scene_id fields, and profile lookups. port/platform contains scene_pass_plan.cpp, scene_mesh_plan.cpp, projected_scene_profile.cpp, scene_indexed_compatibility_profile.cpp, and p4_raster.asm. Those are Demo/reference policy or P4 compatibility code. Directory placement does not establish reuse.
+3. **The P2/P5 VR loop is not yet generic.** p2loop.asm/p2draw.asm consume scene profiles/identity and call renderer hooks. Keep them in Demo.SharedVR until a caller-independent API and Engine-wide semantics exist.
+4. **Production/reference renderer selection is already compile-time.** Production supplies enhanced_renderer_stub.asm; the reference product supplies enhanced_renderer.cpp. Keep this small static hook pair and make its ABI explicit. Do not replace it with a runtime backend registry.
+5. **Target direction is not visible.** Assembly calls platform bridges and host startup calls the Demo entry; splitting the archive blindly can introduce static-library cycles or unresolved NASM/C boundaries. Inventory symbols first. Put the generic host-to-application call at product composition, through one fixed C ABI entry callback.
+6. **Global configuration causes unnecessary work.** Python3 is found unconditionally; build.ps1 checks Python before selecting an area. Tool executables and reference code are configured with the exact product. The default ALL graph builds archive, world archive, and sine tables even when a narrower target is wanted.
+7. **Generated outputs write into source locations and omit inputs.** vodka.dat and data/world are ignored outputs under port/data. Tracked port/core/inc/sin_tables.asm is also a current custom-command output. The vodka/world custom commands depend on their manifests but omit the manifest-listed binary files, so incremental builds can keep stale archives. Builds can mutate source state and share outputs across configurations.
+8. **VOODKA_REPO_ROOT is global.** The shipped payload is embedded, while source-root fallback is for development/reference use. Keep checkout paths out of Engine and production compilation unless a specific service requires one.
+9. **Asset identity is positional.** Original VODKA.TXT determines archive indices. A second hand-maintained Demo manifest would compete with the source of truth. Generate named IDs from the canonical manifest and check the old numeric map.
+10. **Audio position is ambiguous.** Scene-facing ModPos is not an endpoint-audible timestamp. Preserve observed render-buffer-published behavior and report endpoint-consumed measurements separately.
+11. **Platform abstraction could be overbuilt.** Only Win32 x64 exists. Define the smallest service contracts needed to isolate ownership and tests; do not add speculative backends or plugin machinery.
+12. **Validation has different evidence strength.** CTest labels, renderer_contract_baseline.integrity, audio live tests, archive goldens, verify_production.ps1, package smoke, and supported-desktop full playback prove different properties. Preserve those distinctions.
+
+### Reusable candidates and explicit non-candidates
+
+| Component | Target owner | Reuse decision |
+| --- | --- | --- |
+| Bounded arena allocator, byte spans, archive access, V3D/V3M loader, math primitives | Engine, after callers/contracts are verified | Extract only scene-independent behavior. Keep offset encoding, overlays, asset IDs, and lifetime policy in Demo compatibility/content. |
+| Exact MOD tracker, mixer, PCM ring and published snapshot | Engine.Audio | Reuse the implementation first. Preserve tracker quirks, row/tick mapping, pause/seek, and published-marker semantics. libxmp remains reference-only. |
+| QPC/frame pacing and Win32 host/input/lifecycle | Engine.Platform.Win32 | Expose a narrow interface; preserve wait_vbl delta behavior and startup/rollback/shutdown order. Win32 is the only implemented backend. |
+| Indexed surface, palette, present and D3D11 upload/scale | Engine.Render / Engine.Platform.Win32 | Preserve exact surface/palette math and explicit presentation. Toolset owns recording conversion and image analysis. |
+| Generic geometry/math routines | Engine.Core only after audit | Existing names such as engine.asm, p2loop, p2draw, or scanline_setup are not proof. Establish semantics and independent parity before moving each routine. |
+| P2/P5 world loop, profiles, camera paths, water/palette policy | Demo.SharedVR and Demo scene data | Shared by P2/P5 but remains Demo-owned. Extract a generic subset only after profiles no longer encode P2/P5 decisions. |
+| P4 rasterizer, P1/P3/P8 scene plans, P6/P7 effects | Demo scene/compatibility modules | Preserve separate algorithms and exact output; do not unify by source similarity. |
+| C++ enhanced renderer, scene profile tables, libxmp host path | Demo.Reference | Keep outside production closure. It may call Engine contracts and shared Demo scenes. |
+| vodka_pack, world_pack, compression, shader/table generators, converters, viewers, probes | Toolset | Deterministic CLI/build inputs. Runtime targets consume outputs and never link tool implementations. |
+| C++ V3D parser and parity/reference models | Toolset viewer/validation | Keep independent parsers where they act as oracles until validated otherwise. |
+
+## Target architecture
+
+### Dependency and composition rules
+
+- **Engine.Contracts** defines stable service and cross-language data contracts only. No P1-P8 IDs, scene thresholds, asset names, Demo profile tables, or Win32 handles in generic layouts.
+- **Engine.Core** is OS-free and Demo-free. It contains bounded generic memory/asset/audio/render/math code that passes ownership review. Fixed-width POD/C ABI applies only where NASM/C/C++ cross a boundary; internal C++ can use normal C++ types.
+- **Engine.Platform.Win32** implements current Windows x64 host, timing, input, lifecycle, WASAPI and D3D11. It does not import Demo symbols.
+- **Demo.VOodka** owns scene entry/dispatch, timeline policy, exact compatibility facades, content, shared P2/P5 code and per-scene profiles. It calls Engine services and contains no raw OS/COM calls.
+- **Demo.Reference** owns enhanced profiles/render policy and libxmp C++ audio. It is separately composed and not an exact-equivalent Engine backend.
+- **Toolset** has no runtime dependency from Engine or Demo. A product may depend on a Toolset executable to produce an artifact; this is build-time generation, not runtime linking. Keep packers distinct from runtime readers.
+- **VOODKA and VOODKA_REFERENCE are composition roots.** Each supplies a Demo entry callback to Engine host startup and links explicit Engine, Demo, and product sources. Engine calls the callback contract, never a Demo symbol. This one seam removes the host/application cycle without dynamic plugins.
+- **No module depends on a consumer.** If a split reveals a cycle, move composition to the product root or keep that source group together until its contract is separated. Do not duplicate providers to disguise a cycle.
+
+### Build target map
+
+Create these logical CMake targets first; current file paths may remain.
+
+| Target | Contains | Depends on |
+| --- | --- | --- |
+| voodka_engine_contracts | Stable service headers and genuinely shared ABI layouts. | None. |
+| voodka_engine_core | OS-free reusable sources: audited math, asset reader, generic memory/audio/render primitives. | voodka_engine_contracts. |
+| voodka_engine_win32 | Win32 host, timing/input/lifecycle, WASAPI, D3D11 implementations and assembly bridges. | voodka_engine_core and Windows SDK/system libraries. |
+| voodka_demo_voodka | P1-P8, Demo.SharedVR, scene catalog/timeline, EOS compatibility, scene data/profiles and exact adapters. | Engine contracts/core; calls only declared Engine services at final composition. |
+| voodka_demo_reference | C++ enhanced policy/profile and libxmp path. | Engine contracts/core, voodka_demo_voodka, reference-only dependencies. |
+| voodka_xz_decoder | Existing minimal freestanding decoder required by embedded exact payload. | Vendored XZ depacker source; no CRT. |
+| vodka_pack, world_pack, sin_tables, tabl2nasm, frames2img, d3d11_shader_compile, other tool executables | Individual Toolset programs with only needed dependencies. | Their sources and declared libraries. |
+| VOODKA | Exact product composition and entry callback. | Engine Win32/core, Demo VOODKA, decoder, required payload/shaders, Win32 libraries. |
+| VOODKA_REFERENCE | Reference composition. | Engine Win32/core, Demo VOODKA, Demo Reference, libxmp and Win32 libraries. |
+| VIRTUAL and asset_viewer | Toolset viewers. | Engine loader or documented standalone parser, viewer code, declared data. |
+
+Use STATIC targets when symbol references form a one-way graph. Use OBJECT targets only for source groups that A02 proves cannot yet be archived without a cycle; they remain named, independently buildable boundaries and are flattened only at product composition. Do not ship DLLs or runtime loading. Acceptance requires an acyclic target/link graph.
+
+### Proposed directory structure
+
+This is the eventual layout. Early targets can point at current paths.
+
+~~~text
+port/
+  CMakeLists.txt
+  engine/
+    contracts/                 # service APIs and true shared ABI layouts
+    core/
+      assets/                  # bounded providers and reusable readers
+      audio/                   # exact tracker, PCM transport and snapshot
+      memory/                  # generic allocation primitives
+      render/                  # generic surface and proven kernels
+      timing/                  # clock contract and OS-free timing state
+      math/                    # proven scene-neutral routines
+    platform/
+      win32/
+        host/                  # process/window/input/lifecycle
+        audio/                 # WASAPI worker/device ownership
+        render/                # D3D11 presentation
+        timing/                # QPC/frame pacing
+        memory/                # Windows arena reservation
+  demo/
+    voodka/
+      app/                     # product options and composition callback
+      timeline/                # scene boundaries, progress, effect cues
+      compatibility/           # EOS map, legacy offsets/overlays, exact adapters
+      scenes/
+        shared_vr/             # P2/P5 loop and shared scene algorithms
+        p1/ ... p8/            # scene code and data
+      content/                 # generated IDs and scene-owned profiles
+    reference/
+      render/                  # enhanced policy and Demo profiles
+      audio/                   # libxmp/reference-only path
+  toolset/
+    packaging/                 # archive/payload/world generation
+    converters/                # tables, palettes, frames
+    viewers/                   # V3D and VIRTUAL viewers
+    diagnostics/               # inspection and probes
+    validation/                # current test harnesses
+    benchmarks/
+    scripts/                   # verification and release packaging
+
+demoscene-absence-voodka-master/  # canonical TASM source and asset manifests
+reference/source/                 # protected source mirror
+reference/release/                # protected shipped release
+reference/captures/               # baseline/output evidence
+modules/                          # vendored NASM and libxmp inputs
+docs/                             # design, formats, build, evidence
+~~~
+
+Do not create Engine/Demo/Toolset copies of the recovered TASM tree. Do not move a source until its target owner is unambiguous. Current port/core/engine is split by behavior: proven generic code can move to Engine; P2/P5 VR code and scene profiles move to Demo.
+
+### Module responsibilities and interfaces
+
+| Module | Owns and exposes | Explicit exclusion |
+| --- | --- | --- |
+| Engine.Contracts | Fixed-width service/API definitions; shared structs only for actual language boundaries; version/size checks. | Scene IDs, Demo profiles, asset naming, OS handles in generic ABI. |
+| Engine.Memory | Arena implementation, bounds, alignment, lifetime diagnostics; base/size at product boundary. | DOS-relative dword interpretation and fixed-overlay meanings. |
+| Engine.Assets | Bounded immutable byte source and generic archive/V3D/V3M readers used by runtime consumers. | VODKA manifest policy, scene asset selection, packer code. |
+| Engine.Audio | Exact tracker/mixer, module state, PCM ring, pause/seek, precisely defined snapshot. | Scene thresholds and a claim that published ModPos is audible. |
+| Engine.Timing | Clock/frame-pacing contract, measured delta and frame count. | Scene selection and ModPos-to-scene conversion. |
+| Engine.Render | Indexed frame/palette views, present/readback contract and validated generic kernels. | Per-scene raster decisions and enhanced Demo profiles. |
+| Engine.Platform.Win32 | Owner of HWND/message pump, input, QPC, WASAPI/COM/thread, D3D11/COM and OS allocations. | Demo state, manifest rules, hidden cross-module cleanup. |
+| Product composition root | Startup/rollback, Engine service binding and one fixed C ABI Demo-entry callback. | Scene transitions or generic Engine implementation. |
+| Demo.VOodka.App/Timeline | Options, scene table, progress labels, ModPos boundaries, seek/entry behavior, effect cues. | Timer/audio-device implementation. |
+| Demo.VOodka.Compatibility | EOS IDs/mapping, current call semantics, 32-bit arena offsets, fixed overlays and exact adapters. | Generic allocator/device implementation. |
+| Demo.VOodka.Scenes | P1-P8 state/data, P2/P5 shared VR, P4 rasterizer, palettes, camera paths, scene policy. | Raw Win32 APIs or shared worker ownership. |
+| Demo.VOodka.Content | Named IDs generated from canonical manifest, checked numeric map and scene data. | Competing editable manifest or archive writer. |
+| Demo.Reference | C++ enhanced policies/profiles, libxmp path and reference wiring. | Production exact behavior/dependencies. |
+| Toolset | Generators, viewers, probes, converters, release utilities and evidence. | Runtime callbacks, public product-private globals, canonical source mutation. |
+
+Keep interfaces deliberately few:
+
+1. **Application-entry callback:** fixed C ABI receives host arena base/size and returns current status. Engine receives callback from final product; Demo exports entry. This is the only lifecycle seam needed to remove the Engine-to-Demo link.
+2. **Service bridge:** retain NASM-callable service symbols during migration. Define arguments, units, ownership, error behavior, stack alignment and registers. Replace global coupling service-by-service only when callers can be migrated and measured.
+3. **Frame/present view:** width, height, stride, pixel/palette spans, frame number, present/readback. Exact adapter preserves 320x200, palette, overlays, scaling and present ordering.
+4. **Clock snapshot:** host monotonic time, wait_vbl delta and audio-published ModPos remain distinct values with units/source. Do not call them interchangeable timestamps.
+5. **Audio snapshot:** transport state, order/row encoding, PCM/tick/frame marker and publication rule. Scene-facing value remains render-buffer-published; endpoint diagnostics are separate.
+6. **Memory view:** arena owner, size, allocation lifetime and bounds; Demo compatibility translates current 32-bit offsets and fixed overlay offsets without changing them.
+7. **Asset view:** bounded immutable bytes and format/version. Named IDs come from original manifest; numeric positions stay stable.
+8. **Renderer hook ABI:** small fixed compile-time seam with exact stub/reference implementation selected by product. No runtime registry or per-scene virtual interface.
+9. **Lifecycle/error contract:** each Engine resource has one owner, init point, failure rollback and shutdown/join point; startup failure, close, normal exit, worker/device failure are covered.
+
+Only layouts crossing assembly/C/C++ belong in the authoritative shared ABI. Keep test report layouts and internal C++ profiles private. Do not invent code generation for every header/include pair; add offset/size checks for actual shared structures.
+
+### Dependency diagrams
+
+Current high-level coupling:
+
+~~~mermaid
+flowchart LR
+  Source[Recovered TASM and DANE] --> Packer[vodka_pack and compression]
+  Packer --> Payload[archive and embedded payload]
+  Payload --> Core[voodka_core]
+  Scene[P1-P8 and P2/P5 VR] --> Core
+  Host[Win32 host, EOS, audio, renderer] --> Core
+  Core --> Exact[VOODKA]
+  Core --> Ref[VOODKA_REFERENCE]
+  RefCode[C++ host, enhanced renderer, libxmp] --> Ref
+  Loader[loader_core_objects] --> Virtual[VIRTUAL]
+  Tools[packers, viewers, tests, generators] --> Root[one root CMake configuration]
+  Root --> Exact
+  Root --> Ref
+  Root --> Virtual
+~~~
+
+Target direction:
+
+~~~mermaid
+flowchart LR
+  Contracts[Engine.Contracts] --> Core[Engine.Core]
+  Core --> Win32[Engine.Platform.Win32]
+  Contracts --> Demo[Demo.VOodka]
+  Core --> Demo
+  Core --> RefPolicy[Demo.Reference]
+  Demo --> RefPolicy
+  Win32 --> ExactRoot[VOODKA composition]
+  Demo --> ExactRoot
+  XZ[Minimal XZ decoder] --> ExactRoot
+  Win32 --> RefRoot[VOODKA_REFERENCE composition]
+  RefPolicy --> RefRoot
+  Demo --> RefRoot
+  Pack[Toolset build tools] -. generates .-> Payload[Demo payload]
+  Source[canonical TASM manifest and assets] -. inputs .-> Pack
+  Payload -. build input .-> ExactRoot
+  Core --> Viewer[Toolset viewers and tests]
+  Demo -. read-only content .-> Viewer
+~~~
+
+Solid arrows are API/source or link dependencies. Dotted arrows are build-time input or read-only data. There is no Engine-to-Demo or runtime-to-Toolset edge. If the source graph cannot meet this without a cycle, keep the cyclic group together and introduce the product callback before splitting.
+
+## Incremental migration strategy
+
+### Phase 0 - inventory and baseline
+
+Record every target, source, link input, cross-language symbol, generated output, asset index and validation class. Capture approved per-scene exact output/timeline evidence and pin the observed audio/timing contract. Do not infer ownership from directory names.
+
+### Phase 1 - partition configuration and graph without moving files
+
+Create target/option groups at current paths. Separate Engine-only, exact Demo, reference, viewer, Toolset, and validation configuration. Make Python/generators conditional. Scope VOODKA_REPO_ROOT. Move generated outputs into the binary tree with an explicit golden check for the tracked sine table. Preserve production closure and labels.
+
+### Phase 2 - establish narrow contracts and acyclic composition
+
+Define true shared ABI layouts, one application-entry callback, lifecycle owners, indexed frame, memory, timing, audio snapshot and bounded asset views. Keep old service symbols as adapters. Split generic Engine providers from Demo consumers without changing NASM algorithms. Move scene policy out of render_state.h/.inc and C++ scene-plan files.
+
+### Phase 3 - assign Demo ownership and exact compatibility
+
+Create the Demo scene catalog/timeline from boot, dispatch, progress, seek and test sources. Move P2/P5 VR policy, P4 raster code and other profiles to Demo. Generate named IDs from VODKA.TXT without changing its order. Exact and reference products select policies at composition time.
+
+### Phase 4 - isolate Toolset
+
+Make packers/generators explicit build tools with declared arguments and deterministic outputs. Put world/viewer work behind Toolset targets. Retain separate parsers where they provide independent evidence. Preserve CTest registration/labels while preventing production include/link leakage.
+
+### Phase 5 - selective moves and qualification
+
+Move one owned source group at a time. Keep path-only moves separate from behavior changes. After each group run focused regressions, deterministic unit/integration gates, production-link checks, supported-desktop playback and clean package qualification.
+
+## Granular dependency-ordered implementation checklist
+
+Each row is one reviewable task. Rows may be delivered separately after dependencies complete. Acceptance requires observable evidence attached to the change.
+
+### A. Baseline and dependency inventory
+
+| ID | Action | Depends | Acceptance and validation |
+| --- | --- | --- | --- |
+| [x] A01 | Export every CMake target, source list, direct dependency, generated input/output, compile definition/include path and registered test. | None | [Generated Release inventory](ENGINE_DEMO_TOOLSET_INVENTORY.md) reconciles with the configured CMake File API and CTest JSON: 131 targets, 731 target source entries, 117 registered tests; generated artifact edges were checked against CMake source. |
+| [ ] A02 | Trace unresolved symbols and NASM/C/C++ calls across voodka_core, production platform, reference sources and product entry. Record stack/register/layout and reverse references. | A01 | Each cross-target call has provider, consumer, ABI and product; proposed graph has no Engine-to-Demo edge or unexplained archive cycle. |
+| [ ] A03 | Capture/identify baseline exact output for eight scenes and transitions: frame/palette checkpoints, VPMD frame/ModPos, audio lifecycle, frame rate and final ModPos. Preserve commands, revision, hashes and machine/device class. | None | Evidence covers scenes/boundaries, fullscreen/integer scaling and P8 outro; missing data is listed, not inferred. |
+| [ ] A04 | Map every VODKA.TXT row/index to numeric call sites/packaged bytes; map WORLD.TXT and music; record protected tree hashes. | None | All 76 rows have stable indices/source paths; reference source/release hashes recorded; no second editable manifest. |
+| [ ] A05 | Record timing semantics from bridge/timer/audio: wait_vbl units/delta, ModPos order/row, marker publication point, frame-record fields, pause/seek. | None | Contract distinguishes QPC, retrace delta, published marker, buffer copy and endpoint consumption; no timestamp is called audible without endpoint evidence. |
+| [ ] A06 | Classify tests/scripts as unit, integration, parity, desktop, D3D11, WASAPI, performance, production static and release package. | A01 | Existing labels/scripts map to gates; shared-core reference runs are non-independent; CI/desktop gaps are explicit. |
+
+### B. CMake and build-area separation
+
+| ID | Action | Depends | Acceptance and validation |
+| --- | --- | --- | --- |
+| [ ] B01 | Add explicit options/entry targets for Engine, exact Demo, reference, Toolset CLI, viewers and validation; retain a convenient full developer build. Keep current paths. | A01, A02 | Engine configure/build excludes Demo/Toolset executable targets; exact, reference and viewer targets are separately selectable; full workflow remains. |
+| [ ] B02 | Make Python conditional on payload compression; make each generator/shader tool conditional on consumers; remove unconditional ALL dependencies for unrelated world/viewer tools. | B01 | Engine-only configure succeeds without Python; exact still builds payload/shaders; VIRTUAL alone requests WORLD packing; no unrelated generator edge. |
+| [ ] B03 | Scope VOODKA_REPO_ROOT and tools/validate include paths to reference/tests that consume them. | B01 | Engine/shipped target definitions and includes contain no repo-root/Toolset path; intended development/reference fallback remains. |
+| [ ] B04 | Add named Engine.Contracts/Core/Win32, Demo.VOodka, Demo.Reference and Toolset target groups using current files. Use STATIC only for acyclic groups; use OBJECT only where A02 documents a cycle. | A02, B01 | Every source has one owner; target graph is a DAG; source/target report matches ownership; no behavior changes. |
+| [ ] B05 | Move the Demo entry call to product composition and pass it to generic host startup through one fixed C ABI callback. | A02, B04, C01 | Engine host has no undefined DemoStart32/scene symbol; exact/reference invoke same Demo entry with unchanged arena base/size/status and lifecycle order. |
+| [ ] B06 | Keep renderer selection as static exact stub/reference implementation with one checked hook ABI. | A02, B04, C01 | Production map has only exact stub; reference uses C++ backend; no runtime registry; ABI probes pass. |
+| [ ] B07 | Add target selection to build.ps1 and make Python/tool prerequisites conditional. | B01, B02 | Engine-only, exact-only, reference and Toolset commands build named targets; missing Python blocks only compression with a clear message. |
+| [ ] B08 | Redirect vodka.dat, world, shader and sine-table outputs to configuration-specific binary directories. Compare tracked sine table before changing NASM input. | A03, A04, B02 | Clean build leaves port/data and tracked port/core/inc/sin_tables.asm untouched; generated table matches baseline; Debug/Release do not overwrite. |
+| [ ] B09 | Partition CTest registration by configured target; preserve unit/integration and orthogonal environment labels. | A06, B01 | Unit, Integration and All still select intended tests; unlabelled tests remain visible in All; hardware/performance labels are not reclassified. |
+| [ ] B10 | Declare every manifest-listed DANE and WORLD binary as a build input to its pack command, while retaining the manifest itself as a configure/build dependency. | A04, B02, B08 | Build-system inputs enumerate every current manifest file; changing a listed asset schedules its packer, changing an unrelated file does not; archive goldens remain byte-identical. |
+
+### C. Engine contracts and platform ownership
+
+| ID | Action | Depends | Acceptance and validation |
+| --- | --- | --- | --- |
+| [ ] C01 | Define authoritative ABI for actual NASM/C/C++ boundaries only: fixed-width types, offsets/sizes, call registers, stack alignment, ownership and errors. Keep probe-only structs local. | A02 | Each cross-language layout has one owner and matching assertions/probes; every NASM-to-C++ call meets stack/register rules; no global schema generator for private layouts. |
+| [ ] C02 | Define Engine memory ownership/API while retaining 64 MiB arena and exposing base/size to Demo callback. | A02, A03, C01 | Base, size, lifetime, alignment, zeroing, failure and shutdown are checked; Demo offsets and overlay addresses are identical. |
+| [ ] C03 | Define indexed frame/palette and present contract; assign D3D11 device/resource ownership to Engine.Platform.Win32. | A03, C01 | Contract records 320x200, stride, palette count, overlay compatibility, upload/present order, scaling/readback; checkpoints and frame records are byte-identical. |
+| [ ] C04 | Define host clock/wait_vbl separately from audio snapshot; retain current delta and call points in compatibility adapter. | A05, C01 | Trace shows same wait count/delta units/frame progression within baseline; Engine timing has no scene threshold. |
+| [ ] C05 | Define Engine.Audio module lifecycle, pause/seek, PCM transport and snapshot around current tracker/ring/WASAPI worker. | A05, C01 | ModPos, producer tick/frame marker, copy/publication point, underrun and teardown explicit; existing oracle/live/lifecycle/sync tests pass unchanged. |
+| [ ] C06 | Define bounded asset-provider/format-reader interfaces; classify runtime loaders as generic or Demo-specific before moving. | A02, A04, C01 | V3D/V3M/world/archive byte/bounds semantics specified; independent viewer cross-check remains; no manifest order or scene policy in Engine. |
+| [ ] C07 | Document Engine startup/rollback/shutdown for window, arena, decoder, archive, audio worker, WASAPI/COM, D3D11 and callbacks. | A02, C02-C05 | Startup failure, close, normal exit, worker/device failure each identify one owner and release/join; lifecycle probes pass with no leaks/reordering. |
+
+### D. Demo ownership and compatibility
+
+| ID | Action | Depends | Acceptance and validation |
+| --- | --- | --- | --- |
+| [ ] D01 | Create one Demo scene catalog for P1-P8: IDs, names, entries, seek/start positions, boundaries, progress, scene data. | A03, A05, A06 | Matches boot dispatch, options, progress, timeline and current test starts; each entry and full sequence represented once. |
+| [ ] D02 | Move thresholds, progress strings, seek mapping and ModPos-to-effect interpretation into Demo.Timeline consuming unchanged Engine snapshot. | A05, C04, C05, D01 | Frame-to-scene/ModPos trace matches at every boundary; Engine has no P1-P8 thresholds/progress strings. |
+| [ ] D03 | Move VoodkaVrWorldProfileV1, P2/P5 IDs, world profiles, pass/mesh plans and reference profile tables out of Engine render_state.h/.inc. | A02, C01, D01 | Engine layouts contain no Demo profile lookup; NASM/C++ agree on generic layouts; P2/P5/reference profile values are preserved. |
+| [ ] D04 | Assign p2loop.asm, p2draw.asm, world_profile.asm, P2/P5 camera/world data and water policies to Demo.SharedVR unless a routine passes Engine-neutral criteria. | A02, A03, D03 | P2/P5 output, sort, camera, water and palettes match baseline; no scene policy remains in Engine. |
+| [ ] D05 | Assign p4_raster.asm/reference model and P1/P3/P8 plans/profiles to Demo scene/reference targets. | A02, A03, D03 | Scene raster/profile tests preserve results; Engine has no P4 symbol/scene switch; reference model is labeled as such. |
+| [ ] D06 | Keep P6/P7 effects, state, palette rules and water tables in Demo; call generic frame/palette/present services. | A03, C03, D01 | Existing water/raster checks and full-frame checkpoints match; Engine has no P6/P7 state/branch. |
+| [ ] D07 | Generate named Demo asset constants from canonical VODKA.TXT while preserving numeric indices/spelling behavior. | A04, B02, C06 | All lookups resolve byte-identical and vodka.golden_hash is unchanged; reordered/duplicate/missing entries fail before packaging. |
+| [ ] D08 | Move EOS IDs/mapping, arena-offset interpretation, overlay meanings and legacy service adapters to Demo.Compatibility. | A05, C01-C05 | Callers preserve service numbers/registers/offsets/ModPos/present order; Engine headers contain no EOS IDs or Demo offsets. |
+| [ ] D09 | Keep enhanced profiles/render policy and libxmp under Demo.Reference; share only scene code/contracts already shared. | A03, B04, C03, C05, D03, D05 | Reference CLI/scene baselines remain; VOODKA link map excludes enhanced objects and libxmp playback library. |
+
+### E. Engine extraction and reuse
+
+| ID | Action | Depends | Acceptance and validation |
+| --- | --- | --- | --- |
+| [ ] E01 | Move verified arena allocator/provider into Engine.Memory without changing Demo offset adapter. | C02, D08 | Memory selftests cover bounds/alignment/failure; existing users/frame checkpoints unchanged. |
+| [ ] E02 | Move generic archive/mesh readers and format views into Engine.Assets; keep packers and asset names in Toolset/Demo. | C06, D07 | virtual.load, virtual.world_golden, v3d.crosscheck, v3d.viewer_parse and archive fixtures pass; malformed bounds fail safely; no manifest dependency. |
+| [ ] E03 | Move exact tracker/PCM transport into Engine.Audio and WASAPI ownership into Engine.Platform.Win32; libxmp stays reference-only. | C05, C07, D09 | Audio oracle/MOD/live/WASAPI/sync/seek/lifecycle tests pass; PCM/timeline and full-scene audio traces meet baseline; no libxmp in production. |
+| [ ] E04 | Move indexed surface/D3D11 presenter into Engine.Render/Engine.Platform.Win32; scene policy remains Demo-owned. | C03, D03-D06 | P1-P8 frames/palettes and renderer_contract_baseline.integrity pass; scaling/bars remain exact. |
+| [ ] E05 | Move math/geometry kernels into Engine.Core only with scene-neutral contracts and independent parity models. | A02, A03, D04, D05 | Each kernel has two real consumers or an Engine contract and independent test; outputs match; rejected candidates stay Demo-owned. |
+| [ ] E06 | Reconcile shared ABI include/header locations after groups stabilize; remove duplicate definitions only when automated offset checks cover all consumers. | C01, B04, D03, E01-E04 | No boundary has competing definitions; ABI probes/link checks pass; private test reports stay private. |
+
+### F. Toolset isolation
+
+| ID | Action | Depends | Acceptance and validation |
+| --- | --- | --- | --- |
+| [ ] F01 | Make vodka_pack consume canonical manifest and explicit source/output arguments; archive output is build-tree only. | A04, B02, B08, B10, D07 | vodka.golden_hash and embedded.payload identities match; no source output; packer does not link runtime modules. |
+| [ ] F02 | Isolate compression, world_pack, sine/table/palette/V3D/shader generators and converters as executables with declared artifact contracts. | B02, B08, B10, C06 | Each consumer requests only its generator; outputs deterministic or documented; world golden and tracked sine baseline match. |
+| [ ] F03 | Put VIRTUAL and asset_viewer under Toolset targets; preserve VIRTUAL's Engine loader dependency and the independent viewer parser. | C06, E02 | Inventory remains 27 models; virtual.load/world golden/v3d.viewer_parse pass; neither viewer is a VOODKA dependency. |
+| [ ] F04 | Partition validation target includes/links so only named probes consume private seams; fixtures stay read-only. | A06, B03, B09, C01 | VOODKA/Engine do not include tools/validate; each probe has declared links; tests do not modify protected source/captures/release data. |
+| [ ] F05 | Retarget build verification/release scripts; keep package self-contained. | B07, B08, F01, F02 | CI still performs Release Unit, verify_production.ps1 -SkipHardwareRuns and package_release.ps1; file/hash set and packaged P4 smoke unchanged. |
+| [ ] F06 | Keep benchmarks/diagnostics optional; reports include host/config, warmup, paired samples, uncertainty, renderer/audio mode and output parity. | A06, B09, F04 | Not part of default production/Unit/Integration; synthetic results do not qualify defaults without correctness/host evidence. |
+
+### G. Integration, movement, and qualification
+
+| ID | Action | Depends | Acceptance and validation |
+| --- | --- | --- | --- |
+| [ ] G01 | Move Engine sources only after B04/E ownership is accepted; move one group per change and separate behavior edits. | B04, E01-E06 | Old/new path, owner, includes and symbol impact recorded; path-only diff; clean build resolves generated includes. |
+| [ ] G02 | Move Demo/data and Toolset/fixtures by accepted owner maps; leave original/release/mirror trees untouched. | D01-D09, F01-F04, G01 | Protected tree hashes unchanged; target membership and asset/data identities match baseline. |
+| [ ] G03 | Update build/developer/release docs and docs index to actual names, prerequisites, build areas and Windows x64 support. | B01-B09, F01-F06, G01-G02 | Fresh-checkout instructions work from declared inputs; no stale paths/targets or portability claims. |
+| [ ] G04 | Run deterministic unit and data/ABI/parser/render/audio regressions after relevant extraction. | C01-C07, D01-D09, E01-E06, F01-F04 | Release Unit and applicable Integration commands pass; skips name missing interpreter/device/input; hashes/traces attached. |
+| [ ] G05 | Run exact eight-scene playback with audio on supported Windows x64 D3D11/WASAPI; record frames, palette, VBL and ModPos. | A03, G04 | All scenes/transitions finish with expected exit/final ModPos; checkpoints, presentation order, timing and underrun/teardown meet baseline. |
+| [ ] G06 | Run static production verification and release package validation from a clean checkout/build tree. | B05-B09, F05, G03-G05 | verify_production.ps1 -SkipHardwareRuns passes closure checks; package runs without checkout paths and excludes Toolset/reference/test objects. |
+| [ ] G07 | Reconcile known differences and close architecture gates with evidence references. | G04-G06 | Exact/reference differences and unsupported DOS/hardware claims explicit; each gate has evidence or is labeled open qualification. |
+
+## Parallel execution plan and critical path
+
+### Work that can proceed in parallel
+
+After A01-A06 establish the shared baseline, these lanes can proceed concurrently:
+
+- **Build/configuration:** B01-B09, with one CMake integration owner resolving target/option conflicts.
+- **Audio/timing:** A05, C04-C05, and audio portions of C07/E03; coordinate at shared snapshot/ABI contract.
+- **Renderer/scene ownership:** A03, D01-D06, and E04-E05; one owner controls render_state.h/.inc and renderer ABI.
+- **Assets/tooling:** A04, B08, C06, D07, F01-F03; source manifest order cannot change.
+- **Validation/release:** A06 and F04-F06; retarget after target names settle.
+
+After B04, disjoint source groups may move in parallel if each has one owner and no shared-header edit. Root CMake, entry ABI, render_state layouts, EOS dispatch and audio snapshot changes are serialized through the responsible integrator.
+
+### Critical path
+
+A01/A02/A03/A05 -> B01/B04 -> C01 -> B05/B06 -> C02-C07 -> D01/D03/D04/D08/D09 -> E03/E04 -> G04 -> G05 -> G06 -> G07.
+
+Asset packaging (A04/B08/D07/F01/F02) can run alongside Engine contract/render work after manifest baseline. Viewers/parser work can run alongside runtime work after C06. Release qualification cannot close before exact playback and production closure checks.
+
+### Milestones
+
+| Milestone | Exit evidence |
+| --- | --- |
+| M0 - Baseline pinned | A01-A06 complete; protected hashes, per-scene evidence and timing contract recorded. |
+| M1 - Build graph separated | Engine, Demo, Toolset and reference targets independently selectable; no source moves/output changes required. |
+| M2 - Acyclic service boundary | Product callback and true ABI contracts exist; no Engine-to-Demo/runtime-to-Toolset dependency. |
+| M3 - Ownership corrected | Profiles/content are Demo-owned; Engine contracts are scene-neutral; asset identities preserved. |
+| M4 - Toolset isolated | Generators conditional, outputs in build trees, viewers/tests explicit. |
+| M5 - Qualified migration | Deterministic suites, exact playback, production verification and package checks pass. |
+
+## Acceptance gates
+
+A gate closes only with linked evidence, not successful compilation alone.
+
+| Gate | Required evidence |
+| --- | --- |
+| GATE-1 Build-area independence | Engine-only configure/build needs no Demo files, Python, packers or Toolset executables. Toolset CLI builds without a running product. Exact Demo requests only declared generators. Current support boundary is Windows x64. |
+| GATE-2 Acyclic ownership | Target/source graph is a DAG; Engine imports no Demo symbol; Demo policy is absent from generic Engine contracts; product roots bind the callback. |
+| GATE-3 Production closure | VOODKA is exact NASM plus minimal no-CRT XZ decoder; no C++ runtime, CRT, libxmp, enhanced renderer, viewer, benchmark or test object. |
+| GATE-4 ABI/lifecycle | Each cross-language call has checked args/layout/stack/registers/failure path/owner/rollback/shutdown. |
+| GATE-5 Source/assets | Canonical TASM, mirror and release copies unchanged. VODKA.TXT order, numeric indices, archive/payload hashes, music identity and WORLD golden accounted for. |
+| GATE-6 Exact visual behavior | All scenes/boundaries preserve pixels, palette, overlays, conversion, present order, scaling, bars and P8 outro at approved checkpoints. |
+| GATE-7 Timing/audio | wait_vbl delta, frame progression, pause/seek, ModPos, scene boundaries and frame recording match. Published marker is not mislabeled audible; endpoint measurement separate. |
+| GATE-8 Tool/test integrity | Existing labels/test intent preserved; generated artifacts deterministic; skips explicit; Toolset absent from runtime closure. |
+| GATE-9 Release | Clean supported build produces self-contained package with toolchain/hashes, works without checkout paths and passes current package smoke. |
+
+## Risks and rollback
+
+| Risk | Effect | Mitigation and rollback |
+| --- | --- | --- |
+| Split voodka_core before tracing symbols | Static cycles, missing bridge symbols, hidden Engine-to-Demo calls. | Complete A02; add product callback first. If a group still cycles, keep it together as an OBJECT target at composition root and split only after API cleanup. |
+| Move a scene profile into Engine because it is under core/engine | Scene IDs/thresholds become generic and exact parity is at risk. | D03-D05 assign by consumer. Revert target/path change if Demo policy remains in Engine. |
+| Add a new lifecycle framework for all scenes | Assembly gains state machines, duplicate wrappers and timing risk. | Keep P1-P8 entries; use one app callback and declarative catalog; no per-scene virtual classes. |
+| Change ModPos to endpoint time | Scene transitions shift relative to original render scheduling. | Preserve published marker; collect endpoint data separately; reject trace changes without explicit fidelity decision. |
+| Keep source-tree generator writes | Builds dirty tracked sine table or share ignored outputs/configurations. | B08 moves outputs to configuration-specific binary dirs. Keep ignored artifacts until hashes compare; do not delete user outputs. |
+| Rebuild asset IDs from a second manifest | Numeric indices point at wrong assets. | VODKA.TXT remains sole editable ordering; named generator and byte golden block reorder. |
+| Treat VOODKA_REFERENCE as independent | Shared scene defect appears to pass both products. | Label shared-core tests; use captures/models/independent parser for independent evidence. |
+| Combine logic cleanup and path moves | Regressions are difficult to isolate/rollback. | One owner/source group per change: target regroup, then path-only move, then optional behavior change. Revert only failing slice. |
+| Mistake hosted CI for desktop/media qualification | D3D/WASAPI or visuals remain unverified. | Separate static/package checks from supported-desktop full playback; record machine, driver, mode and audio result. |
+| Expand abstraction without a second backend | More interfaces than portability benefit. | Limit to actual ABI/service ownership. Add another platform only under a separate support objective. |
+
+Preserve the last passing release artifact and baseline evidence for every slice. Roll back a failing target/path change by reverting that bounded slice; do not add runtime old/new switches. Keep old compatibility symbols until callers/tests use the declared boundary, then remove them in a separate change. Never overwrite/delete existing ignored generated files without comparison and an explicit migration step.
+
+## Validation commands and evidence interpretation
+
+These are existing commands/scripts to use during implementation; none were run for this review.
+
+- Unit suite: <code>port/build.ps1 -Config Release -Test -TestSuite Unit</code>.
+- Integration suite: <code>port/build.ps1 -Config Release -Test -TestSuite Integration</code>.
+- Full local matrix, including unlabelled tests: <code>port/build.ps1 -Config Release -Test -TestSuite All</code>.
+- Production static verification: <code>port/verify_production.ps1 -Config Release -SkipHardwareRuns</code>. This does not prove full desktop playback/audio.
+- Release packaging: <code>port/package_release.ps1</code> through the existing workflow with its current configuration/package arguments.
+- Full exact playback: run VOODKA with frame recording on supported Windows x64 D3D11/WASAPI desktop; inspect all scene/frame/palette and VPMD metadata against A03.
+- Asset checks to retain include vodka.golden_hash, embedded.payload, virtual.world_golden, v3d.crosscheck, v3d.viewer_parse, jjdj.repro and protected tree hash report.
+- Renderer checks include renderer_contract_baseline.integrity, existing per-scene integrations, water/raster tests and packaged P4 smoke.
+- Audio checks include oracle, MOD, live tracker/ring, WASAPI, controller, lifecycle, sync and seek tests. A test proves only its covered behavior, not audible endpoint equivalence.
+- Preserve labels from port/CMakeLists.txt: unit, integration, requires-desktop, requires-d3d11, requires-wasapi and performance. All must include unlabelled tests.
+
+## Source map and related references
+
+- [Whole-repository assessment](ARCHITECTURE_ASSESSMENT.md)
+- [Original DOS entry and parts](../demoscene-absence-voodka-master/CODE/)
+- [Root build, generated outputs and test registration](../port/CMakeLists.txt)
+- [NASM source membership](../port/core/CMakeLists.txt)
+- [Production, reference and VIRTUAL targets](../port/platform/CMakeLists.txt)
+- [Current Demo entry callback](../port/platform/demo_entry.h)
+- [Assembly boot and P1-P8 dispatch](../port/core/eos_replace/boot.asm)
+- [Scene-coupled render contract](../port/core/engine/render_state.h) and [NASM layout](../port/core/engine/render_state.inc)
+- [Platform bridge](../port/platform/bridge.cpp), [QPC/retrace timer](../port/platform/timer.cpp), [timeline recording](../port/platform/timeline.cpp)
+- [WASAPI worker/published marker](../port/core/eos_replace/audio_thread_probe.asm)
+- [P2/P5 shared loop](../port/core/engine/p2loop.asm) and [draw path](../port/core/engine/p2draw.asm)
+- [Scene plan/profile sources](../port/platform/scene_pass_plan.cpp), [projected profiles](../port/platform/projected_scene_profile.cpp), and [P4 raster](../port/platform/p4_raster.asm)
+- [Asset formats](ASSET_FORMATS.md), [asset manifest/index](ASSETS.md), [build validation](BUILDING.md), [porting invariants](PORTING_NOTES.md), [known differences](KNOWN_DIFFERENCES.md)
+
+## Execution status
+
+- **A01 complete:** [Configured CMake/CTest inventory](ENGINE_DEMO_TOOLSET_INVENTORY.md) records the Release graph and the source-defined generated-artifact edges. The inventory exporter is [export_cmake_inventory.py](../port/tools/validate/export_cmake_inventory.py).
+- **Baseline build/test complete:** Release build succeeded with VS 2026 and vendored NASM; full CTest reported 116 passed, one skipped (`pal.repro`, missing archival OMF inputs), and no failures.
+- **Migration status:** The Engine/Demo/Toolset target split has not started. Remaining checklist items are open; no runtime architecture change is claimed.
+
+No full eight-scene recording baseline or endpoint-audible timing qualification has been captured yet.
