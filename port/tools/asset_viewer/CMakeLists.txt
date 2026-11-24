@@ -27,7 +27,9 @@ add_custom_target(extract_v3d_assets DEPENDS "${ASSET_VIEWER_DATA_DIR}/.stamp")
 add_executable(asset_viewer WIN32 viewer_main.cpp v3d_parser.cpp datas_parser.cpp renderer.cpp)
 target_compile_definitions(asset_viewer PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 voodka_enable_repo_root_fallback(asset_viewer)
-target_link_libraries(asset_viewer PRIVATE d3d11 d3dcompiler dxgi)
+target_link_libraries(asset_viewer PRIVATE
+    d3d11 d3dcompiler dxgi
+    voodka_toolset_world_archive)
 add_dependencies(asset_viewer extract_v3d_assets)
 add_dependencies(asset_viewer voodka_world)
 if(MSVC)
@@ -45,6 +47,8 @@ add_custom_command(TARGET asset_viewer POST_BUILD
 
 # ---- parse selftest (CTest v3d.viewer_parse) ---------------------------------
 add_executable(asset_viewer_selftest selftest.cpp v3d_parser.cpp datas_parser.cpp)
+target_link_libraries(asset_viewer_selftest PRIVATE
+    voodka_toolset_world_archive)
 target_compile_definitions(asset_viewer_selftest PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN
     ASSET_VIEWER_DATA_DIR="${ASSET_VIEWER_DATA_DIR}"

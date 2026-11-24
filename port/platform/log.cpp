@@ -1,6 +1,6 @@
 // log.cpp - minimal logging: OutputDebugStringA + optional file (VOODKA.log).
 
-#include "platform_abi.h"
+#include "log.h"
 #include <windows.h>
 #include <cstdio>
 #include <cstdarg>

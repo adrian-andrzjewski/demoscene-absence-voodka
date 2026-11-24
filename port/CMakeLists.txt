@@ -992,15 +992,20 @@ add_test(NAME audio.live_ring
          COMMAND audio_live_ring_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
 
-# ---- V3D asset viewer (standalone validation tool) ---------------------------
-add_subdirectory(tools/asset_viewer)
-
 # ---- platform layer + assembly core -----------------------------------------
 add_subdirectory(core/xz_decoder)
 add_subdirectory(core)
 target_link_libraries(v3d_crosscheck PRIVATE voodka_engine_asset_views)
 target_include_directories(v3d_crosscheck PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine/assets")
+
+# Toolset WORLD archive parsing shares Engine's generic borrowed byte-span
+# contract while keeping WORLD.PAS container policy outside Engine and Demo.
+add_subdirectory(tools/world_archive)
+
+# ---- V3D asset viewer (standalone validation tool) ---------------------------
+add_subdirectory(tools/asset_viewer)
+
 add_subdirectory(platform)
 
 # Validate that the final PE contains one exact copy of each canonical
@@ -1176,6 +1181,16 @@ target_link_libraries(vodka_archive_view_probe PRIVATE
     voodka_engine_asset_views)
 add_test(NAME vodka.archive_view COMMAND vodka_archive_view_probe)
 set_tests_properties(vodka.archive_view PROPERTIES TIMEOUT 10)
+
+# The Toolset WORLD reader is tested with malformed and valid synthetic tables.
+add_executable(world_archive_view_probe
+    tools/validate/world_archive_view_probe.cpp)
+target_link_libraries(world_archive_view_probe PRIVATE
+    voodka_toolset_world_archive)
+add_test(NAME toolset.world_archive COMMAND world_archive_view_probe)
+set_tests_properties(toolset.world_archive PROPERTIES
+    TIMEOUT 10
+    LABELS "area-viewers")
 
 # Validation witness: exercise the decorated vk:: input ABI
 # directly against the production NASM key map, quit state, and worker.
@@ -1783,6 +1798,7 @@ set_tests_properties(audio.production_reference_rejected PROPERTIES
 set(VOODKA_UNIT_TESTS
     vodka.asset_ids
     vodka.archive_view
+    toolset.world_archive
     engine.crosscheck
     engine.asset_views
     txtr.crosscheck
@@ -2136,7 +2152,8 @@ set_property(TEST
 # deliberately stable. Add orthogonal ownership labels so area-specific build
 # profiles can select only tests whose executables/artifacts they build. The
 # root-level executable probes are the Validation area's responsibility; the
-# generated VIRTUAL world archive check is consumed by Viewers.
+# generated WORLD golden, Toolset archive probe, and viewer checks are consumed
+# by the Viewers profile.
 get_property(_voodka_root_tests DIRECTORY PROPERTY TESTS)
 set(_voodka_viewer_tests virtual.world_golden)
 foreach(_voodka_test IN LISTS _voodka_root_tests)
@@ -2158,7 +2175,8 @@ add_custom_target(voodka_area_engine
 add_custom_target(voodka_area_exact DEPENDS VOODKA)
 add_custom_target(voodka_area_reference DEPENDS VOODKA_REFERENCE)
 add_custom_target(voodka_area_viewers
-    DEPENDS VIRTUAL asset_viewer asset_viewer_selftest)
+    DEPENDS VIRTUAL asset_viewer asset_viewer_selftest
+            world_archive_view_probe)
 
 set(_voodka_toolset_cli_targets
     vodka_pack
@@ -2168,7 +2186,8 @@ set(_voodka_toolset_cli_targets
     world_pack
     d3d11_shader_compile)
 add_custom_target(voodka_area_toolset
-    DEPENDS ${_voodka_toolset_cli_targets})
+    DEPENDS ${_voodka_toolset_cli_targets}
+            voodka_toolset_world_archive)
 
 # Every other executable in this directory is a probe, self-test, renderer
 # check, or benchmark. Derive that group from actual target declarations so a

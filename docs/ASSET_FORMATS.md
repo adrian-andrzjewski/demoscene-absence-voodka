@@ -299,7 +299,10 @@ byte-identical to `P5/WORLD`; only record 0 (the torus) differs (angle adders
 `VIRTUAL/OBJECTS/WORLD.PAS`: `[count:u32][count × u32 offsets][raw blobs]`,
 `ofs[0] = 4 + count*4`. Hex-verified: `02 | 0C | 30 16 | …` (2 objects at
 12 and 5680). Port `world_pack` reproduces it byte-identically (golden CTest);
-`VIRTUAL.exe --check` decodes both torus objects through the real loader.
+`VIRTUAL.exe --check` validates the complete WORLD table with the shared
+Toolset reader, then checks both torus records with Engine.Assets' bounded V3D
+view. It does not call the Demo materializer; the asset viewer retains its
+independent V3D parser as a cross-check.
 
 ### 4.5 `CODE/DATAS` compile-time meshes (full spec)
 

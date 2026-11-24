@@ -2,47 +2,27 @@
 // test viewer (not part of the shipped demo link).
 //
 // Original flow: Allocate_System, Set13h, LoadVirtualObjects 'objects\world',
-// wait for Escape, exit. The port: platform init (arena, window, input),
-// loads the packed object archive (built by world_pack, WORLD.PAS semantics),
-// registers every object with the Demo materializer (vk_load_object) and
-// reports what decoded, then idles until Escape / window close.
+// wait for Escape, exit. The port loads the packed WORLD.PAS archive, validates
+// its bounded object spans and V3D records, then idles in a small Win32 window
+// until Escape or window close.
 //
 //   VIRTUAL.exe           load + report + idle until Escape
 //   VIRTUAL.exe --check   load + report + exit (for CTest)
 
-#include "platform_abi.h"
-#include "voodka_abi.h"
-#include "object_loader_abi.h"
+#include "log.h"
+#include "v3d_view.h"
+#include "world_archive_view.h"
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
+#include <cstdint>
 #include <vector>
 #include <string>
 
 namespace {
 constexpr const wchar_t* kWinClass = L"VOODKA_VIRTUAL";
+constexpr std::uint64_t kMaxWorldArchiveBytes = 64ull * 1024ull * 1024ull;
 volatile bool g_quit = false;
-
-class EngineMemoryLifetime {
-public:
-    EngineMemoryLifetime() = default;
-
-    bool initialize() {
-        active_ = vk_engine_memory_initialize_v1(0) ==
-                  VOODKA_ENGINE_MEMORY_SUCCESS;
-        return active_;
-    }
-
-    ~EngineMemoryLifetime() {
-        if (active_) vk_engine_memory_shutdown_v1();
-    }
-
-    EngineMemoryLifetime(const EngineMemoryLifetime&) = delete;
-    EngineMemoryLifetime& operator=(const EngineMemoryLifetime&) = delete;
-
-private:
-    bool active_ = false;
-};
 }
 
 static LRESULT CALLBACK VWndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -73,14 +53,6 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
     const char* commandLine = GetCommandLineA();
     bool checkOnly = commandLine && std::strstr(commandLine, "--check");
 
-    // VIRTUAL owns no Demo archive services. Initialize Engine.Memory directly;
-    // its WORLD path and parser remain local to this Toolset executable.
-    EngineMemoryLifetime memory;
-    if (!memory.initialize()) {
-        vk::logPrint("[virtual] Engine.Memory init failed\n");
-        return 1;
-    }
-
     std::vector<std::wstring> cands = { exeDir() + L"data\\world", exeDir() + L"world" };
     std::wstring dev;
     for (const char* p = VOODKA_REPO_ROOT; *p; ++p) {
@@ -95,8 +67,8 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
         if (h == INVALID_HANDLE_VALUE) continue;
         LARGE_INTEGER sz{};
         if (!GetFileSizeEx(h, &sz) ||
-            sz.QuadPart < static_cast<LONGLONG>(sizeof(uint32_t)) ||
-            static_cast<uint64_t>(sz.QuadPart) > VOODKA_ARENA_SIZE_BYTES) {
+            sz.QuadPart < static_cast<LONGLONG>(sizeof(std::uint32_t)) ||
+            static_cast<std::uint64_t>(sz.QuadPart) > kMaxWorldArchiveBytes) {
             CloseHandle(h);
             continue;
         }
@@ -115,40 +87,42 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
     if (world.empty()) { vk::logPrint("[virtual] objects/world not found or unreadable\n"); return 1; }
     vk::logPrint("[virtual] loaded %S (%zu bytes)\n", used.c_str(), world.size());
 
-    // register objects with the real loader (the original merely walks the
-    // offset table; we additionally parse each object so the load is proven)
-    uint8_t* base = world.data();
-    uint32_t count = *(uint32_t*)base;
-    lo_number = 0;
-    lo_bump = 0x02000000;   // same scratch region convention as the parts
-    // Copy the archive into Engine.Memory so the existing loader offset ABI
-    // remains unchanged, including a valid allocation at offset zero.
-    uint32_t worldOff = 0;
-    if (vk_engine_memory_allocate_v1(static_cast<uint32_t>(world.size()),
-                                     &worldOff) !=
-        VOODKA_ENGINE_MEMORY_SUCCESS) {
-        vk::logPrint("[virtual] Engine.Memory allocation failed\n");
+    using voodka::engine::assets::ByteView;
+    using voodka::engine::assets::V3dView;
+    using voodka::engine::assets::ViewStatus;
+    using voodka::engine::assets::open_v3d_view;
+    using voodka::toolset::world_archive::ArchiveStatus;
+    using voodka::toolset::world_archive::WorldArchiveView;
+
+    WorldArchiveView archive;
+    const ArchiveStatus archiveStatus = WorldArchiveView::open(
+        {world.data(), world.size()}, archive);
+    if (archiveStatus != ArchiveStatus::ok) {
+        vk::logPrint("[virtual] invalid WORLD archive (status=%u)\n",
+                     static_cast<unsigned>(archiveStatus));
         return 1;
     }
-    uint8_t* const arena = reinterpret_cast<uint8_t*>(
-        static_cast<uintptr_t>(vk_arena_get()));
-    if (!arena) {
-        vk::logPrint("[virtual] Engine.Memory arena is unavailable\n");
-        return 1;
+
+    for (std::uint32_t i = 0; i < archive.object_count(); ++i) {
+        ByteView blob;
+        if (archive.object(i, blob) != ArchiveStatus::ok) {
+            vk::logPrint("[virtual] WORLD object %u failed bounds validation\n", i);
+            return 1;
+        }
+        V3dView object;
+        const ViewStatus objectStatus = open_v3d_view(
+            blob.data, blob.size, object);
+        if (objectStatus != ViewStatus::ok) {
+            vk::logPrint("[virtual] WORLD object %u is not a valid V3D (status=%u)\n",
+                         i, static_cast<unsigned>(objectStatus));
+            return 1;
+        }
+        vk::logPrint("[virtual] object %u: type=%u nov=%u nof=%u\n",
+                     i, object.type, object.vertex_count, object.face_count);
+        std::printf("[virtual] object %u: type=%u nov=%u nof=%u\n",
+                    i, object.type, object.vertex_count, object.face_count);
     }
-    memcpy(arena + worldOff, world.data(), world.size());
-    uint32_t* tab = (uint32_t*)(arena + worldOff);
-    for (uint32_t i = 0; i < count && i < 10; i++) {
-        uint32_t off = worldOff + tab[1 + i];
-        vk_load_object(arena, off, 0);
-        uint32_t obj = lo_objects[i];
-        int32_t type = *(int32_t*)(arena + obj + 0);
-        int32_t nov  = *(int32_t*)(arena + obj + 4);
-        int32_t nof  = *(int32_t*)(arena + obj + 8);
-        vk::logPrint("[virtual] object %u: type=%d nov=%d nof=%d\n", i, type, nov, nof);
-        std::printf("[virtual] object %u: type=%d nov=%d nof=%d\n", i, type, nov, nof);
-    }
-    std::printf("[virtual] %u object(s) loaded\n", count);
+    std::printf("[virtual] %u object(s) loaded\n", archive.object_count());
 
     if (checkOnly) { vk::logFlush(); return 0; }
 

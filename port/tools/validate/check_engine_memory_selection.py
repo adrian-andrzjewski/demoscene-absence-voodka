@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify product-specific Engine.Memory and Demo materializer providers."""
+"""Verify product-specific Engine.Memory and Toolset/Demo boundaries."""
 
 from __future__ import annotations
 
@@ -100,19 +100,6 @@ def main() -> int:
                 "vk_engine_memory_allocate_v1",
             ),
         ),
-        (
-            "VIRTUAL",
-            virtual_symbols,
-            virtual_providers,
-            REFERENCE_OBJECT,
-            EXACT_OBJECT,
-            (
-                "vk_arena_get",
-                "vk_engine_memory_initialize_v1",
-                "vk_engine_memory_shutdown_v1",
-                "vk_engine_memory_allocate_v1",
-            ),
-        ),
     ):
         if not provider_matches(providers, expected):
             failures.append(f"{label} does not link {expected}")
@@ -123,12 +110,11 @@ def main() -> int:
             if not any(expected in provider for provider in selected):
                 failures.append(f"{label} resolves {symbol} outside {expected}")
 
-    product_views = (
+    demo_products = (
         ("VOODKA", exact_symbols, exact_providers),
         ("VOODKA_REFERENCE", reference_symbols, reference_providers),
-        ("VIRTUAL", virtual_symbols, virtual_providers),
     )
-    for label, symbols, providers in product_views:
+    for label, symbols, providers in demo_products:
         if not any("object_loader.obj" in provider for provider in providers):
             failures.append(
                 f"{label} link map does not include the Demo object materializer"
@@ -149,12 +135,32 @@ def main() -> int:
 
     virtual_text = "\n".join(virtual_providers)
     for forbidden in (
+        EXACT_OBJECT,
+        REFERENCE_OBJECT,
+        "object_loader.obj",
+        "object_normals.obj",
         "archive_reference.obj",
         "demo_compatibility_reference.obj",
+        "voodka_demo_object_loader",
         "voodka_demo_reference:",
     ):
         if forbidden in virtual_text:
-            failures.append(f"VIRTUAL link map contains Demo provider {forbidden}")
+            failures.append(
+                f"VIRTUAL link map contains forbidden Engine.Memory or Demo provider {forbidden}"
+            )
+    if not any("world_archive_view.obj" in provider
+               for provider in virtual_providers):
+        failures.append("VIRTUAL does not link the Toolset WORLD archive reader")
+    if not any("v3d_view.obj" in provider for provider in virtual_providers):
+        failures.append("VIRTUAL does not link Engine.Assets V3D validation")
+    for symbol in (
+        "vk_arena_get",
+        "vk_engine_memory_initialize_v1",
+        "vk_engine_memory_shutdown_v1",
+        "vk_engine_memory_allocate_v1",
+    ):
+        if symbol.casefold() in virtual_symbols:
+            failures.append(f"VIRTUAL imports Engine.Memory symbol {symbol}")
     if failures:
         print("Engine.Memory provider selection audit failed:")
         for failure in failures:
@@ -162,9 +168,9 @@ def main() -> int:
         return 1
 
     print(
-        "Engine.Memory selection passed: VOODKA uses the exact provider; "
-        "VOODKA_REFERENCE and VIRTUAL use the C++ provider; all three products "
-        "select the Demo materializer and PHONG helper."
+        "Engine.Memory selection passed for VOODKA and VOODKA_REFERENCE; "
+        "VIRTUAL links the Toolset WORLD reader and Engine.Assets without "
+        "Engine.Memory or Demo content providers."
     )
     return 0
 

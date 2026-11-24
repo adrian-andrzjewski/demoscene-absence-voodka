@@ -15,6 +15,7 @@
 #include "v3d_entries.h"
 #include "datas_parser.h"
 #include "datas_entries.h"
+#include "world_archive_view.h"
 
 #include <cstdio>
 #include <cstring>
@@ -212,21 +213,28 @@ int main() {
             if (n > 0) std::fread(data.data(), 1, (size_t)n, f);
             std::fclose(f);
         }
-        if (data.size() >= 12) {
-            auto le32 = [](const uint8_t* p) -> uint32_t {
-                return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
-                       ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-            };
-            uint32_t count = le32(&data[0]);
+        using voodka::engine::assets::ByteView;
+        using voodka::toolset::world_archive::ArchiveStatus;
+        using voodka::toolset::world_archive::WorldArchiveView;
+        WorldArchiveView archive;
+        const ArchiveStatus archiveStatus = WorldArchiveView::open(
+            {data.data(), data.size()}, archive);
+        ck("world archive opens with bounded offsets",
+           archiveStatus == ArchiveStatus::ok);
+        if (archiveStatus == ArchiveStatus::ok) {
+            const uint32_t count = archive.object_count();
             ck("world archive has 2 objects", count == 2);
             for (uint32_t i = 0; i < count; ++i) {
-                uint32_t ofs = le32(&data[4 + i * 4]);
-                uint32_t end = (i + 1 < count) ? le32(&data[8 + i * 4])
-                                               : (uint32_t)data.size();
-                auto a = loadV3DFromMemory(&data[ofs], (size_t)(end - ofs),
+                ByteView blob;
+                const ArchiveStatus objectStatus = archive.object(i, blob);
+                char what[256];
+                std::snprintf(what, sizeof what,
+                              "world object %u has a bounded span", i);
+                ck(what, objectStatus == ArchiveStatus::ok);
+                if (objectStatus != ArchiveStatus::ok) continue;
+                auto a = loadV3DFromMemory(blob.data, blob.size,
                                            i == 0 ? "torus.v3d (virtual)"
                                                   : "torus2.v3d (virtual)");
-                char what[256];
                 std::snprintf(what, sizeof what, "world object %u parses", i);
                 ck(what, a.has_value());
                 if (a) {
@@ -242,8 +250,6 @@ int main() {
                                 a->spinAdderX, a->spinAdderY, a->spinAdderZ);
                 }
             }
-        } else {
-            ck("world archive parsed", false);
         }
     }
 

@@ -149,11 +149,10 @@ add_executable(VIRTUAL WIN32 virtual_main.cpp log.cpp)
 target_link_options(VIRTUAL PRIVATE
     "/MAP:${CMAKE_BINARY_DIR}/VIRTUAL-$<CONFIG>.map")
 target_include_directories(VIRTUAL PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../core/inc")
+    "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(VIRTUAL PRIVATE
-    voodka_demo_object_loader
-    voodka_engine_memory_win32_reference)
+    voodka_toolset_world_archive
+    voodka_engine_asset_views)
 if(MSVC)
     target_compile_options(VIRTUAL PRIVATE /W4)
     target_compile_definitions(VIRTUAL PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

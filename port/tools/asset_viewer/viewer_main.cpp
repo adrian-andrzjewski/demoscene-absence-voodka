@@ -25,6 +25,7 @@
 #include "datas_entries.h"
 #include "datas_parser.h"
 #include "renderer.h"
+#include "world_archive_view.h"
 
 namespace {
 
@@ -312,7 +313,6 @@ void loadDatasModels() {
 }
 
 // ---- VIRTUAL/OBJECTS V3Ds (packed into the objects/world archive) ----------
-// [count:u32][count x u32 offsets][raw blobs] (WORLD.PAS semantics).
 void loadWorldModels() {
     wchar_t exePath[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, exePath, MAX_PATH);
@@ -341,24 +341,33 @@ void loadWorldModels() {
                     data.size());
         break;
     }
-    if (data.size() < 12) {
+    if (data.empty()) {
         std::fprintf(stderr, "[viewer] objects/world archive not found; VIRTUAL objects skipped\n");
         return;
     }
 
-    uint32_t count = le32(&data[0]);
-    for (uint32_t i = 0; i < count; ++i) {
-        uint32_t ofs = le32(&data[4 + i * 4]);
-        uint32_t end = (i + 1 < count) ? le32(&data[8 + i * 4])
-                                       : (uint32_t)data.size();
-        if (ofs >= end || end > data.size()) {
-            std::fprintf(stderr, "[viewer] world blob %u bounds %u..%u invalid\n",
-                         i, ofs, end);
-            continue;
+    using voodka::engine::assets::ByteView;
+    using voodka::toolset::world_archive::ArchiveStatus;
+    using voodka::toolset::world_archive::WorldArchiveView;
+    WorldArchiveView archive;
+    const ArchiveStatus archiveStatus = WorldArchiveView::open(
+        {data.data(), data.size()}, archive);
+    if (archiveStatus != ArchiveStatus::ok) {
+        std::fprintf(stderr,
+                     "[viewer] invalid objects/world archive (status=%u)\n",
+                     static_cast<unsigned>(archiveStatus));
+        return;
+    }
+
+    for (uint32_t i = 0; i < archive.object_count(); ++i) {
+        ByteView blob;
+        if (archive.object(i, blob) != ArchiveStatus::ok) {
+            std::fprintf(stderr, "[viewer] world object %u failed bounds validation\n", i);
+            return;
         }
         // VIRTUAL/OBJECTS names: TORUS.V3D, TORUS2.V3D (indices 0/1)
         std::string nm = (i == 0) ? "torus.v3d (virtual)" : "torus2.v3d (virtual)";
-        auto asset = loadV3DFromMemory(&data[ofs], (size_t)(end - ofs), nm);
+        auto asset = loadV3DFromMemory(blob.data, blob.size, nm);
         if (!asset) {
             std::fprintf(stderr, "[viewer] failed to parse world blob %u\n", i);
             continue;

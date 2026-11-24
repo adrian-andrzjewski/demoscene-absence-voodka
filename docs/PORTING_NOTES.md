@@ -44,8 +44,9 @@ paths, water/bump data, MOD, presentation conversion) see
   `VirtualAlloc`). Exact embedded content and EOS offset adapters live in
   `demo/voodka/content/embedded_assets.asm`; reference archive discovery,
   copying, caching and legacy offset adapters live in
-  `demo/voodka/content/archive_reference.cpp`. VIRTUAL initializes Engine.Memory
-  directly with a zero-byte reserved prefix and owns its WORLD archive loading.
+  `demo/voodka/content/archive_reference.cpp`. VIRTUAL owns its WORLD archive
+  buffer and uses the bounded Toolset WORLD reader plus Engine.Assets; it does
+  not initialize Engine.Memory or link the Demo materializer.
   `VOODKA_ARENA_SIZE_BYTES` in `voodka_abi.h` and
   `voodka_abi.inc` names the fixed capacity; `vk_arena_get()` and
   `vk_arena_size()` expose the live base/capacity, with size zero outside the
