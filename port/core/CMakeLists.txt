@@ -51,6 +51,7 @@ set(VOODKA_DEMO_PLATFORM_ASM
 # directory names do not make them Engine sources.
 set(VOODKA_DEMO_ASM
     "${VOODKA_EMBEDDED_ASM}"
+    ../demo/voodka/compatibility/arena_contract.asm
     ../demo/voodka/compatibility/eos_dispatch.asm
     ../demo/voodka/compatibility/engine_sort.asm
     eos_replace/audio_service.asm
@@ -123,7 +124,10 @@ add_dependencies(voodka_engine_win32 voodka_shaders)
 set_source_files_properties(eos_replace/d3d11_asm_present.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties(../platform/win32_d3d_dispatch.asm PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
+    OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_memory_contract.inc")
+set_source_files_properties(../platform/bridge_services.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_memory_contract.inc")
 
 add_library(voodka_demo_voodka STATIC ${VOODKA_DEMO_ASM})
 add_dependencies(voodka_demo_voodka voodka_embedded_payloads)

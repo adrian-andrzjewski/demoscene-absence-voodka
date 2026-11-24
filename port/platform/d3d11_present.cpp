@@ -1,12 +1,13 @@
 // d3d11_present.cpp - faithful 320x200x256 palette presentation.
 //
-// The NASM core renders into an 8-bit indexed framebuffer living in the arena
-// at kFramebufferOffset and calls setPalette(r,g,b) whenever the VGA palette
+// The NASM core renders into an 8-bit indexed framebuffer supplied through the
+// Demo compatibility surface and calls setPalette(r,g,b) when the VGA palette
 // changes. presentFrame() uploads both to D3D11 (R8 index texture + palette
 // lookup texture), nearest-neighbour upscales to the window and presents,
 // pacing the 70Hz retrace as part of the swapchain vblank.
 
 #include "platform_abi.h"
+#include "demo_memory_contract.h"
 #include "timeline_api.h"
 #include "presentation_layout.h"
 #include "render_state.h"
@@ -329,12 +330,12 @@ void currentPalette(uint8_t out[768]) {
 }
 
 // ---- presentation self-test -------------------------------------------------
-// Writes a known 8-color quadrant pattern into the arena framebuffer and a
+// Writes a known 8-color quadrant pattern into the Demo framebuffer and a
 // matching palette. After selfTestPattern() + presentFrame, the GPU readback
 // must show exactly these colors in the right quadrants/positions - any
 // deviation pinpoints an upload/sampling/present bug.
 void selfTestPattern() {
-    uint8_t* fb = arena() + kFramebufferOffset;
+    uint8_t* fb = arena() + voodka::demo::memory::kFramebufferOffset;
     // palette: 8 entries -> red,green,blue,yellow,cyan,magenta,white,gray
     static const uint8_t pal[8][3] = {
         {63,0,0},{0,63,0},{0,0,63},{63,63,0},
@@ -794,7 +795,7 @@ void presentFrame() {
     // is the single per-frame opportunity to service the message queue. If a
     // window-close (WM_QUIT) was observed, tear down and exit before touching
     // any D3D11 state this frame.
-    const uint8_t* frame = arena() + kFramebufferOffset;
+    const uint8_t* frame = arena() + voodka::demo::memory::kFramebufferOffset;
     const auto presentationStart = std::chrono::steady_clock::now();
 #if defined(VOODKA_REFERENCE_BUILD)
     uint64_t profileUploadNs = 0;
@@ -877,7 +878,7 @@ void presentFrame() {
         VoodkaRenderTargetViewV1 target{};
         target.struct_size = sizeof(target);
         target.version = VK_RENDER_TARGET_VIEW_VERSION_1;
-        target.pixels = arena() + kFramebufferOffset;
+        target.pixels = arena() + voodka::demo::memory::kFramebufferOffset;
         target.byte_length = kFramebufferBytes;
         target.width = kScreenW;
         target.height = kScreenH;

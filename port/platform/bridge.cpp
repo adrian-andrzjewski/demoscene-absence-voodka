@@ -12,6 +12,7 @@
 #include "platform_abi.h"
 #include "timeline_api.h"
 #include "scene_catalog.h"
+#include "demo_memory_contract.h"
 #include "pal_range.h"
 #include "p4_raster_reference.h"
 #include <cstdint>
@@ -120,10 +121,18 @@ void vk_set_palette_range(const uint8_t* src, uint32_t start, uint32_t count) {
     vk_set_palette(cur);
 }
 void vk_present_frame(void) { vk::presentFrame(); }
-void* vk_backbuffer_ptr(void) { return vk::arena() + vk::kBackbufferOffset; }
-void* vk_framebuffer_ptr(void) { return vk::arena() + vk::kFramebufferOffset; }
-uint32_t vk_framebuffer_offset(void) { return vk::kFramebufferOffset; }
-uint32_t vk_backbuffer_offset(void) { return vk::kBackbufferOffset; }
+void* vk_backbuffer_ptr(void) {
+    return vk::arena() + voodka::demo::memory::kBackbufferOffset;
+}
+void* vk_framebuffer_ptr(void) {
+    return vk::arena() + voodka::demo::memory::kFramebufferOffset;
+}
+uint32_t vk_framebuffer_offset(void) {
+    return voodka::demo::memory::kFramebufferOffset;
+}
+uint32_t vk_backbuffer_offset(void) {
+    return voodka::demo::memory::kBackbufferOffset;
+}
 #endif
 
 #if !defined(VOODKA_ASSEMBLY_PLATFORM)

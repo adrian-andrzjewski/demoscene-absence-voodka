@@ -25,7 +25,7 @@ DEFAULT REL
 %define SCREEN_H                    200
 %define FRAMEBUFFER_BYTES           (SCREEN_W * SCREEN_H)
 %define PALETTE_BYTES               768
-%define FRAMEBUFFER_OFFSET          0x20000
+%include "demo_memory_contract.inc"
 
 extern CreateFileA
 extern WriteFile
@@ -374,7 +374,7 @@ vk_diagnostics_self_test_pattern_impl:
         push    rdi
         sub     rsp, 0x20
         call    vk_arena_get
-        add     rax, FRAMEBUFFER_OFFSET
+        add     rax, VOODKA_DEMO_FRAMEBUFFER_OFFSET
         mov     rdi, rax
         lea     rsi, [rel self_palette]
         xor     r10d, r10d

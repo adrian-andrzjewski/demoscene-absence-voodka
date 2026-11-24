@@ -24,7 +24,7 @@ _scrSel:    resw 1
 global ModPos
 ModPos:     resw 1
 
-; presented frame arena offset (== platform kFramebufferOffset); set by boot
+; presented frame Demo arena offset; set by boot
 global framebuffer_off
 framebuffer_off: resd 1
 

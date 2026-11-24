@@ -14,7 +14,7 @@
 ; close to the original as possible.
 ;
 ; == pointer model (IMPORTANT) ==
-;   The arena base lives in the qword  Code32_addr  (== platform arena base).
+;   The arena base lives in the qword Code32_addr owned by arena_contract.asm.
 ;   All stored "addresses" are 32-bit OFFSETS into that arena (kept in dd/dw
 ;   variables, exactly like the original).  Convert offset->pointer with:
 ;       add r64, qword [rel Code32_addr]

@@ -6,8 +6,8 @@
 ; Flow (mirrors DEMO.AS^ start32):
 ;   - Code32_addr = arenaBase
 ;   - _file_addr = LoadFile "voodka.dat"   (packed archive arena offset)
-;   - _scr_Addr  = backbuffer arena offset (== platform kBackbufferOffset)
-;   - framebuffer_off = platform framebuffer offset
+;   - _scr_Addr  = Demo backbuffer arena offset
+;   - framebuffer_off = Demo framebuffer arena offset
 ;   - run the complete scene sequence (gratki, then gratki + woda)
 ;   - return 0
 ;
@@ -133,7 +133,7 @@ DemoStart32:
         call    eos_dispatch
         mov     [rel _file_addr], eax
 
-        ; _scr_Addr = kBackbufferOffset
+        ; _scr_Addr = the Demo backbuffer overlay offset
         call    vk_backbuffer_offset
         mov     [rel _scr_Addr], eax
         mov     rdx, r12

@@ -36,12 +36,6 @@ section .data
 extern sel_base_table
 
 global eos_dispatch
-global Code32_addr
-
-section .data
-; The arena base pointer (== platform arena()), the single qword that turns
-; every stored 32-bit offset into a real address.  Set once by boot.asm.
-Code32_addr: dq 0
 
 section .text
 

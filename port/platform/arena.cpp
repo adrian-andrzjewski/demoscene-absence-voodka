@@ -1,7 +1,6 @@
 // arena.cpp - the single EOS-replacement memory arena + packaged archive
-// loader (Load_internal_file). Everything the NASM core allocates lives on
-// the "linear addresses" of this flat block; Code32_addr (a 64-bit base
-// exposed to NASM) maps offset->real pointer, mirroring EOS semantics.
+// loader (Load_internal_file). Product-specific address interpretation is
+// kept in the corresponding Demo compatibility adapter.
 
 #include "platform_abi.h"
 
@@ -22,9 +21,6 @@ extern "C" uint32_t asm_arena_archive_size(void);
 extern "C" const char* asm_arena_archive_path(void);
 
 namespace vk {
-
-const uint32_t kBackbufferOffset = 0x00010000;
-const uint32_t kFramebufferOffset = 0x00020000;
 
 uint8_t* arena() {
     return asm_arena_base();
@@ -138,14 +134,6 @@ bool loadArchive() {
 
 uint8_t* arena() { return g_arena; }
 uint64_t arenaSize() { return g_arenaReady ? VOODKA_ARENA_SIZE_BYTES : 0; }
-
-// The two VGA overlay regions live at FIXED arena offsets so the NASM core
-// and the D3D presenter agree without further plumbing:
-//   kBackbufferOffset  : offscreen render target (old "_screen")
-//   kFramebufferOffset : presented 64000 bytes (old 0xA0000 VGA memory)
-// We also reserve the arena head for the palette copy the presenter reads.
-const uint32_t kBackbufferOffset = 0x00010000;      // 64 KiB in
-const uint32_t kFramebufferOffset = 0x00020000;     // 128 KiB in
 
 bool platformInit() {
     if (g_arenaReady) return true;

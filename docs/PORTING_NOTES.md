@@ -43,11 +43,14 @@ paths, water/bump data, MOD, presentation conversion) see
   `voodka_abi.inc` names the fixed capacity; `vk_arena_get()` and
   `vk_arena_size()` expose the live base/capacity, with size zero outside the
   arena lifetime. The host passes those values into the Demo entry callback.
-  The demo stores 32-bit `Code32_addr`-relative offsets in dwords; add the
-  qword `Code32_addr` base before dereferencing.
-- Two VGA overlays are at fixed arena offsets (`platform_abi.h`):
-  `kBackbufferOffset = 0x10000` (parts draw here; the old `_screen`) and
-  `kFramebufferOffset = 0x20000` (presented; the old `0xA0000`).
+  `port/demo/voodka/compatibility/arena_contract.asm` owns the `Code32_addr`
+  qword; the demo stores 32-bit offsets in dwords and adds that base before
+  dereferencing.
+- The paired Demo contracts `demo_memory_contract.h` and
+  `demo_memory_contract.inc` own the VGA overlays: backbuffer `0x10000`
+  (parts draw here; the old `_screen`) and framebuffer `0x20000` (presented;
+  the old `0xA0000`). The shared `platform_abi.h` exposes only the bounded
+  arena/provider API.
 - Allocation is a 16-byte-aligned, zeroing bump allocator (`arenaAlloc`); free
   is a no-op, matching the original EOS usage pattern (parts allocate, nobody
   frees mid-part). Exhaustion keeps the existing fatal termination path because

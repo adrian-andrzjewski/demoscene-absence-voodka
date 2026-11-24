@@ -711,6 +711,20 @@ target_include_directories(renderer_contract_layout_selftest PRIVATE
 )
 add_test(NAME renderer_contract.layout COMMAND renderer_contract_layout_selftest)
 
+# Toolset validation: keep Demo arena overlays synchronized across the paired
+# C++ and NASM compatibility contracts.
+add_executable(demo_memory_contract_probe
+    tools/validate/demo_memory_contract_probe.cpp
+    tools/validate/demo_memory_contract_abi.asm)
+set_source_files_properties(tools/validate/demo_memory_contract_abi.asm PROPERTIES
+    OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_memory_contract.inc")
+target_compile_definitions(demo_memory_contract_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(demo_memory_contract_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
+add_test(NAME demo.memory_contract COMMAND demo_memory_contract_probe)
+set_tests_properties(demo.memory_contract PROPERTIES TIMEOUT 10)
+
 # Ordered, immutable descriptions of the current scene-owned pass sequences.
 add_executable(renderer_scene_pass_plan_selftest
     tools/validate/renderer_scene_pass_plan_selftest.cpp
@@ -1244,10 +1258,14 @@ add_executable(win32_d3d_dispatch_probe
     core/eos_replace/perf.asm
     core/eos_replace/win32_log_format.asm
     core/eos_replace/win32_log.asm)
+set_source_files_properties(platform/win32_d3d_dispatch.asm PROPERTIES
+    OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_memory_contract.inc")
 target_compile_definitions(win32_d3d_dispatch_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_d3d_dispatch_probe PRIVATE
     platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/engine"
-    "${CMAKE_SOURCE_DIR}/core/eos_replace")
+    "${CMAKE_SOURCE_DIR}/core/eos_replace"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(win32_d3d_dispatch_probe PRIVATE kernel32)
 add_test(NAME win32.d3d_dispatch COMMAND win32_d3d_dispatch_probe)
 set_tests_properties(win32.d3d_dispatch PROPERTIES TIMEOUT 10)
@@ -1357,6 +1375,9 @@ set_tests_properties(timer.asm_probe PROPERTIES TIMEOUT 10)
 add_executable(bridge_services_probe
     tools/validate/bridge_services_probe.cpp
     platform/bridge_services.asm)
+set_source_files_properties(platform/bridge_services.asm PROPERTIES
+    OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_memory_contract.inc")
 target_compile_definitions(bridge_services_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(bridge_services_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/core/inc"
@@ -1658,6 +1679,7 @@ set(VOODKA_UNIT_TESTS
     abi.header_c
     win32.app_host
     win32.platform_abi
+    demo.memory_contract
     processorek_nevosolek.raster
     processorek_nevosolek.math
     audio.dispatch

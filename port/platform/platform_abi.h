@@ -1,21 +1,8 @@
 // platform_abi.h - the single narrow contract between the NASM demo core and
 // the C++ Windows integration layer.
 //
-// Memory model (emulates EOS flat protected mode):
-//   The demo's whole runtime universe lives in ONE contiguous arena
-//   (g_arena). Every pointer the demo stores is a 32-bit OFFSET into that
-//   arena ("linear address"), stored in 32-bit variables exactly like the
-//   original. Before dereferencing, the demo adds the arena base:
-//       r/esi = offset   (or: add esi, Code32_addr)
-//   The arena base is exposed to NASM as the qword `Code32_addr`
-//   (a 64-bit variable, so `add esi, Code32_addr` -> real pointer in x64).
-//
-// Screen model (emulates VGA mode 13h):
-//   The platform owns two 64000-byte 8-bit regions inside the arena:
-//     kBackbufferOffset  - the offscreen "screen" buffer (old _screen)
-//     kFramebufferOffset - the presented frame (old 0xA0000 VGA memory)
-//   After the demo draws it calls presentFrame() which reads the palette +
-//   framebuffer and presents (vsync).
+// The arena provider exposes a bounded byte region. Product-specific address
+// interpretation and overlays are owned by their product compatibility layer.
 //
 // Timing:
 //   waitVbl() emulates the VGA retrace tick (~70 Hz) via a high-res clock;
@@ -50,11 +37,9 @@ uint32_t loadInternalFile(const char* name);
 const void* archiveBytes();
 size_t      archiveSize();
 
-// ---- screen / palette ------------------------------------------------------
+// ---- indexed presentation dimensions / palette ----------------------------
 enum { kScreenW = 320, kScreenH = 200, kFramebufferBytes = kScreenW * kScreenH };
 enum { kPaletteBytes = 768 };
-extern const uint32_t kFramebufferOffset;   // arena offset of presented frame
-extern const uint32_t kBackbufferOffset;    // arena offset of offscreen buffer
 bool initPresent(void* hwnd, int w, int h); // create D3D11 swapchain + resources
 void shutdownPresent();                       // release all D3D11 resources
 void setAssemblyPresenter(bool enabled);     // reference selector; production is assembly-only

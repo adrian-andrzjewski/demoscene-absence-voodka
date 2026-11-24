@@ -571,8 +571,9 @@ Original: parts render into a 64,000-B offscreen buffer (`_screen`), then
 (processorek Nevosolek/nad czerwonym lampa (P4/P8) outros, swiatynia city (P2) water pre-loop) write VGA directly. Palette writes go to
 the DAC instantly (visible mid-frame in principle).
 
-Port: two fixed arena overlays (`platform_abi.h`): `kBackbufferOffset`
-(0x10000, `_screen`) and `kFramebufferOffset` (0x20000, the "VGA memory").
+Port: two fixed Demo-owned arena overlays
+(`demo_memory_contract.h` / `demo_memory_contract.inc`): backbuffer `0x10000`
+(`_screen`) and framebuffer `0x20000` (the "VGA memory").
 `Ekran` blits backbuffer→framebuffer **and calls `vk_present_frame`**
 (`core/inc/video.inc`). **Rule enforced by this audit:** any framebuffer/
 palette change that was directly visible on DOS needs an explicit present —

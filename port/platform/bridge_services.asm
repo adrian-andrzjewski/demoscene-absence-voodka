@@ -8,9 +8,7 @@
 BITS 64
 DEFAULT REL
 
-%define BACKBUFFER_OFFSET 0x00010000
-%define FRAMEBUFFER_OFFSET 0x00020000
-
+%include "demo_memory_contract.inc"
 %include "eos.inc"
 %define SELECTOR_COUNT EOS_MAX_SELECTORS
 
@@ -230,7 +228,7 @@ vk_present_frame:
 vk_backbuffer_ptr:
         sub     rsp, 0x28
         call    asm_arena_base
-        add     rax, BACKBUFFER_OFFSET
+        add     rax, VOODKA_DEMO_BACKBUFFER_OFFSET
         add     rsp, 0x28
         ret
 
@@ -238,16 +236,16 @@ vk_backbuffer_ptr:
 vk_framebuffer_ptr:
         sub     rsp, 0x28
         call    asm_arena_base
-        add     rax, FRAMEBUFFER_OFFSET
+        add     rax, VOODKA_DEMO_FRAMEBUFFER_OFFSET
         add     rsp, 0x28
         ret
 
 vk_framebuffer_offset:
-        mov     eax, FRAMEBUFFER_OFFSET
+        mov     eax, VOODKA_DEMO_FRAMEBUFFER_OFFSET
         ret
 
 vk_backbuffer_offset:
-        mov     eax, BACKBUFFER_OFFSET
+        mov     eax, VOODKA_DEMO_BACKBUFFER_OFFSET
         ret
 
 section .note.GNU-stack noalloc noexec nowrite progbits
