@@ -1260,12 +1260,11 @@ add_executable(win32_d3d_dispatch_probe
     core/eos_replace/win32_log.asm)
 set_source_files_properties(platform/win32_d3d_dispatch.asm PROPERTIES
     OBJECT_DEPENDS
-        "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_memory_contract.inc")
+        "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc")
 target_compile_definitions(win32_d3d_dispatch_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_d3d_dispatch_probe PRIVATE
     platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/engine"
-    "${CMAKE_SOURCE_DIR}/core/eos_replace"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
+    "${CMAKE_SOURCE_DIR}/core/eos_replace")
 target_link_libraries(win32_d3d_dispatch_probe PRIVATE kernel32)
 add_test(NAME win32.d3d_dispatch COMMAND win32_d3d_dispatch_probe)
 set_tests_properties(win32.d3d_dispatch PROPERTIES TIMEOUT 10)

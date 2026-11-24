@@ -25,8 +25,6 @@ DEFAULT REL
 %define SCREEN_H                    200
 %define FRAMEBUFFER_BYTES           (SCREEN_W * SCREEN_H)
 %define PALETTE_BYTES               768
-%include "demo_memory_contract.inc"
-
 extern CreateFileA
 extern WriteFile
 extern FlushFileBuffers
@@ -39,7 +37,6 @@ extern voodka_engine_present_indexed_v1
 extern asm_present_readback
 extern asm_present_present
 extern asm_present_shutdown
-extern vk_arena_get
 extern vk_framebuffer_ptr
 extern vk_timer_get_frame_counter
 extern vk_get_modpos_snapshot
@@ -373,8 +370,7 @@ vk_diagnostics_self_test_pattern_impl:
         push    rsi
         push    rdi
         sub     rsp, 0x20
-        call    vk_arena_get
-        add     rax, VOODKA_DEMO_FRAMEBUFFER_OFFSET
+        call    vk_framebuffer_ptr
         mov     rdi, rax
         lea     rsi, [rel self_palette]
         xor     r10d, r10d

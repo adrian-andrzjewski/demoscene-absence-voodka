@@ -29,6 +29,7 @@ int g_presentCalls = 0;
 int g_shutdownCalls = 0;
 int g_updateInputCalls = 0;
 int g_shutdownExitCalls = 0;
+int g_framebufferPointerCalls = 0;
 uint32_t g_lastDrawOffset = 0;
 uint32_t g_lastReadbackCapacity = 0;
 uint64_t g_probeVblFrame = 0;
@@ -124,10 +125,8 @@ extern "C" uint64_t vk_timer_get_frame_counter() {
     return g_probeVblFrame;
 }
 
-extern "C" uint64_t vk_arena_get() {
-    return reinterpret_cast<uint64_t>(g_arena.data());
-}
 extern "C" void* vk_framebuffer_ptr() {
+    ++g_framebufferPointerCalls;
     return g_arena.data() + 0x20000;
 }
 extern "C" void vk_platform_update_input() { ++g_updateInputCalls; }
@@ -256,6 +255,7 @@ int main() {
         g_readbackCalls == 2 && g_lastReadbackCapacity == kGpuBytes &&
         g_presentCalls == 2 && g_shutdownCalls == 1 &&
         g_updateInputCalls == 2 && g_shutdownExitCalls == 0 &&
+        g_framebufferPointerCalls == 3 &&
         g_lastDrawOffset == 0x20000 &&
         g_log.find("assembly readback diagnostics on ->") != std::string::npos;
     if (!ok) {
