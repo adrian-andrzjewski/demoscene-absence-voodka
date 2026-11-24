@@ -38,9 +38,9 @@ set(VOODKA_DEMO_PLATFORM_ASM
     ../platform/timer.asm
     ../platform/audio_dispatch.asm
     ../platform/win32_platform_abi.asm
-    ../platform/bridge_services.asm
-    ../platform/bridge_timing_audio.asm
-    ../platform/bridge_file_input.asm
+    ../demo/voodka/compatibility/bridge_services.asm
+    ../demo/voodka/compatibility/bridge_timing_audio.asm
+    ../demo/voodka/compatibility/bridge_file_input.asm
     ../platform/bridge_shutdown.asm
     ../platform/bridge_log.asm
     ../platform/win32_d3d_dispatch.asm
@@ -125,7 +125,8 @@ set_source_files_properties(eos_replace/d3d11_asm_present.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties(../platform/win32_d3d_dispatch.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
-set_source_files_properties(../platform/bridge_services.asm PROPERTIES
+set_source_files_properties(
+    ../demo/voodka/compatibility/bridge_services.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_memory_contract.inc")
 
 add_library(voodka_demo_voodka STATIC ${VOODKA_DEMO_ASM})

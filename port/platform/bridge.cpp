@@ -43,7 +43,7 @@ uint64_t sel_base_table[512];
 
 // boot.asm tags this at each scene boundary. The reference presenter reads it
 // to select optional indexed-effect metadata; the shipped assembly bridge
-// defines the same C symbol in bridge_services.asm.
+// defines the same C symbol in demo/voodka/compatibility/bridge_services.asm.
 uint32_t vk_render_active_scene_id = 0;
 
 uint64_t vk_arena_get(void)             { return (uint64_t)(uintptr_t)vk::arena(); }

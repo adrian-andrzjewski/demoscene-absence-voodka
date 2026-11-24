@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-24 03:14 UTC
+**Snapshot:** 2026-11-24 03:28 UTC
 
 **Configuration:** Release
 
@@ -377,7 +377,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/bridge_file_probe.cpp</code>
-  - <code>platform/bridge_file_input.asm</code>
+  - <code>demo/voodka/compatibility/bridge_file_input.asm</code>
 - **Compile groups:**
   - <code>CXX</code>: includes [<code>&lt;source&gt;/demo/voodka/compatibility</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/demo/voodka/compatibility</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
@@ -390,7 +390,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/bridge_input_probe.cpp</code>
-  - <code>platform/bridge_file_input.asm</code>
+  - <code>demo/voodka/compatibility/bridge_file_input.asm</code>
 - **Compile groups:**
   - <code>CXX</code>: includes [<code>&lt;source&gt;/demo/voodka/compatibility</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/demo/voodka/compatibility</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
@@ -417,7 +417,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/bridge_services_probe.cpp</code>
-  - <code>platform/bridge_services.asm</code>
+  - <code>demo/voodka/compatibility/bridge_services.asm</code>
 - **Compile groups:**
   - <code>CXX</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
@@ -443,7 +443,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/bridge_timing_audio_probe.cpp</code>
-  - <code>platform/bridge_timing_audio.asm</code>
+  - <code>demo/voodka/compatibility/bridge_timing_audio.asm</code>
 - **Compile groups:**
   - <code>CXX</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
@@ -1338,9 +1338,9 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>platform/timer.asm</code>
   - <code>platform/audio_dispatch.asm</code>
   - <code>platform/win32_platform_abi.asm</code>
-  - <code>platform/bridge_services.asm</code>
-  - <code>platform/bridge_timing_audio.asm</code>
-  - <code>platform/bridge_file_input.asm</code>
+  - <code>demo/voodka/compatibility/bridge_services.asm</code>
+  - <code>demo/voodka/compatibility/bridge_timing_audio.asm</code>
+  - <code>demo/voodka/compatibility/bridge_file_input.asm</code>
   - <code>platform/bridge_shutdown.asm</code>
   - <code>platform/bridge_log.asm</code>
   - <code>platform/win32_d3d_dispatch.asm</code>

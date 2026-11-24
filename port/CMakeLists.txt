@@ -1405,8 +1405,8 @@ set_tests_properties(timer.asm_probe PROPERTIES TIMEOUT 10)
 # fixed-arena-pointer and capacity C ABI services.
 add_executable(bridge_services_probe
     tools/validate/bridge_services_probe.cpp
-    platform/bridge_services.asm)
-set_source_files_properties(platform/bridge_services.asm PROPERTIES
+    demo/voodka/compatibility/bridge_services.asm)
+set_source_files_properties(demo/voodka/compatibility/bridge_services.asm PROPERTIES
     OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_memory_contract.inc")
 target_compile_definitions(bridge_services_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -1421,7 +1421,7 @@ set_tests_properties(bridge.services PROPERTIES TIMEOUT 10)
 # audio time, playback, and seek forwarding adapters.
 add_executable(bridge_timing_audio_probe
     tools/validate/bridge_timing_audio_probe.cpp
-    platform/bridge_timing_audio.asm)
+    demo/voodka/compatibility/bridge_timing_audio.asm)
 target_compile_definitions(bridge_timing_audio_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(bridge_timing_audio_probe PRIVATE
     core/inc "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
@@ -1433,7 +1433,7 @@ set_tests_properties(bridge.timing_audio PROPERTIES TIMEOUT 10)
 # existing arena/input owners and preserve the 128-byte normalization contract.
 add_executable(bridge_file_probe
     tools/validate/bridge_file_probe.cpp
-    platform/bridge_file_input.asm)
+    demo/voodka/compatibility/bridge_file_input.asm)
 target_compile_definitions(bridge_file_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(bridge_file_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
@@ -1443,7 +1443,7 @@ set_tests_properties(bridge.file PROPERTIES TIMEOUT 10)
 
 add_executable(bridge_input_probe
     tools/validate/bridge_input_probe.cpp
-    platform/bridge_file_input.asm)
+    demo/voodka/compatibility/bridge_file_input.asm)
 target_compile_definitions(bridge_input_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(bridge_input_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")

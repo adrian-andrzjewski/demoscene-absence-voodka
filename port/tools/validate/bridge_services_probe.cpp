@@ -6,11 +6,6 @@
 #include "demo_compatibility_abi.h"
 #include "voodka_abi.h"
 
-extern "C" {
-uint64_t vk_arena_get(void);
-uint64_t vk_arena_size(void);
-}
-
 namespace {
 uint8_t g_palette[768]{};
 uint8_t g_setRed[256]{};
@@ -21,10 +16,6 @@ uint32_t g_presentCalls = 0;
 
 extern "C" uint8_t* asm_arena_base() {
     return reinterpret_cast<uint8_t*>(0x10000000ull);
-}
-
-extern "C" uint64_t asm_arena_size() {
-    return VOODKA_ARENA_SIZE_BYTES;
 }
 
 extern "C" uint32_t asm_arena_alloc(uint32_t) {
@@ -63,9 +54,6 @@ static bool check(bool condition, const char* message) {
 int main() {
     bool ok = true;
     std::memset(sel_base_table, 0, sizeof sel_base_table);
-    ok &= check(vk_arena_get() == 0x10000000ull &&
-                    vk_arena_size() == VOODKA_ARENA_SIZE_BYTES,
-                "arena base and capacity contract");
 
     const uint16_t first = vk_selector_alloc(0x11110000, 0xffff);
     const uint16_t second = vk_selector_alloc(0x22220000, 0xffff);

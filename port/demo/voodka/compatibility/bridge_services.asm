@@ -1,9 +1,8 @@
-; bridge_services.asm - production C ABI services formerly in bridge.cpp.
+; bridge_services.asm - exact-Demo compatibility C ABI services.
 ;
-; This first bridge slice removes the selector table, palette conversion/
-; range path, frame-buffer pointer helpers, and present forwarding from the
-; shipped C++ adapter. The underlying palette/presenter and arena services are
-; already assembly-owned; only their stable decorated ABI is called here.
+; The reference product provides matching C++ services. The underlying
+; palette/presenter and arena services are platform-owned; this adapter keeps
+; the original Demo-facing C ABI and selector/overlay behavior.
 
 BITS 64
 DEFAULT REL
@@ -13,7 +12,6 @@ DEFAULT REL
 %define SELECTOR_COUNT EOS_MAX_SELECTORS
 
 extern asm_arena_base
-extern asm_arena_size
 extern asm_arena_alloc
 extern asm_arena_free
 extern vk_renderer_set_palette_impl
@@ -33,8 +31,6 @@ global vk_framebuffer_ptr
 global vk_framebuffer_offset
 global vk_backbuffer_offset
 global vk_selector_reset_impl
-global vk_arena_get
-global vk_arena_size
 global vk_arena_alloc
 global vk_arena_free
 global vk_render_active_scene_id
@@ -44,17 +40,6 @@ sel_base_table: resq SELECTOR_COUNT
 vk_render_active_scene_id: resd 1
 
 section .text
-
-; uint64_t vk_arena_get(void)
-vk_arena_get:
-        sub     rsp, 0x28
-        call    asm_arena_base
-        add     rsp, 0x28
-        ret
-
-; uint64_t vk_arena_size(void)
-vk_arena_size:
-        jmp     asm_arena_size
 
 ; uint32_t vk_arena_alloc(uint32_t bytes)
 vk_arena_alloc:

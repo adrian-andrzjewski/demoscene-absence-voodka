@@ -23,6 +23,8 @@ extern vk_log_printf
 
 global vk_platform_arena_base_impl
 global vk_platform_arena_size_impl
+global vk_arena_get
+global vk_arena_size
 global vk_platform_init_impl
 global vk_platform_shutdown_impl
 global vk_platform_arena_alloc_impl
@@ -46,6 +48,17 @@ vk_platform_arena_base_impl:
 
 ; uint64_t vk_platform_arena_size_impl(void)
 vk_platform_arena_size_impl:
+        jmp     asm_arena_size
+
+; uint64_t vk_arena_get(void) -- shared Engine base view for Demo entry.
+vk_arena_get:
+        sub     rsp, 0x28
+        call    asm_arena_base
+        add     rsp, 0x28
+        ret
+
+; uint64_t vk_arena_size(void) -- shared Engine capacity view.
+vk_arena_size:
         jmp     asm_arena_size
 
 ; bool vk::platformInit(uint32_t reservedPrefixBytes)

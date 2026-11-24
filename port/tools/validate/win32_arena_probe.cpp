@@ -9,7 +9,8 @@
 extern "C" void vk_log_printf(const char*, ...) {}
 
 int main() {
-    if (vk_platform_arena_size_impl() != 0) return 13;
+    if (vk_arena_get() != 0 || vk_arena_size() != 0 ||
+        vk_platform_arena_size_impl() != 0) return 13;
     if (vk_platform_init_impl(1u) || vk_platform_arena_size_impl() != 0)
         return 15;
     if (vk_platform_init_impl(static_cast<uint32_t>(VOODKA_ARENA_SIZE_BYTES)) ||
@@ -21,7 +22,9 @@ int main() {
 
     uint8_t* base = vk_platform_arena_base_impl();
     if (!base) return 2;
-    if (vk_platform_arena_size_impl() != VOODKA_ARENA_SIZE_BYTES) return 14;
+    if (vk_arena_get() != reinterpret_cast<uint64_t>(base) ||
+        vk_arena_size() != VOODKA_ARENA_SIZE_BYTES ||
+        vk_platform_arena_size_impl() != VOODKA_ARENA_SIZE_BYTES) return 14;
 
     const auto* archiveSource =
         static_cast<const uint8_t*>(vk_platform_archive_bytes_impl());

@@ -262,7 +262,7 @@ particular for nad czerwonym lampa (P8)'s one-register `brum` helper.
 
 ### D3D11 palette conversion
 
-`port/platform/bridge_services.asm` exposes `vk_set_palette`, `vk_get_palette`,
+`port/demo/voodka/compatibility/bridge_services.asm` exposes `vk_set_palette`, `vk_get_palette`,
 and `vk_present_frame` to NASM. `vk_set_palette` stores raw 6-bit values in the
 platform palette. The production `port/core/eos_replace/d3d11_asm_present.asm`
 then, with `win32_d3d_dispatch.asm` retaining the platform ABI and recording /
