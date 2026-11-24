@@ -13,9 +13,13 @@
 #include <cstring>
 
 extern "C" unsigned char asm_audio_runtime_state[0x2000];
+extern "C" {
+uint8_t voodka_embedded_module_decoded[8]{};
+uint32_t voodka_embedded_module_size =
+    static_cast<uint32_t>(sizeof(voodka_embedded_module_decoded));
+}
 
 namespace {
-uint8_t g_module[8]{};
 uint32_t g_tickStarts[2]{};
 uint32_t g_modpos[1]{};
 uint32_t g_tickTimes[1]{};
@@ -32,17 +36,29 @@ uint32_t g_ringCloseCalls = 0;
 uint32_t g_startCalls = 0;
 uint32_t g_stopCalls = 0;
 uint32_t g_logCalls = 0;
+bool g_moduleViewOk = true;
 bool g_lifecycleShapeOk = true;
 bool g_stopShapeOk = true;
 }
 
 extern "C" uint32_t asm_audio_service_storage_init(
-    const char* path, AudioAssemblyStorage* storage) {
+    const EngineAudioModuleView* module, const EngineAudioConfig* config,
+    AudioAssemblyStorage* storage) {
     ++g_storageCalls;
-    if (!path || !storage) return 9;
+    if (!module || !config || !storage) return 9;
+    g_moduleViewOk = module->struct_size == ENGINE_AUDIO_MODULE_VIEW_SIZE &&
+        module->abi_version == ENGINE_AUDIO_ABI_VERSION &&
+        module->data == voodka_embedded_module_decoded &&
+        module->byte_size == voodka_embedded_module_size &&
+        module->flags == 0 &&
+        config->struct_size == ENGINE_AUDIO_CONFIG_SIZE &&
+        config->abi_version == ENGINE_AUDIO_ABI_VERSION &&
+        config->profile_id ==
+            ENGINE_AUDIO_PROFILE_FT2_14CH_44100_S16_STEREO &&
+        config->reserved == 0;
     *storage = {};
-    storage->module = g_module;
-    storage->moduleSize = sizeof(g_module);
+    storage->module = module->data;
+    storage->moduleSize = module->byte_size;
     storage->stateFrames = 1;
     storage->totalFrames = 1;
     storage->maxTickFrames = 1;
@@ -161,12 +177,13 @@ int main() {
 
     g_storageCalls = g_ringInitCalls = g_ringCloseCalls = 0;
     g_startCalls = g_stopCalls = g_logCalls = 0;
+    g_moduleViewOk = true;
     g_lifecycleShapeOk = g_stopShapeOk = true;
     ok &= check(vk_audio_backend_init("synthetic.mod", 44100) == 1 &&
                     runtime->initialized == 1 && runtime->playing == 1 &&
                     g_storageCalls == 1 && g_ringInitCalls == 1 &&
-                    g_startCalls == 1 && g_lifecycleShapeOk,
-                "successful record construction and startup");
+                    g_startCalls == 1 && g_moduleViewOk && g_lifecycleShapeOk,
+                "Demo supplies the embedded module view and supported profile");
     ok &= check(vk_audio_backend_stop() == 1 && runtime->playing == 0,
                 "assembly stop publication");
     ok &= check(vk_audio_backend_play() == 1 && runtime->playing == 1,

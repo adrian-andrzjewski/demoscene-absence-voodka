@@ -8,6 +8,8 @@
 BITS 64
 DEFAULT REL
 
+%include "engine_audio_abi.inc"
+
 %define MOD_TITLE_BYTES                  20
 %define MOD_SAMPLE_HEADER                20
 %define MOD_SAMPLE_COUNT                 31
@@ -24,36 +26,6 @@ DEFAULT REL
 %define MOD_ROWS                         64
 %define MOD_EVENT_BYTES                  4
 %define MOD_PATTERN_BYTES_PER_PATTERN    (MOD_ROWS * MOD_CHANNELS * MOD_EVENT_BYTES)
-
-; audio_mod_abi.h, packed summary layout.
-%define SUMMARY_STATUS                   0
-%define SUMMARY_MODULE_BYTES             4
-%define SUMMARY_HEADER_BYTES             8
-%define SUMMARY_PATTERN_DATA_OFFSET      12
-%define SUMMARY_SAMPLE_DATA_OFFSET       16
-%define SUMMARY_SAMPLE_DATA_BYTES        20
-%define SUMMARY_TRAILING_BYTES           24
-%define SUMMARY_ROWS_PER_LOOP            28
-%define SUMMARY_MODPOS_PER_LOOP          32
-%define SUMMARY_ORDER_COUNT              36
-%define SUMMARY_PATTERN_COUNT            40
-%define SUMMARY_CHANNEL_COUNT            44
-%define SUMMARY_INSTRUMENT_COUNT         48
-%define SUMMARY_POPULATED_EVENTS         52
-%define SUMMARY_NOTE_EVENTS              56
-%define SUMMARY_INSTRUMENT_EVENTS        60
-%define SUMMARY_VOLUME_EVENTS             64
-%define SUMMARY_ORDER_TABLE              68
-%define SUMMARY_PATTERN_ROWS             196
-%define SUMMARY_SAMPLES                   452
-%define SUMMARY_SAMPLE_BYTES             16
-%define SUMMARY_PRIMARY_EFFECTS          948
-%define SUMMARY_SECONDARY_EFFECTS        1076
-%define SUMMARY_EFFECT_BYTES             8
-%define SUMMARY_EFFECT_COUNT              0
-%define SUMMARY_EFFECT_MIN_PARAM          4
-%define SUMMARY_EFFECT_MAX_PARAM          5
-%define SUMMARY_BYTES                    1204
 
 global asm_audio_parse_mod
 section .text

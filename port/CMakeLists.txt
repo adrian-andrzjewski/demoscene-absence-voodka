@@ -903,6 +903,14 @@ add_test(NAME audio.mod_parse
          COMMAND audio_mod_parse_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
 
+add_executable(engine_audio_module_contract_probe
+    tools/validate/engine_audio_module_contract_probe.cpp)
+target_link_libraries(engine_audio_module_contract_probe PRIVATE
+    voodka_engine_core)
+add_test(NAME engine.audio_module_contract
+         COMMAND engine_audio_module_contract_probe
+                 "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
+
 add_executable(audio_mod_trace_probe tools/validate/audio_mod_trace_probe.cpp)
 target_compile_definitions(audio_mod_trace_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_mod_trace_probe PRIVATE
@@ -1306,7 +1314,7 @@ add_executable(voodka_abi_header_c_probe
     tools/validate/voodka_abi_header_c.c
     tools/validate/demo_compatibility_abi_header_cpp.cpp)
 target_include_directories(voodka_abi_header_c_probe PRIVATE
-    core/inc "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
+    core/inc core/engine/audio "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 add_test(NAME abi.header_c COMMAND voodka_abi_header_c_probe)
@@ -1468,7 +1476,8 @@ add_executable(audio_controller_probe
     platform/audio_sync.asm
     platform/audio_runtime_state.asm)
 target_compile_definitions(audio_controller_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(audio_controller_probe PRIVATE core/inc)
+target_include_directories(audio_controller_probe PRIVATE
+    core/inc core/engine/audio)
 target_link_libraries(audio_controller_probe PRIVATE kernel32)
 add_test(NAME audio.controller COMMAND audio_controller_probe)
 set_tests_properties(audio.controller PROPERTIES TIMEOUT 10)
@@ -1480,7 +1489,8 @@ add_executable(audio_lifecycle_probe
     platform/audio_lifecycle.asm
     platform/audio_runtime_state.asm)
 target_compile_definitions(audio_lifecycle_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(audio_lifecycle_probe PRIVATE core/inc)
+target_include_directories(audio_lifecycle_probe PRIVATE
+    core/inc core/engine/audio)
 target_link_libraries(audio_lifecycle_probe PRIVATE kernel32)
 add_test(NAME audio.lifecycle COMMAND audio_lifecycle_probe)
 set_tests_properties(audio.lifecycle PROPERTIES TIMEOUT 10)
@@ -1493,7 +1503,8 @@ add_executable(audio_seek_controller_probe
     platform/audio_lookup.asm
     platform/audio_runtime_state.asm)
 target_compile_definitions(audio_seek_controller_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(audio_seek_controller_probe PRIVATE core/inc)
+target_include_directories(audio_seek_controller_probe PRIVATE
+    core/inc core/engine/audio)
 target_link_libraries(audio_seek_controller_probe PRIVATE kernel32)
 add_test(NAME audio.seek_controller COMMAND audio_seek_controller_probe)
 set_tests_properties(audio.seek_controller PROPERTIES TIMEOUT 10)
@@ -1819,6 +1830,7 @@ set(VOODKA_UNIT_TESTS
     toolset.world_archive
     engine.xz_decode
     demo.vpk1_decode
+    engine.audio_module_contract
     engine.crosscheck
     engine.asset_views
     txtr.crosscheck

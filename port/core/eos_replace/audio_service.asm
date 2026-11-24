@@ -10,6 +10,8 @@
 BITS 64
 DEFAULT REL
 
+%include "engine_audio_abi.inc"
+
 %define PROD_MODULE                 0
 %define PROD_MODULE_SIZE            8
 %define PROD_STATE_FRAMES          12
@@ -44,12 +46,14 @@ DEFAULT REL
 %define TICK_CHUNK                  31
 %define HISTORY_QWORDS               28
 
-%define AUDIO_MODULE_CAPACITY        524288
 %define AUDIO_STATE_CAPACITY         20000
 %define AUDIO_RING_CAPACITY          16384
 %define AUDIO_MARKER_CAPACITY        16384
 %define AUDIO_TRACE_CAPACITY         4096
 %define AUDIO_SCRATCH_FRAMES         65536
+%define AUDIO_SERVICE_STATUS_STATE_CAPACITY 16
+%define AUDIO_SERVICE_STATUS_TRACE_CAPACITY 17
+%define AUDIO_SERVICE_STATUS_TIMING_STATE 18
 
 %define STORAGE_MODULE               0
 %define STORAGE_MODULE_SIZE          8
@@ -68,11 +72,6 @@ DEFAULT REL
 %define STORAGE_PRODUCER_STATES      88
 %define STORAGE_PRODUCER_PCM         96
 %define STORAGE_PRODUCER_HISTORY     104
-
-%define SUMMARY_STATUS               0
-%define SUMMARY_ROWS_PER_LOOP        28
-%define SUMMARY_ORDER_COUNT          36
-%define SUMMARY_CHANNEL_COUNT        44
 
 %define TRACE_FRAME                  0
 %define TRACE_TIME_MS                4
@@ -97,9 +96,7 @@ DEFAULT REL
 %define LOCAL_BYTES                 0x528
 
 extern Sleep
-extern voodka_embedded_module_decoded
-extern voodka_embedded_module_size
-extern asm_audio_parse_mod
+extern engine_audio_module_validate
 extern asm_audio_trace_rows
 extern asm_audio_trace_tick_states
 extern asm_audio_live_init
@@ -115,11 +112,11 @@ global asm_audio_service_storage_init
 
 section .text
 
-; uint32_t asm_audio_service_storage_init(const char* modulePath,
+; uint32_t asm_audio_service_storage_init(const EngineAudioModuleView* module,
+;                                          const EngineAudioConfig* config,
 ;                                          AudioAssemblyStorage* storage)
-; Prepare immutable tracker/timeline tables from the module embedded in the
-; image. The module pointer is retained directly in the descriptor; no file
-; handle or second module buffer is needed.
+; Prepare bounded tracker/timeline tables from caller-owned immutable bytes.
+; The module pointer is borrowed for the lifetime of the audio service.
 asm_audio_service_storage_init:
         push    rbp
         mov     rbp, rsp
@@ -132,31 +129,31 @@ asm_audio_service_storage_init:
         push    r15
         sub     rsp, 0x48
 
-        lea     r12, [rel voodka_embedded_module_decoded]
-        mov     r13, rdx                    ; output descriptor
+        mov     r12, rcx                    ; borrowed module view
+        mov     r14, rdx                    ; supported playback profile
+        mov     r13, r8                     ; output descriptor
 
         mov     rdi, r13
         xor     eax, eax
         mov     ecx, 14                     ; 112-byte descriptor
         rep     stosq
 
-        mov     ebx, dword [rel voodka_embedded_module_size]
-        test    ebx, ebx
-        jz      .storage_fail_file
-        cmp     ebx, AUDIO_MODULE_CAPACITY
-        ja      .storage_fail_size
-
         mov     rcx, r12
-        mov     edx, ebx
-        lea     r8, [rel audio_storage_summary]
-        call    asm_audio_parse_mod
+        mov     rdx, r14
+        lea     r8, [rel audio_storage_module_info]
+        call    engine_audio_module_validate
         test    eax, eax
-        jnz     .storage_fail_parse
-        cmp     dword [rel audio_storage_summary + SUMMARY_STATUS], 0
+        jnz     .storage_return
+
+        mov     ebx, dword [r12 + ENGINE_AUDIO_MODULE_VIEW_BYTE_SIZE]
+        mov     r12, qword [r12 + ENGINE_AUDIO_MODULE_VIEW_DATA]
+        cmp     dword [rel audio_storage_module_info + ENGINE_AUDIO_MODULE_INFO_STRUCT_SIZE], ENGINE_AUDIO_MODULE_INFO_SIZE
         jne     .storage_fail_parse
-        cmp     dword [rel audio_storage_summary + SUMMARY_CHANNEL_COUNT], CHANNEL_COUNT
+        cmp     dword [rel audio_storage_module_info + ENGINE_AUDIO_MODULE_INFO_ABI_VERSION], ENGINE_AUDIO_ABI_VERSION
         jne     .storage_fail_parse
-        mov     eax, dword [rel audio_storage_summary + SUMMARY_ROWS_PER_LOOP]
+        cmp     dword [rel audio_storage_module_info + ENGINE_AUDIO_MODULE_INFO_CHANNEL_COUNT], CHANNEL_COUNT
+        jne     .storage_fail_parse
+        mov     eax, dword [rel audio_storage_module_info + ENGINE_AUDIO_MODULE_INFO_ROWS_PER_LOOP]
         test    eax, eax
         jz      .storage_fail_parse
         cmp     eax, AUDIO_TRACE_CAPACITY
@@ -276,25 +273,22 @@ asm_audio_service_storage_init:
         mov     [r13 + STORAGE_PRODUCER_PCM], rax
         lea     rax, [rel audio_storage_history]
         mov     [r13 + STORAGE_PRODUCER_HISTORY], rax
-        mov     eax, dword [rel audio_storage_summary + SUMMARY_ORDER_COUNT]
+        mov     eax, dword [rel audio_storage_module_info + ENGINE_AUDIO_MODULE_INFO_ORDER_COUNT]
         mov     dword [r13 + STORAGE_ORDER_COUNT], eax
         xor     eax, eax
         jmp     .storage_return
 
-.storage_fail_size:
-        mov     eax, 2
-        jmp     .storage_return
 .storage_fail_parse:
-        mov     eax, 4
+        mov     eax, ENGINE_AUDIO_STATUS_INVALID_MODULE
         jmp     .storage_return
 .storage_fail_states:
-        mov     eax, 5
+        mov     eax, AUDIO_SERVICE_STATUS_STATE_CAPACITY
         jmp     .storage_return
 .storage_fail_rows:
-        mov     eax, 6
+        mov     eax, AUDIO_SERVICE_STATUS_TRACE_CAPACITY
         jmp     .storage_return
 .storage_fail:
-        mov     eax, 7
+        mov     eax, AUDIO_SERVICE_STATUS_TIMING_STATE
 .storage_return:
         add     rsp, 0x48
         pop     r15
@@ -306,10 +300,6 @@ asm_audio_service_storage_init:
         pop     rbx
         pop     rbp
         ret
-.storage_fail_file:
-        mov     eax, 1
-        jmp     .storage_return
-
 section .bss align=16
 audio_storage_states:          resb (AUDIO_STATE_CAPACITY * TICK_STATE_BYTES)
 audio_storage_tick_starts:     resd (AUDIO_STATE_CAPACITY + 1)
@@ -320,7 +310,7 @@ audio_storage_ring_markers:    resb (AUDIO_MARKER_CAPACITY * 8)
 audio_storage_producer_states: resb (TICK_CHUNK * TICK_STATE_BYTES)
 audio_storage_producer_pcm:    resw (AUDIO_SCRATCH_FRAMES * 2)
 audio_storage_history:         resb 224
-audio_storage_summary:         resb 1204
+audio_storage_module_info:     resb ENGINE_AUDIO_MODULE_INFO_SIZE
 audio_storage_rows:            resb (AUDIO_TRACE_CAPACITY * TRACE_ENTRY_BYTES)
 
 section .text

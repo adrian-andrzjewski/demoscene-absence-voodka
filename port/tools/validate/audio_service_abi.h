@@ -2,6 +2,7 @@
 
 #include "audio_mix_abi.h"
 #include "audio_thread_abi.h"
+#include "engine_audio_contract.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -36,10 +37,11 @@ static_assert(offsetof(AudioAssemblyStorage, states) == 64);
 static_assert(offsetof(AudioAssemblyStorage, producerHistory) == 104);
 static_assert(sizeof(AudioAssemblyStorage) == 112);
 
-// Loads the MOD through Win32 from native assembly and prepares the fixed
-// tracker/timeline storage without C++ allocation or file-I/O code.
+// Builds fixed tracker/timeline storage from a borrowed Engine.Audio module
+// view and explicit profile. The module bytes must outlive both audio workers.
 extern "C" uint32_t asm_audio_service_storage_init(
-    const char* modulePath, AudioAssemblyStorage* storage);
+    const EngineAudioModuleView* module, const EngineAudioConfig* config,
+    AudioAssemblyStorage* storage);
 
 // Fixed-width handoff from the transitional host shim to the native assembly
 // producer thread.  The pointers reference storage whose lifetime is owned by

@@ -1,6 +1,7 @@
 # core/CMakeLists.txt - Engine and VOODKA NASM source ownership at current paths.
 
 set(VOODKA_ENGINE_AUDIO_ASM
+    engine/audio/module_validate.asm
     eos_replace/audio_mod.asm
     eos_replace/audio_tracker.asm
     eos_replace/audio_event.asm
@@ -110,6 +111,8 @@ set(VOODKA_DEMO_ASM
   )
 
 add_library(voodka_engine_core STATIC ${VOODKA_ENGINE_AUDIO_ASM})
+target_include_directories(voodka_engine_core PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio")
 
 add_library(voodka_engine_win32 STATIC ${VOODKA_ENGINE_WIN32_ASM})
 target_include_directories(voodka_engine_win32 PRIVATE
@@ -167,6 +170,13 @@ target_include_directories(voodka_demo_object_loader PUBLIC
 
 set_source_files_properties(eos_replace/d3d11_asm_present.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
+set_source_files_properties(
+    engine/audio/module_validate.asm
+    eos_replace/audio_mod.asm
+    eos_replace/audio_service.asm
+    ../platform/audio_lifecycle.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_abi.inc")
 set_source_files_properties(../platform/win32_d3d_dispatch.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties(
@@ -291,6 +301,7 @@ target_include_directories(voodka_demo_voodka PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/engine"
 )
 target_include_directories(voodka_demo_voodka PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"

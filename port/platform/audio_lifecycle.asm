@@ -9,6 +9,8 @@
 BITS 64
 DEFAULT REL
 
+%include "engine_audio_abi.inc"
+
 %define RUNTIME_STORAGE             0
 %define RUNTIME_PRODUCER_ARGS     112
 %define RUNTIME_RING              224
@@ -85,6 +87,8 @@ DEFAULT REL
 extern GetEnvironmentVariableA
 extern asm_audio_runtime_state
 extern asm_audio_service_storage_init
+extern voodka_embedded_module_decoded
+extern voodka_embedded_module_size
 extern asm_audio_ring_init
 extern asm_audio_ring_close
 extern asm_audio_start_workers
@@ -119,6 +123,13 @@ audio_active_format:
         db "[audio-asm] dedicated player active, orders=%u, 44100Hz stereo", 10, 0
 audio_stopped_format:
         db "[audio-asm] stopped: device_frames=%u underruns=%u markers=%u", 10, 0
+
+section .rdata align=4
+audio_module_profile:
+        dd ENGINE_AUDIO_CONFIG_SIZE
+        dd ENGINE_AUDIO_ABI_VERSION
+        dd ENGINE_AUDIO_PROFILE_FT2_14CH_44100_S16_STEREO
+        dd 0
 
 section .text
 
@@ -249,8 +260,16 @@ vk_audio_backend_init:
 .init_no_forced_failure:
         test    r13, r13
         jz      .init_storage_failed_no_call
-        mov     rcx, r13
-        lea     rdx, [r12 + RUNTIME_STORAGE]
+        mov     dword [rsp + 0x40 + ENGINE_AUDIO_MODULE_VIEW_BYTES], ENGINE_AUDIO_MODULE_VIEW_SIZE
+        mov     dword [rsp + 0x40 + ENGINE_AUDIO_MODULE_VIEW_ABI_VERSION], ENGINE_AUDIO_ABI_VERSION
+        lea     rax, [rel voodka_embedded_module_decoded]
+        mov     qword [rsp + 0x40 + ENGINE_AUDIO_MODULE_VIEW_DATA], rax
+        mov     eax, dword [rel voodka_embedded_module_size]
+        mov     dword [rsp + 0x40 + ENGINE_AUDIO_MODULE_VIEW_BYTE_SIZE], eax
+        mov     dword [rsp + 0x40 + ENGINE_AUDIO_MODULE_VIEW_FLAGS], 0
+        lea     rcx, [rsp + 0x40]
+        lea     rdx, [rel audio_module_profile]
+        lea     r8, [r12 + RUNTIME_STORAGE]
         call    asm_audio_service_storage_init
         mov     r14d, eax
         jmp     .init_storage_status

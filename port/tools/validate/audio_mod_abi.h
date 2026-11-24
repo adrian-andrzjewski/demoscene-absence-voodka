@@ -57,6 +57,7 @@ static_assert(sizeof(Summary) == 1204);
 
 } // namespace audio_abi
 
+// Private low-level Engine parser ABI used by Toolset parity probes.
 extern "C" uint32_t asm_audio_parse_mod(const uint8_t* data,
                                           uint32_t size,
                                           audio_abi::Summary* out);
