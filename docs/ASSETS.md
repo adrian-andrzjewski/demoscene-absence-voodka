@@ -192,9 +192,12 @@ referenced by no current source.
 
 Palette recovery tool: `port/tools/pal_extract/extract_pals.py` walks OMF
 LEDATA records of the original OBJs (the palettes were ASCII `DB r,g,b`
-includes that TASM turned into raw 6-bit bytes). Outputs live in
-`port/core/parts/*.pal` (incbin'd by the ported parts); a reference copy is
-in `port/data/pal/`.
+includes that TASM turned into raw 6-bit bytes). It requires explicit
+`--source-root` and `--output-dir` arguments. For example, use
+`port/build/Release/generated/palettes` as the output directory so recovered
+files stay in the build tree; `pal.repro` does the same under
+`port/build/<config>/tests/pal_extract`. The committed `.pal` inputs remain
+under `port/core/parts/` and the provenance copy under `port/data/pal/`.
 
 ## Generated / source-of-truth assets elsewhere in the tree
 

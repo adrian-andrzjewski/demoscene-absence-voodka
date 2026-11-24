@@ -533,15 +533,18 @@ Python-based tests skip cleanly if no interpreter is found.
 
 | Tool | Purpose |
 |---|---|
-| `vodka_pack` | C++ port of LINKER.PAS; packs `data/vodka.dat` from VODKA.TXT + DANE |
-| `world_pack` | C++ port of WORLD.PAS; packs `data/world` from VIRTUAL/OBJECTS |
-| `sin_tables` | generates `build/generated/sin_tables.asm` (`vkSin`, `sinus`); `core/inc/sin_tables.asm` is the checked-in byte baseline |
-| `tabl2nasm` | converts TASM TABLICA3 water tables to NASM includes |
-| `frames2img` | `frames.raw` -> PNG (dependency-free encoder) |
-| `extract_pals.py` | recovers compile-time palettes from the original OMF OBJs |
+| `vodka_pack` | C++ port of LINKER.PAS; explicit manifest, DANE root, and output arguments produce `<build>/data/vodka.dat` from canonical VODKA.TXT + DANE |
+| `compress_assets.py` | explicit archive/module/output/include arguments produce the deterministic VPK1 XZ/LZMA2 payload and size include under `<build>/generated/` |
+| `world_pack` | C++ port of WORLD.PAS; WORLD.TXT and its listed V3D files produce `<build>/data/world` |
+| `sin_tables` | generates `<build>/generated/sin_tables.asm` (`vkSin`, `sinus`); the generated file is byte-identical to the tracked `core/inc/sin_tables.asm` baseline |
+| `d3d11_shader_compile` | compiles the built-in VS/PS sources to the two explicit `.cso` paths requested by CMake under `<build>/generated/` |
+| `tabl2nasm` | explicit input/output paths convert TASM TABLICA3 water tables to NASM includes; the output comment records the supplied input path |
+| `frames2img` | explicit `frames.raw` and output-directory arguments convert recordings to PNG (dependency-free encoder) |
+| `extract_pals.py` | requires `--source-root` and `--output-dir`; recovers compile-time palettes from original OMF OBJs into a caller-selected directory |
 | `audit_addr32.py` | COFF relocation hygiene audit (wired as `build.addr32`) |
-| `extract_v3d` | pulls the 9 V3D/V3M assets (entries 12-15, 31-35) out of `data/vodka.dat` |
+| `extract_v3d` | explicit archive/output-directory arguments pull the 9 V3D/V3M assets (entries 12-15, 31-35) from `data/vodka.dat` into the asset-viewer build tree |
 | `asset_viewer` | D3D11 viewer: flat-shaded/wireframe orbit view of every 3D asset in the original (9 archive V3D/V3M + 16 CODE/DATAS meshes + 2 VIRTUAL world objects) |
+| `VIRTUAL` | standalone Toolset viewer; loads the generated WORLD archive and checks every object using Engine.Assets V3D views |
 | `asset_viewer_selftest` | parse-only validation of all 27 assets (CTest `v3d.viewer_parse`) |
 | `audio_oracle` | Phase 2A host-side libxmp module inventory, PCM hash, and row/tick trace oracle (CTest `audio.oracle`) |
 | `audio_mod_parse_probe` | Phase 2B NASM module parser vs libxmp inventory cross-check (CTest `audio.mod_parse`) |

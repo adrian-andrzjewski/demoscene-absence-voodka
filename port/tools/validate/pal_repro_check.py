@@ -15,7 +15,6 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
 SCRIPT = os.path.join(HERE, '..', 'pal_extract', 'extract_pals.py')
-OUT = os.path.join(HERE, '..', 'pal_extract', 'out')
 REF = os.path.join(ROOT, 'port', 'core', 'parts')
 PALS = ('jup.pal', 'tn.pal', 'sw.pal', 'p8_sw.pal', 'metal.pal', 'proc.pal')
 REFERENCE = os.path.join(ROOT, 'reference', 'source',
@@ -28,6 +27,11 @@ REQUIRED_OBJS = (
 
 
 def main():
+    if len(sys.argv) != 2:
+        print('usage: pal_repro_check.py <build-output-directory>')
+        return 2
+    out_dir = os.path.abspath(sys.argv[1])
+
     missing = [p for p in REQUIRED_OBJS if not os.path.isfile(p)]
     if missing:
         print('SKIP pal.repro: archival OMF inputs are not present in this checkout')
@@ -37,7 +41,9 @@ def main():
         print('validation host to run the byte-for-byte extraction check.')
         return 77
 
-    r = subprocess.run([sys.executable, SCRIPT, REFERENCE],
+    r = subprocess.run([sys.executable, SCRIPT,
+                        '--source-root', REFERENCE,
+                        '--output-dir', out_dir],
         capture_output=True, text=True)
     if r.returncode != 0:
         print(r.stdout)
@@ -46,7 +52,7 @@ def main():
         return 1
     bad = 0
     for p in PALS:
-        a = open(os.path.join(OUT, p), 'rb').read()
+        a = open(os.path.join(out_dir, p), 'rb').read()
         b = open(os.path.join(REF, p), 'rb').read()
         if a != b:
             print('MISMATCH', p)

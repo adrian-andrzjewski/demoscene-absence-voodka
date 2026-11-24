@@ -823,7 +823,8 @@ if(Python3_Interpreter_FOUND)
     # palette recovery reproducibility (OBJ LEDATA -> committed .pal)
     add_test(NAME pal.repro
              COMMAND "${Python3_EXECUTABLE}"
-                     "${CMAKE_SOURCE_DIR}/tools/validate/pal_repro_check.py")
+                     "${CMAKE_SOURCE_DIR}/tools/validate/pal_repro_check.py"
+                     "${CMAKE_BINARY_DIR}/tests/pal_extract")
     set_tests_properties(pal.repro PROPERTIES SKIP_RETURN_CODE 77)
     # swiatynia city (P2) world-palette provenance: jjdj.pal == original CODE/P2/WORLD.P!
     # (guards the swiatynia city (P2) palette fix: swiatynia city (P2) must install jjdj, not vodka-37 2WORLD.PAL)

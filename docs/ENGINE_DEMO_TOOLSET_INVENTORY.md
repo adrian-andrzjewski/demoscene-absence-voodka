@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-24 12:36 UTC
+**Snapshot:** 2026-11-24 13:33 UTC
 
 **Configuration:** Release
 
@@ -2849,7 +2849,7 @@ Commands and properties are taken from CTest's show-only JSON output; no test is
 
 ### <code>pal.repro</code>
 - **Labels:** <code>area-validation</code>, <code>integration</code>, <code>palette-timing-equality</code>
-- **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/pal_repro_check.py</code>
+- **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/pal_repro_check.py</code>, <code>&lt;build&gt;/tests/pal_extract</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **SKIP_RETURN_CODE:** <code>77</code>
 

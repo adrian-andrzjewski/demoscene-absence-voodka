@@ -1,6 +1,6 @@
+import argparse
 import struct
 import os
-import sys
 
 # Extract the compile-time .pal palette includes that are MISSING from the repo.
 # The palettes were compiled into each part's TASM OMF .OBJ as raw 6-bit data
@@ -17,14 +17,6 @@ import sys
 #       spal3(proc.pal,33c) spal4(metal.pal,64c)
 #   nad czerwonym lampa (P8): pal(p8_sw.pal,256c) mpal(metal.pal)
 #
-# Reference tree root: argv[1] override, else derived from this script's
-# location (port/tools/pal_extract -> repo root is three levels up).
-_default_root = os.path.normpath(os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
-ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
-    _default_root, 'reference', 'source', 'demoscene-absence-voodka-master')
-
-
 def ledata_runs(path):
     """Return a list of (start, end) raw-OBJ runs of 6-bit (0..63) bytes that carry
     palette data, by walking LEDATA payloads without trusting loc counters."""
@@ -55,12 +47,20 @@ def ledata_runs(path):
 
 
 def main():
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source-root', required=True,
+                        help='root of the read-only recovered source tree')
+    parser.add_argument('--output-dir', required=True,
+                        help='directory for recovered palette outputs')
+    args = parser.parse_args()
+
+    source_root = os.path.abspath(args.source_root)
+    out = os.path.abspath(args.output_dir)
     os.makedirs(out, exist_ok=True)
 
-    o4 = open(os.path.join(ROOT, r'CODE\P4\P4.OBJ'), 'rb').read()
-    o8 = open(os.path.join(ROOT, r'CODE\P8\P8.OBJ'), 'rb').read()
-    o3 = open(os.path.join(ROOT, r'CODE\P3\P3.OBJ'), 'rb').read()
+    o4 = open(os.path.join(source_root, r'CODE\P4\P4.OBJ'), 'rb').read()
+    o8 = open(os.path.join(source_root, r'CODE\P8\P8.OBJ'), 'rb').read()
+    o3 = open(os.path.join(source_root, r'CODE\P3\P3.OBJ'), 'rb').read()
 
     # --- processorek Nevosolek (P4) sw.pal — 64 colors, first color (16,3,0) ---------------------
     sw_head = bytes([
