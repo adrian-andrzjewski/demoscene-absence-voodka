@@ -26,7 +26,7 @@ static_assert(offsetof(AudioWorkerLifecycleArgs, workerArgs) == 56);
 static_assert(offsetof(AudioWorkerLifecycleArgs, producerStop) == 72);
 static_assert(sizeof(AudioWorkerLifecycleArgs) == 80);
 
-extern "C" uint32_t asm_audio_start_workers(
+extern "C" uint32_t engine_audio_start_workers(
     const AudioWorkerLifecycleArgs* args);
-extern "C" uint32_t asm_audio_stop_workers(
+extern "C" uint32_t engine_audio_stop_workers(
     const AudioWorkerLifecycleArgs* args);

@@ -1,8 +1,8 @@
-; audio_workers.asm - Win32 worker-handle ownership for the dedicated player.
+; audio_workers.asm - Engine.Platform.Win32 worker-handle coordination.
 ;
-; The assembly player owns worker startup, rollback, joining, and handle
-; cleanup.  The fixed lifecycle record is supplied by the transitional host
-; shim and keeps the C++ and assembly targets layout-compatible.
+; Engine owns producer/consumer startup, rollback, joining, and handle cleanup.
+; The fixed lifecycle record is a short-lived synchronous handoff from the
+; Engine runtime coordinator.
 
 BITS 64
 DEFAULT REL
@@ -12,18 +12,18 @@ extern WaitForSingleObject
 extern CloseHandle
 extern Sleep
 
-global asm_audio_create_worker
-global asm_audio_wait_worker
-global asm_audio_close_worker
-global asm_audio_start_workers
-global asm_audio_stop_workers
+global engine_audio_create_worker
+global engine_audio_wait_worker
+global engine_audio_close_worker
+global engine_audio_start_workers
+global engine_audio_stop_workers
 
 section .text
 
-; uint32_t asm_audio_create_worker(HANDLE* slot,
-;                                  LPTHREAD_START_ROUTINE entry,
-;                                  void* argument)
-asm_audio_create_worker:
+; uint32_t engine_audio_create_worker(HANDLE* slot,
+;                                     LPTHREAD_START_ROUTINE entry,
+;                                     void* argument)
+engine_audio_create_worker:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -62,12 +62,12 @@ asm_audio_create_worker:
         pop     rbp
         ret
 
-; DWORD asm_audio_wait_worker(HANDLE handle, DWORD timeout)
-asm_audio_wait_worker:
+; DWORD engine_audio_wait_worker(HANDLE handle, DWORD timeout)
+engine_audio_wait_worker:
         jmp     WaitForSingleObject
 
-; uint32_t asm_audio_close_worker(HANDLE* slot)
-asm_audio_close_worker:
+; uint32_t engine_audio_close_worker(HANDLE* slot)
+engine_audio_close_worker:
         push    rbp
         mov     rbp, rsp
         push    r12
@@ -89,14 +89,14 @@ asm_audio_close_worker:
         pop     rbp
         ret
 
-; uint32_t asm_audio_start_workers(const AudioWorkerLifecycleArgs* args)
+; uint32_t engine_audio_start_workers(const AudioWorkerLifecycleArgs* args)
 ;
 ; Return values preserve the C++ startup branches:
 ;   0 = producer prebuffered and worker is alive
 ;   1 = producer creation/prebuffer failure
 ;   2 = worker controller creation failure
 ;   3 = worker exited during the startup grace period
-asm_audio_start_workers:
+engine_audio_start_workers:
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -113,7 +113,7 @@ asm_audio_start_workers:
         mov     rcx, [r12 + 0]               ; producer handle slot
         mov     rdx, [r12 + 8]               ; producer entry
         mov     r8, [r12 + 16]               ; producer argument
-        call    asm_audio_create_worker
+        call    engine_audio_create_worker
         test    eax, eax
         jz      .start_producer_failure
 
@@ -138,7 +138,7 @@ asm_audio_start_workers:
         mov     rcx, [r12 + 40]              ; worker handle slot
         mov     rdx, [r12 + 48]              ; worker entry
         mov     r8, [r12 + 56]               ; worker argument
-        call    asm_audio_create_worker
+        call    engine_audio_create_worker
         test    eax, eax
         jz      .start_worker_failure
 
@@ -147,7 +147,7 @@ asm_audio_start_workers:
         mov     rax, [r12 + 40]               ; worker handle slot
         mov     rcx, [rax]                    ; actual HANDLE
         xor     edx, edx                     ; zero-time early-exit check
-        call    asm_audio_wait_worker
+        call    engine_audio_wait_worker
         test    eax, eax                     ; WAIT_OBJECT_0
         jz      .start_worker_early_exit
         xor     eax, eax
@@ -172,12 +172,12 @@ asm_audio_start_workers:
         pop     rbp
         ret
 
-; uint32_t asm_audio_stop_workers(const AudioWorkerLifecycleArgs* args)
+; uint32_t engine_audio_stop_workers(const AudioWorkerLifecycleArgs* args)
 ;
 ; Publishes the worker stop state, increments its control sequence, joins and
 ; closes the worker first, then joins and closes the producer.  This is the
 ; exact former C++ teardown order and is idempotent for null handle slots.
-asm_audio_stop_workers:
+engine_audio_stop_workers:
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -212,18 +212,18 @@ asm_audio_stop_workers:
 .stop_worker_join:
         mov     rcx, [r15]
         mov     edx, 0xffffffff               ; INFINITE
-        call    asm_audio_wait_worker
+        call    engine_audio_wait_worker
         mov     rcx, r15
-        call    asm_audio_close_worker
+        call    engine_audio_close_worker
 
 .stop_producer:
         test    rbx, rbx
         jz      .stop_done
         mov     rcx, [rbx]
         mov     edx, 0xffffffff               ; INFINITE
-        call    asm_audio_wait_worker
+        call    engine_audio_wait_worker
         mov     rcx, rbx
-        call    asm_audio_close_worker
+        call    engine_audio_close_worker
 
 .stop_done:
         mov     eax, 1

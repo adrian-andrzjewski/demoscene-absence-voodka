@@ -131,7 +131,8 @@ def main() -> int:
         "",
         "This report is generated from the Release object files using MSVC dumpbin. "
         "For each configured product, it lists unresolved external names in one object "
-        "group that have definitions in another group in that same product. OS, CRT, "
+        "group that have definitions in another group in that same product. The current "
+        "inventory includes exact VOODKA, VOODKA_REFERENCE, and VIRTUAL closures. OS, CRT, "
         "and other library imports are not included.",
         "",
         "## Object groups",
@@ -218,11 +219,11 @@ def main() -> int:
             "",
             "- A matching symbol proves an object-level reference/definition, not semantic ownership.",
             "- The supplied groups follow current CMake targets; object-level separation records source ownership, not proof of semantic neutrality.",
-            "- Product groups are the actual current link compositions: exact and reference object groups are analyzed separately. A provider in another product is an alternative implementation, not a dependency or link edge.",
-            "- Current target composition links Engine.Core into Engine.Platform.Win32 and Demo.VOodka, then links those archives with exact/reference product objects. Product-specific bridge objects remain direct sources; object-level symbol edges must be interpreted together with target dependencies and source ownership.",
+            "- Product groups are the actual current link compositions: exact, reference, and VIRTUAL object groups are analyzed separately. A provider in another product is an alternative implementation, not a dependency or link edge.",
+            "- Engine.Platform.Win32 links Engine.Core; Demo.VOodka links Engine.Core and Engine.Platform.Win32. Product roots compose those archives with product-specific objects; object-level symbol edges must be interpreted together with target dependencies and source ownership.",
             "- ABI labels identify symbol encoding only. They do not claim that every argument and register contract was machine-verified; see the source-backed boundary table in the architecture plan.",
             "- Duplicate basenames are a source overlap clue, not proof that every object is link-identical.",
-            "- Re-run after each source-list change. B04b must recheck the final Engine/Demo ownership map and product link closures.",
+            "- Re-run after each source-list change. The architecture checklist uses this report to recheck Engine/Demo ownership and each product link closure.",
         ]
     )
 

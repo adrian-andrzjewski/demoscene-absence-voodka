@@ -1,15 +1,12 @@
-// audio_controller_probe.cpp - assembly query/pump/self-check witness.
+// audio_controller_probe.cpp - Demo compatibility query/pump/self-check ABI.
 
-#include <windows.h>
-
-#include "audio_controller_abi.h"
+#include "engine_audio_runtime.h"
+#include "engine_audio_wasapi.h"
 
 #include <cstdarg>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-
-#include "voodka_abi.h"
 
 namespace {
 bool g_paused = false;
@@ -17,6 +14,32 @@ uint64_t g_qpcUs = 0;
 uint32_t g_inputUpdates = 0;
 uint32_t g_logCalls = 0;
 uint32_t g_shutdownCalls = 0;
+uint32_t g_setPausedCalls = 0;
+uint32_t g_lastPaused = 0;
+EngineAudioRuntimeInfo g_runtimeInfo{
+    ENGINE_AUDIO_RUNTIME_INFO_SIZE,
+    ENGINE_AUDIO_RUNTIME_ABI_VERSION,
+};
+}
+
+extern "C" uint32_t engine_audio_runtime_query(EngineAudioRuntimeInfo* info) {
+    if (!info || info->struct_size != ENGINE_AUDIO_RUNTIME_INFO_SIZE ||
+        info->abi_version != ENGINE_AUDIO_RUNTIME_ABI_VERSION) {
+        return ENGINE_AUDIO_RUNTIME_INVALID_ARGUMENT;
+    }
+    *info = g_runtimeInfo;
+    return (g_runtimeInfo.flags & ENGINE_AUDIO_RUNTIME_INITIALIZED)
+        ? ENGINE_AUDIO_RUNTIME_OK
+        : ENGINE_AUDIO_RUNTIME_NOT_INITIALIZED;
+}
+
+extern "C" uint32_t engine_audio_runtime_set_paused(uint32_t paused) {
+    if (paused > 1) return ENGINE_AUDIO_RUNTIME_INVALID_ARGUMENT;
+    ++g_setPausedCalls;
+    g_lastPaused = paused;
+    if (paused) g_runtimeInfo.flags |= ENGINE_AUDIO_RUNTIME_PAUSED;
+    else g_runtimeInfo.flags &= ~ENGINE_AUDIO_RUNTIME_PAUSED;
+    return ENGINE_AUDIO_RUNTIME_OK;
 }
 
 extern "C" int32_t vk_audio_is_paused() {
@@ -44,31 +67,11 @@ extern "C" void vk_log_printf(const char*, ...) {
     ++g_logCalls;
 }
 
-struct AckState {
-    AudioLiveControl* control;
-    volatile LONG stop = 0;
-};
-
-static DWORD WINAPI acknowledge(LPVOID raw) {
-    auto* state = static_cast<AckState*>(raw);
-    uint32_t seen = 0;
-    while (InterlockedCompareExchange(&state->stop, 0, 0) == 0) {
-        const uint32_t sequence = state->control->requestSequence;
-        if (sequence != seen) {
-            InterlockedExchange(
-                reinterpret_cast<volatile LONG*>(
-                    &state->control->acknowledgedState),
-                static_cast<LONG>(state->control->requestedState & 1));
-            InterlockedExchange(
-                reinterpret_cast<volatile LONG*>(
-                    &state->control->acknowledgedSequence),
-                static_cast<LONG>(sequence));
-            seen = sequence;
-        }
-        Sleep(1);
-    }
-    return 0;
-}
+extern "C" uint32_t vk_audio_backend_modpos();
+extern "C" uint32_t vk_audio_backend_mod_length();
+extern "C" double vk_audio_backend_elapsed_seconds();
+extern "C" void vk_audio_backend_pump();
+extern "C" int32_t vk_audio_backend_self_check(int32_t seconds);
 
 static bool check(bool condition, const char* message) {
     if (!condition) std::fprintf(stderr, "audio controller: %s\n", message);
@@ -76,87 +79,56 @@ static bool check(bool condition, const char* message) {
 }
 
 int main() {
-    auto* runtime = reinterpret_cast<AudioControllerRuntimeView*>(
-        asm_audio_runtime_state);
-    *runtime = AudioControllerRuntimeView{};
-
     bool ok = true;
     ok &= check(vk_audio_backend_modpos() == 0 &&
                     vk_audio_backend_mod_length() == 0 &&
                     vk_audio_backend_elapsed_seconds() == 0.0,
-                "uninitialized query defaults");
+                "uninitialized compatibility queries default to zero");
 
-    runtime->initialized = 1;
-    runtime->storage.orderCount = 42;
-    runtime->workerState.publishedModPos = 0x1234;
-    runtime->workerState.publishedPcmFrame = 5410;
-    runtime->seekBaseFrame = 1000;
-    runtime->seekTimeBase = 1.5;
+    g_runtimeInfo.flags = ENGINE_AUDIO_RUNTIME_INITIALIZED |
+                          ENGINE_AUDIO_RUNTIME_PLAYING;
+    g_runtimeInfo.order_count = 42;
+    g_runtimeInfo.modpos = 0x1234;
+    g_runtimeInfo.elapsed_seconds = 1.6;
+    g_runtimeInfo.provider_status = ENGINE_AUDIO_WASAPI_RUNNING;
     ok &= check(vk_audio_backend_modpos() == 0x1234 &&
                     vk_audio_backend_mod_length() == 42,
-                "initialized query values");
+                "initialized query values come through Engine snapshot");
     ok &= check(std::fabs(vk_audio_backend_elapsed_seconds() - 1.6) < 1e-12,
-                "elapsed-time calculation");
+                "elapsed-time compatibility query");
 
-    AckState ack{&runtime->control};
-    HANDLE ackThread = CreateThread(nullptr, 0, acknowledge, &ack, 0, nullptr);
-    if (!ackThread) {
-        std::fprintf(stderr, "audio controller: acknowledgement thread failed\n");
-        return 1;
-    }
-
-    runtime->playing = 0;
-    vk_audio_backend_pump();
-    ok &= check(runtime->control.requestedState == 1 &&
-                    runtime->control.requestSequence == 1 &&
-                    runtime->control.acknowledgedSequence == 1 &&
-                    runtime->lastControlState == 1 &&
-                    runtime->lastControlSequence == 1,
-                "pause pump publication");
-
-    runtime->playing = 1;
     g_paused = false;
     vk_audio_backend_pump();
-    ok &= check(runtime->control.requestedState == 0 &&
-                    runtime->control.requestSequence == 2 &&
-                    runtime->control.acknowledgedSequence == 2 &&
-                    runtime->lastControlState == 0 &&
-                    runtime->lastControlSequence == 2,
-                "resume pump publication");
+    ok &= check(g_setPausedCalls == 1 && g_lastPaused == 0,
+                "running app publishes resume request through Engine API");
 
     g_paused = true;
     vk_audio_backend_pump();
-    ok &= check(runtime->control.requestedState == 1 &&
-                    runtime->control.requestSequence == 3 &&
-                    runtime->lastControlState == 1,
-                "pause-flag pump publication");
+    ok &= check(g_setPausedCalls == 2 && g_lastPaused == 1,
+                "app pause policy remains in Demo adapter");
 
+    g_runtimeInfo.flags &= ~ENGINE_AUDIO_RUNTIME_PLAYING;
     g_paused = false;
     vk_audio_backend_pump();
-    ok &= check(runtime->control.requestedState == 0 &&
-                    runtime->control.requestSequence == 4 &&
-                    runtime->lastControlState == 0,
-                "second resume pump publication");
+    ok &= check(g_setPausedCalls == 3 && g_lastPaused == 1,
+                "stopped playback keeps the transport paused");
 
-    InterlockedExchange(&ack.stop, 1);
-    WaitForSingleObject(ackThread, INFINITE);
-    CloseHandle(ackThread);
-
+    g_runtimeInfo.flags |= ENGINE_AUDIO_RUNTIME_PLAYING;
+    g_runtimeInfo.provider_status = ENGINE_AUDIO_WASAPI_OK;
+    g_runtimeInfo.underrun_events = 0;
     g_qpcUs = 0;
     g_inputUpdates = 0;
     g_logCalls = 0;
     g_shutdownCalls = 0;
-    runtime->workerState.status = ENGINE_AUDIO_WASAPI_OK;
-    runtime->ring.underrunEvents = 0;
     ok &= check(vk_audio_backend_self_check(1) == 0 && g_inputUpdates != 0 &&
                     g_logCalls == 1 && g_shutdownCalls == 0,
-                "self-check success/report");
+                "self-check app pump and transport report");
 
     g_qpcUs = 0;
     g_logCalls = 0;
-    runtime->ring.underrunEvents = 1;
+    g_runtimeInfo.underrun_events = 1;
     ok &= check(vk_audio_backend_self_check(1) == 1 && g_logCalls == 1,
-                "self-check failure report");
+                "self-check reports underrun failure");
 
     return ok ? 0 : 1;
 }

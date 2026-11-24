@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <vector>
 
-extern "C" uint32_t asm_audio_lower_bound_u32(const uint32_t* values,
+extern "C" uint32_t engine_audio_lower_bound_u32(const uint32_t* values,
                                                 uint32_t count,
                                                 uint32_t key);
 
@@ -17,7 +17,7 @@ static uint32_t oracle(const std::vector<uint32_t>& values, uint32_t key) {
 
 static bool check(const std::vector<uint32_t>& values, uint32_t key) {
     const uint32_t* data = values.empty() ? nullptr : values.data();
-    const uint32_t got = asm_audio_lower_bound_u32(
+    const uint32_t got = engine_audio_lower_bound_u32(
         data, static_cast<uint32_t>(values.size()), key);
     const uint32_t want = oracle(values, key);
     if (got == want) return true;

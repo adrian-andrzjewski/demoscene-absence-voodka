@@ -65,15 +65,14 @@ without filters still runs every registered test, including
 
 ### Current CMake ownership targets
 
-The native build now exposes the first Engine/Demo ownership split without
-moving source files:
+The native build exposes source-owned Engine, Demo, and Toolset archives:
 
 | Target | Current owner |
 |---|---|
-| `voodka_engine_core` | OS-independent NASM MOD tracker, mixer, event/voice state, PCM and ring code. |
-| `voodka_engine_win32` | Win32 audio producer, WASAPI audio worker, and D3D11 indexed presenter; links Engine.Core and Windows libraries. |
-| `voodka_demo_voodka` | 49 scene/core objects plus 22 shared audio and exact compatibility adapters, including EOS compatibility, host/app policy, P1-P8, and P2/P5 VR code. |
-| `voodka_demo_reference` | 19 reference C++ host, audio, enhanced-renderer, and scene-policy sources; private libxmp dependency. |
+| `voodka_engine_core` | OS-independent NASM MOD parser/tracker, module validator, fixed audio storage/tables, seek-index primitive, mixer, event/voice state, PCM and ring code. |
+| `voodka_engine_win32` | Win32 audio runtime state/coordinator, producer, WASAPI worker, synchronization/seek transactions, and D3D11 indexed presenter; links Engine.Core and Windows libraries. |
+| `voodka_demo_voodka` | 67 COFF objects for P1-P8 and shared scene code, Demo audio compatibility adapters, exact EOS/Win32 compatibility, and content startup. |
+| `voodka_demo_reference` | 21 reference C++ host, libxmp audio, enhanced-renderer, and scene-policy sources; private libxmp dependency. |
 | `VOODKA`, `VOODKA_REFERENCE` | Product composition roots that link the Engine/Demo archives with their exact or reference bridge sources. |
 | `voodka_runtime_test_support` | Test-only interface for cross-subsystem probes; not linked by either product. |
 
@@ -590,6 +589,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `audio_sync_probe` | Phase 3B.6.7B.9.3 NASM state publish/increment/acknowledgement loop with a real Win32 helper thread (CTest `audio.sync`) |
 | `audio_seek_probe` | Phase 3B.6.7B.9.6 NASM pause/seek/producer-ack/ring-flush/prebuffer/resume transaction with real producer and consumer helpers (CTest `audio.seek`) |
 | `audio_workers_probe` | Phase 3B.6.7B.9.5 NASM worker startup, prebuffer, rollback, join, `CreateThread`/wait/close ownership, early-exit and failure paths (CTest `audio.workers`) |
+| `engine_audio_runtime_probe` | E03c3 real Engine runtime/state/control/query/seek assembly with deterministic Toolset service fakes; startup rollback, single-runtime `BUSY`, query snapshots, typed seek outcomes, and idempotent shutdown (CTest `audio.engine_runtime`) |
 | `timer_asm_probe` | Phase 3B.6.7C.1 NASM QPC initialization, 70 Hz pacing, pause parking, and per-frame hook gate (CTest `timer.asm_probe`) |
 | `bridge_services_probe` | NASM selector, palette, present, and fixed-overlay-pointer ABI gate (CTest `bridge.services`); arena base/capacity is covered by `win32_arena_probe` |
 | `bridge_reference_services_probe` | C++ Demo compatibility selector, palette, overlay, file-forwarding, timing/ModPos, key-map, and legacy audio ABI gate using platform fakes (CTest `bridge.reference_services`) |
@@ -625,7 +625,8 @@ Python-based tests skip cleanly if no interpreter is found.
 | `VOODKA_REFERENCE` | Phase 2X non-shipped host target retaining `audio.cpp` and `xmp_static` for differential validation |
 | `engine_audio_wasapi_ring_worker` | E03b direct Engine.Platform.Win32 CreateThread entry with versioned arguments/runtime state; production passes no observer. Toolset probe modes call this same worker through `audio_thread_probe_host.cpp`. |
 | `engine_audio_storage_prepare` | Engine.Audio Core module-view validation and initialization of fixed tracker/timeline storage, PCM ring buffers, producer scratch, and mixer history in `audio_runtime_storage.asm` |
-| `engine_audio_producer_thread` | Engine.Platform.Win32 `Sleep`-paced PCM producer loop in `audio_producer.asm`; lifecycle coordination remains Demo-owned pending E03c3 |
+| `engine_audio_runtime_*` | E03c3 Engine.Platform.Win32 runtime lifecycle, rollback, worker coordination, control, query, and seek API. The Demo lifecycle/controller/seek objects are legacy compatibility adapters over these versioned Engine calls. |
+| `engine_audio_producer_thread` | Engine.Platform.Win32 `Sleep`-paced PCM producer loop in `audio_producer.asm`; the Engine coordinator joins it after the WASAPI consumer during teardown. |
 | `VOODKA --asm-audio --scene oko-szklo --auto-pause-ms 1000` | Phase 2S real Win32 Space pause/resume injection through the assembly audio service (CTest `audio.assembly_demo_pause`) |
 | `VOODKA --asm-audio --scene oko-szklo --auto-close-ms 2000` | Phase 2S real WM_CLOSE teardown during playback (CTest `audio.assembly_demo_close`) |
 | `VOODKA_ASM_AUDIO_FAIL_DEVICE=1 VOODKA --asm-audio --scene oko-szklo` | Phase 2S deterministic assembly-device initialization failure and cleanup (CTest `audio.assembly_audio_fail_device`) |

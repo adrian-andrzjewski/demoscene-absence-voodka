@@ -1,98 +1,87 @@
-// audio_seek_controller_probe.cpp - public seek wrapper ABI witness.
+// audio_seek_controller_probe.cpp - Demo legacy scalar seek adapter witness.
 
-#include "audio_controller_abi.h"
-#include "voodka_abi.h"
-#include "audio_seek_abi.h"
+#include "engine_audio_runtime.h"
 
 #include <cstdint>
 #include <cstdio>
 
-extern "C" unsigned char asm_audio_runtime_state[0x2000];
+extern "C" uint32_t vk_audio_backend_seek_rows(uint32_t modpos);
+extern "C" uint32_t vk_audio_backend_seek_ms(int32_t milliseconds);
+extern "C" uint32_t vk_audio_backend_seek_order(int32_t order);
 
 namespace {
-uint32_t g_modpos[] = {0x100, 0x200, 0x200, 0x500, 0x900};
-uint32_t g_tickTimes[] = {0, 10, 10, 20, 30};
-uint32_t g_tickStarts[] = {0, 44100, 88200, 132300, 176400};
-uint32_t g_transactionStatus = 1;
-uint32_t g_transactionCalls = 0;
-bool g_transactionShapeOk = true;
+uint32_t g_status = ENGINE_AUDIO_RUNTIME_OK;
+uint32_t g_transactionStatus = ENGINE_AUDIO_SEEK_COMMITTED_RUNNING;
+uint32_t g_reachedModPos = 0x234;
+uint32_t g_calls = 0;
+uint32_t g_lastRequest = 0;
 }
 
-extern "C" uint32_t asm_audio_seek_transaction(
-    const AudioSeekTransactionArgs* args) {
-    ++g_transactionCalls;
-    auto* runtime = reinterpret_cast<AudioControllerRuntimeView*>(
-        asm_audio_runtime_state);
-    g_transactionShapeOk = args &&
-        args->control == &runtime->control &&
-        args->ring == &runtime->ring &&
-        args->producerFailed == reinterpret_cast<volatile uint32_t*>(
-            &runtime->producerFailed) &&
-        args->lastState == &runtime->lastControlState &&
-        args->lastSequence == &runtime->lastControlSequence &&
-        args->baseConsumedOut != nullptr &&
-        args->seekSequenceOut != nullptr;
-    if (args && args->baseConsumedOut) *args->baseConsumedOut = 1234;
-    if (args && args->seekSequenceOut) *args->seekSequenceOut = 77;
-    return g_transactionStatus;
+static uint32_t complete(EngineAudioSeekResult* result, uint32_t request) {
+    ++g_calls;
+    g_lastRequest = request;
+    if (!result || result->struct_size != ENGINE_AUDIO_SEEK_RESULT_SIZE ||
+        result->abi_version != ENGINE_AUDIO_RUNTIME_ABI_VERSION) {
+        return ENGINE_AUDIO_RUNTIME_INVALID_ARGUMENT;
+    }
+    result->status = g_status;
+    result->transaction_status = g_transactionStatus;
+    result->reached_modpos = g_reachedModPos;
+    return g_status;
+}
+
+extern "C" uint32_t engine_audio_runtime_seek_rows(
+    uint32_t modpos, EngineAudioSeekResult* result) {
+    return complete(result, modpos);
+}
+
+extern "C" uint32_t engine_audio_runtime_seek_ms(
+    int32_t milliseconds, EngineAudioSeekResult* result) {
+    return complete(result, static_cast<uint32_t>(milliseconds));
+}
+
+extern "C" uint32_t engine_audio_runtime_seek_order(
+    int32_t order, EngineAudioSeekResult* result) {
+    return complete(result, static_cast<uint32_t>(order));
 }
 
 static bool check(bool condition, const char* message) {
-    if (!condition) std::fprintf(stderr, "audio seek controller: %s\n", message);
+    if (!condition) std::fprintf(stderr, "audio seek adapter: %s\n", message);
     return condition;
 }
 
 int main() {
-    auto* runtime = reinterpret_cast<AudioControllerRuntimeView*>(
-        asm_audio_runtime_state);
-    *runtime = AudioControllerRuntimeView{};
-    runtime->storage.stateFrames = 5;
-    runtime->storage.modposByTick = g_modpos;
-    runtime->storage.tickTimesMs = g_tickTimes;
-    runtime->storage.tickStarts = g_tickStarts;
-
     bool ok = true;
-    ok &= check(vk_audio_backend_seek_rows(0x200) == 0,
-                "uninitialized ModPos defaults");
+    g_calls = 0;
+    g_status = ENGINE_AUDIO_RUNTIME_OK;
+    g_transactionStatus = ENGINE_AUDIO_SEEK_COMMITTED_RUNNING;
+    g_reachedModPos = 0;
+    ok &= check(vk_audio_backend_seek_rows(0) == 0 && g_calls == 1 &&
+                    g_lastRequest == 0,
+                "valid successful seek to ModPos zero is forwarded");
 
-    runtime->initialized = 1;
-    g_transactionCalls = 0;
-    g_transactionShapeOk = true;
-    g_transactionStatus = 1;
-    ok &= check(vk_audio_backend_seek_rows(0x200) == 0x200 &&
-                    g_transactionCalls == 1 && g_transactionShapeOk &&
-                    runtime->seekBaseFrame == 1234 &&
-                    runtime->seekSourceTick == 1 &&
-                    runtime->seekTimeBase == 1.0,
-                "duplicate ModPos lookup and metadata commit");
+    g_reachedModPos = 0x234;
+    ok &= check(vk_audio_backend_seek_rows(0x200) == 0x234 &&
+                    g_lastRequest == 0x200,
+                "legacy scalar adapter returns Engine reached ModPos");
+    ok &= check(vk_audio_backend_seek_ms(500) == 0x234 &&
+                    g_lastRequest == 500,
+                "millisecond seek forwards its signed input");
+    ok &= check(vk_audio_backend_seek_order(7) == 0x234 &&
+                    g_lastRequest == 7,
+                "order seek forwards its signed input");
 
-    ok &= check(vk_audio_backend_seek_ms(10) == 0x200 &&
-                    runtime->seekSourceTick == 1,
-                "millisecond lower-bound lookup");
-    ok &= check(vk_audio_backend_seek_order(2) == 0x200 &&
-                    runtime->seekSourceTick == 1,
-                "order-to-ModPos lookup");
-    const uint32_t callsBeforeInvalid = g_transactionCalls;
-    ok &= check(vk_audio_backend_seek_ms(-1) == 0 &&
-                    vk_audio_backend_seek_order(-1) == 0 &&
-                    g_transactionCalls == callsBeforeInvalid,
-                "negative seek input rejection");
-
-    g_transactionStatus = 2;
-    ok &= check(vk_audio_backend_seek_rows(0x500) == 0 &&
-                    runtime->seekSourceTick == 3 &&
-                    runtime->seekBaseFrame == 1234,
-                "status-2 metadata preservation");
-
-    const uint32_t committedBase = runtime->seekBaseFrame;
-    const uint32_t committedSource = runtime->seekSourceTick;
-    const double committedTime = runtime->seekTimeBase;
-    g_transactionStatus = 0;
-    ok &= check(vk_audio_backend_seek_rows(0x900) == 0 &&
-                    runtime->seekBaseFrame == committedBase &&
-                    runtime->seekSourceTick == committedSource &&
-                    runtime->seekTimeBase == committedTime,
-                "failed transaction leaves metadata unchanged");
+    g_status = ENGINE_AUDIO_RUNTIME_SEEK_COMMITTED_PAUSED;
+    g_transactionStatus = ENGINE_AUDIO_SEEK_COMMITTED_PAUSED;
+    ok &= check(vk_audio_backend_seek_rows(0x500) == 0,
+                "legacy scalar ABI maps committed-paused to zero");
+    g_status = ENGINE_AUDIO_RUNTIME_SEEK_FAILED;
+    g_transactionStatus = ENGINE_AUDIO_SEEK_NOT_COMMITTED;
+    ok &= check(vk_audio_backend_seek_rows(0x900) == 0,
+                "legacy scalar ABI maps transaction failure to zero");
+    g_status = ENGINE_AUDIO_RUNTIME_BUSY;
+    ok &= check(vk_audio_backend_seek_rows(0x901) == 0,
+                "legacy scalar ABI maps Engine BUSY to zero");
 
     return ok ? 0 : 1;
 }

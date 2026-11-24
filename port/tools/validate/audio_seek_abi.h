@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
-// Controller-side seek transaction shared by audio_asm.cpp and audio_seek.asm.
+// Engine controller-side transaction shared by the runtime and its probe.
 // The producer and WASAPI worker remain independent threads; this record only
 // carries their fixed synchronization records and the cached state pointers.
 struct AudioSeekTransactionArgs {
@@ -31,5 +31,5 @@ static_assert(sizeof(AudioSeekTransactionArgs) == 64);
 
 // 0 = transaction failed before resume, 1 = complete success,
 // 2 = commit/prebuffer completed but resume acknowledgement failed.
-extern "C" uint32_t asm_audio_seek_transaction(
+extern "C" uint32_t engine_audio_seek_transaction(
     const AudioSeekTransactionArgs* args);

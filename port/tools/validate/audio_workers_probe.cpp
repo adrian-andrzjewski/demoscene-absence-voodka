@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 
-extern "C" DWORD asm_audio_wait_worker(HANDLE handle, DWORD timeout);
+extern "C" DWORD engine_audio_wait_worker(HANDLE handle, DWORD timeout);
 
 struct ProbeState {
     AudioPcmRing ring{};
@@ -66,13 +66,13 @@ int main() {
         state, producerHandle, workerHandle,
         reinterpret_cast<uint64_t>(probeProducer),
         reinterpret_cast<uint64_t>(probeWorker));
-    ok &= check(asm_audio_start_workers(&lifecycle) == 0,
+    ok &= check(engine_audio_start_workers(&lifecycle) == 0,
                 "normal startup status");
     ok &= check(producerHandle != nullptr && workerHandle != nullptr,
                 "normal startup handles");
-    ok &= check(asm_audio_wait_worker(workerHandle, 0) == WAIT_TIMEOUT,
+    ok &= check(engine_audio_wait_worker(workerHandle, 0) == WAIT_TIMEOUT,
                 "worker remains alive during normal startup");
-    ok &= check(asm_audio_stop_workers(&lifecycle) == 1,
+    ok &= check(engine_audio_stop_workers(&lifecycle) == 1,
                 "normal stop status");
     ok &= check(producerHandle == nullptr && workerHandle == nullptr,
                 "normal stop clears both slots");
@@ -87,14 +87,14 @@ int main() {
         earlyState, earlyProducer, earlyWorker,
         reinterpret_cast<uint64_t>(probeProducer),
         reinterpret_cast<uint64_t>(earlyExitWorker));
-    const uint32_t earlyStatus = asm_audio_start_workers(&earlyLifecycle);
+    const uint32_t earlyStatus = engine_audio_start_workers(&earlyLifecycle);
     if (earlyStatus != 3)
         std::fprintf(stderr, "audio workers: early worker exit status=%u\n",
                      earlyStatus);
     ok &= check(earlyStatus == 3, "early worker exit status");
     ok &= check(earlyProducer != nullptr && earlyWorker != nullptr,
                 "early-exit handles remain available for rollback");
-    ok &= check(asm_audio_stop_workers(&earlyLifecycle) == 1 &&
+    ok &= check(engine_audio_stop_workers(&earlyLifecycle) == 1 &&
                     earlyProducer == nullptr && earlyWorker == nullptr,
                 "early-exit rollback joins and closes handles");
 
@@ -107,11 +107,11 @@ int main() {
         reinterpret_cast<uint64_t>(probeProducer),
         reinterpret_cast<uint64_t>(probeWorker));
     controllerFailureLifecycle.workerHandle = nullptr;
-    ok &= check(asm_audio_start_workers(&controllerFailureLifecycle) == 2,
+    ok &= check(engine_audio_start_workers(&controllerFailureLifecycle) == 2,
                 "worker creation failure status");
     ok &= check(controllerFailureProducer != nullptr,
                 "worker creation failure preserves producer for rollback");
-    ok &= check(asm_audio_stop_workers(&controllerFailureLifecycle) == 1 &&
+    ok &= check(engine_audio_stop_workers(&controllerFailureLifecycle) == 1 &&
                     controllerFailureProducer == nullptr,
                 "worker creation failure rollback joins producer");
 
@@ -122,11 +122,11 @@ int main() {
         failedState, failedProducer, failedWorker, 0,
         reinterpret_cast<uint64_t>(probeWorker));
     failedLifecycle.producerHandle = nullptr;
-    ok &= check(asm_audio_start_workers(&failedLifecycle) == 1,
+    ok &= check(engine_audio_start_workers(&failedLifecycle) == 1,
                 "producer creation failure status");
     ok &= check(failedProducer == nullptr && failedWorker == nullptr,
                 "producer creation failure leaves no handles");
-    ok &= check(asm_audio_stop_workers(&failedLifecycle) == 1 &&
+    ok &= check(engine_audio_stop_workers(&failedLifecycle) == 1 &&
                     failedState.producerStop == 1,
                 "producer failure rollback is idempotent");
 

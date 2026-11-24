@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 
-extern "C" uint32_t asm_audio_issue_state(AudioLiveControl* control,
+extern "C" uint32_t engine_audio_issue_state(AudioLiveControl* control,
                                              uint32_t state,
                                              uint32_t* lastState,
                                              uint32_t* lastSequence,
@@ -42,7 +42,7 @@ int main() {
         return 1;
     }
 
-    const uint32_t result = asm_audio_issue_state(
+    const uint32_t result = engine_audio_issue_state(
         &control, args.expectedState, &cachedState, &cachedSequence,
         &sequenceOut);
     WaitForSingleObject(thread, INFINITE);

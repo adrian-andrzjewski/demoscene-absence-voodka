@@ -91,7 +91,7 @@ int main() {
         &seekSequence,
     };
 
-    const uint32_t result = asm_audio_seek_transaction(&args);
+    const uint32_t result = engine_audio_seek_transaction(&args);
     const DWORD workerWait = WaitForSingleObject(worker, INFINITE);
     const DWORD producerWait = WaitForSingleObject(producer, INFINITE);
     CloseHandle(worker);

@@ -1469,7 +1469,7 @@ set_tests_properties(audio.dispatch PROPERTIES TIMEOUT 10)
 # sorted tick tables before the live audio orchestration consumes it.
 add_executable(audio_lookup_probe
     tools/validate/audio_lookup_probe.cpp
-    platform/audio_lookup.asm)
+    core/engine/audio/engine_audio_lower_bound.asm)
 target_compile_definitions(audio_lookup_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(audio_lookup_probe PRIVATE kernel32)
 add_test(NAME audio.lookup COMMAND audio_lookup_probe)
@@ -1479,7 +1479,7 @@ set_tests_properties(audio.lookup PROPERTIES TIMEOUT 10)
 # publish/increment/acknowledgement loop with a real Win32 helper thread.
 add_executable(audio_sync_probe
     tools/validate/audio_sync_probe.cpp
-    platform/audio_sync.asm)
+    core/engine/platform/win32/audio_sync.asm)
 target_compile_definitions(audio_sync_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_sync_probe PRIVATE platform core/engine/audio)
 target_link_libraries(audio_sync_probe PRIVATE kernel32)
@@ -1490,8 +1490,8 @@ set_tests_properties(audio.sync PROPERTIES TIMEOUT 10)
 # acknowledgement, ring flush, prebuffer, and resume across real Win32 workers.
 add_executable(audio_seek_probe
     tools/validate/audio_seek_probe.cpp
-    platform/audio_seek.asm
-    platform/audio_sync.asm)
+    core/engine/platform/win32/audio_seek_transaction.asm
+    core/engine/platform/win32/audio_sync.asm)
 target_compile_definitions(audio_seek_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_seek_probe PRIVATE core/engine/audio)
 target_link_libraries(audio_seek_probe PRIVATE kernel32)
@@ -1502,9 +1502,7 @@ set_tests_properties(audio.seek PROPERTIES TIMEOUT 10)
 # queries, pause/resume pump transitions, and self-check reporting.
 add_executable(audio_controller_probe
     tools/validate/audio_controller_probe.cpp
-    platform/audio_controller.asm
-    platform/audio_sync.asm
-    platform/audio_runtime_state.asm)
+    platform/audio_controller.asm)
 target_compile_definitions(audio_controller_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_controller_probe PRIVATE
     core/inc core/engine/audio core/engine/platform/win32)
@@ -1516,8 +1514,7 @@ set_tests_properties(audio.controller PROPERTIES TIMEOUT 10)
 # record construction, rollback, play/stop publication, and teardown.
 add_executable(audio_lifecycle_probe
     tools/validate/audio_lifecycle_probe.cpp
-    platform/audio_lifecycle.asm
-    platform/audio_runtime_state.asm)
+    platform/audio_lifecycle.asm)
 target_compile_definitions(audio_lifecycle_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_lifecycle_probe PRIVATE
     core/inc core/engine/audio core/engine/platform/win32)
@@ -1529,15 +1526,32 @@ set_tests_properties(audio.lifecycle PROPERTIES TIMEOUT 10)
 # ModPos/millisecond/order wrappers and metadata commit status contract.
 add_executable(audio_seek_controller_probe
     tools/validate/audio_seek_controller_probe.cpp
-    platform/audio_seek_controller.asm
-    platform/audio_lookup.asm
-    platform/audio_runtime_state.asm)
+    platform/audio_seek_controller.asm)
 target_compile_definitions(audio_seek_controller_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_seek_controller_probe PRIVATE
     core/inc core/engine/audio core/engine/platform/win32)
 target_link_libraries(audio_seek_controller_probe PRIVATE kernel32)
 add_test(NAME audio.seek_controller COMMAND audio_seek_controller_probe)
 set_tests_properties(audio.seek_controller PROPERTIES TIMEOUT 10)
+
+# E03c3 Engine runtime contract: execute the real runtime/state/control/query/
+# seek assembly with deterministic Toolset service fakes. The real Win32
+# worker coordinator and cross-thread transaction are covered by separate
+# probes.
+add_executable(engine_audio_runtime_probe
+    tools/validate/engine_audio_runtime_probe.cpp
+    core/engine/platform/win32/audio_runtime_state.asm
+    core/engine/platform/win32/audio_runtime.asm
+    core/engine/platform/win32/audio_runtime_control.asm
+    core/engine/platform/win32/audio_runtime_query.asm
+    core/engine/platform/win32/audio_runtime_seek.asm
+    core/engine/audio/engine_audio_lower_bound.asm)
+target_compile_definitions(engine_audio_runtime_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(engine_audio_runtime_probe PRIVATE
+    core/inc core/engine/audio core/engine/platform/win32)
+target_link_libraries(engine_audio_runtime_probe PRIVATE kernel32)
+add_test(NAME audio.engine_runtime COMMAND engine_audio_runtime_probe)
+set_tests_properties(audio.engine_runtime PROPERTIES TIMEOUT 10)
 
 # Phase 3B.6.7C timer gate: exercise NASM QPC initialization, frame pacing,
 # pause parking, bool ABI, and per-frame platform hooks.
@@ -1647,7 +1661,7 @@ set_tests_properties(bridge.log PROPERTIES TIMEOUT 10)
 # and Win32 CreateThread/WaitForSingleObject/CloseHandle ownership.
 add_executable(audio_workers_probe
     tools/validate/audio_workers_probe.cpp
-    platform/audio_workers.asm)
+    core/engine/platform/win32/audio_workers.asm)
 target_compile_definitions(audio_workers_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_workers_probe PRIVATE core/engine/audio)
 target_link_libraries(audio_workers_probe PRIVATE kernel32)
@@ -1869,6 +1883,7 @@ set(VOODKA_UNIT_TESTS
     demo.vpk1_decode
     engine.audio_module_contract
     engine.audio_storage
+    audio.engine_runtime
     abi.engine_audio_runtime
     engine.crosscheck
     engine.asset_views

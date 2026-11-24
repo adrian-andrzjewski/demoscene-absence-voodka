@@ -1,7 +1,7 @@
-; audio_lookup.asm - lower_bound primitive for dedicated-player seek mapping.
+; engine_audio_lower_bound.asm - bounded table lookup for audio seeking.
 ;
-; uint32_t asm_audio_lower_bound_u32(const uint32_t* values,
-;                                    uint32_t count, uint32_t key)
+; uint32_t engine_audio_lower_bound_u32(const uint32_t* values,
+;                                       uint32_t count, uint32_t key)
 ; Returns the first index whose value is >= key.  If key is above the whole
 ; range, returns count-1, matching the former C++ tick lookup.  count==0
 ; therefore returns UINT32_MAX, preserving the old underflow behavior for an
@@ -10,11 +10,11 @@
 BITS 64
 DEFAULT REL
 
-global asm_audio_lower_bound_u32
+global engine_audio_lower_bound_u32
 
 section .text
 
-asm_audio_lower_bound_u32:
+engine_audio_lower_bound_u32:
         xor     eax, eax                    ; low = 0
         mov     r9d, edx                     ; high = count
 

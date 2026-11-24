@@ -1,6 +1,6 @@
-; audio_sync.asm - assembly state-command acknowledgement loop.
+; audio_sync.asm - Engine.Platform.Win32 state-command acknowledgement loop.
 ;
-; uint32_t asm_audio_issue_state(AudioLiveControl* control, uint32_t state,
+; uint32_t engine_audio_issue_state(AudioLiveControl* control, uint32_t state,
 ;                                uint32_t* lastState,
 ;                                uint32_t* lastSequence,
 ;                                uint32_t* sequenceOut)
@@ -14,11 +14,11 @@ BITS 64
 DEFAULT REL
 
 extern Sleep
-global asm_audio_issue_state
+global engine_audio_issue_state
 
 section .text
 
-asm_audio_issue_state:
+engine_audio_issue_state:
         push    rbp
         mov     rbp, rsp
         push    rbx

@@ -1,6 +1,7 @@
 # core/CMakeLists.txt - Engine and VOODKA NASM source ownership at current paths.
 
 set(VOODKA_ENGINE_AUDIO_ASM
+    engine/audio/engine_audio_lower_bound.asm
     engine/audio/module_validate.asm
     engine/audio/audio_runtime_storage.asm
     eos_replace/audio_mod.asm
@@ -13,6 +14,14 @@ set(VOODKA_ENGINE_AUDIO_ASM
 )
 
 set(VOODKA_ENGINE_WIN32_ASM
+    engine/platform/win32/audio_runtime_state.asm
+    engine/platform/win32/audio_runtime.asm
+    engine/platform/win32/audio_runtime_control.asm
+    engine/platform/win32/audio_runtime_query.asm
+    engine/platform/win32/audio_runtime_seek.asm
+    engine/platform/win32/audio_workers.asm
+    engine/platform/win32/audio_sync.asm
+    engine/platform/win32/audio_seek_transaction.asm
     engine/platform/win32/audio_producer.asm
     engine/platform/win32/audio_ring_worker.asm
     eos_replace/d3d11_asm_present.asm
@@ -23,18 +32,13 @@ set(VOODKA_DEMO_TIMELINE_ASM
     ../demo/voodka/timeline/bridge_progress.asm
 )
 
-# Demo-bound host/service adapters stay in the Demo closure. Audio storage is
-# Engine.Audio Core and the producer entry is Engine.Platform.Win32; lifecycle
-# coordination and compatibility adapters remain here until E03c3/E03c4.
+# Demo-bound host/service adapters stay in the Demo closure. Engine owns audio
+# runtime lifecycle, worker coordination, transport queries, and seek logic;
+# Demo keeps only legacy vk_* adapters and application pause/self-check policy.
 set(VOODKA_DEMO_PLATFORM_ASM
     ../platform/audio_controller.asm
     ../platform/audio_lifecycle.asm
-    ../platform/audio_lookup.asm
     ../platform/audio_seek_controller.asm
-    ../platform/audio_seek.asm
-    ../platform/audio_runtime_state.asm
-    ../platform/audio_sync.asm
-    ../platform/audio_workers.asm
     ../demo/voodka/compatibility/demo_arena_services.asm
     ../platform/bridge_pause.asm
     ../platform/bridge_application.asm
@@ -180,17 +184,38 @@ set_source_files_properties(
     engine/audio/module_validate.asm
     engine/audio/audio_runtime_storage.asm
     eos_replace/audio_mod.asm
-    ../platform/audio_lifecycle.asm
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_abi.inc")
 set_property(SOURCE engine/audio/audio_runtime_storage.asm APPEND PROPERTY
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_service_abi.inc")
-set_property(SOURCE ../platform/audio_lifecycle.asm APPEND PROPERTY
+set_source_files_properties(
+    engine/platform/win32/audio_runtime.asm
+    engine/platform/win32/audio_runtime_control.asm
+    engine/platform/win32/audio_runtime_query.asm
+    engine/platform/win32/audio_runtime_seek.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_runtime_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_audio_runtime_state_abi.inc")
+set_property(SOURCE engine/platform/win32/audio_runtime.asm APPEND PROPERTY
     OBJECT_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_service_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_audio_wasapi_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_transport_abi.inc")
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_service_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_transport_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_audio_wasapi_abi.inc")
+set_property(SOURCE engine/platform/win32/audio_runtime_control.asm APPEND PROPERTY
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_transport_abi.inc")
+set_property(SOURCE engine/platform/win32/audio_runtime_query.asm APPEND PROPERTY
+    OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_service_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_transport_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_audio_wasapi_abi.inc")
+set_property(SOURCE engine/platform/win32/audio_runtime_seek.asm APPEND PROPERTY
+    OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_seek_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_service_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_transport_abi.inc")
+set_source_files_properties(engine/platform/win32/audio_seek_transaction.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_seek_abi.inc")
+set_source_files_properties(engine/platform/win32/audio_runtime_state.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_audio_runtime_state_abi.inc")
 set_source_files_properties(../platform/audio_controller.asm PROPERTIES
-    OBJECT_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_audio_wasapi_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_transport_abi.inc")
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_runtime_abi.inc")
+set_source_files_properties(../platform/audio_lifecycle.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_runtime_abi.inc")
+set_source_files_properties(../platform/audio_seek_controller.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_runtime_abi.inc")
 set_source_files_properties(engine/platform/win32/audio_producer.asm PROPERTIES
     OBJECT_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_service_abi.inc")
@@ -209,6 +234,7 @@ add_library(voodka_demo_voodka STATIC ${VOODKA_DEMO_ASM})
 add_dependencies(voodka_demo_voodka voodka_embedded_payloads)
 target_link_libraries(voodka_demo_voodka PUBLIC
     voodka_engine_core
+    voodka_engine_win32
     voodka_demo_object_loader)
 set_source_files_properties(
     ../demo/voodka/scenes/shared_vr/p2draw.asm

@@ -1,19 +1,12 @@
 ;
-; Controller-side seek transaction for the dedicated assembly player.
-; Producer-side tracker rebuild lives in engine/platform/win32/audio_producer.asm;
+; Engine-side seek transaction for the dedicated audio runtime.
+; Producer-side tracker rebuild lives in audio_producer.asm;
 ; this routine owns the other half of the cross-thread ownership protocol.
 
 BITS 64
 DEFAULT REL
 
-%define SEEK_CONTROL              0
-%define SEEK_RING                 8
-%define SEEK_PRODUCER_FAILED     16
-%define SEEK_TARGET_TICK         24
-%define SEEK_LAST_STATE          32
-%define SEEK_LAST_SEQUENCE       40
-%define SEEK_BASE_OUT            48
-%define SEEK_SEQUENCE_OUT        56
+%include "engine_audio_seek_abi.inc"
 
 %define RING_READ                 16
 %define RING_WRITE                20
@@ -30,18 +23,18 @@ DEFAULT REL
 %define CONTROL_WORKER_CONSUMED  36
 
 extern Sleep
-extern asm_audio_issue_state
+extern engine_audio_issue_state
 
-global asm_audio_seek_transaction
+global engine_audio_seek_transaction
 
 section .text
 
-; uint32_t asm_audio_seek_transaction(const AudioSeekTransactionArgs* args)
+; uint32_t engine_audio_seek_transaction(const AudioSeekTransactionArgs* args)
 ;
 ; The return code preserves the former C++ failure distinction needed by the
 ; host: status 2 means the ring transaction committed but the final resume
 ; acknowledgement failed, so the caller may still publish its seek metadata.
-asm_audio_seek_transaction:
+engine_audio_seek_transaction:
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -71,7 +64,7 @@ asm_audio_seek_transaction:
         mov     r8, [r12 + SEEK_LAST_STATE]
         mov     r9, [r12 + SEEK_LAST_SEQUENCE]
         mov     qword [rsp + 0x20], 0        ; no sequence output
-        call    asm_audio_issue_state
+        call    engine_audio_issue_state
         test    eax, eax
         jz      .seek_failed
 
@@ -144,7 +137,7 @@ asm_audio_seek_transaction:
         mov     r8, [r12 + SEEK_LAST_STATE]
         mov     r9, [r12 + SEEK_LAST_SEQUENCE]
         mov     qword [rsp + 0x20], 0
-        call    asm_audio_issue_state
+        call    engine_audio_issue_state
         test    eax, eax
         jz      .resume_failed
         mov     eax, 1

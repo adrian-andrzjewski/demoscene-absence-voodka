@@ -275,14 +275,16 @@ pointer advancement.**
   14-channel FastTracker file ("<>Amnezja<>", 42 orders). libxmp 4.6.2 is
   retained only for `VOODKA_REFERENCE.exe` and host-side differential tests.
 - Current ownership is split: the MOD parser, typed module validator,
-  tracker/mixer/ring objects, and fixed storage/timeline initializer are in
-  `voodka_engine_core`; the producer thread and production WASAPI worker are in
-  `voodka_engine_win32`; timed thread creation, silence/PCM/ring modes, report
-  state, counters, and PCM hashing are in the Toolset
-  `audio_thread_probe_host.cpp` harness. Runtime lifecycle, pause/seek
-  orchestration, transport adapters, and EOS compatibility remain in the Demo
-  archive for E03c3/E03c4. Demo lifecycle constructs an Engine.Audio view from
-  the decoded embedded module and passes it to
+  tracker/mixer/ring objects, fixed storage/timeline initializer, and seek-index
+  primitive are in `voodka_engine_core`; the runtime state/coordinator,
+  producer thread, worker/wait/seek transactions, and production WASAPI worker
+  are in `voodka_engine_win32`. Timed thread creation, silence/PCM/ring modes,
+  report state, counters, and PCM hashing are in the Toolset
+  `audio_thread_probe_host.cpp` harness. Demo lifecycle/controller/seek sources
+  are now compatibility adapters: they supply the borrowed view from the
+  decoded embedded module, retain the failure hook and diagnostics, translate
+  legacy `vk_*`/EOS calls, and keep app pause/self-check policy. Engine
+  `engine_audio_runtime_init` passes the view to
   `engine/audio/audio_runtime_storage.asm`; the storage service consumes only
   the borrowed view and imports no embedded payload symbols. The legacy init
   path/rate arguments still do not select a new module or output format for the
@@ -326,10 +328,11 @@ pointer advancement.**
 - Pause/resume acknowledgements occur at the render boundary while the worker
   continues feeding silence. A seek pauses the consumer, quiesces the producer,
   flushes PCM and marker rings, commits/rebuilds/refills tracker state, then
-  resumes. Legacy seek services return ModPos or zero on failure; because zero
-  is valid, Engine.Audio must introduce a separate transaction status and
-  reached-ModPos output before callers migrate. On shutdown the WASAPI
-  consumer is joined before the producer.
+  resumes. Engine seek results carry API status, transaction status, and
+  reached ModPos separately; the Demo adapter preserves the legacy ModPos-or-
+  zero return, including its historical ambiguity at zero. On shutdown the
+  WASAPI consumer is joined before the producer, and Engine returns the final
+  transport/provider snapshot before clearing its fixed runtime state.
 
 ## Lifecycle / global quit (the quit path)
 

@@ -1,163 +1,117 @@
-// audio_lifecycle_probe.cpp - assembly-owned dedicated-player lifecycle ABI.
+// audio_lifecycle_probe.cpp - Demo adapter to the Engine audio runtime ABI.
 
 #include <windows.h>
 
-#include "audio_controller_abi.h"
-#include "voodka_abi.h"
-#include "audio_ring_abi.h"
-#include "audio_service_abi.h"
-#include "audio_workers_abi.h"
+#include "engine_audio_contract.h"
+#include "engine_audio_runtime.h"
 #include "engine_audio_wasapi.h"
 
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 
-extern "C" unsigned char asm_audio_runtime_state[0x2000];
 extern "C" {
 uint8_t voodka_embedded_module_decoded[8]{};
 uint32_t voodka_embedded_module_size =
     static_cast<uint32_t>(sizeof(voodka_embedded_module_decoded));
+
+uint32_t vk_audio_backend_init(const char*, int32_t);
+void vk_audio_backend_shutdown();
+int32_t vk_audio_backend_play();
+int32_t vk_audio_backend_stop();
 }
 
 namespace {
-uint32_t g_tickStarts[2]{};
-uint32_t g_modpos[1]{};
-uint32_t g_tickTimes[1]{};
-AudioTickState g_states[1]{};
-int16_t g_samples[8]{};
-AudioRingMarker g_markers[8]{};
-AudioTickState g_producerStates[1]{};
-int16_t g_producerPcm[8]{};
-AudioMixerHistory g_history{};
-
-uint32_t g_storageCalls = 0;
-uint32_t g_ringInitCalls = 0;
-uint32_t g_ringCloseCalls = 0;
-uint32_t g_startCalls = 0;
-uint32_t g_stopCalls = 0;
+uint32_t g_initCalls = 0;
+uint32_t g_shutdownCalls = 0;
 uint32_t g_logCalls = 0;
+uint32_t g_nextStatus = ENGINE_AUDIO_RUNTIME_OK;
+uint32_t g_nextStage = ENGINE_AUDIO_RUNTIME_INIT_STAGE_NONE;
 bool g_moduleViewOk = true;
-bool g_lifecycleShapeOk = true;
-bool g_stopShapeOk = true;
+EngineAudioRuntimeInfo g_runtimeInfo{
+    ENGINE_AUDIO_RUNTIME_INFO_SIZE,
+    ENGINE_AUDIO_RUNTIME_ABI_VERSION,
+};
+const char* g_lastFormat = nullptr;
 }
 
-extern "C" uint32_t engine_audio_storage_prepare(
+extern "C" uint32_t engine_audio_runtime_query(EngineAudioRuntimeInfo* info) {
+    if (!info || info->struct_size != ENGINE_AUDIO_RUNTIME_INFO_SIZE ||
+        info->abi_version != ENGINE_AUDIO_RUNTIME_ABI_VERSION) {
+        return ENGINE_AUDIO_RUNTIME_INVALID_ARGUMENT;
+    }
+    *info = g_runtimeInfo;
+    return (g_runtimeInfo.flags & ENGINE_AUDIO_RUNTIME_INITIALIZED)
+        ? ENGINE_AUDIO_RUNTIME_OK
+        : ENGINE_AUDIO_RUNTIME_NOT_INITIALIZED;
+}
+
+extern "C" uint32_t engine_audio_runtime_init(
     const EngineAudioModuleView* module, const EngineAudioConfig* config,
-    AudioAssemblyStorage* storage) {
-    ++g_storageCalls;
-    if (!module || !config || !storage) return 9;
-    g_moduleViewOk = module->struct_size == ENGINE_AUDIO_MODULE_VIEW_SIZE &&
+    EngineAudioRuntimeInitResult* result) {
+    ++g_initCalls;
+    g_moduleViewOk = module && config && result &&
+        module->struct_size == ENGINE_AUDIO_MODULE_VIEW_SIZE &&
         module->abi_version == ENGINE_AUDIO_ABI_VERSION &&
         module->data == voodka_embedded_module_decoded &&
         module->byte_size == voodka_embedded_module_size &&
         module->flags == 0 &&
         config->struct_size == ENGINE_AUDIO_CONFIG_SIZE &&
         config->abi_version == ENGINE_AUDIO_ABI_VERSION &&
-        config->profile_id ==
-            ENGINE_AUDIO_PROFILE_FT2_14CH_44100_S16_STEREO &&
-        config->reserved == 0;
-    *storage = {};
-    storage->module = module->data;
-    storage->moduleSize = module->byte_size;
-    storage->stateFrames = 1;
-    storage->totalFrames = 1;
-    storage->maxTickFrames = 1;
-    storage->orderCount = 7;
-    storage->rowsPerLoop = 64;
-    storage->scratchFrames = 1;
-    storage->tickStarts = g_tickStarts;
-    storage->modposByTick = g_modpos;
-    storage->tickTimesMs = g_tickTimes;
-    storage->states = g_states;
-    storage->ringSamples = g_samples;
-    storage->ringMarkers = g_markers;
-    storage->producerStates = g_producerStates;
-    storage->producerPcm = g_producerPcm;
-    storage->producerHistory = &g_history;
-    return 0;
+        config->profile_id == ENGINE_AUDIO_PROFILE_FT2_14CH_44100_S16_STEREO &&
+        config->reserved == 0 &&
+        result->struct_size == ENGINE_AUDIO_RUNTIME_INIT_RESULT_SIZE &&
+        result->abi_version == ENGINE_AUDIO_RUNTIME_ABI_VERSION;
+    if (!g_moduleViewOk) return ENGINE_AUDIO_RUNTIME_INVALID_ARGUMENT;
+
+    result->status = g_nextStatus;
+    result->stage = g_nextStage;
+    result->detail = 23;
+    result->producer_failed = 1;
+    result->producer_done = 2;
+    result->producer_error = 3;
+    result->ring_write_frame = 8192;
+    result->ring_read_frame = 17;
+    result->provider_status = 4;
+    result->provider_error = -5;
+    if (g_nextStatus != ENGINE_AUDIO_RUNTIME_OK) return g_nextStatus;
+
+    g_runtimeInfo.flags = ENGINE_AUDIO_RUNTIME_INITIALIZED |
+                          ENGINE_AUDIO_RUNTIME_PLAYING;
+    g_runtimeInfo.order_count = 7;
+    g_runtimeInfo.provider_status = ENGINE_AUDIO_WASAPI_RUNNING;
+    g_runtimeInfo.provider_error = 0;
+    return ENGINE_AUDIO_RUNTIME_OK;
 }
 
-extern "C" uint32_t asm_audio_ring_init(
-    AudioPcmRing* ring, int16_t* samples, uint32_t capacity,
-    AudioRingMarker* markers, uint32_t markerCapacity) {
-    ++g_ringInitCalls;
-    if (!ring || !samples || !markers || capacity != 16384 ||
-        markerCapacity != 16384) return 1;
-    *ring = {};
-    ring->samples = samples;
-    ring->capacityFrames = capacity;
-    ring->mask = capacity - 1;
-    ring->markers = markers;
-    ring->markerCapacity = markerCapacity;
-    ring->markerMask = markerCapacity - 1;
-    return 0;
+extern "C" uint32_t engine_audio_runtime_shutdown(
+    EngineAudioRuntimeInfo* finalInfo) {
+    ++g_shutdownCalls;
+    if (!finalInfo || finalInfo->struct_size != ENGINE_AUDIO_RUNTIME_INFO_SIZE ||
+        finalInfo->abi_version != ENGINE_AUDIO_RUNTIME_ABI_VERSION) {
+        return ENGINE_AUDIO_RUNTIME_INVALID_ARGUMENT;
+    }
+    *finalInfo = g_runtimeInfo;
+    g_runtimeInfo = EngineAudioRuntimeInfo{
+        ENGINE_AUDIO_RUNTIME_INFO_SIZE,
+        ENGINE_AUDIO_RUNTIME_ABI_VERSION,
+    };
+    return ENGINE_AUDIO_RUNTIME_OK;
 }
 
-extern "C" void asm_audio_ring_close(AudioPcmRing* ring) {
-    ++g_ringCloseCalls;
-    if (ring) ring->closed = 1;
+extern "C" uint32_t engine_audio_runtime_play() {
+    g_runtimeInfo.flags |= ENGINE_AUDIO_RUNTIME_PLAYING;
+    return ENGINE_AUDIO_RUNTIME_OK;
 }
 
-extern "C" uint32_t asm_audio_start_workers(
-    const AudioWorkerLifecycleArgs* args) {
-    ++g_startCalls;
-    auto* runtime = reinterpret_cast<AudioControllerRuntimeView*>(
-        asm_audio_runtime_state);
-    g_lifecycleShapeOk = args &&
-        args->producerHandle == &runtime->producerHandle &&
-        args->producerEntry != 0 &&
-        args->producerArgs == &runtime->producerArgs &&
-        args->ring == &runtime->ring &&
-        args->producerFailed == reinterpret_cast<volatile uint32_t*>(
-            &runtime->producerFailed) &&
-        args->workerHandle == &runtime->workerControllerHandle &&
-        args->workerEntry != 0 &&
-        args->workerArgs == &runtime->workerArgs &&
-        runtime->workerArgs.structSize == ENGINE_AUDIO_WASAPI_ARGS_SIZE &&
-        runtime->workerArgs.abiVersion == ENGINE_AUDIO_WASAPI_ABI_VERSION &&
-        runtime->workerArgs.ring == &runtime->ring &&
-        runtime->workerArgs.control == &runtime->control &&
-        runtime->workerArgs.runtime == &runtime->workerState &&
-        runtime->workerArgs.observer == nullptr &&
-        args->control == &runtime->control &&
-        args->producerStop == reinterpret_cast<volatile uint32_t*>(
-            &runtime->producerStop);
-    if (!g_lifecycleShapeOk) return 2;
-    *args->producerHandle = reinterpret_cast<void*>(0x1111);
-    *args->workerHandle = reinterpret_cast<void*>(0x2222);
-    return 0;
+extern "C" uint32_t engine_audio_runtime_stop() {
+    g_runtimeInfo.flags &= ~ENGINE_AUDIO_RUNTIME_PLAYING;
+    return ENGINE_AUDIO_RUNTIME_OK;
 }
 
-extern "C" uint32_t asm_audio_stop_workers(
-    const AudioWorkerLifecycleArgs* args) {
-    ++g_stopCalls;
-    auto* runtime = reinterpret_cast<AudioControllerRuntimeView*>(
-        asm_audio_runtime_state);
-    g_stopShapeOk = args &&
-        args->producerHandle == &runtime->producerHandle &&
-        args->producerEntry == 0 && args->producerArgs == nullptr &&
-        args->ring == nullptr &&
-        args->workerHandle == &runtime->workerControllerHandle &&
-        args->workerEntry == 0 && args->workerArgs == nullptr &&
-        args->control == &runtime->control &&
-        args->producerStop == reinterpret_cast<volatile uint32_t*>(
-            &runtime->producerStop);
-    if (args && args->producerHandle) *args->producerHandle = nullptr;
-    if (args && args->workerHandle) *args->workerHandle = nullptr;
-    return g_stopShapeOk ? 1u : 0u;
-}
-
-extern "C" uint32_t __stdcall engine_audio_producer_thread(void*) {
-    return 0;
-}
-
-extern "C" uint32_t __stdcall engine_audio_wasapi_ring_worker(void*) {
-    return 0;
-}
-
-extern "C" void vk_log_printf(const char*, ...) {
+extern "C" void vk_log_printf(const char* format, ...) {
     ++g_logCalls;
+    g_lastFormat = format;
 }
 
 static bool check(bool condition, const char* message) {
@@ -165,42 +119,87 @@ static bool check(bool condition, const char* message) {
     return condition;
 }
 
-int main() {
-    auto* runtime = reinterpret_cast<AudioControllerRuntimeView*>(
-        asm_audio_runtime_state);
-    *runtime = AudioControllerRuntimeView{};
-    SetEnvironmentVariableA("VOODKA_ASM_AUDIO_FAIL_DEVICE", nullptr);
+static bool expectFailure(uint32_t status, uint32_t stage,
+                          const char* expectedFormat, const char* message) {
+    g_nextStatus = status;
+    g_nextStage = stage;
+    g_lastFormat = nullptr;
+    g_logCalls = 0;
+    const bool returnedFailure = vk_audio_backend_init("synthetic.mod", 44100) == 0;
+    const bool ok = check(returnedFailure &&
+                              g_logCalls == (expectedFormat ? 1u : 0u) &&
+                              (!expectedFormat ||
+                               (g_lastFormat &&
+                                std::strcmp(g_lastFormat, expectedFormat) == 0)),
+                          message);
+    if (!ok) {
+        std::fprintf(stderr, "audio lifecycle: stage=%u status=%u format=%s\n",
+                     stage, status, g_lastFormat ? g_lastFormat : "(none)");
+    }
+    return ok;
+}
 
+int main() {
+    SetEnvironmentVariableA("VOODKA_ASM_AUDIO_FAIL_DEVICE", nullptr);
     bool ok = true;
-    ok &= check(vk_audio_backend_init(nullptr, 44100) == 0 &&
-                    runtime->initialized == 0 && g_storageCalls == 0,
-                "null module path rejection");
+
+    g_initCalls = g_shutdownCalls = g_logCalls = 0;
+    ok &= check(vk_audio_backend_init(nullptr, 44100) == 0 && g_initCalls == 0,
+                "null module path rejection remains in Demo");
 
     SetEnvironmentVariableA("VOODKA_ASM_AUDIO_FAIL_DEVICE", "1");
+    g_logCalls = 0;
     ok &= check(vk_audio_backend_init("ignored.mod", 44100) == 0 &&
-                    g_storageCalls == 0,
-                "forced device failure before storage");
+                    g_initCalls == 0 && g_logCalls == 1,
+                "forced device failure hook runs before Engine initialization");
     SetEnvironmentVariableA("VOODKA_ASM_AUDIO_FAIL_DEVICE", nullptr);
 
-    g_storageCalls = g_ringInitCalls = g_ringCloseCalls = 0;
-    g_startCalls = g_stopCalls = g_logCalls = 0;
-    g_moduleViewOk = true;
-    g_lifecycleShapeOk = g_stopShapeOk = true;
+    g_nextStatus = ENGINE_AUDIO_RUNTIME_OK;
+    g_nextStage = ENGINE_AUDIO_RUNTIME_INIT_STAGE_NONE;
     ok &= check(vk_audio_backend_init("synthetic.mod", 44100) == 1 &&
-                    runtime->initialized == 1 && runtime->playing == 1 &&
-                    g_storageCalls == 1 && g_ringInitCalls == 1 &&
-                    g_startCalls == 1 && g_moduleViewOk && g_lifecycleShapeOk,
-                "Demo supplies the embedded module view and supported profile");
-    ok &= check(vk_audio_backend_stop() == 1 && runtime->playing == 0,
-                "assembly stop publication");
-    ok &= check(vk_audio_backend_play() == 1 && runtime->playing == 1,
-                "assembly play publication");
+                    g_initCalls == 1 && g_moduleViewOk &&
+                    g_runtimeInfo.flags == (ENGINE_AUDIO_RUNTIME_INITIALIZED |
+                                            ENGINE_AUDIO_RUNTIME_PLAYING) &&
+                    g_lastFormat != nullptr,
+                "Demo builds the embedded borrowed view and forwards profile");
+    ok &= check(vk_audio_backend_init("ignored.mod", 44100) == 1 && g_initCalls == 1,
+                "legacy repeated init remains successful without duplicate start");
+    ok &= check(vk_audio_backend_stop() == 1 &&
+                    !(g_runtimeInfo.flags & ENGINE_AUDIO_RUNTIME_PLAYING),
+                "legacy stop forwards to Engine");
+    ok &= check(vk_audio_backend_play() == 1 &&
+                    (g_runtimeInfo.flags & ENGINE_AUDIO_RUNTIME_PLAYING),
+                "legacy play forwards to Engine");
 
+    g_runtimeInfo.device_frames = 44100;
+    g_runtimeInfo.underrun_events = 2;
+    g_runtimeInfo.snapshot_updates = 99;
+    g_logCalls = 0;
     vk_audio_backend_shutdown();
-    ok &= check(runtime->initialized == 0 && runtime->playing == 0 &&
-                    g_stopCalls == 1 && g_stopShapeOk &&
-                    g_ringCloseCalls >= 1,
-                "shutdown ordering and runtime clear");
+    ok &= check(g_shutdownCalls == 1 && g_runtimeInfo.flags == 0 &&
+                    g_logCalls == 1,
+                "shutdown forwards the final snapshot before Demo logging");
+
+    ok &= expectFailure(ENGINE_AUDIO_RUNTIME_STORAGE_FAILED,
+                  ENGINE_AUDIO_RUNTIME_INIT_STAGE_STORAGE,
+                  "[audio-asm] native module/storage preparation failed status=%u\n",
+                  "storage failure details are logged by Demo");
+    ok &= expectFailure(ENGINE_AUDIO_RUNTIME_RING_FAILED,
+                  ENGINE_AUDIO_RUNTIME_INIT_STAGE_RING,
+                  "[audio-asm] ring initialization failed\n",
+                  "ring failure is logged by Demo");
+    ok &= expectFailure(ENGINE_AUDIO_RUNTIME_PRODUCER_START_FAILED,
+                  ENGINE_AUDIO_RUNTIME_INIT_STAGE_PRODUCER,
+                  "[audio-asm] producer prebuffer failed failed=%ld done=%ld error=%ld write=%u read=%u\n",
+                  "producer/prebuffer diagnostics are logged by Demo");
+    ok &= expectFailure(ENGINE_AUDIO_RUNTIME_OUTPUT_START_FAILED,
+                  ENGINE_AUDIO_RUNTIME_INIT_STAGE_OUTPUT_START,
+                  "[audio-asm] worker controller creation failed\n",
+                  "worker creation failure is logged by Demo");
+    ok &= expectFailure(ENGINE_AUDIO_RUNTIME_OUTPUT_START_FAILED,
+                  ENGINE_AUDIO_RUNTIME_INIT_STAGE_OUTPUT_EXIT,
+                  "[audio-asm] assembly WASAPI worker exited during startup\n",
+                  "early worker exit is logged by Demo");
 
     return ok ? 0 : 1;
 }
