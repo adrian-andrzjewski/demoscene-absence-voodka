@@ -469,6 +469,8 @@ typedef struct VoodkaEnhancedRgbaFrameV1 {
     uint32_t height;
     uint32_t row_stride;
     uint32_t format;
+    /* Appended so existing V1 frame field offsets remain stable. */
+    uint64_t byte_length;
 } VoodkaEnhancedRgbaFrameV1;
 
 /* Optional diagnostics for one completed enhanced frame. Counters stay off
@@ -833,7 +835,13 @@ static_assert(sizeof(VoodkaEnhancedTextureViewV1) == 80);
 static_assert(sizeof(VoodkaEnhancedSamplerStateV1) == 20);
 static_assert(sizeof(VoodkaEnhancedSamplerStateV2) == 24);
 static_assert(sizeof(VoodkaEnhancedFrameQualityV1) == 16);
-static_assert(sizeof(VoodkaEnhancedRgbaFrameV1) == 32);
+static_assert(sizeof(VoodkaEnhancedRgbaFrameV1) == 40);
+static_assert(offsetof(VoodkaEnhancedRgbaFrameV1, pixels) == 8);
+static_assert(offsetof(VoodkaEnhancedRgbaFrameV1, width) == 16);
+static_assert(offsetof(VoodkaEnhancedRgbaFrameV1, height) == 20);
+static_assert(offsetof(VoodkaEnhancedRgbaFrameV1, row_stride) == 24);
+static_assert(offsetof(VoodkaEnhancedRgbaFrameV1, format) == 28);
+static_assert(offsetof(VoodkaEnhancedRgbaFrameV1, byte_length) == 32);
 static_assert(sizeof(VoodkaEnhancedRendererStats) == 80);
 static_assert(sizeof(VoodkaEnhancedDepthStatsV1) == 64);
 static_assert(sizeof(VoodkaEnhancedGeometryProfileV1) == 168);

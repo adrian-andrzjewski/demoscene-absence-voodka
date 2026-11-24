@@ -1507,6 +1507,7 @@ public:
         frame->struct_size = sizeof(VoodkaEnhancedRgbaFrameV1);
         frame->version = 1;
         frame->pixels = rgbaOutput_.data();
+        frame->byte_length = rgbaOutput_.size();
         frame->width = kLogicalWidth;
         frame->height = kLogicalHeight;
         frame->row_stride = kLogicalWidth * 4u;

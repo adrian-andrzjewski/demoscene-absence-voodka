@@ -108,8 +108,9 @@ void setAssemblyPresenter(bool enabled) {
 bool initPresent(void* hwnd, int winW, int winH) {
     logPrint("[d3d] initPresent(%p,%d,%d)\n", hwnd, winW, winH);
 
-    const PresentationLayout layout =
-        computePresentationLayout(winW, winH);
+    const engine::render::IntegerPresentationLayout layout =
+        engine::render::computeIntegerPresentationLayout(
+            kScreenW, kScreenH, winW, winH);
     if (!layout.valid()) {
         logPrint("[d3d] output is smaller than the 320x200 source (%dx%d)\n",
                  winW, winH);

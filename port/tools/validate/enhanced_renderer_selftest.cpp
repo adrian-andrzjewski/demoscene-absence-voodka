@@ -3318,7 +3318,9 @@ bool testAllScenePresentationAdapter() {
     VoodkaEnhancedRgbaFrameV1 rgba{};
     if (!check(vk_enhanced_take_rgba_frame(&rgba) != 0 &&
                    rgba.width == kWidth && rgba.height == kHeight &&
-                   rgba.row_stride == kWidth * 4u,
+                   rgba.row_stride == kWidth * 4u &&
+                   rgba.byte_length ==
+                       static_cast<uint64_t>(kWidth) * kHeight * 4u,
                "legacy frame adapter", "RGBA frame contract was not produced"))
         return false;
 
@@ -3762,7 +3764,9 @@ bool testDitherAndRgbaOutput(const std::string& reportDirectory) {
     if (!check(vk_enhanced_take_rgba_frame(&qualityRgba) != 0 &&
                    qualityRgba.pixels && qualityRgba.width == kWidth &&
                    qualityRgba.height == kHeight &&
-                   qualityRgba.row_stride >= kWidth * 4u,
+                   qualityRgba.row_stride >= kWidth * 4u &&
+                   qualityRgba.byte_length ==
+                       static_cast<uint64_t>(qualityRgba.row_stride) * kHeight,
                "dither quality reference", "RGBA reference frame unavailable"))
         return false;
     std::vector<uint8_t> qualityRgbaPixels(
@@ -3944,6 +3948,8 @@ bool testDitherAndRgbaOutput(const std::string& reportDirectory) {
                        rgbaFrame.version == 1 && rgbaFrame.pixels &&
                        rgbaFrame.width == kWidth && rgbaFrame.height == kHeight &&
                        rgbaFrame.row_stride == kWidth * 4u &&
+                       rgbaFrame.byte_length ==
+                           static_cast<uint64_t>(kWidth) * kHeight * 4u &&
                        rgbaFrame.format == VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB,
                    "RGBA frame contract", "completed frame metadata is invalid"))
             return false;

@@ -1706,12 +1706,22 @@ target_link_libraries(d3d11_asm_present_probe PRIVATE
 )
 add_test(NAME d3d11.asm_present_probe COMMAND d3d11_asm_present_probe)
 
+add_executable(engine_d3d11_presenter_abi_probe
+    tools/validate/engine_d3d11_presenter_abi_probe.c
+    tools/validate/engine_d3d11_presenter_abi_probe.cpp)
+target_include_directories(engine_d3d11_presenter_abi_probe PRIVATE
+    core/engine
+    core/engine/platform/win32)
+add_test(NAME engine.d3d11_presenter_abi
+    COMMAND engine_d3d11_presenter_abi_probe)
+set_tests_properties(engine.d3d11_presenter_abi PROPERTIES TIMEOUT 10)
+
 add_executable(presentation_layout_test
     tools/validate/presentation_layout_test.cpp)
 target_compile_definitions(presentation_layout_test PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(presentation_layout_test PRIVATE platform)
-target_include_directories(presentation_layout_test PRIVATE core/inc)
+target_include_directories(presentation_layout_test PRIVATE
+    core/engine/render)
 add_test(NAME presentation.layout COMMAND presentation_layout_test)
 set_tests_properties(presentation.layout PROPERTIES TIMEOUT 10)
 
@@ -1934,6 +1944,7 @@ set(VOODKA_UNIT_TESTS
     vr_object_draw.crosscheck
     vr_world_loop.crosscheck
     renderer_contract.layout
+    engine.d3d11_presenter_abi
     renderer_contract.pass_plan
     renderer_contract.mesh_plan
     renderer_contract.compatibility_profile

@@ -292,6 +292,9 @@ bool measureOutputModes(const char* cpu, uint32_t logicalProcessors,
                     if (!vk_enhanced_take_rgba_frame(&rgba) || !rgba.pixels ||
                         rgba.width != kWidth || rgba.height != kHeight ||
                         rgba.row_stride < kWidth * 4u ||
+                        rgba.byte_length <
+                            static_cast<uint64_t>(rgba.height - 1u) *
+                                rgba.row_stride + kWidth * 4u ||
                         rgba.format != VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB) {
                         std::fprintf(stderr,
                             "RGBA benchmark frame contract failed at scale=%u\n",
