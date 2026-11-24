@@ -1,6 +1,7 @@
 /* xz_decoder_runtime.c - fixed workspace and byte primitives for VOODKA. */
 
 #include <stddef.h>
+#include <stdint.h>
 
 #define VOODKA_XZ_WORKSPACE_BYTES (128u * 1024u)
 
@@ -12,6 +13,9 @@ void voodka_xz_workspace_reset(void) {
 }
 
 void *voodka_xz_alloc(size_t size) {
+    if (size > VOODKA_XZ_WORKSPACE_BYTES ||
+        g_voodka_xz_cursor > VOODKA_XZ_WORKSPACE_BYTES)
+        return (void *)0;
     const size_t aligned = (size + 15u) & ~(size_t)15u;
     if (aligned > VOODKA_XZ_WORKSPACE_BYTES - g_voodka_xz_cursor)
         return (void *)0;
@@ -34,9 +38,9 @@ void *voodka_xz_memcpy(void *dst, const void *src, size_t size) {
 void *voodka_xz_memmove(void *dst, const void *src, size_t size) {
     volatile unsigned char *d = (volatile unsigned char *)dst;
     const volatile unsigned char *s = (const volatile unsigned char *)src;
-    if (d < s) {
+    if ((uintptr_t)d < (uintptr_t)s) {
         for (size_t i = 0; i < size; ++i) d[i] = s[i];
-    } else if (d > s) {
+    } else if ((uintptr_t)d > (uintptr_t)s) {
         for (size_t i = size; i != 0; --i) d[i - 1] = s[i - 1];
     }
     return dst;

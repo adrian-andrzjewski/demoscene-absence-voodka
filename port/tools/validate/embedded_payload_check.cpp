@@ -8,8 +8,7 @@
 #include <string>
 #include <vector>
 
-extern "C" int voodka_xz_decode(const unsigned char*, unsigned int,
-                                 unsigned char*, unsigned int);
+#include "xz_decode.h"
 
 static bool readBytes(const char* path, std::vector<uint8_t>& bytes) {
     std::ifstream in(path, std::ios::binary | std::ios::ate);
@@ -106,8 +105,8 @@ int main(int argc, char** argv) {
         std::vector<uint8_t> decoded(expected.size());
         const auto start = std::chrono::steady_clock::now();
         const bool decodedOk =
-            voodka_xz_decode(payload.data() + offset, compressedSize,
-                             decoded.data(), originalSize) != 0;
+            voodka_engine_xz_decode(payload.data() + offset, compressedSize,
+                                    decoded.data(), originalSize) == VOODKA_XZ_OK;
         const auto elapsed = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - start);
         std::printf("VPK1 asset %u: %.3f ms, output=%u bytes\n", id,

@@ -194,7 +194,7 @@ if ($projectText -match '<ClCompile\s+Include=' -or
 }
 $nasmEntries = ([regex]::Matches($projectText, '<NASM\s')).Count
 if ($nasmEntries -eq 0) { Fail "generated VOODKA project contains no NASM entries" }
-Write-Host "Source graph: $nasmEntries NASM platform entries, 0 C/C++ platform entries; freestanding XZ decoder is linked separately"
+Write-Host "Source graph: $nasmEntries NASM platform entries, 0 C/C++ platform entries; freestanding Engine.XZ and Demo VPK1 C objects are linked separately"
 if ($projectText -notmatch '<EntryPointSymbol>asm_voodka_process_entry</EntryPointSymbol>') {
     Fail "generated VOODKA project does not use the native NASM process entry"
 }

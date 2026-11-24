@@ -52,6 +52,7 @@ set(VOODKA_DEMO_PLATFORM_ASM
 # historical `core/engine` directory does not make them Engine sources.
 set(VOODKA_DEMO_ASM
     "${VOODKA_EMBEDDED_ASM}"
+    ../demo/voodka/compatibility/arena_services.asm
     ../demo/voodka/compatibility/arena_contract.asm
     ../demo/voodka/compatibility/eos_dispatch.asm
     ../demo/voodka/compatibility/engine_sort.asm
@@ -176,7 +177,6 @@ add_library(voodka_demo_voodka STATIC ${VOODKA_DEMO_ASM})
 add_dependencies(voodka_demo_voodka voodka_embedded_payloads)
 target_link_libraries(voodka_demo_voodka PUBLIC
     voodka_engine_core
-    voodka_xz_decoder
     voodka_demo_object_loader)
 set_source_files_properties(
     ../demo/voodka/scenes/shared_vr/p2draw.asm

@@ -14,22 +14,16 @@ DEFAULT REL
 extern vk_arena_get
 extern vk_engine_memory_initialize_v1
 extern vk_engine_memory_shutdown_v1
-extern vk_engine_memory_allocate_v1
-extern vk_engine_memory_release_v1
-extern MessageBoxA
-extern ExitProcess
 extern voodka_embedded_payload
 extern voodka_embedded_payload_size
 extern voodka_embedded_archive_size
 extern voodka_embedded_module_size
 extern voodka_embedded_module_decoded
 extern voodka_decode_embedded_asset
+extern asm_arena_alloc
 
 global asm_arena_platform_init
 global asm_arena_platform_shutdown
-global asm_arena_base
-global asm_arena_alloc
-global asm_arena_free
 global asm_arena_load_internal_file
 global asm_arena_archive_base
 global asm_arena_archive_size
@@ -44,8 +38,6 @@ asm_arena_archive_loaded: resd 1
 
 section .rdata
 arena_embedded_path: db "embedded:vodka.dat", 0
-arena_no_memory:   db "VOODKA arena exhausted; refusing to grow.", 0
-arena_title:       db "arena", 0
 
 section .text
 
@@ -86,7 +78,7 @@ asm_arena_platform_init:
         mov     dword [rsp + 0x20], eax
         call    voodka_decode_embedded_asset
         test    eax, eax
-        jz      .decode_failed
+        jnz     .decode_failed
         mov     dword [rel asm_arena_archive_loaded], 1
 
         ; Decode the module once into its persistent BSS destination.  The
@@ -99,7 +91,7 @@ asm_arena_platform_init:
         mov     dword [rsp + 0x20], eax
         call    voodka_decode_embedded_asset
         test    eax, eax
-        jz      .decode_failed
+        jnz     .decode_failed
         mov     eax, 1
         jmp     .return
 
@@ -135,42 +127,6 @@ asm_arena_platform_shutdown:
         add     rsp, 0x20
         pop     rbp
         ret
-
-; uint8_t* asm_arena_base(void)
-asm_arena_base:
-        jmp     vk_arena_get
-
-; uint32_t asm_arena_alloc(uint32_t bytes)
-asm_arena_alloc:
-        push    rbp
-        mov     rbp, rsp
-        push    rdi
-        sub     rsp, 0x28
-        lea     rdx, [rsp + 0x20]            ; output offset after shadow space
-        call    vk_engine_memory_allocate_v1
-        test    eax, eax
-        jnz     .exhausted
-        mov     eax, dword [rsp + 0x20]
-        jmp     .done
-.done:
-        add     rsp, 0x28
-        pop     rdi
-        pop     rbp
-        ret
-.exhausted:
-        xor     ecx, ecx
-        lea     rdx, [rel arena_no_memory]
-        lea     r8, [rel arena_title]
-        mov     r9d, 0x10
-        call    MessageBoxA
-        mov     ecx, 1
-        call    ExitProcess
-        xor     eax, eax
-        jmp     .done
-
-; void asm_arena_free(uint32_t offset) -- bump allocator, intentionally no-op.
-asm_arena_free:
-        jmp     vk_engine_memory_release_v1
 
 ; uint32_t asm_arena_load_internal_file(const char* name)
 asm_arena_load_internal_file:

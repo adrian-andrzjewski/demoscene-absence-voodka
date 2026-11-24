@@ -7,8 +7,9 @@ set(VOODKA_PLATFORM_SOURCES
 
 # The shipped platform is deliberately assembly-only. Keep this invariant at
 # configure time so an accidental C/C++ source addition cannot silently put
-# runtime, STL, exception, or CRT code back into the platform target. The
-# separately linked freestanding XZ decoder is the sole C code in VOODKA.exe.
+# runtime, STL, exception, or CRT code back into the platform target. The only
+# C objects in VOODKA.exe are the freestanding Engine.XZ transform and the
+# Demo.Content VPK1 adapter; both are built without CRT dependencies.
 foreach(_voodka_production_source IN LISTS VOODKA_PLATFORM_SOURCES)
     if(_voodka_production_source MATCHES "\\.(c|cc|cpp|cxx)$")
         message(FATAL_ERROR
@@ -118,6 +119,7 @@ add_dependencies(${target} voodka_embedded_payloads)
 endfunction()
 
 configure_voodka_platform_target(VOODKA)
+target_link_libraries(VOODKA PRIVATE voodka_demo_vpk1)
 target_link_libraries(VOODKA PRIVATE voodka_engine_memory_win32_exact)
 target_compile_definitions(VOODKA PRIVATE VOODKA_ASSEMBLY_PLATFORM=1)
 

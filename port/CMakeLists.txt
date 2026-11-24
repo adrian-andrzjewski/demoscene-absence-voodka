@@ -993,7 +993,8 @@ add_test(NAME audio.live_ring
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
 
 # ---- platform layer + assembly core -----------------------------------------
-add_subdirectory(core/xz_decoder)
+add_subdirectory(core/engine/assets/xz)
+add_subdirectory(demo/voodka/content)
 add_subdirectory(core)
 target_link_libraries(v3d_crosscheck PRIVATE voodka_engine_asset_views)
 target_include_directories(v3d_crosscheck PRIVATE
@@ -1022,8 +1023,24 @@ add_test(NAME embedded.payload
                  "${VOODKA_MOD}"
                  "${VOODKA_PAYLOAD}")
 set_tests_properties(embedded.payload PROPERTIES LABELS unit TIMEOUT 30)
-target_link_libraries(embedded_payload_check PRIVATE voodka_xz_decoder)
+target_link_libraries(embedded_payload_check PRIVATE voodka_engine_xz)
 add_dependencies(embedded_payload_check VOODKA voodka_embedded_payloads)
+
+# The Engine transform has a tiny independent fixture so its bounded stream
+# behavior stays verifiable without Demo container policy.
+add_executable(engine_xz_decode_probe
+    tools/validate/engine_xz_decode_probe.cpp)
+target_link_libraries(engine_xz_decode_probe PRIVATE voodka_engine_xz)
+add_test(NAME engine.xz_decode COMMAND engine_xz_decode_probe)
+set_tests_properties(engine.xz_decode PROPERTIES TIMEOUT 10)
+
+# Exercise the production Demo VPK1 router against both valid and malformed
+# fixed-container fixtures, independently of executable startup.
+add_executable(vpk1_decode_probe
+    tools/validate/vpk1_decode_probe.cpp)
+target_link_libraries(vpk1_decode_probe PRIVATE voodka_demo_vpk1)
+add_test(NAME demo.vpk1_decode COMMAND vpk1_decode_probe)
+set_tests_properties(demo.vpk1_decode PROPERTIES TIMEOUT 10)
 
 # Standalone no-CRT validation probe for the native x64 Win32/thread substrate.
 add_executable(win32_runtime_probe WIN32
@@ -1105,6 +1122,7 @@ target_include_directories(win32_arena_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(win32_arena_probe PRIVATE
     voodka_runtime_test_support
+    voodka_demo_vpk1
     voodka_engine_memory_win32_exact
     kernel32 user32)
 add_test(NAME win32.arena_service COMMAND win32_arena_probe)
@@ -1799,6 +1817,8 @@ set(VOODKA_UNIT_TESTS
     vodka.asset_ids
     vodka.archive_view
     toolset.world_archive
+    engine.xz_decode
+    demo.vpk1_decode
     engine.crosscheck
     engine.asset_views
     txtr.crosscheck
@@ -2171,7 +2191,8 @@ add_custom_target(voodka_area_engine
     DEPENDS voodka_engine_core voodka_engine_win32
             voodka_engine_memory_win32_exact
             voodka_engine_memory_win32_reference
-            voodka_engine_asset_views)
+            voodka_engine_asset_views
+            voodka_engine_xz)
 add_custom_target(voodka_area_exact DEPENDS VOODKA)
 add_custom_target(voodka_area_reference DEPENDS VOODKA_REFERENCE)
 add_custom_target(voodka_area_viewers
