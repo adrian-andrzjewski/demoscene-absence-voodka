@@ -388,13 +388,16 @@ The `render.assembly_p4_fullframe` integration test explicitly selects
 exact production rasterizer with the exact reference model after the enhanced
 renderer became the default.
 
-With Python available, the current local matrix registers 129 tests: 56 unit
-tests, 72 integration tests, and one unlabelled layout test. The last complete
-matrix before E02a registered 128 tests and reported 127 passed and one skipped
-because `pal.repro` requires archival P3/P4/P8 OMF inputs that are absent from
-this checkout. E02a's Release Area Engine build passed; `engine.asset_views`,
-`v3d.crosscheck`, `v3d.viewer_parse`, and `virtual.load` passed 4/4. CMake
-configuration is Python-optional; the
+With Python available, the current local matrix registers 154 tests: 66 unit
+tests, 87 integration tests, and one unlabelled layout test. The full Release
+and Debug matrices each report 153 passed and one skipped because `pal.repro`
+requires archival P3/P4/P8 OMF inputs that are absent from this checkout. The
+Debug matrix passed on a complete rerun after one initial transient
+`audio.reference_libxmp_headless_selfcheck` failure; that test passed alone and
+in the full rerun. The Engine C++ D3D11 provider has a direct live probe
+(`engine.d3d11_presenter_live`) with two output sizes and full indexed/RGBA
+readback checks; the reference assembly presenter is covered by separate P1-P8
+scene smokes. CMake configuration is Python-optional; the
 Python-driven checks are omitted when no interpreter is available.
 Payload-consuming build areas still require Python for compression.
 The opt-in renderer performance tests are not part of these counts; enabling
@@ -607,6 +610,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `audio_live_wasapi_probe --stress` | Phase 2P three-seek live stress across one producer/ring/WASAPI worker, segment PCM/timeline validation, and clean teardown (CTest `audio.live_wasapi_stress`) |
 | `audio_live_wasapi_probe --longrun` | Phase 2Q sustained 15-second assembly producer/ring/WASAPI transfer and teardown gate (CTest `audio.live_wasapi_longrun`) |
 | `d3d11_asm_present_probe` | Engine indexed-view validation, padded-row upload, RGB6 palette conversion, GPU readback/scaling/bars, Present, and Release gate (CTest `d3d11.asm_present_probe`) |
+| `engine_d3d11_presenter_probe` | Direct live checks of the Engine C++ D3D11 provider: invalid-view rejection, padded INDEX8/RGB6 and RGBA uploads, full backbuffer readback at 640x400 and 1920x1080, and indexed recovery after RGBA rejection (CTest `engine.d3d11_presenter_live`; requires desktop/D3D11) |
 | `win32_runtime_probe` | Phase 3A no-CRT NASM process, HWND/WndProc, message pump, worker/event, exception-filter registration, and teardown gate (CTest `win32.runtime_probe`) |
 | `win32_crash_probe` | Phase 3B.6.2 synthetic `EXCEPTION_POINTERS`/Win64 varargs witness for the production NASM crash formatter (CTest `win32.crash_report`) |
 | `win32_log_probe` | Phase 3B.6.3 production NASM file sink, critical section, flush/close, and on-disk marker witness (CTest `win32.log_sink`) |

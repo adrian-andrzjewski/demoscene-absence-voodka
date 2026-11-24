@@ -1718,6 +1718,21 @@ add_test(NAME engine.d3d11_presenter_abi
     COMMAND engine_d3d11_presenter_abi_probe)
 set_tests_properties(engine.d3d11_presenter_abi PROPERTIES TIMEOUT 10)
 
+# Live Toolset witness for the Engine C++ provider: invalid views, padded rows,
+# RGB6/indexed output, optional RGBA output, readback layout, bars and scaling.
+add_executable(engine_d3d11_presenter_probe
+    tools/validate/engine_d3d11_presenter_probe.cpp)
+target_compile_definitions(engine_d3d11_presenter_probe PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(engine_d3d11_presenter_probe PRIVATE
+    core/engine
+    core/engine/platform/win32)
+target_link_libraries(engine_d3d11_presenter_probe PRIVATE
+    voodka_engine_d3d11_presenter_win32 ole32 user32)
+add_test(NAME engine.d3d11_presenter_live
+    COMMAND engine_d3d11_presenter_probe)
+set_tests_properties(engine.d3d11_presenter_live PROPERTIES TIMEOUT 120)
+
 add_executable(presentation_layout_test
     tools/validate/presentation_layout_test.cpp)
 target_compile_definitions(presentation_layout_test PRIVATE
@@ -1887,6 +1902,13 @@ foreach(part RANGE 1 8)
                      --part ${part} --auto-close-ms 2500)
     set_tests_properties(render.enhanced_p${part}_scene PROPERTIES TIMEOUT 30)
 endforeach()
+foreach(part RANGE 1 8)
+    add_test(NAME render.reference_assembly_p${part}_scene
+             COMMAND VOODKA_REFERENCE --libxmp-audio --asm-present
+                     --part ${part} --auto-close-ms 2500)
+    set_tests_properties(render.reference_assembly_p${part}_scene PROPERTIES
+        TIMEOUT 30)
+endforeach()
 add_test(NAME render.exact_opt_out
          COMMAND VOODKA_REFERENCE --libxmp-audio --renderer=exact
                  --part 1 --auto-close-ms 1500)
@@ -2030,6 +2052,7 @@ set(VOODKA_INTEGRATION_TESTS
     audio.workers
     d3d11.asm_probe
     d3d11.asm_present_probe
+    engine.d3d11_presenter_live
     audio.wasapi_asm_probe
     audio.thread_asm_probe
     audio.pcm_thread_probe
@@ -2059,6 +2082,14 @@ set(VOODKA_INTEGRATION_TESTS
     render.enhanced_p6_scene
     render.enhanced_p7_scene
     render.enhanced_p8_scene
+    render.reference_assembly_p1_scene
+    render.reference_assembly_p2_scene
+    render.reference_assembly_p3_scene
+    render.reference_assembly_p4_scene
+    render.reference_assembly_p5_scene
+    render.reference_assembly_p6_scene
+    render.reference_assembly_p7_scene
+    render.reference_assembly_p8_scene
     render.enhanced_fxaa_post_filter
     render.exact_opt_out
     audio.production_reference_rejected)
@@ -2212,6 +2243,7 @@ set_property(TEST
     win32.runtime_probe
     d3d11.asm_probe
     d3d11.asm_present_probe
+    engine.d3d11_presenter_live
     audio.assembly_demo_oko_szklo
     render.assembly_p4_scene
     render.assembly_p2_scene
@@ -2230,11 +2262,20 @@ set_property(TEST
     render.enhanced_p6_scene
     render.enhanced_p7_scene
     render.enhanced_p8_scene
+    render.reference_assembly_p1_scene
+    render.reference_assembly_p2_scene
+    render.reference_assembly_p3_scene
+    render.reference_assembly_p4_scene
+    render.reference_assembly_p5_scene
+    render.reference_assembly_p6_scene
+    render.reference_assembly_p7_scene
+    render.reference_assembly_p8_scene
     APPEND PROPERTY LABELS "requires-desktop")
 
 set_property(TEST
     d3d11.asm_probe
     d3d11.asm_present_probe
+    engine.d3d11_presenter_live
     audio.assembly_demo_oko_szklo
     render.assembly_p4_scene
     render.assembly_p2_scene
@@ -2252,6 +2293,14 @@ set_property(TEST
     render.enhanced_p6_scene
     render.enhanced_p7_scene
     render.enhanced_p8_scene
+    render.reference_assembly_p1_scene
+    render.reference_assembly_p2_scene
+    render.reference_assembly_p3_scene
+    render.reference_assembly_p4_scene
+    render.reference_assembly_p5_scene
+    render.reference_assembly_p6_scene
+    render.reference_assembly_p7_scene
+    render.reference_assembly_p8_scene
     render.exact_opt_out
     APPEND PROPERTY LABELS "requires-d3d11")
 
