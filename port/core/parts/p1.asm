@@ -51,7 +51,7 @@ extern eos_dispatch
 extern white
 extern len
 
-; engine surfaces (engine.asm)
+; legacy geometry/sort compatibility surfaces (voodka_legacy_geometry_sort.asm)
 extern shape_addr
 extern srot_addr
 extern n_addr

@@ -1512,7 +1512,7 @@ evidence and run results are recorded in the corresponding checklist sections.
 
 | Area | Original source | Port implementation / contract |
 |---|---|---|
-| Shared engine | `demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM`, `MROTATE.PM`, `PERSP.PM`, `BITSORT.PM` | `port/core/engine/engine.asm`, `mrotate.asm`, `persp.asm` |
+| Shared engine | `demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM`, `MROTATE.PM`, `PERSP.PM`, `BITSORT.PM` | `port/demo/voodka/compatibility/voodka_legacy_geometry_sort.asm`, `mrotate.asm`, `persp.asm` |
 | Demo object materialization | `CODE/INC/OBJECTS.PM`, `NORMALS.PM` | `port/demo/voodka/content/object_loader.asm`, `object_normals.asm` |
 | VR worlds | `CODE/INC/VIRTUAL.INC`, `VIRTUAL2.INC`, `OBJECTS.PM`, `OBJECTS2.PM`, `CODE/P2/P2.AS^`, `CODE/P5/P5.AS^` | Engine: `port/core/engine/{vprep,vrot,vvis}.asm`; Demo: `port/demo/voodka/scenes/shared_vr/{p2loop,p2draw}.asm`, `port/demo/voodka/scenes/p2/{p2path,p2world}.asm`, `port/core/parts/{p2,p5}.asm` |
 | Shared textured face | `CODE/INC/TXTR.ASM`; P1 and `OBJECTS.PM` calls | `port/core/engine/txtr.asm`; `port/core/parts/p1.asm` |

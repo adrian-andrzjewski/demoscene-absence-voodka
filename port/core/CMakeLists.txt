@@ -20,6 +20,8 @@ set(VOODKA_ENGINE_MATH_KERNEL_ASM
     engine/math/cpu_dispatch.asm
     engine/math/visibility_q15.asm
     engine/math/stable_depth_sort_q15.asm
+    engine/math/sqrt3_u32.asm
+    engine/math/vertex_normals_q15.asm
 )
 set(VOODKA_ENGINE_MATH_ASM
     ${VOODKA_ENGINE_MATH_KERNEL_ASM}
@@ -83,6 +85,7 @@ set(VOODKA_DEMO_ASM
     ../demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
     ../demo/voodka/scenes/shared_vr/engine_math_compat.asm
     ../demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
+    ../demo/voodka/compatibility/voodka_mesh_normals_adapter.asm
     eos_replace/win32_app_wndproc.asm
     eos_replace/win32_app_window.asm
     eos_replace/win32_app_host.asm
@@ -104,7 +107,7 @@ set(VOODKA_DEMO_ASM
     eos_replace/boot.asm
     eos_replace/toonel.asm
     inc/globals.asm
-    engine/engine.asm
+    ../demo/voodka/compatibility/voodka_legacy_geometry_sort.asm
     engine/txtr.asm
     engine/persp.asm
     engine/v2d.asm
@@ -137,11 +140,19 @@ add_dependencies(voodka_engine_core voodka_sin)
 set_source_files_properties(${VOODKA_ENGINE_MATH_KERNEL_ASM} PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/math/engine_math_abi.inc")
 set_source_files_properties(
+    engine/math/vertex_normals_q15.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/math/vertex_normals_abi.inc")
+set_source_files_properties(
     ../demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
     ../demo/voodka/scenes/shared_vr/engine_math_compat.asm
     ../demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/engine/math/engine_math_abi.inc")
+set_source_files_properties(
+    ../demo/voodka/compatibility/voodka_mesh_normals_adapter.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/math/vertex_normals_abi.inc")
 
 add_library(voodka_engine_win32 STATIC ${VOODKA_ENGINE_WIN32_ASM})
 target_include_directories(voodka_engine_win32 PRIVATE
@@ -424,10 +435,11 @@ set(_voodka_demo_eos_compat_inputs
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/eos.inc"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/win64_eos_abi.inc")
 set(_voodka_demo_eos_compat_consumers ${VOODKA_DEMO_ASM})
-list(REMOVE_ITEM _voodka_demo_eos_compat_consumers engine/engine.asm)
+list(REMOVE_ITEM _voodka_demo_eos_compat_consumers
+    ../demo/voodka/compatibility/voodka_legacy_geometry_sort.asm)
 set_property(SOURCE ${_voodka_demo_eos_compat_consumers} APPEND PROPERTY OBJECT_DEPENDS
     "${_voodka_demo_eos_compat_inputs}")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/engine/engine.asm"
+set_source_files_properties(../demo/voodka/compatibility/voodka_legacy_geometry_sort.asm
     PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/sort_contract.inc")
 set_source_files_properties(../demo/voodka/compatibility/engine_sort.asm
     PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/sort_contract.inc")

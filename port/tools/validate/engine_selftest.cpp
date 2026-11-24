@@ -1,6 +1,7 @@
-// engine_selftest.cpp - cross-checks the ported NASM engine (engine.asm)
-// against a C++ reference of the same algorithms, using exact 32-bit integer
-// arithmetic. Exercises sqrt, rotate_shape (matrix + apply), n_calc, and the
+// engine_selftest.cpp - cross-checks Engine.Core and Demo legacy geometry
+// assembly against C++ references of the same algorithms, using exact 32-bit integer
+// arithmetic. Exercises sqrt, rotate_shape (matrix + apply), the Demo n_calc
+// adapter over Engine.Core, and the
 // radix sort through the MS-x64 shim (engine_selftest.asm).
 //
 // Exit code 0 = pass; nonzero = mismatch.
@@ -17,6 +18,7 @@
 extern "C" void ts_set_code32(uint64_t base);
 extern "C" int  ts_sqrt(int x);
 extern "C" void ts_n_calc(void);
+extern "C" void ts_get_counts(uint32_t* points, uint32_t* faces);
 extern "C" void ts_rotate_shape(void);
 extern "C" void ts_set_globals(uint32_t shape, uint32_t srot, uint32_t n, uint32_t nrot,
                                uint32_t inc, uint32_t con, uint32_t sort,
@@ -43,8 +45,9 @@ static uint32_t aalloc(size_t n) {
     return off;
 }
 
-// ---- reference sqrt (mirror engine.asm) --------------------------------------
+// ---- reference sqrt (legacy three-step estimate) ----------------------------
 static uint32_t refSqrt(uint32_t x) {
+    if (x == 0) return 0;
     uint32_t e = x;
     uint32_t c = 31;
     while (c && !(x >> c)) c--;          // c = floor(log2(x))  (bsr)
@@ -151,7 +154,8 @@ int main() {
     check("rotate_shape", okRot);
 
     // ---- n_calc (on a tetrahedron) ----
-    // shape: 4 verts; con: 4 faces (each 3 vert indices)
+    // shape: 4 vertices; source faces use vertex indices. Production prepare
+    // encodes each face index as vertex_index << 1 before calling n_calc.
     std::vector<int16_t> tverts = {
            0,    0,  100,
          100,    0, -100,
@@ -164,6 +168,10 @@ int main() {
         {0,2,3},
         {1,2,3},
     };
+    uint16_t preparedTf[4][3] = {};
+    for (size_t f = 0; f < 4; ++f)
+        for (size_t k = 0; k < 3; ++k)
+            preparedTf[f][k] = static_cast<uint16_t>(tf[f][k] << 1);
     uint32_t sh2 = aalloc(tverts.size()*2);
     std::memcpy(arena+sh2, tverts.data(), tverts.size()*2);
     uint32_t con2 = aalloc(4*6);
@@ -173,18 +181,22 @@ int main() {
     std::memset(arena+n2, 0, 4*6);
     std::memset(arena+inc2, 0, 4*2);
     ts_set_len(80);       // normal-scale constant (per-part value)
+    std::memcpy(arena+con2, preparedTf, sizeof preparedTf);
     ts_set_globals(sh2, 0, n2, 0, inc2, con2, 0, 4, 4);
     ts_n_calc();
+    uint32_t pointsAfter = 0, facesAfter = 0;
+    ts_get_counts(&pointsAfter, &facesAfter);
+    check("n_calc counts preserved", pointsAfter == 4 && facesAfter == 4);
 
-    // exact C++ reference mirroring the original n_calc step-by-step using its
-    // quirky addressing: shape read at byte v*3 (overlaps!), inc write at byte v,
-    // then finalize reads inc word at byte v*2, n writes at byte v*3 and
-    // finalize reads n words at byte v*6. Raw byte arrays reproduce the overlap.
+    // Exact C++ reference for the prepared Demo face encoding. After shifting
+    // each index right by one, all three views use conventional 6/6/2-byte
+    // vertex/normal/count strides. The Engine kernel retains 32-bit wrapping,
+    // signed-word accumulation, and the historical three-step sqrt estimate.
     {
         std::vector<uint8_t> shb(tverts.size()*2, 0);
         std::memcpy(shb.data(), tverts.data(), tverts.size()*2);
-        std::vector<uint8_t> incb(16, 0);       // mirrors inc_addr arena
-        std::vector<uint8_t> nab(64, 0);        // mirrors n_addr arena
+        std::vector<uint8_t> incb(4 * 2, 0);
+        std::vector<uint8_t> nab(4 * 6, 0);
         auto rdw = [](const std::vector<uint8_t>& p, size_t b) -> int16_t {
             return (int16_t)(uint16_t)(p[b] | (p[b+1] << 8));
         };
@@ -196,7 +208,7 @@ int main() {
             int64_t sx[3], sy[3], sz[3];
             for (int k = 0; k < 3; k++) {
                 int v = tf[f][k];
-                size_t vb = (size_t)v * 3;               // byte v*3 (overlapping!)
+                size_t vb = (size_t)v * 6;
                 sx[k] = rdw(shb, vb);     sy[k] = rdw(shb, vb+2);   sz[k] = rdw(shb, vb+4);
                 sx[k] = (int16_t)sx[k] >> 4;
                 sy[k] = (int16_t)sy[k] >> 4;
@@ -222,15 +234,15 @@ int main() {
             int32_t nz = (int32_t)(((int64_t)n_z * 80) / ecx) & 0xFFFF;
             for (int k = 0; k < 3; k++) {
                 int v = tf[f][k];
-                // inc: byte-offset write; n: write at byte v*3, words +0,+2,+4
-                wrw(incb, v, (int16_t)(rdw(incb, v) + 1));
-                size_t nb = (size_t)v * 3;
+                wrw(incb, (size_t)v * 2,
+                    (int16_t)(rdw(incb, (size_t)v * 2) + 1));
+                size_t nb = (size_t)v * 6;
                 wrw(nab, nb,   (int16_t)(rdw(nab, nb)   + (int16_t)nx));
                 wrw(nab, nb+2, (int16_t)(rdw(nab, nb+2) + (int16_t)ny));
                 wrw(nab, nb+4, (int16_t)(rdw(nab, nb+4) + (int16_t)nz));
             }
         }
-        // finalize: read inc word at byte v*2, divide n words at byte v*6
+        // Finalize the canonical per-vertex incidence and normal views.
         for (int v = 0; v < 4; v++) {
             int16_t c = rdw(incb, (size_t)v * 2);
             if (c) {
@@ -260,7 +272,7 @@ int main() {
     std::memcpy(arena+srt, SORTDATA, N*4);
     // sort_addr points at the array; sort_mem (radix scratch) is in engine;
     // prep_sort isn't wired into the shim, so provide scratch manually:
-    // addr_tab lives inside engine.asm globals -> handled via prep_sort normally.
+    // addr_tab lives beside the legacy sort globals -> handled via prep_sort normally.
     // For the test we set engine.sort_mem + addr_tab via ts_set_sortmem.
     uint32_t sm = aalloc(1200*16*4);
     ts_set_sortmem(sm);

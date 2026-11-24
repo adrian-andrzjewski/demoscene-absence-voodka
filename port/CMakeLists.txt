@@ -257,16 +257,18 @@ set_source_files_properties("${VOODKA_SIN}" PROPERTIES GENERATED TRUE)
 add_custom_target(voodka_sin DEPENDS "${VOODKA_SIN}")
 
 # ---- engine cross-check test ------------------------------------------------
-# engine_selftest: C++ reference vs the ported NASM engine (engine.asm --
-# through a small MS-x64 shim that adapts the original's register-global
-# calling convention). Validates sqrt / rotate_shape / n_calc / radix sort.
+# engine_selftest: C++ reference vs the Demo legacy geometry/sort module
+# through a small MS-x64 shim that adapts the register-global convention.
+# Validates Engine sqrt / Demo rotate_shape / n_calc adapter / radix sort.
 add_library(engine_core_objects STATIC
-    core/engine/engine.asm
+    demo/voodka/compatibility/voodka_legacy_geometry_sort.asm
     core/engine/engine_selftest.asm
+    demo/voodka/compatibility/voodka_mesh_normals_adapter.asm
 )
 target_include_directories(engine_core_objects PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine")
-set_source_files_properties("${CMAKE_SOURCE_DIR}/core/engine/engine.asm" PROPERTIES
+    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/core/engine/math")
+set_source_files_properties("${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_geometry_sort.asm" PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/sort_contract.inc")
 
 add_executable(engine_selftest tools/validate/engine_selftest.cpp)
@@ -274,6 +276,24 @@ target_compile_definitions(engine_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(engine_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(engine_selftest PRIVATE engine_core_objects voodka_engine_core)
 add_test(NAME engine.crosscheck COMMAND engine_selftest)
+
+# Engine.Core's bounded normal view is cross-checked independently of the
+# Demo adapter; the paired C/C++ probe verifies both public language ABIs.
+add_executable(engine_vertex_normals_selftest
+    tools/validate/engine_vertex_normals_selftest.cpp)
+target_include_directories(engine_vertex_normals_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine/math")
+target_link_libraries(engine_vertex_normals_selftest PRIVATE voodka_engine_core)
+add_test(NAME engine.vertex_normals_crosscheck
+         COMMAND engine_vertex_normals_selftest)
+
+add_executable(engine_vertex_normals_abi_probe
+    tools/validate/engine_vertex_normals_abi_probe.c
+    tools/validate/engine_vertex_normals_abi_probe.cpp)
+target_include_directories(engine_vertex_normals_abi_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine/math")
+target_link_libraries(engine_vertex_normals_abi_probe PRIVATE voodka_engine_core)
+add_test(NAME abi.engine_vertex_normals COMMAND engine_vertex_normals_abi_probe)
 
 # txtr_selftest: C++ reference vs the ported texture-mapped triangle rasterizer
 # (txtr.asm tm_face) through a second small shim. Compares byte-for-byte.
@@ -1933,6 +1953,8 @@ set(VOODKA_UNIT_TESTS
     audio.engine_runtime
     abi.engine_audio_runtime
     engine.crosscheck
+    engine.vertex_normals_crosscheck
+    abi.engine_vertex_normals
     engine.asset_views
     txtr.crosscheck
     palette.crosscheck
@@ -2096,6 +2118,7 @@ endfunction()
 
 voodka_label_acceptance(math-kernel-equality
     engine.crosscheck
+    engine.vertex_normals_crosscheck
     txtr.crosscheck
     toonel.crosscheck
     mrotate.crosscheck

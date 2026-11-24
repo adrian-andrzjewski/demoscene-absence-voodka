@@ -69,10 +69,10 @@ The native build exposes source-owned Engine, Demo, and Toolset archives:
 
 | Target | Current owner |
 |---|---|
-| `voodka_engine_core` | OS-independent NASM MOD parser/tracker, module validator, fixed audio storage/tables, seek-index primitive, mixer, event/voice state, PCM and ring code. |
+| `voodka_engine_core` | OS-independent NASM audio runtime primitives plus reusable fixed-point transform, visibility/depth-sort, bounded vertex-normal, and integer-square-root kernels with C/NASM contracts. |
 | `voodka_engine_win32` | Win32 audio runtime state/coordinator, producer, WASAPI worker, synchronization/seek transactions, and D3D11 indexed presenter; links Engine.Core and Windows libraries. |
 | `voodka_engine_audio_stream_win32` | Versioned callback-driven S16 stereo WASAPI stream for C++ reference hosts; owns COM/endpoint/thread lifetime, endpoint PCM/float conversion, and device counters. The shipped exact product does not link this target. |
-| `voodka_demo_voodka` | 67 COFF objects for P1-P8 and shared scene code, Demo audio compatibility adapters, exact EOS/Win32 compatibility, and content startup. |
+| `voodka_demo_voodka` | 65 COFF objects for P1-P8 and shared scene code, Demo audio compatibility adapters, exact EOS/Win32 compatibility, content startup, and legacy geometry adapters. |
 | `voodka_demo_reference` | 21 reference C++ host, Demo.Reference libxmp source (`demo/voodka/reference/audio_libxmp.cpp`), enhanced-renderer, and scene-policy sources; private libxmp dependency. The product root links the Engine PCM stream separately. |
 | `VOODKA`, `VOODKA_REFERENCE` | Product composition roots that link the Engine/Demo archives with their exact or reference bridge sources. |
 | `voodka_runtime_test_support` | Test-only interface for cross-subsystem probes; not linked by either product. |

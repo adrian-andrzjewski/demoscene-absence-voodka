@@ -1,6 +1,6 @@
 ; p3.asm - NASM x64 port of CODE/P3/P3.ASM  (part 3: twisted landscape + tunnel).
 ;
-; Faithful port. tunel + wygibasy (P3) uses the oko + szklo (P1)-style ENGINE part: same engine.asm reuse (shape/
+; Faithful port. tunel + wygibasy (P3) uses the oko + szklo (P1) legacy geometry module (shape/
 ; con/n_calc/rotate_shape/rotate_normals/bit_sort/sort + a textured-triangle
 ; show/face).  Two extras:
 ;   - tooneling : the background tunnel, sampling the shared _tableToonel u/v
@@ -62,7 +62,7 @@ extern vk_enhanced_submit_camera_triangle_v2
 extern vk_enhanced_transform_scene_vertices_v1
 extern vk_enhanced_end_frame
 
-; engine surfaces (engine.asm) - same globals used by oko + szklo/swiatynia city (P1/P2)
+; legacy geometry/sort surfaces - same globals used by oko + szklo/swiatynia city (P1/P2)
 extern shape_addr
 extern srot_addr
 extern n_addr

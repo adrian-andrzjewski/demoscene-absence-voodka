@@ -1,11 +1,11 @@
-; engine_selftest.asm - MS-x64 ABI shim over the ported engine routines so a
-; C++ test can drive them (engine.asm uses the original's register-global
-; calling convention, not the Win64 ABI). Also provides Code32_addr + seeds it
-; to a caller-supplied arena so the engine's offset+base model works standalone.
+; engine_selftest.asm - MS-x64 ABI shim over the Engine.Core and Demo legacy
+; geometry routines. The Demo module uses the original register-global
+; convention, not the Win64 ABI. This test shim also provides Code32_addr and
+; seeds it to a caller-supplied arena for standalone offset-based checks.
 ;
 ; Defines (MS x64):
 ;   void ts_set_code32(uint64_t base)
-;   int  ts_sqrt(int x)                       ; eax=src, ecx=out -> returns ecx
+;   int  ts_sqrt(int x)                       ; calls the Engine.Core ABI
 ;   void ts_set_sortmem(uint32_t mem_off)
 ;   void ts_rotate_shape(void)                 ; uses globals
 ;   void ts_n_calc(void)
@@ -43,7 +43,7 @@ extern n_calc
 extern rotate_shape
 extern rotate_normals
 extern sort
-extern sqrt
+extern vk_engine_sqrt3_u32_v1
 
 section .text
 
@@ -54,9 +54,12 @@ ts_set_code32:
 
 global ts_sqrt
 ts_sqrt:
-        mov     eax, ecx
-        call    sqrt
-        mov     eax, ecx
+        push    rbp
+        mov     rbp, rsp
+        sub     rsp, 0x20
+        call    vk_engine_sqrt3_u32_v1
+        mov     rsp, rbp
+        pop     rbp
         ret
 
 ; ts_n_calc at current globals
@@ -64,10 +67,19 @@ global ts_n_calc
 ts_n_calc:
         push    rbp
         mov     rbp, rsp
-        sub     rsp, 0x28
+        sub     rsp, 0x20
         call    n_calc
         mov     rsp, rbp
         pop     rbp
+        ret
+
+; ts_get_counts(uint32_t* points_out, uint32_t* faces_out)
+global ts_get_counts
+ts_get_counts:
+        mov     eax, [rel points]
+        mov     [rcx], eax
+        mov     eax, [rel faces]
+        mov     [rdx], eax
         ret
 
 global ts_rotate_shape
