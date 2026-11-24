@@ -48,13 +48,14 @@ vk_platform_arena_base_impl:
 vk_platform_arena_size_impl:
         jmp     asm_arena_size
 
-; bool vk::platformInit(void)
+; bool vk::platformInit(uint32_t reservedPrefixBytes)
 vk_platform_init_impl:
         push    rbp
         mov     rbp, rsp
         push    r12
         sub     rsp, 0x28
 
+        mov     edx, ecx                    ; reserved prefix supplied by the product root
         xor     ecx, ecx                    ; repository fallback is unused
         call    asm_arena_platform_init
         test    eax, eax

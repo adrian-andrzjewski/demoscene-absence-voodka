@@ -51,6 +51,13 @@ paths, water/bump data, MOD, presentation conversion) see
   (parts draw here; the old `_screen`) and framebuffer `0x20000` (presented;
   the old `0xA0000`). The shared `platform_abi.h` exposes only the bounded
   arena/provider API.
+- The arena provider accepts a reserved-prefix byte count from the product
+  composition root instead of embedding VOODKA policy. Exact and reference
+  VOODKA pass the Demo compatibility value `0x40000`; VIRTUAL passes zero.
+  Prefixes must be 16-byte aligned and smaller than the 64 MiB arena. Repeating
+  initialization with the active prefix is idempotent; a conflicting prefix
+  fails without changing the active arena. Shutdown resets provider prefix and
+  archive-cache state before reinitialization.
 - Allocation is a 16-byte-aligned, zeroing bump allocator (`arenaAlloc`); free
   is a no-op, matching the original EOS usage pattern (parts allocate, nobody
   frees mid-part). Exhaustion keeps the existing fatal termination path because

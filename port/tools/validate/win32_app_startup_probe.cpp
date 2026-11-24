@@ -33,6 +33,7 @@ struct State {
     int lifecycleClose = 0;
     int automationPause = 0;
     int automationClose = 0;
+    uint32_t reservedPrefixBytes = 0;
 };
 
 State g;
@@ -57,7 +58,7 @@ vk::AppStartupConfig config() {
     static const char timeline[] = "timeline.raw";
     static const char music[] = "amnezja2.mod";
     return {reinterpret_cast<void*>(0x1234), rec, diag, timeline, music,
-            1, 0, 1, 125, 900};
+            1, 0, 1, 125, 900, 0x00012340u};
 }
 
 } // namespace
@@ -68,7 +69,11 @@ extern "C" void vk_app_progress_init(void* hwnd) {
 extern "C" int vk_app_input_init(void* hwnd) {
     mark('I'); g.hwnd = hwnd; return g.inputResult;
 }
-extern "C" int vk_app_platform_init() { mark('A'); return g.platformResult; }
+extern "C" int vk_app_platform_init(uint32_t reservedPrefixBytes) {
+    mark('A');
+    g.reservedPrefixBytes = reservedPrefixBytes;
+    return g.platformResult;
+}
 extern "C" int vk_app_quit_requested() { mark('Q'); return g.quitResult; }
 extern "C" void vk_app_shutdown_all() { mark('S'); }
 extern "C" void vk_app_shutdown_and_exit() { mark('X'); }
@@ -124,6 +129,7 @@ int main() {
         g.timeline != startup.timelinePath || g.rec != startup.recDir ||
         g.music != startup.musicPath || g.diag != startup.diagDir ||
         g.audioMode != 1 || g.audioRate != 44100 || g.presenter != 1 ||
+        g.reservedPrefixBytes != startup.arenaReservedPrefixBytes ||
         g.presentWidth != 1280 || g.presentHeight != 800 ||
         g.lifecyclePause != 125 || g.lifecycleClose != 900 ||
         g.automationPause != 125 || g.automationClose != 900) return 1;

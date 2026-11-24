@@ -14,7 +14,7 @@ uint32_t g_logCalls = 0;
 
 extern "C" uint32_t asm_arena_load_internal_file(const char* name) {
     g_lastName = name;
-    return name && name[0] == 'v' ? 0x00040000u : 0;
+    return name && name[0] == 'v' ? 0x00012340u : 0;
 }
 
 extern "C" uint8_t* asm_input_key_map() {
@@ -36,7 +36,7 @@ int main() {
     const char valid[] = "voodka.dat";
     const char invalid[] = "missing.dat";
 
-    ok &= check(vk_load_internal_file(valid) == 0x00040000u,
+    ok &= check(vk_load_internal_file(valid) == 0x00012340u,
                 "file offset forwards unchanged");
     ok &= check(g_lastName == valid,
                 "file name pointer forwards unchanged");

@@ -67,6 +67,7 @@ asm_voodka_initialize_subsystems:
         jmp     .done
 .input_ok:
 
+        mov     ecx, [r12 + VOODKA_APP_CFG_ARENA_RESERVED_PREFIX]
         call    vk_app_platform_init
         test    eax, eax
         jnz     .platform_ok

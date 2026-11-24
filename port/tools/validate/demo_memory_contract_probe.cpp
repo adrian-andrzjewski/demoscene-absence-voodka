@@ -9,10 +9,12 @@
 extern "C" const std::uint32_t voodka_demo_memory_contract_manifest[];
 
 int main() {
+    static_assert(voodka::demo::memory::kArenaReservedPrefixBytes == 0x00040000u);
     static_assert(voodka::demo::memory::kBackbufferOffset == 0x00010000u);
     static_assert(voodka::demo::memory::kFramebufferOffset == 0x00020000u);
 
     const std::uint32_t expected[] = {
+        voodka::demo::memory::kArenaReservedPrefixBytes,
         voodka::demo::memory::kBackbufferOffset,
         voodka::demo::memory::kFramebufferOffset,
         0xffffffffu,

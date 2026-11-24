@@ -2,6 +2,7 @@
 
 #include "platform_abi.h"
 #include "demo_entry.h"
+#include "demo_memory_contract.h"
 #include <cstdint>
 #include <cstring>
 
@@ -96,7 +97,10 @@ int main() {
         std::strcmp(g.startup.musicPath, "override.mod") != 0 ||
         g.startup.asmAudio != 0 || g.startup.referenceAudio != 1 ||
         g.startup.asmPresenter != 1 || g.startup.autoPauseMs != 125 ||
-        g.startup.autoCloseMs != 900 || g.runBase != 0x10000000ull ||
+        g.startup.autoCloseMs != 900 ||
+        g.startup.arenaReservedPrefixBytes !=
+            voodka::demo::memory::kArenaReservedPrefixBytes ||
+        g.runBase != 0x10000000ull ||
         g.runSize != VOODKA_ARENA_SIZE_BYTES ||
         g.runEntry != &probe_demo_entry) return 2;
 

@@ -214,6 +214,13 @@ set_source_files_properties(
     ../platform/bridge_application.asm
     ../demo/voodka/timeline/bridge_progress.asm
     PROPERTIES OBJECT_DEPENDS "${_voodka_scene_catalog}")
+set_source_files_properties(
+    eos_replace/win32_app_host.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/inc/voodka_abi.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_memory_contract.inc")
+set_source_files_properties(
+    eos_replace/win32_app_startup.asm
+    PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/inc/voodka_abi.inc")
 set_source_files_properties(parts/p2.asm parts/p5.asm
     ../demo/voodka/scenes/p7/p7.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/water_ripple_step.inc")

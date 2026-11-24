@@ -7,6 +7,7 @@
 //   returns.
 
 #include "platform_abi.h"
+#include "demo_memory_contract.h"
 #include "timeline_api.h"
 #include "demo_entry.h"
 #include "scene_catalog.h"
@@ -796,7 +797,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
     }
 
     // ---- init subsystems ---------------------------------------------------
-    if (!vk::platformInit()) {
+    if (!vk::platformInit(voodka::demo::memory::kArenaReservedPrefixBytes)) {
         vk::logPrint("[app] arena init failed\n");
         vk::shutdownAll();
         return 1;
@@ -865,6 +866,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         asmPresenter ? 1 : 0,
         static_cast<int32_t>(autoPauseMs),
         static_cast<int32_t>(autoCloseMs),
+        voodka::demo::memory::kArenaReservedPrefixBytes,
     };
     if (!asm_voodka_initialize_subsystems(&startup))
         return 1; // the assembly coordinator already logged and shut down

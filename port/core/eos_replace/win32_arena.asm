@@ -11,8 +11,6 @@ DEFAULT REL
 %include "win64_abi.inc"
 %include "voodka_abi.inc"
 
-%define kArenaCursorStart       0x00040000
-
 %define MEM_COMMIT              0x00001000
 %define MEM_RESERVE             0x00002000
 %define MEM_RELEASE             0x00008000
@@ -45,6 +43,7 @@ align 8
 asm_arena_base_ptr:       resq 1
 asm_arena_archive_ptr:    resq 1
 asm_arena_cursor:         resd 1
+asm_arena_reserved_prefix: resd 1
 asm_arena_archive_bytes:  resd 1
 asm_arena_cached_file:    resd 1
 
@@ -55,13 +54,20 @@ arena_title:       db "arena", 0
 
 section .text
 
-; int asm_arena_platform_init(const char* repositoryRoot)
+; int asm_arena_platform_init(const char* repositoryRoot,
+;                             uint32_t reservedPrefixBytes)
 ; repositoryRoot is retained in the ABI for the reference bridge, but the
 ; production service intentionally ignores it: the archive is in this image.
 asm_arena_platform_init:
         push    rbp
         mov     rbp, rsp
-        sub     rsp, 0x30                    ; aligned, with stack arg for decoder
+        push    r12
+        sub     rsp, 0x28                    ; aligned, with stack arg for decoder
+        mov     r12d, edx
+        test    r12d, 15
+        jnz     .invalid_prefix
+        cmp     r12d, VOODKA_ARENA_SIZE_BYTES
+        jae     .invalid_prefix
         cmp     qword [rel asm_arena_base_ptr], 0
         jne     .already_ready
 
@@ -73,7 +79,8 @@ asm_arena_platform_init:
         test    rax, rax
         jz      .failed
         mov     [rel asm_arena_base_ptr], rax
-        mov     dword [rel asm_arena_cursor], kArenaCursorStart
+        mov     dword [rel asm_arena_cursor], r12d
+        mov     dword [rel asm_arena_reserved_prefix], r12d
         mov     dword [rel asm_arena_cached_file], 0
 
         ; Allocate and decode the archive directly into the arena.  The
@@ -112,7 +119,12 @@ asm_arena_platform_init:
         jmp     .return
 
 .already_ready:
+        cmp     dword [rel asm_arena_reserved_prefix], r12d
+        jne     .invalid_prefix
         mov     eax, 1
+        jmp     .return
+.invalid_prefix:
+        xor     eax, eax
         jmp     .return
 .failed:
         xor     eax, eax
@@ -127,10 +139,12 @@ asm_arena_platform_init:
         mov     qword [rel asm_arena_base_ptr], 0
         mov     qword [rel asm_arena_archive_ptr], 0
         mov     dword [rel asm_arena_cursor], 0
+        mov     dword [rel asm_arena_reserved_prefix], 0
         mov     dword [rel asm_arena_archive_bytes], 0
         mov     dword [rel asm_arena_cached_file], 0
 .return:
-        add     rsp, 0x30
+        add     rsp, 0x28
+        pop     r12
         pop     rbp
         ret
 
@@ -149,6 +163,7 @@ asm_arena_platform_shutdown:
         mov     qword [rel asm_arena_base_ptr], 0
         mov     qword [rel asm_arena_archive_ptr], 0
         mov     dword [rel asm_arena_cursor], 0
+        mov     dword [rel asm_arena_reserved_prefix], 0
         mov     dword [rel asm_arena_archive_bytes], 0
         mov     dword [rel asm_arena_cached_file], 0
         add     rsp, 0x20

@@ -20,6 +20,7 @@
 %define VOODKA_APP_CFG_ASM_PRESENTER      48
 %define VOODKA_APP_CFG_AUTO_PAUSE_MS      52
 %define VOODKA_APP_CFG_AUTO_CLOSE_MS      56
+%define VOODKA_APP_CFG_ARENA_RESERVED_PREFIX 60
 %define VOODKA_APP_CFG_SIZE               64
 
 %define VOODKA_P4_ARGS_XY                 0

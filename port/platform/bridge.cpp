@@ -215,7 +215,9 @@ void vk_app_log_demo_start(uint64_t arenaBase) {
 // keeps one existing platform operation behind an explicit C ABI boundary.
 void vk_app_progress_init(void* hwnd) { vk::progressInit(hwnd); }
 int vk_app_input_init(void* hwnd) { return vk::inputInit(hwnd) ? 1 : 0; }
-int vk_app_platform_init() { return vk::platformInit() ? 1 : 0; }
+int vk_app_platform_init(uint32_t reservedPrefixBytes) {
+    return vk::platformInit(reservedPrefixBytes) ? 1 : 0;
+}
 int vk_app_quit_requested() { return vk::quitRequested() ? 1 : 0; }
 void vk_app_shutdown_all() { vk::shutdownAll(); }
 void vk_app_shutdown_and_exit() { vk::shutdownAndExit(); }

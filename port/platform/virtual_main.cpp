@@ -56,7 +56,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
     bool checkOnly = commandLine && std::strstr(commandLine, "--check");
 
     // arena + archive search paths (exe dir data\world, then dev tree)
-    if (!vk::platformInit()) { vk::logPrint("[virtual] arena init failed\n"); return 1; }
+    if (!vk::platformInit(0)) { vk::logPrint("[virtual] arena init failed\n"); return 1; }
 
     std::vector<std::wstring> cands = { exeDir() + L"data\\world", exeDir() + L"world" };
     std::wstring dev;

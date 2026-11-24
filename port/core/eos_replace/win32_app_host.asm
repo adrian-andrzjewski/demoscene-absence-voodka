@@ -10,6 +10,7 @@ DEFAULT REL
 
 %include "win64_abi.inc"
 %include "voodka_abi.inc"
+%include "demo_memory_contract.inc"
 
 extern asm_log_init
 extern vk_log_printf
@@ -74,6 +75,7 @@ asm_voodka_host_main:
         ; Fill the fixed startup record from assembly-owned argument storage.
         lea     r15, [rel app_startup_config]
         mov     [r15 + VOODKA_APP_CFG_ASM_PRESENTER], dword 1
+        mov     [r15 + VOODKA_APP_CFG_ARENA_RESERVED_PREFIX], dword VOODKA_DEMO_ARENA_RESERVED_PREFIX_BYTES
 
         call    asm_voodka_arg_record
         mov     [r15 + VOODKA_APP_CFG_REC_DIR], rax

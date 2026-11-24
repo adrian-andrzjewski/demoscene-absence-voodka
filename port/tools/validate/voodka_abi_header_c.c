@@ -7,6 +7,7 @@
 
 int main(void) {
     return sizeof(VoodkaAppStartupConfig) == 64u &&
+                   offsetof(VoodkaAppStartupConfig, arenaReservedPrefixBytes) == 60u &&
                    sizeof(ProcessorekNevosolekDrawArgs) == 64u &&
                    sizeof(VoodkaVrWorldProfileV1) ==
                        VK_VR_WORLD_PROFILE_V1_SIZE &&

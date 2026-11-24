@@ -41,6 +41,9 @@ typedef struct VoodkaAppStartupConfig {
     int32_t asmPresenter;
     int32_t autoPauseMs;
     int32_t autoCloseMs;
+    // Product-selected reserved prefix for the host arena. The exact VOODKA
+    // root supplies its compatibility reservation; other products may use 0.
+    uint32_t arenaReservedPrefixBytes;
 } VoodkaAppStartupConfig;
 
 VOODKA_ABI_ASSERT(sizeof(void*) == 8, "VOODKA ABI requires 64-bit pointers");
@@ -64,6 +67,8 @@ VOODKA_ABI_ASSERT(offsetof(VoodkaAppStartupConfig, autoPauseMs) == 52,
                   "VoodkaAppStartupConfig.autoPauseMs offset");
 VOODKA_ABI_ASSERT(offsetof(VoodkaAppStartupConfig, autoCloseMs) == 56,
                   "VoodkaAppStartupConfig.autoCloseMs offset");
+VOODKA_ABI_ASSERT(offsetof(VoodkaAppStartupConfig, arenaReservedPrefixBytes) == 60,
+                  "VoodkaAppStartupConfig.arenaReservedPrefixBytes offset");
 VOODKA_ABI_ASSERT(sizeof(VoodkaAppStartupConfig) == 64,
                   "VoodkaAppStartupConfig size");
 
@@ -221,7 +226,7 @@ int32_t vk_input_escape_queued_impl(void);
 void vk_input_request_quit_impl(void);
 int32_t vk_input_quit_requested_impl(void);
 
-int32_t vk_platform_init_impl(void);
+int32_t vk_platform_init_impl(uint32_t reservedPrefixBytes);
 void vk_platform_shutdown_impl(void);
 uint8_t* vk_platform_arena_base_impl(void);
 uint64_t vk_platform_arena_size_impl(void);
@@ -278,7 +283,7 @@ int32_t vk_app_audio_self_check(int32_t seconds);
 void vk_app_log_demo_start(uint64_t arena_base);
 void vk_app_progress_init(void* hwnd);
 int32_t vk_app_input_init(void* hwnd);
-int32_t vk_app_platform_init(void);
+int32_t vk_app_platform_init(uint32_t reservedPrefixBytes);
 int32_t vk_app_quit_requested(void);
 void vk_app_shutdown_all(void);
 void vk_app_shutdown_and_exit(void);

@@ -120,7 +120,8 @@ target_compile_definitions(VOODKA PRIVATE VOODKA_ASSEMBLY_PLATFORM=1)
 add_executable(VOODKA_REFERENCE WIN32 ${VOODKA_REFERENCE_ENTRY_SOURCES})
 target_link_libraries(VOODKA_REFERENCE PRIVATE voodka_demo_reference)
 target_include_directories(VOODKA_REFERENCE PRIVATE
-    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 configure_voodka_platform_target(VOODKA_REFERENCE)
 voodka_enable_repo_root_fallback(VOODKA_REFERENCE)
 target_compile_definitions(VOODKA_REFERENCE PRIVATE

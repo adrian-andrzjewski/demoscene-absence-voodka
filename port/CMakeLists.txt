@@ -1065,10 +1065,34 @@ target_compile_definitions(win32_arena_probe PRIVATE
 target_include_directories(win32_arena_probe PRIVATE platform)
 target_include_directories(win32_arena_probe PRIVATE
     "${CMAKE_BINARY_DIR}/generated"
-    "${CMAKE_SOURCE_DIR}/core/eos_replace")
+    "${CMAKE_SOURCE_DIR}/core/eos_replace"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(win32_arena_probe PRIVATE voodka_runtime_test_support kernel32 user32)
 add_test(NAME win32.arena_service COMMAND win32_arena_probe)
 set_tests_properties(win32.arena_service PROPERTIES TIMEOUT 10)
+
+# Exercise the reference C++ arena with explicit product-selected prefixes,
+# active-init idempotence/conflict handling, and shutdown/reinitialization.
+add_executable(win32_arena_prefix_probe
+    tools/validate/arena_prefix_probe.cpp
+    platform/arena.cpp)
+target_compile_definitions(win32_arena_prefix_probe PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(win32_arena_prefix_probe PRIVATE
+    platform
+    "${CMAKE_SOURCE_DIR}/core/inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
+target_link_libraries(win32_arena_prefix_probe PRIVATE kernel32 user32)
+add_dependencies(win32_arena_prefix_probe voodka_data)
+add_custom_command(TARGET win32_arena_prefix_probe POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E make_directory
+            "$<TARGET_FILE_DIR:win32_arena_prefix_probe>/data"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${VOODKA_DAT}"
+            "$<TARGET_FILE_DIR:win32_arena_prefix_probe>/data/vodka.dat"
+    COMMENT "Staging the reference archive beside the arena prefix probe"
+    VERBATIM)
+add_test(NAME win32.arena_prefix COMMAND win32_arena_prefix_probe)
+set_tests_properties(win32.arena_prefix PROPERTIES TIMEOUT 10)
 
 # Validation witness: exercise the decorated vk:: input ABI
 # directly against the production NASM key map, quit state, and worker.
@@ -1176,7 +1200,8 @@ add_executable(win32_app_host_probe
     tools/validate/win32_app_host_probe.cpp)
 target_compile_definitions(win32_app_host_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(win32_app_host_probe PRIVATE platform)
+target_include_directories(win32_app_host_probe PRIVATE
+    platform "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(win32_app_host_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.app_host COMMAND win32_app_host_probe)
 set_tests_properties(win32.app_host PROPERTIES TIMEOUT 10)
@@ -1725,6 +1750,7 @@ set(VOODKA_INTEGRATION_TESTS
     win32.log_api
     win32.timeline_sink
     win32.arena_service
+    win32.arena_prefix
     win32.input_abi
     win32.music_path
     win32.d3d_dispatch

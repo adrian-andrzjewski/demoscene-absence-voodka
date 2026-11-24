@@ -29,6 +29,7 @@ static void* inputHwnd;
 static bool quitState;
 static bool initInputResult;
 static bool initPlatformResult;
+static uint32_t arenaReservedPrefixArg;
 static bool diagEnabled;
 static bool audioInitResult;
 static int audioSelfCheckResult;
@@ -71,7 +72,8 @@ extern "C" int32_t vk_input_init_impl(void* hwnd) {
     vk::inputHwnd = hwnd;
     return vk::initInputResult ? 1 : 0;
 }
-extern "C" int32_t vk_platform_init_impl() {
+extern "C" int32_t vk_platform_init_impl(uint32_t reservedPrefixBytes) {
+    vk::arenaReservedPrefixArg = reservedPrefixBytes;
     return vk::initPlatformResult ? 1 : 0;
 }
 extern "C" int32_t vk_input_quit_requested_impl() {
@@ -305,7 +307,9 @@ int main() {
     CHECK(progressHwnd == hwnd, "progress init forwarding");
     CHECK(vk_app_input_init(hwnd) == 1 && inputHwnd == hwnd,
           "input init forwarding");
-    CHECK(vk_app_platform_init() == 1, "platform init forwarding");
+    CHECK(vk_app_platform_init(0x00012340u) == 1 &&
+              vk::arenaReservedPrefixArg == 0x00012340u,
+          "platform init reserved-prefix forwarding");
     quitState = true;
     CHECK(vk_app_quit_requested() == 1, "quit query forwarding");
     vk_app_timer_init();
