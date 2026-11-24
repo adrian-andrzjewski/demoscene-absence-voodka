@@ -2,6 +2,7 @@
 // Engine.Memory owns only the backing arena and bounded offset allocation.
 
 #include "platform_abi.h"
+#include "vodka_archive_view.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -17,6 +18,9 @@
 #include <vector>
 
 namespace vk {
+
+using voodka::demo::content::VodkaArchiveStatus;
+using voodka::demo::content::VodkaArchiveView;
 
 namespace {
 
@@ -73,6 +77,16 @@ bool loadArchive() {
         }
         CloseHandle(file);
         if (!readComplete) continue;
+
+        VodkaArchiveView archiveView;
+        const VodkaArchiveStatus archiveStatus = VodkaArchiveView::open(
+            {bytes.data(), bytes.size()}, archiveView);
+        if (archiveStatus != VodkaArchiveStatus::ok) {
+            logPrint("[arena] ignoring invalid archive %S (table status=%u)\n",
+                     candidate.c_str(),
+                     static_cast<unsigned>(archiveStatus));
+            continue;
+        }
 
         g_archive.swap(bytes);
         logPrint("[arena] loaded archive %S (%zu bytes)\n", candidate.c_str(),

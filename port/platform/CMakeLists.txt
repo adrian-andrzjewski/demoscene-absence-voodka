@@ -25,6 +25,7 @@ set(VOODKA_REFERENCE_SOURCES
     ../demo/voodka/timeline/timeline.cpp
     timer.cpp
     ../demo/voodka/content/archive_reference.cpp
+    ../demo/voodka/content/vodka_archive_view.cpp
     input.cpp
     pause.cpp
     ../demo/voodka/timeline/progress.cpp
@@ -68,7 +69,9 @@ if(MSVC)
     target_compile_options(voodka_demo_reference PRIVATE
         $<$<COMPILE_LANGUAGE:CXX>:/W4>)
 endif()
-target_link_libraries(voodka_demo_reference PRIVATE xmp_static)
+target_link_libraries(voodka_demo_reference PRIVATE
+    xmp_static
+    voodka_engine_asset_views)
 
 add_executable(VOODKA WIN32 ${VOODKA_PLATFORM_SOURCES})
 set_target_properties(VOODKA PROPERTIES LINKER_LANGUAGE ASM_NASM)

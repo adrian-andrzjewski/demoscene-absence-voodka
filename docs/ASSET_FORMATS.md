@@ -58,6 +58,15 @@ EOF = 2,731,687 bytes (8,000 table + 2,723,687 payload)
   `rsi` left as offset not pointer) — unobservable: every call site in both
   trees reloads from the stored dword.
 
+- **Bounded reference view:** Demo.Content's
+  `port/demo/voodka/content/vodka_archive_view.{h,cpp}` borrows Engine's
+  immutable `ByteView`, validates the full 8,000-byte table and all 76 defined
+  entry ranges before Demo.Reference accepts the filesystem archive, and
+  returns bounded per-entry spans. The exact NASM `vodka` macro and packaged
+  archive bytes are unchanged. `vodka.archive_view` covers truncated tables,
+  table overlap, invalid offsets/sizes, the last defined entry, and safe
+  zero-length entries.
+
 ## 2. Palettes
 
 ### 2.1 File format (`.PAL`)

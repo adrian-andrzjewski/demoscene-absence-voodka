@@ -30,6 +30,9 @@ the index map + recovery notes.
   `DEMO.AS^` loads `voodka.dat` via EOS `Load_internal_file`. The production
   release embeds the archive in the EXE; Demo `embedded_assets.asm` accepts both names
   at the existing EOS service boundary.
+- Demo.Reference validates all 76 defined table entries through its bounded
+  Demo.Content view before caching a filesystem archive; the exact assembly
+  `vodka` macro keeps its established arena-offset behavior.
 
 ## The 76-entry index map
 

@@ -1109,7 +1109,8 @@ set_tests_properties(win32.arena_service PROPERTIES TIMEOUT 10)
 # active-init idempotence/conflict handling, and shutdown/reinitialization.
 add_executable(win32_arena_prefix_probe
     tools/validate/arena_prefix_probe.cpp
-    demo/voodka/content/archive_reference.cpp)
+    demo/voodka/content/archive_reference.cpp
+    demo/voodka/content/vodka_archive_view.cpp)
 target_compile_definitions(win32_arena_prefix_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_arena_prefix_probe PRIVATE
@@ -1118,6 +1119,7 @@ target_include_directories(win32_arena_prefix_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(win32_arena_prefix_probe PRIVATE
     voodka_engine_memory_win32_reference
+    voodka_engine_asset_views
     kernel32 user32)
 add_dependencies(win32_arena_prefix_probe voodka_data)
 add_custom_command(TARGET win32_arena_prefix_probe POST_BUILD
@@ -1162,6 +1164,18 @@ target_link_libraries(engine_asset_views_probe PRIVATE
     voodka_engine_asset_views)
 add_test(NAME engine.asset_views COMMAND engine_asset_views_probe)
 set_tests_properties(engine.asset_views PROPERTIES TIMEOUT 10)
+
+# Demo.Content's VODKA table view validates all defined archive entries while
+# sharing only Engine's generic borrowed byte span.
+add_executable(vodka_archive_view_probe
+    tools/validate/vodka_archive_view_probe.cpp
+    demo/voodka/content/vodka_archive_view.cpp)
+target_include_directories(vodka_archive_view_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/demo/voodka/content")
+target_link_libraries(vodka_archive_view_probe PRIVATE
+    voodka_engine_asset_views)
+add_test(NAME vodka.archive_view COMMAND vodka_archive_view_probe)
+set_tests_properties(vodka.archive_view PROPERTIES TIMEOUT 10)
 
 # Validation witness: exercise the decorated vk:: input ABI
 # directly against the production NASM key map, quit state, and worker.
@@ -1768,6 +1782,7 @@ set_tests_properties(audio.production_reference_rejected PROPERTIES
 # list explicit: adding a new test requires an intentional suite decision.
 set(VOODKA_UNIT_TESTS
     vodka.asset_ids
+    vodka.archive_view
     engine.crosscheck
     engine.asset_views
     txtr.crosscheck
