@@ -221,8 +221,8 @@ scene_tunel_wygibasy:
 
         AllocateMemory 320*200, skrin
 
-        vodka   22, _yayo
-        vodka   23, sun
+        vodka   VOODKA_ASSET_4TOONEL_DAT, _yayo
+        vodka   VOODKA_ASSET_S2_DAT, sun
 
         ; brightness-boost _yayo by adding 256-16
         mov     rsi, [rel _yayo]
@@ -391,8 +391,8 @@ prepare_twist:
         sub     rsp, 0x38
         VK_RENDER_SAVE_STACK_CONTEXT
 
-        vodka   20, map
-        vodka   21, lgmap
+        vodka   VOODKA_ASSET_JUP_INC, map
+        vodka   VOODKA_ASSET_LGMAP_INC, lgmap
 
         AllocateMemory 320*200*ile, rollbuf
         lea     r12, [rel scr_tab]

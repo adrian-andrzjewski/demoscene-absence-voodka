@@ -122,7 +122,7 @@ obroty:     dd 22,22,8
             dd -3,-14,12
             dd -3,-14,12
 
-; object file indices 12..15 (VODKA.TXT, 0-based) - the four stadium walls.
+; VOODKA_ASSET_WALL_V3D..VOODKA_ASSET_TORUS_V3D - the four stadium walls.
 ; texture index 0 (selector from textury[0]) as the original LoadObject 12,0.
 
 section .bss align=16
@@ -191,25 +191,25 @@ scene_swiatynia_city:
         movzx   edx, ax
         mov     word [rel %2], dx
         %endmacro
-        texsel_from_vodka 1, textury+2
-        texsel_from_vodka 2, textury+4
-        texsel_from_vodka 2, textury+6
-        texsel_from_vodka 2, textury+8
-        texsel_from_vodka 3, textury+10
+        texsel_from_vodka VOODKA_ASSET_T001_DAT, textury+2
+        texsel_from_vodka VOODKA_ASSET_T002_DAT, textury+4
+        texsel_from_vodka VOODKA_ASSET_T002_DAT, textury+6
+        texsel_from_vodka VOODKA_ASSET_T002_DAT, textury+8
+        texsel_from_vodka VOODKA_ASSET_ENV_DAT, textury+10
 
-        ; ---- sun sprite (vodka 16 = klatki.dat) ----
-        vodka   16, sun
+        ; ---- sun sprite (klatki.dat) ----
+        vodka   VOODKA_ASSET_KLATKI_DAT, sun
 
-        ; ---- load the four wall/torus objects (12..15) with texsel=textury[0]
+        ; ---- load the four wall/torus objects with texsel=textury[0]
         ; (seed the loader's bump allocator + object counter first)
         extern lo_bump
         extern lo_number
         mov     dword [rel lo_bump], 0x02000000
         mov     dword [rel lo_number], 0
-        mov     dword [rel _obidx], 12
+        mov     dword [rel _obidx], VOODKA_ASSET_WALL_V3D
 .load_obj_loop:
         mov     eax, [rel _obidx]
-        cmp     eax, 16
+        cmp     eax, VOODKA_ASSET_TORUS_V3D + 1
         jae     .load_done
         ; resolve the arena offset of file <eax>: fileOff = _file_addr + rel
         mov     esi, [rel _file_addr]
@@ -740,9 +740,9 @@ pikus:
         push    r15
         sub     rsp, 0x28
 
-        vodka   19, _waterPIC           ; water.abc  (320x200 backdrop)
-        vodka   17, _obrazek2           ; absence.dat (refraction source pic)
-        vodka   18, _paleta             ; absence.pal
+        vodka   VOODKA_ASSET_WATER_ABC, _waterPIC           ; 320x200 backdrop
+        vodka   VOODKA_ASSET_ABSENCE_DAT, _obrazek2         ; refraction source pic
+        vodka   VOODKA_ASSET_ABSENCE_PAL, _paleta
 
         mov     esi, [rel _paleta]
         add     rsi, qword [rel Code32_addr]
@@ -818,9 +818,9 @@ swiatynia_city_obj_tmp: dq 0
 swiatynia_city_tex_tmp: dq 0
 _obidx:   dd 0
 ; pikus (water stage) asset offsets - arena offsets, add Code32_addr to use
-_obrazek2: dd 0                     ; vodka 17 = absence.dat (refraction pic)
-_waterPIC: dd 0                     ; vodka 19 = water.abc  (backdrop)
-_paleta:   dd 0                     ; vodka 18 = absence.pal
+_obrazek2: dd 0                     ; absence.dat (refraction pic)
+_waterPIC: dd 0                     ; water.abc (backdrop)
+_paleta:   dd 0                     ; absence.pal
 ; Shared arena offsets _bufor1/_bufor2/nPage are provided by
 ; demo/voodka/scenes/shared_water/water_state.asm.
 licznik:  dd 0

@@ -179,6 +179,17 @@ set_source_files_properties(parts/p8.asm PROPERTIES
 # The Demo scene catalog is a shared C++/NASM input. NASM does not reliably
 # report nested include dependencies to CMake, so make every exact consumer
 # rebuild when catalog rows change.
+set_property(SOURCE
+    eos_replace/boot.asm
+    parts/p1.asm
+    parts/p2.asm
+    parts/p3.asm
+    parts/p4.asm
+    parts/p5.asm
+    ../demo/voodka/scenes/p6/p6.asm
+    ../demo/voodka/scenes/p7/p7.asm
+    parts/p8.asm
+    APPEND PROPERTY OBJECT_DEPENDS "${VOODKA_ASSET_IDS}")
 set(_voodka_scene_catalog
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline/scene_catalog.def")
 set(_voodka_demo_scene_ids_inc

@@ -7,7 +7,7 @@
 ; phong-n_rot, standard-pos). P4's active bounded textured-triangle rasterizer
 ; is in the Demo scene module `demo/voodka/scenes/p4/p4_raster.asm`.
 ; Euler-angle object (ob1..9) + camera (ca1..9) rotation matrices, a 2,964-key
-; camera path (vodka 74 -> trasa.dat; swing-clamp ruchow=2,951), a scrolling
+; camera path (VOODKA_ASSET_TRASA_DAT; swing-clamp ruchow=2,951), a scrolling
 ; logo overlay and a picture + flash outro.
 ;
 ; Memory model: stored dwords are arena offsets; deref via `add r, Code32_addr`.
@@ -376,17 +376,16 @@ scene_processorek_nevosolek:
         mov     [_screen], eax
 
         ; ---- load assets --------------------------------------------------
-        ; vodkas are the runtime data/vodka.dat positions: 24=sw.inc,
-        ; 25=v_txr1.inc, 26=proc.inc, 27=metal.inc, 28=logo_a.dat,
-        ; 29=tull.inc, 30=tull.pal, 74=trasa.dat (the original's values).
-        vodka   24, _m1off
-        vodka   25, _m2off
-        vodka   26, _m3off
-        vodka   27, _m4off
-        vodka   28, logo
-        vodka   29, pic_data
-        vodka   30, pic_pal
-        vodka   74, ruchy
+        ; Load P4 model textures, logo/picture data, and the camera path by
+        ; their generated IDs so manifest positions are never handwritten.
+        vodka   VOODKA_ASSET_SW_INC, _m1off
+        vodka   VOODKA_ASSET_V_TXR1_INC, _m2off
+        vodka   VOODKA_ASSET_PROC_INC, _m3off
+        vodka   VOODKA_ASSET_METAL_INC, _m4off
+        vodka   VOODKA_ASSET_LOGO_A_DAT, logo
+        vodka   VOODKA_ASSET_TULL_INC, pic_data
+        vodka   VOODKA_ASSET_TULL_PAL, pic_pal
+        vodka   VOODKA_ASSET_TRASA_DAT, ruchy
 
         ; ---- texture selectors --------------------------------------------
         mov     esi, [rel _m1off]

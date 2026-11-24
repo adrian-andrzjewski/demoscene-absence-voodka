@@ -180,15 +180,14 @@ scene_torus_ustep_village:
         AllocateMemoryFree 128*2*128, _bufor1
         AllocateMemoryFree 128*2*128, _bufor2
 
-        vodka   36, obrazek_off
+        vodka   VOODKA_ASSET_DO_WATER, obrazek_off
         mov     eax, [rel obrazek_off]
         mov     [rel _obrazek], eax
         vodkasel 39, fn, textury+2
         vodkasel 40, fn, textury+4
         vodkasel 38, fn, textury+6
-        vodka   37, _pal
-        vodka   72, torus_ustep_village_sun              ; 2world.inc: 19-frame 64x64 sun sprite
-                                        ; (P5.AS^:156 `vodka 72,sun`)
+        vodka   VOODKA_ASSET_2WORLD_PAL, _pal
+        vodka   VOODKA_ASSET_2WORLD_INC, torus_ustep_village_sun ; 19-frame 64x64 sun sprite
 
         ; ---- load objects 31..34 into lo_objects ----
         mov     dword [rel lo_bump], 0x02000000
@@ -213,7 +212,7 @@ scene_torus_ustep_village:
 .obj_done:
 
         ; ---- morph target points (128 * xyz), scale <<4 ----
-        vodka   35, _torusMorph
+        vodka   VOODKA_ASSET_2TORUS_V3M, _torusMorph
         mov     esi, [rel _torusMorph]
         add     rsi, qword [rel Code32_addr]
         mov     ecx, 128
@@ -236,9 +235,9 @@ scene_torus_ustep_village:
 
         ; ---- intro overlays ----
         mov     dword [rel znikanie], 0
-        vodka   45, _voodka
-        vodka   46, _voodka2
-        vodka   42, _adr1
+        vodka   VOODKA_ASSET_VOODKA_DAT, _voodka
+        vodka   VOODKA_ASSET_H1_DAT, _voodka2
+        vodka   VOODKA_ASSET_W2_DAT, _adr1
 .czensc_1:
         mov     esi, [rel _adr1]
         mov     edi, [rel _screen]
@@ -260,11 +259,11 @@ scene_torus_ustep_village:
         jle     .czensc_1
 
         mov     dword [rel znikanie], 0
-        vodka   47, _voodka2
+        vodka   VOODKA_ASSET_H2_DAT, _voodka2
         call    copy_tab2_to_tab1
         lea     rsi, [rel white]
         call    pal_set
-        vodka   41, _adr1
+        vodka   VOODKA_ASSET_W1_DAT, _adr1
 .czensc_2:
         mov     esi, [rel _adr1]
         mov     edi, [rel _screen]
@@ -286,11 +285,11 @@ scene_torus_ustep_village:
         jle     .czensc_2
 
         mov     dword [rel znikanie], 0
-        vodka   48, _voodka2
+        vodka   VOODKA_ASSET_H3_DAT, _voodka2
         call    copy_tab2_to_tab1
         lea     rsi, [rel white]
         call    pal_set
-        vodka   43, _adr1
+        vodka   VOODKA_ASSET_W3_DAT, _adr1
 .czensc_3:
         mov     esi, [rel _adr1]
         mov     edi, [rel _screen]
@@ -313,9 +312,9 @@ scene_torus_ustep_village:
         jle     .czensc_3
 
         mov     dword [rel znikanie], 0
-        vodka   49, _voodka2
+        vodka   VOODKA_ASSET_H4_DAT, _voodka2
         call    copy_tab2_to_tab1
-        vodka   44, _adr1
+        vodka   VOODKA_ASSET_W4_DAT, _adr1
 .czensc_4:
         mov     esi, [rel _adr1]
         mov     edi, [rel _screen]

@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-24 00:12 UTC
+**Snapshot:** 2026-11-24 00:46 UTC
 
 **Configuration:** Release
 
@@ -9,7 +9,7 @@
 **Source root:** <code>&lt;source&gt;</code>
 
 **Build root:** <code>&lt;build&gt;</code>
-**Configured targets:** 141; **target source entries:** 738; **registered tests:** 119
+**Configured targets:** 141; **target source entries:** 738; **registered tests:** 120
 
 This is a generated baseline snapshot of the configured Release graph. It includes CMake utility/internal targets because they are part of the configured graph. Generated CMake rule files listed as target sources are build-system entries, not hand-maintained project source files.
 
@@ -2742,6 +2742,11 @@ Commands and properties are taken from CTest's show-only JSON output; no test is
 ### <code>virtual.world_golden</code>
 - **Labels:** <code>area-viewers</code>, <code>integration</code>
 - **Command:** <code>C:/Program Files/Microsoft Visual Studio/18/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe</code>, <code>-E</code>, <code>compare_files</code>, <code>&lt;build&gt;/data/world</code>, <code>&lt;source&gt;/../reference/source/demoscene-absence-voodka-master/VIRTUAL/OBJECTS/WORLD</code>
+- **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
+
+### <code>vodka.asset_ids</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
+- **Command:** <code>C:/Program Files/Microsoft Visual Studio/18/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe</code>, <code>-DVOODKA_ASSET_MANIFEST=D:/Project/voodka2/port/../demoscene-absence-voodka-master/CODE/LINKER/VODKA.TXT</code>, <code>-DVOODKA_ASSET_ROOT=D:/Project/voodka2/port/../demoscene-absence-voodka-master/CODE/LINKER/DANE</code>, <code>-DVOODKA_ASSET_IDS_SCRIPT=D:/Project/voodka2/port/tools/vodka_pack/vodka_asset_ids.cmake</code>, <code>-DVOODKA_PORT_ROOT=D:/Project/voodka2/port</code>, <code>-DVOODKA_ASSET_IDS_TEST_DIR=D:/Project/voodka2/port/build/Release/tests/vodka_asset_ids</code>, <code>-P</code>, <code>&lt;source&gt;/tools/validate/vodka_asset_ids_selftest.cmake</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 
 ### <code>vodka.golden_hash</code>

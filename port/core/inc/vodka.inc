@@ -11,6 +11,9 @@
 %ifndef VODKA_INC
 %define VODKA_INC
 
+; Generated from canonical VODKA.TXT by the Toolset at CMake configure time.
+%include "vodka_asset_ids.inc"
+
 %include "eos.inc"
 
 extern Code32_addr

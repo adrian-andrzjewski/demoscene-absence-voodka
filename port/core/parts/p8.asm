@@ -400,12 +400,12 @@ scene_nad_czerwonym_lampa:
         mov     ecx, 16000
         rep stosd
 
-        vodka   24, map1
-        vodka   27, map2
-        vodka   70, last_pal
-        vodka   71, last_pic
-        vodka   73, sun
-        vodka   75, ruchy
+        vodka   VOODKA_ASSET_SW_INC, map1
+        vodka   VOODKA_ASSET_METAL_INC, map2
+        vodka   VOODKA_ASSET_LAST_PAL, last_pal
+        vodka   VOODKA_ASSET_LAST_DAT, last_pic
+        vodka   VOODKA_ASSET_LOG_INC, sun
+        vodka   VOODKA_ASSET_TR2_DAT, ruchy
 
 
         ; len = 80 for the engine normalize

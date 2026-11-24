@@ -158,8 +158,8 @@ scene_gratki_woda:
         mov     eax, [rel _scr_Addr]
         mov     [rel _screen], eax
 
-        vodka   69, _paleta
-        vodka   68, _obrazek2
+        vodka   VOODKA_ASSET_WODA_PAL, _paleta
+        vodka   VOODKA_ASSET_WODA_DAT, _obrazek2
 
         AllocateMemory  320*100, _bufor3
         AllocateMemory  160*100, _obrazek
@@ -201,8 +201,8 @@ scene_gratki_woda:
         PHASE_BODY 66, 67
 
         ; ---- phase 7: fade window until 203f ----
-        vodka   54, _pulse
-        vodka   55, _pulseW
+        vodka   VOODKA_ASSET_PULSE_DAT, _pulse
+        vodka   VOODKA_ASSET_PLS_DAT, _pulseW
         call    mieszanie
         mov     ebx, 1
         lea     rsi, [rel white]

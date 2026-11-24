@@ -11,7 +11,15 @@ from pathlib import Path
 
 
 CALL_RE = re.compile(
-    r"^\s*(?:[A-Za-z_.$?@][\w.$?@]*:\s*)?vodka\s+(\d+)\s*,",
+    r"^\s*(?:[A-Za-z_.$?@][\w.$?@]*:\s*)?"
+    r"(?:vodka|texsel_from_vodka)\s+([A-Za-z_.$?@][\w.$?@]*|\d+)\s*,",
+    re.IGNORECASE,
+)
+ASSET_RANGE_START_RE = re.compile(
+    r"\b_obidx\s*\]\s*,\s*(VOODKA_ASSET_[A-Za-z0-9_]+)", re.IGNORECASE
+)
+ASSET_RANGE_END_RE = re.compile(
+    r"\bcmp\s+eax\s*,\s*(VOODKA_ASSET_[A-Za-z0-9_]+)\s*\+\s*1",
     re.IGNORECASE,
 )
 
@@ -47,6 +55,12 @@ def manifest_paths(path: Path, expected_count: int) -> list[str]:
     return entries
 
 
+def asset_symbol(path: str) -> str:
+    filename = path.replace("/", "\\").rsplit("\\", 1)[-1]
+    filename = filename.lstrip("_")
+    return "VOODKA_ASSET_" + re.sub(r"[^A-Za-z0-9]", "_", filename).upper()
+
+
 def resolve_case_insensitive(root: Path, relative: str) -> Path:
     current = root
     for component in relative.replace("\\", "/").split("/"):
@@ -59,8 +73,14 @@ def resolve_case_insensitive(root: Path, relative: str) -> Path:
     return current
 
 
-def source_references(root: Path, source_roots: list[Path], count: int) -> dict[int, list[str]]:
+def source_references(
+    root: Path,
+    source_roots: list[Path],
+    entries: list[str],
+) -> dict[int, list[str]]:
+    count = len(entries)
     result: dict[int, list[str]] = {index: [] for index in range(count)}
+    symbol_to_index = {asset_symbol(path): index for index, path in enumerate(entries)}
     suffixes = {".asm", ".as", ".inc", ".pm", ".!", ".^"}
     for source_root in source_roots:
         if not source_root.exists():
@@ -76,14 +96,45 @@ def source_references(root: Path, source_roots: list[Path], count: int) -> dict[
                 lines = path.read_text(encoding="latin-1").splitlines()
             except (OSError, UnicodeError):
                 continue
+            range_start: int | None = None
+            range_start_line: int | None = None
+            range_end: int | None = None
             for line_number, line in enumerate(lines, 1):
                 match = CALL_RE.match(line)
                 if match:
-                    index = int(match.group(1))
+                    token = match.group(1)
+                    if token.isdigit():
+                        index = int(token)
+                    else:
+                        index = symbol_to_index.get(token.upper(), -1)
                     if not 0 <= index < count:
-                        raise ValueError(f"out-of-range VODKA index {index} at {path}:{line_number}")
+                        raise ValueError(
+                            f"unknown or out-of-range VODKA ID {token} at {path}:{line_number}"
+                        )
                     relative = path.relative_to(root).as_posix()
                     result[index].append(f"{relative}:{line_number}")
+
+                start_match = ASSET_RANGE_START_RE.search(line)
+                if start_match:
+                    token = start_match.group(1).upper()
+                    range_start = symbol_to_index.get(token)
+                    range_start_line = line_number
+                end_match = ASSET_RANGE_END_RE.search(line)
+                if end_match:
+                    token = end_match.group(1).upper()
+                    range_end = symbol_to_index.get(token)
+                if range_start is not None and range_end is not None:
+                    if range_start > range_end:
+                        raise ValueError(
+                            f"invalid dynamic VODKA range {range_start}..{range_end} at {path}"
+                        )
+                    relative = path.relative_to(root).as_posix()
+                    reference = f"{relative}:{range_start_line} (dynamic VODKA object range)"
+                    for index in range(range_start, range_end + 1):
+                        result[index].append(reference)
+                    range_start = None
+                    range_start_line = None
+                    range_end = None
     return result
 
 
@@ -100,14 +151,16 @@ def render(root: Path, build_dir: Path) -> str:
     active = root / "demoscene-absence-voodka-master"
     manifest = active / "CODE/LINKER/VODKA.TXT"
     entries = manifest_paths(manifest, 76)
-    original_refs = source_references(root, [active / "CODE"], len(entries))
-    port_refs = source_references(root, [root / "port/core"], len(entries))
+    original_refs = source_references(root, [active / "CODE"], entries)
+    port_refs = source_references(
+        root, [root / "port/core", root / "port/demo"], entries
+    )
 
     rows = []
     for index, listed_path in enumerate(entries):
         source = resolve_case_insensitive(manifest.parent, listed_path)
-        original = ", ".join(original_refs[index]) or "(no direct numeric call)"
-        port = ", ".join(port_refs[index]) or "(no direct numeric call)"
+        original = ", ".join(original_refs[index]) or "(no direct lookup)"
+        port = ", ".join(port_refs[index]) or "(no direct lookup)"
         rows.append(
             f"| {index} | `{listed_path}` | {source.stat().st_size} | `{sha256(source)}` | {original} | {port} |"
         )
@@ -149,7 +202,7 @@ def render(root: Path, build_dir: Path) -> str:
         [
             "# Asset and protected-tree baseline",
             "",
-            "This report is generated by `port/tools/validate/export_asset_ownership.py`. It maps the canonical source manifest and actual numeric assembly call sites; it does not infer ownership from directory names.",
+            "This report is generated by `port/tools/validate/export_asset_ownership.py`. It maps the canonical source manifest to original positional calls and port named-ID calls, including P2's dynamic object range; it does not infer ownership from directory names.",
             f"Generated archive status uses build tree `{build_label}`.",
             "",
             "## VODKA archive manifest",

@@ -64,10 +64,10 @@ scene_gratki:
         mov     eax, dword [rel _scr_Addr]
         mov     [rel _screen], eax
 
-        vodka   52, _bump
-        vodka   50, _pic
-        vodka   51, _pal
-        vodka   53, _jaszczur
+        vodka   VOODKA_ASSET_MAPA_DAT, _bump
+        vodka   VOODKA_ASSET_DEATH_DAT, _pic
+        vodka   VOODKA_ASSET_DEATH_PAL, _pal
+        vodka   VOODKA_ASSET_JASZCZUR_DAT, _jaszczur
 
         ; Explicit effect resources live in the serial worker's effect record.
         mov     r10, [rsp + 0x28]

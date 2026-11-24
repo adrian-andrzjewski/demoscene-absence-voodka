@@ -177,15 +177,15 @@ scene_oko_szklo:
         mov     dword [rel l_sub], 2
 
         ; ---- load archive files ------------------------------------------
-        vodka   9, _Znik1
-        vodka   10, _Znik2
-        vodka   11, _Znik3
+        vodka   VOODKA_ASSET_WLK1_DAT, _Znik1
+        vodka   VOODKA_ASSET_WLK2_DAT, _Znik2
+        vodka   VOODKA_ASSET_WLK3_DAT, _Znik3
 
-        vodka   4, logo_array          ; map (fs texture)
-        vodka   5, logo_array+4        ; logo1
-        vodka   6, logo_array+8        ; logo2
-        vodka   7, logo_array+12       ; logo3
-        vodka   8, logo_array+16       ; logo4
+        vodka   VOODKA_ASSET_RM_INC, logo_array          ; map (fs texture)
+        vodka   VOODKA_ASSET_LOGO1_INC, logo_array+4     ; logo1
+        vodka   VOODKA_ASSET_LOGO2_INC, logo_array+8     ; logo2
+        vodka   VOODKA_ASSET_LOGO3_INC, logo_array+12    ; logo3
+        vodka   VOODKA_ASSET_LOGO4_INC, logo_array+16    ; logo4
 
         ; ---- screen addr + selector ---------------------------------------
         mov     ax, [_scrSel]

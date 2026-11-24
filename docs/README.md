@@ -9,7 +9,7 @@ holds the reconstruction and validation notes for the active port.
 | Document | Topic |
 | --- | --- |
 | [ENGINE_DEMO_TOOLSET_ARCHITECTURE.md](ENGINE_DEMO_TOOLSET_ARCHITECTURE.md) | verified current architecture, target Engine/Demo/Toolset boundaries, implementation phases, and execution checklist |
-| [ENGINE_DEMO_TOOLSET_ASSET_BASELINE.md](ENGINE_DEMO_TOOLSET_ASSET_BASELINE.md) | generated VODKA/WORLD manifest mapping, numeric source call sites, music identity, and protected-tree hashes |
+| [ENGINE_DEMO_TOOLSET_ASSET_BASELINE.md](ENGINE_DEMO_TOOLSET_ASSET_BASELINE.md) | generated VODKA/WORLD manifest mapping, original positional and port named-ID call sites, music identity, and protected-tree hashes |
 | [ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md](ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md) | supervised eight-scene playback, scene/frame/palette checkpoints, timing, P8 fullscreen, and open runtime gates |
 | [UNIFIED_PERSPECTIVE_PROJECTION_ARCHITECTURE.md](UNIFIED_PERSPECTIVE_PROJECTION_ARCHITECTURE.md) | source audit and staged plan for floating-point projection across all 3D scenes |
 | [DEPTH_ORDERING_ARCHITECTURE.md](DEPTH_ORDERING_ARCHITECTURE.md) | source audit of painter sorting, per-pixel depth, scene coverage, and a prioritized migration plan |

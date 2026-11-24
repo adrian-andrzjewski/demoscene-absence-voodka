@@ -115,7 +115,11 @@ function(voodka_manifest_inputs output_var manifest base_directory skip_after_co
     set("${output_var}" "${_resolved_inputs}" PARENT_SCOPE)
 endfunction()
 
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${VOODKA_MANIFEST}")
+set(VOODKA_ASSET_IDS_SCRIPT "${CMAKE_SOURCE_DIR}/tools/vodka_pack/vodka_asset_ids.cmake")
+set(VOODKA_ASSET_IDS "${CMAKE_BINARY_DIR}/generated/vodka_asset_ids.inc")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${VOODKA_MANIFEST}"
+    "${VOODKA_ASSET_IDS_SCRIPT}")
 voodka_manifest_inputs(VOODKA_DANE_INPUTS "${VOODKA_MANIFEST}" "${VOODKA_DANE}" 0 TRUE)
 
 # Python is needed only to generate the compressed runtime payload. Keep it
@@ -153,6 +157,20 @@ set(VOODKA_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
 set(VOODKA_D3D11_VS_CSO "${VOODKA_GENERATED_DIR}/voodka_present_vs.cso")
 set(VOODKA_D3D11_PS_CSO "${VOODKA_GENERATED_DIR}/voodka_present_ps.cso")
 file(MAKE_DIRECTORY "${VOODKA_GENERATED_DIR}" "${VOODKA_DATA_DIR}")
+execute_process(
+    COMMAND "${CMAKE_COMMAND}"
+            "-DVOODKA_ASSET_MANIFEST=${VOODKA_MANIFEST}"
+            "-DVOODKA_ASSET_ROOT=${VOODKA_DANE}"
+            "-DVOODKA_ASSET_IDS_OUTPUT=${VOODKA_ASSET_IDS}"
+            -P "${VOODKA_ASSET_IDS_SCRIPT}"
+    RESULT_VARIABLE _voodka_asset_ids_result
+    OUTPUT_VARIABLE _voodka_asset_ids_stdout
+    ERROR_VARIABLE _voodka_asset_ids_stderr)
+if(NOT "${_voodka_asset_ids_result}" STREQUAL "0")
+    message(FATAL_ERROR
+        "VODKA asset ID generation failed before packaging.\n"
+        "${_voodka_asset_ids_stdout}${_voodka_asset_ids_stderr}")
+endif()
 configure_file(
     "${CMAKE_SOURCE_DIR}/core/eos_replace/d3d11_shader_paths.inc.in"
     "${VOODKA_GENERATED_DIR}/d3d11_shader_paths.inc" @ONLY)
@@ -759,6 +777,19 @@ add_test(
     NAME vodka.golden_hash
     COMMAND golden_hash_test "${VOODKA_DAT}"
 )
+
+# Named Demo asset IDs are generated and identity-checked at configure time.
+# This Toolset check covers the complete index map and rejects reordered,
+# duplicate, missing, and absent-file manifest inputs before archive packing.
+set(_voodka_asset_ids_test_dir "${CMAKE_BINARY_DIR}/tests/vodka_asset_ids")
+add_test(NAME vodka.asset_ids
+    COMMAND "${CMAKE_COMMAND}"
+            "-DVOODKA_ASSET_MANIFEST=${VOODKA_MANIFEST}"
+            "-DVOODKA_ASSET_ROOT=${VOODKA_DANE}"
+            "-DVOODKA_ASSET_IDS_SCRIPT=${VOODKA_ASSET_IDS_SCRIPT}"
+            "-DVOODKA_PORT_ROOT=${CMAKE_SOURCE_DIR}"
+            "-DVOODKA_ASSET_IDS_TEST_DIR=${_voodka_asset_ids_test_dir}"
+            -P "${CMAKE_SOURCE_DIR}/tools/validate/vodka_asset_ids_selftest.cmake")
 
 # ---- v3d.crosscheck: real .V3D/.V3M assets decoded by the ported loader -----
 add_executable(v3d_crosscheck tools/validate/v3d_crosscheck.cpp)
@@ -1591,6 +1622,7 @@ set_tests_properties(audio.production_reference_rejected PROPERTIES
 # windows, activate D3D11/WASAPI, or run the production executable.  Keep this
 # list explicit: adding a new test requires an intentional suite decision.
 set(VOODKA_UNIT_TESTS
+    vodka.asset_ids
     engine.crosscheck
     txtr.crosscheck
     palette.crosscheck
