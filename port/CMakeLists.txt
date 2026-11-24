@@ -878,6 +878,7 @@ if(Python3_Interpreter_FOUND)
                          "${CMAKE_SOURCE_DIR}/tools/validate/check_engine_audio_worker_boundary.py"
                          --dumpbin "${_voodka_dumpbin}"
                          --engine-archive "$<TARGET_FILE:voodka_engine_win32>"
+                         --engine-core-archive "$<TARGET_FILE:voodka_engine_core>"
                          --exact-map "${CMAKE_BINARY_DIR}/VOODKA-$<CONFIG>.map")
         set_tests_properties(abi.engine_audio_worker_boundary
                              PROPERTIES TIMEOUT 20)
@@ -917,6 +918,15 @@ target_link_libraries(engine_audio_module_contract_probe PRIVATE
     voodka_engine_core)
 add_test(NAME engine.audio_module_contract
          COMMAND engine_audio_module_contract_probe
+                 "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
+
+add_executable(engine_audio_storage_probe
+    tools/validate/engine_audio_storage_probe.cpp)
+target_include_directories(engine_audio_storage_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/tools/validate")
+target_link_libraries(engine_audio_storage_probe PRIVATE voodka_engine_core)
+add_test(NAME engine.audio_storage
+         COMMAND engine_audio_storage_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
 
 add_executable(engine_audio_runtime_abi_probe
@@ -1858,6 +1868,7 @@ set(VOODKA_UNIT_TESTS
     engine.xz_decode
     demo.vpk1_decode
     engine.audio_module_contract
+    engine.audio_storage
     abi.engine_audio_runtime
     engine.crosscheck
     engine.asset_views

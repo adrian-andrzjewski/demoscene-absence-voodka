@@ -10,6 +10,7 @@ BITS 64
 DEFAULT REL
 
 %include "engine_audio_abi.inc"
+%include "engine_audio_service_abi.inc"
 %include "engine_audio_wasapi_abi.inc"
 
 %define RUNTIME_STORAGE             0
@@ -29,38 +30,6 @@ DEFAULT REL
 %define RUNTIME_SHUTTING_DOWN     568
 %define RUNTIME_PLAYING           572
 
-%define STORAGE_MODULE             0
-%define STORAGE_MODULE_SIZE        8
-%define STORAGE_STATE_FRAMES      12
-%define STORAGE_MAX_TICK_FRAMES   20
-%define STORAGE_ORDER_COUNT       24
-%define STORAGE_SCRATCH_FRAMES    32
-%define STORAGE_TICK_STARTS       40
-%define STORAGE_MODPOS_BY_TICK    48
-%define STORAGE_STATES            64
-%define STORAGE_RING_SAMPLES      72
-%define STORAGE_RING_MARKERS      80
-%define STORAGE_PRODUCER_STATES   88
-%define STORAGE_PRODUCER_PCM      96
-%define STORAGE_PRODUCER_HISTORY 104
-
-%define PROD_MODULE                0
-%define PROD_MODULE_SIZE           8
-%define PROD_STATE_FRAMES         12
-%define PROD_MAX_TICK_FRAMES      16
-%define PROD_SCRATCH_FRAMES       20
-%define PROD_TICK_STARTS           24
-%define PROD_MODPOS_BY_TICK        32
-%define PROD_RING                  40
-%define PROD_CONTROL               48
-%define PROD_STATES                56
-%define PROD_PCM                   64
-%define PROD_HISTORY               72
-%define PROD_STOP                  80
-%define PROD_FAILED                88
-%define PROD_DONE                  96
-%define PROD_ERROR                104
-
 %define LIFECYCLE_PRODUCER_HANDLE  0
 %define LIFECYCLE_PRODUCER_ENTRY   8
 %define LIFECYCLE_PRODUCER_ARGS   16
@@ -78,14 +47,14 @@ DEFAULT REL
 
 extern GetEnvironmentVariableA
 extern asm_audio_runtime_state
-extern asm_audio_service_storage_init
+extern engine_audio_storage_prepare
 extern voodka_embedded_module_decoded
 extern voodka_embedded_module_size
 extern asm_audio_ring_init
 extern asm_audio_ring_close
 extern asm_audio_start_workers
 extern asm_audio_stop_workers
-extern asm_audio_producer_thread
+extern engine_audio_producer_thread
 extern engine_audio_wasapi_ring_worker
 extern vk_log_printf
 
@@ -203,7 +172,7 @@ audio_prepare_records:
         lea     r15, [rsp + 0x50]
         lea     rdx, [r12 + RUNTIME_PRODUCER_HANDLE]
         mov     [r15 + LIFECYCLE_PRODUCER_HANDLE], rdx
-        lea     rdx, [rel asm_audio_producer_thread]
+        lea     rdx, [rel engine_audio_producer_thread]
         mov     [r15 + LIFECYCLE_PRODUCER_ENTRY], rdx
         lea     rdx, [r12 + RUNTIME_PRODUCER_ARGS]
         mov     [r15 + LIFECYCLE_PRODUCER_ARGS], rdx
@@ -262,7 +231,7 @@ vk_audio_backend_init:
         lea     rcx, [rsp + 0x40]
         lea     rdx, [rel audio_module_profile]
         lea     r8, [r12 + RUNTIME_STORAGE]
-        call    asm_audio_service_storage_init
+        call    engine_audio_storage_prepare
         mov     r14d, eax
         jmp     .init_storage_status
 .init_storage_failed_no_call:

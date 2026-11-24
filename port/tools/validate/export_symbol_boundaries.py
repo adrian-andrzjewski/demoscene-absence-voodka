@@ -190,7 +190,7 @@ def main() -> int:
                     product_edge_count += 1
         if product_edge_count == 0:
             lines.append("No resolved cross-group symbol references were found.")
-        lines.extend(["", f"Product reference count: {product_edge_count}.", ""])
+        lines.extend(["", f"Product {product.lower()} count: {product_edge_count}.", ""])
     lines.extend(["", "## Shared source basenames", ""])
     names_by_group = {
         group: {Path(object_name).stem.casefold(): object_name for object_name in records}

@@ -2,6 +2,7 @@
 
 set(VOODKA_ENGINE_AUDIO_ASM
     engine/audio/module_validate.asm
+    engine/audio/audio_runtime_storage.asm
     eos_replace/audio_mod.asm
     eos_replace/audio_tracker.asm
     eos_replace/audio_event.asm
@@ -12,6 +13,7 @@ set(VOODKA_ENGINE_AUDIO_ASM
 )
 
 set(VOODKA_ENGINE_WIN32_ASM
+    engine/platform/win32/audio_producer.asm
     engine/platform/win32/audio_ring_worker.asm
     eos_replace/d3d11_asm_present.asm
 )
@@ -21,9 +23,9 @@ set(VOODKA_DEMO_TIMELINE_ASM
     ../demo/voodka/timeline/bridge_progress.asm
 )
 
-# Demo-bound host/service adapters stay in the Demo closure. The shared audio
-# orchestration is currently coupled to app, timeline, and Demo-owned worker
-# state, so it is not yet an Engine.Platform.Win32 module.
+# Demo-bound host/service adapters stay in the Demo closure. Audio storage is
+# Engine.Audio Core and the producer entry is Engine.Platform.Win32; lifecycle
+# coordination and compatibility adapters remain here until E03c3/E03c4.
 set(VOODKA_DEMO_PLATFORM_ASM
     ../platform/audio_controller.asm
     ../platform/audio_lifecycle.asm
@@ -57,7 +59,6 @@ set(VOODKA_DEMO_ASM
     ../demo/voodka/compatibility/arena_contract.asm
     ../demo/voodka/compatibility/eos_dispatch.asm
     ../demo/voodka/compatibility/engine_sort.asm
-    eos_replace/audio_service.asm
     eos_replace/win32_app_wndproc.asm
     eos_replace/win32_app_window.asm
     eos_replace/win32_app_host.asm
@@ -177,16 +178,22 @@ set_source_files_properties(eos_replace/d3d11_asm_present.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties(
     engine/audio/module_validate.asm
+    engine/audio/audio_runtime_storage.asm
     eos_replace/audio_mod.asm
-    eos_replace/audio_service.asm
     ../platform/audio_lifecycle.asm
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_abi.inc")
-set_source_files_properties(
-    ../platform/audio_lifecycle.asm
-    ../platform/audio_controller.asm
-    PROPERTIES OBJECT_DEPENDS
+set_property(SOURCE engine/audio/audio_runtime_storage.asm APPEND PROPERTY
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_service_abi.inc")
+set_property(SOURCE ../platform/audio_lifecycle.asm APPEND PROPERTY
+    OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_service_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_audio_wasapi_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_transport_abi.inc")
+set_source_files_properties(../platform/audio_controller.asm PROPERTIES
+    OBJECT_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_audio_wasapi_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_transport_abi.inc")
+set_source_files_properties(engine/platform/win32/audio_producer.asm PROPERTIES
+    OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_service_abi.inc")
 set_source_files_properties(eos_replace/audio_ring.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_transport_abi.inc")
 set_source_files_properties(engine/platform/win32/audio_ring_worker.asm PROPERTIES

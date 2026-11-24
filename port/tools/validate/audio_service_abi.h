@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 
-// Fixed-capacity storage owned by audio_service.asm. The descriptor is
+// Fixed-capacity storage owned by engine/audio/audio_runtime_storage.asm. The descriptor is
 // populated before any producer or WASAPI thread is created and remains valid
 // until the host has joined both threads.
 struct AudioAssemblyStorage {
@@ -39,7 +39,7 @@ static_assert(sizeof(AudioAssemblyStorage) == 112);
 
 // Builds fixed tracker/timeline storage from a borrowed Engine.Audio module
 // view and explicit profile. The module bytes must outlive both audio workers.
-extern "C" uint32_t asm_audio_service_storage_init(
+extern "C" uint32_t engine_audio_storage_prepare(
     const EngineAudioModuleView* module, const EngineAudioConfig* config,
     AudioAssemblyStorage* storage);
 
@@ -79,4 +79,4 @@ static_assert(sizeof(AudioAssemblyProducerArgs) == 112);
 
 // DWORD WINAPI-compatible entry point for CreateThread.  It returns 0 on a
 // clean stop or 1 after publishing producerFailed.
-extern "C" uint32_t __stdcall asm_audio_producer_thread(void* args);
+extern "C" uint32_t __stdcall engine_audio_producer_thread(void* args);

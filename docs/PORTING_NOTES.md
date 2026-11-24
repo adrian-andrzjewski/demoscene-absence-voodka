@@ -275,16 +275,19 @@ pointer advancement.**
   14-channel FastTracker file ("<>Amnezja<>", 42 orders). libxmp 4.6.2 is
   retained only for `VOODKA_REFERENCE.exe` and host-side differential tests.
 - Current ownership is split: the MOD parser, typed module validator,
-  tracker/mixer/ring objects are in `voodka_engine_core`; the production WASAPI
-  worker is in `voodka_engine_win32`; timed thread creation, silence/PCM/ring
-  modes, report state, counters, and PCM hashing are in the Toolset
-  `audio_thread_probe_host.cpp` harness. Storage preparation, runtime
-  lifecycle, pause/seek orchestration, and EOS adapters remain in the Demo
-  archive. Demo lifecycle constructs an Engine.Audio view from the decoded
-  embedded module and passes it to `audio_service.asm`; that service no longer
-  imports embedded payload symbols. The legacy init path/rate arguments still
-  do not select a new module or output format for the exact assembly backend,
-  so the adapter retains its original fixed-content behavior.
+  tracker/mixer/ring objects, and fixed storage/timeline initializer are in
+  `voodka_engine_core`; the producer thread and production WASAPI worker are in
+  `voodka_engine_win32`; timed thread creation, silence/PCM/ring modes, report
+  state, counters, and PCM hashing are in the Toolset
+  `audio_thread_probe_host.cpp` harness. Runtime lifecycle, pause/seek
+  orchestration, transport adapters, and EOS compatibility remain in the Demo
+  archive for E03c3/E03c4. Demo lifecycle constructs an Engine.Audio view from
+  the decoded embedded module and passes it to
+  `engine/audio/audio_runtime_storage.asm`; the storage service consumes only
+  the borrowed view and imports no embedded payload symbols. The legacy init
+  path/rate arguments still do not select a new module or output format for the
+  exact assembly backend, so the adapter retains its original fixed-content
+  behavior.
 - `engine_audio_wasapi_ring_worker` consumes the Engine-owned ring/control
   layouts and receives a versioned argument record plus a versioned compact
   runtime-state record. The worker keeps one process-global WASAPI/COM state:

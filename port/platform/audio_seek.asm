@@ -1,6 +1,6 @@
 ;
 ; Controller-side seek transaction for the dedicated assembly player.
-; Producer-side tracker rebuild remains in core/eos_replace/audio_service.asm;
+; Producer-side tracker rebuild lives in engine/platform/win32/audio_producer.asm;
 ; this routine owns the other half of the cross-thread ownership protocol.
 
 BITS 64

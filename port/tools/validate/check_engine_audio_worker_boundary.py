@@ -18,6 +18,15 @@ FORBIDDEN = (
     "AudioRingThreadReport",
 )
 REQUIRED = "engine_audio_wasapi_ring_worker"
+FORBIDDEN_CORE_IMPORTS = (
+    "Sleep",
+    "CreateThread",
+    "WaitForSingleObject",
+    "CloseHandle",
+    "CoInitializeEx",
+    "CoCreateInstance",
+    "GetEnvironmentVariableA",
+)
 
 
 def dump_symbols(dumpbin: Path, archive: Path) -> str:
@@ -40,11 +49,13 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dumpbin", required=True, type=Path)
     parser.add_argument("--engine-archive", required=True, type=Path)
+    parser.add_argument("--engine-core-archive", required=True, type=Path)
     parser.add_argument("--exact-map", required=True, type=Path)
     args = parser.parse_args()
 
     try:
         symbols = dump_symbols(args.dumpbin, args.engine_archive)
+        core_symbols = dump_symbols(args.dumpbin, args.engine_core_archive)
         exact_map = args.exact_map.read_text(encoding="utf-8", errors="replace")
     except (OSError, RuntimeError) as exc:
         print(f"engine audio worker boundary: {exc}", file=sys.stderr)
@@ -54,15 +65,21 @@ def main() -> int:
     folded = combined.casefold()
     missing = REQUIRED.casefold() not in symbols.casefold()
     forbidden = [name for name in FORBIDDEN if name.casefold() in folded]
-    if missing or forbidden:
+    core_folded = core_symbols.casefold()
+    forbidden_core = [name for name in FORBIDDEN_CORE_IMPORTS
+                      if name.casefold() in core_folded]
+    if missing or forbidden or forbidden_core:
         if missing:
             print(f"Engine archive is missing {REQUIRED}", file=sys.stderr)
         for name in forbidden:
             print(f"Toolset-only symbol leaked into Engine/VOODKA: {name}",
                   file=sys.stderr)
+        for name in forbidden_core:
+            print(f"Win32 symbol leaked into Engine.Core: {name}",
+                  file=sys.stderr)
         return 1
 
-    print("engine audio worker boundary: PASS (production worker only)")
+    print("engine audio boundary: PASS (Win32 provider only; Core imports no Win32 API)")
     return 0
 
 

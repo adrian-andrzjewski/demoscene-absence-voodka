@@ -42,7 +42,7 @@ bool g_lifecycleShapeOk = true;
 bool g_stopShapeOk = true;
 }
 
-extern "C" uint32_t asm_audio_service_storage_init(
+extern "C" uint32_t engine_audio_storage_prepare(
     const EngineAudioModuleView* module, const EngineAudioConfig* config,
     AudioAssemblyStorage* storage) {
     ++g_storageCalls;
@@ -148,7 +148,7 @@ extern "C" uint32_t asm_audio_stop_workers(
     return g_stopShapeOk ? 1u : 0u;
 }
 
-extern "C" uint32_t __stdcall asm_audio_producer_thread(void*) {
+extern "C" uint32_t __stdcall engine_audio_producer_thread(void*) {
     return 0;
 }
 
