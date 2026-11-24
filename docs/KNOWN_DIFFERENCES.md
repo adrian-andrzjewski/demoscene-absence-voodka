@@ -125,7 +125,7 @@ all fixed and verified by frame recording (`--record` + palette/pixel diff):
     compare.
 
 Also corrected in docs/comments: the .V3D UV block is per-vertex (nov*8),
-not per-face (loader.asm/v3d_crosscheck.cpp comments); `EOS_GET_INFO`
+not per-face (object_loader.asm/v3d_crosscheck.cpp comments); `EOS_GET_INFO`
 comment said `bl` but the dispatcher returns `eax`.
 
 ## Fixed divergences - full-pipeline audit (2026-08-05, second pass)

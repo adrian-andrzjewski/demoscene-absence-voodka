@@ -14,15 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-struct EvilObj {
-    int32_t* vertexes; int nverts;
-    int32_t* faces;    int nfaces;
-    int32_t* normals;
-    int32_t* wersory;
-    int32_t* count;
-};
-
-extern "C" void vk_calc_normals(EvilObj* o);
+#include "object_loader_abi.h"
 
 static int failures = 0;
 
@@ -36,7 +28,9 @@ int main() {
         for (int i = 0; i < NFACES * 3; i++) faces[i] = rand() % NVERTS;
 
         int32_t normals[NFACES * 3], wersory[NVERTS * 3], count[NVERTS];
-        EvilObj o = { verts, NVERTS, faces, NFACES, normals, wersory, count };
+        VoodkaDemoNormalJob o = {
+            verts, NVERTS, faces, NFACES, normals, wersory, count
+        };
         vk_calc_normals(&o);
 
         // reference

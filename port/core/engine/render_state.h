@@ -273,9 +273,6 @@ typedef struct VoodkaRenderFrameDescV1 {
     uint32_t reserved;
 } VoodkaRenderFrameDescV1;
 
-/* Decode one packed object from `base + file_offset` and publish it in the
- * selector-backed loader table. The loader owns its scratch allocations. */
-void vk_load_object(uint8_t* base, uint32_t file_offset, uint16_t selector);
 #ifdef __cplusplus
 }
 

@@ -1,4 +1,4 @@
-; normals.asm - native x64 port of CODE/INC/NORMALS.PM (calcNormals), the
+; object_normals.asm - native x64 port of CODE/INC/NORMALS.PM (calcNormals), the
 ; Phong per-face normal generation + per-vertex normal aggregation. Exposed as
 ; a clean Win64 C ABI that takes a pointer-carrying struct (rcx):
 ;

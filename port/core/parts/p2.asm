@@ -15,7 +15,7 @@
 ;
 ; EOS/allocator, palette (pal.inc), screen (video.inc), and the archive
 ; (vodka.inc) macros match the other parts. Object loading uses vk_load_object
-; (loader.asm); the WZet/Kol scratch and the World table come from p2world.asm;
+; (object_loader.asm); the WZet/Kol scratch and the World table come from p2world.asm;
 ; camera selection from p2path.asm.
 ;
 ; ABI: 8-push prologue + sub 0x28 -> RSP%16==0 at every call site.
@@ -63,7 +63,7 @@ extern vk_swiatynia_city_camera_flash_flag
 extern vk_make_camera_matrix
 extern vk_load_object
 
-; world table (p2world.asm) + object struct offsets (loader.asm)
+; world table (p2world.asm) + object struct offsets (object_loader.asm)
 extern vk_swiatynia_city_world
 extern vk_swiatynia_city_worldsobjects
 extern lo_objects

@@ -1,7 +1,7 @@
 ; p2draw.asm - native x64 port of OBJECTS.PM DrawObject / DrawZielonyLudek,
 ; the per-object rasterizer used by the swiatynia city (P2) (and torus ustep village (P5)) render loop.
 ;
-; Object struct (21 dwords, base-relative) matches loader.asm:
+; Object struct (21 dwords, base-relative) matches object_loader.asm:
 ;   +0 type +4 nov +8 nof ... +36 vertexes +40 faces +44 textures
 ;   +48 normals +52 wersory +60 copy-vert +64 copy-wersory +72 texsel(word)
 ;   +76 2d-pts (wsp2d) +80 order.

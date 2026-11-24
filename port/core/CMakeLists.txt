@@ -46,9 +46,10 @@ set(VOODKA_DEMO_PLATFORM_ASM
     ../platform/win32_d3d_dispatch.asm
 )
 
-# These original 50 core objects remain Demo-owned. Several use EOS-compatible globals,
-# positional assets, scene profiles, or application policy; their historical
-# directory names do not make them Engine sources.
+# P1-P8 and their shared scene core remain Demo-owned. The object materializer
+# and its PHONG helper live in the separate Demo target below. Several of these
+# original sources use EOS globals, positional assets, or scene policy; their
+# historical `core/engine` directory does not make them Engine sources.
 set(VOODKA_DEMO_ASM
     "${VOODKA_EMBEDDED_ASM}"
     ../demo/voodka/compatibility/arena_contract.asm
@@ -86,8 +87,6 @@ set(VOODKA_DEMO_ASM
     engine/vrot.asm
     engine/cammat.asm
     engine/vvis.asm
-    engine/normals.asm
-    engine/loader.asm
     engine/vprep.asm
     ../demo/voodka/scenes/p2/p2path.asm
     ../demo/voodka/scenes/p2/p2world.asm
@@ -154,6 +153,17 @@ target_include_directories(voodka_engine_asset_views PUBLIC
 if(MSVC)
     target_compile_options(voodka_engine_asset_views PRIVATE /W4)
 endif()
+
+# The legacy object materializer builds Demo-specific 21-dword records and
+# owns its selector table and arena bump state. Keep the implementation and
+# its Phong normal kernel in a Demo target; Engine.Assets exposes bounded,
+# immutable format views independently.
+add_library(voodka_demo_object_loader STATIC
+    ../demo/voodka/content/object_loader.asm
+    ../demo/voodka/content/object_normals.asm)
+target_include_directories(voodka_demo_object_loader PUBLIC
+    "${CMAKE_SOURCE_DIR}/demo/voodka/content")
+
 set_source_files_properties(eos_replace/d3d11_asm_present.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties(../platform/win32_d3d_dispatch.asm PROPERTIES
@@ -166,7 +176,8 @@ add_library(voodka_demo_voodka STATIC ${VOODKA_DEMO_ASM})
 add_dependencies(voodka_demo_voodka voodka_embedded_payloads)
 target_link_libraries(voodka_demo_voodka PUBLIC
     voodka_engine_core
-    voodka_xz_decoder)
+    voodka_xz_decoder
+    voodka_demo_object_loader)
 set_source_files_properties(
     ../demo/voodka/scenes/shared_vr/p2draw.asm
     ../demo/voodka/scenes/shared_vr/p2loop.asm

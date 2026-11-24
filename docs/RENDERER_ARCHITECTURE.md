@@ -1443,7 +1443,7 @@ The build graph keeps these programs independent. `port/tools/asset_viewer/CMake
 builds the visualizer from its C++ V3D/V3M and DATAS parsers plus the D3D11
 renderer; its parse self-test reuses those parsers and validates all 27 models.
 `VIRTUAL` is a separate target in `port/platform/CMakeLists.txt`: it links
-`loader_core_objects` (`loader.asm` plus the PHONG normal kernel), copies the
+`voodka_demo_object_loader` (`object_loader.asm` plus the PHONG normal kernel), copies the
 `world_pack` archive into the demo arena, and calls the real `vk_load_object`
 entry. `v3d.crosscheck` also links that assembly loader directly.
 
@@ -1512,7 +1512,8 @@ evidence and run results are recorded in the corresponding checklist sections.
 
 | Area | Original source | Port implementation / contract |
 |---|---|---|
-| Shared engine | `demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM`, `MROTATE.PM`, `PERSP.PM`, `BITSORT.PM`, `NORMALS.PM` | `port/core/engine/engine.asm`, `mrotate.asm`, `persp.asm`, `normals.asm` |
+| Shared engine | `demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM`, `MROTATE.PM`, `PERSP.PM`, `BITSORT.PM` | `port/core/engine/engine.asm`, `mrotate.asm`, `persp.asm` |
+| Demo object materialization | `CODE/INC/OBJECTS.PM`, `NORMALS.PM` | `port/demo/voodka/content/object_loader.asm`, `object_normals.asm` |
 | VR worlds | `CODE/INC/VIRTUAL.INC`, `VIRTUAL2.INC`, `OBJECTS.PM`, `OBJECTS2.PM`, `CODE/P2/P2.AS^`, `CODE/P5/P5.AS^` | Engine: `port/core/engine/{vprep,vrot,vvis}.asm`; Demo: `port/demo/voodka/scenes/shared_vr/{p2loop,p2draw}.asm`, `port/demo/voodka/scenes/p2/{p2path,p2world}.asm`, `port/core/parts/{p2,p5}.asm` |
 | Shared textured face | `CODE/INC/TXTR.ASM`; P1 and `OBJECTS.PM` calls | `port/core/engine/txtr.asm`; `port/core/parts/p1.asm` |
 | P3/P4/P8 renderers | `CODE/P3/P3.ASM`, `CODE/P4/P4.ASM`, `CODE/P8/P8.ASM` | `port/core/parts/p3.asm`, `p4.asm`, `p8_more.asm`; `port/demo/voodka/scenes/p4/p4_raster.asm` and its reference model |

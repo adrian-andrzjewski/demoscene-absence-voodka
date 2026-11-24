@@ -368,28 +368,21 @@ target_include_directories(v2d_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(v2d_selftest PRIVATE v2d_core_objects)
 add_test(NAME v2d.crosscheck COMMAND v2d_selftest)
 
-# normals_selftest: C++ reference vs the Phong normal generator
-# (NORMALS.PM calcNormals -> normals.asm). Per-vertex normals within
-# FPU tolerance; per-vertex counts exact.
-add_library(normals_core_objects STATIC
-    core/engine/normals.asm
-)
+# normals_selftest: C++ reference vs the Demo's Phong normal kernel. The
+# production object-loader target supplies the same implementation.
 add_executable(normals_selftest tools/validate/normals_selftest.cpp)
 target_compile_definitions(normals_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(normals_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(normals_selftest PRIVATE normals_core_objects)
+target_link_libraries(normals_selftest PRIVATE voodka_demo_object_loader)
 add_test(NAME normals.crosscheck COMMAND normals_selftest)
 
-# loader_selftest: object-file parser/build (OBJECTS.PM Load_Object ->
-# loader.asm) + unit-5 normals for PHONG. Links loader + normals.
-add_library(loader_core_objects STATIC
-    core/engine/loader.asm
-    core/engine/normals.asm
-)
+# loader_selftest: Demo object materialization (OBJECTS.PM Load_Object) plus
+# its PHONG normal kernel. The production Demo and these checks share the same
+# Demo-owned implementation target.
 add_executable(loader_selftest tools/validate/loader_selftest.cpp)
 target_compile_definitions(loader_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(loader_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(loader_selftest PRIVATE loader_core_objects)
+target_link_libraries(loader_selftest PRIVATE voodka_demo_object_loader)
 add_test(NAME loader.crosscheck COMMAND loader_selftest)
 
 # vrot_selftest: rotation/transform glue (vr-PLE2 Transform + RotateObj ->
@@ -812,7 +805,7 @@ add_test(NAME vodka.asset_ids
 add_executable(v3d_crosscheck tools/validate/v3d_crosscheck.cpp)
 target_compile_definitions(v3d_crosscheck PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 voodka_enable_repo_root_fallback(v3d_crosscheck)
-target_link_libraries(v3d_crosscheck PRIVATE loader_core_objects)
+target_link_libraries(v3d_crosscheck PRIVATE voodka_demo_object_loader)
 add_test(NAME v3d.crosscheck COMMAND v3d_crosscheck)
 
 # ---- tablica3.crosscheck: generated NASM tables vs original TASM tables ----
@@ -1687,6 +1680,15 @@ set_tests_properties(audio.assembly_demo_oko_szklo PROPERTIES TIMEOUT 90)
 add_test(NAME render.assembly_p4_scene
          COMMAND VOODKA --part 4 --auto-close-ms 3000)
 set_tests_properties(render.assembly_p4_scene PROPERTIES TIMEOUT 30)
+# Exact-path object loading must remain live in both scenes that consume the
+# shared Demo materializer. These scene smokes catch link/initialization
+# regressions that the isolated loader format cross-check cannot observe.
+add_test(NAME render.assembly_p2_scene
+         COMMAND VOODKA --part 2 --auto-close-ms 2500)
+set_tests_properties(render.assembly_p2_scene PROPERTIES TIMEOUT 30)
+add_test(NAME render.assembly_p5_scene
+         COMMAND VOODKA --part 5 --auto-close-ms 2500)
+set_tests_properties(render.assembly_p5_scene PROPERTIES TIMEOUT 30)
 if(Python3_Interpreter_FOUND)
     add_test(NAME render.assembly_p4_fullframe
         COMMAND "${Python3_EXECUTABLE}"
@@ -1881,6 +1883,8 @@ set(VOODKA_INTEGRATION_TESTS
     audio.live_wasapi_longrun
     audio.assembly_demo_oko_szklo
     render.assembly_p4_scene
+    render.assembly_p2_scene
+    render.assembly_p5_scene
     audio.assembly_demo_pause
     audio.assembly_demo_close
     win32.production_entry
@@ -1977,6 +1981,8 @@ voodka_label_acceptance(runtime-stability
     audio.live_wasapi_longrun
     audio.assembly_demo_oko_szklo
     render.assembly_p4_scene
+    render.assembly_p2_scene
+    render.assembly_p5_scene
     audio.assembly_demo_pause
     audio.assembly_demo_close
     audio.assembly_audio_fail_device
@@ -2048,6 +2054,8 @@ set_property(TEST
     d3d11.asm_present_probe
     audio.assembly_demo_oko_szklo
     render.assembly_p4_scene
+    render.assembly_p2_scene
+    render.assembly_p5_scene
     audio.assembly_demo_pause
     audio.assembly_demo_close
     win32.production_entry
@@ -2069,6 +2077,8 @@ set_property(TEST
     d3d11.asm_present_probe
     audio.assembly_demo_oko_szklo
     render.assembly_p4_scene
+    render.assembly_p2_scene
+    render.assembly_p5_scene
     audio.assembly_demo_pause
     audio.assembly_demo_close
     win32.production_entry

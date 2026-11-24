@@ -4,7 +4,7 @@
 // Original flow: Allocate_System, Set13h, LoadVirtualObjects 'objects\world',
 // wait for Escape, exit. The port: platform init (arena, window, input),
 // loads the packed object archive (built by world_pack, WORLD.PAS semantics),
-// registers every object with the real ported loader (vk_load_object) and
+// registers every object with the Demo materializer (vk_load_object) and
 // reports what decoded, then idles until Escape / window close.
 //
 //   VIRTUAL.exe           load + report + idle until Escape
@@ -12,16 +12,12 @@
 
 #include "platform_abi.h"
 #include "voodka_abi.h"
-#include "../core/engine/render_state.h"
+#include "object_loader_abi.h"
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
 #include <vector>
 #include <string>
-
-extern "C" uint32_t lo_objects[10];
-extern "C" uint32_t lo_number;
-extern "C" uint32_t lo_bump;
 
 namespace {
 constexpr const wchar_t* kWinClass = L"VOODKA_VIRTUAL";

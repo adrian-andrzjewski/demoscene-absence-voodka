@@ -149,7 +149,7 @@ target_include_directories(VIRTUAL PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/../core/inc")
 target_link_libraries(VIRTUAL PRIVATE
-    loader_core_objects
+    voodka_demo_object_loader
     voodka_engine_memory_win32_reference)
 if(MSVC)
     target_compile_options(VIRTUAL PRIVATE /W4)

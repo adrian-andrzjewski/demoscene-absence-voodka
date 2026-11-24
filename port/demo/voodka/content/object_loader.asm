@@ -1,4 +1,4 @@
-; loader.asm - native x64 port of OBJECTS.PM Load_Object / LoadObject macro's
+; object_loader.asm - native x64 port of OBJECTS.PM Load_Object / LoadObject macro's
 ; object-file parsing. Builds the runtime object struct + working buffers.
 ;
 ; Win64 C ABI:

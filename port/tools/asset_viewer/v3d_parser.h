@@ -1,7 +1,7 @@
 // v3d_parser.h - V3D/V3M geometry loader for the asset viewer.
 //
 // Implements the format reverse-engineered from the ported loader
-// (core/engine/loader.asm) and documented in docs/ASSET_FORMATS.md §4.1-4.2:
+// (demo/voodka/content/object_loader.asm) and documented in docs/ASSET_FORMATS.md §4.1-4.2:
 //
 //   V3D:  36-byte header { type:i32(0=PIX,1=TEX,2=PHONG), nov:i32, nof:i32,
 //          addX:i32, addY:i32, addZ:i32, 12B unused }

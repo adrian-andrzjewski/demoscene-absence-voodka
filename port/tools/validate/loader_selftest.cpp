@@ -1,4 +1,4 @@
-// loader_selftest.cpp - CTest for Load_Object (OBJECTS.PM -> loader.asm).
+// loader_selftest.cpp - CTest for Load_Object (OBJECTS.PM -> object_loader.asm).
 //
 // Packs a small object file into a test arena, then vk_load_object parses it:
 // struct fields, vertex/face/texture offsets, working-buffer layout, vertex
@@ -12,10 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 
-extern "C" void vk_load_object(uint8_t* base, uint32_t fileOff, uint16_t texSel);
-extern "C" uint32_t lo_objects[10];
-extern "C" uint32_t lo_number;
-extern "C" uint32_t lo_bump;
+#include "object_loader_abi.h"
 
 static int failures = 0;
 #define I32(o) (*(int32_t*)(base + (uint32_t)(o)))

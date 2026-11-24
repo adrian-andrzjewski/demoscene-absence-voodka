@@ -146,7 +146,7 @@ notes below and ASSET_FORMATS.md §3.3).
   type/vertex/face counts + spin adders, then novx12 vertices, nofx12 faces,
   and a **per-vertex** UV block (novx8; hex-proven via WALL.V3D) - parsed by
   `OBJECTS.PM Load_Object`
-  (port: `engine/loader.asm vk_load_object`, covered by `v3d.crosscheck`).
+  (port: `demo/voodka/content/object_loader.asm vk_load_object`, covered by `v3d.crosscheck`).
   `.V3M` is the same blob minus the 36-byte header (torus ustep village (P5) morph target).
 - **`trasa.dat` / `tr2.dat`** - binary camera-path node arrays consumed by processorek Nevosolek (P4)
   and nad czerwonym lampa (P8) (9 dwords per node). Text sources: `P4/TRASA.DAT` (2,964 rows)

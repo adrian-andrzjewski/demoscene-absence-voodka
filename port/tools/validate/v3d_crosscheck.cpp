@@ -1,5 +1,5 @@
 // v3d_crosscheck.cpp - CTest decoding the real .V3D/.V3M assets from
-// CODE/LINKER/DANE with the actual ported loader (loader.asm vk_load_object).
+// CODE/LINKER/DANE with the actual Demo materializer (object_loader.asm).
 //
 // Format (OBJECTS.PM Load_Object): +0 type(1=TEX,2=PHONG), +4 nov, +8 nof,
 // +12..+32 adders, +36 vertexes(nov*3 dd), faces(nof*3 dd), then a PER-VERTEX
@@ -19,12 +19,8 @@
 #include <string>
 #include <vector>
 
+#include "object_loader_abi.h"
 #include "v3d_view.h"
-
-extern "C" void vk_load_object(uint8_t* base, uint32_t fileOff, uint16_t texSel);
-extern "C" uint32_t lo_objects[10];
-extern "C" uint32_t lo_number;
-extern "C" uint32_t lo_bump;
 
 #ifndef VOODKA_REPO_ROOT
 #define VOODKA_REPO_ROOT "."

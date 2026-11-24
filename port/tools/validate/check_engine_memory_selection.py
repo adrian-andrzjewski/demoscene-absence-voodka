@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify each product selects its intended Engine.Memory provider."""
+"""Verify product-specific Engine.Memory and Demo materializer providers."""
 
 from __future__ import annotations
 
@@ -123,6 +123,30 @@ def main() -> int:
             if not any(expected in provider for provider in selected):
                 failures.append(f"{label} resolves {symbol} outside {expected}")
 
+    product_views = (
+        ("VOODKA", exact_symbols, exact_providers),
+        ("VOODKA_REFERENCE", reference_symbols, reference_providers),
+        ("VIRTUAL", virtual_symbols, virtual_providers),
+    )
+    for label, symbols, providers in product_views:
+        if not any("object_loader.obj" in provider for provider in providers):
+            failures.append(
+                f"{label} link map does not include the Demo object materializer"
+            )
+        for symbol in (
+            "vk_load_object", "lo_base", "lo_bump", "lo_objects", "lo_number"
+        ):
+            selected = symbols.get(symbol.casefold(), set())
+            if not any("object_loader.obj" in provider for provider in selected):
+                failures.append(
+                    f"{label} resolves {symbol} outside the Demo object materializer"
+                )
+        normal_provider = symbols.get("vk_calc_normals", set())
+        if not any("object_normals.obj" in provider for provider in normal_provider):
+            failures.append(
+                f"{label} resolves vk_calc_normals outside the Demo PHONG helper"
+            )
+
     virtual_text = "\n".join(virtual_providers)
     for forbidden in (
         "archive_reference.obj",
@@ -131,9 +155,6 @@ def main() -> int:
     ):
         if forbidden in virtual_text:
             failures.append(f"VIRTUAL link map contains Demo provider {forbidden}")
-    if not any("loader.obj" in provider for provider in virtual_providers):
-        failures.append("VIRTUAL link map does not include the shared object loader")
-
     if failures:
         print("Engine.Memory provider selection audit failed:")
         for failure in failures:
@@ -142,8 +163,8 @@ def main() -> int:
 
     print(
         "Engine.Memory selection passed: VOODKA uses the exact provider; "
-        "VOODKA_REFERENCE and VIRTUAL use the C++ provider; VIRTUAL links the "
-        "shared loader without Demo content."
+        "VOODKA_REFERENCE and VIRTUAL use the C++ provider; all three products "
+        "select the Demo materializer and PHONG helper."
     )
     return 0
 

@@ -4,7 +4,7 @@
 ; Faithful port. Reuses the ported VR/objects layer used by swiatynia city (P2):
 ;   - vk_vr_world_render_frame_profiled : P5-profile visibility/sort/draw walk
 ;   - vk_prepare_object / vk_draw_object : single-object render (rysujCiulusa)
-;   - vk_make_camera_matrix + cam_* globals, vk_load_object into lo_objects,
+;   - vk_make_camera_matrix + cam_* globals, Demo vk_load_object into lo_objects,
 ;     shared `textury` (swiatynia city (P2)), water.p5.inc (torus ustep village (P5) 128x128 ripple -> 256x256 water).
 ;
 ; Timeline (ModPos): 4 intro czensc overlay scenes (ends 0x141f/0x143f/0x151f/

@@ -260,7 +260,7 @@ place** in the file image; type 2 additionally builds face normals
 `nov·44` bytes. `OBJECTS2.PM` (torus ustep village (P5)) is byte-identical parser code (6
 comment/dead-line diffs).
 
-**Port:** `port/core/engine/loader.asm vk_load_object` is field-exact;
+**Port:** `port/demo/voodka/content/object_loader.asm vk_load_object` is field-exact;
 CTest `v3d.crosscheck` decodes all 8 real DANE objects through the ASM loader
 (fields, offsets, ×16 scale, PHONG normals).
 

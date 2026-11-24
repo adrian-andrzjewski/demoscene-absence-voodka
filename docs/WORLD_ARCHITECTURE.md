@@ -520,7 +520,7 @@ VIRTUAL is a skeleton superseded by swiatynia city/torus ustep village (P2/P5). 
 (offsets 12 and 5680). The port's `VIRTUAL.exe` + `world_pack` reproduce the
 archive and load/decode both objects (`--check`), which is the faithful
 "world_reader" of this side project. The ported check calls the real assembly
-`vk_load_object` from `port/core/engine/loader.asm`; it remains independent
+`vk_load_object` from `port/demo/voodka/content/object_loader.asm`; it remains independent
 from the C++ asset-viewer parser so the utility exercises the same loader used
 by the engine.
 
@@ -577,7 +577,7 @@ indirection.
 
 | Concept | Original (file) | Port | Parity |
 |---|---|---|---|
-| Object load | `OBJECTS.PM Load_Object` | `core/engine/loader.asm vk_load_object` | field-exact (v3d.crosscheck) |
+| Object load | `OBJECTS.PM Load_Object` | `demo/voodka/content/object_loader.asm vk_load_object` | field-exact (v3d.crosscheck) |
 | World table swiatynia city (P2) (212 rec) | `CODE/INC/WORLD` | `demo/voodka/scenes/p2/p2world.inc` | **byte-identical** (0/212 diffs, verified) |
 | World table torus ustep village (P5) (45 rec) | `CODE/P5/WORLD` | `demo/voodka/scenes/p5/p5_world.inc` | byte-identical |
 | Camera path swiatynia city (P2) | `P2/TRASA.!` (2964) | `demo/voodka/scenes/p2/p2trasa.inc` | byte-identical |
