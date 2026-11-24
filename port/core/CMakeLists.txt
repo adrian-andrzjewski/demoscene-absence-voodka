@@ -131,6 +131,19 @@ target_include_directories(voodka_engine_memory_win32_exact PRIVATE
 target_link_libraries(voodka_engine_memory_win32_exact PUBLIC kernel32)
 set_source_files_properties(engine/arena_memory_win32.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/inc/voodka_abi.inc")
+
+# C++ provider for reference and Toolset roots. It implements the same
+# Engine.Memory contract without Demo content or Toolset runtime dependencies.
+add_library(voodka_engine_memory_win32_reference STATIC
+    engine/arena_memory_win32_reference.cpp)
+target_include_directories(voodka_engine_memory_win32_reference PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/inc")
+target_compile_definitions(voodka_engine_memory_win32_reference PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(voodka_engine_memory_win32_reference PUBLIC kernel32)
+if(MSVC)
+    target_compile_options(voodka_engine_memory_win32_reference PRIVATE /W4)
+endif()
 set_source_files_properties(eos_replace/d3d11_asm_present.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties(../platform/win32_d3d_dispatch.asm PROPERTIES

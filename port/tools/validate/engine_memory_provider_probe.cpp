@@ -1,5 +1,5 @@
-// Exercise the exact Engine.Memory provider without linking Demo or Toolset
-// runtime services. The executable is a Toolset validation target only.
+// Exercise an Engine.Memory provider without linking Demo or Toolset runtime
+// services. CMake builds this same probe once per provider implementation.
 
 #include "voodka_abi.h"
 

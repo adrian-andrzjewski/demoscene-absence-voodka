@@ -4,6 +4,7 @@
 #include "demo_memory_contract.h"
 
 #include <cstdint>
+#include <cstring>
 
 namespace vk {
 
@@ -30,6 +31,8 @@ int main() {
     const uint32_t archive = vk::loadInternalFile("vodka.dat");
     if (!archive || archive != demoPrefix || vk::archiveSize() == 0 ||
         !vk::archiveBytes()) return 6;
+    if (std::memcmp(base + archive, vk::archiveBytes(), vk::archiveSize()) != 0)
+        return 19;
     if (vk::loadInternalFile("voodka.dat") != archive) return 7;
 
     const uint32_t alignedArchiveEnd =
@@ -47,6 +50,8 @@ int main() {
     if (!vk::platformInit(secondPrefix)) return 12;
     if (vk::loadInternalFile("vodka.dat") != secondPrefix) return 13;
     if (vk::loadInternalFile("voodka.dat") != secondPrefix) return 14;
+    if (std::memcmp(vk::arena() + secondPrefix, vk::archiveBytes(),
+                    vk::archiveSize()) != 0) return 20;
     vk::platformShutdown();
     if (vk::arena() != nullptr || vk::arenaSize() != 0) return 15;
 

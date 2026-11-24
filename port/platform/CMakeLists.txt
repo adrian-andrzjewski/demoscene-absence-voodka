@@ -24,7 +24,7 @@ set(VOODKA_REFERENCE_SOURCES
     log.cpp
     ../demo/voodka/timeline/timeline.cpp
     timer.cpp
-    arena.cpp
+    ../demo/voodka/content/archive_reference.cpp
     input.cpp
     pause.cpp
     ../demo/voodka/timeline/progress.cpp
@@ -123,7 +123,9 @@ target_compile_definitions(VOODKA PRIVATE VOODKA_ASSEMBLY_PLATFORM=1)
 add_executable(VOODKA_REFERENCE WIN32 ${VOODKA_REFERENCE_ENTRY_SOURCES})
 target_link_options(VOODKA_REFERENCE PRIVATE
     "/MAP:${CMAKE_BINARY_DIR}/VOODKA_REFERENCE-$<CONFIG>.map")
-target_link_libraries(VOODKA_REFERENCE PRIVATE voodka_demo_reference)
+target_link_libraries(VOODKA_REFERENCE PRIVATE
+    voodka_demo_reference
+    voodka_engine_memory_win32_reference)
 target_include_directories(VOODKA_REFERENCE PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
@@ -140,11 +142,15 @@ add_custom_command(TARGET VOODKA_REFERENCE POST_BUILD
     VERBATIM)
 
 # ---- VIRTUAL viewer (standalone VR-engine test shell) -----------------------
-add_executable(VIRTUAL WIN32 virtual_main.cpp arena.cpp log.cpp)
+add_executable(VIRTUAL WIN32 virtual_main.cpp log.cpp)
+target_link_options(VIRTUAL PRIVATE
+    "/MAP:${CMAKE_BINARY_DIR}/VIRTUAL-$<CONFIG>.map")
 target_include_directories(VIRTUAL PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/../core/inc")
-target_link_libraries(VIRTUAL PRIVATE loader_core_objects)
+target_link_libraries(VIRTUAL PRIVATE
+    loader_core_objects
+    voodka_engine_memory_win32_reference)
 if(MSVC)
     target_compile_options(VIRTUAL PRIVATE /W4)
     target_compile_definitions(VIRTUAL PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

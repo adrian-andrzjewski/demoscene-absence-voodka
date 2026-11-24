@@ -23,11 +23,6 @@ extern "C" const char* asm_voodka_resolve_music_path(const char*, const char*);
 #endif
 
 extern "C" {
-#if !defined(VOODKA_ASSEMBLY_PLATFORM)
-uint64_t vk_arena_get(void)             { return (uint64_t)(uintptr_t)vk::arena(); }
-uint64_t vk_arena_size(void)            { return vk::arenaSize(); }
-#endif
-
 // Production app-mode adapters. The NASM dispatcher owns selector precedence,
 // scene-start data, self-test looping, and result propagation; these functions
 // keep the remaining namespace-vk service calls behind explicit C symbols.

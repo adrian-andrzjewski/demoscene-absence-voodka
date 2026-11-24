@@ -38,9 +38,14 @@ paths, water/bump data, MOD, presentation conversion) see
 
 ## Memory model (the one arena rule)
 
-- The whole demo universe is **one 64 MiB arena** (Engine provider
-  `core/engine/arena_memory_win32.asm`, `VirtualAlloc`). Demo content loading
-  and EOS offset adapters live in `demo/voodka/content/embedded_assets.asm`.
+- The whole demo universe is **one 64 MiB arena** (Engine providers
+  `core/engine/arena_memory_win32.asm` for exact and
+  `core/engine/arena_memory_win32_reference.cpp` for reference, both backed by
+  `VirtualAlloc`). Exact embedded content and EOS offset adapters live in
+  `demo/voodka/content/embedded_assets.asm`; reference archive discovery,
+  copying, caching and legacy offset adapters live in
+  `demo/voodka/content/archive_reference.cpp`. VIRTUAL initializes Engine.Memory
+  directly with a zero-byte reserved prefix and owns its WORLD archive loading.
   `VOODKA_ARENA_SIZE_BYTES` in `voodka_abi.h` and
   `voodka_abi.inc` names the fixed capacity; `vk_arena_get()` and
   `vk_arena_size()` expose the live base/capacity, with size zero outside the
@@ -58,8 +63,9 @@ paths, water/bump data, MOD, presentation conversion) see
   VOODKA pass the Demo compatibility value `0x40000`; VIRTUAL passes zero.
   Prefixes must be 16-byte aligned and smaller than the 64 MiB arena. Repeating
   initialization with the active prefix is idempotent; a conflicting prefix
-  fails without changing the active arena. Shutdown resets provider prefix and
-  archive-cache state before reinitialization.
+  fails without changing the active arena. Engine shutdown resets provider
+  prefix state; the Demo reference content adapter separately resets its cached
+  archive state during `platformShutdown()` before a later initialization.
 - Allocation is a 16-byte-aligned, zeroing bump allocator (`arenaAlloc`); free
   is a no-op, matching the original EOS usage pattern (parts allocate, nobody
   frees mid-part). Exhaustion keeps the existing fatal termination path because

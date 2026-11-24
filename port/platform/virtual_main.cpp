@@ -11,6 +11,7 @@
 //   VIRTUAL.exe --check   load + report + exit (for CTest)
 
 #include "platform_abi.h"
+#include "voodka_abi.h"
 #include "../core/engine/render_state.h"
 #include <windows.h>
 #include <cstdio>
@@ -25,6 +26,27 @@ extern "C" uint32_t lo_bump;
 namespace {
 constexpr const wchar_t* kWinClass = L"VOODKA_VIRTUAL";
 volatile bool g_quit = false;
+
+class EngineMemoryLifetime {
+public:
+    EngineMemoryLifetime() = default;
+
+    bool initialize() {
+        active_ = vk_engine_memory_initialize_v1(0) ==
+                  VOODKA_ENGINE_MEMORY_SUCCESS;
+        return active_;
+    }
+
+    ~EngineMemoryLifetime() {
+        if (active_) vk_engine_memory_shutdown_v1();
+    }
+
+    EngineMemoryLifetime(const EngineMemoryLifetime&) = delete;
+    EngineMemoryLifetime& operator=(const EngineMemoryLifetime&) = delete;
+
+private:
+    bool active_ = false;
+};
 }
 
 static LRESULT CALLBACK VWndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -55,8 +77,13 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
     const char* commandLine = GetCommandLineA();
     bool checkOnly = commandLine && std::strstr(commandLine, "--check");
 
-    // arena + archive search paths (exe dir data\world, then dev tree)
-    if (!vk::platformInit(0)) { vk::logPrint("[virtual] arena init failed\n"); return 1; }
+    // VIRTUAL owns no Demo archive services. Initialize Engine.Memory directly;
+    // its WORLD path and parser remain local to this Toolset executable.
+    EngineMemoryLifetime memory;
+    if (!memory.initialize()) {
+        vk::logPrint("[virtual] Engine.Memory init failed\n");
+        return 1;
+    }
 
     std::vector<std::wstring> cands = { exeDir() + L"data\\world", exeDir() + L"world" };
     std::wstring dev;
@@ -70,14 +97,26 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
     for (auto& c : cands) {
         HANDLE h = CreateFileW(c.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
         if (h == INVALID_HANDLE_VALUE) continue;
-        LARGE_INTEGER sz{}; GetFileSizeEx(h, &sz);
-        world.resize((size_t)sz.QuadPart);
-        DWORD rd = 0; ReadFile(h, world.data(), (DWORD)sz.QuadPart, &rd, nullptr);
+        LARGE_INTEGER sz{};
+        if (!GetFileSizeEx(h, &sz) ||
+            sz.QuadPart < static_cast<LONGLONG>(sizeof(uint32_t)) ||
+            static_cast<uint64_t>(sz.QuadPart) > VOODKA_ARENA_SIZE_BYTES) {
+            CloseHandle(h);
+            continue;
+        }
+        world.resize(static_cast<size_t>(sz.QuadPart));
+        DWORD rd = 0;
+        const DWORD requested = static_cast<DWORD>(world.size());
+        const BOOL readOk = ReadFile(h, world.data(), requested, &rd, nullptr);
         CloseHandle(h);
+        if (!readOk || rd != requested) {
+            world.clear();
+            continue;
+        }
         used = c;
         break;
     }
-    if (world.empty()) { vk::logPrint("[virtual] objects/world not found\n"); return 1; }
+    if (world.empty()) { vk::logPrint("[virtual] objects/world not found or unreadable\n"); return 1; }
     vk::logPrint("[virtual] loaded %S (%zu bytes)\n", used.c_str(), world.size());
 
     // register objects with the real loader (the original merely walks the
@@ -86,9 +125,21 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
     uint32_t count = *(uint32_t*)base;
     lo_number = 0;
     lo_bump = 0x02000000;   // same scratch region convention as the parts
-    uint8_t* arena = vk::arena();
-    // copy the archive into the arena so offsets behave like the demo's
-    uint32_t worldOff = vk::arenaAlloc((uint32_t)world.size());
+    // Copy the archive into Engine.Memory so the existing loader offset ABI
+    // remains unchanged, including a valid allocation at offset zero.
+    uint32_t worldOff = 0;
+    if (vk_engine_memory_allocate_v1(static_cast<uint32_t>(world.size()),
+                                     &worldOff) !=
+        VOODKA_ENGINE_MEMORY_SUCCESS) {
+        vk::logPrint("[virtual] Engine.Memory allocation failed\n");
+        return 1;
+    }
+    uint8_t* const arena = reinterpret_cast<uint8_t*>(
+        static_cast<uintptr_t>(vk_arena_get()));
+    if (!arena) {
+        vk::logPrint("[virtual] Engine.Memory arena is unavailable\n");
+        return 1;
+    }
     memcpy(arena + worldOff, world.data(), world.size());
     uint32_t* tab = (uint32_t*)(arena + worldOff);
     for (uint32_t i = 0; i < count && i < 10; i++) {
