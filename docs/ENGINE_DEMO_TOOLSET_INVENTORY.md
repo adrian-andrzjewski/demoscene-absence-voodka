@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-24 04:18 UTC
+**Snapshot:** 2026-11-24 04:37 UTC
 
 **Configuration:** Release
 
@@ -9,7 +9,7 @@
 **Source root:** <code>&lt;source&gt;</code>
 
 **Build root:** <code>&lt;build&gt;</code>
-**Configured targets:** 144; **target source entries:** 748; **registered tests:** 124
+**Configured targets:** 144; **target source entries:** 748; **registered tests:** 125
 
 This is a generated baseline snapshot of the configured Release graph. It includes CMake utility/internal targets because they are part of the configured graph. Generated CMake rule files listed as target sources are build-system entries, not hand-maintained project source files.
 
@@ -1132,7 +1132,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Direct target dependencies:** <code>voodka_data [voodka_data::@6890427a1f51a3e7e1df]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@bff466da7e3ff7fd5edc]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>platform/voodka_product_entry.asm</code>
-  - <code>core/engine/enhanced_renderer_stub.asm</code>
+  - <code>demo/voodka/compatibility/enhanced_renderer_stub.asm</code>
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_ASSEMBLY_PLATFORM=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
 
@@ -1527,14 +1527,14 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Artifacts:** <code>bin/Release/vr_object_draw_core_objects.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (6):**
-  - <code>core/engine/enhanced_renderer_stub.asm</code>
+  - <code>demo/voodka/compatibility/enhanced_renderer_stub.asm</code>
   - <code>demo/voodka/scenes/shared_vr/p2draw.asm</code>
   - <code>tools/validate/p2draw_selftest.asm</code>
   - <code>core/engine/txtr.asm</code>
   - <code>core/engine/v2d.asm</code>
   - <code>core/engine/persp.asm</code>
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [none]; options [none]
 
 ### <code>vr_object_draw_selftest</code> - <code>vr_object_draw_selftest::@6890427a1f51a3e7e1df</code>
 
@@ -1554,7 +1554,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Artifacts:** <code>bin/Release/vr_world_loop_core_objects.lib</code>
 - **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (18):**
-  - <code>core/engine/enhanced_renderer_stub.asm</code>
+  - <code>demo/voodka/compatibility/enhanced_renderer_stub.asm</code>
   - <code>demo/voodka/scenes/shared_vr/p2loop.asm</code>
   - <code>demo/voodka/scenes/p2/p2world.asm</code>
   - <code>tools/validate/p5world_test.asm</code>
@@ -1573,7 +1573,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/engine/persp.asm</code>
   - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/demo/voodka/scenes/p5</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/demo/voodka/scenes/p5</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [none]; options [none]
 
 ### <code>vr_world_loop_selftest</code> - <code>vr_world_loop_selftest::@6890427a1f51a3e7e1df</code>
 
@@ -2279,6 +2279,12 @@ Commands and properties are taken from CTest's show-only JSON output; no test is
 - **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/check_demo_compatibility_providers.py</code>, <code>--dumpbin</code>, <code>C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/MSVC/14.51.36231/bin/Hostx64/x64/dumpbin.exe</code>, <code>--exact-objects</code>, <code>&lt;build&gt;/core/voodka_demo_voodka.dir/Release</code>, <code>--reference-objects</code>, <code>&lt;build&gt;/platform/voodka_demo_reference.dir/Release</code>, <code>--engine-objects</code>, <code>&lt;build&gt;/core/voodka_engine_core.dir/Release</code>, <code>--engine-objects</code>, <code>&lt;build&gt;/core/voodka_engine_win32.dir/Release</code>, <code>--exact-map</code>, <code>&lt;build&gt;/VOODKA-Release.map</code>, <code>--reference-map</code>, <code>&lt;build&gt;/VOODKA_REFERENCE-Release.map</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>30.0</code>
+
+### <code>abi.demo_reference_isolation</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
+- **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/check_demo_reference_isolation.py</code>, <code>--exact-map</code>, <code>&lt;build&gt;/VOODKA-Release.map</code>, <code>--reference-map</code>, <code>&lt;build&gt;/VOODKA_REFERENCE-Release.map</code>
+- **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
+- **TIMEOUT:** <code>10.0</code>
 
 ### <code>abi.header_c</code>
 - **Labels:** <code>area-validation</code>, <code>unit</code>

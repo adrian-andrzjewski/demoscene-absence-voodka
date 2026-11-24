@@ -627,7 +627,7 @@ add_test(NAME swiatynia_city.world.crosscheck COMMAND swiatynia_city_world_selft
 # vk_draw_object_trace over synthetic TEXTURE/PHONG objects and cross-checks
 # every record {drawn,x1..y3,p1..p3} against a C++ reference.
 add_library(vr_object_draw_core_objects STATIC
-    core/engine/enhanced_renderer_stub.asm
+    demo/voodka/compatibility/enhanced_renderer_stub.asm
     demo/voodka/scenes/shared_vr/p2draw.asm
     tools/validate/p2draw_selftest.asm
     core/engine/txtr.asm
@@ -638,6 +638,7 @@ target_include_directories(vr_object_draw_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
 )
 set_source_files_properties(demo/voodka/scenes/shared_vr/p2draw.asm PROPERTIES
@@ -656,7 +657,7 @@ add_test(NAME vr_object_draw.crosscheck COMMAND vr_object_draw_selftest)
 # custom profiled layout in TRACE mode, independently of raster output.
 # (Real-render path links the full prepare/draw dependency set for scene use.)
 add_library(vr_world_loop_core_objects STATIC
-    core/engine/enhanced_renderer_stub.asm
+    demo/voodka/compatibility/enhanced_renderer_stub.asm
     demo/voodka/scenes/shared_vr/p2loop.asm
     demo/voodka/scenes/p2/p2world.asm
     tools/validate/p5world_test.asm
@@ -686,6 +687,7 @@ target_include_directories(vr_world_loop_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
@@ -863,6 +865,12 @@ if(Python3_Interpreter_FOUND)
                          --exact-map "${CMAKE_BINARY_DIR}/VOODKA-$<CONFIG>.map"
                          --reference-map "${CMAKE_BINARY_DIR}/VOODKA_REFERENCE-$<CONFIG>.map")
         set_tests_properties(abi.demo_compatibility_providers PROPERTIES TIMEOUT 30)
+        add_test(NAME abi.demo_reference_isolation
+                 COMMAND "${Python3_EXECUTABLE}"
+                         "${CMAKE_SOURCE_DIR}/tools/validate/check_demo_reference_isolation.py"
+                         --exact-map "${CMAKE_BINARY_DIR}/VOODKA-$<CONFIG>.map"
+                         --reference-map "${CMAKE_BINARY_DIR}/VOODKA_REFERENCE-$<CONFIG>.map")
+        set_tests_properties(abi.demo_reference_isolation PROPERTIES TIMEOUT 10)
     endif()
     # exact indexed frame, palette, preview, and per-present timing fixtures
     add_test(NAME renderer_contract_baseline.integrity
@@ -1762,7 +1770,9 @@ if(Python3_Interpreter_FOUND)
         abi.asm_symbols
         renderer_contract_baseline.integrity)
     if(MSVC)
-        list(APPEND VOODKA_UNIT_TESTS abi.demo_compatibility_providers)
+        list(APPEND VOODKA_UNIT_TESTS
+            abi.demo_compatibility_providers
+            abi.demo_reference_isolation)
     endif()
 endif()
 

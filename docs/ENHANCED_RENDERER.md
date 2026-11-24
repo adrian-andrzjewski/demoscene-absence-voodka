@@ -1086,5 +1086,6 @@ descriptors after wiring asset loaders before making a filtering-cost claim.
 
 The renderer is implemented in `port/platform/enhanced_renderer.cpp` and is
 linked only into `VOODKA_REFERENCE`. `p2draw.asm` submits camera-space triangle
-records through the C ABI. `port/core/engine/enhanced_renderer_stub.asm` keeps
-the production and exact assembly validation link graphs self-contained.
+records through the C ABI. The Demo compatibility source
+`port/demo/voodka/compatibility/enhanced_renderer_stub.asm` keeps the production
+and exact assembly validation link graphs self-contained.

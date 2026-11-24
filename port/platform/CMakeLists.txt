@@ -2,7 +2,7 @@
 
 set(VOODKA_PLATFORM_SOURCES
     voodka_product_entry.asm
-    ../core/engine/enhanced_renderer_stub.asm
+    ../demo/voodka/compatibility/enhanced_renderer_stub.asm
 )
 
 # The shipped platform is deliberately assembly-only. Keep this invariant at
