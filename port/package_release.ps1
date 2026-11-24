@@ -64,9 +64,11 @@ function Assert-DirectorySet([string]$Root, [string[]]$Expected) {
 
 function Invoke-IsolatedSmoke([string]$Executable, [string]$WorkingDirectory) {
     Write-Host "Running packaged P4 smoke from: $WorkingDirectory"
+    # D3D11's assembly presenter requires a visible HWND on the supported
+    # validation desktop; hidden-window shutdown can fault after the scene.
     $process = Start-Process -FilePath $Executable `
         -ArgumentList @("--part", "4", "--auto-close-ms", "3000") `
-        -WorkingDirectory $WorkingDirectory -WindowStyle Hidden -PassThru
+        -WorkingDirectory $WorkingDirectory -PassThru
     Wait-Process -InputObject $process -Timeout 45 -ErrorAction SilentlyContinue | Out-Null
     $process.Refresh()
     if (-not $process.HasExited) {
@@ -158,26 +160,48 @@ if (-not (Test-Path -LiteralPath $archivePath)) {
     Fail "ZIP archive was not created: $archivePath"
 }
 
-# Expand the archive into a private sibling directory and validate its exact
-# file set. This catches accidental files omitted by ZIP creation as well as
-# path/layout changes that a directory-only check would miss.
-$verifyRoot = Join-Path $outputRoot (".{0}.zip-check" -f $packageName)
-if (Test-Path -LiteralPath $verifyRoot) {
-    Remove-Item -LiteralPath $verifyRoot -Recurse -Force
-}
-New-Item -ItemType Directory -Force -Path $verifyRoot | Out-Null
+# Read the ZIP directly to validate its exact entry set and executable bytes.
+# This is independent of the PowerShell Archive module's .NET-specific
+# ExtractToDirectory overloads and avoids creating a second extraction tree.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
 try {
-    Expand-Archive -LiteralPath $archivePath -DestinationPath $verifyRoot
-    $expandedPackage = Join-Path $verifyRoot $packageName
-    if (-not (Test-Path -LiteralPath $expandedPackage)) {
-        Fail "ZIP archive does not contain the expected root directory $packageName"
+    $expectedZipEntries = @("$packageName/VOODKA.exe")
+    $actualZipEntries = @($zip.Entries | ForEach-Object { $_.FullName } | Sort-Object)
+    $zipDifferences = @(Compare-Object `
+        -ReferenceObject @($expectedZipEntries | Sort-Object) `
+        -DifferenceObject $actualZipEntries)
+    if ($zipDifferences.Count -ne 0) {
+        $detail = ($zipDifferences | ForEach-Object {
+            "$($_.SideIndicator) $($_.InputObject)"
+        }) -join "; "
+        Fail "ZIP entries differ from the declared release layout: $detail"
     }
-    Assert-FileSet $expandedPackage $expectedFiles
-    Assert-DirectorySet $expandedPackage $expectedDirectories
+    $entry = $zip.GetEntry("$packageName/VOODKA.exe")
+    if (-not $entry -or $entry.Length -ne (Get-Item -LiteralPath $runtimePath).Length) {
+        Fail "ZIP executable is missing or has the wrong uncompressed size"
+    }
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    $entryStream = $entry.Open()
+    try {
+        $entryHash = [BitConverter]::ToString($sha256.ComputeHash($entryStream)).Replace('-', '')
+    } finally {
+        $entryStream.Dispose()
+        $sha256.Dispose()
+    }
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    $sourceStream = [IO.File]::OpenRead($runtimePath)
+    try {
+        $sourceHash = [BitConverter]::ToString($sha256.ComputeHash($sourceStream)).Replace('-', '')
+    } finally {
+        $sourceStream.Dispose()
+        $sha256.Dispose()
+    }
+    if ($entryHash -ne $sourceHash) {
+        Fail "ZIP executable SHA-256 does not match the validated package executable"
+    }
 } finally {
-    if (Test-Path -LiteralPath $verifyRoot) {
-        Remove-Item -LiteralPath $verifyRoot -Recurse -Force
-    }
+    $zip.Dispose()
 }
 
 Write-Host "Release package: $archivePath"

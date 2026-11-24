@@ -233,12 +233,16 @@ The local packaging command is equivalent to the CI packaging step:
 .\port\package_release.ps1 -Config Release -Version voodka-port-v1.2.0
 ```
 
-The normal packaging command also runs an isolated packaged P4 smoke. Hosted
-CI passes `-SkipHardwareSmoke`: it still validates the exact executable-only
-file set, ZIP contents, the single compressed payload, and byte-exact decoded
-assets, but does not claim to
-validate a real packaged D3D11/WASAPI session. Run the command without that
-switch on a hardware-capable validation host.
+The normal packaging command also runs an isolated packaged P4 smoke with a
+visible window; the D3D11 presenter requires a visible HWND on the supported
+validation desktop, and hidden-window shutdown has faulted after the scene.
+The packager reads the ZIP directly and verifies its exact single-entry layout,
+uncompressed executable size, and SHA-256 against the validated executable.
+Hosted CI passes `-SkipHardwareSmoke`: it still validates the exact
+executable-only file set, ZIP entry and hash, the single compressed payload,
+and byte-exact decoded assets, but does not claim to validate a real packaged
+D3D11/WASAPI session. Run the command without that switch on a hardware-capable
+validation host.
 
 The resulting archive is named `VOODKA-voodka-port-v1.2.0.zip` and contains:
 
