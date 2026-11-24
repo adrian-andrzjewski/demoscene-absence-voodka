@@ -919,6 +919,17 @@ add_test(NAME engine.audio_module_contract
          COMMAND engine_audio_module_contract_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
 
+add_executable(engine_audio_runtime_abi_probe
+    tools/validate/engine_audio_runtime_abi_probe.cpp
+    tools/validate/engine_audio_runtime_abi_probe.asm)
+target_include_directories(engine_audio_runtime_abi_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine/audio")
+set_source_files_properties(tools/validate/engine_audio_runtime_abi_probe.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/core/engine/audio/engine_audio_runtime_abi.inc")
+add_test(NAME abi.engine_audio_runtime
+         COMMAND engine_audio_runtime_abi_probe)
+
 add_executable(audio_mod_trace_probe tools/validate/audio_mod_trace_probe.cpp)
 target_compile_definitions(audio_mod_trace_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_mod_trace_probe PRIVATE
@@ -1847,6 +1858,7 @@ set(VOODKA_UNIT_TESTS
     engine.xz_decode
     demo.vpk1_decode
     engine.audio_module_contract
+    abi.engine_audio_runtime
     engine.crosscheck
     engine.asset_views
     txtr.crosscheck

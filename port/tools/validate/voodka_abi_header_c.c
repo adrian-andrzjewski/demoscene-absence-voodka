@@ -3,6 +3,7 @@
 
 #include "voodka_abi.h"
 #include "engine_audio_contract.h"
+#include "engine_audio_runtime.h"
 #include "demo_compatibility_abi.h"
 #include "demo_timeline_abi.h"
 #include "demo_render_contract.h"
@@ -20,6 +21,10 @@ int main(void) {
                     sizeof(EngineAudioConfig) == 16 &&
                     sizeof(EngineAudioModuleInfo) == 24 &&
                     ENGINE_AUDIO_PROFILE_FT2_14CH_44100_S16_STEREO == 1 &&
+                    sizeof(EngineAudioRuntimeInfo) == ENGINE_AUDIO_RUNTIME_INFO_SIZE &&
+                    offsetof(EngineAudioRuntimeInfo, elapsed_seconds) == 32 &&
+                    sizeof(EngineAudioSeekResult) == ENGINE_AUDIO_SEEK_RESULT_SIZE &&
+                    offsetof(EngineAudioSeekResult, reached_modpos) == 16 &&
                    demo_compatibility_abi_header_cpp_probe() == 0
                ? 0
                : 1;
