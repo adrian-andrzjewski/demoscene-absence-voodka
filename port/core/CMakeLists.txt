@@ -135,6 +135,23 @@ target_link_libraries(voodka_engine_win32 PUBLIC
     d3d11 dxgi ole32 kernel32)
 add_dependencies(voodka_engine_win32 voodka_shaders)
 
+# C++ reference renderer presentation provider. This reusable Win32 Engine
+# service is linked only by VOODKA_REFERENCE; the shipped exact product keeps
+# using the independent NASM presenter in voodka_engine_win32.
+add_library(voodka_engine_d3d11_presenter_win32 STATIC
+    engine/platform/win32/engine_d3d11_presenter.cpp)
+target_include_directories(voodka_engine_d3d11_presenter_win32 PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/render"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32")
+target_compile_definitions(voodka_engine_d3d11_presenter_win32 PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(voodka_engine_d3d11_presenter_win32 PUBLIC
+    d3d11 dxgi d3dcompiler)
+if(MSVC)
+    target_compile_options(voodka_engine_d3d11_presenter_win32 PRIVATE /W4)
+endif()
+
 # Reusable callback-driven PCM output for reference and future C++ products.
 # Keep it separate from the assembly-only exact closure: VOODKA's native audio
 # runtime continues to use the Engine-owned NASM WASAPI worker above.

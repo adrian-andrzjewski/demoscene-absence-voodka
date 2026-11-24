@@ -1,21 +1,19 @@
-// d3d11_present.cpp - faithful 320x200x256 palette presentation.
+// Demo.Reference presentation policy and recording coordinator.
 //
 // The NASM core renders into an 8-bit indexed framebuffer supplied through the
 // Demo compatibility surface and calls setPalette(r,g,b) when the VGA palette
-// changes. presentFrame() uploads both to D3D11 (R8 index texture + palette
-// lookup texture), nearest-neighbour upscales to the window and presents,
-// pacing the 70Hz retrace as part of the swapchain vblank.
+// changes. The Engine presenter owns its D3D11 resources; this coordinator
+// keeps route selection, Demo frame/palette policy, diagnostics and recording.
 
 #include "platform_abi.h"
 #include "demo_compatibility_abi.h"
 #include "timeline_api.h"
 #include "presentation_layout.h"
 #include "render_state.h"
+#include "engine_d3d11_presenter.h"
 #if defined(VOODKA_REFERENCE_BUILD)
 #include "enhanced_renderer.h"
 #endif
-#include <d3d11.h>
-#include <d3dcompiler.h>
 #include <windows.h>
 #include <chrono>
 #include <cstdio>
@@ -23,34 +21,12 @@
 #include <string>
 #include <vector>
 
-#pragma comment(lib, "d3d11.lib")
-#pragma comment(lib, "d3dcompiler.lib")
-
 namespace vk {
 
 namespace {
-ID3D11Device*           g_dev = nullptr;
-ID3D11DeviceContext*    g_ctx = nullptr;
-IDXGISwapChain*         g_swap = nullptr;
-ID3D11Texture2D*        g_indexTex = nullptr;
-ID3D11ShaderResourceView* g_indexSrv = nullptr;
-ID3D11Texture2D*        g_palTex = nullptr;
-ID3D11ShaderResourceView* g_palSrv = nullptr;
-#if defined(VOODKA_REFERENCE_BUILD)
-ID3D11Texture2D*        g_rgbaTex = nullptr;
-ID3D11ShaderResourceView* g_rgbaSrv = nullptr;
-ID3D11PixelShader*      g_rgbaPs = nullptr;
-#endif
-ID3D11Buffer*           g_vb = nullptr;
-ID3D11InputLayout*      g_il = nullptr;
-ID3D11VertexShader*     g_vs = nullptr;
-ID3D11PixelShader*      g_ps = nullptr;
-ID3D11SamplerState*     g_samp = nullptr;
-ID3D11RenderTargetView* g_rtv = nullptr;
-ID3D11RasterizerState*  g_ras = nullptr;
-D3D11_VIEWPORT          g_vp{};
-UINT                    g_outputWidth = 0;
-UINT                    g_outputHeight = 0;
+VoodkaEngineD3D11Presenter* g_enginePresenter = nullptr;
+uint32_t g_outputWidth = 0;
+uint32_t g_outputHeight = 0;
 
 // platform-side copy of the 256-entry palette (fades update it constantly)
 uint8_t g_pal[768] = {};
@@ -70,37 +46,11 @@ extern "C" int32_t asm_present_present(void);
 extern "C" void asm_present_shutdown(void);
 }
 
-static const char kVS[] =
-    "struct VSIn { float2 pos : POS; float2 uv : TEX; };\n"
-    "struct VSOut { float4 pos : SV_Position; float2 uv : TEX; };\n"
-    "VSOut main(VSIn i) { VSOut o; o.pos = float4(i.pos,0,1); o.uv = i.uv; return o; }\n";
-
-static const char kPS[] =
-    "Texture2D IndexTex : register(t0);\n"
-    "Texture2D PalTex  : register(t1);\n"
-    "SamplerState S0 : register(s0);\n"
-    "struct VSOut { float4 pos : SV_Position; float2 uv : TEX; };\n"
-    "float4 main(VSOut i) : SV_Target {\n"
-    "    float idx = IndexTex.Sample(S0, i.uv).r * 255.0;\n"
-    "    // center each texel: index N -> palette texel N exactly\n"
-    "    return PalTex.Sample(S0, float2((idx + 0.5) / 256.0, 0.5));\n"
-    "}\n";
-
-#if defined(VOODKA_REFERENCE_BUILD)
-static const char kRgbaPS[] =
-    "Texture2D RgbaTex : register(t0);\n"
-    "SamplerState S0 : register(s0);\n"
-    "struct VSOut { float4 pos : SV_Position; float2 uv : TEX; };\n"
-    "float4 main(VSOut i) : SV_Target { return RgbaTex.Sample(S0, i.uv); }\n";
-#endif
-
-struct Vertex { float x, y, u, v; };
-
 void shutdownPresent();
 
 void setAssemblyPresenter(bool enabled) {
-    // This is intentionally a pre-init selection.  Switching ownership while
-    // live would leave two independent COM resource sets active.
+    // This is intentionally a pre-init selection. Switching providers while
+    // live would leave two independent presentation lifetimes active.
     g_asmPresenter = enabled;
     logPrint("[d3d] presenter=%s\n", enabled ? "native x64 assembly" : "C++ reference");
 }
@@ -117,14 +67,8 @@ bool initPresent(void* hwnd, int winW, int winH) {
         return false;
     }
 
-    g_outputWidth = (UINT)winW;
-    g_outputHeight = (UINT)winH;
-    g_vp.TopLeftX = (FLOAT)layout.x;
-    g_vp.TopLeftY = (FLOAT)layout.y;
-    g_vp.Width = (FLOAT)layout.width;
-    g_vp.Height = (FLOAT)layout.height;
-    g_vp.MinDepth = 0.0f;
-    g_vp.MaxDepth = 1.0f;
+    g_outputWidth = static_cast<uint32_t>(winW);
+    g_outputHeight = static_cast<uint32_t>(winH);
 
     if (g_asmPresenter) {
         uint32_t result = asm_present_init(hwnd, (uint32_t)winW, (uint32_t)winH);
@@ -136,181 +80,18 @@ bool initPresent(void* hwnd, int winW, int winH) {
         return true;
     }
 
-    DXGI_SWAP_CHAIN_DESC sd{};
-    sd.BufferCount = 2;
-    sd.BufferDesc.Width = (UINT)winW;
-    sd.BufferDesc.Height = (UINT)winH;
-    sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    sd.OutputWindow = (HWND)hwnd;
-    sd.SampleDesc.Count = 1;
-    sd.Windowed = TRUE;
-    sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
-
-    D3D_FEATURE_LEVEL lvl = D3D_FEATURE_LEVEL_11_0;
-    HRESULT hr = D3D11CreateDeviceAndSwapChain(
-        nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
-        &lvl, 1, D3D11_SDK_VERSION, &sd, &g_swap, &g_dev, nullptr, &g_ctx);
-    if (FAILED(hr)) {
-        logPrint("[d3d] CreateDeviceAndSwapChain failed %08x\n", (unsigned)hr);
-        shutdownPresent();
+    int32_t native_hresult = 0;
+    const uint32_t status = voodka_engine_d3d11_presenter_create_v1(
+        hwnd, g_outputWidth, g_outputHeight, &g_enginePresenter,
+        &native_hresult);
+    if (status != VOODKA_ENGINE_D3D11_STATUS_OK) {
+        logPrint("[d3d] C++ presenter initialization failed status=%u HRESULT=%08x\n",
+                 status, static_cast<unsigned>(native_hresult));
+        g_enginePresenter = nullptr;
         return false;
     }
     logPrint("[d3d] device+swapchain OK\n");
-
-    // ---- R8 index texture 320x200 --------------------------------------
-    D3D11_TEXTURE2D_DESC td{};
-    td.Width = kScreenW; td.Height = kScreenH;
-    td.MipLevels = 1; td.ArraySize = 1;
-    td.Format = DXGI_FORMAT_R8_UNORM;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_DYNAMIC;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    td.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    if (FAILED(g_dev->CreateTexture2D(&td, nullptr, &g_indexTex))) {
-        shutdownPresent();
-        return false;
-    }
-    if (FAILED(g_dev->CreateShaderResourceView(g_indexTex, nullptr, &g_indexSrv))) {
-        shutdownPresent();
-        return false;
-    }
-
-    // ---- palette texture 256x1 RGBA ------------------------------------
-    td.Width = 256; td.Height = 1;
-    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    if (FAILED(g_dev->CreateTexture2D(&td, nullptr, &g_palTex))) {
-        shutdownPresent();
-        return false;
-    }
-    if (FAILED(g_dev->CreateShaderResourceView(g_palTex, nullptr, &g_palSrv))) {
-        shutdownPresent();
-        return false;
-    }
-
-#if defined(VOODKA_REFERENCE_BUILD)
-    // Enhanced RGBA output keeps the same logical extent and point-sampled
-    // presentation contract as the indexed path. This resource is optional:
-    // failure must not prevent the default indexed presenter from starting.
-    td.Width = kScreenW; td.Height = kScreenH;
-    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    if (FAILED(g_dev->CreateTexture2D(&td, nullptr, &g_rgbaTex)) ||
-        FAILED(g_dev->CreateShaderResourceView(g_rgbaTex, nullptr, &g_rgbaSrv))) {
-        logPrint("[d3d] enhanced RGBA texture unavailable; indexed output remains active\n");
-        if (g_rgbaSrv) g_rgbaSrv->Release();
-        if (g_rgbaTex) g_rgbaTex->Release();
-        g_rgbaSrv = nullptr;
-        g_rgbaTex = nullptr;
-    }
-#endif
-
-    // ---- shaders ---------------------------------------------------------
-    ID3DBlob *vsb = nullptr, *psb = nullptr;
-#if defined(VOODKA_REFERENCE_BUILD)
-    ID3DBlob* rgbaPsb = nullptr;
-#endif
-    HRESULT hvs = D3DCompile(kVS, sizeof kVS - 1, "vs", nullptr, nullptr, "main",
-                             "vs_4_0", 0, 0, &vsb, nullptr);
-    HRESULT hps = D3DCompile(kPS, sizeof kPS - 1, "ps", nullptr, nullptr, "main",
-                             "ps_4_0", 0, 0, &psb, nullptr);
-#if defined(VOODKA_REFERENCE_BUILD)
-    HRESULT hrgba = D3DCompile(kRgbaPS, sizeof kRgbaPS - 1, "rgba_ps",
-                               nullptr, nullptr, "main", "ps_4_0", 0, 0,
-                               &rgbaPsb, nullptr);
-#endif
-    if (FAILED(hvs) || FAILED(hps)) {
-        logPrint("[d3d] shader compile failed vs=%08x ps=%08x\n", (unsigned)hvs, (unsigned)hps);
-        if (vsb) vsb->Release();
-        if (psb) psb->Release();
-#if defined(VOODKA_REFERENCE_BUILD)
-        if (rgbaPsb) rgbaPsb->Release();
-#endif
-        shutdownPresent();
-        return false;
-    }
-    g_dev->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, &g_vs);
-    g_dev->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &g_ps);
-#if defined(VOODKA_REFERENCE_BUILD)
-    if (SUCCEEDED(hrgba) && rgbaPsb) {
-        const HRESULT hCreateRgba = g_dev->CreatePixelShader(
-            rgbaPsb->GetBufferPointer(), rgbaPsb->GetBufferSize(), nullptr,
-            &g_rgbaPs);
-        if (FAILED(hCreateRgba) || !g_rgbaPs)
-            logPrint("[d3d] enhanced RGBA shader unavailable (%08x); indexed output remains active\n",
-                     static_cast<unsigned>(hCreateRgba));
-    } else {
-        logPrint("[d3d] enhanced RGBA shader compile failed (%08x); indexed output remains active\n",
-                 static_cast<unsigned>(hrgba));
-    }
-#endif
-
-    D3D11_INPUT_ELEMENT_DESC elems[] = {
-        {"POS", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
-        {"TEX", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 8, D3D11_INPUT_PER_VERTEX_DATA, 0},
-    };
-    g_dev->CreateInputLayout(elems, 2, vsb->GetBufferPointer(), vsb->GetBufferSize(), &g_il);
-    vsb->Release();
-    psb->Release();
-#if defined(VOODKA_REFERENCE_BUILD)
-    if (rgbaPsb) rgbaPsb->Release();
-#endif
-
-    Vertex verts[6] = {
-        {-1,-1,0,1}, { 1,-1,1,1}, {-1, 1,0,0},
-        { 1, 1,1,0}, { 1,-1,1,1}, {-1, 1,0,0},
-    };
-    D3D11_BUFFER_DESC bd{};
-    bd.ByteWidth = sizeof verts;
-    bd.Usage = D3D11_USAGE_DEFAULT;
-    bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-    D3D11_SUBRESOURCE_DATA srd{};
-    srd.pSysMem = verts;
-    if (FAILED(g_dev->CreateBuffer(&bd, &srd, &g_vb))) {
-        shutdownPresent();
-        return false;
-    }
-
-    D3D11_SAMPLER_DESC smd{};
-    // Set EVERY field: the zero-init'ed desc leaves AddressW (mode 0 is not a
-    // valid D3D11_TEXTURE_ADDRESS_MODE; the enum starts at WRAP=1) and a few
-    // LOD/explicit values, which made CreateSamplerState return E_INVALIDARG
-    // (0x80070057). The state then stayed NULL and PSSetSamplers bound the
-    // D3D11 DEFAULT sampler instead - MIN_MAG_MIP_LINEAR, i.e. a blurred
-    // bilinear upscale. Never rely on a zeroed sampler desc.
-    smd.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;      // nearest-neighbour: no filtering
-    smd.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
-    smd.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
-    smd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-    smd.MipLODBias = 0;
-    smd.MaxAnisotropy = 1;
-    smd.ComparisonFunc = D3D11_COMPARISON_NEVER;
-    smd.MinLOD = 0;
-    smd.MaxLOD = D3D11_FLOAT32_MAX;
-    HRESULT hsm = g_dev->CreateSamplerState(&smd, &g_samp);
-    if (FAILED(hsm) || !g_samp) {
-        logPrint("[d3d] CreateSamplerState failed %08x - falling back to default (BILINEAR!)\n",
-                 (unsigned)hsm);
-    } else {
-        logPrint("[d3d] sampler: MIN_MAG_MIP_POINT bound\n");
-    }
-
-    // Fullscreen quad is a plain 2D pass - disable back-face culling. Without
-    // this, the counter-clockwise triangle of the quad is culled by D3D's
-    // default (CW front) winding, so only half the frame is ever drawn.
-    D3D11_RASTERIZER_DESC rd{};
-    rd.FillMode = D3D11_FILL_SOLID;
-    rd.CullMode = D3D11_CULL_NONE;
-    rd.DepthClipEnable = TRUE;
-    g_dev->CreateRasterizerState(&rd, &g_ras);
-
-    ID3D11Texture2D* back = nullptr;
-    if (FAILED(g_swap->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&back))) {
-        logPrint("[d3d] GetBuffer for RTV failed\n");
-        shutdownPresent();
-        return false;
-    }
-    g_dev->CreateRenderTargetView(back, nullptr, &g_rtv);
-    back->Release();
+    logPrint("[d3d] sampler: MIN_MAG_MIP_POINT bound\n");
     logPrint("[d3d] present pipeline ready\n");
     return true;
 }
@@ -375,7 +156,6 @@ static bool g_recStopAfterLast = false;
 static FILE*  g_diagIn = nullptr;
 static FILE*  g_diagSrc = nullptr;
 static FILE*  g_diagPal = nullptr;
-static ID3D11Texture2D* g_diagStaging = nullptr;
 static int    g_diagCaptured = 0;
 static bool   g_diagInit = false;
 static int    g_diagCount = 0;
@@ -387,41 +167,23 @@ void diagReadbackInit(const char* dir) {
     g_diagIn   = fopen((base + "\\frame_gpu.raw").c_str(), "wb");
     g_diagSrc  = fopen((base + "\\frame_src.raw").c_str(), "wb");
     g_diagPal  = fopen((base + "\\frame_pal.raw").c_str(), "wb");
-    // The assembly presenter owns its staging texture.  The C++ side still
-    // owns the diagnostic files and asks the assembly side for a tight copy.
+    // Diagnostic file policy stays in Demo.Reference. The provider lazily
+    // owns any GPU staging resource needed for readback.
     if (g_asmPresenter) {
         if (g_diagIn && g_diagSrc && g_diagPal)
             logPrint("[d3d] assembly readback diagnostics on -> %s\n", dir);
         return;
     }
 
-    // staging texture matching the swapchain (R8G8B8A8)
-    auto td = [](UINT w, UINT h) {
-        D3D11_TEXTURE2D_DESC d{}; d.Width = w; d.Height = h;
-        d.MipLevels = 1; d.ArraySize = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-        d.SampleDesc.Count = 1; d.Usage = D3D11_USAGE_STAGING;
-        d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-        return d;
-    };
-    if (g_swap) {
-        DXGI_SWAP_CHAIN_DESC sd;
-        if (SUCCEEDED(g_swap->GetDesc(&sd))) {
-            const D3D11_TEXTURE2D_DESC stagingDesc =
-                td(sd.BufferDesc.Width, sd.BufferDesc.Height);
-            g_dev->CreateTexture2D(&stagingDesc, nullptr, &g_diagStaging);
-        }
-    }
     if (g_diagIn && g_diagSrc && g_diagPal) logPrint("[d3d] readback diagnostics on -> %s\n", dir);
 }
 void diagReadbackShutdown() {
     if (g_diagIn) fclose(g_diagIn);
     if (g_diagSrc) fclose(g_diagSrc);
     if (g_diagPal) fclose(g_diagPal);
-    if (g_diagStaging) g_diagStaging->Release();
     g_diagIn = nullptr;
     g_diagSrc = nullptr;
     g_diagPal = nullptr;
-    g_diagStaging = nullptr;
     g_diagInit = false;
     g_diagCaptured = 0;
     g_diagCount = 0;
@@ -450,21 +212,19 @@ static void diagCapture(const uint8_t* srcFrame) {
         return;
     }
 
-    if (!g_diagStaging) return;
-    // read back the presented swapchain back buffer
-    ID3D11Texture2D* back = nullptr;
-    if (SUCCEEDED(g_swap->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&back))) {
-        g_ctx->CopyResource(g_diagStaging, back);
-        D3D11_MAPPED_SUBRESOURCE m{};
-        if (SUCCEEDED(g_ctx->Map(g_diagStaging, 0, D3D11_MAP_READ, 0, &m))) {
-            uint32_t w = 0, h = 0;
-            D3D11_TEXTURE2D_DESC d; g_diagStaging->GetDesc(&d);
-            w = d.Width; h = d.Height;
-            for (UINT y = 0; y < h; y++)
-                fwrite((uint8_t*)m.pData + (size_t)y * m.RowPitch, 1, w * 4, g_diagIn);
-            g_ctx->Unmap(g_diagStaging, 0);
-        }
-        back->Release();
+    const uint32_t width = g_outputWidth;
+    const uint32_t height = g_outputHeight;
+    const size_t frame_bytes = static_cast<size_t>(width) * height * 4u;
+    std::vector<uint8_t> pixels(frame_bytes);
+    int32_t native_hresult = 0;
+    const uint32_t status = voodka_engine_d3d11_presenter_readback_v1(
+        g_enginePresenter, pixels.data(), frame_bytes, width * 4u,
+        &native_hresult);
+    if (status == VOODKA_ENGINE_D3D11_STATUS_OK) {
+        fwrite(pixels.data(), 1, pixels.size(), g_diagIn);
+    } else {
+        logPrint("[d3d] C++ readback failed status=%u HRESULT=%08x\n",
+                 status, static_cast<unsigned>(native_hresult));
     }
     fflush(g_diagIn);
 }
@@ -782,19 +542,19 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
 }
 
 void presentFrame() {
-    // Check before touching D3D state: ESC can be raised by the watchdog
-    // while the assembly is between presentation calls.
+    // Check before presentation: ESC can be raised by the watchdog while the
+    // assembly is between presentation calls.
     vk::updateInput();
     if (vk::quitRequested())
         vk::shutdownAndExit();   // does not return
-    if (!g_ctx && !g_asmPresenter) return;
+    if (!g_enginePresenter && !g_asmPresenter) return;
     static long cnt = 0;
     if ((cnt++ & 0x3fff) == 0) logPrint("[d3d] presentFrame #%ld\n", cnt);
     // Pump Win32 messages so the window stays responsive and input (keyboard)
     // reaches the demo. The assembly loop never touches Windows itself, so this
     // is the single per-frame opportunity to service the message queue. If a
     // window-close (WM_QUIT) was observed, tear down and exit before touching
-    // any D3D11 state this frame.
+    // any presentation state this frame.
     uint8_t* frame = static_cast<uint8_t*>(vk_framebuffer_ptr());
     const auto presentationStart = std::chrono::steady_clock::now();
 #if defined(VOODKA_REFERENCE_BUILD)
@@ -833,7 +593,8 @@ void presentFrame() {
     VoodkaEnhancedRgbaFrameV1 rgbaFrame{};
     const bool haveRgbaFrame = !g_asmPresenter &&
         vk_enhanced_take_rgba_frame(&rgbaFrame) != 0;
-    bool useRgba = haveRgbaFrame && g_rgbaTex && g_rgbaSrv && g_rgbaPs;
+    bool useRgba = haveRgbaFrame &&
+        voodka_engine_d3d11_presenter_supports_rgba_v1(g_enginePresenter);
     if (haveRgbaFrame && !useRgba)
         logPrint("[d3d] enhanced RGBA presenter unavailable; using indexed presentation\n");
     if (useRgba && (!rgbaFrame.pixels ||
@@ -842,63 +603,46 @@ void presentFrame() {
                     rgbaFrame.width != kScreenW ||
                     rgbaFrame.height != kScreenH ||
                     rgbaFrame.row_stride < kScreenW * 4u ||
+                    rgbaFrame.byte_length <
+                        static_cast<uint64_t>(rgbaFrame.height - 1u) *
+                            rgbaFrame.row_stride + kScreenW * 4u ||
                     rgbaFrame.format != VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB)) {
         logPrint("[d3d] invalid enhanced RGBA frame; using indexed presentation\n");
         useRgba = false;
-    }
-#if defined(VOODKA_REFERENCE_BUILD)
-    const auto uploadStart = profileCollect
-        ? std::chrono::steady_clock::now()
-        : std::chrono::steady_clock::time_point{};
-#endif
-    if (useRgba) {
-        D3D11_MAPPED_SUBRESOURCE rgbaMap{};
-        if (SUCCEEDED(g_ctx->Map(g_rgbaTex, 0, D3D11_MAP_WRITE_DISCARD,
-                                 0, &rgbaMap))) {
-            for (uint32_t y = 0; y < kScreenH; ++y)
-                memcpy(static_cast<uint8_t*>(rgbaMap.pData) +
-                           static_cast<size_t>(y) * rgbaMap.RowPitch,
-                       rgbaFrame.pixels +
-                           static_cast<size_t>(y) * rgbaFrame.row_stride,
-                       kScreenW * 4u);
-            g_ctx->Unmap(g_rgbaTex, 0);
-        } else {
-            logPrint("[d3d] enhanced RGBA upload failed; using indexed presentation\n");
-            useRgba = false;
-        }
     }
 #else
     const bool useRgba = false;
 #endif
 
+    VoodkaRenderTargetViewV1 indexed_target{};
+    indexed_target.struct_size = sizeof(indexed_target);
+    indexed_target.version = VK_RENDER_TARGET_VIEW_VERSION_1;
+    indexed_target.pixels = frame;
+    indexed_target.byte_length = kFramebufferBytes;
+    indexed_target.width = kScreenW;
+    indexed_target.height = kScreenH;
+    indexed_target.row_stride_bytes = kScreenW;
+    indexed_target.format = VK_RENDER_PIXEL_FORMAT_INDEX8;
+
+    VoodkaRenderPaletteViewV1 palette{};
+    palette.struct_size = sizeof(palette);
+    palette.version = VK_RENDER_PALETTE_VIEW_VERSION_1;
+    palette.entries = g_pal;
+    palette.byte_length = sizeof(g_pal);
+    palette.entry_count = VK_RENDER_DAC_RGB6_ENTRY_COUNT;
+    palette.format = VK_RENDER_PALETTE_FORMAT_DAC_RGB6;
+
     if (g_asmPresenter) {
         // Self-test writes g_pal directly, while normal frames reach this
         // point through vk_set_palette. Both paths submit the same borrowed
         // palette and indexed surface views to the Engine presenter.
-        VoodkaRenderTargetViewV1 target{};
-        target.struct_size = sizeof(target);
-        target.version = VK_RENDER_TARGET_VIEW_VERSION_1;
-        target.pixels = frame;
-        target.byte_length = kFramebufferBytes;
-        target.width = kScreenW;
-        target.height = kScreenH;
-        target.row_stride_bytes = kScreenW;
-        target.format = VK_RENDER_PIXEL_FORMAT_INDEX8;
-
-        VoodkaRenderPaletteViewV1 palette{};
-        palette.struct_size = sizeof(palette);
-        palette.version = VK_RENDER_PALETTE_VIEW_VERSION_1;
-        palette.entries = g_pal;
-        palette.byte_length = sizeof(g_pal);
-        palette.entry_count = VK_RENDER_DAC_RGB6_ENTRY_COUNT;
-        palette.format = VK_RENDER_PALETTE_FORMAT_DAC_RGB6;
 #if defined(VOODKA_REFERENCE_BUILD)
         const auto drawStart = profileCollect
             ? std::chrono::steady_clock::now()
             : std::chrono::steady_clock::time_point{};
 #endif
         uint32_t drawResult =
-            voodka_engine_present_indexed_v1(&target, &palette);
+            voodka_engine_present_indexed_v1(&indexed_target, &palette);
 #if defined(VOODKA_REFERENCE_BUILD)
         if (profileCollect) {
             profileUploadNs = 0;
@@ -940,83 +684,60 @@ void presentFrame() {
         return;
     }
 
-    if (!useRgba) {
-    // upload index texture from the arena framebuffer
-    D3D11_MAPPED_SUBRESOURCE m{};
-    if (SUCCEEDED(g_ctx->Map(g_indexTex, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-        for (int y = 0; y < kScreenH; y++) {
-            memcpy((uint8_t*)m.pData + (size_t)y * m.RowPitch,
-                   frame + (size_t)y * kScreenW, kScreenW);
-        }
-        g_ctx->Unmap(g_indexTex, 0);
-    }
-    // upload palette (raw 6-bit -> 8-bit at present time, like the VGA DAC)
-    if (SUCCEEDED(g_ctx->Map(g_palTex, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-        uint8_t* pd = (uint8_t*)m.pData;
-        for (int i = 0; i < 256; i++) {
-            // The VGA DAC drives the analog outputs linearly with v/63 of full
-            // scale, so the faithful 8-bit mapping is round(v*255/63), exactly
-            // (v*255+31)/63 in integer math (truncating v*255/63 would lose up
-            // to 1 LSB on ~half the values). Same formula as frames2img, so
-            // recordings and on-screen output agree pixel-for-pixel.
-            int rr = (g_pal[i * 3 + 0] * 255 + 31) / 63;
-            int gg = (g_pal[i * 3 + 1] * 255 + 31) / 63;
-            int bb = (g_pal[i * 3 + 2] * 255 + 31) / 63;
-            pd[i * 4 + 0] = (uint8_t)(rr > 255 ? 255 : rr);
-            pd[i * 4 + 1] = (uint8_t)(gg > 255 ? 255 : gg);
-            pd[i * 4 + 2] = (uint8_t)(bb > 255 ? 255 : bb);
-            pd[i * 4 + 3] = 255;
-        }
-        g_ctx->Unmap(g_palTex, 0);
-    }
+    VoodkaEngineD3D11PresentationMetricsV1 metrics{};
+    metrics.struct_size = sizeof(metrics);
+    metrics.version = VOODKA_ENGINE_D3D11_METRICS_VERSION_1;
 
-    }
-
-    // render quad
 #if defined(VOODKA_REFERENCE_BUILD)
-    if (profileCollect)
-        profileUploadNs = static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::nanoseconds>(
-                std::chrono::steady_clock::now() - uploadStart).count());
-    const auto drawStart = profileCollect
-        ? std::chrono::steady_clock::now()
-        : std::chrono::steady_clock::time_point{};
-#endif
-    float clear[4] = {0, 0, 0, 1};
-    g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr);
-    g_ctx->RSSetViewports(1, &g_vp);
-    g_ctx->ClearRenderTargetView(g_rtv, clear);
-    UINT stride = sizeof Vertex, off = 0;
-    g_ctx->IASetVertexBuffers(0, 1, &g_vb, &stride, &off);
-    g_ctx->IASetInputLayout(g_il);
-    g_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    g_ctx->VSSetShader(g_vs, nullptr, 0);
-#if defined(VOODKA_REFERENCE_BUILD)
-    g_ctx->PSSetShader(useRgba ? g_rgbaPs : g_ps, nullptr, 0);
     if (useRgba) {
-        g_ctx->PSSetShaderResources(0, 1, &g_rgbaSrv);
-        ID3D11ShaderResourceView* nullPalette = nullptr;
-        g_ctx->PSSetShaderResources(1, 1, &nullPalette);
-    } else {
-        g_ctx->PSSetShaderResources(0, 1, &g_indexSrv);
-        g_ctx->PSSetShaderResources(1, 1, &g_palSrv);
+        VoodkaRenderTargetViewV1 rgba_target{};
+        rgba_target.struct_size = sizeof(rgba_target);
+        rgba_target.version = VK_RENDER_TARGET_VIEW_VERSION_1;
+        rgba_target.pixels = const_cast<uint8_t*>(rgbaFrame.pixels);
+        rgba_target.byte_length = rgbaFrame.byte_length;
+        rgba_target.width = rgbaFrame.width;
+        rgba_target.height = rgbaFrame.height;
+        rgba_target.row_stride_bytes = rgbaFrame.row_stride;
+        rgba_target.format = VK_RENDER_PIXEL_FORMAT_RGBA8_SRGB;
+        const uint32_t rgba_status =
+            voodka_engine_d3d11_presenter_draw_rgba_v1(
+                g_enginePresenter, &rgba_target,
+                profileCollect ? &metrics : nullptr, nullptr);
+        if (rgba_status != VOODKA_ENGINE_D3D11_STATUS_OK) {
+            logPrint("[d3d] enhanced RGBA upload failed status=%u; using indexed presentation\n",
+                     rgba_status);
+            profileUploadNs += metrics.upload_nanoseconds;
+            profileDrawNs += metrics.draw_nanoseconds;
+            useRgba = false;
+        } else if (profileCollect) {
+            profileUploadNs = metrics.upload_nanoseconds;
+            profileDrawNs = metrics.draw_nanoseconds;
+        }
     }
-#else
-    g_ctx->PSSetShader(g_ps, nullptr, 0);
-    g_ctx->PSSetShaderResources(0, 1, &g_indexSrv);
-    g_ctx->PSSetShaderResources(1, 1, &g_palSrv);
-#endif
-    g_ctx->RSSetState(g_ras);
-    g_ctx->PSSetSamplers(0, 1, &g_samp);
-    g_ctx->Draw(6, 0);
-#if defined(VOODKA_REFERENCE_BUILD)
-    if (profileCollect)
-        profileDrawNs = static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::nanoseconds>(
-                std::chrono::steady_clock::now() - drawStart).count());
 #endif
 
-    diagCapture(frame);          // read back GPU output before presenting
+    if (!useRgba) {
+        metrics.upload_nanoseconds = 0;
+        metrics.draw_nanoseconds = 0;
+        int32_t native_hresult = 0;
+        const uint32_t draw_status =
+            voodka_engine_d3d11_presenter_draw_indexed_v1(
+                g_enginePresenter, &indexed_target, &palette,
+                profileCollect ? &metrics : nullptr, &native_hresult);
+        if (draw_status != VOODKA_ENGINE_D3D11_STATUS_OK) {
+            logPrint("[d3d] C++ indexed presenter draw failed status=%u HRESULT=%08x\n",
+                     draw_status, static_cast<unsigned>(native_hresult));
+            return;
+        }
+#if defined(VOODKA_REFERENCE_BUILD)
+        if (profileCollect) {
+            profileUploadNs += metrics.upload_nanoseconds;
+            profileDrawNs += metrics.draw_nanoseconds;
+        }
+#endif
+    }
+
+    diagCapture(frame);          // Engine copies the GPU output before present.
 
     // Present immediately: the demo is paced by the 70 Hz retrace emulation
     // (waitVbl), like mode 13h on the original hardware. Vsync-locking here
@@ -1028,13 +749,20 @@ void presentFrame() {
         ? std::chrono::steady_clock::now()
         : std::chrono::steady_clock::time_point{};
 #endif
-    g_swap->Present(0, 0);
+    int32_t native_hresult = 0;
+    const uint32_t present_status =
+        voodka_engine_d3d11_presenter_present_v1(
+            g_enginePresenter, &native_hresult);
 #if defined(VOODKA_REFERENCE_BUILD)
     if (profileCollect)
         profilePresentCallNs = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(
                 std::chrono::steady_clock::now() - presentStart).count());
 #endif
+    if (present_status != VOODKA_ENGINE_D3D11_STATUS_OK) {
+        logPrint("[d3d] C++ Present failed status=%u HRESULT=%08x\n",
+                 present_status, static_cast<unsigned>(native_hresult));
+    }
     const uint64_t presentationNs = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now() - presentationStart).count());
@@ -1063,50 +791,8 @@ void shutdownPresent() {
         return;
     }
 
-    if (g_ctx) {
-        g_ctx->ClearState();
-        g_ctx->Flush();
-    }
-
-    if (g_rtv) g_rtv->Release();
-    if (g_ras) g_ras->Release();
-    if (g_samp) g_samp->Release();
-#if defined(VOODKA_REFERENCE_BUILD)
-    if (g_rgbaPs) g_rgbaPs->Release();
-    if (g_rgbaSrv) g_rgbaSrv->Release();
-    if (g_rgbaTex) g_rgbaTex->Release();
-#endif
-    if (g_ps) g_ps->Release();
-    if (g_vs) g_vs->Release();
-    if (g_il) g_il->Release();
-    if (g_vb) g_vb->Release();
-    if (g_palSrv) g_palSrv->Release();
-    if (g_palTex) g_palTex->Release();
-    if (g_indexSrv) g_indexSrv->Release();
-    if (g_indexTex) g_indexTex->Release();
-    if (g_swap) g_swap->Release();
-    if (g_ctx) g_ctx->Release();
-    if (g_dev) g_dev->Release();
-
-    g_rtv = nullptr;
-    g_ras = nullptr;
-    g_samp = nullptr;
-#if defined(VOODKA_REFERENCE_BUILD)
-    g_rgbaPs = nullptr;
-    g_rgbaSrv = nullptr;
-    g_rgbaTex = nullptr;
-#endif
-    g_ps = nullptr;
-    g_vs = nullptr;
-    g_il = nullptr;
-    g_vb = nullptr;
-    g_palSrv = nullptr;
-    g_palTex = nullptr;
-    g_indexSrv = nullptr;
-    g_indexTex = nullptr;
-    g_swap = nullptr;
-    g_ctx = nullptr;
-    g_dev = nullptr;
+    voodka_engine_d3d11_presenter_destroy_v1(g_enginePresenter);
+    g_enginePresenter = nullptr;
     std::memset(g_pal, 0, sizeof g_pal);
 }
 

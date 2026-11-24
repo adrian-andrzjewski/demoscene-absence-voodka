@@ -867,6 +867,8 @@ if(Python3_Interpreter_FOUND)
                          --dumpbin "${_voodka_dumpbin}"
                          --engine-pcm-stream-archive
                          "$<TARGET_FILE:voodka_engine_audio_stream_win32>"
+                         --engine-d3d11-presenter-archive
+                         "$<TARGET_FILE:voodka_engine_d3d11_presenter_win32>"
                          --exact-map "${CMAKE_BINARY_DIR}/VOODKA-$<CONFIG>.map"
                          --reference-map "${CMAKE_BINARY_DIR}/VOODKA_REFERENCE-$<CONFIG>.map")
         set_tests_properties(abi.demo_reference_isolation PROPERTIES TIMEOUT 10)
@@ -2304,6 +2306,7 @@ endforeach()
 # pull only the generators they need through explicit custom-command edges.
 add_custom_target(voodka_area_engine
     DEPENDS voodka_engine_core voodka_engine_win32
+            voodka_engine_d3d11_presenter_win32
             voodka_engine_audio_stream_win32
             voodka_engine_memory_win32_exact
             voodka_engine_memory_win32_reference

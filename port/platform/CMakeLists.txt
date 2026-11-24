@@ -41,7 +41,7 @@ set(VOODKA_REFERENCE_SOURCES
     ../demo/voodka/reference/projected_scene_profile.cpp
     ../demo/voodka/reference/scene_indexed_compatibility_profile.cpp
     enhanced_renderer_avx2.cpp
-    d3d11_present.cpp
+    ../demo/voodka/reference/d3d11_presenter_coordinator.cpp
     ../demo/voodka/reference/audio_libxmp.cpp
 )
 
@@ -133,7 +133,8 @@ target_link_options(VOODKA_REFERENCE PRIVATE
 target_link_libraries(VOODKA_REFERENCE PRIVATE
     voodka_demo_reference
     voodka_engine_memory_win32_reference
-    voodka_engine_audio_stream_win32)
+    voodka_engine_audio_stream_win32
+    voodka_engine_d3d11_presenter_win32)
 target_include_directories(VOODKA_REFERENCE PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")

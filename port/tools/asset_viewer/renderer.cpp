@@ -1,5 +1,5 @@
 // renderer.cpp - D3D11 flat-shaded 3D renderer (device/swapchain pattern
-// follows platform/d3d11_present.cpp; shaders compiled at runtime).
+// follows the Engine D3D11 presenter; shaders compiled at runtime).
 
 #include "renderer.h"
 

@@ -1518,6 +1518,6 @@ evidence and run results are recorded in the corresponding checklist sections.
 | Shared textured face | `CODE/INC/TXTR.ASM`; P1 and `OBJECTS.PM` calls | `port/core/engine/txtr.asm`; `port/core/parts/p1.asm` |
 | P3/P4/P8 renderers | `CODE/P3/P3.ASM`, `CODE/P4/P4.ASM`, `CODE/P8/P8.ASM` | `port/core/parts/p3.asm`, `p4.asm`, `p8_more.asm`; `port/demo/voodka/scenes/p4/p4_raster.asm` and its reference model |
 | Water and bump effects | `CODE/P2/WATER`, `CODE/P5/WATER.PM`, `CODE/P6/P6.AS^`, `CODE/P7/WATER.PM` | `port/demo/voodka/scenes/p2/water.p2.inc`, `port/demo/voodka/scenes/p5/water.p5.inc`, `port/demo/voodka/scenes/p6/p6.asm`, `port/demo/voodka/scenes/p7/water.p7.inc`, `port/demo/voodka/scenes/p7/p7.asm` |
-| Enhanced/render output | N/A | `port/platform/enhanced_renderer.h/.cpp`, `port/core/engine/render_state.h/.inc`, `port/platform/d3d11_present.cpp`; P4 raster reference model: `port/demo/voodka/scenes/p4/p4_raster_reference.h` |
+| Enhanced/render output | N/A | Demo policy: `port/platform/enhanced_renderer.h/.cpp`, `port/demo/voodka/reference/d3d11_presenter_coordinator.cpp`; Engine ABI/provider: `port/core/engine/render_state.h/.inc`, `port/core/engine/platform/win32/engine_d3d11_presenter.h/.cpp`; P4 raster reference model: `port/demo/voodka/scenes/p4/p4_raster_reference.h` |
 | Adjacent model tools | `VIRTUAL/OBJECTS/WORLD.PAS`, `CODE/WORLD` | `port/tools/world_pack`, `port/tools/asset_viewer` |
 

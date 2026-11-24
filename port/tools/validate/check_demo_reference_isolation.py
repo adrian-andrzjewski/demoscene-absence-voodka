@@ -21,6 +21,7 @@ EXACT_FORBIDDEN_OBJECTS = frozenset(
         "aa_post_filter.obj",
         "audio_libxmp.obj",
         "d3d11_present.obj",
+        "d3d11_presenter_coordinator.obj",
         "enhanced_geometry_math.obj",
         "enhanced_renderer.obj",
         "enhanced_renderer_avx2.obj",
@@ -34,6 +35,7 @@ EXACT_FORBIDDEN_OBJECTS = frozenset(
 REFERENCE_REQUIRED_PROVIDERS = frozenset(
     {
         "voodka_demo_reference:enhanced_renderer.obj",
+        "voodka_engine_d3d11_presenter_win32:engine_d3d11_presenter.obj",
         "voodka_demo_reference:audio_libxmp.obj",
         ENGINE_PCM_STREAM_PROVIDER,
         "libxmp-static:control.obj",
@@ -86,6 +88,7 @@ def main() -> int:
     parser.add_argument("--reference-map", type=Path, required=True)
     parser.add_argument("--dumpbin", type=Path, required=True)
     parser.add_argument("--engine-pcm-stream-archive", type=Path, required=True)
+    parser.add_argument("--engine-d3d11-presenter-archive", type=Path, required=True)
     args = parser.parse_args()
 
     try:
@@ -93,6 +96,9 @@ def main() -> int:
         reference = map_providers(args.reference_map.resolve())
         pcm_stream_symbols = archive_symbols(
             args.dumpbin.resolve(), args.engine_pcm_stream_archive.resolve()
+        )
+        d3d11_presenter_symbols = archive_symbols(
+            args.dumpbin.resolve(), args.engine_d3d11_presenter_archive.resolve()
         )
     except (OSError, RuntimeError) as exc:
         raise SystemExit(str(exc)) from exc
@@ -112,6 +118,11 @@ def main() -> int:
     if any(provider.startswith("voodka_engine_audio_stream_win32:")
            for provider in exact):
         failures.append("VOODKA exact link map contains the C++ Engine PCM stream")
+    if any(provider.startswith("voodka_engine_d3d11_presenter_win32:")
+           for provider in exact):
+        failures.append(
+            "VOODKA exact link map contains the C++ Engine D3D11 presenter"
+        )
     if "enhanced_renderer_stub.obj" not in exact_basenames:
         failures.append(
             "VOODKA exact link map does not select the Demo compatibility renderer stub"
@@ -138,6 +149,16 @@ def main() -> int:
     for name in forbidden_pcm_imports:
         failures.append(f"Engine PCM stream archive references Demo/libxmp symbol {name}")
 
+    d3d11_presenter_folded = d3d11_presenter_symbols.casefold()
+    forbidden_presenter_imports = [
+        name for name in ENGINE_PCM_FORBIDDEN_IMPORTS
+        if name.casefold() in d3d11_presenter_folded
+    ]
+    for name in forbidden_presenter_imports:
+        failures.append(
+            f"Engine D3D11 presenter archive references Demo/libxmp symbol {name}"
+        )
+
     if failures:
         print("Demo exact/reference isolation audit failed:")
         for failure in failures:
@@ -148,8 +169,8 @@ def main() -> int:
         "Demo exact/reference isolation audit passed: VOODKA selects the Demo-owned "
         "renderer stub without reference renderer/audio or libxmp providers; "
         "VOODKA_REFERENCE selects its enhanced renderer, Demo.Reference libxmp "
-        "adapter, and Engine PCM stream without the exact stub. The Engine stream "
-        "archive has no Demo or libxmp imports."
+        "adapter, and Engine PCM/D3D11 providers without the exact stub. The "
+        "Engine stream and presenter archives have no Demo or libxmp imports."
     )
     return 0
 
