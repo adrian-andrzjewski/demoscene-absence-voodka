@@ -3,23 +3,12 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include "demo_compatibility_abi.h"
 #include "voodka_abi.h"
 
 extern "C" {
-extern uint64_t sel_base_table[512];
 uint64_t vk_arena_get(void);
 uint64_t vk_arena_size(void);
-uint16_t vk_selector_alloc(uint64_t base, uint64_t limit);
-void vk_selector_free(uint16_t handle);
-uint64_t vk_selector_base(uint16_t handle);
-void vk_set_palette(const uint8_t* rgb);
-void vk_get_palette(uint8_t* out);
-void vk_set_palette_range(const uint8_t* src, uint32_t start, uint32_t count);
-void vk_present_frame();
-void* vk_backbuffer_ptr();
-void* vk_framebuffer_ptr();
-uint32_t vk_framebuffer_offset();
-uint32_t vk_backbuffer_offset();
 }
 
 namespace {

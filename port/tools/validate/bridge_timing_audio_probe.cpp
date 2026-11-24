@@ -2,21 +2,8 @@
 
 #include <cstdint>
 #include <cstdio>
+#include "demo_compatibility_abi.h"
 #include "voodka_abi.h"
-
-extern "C" {
-uint64_t vk_wait_vbl();
-uint32_t vk_get_modpos();
-uint32_t vk_get_modpos_snapshot();
-uint64_t vk_audio_elapsed_us();
-int vk_audio_play();
-int vk_audio_stop();
-void vk_audio_clear();
-void vk_audio_set_pattern(int pos);
-uint32_t vk_audio_seek_rows(uint32_t modpos);
-uint32_t vk_audio_seek_ms(int milliseconds);
-uint32_t vk_audio_seek_order(int order);
-}
 
 namespace {
 uint64_t g_frameCounter = 0;

@@ -1,6 +1,7 @@
 // Optional C++ tiled renderer used by VOODKA_REFERENCE when explicitly
 // selected. The shipped VOODKA target keeps the exact assembly renderer.
 #include "enhanced_renderer.h"
+#include "demo_compatibility_abi.h"
 #include "aa_post_filter.h"
 #include "enhanced_geometry_math.h"
 #include "enhanced_renderer_simd.h"
@@ -32,7 +33,6 @@
 
 #include <emmintrin.h>
 
-extern "C" void vk_get_palette(uint8_t* rgb768);
 extern "C" {
 uint32_t vk_enhanced_profile_enabled = 0;
 }

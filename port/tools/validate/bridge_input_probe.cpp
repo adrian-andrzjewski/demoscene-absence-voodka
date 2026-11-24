@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include "demo_compatibility_abi.h"
 
 extern "C" {
 void vk_key_map_copy(uint8_t* destination);

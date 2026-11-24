@@ -105,18 +105,6 @@ extern "C" {
 uint64_t vk_arena_get(void);
 uint64_t vk_arena_size(void);
 
-// Demo/EOS compatibility allocator: return a zeroed 16-byte-aligned 32-bit
-// offset; free does not reclaim bump-allocator storage.
-uint32_t vk_arena_alloc(uint32_t bytes);
-void vk_arena_free(uint32_t offset);
-
-// Selector handles are owned by the platform selector table. Allocation
-// returns a 16-bit handle or 0xffff when no slot is available; freeing an
-// invalid handle is ignored. The limit is retained for the EOS adapter.
-uint16_t vk_selector_alloc(uint64_t base, uint64_t limit);
-void vk_selector_free(uint16_t handle);
-uint64_t vk_selector_base(uint16_t handle);
-
 // Host clock provider. qpc_us is monotonic microseconds since timer init;
 // frame_counter is the absolute number of completed emulated retrace ticks.
 // timer_wait_vbl blocks until one paced boundary and advances that counter.
@@ -124,33 +112,6 @@ void vk_timer_init(void);
 uint64_t vk_timer_get_qpc_us(void);
 uint64_t vk_timer_get_frame_counter(void);
 void vk_timer_wait_vbl(void);
-
-// Demo/EOS compatibility adapter. wait_vbl blocks through the provider and
-// returns the absolute frame-counter delta since its previous call (zero on
-// no progress; the first result is measured from zero). It is a tick count,
-// not a duration. get_modpos separately pumps audio and returns the published
-// (order << 8) | row value; audio elapsed time uses the audio transport clock.
-uint64_t vk_wait_vbl(void);
-uint32_t vk_get_modpos(void);
-// Returns the last value sampled through vk_get_modpos without polling audio.
-uint32_t vk_get_modpos_snapshot(void);
-// Audio-transport elapsed time, in microseconds.
-uint64_t vk_audio_elapsed_us(void);
-
-// Internal archive loads return a 32-bit arena offset, or zero on failure.
-uint32_t vk_load_internal_file(const char* name);
-
-// Indexed presentation consumes 768-byte RGB data. Palette input is copied;
-// palette output receives the current 768-byte 6-bit VGA palette. Buffer
-// pointers are borrowed arena views; present_frame completes one present.
-void vk_set_palette(const uint8_t* rgb);
-void vk_get_palette(uint8_t* out);
-void vk_set_palette_range(const uint8_t* src, uint32_t start, uint32_t count);
-void vk_present_frame(void);
-void* vk_backbuffer_ptr(void);
-void* vk_framebuffer_ptr(void);
-uint32_t vk_framebuffer_offset(void);
-uint32_t vk_backbuffer_offset(void);
 
 // Engine.Win32 indexed presentation service. V1 accepts a 320x200 INDEX8
 // target (row_stride_bytes >= width and byte_length covering the final row)
@@ -161,18 +122,6 @@ uint32_t vk_backbuffer_offset(void);
 uint32_t voodka_engine_present_indexed_v1(
     const struct VoodkaRenderTargetViewV1* target,
     const struct VoodkaRenderPaletteViewV1* palette);
-
-// Compatibility audio controls preserve the existing backend result. Legacy
-// seek functions return the reached ModPos and collapse failure to zero, so
-// their result is ambiguous when zero is a valid ModPos. Keep this behavior
-// for EOS callers until they use a status-bearing Engine.Audio seek contract.
-int32_t vk_audio_play(void);
-int32_t vk_audio_stop(void);
-void vk_audio_clear(void);
-void vk_audio_set_pattern(int32_t position);
-uint32_t vk_audio_seek_rows(uint32_t modpos);
-uint32_t vk_audio_seek_ms(int32_t milliseconds);
-uint32_t vk_audio_seek_order(int32_t order);
 
 // Current Demo-owned NASM audio-controller entrypoints. Demo.Reference's C++
 // audio layer can select them for assembly playback; runtime orchestration is
@@ -239,7 +188,6 @@ uint64_t vk_platform_archive_size_impl(void);
 void vk_app_log_cpu_renderer_impl(int32_t selected_or_error,
                                   int32_t requested_mode);
 void vk_pause_toggle_impl(void);
-void vk_selector_reset_impl(void);
 
 void vk_renderer_set_assembly_presenter_impl(int32_t enabled);
 int32_t vk_renderer_present_init_impl(void* hwnd,
@@ -312,7 +260,6 @@ void vk_pause_toggle(void);
 void vk_request_quit(void);
 void vk_platform_update_input(void);
 int32_t vk_platform_quit_requested(void);
-void vk_key_map_copy(uint8_t* destination);
 
 // Shutdown callbacks stop and join workers before releasing their owner.
 void vk_shutdown_input(void);
@@ -339,10 +286,6 @@ int32_t asm_voodka_initialize_subsystems(
     const VoodkaAppStartupConfig* config);
 void asm_shutdown_all(void);
 void asm_shutdown_and_exit(void);
-
-// Process-global selector and active-scene records are owned by the runtime.
-extern uint64_t sel_base_table[512];
-extern uint32_t vk_render_active_scene_id;
 
 #if defined(__cplusplus)
 } // extern "C"

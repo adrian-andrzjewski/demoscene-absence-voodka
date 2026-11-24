@@ -94,6 +94,11 @@ never in the repo). The port reimplements the used services:
 - `demo/voodka/compatibility/eos_dispatch.asm` adapts the EOS register convention to the
   MS x64 ABI and forwards to NASM-owned platform services:
   memory/selector alloc, `wait_vbl`, `Get_Info` (ModPos), file load.
+- `demo/voodka/compatibility/demo_compatibility_abi.h` declares the scene-facing
+  C exports for legacy allocation, selectors, wait/ModPos, file loading,
+  palette/presentation, overlay views, audio controls, and the EOS key map.
+  `voodka_abi.h` retains shared host/provider contracts and does not expose
+  those legacy adapter declarations.
 - `demo/voodka/compatibility/engine_sort.asm` preserves the scene-visible
   `prep_sort` symbol and performs its legacy EOS scratch allocation. The radix
   sorter and shared bucket geometry remain in `core/engine`; base-offset

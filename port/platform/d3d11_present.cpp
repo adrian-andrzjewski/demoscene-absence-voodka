@@ -7,12 +7,12 @@
 // pacing the 70Hz retrace as part of the swapchain vblank.
 
 #include "platform_abi.h"
+#include "demo_compatibility_abi.h"
 #include "timeline_api.h"
 #include "presentation_layout.h"
 #include "render_state.h"
 #if defined(VOODKA_REFERENCE_BUILD)
 #include "enhanced_renderer.h"
-extern "C" uint32_t vk_render_active_scene_id;
 #endif
 #include <d3d11.h>
 #include <d3dcompiler.h>

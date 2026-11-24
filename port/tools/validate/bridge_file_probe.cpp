@@ -2,10 +2,7 @@
 
 #include <cstdint>
 #include <cstdio>
-
-extern "C" {
-uint32_t vk_load_internal_file(const char* name);
-}
+#include "demo_compatibility_abi.h"
 
 namespace {
 const char* g_lastName = nullptr;

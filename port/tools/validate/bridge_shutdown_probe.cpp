@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include "demo_compatibility_abi.h"
 #include "voodka_abi.h"
 #include "demo_timeline_abi.h"
 

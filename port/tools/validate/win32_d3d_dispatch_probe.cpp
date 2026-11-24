@@ -1,6 +1,7 @@
 // win32_d3d_dispatch_probe.cpp - production NASM D3D11 service witness.
 
 #include "voodka_abi.h"
+#include "demo_compatibility_abi.h"
 #include "render_state.h"
 #include <windows.h>
 

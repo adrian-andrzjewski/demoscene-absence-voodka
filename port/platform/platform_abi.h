@@ -9,8 +9,9 @@
 //   getFrameCounter() mirrors the original `ramki`. 
 //
 // Functions declared in this namespace are the private C++ platform API. The
-// stable unmangled product boundary is declared separately in voodka_abi.h;
-// NASM sources must not import these C++ names directly.
+// stable shared service boundary is declared separately in voodka_abi.h, while
+// EOS-era Demo exports use demo_compatibility_abi.h. NASM sources must not
+// import these C++ names directly.
 
 #pragma once
 #include <cstddef>

@@ -1,0 +1,69 @@
+// demo_compatibility_abi.h - stable C services for the VOODKA EOS adapter.
+//
+// Keep these scene-facing offset, selector, timing, presentation, and legacy
+// audio services out of the shared Engine/product ABI. The exact assembly
+// product and the reference C++ product implement the same symbols.
+
+#ifndef VOODKA_DEMO_COMPATIBILITY_ABI_H
+#define VOODKA_DEMO_COMPATIBILITY_ABI_H
+
+#include <stdint.h>
+
+#if defined(__cplusplus)
+extern "C" {
+#endif
+
+// Legacy EOS allocation returns a zeroed, 16-byte-aligned 32-bit arena offset.
+// Free is retained as a no-op for existing scene call sites.
+uint32_t vk_arena_alloc(uint32_t bytes);
+void vk_arena_free(uint32_t offset);
+
+// x64 selector emulation table and its EOS allocation/base adapters.
+extern uint64_t sel_base_table[512];
+uint16_t vk_selector_alloc(uint64_t base, uint64_t limit);
+void vk_selector_free(uint16_t handle);
+uint64_t vk_selector_base(uint16_t handle);
+void vk_selector_reset_impl(void);
+
+// EOS timing and audio-position compatibility. wait_vbl returns a frame-tick
+// delta; ModPos is (order << 8) | row. Elapsed time comes from audio transport.
+uint64_t vk_wait_vbl(void);
+uint32_t vk_get_modpos(void);
+uint32_t vk_get_modpos_snapshot(void);
+uint64_t vk_audio_elapsed_us(void);
+
+// Archive file lookup returns an arena offset or zero on failure.
+uint32_t vk_load_internal_file(const char* name);
+
+// Legacy VGA palette and indexed-surface services. Palette streams contain
+// 768 interleaved RGB6 bytes; frame pointers are borrowed Demo arena views.
+void vk_set_palette(const uint8_t* rgb);
+void vk_get_palette(uint8_t* out);
+void vk_set_palette_range(const uint8_t* src, uint32_t start, uint32_t count);
+void vk_present_frame(void);
+void* vk_backbuffer_ptr(void);
+void* vk_framebuffer_ptr(void);
+uint32_t vk_framebuffer_offset(void);
+uint32_t vk_backbuffer_offset(void);
+
+// The active scene tag selects Demo.Reference compatibility policy.
+extern uint32_t vk_render_active_scene_id;
+
+// Legacy scene audio controls retain the original result shape. A zero seek
+// result remains ambiguous between failure and the valid start ModPos.
+int32_t vk_audio_play(void);
+int32_t vk_audio_stop(void);
+void vk_audio_clear(void);
+void vk_audio_set_pattern(int32_t position);
+uint32_t vk_audio_seek_rows(uint32_t modpos);
+uint32_t vk_audio_seek_ms(int32_t milliseconds);
+uint32_t vk_audio_seek_order(int32_t order);
+
+// EOS key-map snapshot: 128 normalized PC scancode bytes (1 = pressed).
+void vk_key_map_copy(uint8_t* destination);
+
+#if defined(__cplusplus)
+} // extern "C"
+#endif
+
+#endif // VOODKA_DEMO_COMPATIBILITY_ABI_H

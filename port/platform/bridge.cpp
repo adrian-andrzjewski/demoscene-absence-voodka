@@ -10,6 +10,7 @@
 // pointer from sel_base_table and do base+index addressing.
 
 #include "platform_abi.h"
+#include "demo_compatibility_abi.h"
 #include "timeline_api.h"
 #include "scene_catalog.h"
 #include "demo_memory_contract.h"
