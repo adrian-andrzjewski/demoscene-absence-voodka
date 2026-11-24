@@ -135,6 +135,20 @@ target_link_libraries(voodka_engine_win32 PUBLIC
     d3d11 dxgi ole32 kernel32)
 add_dependencies(voodka_engine_win32 voodka_shaders)
 
+# Reusable callback-driven PCM output for reference and future C++ products.
+# Keep it separate from the assembly-only exact closure: VOODKA's native audio
+# runtime continues to use the Engine-owned NASM WASAPI worker above.
+add_library(voodka_engine_audio_stream_win32 STATIC
+    engine/platform/win32/audio_pcm_stream.cpp)
+target_include_directories(voodka_engine_audio_stream_win32 PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32")
+target_compile_definitions(voodka_engine_audio_stream_win32 PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(voodka_engine_audio_stream_win32 PUBLIC ole32 kernel32)
+if(MSVC)
+    target_compile_options(voodka_engine_audio_stream_win32 PRIVATE /W4)
+endif()
+
 # Exact Win32 Engine.Memory provider. It owns only the fixed arena lifetime
 # and bounded allocator; Demo content decoding stays in the Demo archive.
 add_library(voodka_engine_memory_win32_exact STATIC

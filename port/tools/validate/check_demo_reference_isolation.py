@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -12,10 +13,13 @@ from pathlib import Path
 MAP_ADDRESS_RE = re.compile(r"^[0-9A-Fa-f]+:[0-9A-Fa-f]+$")
 REFERENCE_ARCHIVE = "voodka_demo_reference:"
 LIBXMP_ARCHIVE = "libxmp-static:"
+ENGINE_PCM_STREAM_PROVIDER = (
+    "voodka_engine_audio_stream_win32:audio_pcm_stream.obj"
+)
 EXACT_FORBIDDEN_OBJECTS = frozenset(
     {
         "aa_post_filter.obj",
-        "audio.obj",
+        "audio_libxmp.obj",
         "d3d11_present.obj",
         "enhanced_geometry_math.obj",
         "enhanced_renderer.obj",
@@ -30,10 +34,12 @@ EXACT_FORBIDDEN_OBJECTS = frozenset(
 REFERENCE_REQUIRED_PROVIDERS = frozenset(
     {
         "voodka_demo_reference:enhanced_renderer.obj",
-        "voodka_demo_reference:audio.obj",
+        "voodka_demo_reference:audio_libxmp.obj",
+        ENGINE_PCM_STREAM_PROVIDER,
         "libxmp-static:control.obj",
     }
 )
+ENGINE_PCM_FORBIDDEN_IMPORTS = ("xmp_", "vk_", "demostart32", "getmodpos")
 
 
 def map_providers(path: Path) -> set[str]:
@@ -58,15 +64,36 @@ def object_basename(provider: str) -> str:
     return provider.rsplit(":", 1)[-1]
 
 
+def archive_symbols(dumpbin: Path, archive: Path) -> str:
+    result = subprocess.run(
+        [str(dumpbin), "/symbols", str(archive)],
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"dumpbin /symbols failed ({result.returncode}): {result.stderr.strip()}"
+        )
+    return result.stdout
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exact-map", type=Path, required=True)
     parser.add_argument("--reference-map", type=Path, required=True)
+    parser.add_argument("--dumpbin", type=Path, required=True)
+    parser.add_argument("--engine-pcm-stream-archive", type=Path, required=True)
     args = parser.parse_args()
 
     try:
         exact = map_providers(args.exact_map.resolve())
         reference = map_providers(args.reference_map.resolve())
+        pcm_stream_symbols = archive_symbols(
+            args.dumpbin.resolve(), args.engine_pcm_stream_archive.resolve()
+        )
     except (OSError, RuntimeError) as exc:
         raise SystemExit(str(exc)) from exc
 
@@ -82,6 +109,9 @@ def main() -> int:
         failures.append("VOODKA exact link map contains Demo.Reference archive objects")
     if any(provider.startswith(LIBXMP_ARCHIVE) for provider in exact):
         failures.append("VOODKA exact link map contains libxmp playback objects")
+    if any(provider.startswith("voodka_engine_audio_stream_win32:")
+           for provider in exact):
+        failures.append("VOODKA exact link map contains the C++ Engine PCM stream")
     if "enhanced_renderer_stub.obj" not in exact_basenames:
         failures.append(
             "VOODKA exact link map does not select the Demo compatibility renderer stub"
@@ -100,6 +130,14 @@ def main() -> int:
             + ", ".join(missing)
         )
 
+    pcm_stream_folded = pcm_stream_symbols.casefold()
+    forbidden_pcm_imports = [
+        name for name in ENGINE_PCM_FORBIDDEN_IMPORTS
+        if name.casefold() in pcm_stream_folded
+    ]
+    for name in forbidden_pcm_imports:
+        failures.append(f"Engine PCM stream archive references Demo/libxmp symbol {name}")
+
     if failures:
         print("Demo exact/reference isolation audit failed:")
         for failure in failures:
@@ -109,8 +147,9 @@ def main() -> int:
     print(
         "Demo exact/reference isolation audit passed: VOODKA selects the Demo-owned "
         "renderer stub without reference renderer/audio or libxmp providers; "
-        "VOODKA_REFERENCE selects its enhanced renderer, audio adapter, and libxmp "
-        "without the exact stub."
+        "VOODKA_REFERENCE selects its enhanced renderer, Demo.Reference libxmp "
+        "adapter, and Engine PCM stream without the exact stub. The Engine stream "
+        "archive has no Demo or libxmp imports."
     )
     return 0
 

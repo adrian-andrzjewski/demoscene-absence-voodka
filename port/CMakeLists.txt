@@ -864,6 +864,9 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME abi.demo_reference_isolation
                  COMMAND "${Python3_EXECUTABLE}"
                          "${CMAKE_SOURCE_DIR}/tools/validate/check_demo_reference_isolation.py"
+                         --dumpbin "${_voodka_dumpbin}"
+                         --engine-pcm-stream-archive
+                         "$<TARGET_FILE:voodka_engine_audio_stream_win32>"
                          --exact-map "${CMAKE_BINARY_DIR}/VOODKA-$<CONFIG>.map"
                          --reference-map "${CMAKE_BINARY_DIR}/VOODKA_REFERENCE-$<CONFIG>.map")
         set_tests_properties(abi.demo_reference_isolation PROPERTIES TIMEOUT 10)
@@ -929,6 +932,18 @@ target_link_libraries(engine_audio_storage_probe PRIVATE voodka_engine_core)
 add_test(NAME engine.audio_storage
          COMMAND engine_audio_storage_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
+
+add_executable(engine_audio_pcm_stream_probe
+    tools/validate/engine_audio_pcm_stream_probe.cpp)
+target_link_libraries(engine_audio_pcm_stream_probe PRIVATE
+    voodka_engine_audio_stream_win32)
+add_test(NAME engine.audio_pcm_stream_contract
+         COMMAND engine_audio_pcm_stream_probe)
+add_test(NAME engine.audio_pcm_stream_live
+         COMMAND engine_audio_pcm_stream_probe --live)
+set_tests_properties(engine.audio_pcm_stream_live PROPERTIES
+    RUN_SERIAL TRUE
+    TIMEOUT 20)
 
 add_executable(engine_audio_runtime_abi_probe
     tools/validate/engine_audio_runtime_abi_probe.cpp
@@ -1344,7 +1359,8 @@ add_executable(voodka_abi_header_c_probe
     tools/validate/voodka_abi_header_c.c
     tools/validate/demo_compatibility_abi_header_cpp.cpp)
 target_include_directories(voodka_abi_header_c_probe PRIVATE
-    core/inc core/engine/audio "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
+    core/inc core/engine/audio core/engine/platform/win32
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 add_test(NAME abi.header_c COMMAND voodka_abi_header_c_probe)
@@ -1830,6 +1846,14 @@ set_tests_properties(audio.assembly_audio_fail_device PROPERTIES
 add_test(NAME audio.reference_demo_close
          COMMAND VOODKA_REFERENCE --libxmp-audio --scene oko-szklo --auto-close-ms 2000)
 set_tests_properties(audio.reference_demo_close PROPERTIES TIMEOUT 30)
+add_test(NAME audio.reference_libxmp_selfcheck
+         COMMAND VOODKA_REFERENCE --libxmp-audio --audiocheck 3)
+set_tests_properties(audio.reference_libxmp_selfcheck PROPERTIES TIMEOUT 30)
+add_test(NAME audio.reference_libxmp_headless_selfcheck
+         COMMAND VOODKA_REFERENCE --libxmp-audio --audiocheck 3)
+set_tests_properties(audio.reference_libxmp_headless_selfcheck PROPERTIES
+    TIMEOUT 30
+    ENVIRONMENT "VOODKA_NOAUDIO=1")
 add_test(NAME render.enhanced_p2_scene
          COMMAND VOODKA_REFERENCE --libxmp-audio
                  --part 2 --auto-close-ms 2500)
@@ -1884,6 +1908,7 @@ set(VOODKA_UNIT_TESTS
     demo.vpk1_decode
     engine.audio_module_contract
     engine.audio_storage
+    engine.audio_pcm_stream_contract
     audio.engine_runtime
     abi.engine_audio_runtime
     engine.crosscheck
@@ -2009,6 +2034,9 @@ set(VOODKA_INTEGRATION_TESTS
     win32.production_entry
     audio.assembly_audio_fail_device
     audio.reference_demo_close
+    audio.reference_libxmp_selfcheck
+    audio.reference_libxmp_headless_selfcheck
+    engine.audio_pcm_stream_live
     render.enhanced_p2_scene
     render.enhanced_p5_scene
     render.enhanced_p5_exit
@@ -2202,6 +2230,7 @@ set_property(TEST
     audio.assembly_demo_close
     win32.production_entry
     audio.reference_demo_close
+    audio.reference_libxmp_selfcheck
     render.enhanced_p2_scene
     render.enhanced_p5_scene
     render.enhanced_p1_scene
@@ -2213,11 +2242,17 @@ set_property(TEST
     render.exact_opt_out
     APPEND PROPERTY LABELS "requires-d3d11")
 
+# The explicit VOODKA_NOAUDIO case exercises the Demo headless clock without
+# requiring an audio endpoint while retaining the normal D3D window lifecycle.
+set_property(TEST audio.reference_libxmp_headless_selfcheck
+    APPEND PROPERTY LABELS "requires-desktop;requires-d3d11")
+
 # These probes activate the machine's default WASAPI render endpoint and
 # validate real event-driven buffer service. They cannot be replaced by a
 # deterministic mock without ceasing to test the WASAPI boundary itself.
 set_property(TEST
     audio.wasapi_asm_probe
+    engine.audio_pcm_stream_live
     audio.thread_asm_probe
     audio.pcm_thread_probe
     audio.live_wasapi_probe
@@ -2229,6 +2264,7 @@ set_property(TEST
     render.assembly_p4_scene
     audio.assembly_demo_pause
     audio.assembly_demo_close
+    audio.reference_libxmp_selfcheck
     win32.production_entry
     audio.reference_demo_close
     render.enhanced_p2_scene
@@ -2257,6 +2293,7 @@ endforeach()
 # pull only the generators they need through explicit custom-command edges.
 add_custom_target(voodka_area_engine
     DEPENDS voodka_engine_core voodka_engine_win32
+            voodka_engine_audio_stream_win32
             voodka_engine_memory_win32_exact
             voodka_engine_memory_win32_reference
             voodka_engine_asset_views

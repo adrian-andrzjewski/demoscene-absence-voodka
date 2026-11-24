@@ -42,7 +42,7 @@ set(VOODKA_REFERENCE_SOURCES
     ../demo/voodka/reference/scene_indexed_compatibility_profile.cpp
     enhanced_renderer_avx2.cpp
     d3d11_present.cpp
-    audio.cpp
+    ../demo/voodka/reference/audio_libxmp.cpp
 )
 
 # The reference executable owns only its entry/composition root. Host services,
@@ -58,6 +58,7 @@ target_include_directories(voodka_demo_reference PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32"
     "${CMAKE_BINARY_DIR}/generated")
 target_compile_definitions(voodka_demo_reference PRIVATE
     NOMINMAX
@@ -130,7 +131,8 @@ target_link_options(VOODKA_REFERENCE PRIVATE
     "/MAP:${CMAKE_BINARY_DIR}/VOODKA_REFERENCE-$<CONFIG>.map")
 target_link_libraries(VOODKA_REFERENCE PRIVATE
     voodka_demo_reference
-    voodka_engine_memory_win32_reference)
+    voodka_engine_memory_win32_reference
+    voodka_engine_audio_stream_win32)
 target_include_directories(VOODKA_REFERENCE PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")

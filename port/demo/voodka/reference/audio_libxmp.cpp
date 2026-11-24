@@ -1,49 +1,34 @@
-// audio.cpp - C++ reference music path via vendored libxmp + Windows WASAPI.
+// audio_libxmp.cpp - reference music path via vendored libxmp and Engine.Win32.
 // Scenes sync to the module position via getModPos(); production uses assembly.
 //
 // NOTE: exact Sound Blaster mixing/filters are not bit-reproducible; this is
 // an unavoidable difference. Position/timing sync is preserved.
 //
-// Reliability/correctness notes (hardening done here):
-//  * The WASAPI stream is driven at an explicit 44100/2ch/16-bit (or float)
-//    format that matches libxmp's PCM, so GetBuffer/ReleaseBuffer frame sizes
-//    agree with the samples we write. We no longer blindly adopt the device
-//    mix format (often 48 kHz float), which silently corrupted tempo/pitch and
-//    inter-channel data on such devices.
-//  * xmp_play_buffer()'s size is in BYTES (player.c memcpy semantics); every
-//    call passes frames*channels*2 exactly.
-//  * The render loop is event-driven (AUDCLNT_STREAMFLAGS_EVENTCALLBACK) so we
-//    fill exactly when the engine needs data, instead of 10ms polling.
-//  * xmp_start_player() is checked, modules are released on teardown, and a
-//    failed audio-device init degrades gracefully to headless silent playback
-//    so the demo timeline still advances without a sound device.
+// Engine.Win32 owns the event-driven WASAPI stream, endpoint negotiation,
+// render worker, conversion to endpoint PCM/float, and device counters. This
+// Demo.Reference module supplies signed-16 stereo frames and keeps libxmp,
+// ModPos policy, seeking, and headless timeline advancement.
 
 #include "platform_abi.h"
 #include "timeline_api.h"
+#include "engine_audio_pcm_stream.h"
 #include <windows.h>
-#include <mmdeviceapi.h>
-#include <audioclient.h>
-#include <combaseapi.h>
 #include <xmp.h>
 #include <cstdio>
 #include <cstring>
 #include <vector>
-
-#pragma comment(lib, "ole32.lib")
 
 namespace vk {
 
 namespace {
 constexpr int kSampleRate = 44100;
 constexpr int kChannels   = 2;
-constexpr UINT32 kBufMs   = 60;      // WASAPI buffer length (headroom vs dropouts)
+constexpr uint32_t kBufferDurationMs = 60;
 
 xmp_context g_xmp = nullptr;
 bool        g_xmpCsInitialized = false;
-bool        g_comInitialized = false;
-HANDLE      g_thread = nullptr;
-HANDLE      g_stop = nullptr;        // set to stop the render thread
-HANDLE      g_event = nullptr;       // buffer-ready event (event-driven WASAPI)
+EngineAudioPcmStream* g_pcmStream = nullptr;
+bool        g_pcmStreamRunning = false;
 volatile long g_playing = 0;
 volatile long g_order = 0, g_row = 0;
 volatile long g_posBase = 0;          // rows accumulated across module loops
@@ -51,23 +36,22 @@ volatile long g_prevOrder = -1;       // for loop-wrap detection
 volatile long g_rowsPerLoop = 0;      // rows in one full pass of the order list
 CRITICAL_SECTION g_xmpCs = {};   // serializes ALL libxmp access (not thread-safe)
 
-IAudioClient*       g_ac = nullptr;
-IAudioRenderClient* g_arc = nullptr;
-UINT32              g_bufFrames = 0;
-UINT32              g_chunkFrames = 0;
-bool                g_outFloat = false;   // device wants IEEE float (convert)
-std::vector<short>  g_tmp;                // float-path scratch (render thread)
-
 // diagnostics / self-check counters
-volatile long g_servedFrames = 0;  // frames handed to WASAPI successfully
-volatile long g_underruns = 0;     // device drained while playing (dropouts)
-volatile long g_fillErrors = 0;    // GetBuffer / xmp_play_buffer failures
 bool g_asmAudioRequested = false;
 
 // monotonic played-time bookkeeping (main-thread only: audioPump/seek/self-check)
 long   g_loops = 0;       // whole passes completed since (re)start
 double g_playedBase = 0;  // seconds accumulated across loops
 double g_playedNow = 0;   // last known monotonic played-seconds
+
+static bool queryPcmStreamInfo(EngineAudioPcmStreamInfoV1* info) {
+    if (!info || !g_pcmStream) return false;
+    *info = {};
+    info->struct_size = ENGINE_AUDIO_PCM_STREAM_INFO_SIZE;
+    info->abi_version = ENGINE_AUDIO_PCM_STREAM_ABI_VERSION;
+    return engine_audio_pcm_stream_get_info(g_pcmStream, info) ==
+           ENGINE_AUDIO_PCM_STREAM_OK;
+}
 }
 
 void audioSetAssemblyMode(bool enabled) {
@@ -247,101 +231,30 @@ uint32_t audioSeekMs(int ms) {
 // ---------------------------------------------------------------------------
 // Output plumbing
 // ---------------------------------------------------------------------------
-// Fill `frames` frames of output into dst. The destination layout follows the
-// negotiated WASAPI format: 16-bit short (kChannels interleaved) or 32-bit
-// IEEE float (converted from short). xmp_play_buffer() consumes a byte size
-// exactly frames*kChannels*2 (interleaved short PCM).
+// Engine.Win32 owns the event-driven WASAPI endpoint and passes this callback a
+// borrowed interleaved S16 buffer. libxmp consumes exactly
+// frames*kChannels*sizeof(int16_t) bytes.
 // ---------------------------------------------------------------------------
-static void fillOutput(BYTE* dst, long frames) {
-    const long shorts = frames * kChannels;
-    const long bytes = shorts * sizeof(short);
-    const long outBytes = (g_outFloat ? shorts * 4 : bytes);
+static uint32_t fillReferencePcm(void*, int16_t* dst, uint32_t frames) {
+    const size_t sampleCount = static_cast<size_t>(frames) * kChannels;
+    const size_t bytes = sampleCount * sizeof(int16_t);
     // Paused: keep the device fed with silence but DO NOT advance libxmp, so
     // the music (and ModPos) freeze at the exact current position/row. Resume
     // then continues seamlessly from that note.
-    if (!g_playing || isPaused()) { memset(dst, 0, (size_t)outBytes); return; }
+    if (!InterlockedCompareExchange(&g_playing, 0, 0) || isPaused()) {
+        memset(dst, 0, bytes);
+        return ENGINE_AUDIO_PCM_FILL_OK;
+    }
 
     EnterCriticalSection(&g_xmpCs);
-    int rc;
-    if (g_outFloat) {
-        g_tmp.resize((size_t)shorts);
-        rc = xmp_play_buffer(g_xmp, g_tmp.data(), (int)bytes, 0);
-        if (rc != 0) {
-            InterlockedExchange(&g_playing, 0);
-            memset(dst, 0, (size_t)outBytes);
-        } else {
-            float* f = (float*)dst;
-            for (long i = 0; i < shorts; i++)
-                f[i] = (float)g_tmp[(size_t)i] * (1.0f / 32768.0f);
-        }
-    } else {
-        rc = xmp_play_buffer(g_xmp, dst, (int)bytes, 0);
-        if (rc != 0) {
-            InterlockedExchange(&g_playing, 0);
-            memset(dst, 0, (size_t)outBytes);
-        }
+    const int result = xmp_play_buffer(g_xmp, dst, static_cast<int>(bytes), 0);
+    if (result != 0) {
+        InterlockedExchange(&g_playing, 0);
+        memset(dst, 0, bytes);
     }
     LeaveCriticalSection(&g_xmpCs);
-}
-
-static void fillChunk(BYTE* data, long frames) {
-    const long outStep = kChannels * (g_outFloat ? 4 : 2);
-    BYTE* cur = data;
-    long n = frames;
-    while (n > 0) {
-        long want = n;
-        fillOutput(cur, want);
-        cur += want * outStep;
-        n -= want;
-    }
-    InterlockedAdd(&g_servedFrames, (long)frames);
-}
-
-static DWORD WINAPI renderThread(LPVOID) {
-    HRESULT hr = g_ac->Start();
-    if (FAILED(hr)) { InterlockedIncrement(&g_fillErrors); return 1; }
-
-    // prefill the whole buffer so playback starts cleanly with no underrun.
-    {
-        UINT32 pad = 0;
-        g_ac->GetCurrentPadding(&pad);
-        UINT32 avail = g_bufFrames - pad;
-        if (avail > 0) {
-            BYTE* data = nullptr;
-            if (SUCCEEDED(g_arc->GetBuffer(avail, &data))) {
-                fillChunk(data, (long)avail);
-                g_arc->ReleaseBuffer(avail, 0);
-            } else {
-                InterlockedIncrement(&g_fillErrors);
-            }
-        }
-    }
-
-    HANDLE waiters[2] = { g_stop, g_event };
-    for (;;) {
-        DWORD w = WaitForMultipleObjects(2, waiters, FALSE, INFINITE);
-        if (w == WAIT_OBJECT_0) break;        // stop requested
-        if (w != WAIT_OBJECT_0 + 1) break;    // unexpected wait failure
-
-        UINT32 pad = 0;
-        g_ac->GetCurrentPadding(&pad);
-        if (pad > g_bufFrames) pad = g_bufFrames;
-        UINT32 avail = g_bufFrames - pad;
-        if (avail == 0) {
-            if (g_playing) InterlockedIncrement(&g_underruns);
-            continue;
-        }
-        UINT32 toFill = avail > g_chunkFrames ? g_chunkFrames : avail;
-        BYTE* data = nullptr;
-        if (FAILED(g_arc->GetBuffer(toFill, &data))) {
-            InterlockedIncrement(&g_fillErrors);
-            continue;
-        }
-        fillChunk(data, (long)toFill);
-        g_arc->ReleaseBuffer(toFill, 0);
-    }
-    g_ac->Stop();
-    return 0;
+    return result == 0 ? ENGINE_AUDIO_PCM_FILL_OK
+                       : ENGINE_AUDIO_PCM_FILL_FAILED;
 }
 
 // ---------------------------------------------------------------------------
@@ -355,7 +268,7 @@ void audioPump() {
     if (!g_xmp) return;
     if (!InterlockedCompareExchange(&g_playing, 1, 0)) return;
 
-    if (g_thread == nullptr && !isPaused()) {
+    if (!g_pcmStreamRunning && !isPaused()) {
         // Headless mode (VOODKA_NOAUDIO or no audio device): no WASAPI render
         // thread, so advance the module manually at ~playback rate so the
         // timeline (ModPos) keeps moving for scene testing/--audiocheck.
@@ -435,8 +348,11 @@ double audioElapsedSec() {
 // Init / shutdown
 // ---------------------------------------------------------------------------
 static bool loadModule(const char* modPath) {
-    FILE* f = fopen(modPath, "rb");
-    if (!f) { logPrint("[audio] cannot open %s\n", modPath); return false; }
+    FILE* f = nullptr;
+    if (fopen_s(&f, modPath, "rb") != 0 || !f) {
+        logPrint("[audio] cannot open %s\n", modPath);
+        return false;
+    }
     fseek(f, 0, SEEK_END);
     long sz = ftell(f);
     fseek(f, 0, SEEK_SET);
@@ -450,84 +366,6 @@ static bool loadModule(const char* modPath) {
     }
     if (xmp_start_player(g_xmp, kSampleRate, 0) != 0) {
         logPrint("[audio] xmp_start_player failed\n");
-        return false;
-    }
-    return true;
-}
-
-// Try to activate the default render endpoint and negotiate an explicit
-// 44100/2ch format (16-bit PCM preferred, IEEE-float fallback). On success
-// leaves g_ac/g_arc/g_bufFrames/g_chunkFrames/g_outFloat set and returns true.
-static bool setupWasapi() {
-    static const IID clsid_denum = { 0xBCDE0395, 0xE52F, 0x467C, { 0x8E,0x3D,0xC4,0x57,0x92,0x91,0x69,0x2E } };
-    static const IID iid_denum   = { 0xA95664D2, 0x9614, 0x4F35, { 0xA7,0x46,0xDE,0x8D,0xB6,0x36,0x17,0xE6 } };
-    static const IID iid_dev     = { 0xD666063F, 0x1587, 0x4E43, { 0x81,0xF1,0xB9,0x48,0xE8,0x07,0x36,0x3F } };
-    static const IID iid_ac      = { 0x1CB9AD4C, 0xDBFA, 0x4C32, { 0xB1,0x78,0xC2,0xF5,0x68,0xA7,0x03,0xB2 } };
-    static const IID iid_arc     = { 0xF294ACFC, 0x3146, 0x4483, { 0xA7,0xBF,0xAD,0xDC,0xA7,0xC2,0x60,0xE2 } };
-
-    auto mkFmt = [](WORD tag, DWORD rate, WORD bits) -> WAVEFORMATEX {
-        WAVEFORMATEX w{};
-        w.wFormatTag = tag;
-        w.nChannels = (WORD)kChannels;
-        w.nSamplesPerSec = rate;
-        w.wBitsPerSample = bits;
-        w.nBlockAlign = (WORD)(bits / 8 * kChannels);
-        w.nAvgBytesPerSec = rate * w.nBlockAlign;
-        return w;
-    };
-
-    IMMDeviceEnumerator* denum = nullptr;
-    IMMDevice* dev = nullptr;
-    HRESULT hr = CoCreateInstance(clsid_denum, nullptr, CLSCTX_ALL, iid_denum,
-                                  reinterpret_cast<void**>(&denum));
-    if (SUCCEEDED(hr)) hr = denum->GetDefaultAudioEndpoint(eRender, eConsole, &dev);
-    if (SUCCEEDED(hr)) hr = dev->Activate(iid_ac, CLSCTX_ALL, nullptr,
-                                          reinterpret_cast<void**>(&g_ac));
-    WAVEFORMATEX* chosen = nullptr;
-    if (SUCCEEDED(hr)) {
-        // Prefer 16-bit PCM at the engine rate; fall back to IEEE float.
-        WAVEFORMATEX fmt16 = mkFmt(WAVE_FORMAT_PCM, kSampleRate, 16);
-        WAVEFORMATEX* closest = nullptr;
-        hr = g_ac->IsFormatSupported(AUDCLNT_SHAREMODE_SHARED, &fmt16, &closest);
-        if (closest) CoTaskMemFree(closest);
-        if (hr == S_OK) {
-            chosen = (WAVEFORMATEX*)CoTaskMemAlloc(sizeof(fmt16));
-            memcpy(chosen, &fmt16, sizeof(fmt16));
-            g_outFloat = false;
-        } else {
-            WAVEFORMATEX fmtF = mkFmt(WAVE_FORMAT_IEEE_FLOAT, kSampleRate, 32);
-            closest = nullptr;
-            hr = g_ac->IsFormatSupported(AUDCLNT_SHAREMODE_SHARED, &fmtF, &closest);
-            if (closest) CoTaskMemFree(closest);
-            if (hr == S_OK) {
-                chosen = (WAVEFORMATEX*)CoTaskMemAlloc(sizeof(fmtF));
-                memcpy(chosen, &fmtF, sizeof(fmtF));
-                g_outFloat = true;
-            }
-        }
-    }
-    if (SUCCEEDED(hr))
-        hr = g_ac->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
-                              (REFERENCE_TIME)(10000.0 * kBufMs), 0, chosen, nullptr);
-    if (SUCCEEDED(hr)) hr = g_ac->GetBufferSize(&g_bufFrames);
-    g_chunkFrames = g_bufFrames / 2;
-    if (chosen) {
-        logPrint("[audio] stream fmt = %s %luHz %dch (%s)\n",
-                 g_outFloat ? "IEEEFLOAT" : "PCM",
-                 (unsigned long)chosen->nSamplesPerSec, (int)chosen->nChannels,
-                 g_outFloat ? "16->32bit convert" : "native 16bit");
-        CoTaskMemFree(chosen);
-    }
-    if (SUCCEEDED(hr)) hr = g_ac->GetService(iid_arc, reinterpret_cast<void**>(&g_arc));
-
-    if (dev) dev->Release();
-    if (denum) denum->Release();
-
-    if (FAILED(hr)) {
-        logPrint("[audio] WASAPI init failed hr=%08x; degrading to silent headless playback\n",
-                 (unsigned)hr);
-        if (g_arc) { g_arc->Release(); g_arc = nullptr; }
-        if (g_ac)  { g_ac->Release();  g_ac = nullptr; }
         return false;
     }
     return true;
@@ -562,26 +400,51 @@ int audioInit(const char* modPath, int) {
     if (skipDevice) {
         logPrint("[audio] audio disabled (VOODKA_NOAUDIO); headless silent mode\n");
     } else {
-        HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-        g_comInitialized = SUCCEEDED(co);
-        if (g_comInitialized && setupWasapi()) {
-            g_stop = CreateEventA(nullptr, TRUE, FALSE, nullptr);
-            g_event = CreateEventA(nullptr, FALSE, FALSE, nullptr);
-            if (g_stop && g_event && SUCCEEDED(g_ac->SetEventHandle(g_event))) {
-                g_thread = CreateThread(nullptr, 0, renderThread, nullptr, 0, nullptr);
-                if (g_thread)
-                    SetThreadPriority(g_thread, THREAD_PRIORITY_ABOVE_NORMAL);
-            } else {
-                logPrint("[audio] could not create render thread; falling back to headless\n");
-                g_thread = nullptr;
+        const EngineAudioPcmStreamConfigV1 config{
+            ENGINE_AUDIO_PCM_STREAM_CONFIG_SIZE,
+            ENGINE_AUDIO_PCM_STREAM_ABI_VERSION,
+            kSampleRate,
+            kChannels,
+            kBufferDurationMs};
+        uint32_t status = engine_audio_pcm_stream_create(
+            &config, fillReferencePcm, nullptr, &g_pcmStream);
+        if (status == ENGINE_AUDIO_PCM_STREAM_OK) {
+            status = engine_audio_pcm_stream_start(g_pcmStream);
+        }
+        if (status == ENGINE_AUDIO_PCM_STREAM_OK) {
+            g_pcmStreamRunning = true;
+            EngineAudioPcmStreamInfoV1 info{
+                ENGINE_AUDIO_PCM_STREAM_INFO_SIZE,
+                ENGINE_AUDIO_PCM_STREAM_ABI_VERSION};
+            if (engine_audio_pcm_stream_get_info(g_pcmStream, &info) ==
+                ENGINE_AUDIO_PCM_STREAM_OK) {
+                logPrint("[audio] stream fmt = %s %luHz %luch\n",
+                         info.output_format == ENGINE_AUDIO_PCM_STREAM_FORMAT_F32
+                             ? "IEEEFLOAT"
+                             : "PCM",
+                         static_cast<unsigned long>(info.sample_rate),
+                         static_cast<unsigned long>(info.channel_count));
             }
+        } else {
+            EngineAudioPcmStreamInfoV1 info{
+                ENGINE_AUDIO_PCM_STREAM_INFO_SIZE,
+                ENGINE_AUDIO_PCM_STREAM_ABI_VERSION};
+            int32_t nativeError = 0;
+            if (g_pcmStream &&
+                engine_audio_pcm_stream_get_info(g_pcmStream, &info) ==
+                    ENGINE_AUDIO_PCM_STREAM_OK) {
+                nativeError = info.native_error;
+            }
+            logPrint("[audio] Engine PCM stream unavailable status=%lu hr=%08x; degrading to silent headless playback\n",
+                     static_cast<unsigned long>(status),
+                     static_cast<unsigned>(nativeError));
         }
     }
 
     logModuleInfo();
     InterlockedExchange(&g_playing, 1);
     logPrint("[audio] module loaded, orders=%lu, %dHz, headless=%d\n",
-             getModLength(), kSampleRate, (g_thread == nullptr) ? 1 : 0);
+             getModLength(), kSampleRate, g_pcmStreamRunning ? 0 : 1);
     return 1;
 }
 
@@ -591,15 +454,14 @@ void audioShutdown() {
         return;
     }
     InterlockedExchange(&g_playing, 0);
-    if (g_stop) SetEvent(g_stop);
-    if (g_thread) {
-        // The process must not outlive the render thread. The stop event is
-        // observed by the event-driven loop, so an unbounded join is both
-        // deterministic and safer than closing live WASAPI/libxmp state.
-        WaitForSingleObject(g_thread, INFINITE);
-        CloseHandle(g_thread);
-        g_thread = nullptr;
+    // Stop and join the Engine worker before releasing its borrowed callback
+    // context or the libxmp state that callback uses.
+    if (g_pcmStream) {
+        engine_audio_pcm_stream_stop(g_pcmStream);
+        engine_audio_pcm_stream_destroy(g_pcmStream);
+        g_pcmStream = nullptr;
     }
+    g_pcmStreamRunning = false;
     if (g_xmp && g_xmpCsInitialized) {
         EnterCriticalSection(&g_xmpCs);
         xmp_end_player(g_xmp);
@@ -608,21 +470,9 @@ void audioShutdown() {
         g_xmp = nullptr;
         LeaveCriticalSection(&g_xmpCs);
     }
-    if (g_arc) g_arc->Release();
-    if (g_ac)  g_ac->Release();
-    g_arc = nullptr;
-    g_ac = nullptr;
-    if (g_event) CloseHandle(g_event);
-    if (g_stop) CloseHandle(g_stop);
-    g_event = nullptr;
-    g_stop = nullptr;
     if (g_xmpCsInitialized) {
         DeleteCriticalSection(&g_xmpCs);
         g_xmpCsInitialized = false;
-    }
-    if (g_comInitialized) {
-        CoUninitialize();
-        g_comInitialized = false;
     }
     InterlockedExchange(&g_posBase, 0);
     InterlockedExchange(&g_prevOrder, -1);
@@ -660,9 +510,9 @@ int audioSelfCheck(int seconds) {
 
     double p0 = getPlayedSeconds();
     long modpos0 = g_posBase + ((g_order << 8) | g_row);
-    _InterlockedExchange(&g_servedFrames, 0);
-    _InterlockedExchange(&g_underruns, 0);
-    _InterlockedExchange(&g_fillErrors, 0);
+    EngineAudioPcmStreamInfoV1 streamBefore{};
+    const bool device = g_pcmStreamRunning &&
+                        queryPcmStreamInfo(&streamBefore);
     audioPlay();
 
     // run for `seconds` of wall-clock time, pumping the timeline like the demo
@@ -679,7 +529,6 @@ int audioSelfCheck(int seconds) {
             shutdownAndExit();   // does not return
         }
         audioPump();
-        if (g_stop && WaitForSingleObject(g_stop, 10) == WAIT_OBJECT_0) break;
         Sleep(10);
         frames++;
     }
@@ -687,9 +536,23 @@ int audioSelfCheck(int seconds) {
     double wallSec = (double)(w1 - w0) / (double)freq;
     double p1 = getPlayedSeconds();
     double playedSec = p1 - p0;            // libxmp internal clock (fi.time ms)
-    long served = _InterlockedOr(&g_servedFrames, 0);
-    long under = _InterlockedOr(&g_underruns, 0);
-    long fillErr = _InterlockedOr(&g_fillErrors, 0);
+    long served = 0;
+    long under = 0;
+    long fillErr = 0;
+    if (device) {
+        EngineAudioPcmStreamInfoV1 streamAfter{};
+        if (queryPcmStreamInfo(&streamAfter)) {
+            served = static_cast<long>(streamAfter.device_frames -
+                                       streamBefore.device_frames);
+            under = static_cast<long>(streamAfter.underruns -
+                                      streamBefore.underruns);
+            fillErr = static_cast<long>(
+                (streamAfter.callback_failures - streamBefore.callback_failures) +
+                (streamAfter.render_failures - streamBefore.render_failures));
+        } else {
+            fillErr = 1;
+        }
+    }
     long modpos1 = g_posBase + ((g_order << 8) | g_row);
     long rowsAdv = modpos1 - modpos0;
 
@@ -711,11 +574,10 @@ int audioSelfCheck(int seconds) {
     logPrint("[audio] frames served=%ld  underruns(dropouts)=%ld  fill errors=%ld\n",
              served, under, fillErr);
     logPrint("[audio] pumps=%d  stream=%s\n", frames,
-             g_thread ? "device" : "headless-silent");
+             device ? "device" : "headless-silent");
 
     // Tempo reference: with a real device the audible/persisted rate is the PCM
     // frames served; headless has no device so the QPC-paced decode clock rules.
-    bool device = (g_thread != nullptr);
     double tempoRef = device ? tempo : decodeTempo;
     double driftRefMs = device ? driftMs : (playedSec - wallSec) * 1000.0;
 

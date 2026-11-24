@@ -71,8 +71,9 @@ The native build exposes source-owned Engine, Demo, and Toolset archives:
 |---|---|
 | `voodka_engine_core` | OS-independent NASM MOD parser/tracker, module validator, fixed audio storage/tables, seek-index primitive, mixer, event/voice state, PCM and ring code. |
 | `voodka_engine_win32` | Win32 audio runtime state/coordinator, producer, WASAPI worker, synchronization/seek transactions, and D3D11 indexed presenter; links Engine.Core and Windows libraries. |
+| `voodka_engine_audio_stream_win32` | Versioned callback-driven S16 stereo WASAPI stream for C++ reference hosts; owns COM/endpoint/thread lifetime, endpoint PCM/float conversion, and device counters. The shipped exact product does not link this target. |
 | `voodka_demo_voodka` | 67 COFF objects for P1-P8 and shared scene code, Demo audio compatibility adapters, exact EOS/Win32 compatibility, and content startup. |
-| `voodka_demo_reference` | 21 reference C++ host, libxmp audio, enhanced-renderer, and scene-policy sources; private libxmp dependency. |
+| `voodka_demo_reference` | 21 reference C++ host, Demo.Reference libxmp source (`demo/voodka/reference/audio_libxmp.cpp`), enhanced-renderer, and scene-policy sources; private libxmp dependency. The product root links the Engine PCM stream separately. |
 | `VOODKA`, `VOODKA_REFERENCE` | Product composition roots that link the Engine/Demo archives with their exact or reference bridge sources. |
 | `voodka_runtime_test_support` | Test-only interface for cross-subsystem probes; not linked by either product. |
 
@@ -599,6 +600,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `audio_wasapi_asm_probe` | Phase 2G assembly COM/WASAPI endpoint, format, buffer, and teardown gate (CTest `audio.wasapi_asm_probe`) |
 | `audio_thread_asm_probe` | Phase 2H assembly worker lifecycle and event-driven render gate (CTest `audio.thread_asm_probe`) |
 | `audio_pcm_thread_probe` | Phase 2I native PCM-to-WASAPI handoff and timeline snapshot gate (CTest `audio.pcm_thread_probe`) |
+| `engine_audio_pcm_stream_probe` | E03d Engine PCM C ABI/configuration contract (CTest `engine.audio_pcm_stream_contract`) and `--live` endpoint-start, frame-service, counter, and stop lifecycle check (CTest `engine.audio_pcm_stream_live`, requires WASAPI) |
 | `audio_live_wasapi_probe` | Phase 2M live tracker/mixer ring into assembly-owned WASAPI with PCM-prefix and ModPos validation (CTest `audio.live_wasapi_probe`) |
 | `audio_live_wasapi_probe --control` | Phase 2N ordered pause/resume acknowledgement, ring freeze, PCM-prefix, and teardown gate (CTest `audio.live_wasapi_control`) |
 | `audio_live_wasapi_probe --seek` | Phase 2O pause, producer quiescence, PCM/marker ring flush, tracker/mixer reposition, post-seek refill, and A/V timeline validation (CTest `audio.live_wasapi_seek`) |
@@ -666,8 +668,9 @@ Python-based tests skip cleanly if no interpreter is found.
 | `VOODKA_REFERENCE --libxmp-audio --scene oko-szklo --auto-close-ms 2000` | Phase 2X non-shipped C++/libxmp reference-path initialization and teardown (CTest `audio.reference_demo_close`) |
 | `VOODKA --libxmp-audio --scene oko-szklo` | Phase 2X production dependency-boundary rejection (CTest `audio.production_reference_rejected`) |
 | `audio_dispatch.asm` | Phase 3B.6.7B.8 production namespace-vk audio ABI dispatch into the dedicated assembly player (supersedes the now-removed `audio_dispatch.cpp`) |
-| `VOODKA_REFERENCE` | Phase 2X non-shipped host target retaining `audio.cpp` and `xmp_static` for differential validation |
+| `VOODKA_REFERENCE` | Phase 2X non-shipped host target compiling `demo/voodka/reference/audio_libxmp.cpp`, using `xmp_static` for music decoding and the separately linked `voodka_engine_audio_stream_win32` for WASAPI output |
 | `engine_audio_wasapi_ring_worker` | E03b direct Engine.Platform.Win32 CreateThread entry with versioned arguments/runtime state; production passes no observer. Toolset probe modes call this same worker through `audio_thread_probe_host.cpp`. |
+| `engine_audio_pcm_stream_*` | E03d versioned Win32 C ABI for callback-driven interleaved S16 PCM; Engine owns WASAPI COM/thread lifetime, endpoint format selection/conversion, and counters, while Demo.Reference owns the borrowed fill callback and libxmp/timeline policy. |
 | `engine_audio_storage_prepare` | Engine.Audio Core module-view validation and initialization of fixed tracker/timeline storage, PCM ring buffers, producer scratch, and mixer history in `audio_runtime_storage.asm` |
 | `engine_audio_runtime_*` | E03c3 Engine.Platform.Win32 runtime lifecycle, rollback, worker coordination, control, query, and seek API. The Demo lifecycle/controller/seek objects are legacy compatibility adapters over these versioned Engine calls. |
 | `engine_audio_producer_thread` | Engine.Platform.Win32 `Sleep`-paced PCM producer loop in `audio_producer.asm`; the Engine coordinator joins it after the WASAPI consumer during teardown. |

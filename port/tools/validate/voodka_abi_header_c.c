@@ -3,6 +3,7 @@
 
 #include "voodka_abi.h"
 #include "engine_audio_contract.h"
+#include "engine_audio_pcm_stream.h"
 #include "engine_audio_runtime.h"
 #include "demo_compatibility_abi.h"
 #include "demo_timeline_abi.h"
