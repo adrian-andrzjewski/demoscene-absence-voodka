@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-24 15:27 UTC
+**Snapshot:** 2026-11-24 16:02 UTC
 
 **Configuration:** Release
 
@@ -1566,7 +1566,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/engine/platform/win32/audio_seek_transaction.asm</code>
   - <code>core/engine/platform/win32/audio_producer.asm</code>
   - <code>core/engine/platform/win32/audio_ring_worker.asm</code>
-  - <code>core/eos_replace/d3d11_asm_present.asm</code>
+  - <code>core/engine/platform/win32/d3d11_asm_present.asm</code>
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
 

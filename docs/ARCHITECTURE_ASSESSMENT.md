@@ -97,7 +97,7 @@ The C++ reference executable can compare selected platform and audio behavior, a
 
 ### Rendering pipeline and performance
 
-Scene code renders indexed 320×200 frames. The video helper copies the backbuffer into the presented framebuffer; the D3D11 path uploads the index texture and palette, then performs palette conversion and output scaling. This keeps legacy color and raster semantics while using the GPU primarily as a presenter. [Frame copy and present](../port/core/inc/video.inc#L30), [D3D11 upload](../port/core/eos_replace/d3d11_asm_present.asm#L757)
+Scene code renders indexed 320×200 frames. The video helper copies the backbuffer into the presented framebuffer; the D3D11 path uploads the index texture and palette, then performs palette conversion and output scaling. This keeps legacy color and raster semantics while using the GPU primarily as a presenter. [Frame copy and present](../port/core/inc/video.inc#L30), [D3D11 upload](../port/core/engine/platform/win32/d3d11_asm_present.asm#L757)
 
 Scene-specific transforms, visibility rules, material setup, and timing remain
 separate. In the reference executable, the enhanced tiled rasterizer now serves

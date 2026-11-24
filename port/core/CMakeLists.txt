@@ -24,7 +24,7 @@ set(VOODKA_ENGINE_WIN32_ASM
     engine/platform/win32/audio_seek_transaction.asm
     engine/platform/win32/audio_producer.asm
     engine/platform/win32/audio_ring_worker.asm
-    eos_replace/d3d11_asm_present.asm
+    engine/platform/win32/d3d11_asm_present.asm
 )
 
 # Demo scene progress is policy over the shared Engine clock/audio services.
@@ -192,7 +192,7 @@ add_library(voodka_demo_object_loader STATIC
 target_include_directories(voodka_demo_object_loader PUBLIC
     "${CMAKE_SOURCE_DIR}/demo/voodka/content")
 
-set_source_files_properties(eos_replace/d3d11_asm_present.asm PROPERTIES
+set_source_files_properties(engine/platform/win32/d3d11_asm_present.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties(
     engine/audio/module_validate.asm

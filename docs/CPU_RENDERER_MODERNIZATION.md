@@ -38,7 +38,7 @@ World visibility is primarily a camera-space depth test. P2/P5 do not use a full
 
 Renderer scratch is held in module globals (`x_1..p_3`, sort state, selectors, and per-object pointers). Calls mutate shared inputs, so the current raster path is not reentrant and cannot safely be called by workers. Geometry is mostly array-of-structures with 12-byte XYZ vertices; P2/P5 copy and transform each instance serially. The 64 MB arena and 320x200 indexed surfaces are appropriate for compatibility, but higher resolutions and depth buffers should use separate dynamically sized renderer storage.
 
-The output path copies 64,000 bytes from backbuffer to framebuffer each frame and then presents an R8 indexed image with a 256-entry palette. At 70 frames/sec the explicit copy is about 4.5 MB/sec, so it is unlikely to be the primary limit at native resolution; presentation synchronization and per-pixel work deserve measurement first. See [`video.inc`](../port/core/inc/video.inc#L45), [`d3d11_asm_present.asm`](../port/core/eos_replace/d3d11_asm_present.asm#L551), and [`WORLD_ARCHITECTURE.md`](WORLD_ARCHITECTURE.md#L340).
+The output path copies 64,000 bytes from backbuffer to framebuffer each frame and then presents an R8 indexed image with a 256-entry palette. At 70 frames/sec the explicit copy is about 4.5 MB/sec, so it is unlikely to be the primary limit at native resolution; presentation synchronization and per-pixel work deserve measurement first. See [`video.inc`](../port/core/inc/video.inc#L45), [`d3d11_asm_present.asm`](../port/core/engine/platform/win32/d3d11_asm_present.asm#L551), and [`WORLD_ARCHITECTURE.md`](WORLD_ARCHITECTURE.md#L340).
 
 ## Modernization options
 
