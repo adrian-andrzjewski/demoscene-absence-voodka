@@ -2,9 +2,9 @@
 ;
 ; Translation notes:
 ;   - Original is flat 32-bit (no selectors); math kept 32-bit operand width.
-;   - fs:/gs: "selectors" are emulated: the caller stores *selector handles*
-;     into fs_sel/gs_sel (dword), and tm_face resolves the real 64-bit base
-;     from sel_base_table[handle*8] (bridge.cpp) up front instead of fs:[...].
+;   - fs:/gs: "selectors" are emulated by Demo compatibility: callers store
+;     selector handles in fs_sel/gs_sel and resolve their real 64-bit bases
+;     through the Demo-owned sel_base_table instead of fs:[...].
 ;   - Raster walk uses the same signed 16-bit fixed-point math and clipping
 ;     as the original; nothing is re-factored.
 ;   - Callee-saved regs: rbx/rsi/rdi (used) + r14/r15 (bases) are pushed.

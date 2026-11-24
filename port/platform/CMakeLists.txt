@@ -28,6 +28,7 @@ set(VOODKA_REFERENCE_SOURCES
     input.cpp
     pause.cpp
     ../demo/voodka/timeline/progress.cpp
+    ../demo/voodka/compatibility/demo_compatibility_reference.cpp
     bridge.cpp
     enhanced_renderer.cpp
     enhanced_geometry_math.cpp

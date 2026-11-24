@@ -6,11 +6,11 @@ This report is generated from the Release object files using MSVC dumpbin. For e
 
 - <code>ENGINE_CORE</code>: 7 object files, 23 defined external symbols, 0 unresolved external names before other groups/libraries.
 - <code>ENGINE_WIN32</code>: 2 object files, 8 defined external symbols, 15 unresolved external names before other groups/libraries.
-- <code>DEMO_VOODKA</code>: 71 object files, 389 defined external symbols, 82 unresolved external names before other groups/libraries.
+- <code>DEMO_VOODKA</code>: 74 object files, 388 defined external symbols, 82 unresolved external names before other groups/libraries.
 - <code>XZ_DECODER</code>: 5 object files, 19 defined external symbols, 0 unresolved external names before other groups/libraries.
 - <code>PRODUCT_EXACT</code>: 24 object files, 175 defined external symbols, 66 unresolved external names before other groups/libraries.
-- <code>PRODUCT_REFERENCE</code>: 28 object files, 1925 defined external symbols, 200 unresolved external names before other groups/libraries.
-- <code>DEMO_REFERENCE</code>: 19 object files, 1701 defined external symbols, 168 unresolved external names before other groups/libraries.
+- <code>PRODUCT_REFERENCE</code>: 28 object files, 1934 defined external symbols, 201 unresolved external names before other groups/libraries.
+- <code>DEMO_REFERENCE</code>: 20 object files, 1714 defined external symbols, 168 unresolved external names before other groups/libraries.
 
 ## Product-specific cross-group references
 
@@ -207,8 +207,9 @@ Product reference count: 77.
 - <code>vk_render_p8_mesh_materials_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>PRODUCT_REFERENCE</code> / <code>scene_mesh_plan.obj</code>; provider group/object(s): <code>DEMO_VOODKA</code> / <code>p8.obj</code>.
 - <code>vk_tm_face</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>PRODUCT_REFERENCE</code> / <code>enhanced_renderer.obj</code>; provider group/object(s): <code>DEMO_VOODKA</code> / <code>txtr.obj</code>.
 - <code>?arenaSize@vk@@YA_KXZ</code> -- ABI: MSVC-decorated C++ x64 symbol; argument contract must be checked at source; consumer group/object(s): <code>PRODUCT_REFERENCE</code> / <code>app.obj</code>; provider group/object(s): <code>DEMO_REFERENCE</code> / <code>arena.obj</code>.
+- <code>?platformInit@vk@@YA_NI@Z</code> -- ABI: MSVC-decorated C++ x64 symbol; argument contract must be checked at source; consumer group/object(s): <code>PRODUCT_REFERENCE</code> / <code>app.obj</code>; provider group/object(s): <code>DEMO_REFERENCE</code> / <code>arena.obj</code>.
 
-Product reference count: 107.
+Product reference count: 108.
 
 
 ## Shared source basenames

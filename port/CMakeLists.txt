@@ -1417,6 +1417,19 @@ target_link_libraries(bridge_services_probe PRIVATE kernel32)
 add_test(NAME bridge.services COMMAND bridge_services_probe)
 set_tests_properties(bridge.services PROPERTIES TIMEOUT 10)
 
+# Validation witness: exercise the C++ Demo compatibility providers directly
+# against namespace-vk platform fakes, without creating a window or audio device.
+add_executable(bridge_reference_services_probe
+    tools/validate/bridge_reference_services_probe.cpp
+    demo/voodka/compatibility/demo_compatibility_reference.cpp)
+target_compile_definitions(bridge_reference_services_probe PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_REFERENCE_BUILD=1)
+target_include_directories(bridge_reference_services_probe PRIVATE
+    platform core/inc "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
+target_link_libraries(bridge_reference_services_probe PRIVATE kernel32)
+add_test(NAME bridge.reference_services COMMAND bridge_reference_services_probe)
+set_tests_properties(bridge.reference_services PROPERTIES TIMEOUT 10)
+
 # Phase 3B.6.7C.3 bridge gate: exercise NASM wait-vbl delta, ModPos, elapsed
 # audio time, playback, and seek forwarding adapters.
 add_executable(bridge_timing_audio_probe
@@ -1723,6 +1736,7 @@ set(VOODKA_UNIT_TESTS
     audio.lookup
     audio.seek_controller
     bridge.services
+    bridge.reference_services
     bridge.timing_audio
     bridge.file
     bridge.input

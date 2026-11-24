@@ -31,7 +31,7 @@ extern vk_audio_stop
 extern vk_audio_clear
 extern vk_audio_set_pattern
 
-; the exported selector base table (bridge.cpp) - index by handle
+; the exported Demo compatibility selector base table - index by handle
 section .data
 extern sel_base_table
 
