@@ -12,8 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-extern "C" void vk_make_camera_matrix(int eyeAX, int eyeAY, int eyeAZ);
-extern "C" int32_t cam_matrix[16];
+#include "engine_math.h"
 
 static int failures = 0;
 
@@ -33,7 +32,9 @@ int main() {
     const int NTRIALS = 4000;
     for (int t = 0; t < NTRIALS && failures < 20; t++) {
         int ax = rand() & 1023, ay = rand() & 1023, az = rand() & 1023;
-        vk_make_camera_matrix(ax, ay, az);
+        const int32_t angles[3] = {ax, ay, az};
+        int32_t camera_matrix[VK_ENGINE_CAMERA_MATRIX_DWORDS];
+        vk_engine_camera_matrix_build_q15_v1(angles, camera_matrix);
 
         int32_t s1 = sin[(uint32_t)ax & 1023], c1 = sin[((uint32_t)ax + 256) & 1023];
         int32_t s2 = sin[(uint32_t)ay & 1023], c2 = sin[((uint32_t)ay + 256) & 1023];
@@ -53,9 +54,9 @@ int main() {
         mx[10] = s15(low32(c2, c1));                                   // mx33
 
         for (int i = 0; i < 16; i++) {
-            if (cam_matrix[i] != mx[i]) {
+            if (camera_matrix[i] != mx[i]) {
                 std::printf("FAIL row/col trial %d index %d (off %d): nasm=%d ref=%d (ax=%d ay=%d az=%d)\n",
-                            t, i, i*4, cam_matrix[i], mx[i], ax, ay, az);
+                            t, i, i*4, camera_matrix[i], mx[i], ax, ay, az);
                 if (++failures >= 20) break;
             }
         }

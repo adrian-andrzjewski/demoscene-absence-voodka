@@ -13,6 +13,21 @@ set(VOODKA_ENGINE_AUDIO_ASM
     eos_replace/audio_ring.asm
 )
 
+set(VOODKA_ENGINE_MATH_KERNEL_ASM
+    engine/math/rotation_q15.asm
+    engine/math/camera_matrix_q15.asm
+    engine/math/xyz_transform_q15.asm
+    engine/math/cpu_dispatch.asm
+)
+set(VOODKA_ENGINE_MATH_ASM
+    ${VOODKA_ENGINE_MATH_KERNEL_ASM}
+    "${VOODKA_SIN}"
+)
+set(VOODKA_ENGINE_CORE_ASM
+    ${VOODKA_ENGINE_AUDIO_ASM}
+    ${VOODKA_ENGINE_MATH_ASM}
+)
+
 set(VOODKA_ENGINE_WIN32_ASM
     engine/platform/win32/audio_runtime_state.asm
     engine/platform/win32/audio_runtime.asm
@@ -63,6 +78,8 @@ set(VOODKA_DEMO_ASM
     ../demo/voodka/compatibility/arena_contract.asm
     ../demo/voodka/compatibility/eos_dispatch.asm
     ../demo/voodka/compatibility/engine_sort.asm
+    ../demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
+    ../demo/voodka/scenes/shared_vr/engine_math_compat.asm
     eos_replace/win32_app_wndproc.asm
     eos_replace/win32_app_window.asm
     eos_replace/win32_app_host.asm
@@ -84,15 +101,10 @@ set(VOODKA_DEMO_ASM
     eos_replace/boot.asm
     eos_replace/toonel.asm
     inc/globals.asm
-    "${VOODKA_SIN}"
     engine/engine.asm
     engine/txtr.asm
     engine/persp.asm
     engine/v2d.asm
-    engine/mrotate.asm
-    engine/simd_dispatch.asm
-    engine/vrot.asm
-    engine/cammat.asm
     engine/vvis.asm
     engine/vprep.asm
     ../demo/voodka/scenes/p2/p2path.asm
@@ -115,9 +127,18 @@ set(VOODKA_DEMO_ASM
     ${VOODKA_DEMO_PLATFORM_ASM}
   )
 
-add_library(voodka_engine_core STATIC ${VOODKA_ENGINE_AUDIO_ASM})
+add_library(voodka_engine_core STATIC ${VOODKA_ENGINE_CORE_ASM})
 target_include_directories(voodka_engine_core PUBLIC
-    "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio")
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/math")
+add_dependencies(voodka_engine_core voodka_sin)
+set_source_files_properties(${VOODKA_ENGINE_MATH_KERNEL_ASM} PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/math/engine_math_abi.inc")
+set_source_files_properties(
+    ../demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
+    ../demo/voodka/scenes/shared_vr/engine_math_compat.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/math/engine_math_abi.inc")
 
 add_library(voodka_engine_win32 STATIC ${VOODKA_ENGINE_WIN32_ASM})
 target_include_directories(voodka_engine_win32 PRIVATE
@@ -378,6 +399,7 @@ target_include_directories(voodka_demo_voodka PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/parts"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/math"
 )
 target_include_directories(voodka_demo_voodka PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio"
@@ -406,9 +428,6 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/engine/engine.asm"
     PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/sort_contract.inc")
 set_source_files_properties(../demo/voodka/compatibility/engine_sort.asm
     PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/sort_contract.inc")
-
-# sine tables are generated at configure->build time before assembling
-add_dependencies(voodka_demo_voodka voodka_sin)
 
 # A convenience link surface for existing cross-subsystem probes only. Product
 # targets link their Engine and Demo owners explicitly in platform/CMakeLists.

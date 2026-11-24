@@ -1,25 +1,15 @@
-; vrot.asm - native x64 port of the VR rotation/transform glue:
-;   Transform  (INC/PLE2)  - camera-space matrix-vector multiply
-;   RotateObj  (OBJECTS.PM) - rotate an object's working vertices (+ normals)
-;
-; Win64 C ABI:
-;     void vk_transform(int32_t* vecs, int count)              [rcx, edx]
-;       per axis: sum(x*m1 + y*m2 + z*m3), each product >>15 (arith), int32.
-;     void vk_rotate_object(int32_t* vertices, int nverts,     [rcx, edx]
-;                           int32_t* normals,                  [r8  (or 0)]
-;                           int ax, int ay, int az)            [r9d, rsp+40, rsp+48]
-;       builds rotation matrix (unit 1) from ax/ay/az, rotates vertices in
-;       place; rotates normals too when normals != 0.
+; Fixed-point camera transform from the VR PLE2 Transform kernel.
+; Matrix and backend are explicit arguments; this Engine code has no dependency
+; on Demo camera state. AVX2 is used only when selected by the caller.
 
 BITS 64
 DEFAULT REL
 
-section .text
-extern cam_matrix
-extern vk_prep_rot_matrix
-extern vk_mrotate
-extern vk_mrotate_normals
-extern vk_simd_transform_enabled
+%include "engine_math_abi.inc"
+
+extern vk_engine_rotation_matrix_build_q15_v1
+extern vk_engine_rotate_vertices_q15_v1
+extern vk_engine_rotate_normals_xy_q15_v1
 
 %macro TRANSFORM_AXIS 3
         vpbroadcastd ymm3, [r8 + %1]
@@ -44,16 +34,19 @@ extern vk_simd_transform_enabled
         mov     [r10 + 36 + %1], eax
 %endmacro
 
-global vk_transform
-vk_transform:
-        cmp     dword [rel vk_simd_transform_enabled], 0
-        je      vk_transform_scalar
+; void vk_engine_transform_xyz_q15_v1(int32_t* xyz, int32_t count,
+;                                      const int32_t matrix[16], int backend)
+global vk_engine_transform_xyz_q15_v1
+vk_engine_transform_xyz_q15_v1:
+        cmp     r9d, VK_ENGINE_CPU_BACKEND_AVX2
+        jne     vk_engine_transform_xyz_scalar_q15_v1
         cmp     edx, 4
-        jb      vk_transform_scalar
-        jmp     vk_transform_avx2
+        jb      vk_engine_transform_xyz_scalar_q15_v1
+        jmp     vk_engine_transform_xyz_avx2_q15_v1
 
-global vk_transform_scalar
-vk_transform_scalar:
+; Scalar oracle and fallback. Matrix indices are the legacy column layout.
+global vk_engine_transform_xyz_scalar_q15_v1
+vk_engine_transform_xyz_scalar_q15_v1:
         push    rbx
         push    rsi
         push    rdi
@@ -61,13 +54,13 @@ vk_transform_scalar:
         push    r12
         mov     rsi, rcx
         mov     ecx, edx
-        lea     r12, [rel cam_matrix]
+        mov     r12, r8
         test    ecx, ecx
-        jle     .done
-.loop:
-        mov     ebx, [rsi]              ; x
-        mov     edi, [rsi + 4]          ; y
-        mov     ebp, [rsi + 8]          ; z
+        jle     .scalar_done
+.scalar_loop:
+        mov     ebx, [rsi]                ; x
+        mov     edi, [rsi + 4]            ; y
+        mov     ebp, [rsi + 8]            ; z
         ; x'
         mov     eax, ebx
         imul    dword [r12 + 0]
@@ -112,8 +105,8 @@ vk_transform_scalar:
         mov     [rsi + 8], r9d
         add     rsi, 12
         dec     ecx
-        jnz     .loop
-.done:
+        jnz     .scalar_loop
+.scalar_done:
         pop     r12
         pop     rbp
         pop     rdi
@@ -122,19 +115,17 @@ vk_transform_scalar:
         ret
 
 ; Four AoS vertices are gathered into lanes, transformed in parallel, then
-; written back as dwords. The scalar tail keeps the legacy 12-byte layout and
-; its low-32-bit multiply/wrap behavior exactly.
-global vk_transform_avx2
-vk_transform_avx2:
+; written back as dwords. The scalar tail preserves the 12-byte record layout.
+global vk_engine_transform_xyz_avx2_q15_v1
+vk_engine_transform_xyz_avx2_q15_v1:
         test    edx, edx
-        jle     .empty
+        jle     .avx_empty
         mov     r10, rcx
         mov     r11d, edx
-        lea     r8, [rel cam_matrix]
         vmovdqa ymm5, [rel transform_xyz_indices]
-.block:
+.avx_block:
         cmp     r11d, 4
-        jb      .tail
+        jb      .avx_tail
         vpcmpeqd ymm4, ymm4, ymm4
         vpgatherdd ymm0, [r10 + ymm5*4], ymm4 ; x
         vpcmpeqd ymm4, ymm4, ymm4
@@ -148,17 +139,17 @@ vk_transform_avx2:
 
         add     r10, 48
         sub     r11d, 4
-        jmp     .block
-.tail:
+        jmp     .avx_block
+.avx_tail:
         vzeroupper
         test    r11d, r11d
-        jz      .return
+        jz      .avx_return
         mov     rcx, r10
         mov     edx, r11d
-        jmp     vk_transform_scalar
-.empty:
+        jmp     vk_engine_transform_xyz_scalar_q15_v1
+.avx_empty:
         vzeroupper
-.return:
+.avx_return:
         ret
 
 section .rdata align=32
@@ -166,29 +157,45 @@ transform_xyz_indices: dd 0, 3, 6, 9, 6, 9, 6, 9
 
 section .text
 
-global vk_rotate_object
-vk_rotate_object:
+; void vk_engine_rotate_object_q15_v1(int32_t* vertices, int32_t count,
+;                                      int32_t* normals_or_null,
+;                                      const int32_t angles[3])
+; Composition uses a 48-byte caller-local rotation record. Engine owns the
+; reusable algorithms; Demo owns the object records and their arena adapters.
+global vk_engine_rotate_object_q15_v1
+vk_engine_rotate_object_q15_v1:
+        push    rbp
+        mov     rbp, rsp
         push    rbx
         push    rsi
         push    rdi
-        mov     rbx, rcx                ; vertices
-        mov     esi, edx                ; nverts
-        mov     rdi, r8                 ; normals (or 0)
-        ; vk_prep_rot_matrix(ax=r9d, ay=[rsp+40], az=[rsp+48], +24 pushes)
-        mov     ecx, r9d
-        mov     edx, [rsp + 40 + 24]
-        mov     r8d, [rsp + 48 + 24]
-        call    vk_prep_rot_matrix
+        push    r12
+        sub     rsp, 0x50                    ; shadow space + 12 local dwords
+        mov     rbx, rcx                     ; vertices
+        mov     esi, edx                     ; count
+        mov     rdi, r8                      ; normals, optional
+        mov     r12, r9                      ; angle triple
+
+        mov     rcx, r12
+        lea     rdx, [rsp + 0x20]
+        call    vk_engine_rotation_matrix_build_q15_v1
         mov     rcx, rbx
         mov     edx, esi
-        call    vk_mrotate
+        lea     r8, [rsp + 0x20]
+        call    vk_engine_rotate_vertices_q15_v1
         test    rdi, rdi
-        jz      .done
+        jz      .object_done
         mov     rcx, rdi
         mov     edx, esi
-        call    vk_mrotate_normals
-.done:
+        lea     r8, [rsp + 0x20]
+        call    vk_engine_rotate_normals_xy_q15_v1
+.object_done:
+        add     rsp, 0x50
+        pop     r12
         pop     rdi
         pop     rsi
         pop     rbx
+        pop     rbp
         ret
+
+section .note.GNU-stack noalloc noexec nowrite progbits

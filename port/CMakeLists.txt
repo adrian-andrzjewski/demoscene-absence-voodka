@@ -243,7 +243,7 @@ add_test(NAME virtual.world_golden
  "${CMAKE_SOURCE_DIR}/../reference/source/demoscene-absence-voodka-master/VIRTUAL/OBJECTS/WORLD")
 set_property(TEST virtual.world_golden APPEND PROPERTY LABELS "area-viewers")
 
-# ---- sine tables (generated; used by the engine + MROTATE) -----------------
+# ---- Engine.Core sine tables (generated once for both legacy formats) ------
 set(VOODKA_SIN "${VOODKA_GENERATED_DIR}/sin_tables.asm")
 add_custom_command(
     OUTPUT "${VOODKA_SIN}"
@@ -263,18 +263,16 @@ add_custom_target(voodka_sin DEPENDS "${VOODKA_SIN}")
 add_library(engine_core_objects STATIC
     core/engine/engine.asm
     core/engine/engine_selftest.asm
-    "${VOODKA_SIN}"
 )
 target_include_directories(engine_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine")
 set_source_files_properties("${CMAKE_SOURCE_DIR}/core/engine/engine.asm" PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/sort_contract.inc")
-add_dependencies(engine_core_objects voodka_sin)
 
 add_executable(engine_selftest tools/validate/engine_selftest.cpp)
 target_compile_definitions(engine_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(engine_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(engine_selftest PRIVATE engine_core_objects)
+target_link_libraries(engine_selftest PRIVATE engine_core_objects voodka_engine_core)
 add_test(NAME engine.crosscheck COMMAND engine_selftest)
 
 # txtr_selftest: C++ reference vs the ported texture-mapped triangle rasterizer
@@ -309,41 +307,29 @@ add_test(NAME palette.crosscheck COMMAND palette_selftest)
 add_library(toonel_core_objects STATIC
     core/eos_replace/toonel.asm
 )
-add_dependencies(toonel_core_objects voodka_sin)
 add_executable(toonel_selftest tools/validate/toonel_selftest.cpp)
 target_compile_definitions(toonel_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(toonel_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(toonel_selftest PRIVATE toonel_core_objects)
+target_link_libraries(toonel_selftest PRIVATE toonel_core_objects voodka_engine_core)
 add_test(NAME toonel.crosscheck COMMAND toonel_selftest)
 
-# mrotate_selftest: C++ reference vs the ported fixed-point 3D rotation
-# (MROTATE.PM -> mrotate.asm). Compares rotation matrices + rotated vertices
-# byte-for-byte over random angles/vertices.
-add_library(mrotate_core_objects STATIC
-    core/engine/mrotate.asm
-    "${VOODKA_SIN}"
-)
-add_dependencies(mrotate_core_objects voodka_sin)
-target_include_directories(mrotate_core_objects PRIVATE "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
+# mrotate_selftest validates the production Engine.Core fixed-point rotation
+# API; the Engine source is compiled once and linked from its owning archive.
 add_executable(mrotate_selftest tools/validate/mrotate_selftest.cpp)
 target_compile_definitions(mrotate_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(mrotate_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(mrotate_selftest PRIVATE mrotate_core_objects)
+target_include_directories(mrotate_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/platform")
+target_link_libraries(mrotate_selftest PRIVATE voodka_engine_core)
 add_test(NAME mrotate.crosscheck COMMAND mrotate_selftest)
 
-# cammat_selftest: C++ reference vs the ported camera-matrix builder
-# (VIRTUAL.INC MakeCameraMatrix -> cammat.asm). Byte-for-byte over random eye
-# angles; unused (zeroed) matrix entries verified too.
-add_library(cammat_core_objects STATIC
-    core/engine/cammat.asm
-    "${VOODKA_SIN}"
-)
-add_dependencies(cammat_core_objects voodka_sin)
-target_include_directories(cammat_core_objects PRIVATE "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
+# Camera matrix parity uses Engine.Core's production matrix builder.
 add_executable(cammat_selftest tools/validate/cammat_selftest.cpp)
 target_compile_definitions(cammat_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(cammat_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(cammat_selftest PRIVATE cammat_core_objects)
+target_include_directories(cammat_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/platform")
+target_link_libraries(cammat_selftest PRIVATE voodka_engine_core)
 add_test(NAME cammat.crosscheck COMMAND cammat_selftest)
 
 # persp_selftest: C++ reference vs the ported 3D->2D perspective projection
@@ -385,42 +371,35 @@ target_include_directories(loader_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform
 target_link_libraries(loader_selftest PRIVATE voodka_demo_object_loader)
 add_test(NAME loader.crosscheck COMMAND loader_selftest)
 
-# vrot_selftest: rotation/transform glue (vr-PLE2 Transform + RotateObj ->
-# vrot.asm) reusing units 1 (mrotate) + 2 (camera matrix). Transform verified
-# byte-exact vs a matrix-multiply reference; RotateObj vs unit-1 directly.
-add_library(vrot_core_objects STATIC
-    core/engine/simd_dispatch.asm
-    core/engine/vrot.asm
-    core/engine/mrotate.asm
-    core/engine/cammat.asm
-    "${VOODKA_SIN}"
-)
-add_dependencies(vrot_core_objects voodka_sin)
-target_include_directories(vrot_core_objects PRIVATE "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
+# Transform parity links the production Engine.Core math kernels directly.
 add_executable(vrot_selftest tools/validate/vrot_selftest.cpp)
 target_compile_definitions(vrot_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(vrot_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(vrot_selftest PRIVATE vrot_core_objects)
+target_include_directories(vrot_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/platform")
+target_link_libraries(vrot_selftest PRIVATE voodka_engine_core)
 add_test(NAME vrot.crosscheck COMMAND vrot_selftest)
 
 # vvis_selftest: visibility (CalculateVisiblating) + painter sort (VirSort)
 # -> vvis.asm, reusing unit 2 (camera matrix/globals). Visibility exact;
 # sort checked for valid permutation + ascending zet.
 add_library(vvis_core_objects STATIC
-    core/engine/simd_dispatch.asm
     core/engine/vvis.asm
-    core/engine/cammat.asm
-    "${VOODKA_SIN}"
+    demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
+    demo/voodka/scenes/shared_vr/engine_math_compat.asm
 )
-add_dependencies(vvis_core_objects voodka_sin)
 target_include_directories(vvis_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/core/engine/math"
     "${CMAKE_SOURCE_DIR}/core/eos_replace")
 add_executable(vvis_selftest tools/validate/vvis_selftest.cpp)
 target_compile_definitions(vvis_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(vvis_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(vvis_selftest PRIVATE vvis_core_objects)
+target_include_directories(vvis_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
+    "${CMAKE_SOURCE_DIR}/platform")
+target_link_libraries(vvis_selftest PRIVATE vvis_core_objects voodka_engine_core)
 add_test(NAME vvis.crosscheck COMMAND vvis_selftest)
 
 # CPU renderer validation calls the exact scalar and AVX2 NASM entry points.
@@ -429,6 +408,8 @@ add_test(NAME vvis.crosscheck COMMAND vvis_selftest)
 add_executable(cpu_renderer_selftest tools/validate/cpu_renderer_selftest.cpp)
 target_include_directories(cpu_renderer_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7"
     "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(cpu_renderer_selftest PRIVATE voodka_runtime_test_support kernel32)
@@ -514,6 +495,8 @@ endif()
 add_executable(cpu_renderer_bench tools/validate/cpu_renderer_bench.cpp)
 target_include_directories(cpu_renderer_bench PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7")
 target_link_libraries(cpu_renderer_bench PRIVATE voodka_runtime_test_support kernel32)
 
@@ -522,14 +505,14 @@ target_link_libraries(cpu_renderer_bench PRIVATE voodka_runtime_test_support ker
 # angle setup, rotation, world/camera offset, transform sequencing.
 add_library(vprep_core_objects STATIC
     core/engine/vprep.asm
-    core/engine/simd_dispatch.asm
-    core/engine/vrot.asm
-    core/engine/mrotate.asm
-    core/engine/cammat.asm
-    "${VOODKA_SIN}"
+    demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
+    demo/voodka/scenes/shared_vr/engine_math_compat.asm
 )
-add_dependencies(vprep_core_objects voodka_sin)
-target_include_directories(vprep_core_objects PRIVATE "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
+target_include_directories(vprep_core_objects PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/inc"
+    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/core/eos_replace")
+target_link_libraries(vprep_core_objects PUBLIC voodka_engine_core)
 add_executable(vprep_selftest tools/validate/vprep_selftest.cpp)
 target_compile_definitions(vprep_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(vprep_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
@@ -547,7 +530,9 @@ target_compile_definitions(geometry_simd_probe PRIVATE NOMINMAX WIN32_LEAN_AND_M
 target_include_directories(geometry_simd_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate"
     "${CMAKE_SOURCE_DIR}/platform"
-    "${CMAKE_SOURCE_DIR}/core/engine")
+    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr")
 target_link_libraries(geometry_simd_probe PRIVATE vprep_core_objects kernel32)
 add_test(NAME geometry.simd_candidates COMMAND geometry_simd_probe)
 if(MSVC)
@@ -593,12 +578,10 @@ add_test(NAME swiatynia_city.path.crosscheck COMMAND swiatynia_city_path_selftes
 # CalculateVisiblating against a reference (integration).
 add_library(swiatynia_city_world_core_objects STATIC
     demo/voodka/scenes/p2/p2world.asm
-    core/engine/simd_dispatch.asm
     core/engine/vvis.asm
-    core/engine/cammat.asm
-    "${VOODKA_SIN}"
+    demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
+    demo/voodka/scenes/shared_vr/engine_math_compat.asm
 )
-add_dependencies(swiatynia_city_world_core_objects voodka_sin)
 set_source_files_properties(demo/voodka/scenes/p2/p2world.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/p2world.inc")
 set_source_files_properties(tools/validate/p5world_test.asm PROPERTIES
@@ -607,12 +590,14 @@ target_include_directories(swiatynia_city_world_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2"
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/core/engine/math"
     "${CMAKE_SOURCE_DIR}/core/eos_replace")
 add_executable(swiatynia_city_world_selftest tools/validate/p2world_selftest.cpp)
 target_compile_definitions(swiatynia_city_world_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 voodka_enable_repo_root_fallback(swiatynia_city_world_selftest)
 target_include_directories(swiatynia_city_world_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(swiatynia_city_world_selftest PRIVATE swiatynia_city_world_core_objects)
+target_link_libraries(swiatynia_city_world_selftest PRIVATE
+    swiatynia_city_world_core_objects voodka_engine_core)
 add_test(NAME swiatynia_city.world.crosscheck COMMAND swiatynia_city_world_selftest)
 
 # vr_object_draw_selftest: shared VR object rasterizer (p2draw.asm DrawObject /
@@ -655,20 +640,16 @@ add_library(vr_world_loop_core_objects STATIC
     demo/voodka/scenes/p2/p2world.asm
     tools/validate/p5world_test.asm
     demo/voodka/scenes/shared_vr/world_profile.asm
-    core/engine/simd_dispatch.asm
     core/engine/vvis.asm
-    core/engine/cammat.asm
-    "${VOODKA_SIN}"
-    core/engine/mrotate.asm
-    core/engine/vrot.asm
     core/engine/vprep.asm
+    demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
+    demo/voodka/scenes/shared_vr/engine_math_compat.asm
     demo/voodka/scenes/shared_vr/p2draw.asm
     tools/validate/p2draw_selftest.asm
     core/engine/txtr.asm
     core/engine/v2d.asm
     core/engine/persp.asm
 )
-add_dependencies(vr_world_loop_core_objects voodka_sin)
 set_source_files_properties(
     demo/voodka/scenes/shared_vr/p2draw.asm
     demo/voodka/scenes/shared_vr/p2loop.asm
@@ -680,7 +661,9 @@ target_include_directories(vr_world_loop_core_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/core/engine/math"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
@@ -688,7 +671,8 @@ target_include_directories(vr_world_loop_core_objects PRIVATE
 add_executable(vr_world_loop_selftest tools/validate/p2loop_selftest.cpp)
 target_compile_definitions(vr_world_loop_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(vr_world_loop_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(vr_world_loop_selftest PRIVATE vr_world_loop_core_objects)
+target_link_libraries(vr_world_loop_selftest PRIVATE
+    vr_world_loop_core_objects voodka_engine_core)
 add_test(NAME vr_world_loop.crosscheck COMMAND vr_world_loop_selftest)
 
 # Toolset validation: compare Engine and Demo render ABI layouts/IDs against

@@ -1,18 +1,13 @@
 // Deterministic exactness checks for the scalar/AVX2 CPU renderer kernels.
 #include "cpu_renderer.h"
 #include "p7_mix.h"
+#include "vr_math_compat.h"
 
 #include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <vector>
-
-extern "C" void vk_make_camera_matrix(int ax, int ay, int az);
-extern "C" int32_t cam_matrix[16];
-extern "C" int32_t cam_cameraX, cam_cameraY, cam_cameraZ;
-extern "C" uint32_t vk_simd_transform_enabled;
-extern "C" uint32_t vk_simd_visibility_enabled;
 
 namespace {
 

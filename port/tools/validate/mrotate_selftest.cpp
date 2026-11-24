@@ -15,10 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 
-extern "C" void vk_prep_rot_matrix(int ax, int ay, int az);
-extern "C" void vk_mrotate(int32_t* vecs, int count);
-extern "C" void vk_mrotate_normals(int32_t* vecs, int count);
-extern "C" int32_t mrot_matrix[9];
+#include "engine_math.h"
 
 static int failures = 0;
 
@@ -97,21 +94,26 @@ int main() {
         for (int i = 0; i < NVERTS * 3; i++)
             verts[i] = (int32_t)((rand() & 0xFFFF) - 0x8000);
 
-        vk_prep_rot_matrix(ax, ay, az);
+        const int32_t angles[3] = {ax, ay, az};
+        int32_t rotation[VK_ENGINE_ROTATION_MATRIX_DWORDS]{};
+        vk_engine_rotation_matrix_build_q15_v1(angles, rotation);
         Ref R = buildMatrix(ax, ay, az, sintab);
-        int32_t ref[9], cur[9];
-        for (int i = 0; i < 9; i++) ref[i] = R.m[i], cur[i] = 0;
+        int32_t ref[12];
+        for (int i = 0; i < 9; i++) ref[i] = R.m[i];
+        ref[9] = R.ab1;
+        ref[10] = R.ab2;
+        ref[11] = R.ab3;
         // matrix comparison
-        for (int i = 0; i < 9; i++) {
-            if (mrot_matrix[i] != ref[i]) {
+        for (int i = 0; i < VK_ENGINE_ROTATION_MATRIX_DWORDS; i++) {
+            if (rotation[i] != ref[i]) {
                 std::printf("FAIL matrix[%d] trial %d: nasm=%d ref=%d\n",
-                            i, t, mrot_matrix[i], ref[i]);
+                            i, t, rotation[i], ref[i]);
                 if (++failures >= 20) break;
             }
         }
 
         memcpy(asmout, verts, sizeof verts);
-        vk_mrotate(asmout, NVERTS);
+        vk_engine_rotate_vertices_q15_v1(asmout, NVERTS, rotation);
         int32_t outref[NVERTS * 3];
         refRotate(R, verts, NVERTS, outref);
 
@@ -125,7 +127,7 @@ int main() {
 
         // mrotate_normals (2-component x,y; z term still used in x,y)
         memcpy(asmout, verts, sizeof verts);
-        vk_mrotate_normals(asmout, NVERTS);
+        vk_engine_rotate_normals_xy_q15_v1(asmout, NVERTS, rotation);
         for (int i = 0; i < NVERTS; i++) {
             int32_t x = verts[i*3], y = verts[i*3+1], z = verts[i*3+2];
             (void)z;

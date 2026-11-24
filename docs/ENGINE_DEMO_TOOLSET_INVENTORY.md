@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-24 18:00 UTC
+**Snapshot:** 2026-11-24 19:11 UTC
 
 **Configuration:** Release
 
@@ -9,7 +9,7 @@
 **Source root:** <code>&lt;source&gt;</code>
 
 **Build root:** <code>&lt;build&gt;</code>
-**Configured targets:** 164; **target source entries:** 781; **registered tests:** 154
+**Configured targets:** 161; **target source entries:** 757; **registered tests:** 154
 
 This is a generated baseline snapshot of the configured Release graph. It includes CMake utility/internal targets because they are part of the configured graph. Generated CMake rule files listed as target sources are build-system entries, not hand-maintained project source files.
 
@@ -70,7 +70,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>ALL_BUILD::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>UTILITY</code>
 - **Artifacts:** none
-- **Direct target dependencies:** <code>aa_geometry_selftest [aa_geometry_selftest::@6890427a1f51a3e7e1df]</code>, <code>aa_post_filter_selftest [aa_post_filter_selftest::@6890427a1f51a3e7e1df]</code>, <code>asset_viewer [asset_viewer::@3bf89540d9951d3a2f39]</code>, <code>asset_viewer_selftest [asset_viewer_selftest::@3bf89540d9951d3a2f39]</code>, <code>audio_controller_probe [audio_controller_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_dispatch_probe [audio_dispatch_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_lifecycle_probe [audio_lifecycle_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_live_ring_probe [audio_live_ring_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_live_tracker_probe [audio_live_tracker_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_live_wasapi_probe [audio_live_wasapi_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_lookup_probe [audio_lookup_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_event_probe [audio_mod_event_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_mixer_probe [audio_mod_mixer_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_parse_probe [audio_mod_parse_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_stream_probe [audio_mod_stream_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_tick_probe [audio_mod_tick_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_trace_probe [audio_mod_trace_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_voice_probe [audio_mod_voice_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_oracle [audio_oracle::@6890427a1f51a3e7e1df]</code>, <code>audio_pcm_thread_probe [audio_pcm_thread_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_seek_controller_probe [audio_seek_controller_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_seek_probe [audio_seek_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_sync_probe [audio_sync_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_thread_asm_probe [audio_thread_asm_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_wasapi_asm_probe [audio_wasapi_asm_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_workers_probe [audio_workers_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_file_probe [bridge_file_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_input_probe [bridge_input_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_log_probe [bridge_log_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_reference_services_probe [bridge_reference_services_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_services_probe [bridge_services_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_shutdown_probe [bridge_shutdown_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_timing_audio_probe [bridge_timing_audio_probe::@6890427a1f51a3e7e1df]</code>, <code>cammat_core_objects [cammat_core_objects::@6890427a1f51a3e7e1df]</code>, <code>cammat_selftest [cammat_selftest::@6890427a1f51a3e7e1df]</code>, <code>cpu_renderer_bench [cpu_renderer_bench::@6890427a1f51a3e7e1df]</code>, <code>cpu_renderer_selftest [cpu_renderer_selftest::@6890427a1f51a3e7e1df]</code>, <code>d3d11_asm_present_probe [d3d11_asm_present_probe::@6890427a1f51a3e7e1df]</code>, <code>d3d11_asm_probe [d3d11_asm_probe::@6890427a1f51a3e7e1df]</code>, <code>d3d11_shader_compile [d3d11_shader_compile::@6890427a1f51a3e7e1df]</code>, <code>demo_memory_contract_probe [demo_memory_contract_probe::@6890427a1f51a3e7e1df]</code>, <code>embedded_payload_check [embedded_payload_check::@6890427a1f51a3e7e1df]</code>, <code>engine_asset_views_probe [engine_asset_views_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_module_contract_probe [engine_audio_module_contract_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_pcm_stream_probe [engine_audio_pcm_stream_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_runtime_abi_probe [engine_audio_runtime_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_runtime_probe [engine_audio_runtime_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_storage_probe [engine_audio_storage_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_core_objects [engine_core_objects::@6890427a1f51a3e7e1df]</code>, <code>engine_d3d11_presenter_abi_probe [engine_d3d11_presenter_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_d3d11_presenter_probe [engine_d3d11_presenter_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_memory_exact_probe [engine_memory_exact_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_memory_reference_probe [engine_memory_reference_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_selftest [engine_selftest::@6890427a1f51a3e7e1df]</code>, <code>engine_xz_decode_probe [engine_xz_decode_probe::@6890427a1f51a3e7e1df]</code>, <code>enhanced_renderer_bench [enhanced_renderer_bench::@6890427a1f51a3e7e1df]</code>, <code>enhanced_renderer_selftest [enhanced_renderer_selftest::@6890427a1f51a3e7e1df]</code>, <code>extract_v3d [extract_v3d::@3bf89540d9951d3a2f39]</code>, <code>frames2img [frames2img::@6890427a1f51a3e7e1df]</code>, <code>geometry_perspective_probe [geometry_perspective_probe::@6890427a1f51a3e7e1df]</code>, <code>geometry_simd_probe [geometry_simd_probe::@6890427a1f51a3e7e1df]</code>, <code>golden_hash_test [golden_hash_test::@6890427a1f51a3e7e1df]</code>, <code>loader_selftest [loader_selftest::@6890427a1f51a3e7e1df]</code>, <code>mrotate_core_objects [mrotate_core_objects::@6890427a1f51a3e7e1df]</code>, <code>mrotate_selftest [mrotate_selftest::@6890427a1f51a3e7e1df]</code>, <code>normals_selftest [normals_selftest::@6890427a1f51a3e7e1df]</code>, <code>pal_integrity [pal_integrity::@6890427a1f51a3e7e1df]</code>, <code>palette_selftest [palette_selftest::@6890427a1f51a3e7e1df]</code>, <code>persp_core_objects [persp_core_objects::@6890427a1f51a3e7e1df]</code>, <code>persp_selftest [persp_selftest::@6890427a1f51a3e7e1df]</code>, <code>presentation_layout_test [presentation_layout_test::@6890427a1f51a3e7e1df]</code>, <code>processorek_nevosolek_math_probe [processorek_nevosolek_math_probe::@6890427a1f51a3e7e1df]</code>, <code>processorek_nevosolek_raster_probe [processorek_nevosolek_raster_probe::@6890427a1f51a3e7e1df]</code>, <code>renderer_contract_layout_selftest [renderer_contract_layout_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_indexed_compatibility_profile_selftest [renderer_indexed_compatibility_profile_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_scanline_setup_selftest [renderer_scanline_setup_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_scene_mesh_plan_selftest [renderer_scene_mesh_plan_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_scene_pass_plan_selftest [renderer_scene_pass_plan_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_water_ripple_step_selftest [renderer_water_ripple_step_selftest::@6890427a1f51a3e7e1df]</code>, <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>swiatynia_city_path_core_objects [swiatynia_city_path_core_objects::@6890427a1f51a3e7e1df]</code>, <code>swiatynia_city_path_selftest [swiatynia_city_path_selftest::@6890427a1f51a3e7e1df]</code>, <code>swiatynia_city_world_core_objects [swiatynia_city_world_core_objects::@6890427a1f51a3e7e1df]</code>, <code>swiatynia_city_world_selftest [swiatynia_city_world_selftest::@6890427a1f51a3e7e1df]</code>, <code>tabl2nasm [tabl2nasm::@6890427a1f51a3e7e1df]</code>, <code>tablica3_crosscheck [tablica3_crosscheck::@6890427a1f51a3e7e1df]</code>, <code>timer_asm_probe [timer_asm_probe::@6890427a1f51a3e7e1df]</code>, <code>toonel_core_objects [toonel_core_objects::@6890427a1f51a3e7e1df]</code>, <code>toonel_selftest [toonel_selftest::@6890427a1f51a3e7e1df]</code>, <code>txtr_core_objects [txtr_core_objects::@6890427a1f51a3e7e1df]</code>, <code>txtr_selftest [txtr_selftest::@6890427a1f51a3e7e1df]</code>, <code>v2d_core_objects [v2d_core_objects::@6890427a1f51a3e7e1df]</code>, <code>v2d_selftest [v2d_selftest::@6890427a1f51a3e7e1df]</code>, <code>v3d_crosscheck [v3d_crosscheck::@6890427a1f51a3e7e1df]</code>, <code>VIRTUAL [VIRTUAL::@06522778d3acbe1b37c9]</code>, <code>vodka_archive_view_probe [vodka_archive_view_probe::@6890427a1f51a3e7e1df]</code>, <code>vodka_pack [vodka_pack::@6890427a1f51a3e7e1df]</code>, <code>VOODKA [VOODKA::@06522778d3acbe1b37c9]</code>, <code>voodka_abi_header_c_probe [voodka_abi_header_c_probe::@6890427a1f51a3e7e1df]</code>, <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_reference [voodka_demo_reference::@06522778d3acbe1b37c9]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_demo_vpk1 [voodka_demo_vpk1::@1c5cef048d0f28f01b79]</code>, <code>voodka_engine_asset_views [voodka_engine_asset_views::@57760688d1f824db5d9c]</code>, <code>voodka_engine_audio_stream_win32 [voodka_engine_audio_stream_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_d3d11_presenter_win32 [voodka_engine_d3d11_presenter_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_memory_win32_exact [voodka_engine_memory_win32_exact::@57760688d1f824db5d9c]</code>, <code>voodka_engine_memory_win32_reference [voodka_engine_memory_win32_reference::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_xz [voodka_engine_xz::@2a1a180ce919d06848a1]</code>, <code>VOODKA_REFERENCE [VOODKA_REFERENCE::@06522778d3acbe1b37c9]</code>, <code>voodka_toolset_world_archive [voodka_toolset_world_archive::@43407a966724017f325b]</code>, <code>vpk1_decode_probe [vpk1_decode_probe::@6890427a1f51a3e7e1df]</code>, <code>vprep_core_objects [vprep_core_objects::@6890427a1f51a3e7e1df]</code>, <code>vprep_selftest [vprep_selftest::@6890427a1f51a3e7e1df]</code>, <code>vr_object_draw_core_objects [vr_object_draw_core_objects::@6890427a1f51a3e7e1df]</code>, <code>vr_object_draw_selftest [vr_object_draw_selftest::@6890427a1f51a3e7e1df]</code>, <code>vr_world_loop_core_objects [vr_world_loop_core_objects::@6890427a1f51a3e7e1df]</code>, <code>vr_world_loop_selftest [vr_world_loop_selftest::@6890427a1f51a3e7e1df]</code>, <code>vrot_core_objects [vrot_core_objects::@6890427a1f51a3e7e1df]</code>, <code>vrot_selftest [vrot_selftest::@6890427a1f51a3e7e1df]</code>, <code>vvis_core_objects [vvis_core_objects::@6890427a1f51a3e7e1df]</code>, <code>vvis_selftest [vvis_selftest::@6890427a1f51a3e7e1df]</code>, <code>win32_app_host_probe [win32_app_host_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_app_modes_probe [win32_app_modes_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_app_startup_probe [win32_app_startup_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_application_abi_probe [win32_application_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_arena_prefix_probe [win32_arena_prefix_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_arena_probe [win32_arena_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_crash_probe [win32_crash_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_d3d_dispatch_probe [win32_d3d_dispatch_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_input_abi_probe [win32_input_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_log_api_probe [win32_log_api_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_log_format_probe [win32_log_format_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_log_probe [win32_log_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_music_path_probe [win32_music_path_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_pause_abi_probe [win32_pause_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_platform_abi_probe [win32_platform_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_progress_abi_probe [win32_progress_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_runtime_probe [win32_runtime_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_timeline_probe [win32_timeline_probe::@6890427a1f51a3e7e1df]</code>, <code>world_archive_view_probe [world_archive_view_probe::@6890427a1f51a3e7e1df]</code>, <code>world_pack [world_pack::@6890427a1f51a3e7e1df]</code>, <code>xmp_shared [xmp_shared::@d3d09a9b787f4d5b6893]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>aa_geometry_selftest [aa_geometry_selftest::@6890427a1f51a3e7e1df]</code>, <code>aa_post_filter_selftest [aa_post_filter_selftest::@6890427a1f51a3e7e1df]</code>, <code>asset_viewer [asset_viewer::@3bf89540d9951d3a2f39]</code>, <code>asset_viewer_selftest [asset_viewer_selftest::@3bf89540d9951d3a2f39]</code>, <code>audio_controller_probe [audio_controller_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_dispatch_probe [audio_dispatch_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_lifecycle_probe [audio_lifecycle_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_live_ring_probe [audio_live_ring_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_live_tracker_probe [audio_live_tracker_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_live_wasapi_probe [audio_live_wasapi_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_lookup_probe [audio_lookup_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_event_probe [audio_mod_event_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_mixer_probe [audio_mod_mixer_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_parse_probe [audio_mod_parse_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_stream_probe [audio_mod_stream_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_tick_probe [audio_mod_tick_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_trace_probe [audio_mod_trace_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_voice_probe [audio_mod_voice_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_oracle [audio_oracle::@6890427a1f51a3e7e1df]</code>, <code>audio_pcm_thread_probe [audio_pcm_thread_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_seek_controller_probe [audio_seek_controller_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_seek_probe [audio_seek_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_sync_probe [audio_sync_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_thread_asm_probe [audio_thread_asm_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_wasapi_asm_probe [audio_wasapi_asm_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_workers_probe [audio_workers_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_file_probe [bridge_file_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_input_probe [bridge_input_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_log_probe [bridge_log_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_reference_services_probe [bridge_reference_services_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_services_probe [bridge_services_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_shutdown_probe [bridge_shutdown_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_timing_audio_probe [bridge_timing_audio_probe::@6890427a1f51a3e7e1df]</code>, <code>cammat_selftest [cammat_selftest::@6890427a1f51a3e7e1df]</code>, <code>cpu_renderer_bench [cpu_renderer_bench::@6890427a1f51a3e7e1df]</code>, <code>cpu_renderer_selftest [cpu_renderer_selftest::@6890427a1f51a3e7e1df]</code>, <code>d3d11_asm_present_probe [d3d11_asm_present_probe::@6890427a1f51a3e7e1df]</code>, <code>d3d11_asm_probe [d3d11_asm_probe::@6890427a1f51a3e7e1df]</code>, <code>d3d11_shader_compile [d3d11_shader_compile::@6890427a1f51a3e7e1df]</code>, <code>demo_memory_contract_probe [demo_memory_contract_probe::@6890427a1f51a3e7e1df]</code>, <code>embedded_payload_check [embedded_payload_check::@6890427a1f51a3e7e1df]</code>, <code>engine_asset_views_probe [engine_asset_views_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_module_contract_probe [engine_audio_module_contract_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_pcm_stream_probe [engine_audio_pcm_stream_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_runtime_abi_probe [engine_audio_runtime_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_runtime_probe [engine_audio_runtime_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_storage_probe [engine_audio_storage_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_core_objects [engine_core_objects::@6890427a1f51a3e7e1df]</code>, <code>engine_d3d11_presenter_abi_probe [engine_d3d11_presenter_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_d3d11_presenter_probe [engine_d3d11_presenter_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_memory_exact_probe [engine_memory_exact_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_memory_reference_probe [engine_memory_reference_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_selftest [engine_selftest::@6890427a1f51a3e7e1df]</code>, <code>engine_xz_decode_probe [engine_xz_decode_probe::@6890427a1f51a3e7e1df]</code>, <code>enhanced_renderer_bench [enhanced_renderer_bench::@6890427a1f51a3e7e1df]</code>, <code>enhanced_renderer_selftest [enhanced_renderer_selftest::@6890427a1f51a3e7e1df]</code>, <code>extract_v3d [extract_v3d::@3bf89540d9951d3a2f39]</code>, <code>frames2img [frames2img::@6890427a1f51a3e7e1df]</code>, <code>geometry_perspective_probe [geometry_perspective_probe::@6890427a1f51a3e7e1df]</code>, <code>geometry_simd_probe [geometry_simd_probe::@6890427a1f51a3e7e1df]</code>, <code>golden_hash_test [golden_hash_test::@6890427a1f51a3e7e1df]</code>, <code>loader_selftest [loader_selftest::@6890427a1f51a3e7e1df]</code>, <code>mrotate_selftest [mrotate_selftest::@6890427a1f51a3e7e1df]</code>, <code>normals_selftest [normals_selftest::@6890427a1f51a3e7e1df]</code>, <code>pal_integrity [pal_integrity::@6890427a1f51a3e7e1df]</code>, <code>palette_selftest [palette_selftest::@6890427a1f51a3e7e1df]</code>, <code>persp_core_objects [persp_core_objects::@6890427a1f51a3e7e1df]</code>, <code>persp_selftest [persp_selftest::@6890427a1f51a3e7e1df]</code>, <code>presentation_layout_test [presentation_layout_test::@6890427a1f51a3e7e1df]</code>, <code>processorek_nevosolek_math_probe [processorek_nevosolek_math_probe::@6890427a1f51a3e7e1df]</code>, <code>processorek_nevosolek_raster_probe [processorek_nevosolek_raster_probe::@6890427a1f51a3e7e1df]</code>, <code>renderer_contract_layout_selftest [renderer_contract_layout_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_indexed_compatibility_profile_selftest [renderer_indexed_compatibility_profile_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_scanline_setup_selftest [renderer_scanline_setup_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_scene_mesh_plan_selftest [renderer_scene_mesh_plan_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_scene_pass_plan_selftest [renderer_scene_pass_plan_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_water_ripple_step_selftest [renderer_water_ripple_step_selftest::@6890427a1f51a3e7e1df]</code>, <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>swiatynia_city_path_core_objects [swiatynia_city_path_core_objects::@6890427a1f51a3e7e1df]</code>, <code>swiatynia_city_path_selftest [swiatynia_city_path_selftest::@6890427a1f51a3e7e1df]</code>, <code>swiatynia_city_world_core_objects [swiatynia_city_world_core_objects::@6890427a1f51a3e7e1df]</code>, <code>swiatynia_city_world_selftest [swiatynia_city_world_selftest::@6890427a1f51a3e7e1df]</code>, <code>tabl2nasm [tabl2nasm::@6890427a1f51a3e7e1df]</code>, <code>tablica3_crosscheck [tablica3_crosscheck::@6890427a1f51a3e7e1df]</code>, <code>timer_asm_probe [timer_asm_probe::@6890427a1f51a3e7e1df]</code>, <code>toonel_core_objects [toonel_core_objects::@6890427a1f51a3e7e1df]</code>, <code>toonel_selftest [toonel_selftest::@6890427a1f51a3e7e1df]</code>, <code>txtr_core_objects [txtr_core_objects::@6890427a1f51a3e7e1df]</code>, <code>txtr_selftest [txtr_selftest::@6890427a1f51a3e7e1df]</code>, <code>v2d_core_objects [v2d_core_objects::@6890427a1f51a3e7e1df]</code>, <code>v2d_selftest [v2d_selftest::@6890427a1f51a3e7e1df]</code>, <code>v3d_crosscheck [v3d_crosscheck::@6890427a1f51a3e7e1df]</code>, <code>VIRTUAL [VIRTUAL::@06522778d3acbe1b37c9]</code>, <code>vodka_archive_view_probe [vodka_archive_view_probe::@6890427a1f51a3e7e1df]</code>, <code>vodka_pack [vodka_pack::@6890427a1f51a3e7e1df]</code>, <code>VOODKA [VOODKA::@06522778d3acbe1b37c9]</code>, <code>voodka_abi_header_c_probe [voodka_abi_header_c_probe::@6890427a1f51a3e7e1df]</code>, <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_reference [voodka_demo_reference::@06522778d3acbe1b37c9]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_demo_vpk1 [voodka_demo_vpk1::@1c5cef048d0f28f01b79]</code>, <code>voodka_engine_asset_views [voodka_engine_asset_views::@57760688d1f824db5d9c]</code>, <code>voodka_engine_audio_stream_win32 [voodka_engine_audio_stream_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_d3d11_presenter_win32 [voodka_engine_d3d11_presenter_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_memory_win32_exact [voodka_engine_memory_win32_exact::@57760688d1f824db5d9c]</code>, <code>voodka_engine_memory_win32_reference [voodka_engine_memory_win32_reference::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_xz [voodka_engine_xz::@2a1a180ce919d06848a1]</code>, <code>VOODKA_REFERENCE [VOODKA_REFERENCE::@06522778d3acbe1b37c9]</code>, <code>voodka_toolset_world_archive [voodka_toolset_world_archive::@43407a966724017f325b]</code>, <code>vpk1_decode_probe [vpk1_decode_probe::@6890427a1f51a3e7e1df]</code>, <code>vprep_core_objects [vprep_core_objects::@6890427a1f51a3e7e1df]</code>, <code>vprep_selftest [vprep_selftest::@6890427a1f51a3e7e1df]</code>, <code>vr_object_draw_core_objects [vr_object_draw_core_objects::@6890427a1f51a3e7e1df]</code>, <code>vr_object_draw_selftest [vr_object_draw_selftest::@6890427a1f51a3e7e1df]</code>, <code>vr_world_loop_core_objects [vr_world_loop_core_objects::@6890427a1f51a3e7e1df]</code>, <code>vr_world_loop_selftest [vr_world_loop_selftest::@6890427a1f51a3e7e1df]</code>, <code>vrot_selftest [vrot_selftest::@6890427a1f51a3e7e1df]</code>, <code>vvis_core_objects [vvis_core_objects::@6890427a1f51a3e7e1df]</code>, <code>vvis_selftest [vvis_selftest::@6890427a1f51a3e7e1df]</code>, <code>win32_app_host_probe [win32_app_host_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_app_modes_probe [win32_app_modes_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_app_startup_probe [win32_app_startup_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_application_abi_probe [win32_application_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_arena_prefix_probe [win32_arena_prefix_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_arena_probe [win32_arena_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_crash_probe [win32_crash_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_d3d_dispatch_probe [win32_d3d_dispatch_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_input_abi_probe [win32_input_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_log_api_probe [win32_log_api_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_log_format_probe [win32_log_format_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_log_probe [win32_log_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_music_path_probe [win32_music_path_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_pause_abi_probe [win32_pause_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_platform_abi_probe [win32_platform_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_progress_abi_probe [win32_progress_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_runtime_probe [win32_runtime_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_timeline_probe [win32_timeline_probe::@6890427a1f51a3e7e1df]</code>, <code>world_archive_view_probe [world_archive_view_probe::@6890427a1f51a3e7e1df]</code>, <code>world_pack [world_pack::@6890427a1f51a3e7e1df]</code>, <code>xmp_shared [xmp_shared::@d3d09a9b787f4d5b6893]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (0):**
   - none
 - **Compile groups:**
@@ -151,7 +151,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/audio_live_ring_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>audio_live_tracker_probe</code> - <code>audio_live_tracker_probe::@6890427a1f51a3e7e1df</code>
 
@@ -162,7 +162,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/audio_live_tracker_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>audio_live_wasapi_probe</code> - <code>audio_live_wasapi_probe::@6890427a1f51a3e7e1df</code>
 
@@ -174,7 +174,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>tools/validate/audio_live_wasapi_probe.cpp</code>
   - <code>tools/validate/audio_thread_probe_host.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>audio_lookup_probe</code> - <code>audio_lookup_probe::@6890427a1f51a3e7e1df</code>
 
@@ -198,7 +198,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/audio_mod_event_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>audio_mod_mixer_probe</code> - <code>audio_mod_mixer_probe::@6890427a1f51a3e7e1df</code>
 
@@ -209,7 +209,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/audio_mod_mixer_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>audio_mod_parse_probe</code> - <code>audio_mod_parse_probe::@6890427a1f51a3e7e1df</code>
 
@@ -220,7 +220,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/audio_mod_parse_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>audio_mod_stream_probe</code> - <code>audio_mod_stream_probe::@6890427a1f51a3e7e1df</code>
 
@@ -231,7 +231,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/audio_mod_stream_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>audio_mod_tick_probe</code> - <code>audio_mod_tick_probe::@6890427a1f51a3e7e1df</code>
 
@@ -242,7 +242,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/audio_mod_tick_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>audio_mod_trace_probe</code> - <code>audio_mod_trace_probe::@6890427a1f51a3e7e1df</code>
 
@@ -253,7 +253,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/audio_mod_trace_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>audio_mod_voice_probe</code> - <code>audio_mod_voice_probe::@6890427a1f51a3e7e1df</code>
 
@@ -264,7 +264,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/audio_mod_voice_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>audio_oracle</code> - <code>audio_oracle::@6890427a1f51a3e7e1df</code>
 
@@ -287,7 +287,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>tools/validate/audio_pcm_thread_probe.cpp</code>
   - <code>tools/validate/audio_thread_probe_host.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>audio_seek_controller_probe</code> - <code>audio_seek_controller_probe::@6890427a1f51a3e7e1df</code>
 
@@ -339,7 +339,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>tools/validate/audio_thread_asm_probe.cpp</code>
   - <code>tools/validate/audio_thread_probe_host.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>audio_wasapi_asm_probe</code> - <code>audio_wasapi_asm_probe::@6890427a1f51a3e7e1df</code>
 
@@ -351,8 +351,8 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>tools/validate/audio_wasapi_asm_probe.cpp</code>
   - <code>core/eos_replace/audio_wasapi_probe.asm</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
 
 ### <code>audio_workers_probe</code> - <code>audio_workers_probe::@6890427a1f51a3e7e1df</code>
 
@@ -458,29 +458,16 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>CXX</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
 
-### <code>cammat_core_objects</code> - <code>cammat_core_objects::@6890427a1f51a3e7e1df</code>
-
-- **Target ID:** <code>cammat_core_objects::@6890427a1f51a3e7e1df</code>
-- **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>bin/Release/cammat_core_objects.lib</code>
-- **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (3):**
-  - <code>core/engine/cammat.asm</code>
-  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
-- **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
-
 ### <code>cammat_selftest</code> - <code>cammat_selftest::@6890427a1f51a3e7e1df</code>
 
 - **Target ID:** <code>cammat_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/cammat_selftest.exe</code>, <code>bin/Release/cammat_selftest.pdb</code>
-- **Direct target dependencies:** <code>cammat_core_objects [cammat_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/cammat_selftest.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>cpu_renderer_bench</code> - <code>cpu_renderer_bench::@6890427a1f51a3e7e1df</code>
 
@@ -491,7 +478,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/cpu_renderer_bench.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/demo/voodka/scenes/p7</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [none]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/demo/voodka/scenes/shared_vr</code>, <code>&lt;source&gt;/demo/voodka/scenes/p7</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [none]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>cpu_renderer_selftest</code> - <code>cpu_renderer_selftest::@6890427a1f51a3e7e1df</code>
 
@@ -502,7 +489,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/cpu_renderer_selftest.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/demo/voodka/scenes/p7</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [none]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/demo/voodka/scenes/shared_vr</code>, <code>&lt;source&gt;/demo/voodka/scenes/p7</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [none]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>d3d11_asm_present_probe</code> - <code>d3d11_asm_present_probe::@6890427a1f51a3e7e1df</code>
 
@@ -513,7 +500,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/d3d11_asm_present_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>d3d11_asm_probe</code> - <code>d3d11_asm_probe::@6890427a1f51a3e7e1df</code>
 
@@ -525,8 +512,8 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>tools/validate/d3d11_asm_probe.cpp</code>
   - <code>core/eos_replace/d3d11_asm_probe.asm</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
-  - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
+  - <code>CXX</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
 
 ### <code>d3d11_shader_compile</code> - <code>d3d11_shader_compile::@6890427a1f51a3e7e1df</code>
 
@@ -583,7 +570,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/engine_audio_module_contract_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine/audio</code>]; definitions [none]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [none]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>engine_audio_pcm_stream_probe</code> - <code>engine_audio_pcm_stream_probe::@6890427a1f51a3e7e1df</code>
 
@@ -636,19 +623,17 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/engine_audio_storage_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [none]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [none]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>engine_core_objects</code> - <code>engine_core_objects::@6890427a1f51a3e7e1df</code>
 
 - **Target ID:** <code>engine_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/engine_core_objects.lib</code>
-- **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (4):**
+- **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Sources (2):**
   - <code>core/engine/engine.asm</code>
   - <code>core/engine/engine_selftest.asm</code>
-  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/engine</code>]; definitions [none]; options [none]
 
@@ -703,11 +688,11 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>engine_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_selftest.exe</code>, <code>bin/Release/engine_selftest.pdb</code>
-- **Direct target dependencies:** <code>engine_core_objects [engine_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>engine_core_objects [engine_core_objects::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/engine_selftest.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>engine_xz_decode_probe</code> - <code>engine_xz_decode_probe::@6890427a1f51a3e7e1df</code>
 
@@ -806,14 +791,14 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>geometry_simd_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/geometry_simd_probe.exe</code>, <code>bin/Release/geometry_simd_probe.pdb</code>
-- **Direct target dependencies:** <code>vprep_core_objects [vprep_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>vprep_core_objects [vprep_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>tools/validate/geometry_simd_probe.cpp</code>
   - <code>tools/validate/geometry_simd_avx2.cpp</code>
   - <code>platform/enhanced_geometry_math.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>, <code>/arch:AVX2</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/demo/voodka/scenes/shared_vr</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/tools/validate</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/demo/voodka/scenes/shared_vr</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>, <code>/arch:AVX2</code>]
 
 ### <code>golden_hash_test</code> - <code>golden_hash_test::@6890427a1f51a3e7e1df</code>
 
@@ -837,29 +822,16 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Compile groups:**
   - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
-### <code>mrotate_core_objects</code> - <code>mrotate_core_objects::@6890427a1f51a3e7e1df</code>
-
-- **Target ID:** <code>mrotate_core_objects::@6890427a1f51a3e7e1df</code>
-- **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>bin/Release/mrotate_core_objects.lib</code>
-- **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (3):**
-  - <code>core/engine/mrotate.asm</code>
-  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
-- **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
-
 ### <code>mrotate_selftest</code> - <code>mrotate_selftest::@6890427a1f51a3e7e1df</code>
 
 - **Target ID:** <code>mrotate_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/mrotate_selftest.exe</code>, <code>bin/Release/mrotate_selftest.pdb</code>
-- **Direct target dependencies:** <code>mrotate_core_objects [mrotate_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/mrotate_selftest.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>normals_selftest</code> - <code>normals_selftest::@6890427a1f51a3e7e1df</code>
 
@@ -1069,27 +1041,25 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>swiatynia_city_world_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/swiatynia_city_world_core_objects.lib</code>
-- **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (6):**
+- **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Sources (4):**
   - <code>demo/voodka/scenes/p2/p2world.asm</code>
-  - <code>core/engine/simd_dispatch.asm</code>
   - <code>core/engine/vvis.asm</code>
-  - <code>core/engine/cammat.asm</code>
-  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
+  - <code>demo/voodka/scenes/shared_vr/vr_compatibility_state.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/engine_math_compat.asm</code>
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
 
 ### <code>swiatynia_city_world_selftest</code> - <code>swiatynia_city_world_selftest::@6890427a1f51a3e7e1df</code>
 
 - **Target ID:** <code>swiatynia_city_world_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/swiatynia_city_world_selftest.exe</code>, <code>bin/Release/swiatynia_city_world_selftest.pdb</code>
-- **Direct target dependencies:** <code>swiatynia_city_world_core_objects [swiatynia_city_world_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>swiatynia_city_world_core_objects [swiatynia_city_world_core_objects::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/p2world_selftest.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>tabl2nasm</code> - <code>tabl2nasm::@6890427a1f51a3e7e1df</code>
 
@@ -1134,7 +1104,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>toonel_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/toonel_core_objects.lib</code>
-- **Direct target dependencies:** <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>core/eos_replace/toonel.asm</code>
 - **Compile groups:**
@@ -1145,11 +1115,11 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>toonel_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/toonel_selftest.exe</code>, <code>bin/Release/toonel_selftest.pdb</code>
-- **Direct target dependencies:** <code>toonel_core_objects [toonel_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>toonel_core_objects [toonel_core_objects::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/toonel_selftest.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>txtr_core_objects</code> - <code>txtr_core_objects::@6890427a1f51a3e7e1df</code>
 
@@ -1252,7 +1222,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>platform/voodka_product_entry.asm</code>
   - <code>demo/voodka/compatibility/enhanced_renderer_stub.asm</code>
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>, <code>&lt;source&gt;/core/engine/assets/xz</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_ASSEMBLY_PLATFORM=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>, <code>&lt;source&gt;/core/engine/assets/xz</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_ASSEMBLY_PLATFORM=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
 
 ### <code>voodka_abi_header_c_probe</code> - <code>voodka_abi_header_c_probe::@6890427a1f51a3e7e1df</code>
 
@@ -1412,13 +1382,15 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>voodka_demo_voodka::@57760688d1f824db5d9c</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_demo_voodka.lib</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (67):**
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Sources (64):**
   - <code>&lt;build&gt;/generated/embedded_runtime.asm</code>
   - <code>demo/voodka/compatibility/arena_services.asm</code>
   - <code>demo/voodka/compatibility/arena_contract.asm</code>
   - <code>demo/voodka/compatibility/eos_dispatch.asm</code>
   - <code>demo/voodka/compatibility/engine_sort.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/vr_compatibility_state.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/engine_math_compat.asm</code>
   - <code>core/eos_replace/win32_app_wndproc.asm</code>
   - <code>core/eos_replace/win32_app_window.asm</code>
   - <code>core/eos_replace/win32_app_host.asm</code>
@@ -1438,15 +1410,10 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/eos_replace/boot.asm</code>
   - <code>core/eos_replace/toonel.asm</code>
   - <code>core/inc/globals.asm</code>
-  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
   - <code>core/engine/engine.asm</code>
   - <code>core/engine/txtr.asm</code>
   - <code>core/engine/persp.asm</code>
   - <code>core/engine/v2d.asm</code>
-  - <code>core/engine/mrotate.asm</code>
-  - <code>core/engine/simd_dispatch.asm</code>
-  - <code>core/engine/vrot.asm</code>
-  - <code>core/engine/cammat.asm</code>
   - <code>core/engine/vvis.asm</code>
   - <code>core/engine/vprep.asm</code>
   - <code>demo/voodka/scenes/p2/p2path.asm</code>
@@ -1482,7 +1449,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>platform/bridge_log.asm</code>
   - <code>platform/win32_d3d_dispatch.asm</code>
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/demo/voodka/render</code>, <code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/demo/voodka/scenes/p5</code>, <code>&lt;source&gt;/demo/voodka/scenes/p4</code>, <code>&lt;source&gt;/demo/voodka/scenes/p6</code>, <code>&lt;source&gt;/demo/voodka/scenes/p7</code>, <code>&lt;source&gt;/demo/voodka/scenes/p8</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/demo/voodka/render</code>, <code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/demo/voodka/scenes/p5</code>, <code>&lt;source&gt;/demo/voodka/scenes/p4</code>, <code>&lt;source&gt;/demo/voodka/scenes/p6</code>, <code>&lt;source&gt;/demo/voodka/scenes/p7</code>, <code>&lt;source&gt;/demo/voodka/scenes/p8</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [none]; options [none]
 
 ### <code>voodka_demo_vpk1</code> - <code>voodka_demo_vpk1::@1c5cef048d0f28f01b79</code>
 
@@ -1536,8 +1503,8 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>voodka_engine_core::@57760688d1f824db5d9c</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_engine_core.lib</code>
-- **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (10):**
+- **Direct target dependencies:** <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Sources (15):**
   - <code>core/engine/audio/engine_audio_lower_bound.asm</code>
   - <code>core/engine/audio/module_validate.asm</code>
   - <code>core/engine/audio/audio_runtime_storage.asm</code>
@@ -1548,8 +1515,13 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/eos_replace/audio_effects.asm</code>
   - <code>core/eos_replace/audio_pcm.asm</code>
   - <code>core/eos_replace/audio_ring.asm</code>
+  - <code>core/engine/math/rotation_q15.asm</code>
+  - <code>core/engine/math/camera_matrix_q15.asm</code>
+  - <code>core/engine/math/xyz_transform_q15.asm</code>
+  - <code>core/engine/math/cpu_dispatch.asm</code>
+  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/engine/audio</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [none]; options [none]
 
 ### <code>voodka_engine_d3d11_presenter_win32</code> - <code>voodka_engine_d3d11_presenter_win32::@57760688d1f824db5d9c</code>
 
@@ -1603,7 +1575,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/engine/platform/win32/audio_ring_worker.asm</code>
   - <code>core/engine/platform/win32/d3d11_asm_present.asm</code>
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [none]; options [none]
 
 ### <code>voodka_engine_xz</code> - <code>voodka_engine_xz::@2a1a180ce919d06848a1</code>
 
@@ -1641,7 +1613,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>platform/app.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/render</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_ENHANCED_RENDERER_BENCHMARKING=1</code>, <code>VOODKA_REFERENCE_BUILD=1</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>, <code>/W4</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/render</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_ENHANCED_RENDERER_BENCHMARKING=1</code>, <code>VOODKA_REFERENCE_BUILD=1</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>, <code>/W4</code>]
 
 ### <code>voodka_shaders</code> - <code>voodka_shaders::@6890427a1f51a3e7e1df</code>
 
@@ -1721,28 +1693,24 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>vprep_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/vprep_core_objects.lib</code>
-- **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (7):**
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Sources (3):**
   - <code>core/engine/vprep.asm</code>
-  - <code>core/engine/simd_dispatch.asm</code>
-  - <code>core/engine/vrot.asm</code>
-  - <code>core/engine/mrotate.asm</code>
-  - <code>core/engine/cammat.asm</code>
-  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
+  - <code>demo/voodka/scenes/shared_vr/vr_compatibility_state.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/engine_math_compat.asm</code>
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [none]; options [none]
 
 ### <code>vprep_selftest</code> - <code>vprep_selftest::@6890427a1f51a3e7e1df</code>
 
 - **Target ID:** <code>vprep_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/vprep_selftest.exe</code>, <code>bin/Release/vprep_selftest.pdb</code>
-- **Direct target dependencies:** <code>vprep_core_objects [vprep_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>vprep_core_objects [vprep_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/vprep_selftest.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>vr_object_draw_core_objects</code> - <code>vr_object_draw_core_objects::@6890427a1f51a3e7e1df</code>
 
@@ -1776,92 +1744,70 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>vr_world_loop_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/vr_world_loop_core_objects.lib</code>
-- **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (18):**
+- **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Sources (14):**
   - <code>demo/voodka/compatibility/enhanced_renderer_stub.asm</code>
   - <code>demo/voodka/scenes/shared_vr/p2loop.asm</code>
   - <code>demo/voodka/scenes/p2/p2world.asm</code>
   - <code>tools/validate/p5world_test.asm</code>
   - <code>demo/voodka/scenes/shared_vr/world_profile.asm</code>
-  - <code>core/engine/simd_dispatch.asm</code>
   - <code>core/engine/vvis.asm</code>
-  - <code>core/engine/cammat.asm</code>
-  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
-  - <code>core/engine/mrotate.asm</code>
-  - <code>core/engine/vrot.asm</code>
   - <code>core/engine/vprep.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/vr_compatibility_state.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/engine_math_compat.asm</code>
   - <code>demo/voodka/scenes/shared_vr/p2draw.asm</code>
   - <code>tools/validate/p2draw_selftest.asm</code>
   - <code>core/engine/txtr.asm</code>
   - <code>core/engine/v2d.asm</code>
   - <code>core/engine/persp.asm</code>
-  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/demo/voodka/scenes/p5</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/demo/voodka/scenes/shared_vr</code>, <code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/demo/voodka/scenes/p5</code>, <code>&lt;source&gt;/demo/voodka/render</code>]; definitions [none]; options [none]
 
 ### <code>vr_world_loop_selftest</code> - <code>vr_world_loop_selftest::@6890427a1f51a3e7e1df</code>
 
 - **Target ID:** <code>vr_world_loop_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/vr_world_loop_selftest.exe</code>, <code>bin/Release/vr_world_loop_selftest.pdb</code>
-- **Direct target dependencies:** <code>vr_world_loop_core_objects [vr_world_loop_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>vr_world_loop_core_objects [vr_world_loop_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/p2loop_selftest.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
-
-### <code>vrot_core_objects</code> - <code>vrot_core_objects::@6890427a1f51a3e7e1df</code>
-
-- **Target ID:** <code>vrot_core_objects::@6890427a1f51a3e7e1df</code>
-- **Type:** <code>STATIC_LIBRARY</code>
-- **Artifacts:** <code>bin/Release/vrot_core_objects.lib</code>
-- **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (6):**
-  - <code>core/engine/simd_dispatch.asm</code>
-  - <code>core/engine/vrot.asm</code>
-  - <code>core/engine/mrotate.asm</code>
-  - <code>core/engine/cammat.asm</code>
-  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
-- **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>vrot_selftest</code> - <code>vrot_selftest::@6890427a1f51a3e7e1df</code>
 
 - **Target ID:** <code>vrot_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/vrot_selftest.exe</code>, <code>bin/Release/vrot_selftest.pdb</code>
-- **Direct target dependencies:** <code>vrot_core_objects [vrot_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/vrot_selftest.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>vvis_core_objects</code> - <code>vvis_core_objects::@6890427a1f51a3e7e1df</code>
 
 - **Target ID:** <code>vvis_core_objects::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/vvis_core_objects.lib</code>
-- **Direct target dependencies:** <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (5):**
-  - <code>core/engine/simd_dispatch.asm</code>
+- **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Sources (3):**
   - <code>core/engine/vvis.asm</code>
-  - <code>core/engine/cammat.asm</code>
-  - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
-  - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
+  - <code>demo/voodka/scenes/shared_vr/vr_compatibility_state.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/engine_math_compat.asm</code>
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
 
 ### <code>vvis_selftest</code> - <code>vvis_selftest::@6890427a1f51a3e7e1df</code>
 
 - **Target ID:** <code>vvis_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/vvis_selftest.exe</code>, <code>bin/Release/vvis_selftest.pdb</code>
-- **Direct target dependencies:** <code>vvis_core_objects [vvis_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>vvis_core_objects [vvis_core_objects::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/vvis_selftest.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/demo/voodka/scenes/shared_vr</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>win32_app_host_probe</code> - <code>win32_app_host_probe::@6890427a1f51a3e7e1df</code>
 
@@ -1872,7 +1818,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/win32_app_host_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>win32_app_modes_probe</code> - <code>win32_app_modes_probe::@6890427a1f51a3e7e1df</code>
 
@@ -1883,7 +1829,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/win32_app_modes_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>win32_app_startup_probe</code> - <code>win32_app_startup_probe::@6890427a1f51a3e7e1df</code>
 
@@ -1894,7 +1840,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/win32_app_startup_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>win32_application_abi_probe</code> - <code>win32_application_abi_probe::@6890427a1f51a3e7e1df</code>
 
@@ -1932,8 +1878,8 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>tools/validate/win32_arena_probe.cpp</code>
   - <code>demo/voodka/compatibility/demo_arena_services.asm</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>, <code>&lt;source&gt;/core/engine/assets/xz</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_ASSEMBLY_PLATFORM=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>, <code>&lt;source&gt;/core/engine/assets/xz</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_ASSEMBLY_PLATFORM=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>, <code>&lt;source&gt;/core/engine/assets/xz</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_ASSEMBLY_PLATFORM=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>, <code>&lt;source&gt;/core/engine/assets/xz</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_ASSEMBLY_PLATFORM=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
 
 ### <code>win32_crash_probe</code> - <code>win32_crash_probe::@6890427a1f51a3e7e1df</code>
 
@@ -1944,7 +1890,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/win32_crash_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>win32_d3d_dispatch_probe</code> - <code>win32_d3d_dispatch_probe::@6890427a1f51a3e7e1df</code>
 
@@ -1971,7 +1917,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/win32_input_abi_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>win32_log_api_probe</code> - <code>win32_log_api_probe::@6890427a1f51a3e7e1df</code>
 
@@ -1983,7 +1929,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>tools/validate/win32_log_api_probe.cpp</code>
   - <code>platform/log.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_ASSEMBLY_PLATFORM=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_ASSEMBLY_PLATFORM=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>win32_log_format_probe</code> - <code>win32_log_format_probe::@6890427a1f51a3e7e1df</code>
 
@@ -1994,7 +1940,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/win32_log_format_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>win32_log_probe</code> - <code>win32_log_probe::@6890427a1f51a3e7e1df</code>
 
@@ -2005,7 +1951,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/win32_log_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>win32_music_path_probe</code> - <code>win32_music_path_probe::@6890427a1f51a3e7e1df</code>
 
@@ -2016,7 +1962,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/win32_music_path_probe.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>win32_pause_abi_probe</code> - <code>win32_pause_abi_probe::@6890427a1f51a3e7e1df</code>
 
@@ -2080,7 +2026,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>tools/validate/win32_timeline_probe.cpp</code>
   - <code>demo/voodka/timeline/timeline.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_ASSEMBLY_PLATFORM=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/content</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_ASSEMBLY_PLATFORM=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>world_archive_view_probe</code> - <code>world_archive_view_probe::@6890427a1f51a3e7e1df</code>
 

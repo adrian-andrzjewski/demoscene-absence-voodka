@@ -2,6 +2,7 @@
 
 #include "cpu_renderer.h"
 #include "enhanced_geometry_math.h"
+#include "vr_math_compat.h"
 
 #include <emmintrin.h>
 
@@ -18,9 +19,6 @@
 #if !defined(_M_X64)
 #error This benchmark targets the native Windows x64 renderer.
 #endif
-
-extern "C" void vk_make_camera_matrix(int ax, int ay, int az);
-extern "C" int32_t cam_matrix[16];
 
 namespace {
 

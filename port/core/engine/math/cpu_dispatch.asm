@@ -1,27 +1,18 @@
-; Runtime CPU feature detection and backend selection for the software renderer.
-; AVX2 is entered only when both hardware and Windows XMM/YMM state are enabled.
+; Runtime CPU feature detection and backend choice for reusable math kernels.
+; Selection is returned to the caller; Engine stores no process-global mode.
 
 BITS 64
 DEFAULT REL
 
-section .bss align=16
-global vk_simd_selected
-vk_simd_selected:       resd 1
-global vk_simd_transform_enabled
-vk_simd_transform_enabled: resd 1
-global vk_simd_visibility_enabled
-vk_simd_visibility_enabled: resd 1
-simd_features:          resd 4
+%include "engine_math_abi.inc"
 
 section .text
 global vk_simd_supports_avx2
 global vk_simd_choose_backend
-global vk_simd_init
-global vk_simd_set_backend_for_test
+global vk_engine_cpu_initialize_v1
 
 ; int vk_simd_supports_avx2(const uint32_t features[4])
-; Feature layout is documented in cpu_renderer.h. No host instructions are
-; executed here, which makes the selector directly testable with fake CPUs.
+; Feature words: max CPUID leaf, CPUID.1:ECX, CPUID.7.0:EBX, XCR0 low dword.
 vk_simd_supports_avx2:
         test    rcx, rcx
         jz      .no
@@ -44,16 +35,16 @@ vk_simd_supports_avx2:
         ret
 
 ; int vk_simd_choose_backend(int request, const uint32_t* features, int* selected)
-; request: 0 auto, 1 scalar, 2 AVX2. Return VK_CPU_RENDERER_* status.
+; request: 0 auto, 1 scalar, 2 AVX2. Returns status 0/1/2.
 vk_simd_choose_backend:
         test    r8, r8
         jz      .invalid
-        cmp     ecx, 1
+        cmp     ecx, VK_ENGINE_CPU_REQUEST_SCALAR
         je      .scalar
-        cmp     ecx, 2
+        cmp     ecx, VK_ENGINE_CPU_REQUEST_AVX2
         je      .require_avx2
-        test    ecx, ecx
-        jnz     .invalid
+        cmp     ecx, VK_ENGINE_CPU_REQUEST_AUTO
+        jne     .invalid
         sub     rsp, 0x28                    ; aligned internal call + shadow space
         mov     [rsp + 0x20], r8
         mov     rcx, rdx
@@ -64,7 +55,7 @@ vk_simd_choose_backend:
         xor     eax, eax
         ret
 .scalar:
-        mov     dword [r8], 0
+        mov     dword [r8], VK_ENGINE_CPU_BACKEND_SCALAR
         xor     eax, eax
         ret
 .require_avx2:
@@ -76,42 +67,42 @@ vk_simd_choose_backend:
         add     rsp, 0x28
         test    eax, eax
         jz      .unavailable
-        mov     dword [r8], 1
+        mov     dword [r8], VK_ENGINE_CPU_BACKEND_AVX2
         xor     eax, eax
         ret
 .invalid:
-        mov     eax, 1
+        mov     eax, VK_ENGINE_CPU_STATUS_INVALID_REQUEST
         ret
 .unavailable:
-        mov     eax, 2
+        mov     eax, VK_ENGINE_CPU_STATUS_UNAVAILABLE
         ret
 
-; int vk_simd_init(int request)
-; Returns 0/1 on success, -1 invalid, -2 forced AVX2 unavailable.
-vk_simd_init:
+; int vk_engine_cpu_initialize_v1(int request)
+; Detects CPU/OS features, then returns selected backend or -1/-2 on failure.
+; Feature and output scratch are on this call's stack, so concurrent calls do
+; not race and the caller chooses where to retain the returned backend.
+vk_engine_cpu_initialize_v1:
         push    rbp
         mov     rbp, rsp
         push    rbx
         push    r12
-        sub     rsp, 0x20                    ; aligned call frame + shadow space
+        sub     rsp, 0x40                    ; aligned internal call + shadow space
         mov     r12d, ecx
-        mov     dword [rel vk_simd_selected], 0
-        mov     dword [rel vk_simd_transform_enabled], 0
-        mov     dword [rel vk_simd_visibility_enabled], 0
 
         xor     eax, eax
         cpuid
-        mov     [rel simd_features], eax
-        mov     dword [rel simd_features + 4], 0
-        mov     dword [rel simd_features + 8], 0
-        mov     dword [rel simd_features + 12], 0
+        mov     [rbp - 32], eax              ; max leaf
+        mov     dword [rbp - 36], 0           ; leaf 1 ECX
+        mov     dword [rbp - 40], 0           ; leaf 7 EBX
+        mov     dword [rbp - 44], 0           ; XCR0 low dword
+        mov     dword [rbp - 48], 0           ; selected backend, beyond call shadow
         cmp     eax, 1
         jb      .select
 
         mov     eax, 1
         xor     ecx, ecx
         cpuid
-        mov     [rel simd_features + 4], ecx
+        mov     [rbp - 36], ecx
         mov     eax, ecx
         and     eax, (1 << 27) | (1 << 28)
         cmp     eax, (1 << 27) | (1 << 28)
@@ -119,24 +110,24 @@ vk_simd_init:
 
         xor     ecx, ecx
         xgetbv
-        mov     [rel simd_features + 12], eax
+        mov     [rbp - 44], eax
 
 .leaf7:
-        cmp     dword [rel simd_features], 7
+        cmp     dword [rbp - 32], 7
         jb      .select
         mov     eax, 7
         xor     ecx, ecx
         cpuid
-        mov     [rel simd_features + 8], ebx
+        mov     [rbp - 40], ebx
 
 .select:
         mov     ecx, r12d
-        lea     rdx, [rel simd_features]
-        lea     r8, [rel vk_simd_selected]
+        lea     rdx, [rbp - 32]
+        lea     r8, [rbp - 48]
         call    vk_simd_choose_backend
         test    eax, eax
         jz      .success
-        cmp     eax, 1
+        cmp     eax, VK_ENGINE_CPU_STATUS_INVALID_REQUEST
         je      .invalid
         mov     eax, -2
         jmp     .done
@@ -144,33 +135,12 @@ vk_simd_init:
         mov     eax, -1
         jmp     .done
 .success:
-        cmp     dword [rel vk_simd_selected], 0
-        je      .return_backend
-        cmp     r12d, 2
-        je      .enable_all
-        ; Keep the slower AoS transform/visibility candidates scalar. A
-        ; measured kernel wrapper may consume vk_simd_selected independently.
-        jmp     .return_backend
-.enable_all:
-        mov     dword [rel vk_simd_transform_enabled], 1
-        mov     dword [rel vk_simd_visibility_enabled], 1
-.return_backend:
-        mov     eax, [rel vk_simd_selected]
+        mov     eax, [rbp - 48]
 .done:
-        add     rsp, 0x20
+        add     rsp, 0x40
         pop     r12
         pop     rbx
         pop     rbp
-        ret
-
-; Test-only control for comparing the scalar oracle and SIMD implementation.
-vk_simd_set_backend_for_test:
-        cmp     ecx, 1
-        ja      .ignore
-        mov     [rel vk_simd_selected], ecx
-        mov     [rel vk_simd_transform_enabled], ecx
-        mov     [rel vk_simd_visibility_enabled], ecx
-.ignore:
         ret
 
 section .note.GNU-stack noalloc noexec nowrite progbits
