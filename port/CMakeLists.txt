@@ -849,6 +849,21 @@ if(Python3_Interpreter_FOUND)
                      "${CMAKE_SOURCE_DIR}/tools/validate/check_asm_abi.py"
                      --root "${CMAKE_SOURCE_DIR}/..")
     set_tests_properties(abi.asm_symbols PROPERTIES TIMEOUT 10)
+    if(MSVC)
+        get_filename_component(_voodka_linker_directory "${CMAKE_LINKER}" DIRECTORY)
+        set(_voodka_dumpbin "${_voodka_linker_directory}/dumpbin.exe")
+        add_test(NAME abi.demo_compatibility_providers
+                 COMMAND "${Python3_EXECUTABLE}"
+                         "${CMAKE_SOURCE_DIR}/tools/validate/check_demo_compatibility_providers.py"
+                         --dumpbin "${_voodka_dumpbin}"
+                         --exact-objects "${CMAKE_BINARY_DIR}/core/voodka_demo_voodka.dir/$<CONFIG>"
+                         --reference-objects "${CMAKE_BINARY_DIR}/platform/voodka_demo_reference.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_core.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>"
+                         --exact-map "${CMAKE_BINARY_DIR}/VOODKA-$<CONFIG>.map"
+                         --reference-map "${CMAKE_BINARY_DIR}/VOODKA_REFERENCE-$<CONFIG>.map")
+        set_tests_properties(abi.demo_compatibility_providers PROPERTIES TIMEOUT 30)
+    endif()
     # exact indexed frame, palette, preview, and per-present timing fixtures
     add_test(NAME renderer_contract_baseline.integrity
              COMMAND "${Python3_EXECUTABLE}"
@@ -1746,6 +1761,9 @@ if(Python3_Interpreter_FOUND)
     list(APPEND VOODKA_UNIT_TESTS
         abi.asm_symbols
         renderer_contract_baseline.integrity)
+    if(MSVC)
+        list(APPEND VOODKA_UNIT_TESTS abi.demo_compatibility_providers)
+    endif()
 endif()
 
 # Everything below crosses a machine, filesystem, archive, real-time, Win32,

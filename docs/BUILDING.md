@@ -166,7 +166,7 @@ not accidentally run by the release gate.
 
 | Suite | Contents | Environment contract |
 |---|---|---|
-| `unit` | deterministic raster/math/parser checks plus ABI tests using in-process fakes | no files, generated archive paths, windows, GPU, audio endpoint, or wall-clock pacing |
+| `unit` | deterministic raster/math/parser checks plus ABI tests using in-process fakes and read-only build-object audits | no runtime archives, windows, GPU, audio endpoint, or wall-clock pacing |
 | `integration` | archive/provenance checks, libxmp comparisons, Win32 sinks/threads, D3D11, WASAPI, asset loading, and production playback | Windows runtime; selected tests additionally require source/reference files, a desktop, D3D11/GPU, or a default WASAPI render endpoint |
 
 The ABI tests that remain in `unit` deliberately replace platform callbacks
@@ -368,7 +368,7 @@ for the output order, metric definitions, command example, and measured snapshot
 ctest --test-dir port\build\Release -C Release --output-on-failure -L "^unit$"
 ```
 
-The command above is the 48-test portable unit suite. It contains
+The command above runs the portable unit suite. It contains
 NASM-vs-C++ cross-checks (engine, CPU rasterizer, VR pipeline, swiatynia city
 (P2) algorithms, toonel, palette), enhanced-renderer raster/filter/quality and
 all-scene frame-adapter checks, the exact indexed-frame/palette baseline
@@ -384,8 +384,8 @@ The `render.assembly_p4_fullframe` integration test explicitly selects
 exact production rasterizer with the exact reference model after the enhanced
 renderer became the default.
 
-With Python available, the current local matrix registers 120 tests: 51 unit
-tests, 68 integration tests, and one unlabelled layout test. After D07, Release
+With Python available, the current local matrix registers 124 tests: 54 unit
+tests, 69 integration tests, and one unlabelled layout test. After D07, Release
 Area All and all 51 Unit tests passed; a selected 13-test archive/payload,
 production-entry, and scene-smoke Integration gate also passed. The latest
 complete matrix predates D07: the 2026-11-23 run completed with 118 passed and
@@ -509,6 +509,15 @@ state transitions, exact diagnostics, and audio-pump handoff.
 `win32.progress_abi` validates the decorated `vk::` progress namespace ABI,
 scene thresholds, timeline cadence, elapsed formatting, and transition-only
 logging.
+`abi.asm_symbols` treats `demo_compatibility_abi.h` as an explicit declaration
+source, locks its 29 legacy service/state names, and rejects those declarations
+from the shared `voodka_abi.h` and `platform_abi.h` headers.
+`abi.demo_compatibility_providers` inspects configured MSVC object symbols and
+the exact/reference product linker maps. It requires one definition per Demo
+target, verifies the exact product selects the NASM compatibility objects and
+the reference product selects the C++ provider, and rejects Engine object
+imports of Demo compatibility names. CMake emits `VOODKA-$<CONFIG>.map` and
+`VOODKA_REFERENCE-$<CONFIG>.map` under the build directory for this check.
 `audio.wasapi_asm_probe` performs the complete 44.1 kHz stereo PCM WASAPI
 activation, event, buffer, stop/reset, and COM teardown sequence in NASM; the
 C++ executable only validates its fixed-width report.
@@ -584,6 +593,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `timer_asm_probe` | Phase 3B.6.7C.1 NASM QPC initialization, 70 Hz pacing, pause parking, and per-frame hook gate (CTest `timer.asm_probe`) |
 | `bridge_services_probe` | NASM selector, palette, present, and fixed-overlay-pointer ABI gate (CTest `bridge.services`); arena base/capacity is covered by `win32_arena_probe` |
 | `bridge_reference_services_probe` | C++ Demo compatibility selector, palette, overlay, file-forwarding, timing/ModPos, key-map, and legacy audio ABI gate using platform fakes (CTest `bridge.reference_services`) |
+| `check_demo_compatibility_providers.py` | COFF object and product-map ownership check for all 29 Demo compatibility ABI names and Engine import exclusion (CTest `abi.demo_compatibility_providers`) |
 | `bridge_timing_audio_probe` | Phase 3B.6.7C.3 NASM wait-vbl delta, ModPos, elapsed-audio, playback, and seek ABI gate (CTest `bridge.timing_audio`) |
 | `bridge_file_probe` | Phase 3B.6.7C.4 NASM archive/file forwarding and unknown/null diagnostic gate (CTest `bridge.file`) |
 | `bridge_input_probe` | Phase 3B.6.7C.4 NASM 128-byte normalized key-map copy and bounds gate (CTest `bridge.input`) |

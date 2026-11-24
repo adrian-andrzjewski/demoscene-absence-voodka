@@ -75,7 +75,8 @@ set_target_properties(VOODKA PROPERTIES LINKER_LANGUAGE ASM_NASM)
 target_link_options(VOODKA PRIVATE
     "/ENTRY:asm_voodka_process_entry"
     "/NODEFAULTLIB"
-    "/SUBSYSTEM:WINDOWS")
+    "/SUBSYSTEM:WINDOWS"
+    "/MAP:${CMAKE_BINARY_DIR}/VOODKA-$<CONFIG>.map")
 
 function(configure_voodka_platform_target target)
 target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -119,6 +120,8 @@ target_compile_definitions(VOODKA PRIVATE VOODKA_ASSEMBLY_PLATFORM=1)
 # Non-shipped behavioral oracle. This target is intentionally separate from
 # VOODKA so C++, the CRT, and libxmp cannot enter the production graph.
 add_executable(VOODKA_REFERENCE WIN32 ${VOODKA_REFERENCE_ENTRY_SOURCES})
+target_link_options(VOODKA_REFERENCE PRIVATE
+    "/MAP:${CMAKE_BINARY_DIR}/VOODKA_REFERENCE-$<CONFIG>.map")
 target_link_libraries(VOODKA_REFERENCE PRIVATE voodka_demo_reference)
 target_include_directories(VOODKA_REFERENCE PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"

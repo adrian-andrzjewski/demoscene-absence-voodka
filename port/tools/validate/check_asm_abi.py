@@ -22,6 +22,46 @@ PREFIX_RE = re.compile(r"^(?:vk_|voodka_)")
 DECORATED_RE = re.compile(r"^(?:\?|_Z|_GLOBAL__|_imp_\?)|@@")
 DIRECTIVE_RE = re.compile(r"^\s*(extern|global)\s+(.+?)\s*$", re.IGNORECASE)
 COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
+DEMO_COMPATIBILITY_HEADER = Path(
+    "port/demo/voodka/compatibility/demo_compatibility_abi.h"
+)
+SHARED_ABI_HEADERS = (
+    Path("port/core/inc/voodka_abi.h"),
+    Path("port/platform/platform_abi.h"),
+)
+DEMO_COMPATIBILITY_SYMBOLS = frozenset(
+    {
+        "sel_base_table",
+        "vk_arena_alloc",
+        "vk_arena_free",
+        "vk_selector_alloc",
+        "vk_selector_free",
+        "vk_selector_base",
+        "vk_selector_reset_impl",
+        "vk_wait_vbl",
+        "vk_get_modpos",
+        "vk_get_modpos_snapshot",
+        "vk_audio_elapsed_us",
+        "vk_load_internal_file",
+        "vk_set_palette",
+        "vk_get_palette",
+        "vk_set_palette_range",
+        "vk_present_frame",
+        "vk_backbuffer_ptr",
+        "vk_framebuffer_ptr",
+        "vk_framebuffer_offset",
+        "vk_backbuffer_offset",
+        "vk_render_active_scene_id",
+        "vk_audio_play",
+        "vk_audio_stop",
+        "vk_audio_clear",
+        "vk_audio_set_pattern",
+        "vk_audio_seek_rows",
+        "vk_audio_seek_ms",
+        "vk_audio_seek_order",
+        "vk_key_map_copy",
+    }
+)
 
 
 def nasm_declarations(root: Path) -> tuple[dict[str, list[str]], dict[str, list[str]], list[str]]:
@@ -102,13 +142,94 @@ def shared_header_declarations(root: Path) -> dict[str, list[str]]:
             text = clean_header(path.read_text(encoding="utf-8-sig"))
             rel = path.relative_to(root).as_posix()
             c_ranges = c_linkage_ranges(text)
-            for match in re.finditer(r"\b((?:vk_|voodka_)[A-Za-z0-9_]*)\s*(?=\(|;|\[)", text):
+            for match in re.finditer(
+                r"\b((?:vk_|voodka_)[A-Za-z0-9_]*|sel_base_table)\s*(?=\(|;|\[)",
+                text,
+            ):
                 direct_c = re.search(
                     r'extern\s+"C"\s+[^;{}]*$', text[max(0, match.start() - 256):match.start()]
                 )
                 if direct_c or any(start <= match.start() < end for start, end in c_ranges):
                     declarations[match.group(1)].append(rel)
     return declarations
+
+
+def demo_compatibility_header_symbols(root: Path) -> list[str]:
+    """Read the explicit Demo ABI contract independently of broad header scans."""
+    path = root / DEMO_COMPATIBILITY_HEADER
+    if not path.is_file():
+        raise RuntimeError(f"missing Demo compatibility ABI header: {path}")
+    text = clean_header(path.read_text(encoding="utf-8-sig"))
+    ranges = c_linkage_ranges(text)
+    symbols: list[str] = []
+    for start, end in ranges:
+        symbols.extend(
+            match.group(1)
+            for match in re.finditer(
+                r"\b((?:vk_|voodka_)[A-Za-z0-9_]*|sel_base_table)\s*(?=\(|;|\[)",
+                text[start:end],
+            )
+        )
+    return symbols
+
+
+def demo_compatibility_boundary_failures(
+    root: Path, declarations: dict[str, list[str]]
+) -> list[str]:
+    failures: list[str] = []
+    declared = demo_compatibility_header_symbols(root)
+    counts: dict[str, int] = defaultdict(int)
+    for name in declared:
+        counts[name] += 1
+    actual = set(counts)
+    if actual != DEMO_COMPATIBILITY_SYMBOLS:
+        missing = sorted(DEMO_COMPATIBILITY_SYMBOLS - actual)
+        unexpected = sorted(actual - DEMO_COMPATIBILITY_SYMBOLS)
+        if missing:
+            failures.append(
+                "Demo compatibility ABI header is missing declared contract symbols: "
+                + ", ".join(missing)
+            )
+        if unexpected:
+            failures.append(
+                "Demo compatibility ABI header has unreviewed contract symbols: "
+                + ", ".join(unexpected)
+            )
+    duplicates = sorted(name for name, count in counts.items() if count != 1)
+    if duplicates:
+        failures.append(
+            "Demo compatibility ABI header must declare each contract symbol once: "
+            + ", ".join(duplicates)
+        )
+
+    header_name = DEMO_COMPATIBILITY_HEADER.as_posix()
+    for name in sorted(DEMO_COMPATIBILITY_SYMBOLS):
+        if header_name not in declarations.get(name, []):
+            failures.append(
+                f"Demo compatibility symbol {name} is not recognized by the declaration scan"
+            )
+
+    for relative in SHARED_ABI_HEADERS:
+        path = root / relative
+        if not path.is_file():
+            failures.append(f"missing shared ABI header required by the audit: {path}")
+            continue
+        locations = path.relative_to(root).as_posix()
+        text = clean_header(path.read_text(encoding="utf-8-sig"))
+        names = {
+            match.group(1)
+            for match in re.finditer(
+                r"\b((?:vk_|voodka_)[A-Za-z0-9_]*|sel_base_table)\s*(?=\(|;|\[)",
+                text,
+            )
+        }
+        leaked = sorted(names & DEMO_COMPATIBILITY_SYMBOLS)
+        if leaked:
+            failures.append(
+                f"shared Engine-facing header {locations} declares Demo compatibility symbols: "
+                + ", ".join(leaked)
+            )
+    return failures
 
 
 def production_cpp_references(root: Path) -> set[str]:
@@ -152,6 +273,7 @@ def main() -> int:
     root = args.root.resolve()
     imports, providers, decorated = nasm_declarations(root)
     headers = shared_header_declarations(root)
+    boundary_failures = demo_compatibility_boundary_failures(root, headers)
     cpp_references = production_cpp_references(root)
     call_sites = assembly_call_sites(root) if args.report_calls else {}
 
@@ -169,7 +291,7 @@ def main() -> int:
                 locations = ", ".join(imports[name])
                 missing.append((name, locations))
 
-    failures = bool(decorated or missing)
+    failures = bool(decorated or missing or boundary_failures)
     print(
         f"NASM ABI audit: {len(prefixed_imports)} distinct prefixed imports; "
         f"{len(assembly_only)} assembly-only; "
@@ -184,6 +306,10 @@ def main() -> int:
         print("Cross-language NASM imports missing a shared-header declaration:")
         for name, locations in missing:
             print(f"  {name}: {locations}")
+    if boundary_failures:
+        print("Demo compatibility declaration ownership failures:")
+        for item in boundary_failures:
+            print(f"  {item}")
     if not failures:
         print("All cross-language vk_*/voodka_* imports are declared in project headers.")
     if args.report_calls:

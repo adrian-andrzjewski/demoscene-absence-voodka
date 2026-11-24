@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-24 03:55 UTC
+**Snapshot:** 2026-11-24 04:18 UTC
 
 **Configuration:** Release
 
@@ -9,7 +9,7 @@
 **Source root:** <code>&lt;source&gt;</code>
 
 **Build root:** <code>&lt;build&gt;</code>
-**Configured targets:** 144; **target source entries:** 748; **registered tests:** 123
+**Configured targets:** 144; **target source entries:** 748; **registered tests:** 124
 
 This is a generated baseline snapshot of the configured Release graph. It includes CMake utility/internal targets because they are part of the configured graph. Generated CMake rule files listed as target sources are build-system entries, not hand-maintained project source files.
 
@@ -2273,6 +2273,12 @@ Commands and properties are taken from CTest's show-only JSON output; no test is
 - **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/check_asm_abi.py</code>, <code>--root</code>, <code>&lt;source&gt;/..</code>
 - **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
 - **TIMEOUT:** <code>10.0</code>
+
+### <code>abi.demo_compatibility_providers</code>
+- **Labels:** <code>area-validation</code>, <code>unit</code>
+- **Command:** <code>C:/Users/Adrian/AppData/Local/Programs/Python/Python310/python.exe</code>, <code>&lt;source&gt;/tools/validate/check_demo_compatibility_providers.py</code>, <code>--dumpbin</code>, <code>C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/MSVC/14.51.36231/bin/Hostx64/x64/dumpbin.exe</code>, <code>--exact-objects</code>, <code>&lt;build&gt;/core/voodka_demo_voodka.dir/Release</code>, <code>--reference-objects</code>, <code>&lt;build&gt;/platform/voodka_demo_reference.dir/Release</code>, <code>--engine-objects</code>, <code>&lt;build&gt;/core/voodka_engine_core.dir/Release</code>, <code>--engine-objects</code>, <code>&lt;build&gt;/core/voodka_engine_win32.dir/Release</code>, <code>--exact-map</code>, <code>&lt;build&gt;/VOODKA-Release.map</code>, <code>--reference-map</code>, <code>&lt;build&gt;/VOODKA_REFERENCE-Release.map</code>
+- **WORKING_DIRECTORY:** <code>&lt;build&gt;/.</code>
+- **TIMEOUT:** <code>30.0</code>
 
 ### <code>abi.header_c</code>
 - **Labels:** <code>area-validation</code>, <code>unit</code>
