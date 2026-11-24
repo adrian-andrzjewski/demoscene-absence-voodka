@@ -1,8 +1,8 @@
-; bridge_arena.asm - exact product arena service ABI.
+; demo_arena_services.asm - exact VOODKA content/arena service adapters.
 ;
-; The shipped target's arena implementation is already native in
-; win32_arena.asm. This file exposes fixed C-callable services and preserves
-; the production archive diagnostics.
+; The shipped target's Engine.Memory provider owns arena lifetime and
+; allocation. Demo content adapters own archive loading; this file exposes
+; the product's fixed C-callable platform services and diagnostics.
 
 BITS 64
 DEFAULT REL
@@ -11,8 +11,8 @@ DEFAULT REL
 
 extern asm_arena_platform_init
 extern asm_arena_platform_shutdown
-extern asm_arena_base
-extern asm_arena_size
+extern vk_arena_get
+extern vk_arena_size
 extern asm_arena_alloc
 extern asm_arena_free
 extern asm_arena_load_internal_file
@@ -23,8 +23,6 @@ extern vk_log_printf
 
 global vk_platform_arena_base_impl
 global vk_platform_arena_size_impl
-global vk_arena_get
-global vk_arena_size
 global vk_platform_init_impl
 global vk_platform_shutdown_impl
 global vk_platform_arena_alloc_impl
@@ -44,22 +42,11 @@ section .text
 
 ; uint8_t* vk::arena(void)
 vk_platform_arena_base_impl:
-        jmp     asm_arena_base
+        jmp     vk_arena_get
 
 ; uint64_t vk_platform_arena_size_impl(void)
 vk_platform_arena_size_impl:
-        jmp     asm_arena_size
-
-; uint64_t vk_arena_get(void) -- shared Engine base view for Demo entry.
-vk_arena_get:
-        sub     rsp, 0x28
-        call    asm_arena_base
-        add     rsp, 0x28
-        ret
-
-; uint64_t vk_arena_size(void) -- shared Engine capacity view.
-vk_arena_size:
-        jmp     asm_arena_size
+        jmp     vk_arena_size
 
 ; bool vk::platformInit(uint32_t reservedPrefixBytes)
 vk_platform_init_impl:
@@ -83,7 +70,7 @@ vk_platform_init_impl:
         mov     r8d, r12d
         lea     rcx, [rel arena_loaded_format]
         call    vk_log_printf
-        call    asm_arena_base
+        call    vk_arena_get
         mov     rdx, rax
         lea     rcx, [rel arena_ready_format]
         call    vk_log_printf

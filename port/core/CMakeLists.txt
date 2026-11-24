@@ -32,7 +32,7 @@ set(VOODKA_DEMO_PLATFORM_ASM
     ../platform/audio_runtime_state.asm
     ../platform/audio_sync.asm
     ../platform/audio_workers.asm
-    ../platform/bridge_arena.asm
+    ../demo/voodka/compatibility/demo_arena_services.asm
     ../platform/bridge_pause.asm
     ../platform/bridge_application.asm
     ../platform/timer.asm
@@ -69,7 +69,7 @@ set(VOODKA_DEMO_ASM
     # perf.asm owns the Phase-0 stage timing accumulator and its end-of-run
     # report. Diagnostics only; all state lives in .bss.
     eos_replace/perf.asm
-    eos_replace/win32_arena.asm
+    ../demo/voodka/content/embedded_assets.asm
     eos_replace/win32_paths.asm
     eos_replace/win32_app_modes.asm
     eos_replace/win32_app_startup.asm
@@ -121,6 +121,16 @@ target_link_libraries(voodka_engine_win32 PUBLIC
     voodka_engine_core
     d3d11 dxgi ole32 kernel32)
 add_dependencies(voodka_engine_win32 voodka_shaders)
+
+# Exact Win32 Engine.Memory provider. It owns only the fixed arena lifetime
+# and bounded allocator; Demo content decoding stays in the Demo archive.
+add_library(voodka_engine_memory_win32_exact STATIC
+    engine/arena_memory_win32.asm)
+target_include_directories(voodka_engine_memory_win32_exact PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/inc")
+target_link_libraries(voodka_engine_memory_win32_exact PUBLIC kernel32)
+set_source_files_properties(engine/arena_memory_win32.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/inc/voodka_abi.inc")
 set_source_files_properties(eos_replace/d3d11_asm_present.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties(../platform/win32_d3d_dispatch.asm PROPERTIES

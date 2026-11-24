@@ -115,6 +115,7 @@ add_dependencies(${target} voodka_embedded_payloads)
 endfunction()
 
 configure_voodka_platform_target(VOODKA)
+target_link_libraries(VOODKA PRIVATE voodka_engine_memory_win32_exact)
 target_compile_definitions(VOODKA PRIVATE VOODKA_ASSEMBLY_PLATFORM=1)
 
 # Non-shipped behavioral oracle. This target is intentionally separate from

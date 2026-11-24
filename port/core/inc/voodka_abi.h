@@ -11,9 +11,19 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// The host reserves one fixed arena for the lifetime of the Demo callback.
-// This capacity is part of the x64 product contract, not an allocation hint.
+// Engine.Memory reserves one fixed arena for the runtime lifetime. Capacity is
+// part of the x64 product contract, not an allocation hint.
 #define VOODKA_ARENA_SIZE_BYTES UINT64_C(0x04000000)
+
+// Fixed-width Engine.Memory status values. The APIs return uint32_t so the
+// NASM/C/C++ boundary does not depend on a compiler's enum representation.
+enum VoodkaEngineMemoryStatus {
+    VOODKA_ENGINE_MEMORY_SUCCESS = 0,
+    VOODKA_ENGINE_MEMORY_INVALID_ARGUMENT = 1,
+    VOODKA_ENGINE_MEMORY_NOT_INITIALIZED = 2,
+    VOODKA_ENGINE_MEMORY_ALREADY_INITIALIZED = 3,
+    VOODKA_ENGINE_MEMORY_OUT_OF_MEMORY = 4
+};
 
 // Engine presentation consumes borrowed, synchronous indexed-image views.
 // Concrete layouts are in render_state.h; keep this boundary independent of
@@ -100,10 +110,21 @@ VOODKA_ABI_ASSERT(sizeof(ProcessorekNevosolekDrawArgs) == 64,
 extern "C" {
 #endif
 
-// Engine memory view: the host-owned arena is borrowed until platform
+// Engine memory view: the provider-owned arena is borrowed until Engine.Memory
 // shutdown. Size is zero when no arena is active.
 uint64_t vk_arena_get(void);
 uint64_t vk_arena_size(void);
+
+// Engine.Memory provider contract. The product root supplies the aligned
+// reserved prefix. Initialization with the active prefix is idempotent;
+// another active prefix returns ALREADY_INITIALIZED. Allocation rounds the
+// requested byte count up to 16, zeroes the result, and writes outOffset only
+// on success. Release is a no-op for the monotonic arena.
+uint32_t vk_engine_memory_initialize_v1(uint32_t reservedPrefixBytes);
+void vk_engine_memory_shutdown_v1(void);
+uint32_t vk_engine_memory_allocate_v1(uint32_t byteCount,
+                                      uint32_t* outOffset);
+void vk_engine_memory_release_v1(uint32_t offset);
 
 // Host clock provider. qpc_us is monotonic microseconds since timer init;
 // frame_counter is the absolute number of completed emulated retrace ticks.

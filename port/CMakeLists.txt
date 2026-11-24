@@ -862,6 +862,7 @@ if(Python3_Interpreter_FOUND)
                          --reference-objects "${CMAKE_BINARY_DIR}/platform/voodka_demo_reference.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_core.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>"
+                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_exact.dir/$<CONFIG>"
                          --exact-map "${CMAKE_BINARY_DIR}/VOODKA-$<CONFIG>.map"
                          --reference-map "${CMAKE_BINARY_DIR}/VOODKA_REFERENCE-$<CONFIG>.map")
         set_tests_properties(abi.demo_compatibility_providers PROPERTIES TIMEOUT 30)
@@ -1085,7 +1086,7 @@ set_tests_properties(win32.timeline_sink PROPERTIES TIMEOUT 10)
 # archive discovery/loading, zeroed bump allocation, and teardown boundary.
 add_executable(win32_arena_probe
     tools/validate/win32_arena_probe.cpp
-    platform/bridge_arena.asm)
+    demo/voodka/compatibility/demo_arena_services.asm)
 target_compile_definitions(win32_arena_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_ASSEMBLY_PLATFORM=1)
 target_include_directories(win32_arena_probe PRIVATE platform)
@@ -1093,7 +1094,10 @@ target_include_directories(win32_arena_probe PRIVATE
     "${CMAKE_BINARY_DIR}/generated"
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
-target_link_libraries(win32_arena_probe PRIVATE voodka_runtime_test_support kernel32 user32)
+target_link_libraries(win32_arena_probe PRIVATE
+    voodka_runtime_test_support
+    voodka_engine_memory_win32_exact
+    kernel32 user32)
 add_test(NAME win32.arena_service COMMAND win32_arena_probe)
 set_tests_properties(win32.arena_service PROPERTIES TIMEOUT 10)
 
@@ -1119,6 +1123,18 @@ add_custom_command(TARGET win32_arena_prefix_probe POST_BUILD
     VERBATIM)
 add_test(NAME win32.arena_prefix COMMAND win32_arena_prefix_probe)
 set_tests_properties(win32.arena_prefix PROPERTIES TIMEOUT 10)
+
+# Exercise Engine.Memory directly without a Demo or Toolset runtime link. This
+# verifies the exact NASM provider's status/output contract in isolation.
+add_executable(engine_memory_exact_probe
+    tools/validate/engine_memory_exact_probe.cpp)
+target_include_directories(engine_memory_exact_probe PRIVATE core/inc)
+target_compile_definitions(engine_memory_exact_probe PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(engine_memory_exact_probe PRIVATE
+    voodka_engine_memory_win32_exact)
+add_test(NAME engine.memory_exact COMMAND engine_memory_exact_probe)
+set_tests_properties(engine.memory_exact PROPERTIES TIMEOUT 10)
 
 # Validation witness: exercise the decorated vk:: input ABI
 # directly against the production NASM key map, quit state, and worker.
@@ -1806,6 +1822,7 @@ set(VOODKA_INTEGRATION_TESTS
     win32.timeline_sink
     win32.arena_service
     win32.arena_prefix
+    engine.memory_exact
     win32.input_abi
     win32.music_path
     win32.d3d_dispatch
@@ -2072,7 +2089,8 @@ endforeach()
 # a time. The generator executables are normal Toolset targets; product targets
 # pull only the generators they need through explicit custom-command edges.
 add_custom_target(voodka_area_engine
-    DEPENDS voodka_engine_core voodka_engine_win32)
+    DEPENDS voodka_engine_core voodka_engine_win32
+            voodka_engine_memory_win32_exact)
 add_custom_target(voodka_area_exact DEPENDS VOODKA)
 add_custom_target(voodka_area_reference DEPENDS VOODKA_REFERENCE)
 add_custom_target(voodka_area_viewers

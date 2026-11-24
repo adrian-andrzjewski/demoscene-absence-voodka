@@ -38,8 +38,10 @@ paths, water/bump data, MOD, presentation conversion) see
 
 ## Memory model (the one arena rule)
 
-- The whole demo universe is **one 64 MiB arena** (`win32_arena.asm`,
-  `VirtualAlloc`). `VOODKA_ARENA_SIZE_BYTES` in `voodka_abi.h` and
+- The whole demo universe is **one 64 MiB arena** (Engine provider
+  `core/engine/arena_memory_win32.asm`, `VirtualAlloc`). Demo content loading
+  and EOS offset adapters live in `demo/voodka/content/embedded_assets.asm`.
+  `VOODKA_ARENA_SIZE_BYTES` in `voodka_abi.h` and
   `voodka_abi.inc` names the fixed capacity; `vk_arena_get()` and
   `vk_arena_size()` expose the live base/capacity, with size zero outside the
   arena lifetime. The host passes those values into the Demo entry callback.
@@ -122,10 +124,12 @@ never in the repo). The port reimplements the used services:
 ## Selectors (fs/gs are off-limits in user-mode x64)
 
 The original allocates *selectors* for texture data and reads them via
-`fs:[...]`. User-mode x64 forbids arbitrary fs/gs bases, so
-`sel_base_table[512]` in `win32_arena.asm` maps `Allocate_Selector` handles to
-base pointers; the texture mappers read the base up front
-(`engine/txtr.asm`, nad czerwonym lampa (P8)'s dual mapper).
+`fs:[...]`. User-mode x64 forbids arbitrary fs/gs bases, so Demo compatibility
+providers map `Allocate_Selector` handles to base pointers; the texture mappers
+read the base up front (`engine/txtr.asm`, nad czerwonym lampa (P8)'s dual
+mapper). The exact selector table is in
+`demo/voodka/compatibility/bridge_services.asm`; reference state is in
+  `demo/voodka/compatibility/demo_compatibility_reference.cpp`.
 
 ## Self-modifying code -> explicit state
 

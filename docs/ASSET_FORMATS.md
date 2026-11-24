@@ -50,7 +50,7 @@ EOF = 2,731,687 bytes (8,000 table + 2,723,687 payload)
   `8D5C31D5…6D2C18E4`). Build-time `compress_assets.py` stores it as one XZ
   stream in the VPK1 payload; `embedded.payload` decodes that stream and
   compares every byte with the canonical archive while rejecting raw duplicate
-  copies. `win32_arena.asm` accepts both spellings and decodes the archive
+  copies. Demo `embedded_assets.asm` accepts both spellings and decodes the archive
   directly into the 64 MB arena (first alloc → `_file_addr = 0x40000`),
   idempotently. The ported
   `vodka` macro (`port/core/inc/vodka.inc`) stores the same arena offset;

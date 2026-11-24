@@ -28,7 +28,7 @@ the index map + recovery notes.
 - Total size: 2,731,687 bytes (8,000 header + 2,723,687 payload).
 - Spelling quirk (do **not** "fix"): LINKER.PAS writes `vodka.dat`, while
   `DEMO.AS^` loads `voodka.dat` via EOS `Load_internal_file`. The production
-  release embeds the archive in the EXE; `win32_arena.asm` accepts both names
+  release embeds the archive in the EXE; Demo `embedded_assets.asm` accepts both names
   at the existing EOS service boundary.
 
 ## The 76-entry index map
