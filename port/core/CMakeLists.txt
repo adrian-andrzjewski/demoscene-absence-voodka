@@ -14,6 +14,7 @@ set(VOODKA_ENGINE_AUDIO_ASM
 )
 
 set(VOODKA_ENGINE_MATH_KERNEL_ASM
+    engine/math/fixed_rotation_q15.asm
     engine/math/rotation_q15.asm
     engine/math/camera_matrix_q15.asm
     engine/math/xyz_transform_q15.asm
@@ -86,6 +87,7 @@ set(VOODKA_DEMO_ASM
     ../demo/voodka/scenes/shared_vr/engine_math_compat.asm
     ../demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
     ../demo/voodka/compatibility/voodka_mesh_normals_adapter.asm
+    ../demo/voodka/compatibility/voodka_legacy_rotation_adapter.asm
     eos_replace/win32_app_wndproc.asm
     eos_replace/win32_app_window.asm
     eos_replace/win32_app_host.asm
@@ -144,6 +146,10 @@ set_source_files_properties(
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/engine/math/vertex_normals_abi.inc")
 set_source_files_properties(
+    engine/math/fixed_rotation_q15.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/math/fixed_rotation_abi.inc")
+set_source_files_properties(
     ../demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
     ../demo/voodka/scenes/shared_vr/engine_math_compat.asm
     ../demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
@@ -153,6 +159,10 @@ set_source_files_properties(
     ../demo/voodka/compatibility/voodka_mesh_normals_adapter.asm
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/engine/math/vertex_normals_abi.inc")
+set_source_files_properties(
+    ../demo/voodka/compatibility/voodka_legacy_rotation_adapter.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/math/fixed_rotation_abi.inc")
 
 add_library(voodka_engine_win32 STATIC ${VOODKA_ENGINE_WIN32_ASM})
 target_include_directories(voodka_engine_win32 PRIVATE

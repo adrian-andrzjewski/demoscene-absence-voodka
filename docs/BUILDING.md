@@ -591,6 +591,9 @@ Python-based tests skip cleanly if no interpreter is found.
 | `asset_viewer` | D3D11 viewer: flat-shaded/wireframe orbit view of every 3D asset in the original (9 archive V3D/V3M + 16 CODE/DATAS meshes + 2 VIRTUAL world objects) |
 | `VIRTUAL` | standalone Toolset viewer; loads the generated WORLD archive and checks every object using Engine.Assets V3D views |
 | `asset_viewer_selftest` | parse-only validation of all 27 assets (CTest `v3d.viewer_parse`) |
+| `engine_selftest` | Engine math plus Demo legacy geometry adapter cross-checks using the Toolset ABI shim (CTest `engine.crosscheck`) |
+| `engine_fixed_rotation_selftest` | Independent scalar-oracle checks for Engine fixed-word matrices, XYZ transforms, bounded spans, and XY normal transforms (CTest `engine.fixed_rotation_crosscheck`) |
+| `engine_fixed_rotation_abi_probe` | C and C++ ABI probes for the Engine fixed-rotation view records and calls (CTest `abi.engine_fixed_rotation`) |
 | `audio_oracle` | Phase 2A host-side libxmp module inventory, PCM hash, and row/tick trace oracle (CTest `audio.oracle`) |
 | `audio_mod_parse_probe` | Phase 2B NASM module parser vs libxmp inventory cross-check (CTest `audio.mod_parse`) |
 | `audio_mod_trace_probe` | Phase 2C NASM tracker timing vs libxmp row-transition cross-check (CTest `audio.mod_trace`) |

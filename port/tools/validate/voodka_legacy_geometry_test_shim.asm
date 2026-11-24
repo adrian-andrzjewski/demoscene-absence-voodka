@@ -1,5 +1,5 @@
-; engine_selftest.asm - MS-x64 ABI shim over the Engine.Core and Demo legacy
-; geometry routines. The Demo module uses the original register-global
+; voodka_legacy_geometry_test_shim.asm - Toolset ABI shim over Engine.Core and
+; Demo legacy geometry routines. The Demo module uses the original register-global
 ; convention, not the Win64 ABI. This test shim also provides Code32_addr and
 ; seeds it to a caller-supplied arena for standalone offset-based checks.
 ;
@@ -15,8 +15,6 @@ BITS 64
 DEFAULT REL
 
 %include "sort_contract.inc"
-
-extern sinus
 
 section .data
 ; standalone definitions for the test build (the real core provides these;
@@ -86,8 +84,18 @@ global ts_rotate_shape
 ts_rotate_shape:
         push    rbp
         mov     rbp, rsp
-        sub     rsp, 0x28
+        sub     rsp, 0x20
         call    rotate_shape
+        mov     rsp, rbp
+        pop     rbp
+        ret
+
+global ts_rotate_normals
+ts_rotate_normals:
+        push    rbp
+        mov     rbp, rsp
+        sub     rsp, 0x20
+        call    rotate_normals
         mov     rsp, rbp
         pop     rbp
         ret

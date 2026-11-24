@@ -1,13 +1,14 @@
 // sin_tables.cpp - generates the sine tables the engine + MROTATE rely on.
 //
 // The original demo generated these at build time; the archived INC\SIN file
-// is a dword sine approximation and `sinus.inc` was never archived. Both are
-// 1024-entry, 2^15-scaled true sines here. The engine reads `sinus` as words,
-// MROTATE/VIRTUAL read `sin` as dwords.
+// is a dword sine approximation and `sinus.inc` was never archived. `vkSin`
+// contains 1024 2^15-scaled dword samples; `sinus` contains 2048 word samples
+// so the legacy cosine lookup at index 256+i stays in bounds. The engine reads
+// `sinus` as words; MROTATE/VIRTUAL read `vkSin` as dwords.
 //
 // Output: sin_tables.asm
-//   sin    : 1024 x dd, round(sin(2*pi*i/1024)*32767)
-//   sinus  : 1024 x dw, identical values
+//   vkSin  : 1024 x dd, round(sin(2*pi*i/1024)*32767)
+//   sinus  : 2048 x dw, two periods for legacy cosine lookup at index 256+i
 
 #include <cmath>
 #include <cstdio>

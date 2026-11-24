@@ -2,7 +2,7 @@
 // assembly against C++ references of the same algorithms, using exact 32-bit integer
 // arithmetic. Exercises sqrt, rotate_shape (matrix + apply), the Demo n_calc
 // adapter over Engine.Core, and the
-// radix sort through the MS-x64 shim (engine_selftest.asm).
+// radix sort through the MS-x64 shim (voodka_legacy_geometry_test_shim.asm).
 //
 // Exit code 0 = pass; nonzero = mismatch.
 
@@ -20,6 +20,7 @@ extern "C" int  ts_sqrt(int x);
 extern "C" void ts_n_calc(void);
 extern "C" void ts_get_counts(uint32_t* points, uint32_t* faces);
 extern "C" void ts_rotate_shape(void);
+extern "C" void ts_rotate_normals(void);
 extern "C" void ts_set_globals(uint32_t shape, uint32_t srot, uint32_t n, uint32_t nrot,
                                uint32_t inc, uint32_t con, uint32_t sort,
                                uint32_t points, uint32_t faces);
@@ -152,6 +153,26 @@ int main() {
         }
     }
     check("rotate_shape", okRot);
+
+    // The legacy normal transform reads XYZ words and writes XY words only.
+    uint32_t nrot = aalloc((verts.size() / 3) * 4);
+    ts_set_globals(shape, srot, shape, nrot, 0, 0, 0,
+                   (uint32_t)verts.size()/3, 0);
+    ts_set_angles((uint16_t)rx, (uint16_t)ry, (uint16_t)rz);
+    ts_rotate_normals();
+    bool okNormals = true;
+    for (size_t i = 0; i < verts.size() / 3; i++) {
+        int16_t* in = verts.data() + i * 3;
+        int16_t* out = (int16_t*)(arena + nrot + i * 4);
+        const int16_t expectedX = refRotateX(m, in[0], in[1], in[2]);
+        const int16_t expectedY = refRotateY(m, in[0], in[1], in[2]);
+        if (out[0] != expectedX || out[1] != expectedY) {
+            okNormals = false;
+            std::printf("  normal v%zu: asm(%d,%d) ref(%d,%d)\n", i,
+                        out[0], out[1], expectedX, expectedY);
+        }
+    }
+    check("rotate_normals_xy", okNormals);
 
     // ---- n_calc (on a tetrahedron) ----
     // shape: 4 vertices; source faces use vertex indices. Production prepare
