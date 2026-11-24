@@ -144,6 +144,16 @@ target_link_libraries(voodka_engine_memory_win32_reference PUBLIC kernel32)
 if(MSVC)
     target_compile_options(voodka_engine_memory_win32_reference PRIVATE /W4)
 endif()
+
+# Bounded, borrowed V3D/V3M format views. This target deliberately has no
+# dependency on Demo content, filesystem access, or Toolset presentation code.
+add_library(voodka_engine_asset_views STATIC
+    engine/assets/v3d_view.cpp)
+target_include_directories(voodka_engine_asset_views PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/assets")
+if(MSVC)
+    target_compile_options(voodka_engine_asset_views PRIVATE /W4)
+endif()
 set_source_files_properties(eos_replace/d3d11_asm_present.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties(../platform/win32_d3d_dispatch.asm PROPERTIES

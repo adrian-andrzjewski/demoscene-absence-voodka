@@ -19,6 +19,8 @@
 #include <string>
 #include <vector>
 
+#include "v3d_view.h"
+
 extern "C" void vk_load_object(uint8_t* base, uint32_t fileOff, uint16_t texSel);
 extern "C" uint32_t lo_objects[10];
 extern "C" uint32_t lo_number;
@@ -58,12 +60,31 @@ static void check_v3d(const char* dane, const char* name) {
     ck("v3d type in {1,2}", type == 1 || type == 2, 1);
     ck("v3d nov sane", nov > 0 && nov < 4096, 1);
     ck("v3d nof sane", nof > 0 && nof < 8192, 1);
-    long need = 36 + (long)nov * 12 + (long)nof * 12 + (type == 1 ? (long)nof * 12 : 0);
+    long need = 36 + (long)nov * 12 + (long)nof * 12 +
+                (type == 1 ? (long)nov * 8 : 0);
     if ((long)d.size() < need) {
         std::printf("FAIL %s size %zu < expected %ld\n", name, d.size(), need);
         failures++;
         return;
     }
+
+    // Exercise the reusable Engine format view against the real production
+    // assets before the compatibility materializer mutates their copy below.
+    voodka::engine::assets::V3dView format;
+    const auto format_status = voodka::engine::assets::open_v3d_view(
+        d.data(), d.size(), format);
+    ck("engine v3d view status",
+       format_status == voodka::engine::assets::ViewStatus::ok, 1);
+    if (format_status != voodka::engine::assets::ViewStatus::ok) return;
+    ck("engine v3d type", format.type, static_cast<long>(type));
+    ck("engine v3d nov", format.vertex_count, static_cast<long>(nov));
+    ck("engine v3d nof", format.face_count, static_cast<long>(nof));
+    ck("engine v3d spin x", format.spin_x, h[3]);
+    ck("engine v3d spin y", format.spin_y, h[4]);
+    ck("engine v3d spin z", format.spin_z, h[5]);
+    ck("engine v3d vertex span", (long)format.vertices.size, (long)nov * 12);
+    ck("engine v3d face span", (long)format.faces.size, (long)nof * 12);
+    ck("engine v3d UV span", (long)format.uvs.size, (long)nov * 8);
 
     // ---- run the real loader over the file bytes ----
     const uint32_t FILEOFF = 0x1000;
@@ -115,6 +136,23 @@ int main() {
        memcmp(v3m.data() + VERTS, v3d.data() + 36 + VERTS, v3m.size() - VERTS), 0);
     ck("v3m head differs (morph target)",
        memcmp(v3m.data(), v3d.data() + 36, VERTS) != 0, 1);
+
+    if (v3d.size() >= 36 && v3m.size() >= VERTS) {
+        const int32_t* header = (const int32_t*)v3d.data();
+        voodka::engine::assets::V3mView morph;
+        const auto morph_status = voodka::engine::assets::open_v3m_view(
+            v3m.data(), v3m.size(), header[1], header[2], morph);
+        ck("engine v3m view status",
+           morph_status == voodka::engine::assets::ViewStatus::ok, 1);
+        if (morph_status == voodka::engine::assets::ViewStatus::ok) {
+            ck("engine v3m vertex span", (long)morph.vertices.size,
+               (long)header[1] * 12);
+            ck("engine v3m face span", (long)morph.faces.size,
+               (long)header[2] * 12);
+            ck("engine v3m UV span", (long)morph.uvs.size,
+               (long)header[1] * 8);
+        }
+    }
 
     if (failures == 0) { std::printf("v3d.crosscheck: OK\n"); return 0; }
     std::printf("v3d.crosscheck: %d failure(s)\n", failures);

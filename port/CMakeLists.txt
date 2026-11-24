@@ -1005,6 +1005,9 @@ add_subdirectory(tools/asset_viewer)
 # ---- platform layer + assembly core -----------------------------------------
 add_subdirectory(core/xz_decoder)
 add_subdirectory(core)
+target_link_libraries(v3d_crosscheck PRIVATE voodka_engine_asset_views)
+target_include_directories(v3d_crosscheck PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine/assets")
 add_subdirectory(platform)
 
 # Validate that the final PE contains one exact copy of each canonical
@@ -1156,6 +1159,16 @@ target_link_libraries(engine_memory_reference_probe PRIVATE
     voodka_engine_memory_win32_reference)
 add_test(NAME engine.memory_reference COMMAND engine_memory_reference_probe)
 set_tests_properties(engine.memory_reference PROPERTIES TIMEOUT 10)
+
+# Engine.Assets format views are exercised without linking the Demo loader or
+# Toolset parser so the borrowed, non-mutating boundary stays independently
+# verifiable.
+add_executable(engine_asset_views_probe
+    tools/validate/engine_asset_views_probe.cpp)
+target_link_libraries(engine_asset_views_probe PRIVATE
+    voodka_engine_asset_views)
+add_test(NAME engine.asset_views COMMAND engine_asset_views_probe)
+set_tests_properties(engine.asset_views PROPERTIES TIMEOUT 10)
 
 # Validation witness: exercise the decorated vk:: input ABI
 # directly against the production NASM key map, quit state, and worker.
@@ -1754,6 +1767,7 @@ set_tests_properties(audio.production_reference_rejected PROPERTIES
 set(VOODKA_UNIT_TESTS
     vodka.asset_ids
     engine.crosscheck
+    engine.asset_views
     txtr.crosscheck
     palette.crosscheck
     toonel.crosscheck
@@ -2114,7 +2128,8 @@ endforeach()
 add_custom_target(voodka_area_engine
     DEPENDS voodka_engine_core voodka_engine_win32
             voodka_engine_memory_win32_exact
-            voodka_engine_memory_win32_reference)
+            voodka_engine_memory_win32_reference
+            voodka_engine_asset_views)
 add_custom_target(voodka_area_exact DEPENDS VOODKA)
 add_custom_target(voodka_area_reference DEPENDS VOODKA_REFERENCE)
 add_custom_target(voodka_area_viewers

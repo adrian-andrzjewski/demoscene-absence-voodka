@@ -384,13 +384,13 @@ The `render.assembly_p4_fullframe` integration test explicitly selects
 exact production rasterizer with the exact reference model after the enhanced
 renderer became the default.
 
-With Python available, the current local matrix registers 124 tests: 54 unit
-tests, 69 integration tests, and one unlabelled layout test. After D07, Release
-Area All and all 51 Unit tests passed; a selected 13-test archive/payload,
-production-entry, and scene-smoke Integration gate also passed. The latest
-complete matrix predates D07: the 2026-11-23 run completed with 118 passed and
-one skipped because `pal.repro` requires archival P3/P4/P8 OMF inputs that are
-absent from this checkout. CMake configuration is Python-optional; the
+With Python available, the current local matrix registers 129 tests: 56 unit
+tests, 72 integration tests, and one unlabelled layout test. The last complete
+matrix before E02a registered 128 tests and reported 127 passed and one skipped
+because `pal.repro` requires archival P3/P4/P8 OMF inputs that are absent from
+this checkout. E02a's Release Area Engine build passed; `engine.asset_views`,
+`v3d.crosscheck`, `v3d.viewer_parse`, and `virtual.load` passed 4/4. CMake
+configuration is Python-optional; the
 Python-driven checks are omitted when no interpreter is available.
 Payload-consuming build areas still require Python for compression.
 The opt-in renderer performance tests are not part of these counts; enabling
