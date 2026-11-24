@@ -7,6 +7,7 @@
 #include "audio_ring_abi.h"
 #include "audio_service_abi.h"
 #include "audio_workers_abi.h"
+#include "engine_audio_wasapi.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -112,7 +113,13 @@ extern "C" uint32_t asm_audio_start_workers(
             &runtime->producerFailed) &&
         args->workerHandle == &runtime->workerControllerHandle &&
         args->workerEntry != 0 &&
-        args->workerArgs == &runtime->workerServiceArgs &&
+        args->workerArgs == &runtime->workerArgs &&
+        runtime->workerArgs.structSize == ENGINE_AUDIO_WASAPI_ARGS_SIZE &&
+        runtime->workerArgs.abiVersion == ENGINE_AUDIO_WASAPI_ABI_VERSION &&
+        runtime->workerArgs.ring == &runtime->ring &&
+        runtime->workerArgs.control == &runtime->control &&
+        runtime->workerArgs.runtime == &runtime->workerState &&
+        runtime->workerArgs.observer == nullptr &&
         args->control == &runtime->control &&
         args->producerStop == reinterpret_cast<volatile uint32_t*>(
             &runtime->producerStop);
@@ -145,7 +152,7 @@ extern "C" uint32_t __stdcall asm_audio_producer_thread(void*) {
     return 0;
 }
 
-extern "C" uint32_t __stdcall asm_audio_ring_thread_entry(void*) {
+extern "C" uint32_t __stdcall engine_audio_wasapi_ring_worker(void*) {
     return 0;
 }
 

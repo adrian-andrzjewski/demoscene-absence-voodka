@@ -88,8 +88,8 @@ int main() {
 
     runtime->initialized = 1;
     runtime->storage.orderCount = 42;
-    runtime->workerReport.publishedModPos = 0x1234;
-    runtime->workerReport.publishedPcmFrame = 5410;
+    runtime->workerState.publishedModPos = 0x1234;
+    runtime->workerState.publishedPcmFrame = 5410;
     runtime->seekBaseFrame = 1000;
     runtime->seekTimeBase = 1.5;
     ok &= check(vk_audio_backend_modpos() == 0x1234 &&
@@ -146,15 +146,15 @@ int main() {
     g_inputUpdates = 0;
     g_logCalls = 0;
     g_shutdownCalls = 0;
-    runtime->workerReport.underrunEvents = 0;
-    runtime->workerReport.common.workerExit = 0;
+    runtime->workerState.status = ENGINE_AUDIO_WASAPI_OK;
+    runtime->ring.underrunEvents = 0;
     ok &= check(vk_audio_backend_self_check(1) == 0 && g_inputUpdates != 0 &&
                     g_logCalls == 1 && g_shutdownCalls == 0,
                 "self-check success/report");
 
     g_qpcUs = 0;
     g_logCalls = 0;
-    runtime->workerReport.underrunEvents = 1;
+    runtime->ring.underrunEvents = 1;
     ok &= check(vk_audio_backend_self_check(1) == 1 && g_logCalls == 1,
                 "self-check failure report");
 

@@ -623,7 +623,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `VOODKA --libxmp-audio --scene oko-szklo` | Phase 2X production dependency-boundary rejection (CTest `audio.production_reference_rejected`) |
 | `audio_dispatch.asm` | Phase 3B.6.7B.8 production namespace-vk audio ABI dispatch into the dedicated assembly player (supersedes the now-removed `audio_dispatch.cpp`) |
 | `VOODKA_REFERENCE` | Phase 2X non-shipped host target retaining `audio.cpp` and `xmp_static` for differential validation |
-| `asm_audio_ring_thread_entry` | Phase 2U assembly-owned CreateThread entry for the live WASAPI worker (exercised by the production assembly-audio CTests) |
+| `engine_audio_wasapi_ring_worker` | E03b direct Engine.Platform.Win32 CreateThread entry with versioned arguments/runtime state; production passes no observer. Toolset probe modes call this same worker through `audio_thread_probe_host.cpp`. |
 | `asm_audio_service_storage_init` | Phase 2V assembly-owned MOD loading, fixed tracker/timeline storage, PCM ring buffers, producer scratch, and mixer history initialization |
 | `VOODKA --asm-audio --scene oko-szklo --auto-pause-ms 1000` | Phase 2S real Win32 Space pause/resume injection through the assembly audio service (CTest `audio.assembly_demo_pause`) |
 | `VOODKA --asm-audio --scene oko-szklo --auto-close-ms 2000` | Phase 2S real WM_CLOSE teardown during playback (CTest `audio.assembly_demo_close`) |

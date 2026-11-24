@@ -8,20 +8,7 @@
 BITS 64
 DEFAULT REL
 
-%define RING_SAMPLES                  0
-%define RING_CAPACITY                 8
-%define RING_MASK                    12
-%define RING_READ                    16
-%define RING_WRITE                   20
-%define RING_CLOSED                  24
-%define RING_OVERRUN                 28
-%define RING_UNDERRUN                32
-%define RING_MARKERS                 36
-%define RING_MARKER_CAP              44
-%define RING_MARKER_MASK             48
-%define RING_MARKER_READ             52
-%define RING_MARKER_WRITE            56
-%define RING_MARKER_OVERRUN          60
+%include "engine_audio_transport_abi.inc"
 
 global asm_audio_ring_init
 global asm_audio_ring_push

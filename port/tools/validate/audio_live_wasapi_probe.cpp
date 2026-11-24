@@ -860,7 +860,7 @@ int main(int argc, char** argv) {
         "seek_base=%u post_seek_frames=%u seek_sequence=%u seek_count=%u "
         "timeline_samples=%u "
         "paused_stable=%u probe_wait=%08X producer_wait=%08X "
-        "producer_failed=%ld\n",
+        "producer_failed=%ld worker_native_error=%08X\n",
         result, prebuffered ? 1u : 0u, stateFrames, producer.producedStates,
         producer.mixedFrames, producer.pushedFrames, producer.markers,
         common.threadCreated, common.threadWait, common.startHr,
@@ -874,7 +874,8 @@ int main(int argc, char** argv) {
         report.finalPausedState, seekBaseConsumed, postSeekFrames,
         seekSequence, static_cast<uint32_t>(seekCheckpoints.size()),
         static_cast<uint32_t>(timelineSamples.size()),
-        pausedStable ? 1u : 0u, probeWait, producerWait, producer.failed);
+        pausedStable ? 1u : 0u, probeWait, producerWait, producer.failed,
+        common.nativeError);
 
     const bool hresultsOk =
         common.comHr == 0 && common.enumeratorHr == 0 &&
@@ -883,7 +884,8 @@ int main(int argc, char** argv) {
         common.setEventHr == 0 && common.serviceHr == 0 &&
         common.startHr == 0 && common.paddingHr == 0 &&
         common.getBufferHr == 0 && common.releaseHr == 0 &&
-        common.stopHr == 0 && common.resetHr == 0;
+        common.stopHr == 0 && common.resetHr == 0 &&
+        common.nativeError == 0;
     const bool threadOk =
         result == 0 && prebuffered && common.threadCreated == 1 &&
         common.threadPriority == 1 && common.threadWait == 0 &&

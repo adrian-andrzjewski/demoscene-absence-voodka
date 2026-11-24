@@ -275,14 +275,26 @@ pointer advancement.**
   14-channel FastTracker file ("<>Amnezja<>", 42 orders). libxmp 4.6.2 is
   retained only for `VOODKA_REFERENCE.exe` and host-side differential tests.
 - Current ownership is split: the MOD parser, typed module validator,
-  tracker/mixer/ring objects are in `voodka_engine_core`; the WASAPI worker is
-  in `voodka_engine_win32`; storage preparation, runtime lifecycle, pause/seek
-  orchestration, and EOS adapters remain in the Demo archive. Demo lifecycle
-  code constructs an Engine.Audio view from the decoded embedded module and
-  passes it to `audio_service.asm`; that service no longer imports embedded
-  payload symbols. The legacy init path/rate arguments still do not select a
-  new module or output format for the exact assembly backend, so the adapter
-  retains its original fixed-content behavior.
+  tracker/mixer/ring objects are in `voodka_engine_core`; the production WASAPI
+  worker is in `voodka_engine_win32`; timed thread creation, silence/PCM/ring
+  modes, report state, counters, and PCM hashing are in the Toolset
+  `audio_thread_probe_host.cpp` harness. Storage preparation, runtime
+  lifecycle, pause/seek orchestration, and EOS adapters remain in the Demo
+  archive. Demo lifecycle constructs an Engine.Audio view from the decoded
+  embedded module and passes it to `audio_service.asm`; that service no longer
+  imports embedded payload symbols. The legacy init path/rate arguments still
+  do not select a new module or output format for the exact assembly backend,
+  so the adapter retains its original fixed-content behavior.
+- `engine_audio_wasapi_ring_worker` consumes the Engine-owned ring/control
+  layouts and receives a versioned argument record plus a versioned compact
+  runtime-state record. The worker keeps one process-global WASAPI/COM state:
+  a concurrent second worker returns `ENGINE_AUDIO_WASAPI_BUSY`; sequential
+  reuse is supported. Its optional PCM observer runs synchronously while the
+  render buffer is borrowed and must be bounded, nonblocking, and non-retaining.
+  The exact Demo passes null; the Toolset uses it only to validate/hash PCM
+  copied to the actual device buffer. Toolset reports carry Engine status and
+  native HRESULT separately; legacy per-stage fields describe successful
+  calls and do not identify a failing stage.
 - The Engine.Audio API accepts a versioned borrowed byte view and a versioned
   supported-profile config. It returns typed argument, view, config, profile,
   capacity, and module errors; the one supported profile is the checked-in

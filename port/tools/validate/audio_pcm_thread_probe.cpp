@@ -6,6 +6,7 @@
 #include "audio_thread_abi.h"
 #include "audio_tracker_abi.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -153,21 +154,30 @@ int main(int argc, char** argv) {
     AudioPcmThreadReport report{};
     const uint32_t result = asm_audio_pcm_thread_probe(&args, &report);
 
-    Fnv64 pcmHash;
-    pcmHash.add(pcm.data(), pcm.size() * sizeof(int16_t));
+    Fnv64 expectedPrefix;
+    if (report.consumedFrames <= totalFrames) {
+        expectedPrefix.add(pcm.data(),
+            static_cast<size_t>(report.consumedFrames) * kChannels *
+                sizeof(int16_t));
+    }
     const auto& common = report.common;
     std::printf(
         "audio_pcm_thread_probe result=%u prerender_frames=%u states=%u "
-        "pcm_fnv=0x%016llX thread=%u wait=%08X start=%08X wakeups=%u "
+        "pcm_fnv=0x%016llX expected_fnv=0x%016llX thread=%u "
+        "wait=%08X start=%08X wakeups=%u "
         "device_frames=%u timeouts=%u published_tick=%u modpos=%04X "
-        "published_frame=%u snapshots=%u source_loops=%u worker_exit=%u\n",
+        "published_frame=%u consumed=%u snapshots=%u source_loops=%u "
+        "underruns=%u worker_exit=%u native_error=%08X\n",
         result, totalFrames, stateFrames,
-        static_cast<unsigned long long>(pcmHash.value),
+        static_cast<unsigned long long>(report.pcmFnv),
+        static_cast<unsigned long long>(expectedPrefix.value),
         common.threadCreated, common.threadWait, common.startHr,
         common.eventWakeups, common.frames, common.timeouts,
         report.publishedTick, report.publishedModPos,
-        report.publishedPcmFrame, report.snapshotUpdates,
-        report.sourceLoops, common.workerExit);
+        report.publishedPcmFrame, report.consumedFrames,
+        report.snapshotUpdates,
+        report.sourceLoops, report.underrunEvents, common.workerExit,
+        common.nativeError);
 
     const bool hresultsOk =
         common.comHr == 0 && common.enumeratorHr == 0 &&
@@ -176,20 +186,24 @@ int main(int argc, char** argv) {
         common.setEventHr == 0 && common.serviceHr == 0 &&
         common.startHr == 0 && common.paddingHr == 0 &&
         common.getBufferHr == 0 && common.releaseHr == 0 &&
-        common.stopHr == 0 && common.resetHr == 0;
+        common.stopHr == 0 && common.resetHr == 0 &&
+        common.nativeError == 0;
     const bool threadOk =
         result == 0 && common.threadCreated == 1 &&
         common.threadPriority == 1 && common.threadWait == 0 &&
         common.bufferSize > 0 && common.eventCreated == 1 &&
         common.firstWait == 1 && common.eventWakeups > 0 &&
-        common.frames > 0 && common.frames <= totalFrames &&
+        common.frames > 0 && report.consumedFrames > 0 &&
+        report.consumedFrames <= std::min(totalFrames, 65536u) &&
+        report.underrunEvents == 0 &&
         common.timeouts == 0 && common.workerExit == 0 &&
         common.durationMs == kDurationMs;
     const bool timelineOk =
         report.sourceLoops == 0 && report.snapshotUpdates > 0 &&
-        report.publishedPcmFrame == common.frames &&
+        report.publishedPcmFrame <= report.consumedFrames &&
         report.publishedTick < stateFrames &&
-        report.publishedModPos == modposByTick[report.publishedTick];
+        report.publishedModPos == modposByTick[report.publishedTick] &&
+        report.pcmFnv == expectedPrefix.value;
     if (!hresultsOk || !threadOk || !timelineOk) {
         std::cerr << "audio_pcm_thread_probe: FAIL hresults=" << hresultsOk
                   << " thread=" << threadOk

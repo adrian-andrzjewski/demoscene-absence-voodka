@@ -10,14 +10,14 @@ BITS 64
 DEFAULT REL
 
 %include "engine_audio_abi.inc"
+%include "engine_audio_wasapi_abi.inc"
 
 %define RUNTIME_STORAGE             0
 %define RUNTIME_PRODUCER_ARGS     112
 %define RUNTIME_RING              224
 %define RUNTIME_CONTROL           288
 %define RUNTIME_WORKER_ARGS       328
-%define RUNTIME_WORKER_SERVICE    352
-%define RUNTIME_REPORT            376
+%define RUNTIME_WORKER_STATE      376
 %define RUNTIME_PRODUCER_HANDLE   528
 %define RUNTIME_WORKER_HANDLE     536
 %define RUNTIME_PRODUCER_STOP     544
@@ -61,10 +61,6 @@ DEFAULT REL
 %define PROD_DONE                  96
 %define PROD_ERROR                104
 
-%define WORKER_ARGS                0
-%define WORKER_REPORT              8
-%define WORKER_RESULT             16
-
 %define LIFECYCLE_PRODUCER_HANDLE  0
 %define LIFECYCLE_PRODUCER_ENTRY   8
 %define LIFECYCLE_PRODUCER_ARGS   16
@@ -75,10 +71,6 @@ DEFAULT REL
 %define LIFECYCLE_WORKER_ARGS     56
 %define LIFECYCLE_CONTROL         64
 %define LIFECYCLE_PRODUCER_STOP   72
-
-%define REPORT_DEVICE_FRAMES      88
-%define REPORT_SNAPSHOT_UPDATES  112
-%define REPORT_UNDERRUN_EVENTS    120
 
 %define RING_SAMPLES               0
 
@@ -94,7 +86,7 @@ extern asm_audio_ring_close
 extern asm_audio_start_workers
 extern asm_audio_stop_workers
 extern asm_audio_producer_thread
-extern asm_audio_ring_thread_entry
+extern engine_audio_wasapi_ring_worker
 extern vk_log_printf
 
 global vk_audio_backend_init
@@ -193,19 +185,19 @@ audio_prepare_records:
         lea     rdx, [r12 + RUNTIME_PRODUCER_ERROR]
         mov     [r12 + RUNTIME_PRODUCER_ARGS + PROD_ERROR], rdx
 
-        ; workerArgs and workerServiceArgs
+        ; Engine.Platform.Win32 worker context and operational state.
         lea     rdx, [r12 + RUNTIME_RING]
-        mov     [r12 + RUNTIME_WORKER_ARGS + WORKER_ARGS], rdx
-        xor     edx, edx
-        mov     [r12 + RUNTIME_WORKER_ARGS + 8], edx
+        mov     [r12 + RUNTIME_WORKER_ARGS + ENGINE_AUDIO_WASAPI_ARGS_RING], rdx
         lea     rdx, [r12 + RUNTIME_CONTROL]
-        mov     [r12 + RUNTIME_WORKER_ARGS + 16], rdx
-        lea     rdx, [r12 + RUNTIME_WORKER_ARGS]
-        mov     [r12 + RUNTIME_WORKER_SERVICE + WORKER_ARGS], rdx
-        lea     rdx, [r12 + RUNTIME_REPORT]
-        mov     [r12 + RUNTIME_WORKER_SERVICE + WORKER_REPORT], rdx
-        lea     rdx, [r12 + RUNTIME_WORKER_RESULT]
-        mov     [r12 + RUNTIME_WORKER_SERVICE + WORKER_RESULT], rdx
+        mov     [r12 + RUNTIME_WORKER_ARGS + ENGINE_AUDIO_WASAPI_ARGS_CONTROL], rdx
+        lea     rdx, [r12 + RUNTIME_WORKER_STATE]
+        mov     [r12 + RUNTIME_WORKER_ARGS + ENGINE_AUDIO_WASAPI_ARGS_RUNTIME], rdx
+        mov     dword [r12 + RUNTIME_WORKER_ARGS], ENGINE_AUDIO_WASAPI_ARGS_SIZE
+        mov     dword [r12 + RUNTIME_WORKER_ARGS + ENGINE_AUDIO_WASAPI_ARGS_ABI_VERSION], ENGINE_AUDIO_WASAPI_ABI_VERSION
+        mov     qword [r12 + RUNTIME_WORKER_ARGS + ENGINE_AUDIO_WASAPI_ARGS_OBSERVER], 0
+        mov     qword [r12 + RUNTIME_WORKER_ARGS + ENGINE_AUDIO_WASAPI_ARGS_OBSERVER_CTX], 0
+        mov     dword [r12 + RUNTIME_WORKER_STATE], ENGINE_AUDIO_WASAPI_STATE_SIZE
+        mov     dword [r12 + RUNTIME_WORKER_STATE + ENGINE_AUDIO_WASAPI_STATE_ABI_VERSION], ENGINE_AUDIO_WASAPI_ABI_VERSION
 
         ; AudioWorkerLifecycleArgs on the caller's reserved stack area.
         lea     r15, [rsp + 0x50]
@@ -221,9 +213,9 @@ audio_prepare_records:
         mov     [r15 + LIFECYCLE_PRODUCER_FAILED], rdx
         lea     rdx, [r12 + RUNTIME_WORKER_HANDLE]
         mov     [r15 + LIFECYCLE_WORKER_HANDLE], rdx
-        lea     rdx, [rel asm_audio_ring_thread_entry]
+        lea     rdx, [rel engine_audio_wasapi_ring_worker]
         mov     [r15 + LIFECYCLE_WORKER_ENTRY], rdx
-        lea     rdx, [r12 + RUNTIME_WORKER_SERVICE]
+        lea     rdx, [r12 + RUNTIME_WORKER_ARGS]
         mov     [r15 + LIFECYCLE_WORKER_ARGS], rdx
         lea     rdx, [r12 + RUNTIME_CONTROL]
         mov     [r15 + LIFECYCLE_CONTROL], rdx
@@ -402,9 +394,9 @@ vk_audio_backend_shutdown:
         call    asm_audio_ring_close
 .shutdown_log:
         lea     rcx, [rel audio_stopped_format]
-        mov     edx, [r12 + RUNTIME_REPORT + REPORT_DEVICE_FRAMES]
-        mov     r8d, [r12 + RUNTIME_REPORT + REPORT_UNDERRUN_EVENTS]
-        mov     r9d, [r12 + RUNTIME_REPORT + REPORT_SNAPSHOT_UPDATES]
+        mov     edx, [r12 + RUNTIME_WORKER_STATE + ENGINE_AUDIO_WASAPI_STATE_DEVICE_FRAMES]
+        mov     r8d, [r12 + RUNTIME_RING + RING_UNDERRUN]
+        mov     r9d, [r12 + RUNTIME_WORKER_STATE + ENGINE_AUDIO_WASAPI_STATE_SNAPSHOTS]
         call    vk_log_printf
         call    audio_clear_runtime
 .shutdown_done:

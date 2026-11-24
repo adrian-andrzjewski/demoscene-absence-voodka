@@ -2,6 +2,7 @@
 
 #include "audio_service_abi.h"
 #include "audio_thread_abi.h"
+#include "engine_audio_wasapi.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -14,9 +15,9 @@ struct AudioControllerRuntimeView {
     AudioAssemblyProducerArgs producerArgs;    // 112
     AudioPcmRing ring;                          // 224
     AudioLiveControl control;                   // 288
-    AudioRingThreadArgs workerArgs;             // 328
-    AudioAssemblyWorkerArgs workerServiceArgs; // 352
-    AudioRingThreadReport workerReport;         // 376
+    EngineAudioWasapiWorkerArgs workerArgs;     // 328
+    EngineAudioWasapiRuntimeState workerState;  // 376
+    uint8_t workerReserved[116];                 // 412
     void* producerHandle;                       // 528
     void* workerControllerHandle;               // 536
     int32_t producerStop;                       // 544
@@ -37,7 +38,7 @@ struct AudioControllerRuntimeView {
 static_assert(offsetof(AudioControllerRuntimeView, producerArgs) == 112);
 static_assert(offsetof(AudioControllerRuntimeView, ring) == 224);
 static_assert(offsetof(AudioControllerRuntimeView, control) == 288);
-static_assert(offsetof(AudioControllerRuntimeView, workerReport) == 376);
+static_assert(offsetof(AudioControllerRuntimeView, workerState) == 376);
 static_assert(offsetof(AudioControllerRuntimeView, initialized) == 564);
 static_assert(offsetof(AudioControllerRuntimeView, playing) == 572);
 static_assert(offsetof(AudioControllerRuntimeView, seekTimeBase) == 592);

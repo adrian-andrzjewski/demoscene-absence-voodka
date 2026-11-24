@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio_ring_abi.h"
+#include "engine_audio_transport.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -33,6 +34,9 @@ struct AudioThreadAsmProbeReport {
     uint32_t timeouts;
     uint32_t workerExit;
     uint32_t durationMs;
+    // Engine worker status and native HRESULT are authoritative on failure;
+    // the legacy per-stage fields above remain success-path diagnostics.
+    uint32_t nativeError;
 };
 #pragma pack(pop)
 
@@ -52,28 +56,12 @@ struct AudioPcmThreadReport {
     uint32_t publishedPcmFrame;
     uint32_t snapshotUpdates;
     uint32_t sourceLoops;
+    uint32_t underrunEvents;
+    uint32_t consumedFrames;
+    uint64_t pcmFnv;
 };
 
-struct AudioLiveControl {
-    // The producer/controller publishes requestedState before requestSequence.
-    // The assembly worker acknowledges both only after it has observed the
-    // command and reached the corresponding render boundary.
-    volatile uint32_t requestedState;
-    volatile uint32_t requestSequence;
-    volatile uint32_t acknowledgedState;
-    volatile uint32_t acknowledgedSequence;
-    // A seek publishes its target and sequence.  The producer acknowledges
-    // quiescence, the controller flushes the ring and publishes commit, and
-    // the producer then resumes from a fresh tracker/mixer state.
-    volatile uint32_t requestedSeekTick;
-    volatile uint32_t seekSequence;
-    volatile uint32_t producerSeekAckSequence;
-    volatile uint32_t seekCommitSequence;
-    volatile uint32_t seekRingBaseFrame;
-    // Published by the assembly worker at each ring pop so a controller can
-    // capture the exact logical PCM boundary while the worker is paused.
-    volatile uint32_t workerConsumedFrames;
-};
+using AudioLiveControl = EngineAudioLiveControl;
 
 struct AudioRingThreadArgs {
     AudioPcmRing* ring;
@@ -98,11 +86,12 @@ struct AudioRingThreadReport {
 };
 #pragma pack(pop)
 
-static_assert(sizeof(AudioThreadAsmProbeReport) == 104);
+static_assert(sizeof(AudioThreadAsmProbeReport) == 108);
 static_assert(offsetof(AudioThreadAsmProbeReport, firstWait) == 56);
 static_assert(offsetof(AudioThreadAsmProbeReport, paddingFrames) == 64);
 static_assert(offsetof(AudioThreadAsmProbeReport, eventWakeups) == 84);
 static_assert(offsetof(AudioThreadAsmProbeReport, durationMs) == 100);
+static_assert(offsetof(AudioThreadAsmProbeReport, nativeError) == 104);
 
 static_assert(sizeof(AudioPcmThreadArgs) == 40);
 static_assert(offsetof(AudioPcmThreadArgs, pcmFrames) == 8);
@@ -111,40 +100,32 @@ static_assert(offsetof(AudioPcmThreadArgs, modposByTick) == 24);
 static_assert(offsetof(AudioPcmThreadArgs, tickCount) == 32);
 static_assert(offsetof(AudioPcmThreadArgs, durationMs) == 36);
 
-static_assert(sizeof(AudioPcmThreadReport) == 124);
-static_assert(offsetof(AudioPcmThreadReport, publishedTick) == 104);
-static_assert(offsetof(AudioPcmThreadReport, publishedModPos) == 108);
-static_assert(offsetof(AudioPcmThreadReport, publishedPcmFrame) == 112);
-static_assert(offsetof(AudioPcmThreadReport, snapshotUpdates) == 116);
-static_assert(offsetof(AudioPcmThreadReport, sourceLoops) == 120);
-
-static_assert(sizeof(AudioLiveControl) == 40);
-static_assert(offsetof(AudioLiveControl, requestSequence) == 4);
-static_assert(offsetof(AudioLiveControl, acknowledgedState) == 8);
-static_assert(offsetof(AudioLiveControl, acknowledgedSequence) == 12);
-static_assert(offsetof(AudioLiveControl, requestedSeekTick) == 16);
-static_assert(offsetof(AudioLiveControl, seekSequence) == 20);
-static_assert(offsetof(AudioLiveControl, producerSeekAckSequence) == 24);
-static_assert(offsetof(AudioLiveControl, seekCommitSequence) == 28);
-static_assert(offsetof(AudioLiveControl, seekRingBaseFrame) == 32);
-static_assert(offsetof(AudioLiveControl, workerConsumedFrames) == 36);
+static_assert(sizeof(AudioPcmThreadReport) == 144);
+static_assert(offsetof(AudioPcmThreadReport, publishedTick) == 108);
+static_assert(offsetof(AudioPcmThreadReport, publishedModPos) == 112);
+static_assert(offsetof(AudioPcmThreadReport, publishedPcmFrame) == 116);
+static_assert(offsetof(AudioPcmThreadReport, snapshotUpdates) == 120);
+static_assert(offsetof(AudioPcmThreadReport, sourceLoops) == 124);
+static_assert(offsetof(AudioPcmThreadReport, underrunEvents) == 128);
+static_assert(offsetof(AudioPcmThreadReport, consumedFrames) == 132);
+static_assert(offsetof(AudioPcmThreadReport, pcmFnv) == 136);
 
 static_assert(sizeof(AudioRingThreadArgs) == 24);
 static_assert(offsetof(AudioRingThreadArgs, durationMs) == 8);
 static_assert(offsetof(AudioRingThreadArgs, control) == 16);
 
-static_assert(offsetof(AudioRingThreadReport, publishedModPos) == 104);
-static_assert(offsetof(AudioRingThreadReport, publishedPcmFrame) == 108);
-static_assert(offsetof(AudioRingThreadReport, snapshotUpdates) == 112);
-static_assert(offsetof(AudioRingThreadReport, consumedFrames) == 116);
-static_assert(offsetof(AudioRingThreadReport, underrunEvents) == 120);
-static_assert(offsetof(AudioRingThreadReport, overrunEvents) == 124);
-static_assert(offsetof(AudioRingThreadReport, markerOverruns) == 128);
-static_assert(offsetof(AudioRingThreadReport, pcmFnv) == 132);
-static_assert(offsetof(AudioRingThreadReport, pauseTransitions) == 140);
-static_assert(offsetof(AudioRingThreadReport, pausedFrames) == 144);
-static_assert(offsetof(AudioRingThreadReport, finalPausedState) == 148);
-static_assert(sizeof(AudioRingThreadReport) == 152);
+static_assert(offsetof(AudioRingThreadReport, publishedModPos) == 108);
+static_assert(offsetof(AudioRingThreadReport, publishedPcmFrame) == 112);
+static_assert(offsetof(AudioRingThreadReport, snapshotUpdates) == 116);
+static_assert(offsetof(AudioRingThreadReport, consumedFrames) == 120);
+static_assert(offsetof(AudioRingThreadReport, underrunEvents) == 124);
+static_assert(offsetof(AudioRingThreadReport, overrunEvents) == 128);
+static_assert(offsetof(AudioRingThreadReport, markerOverruns) == 132);
+static_assert(offsetof(AudioRingThreadReport, pcmFnv) == 136);
+static_assert(offsetof(AudioRingThreadReport, pauseTransitions) == 144);
+static_assert(offsetof(AudioRingThreadReport, pausedFrames) == 148);
+static_assert(offsetof(AudioRingThreadReport, finalPausedState) == 152);
+static_assert(sizeof(AudioRingThreadReport) == 156);
 
 extern "C" uint32_t asm_audio_thread_probe(
     uint32_t durationMs, AudioThreadAsmProbeReport* report);
@@ -152,5 +133,6 @@ extern "C" uint32_t asm_audio_thread_probe(
 extern "C" uint32_t asm_audio_pcm_thread_probe(
     const AudioPcmThreadArgs* args, AudioPcmThreadReport* report);
 
+// Toolset-only timed wrapper around the production Engine ring worker.
 extern "C" uint32_t asm_audio_ring_thread_probe(
     const AudioRingThreadArgs* args, AudioRingThreadReport* report);

@@ -10,7 +10,6 @@ DEFAULT REL
 %define RUNTIME_STORAGE             0
 %define RUNTIME_RING              224
 %define RUNTIME_CONTROL           288
-%define RUNTIME_REPORT            376
 %define RUNTIME_PRODUCER_FAILED   548
 %define RUNTIME_INITIALIZED       564
 %define RUNTIME_LAST_STATE        576

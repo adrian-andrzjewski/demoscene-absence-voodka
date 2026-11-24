@@ -20,7 +20,7 @@ int main() {
         "init=%08X buffer=%u event=%u set_event=%08X service=%08X "
         "start=%08X first_wait=%08X padding=%08X/%u get=%08X release=%08X "
         "stop=%08X reset=%08X wakeups=%u frames=%u timeouts=%u "
-        "worker_exit=%u duration=%u\n",
+        "worker_exit=%u duration=%u native_error=%08X\n",
         result, report.threadCreated, report.threadPriority,
         report.threadWait, report.comHr, report.enumeratorHr,
         report.endpointHr, report.activateHr, report.formatHr,
@@ -30,7 +30,7 @@ int main() {
         report.getBufferHr,
         report.releaseHr, report.stopHr, report.resetHr,
         report.eventWakeups, report.frames, report.timeouts,
-        report.workerExit, report.durationMs);
+        report.workerExit, report.durationMs, report.nativeError);
 
     const bool ok =
         result == 0 && report.threadCreated == 1 &&
@@ -45,6 +45,7 @@ int main() {
         report.releaseHr == 0 && report.stopHr == 0 &&
         report.resetHr == 0 && report.eventWakeups > 0 &&
         report.frames > 0 && report.workerExit == 0 &&
+        report.nativeError == 0 &&
         report.durationMs == kDurationMs;
     return ok ? 0 : 1;
 }

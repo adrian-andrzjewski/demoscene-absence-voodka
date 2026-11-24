@@ -12,7 +12,7 @@ set(VOODKA_ENGINE_AUDIO_ASM
 )
 
 set(VOODKA_ENGINE_WIN32_ASM
-    eos_replace/audio_thread_probe.asm
+    engine/platform/win32/audio_ring_worker.asm
     eos_replace/d3d11_asm_present.asm
 )
 
@@ -119,7 +119,12 @@ target_include_directories(voodka_engine_win32 PRIVATE
     "${VOODKA_GENERATED_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32"
     "${CMAKE_CURRENT_SOURCE_DIR}/eos_replace")
+target_include_directories(voodka_engine_win32 PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32")
 target_link_libraries(voodka_engine_win32 PUBLIC
     voodka_engine_core
     d3d11 dxgi ole32 kernel32)
@@ -177,6 +182,16 @@ set_source_files_properties(
     ../platform/audio_lifecycle.asm
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_abi.inc")
+set_source_files_properties(
+    ../platform/audio_lifecycle.asm
+    ../platform/audio_controller.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_audio_wasapi_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_transport_abi.inc")
+set_source_files_properties(eos_replace/audio_ring.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_transport_abi.inc")
+set_source_files_properties(engine/platform/win32/audio_ring_worker.asm PROPERTIES
+    OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_audio_wasapi_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/audio/engine_audio_transport_abi.inc")
 set_source_files_properties(../platform/win32_d3d_dispatch.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc")
 set_source_files_properties(
@@ -302,6 +317,7 @@ target_include_directories(voodka_demo_voodka PUBLIC
 )
 target_include_directories(voodka_demo_voodka PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"

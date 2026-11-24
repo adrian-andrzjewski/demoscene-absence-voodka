@@ -6,9 +6,12 @@
 BITS 64
 DEFAULT REL
 
+%include "engine_audio_wasapi_abi.inc"
+
 %define RUNTIME_STORAGE             0
 %define RUNTIME_CONTROL           288
-%define RUNTIME_REPORT            376
+%define RUNTIME_RING              224
+%define RUNTIME_WORKER_STATE      376
 %define RUNTIME_INITIALIZED       564
 %define RUNTIME_SHUTTING_DOWN     568
 %define RUNTIME_PLAYING           572
@@ -19,12 +22,11 @@ DEFAULT REL
 
 %define STORAGE_ORDER_COUNT         24
 
-%define REPORT_PUBLISHED_MODPOS   104
-%define REPORT_PUBLISHED_FRAME    108
-%define REPORT_UNDERRUN_EVENTS    120
-%define REPORT_SNAPSHOT_UPDATES   112
-%define REPORT_WORKER_EXIT         96
-%define REPORT_DEVICE_FRAMES       88
+%define STATE_STATUS                8
+%define STATE_DEVICE_FRAMES        20
+%define STATE_PUBLISHED_MODPOS     24
+%define STATE_PUBLISHED_FRAME      28
+%define STATE_SNAPSHOT_UPDATES     32
 
 extern Sleep
 extern asm_audio_runtime_state
@@ -57,7 +59,7 @@ vk_audio_backend_modpos:
         cmp     dword [rax + RUNTIME_INITIALIZED], 0
         je      .modpos_zero
         mfence
-        mov     eax, dword [rax + RUNTIME_REPORT + REPORT_PUBLISHED_MODPOS]
+        mov     eax, dword [rax + RUNTIME_WORKER_STATE + STATE_PUBLISHED_MODPOS]
         ret
 .modpos_zero:
         xor     eax, eax
@@ -80,7 +82,7 @@ vk_audio_backend_elapsed_seconds:
         cmp     dword [r10 + RUNTIME_INITIALIZED], 0
         je      .elapsed_zero
         mfence
-        mov     eax, dword [r10 + RUNTIME_REPORT + REPORT_PUBLISHED_FRAME]
+        mov     eax, dword [r10 + RUNTIME_WORKER_STATE + STATE_PUBLISHED_FRAME]
         sub     eax, dword [r10 + RUNTIME_SEEK_BASE]
         jnc     .elapsed_delta_ready
         xor     eax, eax
@@ -174,22 +176,26 @@ vk_audio_backend_self_check:
         jmp     .selfcheck_loop
 
 .selfcheck_report:
-        lea     r15, [r14 + RUNTIME_REPORT]
+        lea     r15, [r14 + RUNTIME_WORKER_STATE]
+        lea     r13, [r14 + RUNTIME_RING]
         call    vk_audio_backend_elapsed_seconds
         movq    rdx, xmm0                   ; duplicate vararg FP in GPR
-        mov     r8d, dword [r15 + REPORT_DEVICE_FRAMES]
-        mov     r9d, dword [r15 + REPORT_UNDERRUN_EVENTS]
-        mov     eax, dword [r15 + REPORT_SNAPSHOT_UPDATES]
+        mov     r8d, dword [r15 + STATE_DEVICE_FRAMES]
+        mov     r9d, dword [r13 + RING_UNDERRUN]
+        mov     eax, dword [r15 + STATE_SNAPSHOT_UPDATES]
         mov     dword [rsp + 0x20], eax
-        mov     eax, dword [r15 + REPORT_WORKER_EXIT]
+        mov     eax, dword [r15 + STATE_STATUS]
         mov     dword [rsp + 0x28], eax
         lea     rcx, [rel audio_self_check_format]
         call    vk_log_printf
 
-        cmp     dword [r15 + REPORT_UNDERRUN_EVENTS], 0
+        cmp     dword [r13 + RING_UNDERRUN], 0
         jne     .selfcheck_failed
-        cmp     dword [r15 + REPORT_WORKER_EXIT], 0
+        cmp     dword [r15 + STATE_STATUS], ENGINE_AUDIO_WASAPI_OK
+        je      .selfcheck_success
+        cmp     dword [r15 + STATE_STATUS], ENGINE_AUDIO_WASAPI_RUNNING
         jne     .selfcheck_failed
+.selfcheck_success:
         xor     eax, eax
         jmp     .selfcheck_done
 .selfcheck_failed:

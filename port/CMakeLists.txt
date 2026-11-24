@@ -873,6 +873,14 @@ if(Python3_Interpreter_FOUND)
                          --reference-map "${CMAKE_BINARY_DIR}/VOODKA_REFERENCE-$<CONFIG>.map"
                          --virtual-map "${CMAKE_BINARY_DIR}/VIRTUAL-$<CONFIG>.map")
         set_tests_properties(abi.engine_memory_selection PROPERTIES TIMEOUT 10)
+        add_test(NAME abi.engine_audio_worker_boundary
+                 COMMAND "${Python3_EXECUTABLE}"
+                         "${CMAKE_SOURCE_DIR}/tools/validate/check_engine_audio_worker_boundary.py"
+                         --dumpbin "${_voodka_dumpbin}"
+                         --engine-archive "$<TARGET_FILE:voodka_engine_win32>"
+                         --exact-map "${CMAKE_BINARY_DIR}/VOODKA-$<CONFIG>.map")
+        set_tests_properties(abi.engine_audio_worker_boundary
+                             PROPERTIES TIMEOUT 20)
     endif()
     # exact indexed frame, palette, preview, and per-present timing fixtures
     add_test(NAME renderer_contract_baseline.integrity
@@ -1452,7 +1460,7 @@ add_executable(audio_sync_probe
     tools/validate/audio_sync_probe.cpp
     platform/audio_sync.asm)
 target_compile_definitions(audio_sync_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(audio_sync_probe PRIVATE platform)
+target_include_directories(audio_sync_probe PRIVATE platform core/engine/audio)
 target_link_libraries(audio_sync_probe PRIVATE kernel32)
 add_test(NAME audio.sync COMMAND audio_sync_probe)
 set_tests_properties(audio.sync PROPERTIES TIMEOUT 10)
@@ -1464,6 +1472,7 @@ add_executable(audio_seek_probe
     platform/audio_seek.asm
     platform/audio_sync.asm)
 target_compile_definitions(audio_seek_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(audio_seek_probe PRIVATE core/engine/audio)
 target_link_libraries(audio_seek_probe PRIVATE kernel32)
 add_test(NAME audio.seek COMMAND audio_seek_probe)
 set_tests_properties(audio.seek PROPERTIES TIMEOUT 10)
@@ -1477,7 +1486,7 @@ add_executable(audio_controller_probe
     platform/audio_runtime_state.asm)
 target_compile_definitions(audio_controller_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_controller_probe PRIVATE
-    core/inc core/engine/audio)
+    core/inc core/engine/audio core/engine/platform/win32)
 target_link_libraries(audio_controller_probe PRIVATE kernel32)
 add_test(NAME audio.controller COMMAND audio_controller_probe)
 set_tests_properties(audio.controller PROPERTIES TIMEOUT 10)
@@ -1490,7 +1499,7 @@ add_executable(audio_lifecycle_probe
     platform/audio_runtime_state.asm)
 target_compile_definitions(audio_lifecycle_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_lifecycle_probe PRIVATE
-    core/inc core/engine/audio)
+    core/inc core/engine/audio core/engine/platform/win32)
 target_link_libraries(audio_lifecycle_probe PRIVATE kernel32)
 add_test(NAME audio.lifecycle COMMAND audio_lifecycle_probe)
 set_tests_properties(audio.lifecycle PROPERTIES TIMEOUT 10)
@@ -1504,7 +1513,7 @@ add_executable(audio_seek_controller_probe
     platform/audio_runtime_state.asm)
 target_compile_definitions(audio_seek_controller_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_seek_controller_probe PRIVATE
-    core/inc core/engine/audio)
+    core/inc core/engine/audio core/engine/platform/win32)
 target_link_libraries(audio_seek_controller_probe PRIVATE kernel32)
 add_test(NAME audio.seek_controller COMMAND audio_seek_controller_probe)
 set_tests_properties(audio.seek_controller PROPERTIES TIMEOUT 10)
@@ -1619,6 +1628,7 @@ add_executable(audio_workers_probe
     tools/validate/audio_workers_probe.cpp
     platform/audio_workers.asm)
 target_compile_definitions(audio_workers_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(audio_workers_probe PRIVATE core/engine/audio)
 target_link_libraries(audio_workers_probe PRIVATE kernel32)
 add_test(NAME audio.workers COMMAND audio_workers_probe)
 set_tests_properties(audio.workers PROPERTIES TIMEOUT 10)
@@ -1667,15 +1677,17 @@ target_link_libraries(audio_wasapi_asm_probe PRIVATE
     voodka_engine_win32 ole32 kernel32)
 add_test(NAME audio.wasapi_asm_probe COMMAND audio_wasapi_asm_probe)
 
-# Phase 2H feasibility gate: the NASM worker owns its COM apartment, WASAPI
-# interfaces, callback event, render loop, stop signal, and teardown. It writes
-# silence until the tracker mixer is connected behind the production switch.
+# Toolset timed harness around the production Engine.Platform.Win32 worker.
+# Engine owns COM/WASAPI and the ring consumer; validation owns duration,
+# synthetic silence/PCM modes, reports, and the optional borrowed-buffer tap.
 add_executable(audio_thread_asm_probe
-    tools/validate/audio_thread_asm_probe.cpp)
+    tools/validate/audio_thread_asm_probe.cpp
+    tools/validate/audio_thread_probe_host.cpp)
 target_compile_definitions(audio_thread_asm_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_thread_asm_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/tools/validate")
+    "${CMAKE_SOURCE_DIR}/tools/validate"
+    core/engine/audio core/engine/platform/win32)
 target_link_libraries(audio_thread_asm_probe PRIVATE
     voodka_engine_win32 ole32 kernel32)
 add_test(NAME audio.thread_asm_probe COMMAND audio_thread_asm_probe)
@@ -1689,11 +1701,13 @@ add_test(NAME audio.thread_asm_probe COMMAND audio_thread_asm_probe)
 # Keep this probe's libxmp dependency because it validates the reference PCM
 # and timeline contract independently of the production selection.
 add_executable(audio_pcm_thread_probe
-    tools/validate/audio_pcm_thread_probe.cpp)
+    tools/validate/audio_pcm_thread_probe.cpp
+    tools/validate/audio_thread_probe_host.cpp)
 target_compile_definitions(audio_pcm_thread_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_pcm_thread_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/tools/validate")
+    "${CMAKE_SOURCE_DIR}/tools/validate"
+    core/engine/audio core/engine/platform/win32)
 target_link_libraries(audio_pcm_thread_probe PRIVATE
     voodka_engine_win32 ole32 kernel32)
 add_test(NAME audio.pcm_thread_probe
@@ -1707,11 +1721,13 @@ add_test(NAME audio.pcm_thread_probe
 # The production executable now uses the dedicated assembly audio service;
 # these probes remain independent oracle and long-run synchronization gates.
 add_executable(audio_live_wasapi_probe
-    tools/validate/audio_live_wasapi_probe.cpp)
+    tools/validate/audio_live_wasapi_probe.cpp
+    tools/validate/audio_thread_probe_host.cpp)
 target_compile_definitions(audio_live_wasapi_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_live_wasapi_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/tools/validate")
+    "${CMAKE_SOURCE_DIR}/tools/validate"
+    core/engine/audio core/engine/platform/win32)
 target_link_libraries(audio_live_wasapi_probe PRIVATE
     voodka_engine_win32 ole32 kernel32)
 add_test(NAME audio.live_wasapi_probe
@@ -1925,6 +1941,7 @@ set(VOODKA_INTEGRATION_TESTS
     engine.memory_exact
     engine.memory_reference
     abi.engine_memory_selection
+    abi.engine_audio_worker_boundary
     win32.input_abi
     win32.music_path
     win32.d3d_dispatch
