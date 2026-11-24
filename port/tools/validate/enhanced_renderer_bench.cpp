@@ -137,6 +137,16 @@ const char* colorSpaceName(uint32_t colorSpace) {
     }
 }
 
+const char* buildConfigurationName() {
+#if defined(NDEBUG)
+    return "Release";
+#elif defined(_DEBUG)
+    return "Debug";
+#else
+    return "non-Release";
+#endif
+}
+
 const char* filterBackendName(uint32_t backend) {
     switch (backend) {
     case VK_ENHANCED_SIMD_BACKEND_SCALAR: return "scalar";
@@ -472,6 +482,7 @@ struct AAModeSummary {
     uint64_t checksum = 0;
     bool haveChecksum = false;
     std::vector<double> frameTimes;
+    std::vector<double> batchTimes;
     std::vector<double> setupTimes;
     std::vector<double> rasterTimes;
     std::vector<double> shadingTimes;
@@ -488,9 +499,10 @@ bool measureAAModes(const char* cpu, uint32_t logicalProcessors,
         {"coverage4", 1, VK_ENHANCED_AA_COVERAGE4, 0},
         {"adaptive", 1, VK_ENHANCED_AA_ADAPTIVE, 262144},
     }};
-    std::puts("cpu,color_space,logical_processors,mode,scale,workers,pairs,frames,p50_total_ms,p95_total_ms,setup_p50_ms,raster_p50_ms,material_worker_p50_ms,resolve_p50_ms,coverage_tests,covered_samples,shaded_samples,selected_pixels,edge_candidates,high_variance_candidates,refinement_requested,refinement_granted,refinement_budget,budget_saturated,allocation_bytes,fallback,checksum");
+    std::puts("cpu,color_space,logical_processors,mode,scale,workers,pairs,frames,p50_total_ms,p95_total_ms,setup_p50_ms,raster_p50_ms,material_worker_p50_ms,resolve_p50_ms,coverage_tests,covered_samples,shaded_samples,selected_pixels,edge_candidates,high_variance_candidates,refinement_requested,refinement_granted,refinement_budget,budget_saturated,allocation_bytes,fallback,checksum,batch_mad_total_ms");
     for (AAModeSummary& summary : summaries) {
         summary.frameTimes.reserve(kAAModePairs * 64u);
+        summary.batchTimes.reserve(kAAModePairs);
         summary.setupTimes.reserve(kAAModePairs);
         summary.rasterTimes.reserve(kAAModePairs);
         summary.shadingTimes.reserve(kAAModePairs);
@@ -532,6 +544,7 @@ bool measureAAModes(const char* cpu, uint32_t logicalProcessors,
             }
             summary.checksum = result.checksum;
             summary.haveChecksum = true;
+            summary.batchTimes.push_back(result.nanosecondsPerFrame / 1.0e6);
             summary.frameTimes.insert(summary.frameTimes.end(),
                 result.frameMilliseconds.begin(), result.frameMilliseconds.end());
             summary.setupTimes.push_back(result.timingStats.setup_wall_ns / 1.0e6);
@@ -545,7 +558,7 @@ bool measureAAModes(const char* cpu, uint32_t logicalProcessors,
 
     for (const AAModeSummary& summary : summaries) {
         const BatchResult& result = summary.last;
-        std::printf("\"%s\",%s,%u,%s,%u,1,%u,%llu,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%u,%016llx\n",
+        std::printf("\"%s\",%s,%u,%s,%u,1,%u,%llu,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%u,%016llx,%.4f\n",
             cpu, colorSpaceName(g_colorSpace), logicalProcessors, summary.name,
             summary.scale, kAAModePairs,
             static_cast<unsigned long long>(summary.frameTimes.size()),
@@ -572,7 +585,9 @@ bool measureAAModes(const char* cpu, uint32_t logicalProcessors,
             static_cast<unsigned long long>(
                 result.aaStats.allocation_high_water),
             result.aaStats.fallback,
-            static_cast<unsigned long long>(summary.checksum));
+            static_cast<unsigned long long>(summary.checksum),
+            medianAbsoluteDeviation(summary.batchTimes,
+                                    median(summary.batchTimes)));
     }
     return vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0;
 }
@@ -1881,52 +1896,50 @@ int main(int argc, char** argv) {
 
     if (tileSweep) {
         std::fprintf(stderr,
-            "Enhanced renderer tile sweep: CPU=%s logical=%u build=%s color-space=%s pairs=%u\n",
+            "Enhanced renderer tile sweep: CPU=%s logical=%u build=%s color-space=%s "
+            "renderer=enhanced-reference audio=disabled warmup_frames=%u pairs=%u "
+            "qpc_hz=%lld output_validation=byte-exact-pixels-checksum-work\n",
             cpu, logicalProcessors,
-#if defined(NDEBUG)
-            "Release",
-#else
-            "non-Release",
-#endif
-            colorSpaceName(g_colorSpace), kTileSweepPairs);
+            buildConfigurationName(), colorSpaceName(g_colorSpace),
+            kWarmupFrames, kTileSweepPairs,
+            static_cast<long long>(g_qpcFrequency.QuadPart));
         return measureTileSweep(cpu, logicalProcessors, workload) ? 0 : 1;
     }
 
     if (outputModes) {
         std::fprintf(stderr,
-            "Enhanced renderer output-mode benchmark: CPU=%s logical=%u build=%s color-space=%s samples=%u workers=1\n",
+            "Enhanced renderer output-mode benchmark: CPU=%s logical=%u build=%s "
+            "color-space=%s renderer=enhanced-reference audio=disabled "
+            "warmup_frames=%u samples=%u strategy=sequential-unpaired "
+            "qpc_hz=%lld output_validation=repeat-checksum\n",
             cpu, logicalProcessors,
-#if defined(NDEBUG)
-            "Release",
-#else
-            "non-Release",
-#endif
-            colorSpaceName(g_colorSpace), kOutputModeSamples);
+            buildConfigurationName(), colorSpaceName(g_colorSpace),
+            kWarmupFrames, kOutputModeSamples,
+            static_cast<long long>(g_qpcFrequency.QuadPart));
         return measureOutputModes(cpu, logicalProcessors, workload) ? 0 : 1;
     }
 
     if (aaBenchmark) {
         std::fprintf(stderr,
-            "Enhanced renderer AA benchmark: CPU=%s logical=%u build=%s color-space=%s pairs=%u workers=1\n",
+            "Enhanced renderer AA benchmark: CPU=%s logical=%u build=%s "
+            "color-space=%s renderer=enhanced-reference audio=disabled "
+            "warmup_frames=%u order-balanced-blocks=%u qpc_hz=%lld "
+            "output_validation=repeat-checksum uncertainty=median+p95+batch-MAD\n",
             cpu, logicalProcessors,
-#if defined(NDEBUG)
-            "Release",
-#else
-            "non-Release",
-#endif
-            colorSpaceName(g_colorSpace), kAAModePairs);
+            buildConfigurationName(), colorSpaceName(g_colorSpace),
+            kWarmupFrames, kAAModePairs,
+            static_cast<long long>(g_qpcFrequency.QuadPart));
         return measureAAModes(cpu, logicalProcessors, workload) ? 0 : 1;
     }
 
     std::fprintf(stderr,
-        "Enhanced renderer benchmark: CPU=%s logical=%u build=%s color-space=%s QPC=%lldHz\n",
+        "Enhanced renderer benchmark: CPU=%s logical=%u build=%s color-space=%s "
+        "renderer=enhanced-reference audio=disabled warmup_frames=%u "
+        "paired_batches=%u qpc_hz=%lld output_validation=parallel-and-repeat-checksum\n",
         cpu, logicalProcessors,
-#if defined(NDEBUG)
-        "Release",
-#else
-        "non-Release",
-#endif
+        buildConfigurationName(),
         colorSpaceName(g_colorSpace),
+        kWarmupFrames, kPairs,
         static_cast<long long>(g_qpcFrequency.QuadPart));
     std::puts("cpu,color_space,logical_processors,scale,width,height,workload,requested_workers,effective_workers,median_ms_per_frame,mad_ms_per_frame,median_speedup,mad_speedup,configure_ms,checksum,primitive_count,tile_count,covered_samples,shaded_samples,nearest_samples,bilinear_samples,indexed_texel_reads");
 

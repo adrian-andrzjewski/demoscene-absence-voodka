@@ -73,6 +73,17 @@ function Get-Percentile([double[]]$Values, [double]$Percentile) {
 
 function Convert-ToHexModPos([uint32]$Value) { return "0x{0:X4}" -f $Value }
 
+function Get-Sha256Hex([string]$Path) {
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        return [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '')
+    } finally {
+        $stream.Dispose()
+        $algorithm.Dispose()
+    }
+}
+
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 if ([string]::IsNullOrWhiteSpace($Executable)) {
     $Executable = Join-Path $repoRoot "port\build\Release\bin\Release\VOODKA_REFERENCE.exe"
@@ -119,6 +130,50 @@ $modes = @($modes | Where-Object { $ModeNames -contains $_.Name })
 $commonEnhanced = @("--enhanced-depth=$DepthMode", "--enhanced-filter=bilinear", "--enhanced-workers=$Workers", "--enhanced-color-space=display")
 $oldNoAudio = [Environment]::GetEnvironmentVariable("VOODKA_NOAUDIO", "Process")
 $exeDirectory = Split-Path -Parent $Executable
+$configuration = Split-Path -Leaf $exeDirectory
+if ($configuration -notin @("Debug", "Release", "RelWithDebInfo", "MinSizeRel")) {
+    $configuration = "unknown"
+}
+$runMetadata = [ordered]@{
+    schema_version = 1
+    started_utc = [DateTime]::UtcNow.ToString("o")
+    host = [ordered]@{
+        computer_name = [Environment]::MachineName
+        os = [Environment]::OSVersion.VersionString
+        logical_processors = [Environment]::ProcessorCount
+        process_architecture = [Environment]::GetEnvironmentVariable("PROCESSOR_ARCHITECTURE")
+    }
+    build = [ordered]@{
+        configuration = $configuration
+        configuration_source = "executable parent directory"
+        executable = $Executable
+        executable_sha256 = Get-Sha256Hex $Executable
+    }
+    workload = [ordered]@{
+        scenarios = @($scenarios | ForEach-Object { $_.Name })
+        renderer_modes = @($modes | ForEach-Object { $_.Name })
+        adaptive_budget = $AdaptiveBudget
+        enhanced_depth = $DepthMode
+        enhanced_workers = $Workers
+        tile_size = $TileSize
+        coarse_tile_reject = [bool]$CoarseTileReject
+        tile_profile = [bool]$TileProfile
+    }
+    audio = "libxmp selected by CLI; output device disabled by VOODKA_NOAUDIO=1"
+    sampling = [ordered]@{
+        repetitions_per_mode = $Repetitions
+        warmup_renderer_frames = 30
+        mode_runs_interleaved = $false
+        paired_timing_samples = $false
+        note = "Use matched timeline keys for cross-mode output checks; do not infer paired timing."
+    }
+    output_validation = [ordered]@{
+        cross_mode = "palette FNV-1a hashes match exact at common VBL/ModPos keys"
+        repeated_mode = "index and palette FNV-1a hashes match across repetitions at common keys"
+        cross_renderer_pixel_identity = $false
+    }
+}
+$runMetadata | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $OutputDirectory "run-metadata.json") -Encoding UTF8
 $allFrames = [System.Collections.Generic.List[object]]::new()
 $allRuns = [System.Collections.Generic.List[object]]::new()
 

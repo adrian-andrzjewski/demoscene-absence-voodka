@@ -433,11 +433,48 @@ ctest --test-dir port\build\Release -C Release --output-on-failure -L "^performa
 ```
 
 The CPU benchmark is skipped when AVX2 or Windows YMM state is unavailable.
+It reports host, CPU, logical processors, build, QPC frequency, renderer-kernel
+mode, and disabled audio, then performs two alternating warmup pairs and seven
+alternating scalar/AVX2 sample pairs. Median and MAD are reported; byte-exact
+preflight and post-sample comparisons gate transform, visibility, and P7-mix
+results.
+
 `vr_world_loop_selftest --benchmark` reports P2/P5 profile traversal cost in
 trace mode using the real world tables; it includes visibility, sorting, and
 dispatch checks but excludes object preparation, face drawing, and
-rasterization. Benchmark completion has no automatic speedup threshold; retain
-its output and compare the same workload, build type, and host before making a
+rasterization. Before timing, it runs independent legacy and P2/P5 profile
+cross-checks. It reports host, build, 64 warmup iterations, seven measurement
+batches, median/MAD, and a repeatable trace checksum. There is only one
+implementation under measurement, so its batches are unpaired and it reports no
+relative speedup.
+
+`enhanced_renderer_bench` records CPU, logical processors, build, color
+space, QPC, renderer/audio mode, warmup, sampling protocol, output validation,
+and uncertainty in its mode-specific headers and result rows. The default
+worker comparison uses nine alternating paired batches, MAD, and matching
+pixel checksums. The tile sweep uses five paired batches and byte-exact pixel,
+checksum, and work checks. The output-mode sweep uses five sequential samples
+per mode, MAD, and stable per-mode checksums; output formats are not expected
+to have equal checksums. The AA mode sweep uses three order-balanced blocks,
+reports per-frame p50/p95 and batch MAD, and requires stable checksums with no
+fallback or budget violation.
+
+The `aa_benchmark.ps1` scene matrix writes
+`run-metadata.json`, `summary.csv`, and `frames.csv` beside its captures. Its
+metadata records the host, build configuration and executable SHA-256, audio
+device suppression, selected modes and scenarios, repetitions, and warmup
+policy. It validates exact/candidate palette hashes at common VBL/ModPos keys
+and repeated index/palette hashes; the different renderers are not required to
+produce identical indexed pixels. Runs are sequential rather than interleaved,
+so their timing summaries are not paired samples.
+
+Candidate probes such as `geometry.simd_candidates`,
+`geometry.perspective_candidates`, and the P4 math/raster checks remain Unit
+tests because independent output equality is their acceptance contract. Any
+timings they print are diagnostic only. `compress_assets.py --benchmark` is a
+codec-size/decoder-footprint comparison, not a runtime performance claim.
+Benchmark completion has no automatic speedup threshold; retain the report and
+compare equivalent workloads, build types, and hosts before making a
 performance claim. Scene smoke tests retain their `runtime-stability` label
 only.
 

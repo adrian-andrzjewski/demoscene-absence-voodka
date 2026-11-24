@@ -6,11 +6,16 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <Windows.h>
 #include "../../core/engine/render_state.h"
 #include "../../demo/voodka/render/demo_render_contract.h"
 
@@ -163,6 +168,8 @@ static void check_profile_rejections() {
     std::free(base);
 }
 
+static void run_case();
+
 static int benchmark_profile(const char* label,
                             const VoodkaVrWorldProfileV1& profile,
                             const int32_t* sourceWorld, int count) {
@@ -200,6 +207,7 @@ static int benchmark_profile(const char* label,
         }
     }
 
+    const std::vector<int32_t> expectedTrace = trace;
     std::vector<double> nanosecondsPerFrame;
     nanosecondsPerFrame.reserve(kSamples);
     for (int sample = 0; sample < kSamples; ++sample) {
@@ -214,22 +222,70 @@ static int benchmark_profile(const char* label,
         const auto elapsed = std::chrono::steady_clock::now() - start;
         nanosecondsPerFrame.push_back(
             std::chrono::duration<double, std::nano>(elapsed).count() / iterations);
+        if (trace != expectedTrace) {
+            std::fprintf(stderr, "%s: benchmark output changed after sample %d\n", label, sample + 1);
+            std::free(base);
+            return 1;
+        }
     }
 
     std::sort(nanosecondsPerFrame.begin(), nanosecondsPerFrame.end());
+    const double medianNs = nanosecondsPerFrame[kSamples / 2];
+    std::vector<double> deviations;
+    deviations.reserve(kSamples);
+    for (const double sample : nanosecondsPerFrame)
+        deviations.push_back(std::abs(sample - medianNs));
+    std::sort(deviations.begin(), deviations.end());
     uint64_t checksum = 1469598103934665603ull;
     for (int32_t value : trace) {
         checksum = (checksum ^ static_cast<uint32_t>(value)) * 1099511628211ull;
     }
-    const double medianNs = nanosecondsPerFrame[kSamples / 2];
-    std::printf("world_profile_bench: %s records=%d median_ns/frame=%.1f frames/s=%.1f trace=%016llx\n",
-                label, count, medianNs, 1.0e9 / medianNs,
+    std::printf("world_profile_bench: %s records=%d warmup_iterations=%d samples=%d "
+                "frames_per_sample=%d strategy=repeated-unpaired "
+                "median_ns/frame=%.1f mad_ns/frame=%.1f frames/s=%.1f "
+                "output_repeatability=pass trace=%016llx\n",
+                label, count, kWarmupIterations, kSamples, iterations,
+                medianNs, deviations[kSamples / 2], 1.0e9 / medianNs,
                 static_cast<unsigned long long>(checksum));
     std::free(base);
     return 0;
 }
 
 static int run_benchmarks() {
+    failures = 0;
+    virsort_shift = 0;
+    run_case();
+    virsort_shift = 4;
+    run_case();
+    virsort_shift = 0;
+    run_profile_case("benchmark.preflight.p2",
+                     vk_vr_world_profile_p2,
+                     vk_swiatynia_city_world,
+                     vk_swiatynia_city_worldsobjects);
+    run_profile_case("benchmark.preflight.p5",
+                     vk_vr_world_profile_p5,
+                     torus_ustep_village_world,
+                     torus_ustep_village_worldsobjects);
+    check_profile_rejections();
+    if (failures != 0) {
+        std::fprintf(stderr, "world_profile_bench: correctness preflight failed (%d failures)\n", failures);
+        return 1;
+    }
+
+    char host[MAX_COMPUTERNAME_LENGTH + 1]{};
+    DWORD hostLength = static_cast<DWORD>(sizeof(host));
+    if (!GetComputerNameA(host, &hostLength)) std::snprintf(host, sizeof(host), "unknown");
+#if defined(NDEBUG)
+    constexpr const char* kBuild = "Release";
+#elif defined(_DEBUG)
+    constexpr const char* kBuild = "Debug";
+#else
+    constexpr const char* kBuild = "non-Release";
+#endif
+    std::printf("world_profile_bench: host=%s build=%s renderer=shared-vr-world-traversal "
+                "audio=not-applicable correctness_preflight=legacy+P2+P5 output=trace "
+                "paired_comparison=unavailable-single-implementation uncertainty=median+MAD\n",
+                host, kBuild);
     vk_make_camera_matrix(0, 0, 0);
     cam_cameraX = 0;
     cam_cameraY = 0;
