@@ -17,6 +17,7 @@ DEFAULT REL
 %include "pal.inc"
 %include "vodka.inc"
 %include "render_state.inc"
+%include "demo_render_contract.inc"
 
 extern _screen
 extern _scr_Addr

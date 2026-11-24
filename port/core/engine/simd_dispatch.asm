@@ -11,8 +11,6 @@ global vk_simd_transform_enabled
 vk_simd_transform_enabled: resd 1
 global vk_simd_visibility_enabled
 vk_simd_visibility_enabled: resd 1
-global vk_simd_p7_mix_enabled
-vk_simd_p7_mix_enabled: resd 1
 simd_features:          resd 4
 
 section .text
@@ -100,7 +98,6 @@ vk_simd_init:
         mov     dword [rel vk_simd_selected], 0
         mov     dword [rel vk_simd_transform_enabled], 0
         mov     dword [rel vk_simd_visibility_enabled], 0
-        mov     dword [rel vk_simd_p7_mix_enabled], 0
 
         xor     eax, eax
         cpuid
@@ -151,15 +148,12 @@ vk_simd_init:
         je      .return_backend
         cmp     r12d, 2
         je      .enable_all
-        ; Auto policy is based on the paired Release benchmark: the P7
-        ; contiguous mix wins decisively, while AoS transform/visibility
-        ; gather/scatter kernels are slower and remain scalar.
-        mov     dword [rel vk_simd_p7_mix_enabled], 1
+        ; Keep the slower AoS transform/visibility candidates scalar. A
+        ; measured kernel wrapper may consume vk_simd_selected independently.
         jmp     .return_backend
 .enable_all:
         mov     dword [rel vk_simd_transform_enabled], 1
         mov     dword [rel vk_simd_visibility_enabled], 1
-        mov     dword [rel vk_simd_p7_mix_enabled], 1
 .return_backend:
         mov     eax, [rel vk_simd_selected]
 .done:
@@ -176,7 +170,6 @@ vk_simd_set_backend_for_test:
         mov     [rel vk_simd_selected], ecx
         mov     [rel vk_simd_transform_enabled], ecx
         mov     [rel vk_simd_visibility_enabled], ecx
-        mov     [rel vk_simd_p7_mix_enabled], ecx
 .ignore:
         ret
 

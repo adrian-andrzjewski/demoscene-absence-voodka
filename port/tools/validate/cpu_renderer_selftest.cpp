@@ -1,5 +1,6 @@
 // Deterministic exactness checks for the scalar/AVX2 CPU renderer kernels.
 #include "cpu_renderer.h"
+#include "p7_mix.h"
 
 #include <array>
 #include <cstdint>
@@ -12,7 +13,6 @@ extern "C" int32_t cam_matrix[16];
 extern "C" int32_t cam_cameraX, cam_cameraY, cam_cameraZ;
 extern "C" uint32_t vk_simd_transform_enabled;
 extern "C" uint32_t vk_simd_visibility_enabled;
-extern "C" uint32_t vk_simd_p7_mix_enabled;
 
 namespace {
 
@@ -247,14 +247,14 @@ int main() {
     if (autoBackend < 0) fail("auto backend initialization failed");
     if (autoBackend == 1 &&
         (vk_simd_transform_enabled != 0 || vk_simd_visibility_enabled != 0 ||
-         vk_simd_p7_mix_enabled != 1))
-        fail("auto policy must promote only the measured P7 mix kernel");
+         vk_simd_selected != 1))
+        fail("auto policy selected the wrong backend or enabled slower kernels");
     if (autoBackend == 0 &&
         (vk_simd_transform_enabled != 0 || vk_simd_visibility_enabled != 0 ||
-         vk_simd_p7_mix_enabled != 0))
-        fail("scalar auto fallback enabled a SIMD kernel");
+         vk_simd_selected != 0))
+        fail("scalar auto fallback selected AVX2 or enabled a SIMD kernel");
     if (vk_simd_init(VK_CPU_RENDERER_SCALAR) != 0 ||
-        vk_simd_transform_enabled || vk_simd_visibility_enabled || vk_simd_p7_mix_enabled)
+        vk_simd_transform_enabled || vk_simd_visibility_enabled || vk_simd_selected)
         fail("forced scalar request enabled a SIMD kernel");
     if (failures != 0) return 1;
 
@@ -268,7 +268,7 @@ int main() {
         return 77;
     }
     if (vk_simd_transform_enabled != 1 || vk_simd_visibility_enabled != 1 ||
-        vk_simd_p7_mix_enabled != 1)
+        vk_simd_selected != 1)
         fail("forced AVX2 request did not enable all candidate kernels");
     checkTransformAndVisibility(true);
     checkP7Mix(true);

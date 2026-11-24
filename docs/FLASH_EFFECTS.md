@@ -298,7 +298,7 @@ would reduce the effective rate and change scene/audio timing.
 | tunel + wygibasy (P3) `flesze` | `port/core/parts/p3.asm` | Exact static 64-pair mask and source's zero-write behavior; `pal_flash_current` |
 | processorek Nevosolek (P4) `brum`/`tablica` | `port/core/parts/p4.asm` | `pal_flash(white, pic_pal, 2)` after the source table/latch tests |
 | torus ustep village (P5) scene-3/4 `intro_fade` | `port/core/parts/p5.asm:intro_fade` | `pal_flash_brighten` plus two restore-only `v_sync` calls |
-| gratki + woda (P7) phase setup | `port/core/parts/p7.asm:PHASE_BODY` and phase 7 | `pal_flash(white, _paleta, 1)` at each source phase setup |
+| gratki + woda (P7) phase setup | `port/demo/voodka/scenes/p7/p7.asm:PHASE_BODY` and phase 7 | `pal_flash(white, _paleta, 1)` at each source phase setup |
 | nad czerwonym lampa (P8) `brum`/`tablica` | `port/core/parts/p8_more.asm:brum` | `pal_flash(bialy, white, 1)` after the one-shot latch test |
 
 The source palette names are not interchangeable:

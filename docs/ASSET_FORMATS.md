@@ -474,7 +474,7 @@ ripple state** (copied verbatim into `_bufor1`; measured value range
 `woda.dat` (`mieszanie`). Phase order: camorra, poison, substanc, tcman,
 hypnotiz, **motion (6th), pulse (7th)**.
 
-Port: `inc/water.inc` (gratki + woda (P7)), `demo/voodka/scenes/p5/water.p5.inc` (torus ustep village (P5)), `demo/voodka/scenes/p2/water.p2.inc`
+Port: `demo/voodka/scenes/p7/water.p7.inc` (gratki + woda (P7)), `demo/voodka/scenes/p5/water.p5.inc` (torus ustep village (P5)), `demo/voodka/scenes/p2/water.p2.inc`
 (swiatynia city (P2) — added 2026-08-05, replacing a gratki + woda (P7) engine reuse that sampled the wrong
 picture and never installed `absence.pal`). Deliberate deviations, all
 documented in-code: row/col clamps instead of the original's out-of-grid DOS
@@ -484,7 +484,7 @@ bytes past the 64,000-byte frame — fixed). The propagation sum itself keeps
 the original's 16-bit signed `ax/dx` arithmetic: an earlier port used 32-bit
 `movzx` loads that zero-extended negative ripple values into large positives,
 corrupting the average/diff/damping into full-field noise — fixed 2026-08-05
-in both `inc/water.inc` and `demo/voodka/scenes/p5/water.p5.inc` (swiatynia city (P2) already used `ax`/`dx`).
+in both `demo/voodka/scenes/p7/water.p7.inc` and `demo/voodka/scenes/p5/water.p5.inc` (swiatynia city (P2) already used `ax`/`dx`).
 
 ### 5.5 Sine tables
 
@@ -668,7 +668,7 @@ sun sprite present and animating; processorek Nevosolek (P4) outro presents the 
 **Fixed during this audit:** tunel + wygibasy (P3) `make_pal` 8-bit clamp; swiatynia city (P2) water engine
 rewritten faithful (was a gratki + woda (P7) engine reuse, wrong pic, no palette); torus ustep village (P5)
 `vodka 72` sun load; torus ustep village (P5) RIP drop injection (with the original's duplicate
-`+256` poke); water.inc 99-row loop; processorek Nevosolek/nad czerwonym lampa (P4/P8) outro presents; palette 6→8-bit
+`+256` poke); P7's 99-row water loop; processorek Nevosolek/nad czerwonym lampa (P4/P8) outro presents; palette 6→8-bit
 rounding; part-5 seek boundary 0x1200→0x1400; gratki (P6) dword→word ModPos compare;
 loader UV-block comments (per-vertex, not per-face).
 

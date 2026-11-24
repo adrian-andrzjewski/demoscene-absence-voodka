@@ -27,6 +27,18 @@
 %define VRWP_ANGLE_OFFSET                    76
 
 ; Demo scene pass, visibility, composite-mesh and indexed-effect contracts.
+; P6/P7 worker scratch tails follow Engine's generic VoodkaRenderEffect record.
+; Keep their field layout here because only Demo scene kernels consume them.
+%define P6_STATE                            RE_SIZE
+%define P6_BUMP_X                           0
+%define P6_BUMP_Y                           4
+%define P6_BUMP_X_BASE                      8
+%define P6_BUMP_Y_BASE                      12
+%define P7_STATE                            RE_SIZE
+%define P7_WATER_X                          0
+%define P7_WATER_Y                          2
+%define P7_INNER_WATER                      4
+
 %define VK_RENDER_PASS_PLAN_VERSION_1        1
 %define VK_RENDER_PASS_PLAN_V1_SIZE          24
 %define VK_RENDER_PASS_STEP_VERSION_1        1

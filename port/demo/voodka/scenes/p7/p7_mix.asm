@@ -4,7 +4,7 @@
 BITS 64
 DEFAULT REL
 
-extern vk_simd_p7_mix_enabled
+extern vk_simd_selected
 
 section .text
 global vk_p7_mix
@@ -14,7 +14,7 @@ global vk_p7_mix_avx2
 ; void vk_p7_mix(uint8_t* dst, const uint8_t* overlay,
 ;                const uint8_t* base, uint32_t count)
 vk_p7_mix:
-        cmp     dword [rel vk_simd_p7_mix_enabled], 0
+        cmp     dword [rel vk_simd_selected], 0
         je      vk_p7_mix_scalar
         cmp     r9d, 32
         jb      vk_p7_mix_scalar

@@ -420,6 +420,7 @@ add_test(NAME vvis.crosscheck COMMAND vvis_selftest)
 add_executable(cpu_renderer_selftest tools/validate/cpu_renderer_selftest.cpp)
 target_include_directories(cpu_renderer_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7"
     "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(cpu_renderer_selftest PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME cpu_renderer.crosscheck COMMAND cpu_renderer_selftest)
@@ -499,7 +500,9 @@ endif()
 # QPC microbenchmark for paired scalar/AVX2 timings. Run in Release after build;
 # it does not gate correctness tests or change backend policy automatically.
 add_executable(cpu_renderer_bench tools/validate/cpu_renderer_bench.cpp)
-target_include_directories(cpu_renderer_bench PRIVATE "${CMAKE_SOURCE_DIR}/core/engine")
+target_include_directories(cpu_renderer_bench PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7")
 target_link_libraries(cpu_renderer_bench PRIVATE voodka_runtime_test_support kernel32)
 
 # vprep_selftest: VR object-prepare pipeline (PrepareObjectVirtual ->

@@ -106,6 +106,16 @@ int main() {
         ABI_OFFSET(VoodkaRenderWorkerContext, reserved),
         ABI_OFFSET(VoodkaRenderWorkerContext, scratch),
 
+        VK_DEMO_P6_STATE_OFFSET,
+        ABI_OFFSET(VoodkaDemoP6ScratchState, bump_x),
+        ABI_OFFSET(VoodkaDemoP6ScratchState, bump_y),
+        ABI_OFFSET(VoodkaDemoP6ScratchState, bump_x_base),
+        ABI_OFFSET(VoodkaDemoP6ScratchState, bump_y_base),
+        VK_DEMO_P7_STATE_OFFSET,
+        ABI_OFFSET(VoodkaDemoP7ScratchState, water_x),
+        ABI_OFFSET(VoodkaDemoP7ScratchState, water_y),
+        ABI_OFFSET(VoodkaDemoP7ScratchState, inner_water),
+
         static_cast<uint32_t>(sizeof(VoodkaVrWorldProfileV1)),
         VK_VR_WORLD_PROFILE_VERSION_1,
         ABI_OFFSET(VoodkaVrWorldProfileV1, size),

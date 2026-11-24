@@ -75,6 +75,10 @@ enum {
     VK_RENDER_PASS_OP_FRAME_PRESENT = 23,
     VK_RENDER_PASS_OP_SCENE_OUTRO = 24,
     VK_RENDER_PASS_OP_PAGE_ADVANCE = 25,
+    VK_DEMO_P6_STATE_OFFSET = sizeof(VoodkaRenderEffect),
+    VK_DEMO_P6_STATE_SIZE = 16,
+    VK_DEMO_P7_STATE_OFFSET = sizeof(VoodkaRenderEffect),
+    VK_DEMO_P7_STATE_SIZE = 6,
     VK_RENDER_PASS_CONTENT_OPAQUE = 1,
     VK_RENDER_PASS_CONTENT_CUTOUT = 2,
     VK_RENDER_PASS_CONTENT_BLENDED = 3,
@@ -265,6 +269,22 @@ typedef struct VoodkaRenderIndexedCompatibilityProfileV1 {
     uint32_t reserved;
 } VoodkaRenderIndexedCompatibilityProfileV1;
 
+// Scene-owned worker scratch appended after the generic effect descriptor.
+// These records remain private Demo data even though the worker allocation is
+// supplied by Engine.
+typedef struct VoodkaDemoP6ScratchState {
+    int32_t bump_x;
+    int32_t bump_y;
+    int32_t bump_x_base;
+    int32_t bump_y_base;
+} VoodkaDemoP6ScratchState;
+
+typedef struct VoodkaDemoP7ScratchState {
+    uint16_t water_x;
+    uint16_t water_y;
+    uint8_t inner_water;
+} VoodkaDemoP7ScratchState;
+
 // Demo-owned contract for the shared P2/P5 world walk. Offsets are byte
 // offsets in world records and object/texture tables. Version 1 occupies
 // 80 bytes; the renderer reads only fields covered by `size`.
@@ -323,6 +343,15 @@ extern const VoodkaVrWorldProfileV1 vk_vr_world_profile_p5;
 }
 
 static_assert(sizeof(VoodkaVrWorldProfileV1) == VK_VR_WORLD_PROFILE_V1_SIZE);
+static_assert(VK_DEMO_P6_STATE_OFFSET == sizeof(VoodkaRenderEffect));
+static_assert(VK_DEMO_P7_STATE_OFFSET == sizeof(VoodkaRenderEffect));
+static_assert(sizeof(VoodkaDemoP6ScratchState) == VK_DEMO_P6_STATE_SIZE);
+static_assert(offsetof(VoodkaDemoP6ScratchState, bump_y) == 4);
+static_assert(offsetof(VoodkaDemoP6ScratchState, bump_x_base) == 8);
+static_assert(offsetof(VoodkaDemoP6ScratchState, bump_y_base) == 12);
+static_assert(sizeof(VoodkaDemoP7ScratchState) == VK_DEMO_P7_STATE_SIZE);
+static_assert(offsetof(VoodkaDemoP7ScratchState, water_y) == 2);
+static_assert(offsetof(VoodkaDemoP7ScratchState, inner_water) == 4);
 static_assert(offsetof(VoodkaVrWorldProfileV1, size) == 0);
 static_assert(offsetof(VoodkaVrWorldProfileV1, version) == 4);
 static_assert(offsetof(VoodkaVrWorldProfileV1, world_record_stride_bytes) == 8);

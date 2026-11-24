@@ -184,18 +184,6 @@
 %define P8_FLOAT_TRANSFORM                  444
 %define P8_NORMAL_UV_MODE                   448
 
-; P6 bump-map and P7 water effects append worker-local loop state after the
-; common effect record. Scene-owned animation values remain part-owned.
-%define P6_STATE                            88
-%define P6_BUMP_X                           0
-%define P6_BUMP_Y                           4
-%define P6_BUMP_X_BASE                      8
-%define P6_BUMP_Y_BASE                      12
-%define P7_STATE                            88
-%define P7_WATER_X                          0
-%define P7_WATER_Y                          2
-%define P7_INNER_WATER                      4
-
 ; VoodkaEnhancedTriangleInputV2 / VoodkaEnhancedVertexInput C ABI.
 %define ERT_V2_SIZE                            80
 %define ERT_V2_VERSION                         2

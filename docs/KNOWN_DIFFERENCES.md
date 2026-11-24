@@ -108,7 +108,7 @@ all fixed and verified by frame recording (`--record` + palette/pixel diff):
     `water.p5.inc`, including the original's duplicated `[esi+256]` poke bug
     and odd byte offsets; table converted as `demo/voodka/scenes/p5/p5_tablica3.asm` (covered by
     tablica3.crosscheck).
-17. **P7/P2-shared water drew 100 rows instead of 99** (`inc/water.inc`),
+17. **P7/P2-shared water drew 100 rows instead of 99** (`demo/voodka/scenes/p7/water.p7.inc`),
     writing 2 bytes past the 64,000-byte frame each frame. Fixed to the
     original's 99.
 18. **Palette 6->8-bit conversion truncated** (`(v*255)/63`), losing <=1 LSB

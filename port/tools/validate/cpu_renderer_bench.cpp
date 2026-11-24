@@ -1,5 +1,6 @@
 // Release-only paired QPC benchmark for scalar and AVX2 renderer kernels.
 #include "cpu_renderer.h"
+#include "p7_mix.h"
 
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN

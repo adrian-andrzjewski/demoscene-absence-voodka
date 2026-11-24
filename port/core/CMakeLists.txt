@@ -100,8 +100,8 @@ set(VOODKA_DEMO_ASM
     ../demo/voodka/scenes/p4/p4_raster.asm
     parts/p5.asm
     ../demo/voodka/scenes/p6/p6.asm
-    parts/p7.asm
-    parts/p7_mix.asm
+    ../demo/voodka/scenes/p7/p7.asm
+    ../demo/voodka/scenes/p7/p7_mix.asm
     parts/p8.asm
     ${VOODKA_DEMO_TIMELINE_ASM}
     ${VOODKA_DEMO_PLATFORM_ASM}
@@ -199,7 +199,8 @@ set_source_files_properties(
     ../platform/bridge_application.asm
     ../demo/voodka/timeline/bridge_progress.asm
     PROPERTIES OBJECT_DEPENDS "${_voodka_scene_catalog}")
-set_source_files_properties(parts/p2.asm parts/p5.asm parts/p7.asm PROPERTIES
+set_source_files_properties(parts/p2.asm parts/p5.asm
+    ../demo/voodka/scenes/p7/p7.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/water_ripple_step.inc")
 set_property(SOURCE parts/p2.asm parts/p5.asm APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
@@ -208,7 +209,9 @@ set_property(SOURCE parts/p2.asm APPEND PROPERTY OBJECT_DEPENDS
 set_property(SOURCE parts/p5.asm APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/p5_world.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/p5_trasa.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/water.p5.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/p5_tablica3.asm")
 set_source_files_properties(../demo/voodka/scenes/p6/p6.asm PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p6/p6_tablica3.asm")
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p6/p6_tablica3.asm;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
+set_property(SOURCE ../demo/voodka/scenes/p7/p7.asm APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/water.p7.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/p7_tablica3.asm;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 set_source_files_properties(../demo/voodka/scenes/p4/p4_raster.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/scanline_setup.inc")
 
@@ -227,6 +230,7 @@ target_include_directories(voodka_demo_voodka PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p6"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8")
 
 # sine tables are generated at configure->build time before assembling
