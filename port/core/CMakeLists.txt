@@ -46,12 +46,13 @@ set(VOODKA_DEMO_PLATFORM_ASM
     ../platform/win32_d3d_dispatch.asm
 )
 
-# These 50 objects remain Demo-owned. Several use EOS-compatible globals,
+# These original 50 core objects remain Demo-owned. Several use EOS-compatible globals,
 # positional assets, scene profiles, or application policy; their historical
 # directory names do not make them Engine sources.
 set(VOODKA_DEMO_ASM
     "${VOODKA_EMBEDDED_ASM}"
-    eos_replace/eos_dispatch.asm
+    ../demo/voodka/compatibility/eos_dispatch.asm
+    ../demo/voodka/compatibility/engine_sort.asm
     eos_replace/audio_service.asm
     eos_replace/win32_app_wndproc.asm
     eos_replace/win32_app_window.asm
@@ -235,6 +236,7 @@ target_include_directories(voodka_demo_voodka PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/engine"
 )
 target_include_directories(voodka_demo_voodka PRIVATE
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2"
@@ -243,6 +245,21 @@ target_include_directories(voodka_demo_voodka PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p6"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8")
+
+# NASM does not consistently report nested include dependencies. These
+# compatibility declarations are shared by Demo entry/scene assemblies and
+# must rebuild their consumers when the service map changes.
+set(_voodka_demo_eos_compat_inputs
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/eos.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/win64_eos_abi.inc")
+set(_voodka_demo_eos_compat_consumers ${VOODKA_DEMO_ASM})
+list(REMOVE_ITEM _voodka_demo_eos_compat_consumers engine/engine.asm)
+set_property(SOURCE ${_voodka_demo_eos_compat_consumers} APPEND PROPERTY OBJECT_DEPENDS
+    "${_voodka_demo_eos_compat_inputs}")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/engine/engine.asm"
+    PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/sort_contract.inc")
+set_source_files_properties(../demo/voodka/compatibility/engine_sort.asm
+    PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/sort_contract.inc")
 
 # sine tables are generated at configure->build time before assembling
 add_dependencies(voodka_demo_voodka voodka_sin)

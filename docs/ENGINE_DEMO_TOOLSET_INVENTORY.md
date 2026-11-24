@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-24 00:46 UTC
+**Snapshot:** 2026-11-24 01:46 UTC
 
 **Configuration:** Release
 
@@ -9,7 +9,7 @@
 **Source root:** <code>&lt;source&gt;</code>
 
 **Build root:** <code>&lt;build&gt;</code>
-**Configured targets:** 141; **target source entries:** 738; **registered tests:** 120
+**Configured targets:** 141; **target source entries:** 739; **registered tests:** 120
 
 This is a generated baseline snapshot of the configured Release graph. It includes CMake utility/internal targets because they are part of the configured graph. Generated CMake rule files listed as target sources are build-system entries, not hand-maintained project source files.
 
@@ -419,8 +419,8 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>tools/validate/bridge_services_probe.cpp</code>
   - <code>platform/bridge_services.asm</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/inc</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
 
 ### <code>bridge_shutdown_probe</code> - <code>bridge_shutdown_probe::@6890427a1f51a3e7e1df</code>
 
@@ -552,7 +552,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
   - <code>&lt;build&gt;/CMakeFiles/56a2606a3581659d5309ac5f3a67be39/sin_tables.asm.rule</code> (generated)
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/engine</code>]; definitions [none]; options [none]
 
 ### <code>engine_selftest</code> - <code>engine_selftest::@6890427a1f51a3e7e1df</code>
 
@@ -563,7 +563,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/engine_selftest.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/inc</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>enhanced_renderer_bench</code> - <code>enhanced_renderer_bench::@6890427a1f51a3e7e1df</code>
 
@@ -1254,9 +1254,10 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_demo_voodka.lib</code>
 - **Direct target dependencies:** <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>voodka_xz_decoder [voodka_xz_decoder::@bff466da7e3ff7fd5edc]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (72):**
+- **Sources (73):**
   - <code>&lt;build&gt;/generated/embedded_runtime.asm</code>
-  - <code>core/eos_replace/eos_dispatch.asm</code>
+  - <code>demo/voodka/compatibility/eos_dispatch.asm</code>
+  - <code>demo/voodka/compatibility/engine_sort.asm</code>
   - <code>core/eos_replace/audio_service.asm</code>
   - <code>core/eos_replace/win32_app_wndproc.asm</code>
   - <code>core/eos_replace/win32_app_window.asm</code>
@@ -1328,7 +1329,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>platform/bridge_log.asm</code>
   - <code>platform/win32_d3d_dispatch.asm</code>
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/demo/voodka/render</code>, <code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/demo/voodka/scenes/p5</code>, <code>&lt;source&gt;/demo/voodka/scenes/p4</code>, <code>&lt;source&gt;/demo/voodka/scenes/p6</code>, <code>&lt;source&gt;/demo/voodka/scenes/p7</code>, <code>&lt;source&gt;/demo/voodka/scenes/p8</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/parts</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/demo/voodka/render</code>, <code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/demo/voodka/scenes/p5</code>, <code>&lt;source&gt;/demo/voodka/scenes/p4</code>, <code>&lt;source&gt;/demo/voodka/scenes/p6</code>, <code>&lt;source&gt;/demo/voodka/scenes/p7</code>, <code>&lt;source&gt;/demo/voodka/scenes/p8</code>]; definitions [none]; options [none]
 
 ### <code>voodka_embedded_payloads</code> - <code>voodka_embedded_payloads::@6890427a1f51a3e7e1df</code>
 

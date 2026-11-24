@@ -52,6 +52,10 @@
 %define EOS_USE_INT_09          0x10  ; bx=On/Off (keyboard)  - no-op
 %define EOS_WRITE_EXTERNAL_FILE 0x11  ; dev-only, disabled
 
+; Selector-table capacity is part of this compatibility map, not a generic
+; Engine constant.
+%define EOS_MAX_SELECTORS       512
+
 %define On      1
 %define Off     0
 

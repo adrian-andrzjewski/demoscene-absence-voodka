@@ -10,8 +10,6 @@
 BITS 64
 DEFAULT REL
 
-%include "eos.inc"
-
 section .data
 ; standalone selector base table (bridge.cpp's is not linked into the CTest)
 global sel_base_table

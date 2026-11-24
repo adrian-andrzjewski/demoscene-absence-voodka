@@ -1,7 +1,7 @@
 ; engine.asm - NASM x64 port of CODE/INC/ENGINE.ASM.
 ;
 ; Faithful port of the EOS vector engine: n_calc, sqrt, rotate_shape,
-; rotate_normals, prep_sort, sort. All integer math keeps 32-bit operand
+; rotate_normals, and sort. All integer math keeps 32-bit operand
 ; widths so overflow/truncation semantics match the original exactly.
 ;
 ; Pointer model: the original stored "linear" addresses in 32-bit globals
@@ -11,20 +11,16 @@
 ;
 ; ABI: callee-saved rbx,rsi,rdi,r12-r15,rbp preserved; all routines are
 ; called from NASM only (no C) so register use is per the original where
-; practical. Only EOS dispatch goes through eos_dispatch (MS x64 ABI) and
-; must keep RSP%16==0 at that call.
+; practical. Legacy allocation/setup is kept in Demo compatibility.
 
 BITS 64
 DEFAULT REL
 
-%include "eos.inc"
-
-%define drawers 1200
+%include "sort_contract.inc"
 
 extern Code32_addr
 extern sinus          ; 1024-entry word sine (generated sin8.asm)
 extern len
-extern eos_dispatch
 
 section .bss align=16
 ; exports (mirror the original PUBLIC surface)
@@ -583,37 +579,7 @@ rotate_normals:
         pop     rbp
         ret
 
-; ========================================================= prep_sort / sort
-
-; prep_sort - allocate sort scratch (16 * drawers dwords via EOS memory) and
-; build addr_tab (the original did both inside prep_sort).
-global prep_sort
-prep_sort:
-        push    rbp
-        mov     rbp, rsp
-        push    rbx
-        push    rdi
-        sub     rsp, 0x20
-        mov     eax, EOS_ALLOCATE_MEMORY
-        mov     edx, drawers*16*4
-        call    eos_dispatch
-        mov     [rel sort_mem], edx
-        ; build addr_tab: each entry = sort_mem + k*drawers*4
-        lea     rdi, [rel addr_tab]
-        mov     eax, [rel sort_mem]
-        add     rax, qword [rel Code32_addr]
-        mov     ecx, 16
-.make_addr:
-        mov     [rdi], rax
-        add     rdi, 8
-        add     rax, drawers*4
-        dec     ecx
-        jnz     .make_addr
-        add     rsp, 0x20
-        pop     rdi
-        pop     rbx
-        pop     rbp
-        ret
+; ========================================================= sort
 
 ; sort - radix sort of `faces` values at sort_addr using 4 passes of 4 bits.
 ; Each pass is emitted as a macro so its local labels are unique per pass.
@@ -621,7 +587,7 @@ prep_sort:
         ; clear tab_len
         lea     rdi, [rel tab_len]
         xor     eax, eax
-        mov     ecx, 16
+        mov     ecx, ENGINE_SORT_BUCKET_COUNT
         rep stosd
         ; first pass: count + scatter
         ; (tab_len/addr_tab are .bss data - use register bases, not [sym+index],
@@ -651,7 +617,7 @@ prep_sort:
         mov     eax, [rel sort_addr]
         add     rax, qword [rel Code32_addr]
         mov     rdi, rax
-        mov     bp, 16
+        mov     bp, ENGINE_SORT_BUCKET_COUNT
 %%norm:
         push    rsi
         mov     ecx, [rbx]
@@ -661,7 +627,7 @@ prep_sort:
 %%skip:
         pop     rsi
         add     rbx, 4
-        add     rsi, drawers*4
+        add     rsi, ENGINE_SORT_BUCKET_DRAWER_BYTES
         dec     bp
         jnz     %%norm
 %endmacro

@@ -2,7 +2,7 @@
 ;
 ; The archive and keyboard state are already owned by native assembly services.
 ; This file removes the remaining C++ bridge bodies while preserving the
-; stable names consumed by eos_dispatch.asm and the P8 key-map snapshot.
+; stable names consumed by demo/voodka/compatibility/eos_dispatch.asm and the P8 key-map snapshot.
 
 BITS 64
 DEFAULT REL

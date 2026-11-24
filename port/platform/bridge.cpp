@@ -1,4 +1,4 @@
-// bridge.cpp - C ABI exposed to the NASM dispatcher (eos_dispatch.asm).
+// bridge.cpp - reference C ABI exposed to Demo.Voodka compatibility adapters.
 //
 // These are the only C symbols the assembly core may reference. They wrap
 // the namespace-vk platform layer so NASM never needs C++ name mangling.
@@ -35,8 +35,8 @@ extern "C" const char* asm_voodka_resolve_music_path(const char*, const char*);
 extern "C" {
 #if !defined(VOODKA_ASSEMBLY_PLATFORM)
 // public table NASM can index:  sel_base_table[handle*8] = base pointer.
-// size matches EOS_MAX_SELECTORS in core/inc/our.inc, which bridge_services.asm
-// includes. Keep the two in sync.
+// size matches EOS_MAX_SELECTORS in demo/voodka/compatibility/eos.inc, also consumed
+// by the exact bridge_services adapter. Keep the two in sync.
 uint64_t sel_base_table[512];
 
 // boot.asm tags this at each scene boundary. The reference presenter reads it

@@ -12,7 +12,6 @@
 BITS 64
 DEFAULT REL
 
-%include "eos.inc"
 %include "render_state.inc"
 
 x_min EQU 0

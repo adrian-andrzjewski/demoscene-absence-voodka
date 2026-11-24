@@ -266,12 +266,10 @@ add_library(engine_core_objects STATIC
     "${VOODKA_SIN}"
 )
 target_include_directories(engine_core_objects PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/eos_replace"
-    "${CMAKE_SOURCE_DIR}/core/inc"
-    "${CMAKE_SOURCE_DIR}/core/engine"
-)
+    "${CMAKE_SOURCE_DIR}/core/engine")
+set_source_files_properties("${CMAKE_SOURCE_DIR}/core/engine/engine.asm" PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/sort_contract.inc")
 add_dependencies(engine_core_objects voodka_sin)
-target_include_directories(engine_core_objects PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/core/inc")
 
 add_executable(engine_selftest tools/validate/engine_selftest.cpp)
 target_compile_definitions(engine_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -1361,7 +1359,8 @@ add_executable(bridge_services_probe
     platform/bridge_services.asm)
 target_compile_definitions(bridge_services_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(bridge_services_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/inc")
+    "${CMAKE_SOURCE_DIR}/core/inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(bridge_services_probe PRIVATE kernel32)
 add_test(NAME bridge.services COMMAND bridge_services_probe)
 set_tests_properties(bridge.services PROPERTIES TIMEOUT 10)

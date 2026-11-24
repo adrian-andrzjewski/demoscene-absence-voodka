@@ -12,7 +12,8 @@ paths, water/bump data, MOD, presentation conversion) see
 ```
 +----------------------------------------------------------+
 | VOODKA.exe: NASM x64 production image                    |
-|   core/eos_replace  entry, EOS services, Win32, audio    |
+|   core/eos_replace  entry, Win32, audio                  |
+|   demo/voodka/compatibility EOS service map and adapters |
 |   core/engine       rasterizers, transforms, VR engine   |
 |   core/parts        P1..P8 and generated scene data      |
 |   platform/*.asm    D3D11, WASAPI, timing, ABI, shutdown |
@@ -77,12 +78,16 @@ stack faults. When in doubt, count pushes.
 The original links binary-only `KERNEL.OBJ`/`EOS.OBJ` (EOS 2.07, sources
 never in the repo). The port reimplements the used services:
 
-- `eos_replace/eos.inc` defines service ids 0x01-0x11 (the original
+- `demo/voodka/compatibility/eos.inc` defines service ids 0x01-0x11 (the original
   `EOS.INC` is absent, so these ids are our own) plus
   `AllocateMemory`/`AllocateMemoryFree`/`LoadFile`/`WaitVbl` macros.
-- `eos_replace/eos_dispatch.asm` adapts the EOS register convention to the
+- `demo/voodka/compatibility/eos_dispatch.asm` adapts the EOS register convention to the
   MS x64 ABI and forwards to NASM-owned platform services:
   memory/selector alloc, `wait_vbl`, `Get_Info` (ModPos), file load.
+- `demo/voodka/compatibility/engine_sort.asm` preserves the scene-visible
+  `prep_sort` symbol and performs its legacy EOS scratch allocation. The radix
+  sorter and shared bucket geometry remain in `core/engine`; base-offset
+  conversion remains a compatibility detail until D08b.
 - `platform/timer.asm` owns the exact host timing provider: QPC microseconds,
   an absolute ~70 Hz emulated retrace counter, pause-aware sleep+spin pacing.
   The EOS `wait_vbl` bridge is a Demo compatibility adapter that subtracts

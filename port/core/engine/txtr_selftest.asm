@@ -3,7 +3,6 @@
 BITS 64
 DEFAULT REL
 
-%include "eos.inc"
 %include "render_state.inc"
 
 extern vk_tm_face

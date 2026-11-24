@@ -1,4 +1,4 @@
-; eos_dispatch.asm - the flat-model EOS service dispatcher.
+; eos_dispatch.asm - Demo's flat-model EOS service compatibility dispatcher.
 ;
 ; Receives the service id in eax and register args per eos.inc, adapts to the
 ; NASM Windows platform layer (Microsoft x64 ABI) and restores EOS-style
@@ -13,6 +13,7 @@ DEFAULT REL
 
 %include "eos.inc"
 %include "win64_abi.inc"
+%include "win64_eos_abi.inc"
 
 section .text
 

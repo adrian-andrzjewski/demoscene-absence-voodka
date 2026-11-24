@@ -25,13 +25,6 @@
 ; R12-R15 must be preserved by an assembly function across a bridge call.
 ; XMM6-XMM15 are also non-volatile when used by a future SIMD implementation.
 
-; eos_dispatch saves RBP plus RBX, RSI, RDI, and R12-R15 (8 registers = 64
-; bytes). At entry RSP%16 is 8; after those pushes it is 8 again. Reserving
-; 0x28 bytes leaves RSP%16 == 0 at every call into a Windows service and supplies
-; the mandatory 0x20-byte home area plus 8 bytes of local alignment space.
-%define WIN64_EOS_DISPATCH_SAVED_BYTES       0x40
-%define WIN64_EOS_DISPATCH_CALL_FRAME_BYTES  0x28
-
 ; COM/DirectX calls use the same ABI. RCX contains the interface pointer,
 ; followed by RDX/R8/R9 for method arguments; the caller still reserves the
 ; shadow space and must satisfy WIN64_CALL_RSP_MOD16 before CALL.

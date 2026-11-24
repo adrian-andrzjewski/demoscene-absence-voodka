@@ -6,7 +6,7 @@
 ; Defines (MS x64):
 ;   void ts_set_code32(uint64_t base)
 ;   int  ts_sqrt(int x)                       ; eax=src, ecx=out -> returns ecx
-;   void ts_prep_sort_points(uint32_t addr_tab_off, uint32_t mem_off, uint32_t faces)
+;   void ts_set_sortmem(uint32_t mem_off)
 ;   void ts_rotate_shape(void)                 ; uses globals
 ;   void ts_n_calc(void)
 ;   void ts_sort(uint32_t val_shift_0..)       ; sorts by global sort_addr/faces
@@ -14,7 +14,7 @@
 BITS 64
 DEFAULT REL
 
-%include "eos.inc"
+%include "sort_contract.inc"
 
 extern sinus
 
@@ -25,12 +25,6 @@ global Code32_addr
 Code32_addr: dq 0
 global len
 len: dd 0
-
-; eos_dispatch stub (prep_sort is not exercised by the cross-check)
-section .text
-global eos_dispatch
-eos_dispatch:
-        ret
 
 ; reuse the engine's own globals
 extern shape_addr
@@ -48,7 +42,6 @@ section .text
 extern n_calc
 extern rotate_shape
 extern rotate_normals
-extern prep_sort
 extern sort
 extern sqrt
 
@@ -132,15 +125,15 @@ ts_set_sortmem:
         extern sort_mem
         extern addr_tab
         mov     [rel sort_mem], ecx
-        ; rebuild addr_tab (16 pointers spaced drawers*4) like prep_sort
+        ; rebuild the Engine bucket pointers using the shared contract
         lea     rdi, [rel addr_tab]
         mov     rax, rcx
         add     rax, qword [rel Code32_addr]
-        mov     ecx, 16
+        mov     ecx, ENGINE_SORT_BUCKET_COUNT
 .ma:
         mov     [rdi], rax
         add     rdi, 8
-        add     rax, 1200*4
+        add     rax, ENGINE_SORT_BUCKET_DRAWER_BYTES
         dec     ecx
         jnz     .ma
         ret
