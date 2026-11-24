@@ -381,18 +381,15 @@ target_link_libraries(vrot_selftest PRIVATE voodka_engine_core)
 add_test(NAME vrot.crosscheck COMMAND vrot_selftest)
 
 # vvis_selftest: visibility (CalculateVisiblating) + painter sort (VirSort)
-# -> vvis.asm, reusing unit 2 (camera matrix/globals). Visibility exact;
-# sort checked for valid permutation + ascending zet.
+# -> Engine.Core visibility/sort APIs and Demo.SharedVR compatibility adapters.
+# Keep camera/backend policy in Demo while testing explicit Engine inputs.
 add_library(vvis_core_objects STATIC
-    core/engine/vvis.asm
     demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
     demo/voodka/scenes/shared_vr/engine_math_compat.asm
+    demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
 )
 target_include_directories(vvis_core_objects PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/inc"
-    "${CMAKE_SOURCE_DIR}/core/engine"
-    "${CMAKE_SOURCE_DIR}/core/engine/math"
-    "${CMAKE_SOURCE_DIR}/core/eos_replace")
+    "${CMAKE_SOURCE_DIR}/core/engine/math")
 add_executable(vvis_selftest tools/validate/vvis_selftest.cpp)
 target_compile_definitions(vvis_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(vvis_selftest PRIVATE
@@ -515,7 +512,9 @@ target_include_directories(vprep_core_objects PRIVATE
 target_link_libraries(vprep_core_objects PUBLIC voodka_engine_core)
 add_executable(vprep_selftest tools/validate/vprep_selftest.cpp)
 target_compile_definitions(vprep_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(vprep_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
+target_include_directories(vprep_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
+    "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(vprep_selftest PRIVATE vprep_core_objects)
 add_test(NAME vprep.crosscheck COMMAND vprep_selftest)
 
@@ -578,9 +577,9 @@ add_test(NAME swiatynia_city.path.crosscheck COMMAND swiatynia_city_path_selftes
 # CalculateVisiblating against a reference (integration).
 add_library(swiatynia_city_world_core_objects STATIC
     demo/voodka/scenes/p2/p2world.asm
-    core/engine/vvis.asm
     demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
     demo/voodka/scenes/shared_vr/engine_math_compat.asm
+    demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
 )
 set_source_files_properties(demo/voodka/scenes/p2/p2world.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/p2world.inc")
@@ -595,7 +594,9 @@ target_include_directories(swiatynia_city_world_core_objects PRIVATE
 add_executable(swiatynia_city_world_selftest tools/validate/p2world_selftest.cpp)
 target_compile_definitions(swiatynia_city_world_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 voodka_enable_repo_root_fallback(swiatynia_city_world_selftest)
-target_include_directories(swiatynia_city_world_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
+target_include_directories(swiatynia_city_world_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
+    "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(swiatynia_city_world_selftest PRIVATE
     swiatynia_city_world_core_objects voodka_engine_core)
 add_test(NAME swiatynia_city.world.crosscheck COMMAND swiatynia_city_world_selftest)
@@ -640,10 +641,10 @@ add_library(vr_world_loop_core_objects STATIC
     demo/voodka/scenes/p2/p2world.asm
     tools/validate/p5world_test.asm
     demo/voodka/scenes/shared_vr/world_profile.asm
-    core/engine/vvis.asm
     core/engine/vprep.asm
     demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
     demo/voodka/scenes/shared_vr/engine_math_compat.asm
+    demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
     demo/voodka/scenes/shared_vr/p2draw.asm
     tools/validate/p2draw_selftest.asm
     core/engine/txtr.asm
@@ -670,7 +671,9 @@ target_include_directories(vr_world_loop_core_objects PRIVATE
 )
 add_executable(vr_world_loop_selftest tools/validate/p2loop_selftest.cpp)
 target_compile_definitions(vr_world_loop_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(vr_world_loop_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
+target_include_directories(vr_world_loop_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
+    "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(vr_world_loop_selftest PRIVATE
     vr_world_loop_core_objects voodka_engine_core)
 add_test(NAME vr_world_loop.crosscheck COMMAND vr_world_loop_selftest)

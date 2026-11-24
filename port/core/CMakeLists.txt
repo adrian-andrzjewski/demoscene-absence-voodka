@@ -18,6 +18,8 @@ set(VOODKA_ENGINE_MATH_KERNEL_ASM
     engine/math/camera_matrix_q15.asm
     engine/math/xyz_transform_q15.asm
     engine/math/cpu_dispatch.asm
+    engine/math/visibility_q15.asm
+    engine/math/stable_depth_sort_q15.asm
 )
 set(VOODKA_ENGINE_MATH_ASM
     ${VOODKA_ENGINE_MATH_KERNEL_ASM}
@@ -80,6 +82,7 @@ set(VOODKA_DEMO_ASM
     ../demo/voodka/compatibility/engine_sort.asm
     ../demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
     ../demo/voodka/scenes/shared_vr/engine_math_compat.asm
+    ../demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
     eos_replace/win32_app_wndproc.asm
     eos_replace/win32_app_window.asm
     eos_replace/win32_app_host.asm
@@ -105,7 +108,6 @@ set(VOODKA_DEMO_ASM
     engine/txtr.asm
     engine/persp.asm
     engine/v2d.asm
-    engine/vvis.asm
     engine/vprep.asm
     ../demo/voodka/scenes/p2/p2path.asm
     ../demo/voodka/scenes/p2/p2world.asm
@@ -137,6 +139,7 @@ set_source_files_properties(${VOODKA_ENGINE_MATH_KERNEL_ASM} PROPERTIES
 set_source_files_properties(
     ../demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
     ../demo/voodka/scenes/shared_vr/engine_math_compat.asm
+    ../demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/engine/math/engine_math_abi.inc")
 

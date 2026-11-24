@@ -14,13 +14,11 @@
 #include <vector>
 #include <string>
 
+#include "vr_math_compat.h"
+
 extern "C" int32_t vk_swiatynia_city_world[];
 extern "C" int32_t vk_swiatynia_city_worldsobjects;
 extern "C" int32_t vk_swiatynia_city_worldmax;
-extern "C" void vk_make_camera_matrix(int ax,int ay,int az);
-extern "C" int32_t cam_matrix[16];
-extern "C" int32_t cam_cameraX, cam_cameraY, cam_cameraZ;
-extern "C" void vk_calc_visibility(const int32_t* w, int c, int32_t* zet, uint8_t* vis);
 
 static int failures = 0;
 static void ck(const char* w, int32_t got, int32_t want){ if(got!=want){std::printf("FAIL %s: %d!=%d\n",w,got,want); if(++failures>25) exit(1);} }

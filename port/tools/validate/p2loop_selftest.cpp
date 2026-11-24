@@ -18,11 +18,8 @@
 #include <Windows.h>
 #include "../../core/engine/render_state.h"
 #include "../../demo/voodka/render/demo_render_contract.h"
+#include "../../demo/voodka/scenes/shared_vr/vr_math_compat.h"
 
-extern "C" void vk_make_camera_matrix(int ax,int ay,int az);
-extern "C" int32_t cam_matrix[16];
-extern "C" int32_t cam_cameraX, cam_cameraY, cam_cameraZ;
-extern "C" int32_t virsort_shift;
 extern "C" int32_t vk_swiatynia_city_worldsobjects;
 extern "C" int32_t vk_swiatynia_city_world[];
 extern "C" int32_t torus_ustep_village_worldsobjects;

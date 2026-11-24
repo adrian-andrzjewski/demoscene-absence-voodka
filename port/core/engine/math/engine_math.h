@@ -24,6 +24,11 @@ enum VkEngineCpuRendererStatusV1 {
     VK_ENGINE_CPU_STATUS_UNAVAILABLE = 2,
 };
 
+enum VkEngineSortDirectionV1 {
+    VK_ENGINE_SORT_DIRECTION_NEAR_TO_FAR = -1,
+    VK_ENGINE_SORT_DIRECTION_FAR_TO_NEAR = 1,
+};
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -84,6 +89,29 @@ void vk_engine_rotate_object_q15_v1(
     int32_t* normals_xyz_or_null,
     const int32_t angles_xyz[3]);
 
+// Computes camera-space depth from caller-owned camera position/matrix views.
+// `backend` must be a supported scalar/AVX2 selection from this API. The
+// Win64 ABI places depth_out, visible_out, and backend in stack arguments 5-7.
+// A point is visible when its wrapped camera-space depth is at least one.
+void vk_engine_visibility_q15_v1(
+    const int32_t* world_xyz,
+    int32_t count,
+    const int32_t camera_position_xyz[3],
+    const int32_t camera_matrix[VK_ENGINE_CAMERA_MATRIX_DWORDS],
+    int32_t* depth_out,
+    uint8_t* visible_out,
+    int32_t backend);
+
+// Stable in-place index construction over the legacy signed low-16-bit depth
+// key. key_shift is 0..15; equal keys preserve input order. A negative
+// direction sorts near-to-far; a positive direction sorts far-to-near.
+void vk_engine_stable_depth_sort_q15_v1(
+    const int32_t* depths,
+    int32_t count,
+    int32_t* order_out,
+    int32_t key_shift,
+    int32_t direction);
+
 #ifdef __cplusplus
 }  // extern "C"
 #endif
@@ -93,4 +121,6 @@ static_assert(VK_ENGINE_MATH_ABI_VERSION == 1);
 static_assert(VK_ENGINE_CPU_FEATURE_DWORDS == 4);
 static_assert(VK_ENGINE_CAMERA_MATRIX_DWORDS == 16);
 static_assert(VK_ENGINE_ROTATION_MATRIX_DWORDS == 12);
+static_assert(VK_ENGINE_SORT_DIRECTION_NEAR_TO_FAR == -1);
+static_assert(VK_ENGINE_SORT_DIRECTION_FAR_TO_NEAR == 1);
 #endif

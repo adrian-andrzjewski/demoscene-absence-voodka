@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-24 19:11 UTC
+**Snapshot:** 2026-11-24 19:56 UTC
 
 **Configuration:** Release
 
@@ -9,7 +9,7 @@
 **Source root:** <code>&lt;source&gt;</code>
 
 **Build root:** <code>&lt;build&gt;</code>
-**Configured targets:** 161; **target source entries:** 757; **registered tests:** 154
+**Configured targets:** 161; **target source entries:** 759; **registered tests:** 154
 
 This is a generated baseline snapshot of the configured Release graph. It includes CMake utility/internal targets because they are part of the configured graph. Generated CMake rule files listed as target sources are build-system entries, not hand-maintained project source files.
 
@@ -1044,9 +1044,9 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (4):**
   - <code>demo/voodka/scenes/p2/p2world.asm</code>
-  - <code>core/engine/vvis.asm</code>
   - <code>demo/voodka/scenes/shared_vr/vr_compatibility_state.asm</code>
   - <code>demo/voodka/scenes/shared_vr/engine_math_compat.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/vr_visibility_compat.asm</code>
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/demo/voodka/scenes/p2</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
 
@@ -1059,7 +1059,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/p2world_selftest.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/demo/voodka/scenes/shared_vr</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>tabl2nasm</code> - <code>tabl2nasm::@6890427a1f51a3e7e1df</code>
 
@@ -1391,6 +1391,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>demo/voodka/compatibility/engine_sort.asm</code>
   - <code>demo/voodka/scenes/shared_vr/vr_compatibility_state.asm</code>
   - <code>demo/voodka/scenes/shared_vr/engine_math_compat.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/vr_visibility_compat.asm</code>
   - <code>core/eos_replace/win32_app_wndproc.asm</code>
   - <code>core/eos_replace/win32_app_window.asm</code>
   - <code>core/eos_replace/win32_app_host.asm</code>
@@ -1414,7 +1415,6 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/engine/txtr.asm</code>
   - <code>core/engine/persp.asm</code>
   - <code>core/engine/v2d.asm</code>
-  - <code>core/engine/vvis.asm</code>
   - <code>core/engine/vprep.asm</code>
   - <code>demo/voodka/scenes/p2/p2path.asm</code>
   - <code>demo/voodka/scenes/p2/p2world.asm</code>
@@ -1504,7 +1504,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_engine_core.lib</code>
 - **Direct target dependencies:** <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (15):**
+- **Sources (17):**
   - <code>core/engine/audio/engine_audio_lower_bound.asm</code>
   - <code>core/engine/audio/module_validate.asm</code>
   - <code>core/engine/audio/audio_runtime_storage.asm</code>
@@ -1519,6 +1519,8 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/engine/math/camera_matrix_q15.asm</code>
   - <code>core/engine/math/xyz_transform_q15.asm</code>
   - <code>core/engine/math/cpu_dispatch.asm</code>
+  - <code>core/engine/math/visibility_q15.asm</code>
+  - <code>core/engine/math/stable_depth_sort_q15.asm</code>
   - <code>&lt;build&gt;/generated/sin_tables.asm</code> (generated)
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [none]; options [none]
@@ -1710,7 +1712,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/vprep_selftest.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/demo/voodka/scenes/shared_vr</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>vr_object_draw_core_objects</code> - <code>vr_object_draw_core_objects::@6890427a1f51a3e7e1df</code>
 
@@ -1751,10 +1753,10 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>demo/voodka/scenes/p2/p2world.asm</code>
   - <code>tools/validate/p5world_test.asm</code>
   - <code>demo/voodka/scenes/shared_vr/world_profile.asm</code>
-  - <code>core/engine/vvis.asm</code>
   - <code>core/engine/vprep.asm</code>
   - <code>demo/voodka/scenes/shared_vr/vr_compatibility_state.asm</code>
   - <code>demo/voodka/scenes/shared_vr/engine_math_compat.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/vr_visibility_compat.asm</code>
   - <code>demo/voodka/scenes/shared_vr/p2draw.asm</code>
   - <code>tools/validate/p2draw_selftest.asm</code>
   - <code>core/engine/txtr.asm</code>
@@ -1772,7 +1774,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Sources (1):**
   - <code>tools/validate/p2loop_selftest.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/demo/voodka/scenes/shared_vr</code>, <code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
 ### <code>vrot_selftest</code> - <code>vrot_selftest::@6890427a1f51a3e7e1df</code>
 
@@ -1792,11 +1794,11 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Artifacts:** <code>bin/Release/vvis_core_objects.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
-  - <code>core/engine/vvis.asm</code>
   - <code>demo/voodka/scenes/shared_vr/vr_compatibility_state.asm</code>
   - <code>demo/voodka/scenes/shared_vr/engine_math_compat.asm</code>
+  - <code>demo/voodka/scenes/shared_vr/vr_visibility_compat.asm</code>
 - **Compile groups:**
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/math</code>, <code>&lt;source&gt;/core/eos_replace</code>]; definitions [none]; options [none]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/engine/math</code>]; definitions [none]; options [none]
 
 ### <code>vvis_selftest</code> - <code>vvis_selftest::@6890427a1f51a3e7e1df</code>
 

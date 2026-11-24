@@ -12,14 +12,10 @@
 #include <cstdio>
 #include <cstdlib>
 
-extern "C" void vk_make_camera_matrix(int ax, int ay, int az);
-extern "C" int32_t cam_cameraX, cam_cameraY, cam_cameraZ;
+#include "vr_math_compat.h"
+
 extern "C" void vk_prepare_object(uint8_t* base, uint32_t objOff,
                                   const int32_t* worldXYZ, const int32_t* worldAngles);
-extern "C" void vk_prep_rot_matrix(int ax, int ay, int az);
-extern "C" void vk_mrotate(int32_t* v, int n);
-extern "C" void vk_mrotate_normals(int32_t* v, int n);
-extern "C" void vk_transform(int32_t* v, int n);
 
 static int failures = 0;
 static void ck(const char* what, int32_t got, int32_t want){

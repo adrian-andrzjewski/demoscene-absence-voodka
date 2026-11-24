@@ -27,13 +27,16 @@ cam_matrix: resd VK_ENGINE_CAMERA_MATRIX_DWORDS
 global demo_vr_rotation
 demo_vr_rotation: resd VK_ENGINE_ROTATION_MATRIX_DWORDS
 
-; Temporary compatibility state consumed by the still Demo-owned visibility
-; kernel and diagnostic probes. E05c replaces these with explicit parameters.
+; Legacy backend flags and painter-sort shift remain Demo-owned compatibility
+; state. Engine receives them only as explicit call arguments.
 global vk_simd_selected
 global vk_simd_transform_enabled
 global vk_simd_visibility_enabled
 vk_simd_selected: resd 1
 vk_simd_transform_enabled: resd 1
 vk_simd_visibility_enabled: resd 1
+
+global virsort_shift
+virsort_shift: resd 1
 
 section .note.GNU-stack noalloc noexec nowrite progbits
