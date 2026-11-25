@@ -1,8 +1,9 @@
-// vprep_selftest.cpp - CTest for the VR object-prepare pipeline (vprep.asm
-// PrepareObjectVirtual). Verifies copy, angle setup, rotation, world+camera
+// vr_object_prepare_selftest.cpp - CTest for the Demo.SharedVR object-prepare
+// pipeline ported from PrepareObjectVirtual. Verifies copy, angle setup,
+// rotation, world+camera
 // offset, and transform by comparing the object's working vertexes against a
 // reference built from the ALREADY-verified rotate/transform primitives
-// (vk_prep_rot_matrix, vk_mrotate, vk_transform) - so this isolates vprep's
+// (vk_prep_rot_matrix, vk_mrotate, vk_transform) - isolating the Demo routine's
 // own sequencing/copy/offset logic.
 //
 // Returns 0 on success, non-zero on any mismatch.

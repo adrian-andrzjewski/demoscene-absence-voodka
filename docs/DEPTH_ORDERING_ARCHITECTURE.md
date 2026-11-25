@@ -198,7 +198,8 @@ consistently clip a partially visible triangle against the camera near, far,
 and side planes before perspective division.
 
 The exact port keeps these compatibility contracts. The P2/P5 world sorter in
-[`vvis.asm`](../port/core/engine/vvis.asm#L183) is a stable insertion sort over
+the Demo adapter [`vr_visibility_compat.asm`](../port/demo/voodka/scenes/shared_vr/vr_visibility_compat.asm#L49)
+calls Engine.Core [`stable_depth_sort_q15.asm`](../port/core/engine/math/stable_depth_sort_q15.asm#L16), a stable insertion sort over
 `(int16)low16(zet) >> shift`, using the profile's direction. Its worst case is
 O(n²), compared with four radix passes in DOS. The measured scene sizes are
 small (212 world records in P2 and 45 in P5), so this is bounded work; face

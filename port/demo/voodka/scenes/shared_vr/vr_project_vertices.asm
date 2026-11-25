@@ -1,4 +1,5 @@
-; persp.asm - native x64 port of CODE/INC/PERSP.PM (perspective projection),
+; vr_project_vertices.asm - native x64 port of CODE/INC/PERSP.PM
+; (perspective projection),
 ; exposed as a clean Win64 C ABI:
 ;
 ;     void vk_persp(const int32_t* src, int32_t* dst, int count)  [rcx,rdx,r8d]

@@ -1,4 +1,4 @@
-; vprep.asm - native x64 port of the VR object-PREPARE pipeline
+; vr_object_prepare.asm - native x64 port of the VR object-prepare pipeline
 ; (VIRTUAL.INC PrepareObjectVirtual + RotateObjectVirtual + PrepareVirtualPoints).
 ; Glues units 1/7 (mrotate, rotate_object, transform) over the LoadObject
 ; object struct (unit 6) + a World entry + the camera (unit 2).

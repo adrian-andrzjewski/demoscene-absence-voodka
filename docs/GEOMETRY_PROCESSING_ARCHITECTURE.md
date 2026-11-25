@@ -43,9 +43,10 @@ The P2/P5 path builds world visibility and stable painter order, prepares each
 object in camera space, projects its vertices, sorts faces, performs its
 scene-owned visibility checks, and calls the indexed textured-face mapper.
 Relevant port code is in [p2loop.asm](../port/demo/voodka/scenes/shared_vr/p2loop.asm#L1),
-[vprep.asm](../port/core/engine/vprep.asm#L1),
-[vrot.asm](../port/core/engine/vrot.asm#L1),
-[persp.asm](../port/core/engine/persp.asm#L1), and
+[vr_object_prepare.asm](../port/demo/voodka/scenes/shared_vr/vr_object_prepare.asm#L1),
+[Engine rotation](../port/core/engine/math/fixed_rotation_q15.asm#L31) through the
+Demo adapter [engine_math_compat.asm](../port/demo/voodka/scenes/shared_vr/engine_math_compat.asm#L94),
+[vr_project_vertices.asm](../port/demo/voodka/scenes/shared_vr/vr_project_vertices.asm#L1), and
 [p2draw.asm](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L77). The original units use
 scaled integer world coordinates, turn-table angles, fixed-point matrices,
 and integer projection. Legacy triangle mapping uses scanline edge and
@@ -279,7 +280,7 @@ On the original 386-compatible DOS build, use scalar integer/FPU kernels and
 avoid any instruction newer than the declared CPU target. The native x64
 build can use its baseline SIMD plus runtime-gated AVX2. Select a backend once
 at startup, check OS vector-state support, and keep scalar fallback. The
-existing [SIMD dispatch](../port/core/engine/simd_dispatch.asm#L1) already
+existing [SIMD dispatch](../port/core/engine/math/cpu_dispatch.asm#L10) already
 provides a model for that boundary.
 
 Best native SIMD targets are independent vertices in a batch, edge/attribute

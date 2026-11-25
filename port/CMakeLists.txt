@@ -392,16 +392,16 @@ target_include_directories(cammat_selftest PRIVATE
 target_link_libraries(cammat_selftest PRIVATE voodka_engine_core)
 add_test(NAME cammat.crosscheck COMMAND cammat_selftest)
 
-# persp_selftest: C++ reference vs the ported 3D->2D perspective projection
-# (PERSP.PM -> persp.asm). Byte-for-byte over random vertices.
-add_library(persp_core_objects STATIC
-    core/engine/persp.asm
+# VR projection selftest: C++ reference vs the Demo.SharedVR projection
+# routine ported from the original PERSP.PM. Byte-for-byte over random vertices.
+add_library(demo_vr_projection_test_support STATIC
+    demo/voodka/scenes/shared_vr/vr_project_vertices.asm
 )
-add_executable(persp_selftest tools/validate/persp_selftest.cpp)
-target_compile_definitions(persp_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(persp_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(persp_selftest PRIVATE persp_core_objects)
-add_test(NAME persp.crosscheck COMMAND persp_selftest)
+add_executable(vr_projection_selftest tools/validate/vr_projection_selftest.cpp)
+target_compile_definitions(vr_projection_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(vr_projection_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
+target_link_libraries(vr_projection_selftest PRIVATE demo_vr_projection_test_support)
+add_test(NAME persp.crosscheck COMMAND vr_projection_selftest)
 
 # v2d_selftest: C++ reference vs the 2D primitives (VISIBLE.PM isVisible,
 # PIXEL2D.PM Pixel2d -> v2d.asm). Byte-for-byte over random triangles/points.
@@ -565,26 +565,28 @@ target_include_directories(cpu_renderer_bench PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7")
 target_link_libraries(cpu_renderer_bench PRIVATE voodka_runtime_test_support kernel32)
 
-# vprep_selftest: VR object-prepare pipeline (PrepareObjectVirtual ->
-# vprep.asm) over the verified rotate/transform primitives. Verifies copy,
+# VR object-prepare selftest: Demo.SharedVR object preparation over the
+# verified Engine rotate/transform primitives. Verifies copy,
 # angle setup, rotation, world/camera offset, transform sequencing.
-add_library(vprep_core_objects STATIC
-    core/engine/vprep.asm
+add_library(demo_vr_object_prepare_test_support STATIC
+    demo/voodka/scenes/shared_vr/vr_object_prepare.asm
     demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
     demo/voodka/scenes/shared_vr/engine_math_compat.asm
 )
-target_include_directories(vprep_core_objects PRIVATE
+target_include_directories(demo_vr_object_prepare_test_support PRIVATE
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine/math"
     "${CMAKE_SOURCE_DIR}/core/eos_replace")
-target_link_libraries(vprep_core_objects PUBLIC voodka_engine_core)
-add_executable(vprep_selftest tools/validate/vprep_selftest.cpp)
-target_compile_definitions(vprep_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(vprep_selftest PRIVATE
+target_link_libraries(demo_vr_object_prepare_test_support PUBLIC voodka_engine_core)
+add_executable(vr_object_prepare_selftest
+    tools/validate/vr_object_prepare_selftest.cpp)
+target_compile_definitions(vr_object_prepare_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(vr_object_prepare_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
     "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(vprep_selftest PRIVATE vprep_core_objects)
-add_test(NAME vprep.crosscheck COMMAND vprep_selftest)
+target_link_libraries(vr_object_prepare_selftest PRIVATE
+    demo_vr_object_prepare_test_support)
+add_test(NAME vprep.crosscheck COMMAND vr_object_prepare_selftest)
 
 # Geometry SIMD layout trial: exact production transform oracle, P2/P5 mesh
 # cardinalities, packing/transform/outcode/face-read cost, and edge-mask kernels.
@@ -600,7 +602,7 @@ target_include_directories(geometry_simd_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine/math"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr")
 target_link_libraries(geometry_simd_probe PRIVATE
-    voodka_engine_render_geometry vprep_core_objects kernel32)
+    voodka_engine_render_geometry demo_vr_object_prepare_test_support kernel32)
 add_test(NAME geometry.simd_candidates COMMAND geometry_simd_probe)
 if(MSVC)
     set_source_files_properties(tools/validate/geometry_simd_avx2.cpp
@@ -673,14 +675,14 @@ add_test(NAME swiatynia_city.world.crosscheck COMMAND swiatynia_city_world_selft
 # DrawZielonyLudek, the per-object face walk + cull + texel math). Drives
 # vk_draw_object_trace over synthetic TEXTURE/PHONG objects and cross-checks
 # every record {drawn,x1..y3,p1..p3} against a C++ reference.
-add_library(vr_object_draw_core_objects STATIC
+add_library(demo_vr_object_draw_test_support STATIC
     demo/voodka/compatibility/enhanced_renderer_stub.asm
     demo/voodka/scenes/shared_vr/p2draw.asm
     tools/validate/p2draw_selftest.asm
     core/engine/v2d.asm
-    core/engine/persp.asm
+    demo/voodka/scenes/shared_vr/vr_project_vertices.asm
 )
-target_include_directories(vr_object_draw_core_objects PRIVATE
+target_include_directories(demo_vr_object_draw_test_support PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine"
@@ -697,7 +699,7 @@ add_executable(vr_object_draw_selftest tools/validate/p2draw_selftest.cpp)
 target_compile_definitions(vr_object_draw_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(vr_object_draw_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(vr_object_draw_selftest PRIVATE
-    vr_object_draw_core_objects voodka_engine_render)
+    demo_vr_object_draw_test_support voodka_engine_render)
 add_test(NAME vr_object_draw.crosscheck COMMAND vr_object_draw_selftest)
 
 # vr_world_loop_selftest: shared VR-world render loop (p2loop.asm
@@ -706,20 +708,20 @@ add_test(NAME vr_object_draw.crosscheck COMMAND vr_object_draw_selftest)
 # Cross-checks real P2/P5 world tables, synthetic compatibility inputs, and a
 # custom profiled layout in TRACE mode, independently of raster output.
 # (Real-render path links the full prepare/draw dependency set for scene use.)
-add_library(vr_world_loop_core_objects STATIC
+add_library(demo_vr_world_loop_test_support STATIC
     demo/voodka/compatibility/enhanced_renderer_stub.asm
     demo/voodka/scenes/shared_vr/p2loop.asm
     demo/voodka/scenes/p2/p2world.asm
     tools/validate/p5world_test.asm
     demo/voodka/scenes/shared_vr/world_profile.asm
-    core/engine/vprep.asm
+    demo/voodka/scenes/shared_vr/vr_object_prepare.asm
     demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
     demo/voodka/scenes/shared_vr/engine_math_compat.asm
     demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
     demo/voodka/scenes/shared_vr/p2draw.asm
     tools/validate/p2draw_selftest.asm
     core/engine/v2d.asm
-    core/engine/persp.asm
+    demo/voodka/scenes/shared_vr/vr_project_vertices.asm
 )
 set_source_files_properties(
     demo/voodka/scenes/shared_vr/p2draw.asm
@@ -728,7 +730,7 @@ set_source_files_properties(
         "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 set_source_files_properties(demo/voodka/scenes/shared_vr/world_profile.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
-target_include_directories(vr_world_loop_core_objects PRIVATE
+target_include_directories(demo_vr_world_loop_test_support PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine"
@@ -745,7 +747,7 @@ target_include_directories(vr_world_loop_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
     "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(vr_world_loop_selftest PRIVATE
-    vr_world_loop_core_objects voodka_engine_core voodka_engine_render)
+    demo_vr_world_loop_test_support voodka_engine_core voodka_engine_render)
 add_test(NAME vr_world_loop.crosscheck COMMAND vr_world_loop_selftest)
 
 # Toolset validation: compare Engine and Demo render ABI layouts/IDs against

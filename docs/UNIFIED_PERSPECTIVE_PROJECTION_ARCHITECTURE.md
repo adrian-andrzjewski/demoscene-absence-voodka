@@ -414,9 +414,10 @@ CPU performance.
   [p3.asm](../port/core/parts/p3.asm#L861),
   [projected_scene_profile.cpp](../port/demo/voodka/reference/projected_scene_profile.cpp#L35).
 - P2/P5 transforms, legacy projection, and camera-space submission:
-  [vprep.asm](../port/core/engine/vprep.asm#L37),
-  [vrot.asm](../port/core/engine/vrot.asm#L1),
-  [persp.asm](../port/core/engine/persp.asm#L1),
+  [vr_object_prepare.asm](../port/demo/voodka/scenes/shared_vr/vr_object_prepare.asm#L37),
+  [Demo math adapters](../port/demo/voodka/scenes/shared_vr/engine_math_compat.asm#L94),
+  [Engine Q15 transforms](../port/core/engine/math/xyz_transform_q15.asm#L39),
+  [vr_project_vertices.asm](../port/demo/voodka/scenes/shared_vr/vr_project_vertices.asm#L1),
   [p2draw.asm legacy projection](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L158),
   [enhanced camera-space submission](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L379).
 - P4/P8 transforms and projection:

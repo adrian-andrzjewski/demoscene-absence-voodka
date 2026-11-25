@@ -583,12 +583,12 @@ indirection.
 | Camera path swiatynia city (P2) | `P2/TRASA.!` (2964) | `demo/voodka/scenes/p2/p2trasa.inc` | byte-identical |
 | Camera path torus ustep village (P5) | `P5/TRASA.!` (3876) | `demo/voodka/scenes/p5/p5_trasa.inc` | byte-identical |
 | Still cams swiatynia city (P2) | `P2/WIDOKI` (64) | `demo/voodka/scenes/p2/p2widoki.inc` | byte-identical |
-| Obj prepare | `VIRTUAL.INC PrepareObjectVirtual` | `core/engine/vprep.asm` | fidelity port |
-| Obj rotate/transform | `MROTATE.PM` + `PLE2` | `core/engine/vrot.asm` | fidelity port |
-| Camera matrix | `VIRTUAL.INC MakeCameraMatrix` (SMC) | `core/engine/cammat.asm` (bss vars) | arithmetic-identical |
-| Visibility | `VIRTUAL.INC CalculateVisiblating` | `core/engine/vvis.asm vk_calc_visibility` | identical (shrd-15) |
-| World sort | `VIRSORT.PM VirSort` (P2 shift 0 / P5 shift 4) | `core/engine/vvis.asm vk_virsort_profiled` | same shifted signed-low16 key; stable profile-selected direction |
-| Projection | `PERSP.PM` | `core/engine/persp.asm` | identical |
+| Obj prepare | `VIRTUAL.INC PrepareObjectVirtual` | `demo/voodka/scenes/shared_vr/vr_object_prepare.asm` | fidelity port; Demo V3D/camera policy |
+| Obj rotate/transform | `MROTATE.PM` + `PLE2` | Demo adapter `demo/voodka/scenes/shared_vr/engine_math_compat.asm`; Engine kernels `core/engine/math/fixed_rotation_q15.asm`, `rotation_q15.asm`, `xyz_transform_q15.asm` | fidelity port through bounded Engine APIs |
+| Camera matrix | `VIRTUAL.INC MakeCameraMatrix` (SMC) | Demo camera state `vr_compatibility_state.asm`; adapter `engine_math_compat.asm`; Engine kernel `core/engine/math/camera_matrix_q15.asm` | arithmetic-identical; state and call policy stay Demo-owned |
+| Visibility | `VIRTUAL.INC CalculateVisiblating` | Demo adapter `demo/voodka/scenes/shared_vr/vr_visibility_compat.asm`; Engine kernel `core/engine/math/visibility_q15.asm` | identical (shrd-15) through explicit inputs |
+| World sort | `VIRSORT.PM VirSort` (P2 shift 0 / P5 shift 4) | Demo adapter `vr_visibility_compat.asm`; Engine kernel `core/engine/math/stable_depth_sort_q15.asm` | same shifted signed-low16 key; stable profile-selected direction |
+| Projection | `PERSP.PM` | `demo/voodka/scenes/shared_vr/vr_project_vertices.asm` | identical; fixed VOODKA camera projection |
 | Draw dispatch | `OBJECTS.PM DrawZielonyLudek` | `demo/voodka/scenes/shared_vr/p2draw.asm` | fidelity port (+trace mode) |
 | Texture mapper | `TXTR.ASM tm_face` | `core/engine/render/texture_triangle_rasterizer.asm` | legacy scan conversion; frame width, height, and pitch come from the Engine render context |
 | World render loop | `P2.AS^`/`P5.AS^` inline | `demo/voodka/scenes/shared_vr/p2loop.asm vk_vr_world_render_frame_profiled` | fidelity port with explicit P2/P5 layout profiles; legacy ABI wrapper retained |

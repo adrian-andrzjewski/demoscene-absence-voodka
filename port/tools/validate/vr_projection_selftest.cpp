@@ -1,4 +1,5 @@
-// persp_selftest.cpp - CTest comparing the NASM persp (port of PERSP.PM)
+// vr_projection_selftest.cpp - CTest comparing Demo.SharedVR projection
+// (ported from PERSP.PM)
 // against a C++ reference over random 3D vertices.
 //
 // x' = (x*185)/(z+2960)+160 ; y' = (y*185)/(z+2960)+100 ; s==0 -> s=1.

@@ -3,7 +3,7 @@
 //
 // Constructs synthetic objects (type 1 TEXTURE and type 2 PHONG) with known
 // copy-vert/faces/textures/wersory/order tables, runs vk_draw_object_trace
-// (which projects copy-vert->wsp2d via the same persp as the reference and
+// (which projects copy-vert->wsp2d via the same Demo.SharedVR projection as the reference and
 // then, per order entry, writes a 10-dword record {drawn,x1,y1,x2,y2,x3,y3,
 // p1,p2,p3} instead of rasterizing), and cross-checks every record against a
 // C++ reference that re-derives DrawZielonyLudek's arithmetic exactly.
@@ -46,7 +46,7 @@ static void ck2(int idx, int32_t got, int32_t want){
     if (got != want){ std::fprintf(stderr, "FAIL rec[%d]: %d (0x%08x) != %d\n", idx, got, got, want); if(++failures>20) exit(1); }
 }
 
-// reference persp (identical to persp.asm)
+// reference projection (identical to vr_project_vertices.asm)
 static void ref_persp(const int32_t* src, int32_t* dst, int n){
     for (int i=0;i<n;i++){
         int s = src[i*3+2] + 185*16; if (s==0) s=1;

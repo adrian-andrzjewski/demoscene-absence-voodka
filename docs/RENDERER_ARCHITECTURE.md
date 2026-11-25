@@ -1493,7 +1493,7 @@ evidence and run results are recorded in the corresponding checklist sections.
 
 - Transform, normals, projection, visibility/sort, object preparation, face
   draw, and texture raster probes: `mrotate_selftest`, `normals_selftest`,
-  `persp_selftest`, `vprep_selftest`, `vrot_selftest`, `vvis_selftest`,
+  `vr_projection_selftest`, `vr_object_prepare_selftest`, `vrot_selftest`, `vvis_selftest`,
   `p2draw_selftest`, `texture_triangle_rasterizer_selftest`, `p2loop_selftest`.
 - P4 raster parity: `processorek_nevosolek.raster` compares the production
   NASM implementation with the C++ integer model; `render.assembly_p4_fullframe`
@@ -1512,9 +1512,9 @@ evidence and run results are recorded in the corresponding checklist sections.
 
 | Area | Original source | Port implementation / contract |
 |---|---|---|
-| Shared engine and painter sorting | `demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM`, `MROTATE.PM`, `PERSP.PM`, `BITSORT.PM` | Reusable rotation/sort kernels: `port/core/engine/math/fixed_rotation_q15.asm`, `stable_radix_sort_u32.asm`; Demo compatibility/state: `port/demo/voodka/compatibility/voodka_legacy_geometry_state.asm`, `voodka_legacy_rotation_adapter.asm`, `voodka_legacy_sort_adapter.asm`, `voodka_legacy_sort_setup_adapter.asm`; P2/P5-specific descending painter sort: `port/demo/voodka/scenes/shared_vr/p2draw.asm`; projection source remains `port/core/engine/persp.asm` pending E05g. |
+| Shared engine and painter sorting | `demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM`, `MROTATE.PM`, `PERSP.PM`, `BITSORT.PM` | Reusable rotation/sort kernels: `port/core/engine/math/fixed_rotation_q15.asm`, `stable_radix_sort_u32.asm`; Demo compatibility/state: `port/demo/voodka/compatibility/voodka_legacy_geometry_state.asm`, `voodka_legacy_rotation_adapter.asm`, `voodka_legacy_sort_adapter.asm`, `voodka_legacy_sort_setup_adapter.asm`; P2/P5-specific projection, object preparation, and descending painter sort: `port/demo/voodka/scenes/shared_vr/vr_project_vertices.asm`, `vr_object_prepare.asm`, `p2draw.asm`. |
 | Demo object materialization | `CODE/INC/OBJECTS.PM`, `NORMALS.PM` | `port/demo/voodka/content/object_loader.asm`, `object_normals.asm` |
-| VR worlds | `CODE/INC/VIRTUAL.INC`, `VIRTUAL2.INC`, `OBJECTS.PM`, `OBJECTS2.PM`, `CODE/P2/P2.AS^`, `CODE/P5/P5.AS^` | Engine: `port/core/engine/{vprep,vrot,vvis}.asm`; Demo: `port/demo/voodka/scenes/shared_vr/{p2loop,p2draw}.asm`, `port/demo/voodka/scenes/p2/{p2path,p2world}.asm`, `port/core/parts/{p2,p5}.asm` |
+| VR worlds | `CODE/INC/VIRTUAL.INC`, `VIRTUAL2.INC`, `OBJECTS.PM`, `OBJECTS2.PM`, `CODE/P2/P2.AS^`, `CODE/P5/P5.AS^` | Engine.Core kernels: `port/core/engine/math/{fixed_rotation_q15,rotation_q15,camera_matrix_q15,xyz_transform_q15,visibility_q15,stable_depth_sort_q15}.asm`; Demo.SharedVR adapters and policy: `port/demo/voodka/scenes/shared_vr/{engine_math_compat,vr_visibility_compat,vr_object_prepare,vr_project_vertices,p2loop,p2draw}.asm`, `port/demo/voodka/scenes/p2/{p2path,p2world}.asm`, `port/core/parts/{p2,p5}.asm` |
 | Shared textured face | `CODE/INC/TXTR.ASM`; P1 and `OBJECTS.PM` calls | Engine: `port/core/engine/render/texture_triangle_rasterizer.asm`; Demo: `port/core/parts/p1.asm` |
 | P3/P4/P8 renderers | `CODE/P3/P3.ASM`, `CODE/P4/P4.ASM`, `CODE/P8/P8.ASM` | `port/core/parts/p3.asm`, `p4.asm`, `p8_more.asm`; `port/demo/voodka/scenes/p4/p4_raster.asm` and its reference model |
 | Water and bump effects | `CODE/P2/WATER`, `CODE/P5/WATER.PM`, `CODE/P6/P6.AS^`, `CODE/P7/WATER.PM` | `port/demo/voodka/scenes/p2/water.p2.inc`, `port/demo/voodka/scenes/p5/water.p5.inc`, `port/demo/voodka/scenes/p6/p6.asm`, `port/demo/voodka/scenes/p7/water.p7.inc`, `port/demo/voodka/scenes/p7/p7.asm` |

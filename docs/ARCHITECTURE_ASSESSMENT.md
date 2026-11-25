@@ -85,7 +85,10 @@ convention, and signed source-mesh transform live in
 `port/demo/voodka/reference/scene_geometry_policy.*`. The exact `VOODKA` product
 remains on the NASM-only renderer target and excludes this C++ dependency. See
 the E05f record in `ENGINE_DEMO_TOOLSET_ARCHITECTURE.md` for the focused parity,
-full-matrix, and production-verifier evidence.
+full-matrix, and production-verifier evidence. The legacy P2/P5 projection and
+V3D object-preparation routines now live in Demo.SharedVR under descriptive
+filenames, while their stable assembly call symbols delegate rotation and
+camera-matrix work to Engine.Core.
 
 ## Architecture map
 

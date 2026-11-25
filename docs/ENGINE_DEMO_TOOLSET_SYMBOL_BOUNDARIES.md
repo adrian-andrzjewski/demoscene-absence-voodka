@@ -4,7 +4,7 @@ This report is generated from the active Release object files using MSVC dumpbin
 
 ## Object groups
 
-Orphaned incremental-build objects excluded: 1.
+Orphaned incremental-build objects excluded: 3.
 
 - <code>ENGINE_CORE</code>: 21 object files, 47 defined external symbols, 0 unresolved external names before other groups/libraries.
 - <code>ENGINE_RENDER</code>: 1 object files, 1 defined external symbols, 0 unresolved external names before other groups/libraries.
