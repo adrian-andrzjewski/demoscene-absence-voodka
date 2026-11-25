@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-25 15:13 UTC
+**Snapshot:** 2026-11-25 15:39 UTC
 
 **Configuration:** Release
 
@@ -29,7 +29,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>aa_geometry_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/aa_geometry_selftest.exe</code>, <code>bin/Release/aa_geometry_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (7):**
   - <code>tools/validate/aa_geometry_selftest.cpp</code>
   - <code>platform/enhanced_renderer.cpp</code>
@@ -54,23 +54,23 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Compile groups:**
   - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>]; definitions [none]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
 
-### <code>ALL_BUILD</code> - <code>ALL_BUILD::@6890427a1f51a3e7e1df</code>
-
-- **Target ID:** <code>ALL_BUILD::@6890427a1f51a3e7e1df</code>
-- **Type:** <code>UTILITY</code>
-- **Artifacts:** none
-- **Direct target dependencies:** <code>aa_geometry_selftest [aa_geometry_selftest::@6890427a1f51a3e7e1df]</code>, <code>aa_post_filter_selftest [aa_post_filter_selftest::@6890427a1f51a3e7e1df]</code>, <code>asset_viewer [asset_viewer::@3bf89540d9951d3a2f39]</code>, <code>asset_viewer_selftest [asset_viewer_selftest::@3bf89540d9951d3a2f39]</code>, <code>audio_controller_probe [audio_controller_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_dispatch_probe [audio_dispatch_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_lifecycle_probe [audio_lifecycle_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_live_ring_probe [audio_live_ring_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_live_tracker_probe [audio_live_tracker_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_live_wasapi_probe [audio_live_wasapi_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_lookup_probe [audio_lookup_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_event_probe [audio_mod_event_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_mixer_probe [audio_mod_mixer_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_parse_probe [audio_mod_parse_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_stream_probe [audio_mod_stream_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_tick_probe [audio_mod_tick_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_trace_probe [audio_mod_trace_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_voice_probe [audio_mod_voice_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_oracle [audio_oracle::@6890427a1f51a3e7e1df]</code>, <code>audio_pcm_thread_probe [audio_pcm_thread_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_seek_controller_probe [audio_seek_controller_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_seek_probe [audio_seek_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_sync_probe [audio_sync_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_thread_asm_probe [audio_thread_asm_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_wasapi_asm_probe [audio_wasapi_asm_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_workers_probe [audio_workers_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_file_probe [bridge_file_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_input_probe [bridge_input_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_log_probe [bridge_log_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_reference_services_probe [bridge_reference_services_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_services_probe [bridge_services_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_shutdown_probe [bridge_shutdown_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_timing_audio_probe [bridge_timing_audio_probe::@6890427a1f51a3e7e1df]</code>, <code>cammat_selftest [cammat_selftest::@6890427a1f51a3e7e1df]</code>, <code>cpu_renderer_bench [cpu_renderer_bench::@6890427a1f51a3e7e1df]</code>, <code>cpu_renderer_selftest [cpu_renderer_selftest::@6890427a1f51a3e7e1df]</code>, <code>d3d11_asm_present_probe [d3d11_asm_present_probe::@6890427a1f51a3e7e1df]</code>, <code>d3d11_asm_probe [d3d11_asm_probe::@6890427a1f51a3e7e1df]</code>, <code>d3d11_shader_compile [d3d11_shader_compile::@6890427a1f51a3e7e1df]</code>, <code>demo_memory_contract_probe [demo_memory_contract_probe::@6890427a1f51a3e7e1df]</code>, <code>demo_pause_reference_probe [demo_pause_reference_probe::@6890427a1f51a3e7e1df]</code>, <code>demo_reference_crash_probe [demo_reference_crash_probe::@6890427a1f51a3e7e1df]</code>, <code>demo_timer_reference_probe [demo_timer_reference_probe::@6890427a1f51a3e7e1df]</code>, <code>demo_timing_adapter_probe [demo_timing_adapter_probe::@6890427a1f51a3e7e1df]</code>, <code>demo_vr_object_draw_test_support [demo_vr_object_draw_test_support::@6890427a1f51a3e7e1df]</code>, <code>demo_vr_object_prepare_test_support [demo_vr_object_prepare_test_support::@6890427a1f51a3e7e1df]</code>, <code>demo_vr_projection_test_support [demo_vr_projection_test_support::@6890427a1f51a3e7e1df]</code>, <code>demo_vr_world_loop_test_support [demo_vr_world_loop_test_support::@6890427a1f51a3e7e1df]</code>, <code>embedded_payload_check [embedded_payload_check::@6890427a1f51a3e7e1df]</code>, <code>engine_asset_views_probe [engine_asset_views_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_module_contract_probe [engine_audio_module_contract_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_pcm_stream_probe [engine_audio_pcm_stream_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_runtime_abi_probe [engine_audio_runtime_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_runtime_probe [engine_audio_runtime_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_storage_probe [engine_audio_storage_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_d3d11_presenter_abi_probe [engine_d3d11_presenter_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_d3d11_presenter_probe [engine_d3d11_presenter_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_diagnostics_reentrancy_probe [engine_diagnostics_reentrancy_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_file_writer_probe [engine_file_writer_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_fixed_rotation_abi_probe [engine_fixed_rotation_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_fixed_rotation_selftest [engine_fixed_rotation_selftest::@6890427a1f51a3e7e1df]</code>, <code>engine_input_probe [engine_input_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_memory_exact_probe [engine_memory_exact_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_memory_reference_probe [engine_memory_reference_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_radix_sort_abi_probe [engine_radix_sort_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_radix_sort_selftest [engine_radix_sort_selftest::@6890427a1f51a3e7e1df]</code>, <code>engine_selftest [engine_selftest::@6890427a1f51a3e7e1df]</code>, <code>engine_timer_probe [engine_timer_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_vertex_normals_abi_probe [engine_vertex_normals_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_vertex_normals_selftest [engine_vertex_normals_selftest::@6890427a1f51a3e7e1df]</code>, <code>engine_window_probe [engine_window_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_xz_decode_probe [engine_xz_decode_probe::@6890427a1f51a3e7e1df]</code>, <code>enhanced_renderer_bench [enhanced_renderer_bench::@6890427a1f51a3e7e1df]</code>, <code>enhanced_renderer_selftest [enhanced_renderer_selftest::@6890427a1f51a3e7e1df]</code>, <code>extract_v3d [extract_v3d::@3bf89540d9951d3a2f39]</code>, <code>frames2img [frames2img::@6890427a1f51a3e7e1df]</code>, <code>geometry_perspective_probe [geometry_perspective_probe::@6890427a1f51a3e7e1df]</code>, <code>geometry_simd_probe [geometry_simd_probe::@6890427a1f51a3e7e1df]</code>, <code>golden_hash_test [golden_hash_test::@6890427a1f51a3e7e1df]</code>, <code>loader_selftest [loader_selftest::@6890427a1f51a3e7e1df]</code>, <code>mrotate_selftest [mrotate_selftest::@6890427a1f51a3e7e1df]</code>, <code>normals_selftest [normals_selftest::@6890427a1f51a3e7e1df]</code>, <code>pal_integrity [pal_integrity::@6890427a1f51a3e7e1df]</code>, <code>palette_selftest [palette_selftest::@6890427a1f51a3e7e1df]</code>, <code>presentation_layout_test [presentation_layout_test::@6890427a1f51a3e7e1df]</code>, <code>processorek_nevosolek_math_probe [processorek_nevosolek_math_probe::@6890427a1f51a3e7e1df]</code>, <code>processorek_nevosolek_raster_probe [processorek_nevosolek_raster_probe::@6890427a1f51a3e7e1df]</code>, <code>renderer_contract_layout_selftest [renderer_contract_layout_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_indexed_compatibility_profile_selftest [renderer_indexed_compatibility_profile_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_scanline_setup_selftest [renderer_scanline_setup_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_scene_mesh_plan_selftest [renderer_scene_mesh_plan_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_scene_pass_plan_selftest [renderer_scene_pass_plan_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_water_ripple_step_selftest [renderer_water_ripple_step_selftest::@6890427a1f51a3e7e1df]</code>, <code>shared_abi_header_probe [shared_abi_header_probe::@6890427a1f51a3e7e1df]</code>, <code>shared_abi_layout_probe [shared_abi_layout_probe::@6890427a1f51a3e7e1df]</code>, <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>swiatynia_city_path_selftest [swiatynia_city_path_selftest::@6890427a1f51a3e7e1df]</code>, <code>swiatynia_city_world_selftest [swiatynia_city_world_selftest::@6890427a1f51a3e7e1df]</code>, <code>tabl2nasm [tabl2nasm::@6890427a1f51a3e7e1df]</code>, <code>tablica3_crosscheck [tablica3_crosscheck::@6890427a1f51a3e7e1df]</code>, <code>texture_triangle_rasterizer_selftest [texture_triangle_rasterizer_selftest::@6890427a1f51a3e7e1df]</code>, <code>toolset_legacy_2d_primitives_fixture [toolset_legacy_2d_primitives_fixture::@6890427a1f51a3e7e1df]</code>, <code>toonel_selftest [toonel_selftest::@6890427a1f51a3e7e1df]</code>, <code>v2d_selftest [v2d_selftest::@6890427a1f51a3e7e1df]</code>, <code>v3d_crosscheck [v3d_crosscheck::@6890427a1f51a3e7e1df]</code>, <code>VIRTUAL [VIRTUAL::@06522778d3acbe1b37c9]</code>, <code>vodka_archive_view_probe [vodka_archive_view_probe::@6890427a1f51a3e7e1df]</code>, <code>vodka_pack [vodka_pack::@6890427a1f51a3e7e1df]</code>, <code>VOODKA [VOODKA::@06522778d3acbe1b37c9]</code>, <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_reference [voodka_demo_reference::@06522778d3acbe1b37c9]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_demo_vpk1 [voodka_demo_vpk1::@1c5cef048d0f28f01b79]</code>, <code>voodka_engine_asset_views [voodka_engine_asset_views::@57760688d1f824db5d9c]</code>, <code>voodka_engine_audio_stream_win32 [voodka_engine_audio_stream_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_d3d11_presenter_win32 [voodka_engine_d3d11_presenter_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_memory_win32_exact [voodka_engine_memory_win32_exact::@57760688d1f824db5d9c]</code>, <code>voodka_engine_memory_win32_reference [voodka_engine_memory_win32_reference::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_xz [voodka_engine_xz::@c0833d7f5177165df14d]</code>, <code>VOODKA_REFERENCE [VOODKA_REFERENCE::@06522778d3acbe1b37c9]</code>, <code>voodka_toolset_world_archive [voodka_toolset_world_archive::@43407a966724017f325b]</code>, <code>vpk1_decode_probe [vpk1_decode_probe::@6890427a1f51a3e7e1df]</code>, <code>vr_object_draw_selftest [vr_object_draw_selftest::@6890427a1f51a3e7e1df]</code>, <code>vr_object_prepare_selftest [vr_object_prepare_selftest::@6890427a1f51a3e7e1df]</code>, <code>vr_projection_selftest [vr_projection_selftest::@6890427a1f51a3e7e1df]</code>, <code>vr_world_loop_selftest [vr_world_loop_selftest::@6890427a1f51a3e7e1df]</code>, <code>vrot_selftest [vrot_selftest::@6890427a1f51a3e7e1df]</code>, <code>vvis_selftest [vvis_selftest::@6890427a1f51a3e7e1df]</code>, <code>win32_app_host_probe [win32_app_host_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_app_modes_probe [win32_app_modes_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_app_startup_probe [win32_app_startup_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_application_abi_probe [win32_application_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_arena_prefix_probe [win32_arena_prefix_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_arena_probe [win32_arena_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_crash_probe [win32_crash_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_d3d_dispatch_probe [win32_d3d_dispatch_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_input_abi_probe [win32_input_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_log_api_probe [win32_log_api_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_log_format_probe [win32_log_format_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_log_probe [win32_log_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_music_path_probe [win32_music_path_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_pause_abi_probe [win32_pause_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_platform_abi_probe [win32_platform_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_progress_abi_probe [win32_progress_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_runtime_probe [win32_runtime_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_timeline_probe [win32_timeline_probe::@6890427a1f51a3e7e1df]</code>, <code>world_archive_view_probe [world_archive_view_probe::@6890427a1f51a3e7e1df]</code>, <code>world_pack [world_pack::@6890427a1f51a3e7e1df]</code>, <code>xmp_shared [xmp_shared::@d3d09a9b787f4d5b6893]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (0):**
-  - none
-- **Compile groups:**
-  - none
-
 ### <code>ALL_BUILD</code> - <code>ALL_BUILD::@d3d09a9b787f4d5b6893</code>
 
 - **Target ID:** <code>ALL_BUILD::@d3d09a9b787f4d5b6893</code>
 - **Type:** <code>UTILITY</code>
 - **Artifacts:** none
 - **Direct target dependencies:** <code>xmp_shared [xmp_shared::@d3d09a9b787f4d5b6893]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Sources (0):**
+  - none
+- **Compile groups:**
+  - none
+
+### <code>ALL_BUILD</code> - <code>ALL_BUILD::@6890427a1f51a3e7e1df</code>
+
+- **Target ID:** <code>ALL_BUILD::@6890427a1f51a3e7e1df</code>
+- **Type:** <code>UTILITY</code>
+- **Artifacts:** none
+- **Direct target dependencies:** <code>aa_geometry_selftest [aa_geometry_selftest::@6890427a1f51a3e7e1df]</code>, <code>aa_post_filter_selftest [aa_post_filter_selftest::@6890427a1f51a3e7e1df]</code>, <code>asset_viewer [asset_viewer::@3bf89540d9951d3a2f39]</code>, <code>asset_viewer_selftest [asset_viewer_selftest::@3bf89540d9951d3a2f39]</code>, <code>audio_controller_probe [audio_controller_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_dispatch_probe [audio_dispatch_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_lifecycle_probe [audio_lifecycle_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_live_ring_probe [audio_live_ring_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_live_tracker_probe [audio_live_tracker_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_live_wasapi_probe [audio_live_wasapi_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_lookup_probe [audio_lookup_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_event_probe [audio_mod_event_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_mixer_probe [audio_mod_mixer_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_parse_probe [audio_mod_parse_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_stream_probe [audio_mod_stream_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_tick_probe [audio_mod_tick_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_trace_probe [audio_mod_trace_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_mod_voice_probe [audio_mod_voice_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_oracle [audio_oracle::@6890427a1f51a3e7e1df]</code>, <code>audio_pcm_thread_probe [audio_pcm_thread_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_seek_controller_probe [audio_seek_controller_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_seek_probe [audio_seek_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_sync_probe [audio_sync_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_thread_asm_probe [audio_thread_asm_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_wasapi_asm_probe [audio_wasapi_asm_probe::@6890427a1f51a3e7e1df]</code>, <code>audio_workers_probe [audio_workers_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_file_probe [bridge_file_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_input_probe [bridge_input_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_log_probe [bridge_log_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_reference_services_probe [bridge_reference_services_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_services_probe [bridge_services_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_shutdown_probe [bridge_shutdown_probe::@6890427a1f51a3e7e1df]</code>, <code>bridge_timing_audio_probe [bridge_timing_audio_probe::@6890427a1f51a3e7e1df]</code>, <code>cammat_selftest [cammat_selftest::@6890427a1f51a3e7e1df]</code>, <code>cpu_renderer_bench [cpu_renderer_bench::@6890427a1f51a3e7e1df]</code>, <code>cpu_renderer_selftest [cpu_renderer_selftest::@6890427a1f51a3e7e1df]</code>, <code>d3d11_asm_present_probe [d3d11_asm_present_probe::@6890427a1f51a3e7e1df]</code>, <code>d3d11_asm_probe [d3d11_asm_probe::@6890427a1f51a3e7e1df]</code>, <code>d3d11_shader_compile [d3d11_shader_compile::@6890427a1f51a3e7e1df]</code>, <code>demo_memory_contract_probe [demo_memory_contract_probe::@6890427a1f51a3e7e1df]</code>, <code>demo_pause_reference_probe [demo_pause_reference_probe::@6890427a1f51a3e7e1df]</code>, <code>demo_reference_crash_probe [demo_reference_crash_probe::@6890427a1f51a3e7e1df]</code>, <code>demo_timer_reference_probe [demo_timer_reference_probe::@6890427a1f51a3e7e1df]</code>, <code>demo_timing_adapter_probe [demo_timing_adapter_probe::@6890427a1f51a3e7e1df]</code>, <code>demo_vr_object_draw_test_support [demo_vr_object_draw_test_support::@6890427a1f51a3e7e1df]</code>, <code>demo_vr_object_prepare_test_support [demo_vr_object_prepare_test_support::@6890427a1f51a3e7e1df]</code>, <code>demo_vr_projection_test_support [demo_vr_projection_test_support::@6890427a1f51a3e7e1df]</code>, <code>demo_vr_world_loop_test_support [demo_vr_world_loop_test_support::@6890427a1f51a3e7e1df]</code>, <code>embedded_payload_check [embedded_payload_check::@6890427a1f51a3e7e1df]</code>, <code>engine_asset_views_probe [engine_asset_views_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_module_contract_probe [engine_audio_module_contract_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_pcm_stream_probe [engine_audio_pcm_stream_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_runtime_abi_probe [engine_audio_runtime_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_runtime_probe [engine_audio_runtime_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_audio_storage_probe [engine_audio_storage_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_d3d11_presenter_abi_probe [engine_d3d11_presenter_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_d3d11_presenter_probe [engine_d3d11_presenter_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_diagnostics_reentrancy_probe [engine_diagnostics_reentrancy_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_file_writer_probe [engine_file_writer_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_fixed_rotation_abi_probe [engine_fixed_rotation_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_fixed_rotation_selftest [engine_fixed_rotation_selftest::@6890427a1f51a3e7e1df]</code>, <code>engine_input_probe [engine_input_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_memory_exact_probe [engine_memory_exact_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_memory_reference_probe [engine_memory_reference_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_radix_sort_abi_probe [engine_radix_sort_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_radix_sort_selftest [engine_radix_sort_selftest::@6890427a1f51a3e7e1df]</code>, <code>engine_selftest [engine_selftest::@6890427a1f51a3e7e1df]</code>, <code>engine_timer_probe [engine_timer_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_vertex_normals_abi_probe [engine_vertex_normals_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_vertex_normals_selftest [engine_vertex_normals_selftest::@6890427a1f51a3e7e1df]</code>, <code>engine_window_probe [engine_window_probe::@6890427a1f51a3e7e1df]</code>, <code>engine_xz_decode_probe [engine_xz_decode_probe::@6890427a1f51a3e7e1df]</code>, <code>enhanced_renderer_bench [enhanced_renderer_bench::@6890427a1f51a3e7e1df]</code>, <code>enhanced_renderer_selftest [enhanced_renderer_selftest::@6890427a1f51a3e7e1df]</code>, <code>extract_v3d [extract_v3d::@3bf89540d9951d3a2f39]</code>, <code>frames2img [frames2img::@6890427a1f51a3e7e1df]</code>, <code>geometry_perspective_probe [geometry_perspective_probe::@6890427a1f51a3e7e1df]</code>, <code>geometry_simd_probe [geometry_simd_probe::@6890427a1f51a3e7e1df]</code>, <code>golden_hash_test [golden_hash_test::@6890427a1f51a3e7e1df]</code>, <code>loader_selftest [loader_selftest::@6890427a1f51a3e7e1df]</code>, <code>mrotate_selftest [mrotate_selftest::@6890427a1f51a3e7e1df]</code>, <code>normals_selftest [normals_selftest::@6890427a1f51a3e7e1df]</code>, <code>pal_integrity [pal_integrity::@6890427a1f51a3e7e1df]</code>, <code>palette_selftest [palette_selftest::@6890427a1f51a3e7e1df]</code>, <code>presentation_layout_test [presentation_layout_test::@6890427a1f51a3e7e1df]</code>, <code>processorek_nevosolek_math_probe [processorek_nevosolek_math_probe::@6890427a1f51a3e7e1df]</code>, <code>processorek_nevosolek_raster_probe [processorek_nevosolek_raster_probe::@6890427a1f51a3e7e1df]</code>, <code>renderer_contract_layout_selftest [renderer_contract_layout_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_indexed_compatibility_profile_selftest [renderer_indexed_compatibility_profile_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_scanline_setup_selftest [renderer_scanline_setup_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_scene_mesh_plan_selftest [renderer_scene_mesh_plan_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_scene_pass_plan_selftest [renderer_scene_pass_plan_selftest::@6890427a1f51a3e7e1df]</code>, <code>renderer_water_ripple_step_selftest [renderer_water_ripple_step_selftest::@6890427a1f51a3e7e1df]</code>, <code>shared_abi_header_probe [shared_abi_header_probe::@6890427a1f51a3e7e1df]</code>, <code>shared_abi_layout_probe [shared_abi_layout_probe::@6890427a1f51a3e7e1df]</code>, <code>sin_tables [sin_tables::@6890427a1f51a3e7e1df]</code>, <code>swiatynia_city_path_selftest [swiatynia_city_path_selftest::@6890427a1f51a3e7e1df]</code>, <code>swiatynia_city_world_selftest [swiatynia_city_world_selftest::@6890427a1f51a3e7e1df]</code>, <code>tabl2nasm [tabl2nasm::@6890427a1f51a3e7e1df]</code>, <code>tablica3_crosscheck [tablica3_crosscheck::@6890427a1f51a3e7e1df]</code>, <code>texture_triangle_rasterizer_selftest [texture_triangle_rasterizer_selftest::@6890427a1f51a3e7e1df]</code>, <code>toolset_legacy_2d_primitives_fixture [toolset_legacy_2d_primitives_fixture::@6890427a1f51a3e7e1df]</code>, <code>toonel_selftest [toonel_selftest::@6890427a1f51a3e7e1df]</code>, <code>v2d_selftest [v2d_selftest::@6890427a1f51a3e7e1df]</code>, <code>v3d_crosscheck [v3d_crosscheck::@6890427a1f51a3e7e1df]</code>, <code>VIRTUAL [VIRTUAL::@06522778d3acbe1b37c9]</code>, <code>vodka_archive_view_probe [vodka_archive_view_probe::@6890427a1f51a3e7e1df]</code>, <code>vodka_pack [vodka_pack::@6890427a1f51a3e7e1df]</code>, <code>VOODKA [VOODKA::@06522778d3acbe1b37c9]</code>, <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_reference [voodka_demo_reference::@06522778d3acbe1b37c9]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_vpk1 [voodka_demo_vpk1::@1c5cef048d0f28f01b79]</code>, <code>voodka_engine_asset_views [voodka_engine_asset_views::@4088515cb4035b412499]</code>, <code>voodka_engine_audio_stream_win32 [voodka_engine_audio_stream_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_d3d11_presenter_win32 [voodka_engine_d3d11_presenter_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_memory_win32_exact [voodka_engine_memory_win32_exact::@4088515cb4035b412499]</code>, <code>voodka_engine_memory_win32_reference [voodka_engine_memory_win32_reference::@4088515cb4035b412499]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_xz [voodka_engine_xz::@c0833d7f5177165df14d]</code>, <code>VOODKA_REFERENCE [VOODKA_REFERENCE::@06522778d3acbe1b37c9]</code>, <code>voodka_toolset_world_archive [voodka_toolset_world_archive::@43407a966724017f325b]</code>, <code>vpk1_decode_probe [vpk1_decode_probe::@6890427a1f51a3e7e1df]</code>, <code>vr_object_draw_selftest [vr_object_draw_selftest::@6890427a1f51a3e7e1df]</code>, <code>vr_object_prepare_selftest [vr_object_prepare_selftest::@6890427a1f51a3e7e1df]</code>, <code>vr_projection_selftest [vr_projection_selftest::@6890427a1f51a3e7e1df]</code>, <code>vr_world_loop_selftest [vr_world_loop_selftest::@6890427a1f51a3e7e1df]</code>, <code>vrot_selftest [vrot_selftest::@6890427a1f51a3e7e1df]</code>, <code>vvis_selftest [vvis_selftest::@6890427a1f51a3e7e1df]</code>, <code>win32_app_host_probe [win32_app_host_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_app_modes_probe [win32_app_modes_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_app_startup_probe [win32_app_startup_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_application_abi_probe [win32_application_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_arena_prefix_probe [win32_arena_prefix_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_arena_probe [win32_arena_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_crash_probe [win32_crash_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_d3d_dispatch_probe [win32_d3d_dispatch_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_input_abi_probe [win32_input_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_log_api_probe [win32_log_api_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_log_format_probe [win32_log_format_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_log_probe [win32_log_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_music_path_probe [win32_music_path_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_pause_abi_probe [win32_pause_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_platform_abi_probe [win32_platform_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_progress_abi_probe [win32_progress_abi_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_runtime_probe [win32_runtime_probe::@6890427a1f51a3e7e1df]</code>, <code>win32_timeline_probe [win32_timeline_probe::@6890427a1f51a3e7e1df]</code>, <code>world_archive_view_probe [world_archive_view_probe::@6890427a1f51a3e7e1df]</code>, <code>world_pack [world_pack::@6890427a1f51a3e7e1df]</code>, <code>xmp_shared [xmp_shared::@d3d09a9b787f4d5b6893]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (0):**
   - none
 - **Compile groups:**
@@ -113,8 +113,8 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>tools/validate/audio_controller_probe.cpp</code>
   - <code>platform/audio_controller.asm</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>-ID:/Project/voodka2/port/engine/contracts/</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>-ID:/Project/voodka2/port/engine/contracts/</code>]
 
 ### <code>audio_dispatch_probe</code> - <code>audio_dispatch_probe::@6890427a1f51a3e7e1df</code>
 
@@ -139,15 +139,15 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>tools/validate/audio_lifecycle_probe.cpp</code>
   - <code>platform/audio_lifecycle.asm</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>-ID:/Project/voodka2/port/engine/contracts/</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>-ID:/Project/voodka2/port/engine/contracts/</code>]
 
 ### <code>audio_live_ring_probe</code> - <code>audio_live_ring_probe::@6890427a1f51a3e7e1df</code>
 
 - **Target ID:** <code>audio_live_ring_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/audio_live_ring_probe.exe</code>, <code>bin/Release/audio_live_ring_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_live_ring_probe.cpp</code>
 - **Compile groups:**
@@ -158,7 +158,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>audio_live_tracker_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/audio_live_tracker_probe.exe</code>, <code>bin/Release/audio_live_tracker_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_live_tracker_probe.cpp</code>
 - **Compile groups:**
@@ -169,7 +169,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>audio_live_wasapi_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/audio_live_wasapi_probe.exe</code>, <code>bin/Release/audio_live_wasapi_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/audio_live_wasapi_probe.cpp</code>
   - <code>tools/validate/audio_thread_probe_host.cpp</code>
@@ -194,7 +194,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>audio_mod_event_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/audio_mod_event_probe.exe</code>, <code>bin/Release/audio_mod_event_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_mod_event_probe.cpp</code>
 - **Compile groups:**
@@ -205,7 +205,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>audio_mod_mixer_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/audio_mod_mixer_probe.exe</code>, <code>bin/Release/audio_mod_mixer_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_mod_mixer_probe.cpp</code>
 - **Compile groups:**
@@ -216,7 +216,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>audio_mod_parse_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/audio_mod_parse_probe.exe</code>, <code>bin/Release/audio_mod_parse_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_mod_parse_probe.cpp</code>
 - **Compile groups:**
@@ -227,7 +227,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>audio_mod_stream_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/audio_mod_stream_probe.exe</code>, <code>bin/Release/audio_mod_stream_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_mod_stream_probe.cpp</code>
 - **Compile groups:**
@@ -238,7 +238,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>audio_mod_tick_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/audio_mod_tick_probe.exe</code>, <code>bin/Release/audio_mod_tick_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_mod_tick_probe.cpp</code>
 - **Compile groups:**
@@ -249,7 +249,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>audio_mod_trace_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/audio_mod_trace_probe.exe</code>, <code>bin/Release/audio_mod_trace_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_mod_trace_probe.cpp</code>
 - **Compile groups:**
@@ -260,7 +260,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>audio_mod_voice_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/audio_mod_voice_probe.exe</code>, <code>bin/Release/audio_mod_voice_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/audio_mod_voice_probe.cpp</code>
 - **Compile groups:**
@@ -282,7 +282,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>audio_pcm_thread_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/audio_pcm_thread_probe.exe</code>, <code>bin/Release/audio_pcm_thread_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/audio_pcm_thread_probe.cpp</code>
   - <code>tools/validate/audio_thread_probe_host.cpp</code>
@@ -299,8 +299,8 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>tools/validate/audio_seek_controller_probe.cpp</code>
   - <code>platform/audio_seek_controller.asm</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>-ID:/Project/voodka2/port/engine/contracts/</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>-ID:/Project/voodka2/port/engine/contracts/</code>]
 
 ### <code>audio_seek_probe</code> - <code>audio_seek_probe::@6890427a1f51a3e7e1df</code>
 
@@ -334,7 +334,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>audio_thread_asm_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/audio_thread_asm_probe.exe</code>, <code>bin/Release/audio_thread_asm_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/audio_thread_asm_probe.cpp</code>
   - <code>tools/validate/audio_thread_probe_host.cpp</code>
@@ -346,7 +346,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>audio_wasapi_asm_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/audio_wasapi_asm_probe.exe</code>, <code>bin/Release/audio_wasapi_asm_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/audio_wasapi_asm_probe.cpp</code>
   - <code>tools/validate/fixtures/audio_wasapi_probe.asm</code>
@@ -463,7 +463,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>cammat_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/cammat_selftest.exe</code>, <code>bin/Release/cammat_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/cammat_selftest.cpp</code>
 - **Compile groups:**
@@ -474,7 +474,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>cpu_renderer_bench::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/cpu_renderer_bench.exe</code>, <code>bin/Release/cpu_renderer_bench.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/cpu_renderer_bench.cpp</code>
 - **Compile groups:**
@@ -485,7 +485,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>cpu_renderer_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/cpu_renderer_selftest.exe</code>, <code>bin/Release/cpu_renderer_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/cpu_renderer_selftest.cpp</code>
 - **Compile groups:**
@@ -496,7 +496,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>d3d11_asm_present_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/d3d11_asm_present_probe.exe</code>, <code>bin/Release/d3d11_asm_present_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/d3d11_asm_present_probe.cpp</code>
 - **Compile groups:**
@@ -507,7 +507,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>d3d11_asm_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/d3d11_asm_probe.exe</code>, <code>bin/Release/d3d11_asm_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/d3d11_asm_probe.cpp</code>
   - <code>tools/validate/fixtures/d3d11_asm_probe.asm</code>
@@ -612,7 +612,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>demo_vr_object_prepare_test_support::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/demo_vr_object_prepare_test_support.lib</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>demo/voodka/scenes/shared_vr/vr_object_prepare.asm</code>
   - <code>demo/voodka/scenes/shared_vr/vr_compatibility_state.asm</code>
@@ -669,7 +669,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>engine_asset_views_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_asset_views_probe.exe</code>, <code>bin/Release/engine_asset_views_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_asset_views [voodka_engine_asset_views::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_asset_views [voodka_engine_asset_views::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/engine_asset_views_probe.cpp</code>
 - **Compile groups:**
@@ -680,7 +680,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>engine_audio_module_contract_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_audio_module_contract_probe.exe</code>, <code>bin/Release/engine_audio_module_contract_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/engine_audio_module_contract_probe.cpp</code>
 - **Compile groups:**
@@ -691,7 +691,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>engine_audio_pcm_stream_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_audio_pcm_stream_probe.exe</code>, <code>bin/Release/engine_audio_pcm_stream_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_audio_stream_win32 [voodka_engine_audio_stream_win32::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_audio_stream_win32 [voodka_engine_audio_stream_win32::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/engine_audio_pcm_stream_probe.cpp</code>
 - **Compile groups:**
@@ -725,15 +725,15 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>engine/platform/win32/audio_runtime_seek.asm</code>
   - <code>engine/core/audio/engine_audio_lower_bound.asm</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>-ID:/Project/voodka2/port/engine/contracts/</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>-ID:/Project/voodka2/port/engine/contracts/</code>]
 
 ### <code>engine_audio_storage_probe</code> - <code>engine_audio_storage_probe::@6890427a1f51a3e7e1df</code>
 
 - **Target ID:** <code>engine_audio_storage_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_audio_storage_probe.exe</code>, <code>bin/Release/engine_audio_storage_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/engine_audio_storage_probe.cpp</code>
 - **Compile groups:**
@@ -757,7 +757,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>engine_d3d11_presenter_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_d3d11_presenter_probe.exe</code>, <code>bin/Release/engine_d3d11_presenter_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_d3d11_presenter_win32 [voodka_engine_d3d11_presenter_win32::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_d3d11_presenter_win32 [voodka_engine_d3d11_presenter_win32::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/engine_d3d11_presenter_probe.cpp</code>
 - **Compile groups:**
@@ -793,7 +793,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>engine_fixed_rotation_abi_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_fixed_rotation_abi_probe.exe</code>, <code>bin/Release/engine_fixed_rotation_abi_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/engine_fixed_rotation_abi_probe.c</code>
   - <code>tools/validate/engine_fixed_rotation_abi_probe.cpp</code>
@@ -806,7 +806,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>engine_fixed_rotation_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_fixed_rotation_selftest.exe</code>, <code>bin/Release/engine_fixed_rotation_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/engine_fixed_rotation_selftest.cpp</code>
 - **Compile groups:**
@@ -828,7 +828,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>engine_memory_exact_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_memory_exact_probe.exe</code>, <code>bin/Release/engine_memory_exact_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_memory_win32_exact [voodka_engine_memory_win32_exact::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_memory_win32_exact [voodka_engine_memory_win32_exact::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/engine_memory_provider_probe.cpp</code>
 - **Compile groups:**
@@ -839,7 +839,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>engine_memory_reference_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_memory_reference_probe.exe</code>, <code>bin/Release/engine_memory_reference_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_memory_win32_reference [voodka_engine_memory_win32_reference::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_memory_win32_reference [voodka_engine_memory_win32_reference::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/engine_memory_provider_probe.cpp</code>
 - **Compile groups:**
@@ -850,7 +850,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>engine_radix_sort_abi_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_radix_sort_abi_probe.exe</code>, <code>bin/Release/engine_radix_sort_abi_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/engine_radix_sort_abi_probe.c</code>
   - <code>tools/validate/engine_radix_sort_abi_probe.cpp</code>
@@ -863,7 +863,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>engine_radix_sort_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_radix_sort_selftest.exe</code>, <code>bin/Release/engine_radix_sort_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/engine_radix_sort_selftest.cpp</code>
 - **Compile groups:**
@@ -874,7 +874,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>engine_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_selftest.exe</code>, <code>bin/Release/engine_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (6):**
   - <code>tools/validate/engine_selftest.cpp</code>
   - <code>tools/validate/voodka_legacy_geometry_test_shim.asm</code>
@@ -904,7 +904,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>engine_vertex_normals_abi_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_vertex_normals_abi_probe.exe</code>, <code>bin/Release/engine_vertex_normals_abi_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/engine_vertex_normals_abi_probe.c</code>
   - <code>tools/validate/engine_vertex_normals_abi_probe.cpp</code>
@@ -917,7 +917,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>engine_vertex_normals_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/engine_vertex_normals_selftest.exe</code>, <code>bin/Release/engine_vertex_normals_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/engine_vertex_normals_selftest.cpp</code>
 - **Compile groups:**
@@ -950,7 +950,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>enhanced_renderer_bench::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/enhanced_renderer_bench.exe</code>, <code>bin/Release/enhanced_renderer_bench.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (6):**
   - <code>tools/validate/enhanced_renderer_bench.cpp</code>
   - <code>platform/enhanced_renderer.cpp</code>
@@ -967,7 +967,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>enhanced_renderer_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/enhanced_renderer_selftest.exe</code>, <code>bin/Release/enhanced_renderer_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (7):**
   - <code>tools/validate/enhanced_renderer_selftest.cpp</code>
   - <code>platform/enhanced_renderer.cpp</code>
@@ -1031,7 +1031,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>geometry_simd_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/geometry_simd_probe.exe</code>, <code>bin/Release/geometry_simd_probe.pdb</code>
-- **Direct target dependencies:** <code>demo_vr_object_prepare_test_support [demo_vr_object_prepare_test_support::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>demo_vr_object_prepare_test_support [demo_vr_object_prepare_test_support::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/geometry_simd_probe.cpp</code>
   - <code>tools/validate/geometry_simd_avx2.cpp</code>
@@ -1055,7 +1055,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>loader_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/loader_selftest.exe</code>, <code>bin/Release/loader_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/loader_selftest.cpp</code>
 - **Compile groups:**
@@ -1066,7 +1066,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>mrotate_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/mrotate_selftest.exe</code>, <code>bin/Release/mrotate_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/mrotate_selftest.cpp</code>
 - **Compile groups:**
@@ -1077,7 +1077,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>normals_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/normals_selftest.exe</code>, <code>bin/Release/normals_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/normals_selftest.cpp</code>
 - **Compile groups:**
@@ -1262,7 +1262,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>swiatynia_city_path_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/swiatynia_city_path_selftest.exe</code>, <code>bin/Release/swiatynia_city_path_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/p2path_selftest.cpp</code>
 - **Compile groups:**
@@ -1273,7 +1273,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>swiatynia_city_world_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/swiatynia_city_world_selftest.exe</code>, <code>bin/Release/swiatynia_city_world_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/p2world_selftest.cpp</code>
 - **Compile groups:**
@@ -1307,7 +1307,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>texture_triangle_rasterizer_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/texture_triangle_rasterizer_selftest.exe</code>, <code>bin/Release/texture_triangle_rasterizer_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/texture_triangle_rasterizer_selftest.cpp</code>
   - <code>tools/validate/texture_triangle_rasterizer_test_shim.asm</code>
@@ -1331,7 +1331,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>toonel_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/toonel_selftest.exe</code>, <code>bin/Release/toonel_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/toonel_selftest.cpp</code>
 - **Compile groups:**
@@ -1353,7 +1353,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>v3d_crosscheck::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/v3d_crosscheck.exe</code>, <code>bin/Release/v3d_crosscheck.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_engine_asset_views [voodka_engine_asset_views::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_asset_views [voodka_engine_asset_views::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/v3d_crosscheck.cpp</code>
 - **Compile groups:**
@@ -1364,7 +1364,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>VIRTUAL::@06522778d3acbe1b37c9</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/VIRTUAL.exe</code>, <code>bin/Release/VIRTUAL.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_asset_views [voodka_engine_asset_views::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_toolset_world_archive [voodka_toolset_world_archive::@43407a966724017f325b]</code>, <code>voodka_world [voodka_world::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_asset_views [voodka_engine_asset_views::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_toolset_world_archive [voodka_toolset_world_archive::@43407a966724017f325b]</code>, <code>voodka_world [voodka_world::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>platform/virtual_main.cpp</code>
   - <code>platform/log.cpp</code>
@@ -1376,7 +1376,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>vodka_archive_view_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/vodka_archive_view_probe.exe</code>, <code>bin/Release/vodka_archive_view_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_asset_views [voodka_engine_asset_views::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_asset_views [voodka_engine_asset_views::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/vodka_archive_view_probe.cpp</code>
   - <code>demo/voodka/content/vodka_archive_view.cpp</code>
@@ -1399,7 +1399,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>VOODKA::@06522778d3acbe1b37c9</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/VOODKA.exe</code>, <code>bin/Release/VOODKA.pdb</code>
-- **Direct target dependencies:** <code>voodka_data [voodka_data::@6890427a1f51a3e7e1df]</code>, <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_demo_vpk1 [voodka_demo_vpk1::@1c5cef048d0f28f01b79]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_memory_win32_exact [voodka_engine_memory_win32_exact::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_xz [voodka_engine_xz::@c0833d7f5177165df14d]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_data [voodka_data::@6890427a1f51a3e7e1df]</code>, <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_vpk1 [voodka_demo_vpk1::@1c5cef048d0f28f01b79]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_memory_win32_exact [voodka_engine_memory_win32_exact::@4088515cb4035b412499]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_xz [voodka_engine_xz::@c0833d7f5177165df14d]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>platform/voodka_product_entry.asm</code>
   - <code>demo/voodka/compatibility/enhanced_renderer_stub.asm</code>
@@ -1423,7 +1423,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>voodka_area_engine::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>UTILITY</code>
 - **Artifacts:** none
-- **Direct target dependencies:** <code>voodka_engine_asset_views [voodka_engine_asset_views::@57760688d1f824db5d9c]</code>, <code>voodka_engine_audio_stream_win32 [voodka_engine_audio_stream_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_d3d11_presenter_win32 [voodka_engine_d3d11_presenter_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_memory_win32_exact [voodka_engine_memory_win32_exact::@57760688d1f824db5d9c]</code>, <code>voodka_engine_memory_win32_reference [voodka_engine_memory_win32_reference::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_xz [voodka_engine_xz::@c0833d7f5177165df14d]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_asset_views [voodka_engine_asset_views::@4088515cb4035b412499]</code>, <code>voodka_engine_audio_stream_win32 [voodka_engine_audio_stream_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_d3d11_presenter_win32 [voodka_engine_d3d11_presenter_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_memory_win32_exact [voodka_engine_memory_win32_exact::@4088515cb4035b412499]</code>, <code>voodka_engine_memory_win32_reference [voodka_engine_memory_win32_reference::@4088515cb4035b412499]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_xz [voodka_engine_xz::@c0833d7f5177165df14d]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>&lt;build&gt;/CMakeFiles/voodka_area_engine</code> (generated)
   - <code>&lt;build&gt;/CMakeFiles/43a60c57188550d6e894e96d28377fc0/voodka_area_engine.rule</code> (generated)
@@ -1503,9 +1503,9 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Compile groups:**
   - none
 
-### <code>voodka_demo_object_loader</code> - <code>voodka_demo_object_loader::@57760688d1f824db5d9c</code>
+### <code>voodka_demo_object_loader</code> - <code>voodka_demo_object_loader::@7f23e6ca181cc91d5724</code>
 
-- **Target ID:** <code>voodka_demo_object_loader::@57760688d1f824db5d9c</code>
+- **Target ID:** <code>voodka_demo_object_loader::@7f23e6ca181cc91d5724</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_demo_object_loader.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
@@ -1520,7 +1520,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>voodka_demo_reference::@06522778d3acbe1b37c9</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_demo_reference.lib</code>
-- **Direct target dependencies:** <code>voodka_engine_asset_views [voodka_engine_asset_views::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_asset_views [voodka_engine_asset_views::@4088515cb4035b412499]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (24):**
   - <code>platform/log.cpp</code>
   - <code>demo/voodka/compatibility/demo_logging_reference.cpp</code>
@@ -1549,12 +1549,12 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Compile groups:**
   - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/reference</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/engine/core/render</code>, <code>&lt;source&gt;/demo/voodka/render</code>, <code>&lt;source&gt;/demo/voodka/scenes/p4</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/engine/core/memory</code>, <code>&lt;source&gt;/engine/core</code>, <code>&lt;source&gt;/engine/platform/win32</code>, <code>&lt;build&gt;/generated</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/engine/core/assets</code>, <code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/core/math</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>VOODKA_ENHANCED_RENDERER_BENCHMARKING=1</code>, <code>VOODKA_REFERENCE_BUILD=1</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>, <code>/W4</code>]
 
-### <code>voodka_demo_voodka</code> - <code>voodka_demo_voodka::@57760688d1f824db5d9c</code>
+### <code>voodka_demo_voodka</code> - <code>voodka_demo_voodka::@7f23e6ca181cc91d5724</code>
 
-- **Target ID:** <code>voodka_demo_voodka::@57760688d1f824db5d9c</code>
+- **Target ID:** <code>voodka_demo_voodka::@7f23e6ca181cc91d5724</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_demo_voodka.lib</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (63):**
   - <code>&lt;build&gt;/generated/embedded_runtime.asm</code>
   - <code>demo/voodka/compatibility/arena_services.asm</code>
@@ -1647,9 +1647,9 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Compile groups:**
   - none
 
-### <code>voodka_engine_asset_views</code> - <code>voodka_engine_asset_views::@57760688d1f824db5d9c</code>
+### <code>voodka_engine_asset_views</code> - <code>voodka_engine_asset_views::@4088515cb4035b412499</code>
 
-- **Target ID:** <code>voodka_engine_asset_views::@57760688d1f824db5d9c</code>
+- **Target ID:** <code>voodka_engine_asset_views::@4088515cb4035b412499</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_engine_asset_views.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
@@ -1658,9 +1658,9 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Compile groups:**
   - <code>CXX</code>: includes [<code>&lt;source&gt;/engine/core/assets</code>]; definitions [none]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>, <code>/W4</code>]
 
-### <code>voodka_engine_audio_stream_win32</code> - <code>voodka_engine_audio_stream_win32::@57760688d1f824db5d9c</code>
+### <code>voodka_engine_audio_stream_win32</code> - <code>voodka_engine_audio_stream_win32::@4088515cb4035b412499</code>
 
-- **Target ID:** <code>voodka_engine_audio_stream_win32::@57760688d1f824db5d9c</code>
+- **Target ID:** <code>voodka_engine_audio_stream_win32::@4088515cb4035b412499</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_engine_audio_stream_win32.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
@@ -1669,9 +1669,9 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Compile groups:**
   - <code>CXX</code>: includes [<code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>, <code>/W4</code>]
 
-### <code>voodka_engine_core</code> - <code>voodka_engine_core::@57760688d1f824db5d9c</code>
+### <code>voodka_engine_core</code> - <code>voodka_engine_core::@4088515cb4035b412499</code>
 
-- **Target ID:** <code>voodka_engine_core::@57760688d1f824db5d9c</code>
+- **Target ID:** <code>voodka_engine_core::@4088515cb4035b412499</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_engine_core.lib</code>
 - **Direct target dependencies:** <code>voodka_sin [voodka_sin::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
@@ -1700,9 +1700,9 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/engine/core/audio</code>, <code>&lt;source&gt;/engine/core/math</code>]; definitions [none]; options [<code>-ID:/Project/voodka2/port/engine/contracts/</code>]
 
-### <code>voodka_engine_d3d11_presenter_win32</code> - <code>voodka_engine_d3d11_presenter_win32::@57760688d1f824db5d9c</code>
+### <code>voodka_engine_d3d11_presenter_win32</code> - <code>voodka_engine_d3d11_presenter_win32::@4088515cb4035b412499</code>
 
-- **Target ID:** <code>voodka_engine_d3d11_presenter_win32::@57760688d1f824db5d9c</code>
+- **Target ID:** <code>voodka_engine_d3d11_presenter_win32::@4088515cb4035b412499</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_engine_d3d11_presenter_win32.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
@@ -1745,9 +1745,9 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Compile groups:**
   - <code>CXX</code>: includes [<code>&lt;source&gt;/engine/platform/win32</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17</code>, <code>/W4</code>, <code>/GS-</code>, <code>/Zl</code>]
 
-### <code>voodka_engine_memory_win32_exact</code> - <code>voodka_engine_memory_win32_exact::@57760688d1f824db5d9c</code>
+### <code>voodka_engine_memory_win32_exact</code> - <code>voodka_engine_memory_win32_exact::@4088515cb4035b412499</code>
 
-- **Target ID:** <code>voodka_engine_memory_win32_exact::@57760688d1f824db5d9c</code>
+- **Target ID:** <code>voodka_engine_memory_win32_exact::@4088515cb4035b412499</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_engine_memory_win32_exact.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
@@ -1756,9 +1756,9 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/engine/core/memory</code>]; definitions [none]; options [<code>-ID:/Project/voodka2/port/engine/contracts/</code>]
 
-### <code>voodka_engine_memory_win32_reference</code> - <code>voodka_engine_memory_win32_reference::@57760688d1f824db5d9c</code>
+### <code>voodka_engine_memory_win32_reference</code> - <code>voodka_engine_memory_win32_reference::@4088515cb4035b412499</code>
 
-- **Target ID:** <code>voodka_engine_memory_win32_reference::@57760688d1f824db5d9c</code>
+- **Target ID:** <code>voodka_engine_memory_win32_reference::@4088515cb4035b412499</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_engine_memory_win32_reference.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
@@ -1767,9 +1767,9 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Compile groups:**
   - <code>CXX</code>: includes [<code>&lt;source&gt;/engine/core/memory</code>]; definitions [<code>NOMINMAX</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>, <code>/W4</code>]
 
-### <code>voodka_engine_render</code> - <code>voodka_engine_render::@57760688d1f824db5d9c</code>
+### <code>voodka_engine_render</code> - <code>voodka_engine_render::@4088515cb4035b412499</code>
 
-- **Target ID:** <code>voodka_engine_render::@57760688d1f824db5d9c</code>
+- **Target ID:** <code>voodka_engine_render::@4088515cb4035b412499</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_engine_render.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
@@ -1778,9 +1778,9 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/engine/core</code>, <code>&lt;source&gt;/engine/core/render</code>]; definitions [none]; options [<code>-ID:/Project/voodka2/port/engine/contracts/</code>]
 
-### <code>voodka_engine_render_geometry</code> - <code>voodka_engine_render_geometry::@57760688d1f824db5d9c</code>
+### <code>voodka_engine_render_geometry</code> - <code>voodka_engine_render_geometry::@4088515cb4035b412499</code>
 
-- **Target ID:** <code>voodka_engine_render_geometry::@57760688d1f824db5d9c</code>
+- **Target ID:** <code>voodka_engine_render_geometry::@4088515cb4035b412499</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_engine_render_geometry.lib</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
@@ -1789,12 +1789,12 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Compile groups:**
   - <code>CXX</code>: includes [<code>&lt;source&gt;/engine/core/render</code>]; definitions [none]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>, <code>/W4</code>]
 
-### <code>voodka_engine_win32</code> - <code>voodka_engine_win32::@57760688d1f824db5d9c</code>
+### <code>voodka_engine_win32</code> - <code>voodka_engine_win32::@4088515cb4035b412499</code>
 
-- **Target ID:** <code>voodka_engine_win32::@57760688d1f824db5d9c</code>
+- **Target ID:** <code>voodka_engine_win32::@4088515cb4035b412499</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_engine_win32.lib</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>voodka_shaders [voodka_shaders::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>voodka_shaders [voodka_shaders::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (13):**
   - <code>engine/platform/win32/audio_runtime_state.asm</code>
   - <code>engine/platform/win32/audio_runtime.asm</code>
@@ -1855,7 +1855,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>VOODKA_REFERENCE::@06522778d3acbe1b37c9</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/VOODKA_REFERENCE.exe</code>, <code>bin/Release/VOODKA_REFERENCE.pdb</code>
-- **Direct target dependencies:** <code>voodka_data [voodka_data::@6890427a1f51a3e7e1df]</code>, <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_reference [voodka_demo_reference::@06522778d3acbe1b37c9]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_asset_views [voodka_engine_asset_views::@57760688d1f824db5d9c]</code>, <code>voodka_engine_audio_stream_win32 [voodka_engine_audio_stream_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_d3d11_presenter_win32 [voodka_engine_d3d11_presenter_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_memory_win32_reference [voodka_engine_memory_win32_reference::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_data [voodka_data::@6890427a1f51a3e7e1df]</code>, <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_reference [voodka_demo_reference::@06522778d3acbe1b37c9]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_embedded_payloads [voodka_embedded_payloads::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_asset_views [voodka_engine_asset_views::@4088515cb4035b412499]</code>, <code>voodka_engine_audio_stream_win32 [voodka_engine_audio_stream_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_d3d11_presenter_win32 [voodka_engine_d3d11_presenter_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_memory_win32_reference [voodka_engine_memory_win32_reference::@4088515cb4035b412499]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>platform/app.cpp</code>
 - **Compile groups:**
@@ -1939,7 +1939,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>vr_object_draw_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/vr_object_draw_selftest.exe</code>, <code>bin/Release/vr_object_draw_selftest.pdb</code>
-- **Direct target dependencies:** <code>demo_vr_object_draw_test_support [demo_vr_object_draw_test_support::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>demo_vr_object_draw_test_support [demo_vr_object_draw_test_support::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/p2draw_selftest.cpp</code>
 - **Compile groups:**
@@ -1950,7 +1950,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>vr_object_prepare_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/vr_object_prepare_selftest.exe</code>, <code>bin/Release/vr_object_prepare_selftest.pdb</code>
-- **Direct target dependencies:** <code>demo_vr_object_prepare_test_support [demo_vr_object_prepare_test_support::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>demo_vr_object_prepare_test_support [demo_vr_object_prepare_test_support::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/vr_object_prepare_selftest.cpp</code>
 - **Compile groups:**
@@ -1972,7 +1972,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>vr_world_loop_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/vr_world_loop_selftest.exe</code>, <code>bin/Release/vr_world_loop_selftest.pdb</code>
-- **Direct target dependencies:** <code>demo_vr_world_loop_test_support [demo_vr_world_loop_test_support::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>demo_vr_world_loop_test_support [demo_vr_world_loop_test_support::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/p2loop_selftest.cpp</code>
 - **Compile groups:**
@@ -1983,7 +1983,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>vrot_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/vrot_selftest.exe</code>, <code>bin/Release/vrot_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/vrot_selftest.cpp</code>
 - **Compile groups:**
@@ -1994,7 +1994,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>vvis_selftest::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/vvis_selftest.exe</code>, <code>bin/Release/vvis_selftest.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/vvis_selftest.cpp</code>
 - **Compile groups:**
@@ -2005,7 +2005,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>win32_app_host_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/win32_app_host_probe.exe</code>, <code>bin/Release/win32_app_host_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_app_host_probe.cpp</code>
 - **Compile groups:**
@@ -2016,7 +2016,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>win32_app_modes_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/win32_app_modes_probe.exe</code>, <code>bin/Release/win32_app_modes_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_app_modes_probe.cpp</code>
 - **Compile groups:**
@@ -2027,7 +2027,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>win32_app_startup_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/win32_app_startup_probe.exe</code>, <code>bin/Release/win32_app_startup_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_app_startup_probe.cpp</code>
 - **Compile groups:**
@@ -2051,7 +2051,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>win32_arena_prefix_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/win32_arena_prefix_probe.exe</code>, <code>bin/Release/win32_arena_prefix_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_data [voodka_data::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_asset_views [voodka_engine_asset_views::@57760688d1f824db5d9c]</code>, <code>voodka_engine_memory_win32_reference [voodka_engine_memory_win32_reference::@57760688d1f824db5d9c]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_data [voodka_data::@6890427a1f51a3e7e1df]</code>, <code>voodka_engine_asset_views [voodka_engine_asset_views::@4088515cb4035b412499]</code>, <code>voodka_engine_memory_win32_reference [voodka_engine_memory_win32_reference::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (3):**
   - <code>tools/validate/arena_prefix_probe.cpp</code>
   - <code>demo/voodka/content/archive_reference.cpp</code>
@@ -2064,7 +2064,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>win32_arena_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/win32_arena_probe.exe</code>, <code>bin/Release/win32_arena_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_demo_vpk1 [voodka_demo_vpk1::@1c5cef048d0f28f01b79]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_memory_win32_exact [voodka_engine_memory_win32_exact::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_xz [voodka_engine_xz::@c0833d7f5177165df14d]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_vpk1 [voodka_demo_vpk1::@1c5cef048d0f28f01b79]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_memory_win32_exact [voodka_engine_memory_win32_exact::@4088515cb4035b412499]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_xz [voodka_engine_xz::@c0833d7f5177165df14d]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/win32_arena_probe.cpp</code>
   - <code>demo/voodka/compatibility/demo_arena_services.asm</code>
@@ -2077,7 +2077,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>win32_crash_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/win32_crash_probe.exe</code>, <code>bin/Release/win32_crash_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_crash_probe.cpp</code>
 - **Compile groups:**
@@ -2103,7 +2103,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>win32_input_abi_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/win32_input_abi_probe.exe</code>, <code>bin/Release/win32_input_abi_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_input_abi_probe.cpp</code>
 - **Compile groups:**
@@ -2114,7 +2114,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>win32_log_api_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/win32_log_api_probe.exe</code>, <code>bin/Release/win32_log_api_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/win32_log_api_probe.cpp</code>
   - <code>platform/log.cpp</code>
@@ -2126,7 +2126,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>win32_log_format_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/win32_log_format_probe.exe</code>, <code>bin/Release/win32_log_format_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_log_format_probe.cpp</code>
 - **Compile groups:**
@@ -2148,7 +2148,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>win32_music_path_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/win32_music_path_probe.exe</code>, <code>bin/Release/win32_music_path_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (1):**
   - <code>tools/validate/win32_music_path_probe.cpp</code>
 - **Compile groups:**
@@ -2213,7 +2213,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>win32_timeline_probe::@6890427a1f51a3e7e1df</code>
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/win32_timeline_probe.exe</code>, <code>bin/Release/win32_timeline_probe.pdb</code>
-- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@57760688d1f824db5d9c]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_demo_object_loader [voodka_demo_object_loader::@7f23e6ca181cc91d5724]</code>, <code>voodka_demo_voodka [voodka_demo_voodka::@7f23e6ca181cc91d5724]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (2):**
   - <code>tools/validate/win32_timeline_probe.cpp</code>
   - <code>demo/voodka/timeline/timeline.cpp</code>

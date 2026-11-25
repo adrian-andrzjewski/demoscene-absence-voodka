@@ -152,9 +152,7 @@ def render(root: Path, build_dir: Path) -> str:
     manifest = active / "CODE/LINKER/VODKA.TXT"
     entries = manifest_paths(manifest, 76)
     original_refs = source_references(root, [active / "CODE"], entries)
-    port_refs = source_references(
-        root, [root / "port/core", root / "port/demo"], entries
-    )
+    port_refs = source_references(root, [root / "port/demo"], entries)
 
     rows = []
     for index, listed_path in enumerate(entries):
