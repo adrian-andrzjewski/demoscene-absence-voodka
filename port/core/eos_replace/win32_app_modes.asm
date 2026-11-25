@@ -38,7 +38,7 @@ extern vk_app_audio_self_check
 extern vk_app_log_demo_start
 extern vk_app_log_cpu_renderer_impl
 extern vk_simd_init
-extern asm_install_crash_filter
+extern vk_demo_install_crash_filter_v1
 extern Sleep
 
 global asm_voodka_apply_entry_seek
@@ -206,7 +206,7 @@ asm_voodka_run_mode:
         js      .cpu_renderer_failed
         mov     rcx, r12
         call    vk_app_log_demo_start
-        call    asm_install_crash_filter
+        call    vk_demo_install_crash_filter_v1
         mov     rcx, r12
         mov     rdx, r13
         call    r15

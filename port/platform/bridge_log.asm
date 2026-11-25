@@ -8,7 +8,7 @@ BITS 64
 DEFAULT REL
 
 extern asm_log_vformat
-extern asm_log_write
+extern vk_engine_win32_log_write_v1
 
 global vk_log_printf
 
@@ -47,7 +47,7 @@ vk_log_printf:
 
         mov     edx, eax
         lea     rcx, [rsp + 0x20]
-        call    asm_log_write
+        call    vk_engine_win32_log_write_v1
 .done:
         add     rsp, 0x2A0
         pop     rdi

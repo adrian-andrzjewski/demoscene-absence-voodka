@@ -15,6 +15,12 @@ typedef void* EngineFileWriterHandle;
 int32_t vk_engine_win32_file_open_create_always_ansi_v1(
     const char* path, EngineFileWriterHandle* file_handle);
 
+// Opens a UTF-16 path with CREATE_ALWAYS and FILE_SHARE_READ. The path is
+// borrowed and consumed before return. Use this for executable-sidecar paths
+// so non-ASCII Windows directory names remain intact.
+int32_t vk_engine_win32_file_open_create_always_wide_v1(
+    const uint16_t* path, EngineFileWriterHandle* file_handle);
+
 // Writes the complete byte range synchronously. An OS error or short write
 // consumes and closes the handle, clearing *file_handle; invalid arguments do
 // not consume it.

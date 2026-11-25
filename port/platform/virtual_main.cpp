@@ -21,6 +21,9 @@
 
 namespace {
 constexpr const wchar_t* kWinClass = L"VOODKA_VIRTUAL";
+constexpr uint16_t kLogBasename[] = {
+    'v', 'i', 'r', 't', 'u', 'a', 'l', '.', 'l', 'o', 'g', 0
+};
 constexpr std::uint64_t kMaxWorldArchiveBytes = 64ull * 1024ull * 1024ull;
 volatile bool g_quit = false;
 }
@@ -44,7 +47,7 @@ static std::wstring exeDir() {
 }
 
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
-    vk::logInit();
+    vk::logInit(kLogBasename);
     vk::logPrint("[virtual] VIRTUAL viewer port starting\n");
 
     // CTest and the Visual Studio launcher can pass an empty WinMain command

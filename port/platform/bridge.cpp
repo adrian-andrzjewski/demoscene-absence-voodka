@@ -4,6 +4,7 @@
 // the namespace-vk platform layer so NASM never needs C++ name mangling.
 //
 #include "platform_abi.h"
+#include "engine_diagnostics_win32.h"
 #include "timeline_api.h"
 #include "scene_catalog.h"
 #include "p4_raster_reference.h"
@@ -16,7 +17,6 @@ using std::uint64_t;
 
 #if defined(VOODKA_ASSEMBLY_PLATFORM)
 extern "C" int asm_log_vformat(char*, unsigned, const char*, const char*);
-extern "C" void asm_log_write(const char*, unsigned);
 extern "C" void asm_shutdown_all(void);
 extern "C" void asm_shutdown_and_exit(void);
 extern "C" const char* asm_voodka_resolve_music_path(const char*, const char*);
@@ -206,7 +206,8 @@ void vk_log_printf(const char* fmt, ...) {
     va_list ap; va_start(ap, fmt);
     const int length = asm_log_vformat(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    if (length >= 0) asm_log_write(buf, static_cast<unsigned>(length));
+    if (length >= 0)
+        vk_engine_win32_log_write_v1(buf, static_cast<uint32_t>(length));
 #else
     char buf[512];
     va_list ap; va_start(ap, fmt);

@@ -49,7 +49,6 @@ set(VOODKA_ENGINE_WIN32_ASM
     engine/platform/win32/audio_producer.asm
     engine/platform/win32/audio_ring_worker.asm
     engine/platform/win32/d3d11_asm_present.asm
-    engine/platform/win32/engine_file_writer.asm
     engine/platform/win32/engine_timer_win32.asm
     engine/platform/win32/window_title.asm
 )
@@ -72,6 +71,7 @@ set(VOODKA_DEMO_PLATFORM_ASM
     ../demo/voodka/timeline/demo_timing_adapter.asm
     ../platform/audio_dispatch.asm
     ../demo/voodka/compatibility/demo_logging_win32.asm
+    ../demo/voodka/compatibility/demo_crash_report.asm
     ../demo/voodka/compatibility/demo_window_events.asm
     ../demo/voodka/timeline/timeline_trace_win32.asm
     ../demo/voodka/compatibility/bridge_services.asm
@@ -99,12 +99,10 @@ set(VOODKA_DEMO_ASM
     ../demo/voodka/compatibility/voodka_legacy_rotation_adapter.asm
     ../demo/voodka/compatibility/voodka_legacy_sort_adapter.asm
     eos_replace/win32_app_host.asm
-    eos_replace/win32_crash.asm
     ../demo/voodka/compatibility/demo_input_state.asm
     eos_replace/win32_args.asm
     ../demo/voodka/compatibility/demo_automation_policy.asm
     eos_replace/win32_shutdown.asm
-    eos_replace/win32_log.asm
     eos_replace/win32_log_format.asm
     # perf.asm owns the Phase-0 stage timing accumulator and its end-of-run
     # report. Diagnostics only; all state lives in .bss.
@@ -218,6 +216,7 @@ target_link_libraries(voodka_engine_win32 PUBLIC
     voodka_engine_core
     voodka_engine_window_win32
     voodka_engine_input_win32
+    voodka_engine_file_writer_win32
     d3d11 dxgi ole32 kernel32 user32 gdi32)
 add_dependencies(voodka_engine_win32 voodka_shaders)
 
@@ -353,6 +352,7 @@ target_link_libraries(voodka_demo_voodka PUBLIC
     voodka_engine_core
     voodka_engine_render
     voodka_engine_win32
+    voodka_engine_diagnostics_win32
     voodka_demo_object_loader)
 set_source_files_properties(
     ../demo/voodka/scenes/shared_vr/p2draw.asm

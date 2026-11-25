@@ -1,97 +1,48 @@
-// log.cpp - minimal logging: OutputDebugStringA + optional file (VOODKA.log).
+// log.cpp - C++ formatting over the Engine Win32 log sink.
 
 #include "log.h"
-#include <windows.h>
+#include "engine_diagnostics_win32.h"
+
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
-#include <cwchar>
-#include <ctime>
 
 #if defined(VOODKA_ASSEMBLY_PLATFORM)
-extern "C" int asm_log_init(void);
-extern "C" void asm_log_write(const char*, unsigned);
-extern "C" void asm_log_flush(void);
-extern "C" void asm_log_shutdown(void);
 extern "C" int asm_log_format_supported(const char*);
 extern "C" int asm_log_vformat(char*, unsigned, const char*, const char*);
 #endif
 
 namespace vk {
 
-#if !defined(VOODKA_ASSEMBLY_PLATFORM)
-namespace {
-HANDLE g_log = INVALID_HANDLE_VALUE;
-CRITICAL_SECTION g_logCs;
-bool g_logInit = false;
-}
-#endif
-
-void logInit() {
-#if !defined(VOODKA_ASSEMBLY_PLATFORM)
-    InitializeCriticalSection(&g_logCs);
-    wchar_t path[MAX_PATH] = {};
-    GetModuleFileNameW(nullptr, path, MAX_PATH);
-    if (wchar_t* leaf = wcsrchr(path, L'\\')) {
-        const size_t prefix = static_cast<size_t>(leaf - path) + 1;
-        wcscpy_s(path + prefix, MAX_PATH - prefix, L"voodka.log");
-    }
-    g_log = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr,
-                        CREATE_ALWAYS, 0, nullptr);
-    g_logInit = true;
-#else
-    asm_log_init();
-#endif
-    logPrint("---- VOODKA x64 port session ----\n");
+void logInit(const uint16_t* basename) {
+    vk_engine_win32_log_open_executable_sidecar_v1(basename);
 }
 
 void logPrint(const char* fmt, ...) {
-#if !defined(VOODKA_ASSEMBLY_PLATFORM)
-    if (!g_logInit) return;
-#endif
     char buf[2048];
     va_list ap;
     va_start(ap, fmt);
 #if defined(VOODKA_ASSEMBLY_PLATFORM)
     const int length = asm_log_vformat(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    if (length >= 0) {
-        asm_log_write(buf, static_cast<unsigned>(length));
-    }
+    if (length >= 0)
+        vk_engine_win32_log_write_v1(buf, static_cast<uint32_t>(length));
 #else
-    std::vsnprintf(buf, sizeof buf, fmt, ap);
+    const int length = std::vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    if (g_log != INVALID_HANDLE_VALUE) {
-        EnterCriticalSection(&g_logCs);
-        DWORD wr = 0;
-        WriteFile(g_log, buf, (DWORD)std::strlen(buf), &wr, nullptr);
-        LeaveCriticalSection(&g_logCs);
-    }
+    if (length > 0)
+        vk_engine_win32_log_write_v1(
+            buf, static_cast<uint32_t>(std::strlen(buf)));
 #endif
-    return;
 }
 
 void logFlush() {
-#if !defined(VOODKA_ASSEMBLY_PLATFORM)
-    if (g_log != INVALID_HANDLE_VALUE) {
-        FlushFileBuffers(g_log);
-    }
-#else
-    asm_log_flush();
-#endif
+    vk_engine_win32_log_flush_v1();
 }
 
 void logShutdown() {
-#if !defined(VOODKA_ASSEMBLY_PLATFORM)
-    if (!g_logInit) return;
     logFlush();
-    if (g_log != INVALID_HANDLE_VALUE) CloseHandle(g_log);
-    g_log = INVALID_HANDLE_VALUE;
-    g_logInit = false;
-    DeleteCriticalSection(&g_logCs);
-#else
-    asm_log_shutdown();
-#endif
+    vk_engine_win32_log_close_v1();
 }
 
 }  // namespace vk

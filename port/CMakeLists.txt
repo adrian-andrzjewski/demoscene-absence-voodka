@@ -857,7 +857,9 @@ if(Python3_Interpreter_FOUND)
              "${CMAKE_BINARY_DIR}/core/voodka_engine_core.dir/$<CONFIG>"
              "${CMAKE_BINARY_DIR}/core/voodka_engine_render.dir/$<CONFIG>"
              "${CMAKE_BINARY_DIR}/core/voodka_engine_render_geometry.dir/$<CONFIG>"
-             "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>")
+             "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>"
+             "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_file_writer_win32.dir/$<CONFIG>"
+             "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_diagnostics_win32.dir/$<CONFIG>")
     # C/ASM contract hygiene: every production-language vk_*/voodka_* import
     # must have a shared header declaration, and decorated names are forbidden.
     add_test(NAME abi.asm_symbols
@@ -874,16 +876,20 @@ if(Python3_Interpreter_FOUND)
                          --dumpbin "${_voodka_dumpbin}"
                          --exact-objects "${CMAKE_BINARY_DIR}/core/voodka_demo_voodka.dir/$<CONFIG>"
                          --reference-objects "${CMAKE_BINARY_DIR}/platform/voodka_demo_reference.dir/$<CONFIG>"
+                         --reference-entry-objects "${CMAKE_BINARY_DIR}/platform/VOODKA_REFERENCE.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_core.dir/$<CONFIG>"
                           --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_render.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_render_geometry.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_window_win32.dir/$<CONFIG>"
-                          --engine-objects "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_input_win32.dir/$<CONFIG>"
-                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_exact.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_input_win32.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_file_writer_win32.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_diagnostics_win32.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_exact.dir/$<CONFIG>"
                           --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_reference.dir/$<CONFIG>"
                          --exact-map "${CMAKE_BINARY_DIR}/VOODKA-$<CONFIG>.map"
-                         --reference-map "${CMAKE_BINARY_DIR}/VOODKA_REFERENCE-$<CONFIG>.map")
+                         --reference-map "${CMAKE_BINARY_DIR}/VOODKA_REFERENCE-$<CONFIG>.map"
+                         --virtual-map "${CMAKE_BINARY_DIR}/VIRTUAL-$<CONFIG>.map")
         set_tests_properties(abi.demo_compatibility_providers PROPERTIES TIMEOUT 30)
         add_test(NAME abi.demo_reference_isolation
                  COMMAND "${Python3_EXECUTABLE}"
@@ -1139,17 +1145,38 @@ set_tests_properties(win32.runtime_probe PROPERTIES TIMEOUT 10)
 # Validation witness: invoke the production NASM exception
 # filter with synthetic EXCEPTION_POINTERS and verify all varargs register
 # values, including the fifth/sixth Win64 stack arguments.
-add_executable(win32_crash_probe tools/validate/win32_crash_probe.cpp)
+add_executable(win32_crash_probe
+    tools/validate/win32_crash_probe.cpp)
 target_compile_definitions(win32_crash_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(win32_crash_probe PRIVATE
+    demo/voodka/compatibility core/engine/platform/win32)
 target_link_libraries(win32_crash_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.crash_report COMMAND win32_crash_probe)
 set_tests_properties(win32.crash_report PROPERTIES TIMEOUT 10)
 
-# Validation witness: exercise the production NASM file sink,
-# critical section, flush, close, and on-disk marker through the real path.
+# Validate the independently compiled reference Demo crash callback against
+# the same Engine filter and sink, without linking the renderer or audio.
+add_executable(demo_reference_crash_probe
+    tools/validate/demo_reference_crash_probe.cpp
+    platform/log.cpp
+    demo/voodka/compatibility/demo_logging_reference.cpp
+    demo/voodka/compatibility/demo_crash_report_reference.cpp)
+target_include_directories(demo_reference_crash_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
+target_compile_definitions(demo_reference_crash_probe PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(demo_reference_crash_probe PRIVATE
+    voodka_engine_diagnostics_win32 kernel32)
+add_test(NAME demo.crash_report_reference COMMAND demo_reference_crash_probe)
+set_tests_properties(demo.crash_report_reference PROPERTIES TIMEOUT 10)
+
+# Validation witness: exercise the synchronized Engine sidecar sink, concurrent
+# complete-message writes, close/flush idempotence, and the actual on-disk bytes.
 add_executable(win32_log_probe tools/validate/win32_log_probe.cpp)
 target_compile_definitions(win32_log_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(win32_log_probe PRIVATE voodka_runtime_test_support kernel32)
+target_link_libraries(win32_log_probe PRIVATE
+    voodka_engine_diagnostics_win32 kernel32)
 add_test(NAME win32.log_sink COMMAND win32_log_probe)
 set_tests_properties(win32.log_sink PROPERTIES TIMEOUT 10)
 
@@ -1191,12 +1218,25 @@ set_tests_properties(win32.timeline_sink PROPERTIES TIMEOUT 10)
 # Unit witness for the production Engine file-writer ABI with deterministic
 # Win32 API fakes, including short writes and close-failure cleanup.
 add_executable(engine_file_writer_probe
-    tools/validate/engine_file_writer_probe.cpp
-    core/engine/platform/win32/engine_file_writer.asm)
-target_include_directories(engine_file_writer_probe PRIVATE
-    core/inc core/engine/platform/win32)
+    tools/validate/engine_file_writer_probe.cpp)
+target_include_directories(engine_file_writer_probe PRIVATE core/inc)
+target_link_libraries(engine_file_writer_probe PRIVATE
+    voodka_engine_file_writer_win32 kernel32)
 add_test(NAME engine.win32_file_writer COMMAND engine_file_writer_probe)
 set_tests_properties(engine.win32_file_writer PROPERTIES TIMEOUT 10)
+
+# Deterministically reenter the Engine filter from inside a sink write to prove
+# crash reporting does not block on the logger lock held by the faulting call.
+add_executable(engine_diagnostics_reentrancy_probe
+    tools/validate/engine_diagnostics_reentrancy_probe.cpp
+    core/engine/platform/win32/engine_log_sink_win32.asm
+    core/engine/platform/win32/engine_crash_filter_win32.asm)
+target_include_directories(engine_diagnostics_reentrancy_probe PRIVATE
+    core/inc core/engine/platform/win32)
+target_link_libraries(engine_diagnostics_reentrancy_probe PRIVATE kernel32)
+add_test(NAME engine.win32_crash_lock
+         COMMAND engine_diagnostics_reentrancy_probe)
+set_tests_properties(engine.win32_crash_lock PROPERTIES TIMEOUT 10)
 
 # Exercise Engine-owned registration, geometry, message forwarding, and teardown
 # with a hidden real HWND; no renderer or audio endpoint is involved.
@@ -1544,8 +1584,7 @@ add_executable(win32_d3d_dispatch_probe
     tools/validate/win32_d3d_dispatch_probe.cpp
     platform/win32_d3d_dispatch.asm
     core/eos_replace/perf.asm
-    core/eos_replace/win32_log_format.asm
-    core/eos_replace/win32_log.asm)
+    core/eos_replace/win32_log_format.asm)
 set_source_files_properties(platform/win32_d3d_dispatch.asm PROPERTIES
     OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc")
@@ -2066,6 +2105,7 @@ set(VOODKA_UNIT_TESTS
     toolset.world_archive
     engine.xz_decode
     engine.win32_file_writer
+    engine.win32_crash_lock
     demo.vpk1_decode
     engine.audio_module_contract
     engine.audio_storage
@@ -2168,6 +2208,7 @@ set(VOODKA_INTEGRATION_TESTS
     engine.win32_window
     engine.win32_input
     win32.crash_report
+    demo.crash_report_reference
     win32.log_sink
     win32.log_api
     win32.timeline_sink
@@ -2499,6 +2540,8 @@ add_custom_target(voodka_area_engine
     DEPENDS voodka_engine_core voodka_engine_render
             voodka_engine_render_geometry voodka_engine_win32
             voodka_engine_input_win32
+            voodka_engine_file_writer_win32
+            voodka_engine_diagnostics_win32
             voodka_engine_d3d11_presenter_win32
             voodka_engine_audio_stream_win32
             voodka_engine_memory_win32_exact

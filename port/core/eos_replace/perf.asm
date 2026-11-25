@@ -54,7 +54,7 @@ DEFAULT REL
 extern QueryPerformanceFrequency
 extern QueryPerformanceCounter
 extern asm_log_vformat
-extern asm_log_write
+extern vk_engine_win32_log_write_v1
 
 ; ---- stage ids -----------------------------------------------------------
 %define PERF_STAGE_COPY              0
@@ -655,12 +655,12 @@ perf_emit:
         jl      .failed
         mov     edx, eax
         lea     rcx, [rel perf_line]
-        call    asm_log_write
+        call    vk_engine_win32_log_write_v1
         jmp     .done
 .failed:
         lea     rcx, [rel perf_msg_fmtfail]
         mov     edx, perf_msg_fmtfail_len
-        call    asm_log_write
+        call    vk_engine_win32_log_write_v1
 .done:
         add     rsp, 0x40
         pop     rbp
@@ -681,7 +681,7 @@ perf_emit_raw:
 .ok:
         mov     rcx, r10
         mov     edx, r11d
-        call    asm_log_write
+        call    vk_engine_win32_log_write_v1
         add     rsp, 0x20
         pop     rbp
         ret

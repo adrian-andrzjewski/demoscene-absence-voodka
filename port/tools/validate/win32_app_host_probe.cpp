@@ -49,7 +49,7 @@ bool seq(const char* expected) { return std::strcmp(g.sequence, expected) == 0; 
 
 } // namespace
 
-extern "C" void asm_log_init() { mark('J'); }
+extern "C" void vk_log_init() { mark('J'); mark('L'); g.logCalls++; }
 extern "C" void vk_log_printf(const char*, ...) { mark('L'); g.logCalls++; }
 extern "C" const char* vk_app_resolve_music_path(const char* overridePath) {
     mark('M');

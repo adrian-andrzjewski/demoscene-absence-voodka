@@ -143,6 +143,13 @@ extern "C" void vk_log_printf(const char* format, ...) {
     g_log += line;
 }
 
+extern "C" int32_t vk_engine_win32_log_write_v1(
+    const void* text, uint32_t length) {
+    if (text && length)
+        g_log.append(static_cast<const char*>(text), length);
+    return 1;
+}
+
 extern "C" uint32_t asm_present_init(void*, uint32_t width, uint32_t height) {
     ++g_initCalls;
     return width == 128 && height == 64 ? 0u : 1u;

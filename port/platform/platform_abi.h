@@ -137,7 +137,7 @@ uint32_t audioSeekOrder(int order);
 int  audioSelfCheck(int seconds);
 
 // ---- logging ---------------------------------------------------------------
-void logInit();                        // open debugger + voodka.log (once)
+void logInit(const uint16_t* basename); // open caller-selected executable sidecar
 void logPrint(const char* fmt, ...);      // printf-style to debugger+file
 void logFlush();
 void logShutdown();                    // flush, close file, delete lock

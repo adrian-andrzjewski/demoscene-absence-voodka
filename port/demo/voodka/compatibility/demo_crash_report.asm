@@ -1,22 +1,21 @@
-; win32_crash.asm - production assembly exception-filter registration/report.
+; demo_crash_report.asm - exact VOODKA crash formatting and filter adapter.
 ;
-; The formatter preserves the existing three diagnostic lines and delegates
-; only the printf-style sink to the narrow platform logger ABI.
+; The Engine installs and dispatches the generic Windows filter. This callback
+; owns the legacy three-line report and EXCEPTION_CONTINUE_SEARCH disposition.
 
 BITS 64
 DEFAULT REL
 
 %include "win64_abi.inc"
 
-extern SetUnhandledExceptionFilter
+extern vk_engine_win32_crash_filter_install_v1
 extern vk_log_printf
-extern vk_shutdown_log_flush
 
 ; EXCEPTION_POINTERS: ExceptionRecord at +0, ContextRecord at +8.
 %define ER_EXCEPTION_CODE         0
 %define ER_EXCEPTION_ADDRESS      16
 
-; x64 CONTEXT register offsets from WinNT.h's AMD64 layout.
+; AMD64 CONTEXT register offsets from WinNT.h.
 %define CX_RAX                     120
 %define CX_RCX                     128
 %define CX_RDX                     136
@@ -27,10 +26,7 @@ extern vk_shutdown_log_flush
 %define CX_RDI                     176
 %define CX_RIP                     248
 
-global asm_install_crash_filter
-global asm_voodka_crash_filter
-
-section .text
+global vk_demo_install_crash_filter_v1
 
 section .data
 crash_line_code: db "[CRASH] code=0x%08x at %p", 10, 0
@@ -39,26 +35,27 @@ crash_line_high: db "[CRASH] rsi=%p rdi=%p rbp=%p rsp=%p rip=%p", 10, 0
 
 section .text
 
-; void asm_install_crash_filter(void)
-asm_install_crash_filter:
+; int32_t vk_demo_install_crash_filter_v1(void)
+vk_demo_install_crash_filter_v1:
         push    rbp
         mov     rbp, rsp
-        sub     rsp, 0x20                    ; RSP%16 == 0 at CALL
-        lea     rcx, [rel asm_voodka_crash_filter]
-        call    SetUnhandledExceptionFilter
+        sub     rsp, 0x20
+        lea     rcx, [rel demo_crash_report_callback]
+        xor     edx, edx
+        call    vk_engine_win32_crash_filter_install_v1
         add     rsp, 0x20
         pop     rbp
         ret
 
-; LONG WINAPI asm_voodka_crash_filter(EXCEPTION_POINTERS* ep)
-asm_voodka_crash_filter:
+; int32_t demo_crash_report_callback(void* exceptionPointers, void* context)
+demo_crash_report_callback:
         push    rbp
         mov     rbp, rsp
         push    r12
         push    r13
         push    r14
-        sub     rsp, 0x28                    ; two possible stack arguments
-        mov     r12, rcx                     ; EXCEPTION_POINTERS*
+        sub     rsp, 0x38                    ; shadow space, two arguments, aligned
+        mov     r12, rcx
         test    r12, r12
         jz      .return_search
         mov     r13, [r12 + 0]               ; EXCEPTION_RECORD*
@@ -90,10 +87,9 @@ asm_voodka_crash_filter:
         mov     rax, [r14 + CX_RIP]
         mov     [rsp + 0x28], rax
         call    vk_log_printf
-        call    vk_shutdown_log_flush
 .return_search:
         xor     eax, eax                    ; EXCEPTION_CONTINUE_SEARCH
-        add     rsp, 0x28
+        add     rsp, 0x38
         pop     r14
         pop     r13
         pop     r12

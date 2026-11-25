@@ -42,11 +42,55 @@ TIMER_ENGINE_FORBIDDEN_IMPORTS = frozenset(
         "vk_log_printf",
     }
 )
+DEMO_DIAGNOSTIC_OBJECTS = {
+    "exact": frozenset({"demo_logging_win32.obj", "demo_crash_report.obj"}),
+    "reference": frozenset(
+        {
+            "log.obj",
+            "demo_logging_reference.obj",
+            "demo_crash_report_reference.obj",
+        }
+    ),
+}
+FORBIDDEN_DEMO_DIAGNOSTIC_APIS = frozenset(
+    {
+        "createfilea",
+        "createfilew",
+        "writefile",
+        "flushfilebuffers",
+        "closehandle",
+        "setunhandledexceptionfilter",
+    }
+)
+ENGINE_DIAGNOSTIC_IMPORTS = frozenset(
+    {
+        "vk_log_printf",
+        "vk_demo_install_crash_filter_v1",
+    }
+)
+ENGINE_DIAGNOSTIC_PROVIDER_ANCHORS = {
+    "vk_engine_win32_log_open_executable_sidecar_v1": "engine_log_sink_win32.obj",
+    "vk_engine_win32_log_write_v1": "engine_log_sink_win32.obj",
+    "vk_engine_win32_crash_filter_install_v1": "engine_crash_filter_win32.obj",
+    "vk_engine_win32_file_open_create_always_wide_v1": "engine_file_writer.obj",
+}
 
 
 def source_basename(provider: str) -> str:
     candidates = re.findall(r"[^\\/()]+\.obj", provider, re.IGNORECASE)
     return candidates[-1].rsplit(":", 1)[-1].lower() if candidates else ""
+
+
+def normalized_import(name: str) -> str:
+    value = name.casefold()
+    for prefix in ("__imp_", "_imp_"):
+        if value.startswith(prefix):
+            value = value[len(prefix):]
+    while value.startswith("_"):
+        value = value[1:]
+    if "@" in value:
+        value = value.split("@", 1)[0]
+    return value
 
 
 def object_records(dumpbin: Path, directory: Path) -> dict[Path, tuple[set[str], set[str]]]:
@@ -85,6 +129,30 @@ def map_publics(path: Path) -> dict[str, list[str]]:
     return publics
 
 
+def map_archive_providers(path: Path) -> set[str]:
+    if not path.is_file():
+        raise RuntimeError(f"product linker map does not exist: {path}")
+    providers: set[str] = set()
+    in_publics = False
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if "Publics by Value" in line:
+            in_publics = True
+            continue
+        if in_publics and line.strip().startswith("Static symbols"):
+            break
+        if not in_publics:
+            continue
+        fields = line.split()
+        if len(fields) < 4 or not MAP_ADDRESS_RE.fullmatch(fields[0]):
+            continue
+        provider_fields = fields[3:]
+        while provider_fields and provider_fields[0] in {"f", "i"}:
+            provider_fields = provider_fields[1:]
+        if provider_fields:
+            providers.add(" ".join(provider_fields).casefold())
+    return providers
+
+
 def report_failure(failures: list[str], message: str) -> None:
     failures.append(message)
 
@@ -94,9 +162,11 @@ def main() -> int:
     parser.add_argument("--dumpbin", type=Path, required=True)
     parser.add_argument("--exact-objects", type=Path, required=True)
     parser.add_argument("--reference-objects", type=Path, required=True)
+    parser.add_argument("--reference-entry-objects", type=Path, required=True)
     parser.add_argument("--engine-objects", type=Path, action="append", default=[])
     parser.add_argument("--exact-map", type=Path, required=True)
     parser.add_argument("--reference-map", type=Path, required=True)
+    parser.add_argument("--virtual-map", type=Path, required=True)
     args = parser.parse_args()
 
     dumpbin = args.dumpbin.resolve()
@@ -107,6 +177,9 @@ def main() -> int:
     try:
         exact_records = object_records(dumpbin, args.exact_objects.resolve())
         reference_records = object_records(dumpbin, args.reference_objects.resolve())
+        reference_entry_records = object_records(
+            dumpbin, args.reference_entry_objects.resolve()
+        )
         engine_records = {
             path: record
             for directory in args.engine_objects
@@ -114,6 +187,7 @@ def main() -> int:
         }
         exact_map = map_publics(args.exact_map.resolve())
         reference_map = map_publics(args.reference_map.resolve())
+        virtual_map = map_publics(args.virtual_map.resolve())
     except (OSError, RuntimeError) as exc:
         raise SystemExit(str(exc)) from exc
 
@@ -148,6 +222,31 @@ def main() -> int:
                     failures,
                     f"{label} Demo target defines {symbol} from unexpected owner {basename}",
                 )
+        for path, (_, undefined) in records.items():
+            if path.name.casefold() not in DEMO_DIAGNOSTIC_OBJECTS[label]:
+                continue
+            leaked = sorted(
+                name for name in undefined
+                if normalized_import(name) in FORBIDDEN_DEMO_DIAGNOSTIC_APIS
+            )
+            if leaked:
+                report_failure(
+                    failures,
+                    f"{label} Demo log/crash object {path.name} imports direct "
+                    "Win32 file/filter API(s): " + ", ".join(leaked),
+                )
+
+    for path, (_, undefined) in reference_entry_records.items():
+        leaked = sorted(
+            name for name in undefined
+            if normalized_import(name) in FORBIDDEN_DEMO_DIAGNOSTIC_APIS
+        )
+        if leaked:
+            report_failure(
+                failures,
+                f"reference product entry object {path.name} imports direct "
+                "Win32 file/filter API(s): " + ", ".join(leaked),
+            )
 
     compatibility_symbols = DEMO_COMPATIBILITY_SYMBOLS
     for path, (_, undefined) in engine_records.items():
@@ -157,6 +256,15 @@ def main() -> int:
                 failures,
                 f"Engine object {path.name} imports Demo compatibility symbol(s): "
                 + ", ".join(leaked),
+            )
+        engine_demo_imports = sorted(
+            undefined & ENGINE_DIAGNOSTIC_IMPORTS
+        )
+        if engine_demo_imports:
+            report_failure(
+                failures,
+                f"Engine object {path.name} imports Demo log/crash policy: "
+                + ", ".join(engine_demo_imports),
             )
         if path.name.casefold() == "engine_timer_win32.obj":
             leaked_timer_policy = sorted(
@@ -216,6 +324,47 @@ def main() -> int:
                 f"{label} linker map does not select every expected compatibility object: "
                 + ", ".join(sorted(expected_objects - selected_expected)),
             )
+
+    for product_label, publics in (("VOODKA exact", exact_map),
+                                   ("VOODKA_REFERENCE", reference_map)):
+        for symbol, expected_object in ENGINE_DIAGNOSTIC_PROVIDER_ANCHORS.items():
+            providers = {
+                provider for provider in publics.get(symbol, []) if provider
+            }
+            if providers != {expected_object}:
+                report_failure(
+                    failures,
+                    f"{product_label} must resolve {symbol} from "
+                    f"{expected_object}; linker map reports "
+                    f"{sorted(providers) or 'no active provider'}",
+                )
+
+    virtual_log_provider = {
+        provider for provider in virtual_map.get(
+            "vk_engine_win32_log_open_executable_sidecar_v1", []
+        ) if provider
+    }
+    if virtual_log_provider != {"engine_log_sink_win32.obj"}:
+        report_failure(
+            failures,
+            "VIRTUAL must use Engine.Diagnostics' log sink; linker map reports "
+            f"{sorted(virtual_log_provider) or 'no active provider'}",
+        )
+    virtual_providers = map_archive_providers(args.virtual_map.resolve())
+    forbidden_virtual = sorted(
+        provider for provider in virtual_providers
+        if provider.startswith((
+            "voodka_engine_win32:",
+            "voodka_engine_audio_stream_win32:",
+            "voodka_engine_d3d11_presenter_win32:",
+        ))
+    )
+    if forbidden_virtual:
+        report_failure(
+            failures,
+            "VIRTUAL pulls unrelated audio/D3D Engine providers: "
+            + ", ".join(forbidden_virtual),
+        )
 
     if failures:
         print("Demo compatibility provider ownership audit failed:")

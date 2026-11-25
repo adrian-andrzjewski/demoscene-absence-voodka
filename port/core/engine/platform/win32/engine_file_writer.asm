@@ -16,11 +16,13 @@ DEFAULT REL
 %define INVALID_HANDLE_VALUE        0xFFFFFFFFFFFFFFFF
 
 extern CreateFileA
+extern CreateFileW
 extern WriteFile
 extern FlushFileBuffers
 extern CloseHandle
 
 global vk_engine_win32_file_open_create_always_ansi_v1
+global vk_engine_win32_file_open_create_always_wide_v1
 global vk_engine_win32_file_write_all_v1
 global vk_engine_win32_file_flush_v1
 global vk_engine_win32_file_close_v1
@@ -59,6 +61,42 @@ vk_engine_win32_file_open_create_always_ansi_v1:
 .open_fail:
         xor     eax, eax
 .open_return:
+        add     rsp, 0x40
+        pop     rbp
+        ret
+
+; int32_t open_create_always_wide(const uint16_t* path, void** outHandle)
+vk_engine_win32_file_open_create_always_wide_v1:
+        push    rbp
+        mov     rbp, rsp
+        sub     rsp, 0x40
+        mov     [rsp + 0x38], rdx
+        test    rdx, rdx
+        jz      .wide_open_fail
+        mov     qword [rdx], 0
+        test    rcx, rcx
+        jz      .wide_open_fail
+        cmp     word [rcx], 0
+        je      .wide_open_fail
+
+        mov     edx, GENERIC_WRITE
+        mov     r8d, FILE_SHARE_READ
+        xor     r9d, r9d
+        mov     qword [rsp + 0x20], CREATE_ALWAYS
+        mov     qword [rsp + 0x28], FILE_ATTRIBUTE_NORMAL
+        mov     qword [rsp + 0x30], 0
+        call    CreateFileW
+        cmp     rax, INVALID_HANDLE_VALUE
+        je      .wide_open_fail
+        test    rax, rax
+        jz      .wide_open_fail
+        mov     rdx, [rsp + 0x38]
+        mov     [rdx], rax
+        mov     eax, 1
+        jmp     .wide_open_return
+.wide_open_fail:
+        xor     eax, eax
+.wide_open_return:
         add     rsp, 0x40
         pop     rbp
         ret

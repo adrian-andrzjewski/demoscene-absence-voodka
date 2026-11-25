@@ -30,6 +30,7 @@ SHARED_ABI_HEADERS = (
     Path("port/platform/platform_abi.h"),
     Path("port/core/engine/platform/win32/engine_window_title.h"),
     Path("port/core/engine/platform/win32/engine_file_writer.h"),
+    Path("port/core/engine/platform/win32/engine_diagnostics_win32.h"),
     Path("port/core/engine/platform/win32/engine_window.h"),
     Path("port/core/engine/platform/win32/engine_input_win32.h"),
     Path("port/core/engine/platform/win32/engine_timer_win32.h"),

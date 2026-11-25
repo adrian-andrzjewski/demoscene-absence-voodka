@@ -14,6 +14,8 @@
 #include "scene_catalog.h"
 #include "window_title.h"
 #include "engine_window.h"
+#include "demo_crash_report.h"
+#include "demo_logging_reference.h"
 #if defined(VOODKA_REFERENCE_BUILD)
 #include "enhanced_renderer.h"
 #endif
@@ -22,23 +24,6 @@
 #include <cstring>
 #include <cstdlib>
 
-#if defined(VOODKA_REFERENCE_BUILD)
-// Very small crash logger: print exception address + register state then let
-// the OS terminate. Gives the exact faulting RIP without a debugger attached.
-// The shipped target uses the equivalent formatter in win32_crash.asm; this
-// C++ body remains the differential oracle.
-extern "C" LONG WINAPI vk_crash_report(EXCEPTION_POINTERS* ep) {
-    EXCEPTION_RECORD* er = ep->ExceptionRecord;
-    CONTEXT* cx = ep->ContextRecord;
-    vk::logPrint("[CRASH] code=0x%08x at %p\n", er->ExceptionCode, er->ExceptionAddress);
-    vk::logPrint("[CRASH] rax=%p rbx=%p rcx=%p rdx=%p\n",
-                 (void*)cx->Rax, (void*)cx->Rbx, (void*)cx->Rcx, (void*)cx->Rdx);
-    vk::logPrint("[CRASH] rsi=%p rdi=%p rbp=%p rsp=%p rip=%p\n",
-                 (void*)cx->Rsi, (void*)cx->Rdi, (void*)cx->Rbp, (void*)cx->Rsp, (void*)cx->Rip);
-    vk::logFlush();
-    return EXCEPTION_CONTINUE_SEARCH;
-}
-#endif
 #if defined(VOODKA_REFERENCE_BUILD)
 #include <string>
 #include <vector>
@@ -142,7 +127,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
 #if !defined(VOODKA_REFERENCE_BUILD)
     (void)lpCmd;
 #endif
-    vk::logInit();
+    vk::demo::logInit();
     vk::logPrint("[app] VOODKA x64 port starting\n");
 
 #if defined(VOODKA_REFERENCE_BUILD)
@@ -813,7 +798,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         rcode = vk::audioSelfCheck(secs);
     } else {
         vk::logPrint("[app] arena=%p starting demo core\n", (void*)ab);
-        SetUnhandledExceptionFilter(&vk_crash_report);
+        vk_demo_install_crash_filter_v1();
         const VoodkaDemoEntryFn demoEntry = &DemoStart32;
         rcode = demoEntry(ab, arenaBytes);
     }

@@ -32,6 +32,7 @@ struct State {
     bool closeObservedClearedSlot = false;
     int token = 0;
     char path[128]{};
+    uint16_t widePath[128]{};
 };
 
 State g;
@@ -56,6 +57,26 @@ extern "C" void* CreateFileA(const char* path, uint32_t desiredAccess,
                               uint32_t flagsAndAttributes, void* templateFile) {
     ++g.createCalls;
     std::strncpy(g.path, path ? path : "", sizeof(g.path) - 1);
+    g.desiredAccess = desiredAccess;
+    g.shareMode = shareMode;
+    g.securityAttributes = securityAttributes;
+    g.creationDisposition = creationDisposition;
+    g.flagsAndAttributes = flagsAndAttributes;
+    g.templateFile = templateFile;
+    return g.createFails ? invalidHandle() : &g.token;
+}
+
+extern "C" void* CreateFileW(const uint16_t* path, uint32_t desiredAccess,
+                              uint32_t shareMode, void* securityAttributes,
+                              uint32_t creationDisposition,
+                              uint32_t flagsAndAttributes, void* templateFile) {
+    ++g.createCalls;
+    if (path) {
+        size_t i = 0;
+        for (; i + 1 < sizeof(g.widePath) / sizeof(g.widePath[0]) && path[i]; ++i)
+            g.widePath[i] = path[i];
+        g.widePath[i] = 0;
+    }
     g.desiredAccess = desiredAccess;
     g.shareMode = shareMode;
     g.securityAttributes = securityAttributes;
@@ -191,6 +212,7 @@ int main() {
     if (!require(!vk_engine_win32_file_close_v1(&file) && file == nullptr &&
                      g.closeCalls == 4 && g.closeObservedClearedSlot,
                  "failed CloseHandle must still consume the caller slot")) return 18;
+    g.closeFails = false;
 
     EngineFileWriterHandle invalid = invalidHandle();
     if (!require(!vk_engine_win32_file_flush_v1(invalid) &&
@@ -198,5 +220,23 @@ int main() {
                      invalid == nullptr && g.flushCalls == 2 &&
                      g.closeCalls == 4,
                  "invalid handles must fail without reaching Win32")) return 19;
+
+    static constexpr uint16_t widePath[] = {
+        's', 'i', 'd', 'e', 'c', 'a', 'r', '.', 'l', 'o', 'g', 0
+    };
+    if (!require(vk_engine_win32_file_open_create_always_wide_v1(
+                     widePath, &file) &&
+                     g.createCalls == 6 &&
+                     std::memcmp(g.widePath, widePath, sizeof(widePath)) == 0 &&
+                     g.desiredAccess == 0x40000000u &&
+                     g.shareMode == 0x00000001u &&
+                     g.securityAttributes == nullptr &&
+                     g.creationDisposition == 2u &&
+                     g.flagsAndAttributes == 0x00000080u &&
+                     g.templateFile == nullptr,
+                 "wide open must preserve the UTF-16 sidecar path and flags")) return 20;
+    if (!require(vk_engine_win32_file_close_v1(&file) && file == nullptr &&
+                     g.closeCalls == 5,
+                 "wide-open handles use the same clear-before-close contract")) return 21;
     return 0;
 }

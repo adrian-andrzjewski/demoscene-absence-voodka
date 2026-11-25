@@ -22,6 +22,8 @@ set(VOODKA_REFERENCE_ENTRY_SOURCES
 
 set(VOODKA_REFERENCE_SOURCES
     log.cpp
+    ../demo/voodka/compatibility/demo_logging_reference.cpp
+    ../demo/voodka/compatibility/demo_crash_report_reference.cpp
     ../demo/voodka/timeline/timeline.cpp
     ../demo/voodka/timeline/timer_reference.cpp
     ../demo/voodka/content/archive_reference.cpp
@@ -78,7 +80,8 @@ target_link_libraries(voodka_demo_reference PRIVATE
     voodka_engine_asset_views
     voodka_engine_render
     voodka_engine_render_geometry
-    voodka_engine_win32)
+    voodka_engine_win32
+    voodka_engine_diagnostics_win32)
 
 add_executable(VOODKA WIN32 ${VOODKA_PLATFORM_SOURCES})
 set_target_properties(VOODKA PROPERTIES LINKER_LANGUAGE ASM_NASM)
@@ -160,10 +163,12 @@ add_executable(VIRTUAL WIN32 virtual_main.cpp log.cpp)
 target_link_options(VIRTUAL PRIVATE
     "/MAP:${CMAKE_BINARY_DIR}/VIRTUAL-$<CONFIG>.map")
 target_include_directories(VIRTUAL PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}")
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32")
 target_link_libraries(VIRTUAL PRIVATE
     voodka_toolset_world_archive
-    voodka_engine_asset_views)
+    voodka_engine_asset_views
+    voodka_engine_diagnostics_win32)
 if(MSVC)
     target_compile_options(VIRTUAL PRIVATE /W4)
     target_compile_definitions(VIRTUAL PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

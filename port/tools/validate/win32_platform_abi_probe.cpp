@@ -3,6 +3,7 @@
 #include "voodka_abi.h"
 #include "demo_compatibility_abi.h"
 #include "demo_timeline_abi.h"
+#include "engine_diagnostics_win32.h"
 #include "engine_file_writer.h"
 #include <cstdarg>
 #include <cstdint>
@@ -51,11 +52,21 @@ void recordTimelineEvent(char event) {
 }
 } // namespace
 
-extern "C" int asm_log_init() { g.logInitCalls++; return 1; }
-extern "C" void asm_log_flush() { g.logFlushCalls++; }
-extern "C" void asm_log_shutdown() { g.logShutdownCalls++; }
-extern "C" void asm_log_write(const char* bytes, unsigned length) {
-    append(g.logText, g.logLength, sizeof(g.logText), bytes, length);
+extern "C" int32_t vk_engine_win32_log_open_executable_sidecar_v1(
+    const uint16_t* basename) {
+    static constexpr uint16_t expected[] = {
+        'v', 'o', 'o', 'd', 'k', 'a', '.', 'l', 'o', 'g', 0
+    };
+    g.logInitCalls++;
+    return basename && std::memcmp(basename, expected, sizeof(expected)) == 0;
+}
+extern "C" int32_t vk_engine_win32_log_flush_v1() {
+    g.logFlushCalls++;
+    return 1;
+}
+extern "C" int32_t vk_engine_win32_log_close_v1() {
+    g.logShutdownCalls++;
+    return 1;
 }
 
 extern "C" int32_t vk_engine_win32_file_open_create_always_ansi_v1(
@@ -167,6 +178,6 @@ int main() {
         std::strstr(g.logText, "cannot open 'missing.raw'\n") == nullptr) return 3;
 
     vk_log_shutdown();
-    if (g.logShutdownCalls != 1) return 4;
+    if (g.logShutdownCalls != 1 || g.logFlushCalls != 2) return 4;
     return 0;
 }

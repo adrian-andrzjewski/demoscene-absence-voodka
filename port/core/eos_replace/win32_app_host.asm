@@ -14,7 +14,7 @@ DEFAULT REL
 %include "engine_window_abi.inc"
 %include "window_title.inc"
 
-extern asm_log_init
+extern vk_log_init
 extern vk_log_printf
 extern asm_voodka_arg_libxmp
 extern asm_voodka_arg_record
@@ -82,9 +82,7 @@ asm_voodka_host_main:
         mov     r12, rcx                     ; HINSTANCE
         mov     [rbp - 0x30], r9             ; preserve product-supplied entry
 
-        call    asm_log_init
-        lea     rcx, [rel app_session_message]
-        call    vk_log_printf
+        call    vk_log_init
         lea     rcx, [rel app_start_message]
         call    vk_log_printf
 

@@ -60,3 +60,24 @@ if(MSVC)
             CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
     endif()
 endif()
+
+# Stateless file operations are an independent Engine provider so diagnostics
+# and Toolset viewers can consume file services without linking the demo audio
+# or D3D platform archive.
+add_library(voodka_engine_file_writer_win32 STATIC engine_file_writer.asm)
+target_include_directories(voodka_engine_file_writer_win32
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
+    PRIVATE "${CMAKE_SOURCE_DIR}/core/inc")
+target_link_libraries(voodka_engine_file_writer_win32 PUBLIC kernel32)
+
+# Process-wide synchronized logging and generic unhandled-exception forwarding
+# depend only on the file writer and kernel32. Products supply the filename,
+# formatting, and exception callback.
+add_library(voodka_engine_diagnostics_win32 STATIC
+    engine_log_sink_win32.asm
+    engine_crash_filter_win32.asm)
+target_include_directories(voodka_engine_diagnostics_win32
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
+    PRIVATE "${CMAKE_SOURCE_DIR}/core/inc")
+target_link_libraries(voodka_engine_diagnostics_win32 PUBLIC
+    voodka_engine_file_writer_win32 kernel32)

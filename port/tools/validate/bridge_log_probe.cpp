@@ -11,11 +11,13 @@ char g_output[512]{};
 uint32_t g_writes = 0;
 }
 
-extern "C" void asm_log_write(const char* text, uint32_t length) {
+extern "C" int32_t vk_engine_win32_log_write_v1(const void* text,
+                                                  uint32_t length) {
     ++g_writes;
     if (length >= sizeof g_output) length = sizeof g_output - 1;
     std::memcpy(g_output, text, length);
     g_output[length] = 0;
+    return 1;
 }
 
 static bool check(bool condition, const char* message) {

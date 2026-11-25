@@ -290,15 +290,26 @@ command-line acquisition, module-handle acquisition, DPI setup, and direct
 `/ENTRY` startup are implemented in `platform/voodka_product_entry.asm`;
 that composition root binds `DemoStart32` and passes it to generic host code
 through the `VoodkaDemoEntryFn` callback declared in `platform/demo_entry.h`;
-the shipped image does not use CRT/STL initialization. Production raw
-command-line storage, exception-filter entry, and log-file services are
-implemented in `core/eos_replace/win32_crash.asm` and
-`core/eos_replace/win32_log.asm`. Crash formatting, the low-level logging sink,
-and Demo formatting remain assembly-owned. `engine_input_win32.cpp` owns the
+the shipped image does not use CRT/STL initialization. Production raw command
+line storage remains in the host/mode assembly. Engine owns the low-level file,
+log-sink, and generic exception-filter services in
+`core/engine/platform/win32/engine_file_writer.asm`,
+`engine_log_sink_win32.asm`, and `engine_crash_filter_win32.asm`. The exact Demo
+adapters in `demo/voodka/compatibility/demo_logging_win32.asm` and
+`demo_crash_report.asm` select `voodka.log`, keep the session/crash formatting,
+and return the existing exception disposition. Demo.Reference uses
+`demo_logging_reference.cpp` and `demo_crash_report_reference.cpp`; it supplies
+the same sidecar name and keeps its C++ formatter. The shared C++ `logInit`
+accepts a UTF-16 basename and owns no product filename or startup banner.
+Toolset VIRTUAL selects `virtual.log`, keeping its output separate when it runs
+beside the demo executables. `engine_input_win32.cpp` owns the
 generic Escape polling and automation workers; Demo adapters in
 `demo_input_state.asm`, `demo_pause_policy.asm`, and
 `demo_automation_policy.asm` retain key mapping and response policy. The generic
-window, input-worker, and file services have Engine ownership.
+window, input-worker, file, log-sink, and exception-filter services have Engine
+ownership. Crash callbacks use nonblocking sink access only while no sink
+operation is active; if a fault occurs during file I/O, crash writes and the
+final flush are skipped to avoid reentering the faulting operation.
 Production arena, archive loading, Demo log formatting, progress, crash-trace,
 fixed-point float, timeline record formatting, application bridge adapters,
 and process entry remain NASM-owned. `VOODKA.exe` is linked with `/ENTRY` and
@@ -621,8 +632,11 @@ Python-based tests skip cleanly if no interpreter is found.
 | `engine_d3d11_presenter_probe` | Direct live checks of the Engine C++ D3D11 provider: invalid-view rejection, padded INDEX8/RGB6 and RGBA uploads, full backbuffer readback at 640x400 and 1920x1080, and indexed recovery after RGBA rejection (CTest `engine.d3d11_presenter_live`; requires desktop/D3D11) |
 | `win32_runtime_probe` | Phase 3A no-CRT NASM process, HWND/WndProc, message pump, worker/event, exception-filter registration, and teardown gate (CTest `win32.runtime_probe`) |
 | `engine_window_probe` | Direct Engine window-service checks for invalid dimensions, hidden HWND creation, event metadata/order, close/destroy, WM_QUIT, and idempotent destruction (CTest `engine.win32_window`) |
-| `win32_crash_probe` | Phase 3B.6.2 synthetic `EXCEPTION_POINTERS`/Win64 varargs witness for the production NASM crash formatter (CTest `win32.crash_report`) |
-| `win32_log_probe` | Phase 3B.6.3 production NASM file sink, critical section, flush/close, and on-disk marker witness (CTest `win32.log_sink`) |
+| `win32_crash_probe` | Exact Demo crash-format witness: registers the Engine filter, forwards synthetic `EXCEPTION_POINTERS`, and checks disposition plus exact NASM report bytes (CTest `win32.crash_report`) |
+| `demo_reference_crash_probe` | Reference Demo logger/crash callback over the Engine filter and sink, with on-disk C++ formatting and disposition checks (CTest `demo.crash_report_reference`) |
+| `win32_log_probe` | Engine sidecar sink, serialized concurrent complete-message writes, flush/close, and on-disk bytes (CTest `win32.log_sink`) |
+| `engine_file_writer_probe` | Engine ANSI/UTF-16 file creation flags, full/short/error writes, flush, and clear-before-close behavior (CTest `engine.win32_file_writer`) |
+| `engine_diagnostics_reentrancy_probe` | Deterministic exception-filter reentry from a held sink write; verifies nested report and flush skip without blocking (CTest `engine.win32_crash_lock`) |
 | `win32_log_format_probe` | Phase 3B.6.4-5 byte-level MSVC-oracle comparison for NASM integer/string/pointer/fixed-float formatting (CTest `win32.log_format`) |
 | `win32_log_api_probe` | Phase 3B.6.4 real production `vk::logPrint` va_list/formatter/sink integration witness (CTest `win32.log_api`) |
 | `win32_timeline_probe` | Phase 3B.6.6 byte-level production NASM timeline formatter/file-sink witness (CTest `win32.timeline_sink`) |
@@ -668,8 +682,8 @@ Python-based tests skip cleanly if no interpreter is found.
 | `VOODKA` command-line/input bridge | Production Demo flag/value parsing, selector storage and 128-byte key map; exact and reference input adapters use Engine's main-thread message dispatcher and input service, while Demo retains scancode, pause, and quit policy |
 | `VOODKA` lifecycle automation | Engine owns timed automation worker/event state, generic key/close message injection, join, and handle cleanup; Demo adapters retain CLI threshold and Space/close policy for exact and reference products. Each root retries a failed worker stop once and terminates before dependent teardown if it still fails |
 | `VOODKA` shutdown coordinator | Phase 3B.6.1 production NASM atomic shutdown claim, teardown ordering, window destruction, log close, and quit-to-ExitProcess handoff; reference retains C++ behavior |
-| `VOODKA` crash formatter | Phase 3B.6.2 production NASM exception-record/context formatting and log-flush handoff; reference retains the C++ formatter |
-| `VOODKA` log sink | Phase 3B.6.3 production NASM path/file/critical-section/write/flush/close sink; Phase 3B.6.4-6 NASM integer/string/pointer/fixed-float/timeline formatting and file output; reference/VIRTUAL retain C++ paths |
+| `VOODKA` crash formatter | Engine installs and forwards the exception callback; exact Demo formats the exception record/context in NASM, reference Demo formats in C++, and each preserves its existing continue-search disposition |
+| `VOODKA` log sink | Engine.Platform.Win32 owns the wide executable-sidecar path, synchronized sink, write/flush/close, and crash-time nonblocking policy. Exact Demo keeps NASM integer/string/pointer/fixed-float/timeline formatting; Demo.Reference uses C++ formatting. Both select `voodka.log`; VIRTUAL selects `virtual.log`. |
 | `VOODKA` arena/archive service | Engine.Memory's exact NASM and reference C++ providers own the 64 MiB arena and aligned zeroed allocation; exact Demo `embedded_assets.asm` decodes/caches embedded archive/module data, while reference Demo `archive_reference.cpp` handles filesystem archive discovery/copy/cache and legacy adapters. `vk_arena_get`/`vk_arena_size` expose the live base/capacity to Demo entry. VIRTUAL reads WORLD data into its bounded Toolset-owned buffer and uses `voodka_toolset_world_archive` plus Engine.Assets without Engine.Memory or Demo content. `abi.engine_memory_selection` checks provider selection and the VIRTUAL linker-map boundary. |
 | `VOODKA` soundtrack path service | Phase 3B.6.7B.1 production NASM embedded-module identity and stable `const char*` audio handoff; reference retains the C++ resolver |
 | `VOODKA` mode/entry dispatcher | Phase 3B.6.7B.2 production NASM selector precedence, part-start ModPos table, self-test/audio-check modes, crash-filter handoff, and product-supplied Demo callback result propagation |
@@ -695,7 +709,8 @@ Python-based tests skip cleanly if no interpreter is found.
 
 ## Troubleshooting
 
-- **`voodka.log`** (next to the exe) is the first place to look: subsystem
-  init, archive/module paths, scene changes, crash register dumps.
+- **`voodka.log`** (next to VOODKA or VOODKA_REFERENCE) is the first place to
+  look: subsystem init, archive/module paths, scene changes, crash registers.
+  **`virtual.log`** is the separate Toolset VIRTUAL startup/archive log.
 - Window is intentionally topmost; Alt+Tab works normally.
 - `VOODKA_NOAUDIO=1` forces the headless (silent) timeline.
