@@ -49,6 +49,7 @@ set(VOODKA_ENGINE_WIN32_ASM
     engine/platform/win32/audio_producer.asm
     engine/platform/win32/audio_ring_worker.asm
     engine/platform/win32/d3d11_asm_present.asm
+    engine/platform/win32/engine_file_writer.asm
     engine/platform/win32/window_title.asm
 )
 
@@ -69,7 +70,8 @@ set(VOODKA_DEMO_PLATFORM_ASM
     ../platform/bridge_application.asm
     ../platform/timer.asm
     ../platform/audio_dispatch.asm
-    ../platform/win32_platform_abi.asm
+    ../demo/voodka/compatibility/demo_logging_win32.asm
+    ../demo/voodka/timeline/timeline_trace_win32.asm
     ../demo/voodka/compatibility/bridge_services.asm
     ../demo/voodka/compatibility/bridge_timing_audio.asm
     ../demo/voodka/compatibility/bridge_file_input.asm
@@ -104,7 +106,6 @@ set(VOODKA_DEMO_ASM
     eos_replace/win32_shutdown.asm
     eos_replace/win32_log.asm
     eos_replace/win32_log_format.asm
-    eos_replace/win32_timeline.asm
     # perf.asm owns the Phase-0 stage timing accumulator and its end-of-run
     # report. Diagnostics only; all state lives in .bss.
     eos_replace/perf.asm

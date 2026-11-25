@@ -1,61 +1,36 @@
-; win32_platform_abi.asm - exact product logging/timeline C ABI.
+; timeline_trace_win32.asm - Demo.Timeline exact Win32 trace adapter.
 ;
-; The C++ reference target keeps log.cpp and timeline.cpp as its oracle. The
-; shipped target exposes fixed C-callable services from NASM, forwarding
-; formatting to the proven assembly formatter/sink and using vk_log_printf
-; as the narrow variadic bridge.
+; Formatting, the output path, audio snapshot choice, and write boundaries are
+; Demo policy. Engine.Platform.Win32 owns the opaque file handle and Win32 I/O.
 
 BITS 64
 DEFAULT REL
 
 %include "win64_abi.inc"
 
-extern asm_log_init
-extern asm_log_flush
-extern asm_log_shutdown
 extern asm_log_vformat
-extern asm_timeline_open
-extern asm_timeline_write
-extern asm_timeline_flush
-extern asm_timeline_close
 extern vk_log_printf
 extern vk_audio_elapsed_us
+extern vk_engine_win32_file_open_create_always_ansi_v1
+extern vk_engine_win32_file_write_all_v1
+extern vk_engine_win32_file_flush_v1
+extern vk_engine_win32_file_close_v1
 
-global vk_log_init
-global vk_log_flush
-global vk_log_shutdown
 global vk_timeline_init
 global vk_timeline_frame
 global vk_timeline_close
 
 section .data
-log_session_message: db "---- VOODKA x64 port session ----", 10, 0
 timeline_header: db "# frame qpc_us modpos audio_elapsed_us", 10, 0
 timeline_write_message: db "[timeline] writing '%s'", 10, 0
 timeline_open_message: db "[timeline] cannot open '%s'", 10, 0
 timeline_frame_format: db "%llu %llu %u %llu", 10, 0
 
+section .bss
+align 8
+timeline_file_handle: resq 1
+
 section .text
-
-; void vk::logInit(void)
-vk_log_init:
-        push    rbp
-        mov     rbp, rsp
-        sub     rsp, 0x20
-        call    asm_log_init
-        lea     rcx, [rel log_session_message]
-        call    vk_log_printf
-        add     rsp, 0x20
-        pop     rbp
-        ret
-
-; void vk::logFlush(void)
-vk_log_flush:
-        jmp     asm_log_flush
-
-; void vk::logShutdown(void)
-vk_log_shutdown:
-        jmp     asm_log_shutdown
 
 ; void vk::timelineInit(const char* path)
 vk_timeline_init:
@@ -70,7 +45,8 @@ vk_timeline_init:
         je      .timeline_init_done
 
         mov     rcx, r12
-        call    asm_timeline_open
+        lea     rdx, [rel timeline_file_handle]
+        call    vk_engine_win32_file_open_create_always_ansi_v1
         test    eax, eax
         jnz     .timeline_open
         lea     rcx, [rel timeline_open_message]
@@ -79,10 +55,12 @@ vk_timeline_init:
         jmp     .timeline_init_done
 
 .timeline_open:
-        lea     rcx, [rel timeline_header]
-        mov     edx, 39                     ; strlen(header)
-        call    asm_timeline_write
-        call    asm_timeline_flush
+        lea     rcx, [rel timeline_file_handle]
+        lea     rdx, [rel timeline_header]
+        mov     r8d, 39                     ; byte length, excluding NUL
+        call    vk_engine_win32_file_write_all_v1
+        mov     rcx, [rel timeline_file_handle]
+        call    vk_engine_win32_file_flush_v1
         lea     rcx, [rel timeline_write_message]
         mov     rdx, r12
         call    vk_log_printf
@@ -118,9 +96,10 @@ vk_timeline_frame:
         call    asm_log_vformat
         test    eax, eax
         js      .timeline_frame_done
-        mov     edx, eax
-        lea     rcx, [rsp + 0x40]
-        call    asm_timeline_write
+        mov     r8d, eax
+        lea     rcx, [rel timeline_file_handle]
+        lea     rdx, [rsp + 0x40]
+        call    vk_engine_win32_file_write_all_v1
 .timeline_frame_done:
         add     rsp, 0xC0
         pop     r15
@@ -132,7 +111,15 @@ vk_timeline_frame:
 
 ; void vk::timelineClose(void)
 vk_timeline_close:
-        call    asm_timeline_flush
-        jmp     asm_timeline_close
+        push    rbp
+        mov     rbp, rsp
+        sub     rsp, 0x20
+        mov     rcx, [rel timeline_file_handle]
+        call    vk_engine_win32_file_flush_v1
+        lea     rcx, [rel timeline_file_handle]
+        call    vk_engine_win32_file_close_v1
+        add     rsp, 0x20
+        pop     rbp
+        ret
 
 section .note.GNU-stack noalloc noexec nowrite progbits

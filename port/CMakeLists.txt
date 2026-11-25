@@ -1181,10 +1181,21 @@ target_compile_definitions(win32_timeline_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_ASSEMBLY_PLATFORM=1)
 target_include_directories(win32_timeline_probe PRIVATE
     platform
+    core/engine/platform/win32
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_link_libraries(win32_timeline_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.timeline_sink COMMAND win32_timeline_probe)
 set_tests_properties(win32.timeline_sink PROPERTIES TIMEOUT 10)
+
+# Unit witness for the production Engine file-writer ABI with deterministic
+# Win32 API fakes, including short writes and close-failure cleanup.
+add_executable(engine_file_writer_probe
+    tools/validate/engine_file_writer_probe.cpp
+    core/engine/platform/win32/engine_file_writer.asm)
+target_include_directories(engine_file_writer_probe PRIVATE
+    core/inc core/engine/platform/win32)
+add_test(NAME engine.win32_file_writer COMMAND engine_file_writer_probe)
+set_tests_properties(engine.win32_file_writer PROPERTIES TIMEOUT 10)
 
 # Validation witness: exercise the production NASM arena,
 # archive discovery/loading, zeroed bump allocation, and teardown boundary.
@@ -1412,11 +1423,13 @@ set_tests_properties(win32.app_host PROPERTIES TIMEOUT 10)
 # symbols directly and verify logger/timeline sink and formatter contracts.
 add_executable(win32_platform_abi_probe
     tools/validate/win32_platform_abi_probe.cpp
-    platform/win32_platform_abi.asm)
+    demo/voodka/compatibility/demo_logging_win32.asm
+    demo/voodka/timeline/timeline_trace_win32.asm)
 target_compile_definitions(win32_platform_abi_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_platform_abi_probe PRIVATE
     platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace"
+    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(win32_platform_abi_probe PRIVATE kernel32)
@@ -1970,6 +1983,7 @@ set(VOODKA_UNIT_TESTS
     vodka.archive_view
     toolset.world_archive
     engine.xz_decode
+    engine.win32_file_writer
     demo.vpk1_decode
     engine.audio_module_contract
     engine.audio_storage

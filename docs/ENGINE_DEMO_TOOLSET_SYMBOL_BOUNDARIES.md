@@ -4,18 +4,18 @@ This report is generated from the active Release object files using MSVC dumpbin
 
 ## Object groups
 
-Orphaned incremental-build objects excluded: 4.
+Orphaned incremental-build objects excluded: 6.
 
 - <code>ENGINE_CORE</code>: 21 object files, 47 defined external symbols, 0 unresolved external names before other groups/libraries.
 - <code>ENGINE_RENDER</code>: 1 object files, 1 defined external symbols, 0 unresolved external names before other groups/libraries.
 - <code>ENGINE_RENDER_GEOMETRY</code>: 1 object files, 38 defined external symbols, 7 unresolved external names before other groups/libraries.
-- <code>ENGINE_WIN32</code>: 12 object files, 27 defined external symbols, 27 unresolved external names before other groups/libraries.
+- <code>ENGINE_WIN32</code>: 13 object files, 31 defined external symbols, 30 unresolved external names before other groups/libraries.
 - <code>ENGINE_PCM_STREAM</code>: 1 object files, 136 defined external symbols, 29 unresolved external names before other groups/libraries.
 - <code>ENGINE_MEMORY_EXACT</code>: 1 object files, 6 defined external symbols, 2 unresolved external names before other groups/libraries.
 - <code>ENGINE_MEMORY_REFERENCE</code>: 1 object files, 6 defined external symbols, 3 unresolved external names before other groups/libraries.
 - <code>ENGINE_ASSET_VIEWS</code>: 1 object files, 5 defined external symbols, 0 unresolved external names before other groups/libraries.
 - <code>DEMO_OBJECT_LOADER</code>: 2 object files, 6 defined external symbols, 0 unresolved external names before other groups/libraries.
-- <code>DEMO_VOODKA</code>: 65 object files, 352 defined external symbols, 106 unresolved external names before other groups/libraries.
+- <code>DEMO_VOODKA</code>: 65 object files, 348 defined external symbols, 110 unresolved external names before other groups/libraries.
 - <code>ENGINE_XZ</code>: 5 object files, 18 defined external symbols, 0 unresolved external names before other groups/libraries.
 - <code>DEMO_VPK1</code>: 1 object files, 1 defined external symbols, 1 unresolved external names before other groups/libraries.
 - <code>ENGINE_D3D11_PRESENTER</code>: 1 object files, 33 defined external symbols, 12 unresolved external names before other groups/libraries.
@@ -71,6 +71,10 @@ Each bullet is one undefined external name and lists every consuming and providi
 - <code>engine_audio_runtime_set_paused</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>audio_controller.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>audio_runtime_control.obj</code>.
 - <code>engine_audio_runtime_shutdown</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>audio_lifecycle.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>audio_runtime.obj</code>.
 - <code>engine_audio_runtime_stop</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>audio_lifecycle.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>audio_runtime.obj</code>.
+- <code>vk_engine_win32_file_close_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>timeline_trace_win32.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>engine_file_writer.obj</code>.
+- <code>vk_engine_win32_file_flush_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>timeline_trace_win32.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>engine_file_writer.obj</code>.
+- <code>vk_engine_win32_file_open_create_always_ansi_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>timeline_trace_win32.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>engine_file_writer.obj</code>.
+- <code>vk_engine_win32_file_write_all_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>timeline_trace_win32.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>engine_file_writer.obj</code>.
 - <code>vk_engine_win32_set_window_title_utf16_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>bridge_progress.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>window_title.obj</code>.
 - <code>voodka_engine_present_indexed_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>win32_d3d_dispatch.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>d3d11_asm_present.obj</code>.
 - <code>vk_arena_get</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>arena_services.obj</code>, <code>demo_arena_services.obj</code>, <code>embedded_assets.obj</code>, <code>win32_app_host.obj</code>; provider group/object(s): <code>ENGINE_MEMORY_EXACT</code> / <code>arena_memory_win32.obj</code>.
@@ -102,7 +106,7 @@ Each bullet is one undefined external name and lists every consuming and providi
 - <code>asm_voodka_host_main</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>PRODUCT_EXACT</code> / <code>voodka_product_entry.obj</code>; provider group/object(s): <code>DEMO_VOODKA</code> / <code>win32_app_host.obj</code>.
 - <code>DemoStart32</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>PRODUCT_EXACT</code> / <code>voodka_product_entry.obj</code>; provider group/object(s): <code>DEMO_VOODKA</code> / <code>boot.obj</code>.
 
-Product voodka count: 70.
+Product voodka count: 74.
 
 ### Product <code>VOODKA_REFERENCE</code>
 
@@ -146,6 +150,10 @@ Product voodka count: 70.
 - <code>engine_audio_runtime_set_paused</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>audio_controller.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>audio_runtime_control.obj</code>.
 - <code>engine_audio_runtime_shutdown</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>audio_lifecycle.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>audio_runtime.obj</code>.
 - <code>engine_audio_runtime_stop</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>audio_lifecycle.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>audio_runtime.obj</code>.
+- <code>vk_engine_win32_file_close_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>timeline_trace_win32.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>engine_file_writer.obj</code>.
+- <code>vk_engine_win32_file_flush_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>timeline_trace_win32.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>engine_file_writer.obj</code>.
+- <code>vk_engine_win32_file_open_create_always_ansi_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>timeline_trace_win32.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>engine_file_writer.obj</code>.
+- <code>vk_engine_win32_file_write_all_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>timeline_trace_win32.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>engine_file_writer.obj</code>.
 - <code>vk_engine_win32_set_window_title_utf16_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>bridge_progress.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>window_title.obj</code>.
 - <code>voodka_engine_present_indexed_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>win32_d3d_dispatch.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>d3d11_asm_present.obj</code>.
 - <code>vk_arena_get</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>arena_services.obj</code>, <code>demo_arena_services.obj</code>, <code>embedded_assets.obj</code>, <code>win32_app_host.obj</code>; provider group/object(s): <code>ENGINE_MEMORY_REFERENCE</code> / <code>arena_memory_win32_reference.obj</code>.
@@ -280,7 +288,7 @@ Product voodka count: 70.
 - <code>vk_enhanced_set_tile_work_profile_for_benchmark</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>PRODUCT_REFERENCE</code> / <code>app.obj</code>; provider group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>.
 - <code>vk_set_entry_scene</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>PRODUCT_REFERENCE</code> / <code>app.obj</code>; provider group/object(s): <code>DEMO_REFERENCE</code> / <code>bridge.obj</code>.
 
-Product voodka_reference count: 173.
+Product voodka_reference count: 177.
 
 ### Product <code>VIRTUAL</code>
 

@@ -29,6 +29,7 @@ SHARED_ABI_HEADERS = (
     Path("port/core/inc/voodka_abi.h"),
     Path("port/platform/platform_abi.h"),
     Path("port/core/engine/platform/win32/engine_window_title.h"),
+    Path("port/core/engine/platform/win32/engine_file_writer.h"),
 )
 DEMO_COMPATIBILITY_SYMBOLS = frozenset(
     {

@@ -7,6 +7,9 @@
 
 #include "platform_abi.h"
 #include "timeline_api.h"
+#if defined(VOODKA_ASSEMBLY_PLATFORM)
+#include "engine_file_writer.h"
+#endif
 
 #include <cstdio>
 #include <cstdarg>
@@ -18,13 +21,15 @@
 
 #if defined(VOODKA_ASSEMBLY_PLATFORM)
 extern "C" int asm_log_vformat(char*, unsigned, const char*, const char*);
-extern "C" int asm_timeline_open(const char*);
-extern "C" int asm_timeline_write(const char*, unsigned);
-extern "C" void asm_timeline_flush(void);
-extern "C" void asm_timeline_close(void);
 #endif
 
 namespace vk {
+
+#if defined(VOODKA_ASSEMBLY_PLATFORM)
+namespace {
+EngineFileWriterHandle g_timelineFile = nullptr;
+}
+#endif
 
 #if !defined(VOODKA_ASSEMBLY_PLATFORM)
 namespace {
@@ -52,16 +57,21 @@ int timelineFormat(char* out, unsigned capacity, const char* fmt, ...) {
 void timelineInit(const char* path) {
     if (!path || !path[0]) return;
 #if defined(VOODKA_ASSEMBLY_PLATFORM)
-    if (!asm_timeline_open(path)) {
+    if (!vk_engine_win32_file_open_create_always_ansi_v1(
+            path, &g_timelineFile)) {
         logPrint("[timeline] cannot open '%s'\n", path);
         return;
     }
     static constexpr char header[] =
         "# frame qpc_us modpos audio_elapsed_us\n";
-    asm_timeline_write(header, static_cast<unsigned>(sizeof(header) - 1));
-    asm_timeline_flush();
+    vk_engine_win32_file_write_all_v1(
+        &g_timelineFile, header,
+        static_cast<uint32_t>(sizeof(header) - 1));
+    vk_engine_win32_file_flush_v1(g_timelineFile);
 #else
-    g_file = std::fopen(path, "wb");
+    FILE* openedFile = nullptr;
+    if (fopen_s(&openedFile, path, "wb") == 0) g_file = openedFile;
+    else g_file = nullptr;
     if (!g_file) {
         logPrint("[timeline] cannot open '%s'\n", path);
         return;
@@ -86,7 +96,10 @@ void timelineFrame(uint64_t frame, uint64_t qpcUs, uint32_t modpos) {
         static_cast<unsigned long long>(frame),
         static_cast<unsigned long long>(qpcUs), modpos,
         static_cast<unsigned long long>(audioUs));
-    if (length >= 0) asm_timeline_write(line, static_cast<unsigned>(length));
+    if (length >= 0) {
+        vk_engine_win32_file_write_all_v1(
+            &g_timelineFile, line, static_cast<uint32_t>(length));
+    }
 #else
     std::fprintf(g_file, "%llu %llu %u %llu\n",
                  static_cast<unsigned long long>(frame),
@@ -97,8 +110,8 @@ void timelineFrame(uint64_t frame, uint64_t qpcUs, uint32_t modpos) {
 
 void timelineClose() {
 #if defined(VOODKA_ASSEMBLY_PLATFORM)
-    asm_timeline_flush();
-    asm_timeline_close();
+    vk_engine_win32_file_flush_v1(g_timelineFile);
+    vk_engine_win32_file_close_v1(&g_timelineFile);
 #else
     if (!g_file) return;
     std::fflush(g_file);

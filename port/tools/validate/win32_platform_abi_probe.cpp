@@ -1,31 +1,36 @@
-// win32_platform_abi_probe.cpp - production decorated C++ ABI witness.
+// win32_platform_abi_probe.cpp - Demo Win32 logger/timeline adapter witness.
 
 #include "voodka_abi.h"
 #include "demo_compatibility_abi.h"
 #include "demo_timeline_abi.h"
+#include "engine_file_writer.h"
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 
 namespace {
-
 struct State {
     int logInitCalls = 0;
     int logFlushCalls = 0;
     int logShutdownCalls = 0;
     int timelineOpenCalls = 0;
+    int timelineWriteCalls = 0;
     int timelineFlushCalls = 0;
     int timelineCloseCalls = 0;
     int audioClockCalls = 0;
     int formatCalls = 0;
     int logPrintfCalls = 0;
     bool timelineOpen = false;
+    bool failTimelineOpen = false;
     char timelinePath[128]{};
     char timelineBytes[512]{};
     size_t timelineLength = 0;
+    char timelineEvents[32]{};
+    size_t timelineEventLength = 0;
     char logText[512]{};
     size_t logLength = 0;
+    int timelineToken = 0;
 };
 
 State g;
@@ -39,6 +44,11 @@ void append(char* dst, size_t& length, size_t capacity,
     length += count;
 }
 
+void recordTimelineEvent(char event) {
+    if (g.timelineEventLength < sizeof(g.timelineEvents)) {
+        g.timelineEvents[g.timelineEventLength++] = event;
+    }
+}
 } // namespace
 
 extern "C" int asm_log_init() { g.logInitCalls++; return 1; }
@@ -48,21 +58,48 @@ extern "C" void asm_log_write(const char* bytes, unsigned length) {
     append(g.logText, g.logLength, sizeof(g.logText), bytes, length);
 }
 
-extern "C" int asm_timeline_open(const char* path) {
+extern "C" int32_t vk_engine_win32_file_open_create_always_ansi_v1(
+    const char* path, EngineFileWriterHandle* fileHandle) {
     g.timelineOpenCalls++;
-    g.timelineOpen = true;
+    if (!fileHandle) return 0;
+    *fileHandle = nullptr;
     std::strncpy(g.timelinePath, path ? path : "", sizeof(g.timelinePath) - 1);
+    if (!path || g.failTimelineOpen) return 0;
+    *fileHandle = &g.timelineToken;
+    g.timelineOpen = true;
+    recordTimelineEvent('O');
     return 1;
 }
-extern "C" int asm_timeline_write(const char* bytes, unsigned length) {
-    if (!g.timelineOpen) return 0;
-    append(g.timelineBytes, g.timelineLength, sizeof(g.timelineBytes), bytes, length);
+
+extern "C" int32_t vk_engine_win32_file_write_all_v1(
+    EngineFileWriterHandle* fileHandle, const void* bytes, uint32_t length) {
+    g.timelineWriteCalls++;
+    if (!fileHandle || *fileHandle != &g.timelineToken || !g.timelineOpen ||
+        (!bytes && length != 0)) return 0;
+    recordTimelineEvent('W');
+    append(g.timelineBytes, g.timelineLength, sizeof(g.timelineBytes),
+           static_cast<const char*>(bytes), length);
     return 1;
 }
-extern "C" void asm_timeline_flush() { g.timelineFlushCalls++; }
-extern "C" void asm_timeline_close() {
+
+extern "C" int32_t vk_engine_win32_file_flush_v1(
+    EngineFileWriterHandle fileHandle) {
+    g.timelineFlushCalls++;
+    if (fileHandle != &g.timelineToken || !g.timelineOpen) return 0;
+    recordTimelineEvent('F');
+    return 1;
+}
+
+extern "C" int32_t vk_engine_win32_file_close_v1(
+    EngineFileWriterHandle* fileHandle) {
     g.timelineCloseCalls++;
+    if (!fileHandle) return 0;
+    if (!*fileHandle) return 1;
+    if (*fileHandle != &g.timelineToken || !g.timelineOpen) return 0;
+    recordTimelineEvent('C');
+    *fileHandle = nullptr;
     g.timelineOpen = false;
+    return 1;
 }
 
 extern "C" void vk_log_printf(const char* fmt, ...) {
@@ -109,13 +146,27 @@ int main() {
     const char expected[] =
         "# frame qpc_us modpos audio_elapsed_us\n"
         "42 1000 291 987654\n";
-    if (g.timelineOpenCalls != 1 || g.timelineFlushCalls != 2 ||
-        g.timelineCloseCalls != 1 || g.audioClockCalls != 1 ||
-        g.formatCalls != 1 || std::strcmp(g.timelinePath, "timeline.raw") != 0 ||
+    if (g.timelineOpenCalls != 1 || g.timelineWriteCalls != 2 ||
+        g.timelineFlushCalls != 2 || g.timelineCloseCalls != 1 ||
+        g.audioClockCalls != 1 || g.formatCalls != 1 ||
+        std::strcmp(g.timelinePath, "timeline.raw") != 0 ||
         g.timelineLength != sizeof(expected) - 1 ||
-        std::memcmp(g.timelineBytes, expected, sizeof(expected) - 1) != 0) return 2;
+        std::memcmp(g.timelineBytes, expected, sizeof(expected) - 1) != 0 ||
+        g.timelineEventLength != 6 ||
+        std::memcmp(g.timelineEvents, "OWFWFC", 6) != 0 ||
+        g.timelineOpen) return 2;
+
+    g.failTimelineOpen = true;
+    vk_timeline_init("missing.raw");
+    vk_timeline_frame(43, 2000, 0x124);
+    vk_timeline_close();
+    if (g.timelineOpenCalls != 2 || g.timelineWriteCalls != 3 ||
+        g.timelineFlushCalls != 3 || g.timelineCloseCalls != 2 ||
+        g.audioClockCalls != 2 || g.formatCalls != 2 ||
+        g.timelineEventLength != 6 || g.timelineOpen ||
+        std::strstr(g.logText, "cannot open 'missing.raw'\n") == nullptr) return 3;
 
     vk_log_shutdown();
-    if (g.logShutdownCalls != 1) return 3;
+    if (g.logShutdownCalls != 1) return 4;
     return 0;
 }
