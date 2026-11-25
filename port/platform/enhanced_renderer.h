@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#include "../core/engine/render_state.h"
+#include "../core/engine/render/texture_triangle_rasterizer.h"
 #include "../demo/voodka/render/demo_render_contract.h"
 #include "../demo/voodka/render/demo_scene_ids.h"
 
@@ -693,11 +693,6 @@ vk_enhanced_test_scene_texture_view_v1(uint32_t slot);
 #endif
 int vk_enhanced_begin_frame(VoodkaRenderFrameContext* frame,
                             VoodkaRenderWorkerContext* worker);
-/* Exact indexed raster fallback used by the enhanced renderer when a scene
- * command requests original-pipeline triangle coverage. */
-void vk_tm_face(VoodkaRenderWorkerContext* worker,
-                const VoodkaRenderTriangle* triangle,
-                const VoodkaRenderMaterial* material);
 /* Versioned frame entry point. A null quality policy is unlimited. */
 int vk_enhanced_begin_frame_v1(
     VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,

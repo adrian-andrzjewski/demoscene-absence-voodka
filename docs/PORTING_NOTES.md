@@ -137,7 +137,7 @@ never in the repo). The port reimplements the used services:
 The original allocates *selectors* for texture data and reads them via
 `fs:[...]`. User-mode x64 forbids arbitrary fs/gs bases, so Demo compatibility
 providers map `Allocate_Selector` handles to base pointers; the texture mappers
-read the base up front (`engine/txtr.asm`, nad czerwonym lampa (P8)'s dual
+read the base up front (`engine/render/texture_triangle_rasterizer.asm`, nad czerwonym lampa (P8)'s dual
 mapper). The exact selector table is in
 `demo/voodka/compatibility/bridge_services.asm`; reference state is in
   `demo/voodka/compatibility/demo_compatibility_reference.cpp`.

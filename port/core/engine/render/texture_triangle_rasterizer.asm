@@ -1,10 +1,9 @@
-; txtr.asm - NASM x64 port of CODE/INC/TXTR.ASM  (texture-mapped triangle).
+; Texture-mapped indexed triangle rasterizer, ported from CODE/INC/TXTR.ASM.
 ;
 ; Translation notes:
 ;   - Original is flat 32-bit (no selectors); math kept 32-bit operand width.
-;   - fs:/gs: "selectors" are emulated by Demo compatibility: callers store
-;     selector handles in fs_sel/gs_sel and resolve their real 64-bit bases
-;     through the Demo-owned sel_base_table instead of fs:[...].
+;   - The scene adapter resolves legacy selectors into borrowed texture bases
+;     before submission; this Engine routine has no selector-table dependency.
 ;   - Raster walk uses the same signed 16-bit fixed-point math and clipping
 ;     as the original; nothing is re-factored.
 ;   - Callee-saved regs: rbx/rsi/rdi (used) + r14/r15 (bases) are pushed.
@@ -16,8 +15,6 @@ DEFAULT REL
 
 x_min EQU 0
 y_min EQU 0
-x_max EQU 320
-y_max EQU 200
 
 section .text
 
@@ -44,6 +41,28 @@ vk_tm_face:
         mov     rax, [rcx + RW_FRAME]
         mov     r15, [rax + RF_BACKBUFFER]
         mov     r14, [rbx + RM_TEXTURE0]
+        mov     r8d, [rax + RF_WIDTH]
+        test    r8d, r8d
+        jz      .sk
+        cmp     r8d, 0x7fff
+        ja      .sk
+        mov     r9d, [rax + RF_HEIGHT]
+        test    r9d, r9d
+        jz      .sk
+        cmp     r9d, 0x7fff
+        ja      .sk
+        mov     r10d, [rax + RF_PITCH]
+        test    r10d, r10d
+        js      .sk
+        cmp     r10d, r8d
+        jb      .sk
+        mov     r11d, r8d
+        dec     r11d                            ; inclusive right edge
+        dec     r9d                             ; legacy inclusive bottom bound
+        mov     eax, r9d
+        imul    rax, r10
+        cmp     rax, 0x7fffffff
+        ja      .sk
 
         ; Copy the submitted triangle into private mutable scan state.
         mov     eax, [r13 + RT_XY + 0]
@@ -115,7 +134,7 @@ vk_tm_face:
         xchg    [r12 + TX_P3], eax
         mov     [r12 + TX_P2], eax
 
-.pr_3:  cmp     word [r12 + TX_Y1], y_max-1
+.pr_3:  cmp     word [r12 + TX_Y1], r9w
         jge     .sk
         cmp     word [r12 + TX_Y3], y_min
         jl      .sk
@@ -203,19 +222,19 @@ vk_tm_face:
         mov     [r12 + TX_XS], eax
 
 .go:    mov     eax, [r12 + TX_Y1]
-        imul    eax, 320
+        imul    eax, r10d
         mov     [r12 + TX_Y1], eax
         mov     eax, [r12 + TX_Y2]
-        imul    eax, 320
+        imul    eax, r10d
         mov     [r12 + TX_Y2], eax
 
         mov     ax, [r12 + TX_P1]
         xchg    word [r12 + TX_P1 + 2], ax
         mov     [r12 + TX_P1], ax
 
-        cmp     dword [r12 + TX_Y3], y_max-1
+        cmp     dword [r12 + TX_Y3], r9d
         jl      .no_da
-        sub     dword [r12 + TX_Y3], y_max-1
+        sub     dword [r12 + TX_Y3], r9d
         mov     eax, [r12 + TX_Y3]
         sub     [r12 + TX_DY3], eax
 
@@ -255,25 +274,25 @@ vk_tm_face:
         idiv    dword [r12 + TX_DY2]
         mov     [r12 + TX_DX1], eax
 
-.no_1:  cmp     ebx, y_min*320
+.no_1:  test    ebx, ebx
         jl      .go_1
 
         mov     di, [r12 + TX_X1 + 2]
         mov     cx, [r12 + TX_XS + 2]
 
-        cmp     di, x_max
+        cmp     di, r8w
         jge     .go_1
         cmp     cx, x_min
         jl      .go_1
 
         mov     edx, [r12 + TX_P1]
 
-        cmp     cx, x_max-1
+        cmp     cx, r11w
         jl      .no_c3
 
 .add_2: add     edx, esi
         dec     cx
-        cmp     cx, x_max-1
+        cmp     cx, r11w
         jg      .add_2
 
 .no_c3: cmp     di, x_min
@@ -305,7 +324,7 @@ vk_tm_face:
         add     [r12 + TX_P1], ax
         mov     ax, [r12 + TX_PD1]
         add     [r12 + TX_P1 + 2], ax
-        add     dword [r12 + TX_Y1], 320
+        add     dword [r12 + TX_Y1], r10d
 
         dec     dword [r12 + TX_DY3]
         jne     .draw_1
@@ -338,13 +357,13 @@ vk_tm_face:
         idiv    dword [r12 + TX_DY2]
         mov     [r12 + TX_DX1], eax
 
-.no_2:  cmp     ebx, y_min*320
+.no_2:  test    ebx, ebx
         jl      .go_2
 
         mov     di, [r12 + TX_XS + 2]
         mov     cx, [r12 + TX_X1 + 2]
 
-        cmp     di, x_max
+        cmp     di, r8w
         jge     .go_2
         cmp     cx, x_min
         jl      .go_2
@@ -358,9 +377,9 @@ vk_tm_face:
         inc     di
         jl      .add_1
 
-.no_c1: cmp     cx, x_max-1
+.no_c1: cmp     cx, r11w
         jl      .no_c2
-        mov     cx, x_max-1
+        mov     cx, r11w
 
 .no_c2: sub     cx, di
         jl      .go_2
@@ -386,7 +405,7 @@ vk_tm_face:
         add     [r12 + TX_P1], ax
         mov     ax, [r12 + TX_PD1]
         add     [r12 + TX_P1 + 2], ax
-        add     dword [r12 + TX_Y1], 320
+        add     dword [r12 + TX_Y1], r10d
 
         dec     dword [r12 + TX_DY3]
         jne     .draw_2

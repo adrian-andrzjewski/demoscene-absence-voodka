@@ -29,6 +29,9 @@ set(VOODKA_ENGINE_MATH_ASM
     ${VOODKA_ENGINE_MATH_KERNEL_ASM}
     "${VOODKA_SIN}"
 )
+set(VOODKA_ENGINE_RENDER_ASM
+    engine/render/texture_triangle_rasterizer.asm
+)
 set(VOODKA_ENGINE_CORE_ASM
     ${VOODKA_ENGINE_AUDIO_ASM}
     ${VOODKA_ENGINE_MATH_ASM}
@@ -112,7 +115,6 @@ set(VOODKA_DEMO_ASM
     eos_replace/toonel.asm
     inc/globals.asm
     ../demo/voodka/compatibility/voodka_legacy_geometry_state.asm
-    engine/txtr.asm
     engine/persp.asm
     engine/v2d.asm
     engine/vprep.asm
@@ -141,6 +143,13 @@ target_include_directories(voodka_engine_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/math")
 add_dependencies(voodka_engine_core voodka_sin)
+add_library(voodka_engine_render STATIC ${VOODKA_ENGINE_RENDER_ASM})
+target_include_directories(voodka_engine_render PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/render")
+set_source_files_properties(engine/render/texture_triangle_rasterizer.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/render/texture_triangle_rasterizer.h")
 set_source_files_properties(${VOODKA_ENGINE_MATH_KERNEL_ASM} PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/math/engine_math_abi.inc")
 set_source_files_properties(
@@ -320,6 +329,7 @@ add_library(voodka_demo_voodka STATIC ${VOODKA_DEMO_ASM})
 add_dependencies(voodka_demo_voodka voodka_embedded_payloads)
 target_link_libraries(voodka_demo_voodka PUBLIC
     voodka_engine_core
+    voodka_engine_render
     voodka_engine_win32
     voodka_demo_object_loader)
 set_source_files_properties(

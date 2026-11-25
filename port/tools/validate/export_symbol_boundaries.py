@@ -9,6 +9,7 @@ import subprocess
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
 
 
 SYMBOL_RECORD = re.compile(
@@ -16,6 +17,7 @@ SYMBOL_RECORD = re.compile(
     r"(?P<section>UNDEF|SECT[0-9A-Fa-f]+|ABS)\s+\S+(?:\s+\([^)]*\))?\s+External\s+\|\s+"
     r"(?P<symbol>.+?)\s*$"
 )
+OBJECT_SOURCE_SUFFIXES = {".asm", ".c", ".cc", ".cpp", ".cxx", ".s"}
 
 
 def code(value: Any) -> str:
@@ -91,6 +93,52 @@ def inspect_object(dumpbin: Path, path: Path) -> tuple[set[str], set[str]]:
     return definitions, undefined
 
 
+def current_target_objects(directory: Path) -> tuple[list[Path], list[Path]]:
+    """Return active target objects and orphaned incremental-build objects.
+
+    CMake/MSBuild can leave object files behind after a source is removed or
+    renamed. The generated target project is the authoritative current source
+    list; scan only the objects named by its compilable source items.
+    """
+    target_name = directory.parent.name.removesuffix(".dir")
+    project = directory.parent.parent / f"{target_name}.vcxproj"
+    if not project.is_file():
+        raise SystemExit(f"generated CMake project not found for {directory}: {project}")
+    try:
+        root = ElementTree.parse(project).getroot()
+    except ElementTree.ParseError as error:
+        raise SystemExit(f"could not parse generated CMake project {project}: {error}")
+
+    source_stems: list[str] = []
+    for item in root.iter():
+        include = item.attrib.get("Include")
+        if include and Path(include).suffix.casefold() in OBJECT_SOURCE_SUFFIXES:
+            source_stems.append(Path(include).stem.casefold())
+    if not source_stems:
+        raise SystemExit(f"no compilable source items found in {project}")
+    if len(source_stems) != len(set(source_stems)):
+        raise SystemExit(
+            f"duplicate object basenames in {project}; add an explicit object-name mapping"
+        )
+
+    object_paths = sorted(directory.rglob("*.obj"), key=lambda path: path.as_posix().casefold())
+    objects_by_stem: dict[str, Path] = {}
+    for path in object_paths:
+        stem = path.stem.casefold()
+        if stem in objects_by_stem:
+            raise SystemExit(f"duplicate object basename in {directory}: {stem}.obj")
+        objects_by_stem[stem] = path
+
+    missing = sorted(set(source_stems) - set(objects_by_stem))
+    if missing:
+        raise SystemExit(
+            f"active object(s) are missing for {target_name}: " + ", ".join(missing)
+        )
+    active = [objects_by_stem[stem] for stem in sorted(source_stems)]
+    orphaned = [path for stem, path in objects_by_stem.items() if stem not in source_stems]
+    return active, orphaned
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dumpbin", type=Path, required=True)
@@ -105,12 +153,14 @@ def main() -> int:
     groups = parse_groups(args.group)
     products = parse_products(args.product, groups)
     object_records: dict[str, dict[str, tuple[set[str], set[str]]]] = {}
+    orphaned_objects: dict[str, list[Path]] = {}
     for group, directory in groups.items():
         if not directory.is_dir():
             raise SystemExit(f"object directory not found for {group}: {directory}")
-        objects = sorted(directory.rglob("*.obj"), key=lambda path: path.as_posix().casefold())
+        objects, orphaned = current_target_objects(directory)
         if not objects:
             raise SystemExit(f"no .obj files found for {group}: {directory}")
+        orphaned_objects[group] = orphaned
         records = {}
         for path in objects:
             definitions, undefined = inspect_object(dumpbin, path)
@@ -129,13 +179,17 @@ def main() -> int:
     lines = [
         "# Configured COFF Symbol Boundary Inventory",
         "",
-        "This report is generated from the Release object files using MSVC dumpbin. "
+        "This report is generated from the active Release object files using MSVC dumpbin. "
         "For each configured product, it lists unresolved external names in one object "
         "group that have definitions in another group in that same product. The current "
-        "inventory includes exact VOODKA, VOODKA_REFERENCE, and VIRTUAL closures. OS, CRT, "
+        "inventory includes exact VOODKA, VOODKA_REFERENCE, and VIRTUAL closures. Each "
+        "group's current sources come from its generated CMake/MSBuild project; stale object "
+        "files left by incremental source moves are excluded. OS, CRT, "
         "and other library imports are not included.",
         "",
         "## Object groups",
+        "",
+        f"Orphaned incremental-build objects excluded: {sum(len(items) for items in orphaned_objects.values())}.",
         "",
     ]
     for name, records in object_records.items():
@@ -220,7 +274,7 @@ def main() -> int:
             "- A matching symbol proves an object-level reference/definition, not semantic ownership.",
             "- The supplied groups follow current CMake targets; object-level separation records source ownership, not proof of semantic neutrality.",
             "- Product groups are the actual current link compositions: exact, reference, and VIRTUAL object groups are analyzed separately. A provider in another product is an alternative implementation, not a dependency or link edge.",
-            "- Engine.Platform.Win32 links Engine.Core; Demo.VOodka links Engine.Core and Engine.Platform.Win32. Product roots compose those archives with product-specific objects; object-level symbol edges must be interpreted together with target dependencies and source ownership.",
+            "- Engine.Platform.Win32 links Engine.Core; Demo.VOodka links Engine.Core, Engine.Render, Engine.Platform.Win32, and Demo.ObjectLoader. Product roots compose those archives with product-specific objects; object-level symbol edges must be interpreted together with target dependencies and source ownership.",
             "- ABI labels identify symbol encoding only. They do not claim that every argument and register contract was machine-verified; see the source-backed boundary table in the architecture plan.",
             "- Duplicate basenames are a source overlap clue, not proof that every object is link-identical.",
             "- Re-run after each source-list change. The architecture checklist uses this report to recheck Engine/Demo ownership and each product link closure.",

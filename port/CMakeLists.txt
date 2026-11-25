@@ -336,24 +336,23 @@ target_include_directories(engine_radix_sort_abi_probe PRIVATE
 target_link_libraries(engine_radix_sort_abi_probe PRIVATE voodka_engine_core)
 add_test(NAME abi.engine_radix_sort COMMAND engine_radix_sort_abi_probe)
 
-# txtr_selftest: C++ reference vs the ported texture-mapped triangle rasterizer
-# (txtr.asm tm_face) through a second small shim. Compares byte-for-byte.
-add_library(txtr_core_objects STATIC
-    core/engine/txtr.asm
-    core/engine/txtr_selftest.asm
-)
-target_include_directories(txtr_core_objects PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/eos_replace"
-    "${CMAKE_SOURCE_DIR}/core/inc"
-    "${CMAKE_SOURCE_DIR}/core/engine"
-)
-target_include_directories(txtr_core_objects PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/core/inc")
-
-add_executable(txtr_selftest tools/validate/txtr_selftest.cpp)
-target_compile_definitions(txtr_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(txtr_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(txtr_selftest PRIVATE txtr_core_objects)
-add_test(NAME txtr.crosscheck COMMAND txtr_selftest)
+# Compare the production Engine.Render texture mapper against its independent
+# C++ oracle; the NASM shim contains only fixture setup and calls the provider.
+add_executable(texture_triangle_rasterizer_selftest
+    tools/validate/texture_triangle_rasterizer_selftest.cpp
+    tools/validate/texture_triangle_rasterizer_test_shim.asm)
+target_compile_definitions(texture_triangle_rasterizer_selftest PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(texture_triangle_rasterizer_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/core/engine")
+set_source_files_properties(
+    tools/validate/texture_triangle_rasterizer_test_shim.asm
+    PROPERTIES OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc")
+target_link_libraries(texture_triangle_rasterizer_selftest PRIVATE
+    voodka_engine_render)
+add_test(NAME renderer.texture_triangle.crosscheck
+    COMMAND texture_triangle_rasterizer_selftest)
 
 # palette_range: CTest validating applyPaletteRange, the logic behind the
 # bridge vk_set_palette_range / the `set_pal` macro (palette-range upload).
@@ -670,7 +669,6 @@ add_library(vr_object_draw_core_objects STATIC
     demo/voodka/compatibility/enhanced_renderer_stub.asm
     demo/voodka/scenes/shared_vr/p2draw.asm
     tools/validate/p2draw_selftest.asm
-    core/engine/txtr.asm
     core/engine/v2d.asm
     core/engine/persp.asm
 )
@@ -690,7 +688,8 @@ set_source_files_properties(tools/validate/p2draw_selftest.asm PROPERTIES
 add_executable(vr_object_draw_selftest tools/validate/p2draw_selftest.cpp)
 target_compile_definitions(vr_object_draw_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(vr_object_draw_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(vr_object_draw_selftest PRIVATE vr_object_draw_core_objects)
+target_link_libraries(vr_object_draw_selftest PRIVATE
+    vr_object_draw_core_objects voodka_engine_render)
 add_test(NAME vr_object_draw.crosscheck COMMAND vr_object_draw_selftest)
 
 # vr_world_loop_selftest: shared VR-world render loop (p2loop.asm
@@ -711,7 +710,6 @@ add_library(vr_world_loop_core_objects STATIC
     demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
     demo/voodka/scenes/shared_vr/p2draw.asm
     tools/validate/p2draw_selftest.asm
-    core/engine/txtr.asm
     core/engine/v2d.asm
     core/engine/persp.asm
 )
@@ -739,7 +737,7 @@ target_include_directories(vr_world_loop_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
     "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(vr_world_loop_selftest PRIVATE
-    vr_world_loop_core_objects voodka_engine_core)
+    vr_world_loop_core_objects voodka_engine_core voodka_engine_render)
 add_test(NAME vr_world_loop.crosscheck COMMAND vr_world_loop_selftest)
 
 # Toolset validation: compare Engine and Demo render ABI layouts/IDs against
@@ -888,6 +886,7 @@ if(Python3_Interpreter_FOUND)
                      "${CMAKE_SOURCE_DIR}/tools/validate/audit_addr32.py"
              "${CMAKE_BINARY_DIR}/core/voodka_demo_voodka.dir/$<CONFIG>"
              "${CMAKE_BINARY_DIR}/core/voodka_engine_core.dir/$<CONFIG>"
+             "${CMAKE_BINARY_DIR}/core/voodka_engine_render.dir/$<CONFIG>"
              "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>")
     # C/ASM contract hygiene: every production-language vk_*/voodka_* import
     # must have a shared header declaration, and decorated names are forbidden.
@@ -906,6 +905,7 @@ if(Python3_Interpreter_FOUND)
                          --exact-objects "${CMAKE_BINARY_DIR}/core/voodka_demo_voodka.dir/$<CONFIG>"
                          --reference-objects "${CMAKE_BINARY_DIR}/platform/voodka_demo_reference.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_core.dir/$<CONFIG>"
+                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_render.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>"
                           --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_exact.dir/$<CONFIG>"
                           --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_reference.dir/$<CONFIG>"
@@ -2004,7 +2004,7 @@ set(VOODKA_UNIT_TESTS
     engine.radix_sort_crosscheck
     abi.engine_radix_sort
     engine.asset_views
-    txtr.crosscheck
+    renderer.texture_triangle.crosscheck
     palette.crosscheck
     toonel.crosscheck
     mrotate.crosscheck
@@ -2168,7 +2168,7 @@ voodka_label_acceptance(math-kernel-equality
     engine.crosscheck
     engine.vertex_normals_crosscheck
     engine.fixed_rotation_crosscheck
-    txtr.crosscheck
+    renderer.texture_triangle.crosscheck
     toonel.crosscheck
     mrotate.crosscheck
     cammat.crosscheck
@@ -2413,7 +2413,7 @@ endforeach()
 # a time. The generator executables are normal Toolset targets; product targets
 # pull only the generators they need through explicit custom-command edges.
 add_custom_target(voodka_area_engine
-    DEPENDS voodka_engine_core voodka_engine_win32
+    DEPENDS voodka_engine_core voodka_engine_render voodka_engine_win32
             voodka_engine_d3d11_presenter_win32
             voodka_engine_audio_stream_win32
             voodka_engine_memory_win32_exact

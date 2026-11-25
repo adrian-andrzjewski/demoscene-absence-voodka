@@ -46,8 +46,9 @@ set(VOODKA_REFERENCE_SOURCES
 )
 
 # The reference executable owns only its entry/composition root. Host services,
-# enhanced rendering, and reference-only scene policy live in this archive; the
-# final product root supplies Demo and Engine dependencies explicitly.
+# enhanced rendering, and reference-only scene policy live in this archive; it
+# declares the Engine libraries its implementation directly consumes, while the
+# product root composes the remaining Demo and Engine dependencies.
 add_library(voodka_demo_reference STATIC ${VOODKA_REFERENCE_SOURCES})
 target_include_directories(voodka_demo_reference PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -74,7 +75,8 @@ if(MSVC)
 endif()
 target_link_libraries(voodka_demo_reference PRIVATE
     xmp_static
-    voodka_engine_asset_views)
+    voodka_engine_asset_views
+    voodka_engine_render)
 
 add_executable(VOODKA WIN32 ${VOODKA_PLATFORM_SOURCES})
 set_target_properties(VOODKA PROPERTIES LINKER_LANGUAGE ASM_NASM)

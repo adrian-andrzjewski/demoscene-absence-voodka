@@ -14,7 +14,7 @@
 ;
 ; selectors: map1_sel/map2_sel = textures (fs), scr_sel = screen (es).
 ; `mov fs,X / fs:[bx]` texture reads and `mov es,scr_sel / es:[di]` screen
-; writes become sel_base_table lookups (mirrors txtr.asm).
+; writes become Demo selector-base lookups; Engine rasterizers receive bases.
 ;
 ; ABI: prologue 8 pushes + sub 0x28 -> RSP%16==0 at every NASM->C++ call.
 

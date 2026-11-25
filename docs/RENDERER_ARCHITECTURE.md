@@ -113,7 +113,7 @@ both the default enhanced and explicit exact P5 exit runs pass.
 
 | Scene | Scene-owned geometry/effect behavior | Behavior that remains explicit |
 |---|---|---|
-| P1, oko + szklo | Indexed 2D composition with textured triangle calls into `tm_face`; palette fades and image/shape operations. Port: [`p1.asm`](../port/core/parts/p1.asm), [`txtr.asm`](../port/core/engine/txtr.asm), [`v2d.asm`](../port/core/engine/v2d.asm). | Dissolve/shape sequence, logo selection, and palette timing. |
+| P1, oko + szklo | Indexed 2D composition with textured triangle calls into `tm_face`; palette fades and image/shape operations. Port: [`p1.asm`](../port/core/parts/p1.asm), [`texture_triangle_rasterizer.asm`](../port/core/engine/render/texture_triangle_rasterizer.asm), [`v2d.asm`](../port/core/engine/v2d.asm). | Dissolve/shape sequence, logo selection, and palette timing. |
 | P2, swiatynia city | 212-record VR world. Shared camera matrix, visibility, world painter sort, object preparation, face sorting/draw dispatch, then `tm_face`. Port: [`p2.asm`](../port/core/parts/p2.asm), [`p2loop.asm`](../port/demo/voodka/scenes/shared_vr/p2loop.asm), [`p2draw.asm`](../port/demo/voodka/scenes/shared_vr/p2draw.asm). | Camera/still selection, world angles, sun, drops, and the stadium's distinct water/picture stage in [`water.p2.inc`](../port/demo/voodka/scenes/p2/water.p2.inc). World lighting is baked into indexed assets. |
 | P3, tunel + wygibasy | Tunnel/mesh transforms and painter ordering use shared engine routines; a scene-local mapped face routine and palette ramp produce the tunnel image. Port: [`p3.asm`](../port/core/parts/p3.asm). | Tunnel lookup/deformation, row/face mapping, palette construction, and scroll/copy order. |
 | P4, processorek Nevosolek | Multi-mesh object composition. Reuses engine normal calculation, normal rotation, and sorting, but owns mesh assembly, camera/object transforms, projection, material selection, and draw order. Production raster entry is [`p4_raster.asm`](../port/demo/voodka/scenes/p4/p4_raster.asm); [`p4_raster_reference.h`](../port/demo/voodka/scenes/p4/p4_raster_reference.h) is its C++ parity model. | Composite mesh offsets, camera path, face palette offset, logo/picture passes, and the legacy painter traversal. |
@@ -142,7 +142,7 @@ because more than one path uses scanlines.
 
 | Scene | Source buffers, target, coordinates, and attributes | Visibility, culling, and ordering | Material and palette contract |
 |---|---|---|---|
-| **P1 — oko + szklo** | Indexed 320x200 backbuffer; transformed mesh points are projected to signed word screen XY. Each face carries two 8.8 UV values per vertex, built from rotated-normal coordinates with the scene's `(U+128, V+108)<<8` bias. The indexed map is 256x200; separate logo images are blitted by the scene. See [`p1.asm`](../port/core/parts/p1.asm) and [`txtr.asm`](../port/core/engine/txtr.asm). | `bit_sort` builds a per-face depth order. `show` applies its signed 16-bit screen-space backface test before `vk_tm_face`; there is no z-buffer. Texture triangles are opaque; zero-as-transparent applies to the separate logo/sprite blit. | One indexed texture through `vk_tm_face`; the palette is `rm_eye.pal`. The dissolve is a pixel operation. The ModPos brightening interval changes the DAC palette, then restores it; it does not rewrite the rendered indices. |
+| **P1 — oko + szklo** | Indexed 320x200 backbuffer; transformed mesh points are projected to signed word screen XY. Each face carries two 8.8 UV values per vertex, built from rotated-normal coordinates with the scene's `(U+128, V+108)<<8` bias. The indexed map is 256x200; separate logo images are blitted by the scene. See [`p1.asm`](../port/core/parts/p1.asm) and [`texture_triangle_rasterizer.asm`](../port/core/engine/render/texture_triangle_rasterizer.asm). | `bit_sort` builds a per-face depth order. `show` applies its signed 16-bit screen-space backface test before `vk_tm_face`; there is no z-buffer. Texture triangles are opaque; zero-as-transparent applies to the separate logo/sprite blit. | One indexed texture through `vk_tm_face`; the palette is `rm_eye.pal`. The dissolve is a pixel operation. The ModPos brightening interval changes the DAC palette, then restores it; it does not rewrite the rendered indices. |
 | **P2 — swiatynia city** | 212 48-byte world records instance shared V3D meshes. World/object positions use the legacy ×16 integer unit and angles use 1/1024 turns; V3D face UVs are word U/V pairs. The renderer writes projected faces to the indexed target; P2's stadium water/picture stage has its own surface and buffers. See [`p2.asm`](../port/core/parts/p2.asm), [`p2loop.asm`](../port/demo/voodka/scenes/shared_vr/p2loop.asm), and [`WORLD_ARCHITECTURE.md`](WORLD_ARCHITECTURE.md). | Camera-space `zet >= 1` is visible. World painter order is stable far-to-near on low 16-bit depth with shift 0; each object also sorts faces and applies its 16-bit backface test. No depth buffer. | `world+44` selects `textury[]`; world color is baked into the selected texture and `jjdj` palette. The later water/picture pass installs its own palette and is not a world-material lighting pass. |
 | **P3 — tunel + wygibasy** | Indexed tunnel lookup (`_yayo` plus `_tableToonel`), `map` and `lgmap` textures, rolling `scr_tab` screens, and a 320x200 output. Projected screen XY are signed words. Mesh faces carry two UV pairs per vertex (both 8.8): the `map` channel and the `lgmap` channel. See [`p3.asm`](../port/core/parts/p3.asm). | Shared engine transforms and per-face depth radix sort feed a scene-local face loop. Faces use a signed 16-bit backface test. The face rasterizer clips and scan-converts spans; it has no z-buffer. | The face kernel samples both indexed maps and sums the two texel indices with legacy byte semantics. `jup.pal` expands to the 0..239 ramp and `tn.pal` occupies 240..255. Sprite and tunnel pixels use that same indexed palette. |
 | **P4 — processorek Nevosolek** | Composite mesh tables total 567 vertices and 994 faces. Geometry/camera transforms and projection are fixed-point; screen XY are signed words. Face input selects packed 8.8 UVs from `pkt`, normal-derived coordinates, or `pos` according to the face group. The target is the indexed frame target. See [`p4.asm`](../port/core/parts/p4.asm) and [`P4_P8_SCENES.md`](P4_P8_SCENES.md). | Face centres are rejected against P4-specific bounds, then sorted by depth. `show` walks the sorted table backwards (far-to-near). Visibility-enabled faces reject a negative 16-bit cross product; visibility-disabled faces bypass that test. No per-pixel depth. | Material groups select `sw`, `v_txr1`, `proc`, or `metal`; the palette is assembled from their indexed ramps. The face's color offset is added to the fetched texel index. The chrome group uses normal/environment lookup, not a dynamic light loop. |
@@ -1048,7 +1048,7 @@ and pixel writes remain in their specialized kernels.
 The live exact call-site audit finds `vk_tm_face` in P1
 ([`p1.asm:904`](../port/core/parts/p1.asm)) and the shared VR face walker
 ([`p2draw.asm:318`](../port/demo/voodka/scenes/shared_vr/p2draw.asm), used by P2/P5). The
-`txtr_selftest` shim is test-only. P3, P4, and P8 call their own face
+`texture_triangle_rasterizer_test_shim.asm` is test-only. P3, P4, and P8 call their own face
 routines; none calls `vk_tm_face`.
 
 This is a behavior boundary, not a record-layout limitation. `vk_tm_face`
@@ -1063,7 +1063,7 @@ attributes, but does not make the destination coverage or resulting palette
 index identical. No call was rerouted; a future route change needs targeted
 coverage and texel/index differential fixtures before changing these owners.
 
-The unchanged route audit was checked against `txtr.crosscheck`,
+The unchanged route audit was checked against `renderer.texture_triangle.crosscheck`,
 `swiatynia_city.world.crosscheck`, `vr_object_draw.crosscheck`,
 `vr_world_loop.crosscheck`, `processorek_nevosolek.raster`, and the synchronized
 P4 full-frame gate. These validate the existing shared exact face path and P4
@@ -1422,7 +1422,7 @@ roles and were not removed:
 
 | Kernel | Call-site/build evidence | Decision |
 |---|---|---|
-| `txtr.asm:vk_tm_face` | Called directly by P1; called by the shared P2/P5 object drawer for the exact indexed route and exact fallback. | Keep. The enhanced route submits a separate immutable triangle while exact replay still needs this kernel. |
+| `texture_triangle_rasterizer.asm:vk_tm_face` | Called directly by P1; called by the shared P2/P5 object drawer for the exact indexed route and exact fallback. | Keep in Engine.Render. It consumes the borrowed render-frame layout; the enhanced route submits a separate immutable triangle while exact replay still needs this kernel. |
 | `p2draw.asm` | Called from the P2/P5 VR-world render loop; selects exact `vk_tm_face` or enhanced submission at the object-draw boundary. | Keep. It owns shared face traversal and route selection, not a redundant raster implementation. |
 | P3 `face` | Called from P3's rolling-screen mesh pass; performs the two-texture wrapping sum and its own directional spans. | Keep. Its attributes and byte operation differ from the single-texture routes. |
 | P4 `vk_processorek_nevosolek_draw_triangle` | Called from P4 `show`; production NASM entry in `port/demo/voodka/scenes/p4/p4_raster.asm`, parity implementation in Demo.Reference. | Keep. This is the active bounded P4 rasterizer and has independent raster and complete-frame parity coverage. |
@@ -1494,7 +1494,7 @@ evidence and run results are recorded in the corresponding checklist sections.
 - Transform, normals, projection, visibility/sort, object preparation, face
   draw, and texture raster probes: `mrotate_selftest`, `normals_selftest`,
   `persp_selftest`, `vprep_selftest`, `vrot_selftest`, `vvis_selftest`,
-  `p2draw_selftest`, `txtr_selftest`, `p2loop_selftest`.
+  `p2draw_selftest`, `texture_triangle_rasterizer_selftest`, `p2loop_selftest`.
 - P4 raster parity: `processorek_nevosolek.raster` compares the production
   NASM implementation with the C++ integer model; `render.assembly_p4_fullframe`
   compares complete indexed frames and palettes at synchronized P4 checkpoints.
@@ -1515,7 +1515,7 @@ evidence and run results are recorded in the corresponding checklist sections.
 | Shared engine and painter sorting | `demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM`, `MROTATE.PM`, `PERSP.PM`, `BITSORT.PM` | Reusable rotation/sort kernels: `port/core/engine/math/fixed_rotation_q15.asm`, `stable_radix_sort_u32.asm`; Demo compatibility/state: `port/demo/voodka/compatibility/voodka_legacy_geometry_state.asm`, `voodka_legacy_rotation_adapter.asm`, `voodka_legacy_sort_adapter.asm`, `voodka_legacy_sort_setup_adapter.asm`; P2/P5-specific descending painter sort: `port/demo/voodka/scenes/shared_vr/p2draw.asm`; projection source remains `port/core/engine/persp.asm` pending E05g. |
 | Demo object materialization | `CODE/INC/OBJECTS.PM`, `NORMALS.PM` | `port/demo/voodka/content/object_loader.asm`, `object_normals.asm` |
 | VR worlds | `CODE/INC/VIRTUAL.INC`, `VIRTUAL2.INC`, `OBJECTS.PM`, `OBJECTS2.PM`, `CODE/P2/P2.AS^`, `CODE/P5/P5.AS^` | Engine: `port/core/engine/{vprep,vrot,vvis}.asm`; Demo: `port/demo/voodka/scenes/shared_vr/{p2loop,p2draw}.asm`, `port/demo/voodka/scenes/p2/{p2path,p2world}.asm`, `port/core/parts/{p2,p5}.asm` |
-| Shared textured face | `CODE/INC/TXTR.ASM`; P1 and `OBJECTS.PM` calls | `port/core/engine/txtr.asm`; `port/core/parts/p1.asm` |
+| Shared textured face | `CODE/INC/TXTR.ASM`; P1 and `OBJECTS.PM` calls | Engine: `port/core/engine/render/texture_triangle_rasterizer.asm`; Demo: `port/core/parts/p1.asm` |
 | P3/P4/P8 renderers | `CODE/P3/P3.ASM`, `CODE/P4/P4.ASM`, `CODE/P8/P8.ASM` | `port/core/parts/p3.asm`, `p4.asm`, `p8_more.asm`; `port/demo/voodka/scenes/p4/p4_raster.asm` and its reference model |
 | Water and bump effects | `CODE/P2/WATER`, `CODE/P5/WATER.PM`, `CODE/P6/P6.AS^`, `CODE/P7/WATER.PM` | `port/demo/voodka/scenes/p2/water.p2.inc`, `port/demo/voodka/scenes/p5/water.p5.inc`, `port/demo/voodka/scenes/p6/p6.asm`, `port/demo/voodka/scenes/p7/water.p7.inc`, `port/demo/voodka/scenes/p7/p7.asm` |
 | Enhanced/render output | N/A | Demo policy: `port/platform/enhanced_renderer.h/.cpp`, `port/demo/voodka/reference/d3d11_presenter_coordinator.cpp`; Engine ABI/provider: `port/core/engine/render_state.h/.inc`, `port/core/engine/platform/win32/engine_d3d11_presenter.h/.cpp`; P4 raster reference model: `port/demo/voodka/scenes/p4/p4_raster_reference.h` |

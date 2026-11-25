@@ -70,6 +70,7 @@ The native build exposes source-owned Engine, Demo, and Toolset archives:
 | Target | Current owner |
 |---|---|
 | `voodka_engine_core` | OS-independent NASM audio runtime primitives plus reusable fixed-point transform, visibility/depth-sort, bounded vertex-normal, and integer-square-root kernels with C/NASM contracts. |
+| `voodka_engine_render` | OS-independent indexed textured-triangle rasterizer; consumes borrowed render-frame width, height, and pitch, with Engine worker-owned scratch. |
 | `voodka_engine_win32` | Win32 audio runtime state/coordinator, producer, WASAPI worker, synchronization/seek transactions, and D3D11 indexed presenter; links Engine.Core and Windows libraries. |
 | `voodka_engine_audio_stream_win32` | Versioned callback-driven S16 stereo WASAPI stream for C++ reference hosts; owns COM/endpoint/thread lifetime, endpoint PCM/float conversion, and device counters. The shipped exact product does not link this target. |
 | `voodka_demo_voodka` | 65 COFF objects for P1-P8 and shared scene code, Demo audio compatibility adapters, exact EOS/Win32 compatibility, content startup, and legacy geometry adapters. |

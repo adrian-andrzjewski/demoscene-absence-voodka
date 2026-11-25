@@ -10,9 +10,8 @@
 ;     so part start copies the static word tables (shape, con) into arena
 ;     blocks and points the engine at those offsets.  cut_tab1, p_tab,
 ;     p_tab2, tablica, logo_tab stay in-module statics.
-;   - selectors: map_sel/scr_sel handles (from vk_selector_alloc) go through
-;     txtr's fs_sel/gs_sel dwords before tm_face (the original's
-;     `mov fs,map_sel` / `mov gs,scr_sel`).
+;   - Demo resolves map_sel through sel_base_table when preparing the material;
+;     the Engine texture rasterizer receives the borrowed texture base.
 ;   - screen = scr_addr (backbuffer = _scr_Addr).  "VGA 0xA0000" becomes the
 ;     presented framebuffer (framebuffer_off), handled by the Ekran macro.
 ;   - `logo_tab` first dword was `o logoN` (offset of a dword var); with parts
@@ -68,7 +67,7 @@ extern rotate_normals
 extern sort
 extern prep_sort
 
-; texture mapper surfaces (txtr.asm)
+; Engine.Render texture triangle rasterizer
 extern vk_tm_face
 extern sel_base_table
 extern vk_enhanced_begin_projected_scene_frame_v1

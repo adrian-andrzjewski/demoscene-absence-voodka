@@ -590,7 +590,7 @@ indirection.
 | World sort | `VIRSORT.PM VirSort` (P2 shift 0 / P5 shift 4) | `core/engine/vvis.asm vk_virsort_profiled` | same shifted signed-low16 key; stable profile-selected direction |
 | Projection | `PERSP.PM` | `core/engine/persp.asm` | identical |
 | Draw dispatch | `OBJECTS.PM DrawZielonyLudek` | `demo/voodka/scenes/shared_vr/p2draw.asm` | fidelity port (+trace mode) |
-| Texture mapper | `TXTR.ASM tm_face` | `core/engine/txtr.asm` | instruction-identical |
+| Texture mapper | `TXTR.ASM tm_face` | `core/engine/render/texture_triangle_rasterizer.asm` | legacy scan conversion; frame width, height, and pitch come from the Engine render context |
 | World render loop | `P2.AS^`/`P5.AS^` inline | `demo/voodka/scenes/shared_vr/p2loop.asm vk_vr_world_render_frame_profiled` | fidelity port with explicit P2/P5 layout profiles; legacy ABI wrapper retained |
 | swiatynia city (P2) water stage | `P2/WATER/WATER.PM` | `demo/voodka/scenes/p2/water.p2.inc` | faithful (2026-08-05 rewrite) |
 | torus ustep village (P5) water RTT + mirror | `P5/WATER.PM` + `P5.AS^` rysujCiulusa/mirror | `core/parts/p5.asm` + `demo/voodka/scenes/p5/water.p5.inc` | faithful (mirror + drawWater + tex0 polygon) |

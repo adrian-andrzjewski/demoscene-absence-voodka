@@ -49,7 +49,8 @@ Relevant port code is in [p2loop.asm](../port/demo/voodka/scenes/shared_vr/p2loo
 [p2draw.asm](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L77). The original units use
 scaled integer world coordinates, turn-table angles, fixed-point matrices,
 and integer projection. Legacy triangle mapping uses scanline edge and
-attribute stepping; see [txtr.asm](../port/core/engine/txtr.asm#L1).
+attribute stepping; see
+[texture_triangle_rasterizer.asm](../port/core/engine/render/texture_triangle_rasterizer.asm#L1).
 
 P4/P8 are composite object renderers, not P2/P5 world tables. Their projection,
 normal/environment mapping, face sorting, visibility, and material selection

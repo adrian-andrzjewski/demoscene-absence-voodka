@@ -2,10 +2,8 @@
 ;
 ; p2draw.asm is exercised in TRACE mode (vk_draw_object_trace), which never
 ; calls tm_face / pixel2d, but those are still referenced (relocations) so the
-; object must resolve them and txtr.asm's sel_base_table. This shim provides
-; the standalone selector base table (production providers live in Demo
-; compatibility), plus
-; a standalone Code32_addr and sort scratch (addr_tab buckets over a static
+; object must resolve them. This shim provides a standalone Code32_addr and
+; sort scratch (addr_tab buckets over a static
 ; sort_mem) for pz_sort, which runs inside the traced face walk.
 
 BITS 64
@@ -14,7 +12,7 @@ DEFAULT REL
 %include "voodka_legacy_sort_scratch.inc"
 
 section .data
-; standalone selector base table (production Demo providers are not linked here)
+; Demo SharedVR fixture storage for the selector lookup used by p2loop tests.
 global sel_base_table
 sel_base_table: times 512 dq 0
 

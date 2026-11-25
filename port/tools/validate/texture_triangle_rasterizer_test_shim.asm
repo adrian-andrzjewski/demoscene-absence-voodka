@@ -1,4 +1,4 @@
-; txtr_selftest.asm - test-only C ABI shim for the explicit-state tm_face API.
+; Test-only C ABI shim for the Engine.Render texture mapper.
 
 BITS 64
 DEFAULT REL
@@ -8,8 +8,8 @@ DEFAULT REL
 extern vk_tm_face
 
 section .data
-global asmScr
-asmScr: times 320*200 db 0
+global texture_rasterizer_test_output
+texture_rasterizer_test_output: times 320*200 db 0
 
 section .bss align=64
 ts_frame:    resb RF_SIZE
@@ -20,11 +20,14 @@ ts_triangle: resb RT_SIZE
 
 section .text
 
-; ts_txtr_set_bases(tex, scr)
-global ts_txtr_set_bases
-ts_txtr_set_bases:
+; texture_rasterizer_test_set_bases(tex, scr)
+global texture_rasterizer_test_set_bases
+texture_rasterizer_test_set_bases:
         lea     rax, [rel ts_frame]
         mov     [rax + RF_BACKBUFFER], rdx
+        mov     dword [rax + RF_WIDTH], VK_RENDER_WIDTH
+        mov     dword [rax + RF_HEIGHT], VK_RENDER_HEIGHT
+        mov     dword [rax + RF_PITCH], VK_RENDER_PITCH
         lea     rdx, [rel ts_worker]
         mov     [rdx + RW_FRAME], rax
         lea     rax, [rel ts_material]
@@ -32,9 +35,18 @@ ts_txtr_set_bases:
         mov     dword [rax + RM_KIND], 1
         ret
 
-; ts_txtr_set_face(x1,y1,p1, x2,y2,p2, x3,y3,p3)
-global ts_txtr_set_face
-ts_txtr_set_face:
+; texture_rasterizer_test_set_layout(width, height, pitch)
+global texture_rasterizer_test_set_layout
+texture_rasterizer_test_set_layout:
+        lea     rax, [rel ts_frame]
+        mov     [rax + RF_WIDTH], ecx
+        mov     [rax + RF_HEIGHT], edx
+        mov     [rax + RF_PITCH], r8d
+        ret
+
+; texture_rasterizer_test_set_triangle(x1,y1,p1, x2,y2,p2, x3,y3,p3)
+global texture_rasterizer_test_set_triangle
+texture_rasterizer_test_set_triangle:
         lea     r10, [rel ts_triangle]
         mov     [r10 + RT_XY + 0], ecx
         mov     [r10 + RT_XY + 4], edx
@@ -54,8 +66,8 @@ ts_txtr_set_face:
         mov     [r10 + RT_ATTR0 + 8], eax
         ret
 
-global ts_txtr_face
-ts_txtr_face:
+global texture_rasterizer_test_rasterize
+texture_rasterizer_test_rasterize:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 0x20
