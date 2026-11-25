@@ -403,15 +403,15 @@ target_include_directories(vr_projection_selftest PRIVATE "${CMAKE_SOURCE_DIR}/p
 target_link_libraries(vr_projection_selftest PRIVATE demo_vr_projection_test_support)
 add_test(NAME persp.crosscheck COMMAND vr_projection_selftest)
 
-# v2d_selftest: C++ reference vs the 2D primitives (VISIBLE.PM isVisible,
-# PIXEL2D.PM Pixel2d -> v2d.asm). Byte-for-byte over random triangles/points.
-add_library(v2d_core_objects STATIC
-    core/engine/v2d.asm
+# Legacy 2D primitive cross-check. This historical implementation has no
+# product consumers; keep it as a Toolset fixture for the parity test only.
+add_library(toolset_legacy_2d_primitives_fixture STATIC
+    tools/validate/fixtures/legacy_2d_primitives.asm
 )
 add_executable(v2d_selftest tools/validate/v2d_selftest.cpp)
 target_compile_definitions(v2d_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(v2d_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(v2d_selftest PRIVATE v2d_core_objects)
+target_link_libraries(v2d_selftest PRIVATE toolset_legacy_2d_primitives_fixture)
 add_test(NAME v2d.crosscheck COMMAND v2d_selftest)
 
 # normals_selftest: C++ reference vs the Demo's Phong normal kernel. The
@@ -679,7 +679,6 @@ add_library(demo_vr_object_draw_test_support STATIC
     demo/voodka/compatibility/enhanced_renderer_stub.asm
     demo/voodka/scenes/shared_vr/p2draw.asm
     tools/validate/p2draw_selftest.asm
-    core/engine/v2d.asm
     demo/voodka/scenes/shared_vr/vr_project_vertices.asm
 )
 target_include_directories(demo_vr_object_draw_test_support PRIVATE
@@ -720,7 +719,6 @@ add_library(demo_vr_world_loop_test_support STATIC
     demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
     demo/voodka/scenes/shared_vr/p2draw.asm
     tools/validate/p2draw_selftest.asm
-    core/engine/v2d.asm
     demo/voodka/scenes/shared_vr/vr_project_vertices.asm
 )
 set_source_files_properties(

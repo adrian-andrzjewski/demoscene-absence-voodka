@@ -115,7 +115,6 @@ set(VOODKA_DEMO_ASM
     eos_replace/toonel.asm
     inc/globals.asm
     ../demo/voodka/compatibility/voodka_legacy_geometry_state.asm
-    engine/v2d.asm
     ../demo/voodka/scenes/shared_vr/vr_project_vertices.asm
     ../demo/voodka/scenes/shared_vr/vr_object_prepare.asm
     ../demo/voodka/scenes/p2/p2path.asm

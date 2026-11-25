@@ -1,5 +1,6 @@
-; v2d.asm - native x64 port of VISIBLE.PM (isVisible) + PIXEL2D.PM (Pixel2d),
-; exposed as a clean Win64 C ABI:
+; legacy_2d_primitives.asm - Toolset parity fixture for the historical native
+; x64 VISIBLE.PM (isVisible) and PIXEL2D.PM (Pixel2d) ports. Exposed as a
+; clean Win64 C ABI:
 ;
 ;     int  vk_is_visible(int x1,int y1,int x2,int y2,int x3,int y3)  ; 1/0
 ;     void vk_pixel2d(uint8_t* screen, const int32_t* pts, int count,
