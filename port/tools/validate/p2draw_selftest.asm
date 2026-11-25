@@ -1,6 +1,6 @@
 ; vr_object_draw_selftest.asm - link-only support for the p2draw CTest.
 ;
-; p2draw.asm is exercised in TRACE mode (vk_draw_object_trace), which never
+; object_rasterizer.asm is exercised in TRACE mode (vk_draw_object_trace), which never
 ; calls tm_face / pixel2d, but those are still referenced (relocations) so the
 ; object must resolve them. This shim provides a standalone Code32_addr and
 ; sort scratch (addr_tab buckets over a static

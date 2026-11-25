@@ -5,7 +5,7 @@
 ;   - vk_vr_world_render_frame_profiled : P5-profile visibility/sort/draw walk
 ;   - vk_prepare_object / vk_draw_object : single-object render (rysujCiulusa)
 ;   - vk_make_camera_matrix + cam_* globals, Demo vk_load_object into lo_objects,
-;     shared `textury` (swiatynia city (P2)), water.p5.inc (torus ustep village (P5) 128x128 ripple -> 256x256 water).
+;     shared `textury` (swiatynia city (P2)), water_texture_ripple.inc (torus ustep village (P5) 128x128 ripple -> 256x256 water).
 ;
 ; Timeline (ModPos): 4 intro czensc overlay scenes (ends 0x141f/0x143f/0x151f/
 ; 0x153f), then Main (morph + world + water) until >0x1b3f.
@@ -23,7 +23,7 @@ DEFAULT REL
 %include "render_state.inc"
 %include "demo_render_contract.inc"
 %include "demo_scene_ids.inc"
-%include "water.p5.inc"
+%include "water_texture_ripple.inc"
 
 extern _screen
 extern _scr_Addr
@@ -127,8 +127,8 @@ tablica2: times 31*3 dd 0
           dd 1,0,(320*90)+170
           dd 0,0,0
 
-%include "p5_world.inc"
-%include "p5_trasa.inc"
+%include "torus_village_world_records.inc"
+%include "torus_village_camera_track_data.inc"
 
 section .bss align=16
 worldzet: resd 1000

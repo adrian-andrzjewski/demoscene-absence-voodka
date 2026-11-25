@@ -3,7 +3,7 @@
 
 Re-runs tools/pal_extract/extract_pals.py (which recovers the compile-time
 palettes from the original OMF OBJs) and compares its output byte-for-byte
-with the committed copies incbin'd by the ported parts (port/core/parts).
+with the committed RGB6 payloads used by Demo scenes.
 
 Exits 0 on full match. Returns 77 when the optional archival OMF inputs are
 not present; CTest maps that code to an explicit skipped test.
@@ -15,8 +15,15 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
 SCRIPT = os.path.join(HERE, '..', 'pal_extract', 'extract_pals.py')
-REF = os.path.join(ROOT, 'port', 'core', 'parts')
-PALS = ('jup.pal', 'tn.pal', 'sw.pal', 'p8_sw.pal', 'metal.pal', 'proc.pal')
+PALETTE_DIR = os.path.join(ROOT, 'port', 'demo', 'voodka', 'content', 'palettes')
+PALS = (
+    ('jup.pal', 'tunnel_landscape.rgb6'),
+    ('tn.pal', 'tunnel_background.rgb6'),
+    ('sw.pal', 'processor_surface.rgb6'),
+    ('p8_sw.pal', 'red_lamp.rgb6'),
+    ('metal.pal', 'shared_metal.rgb6'),
+    ('proc.pal', 'processor_object.rgb6'),
+)
 REFERENCE = os.path.join(ROOT, 'reference', 'source',
                          'demoscene-absence-voodka-master')
 REQUIRED_OBJS = (
@@ -51,14 +58,14 @@ def main():
         print('extract_pals.py failed')
         return 1
     bad = 0
-    for p in PALS:
-        a = open(os.path.join(out_dir, p), 'rb').read()
-        b = open(os.path.join(REF, p), 'rb').read()
+    for extracted, runtime in PALS:
+        a = open(os.path.join(out_dir, extracted), 'rb').read()
+        b = open(os.path.join(PALETTE_DIR, runtime), 'rb').read()
         if a != b:
-            print('MISMATCH', p)
+            print('MISMATCH', extracted, '->', runtime)
             bad += 1
         else:
-            print('  %-12s %3d bytes identical' % (p, len(a)))
+            print('  %-12s %3d bytes identical' % (extracted, len(a)))
     if bad:
         print('pal.repro: %d mismatches' % bad)
         return 1

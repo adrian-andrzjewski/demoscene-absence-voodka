@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include "p4_raster_reference.h"
+#include "textured_triangle_raster_reference.h"
 
 namespace {
 

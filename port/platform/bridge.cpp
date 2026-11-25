@@ -8,7 +8,7 @@
 #include "demo_timeline_abi.h"
 #include "timeline_api.h"
 #include "scene_catalog.h"
-#include "p4_raster_reference.h"
+#include "textured_triangle_raster_reference.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdarg>

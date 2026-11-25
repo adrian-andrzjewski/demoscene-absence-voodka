@@ -2,12 +2,12 @@
 
 // Demo P4 integer face scan converter model. VOODKA_REFERENCE uses this for
 // its exact-compatible callback, and Toolset validation compares it with the
-// shipped NASM implementation in p4_raster.asm.
+// shipped NASM implementation in textured_triangle_rasterizer.asm.
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include "p4_raster_abi.h"
+#include "textured_triangle_raster_abi.h"
 
 namespace p4_raster_reference {
 

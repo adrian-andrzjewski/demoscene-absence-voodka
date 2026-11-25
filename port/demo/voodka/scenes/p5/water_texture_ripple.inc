@@ -1,7 +1,7 @@
-; water.p5.inc - NASM x64 port of CODE/P5/water.pm (the 128x128 ripple sim that
+; water_texture_ripple.inc - NASM x64 port of CODE/P5/water.pm (the 128x128 ripple sim that
 ; feeds the reflective 256x256 waterWorld used under torus ustep village (P5)'s 3D world).
 ;
-; Different from the gratki + woda (P7) water (water.p7.inc) which upscales a 160x100 picture
+; Different from the gratki + woda (P7) water (water_ripple.inc) which upscales a 160x100 picture
 ; to the screen: this one runs the pure 128x128 page ripple (calculateWaterTorusUstepVillage)
 ; and renders each cell as a 2x2 block into the 256x256 _waterWorld buffer
 ; (drawWaterTorusUstepVillage) by sampling _obrazek.
@@ -225,6 +225,6 @@ drawWaterTorusUstepVillage:
         ret
 
 section .data align=16
-%include "p5_tablica3.asm"   ; P5/TABLICA3: RIP drop path (label tablica3), 128-wide buffer offsets
+%include "torus_village_water_drop_table.asm"   ; P5/TABLICA3: RIP drop path (label tablica3), 128-wide buffer offsets
 
 %endif ; WATER_TORUS_USTEP_VILLAGE_INC

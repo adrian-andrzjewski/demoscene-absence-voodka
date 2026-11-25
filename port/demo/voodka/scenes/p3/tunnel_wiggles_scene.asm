@@ -100,8 +100,8 @@ global scene_tunel_wygibasy
 map_sel:   dw 0
 lgmap_sel: dw 0
 
-spal:      incbin "jup.pal"
-tunel_pal: incbin "tn.pal"
+spal:      incbin "tunnel_landscape.rgb6"
+tunel_pal: incbin "tunnel_background.rgb6"
 mypal:     times 256*3 db 0
 
 sh_x: dw 160
@@ -112,9 +112,9 @@ or_z: dw 0
 
 ; static geometry tables (copied to arena by p3_engine_set)
 shape:
-%include "log_s.inc"
+%include "landscape_vertices.inc"
 con:
-%include "log_c.inc"
+%include "landscape_faces.inc"
 
 flesze:
         times 32 dd 0,0

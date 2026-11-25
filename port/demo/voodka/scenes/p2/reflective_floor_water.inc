@@ -1,9 +1,9 @@
-; water.p2.inc - NASM x64 port of CODE/P2/WATER/WATER.PM (the swiatynia city (P2) stadium's
+; reflective_floor_water.inc - NASM x64 port of CODE/P2/WATER/WATER.PM (the swiatynia city (P2) stadium's
 ; reflective-floor water: 320x200 16-bit ripple field, drawn as a 1:1 320x80
 ; strip at screen rows 61..140, sampling absence.dat).
 ;
-; This is a DIFFERENT effect from gratki + woda (P7) water (water.p7.inc, 160x100 field
-; 2x2-upscaled to full screen) and the torus ustep village (P5) water (water.p5.inc, 128x128 field
+; This is a DIFFERENT effect from gratki + woda (P7) water (water_ripple.inc, 160x100 field
+; 2x2-upscaled to full screen) and the torus ustep village (P5) water (water_texture_ripple.inc, 128x128 field
 ; into the 256x256 waterWorld texture). An earlier revision of the port reused
 ; the gratki + woda (P7) engine here; this file restores the original swiatynia city (P2) behavior.
 ;
@@ -16,7 +16,7 @@
 ;   - The original indexes MUL160 with a wrapped 16-bit bx (0..65535) past the
 ;     200-entry table whenever |vgrad>>3| pushes the row off-grid, reading
 ;     adjacent DOS memory. We clamp the row to [0,199] instead - only those
-;     already-undefined edge cells differ (same policy as water.p7.inc).
+;     already-undefined edge cells differ (same policy as water_ripple.inc).
 ;   - The final picture offset is a 16-bit wrapped value (0..65535), exactly
 ;     like the original; _obrazek2+19200+65535 stays inside the 64MB arena.
 

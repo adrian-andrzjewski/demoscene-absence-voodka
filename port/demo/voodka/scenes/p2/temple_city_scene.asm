@@ -3,7 +3,7 @@
 ;
 ; Faithful port. The per-frame VR-world render is delegated to
 ; vk_vr_world_render_frame_profiled
-; (p2loop.asm) which already composes MakeCameraMatrix-input visibility +
+; (vr_world_render_loop.asm) which already composes MakeCameraMatrix-input visibility +
 ; VirSort + the WorldKol walk + prepareObjectVirtual + drawObject, so this file
 ; only sequences the swiatynia city (P2) stage: camera path selection, world angle adders, the
 ; two frame loops (Main world / Main2 water), the sun sprite, and the drops.
@@ -15,8 +15,8 @@
 ;
 ; EOS/allocator, palette (pal.inc), screen (video.inc), and the archive
 ; (vodka.inc) macros match the other parts. Object loading uses vk_load_object
-; (object_loader.asm); the WZet/Kol scratch and the World table come from p2world.asm;
-; camera selection from p2path.asm.
+; (object_loader.asm); the WZet/Kol scratch and the World table come from temple_city_world_state.asm;
+; camera selection from camera_path.asm.
 ;
 ; ABI: 8-push prologue + sub 0x28 -> RSP%16==0 at every call site.
 
@@ -30,7 +30,7 @@ DEFAULT REL
 %include "render_state.inc"
 %include "demo_render_contract.inc"
 %include "demo_scene_ids.inc"
-%include "water.p2.inc"
+%include "reflective_floor_water.inc"
 
 ; WaitVbl + store ramki. EOS wait_vbl returns the per-frame retrace DELTA
 ; (~1); the port's eos_dispatch does the same (bridge vk_wait_vbl computes
@@ -63,7 +63,7 @@ extern vk_swiatynia_city_camera_flash_flag
 extern vk_make_camera_matrix
 extern vk_load_object
 
-; world table (p2world.asm) + object struct offsets (object_loader.asm)
+; world table (temple_city_world_state.asm) + object struct offsets (object_loader.asm)
 extern vk_swiatynia_city_world
 extern vk_swiatynia_city_worldsobjects
 extern lo_objects
@@ -85,7 +85,7 @@ lampa:      db 0
 ; swiatynia city (P2) textures to olive/gold instead of the shipped red/blue world.
 _pal:       dd 0
 jjdj:
-        incbin "jjdj.pal"
+        incbin "temple_city_world.rgb6"
 spos:       dd 0
 sun:        dd 0
 sun_step:   dd 0
@@ -727,7 +727,7 @@ sloneczko:
 ; Water picture (faithful port of CODE/P2/WATER/WATER): the stadium's
 ; reflective floor. Installs absence.pal, then per frame pokes a 3x2-word drop
 ; into _bufor1 (drop path from P2/WATER/TAB), re-copies the water.abc backdrop
-; to _screen and runs the 320x80 strip water (water.p2.inc) until ModPos > 0x73f.
+; to _screen and runs the 320x80 strip water (reflective_floor_water.inc) until ModPos > 0x73f.
 pikus:
         push    rbp
         mov     rbp, rsp
@@ -825,4 +825,4 @@ _paleta:   dd 0                     ; absence.pal
 ; demo/voodka/scenes/shared_water/water_state.asm.
 licznik:  dd 0
 
-%include "p2_watertab.asm"   ; P2/WATER/TAB: the drop-path table (label watertab)
+%include "temple_city_water_drop_table.asm"   ; P2/WATER/TAB: the drop-path table (label watertab)

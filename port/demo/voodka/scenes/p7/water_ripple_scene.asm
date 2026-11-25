@@ -18,7 +18,7 @@ DEFAULT REL
 %include "vodka.inc"
 %include "render_state.inc"
 %include "demo_render_contract.inc"
-%include "water.p7.inc"
+%include "water_ripple.inc"
 
 extern _screen
 extern _scr_Addr
@@ -257,4 +257,4 @@ scene_gratki_woda:
         ret
 
 section .data
-%include "p7_tablica3.asm"   ; global tablica3
+%include "water_phase_table.asm"   ; global tablica3

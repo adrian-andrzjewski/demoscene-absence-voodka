@@ -1,6 +1,6 @@
 // Deterministic exactness checks for the scalar/AVX2 CPU renderer kernels.
 #include "cpu_renderer.h"
-#include "p7_mix.h"
+#include "palette_blend.h"
 #include "vr_math_compat.h"
 
 #include <array>

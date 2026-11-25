@@ -5,7 +5,7 @@
 ; 567-vertex model space. Per-face texture mapping over 4 textures (sw.inc,
 ; v_txr1.inc, proc.inc, metal.inc) with three mapping modes (plane-pkt,
 ; phong-n_rot, standard-pos). P4's active bounded textured-triangle rasterizer
-; is in the Demo scene module `demo/voodka/scenes/p4/p4_raster.asm`.
+; is in the Demo scene module `demo/voodka/scenes/p4/textured_triangle_rasterizer.asm`.
 ; Euler-angle object (ob1..9) + camera (ca1..9) rotation matrices, a 2,964-key
 ; camera path (VOODKA_ASSET_TRASA_DAT; swing-clamp ruchow=2,951), a scrolling
 ; logo overlay and a picture + flash outro.
@@ -39,8 +39,8 @@ DEFAULT REL
 %include "demo_render_contract.inc"
 %include "demo_scene_ids.inc"
 %include "render_profile.inc"
-%include "p4_mesh_plan.inc"
-%include "p4_math.inc"
+%include "processor_mesh_plan.inc"
+%include "projection_math.inc"
 
 extern _screen
 extern _scr_Addr
@@ -205,16 +205,15 @@ align 8
 section .data align=16
 
 ; palettes (raw 6-bit, as included by the original).
-; spal1 = sw.pal (64), spal2 = v_txr1.pal (22), spal3 = proc.pal (33),
-; spal4 = metal.pal (64).
+; Scene palettes are stored as RGB6 payloads under Demo.Content.
 spal1:
-        incbin "sw.pal"
+        incbin "processor_surface.rgb6"
 spal2:
-        incbin "v_txr1.pal"
+        incbin "processor_texture_grayscale.rgb6"
 spal3:
-        incbin "proc.pal"
+        incbin "processor_object.rgb6"
 spal4:
-        incbin "metal.pal"
+        incbin "shared_metal.rgb6"
 ; working palette buffer (make_pal results land here)
 pal:    times 256*3 db 0
 
@@ -223,20 +222,20 @@ p4_inv256: dq 0.00390625
 
 ; raw vertex block (source of the arena copy)
 sw_shape:
-%include "p4_vws_1.inc"   ; 222
-%include "p4_vws_2.inc"   ; 81
-%include "p4_vws_3.inc"   ; 8
-%include "p4_vws_4.inc"   ; 256
+%include "model_vertices_01.inc"   ; 222
+%include "model_vertices_02.inc"   ; 81
+%include "model_vertices_03.inc"   ; 8
+%include "model_vertices_04.inc"   ; 256
 
 ; raw face tables (copied to the arena; prepare/co_prepare modify the copies)
 con1:
-%include "p4_vwc_1.inc"   ; 440
+%include "model_faces_01.inc"   ; 440
 c1:
-%include "p4_vwc_2.inc"   ; 158
+%include "model_faces_02.inc"   ; 158
 c2:
-%include "p4_vwc_3.inc"   ; 12
+%include "model_faces_03.inc"   ; 12
 c3:
-%include "p4_vwc_4.inc"   ; 384
+%include "model_faces_04.inc"   ; 384
 
 ; con2 - per-face UV connectivity (pos pair index * 2), 440+158+14 faces x 3
 con2:
@@ -269,7 +268,7 @@ con2:
 
 ; con3 - per-face render record (8 bytes): dd map index (0..3), db color/plane
 ; word ({color,plane}), db visibility, db phong. The same source constants
-; define the read-only P4 group/material adapter in p4_mesh_plan.inc.
+; define the read-only P4 group/material adapter in processor_mesh_plan.inc.
 con3:
         %rep P4_MESH_BASE_FACES/2
         dd P4_TEX_SW

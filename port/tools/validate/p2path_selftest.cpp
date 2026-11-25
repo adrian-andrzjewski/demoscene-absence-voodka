@@ -1,4 +1,4 @@
-// p2path_selftest.cpp - CTest for swiatynia city (P2) camera-path data + selection (p2path.asm).
+// p2path_selftest.cpp - CTest for swiatynia city (P2) camera-path data + selection (camera_path.asm).
 //
 // Parses the reference TRASA!/WIDOKI text tables (expanding %rep) and
 // cross-checks against the NASM data (byte-exact) and vk_swiatynia_city_camera:

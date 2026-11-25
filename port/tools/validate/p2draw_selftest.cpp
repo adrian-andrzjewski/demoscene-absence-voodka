@@ -1,4 +1,4 @@
-// p2draw_selftest.cpp - CTest for the swiatynia city (P2) object rasterizer (p2draw.asm
+// p2draw_selftest.cpp - CTest for the swiatynia city (P2) object rasterizer (object_rasterizer.asm
 // DrawObject / DrawZielonyLudek).
 //
 // Constructs synthetic objects (type 1 TEXTURE and type 2 PHONG) with known

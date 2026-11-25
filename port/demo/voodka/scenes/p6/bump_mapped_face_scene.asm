@@ -262,4 +262,4 @@ CalculateBump:
         ret
 
 section .data
-%include "p6_tablica3.asm"   ; global 'tablica3' (129 x two dwords)
+%include "bump_map_table.asm"   ; global 'tablica3' (129 x two dwords)

@@ -36,7 +36,7 @@ DEMO_ABI_HEADERS = (
     Path("port/demo/voodka/compatibility/demo_product_abi.h"),
     Path("port/demo/voodka/compatibility/demo_compatibility_abi.h"),
     Path("port/demo/voodka/timeline/demo_timeline_abi.h"),
-    Path("port/demo/voodka/scenes/p4/p4_raster_abi.h"),
+    Path("port/demo/voodka/scenes/p4/textured_triangle_raster_abi.h"),
 )
 DEMO_COMPATIBILITY_HEADER = Path(
     "port/demo/voodka/compatibility/demo_compatibility_abi.h"

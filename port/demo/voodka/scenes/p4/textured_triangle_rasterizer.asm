@@ -1,4 +1,4 @@
-; p4_raster.asm - exact, bounded x64 scan conversion for processorek Nevosolek (P4).
+; textured_triangle_rasterizer.asm - exact, bounded x64 scan conversion for processorek Nevosolek (P4).
 ;
 ; This ports CODE/P4/P4.ASM:face's 16.16 edge walk and packed 8.8 UV
 ; increments. Arithmetic intentionally keeps the source's 32-bit wrap,
@@ -9,7 +9,7 @@ BITS 64
 DEFAULT REL
 
 %include "shared_raster/scanline_setup.inc"
-%include "p4_raster_abi.inc"
+%include "textured_triangle_raster_abi.inc"
 
 ; Locals are below the seven saved nonvolatile registers (rbp-0x38).
 %define X1           -0x40

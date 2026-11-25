@@ -626,8 +626,8 @@ add_test(NAME swiatynia_city.path.crosscheck COMMAND swiatynia_city_path_selftes
 
 # swiatynia_city_world_selftest checks production P2 world data and drives
 # records through Demo.SharedVR visibility against an independent reference.
-set_source_files_properties(tools/validate/p5world_test.asm PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/p5_world.inc")
+set_source_files_properties(tools/validate/torus_village_world_test.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/torus_village_world_records.inc")
 add_executable(swiatynia_city_world_selftest tools/validate/p2world_selftest.cpp)
 target_compile_definitions(swiatynia_city_world_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 voodka_enable_repo_root_fallback(swiatynia_city_world_selftest)
@@ -637,13 +637,13 @@ target_include_directories(swiatynia_city_world_selftest PRIVATE
 target_link_libraries(swiatynia_city_world_selftest PRIVATE voodka_demo_voodka)
 add_test(NAME swiatynia_city.world.crosscheck COMMAND swiatynia_city_world_selftest)
 
-# vr_object_draw_selftest: shared VR object rasterizer (p2draw.asm DrawObject /
+# vr_object_draw_selftest: shared VR object rasterizer (object_rasterizer.asm DrawObject /
 # DrawZielonyLudek, the per-object face walk + cull + texel math). Drives
 # vk_draw_object_trace over synthetic TEXTURE/PHONG objects and cross-checks
 # every record {drawn,x1..y3,p1..p3} against a C++ reference.
 add_library(demo_vr_object_draw_test_support STATIC
     demo/voodka/compatibility/enhanced_renderer_stub.asm
-    demo/voodka/scenes/shared_vr/p2draw.asm
+    demo/voodka/scenes/shared_vr/object_rasterizer.asm
     tools/validate/p2draw_selftest.asm
     demo/voodka/scenes/shared_vr/vr_project_vertices.asm
 )
@@ -655,7 +655,7 @@ target_include_directories(demo_vr_object_draw_test_support PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
 )
-set_source_files_properties(demo/voodka/scenes/shared_vr/p2draw.asm PROPERTIES
+set_source_files_properties(demo/voodka/scenes/shared_vr/object_rasterizer.asm PROPERTIES
     OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_sort_scratch.inc")
 set_source_files_properties(tools/validate/p2draw_selftest.asm PROPERTIES
@@ -668,7 +668,7 @@ target_link_libraries(vr_object_draw_selftest PRIVATE
     demo_vr_object_draw_test_support voodka_engine_render)
 add_test(NAME vr_object_draw.crosscheck COMMAND vr_object_draw_selftest)
 
-# vr_world_loop_selftest: shared VR-world render loop (p2loop.asm
+# vr_world_loop_selftest: shared VR-world render loop (vr_world_render_loop.asm
 # vk_vr_world_render_frame =
 # CalculateVisiblating -> VirSort -> WorldKol walk -> prepare/draw dispatch).
 # Cross-checks real P2/P5 world tables, synthetic compatibility inputs, and a
@@ -676,21 +676,21 @@ add_test(NAME vr_object_draw.crosscheck COMMAND vr_object_draw_selftest)
 # (Real-render path links the full prepare/draw dependency set for scene use.)
 add_library(demo_vr_world_loop_test_support STATIC
     demo/voodka/compatibility/enhanced_renderer_stub.asm
-    demo/voodka/scenes/shared_vr/p2loop.asm
-    demo/voodka/scenes/p2/p2world.asm
-    tools/validate/p5world_test.asm
+    demo/voodka/scenes/shared_vr/vr_world_render_loop.asm
+    demo/voodka/scenes/p2/temple_city_world_state.asm
+    tools/validate/torus_village_world_test.asm
     demo/voodka/scenes/shared_vr/world_profile.asm
     demo/voodka/scenes/shared_vr/vr_object_prepare.asm
     demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
     demo/voodka/scenes/shared_vr/engine_math_compat.asm
     demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
-    demo/voodka/scenes/shared_vr/p2draw.asm
+    demo/voodka/scenes/shared_vr/object_rasterizer.asm
     tools/validate/p2draw_selftest.asm
     demo/voodka/scenes/shared_vr/vr_project_vertices.asm
 )
 set_source_files_properties(
-    demo/voodka/scenes/shared_vr/p2draw.asm
-    demo/voodka/scenes/shared_vr/p2loop.asm
+    demo/voodka/scenes/shared_vr/object_rasterizer.asm
+    demo/voodka/scenes/shared_vr/vr_world_render_loop.asm
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 set_source_files_properties(demo/voodka/scenes/shared_vr/world_profile.asm PROPERTIES
@@ -791,8 +791,8 @@ add_executable(renderer_scene_mesh_plan_selftest
 set(_mesh_plan_manifest_dependencies
     "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/p4_mesh_plan.inc"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/p8_mesh_plan.inc")
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/processor_mesh_plan.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/red_lamp_mesh_plan.inc")
 set_source_files_properties(tools/validate/scene_mesh_plan_manifest.asm PROPERTIES
     OBJECT_DEPENDS "${_mesh_plan_manifest_dependencies}")
 target_compile_definitions(renderer_scene_mesh_plan_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -1554,14 +1554,14 @@ set_tests_properties(win32.platform_abi PROPERTIES TIMEOUT 10)
 # against the C++ reference algorithm on deterministic triangle cases.
 add_executable(processorek_nevosolek_raster_probe
     tools/validate/p4_raster_probe.cpp
-    demo/voodka/scenes/p4/p4_raster.asm)
+    demo/voodka/scenes/p4/textured_triangle_rasterizer.asm)
 target_compile_definitions(processorek_nevosolek_raster_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(processorek_nevosolek_raster_probe PRIVATE
     platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/engine/core"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4")
-set_property(SOURCE demo/voodka/scenes/p4/p4_raster.asm APPEND PROPERTY OBJECT_DEPENDS
+set_property(SOURCE demo/voodka/scenes/p4/textured_triangle_rasterizer.asm APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/shared_raster/scanline_setup.inc")
 add_test(NAME processorek_nevosolek.raster COMMAND processorek_nevosolek_raster_probe)
 set_tests_properties(processorek_nevosolek.raster PROPERTIES TIMEOUT 10)
@@ -1572,7 +1572,7 @@ add_executable(processorek_nevosolek_math_probe
     tools/validate/p4_math_probe.cpp
     tools/validate/p4_math_probe.asm)
 target_include_directories(processorek_nevosolek_math_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/parts")
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4")
 add_test(NAME processorek_nevosolek.math
     COMMAND processorek_nevosolek_math_probe)
 set_tests_properties(processorek_nevosolek.math PROPERTIES TIMEOUT 10)

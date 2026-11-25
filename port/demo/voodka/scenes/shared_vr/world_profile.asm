@@ -9,7 +9,7 @@ section .rdata align=8
 
 ; P2 and P5 share the 48-byte World schema and direct object/type table
 ; indexing. P5's original VIRSORT.PM shifts the signed depth key by four.
-; Geometry contract: p2draw.asm submits camera-space indexed vertices after
+; Geometry contract: object_rasterizer.asm submits camera-space indexed vertices after
 ; the legacy world/face visibility and painter-order decisions. The enhanced
 ; adapter applies the six inclusive near/far/view planes before perspective
 ; divide, canonicalizes either winding for top-left coverage, and constructs

@@ -1,4 +1,4 @@
-; p2path.asm - swiatynia city (P2) camera-path data + selection logic (swiatynia city (P2) teardown unit 3).
+; camera_path.asm - swiatynia city (P2) camera-path data + selection logic (swiatynia city (P2) teardown unit 3).
 ;
 ; The packed dword tables are the byte-for-byte data from swiatynia city (P2)'s TRASA! and
 ; WIDOKI (camera path + scripted camera views):
@@ -18,13 +18,13 @@ DEFAULT REL
 section .data align=16
 global vk_swiatynia_city_trasa
 vk_swiatynia_city_trasa:
-%include "p2trasa.inc"
+%include "temple_city_camera_track_data.inc"
 global vk_swiatynia_city_trasa_nodes
 vk_swiatynia_city_trasa_nodes: dd ($ - vk_swiatynia_city_trasa) / 24
 
 global vk_swiatynia_city_widoki
 vk_swiatynia_city_widoki:
-%include "p2widoki.inc"
+%include "temple_city_camera_view_data.inc"
 global vk_swiatynia_city_widoki_entries
 vk_swiatynia_city_widoki_entries: dd ($ - vk_swiatynia_city_widoki) / 28
 global vk_swiatynia_city_camera_flash_flag

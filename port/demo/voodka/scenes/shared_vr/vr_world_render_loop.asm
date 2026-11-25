@@ -1,4 +1,4 @@
-; p2loop.asm - native x64 port of the swiatynia city (P2) per-frame render loop
+; vr_world_render_loop.asm - native x64 port of the swiatynia city (P2) per-frame render loop
 ; (P2.AS^ Main / Main2): CalculateVisiblating -> VirSort -> WorldKol walk ->
 ; prepareObjectVirtual + drawObject.
 ;

@@ -1,4 +1,4 @@
-// p4_raster_abi.h - exact-compatible P4 triangle record.
+// textured_triangle_raster_abi.h - exact-compatible P4 triangle record.
 #ifndef DEMO_P4_RASTER_ABI_H
 #define DEMO_P4_RASTER_ABI_H
 

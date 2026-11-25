@@ -117,22 +117,22 @@ set(VOODKA_DEMO_ASM
     ../demo/voodka/compatibility/voodka_legacy_geometry_state.asm
     ../demo/voodka/scenes/shared_vr/vr_project_vertices.asm
     ../demo/voodka/scenes/shared_vr/vr_object_prepare.asm
-    ../demo/voodka/scenes/p2/p2path.asm
-    ../demo/voodka/scenes/p2/p2world.asm
+    ../demo/voodka/scenes/p2/camera_path.asm
+    ../demo/voodka/scenes/p2/temple_city_world_state.asm
     ../demo/voodka/scenes/shared_vr/world_profile.asm
-    ../demo/voodka/scenes/shared_vr/p2draw.asm
-    ../demo/voodka/scenes/shared_vr/p2loop.asm
+    ../demo/voodka/scenes/shared_vr/object_rasterizer.asm
+    ../demo/voodka/scenes/shared_vr/vr_world_render_loop.asm
     ../demo/voodka/scenes/shared_water/water_state.asm
-    parts/p1.asm
-    parts/p2.asm
-    parts/p3.asm
-    parts/p4.asm
-    ../demo/voodka/scenes/p4/p4_raster.asm
-    parts/p5.asm
-    ../demo/voodka/scenes/p6/p6.asm
-    ../demo/voodka/scenes/p7/p7.asm
-    ../demo/voodka/scenes/p7/p7_mix.asm
-    parts/p8.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p1/eye_glass_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/temple_city_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/processor_showcase_scene.asm
+    ../demo/voodka/scenes/p4/textured_triangle_rasterizer.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/torus_village_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p6/bump_mapped_face_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/water_ripple_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/palette_blend.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/red_lamp_scene.asm
     ${VOODKA_DEMO_TIMELINE_ASM}
     ${VOODKA_DEMO_PLATFORM_ASM}
   )
@@ -359,8 +359,8 @@ target_link_libraries(voodka_demo_voodka PUBLIC
     voodka_engine_diagnostics_win32
     voodka_demo_object_loader)
 set_source_files_properties(
-    ../demo/voodka/scenes/shared_vr/p2draw.asm
-    ../demo/voodka/scenes/shared_vr/p2loop.asm
+    ../demo/voodka/scenes/shared_vr/object_rasterizer.asm
+    ../demo/voodka/scenes/shared_vr/vr_world_render_loop.asm
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_sort_scratch.inc")
 set_source_files_properties(
@@ -368,13 +368,13 @@ set_source_files_properties(
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 set_source_files_properties(
-    ../demo/voodka/scenes/p2/p2path.asm
+    ../demo/voodka/scenes/p2/camera_path.asm
     PROPERTIES OBJECT_DEPENDS
-        "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/p2trasa.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/p2widoki.inc")
+        "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/temple_city_camera_track_data.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/temple_city_camera_view_data.inc")
 set_source_files_properties(
-    ../demo/voodka/scenes/p2/p2world.asm
+    ../demo/voodka/scenes/p2/temple_city_world_state.asm
     PROPERTIES OBJECT_DEPENDS
-        "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/p2world.inc")
+        "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/temple_city_world_records.inc")
 set_source_files_properties("${VOODKA_EMBEDDED_ASM}" PROPERTIES
     OBJECT_DEPENDS "${VOODKA_PAYLOAD};${VOODKA_PAYLOAD_SIZES}")
 target_compile_options(voodka_demo_voodka PRIVATE
@@ -384,27 +384,32 @@ target_compile_options(voodka_demo_voodka PRIVATE
 # palette inputs visible to the build graph so a palette correction is picked
 # up by an incremental build as well as a clean rebuild.
 set(_voodka_p4_asm_dependencies
-    "${CMAKE_CURRENT_SOURCE_DIR}/parts/sw.pal"
-    "${CMAKE_CURRENT_SOURCE_DIR}/parts/v_txr1.pal"
-    "${CMAKE_CURRENT_SOURCE_DIR}/parts/proc.pal"
-    "${CMAKE_CURRENT_SOURCE_DIR}/parts/metal.pal"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/p4_mesh_plan.inc"
-    "${CMAKE_CURRENT_SOURCE_DIR}/parts/p4_math.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/content/palettes/processor_surface.rgb6"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/content/palettes/processor_texture_grayscale.rgb6"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/content/palettes/processor_object.rgb6"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/content/palettes/shared_metal.rgb6"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/processor_mesh_plan.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/projection_math.inc"
     "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
-set_source_files_properties(parts/p4.asm PROPERTIES
+set_source_files_properties(
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/processor_showcase_scene.asm PROPERTIES
     OBJECT_DEPENDS "${_voodka_p4_asm_dependencies}")
 set(_voodka_demo_shared_scanline_setup
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/shared_raster/scanline_setup.inc")
-set_source_files_properties(parts/p3.asm PROPERTIES
+set_source_files_properties(
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm PROPERTIES
     OBJECT_DEPENDS "${_voodka_demo_shared_scanline_setup}")
 set(_voodka_p8_asm_dependencies
-    "${CMAKE_CURRENT_SOURCE_DIR}/parts/p8_more.asm"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/p8_mesh_plan.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/scene_helpers.asm"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/content/palettes/red_lamp.rgb6"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/content/palettes/shared_metal.rgb6"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/red_lamp_mesh_plan.inc"
     "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc"
     "${_voodka_demo_shared_scanline_setup}")
-set_source_files_properties(parts/p8.asm PROPERTIES
+set_source_files_properties(
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/red_lamp_scene.asm PROPERTIES
     OBJECT_DEPENDS "${_voodka_p8_asm_dependencies}")
 
 # The Demo scene catalog is a shared C++/NASM input. NASM does not reliably
@@ -412,26 +417,26 @@ set_source_files_properties(parts/p8.asm PROPERTIES
 # rebuild when catalog rows change.
 set_property(SOURCE
     eos_replace/boot.asm
-    parts/p1.asm
-    parts/p2.asm
-    parts/p3.asm
-    parts/p4.asm
-    parts/p5.asm
-    ../demo/voodka/scenes/p6/p6.asm
-    ../demo/voodka/scenes/p7/p7.asm
-    parts/p8.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p1/eye_glass_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/temple_city_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/processor_showcase_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/torus_village_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p6/bump_mapped_face_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/water_ripple_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/red_lamp_scene.asm
     APPEND PROPERTY OBJECT_DEPENDS "${VOODKA_ASSET_IDS}")
 set(_voodka_scene_catalog
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline/scene_catalog.def")
 set(_voodka_demo_scene_ids_inc
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_scene_ids.inc")
 set_property(SOURCE
-    parts/p1.asm
-    parts/p2.asm
-    parts/p3.asm
-    parts/p4.asm
-    parts/p5.asm
-    parts/p8.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p1/eye_glass_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/temple_city_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/processor_showcase_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/torus_village_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/red_lamp_scene.asm
     APPEND PROPERTY OBJECT_DEPENDS
     "${_voodka_demo_scene_ids_inc}"
     "${_voodka_scene_catalog}")
@@ -457,22 +462,27 @@ set_source_files_properties(
     eos_replace/win32_app_startup.asm
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_product_abi.inc")
-set_source_files_properties(parts/p2.asm parts/p5.asm
-    ../demo/voodka/scenes/p7/p7.asm PROPERTIES
+set_source_files_properties(
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/temple_city_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/torus_village_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/water_ripple_scene.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/engine/core/render/water_ripple_step.inc")
-set_property(SOURCE parts/p2.asm parts/p5.asm APPEND PROPERTY OBJECT_DEPENDS
+set_property(SOURCE
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/temple_city_scene.asm
+    ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/torus_village_scene.asm
+    APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
-set_property(SOURCE parts/p2.asm APPEND PROPERTY OBJECT_DEPENDS
-    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/water.p2.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/p2_watertab.asm")
-set_property(SOURCE parts/p5.asm APPEND PROPERTY OBJECT_DEPENDS
-    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/p5_world.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/p5_trasa.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/water.p5.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/p5_tablica3.asm")
-set_source_files_properties(../demo/voodka/scenes/p6/p6.asm PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p6/p6_tablica3.asm;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
-set_property(SOURCE ../demo/voodka/scenes/p7/p7.asm APPEND PROPERTY OBJECT_DEPENDS
-    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/water.p7.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/p7_tablica3.asm;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
-set_source_files_properties(../demo/voodka/scenes/p4/p4_raster.asm PROPERTIES
+set_property(SOURCE ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/temple_city_scene.asm APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/reflective_floor_water.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/temple_city_water_drop_table.asm")
+set_property(SOURCE ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/torus_village_scene.asm APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/torus_village_world_records.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/torus_village_camera_track_data.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/water_texture_ripple.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/torus_village_water_drop_table.asm")
+set_source_files_properties(${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p6/bump_mapped_face_scene.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p6/bump_map_table.asm;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
+set_property(SOURCE ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/water_ripple_scene.asm APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/water_ripple.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/water_phase_table.asm;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
+set_source_files_properties(../demo/voodka/scenes/p4/textured_triangle_rasterizer.asm PROPERTIES
     OBJECT_DEPENDS
-        "${_voodka_demo_shared_scanline_setup};${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/p4_raster_abi.inc")
+        "${_voodka_demo_shared_scanline_setup};${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/textured_triangle_raster_abi.inc")
 set_source_files_properties(../demo/voodka/content/embedded_assets.asm PROPERTIES
     OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/engine/core/memory/engine_memory_abi.inc")
@@ -483,7 +493,11 @@ target_include_directories(voodka_demo_voodka PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/eos_replace"
     "${CMAKE_CURRENT_SOURCE_DIR}/inc"
     "${CMAKE_SOURCE_DIR}/engine/core/memory"
-    "${CMAKE_CURRENT_SOURCE_DIR}/parts"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p1"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/content/palettes"
     "${CMAKE_SOURCE_DIR}/engine/core"
     "${CMAKE_SOURCE_DIR}/engine/core/math"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"

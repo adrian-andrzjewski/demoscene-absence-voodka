@@ -5,7 +5,7 @@ DEFAULT REL
 
 %include "engine_memory_abi.inc"
 %include "demo_product_abi.inc"
-%include "p4_raster_abi.inc"
+%include "textured_triangle_raster_abi.inc"
 
 global toolset_shared_abi_layout_constants_v1
 

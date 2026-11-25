@@ -12,8 +12,6 @@ foreach(_required
 endforeach()
 
 file(GLOB_RECURSE _demo_asm_sources LIST_DIRECTORIES FALSE
-    "${VOODKA_PORT_ROOT}/core/parts/*.asm"
-    "${VOODKA_PORT_ROOT}/core/parts/*.inc"
     "${VOODKA_PORT_ROOT}/demo/voodka/*.asm"
     "${VOODKA_PORT_ROOT}/demo/voodka/*.inc")
 foreach(_source IN LISTS _demo_asm_sources)

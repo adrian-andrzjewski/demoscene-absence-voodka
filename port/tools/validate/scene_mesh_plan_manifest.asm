@@ -6,5 +6,5 @@ DEFAULT REL
 
 %include "render_state.inc"
 %include "demo_render_contract.inc"
-%include "p4_mesh_plan.inc"
-%include "p8_mesh_plan.inc"
+%include "processor_mesh_plan.inc"
+%include "red_lamp_mesh_plan.inc"

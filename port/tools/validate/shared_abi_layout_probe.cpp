@@ -2,7 +2,7 @@
 
 #include "engine_memory_abi.h"
 #include "demo_product_abi.h"
-#include "p4_raster_abi.h"
+#include "textured_triangle_raster_abi.h"
 
 #include <array>
 #include <cstddef>

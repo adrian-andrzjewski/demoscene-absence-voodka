@@ -1,4 +1,4 @@
-; p2world.asm - swiatynia city (P2) World domain (swiatynia city (P2) teardown unit 2).
+; temple_city_world_state.asm - swiatynia city (P2) World domain (swiatynia city (P2) teardown unit 2).
 ;
 ; Ports INC/WORLD (the static World descriptor) into NASM and exposes the
 ; shared world globals the VR engine reads:
@@ -19,7 +19,7 @@ DEFAULT REL
 
 section .data align=16
 global vk_swiatynia_city_worldsobjects
-%include "p2world.inc"
+%include "temple_city_world_records.inc"
 EndWorld:
 
 section .bss align=64

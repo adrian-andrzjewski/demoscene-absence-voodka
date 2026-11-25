@@ -6,7 +6,7 @@ The original swiatynia city (P2) installs the inline `jjdj` palette from CODE/P2
 which is torus ustep village (P5)'s palette and maps the swiatynia city (P2) stadium textures to olive/gold instead of
 the shipped red/blue world). This test re-derives the 768-byte jjdj palette from
 the read-only reference source and compares it byte-for-byte with the committed
-port/core/parts/jjdj.pal that p2.asm incbin's, and also asserts every byte is a
+Demo.Content temple_city_world.rgb6 payload that the scene includes, and also asserts every byte is a
 legal 6-bit VGA value.
 
 Exits 0 on full match, 1 otherwise.
@@ -20,7 +20,8 @@ ROOT = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
 SRC = os.path.join(
     ROOT, 'reference', 'source', 'demoscene-absence-voodka-master',
     'CODE', 'P2', 'WORLD.P!')
-COMMITTED = os.path.join(ROOT, 'port', 'core', 'parts', 'jjdj.pal')
+COMMITTED = os.path.join(ROOT, 'port', 'demo', 'voodka', 'content', 'palettes',
+                         'temple_city_world.rgb6')
 
 
 def parse_world_pal(path):
@@ -50,7 +51,7 @@ def main():
             print('jjdj.repro: WORLD.P! byte %d = %d (>63, not 6-bit)' % (i, expected[i]))
             bad += 1
         if committed[i] != expected[i]:
-            print('jjdj.repro: jjdj.pal[%d] = %d != WORLD.P! %d' % (
+            print('jjdj.repro: world palette[%d] = %d != WORLD.P! %d' % (
                 i, committed[i], expected[i]))
             bad += 1
     if bad == 0:

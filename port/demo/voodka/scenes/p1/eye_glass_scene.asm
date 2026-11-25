@@ -134,16 +134,16 @@ cut_tab1:   resw 400
 ; --------------------------------------------------------------------- .data
 section .data align=16
 ; rm_eye palette (used at both pal and pal2 sites in the original)
-pal:    incbin "rm_eye.pal"
-pal2:   incbin "rm_eye.pal"
+pal:    incbin "eye_glass.rgb6"
+pal2:   incbin "eye_glass.rgb6"
 
 ; static geometry tables (copied into arena at part start)
 shape:
-%include "p1_shape.inc"
+%include "head_vertices.inc"
 con:
-%include "p1_con.inc"
+%include "head_triangles.inc"
 
-%include "p1_data.inc"
+%include "scene_data.inc"
 
 ; ------------------------------------------------------------------- .text
 section .text

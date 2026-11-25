@@ -1,4 +1,4 @@
-// p2world_selftest.cpp - CTest for the swiatynia city (P2) World domain (p2world.asm).
+// p2world_selftest.cpp - CTest for the swiatynia city (P2) World domain (temple_city_world_state.asm).
 //
 // Parses the reference INC/WORLD descriptor table and cross-checks the NASM
 // World data byte-exact (plus the record count), then drives a few World

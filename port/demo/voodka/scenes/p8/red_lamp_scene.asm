@@ -30,7 +30,7 @@ DEFAULT REL
 %include "demo_scene_ids.inc"
 %include "render_profile.inc"
 %include "shared_raster/scanline_setup.inc"
-%include "p8_mesh_plan.inc"
+%include "red_lamp_mesh_plan.inc"
 
 extern _screen
 extern _scr_Addr
@@ -208,45 +208,45 @@ bialy:  times 768 db 63
 
 ; nad czerwonym lampa (P8)'s sw palette is a full 256-entry base palette. It has an explicit black
 ; entry at index 0; it is not the 64-entry processorek Nevosolek (P4) spal1 payload.
-pal:    incbin "p8_sw.pal"
+pal:    incbin "red_lamp.rgb6"
         times 768-($-pal) db 0
-mpal:   incbin "metal.pal"
+mpal:   incbin "shared_metal.rgb6"
 
 src3:
 
-%include "p8_ob_s_1.inc"   ; 114
+%include "object_vertices_01.inc"   ; 114
 src4:
-%include "p8_ob_s_2.inc"   ; 128
+%include "object_vertices_02.inc"   ; 128
 src5:
-%include "p8_ob_s_3.inc"   ; 128
+%include "object_vertices_03.inc"   ; 128
 
 shape:
 
-%include "p8_sw_s_1.inc"   ; 40
+%include "sw_mesh_vertices_01.inc"   ; 40
 s2:
-%include "p8_sw_s_2.inc"   ; 33
+%include "sw_mesh_vertices_02.inc"   ; 33
 s3:
-%include "p8_ob_s_1.inc"   ; 114
+%include "object_vertices_01.inc"   ; 114
 s4:
-%include "p8_ob_s_2.inc"   ; 128
+%include "object_vertices_02.inc"   ; 128
 s5:
-%include "p8_ob_s_3.inc"   ; 128
+%include "object_vertices_03.inc"   ; 128
 s6:
-%include "p8_sw_s_1.inc"   ; 40
+%include "sw_mesh_vertices_01.inc"   ; 40
 
 con1:
 
-%include "p8_sw_c_1.inc"   ; 40
+%include "sw_mesh_faces_01.inc"   ; 40
 c2:
-%include "p8_sw_c_2.inc"   ; 48
+%include "sw_mesh_faces_02.inc"   ; 48
 c3:
-%include "p8_ob_c_1.inc"   ; 224
+%include "object_faces_01.inc"   ; 224
 c4:
-%include "p8_ob_c_2.inc"   ; 256
+%include "object_faces_02.inc"   ; 256
 c5:
-%include "p8_ob_c_3.inc"   ; 256
+%include "object_faces_03.inc"   ; 256
 c6:
-%include "p8_sw_c_1.inc"   ; 40
+%include "sw_mesh_faces_01.inc"   ; 40
 
 con2:
         %rep (40+48)/8
@@ -867,6 +867,6 @@ section .text
         pop     rbp
         ret
 
-%include "p8_rot.asm"
-%include "p8_more.asm"
+%include "rotation.asm"
+%include "scene_helpers.asm"
 

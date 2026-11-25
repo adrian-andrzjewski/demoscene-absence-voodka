@@ -4,7 +4,7 @@
 #include "engine_memory_abi.h"
 #include "engine_indexed_presenter.h"
 #include "demo_product_abi.h"
-#include "p4_raster_abi.h"
+#include "textured_triangle_raster_abi.h"
 #include "engine_audio_contract.h"
 #include "engine_audio_pcm_stream.h"
 #include "engine_audio_runtime.h"
