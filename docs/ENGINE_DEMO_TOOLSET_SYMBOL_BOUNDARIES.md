@@ -4,14 +4,14 @@ This report is generated from the Release object files using MSVC dumpbin. For e
 
 ## Object groups
 
-- <code>ENGINE_CORE</code>: 20 object files, 46 defined external symbols, 0 unresolved external names before other groups/libraries.
+- <code>ENGINE_CORE</code>: 21 object files, 47 defined external symbols, 0 unresolved external names before other groups/libraries.
 - <code>ENGINE_WIN32</code>: 11 object files, 25 defined external symbols, 25 unresolved external names before other groups/libraries.
 - <code>ENGINE_PCM_STREAM</code>: 1 object files, 136 defined external symbols, 29 unresolved external names before other groups/libraries.
 - <code>ENGINE_MEMORY_EXACT</code>: 1 object files, 6 defined external symbols, 2 unresolved external names before other groups/libraries.
 - <code>ENGINE_MEMORY_REFERENCE</code>: 1 object files, 6 defined external symbols, 3 unresolved external names before other groups/libraries.
 - <code>ENGINE_ASSET_VIEWS</code>: 1 object files, 5 defined external symbols, 0 unresolved external names before other groups/libraries.
 - <code>DEMO_OBJECT_LOADER</code>: 2 object files, 6 defined external symbols, 0 unresolved external names before other groups/libraries.
-- <code>DEMO_VOODKA</code>: 66 object files, 356 defined external symbols, 104 unresolved external names before other groups/libraries.
+- <code>DEMO_VOODKA</code>: 69 object files, 356 defined external symbols, 105 unresolved external names before other groups/libraries.
 - <code>ENGINE_XZ</code>: 5 object files, 18 defined external symbols, 0 unresolved external names before other groups/libraries.
 - <code>DEMO_VPK1</code>: 1 object files, 1 defined external symbols, 1 unresolved external names before other groups/libraries.
 - <code>ENGINE_D3D11_PRESENTER</code>: 1 object files, 33 defined external symbols, 12 unresolved external names before other groups/libraries.
@@ -49,6 +49,7 @@ Each bullet is one undefined external name and lists every consuming and providi
 - <code>vk_engine_rotate_vertices_q15_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>engine_math_compat.obj</code>; provider group/object(s): <code>ENGINE_CORE</code> / <code>rotation_q15.obj</code>.
 - <code>vk_engine_rotation_matrix_build_q15_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>engine_math_compat.obj</code>; provider group/object(s): <code>ENGINE_CORE</code> / <code>rotation_q15.obj</code>.
 - <code>vk_engine_stable_depth_sort_q15_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>vr_visibility_compat.obj</code>; provider group/object(s): <code>ENGINE_CORE</code> / <code>stable_depth_sort_q15.obj</code>.
+- <code>vk_engine_stable_radix_sort_u32_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>voodka_legacy_sort_adapter.obj</code>; provider group/object(s): <code>ENGINE_CORE</code> / <code>stable_radix_sort_u32.obj</code>.
 - <code>vk_engine_transform_xyz_q15_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>engine_math_compat.obj</code>; provider group/object(s): <code>ENGINE_CORE</code> / <code>xyz_transform_q15.obj</code>.
 - <code>vk_engine_vertex_normals_q15_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>voodka_mesh_normals_adapter.obj</code>; provider group/object(s): <code>ENGINE_CORE</code> / <code>vertex_normals_q15.obj</code>.
 - <code>vk_engine_visibility_q15_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>vr_visibility_compat.obj</code>; provider group/object(s): <code>ENGINE_CORE</code> / <code>visibility_q15.obj</code>.
@@ -95,7 +96,7 @@ Each bullet is one undefined external name and lists every consuming and providi
 - <code>asm_voodka_host_main</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>PRODUCT_EXACT</code> / <code>voodka_product_entry.obj</code>; provider group/object(s): <code>DEMO_VOODKA</code> / <code>win32_app_host.obj</code>.
 - <code>DemoStart32</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>PRODUCT_EXACT</code> / <code>voodka_product_entry.obj</code>; provider group/object(s): <code>DEMO_VOODKA</code> / <code>boot.obj</code>.
 
-Product voodka count: 67.
+Product voodka count: 68.
 
 ### Product <code>VOODKA_REFERENCE</code>
 
@@ -121,6 +122,7 @@ Product voodka count: 67.
 - <code>vk_engine_rotate_vertices_q15_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>engine_math_compat.obj</code>; provider group/object(s): <code>ENGINE_CORE</code> / <code>rotation_q15.obj</code>.
 - <code>vk_engine_rotation_matrix_build_q15_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>engine_math_compat.obj</code>; provider group/object(s): <code>ENGINE_CORE</code> / <code>rotation_q15.obj</code>.
 - <code>vk_engine_stable_depth_sort_q15_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>vr_visibility_compat.obj</code>; provider group/object(s): <code>ENGINE_CORE</code> / <code>stable_depth_sort_q15.obj</code>.
+- <code>vk_engine_stable_radix_sort_u32_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>voodka_legacy_sort_adapter.obj</code>; provider group/object(s): <code>ENGINE_CORE</code> / <code>stable_radix_sort_u32.obj</code>.
 - <code>vk_engine_transform_xyz_q15_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>engine_math_compat.obj</code>; provider group/object(s): <code>ENGINE_CORE</code> / <code>xyz_transform_q15.obj</code>.
 - <code>vk_engine_vertex_normals_q15_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>voodka_mesh_normals_adapter.obj</code>; provider group/object(s): <code>ENGINE_CORE</code> / <code>vertex_normals_q15.obj</code>.
 - <code>vk_engine_visibility_q15_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>vr_visibility_compat.obj</code>; provider group/object(s): <code>ENGINE_CORE</code> / <code>visibility_q15.obj</code>.
@@ -260,7 +262,7 @@ Product voodka count: 67.
 - <code>vk_enhanced_set_tile_work_profile_for_benchmark</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>PRODUCT_REFERENCE</code> / <code>app.obj</code>; provider group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>.
 - <code>vk_set_entry_scene</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>PRODUCT_REFERENCE</code> / <code>app.obj</code>; provider group/object(s): <code>DEMO_REFERENCE</code> / <code>bridge.obj</code>.
 
-Product voodka_reference count: 160.
+Product voodka_reference count: 161.
 
 ### Product <code>VIRTUAL</code>
 

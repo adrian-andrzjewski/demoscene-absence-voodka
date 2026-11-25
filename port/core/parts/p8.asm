@@ -495,7 +495,7 @@ scene_nad_czerwonym_lampa:
         mov     [rel scr_sel], ax
 
 
-        ; engine sort uses sort_addr (arena draw_tab) + faces
+        ; Demo's legacy sort adapter uses sort_addr (arena draw_tab) + faces
         mov     eax, [rel draw_a8]
         mov     [rel sort_addr], eax
         call    prep_sort

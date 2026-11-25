@@ -1512,7 +1512,7 @@ evidence and run results are recorded in the corresponding checklist sections.
 
 | Area | Original source | Port implementation / contract |
 |---|---|---|
-| Shared engine | `demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM`, `MROTATE.PM`, `PERSP.PM`, `BITSORT.PM` | `port/demo/voodka/compatibility/voodka_legacy_geometry_sort.asm`, `mrotate.asm`, `persp.asm` |
+| Shared engine and painter sorting | `demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM`, `MROTATE.PM`, `PERSP.PM`, `BITSORT.PM` | Reusable rotation/sort kernels: `port/core/engine/math/fixed_rotation_q15.asm`, `stable_radix_sort_u32.asm`; Demo compatibility/state: `port/demo/voodka/compatibility/voodka_legacy_geometry_state.asm`, `voodka_legacy_rotation_adapter.asm`, `voodka_legacy_sort_adapter.asm`, `voodka_legacy_sort_setup_adapter.asm`; P2/P5-specific descending painter sort: `port/demo/voodka/scenes/shared_vr/p2draw.asm`; projection source remains `port/core/engine/persp.asm` pending E05g. |
 | Demo object materialization | `CODE/INC/OBJECTS.PM`, `NORMALS.PM` | `port/demo/voodka/content/object_loader.asm`, `object_normals.asm` |
 | VR worlds | `CODE/INC/VIRTUAL.INC`, `VIRTUAL2.INC`, `OBJECTS.PM`, `OBJECTS2.PM`, `CODE/P2/P2.AS^`, `CODE/P5/P5.AS^` | Engine: `port/core/engine/{vprep,vrot,vvis}.asm`; Demo: `port/demo/voodka/scenes/shared_vr/{p2loop,p2draw}.asm`, `port/demo/voodka/scenes/p2/{p2path,p2world}.asm`, `port/core/parts/{p2,p5}.asm` |
 | Shared textured face | `CODE/INC/TXTR.ASM`; P1 and `OBJECTS.PM` calls | `port/core/engine/txtr.asm`; `port/core/parts/p1.asm` |

@@ -108,10 +108,14 @@ never in the repo). The port reimplements the used services:
   palette/presentation, overlay views, audio controls, and the EOS key map.
   `voodka_abi.h` retains shared host/provider contracts and does not expose
   those legacy adapter declarations.
-- `demo/voodka/compatibility/engine_sort.asm` preserves the scene-visible
-  `prep_sort` symbol and performs its legacy EOS scratch allocation. The radix
-  sorter and shared bucket geometry remain in `core/engine`; base-offset
-  conversion remains a compatibility detail until D08b.
+- `demo/voodka/compatibility/voodka_legacy_sort_setup_adapter.asm` preserves
+  the scene-visible `prep_sort` symbol and performs its legacy EOS scratch
+  allocation. The P2/P5 bucket layout is Demo-owned in
+  `voodka_legacy_sort_scratch.inc`; `voodka_legacy_sort_adapter.asm` translates
+  the legacy `sort_addr`/`faces` state and arena offsets into the bounded
+  `core/engine/math/stable_radix_sort_u32.asm` API. The generic Engine sorter
+  does not consume EOS, `Code32_addr`, `addr_tab`, or Demo bucket constants.
+  P2/P5's packed descending `pz_sort` remains Demo scene policy.
 - `platform/timer.asm` owns the exact host timing provider: QPC microseconds,
   an absolute ~70 Hz emulated retrace counter, pause-aware sleep+spin pacing.
   The EOS `wait_vbl` bridge is a Demo compatibility adapter that subtracts

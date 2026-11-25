@@ -1,14 +1,14 @@
-; engine_sort.asm - Demo's legacy scratch allocation adapter for Engine sort.
+; VOODKA legacy painter-sort scratch allocation and bucket setup.
 ;
 ; The historical prep_sort symbol is imported directly by the scene code.
-; Keep that ABI here, where EOS allocation and arena offsets are translated,
-; while the radix-sort state and algorithm remain with Engine.
+; EOS allocation, arena offsets, and the P2/P5 bucket-table layout are Demo
+; policy. The generic stable uint32 sorter receives a bounded view separately.
 
 BITS 64
 DEFAULT REL
 
 %include "eos.inc"
-%include "sort_contract.inc"
+%include "voodka_legacy_sort_scratch.inc"
 
 extern Code32_addr
 extern eos_dispatch
@@ -24,18 +24,18 @@ prep_sort:
         push    rdi
         sub     rsp, 0x20
         mov     eax, EOS_ALLOCATE_MEMORY
-        mov     edx, ENGINE_SORT_SCRATCH_BYTES
+        mov     edx, VOODKA_SORT_SCRATCH_BYTES
         call    eos_dispatch
         mov     [rel sort_mem], edx
-        ; build addr_tab: each entry is one bucket in the shared scratch block
+        ; Build Demo's P2/P5 bucket pointers in the allocated scratch block.
         lea     rdi, [rel addr_tab]
         mov     eax, [rel sort_mem]
         add     rax, qword [rel Code32_addr]
-        mov     ecx, ENGINE_SORT_BUCKET_COUNT
+        mov     ecx, VOODKA_SORT_BUCKET_COUNT
 .make_addr:
         mov     [rdi], rax
         add     rdi, 8
-        add     rax, ENGINE_SORT_BUCKET_DRAWER_BYTES
+        add     rax, VOODKA_SORT_BUCKET_BYTES
         dec     ecx
         jnz     .make_addr
         add     rsp, 0x20

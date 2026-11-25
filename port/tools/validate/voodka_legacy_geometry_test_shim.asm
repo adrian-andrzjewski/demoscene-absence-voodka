@@ -14,8 +14,6 @@
 BITS 64
 DEFAULT REL
 
-%include "sort_contract.inc"
-
 section .data
 ; standalone definitions for the test build (the real core provides these;
 ; here we make the engine linkable in isolation)
@@ -139,26 +137,14 @@ global ts_dbgbak
 ts_dbgbak:
         ret
 
-; ts_set_sortmem(off) - point the engine's radix scratch at an arena offset
+; ts_set_sortmem(off) - point the Demo adapter's bounded scratch at an arena offset
 global ts_set_sortmem
 ts_set_sortmem:
         extern sort_mem
-        extern addr_tab
         mov     [rel sort_mem], ecx
-        ; rebuild the Engine bucket pointers using the shared contract
-        lea     rdi, [rel addr_tab]
-        mov     rax, rcx
-        add     rax, qword [rel Code32_addr]
-        mov     ecx, ENGINE_SORT_BUCKET_COUNT
-.ma:
-        mov     [rdi], rax
-        add     rdi, 8
-        add     rax, ENGINE_SORT_BUCKET_DRAWER_BYTES
-        dec     ecx
-        jnz     .ma
         ret
 
-; ts_sort() - sort using current sort_addr/faces (4-bit radix, 4 passes)
+; ts_sort() - sort using current sort_addr/faces (four stable byte passes)
 global ts_sort
 ts_sort:
         push    rbp

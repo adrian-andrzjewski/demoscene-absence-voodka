@@ -592,6 +592,8 @@ Python-based tests skip cleanly if no interpreter is found.
 | `VIRTUAL` | standalone Toolset viewer; loads the generated WORLD archive and checks every object using Engine.Assets V3D views |
 | `asset_viewer_selftest` | parse-only validation of all 27 assets (CTest `v3d.viewer_parse`) |
 | `engine_selftest` | Engine math plus Demo legacy geometry adapter cross-checks using the Toolset ABI shim (CTest `engine.crosscheck`) |
+| `engine_radix_sort_selftest` | Engine bounded stable uint32 radix sort vs `std::stable_sort`; unsigned boundaries, duplicates, randomized/count-boundary cases, aliasing and invalid-view checks (CTest `engine.radix_sort_crosscheck`) |
+| `engine_radix_sort_abi_probe` | C and C++ view-layout and call probes for Engine's bounded uint32 radix-sort ABI (CTest `abi.engine_radix_sort`) |
 | `engine_fixed_rotation_selftest` | Independent scalar-oracle checks for Engine fixed-word matrices, XYZ transforms, bounded spans, and XY normal transforms (CTest `engine.fixed_rotation_crosscheck`) |
 | `engine_fixed_rotation_abi_probe` | C and C++ ABI probes for the Engine fixed-rotation view records and calls (CTest `abi.engine_fixed_rotation`) |
 | `audio_oracle` | Phase 2A host-side libxmp module inventory, PCM hash, and row/tick trace oracle (CTest `audio.oracle`) |

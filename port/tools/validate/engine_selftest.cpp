@@ -291,11 +291,9 @@ int main() {
     const size_t N = 18;
     uint32_t srt = aalloc(N*4);
     std::memcpy(arena+srt, SORTDATA, N*4);
-    // sort_addr points at the array; sort_mem (radix scratch) is in engine;
-    // prep_sort isn't wired into the shim, so provide scratch manually:
-    // addr_tab lives beside the legacy sort globals -> handled via prep_sort normally.
-    // For the test we set engine.sort_mem + addr_tab via ts_set_sortmem.
-    uint32_t sm = aalloc(1200*16*4);
+    // sort_addr and sort_mem are Demo offsets. The adapter exposes only the
+    // bounded prefix required by this sort; prep_sort owns production allocation.
+    uint32_t sm = aalloc(N*4);
     ts_set_sortmem(sm);
     // re-do globals with sort addr/faces
     ts_set_globals(0,0,0,0,0,0, srt, 0, (uint32_t)N);
@@ -303,7 +301,7 @@ int main() {
     bool okSort = true;
     uint32_t expect[18];
     std::memcpy(expect, SORTDATA, N*4);
-    std::sort(&expect[0], &expect[N]);
+    std::stable_sort(&expect[0], &expect[N]);
     uint32_t* out = (uint32_t*)(arena + srt);
     for (size_t i = 0; i < N; i++)
         if (out[i] != expect[i]) { okSort = false; std::printf("  sort[%zu]: asm %u ref %u\n", i, out[i], expect[i]); }

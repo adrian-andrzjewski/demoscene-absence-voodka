@@ -28,6 +28,7 @@ DEFAULT REL
 %include "render_state.inc"
 %include "demo_render_contract.inc"
 %include "render_profile.inc"
+%include "voodka_legacy_sort_scratch.inc"
 
 extern vk_persp
 extern vk_tm_face
@@ -405,12 +406,12 @@ pz_walk:
 ;   copy-vert[face*12+8]; pack (faceIdx<<16)|sumz16 into the order table
 ;   (+80); radix sort DESCENDING by sumz16 (4 x 4-bit passes, buckets gathered
 ;   15..0 = far->near); then NaGut (shr eax,16 in place) leaves plain face
-;   indices far->near. Uses the engine's addr_tab/sort_mem scratch, so
+;   indices far->near. Uses Demo's shared addr_tab/sort_mem scratch, so
 ;   prep_sort must have run at part init (P2.AS^ calls SortMem likewise).
 %macro PZ_SORT_PASS 1
         lea     rdi, [rbp + P2D_BUCKET_COUNTS]
         xor     eax, eax
-        mov     ecx, 16
+        mov     ecx, VOODKA_SORT_BUCKET_COUNT
         rep stosd
         mov     rsi, [rbp + P2D_ORDER]
         mov     ecx, [r13 + 8]          ; nof
@@ -420,7 +421,7 @@ pz_walk:
         lodsd
         mov     ebx, eax
         shr     ebx, %1
-        and     ebx, 0x0f
+        and     ebx, VOODKA_SORT_BUCKET_MASK
         mov     edx, [r14 + rbx*4]
         inc     dword [r14 + rbx*4]
         mov     rdi, [r15 + rbx*8]
@@ -429,7 +430,7 @@ pz_walk:
         jnz     %%scatter
         ; gather buckets 15..0 back into the order table (descending keys)
         mov     rdi, [rbp + P2D_ORDER]
-        mov     r12d, 15
+        mov     r12d, VOODKA_SORT_BUCKET_MASK
 %%gather:
         lea     rax, [rbp + P2D_BUCKET_COUNTS]
         mov     ecx, [rax + r12*4]

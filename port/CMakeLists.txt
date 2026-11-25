@@ -263,7 +263,8 @@ add_custom_target(voodka_sin DEPENDS "${VOODKA_SIN}")
 add_executable(engine_selftest
     tools/validate/engine_selftest.cpp
     tools/validate/voodka_legacy_geometry_test_shim.asm
-    demo/voodka/compatibility/voodka_legacy_geometry_sort.asm
+    demo/voodka/compatibility/voodka_legacy_geometry_state.asm
+    demo/voodka/compatibility/voodka_legacy_sort_adapter.asm
     demo/voodka/compatibility/voodka_legacy_rotation_adapter.asm
     demo/voodka/compatibility/voodka_mesh_normals_adapter.asm
 )
@@ -271,13 +272,12 @@ target_compile_definitions(engine_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(engine_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
     "${CMAKE_SOURCE_DIR}/core/engine"
-    "${CMAKE_SOURCE_DIR}/core/engine/math")
-set_source_files_properties("${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_geometry_sort.asm" PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/sort_contract.inc")
-set_source_files_properties("${CMAKE_SOURCE_DIR}/tools/validate/voodka_legacy_geometry_test_shim.asm" PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/sort_contract.inc")
+    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 set_source_files_properties("${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_rotation_adapter.asm" PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/math/fixed_rotation_abi.inc")
+set_source_files_properties("${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_sort_adapter.asm" PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/math/stable_radix_sort_u32_abi.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_sort_scratch.inc")
 set_source_files_properties("${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_mesh_normals_adapter.asm" PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/math/vertex_normals_abi.inc")
 target_link_libraries(engine_selftest PRIVATE voodka_engine_core)
@@ -318,6 +318,23 @@ target_include_directories(engine_fixed_rotation_abi_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine/math")
 target_link_libraries(engine_fixed_rotation_abi_probe PRIVATE voodka_engine_core)
 add_test(NAME abi.engine_fixed_rotation COMMAND engine_fixed_rotation_abi_probe)
+
+# Engine's bounded uint32 sorter is checked directly and through the paired
+# C/C++ ABI probe; engine.crosscheck exercises the Demo in-place adapter.
+add_executable(engine_radix_sort_selftest
+    tools/validate/engine_radix_sort_selftest.cpp)
+target_include_directories(engine_radix_sort_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine/math")
+target_link_libraries(engine_radix_sort_selftest PRIVATE voodka_engine_core)
+add_test(NAME engine.radix_sort_crosscheck COMMAND engine_radix_sort_selftest)
+
+add_executable(engine_radix_sort_abi_probe
+    tools/validate/engine_radix_sort_abi_probe.c
+    tools/validate/engine_radix_sort_abi_probe.cpp)
+target_include_directories(engine_radix_sort_abi_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine/math")
+target_link_libraries(engine_radix_sort_abi_probe PRIVATE voodka_engine_core)
+add_test(NAME abi.engine_radix_sort COMMAND engine_radix_sort_abi_probe)
 
 # txtr_selftest: C++ reference vs the ported texture-mapped triangle rasterizer
 # (txtr.asm tm_face) through a second small shim. Compares byte-for-byte.
@@ -666,7 +683,10 @@ target_include_directories(vr_object_draw_core_objects PRIVATE
 )
 set_source_files_properties(demo/voodka/scenes/shared_vr/p2draw.asm PROPERTIES
     OBJECT_DEPENDS
-        "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
+        "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_sort_scratch.inc")
+set_source_files_properties(tools/validate/p2draw_selftest.asm PROPERTIES
+    OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_sort_scratch.inc")
 add_executable(vr_object_draw_selftest tools/validate/p2draw_selftest.cpp)
 target_compile_definitions(vr_object_draw_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(vr_object_draw_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
@@ -1981,6 +2001,8 @@ set(VOODKA_UNIT_TESTS
     abi.engine_vertex_normals
     engine.fixed_rotation_crosscheck
     abi.engine_fixed_rotation
+    engine.radix_sort_crosscheck
+    abi.engine_radix_sort
     engine.asset_views
     txtr.crosscheck
     palette.crosscheck

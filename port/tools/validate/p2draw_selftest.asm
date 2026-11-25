@@ -11,6 +11,8 @@
 BITS 64
 DEFAULT REL
 
+%include "voodka_legacy_sort_scratch.inc"
+
 section .data
 ; standalone selector base table (production Demo providers are not linked here)
 global sel_base_table
@@ -18,12 +20,12 @@ sel_base_table: times 512 dq 0
 
 ; bucket base pointers (built by ts_vr_object_draw_set_base, mirroring prep_sort)
 global addr_tab
-addr_tab: times 16 dq 0
+addr_tab: times VOODKA_SORT_BUCKET_COUNT dq 0
 
 section .bss
 global Code32_addr
 Code32_addr: resq 1
-pz_sort_scratch: resd 1200*16        ; engine drawers=1200 capacity
+pz_sort_scratch: resd VOODKA_SORT_SCRATCH_BYTES / 4
 
 section .text
 ; void ts_vr_object_draw_set_base(uint8_t* base): point Code32_addr and the sort
@@ -36,11 +38,11 @@ ts_vr_object_draw_set_base:
         mov     [rel Code32_addr], rcx
         lea     rax, [rel pz_sort_scratch]
         lea     rdi, [rel addr_tab]
-        mov     ecx, 16
+        mov     ecx, VOODKA_SORT_BUCKET_COUNT
 .mk:
         mov     [rdi], rax
         add     rdi, 8
-        add     rax, 1200*4
+        add     rax, VOODKA_SORT_BUCKET_BYTES
         dec     ecx
         jnz     .mk
         pop     rdi
