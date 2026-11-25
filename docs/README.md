@@ -8,12 +8,11 @@ holds the reconstruction and validation notes for the active port.
 
 | Document | Topic |
 | --- | --- |
-| [ENGINE_DEMO_TOOLSET_ARCHITECTURE.md](ENGINE_DEMO_TOOLSET_ARCHITECTURE.md) | verified current architecture, target Engine/Demo/Toolset boundaries, implementation phases, and execution checklist |
+| [ENGINE_DEMO_TOOLSET_ARCHITECTURE.md](ENGINE_DEMO_TOOLSET_ARCHITECTURE.md) | completed Engine/Demo/Toolset migration, verified current ownership, 109-item execution record, and remaining external qualification gates |
 | [ENGINE_DEMO_TOOLSET_INVENTORY.md](ENGINE_DEMO_TOOLSET_INVENTORY.md) | generated configured CMake target/source/dependency and CTest inventory |
 | [ENGINE_DEMO_TOOLSET_SYMBOL_BOUNDARIES.md](ENGINE_DEMO_TOOLSET_SYMBOL_BOUNDARIES.md) | active COFF imports/exports and Engine/Demo/Toolset dependency audit |
 | [ENGINE_DEMO_TOOLSET_ASSET_BASELINE.md](ENGINE_DEMO_TOOLSET_ASSET_BASELINE.md) | generated VODKA/WORLD manifest mapping, original positional and port named-ID call sites, music identity, and protected-tree hashes |
 | [ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md](ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md) | supervised eight-scene playback, per-scene frame/palette reconciliation, timing, and open runtime gates |
-| [ENGINE_DEMO_TOOLSET_E03C_RUNTIME_VALIDATION.md](ENGINE_DEMO_TOOLSET_E03C_RUNTIME_VALIDATION.md) | post-E03c Engine-audio migration playback, VPMD/timeline, shutdown counters, scene checkpoints, and artifact hashes |
 | [UNIFIED_PERSPECTIVE_PROJECTION_ARCHITECTURE.md](UNIFIED_PERSPECTIVE_PROJECTION_ARCHITECTURE.md) | source audit and staged plan for floating-point projection across all 3D scenes |
 | [DEPTH_ORDERING_ARCHITECTURE.md](DEPTH_ORDERING_ARCHITECTURE.md) | source audit of painter sorting, per-pixel depth, scene coverage, and a prioritized migration plan |
 | [ORIGINAL_VS_ENHANCED_RENDERER.md](ORIGINAL_VS_ENHANCED_RENDERER.md) | source-grounded side-by-side comparison of the DOS/exact and enhanced renderers |
@@ -42,6 +41,9 @@ holds the reconstruction and validation notes for the active port.
 kept for provenance. They document how the current port was reached but are
 not active references; the authoritative state lives in the active documents
 above and the release notes in the repository root.
+
+- [`ENGINE_DEMO_TOOLSET_E03C_RUNTIME_VALIDATION.md`](ENGINE_DEMO_TOOLSET_E03C_RUNTIME_VALIDATION.md) — intermediate post-E03c playback checkpoint, retained as migration evidence and superseded for current runtime qualification by
+  [`ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md`](ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md).
 
 - `history/ASSEMBLY_MIGRATION_BASELINE.md` — Phase 0 baseline
 - `history/ASSEMBLY_MIGRATION_PLAN.md` — the migration plan and risk ledger

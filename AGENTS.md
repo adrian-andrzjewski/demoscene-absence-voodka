@@ -38,7 +38,10 @@ above, with its byte-identical mirror under `reference/source/`.
   CMake cache can otherwise resolve a system NASM (e.g. 3.01) whose codegen
   breaks `[rel X]` references into high-VA `.bss` (silent heap/stack corruption
   in the engine selftest — sort/n_calc fail or crash). Always verify
-  `CMakeCache.txt` shows the vendored exe.
+  `CMakeCache.txt` shows the vendored exe. `-Clean` removes the entire ignored
+  `port/build/` tree, including local captures and reports; with an existing
+  build tree it requires Git for the preflight and refuses if a registered
+  worktree is nested below that directory.
 - **Run:** `VOODKA.exe [--record <dir>]` draws the demo in the default 1280x800
   window (320x200x256 logic upscaled 4x via a point-sampled D3D11 palette
   texture). `VOODKA.exe --fullscreen-1920x1080` selects a borderless,
@@ -56,9 +59,10 @@ above, with its byte-identical mirror under `reference/source/`.
   executable stages `vodka.dat` beside itself. `--music <file>` overrides the
   module path. Dev-tree fallbacks use
   the configure-time `VOODKA_REPO_ROOT` define, not hardcoded paths.
-- **Architecture:** `port/core/*.asm` is the demo (faithful NASM x64 port of
-  TASM parts); `port/platform/*.cpp` is the EOS replacement. The bridge
-  (`bridge.cpp`) exposes the only C symbols NASM may call (`vk_*`).
+- **Architecture:** `port/engine/` contains reusable Engine code; `port/demo/voodka/`
+  owns the NASM scene and compatibility code; `port/platform/` contains the
+  exact/reference composition roots and host bridge; `port/tools/` is the
+  Toolset. `bridge.cpp` exposes the C service symbols NASM may call (`vk_*`).
 - **Enhanced renderer:** `VOODKA_REFERENCE.exe` defaults to the tiled software
   path for all 3D geometry. P2/P5 submit world geometry; P1/P3/P4/P8 use a
   shared double Euler transform and submit camera-space triangles through
@@ -104,7 +108,19 @@ above, with its byte-identical mirror under `reference/source/`.
   (gratki (P6) `BUMPXXX`/`BUMPYYY`, water `WaterX/Y`/`innerWater`, `DESTINY`) — it's
   read-only under DEP. These are ported as explicit memory state with identical
   arithmetic (see `p6.asm`, `water.inc`).
-- **Status:** platform layer, EOS-replacement ABI, and parts gratki (P6) (2D bump map)
+- **Current status:** the Engine/Demo/Toolset migration is complete (109/109
+  actionable checklist items). P1-P8 exact scene paths, the native Toolset,
+  and the named build areas are implemented. The latest full Release CTest
+  result and full playback evidence are recorded below and in
+  `docs/ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md`. The P4 packed-depth ordering
+  correction is complete and documented in
+  `docs/ENGINE_DEMO_TOOLSET_ARCHITECTURE.md`. Remaining qualification limits
+  include P1 projection parity against the DOS original, endpoint-audible
+  synchronization, a no-record D3D11 shutdown fault, and physical DOS/EOS
+  behavior; do not infer those from host tests or captured playback.
+- **Historical bring-up notes (2026-08; the paths in these dated notes predate
+  the current `port/engine` and `port/demo` ownership):** platform layer,
+  EOS-replacement ABI, and parts gratki (P6) (2D bump map)
   and gratki + woda (P7) (7-phase water, 160x100->320x200 upscale) run end-to-end at
   69.9 fps with audio and per-frame recording. **processorek Nevosolek (P4) is ported and wired
   (2026-08-06)**: `port/core/parts/p4.asm` (multi-object 3D viewer with ob/ca
@@ -198,37 +214,24 @@ p2draw.asm + `prep_sort` in the swiatynia city / torus ustep village (P2/P5) ini
   `asset_viewer_selftest` (CTest `v3d.viewer_parse`) validates all 27
   (headers/counts/indexes/spin + the DATAS inventory counts + the world
   objects).
-- **Tests:** 119 CTests in the configured matrix; run the full matrix with
-  `port/build.ps1 -Config Release -Test -TestSuite All`. Sources are in
-  `port/tools/validate/` (the old empty `port/tests/` was removed). Unit and
-  integration membership is set by the `VOODKA_UNIT_TESTS` /
-  `VOODKA_INTEGRATION_TESTS` lists at the bottom of `port/CMakeLists.txt`;
-  adding a test requires an intentional suite decision. CTest also assigns
-  `area-validation` and `area-viewers` ownership labels so the Validation and
-  Viewers build profiles select only their tests. The registry has 50 unit +
-  68 integration + 1 suite-unclassified (`presentation.layout`, included in
-  `-TestSuite All`). The 2026-11-23 full run completed with 118 passed and
-  `pal.repro` skipped because the archival P3/P4/P8 OMF inputs are absent from
-  this checkout.
-  - **Unit (50):** engine and CPU-renderer cross-checks, enhanced renderer
-    raster/filter/quality checks, `processorek_nevosolek.raster`,
-    `renderer.scanline_setup`, `renderer.water_ripple_step`, geometry SIMD and
-    perspective candidate probes, audio, Win32/bridge ABI and symbol checks, and
-    `embedded.payload` (the VPK1 payload decodes to the expected
-    sizes/identities).
-  - **Integration (68):** archive/asset reproducibility
-    (`vodka.golden_hash`, `virtual.world_golden`, `pal.integrity`,
-    `pal.repro`, `jjdj.repro`, `tablica3.crosscheck`, `v3d.crosscheck`,
-    `v3d.viewer_parse`, `virtual.load`, `build.addr32`), the audio engine
-    (`audio.oracle`, `audio.mod_*`, `audio.live_*`, `audio.wasapi_*`,
-    `audio.*_controller/lifecycle/workers/sync/seek`), Win32 platform
-    services (`win32.*`), D3D11 (`d3d11.asm_*`), and full `VOODKA.exe`
-    runs (`audio.assembly_demo_*`, `render.assembly_p4_scene`,
-    `win32.production_entry`), plus enhanced reference scene smokes
-    `render.enhanced_p1_scene` through `render.enhanced_p8_scene`. Labelled
-    further with `requires-desktop` / `requires-d3d11` / `requires-wasapi`.
-  The three Python-driven ones (`pal.repro`, `jjdj.repro`, `build.addr32`)
-  are skipped if no interpreter is found.
+- **Tests:** the configured Release registry contains 170 CTests: 76 Unit,
+  93 Integration, and one suite-unclassified (`presentation.layout`). Run the
+  full matrix with `port/build.ps1 -Config Release -Test -TestSuite All`.
+  On 2026-11-25, all 170 completed with 168 passed, 2 expected skips, and no
+  failures. `cpu_renderer.crosscheck` skips its AVX2-only checks when AVX2 is
+  unavailable; `pal.repro` skips when the archival P3/P4/P8 OMF inputs are not
+  present. Sources are in `port/tools/validate/`; membership is controlled by
+  `VOODKA_UNIT_TESTS` and `VOODKA_INTEGRATION_TESTS` in `port/CMakeLists.txt`.
+  CTest also assigns `area-validation` and `area-viewers` labels to select the
+  Validation and Viewers build profiles.
+  - **Unit (76):** Engine and CPU-renderer cross-checks, enhanced raster,
+    filtering and quality checks, geometry and ABI probes, audio and Win32
+    services, and payload validation.
+  - **Integration (93):** archive/asset reproducibility, audio and WASAPI
+    lifecycle, Win32/D3D11 providers, exact and reference executable runs,
+    P1-P8 scene smokes, renderer parity, and viewer checks. Desktop, D3D11, and
+    WASAPI requirements are also labeled separately.
+  - Python-driven tests are omitted when no Python interpreter is available.
 
 ## Original DOS build (reference only)
 
