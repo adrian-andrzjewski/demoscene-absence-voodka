@@ -27,6 +27,21 @@ REFERENCE_PROVIDER_ANCHORS = (
     "vk_wait_vbl",
     "vk_load_internal_file",
 )
+TIMER_ENGINE_FORBIDDEN_IMPORTS = frozenset(
+    {
+        "vk_platform_update_input",
+        "vk_audio_is_paused",
+        "vk_platform_quit_requested",
+        "vk_app_shutdown_and_exit",
+        "vk_app_shutdown_all",
+        "vk_perf_init",
+        "vk_perf_stamp_begin",
+        "vk_perf_stamp_end",
+        "vk_perf_frame_close",
+        "vk_progress_update",
+        "vk_log_printf",
+    }
+)
 
 
 def source_basename(provider: str) -> str:
@@ -143,6 +158,16 @@ def main() -> int:
                 f"Engine object {path.name} imports Demo compatibility symbol(s): "
                 + ", ".join(leaked),
             )
+        if path.name.casefold() == "engine_timer_win32.obj":
+            leaked_timer_policy = sorted(
+                undefined & TIMER_ENGINE_FORBIDDEN_IMPORTS
+            )
+            if leaked_timer_policy:
+                report_failure(
+                    failures,
+                    "Engine timer imports Demo policy/hook symbol(s): "
+                    + ", ".join(leaked_timer_policy),
+                )
 
     for label, publics, anchors, expected_objects, forbidden_objects in (
         (

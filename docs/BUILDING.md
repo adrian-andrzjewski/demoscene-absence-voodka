@@ -533,9 +533,7 @@ worker teardown ordering, ring closure, and runtime clearing.
 `audio.seek_controller` validates the public NASM ModPos/millisecond/order
 wrappers, duplicate lower-bound behavior, negative-input rejection, and
 status-0/status-2 seek metadata contracts.
-`timer.asm_probe` validates NASM QPC initialization, monotonic microseconds,
-70 Hz absolute frame progression, pause parking/resume, and per-frame
-input/progress hooks. `bridge.timing_audio` separately validates that the EOS
+`engine.win32_timer` validates Engine clock initialization, monotonic QPC, paced and unpaced frame advancement, phase reset, invalid flags, and cancellation without counter advance. `timer.asm_probe` validates the exact Demo adapter's pacing, pause/input, cancellation response, progress/profiling hooks, and frame-close order. `demo.timer_reference` validates reference paced playback, timeline-fast replay, pause, and cancellation policy. `bridge.timing_audio` separately validates that the EOS
 `wait_vbl` adapter returns tick deltas (including first, multi-tick, and zero
 progress) without polling audio; ModPos and elapsed-audio values have separate
 sampling and units.
@@ -651,7 +649,9 @@ Python-based tests skip cleanly if no interpreter is found.
 | `audio_seek_probe` | Phase 3B.6.7B.9.6 NASM pause/seek/producer-ack/ring-flush/prebuffer/resume transaction with real producer and consumer helpers (CTest `audio.seek`) |
 | `audio_workers_probe` | Phase 3B.6.7B.9.5 NASM worker startup, prebuffer, rollback, join, `CreateThread`/wait/close ownership, early-exit and failure paths (CTest `audio.workers`) |
 | `engine_audio_runtime_probe` | E03c3 real Engine runtime/state/control/query/seek assembly with deterministic Toolset service fakes; startup rollback, single-runtime `BUSY`, query snapshots, typed seek outcomes, and idempotent shutdown (CTest `audio.engine_runtime`) |
-| `timer_asm_probe` | Phase 3B.6.7C.1 NASM QPC initialization, 70 Hz pacing, pause parking, and per-frame hook gate (CTest `timer.asm_probe`) |
+| `engine_timer_probe` | Engine QPC/retrace initialization, monotonic clock, paced/unpaced ticks, phase reset, invalid flags, and cancellation/no-advance contract (CTest `engine.win32_timer`) |
+| `demo_timing_adapter_probe` | Exact Demo timing adapter pause/input/cancellation, progress/profiling, frame-close ordering, and compatibility behavior (CTest `timer.asm_probe`) |
+| `demo_timer_reference_probe` | Reference timing adapter normal pacing, timeline-fast replay, pause, and cancellation policy (CTest `demo.timer_reference`) |
 | `bridge_services_probe` | NASM selector, palette, present, and fixed-overlay-pointer ABI gate (CTest `bridge.services`); arena base/capacity is covered by `win32_arena_probe` |
 | `bridge_reference_services_probe` | C++ Demo compatibility selector, palette, overlay, file-forwarding, timing/ModPos, key-map, and legacy audio ABI gate using platform fakes (CTest `bridge.reference_services`) |
 | `check_demo_compatibility_providers.py` | COFF object and product-map ownership check for all 29 Demo compatibility ABI names and Engine import exclusion (CTest `abi.demo_compatibility_providers`) |

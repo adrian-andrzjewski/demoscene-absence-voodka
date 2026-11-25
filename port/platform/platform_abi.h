@@ -70,7 +70,7 @@ void diagReadbackShutdown();
 bool diagReadbackEnabled();
 
 // ---- host timing -----------------------------------------------------------
-void     timerInit();          // start the QPC epoch and 70 Hz pacing clock
+bool     timerInit();          // initialize the shared QPC epoch and 70 Hz clock
 uint64_t getFrameCounter();   // absolute completed emulated retrace ticks
 void     waitVbl();           // block for the next pacing boundary
 uint64_t getQpcUs();          // monotonic microseconds since timerInit

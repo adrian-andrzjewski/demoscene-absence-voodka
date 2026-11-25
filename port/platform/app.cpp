@@ -625,7 +625,11 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         return 1;
     }
     if (vk::quitRequested()) vk::shutdownAndExit();
-    vk::timerInit();
+    if (!vk::timerInit()) {
+        vk::logPrint("[app] timer initialization failed\n");
+        vk::shutdownAll();
+        return 1;
+    }
 #if defined(VOODKA_REFERENCE_BUILD)
     if (replayTimelinePath &&
         !vk::timelineReplayInit(replayTimelinePath, replayTimelineFast)) {

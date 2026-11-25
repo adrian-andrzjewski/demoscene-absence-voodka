@@ -50,6 +50,7 @@ set(VOODKA_ENGINE_WIN32_ASM
     engine/platform/win32/audio_ring_worker.asm
     engine/platform/win32/d3d11_asm_present.asm
     engine/platform/win32/engine_file_writer.asm
+    engine/platform/win32/engine_timer_win32.asm
     engine/platform/win32/window_title.asm
 )
 
@@ -68,7 +69,7 @@ set(VOODKA_DEMO_PLATFORM_ASM
     ../demo/voodka/compatibility/demo_arena_services.asm
     ../demo/voodka/compatibility/demo_pause_policy.asm
     ../platform/bridge_application.asm
-    ../platform/timer.asm
+    ../demo/voodka/timeline/demo_timing_adapter.asm
     ../platform/audio_dispatch.asm
     ../demo/voodka/compatibility/demo_logging_win32.asm
     ../demo/voodka/compatibility/demo_window_events.asm
@@ -189,6 +190,14 @@ set_source_files_properties(
     ../demo/voodka/compatibility/voodka_legacy_sort_adapter.asm
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/engine/math/stable_radix_sort_u32_abi.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_sort_scratch.inc")
+set_source_files_properties(
+    engine/platform/win32/engine_timer_win32.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_timer_abi.inc")
+set_source_files_properties(
+    ../demo/voodka/timeline/demo_timing_adapter.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_timer_abi.inc")
 
 add_subdirectory(engine/platform/win32)
 

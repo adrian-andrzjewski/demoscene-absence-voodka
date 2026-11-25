@@ -97,7 +97,7 @@ int vk_app_platform_init(uint32_t reservedPrefixBytes) {
 int vk_app_quit_requested() { return vk::quitRequested() ? 1 : 0; }
 void vk_app_shutdown_all() { vk::shutdownAll(); }
 void vk_app_shutdown_and_exit() { vk::shutdownAndExit(); }
-void vk_app_timer_init() { vk::timerInit(); }
+uint32_t vk_app_timer_init() { return vk::timerInit() ? 0u : 1u; }
 void vk_app_timeline_init(const char* path) { vk::timelineInit(path); }
 void vk_app_rec_init(const char* dir) { vk::recInit(dir); }
 void vk_app_log_music(const char* path) {

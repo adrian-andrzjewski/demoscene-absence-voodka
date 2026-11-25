@@ -16,6 +16,7 @@ LIBXMP_ARCHIVE = "libxmp-static:"
 ENGINE_PCM_STREAM_PROVIDER = (
     "voodka_engine_audio_stream_win32:audio_pcm_stream.obj"
 )
+ENGINE_TIMER_PROVIDER = "voodka_engine_win32:engine_timer_win32.obj"
 EXACT_FORBIDDEN_OBJECTS = frozenset(
     {
         "aa_post_filter.obj",
@@ -128,6 +129,14 @@ def main() -> int:
     if "enhanced_renderer_stub.obj" not in exact_basenames:
         failures.append(
             "VOODKA exact link map does not select the Demo compatibility renderer stub"
+        )
+    if ENGINE_TIMER_PROVIDER not in exact:
+        failures.append(
+            "VOODKA exact link map is missing the shared Engine timer provider"
+        )
+    if ENGINE_TIMER_PROVIDER not in reference:
+        failures.append(
+            "VOODKA_REFERENCE link map is missing the shared Engine timer provider"
         )
 
     reference_basenames = {object_basename(provider) for provider in reference}

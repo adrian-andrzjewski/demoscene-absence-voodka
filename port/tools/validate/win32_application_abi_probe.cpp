@@ -79,7 +79,7 @@ extern "C" int32_t vk_platform_init_impl(uint32_t reservedPrefixBytes) {
 extern "C" int32_t vk_input_quit_requested_impl() {
     return vk::quitState ? 1 : 0;
 }
-extern "C" void vk_timer_init() { ++vk::timerInits; }
+extern "C" uint32_t vk_timer_init() { ++vk::timerInits; return 0; }
 extern "C" void vk_timeline_init(const char* path) {
     vk::timelinePath = path;
 }
@@ -312,8 +312,8 @@ int main() {
           "platform init reserved-prefix forwarding");
     quitState = true;
     CHECK(vk_app_quit_requested() == 1, "quit query forwarding");
-    vk_app_timer_init();
-    CHECK(timerInits == 1, "timer init forwarding");
+    CHECK(vk_app_timer_init() == 0 && timerInits == 1,
+          "timer init status forwarding");
     vk_app_timeline_init("timeline.raw");
     CHECK(std::strcmp(timelinePath, "timeline.raw") == 0,
           "timeline path forwarding");

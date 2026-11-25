@@ -23,7 +23,7 @@ set(VOODKA_REFERENCE_ENTRY_SOURCES
 set(VOODKA_REFERENCE_SOURCES
     log.cpp
     ../demo/voodka/timeline/timeline.cpp
-    timer.cpp
+    ../demo/voodka/timeline/timer_reference.cpp
     ../demo/voodka/content/archive_reference.cpp
     ../demo/voodka/content/vodka_archive_view.cpp
     ../demo/voodka/compatibility/demo_input_reference.cpp

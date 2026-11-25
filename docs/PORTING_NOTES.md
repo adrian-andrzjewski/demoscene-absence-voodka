@@ -117,23 +117,7 @@ never in the repo). The port reimplements the used services:
   `core/engine/math/stable_radix_sort_u32.asm` API. The generic Engine sorter
   does not consume EOS, `Code32_addr`, `addr_tab`, or Demo bucket constants.
   P2/P5's packed descending `pz_sort` remains Demo scene policy.
-- `platform/timer.asm` owns the exact host timing provider: QPC microseconds,
-  an absolute ~70 Hz emulated retrace counter, pause-aware sleep+spin pacing.
-  The EOS `wait_vbl` bridge is a Demo compatibility adapter that subtracts
-  successive absolute counters and returns a tick delta (first result from
-  zero); scene code depends on this being a delta, not elapsed microseconds.
-- Audio synchronization is sampled independently: `Get_Info` pumps the audio
-  transport and returns `(order << 8) | row`; recorded VPMD ModPos is the last
-  scene-requested sample. Audio elapsed time is not the host QPC clock.
-- Audio services (`Load_module`/`Play_module`/`Stop_module`...) are
-  deliberate no-ops in the dispatcher: the module is loaded and auto-started
-  by the NASM audio service before `DemoStart32` runs. Only nad czerwonym lampa (P8)'s final
-  `EOS_STOP_MODULE` reaches the platform.
-  - Keyboard: EOS hooked int 09 and exposed a scancode `Key_Map`; the Demo input
-    adapter fills the same table from Win32 messages and maps virtual keys to PC
-    scancodes without depending on the active keyboard layout. Engine owns the
-    generic Escape polling and timed input-worker lifecycle; Demo retains the
-    legacy key identities and response policy.
+- `core/engine/platform/win32/engine_timer_win32.asm` owns the shared Win32 timing mechanism: QPC microseconds, the absolute ~70 Hz emulated retrace counter, and the sleep+spin deadline wait. Exact Demo policy lives in `demo/voodka/timeline/demo_timing_adapter.asm`; the reference adapter is `demo/voodka/timeline/timer_reference.cpp`. Demo wraps Engine waits with input/pause/shutdown and diagnostics; the EOS `wait_vbl` adapter subtracts successive absolute counters and returns a tick delta (first result from zero), never elapsed microseconds.
 
 ## Selectors (fs/gs are off-limits in user-mode x64)
 
@@ -362,9 +346,7 @@ pointer advancement.**
   pause, and close/destroy events into existing Demo policy. Engine owns the
   automation worker and message injection; Demo owns the requested Space or
   close action and its CLI threshold.
-- The per-frame choke points (`waitVbl` in `timer.asm` - including its
-  pause-park loop - and `presentFrame`) call `vk::shutdownAndExit()` when a
-  quit is pending. The idempotent sequence stops/join the input and WASAPI
+- The per-frame reference choke points (`waitVbl` in `timer_reference.cpp`, including its pause-park loop, and `presentFrame`) call `vk::shutdownAndExit()` when a quit is pending. The idempotent sequence stops/join the input and WASAPI
   workers, closes recording/readback files, releases D3D11 resources, clears
   selector state, frees the arena/archive, asks Engine to destroy the window,
   flushes and closes the log, then calls `ExitProcess(0)`. Worker stop status

@@ -32,6 +32,7 @@ SHARED_ABI_HEADERS = (
     Path("port/core/engine/platform/win32/engine_file_writer.h"),
     Path("port/core/engine/platform/win32/engine_window.h"),
     Path("port/core/engine/platform/win32/engine_input_win32.h"),
+    Path("port/core/engine/platform/win32/engine_timer_win32.h"),
 )
 DEMO_COMPATIBILITY_SYMBOLS = frozenset(
     {

@@ -129,7 +129,7 @@ void vk_engine_memory_release_v1(uint32_t offset);
 // Host clock provider. qpc_us is monotonic microseconds since timer init;
 // frame_counter is the absolute number of completed emulated retrace ticks.
 // timer_wait_vbl blocks until one paced boundary and advances that counter.
-void vk_timer_init(void);
+uint32_t vk_timer_init(void);
 uint64_t vk_timer_get_qpc_us(void);
 uint64_t vk_timer_get_frame_counter(void);
 void vk_timer_wait_vbl(void);
@@ -256,7 +256,8 @@ int32_t vk_app_platform_init(uint32_t reservedPrefixBytes);
 int32_t vk_app_quit_requested(void);
 void vk_app_shutdown_all(void);
 void vk_app_shutdown_and_exit(void);
-void vk_app_timer_init(void);
+uint32_t vk_app_timer_init(void);
+void vk_app_log_timer_failure(uint32_t status);
 void vk_app_timeline_init(const char* path);
 void vk_app_rec_init(const char* directory);
 void vk_app_log_music(const char* path);

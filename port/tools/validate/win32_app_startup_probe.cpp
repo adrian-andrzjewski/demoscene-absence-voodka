@@ -16,6 +16,7 @@ struct State {
     int platformResult = 1;
     int audioResult = 1;
     int presentResult = 1;
+    uint32_t timerResult = 0;
     int lifecycleResult = 1;
     int quitResult = 0;
     void* hwnd = nullptr;
@@ -77,7 +78,7 @@ extern "C" int vk_app_platform_init(uint32_t reservedPrefixBytes) {
 extern "C" int vk_app_quit_requested() { mark('Q'); return g.quitResult; }
 extern "C" void vk_app_shutdown_all() { mark('S'); }
 extern "C" void vk_app_shutdown_and_exit() { mark('X'); }
-extern "C" void vk_app_timer_init() { mark('T'); }
+extern "C" uint32_t vk_app_timer_init() { mark('T'); return g.timerResult; }
 extern "C" void vk_app_timeline_init(const char* path) {
     mark('L'); g.timeline = path;
 }
@@ -95,6 +96,9 @@ extern "C" int vk_app_audio_init(const char* path, int sampleRate) {
 }
 extern "C" void vk_app_log_input_failure() { mark('f'); }
 extern "C" void vk_app_log_arena_failure() { mark('b'); }
+extern "C" void vk_app_log_timer_failure(uint32_t status) {
+    mark('t'); g.timerResult = status;
+}
 extern "C" void vk_app_log_audio_failure(int referenceAudio) {
     mark('F'); g.audioFailureReference = referenceAudio;
 }
@@ -145,21 +149,26 @@ int main() {
         !sequenceIs("PIAbS")) return 3;
 
     reset();
+    g.timerResult = 3;
+    if (asm_voodka_initialize_subsystems(&startup) != 0 ||
+        !sequenceIs("PIAQTtS") || g.timerResult != 3) return 4;
+
+    reset();
     g.audioResult = 0;
     auto referenceAudio = startup;
     referenceAudio.referenceAudio = 1;
     if (asm_voodka_initialize_subsystems(&referenceAudio) != 0 ||
-        !sequenceIs("PIAQTLRMmaFS") || g.audioFailureReference != 1) return 4;
+        !sequenceIs("PIAQTLRMmaFS") || g.audioFailureReference != 1) return 5;
 
     reset();
     g.presentResult = 0;
     if (asm_voodka_initialize_subsystems(&startup) != 0 ||
-        !sequenceIs("PIAQTLRMmaQpDeS")) return 5;
+        !sequenceIs("PIAQTLRMmaQpDeS")) return 6;
 
     reset();
     g.lifecycleResult = 0;
     if (asm_voodka_initialize_subsystems(&startup) != 0 ||
-        !sequenceIs("PIAQTLRMmaQpDGQCzS")) return 6;
+        !sequenceIs("PIAQTLRMmaQpDGQCzS")) return 7;
 
     return 0;
 }

@@ -68,6 +68,7 @@ global vk_app_audio_set_mode
 global vk_app_audio_init
 global vk_app_log_input_failure
 global vk_app_log_arena_failure
+global vk_app_log_timer_failure
 global vk_app_log_audio_failure
 global vk_app_set_assembly_presenter
 global vk_app_present_init
@@ -115,6 +116,7 @@ app_cpu_renderer_unavailable: db 'AVX2 requested but unavailable with OS YMM sta
 app_music_format: db "[app] music module: '%s'", 10, 0
 app_input_failure_format: db '[app] input watcher init failed', 10, 0
 app_arena_failure_format: db '[app] arena init failed', 10, 0
+app_timer_failure_format: db '[app] timer initialization failed (status=%u)', 10, 0
 app_reference_audio_failure: db '[app] reference audio initialization failed', 10, 0
 app_assembly_audio_failure: db '[app] assembly audio initialization failed', 10, 0
 app_present_failure_format: db '[app] D3D11 init failed', 10, 0
@@ -486,6 +488,14 @@ vk_app_shutdown_and_exit:
 
 vk_app_timer_init:
         jmp     vk_timer_init
+
+vk_app_log_timer_failure:
+        sub     rsp, 0x28
+        mov     edx, ecx
+        lea     rcx, [rel app_timer_failure_format]
+        call    vk_log_printf
+        add     rsp, 0x28
+        ret
 
 vk_app_timeline_init:
         jmp     vk_timeline_init

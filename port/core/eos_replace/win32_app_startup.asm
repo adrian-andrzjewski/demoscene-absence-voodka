@@ -25,6 +25,7 @@ extern vk_app_audio_set_mode
 extern vk_app_audio_init
 extern vk_app_log_input_failure
 extern vk_app_log_arena_failure
+extern vk_app_log_timer_failure
 extern vk_app_log_audio_failure
 extern vk_app_set_assembly_presenter
 extern vk_app_present_init
@@ -83,6 +84,14 @@ asm_voodka_initialize_subsystems:
         call    vk_app_shutdown_and_exit
 .platform_live:
         call    vk_app_timer_init
+        test    eax, eax
+        jz      .timer_ok
+        mov     ecx, eax
+        call    vk_app_log_timer_failure
+        call    vk_app_shutdown_all
+        xor     eax, eax
+        jmp     .done
+.timer_ok:
 
         mov     rcx, [r12 + VOODKA_APP_CFG_TIMELINE_PATH]
         call    vk_app_timeline_init

@@ -1660,21 +1660,59 @@ target_link_libraries(engine_audio_runtime_probe PRIVATE kernel32)
 add_test(NAME audio.engine_runtime COMMAND engine_audio_runtime_probe)
 set_tests_properties(audio.engine_runtime PROPERTIES TIMEOUT 10)
 
-# Phase 3B.6.7C timer gate: exercise NASM QPC initialization, frame pacing,
-# pause parking, bool ABI, and per-frame platform hooks.
-add_executable(timer_asm_probe
-    tools/validate/timer_asm_probe.cpp
-    platform/timer.asm
-    core/eos_replace/perf.asm
-    core/eos_replace/win32_log_format.asm
-    core/eos_replace/win32_log.asm)
-target_compile_definitions(timer_asm_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(timer_asm_probe PRIVATE
-    platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
-target_link_libraries(timer_asm_probe PRIVATE kernel32)
-add_test(NAME timer.asm_probe COMMAND timer_asm_probe)
+# E07 timer gates cover the shared Engine clock and Demo exact/reference policy:
+# pacing, pause/input response, cancellation, fast replay, and frame counters.
+add_executable(demo_timing_adapter_probe
+    tools/validate/demo_timing_adapter_probe.cpp
+    demo/voodka/timeline/demo_timing_adapter.asm
+    core/engine/platform/win32/engine_timer_win32.asm)
+set_source_files_properties(
+    demo/voodka/timeline/demo_timing_adapter.asm
+    core/engine/platform/win32/engine_timer_win32.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/core/engine/platform/win32/engine_timer_abi.inc")
+target_compile_definitions(demo_timing_adapter_probe PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(demo_timing_adapter_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/inc"
+    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32")
+target_link_libraries(demo_timing_adapter_probe PRIVATE kernel32)
+add_test(NAME timer.asm_probe COMMAND demo_timing_adapter_probe)
 set_tests_properties(timer.asm_probe PROPERTIES TIMEOUT 10)
+
+add_executable(engine_timer_probe
+    tools/validate/engine_timer_probe.cpp
+    core/engine/platform/win32/engine_timer_win32.asm)
+set_source_files_properties(
+    core/engine/platform/win32/engine_timer_win32.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/core/engine/platform/win32/engine_timer_abi.inc")
+target_include_directories(engine_timer_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32")
+target_compile_definitions(engine_timer_probe PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(engine_timer_probe PRIVATE kernel32)
+add_test(NAME engine.win32_timer COMMAND engine_timer_probe)
+set_tests_properties(engine.win32_timer PROPERTIES TIMEOUT 10)
+
+add_executable(demo_timer_reference_probe
+    tools/validate/demo_timer_reference_probe.cpp
+    demo/voodka/timeline/timer_reference.cpp
+    core/engine/platform/win32/engine_timer_win32.asm)
+set_source_files_properties(
+    core/engine/platform/win32/engine_timer_win32.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/core/engine/platform/win32/engine_timer_abi.inc")
+target_include_directories(demo_timer_reference_probe PRIVATE
+    platform
+    "${CMAKE_SOURCE_DIR}/core/inc"
+    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
+target_compile_definitions(demo_timer_reference_probe PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_REFERENCE_BUILD=1)
+target_link_libraries(demo_timer_reference_probe PRIVATE kernel32)
+add_test(NAME demo.timer_reference COMMAND demo_timer_reference_probe)
+set_tests_properties(demo.timer_reference PROPERTIES TIMEOUT 10)
 
 # Phase 3B.6.7C.2 bridge gate: exercise NASM selector, palette, present, and
 # fixed-arena-pointer and capacity C ABI services.
@@ -2147,6 +2185,8 @@ set(VOODKA_INTEGRATION_TESTS
     audio.controller
     audio.lifecycle
     timer.asm_probe
+    engine.win32_timer
+    demo.timer_reference
     audio.workers
     d3d11.asm_probe
     d3d11.asm_present_probe
