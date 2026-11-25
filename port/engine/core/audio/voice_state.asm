@@ -1,4 +1,4 @@
-; audio_voice.asm - production row-start voice identity state.
+; voice_state.asm - production row-start voice identity state.
 ;
 ; This gate follows the module's row order and applies the instrument/note
 ; state changes needed to identify the active sample.  It intentionally does
@@ -131,7 +131,7 @@ asm_audio_trace_voice_rows:
         mov     qword [rsi + VOICE_EVENT], rax
 
         ; Decode period, instrument, and note.  The normal period table is
-        ; the same table used by audio_event.asm.
+        ; the same table used by tracker_event_decoder.asm.
         movzx   eax, byte [rdx + 0]
         movzx   ecx, byte [rdx + 1]
         mov     r9d, eax

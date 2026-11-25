@@ -20,7 +20,7 @@
 #include <cstdlib>
 #include <vector>
 #include <algorithm>
-#include "../../core/engine/render_state.h"
+#include "../../engine/core/render/render_state.h"
 
 extern "C" void vk_draw_object_trace(VoodkaRenderFrameContext* frame,
                                        VoodkaRenderWorkerContext* worker,

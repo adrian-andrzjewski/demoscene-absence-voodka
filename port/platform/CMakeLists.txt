@@ -56,14 +56,14 @@ target_include_directories(voodka_demo_reference PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
-    "${CMAKE_SOURCE_DIR}/core/engine/render"
+    "${CMAKE_SOURCE_DIR}/engine/core/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/core/inc"
-    "${CMAKE_SOURCE_DIR}/core/engine/memory"
-    "${CMAKE_SOURCE_DIR}/core/engine"
-    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32"
+    "${CMAKE_SOURCE_DIR}/engine/core/memory"
+    "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/platform/win32"
     "${CMAKE_BINARY_DIR}/generated")
 target_compile_definitions(voodka_demo_reference PRIVATE
     NOMINMAX
@@ -146,7 +146,7 @@ target_link_libraries(VOODKA_REFERENCE PRIVATE
 target_include_directories(VOODKA_REFERENCE PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
-    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32")
+    "${CMAKE_SOURCE_DIR}/engine/platform/win32")
 configure_voodka_platform_target(VOODKA_REFERENCE)
 voodka_enable_repo_root_fallback(VOODKA_REFERENCE)
 target_compile_definitions(VOODKA_REFERENCE PRIVATE
@@ -165,7 +165,7 @@ target_link_options(VIRTUAL PRIVATE
     "/MAP:${CMAKE_BINARY_DIR}/VIRTUAL-$<CONFIG>.map")
 target_include_directories(VIRTUAL PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32")
+    "${CMAKE_SOURCE_DIR}/engine/platform/win32")
 target_link_libraries(VIRTUAL PRIVATE
     voodka_toolset_world_archive
     voodka_engine_asset_views

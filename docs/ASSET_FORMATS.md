@@ -184,7 +184,7 @@ convention (index 0, or 0x60 for tunel + wygibasy (P3)'s sun), never a file prop
 - The VIRTUAL engine (swiatynia city/torus ustep village (P2/P5)) stores per-vertex UV dwords in the `.V3D`; for
   PHONG (type 2) objects UVs come from rotated normals `(n>>1)+128` →
   env-maps are 256×256.
-- Port: `port/core/engine/render/texture_triangle_rasterizer.asm` retains the
+- Port: `port/engine/core/render/texture_triangle_rasterizer.asm` retains the
   legacy scan conversion and `shld` fetch. Demo resolves selector handles to
   borrowed bases before the Engine call; `renderer.texture_triangle.crosscheck`
   checks legacy output and dynamic frame layouts.

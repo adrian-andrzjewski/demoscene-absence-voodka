@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../render_state.h"
+#include "render_state.h"
 
 #ifdef __cplusplus
 extern "C" {

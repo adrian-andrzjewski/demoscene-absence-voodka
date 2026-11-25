@@ -117,7 +117,7 @@ adds double camera XYZ/UV lanes for P1/P3/P4/P8, and a versioned transform
 request describes int16 source positions, normals, integer Euler angles,
 translations, and double output buffers. Keep both ABIs while the exact and
 legacy-transform adapters remain supported
-([render_state.h](../port/core/engine/render_state.h#L220),
+([render_state.h](../port/engine/core/render/render_state.h#L220),
 [enhanced_renderer.h](../port/platform/enhanced_renderer.h#L249)).
 
 The new input should describe:
@@ -176,7 +176,7 @@ projection rather than from the current integer rotated-normal buffers.
 | Scene pass scheduler | Preserve original geometry/effect/overlay ordering, ModPos gates, VBL waits, palette changes, and presentation events. |
 
 The generic clipping and projection code has since moved into Engine.Render.Geometry
-(`port/core/engine/render/geometry_pipeline.*`). It receives explicit viewport,
+(`port/engine/core/render/geometry_pipeline.*`). It receives explicit viewport,
 projection, near/far, and side-plane equation inputs; VOODKA transform and camera
 policy stays in Demo.Reference (`port/demo/voodka/reference/scene_geometry_policy.*`).
 EnhancedRenderer remains the frame owner. This separation preserves the original
@@ -203,7 +203,7 @@ and reciprocal W for later depth and attribute interpolation. The current
 P2/P5 helper already clips in double and projects to 1/256-pixel screen
 coordinates; retain its proven clip-plane tests, but move the start of double
 precision earlier to the source transform and expand the contract to every
-3D scene ([Engine geometry pipeline](../port/core/engine/render/geometry_pipeline.cpp#L10),
+3D scene ([Engine geometry pipeline](../port/engine/core/render/geometry_pipeline.cpp#L10),
 [Demo.Reference projection policy](../port/demo/voodka/reference/scene_geometry_policy.cpp)).
 
 ### 4. One perspective-correct raster contract
@@ -416,7 +416,7 @@ CPU performance.
 - P2/P5 transforms, legacy projection, and camera-space submission:
   [vr_object_prepare.asm](../port/demo/voodka/scenes/shared_vr/vr_object_prepare.asm#L37),
   [Demo math adapters](../port/demo/voodka/scenes/shared_vr/engine_math_compat.asm#L94),
-  [Engine Q15 transforms](../port/core/engine/math/xyz_transform_q15.asm#L39),
+  [Engine Q15 transforms](../port/engine/core/math/xyz_transform_q15.asm#L39),
   [vr_project_vertices.asm](../port/demo/voodka/scenes/shared_vr/vr_project_vertices.asm#L1),
   [p2draw.asm legacy projection](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L158),
   [enhanced camera-space submission](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L379).
@@ -432,8 +432,8 @@ CPU performance.
   [P4.ASM](../demoscene-absence-voodka-master/CODE/P4/P4.ASM),
   [P8.ASM](../demoscene-absence-voodka-master/CODE/P8/P8.ASM).
 - Current enhanced projection math and input contracts:
-  [geometry_pipeline.h](../port/core/engine/render/geometry_pipeline.h),
-  [geometry_pipeline.cpp](../port/core/engine/render/geometry_pipeline.cpp#L10),
+  [geometry_pipeline.h](../port/engine/core/render/geometry_pipeline.h),
+  [geometry_pipeline.cpp](../port/engine/core/render/geometry_pipeline.cpp#L10),
   [scene_geometry_policy.cpp](../port/demo/voodka/reference/scene_geometry_policy.cpp),
   [enhanced_renderer.h](../port/platform/enhanced_renderer.h#L188).
 - Exact versus reference build boundary:

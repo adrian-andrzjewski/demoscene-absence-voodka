@@ -1,8 +1,8 @@
 # Porting notes - architecture & hard-won invariants
 
 How the 1996 TASM/DOS demo became a native Windows x64 program without
-losing behavioral fidelity. Read this before touching `port/core` or the
-NASM platform modules.
+losing behavioral fidelity. Read this before touching `port/engine`,
+`port/demo`, or the NASM platform modules.
 For the asset formats themselves (container, palettes, bitmaps, V3D/V3M,
 paths, water/bump data, MOD, presentation conversion) see
 `docs/ASSET_FORMATS.md`.
@@ -14,9 +14,10 @@ paths, water/bump data, MOD, presentation conversion) see
 | VOODKA.exe: native x64 production image                  |
 |   NASM entry/scenes plus freestanding Engine C++ window  |
 |   demo/voodka/compatibility EOS service map and adapters |
-|   core/engine       rasterizers, transforms, VR engine   |
-|   core/parts        P1..P8 and generated scene data      |
-|   platform/*.asm    D3D11, WASAPI, timing, ABI, shutdown |
+|   engine/core       reusable assets, audio, math, render |
+|   engine/platform   generic Win32 and D3D11 services     |
+|   core/parts        P1..P8 scene entry glue and data     |
+|   platform/*.asm    Demo composition and bridge adapters |
 +---------------------------+------------------------------+
                             | explicit MS x64 ABI
 +---------------------------v------------------------------+
@@ -40,16 +41,17 @@ paths, water/bump data, MOD, presentation conversion) see
 ## Memory model (the one arena rule)
 
 - The whole demo universe is **one 64 MiB arena** (Engine providers
-  `core/engine/arena_memory_win32.asm` for exact and
-  `core/engine/arena_memory_win32_reference.cpp` for reference, both backed by
+  `engine/core/memory/arena_memory_win32.asm` for exact and
+  `engine/core/memory/arena_memory_win32_reference.cpp` for reference, both backed by
   `VirtualAlloc`). Exact embedded content and EOS offset adapters live in
   `demo/voodka/content/embedded_assets.asm`; reference archive discovery,
   copying, caching and legacy offset adapters live in
   `demo/voodka/content/archive_reference.cpp`. VIRTUAL owns its WORLD archive
   buffer and uses the bounded Toolset WORLD reader plus Engine.Assets; it does
   not initialize Engine.Memory or link the Demo materializer.
-  `ENGINE_MEMORY_ARENA_SIZE_BYTES` in `engine_memory_abi.h` and
-  `engine_memory_abi.inc` names the fixed capacity; `vk_arena_get()` and
+  `ENGINE_MEMORY_ARENA_SIZE_BYTES` in
+  `engine/core/memory/engine_memory_abi.h` and
+  `engine/core/memory/engine_memory_abi.inc` names the fixed capacity; `vk_arena_get()` and
   `vk_arena_size()` expose the live base/capacity, with size zero outside the
   arena lifetime. The host passes those values into the Demo entry callback.
   `port/demo/voodka/compatibility/arena_contract.asm` owns the `Code32_addr`
@@ -107,8 +109,8 @@ never in the repo). The port reimplements the used services:
 - `demo/voodka/compatibility/demo_compatibility_abi.h` declares the scene-facing
   C exports for legacy allocation, selectors, wait/ModPos, file loading,
   palette/presentation, overlay views, audio controls, and the EOS key map.
-  Engine.Memory declarations live in `core/engine/memory/engine_memory_abi.h`,
-  indexed presentation in `core/engine/platform/win32/engine_indexed_presenter.h`,
+  Engine.Memory declarations live in `engine/core/memory/engine_memory_abi.h`,
+  indexed presentation in `engine/platform/win32/engine_indexed_presenter.h`,
   product startup/app callbacks in `demo/voodka/compatibility/demo_product_abi.h`,
   timer/progress callbacks in `demo/voodka/timeline/demo_timeline_abi.h`, and P4
   raster layout in `demo/voodka/scenes/p4/p4_raster_abi.h`. Each C/NASM consumer
@@ -119,17 +121,17 @@ never in the repo). The port reimplements the used services:
   allocation. The P2/P5 bucket layout is Demo-owned in
   `voodka_legacy_sort_scratch.inc`; `voodka_legacy_sort_adapter.asm` translates
   the legacy `sort_addr`/`faces` state and arena offsets into the bounded
-  `core/engine/math/stable_radix_sort_u32.asm` API. The generic Engine sorter
+  `engine/core/math/stable_radix_sort_u32.asm` API. The generic Engine sorter
   does not consume EOS, `Code32_addr`, `addr_tab`, or Demo bucket constants.
   P2/P5's packed descending `pz_sort` remains Demo scene policy.
-- `core/engine/platform/win32/engine_timer_win32.asm` owns the shared Win32 timing mechanism: QPC microseconds, the absolute ~70 Hz emulated retrace counter, and the sleep+spin deadline wait. Exact Demo policy lives in `demo/voodka/timeline/demo_timing_adapter.asm`; the reference adapter is `demo/voodka/timeline/timer_reference.cpp`. Demo wraps Engine waits with input/pause/shutdown and diagnostics; the EOS `wait_vbl` adapter subtracts successive absolute counters and returns a tick delta (first result from zero), never elapsed microseconds.
+- `engine/platform/win32/engine_timer_win32.asm` owns the shared Win32 timing mechanism: QPC microseconds, the absolute ~70 Hz emulated retrace counter, and the sleep+spin deadline wait. Exact Demo policy lives in `demo/voodka/timeline/demo_timing_adapter.asm`; the reference adapter is `demo/voodka/timeline/timer_reference.cpp`. Demo wraps Engine waits with input/pause/shutdown and diagnostics; the EOS `wait_vbl` adapter subtracts successive absolute counters and returns a tick delta (first result from zero), never elapsed microseconds.
 
 ## Selectors (fs/gs are off-limits in user-mode x64)
 
 The original allocates *selectors* for texture data and reads them via
 `fs:[...]`. User-mode x64 forbids arbitrary fs/gs bases, so Demo compatibility
 providers map `Allocate_Selector` handles to base pointers; the texture mappers
-read the base up front (`engine/render/texture_triangle_rasterizer.asm`, nad czerwonym lampa (P8)'s dual
+read the base up front (`engine/core/render/texture_triangle_rasterizer.asm`, nad czerwonym lampa (P8)'s dual
 mapper). The exact selector table is in
 `demo/voodka/compatibility/bridge_services.asm`; reference state is in
   `demo/voodka/compatibility/demo_compatibility_reference.cpp`.

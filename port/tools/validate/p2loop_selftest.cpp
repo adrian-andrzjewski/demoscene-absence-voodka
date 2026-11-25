@@ -16,7 +16,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <Windows.h>
-#include "../../core/engine/render_state.h"
+#include "../../engine/core/render/render_state.h"
 #include "../../demo/voodka/render/demo_render_contract.h"
 #include "../../demo/voodka/scenes/shared_vr/vr_math_compat.h"
 

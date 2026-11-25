@@ -11,7 +11,7 @@
 #include <cstdlib>
 #include <vector>
 
-#include "../../core/engine/render/texture_triangle_rasterizer.h"
+#include "../../engine/core/render/texture_triangle_rasterizer.h"
 
 // ---- Test-only wrappers around the production Engine.Render provider -------
 extern "C" void texture_rasterizer_test_set_bases(uint64_t tex, uint64_t scr);

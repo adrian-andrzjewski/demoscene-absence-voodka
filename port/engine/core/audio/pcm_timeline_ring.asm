@@ -1,4 +1,4 @@
-; audio_ring.asm - bounded lock-free SPSC PCM/timeline ring.
+; pcm_timeline_ring.asm - bounded lock-free SPSC PCM/timeline ring.
 ;
 ; The producer writes PCM and markers, then publishes its write index. The
 ; consumer reads only published bytes, then publishes its read index. Each

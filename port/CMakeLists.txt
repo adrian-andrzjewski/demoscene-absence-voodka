@@ -8,6 +8,11 @@ cmake_minimum_required(VERSION 3.24)
 
 project(VOODKA LANGUAGES C CXX ASM_NASM)
 
+# The Windows x64 calling-convention contract is shared by Engine, Demo,
+# platform, and Toolset assembly units. Keep its include path explicit after
+# the contract moved out of the legacy core/inc directory.
+add_compile_options("$<$<COMPILE_LANGUAGE:ASM_NASM>:-I${CMAKE_SOURCE_DIR}/engine/contracts/>")
+
 # Host-sensitive timing runs stay opt-in and outside the unit/integration
 # suites. They are registered with the dedicated `performance` CTest label.
 option(VOODKA_REGISTER_PERFORMANCE_TESTS
@@ -270,15 +275,15 @@ add_executable(engine_selftest
 target_compile_definitions(engine_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(engine_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
-    "${CMAKE_SOURCE_DIR}/core/engine"
-    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/core/math"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 set_source_files_properties("${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_rotation_adapter.asm" PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/math/fixed_rotation_abi.inc")
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/engine/core/math/fixed_rotation_abi.inc")
 set_source_files_properties("${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_sort_adapter.asm" PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/math/stable_radix_sort_u32_abi.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_sort_scratch.inc")
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/engine/core/math/stable_radix_sort_u32_abi.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_sort_scratch.inc")
 set_source_files_properties("${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_mesh_normals_adapter.asm" PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/math/vertex_normals_abi.inc")
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/engine/core/math/vertex_normals_abi.inc")
 target_link_libraries(engine_selftest PRIVATE voodka_engine_core)
 add_test(NAME engine.crosscheck COMMAND engine_selftest)
 
@@ -287,7 +292,7 @@ add_test(NAME engine.crosscheck COMMAND engine_selftest)
 add_executable(engine_vertex_normals_selftest
     tools/validate/engine_vertex_normals_selftest.cpp)
 target_include_directories(engine_vertex_normals_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine/math")
+    "${CMAKE_SOURCE_DIR}/engine/core/math")
 target_link_libraries(engine_vertex_normals_selftest PRIVATE voodka_engine_core)
 add_test(NAME engine.vertex_normals_crosscheck
          COMMAND engine_vertex_normals_selftest)
@@ -296,7 +301,7 @@ add_executable(engine_vertex_normals_abi_probe
     tools/validate/engine_vertex_normals_abi_probe.c
     tools/validate/engine_vertex_normals_abi_probe.cpp)
 target_include_directories(engine_vertex_normals_abi_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine/math")
+    "${CMAKE_SOURCE_DIR}/engine/core/math")
 target_link_libraries(engine_vertex_normals_abi_probe PRIVATE voodka_engine_core)
 add_test(NAME abi.engine_vertex_normals COMMAND engine_vertex_normals_abi_probe)
 
@@ -305,7 +310,7 @@ add_test(NAME abi.engine_vertex_normals COMMAND engine_vertex_normals_abi_probe)
 add_executable(engine_fixed_rotation_selftest
     tools/validate/engine_fixed_rotation_selftest.cpp)
 target_include_directories(engine_fixed_rotation_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine/math")
+    "${CMAKE_SOURCE_DIR}/engine/core/math")
 target_link_libraries(engine_fixed_rotation_selftest PRIVATE voodka_engine_core)
 add_test(NAME engine.fixed_rotation_crosscheck
          COMMAND engine_fixed_rotation_selftest)
@@ -314,7 +319,7 @@ add_executable(engine_fixed_rotation_abi_probe
     tools/validate/engine_fixed_rotation_abi_probe.c
     tools/validate/engine_fixed_rotation_abi_probe.cpp)
 target_include_directories(engine_fixed_rotation_abi_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine/math")
+    "${CMAKE_SOURCE_DIR}/engine/core/math")
 target_link_libraries(engine_fixed_rotation_abi_probe PRIVATE voodka_engine_core)
 add_test(NAME abi.engine_fixed_rotation COMMAND engine_fixed_rotation_abi_probe)
 
@@ -323,7 +328,7 @@ add_test(NAME abi.engine_fixed_rotation COMMAND engine_fixed_rotation_abi_probe)
 add_executable(engine_radix_sort_selftest
     tools/validate/engine_radix_sort_selftest.cpp)
 target_include_directories(engine_radix_sort_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine/math")
+    "${CMAKE_SOURCE_DIR}/engine/core/math")
 target_link_libraries(engine_radix_sort_selftest PRIVATE voodka_engine_core)
 add_test(NAME engine.radix_sort_crosscheck COMMAND engine_radix_sort_selftest)
 
@@ -331,7 +336,7 @@ add_executable(engine_radix_sort_abi_probe
     tools/validate/engine_radix_sort_abi_probe.c
     tools/validate/engine_radix_sort_abi_probe.cpp)
 target_include_directories(engine_radix_sort_abi_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine/math")
+    "${CMAKE_SOURCE_DIR}/engine/core/math")
 target_link_libraries(engine_radix_sort_abi_probe PRIVATE voodka_engine_core)
 add_test(NAME abi.engine_radix_sort COMMAND engine_radix_sort_abi_probe)
 
@@ -344,10 +349,10 @@ target_compile_definitions(texture_triangle_rasterizer_selftest PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(texture_triangle_rasterizer_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
-    "${CMAKE_SOURCE_DIR}/core/engine")
+    "${CMAKE_SOURCE_DIR}/engine/core")
 set_source_files_properties(
     tools/validate/texture_triangle_rasterizer_test_shim.asm
-    PROPERTIES OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc")
+    PROPERTIES OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc")
 target_link_libraries(texture_triangle_rasterizer_selftest PRIVATE
     voodka_engine_render)
 add_test(NAME renderer.texture_triangle.crosscheck
@@ -374,7 +379,7 @@ add_test(NAME toonel.crosscheck COMMAND toonel_selftest)
 add_executable(mrotate_selftest tools/validate/mrotate_selftest.cpp)
 target_compile_definitions(mrotate_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(mrotate_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/engine/core/math"
     "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(mrotate_selftest PRIVATE voodka_engine_core)
 add_test(NAME mrotate.crosscheck COMMAND mrotate_selftest)
@@ -383,7 +388,7 @@ add_test(NAME mrotate.crosscheck COMMAND mrotate_selftest)
 add_executable(cammat_selftest tools/validate/cammat_selftest.cpp)
 target_compile_definitions(cammat_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(cammat_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/engine/core/math"
     "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(cammat_selftest PRIVATE voodka_engine_core)
 add_test(NAME cammat.crosscheck COMMAND cammat_selftest)
@@ -431,7 +436,7 @@ add_test(NAME loader.crosscheck COMMAND loader_selftest)
 add_executable(vrot_selftest tools/validate/vrot_selftest.cpp)
 target_compile_definitions(vrot_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(vrot_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/engine/core/math"
     "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(vrot_selftest PRIVATE voodka_engine_core)
 add_test(NAME vrot.crosscheck COMMAND vrot_selftest)
@@ -441,7 +446,7 @@ add_test(NAME vrot.crosscheck COMMAND vrot_selftest)
 add_executable(vvis_selftest tools/validate/vvis_selftest.cpp)
 target_compile_definitions(vvis_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(vvis_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/engine/core/math"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
     "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(vvis_selftest PRIVATE voodka_demo_voodka)
@@ -452,8 +457,8 @@ add_test(NAME vvis.crosscheck COMMAND vvis_selftest)
 # 768-byte palette independently for every deterministic frame.
 add_executable(cpu_renderer_selftest tools/validate/cpu_renderer_selftest.cpp)
 target_include_directories(cpu_renderer_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine"
-    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/core/math"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7"
     "${CMAKE_SOURCE_DIR}/platform")
@@ -476,7 +481,7 @@ target_compile_definitions(enhanced_renderer_selftest PRIVATE
 target_include_directories(enhanced_renderer_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
     "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
-    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/engine/core"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(enhanced_renderer_selftest PRIVATE
@@ -499,7 +504,7 @@ target_compile_definitions(aa_geometry_selftest PRIVATE
 target_include_directories(aa_geometry_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
     "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
-    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/engine/core"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(aa_geometry_selftest PRIVATE
     voodka_engine_render_geometry)
@@ -519,7 +524,7 @@ target_compile_definitions(enhanced_renderer_bench PRIVATE
 target_include_directories(enhanced_renderer_bench PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
     "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
-    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/engine/core"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 
 # Truecolor-only post-filter oracle: diagonal edge quality, pixel-art
@@ -547,8 +552,8 @@ endif()
 # it does not gate correctness tests or change backend policy automatically.
 add_executable(cpu_renderer_bench tools/validate/cpu_renderer_bench.cpp)
 target_include_directories(cpu_renderer_bench PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine"
-    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/core/math"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7")
 target_link_libraries(cpu_renderer_bench PRIVATE voodka_runtime_test_support kernel32)
@@ -563,7 +568,7 @@ add_library(demo_vr_object_prepare_test_support STATIC
 )
 target_include_directories(demo_vr_object_prepare_test_support PRIVATE
     "${CMAKE_SOURCE_DIR}/core/inc"
-    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/engine/core/math"
     "${CMAKE_SOURCE_DIR}/core/eos_replace")
 target_link_libraries(demo_vr_object_prepare_test_support PUBLIC voodka_engine_core)
 add_executable(vr_object_prepare_selftest
@@ -586,8 +591,8 @@ target_compile_definitions(geometry_simd_probe PRIVATE NOMINMAX WIN32_LEAN_AND_M
 target_include_directories(geometry_simd_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate"
     "${CMAKE_SOURCE_DIR}/platform"
-    "${CMAKE_SOURCE_DIR}/core/engine"
-    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/core/math"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr")
 target_link_libraries(geometry_simd_probe PRIVATE
     voodka_engine_render_geometry demo_vr_object_prepare_test_support kernel32)
@@ -645,13 +650,14 @@ add_library(demo_vr_object_draw_test_support STATIC
 target_include_directories(demo_vr_object_draw_test_support PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/core/inc"
-    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/core/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
 )
 set_source_files_properties(demo/voodka/scenes/shared_vr/p2draw.asm PROPERTIES
     OBJECT_DEPENDS
-        "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_sort_scratch.inc")
+        "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_sort_scratch.inc")
 set_source_files_properties(tools/validate/p2draw_selftest.asm PROPERTIES
     OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/voodka_legacy_sort_scratch.inc")
@@ -686,14 +692,15 @@ set_source_files_properties(
     demo/voodka/scenes/shared_vr/p2draw.asm
     demo/voodka/scenes/shared_vr/p2loop.asm
     PROPERTIES OBJECT_DEPENDS
-        "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
+        "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 set_source_files_properties(demo/voodka/scenes/shared_vr/world_profile.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 target_include_directories(demo_vr_world_loop_test_support PRIVATE
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/core/inc"
-    "${CMAKE_SOURCE_DIR}/core/engine"
-    "${CMAKE_SOURCE_DIR}/core/engine/math"
+    "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/core/render"
+    "${CMAKE_SOURCE_DIR}/engine/core/math"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2"
@@ -717,10 +724,11 @@ add_executable(renderer_contract_layout_selftest
 )
 set_source_files_properties(tools/validate/render_contract_abi.asm PROPERTIES
     OBJECT_DEPENDS
-        "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_scene_ids.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc;${CMAKE_SOURCE_DIR}/demo/voodka/timeline/scene_catalog.def")
+        "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_scene_ids.inc;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc;${CMAKE_SOURCE_DIR}/demo/voodka/timeline/scene_catalog.def")
 target_compile_definitions(renderer_contract_layout_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(renderer_contract_layout_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/core/render"
     "${CMAKE_SOURCE_DIR}/platform"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
@@ -748,7 +756,7 @@ add_executable(renderer_scene_pass_plan_selftest
 )
 target_compile_definitions(renderer_scene_pass_plan_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(renderer_scene_pass_plan_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/engine/core"
     "${CMAKE_SOURCE_DIR}/platform"
     "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
@@ -765,7 +773,7 @@ add_executable(renderer_indexed_compatibility_profile_selftest
 target_compile_definitions(renderer_indexed_compatibility_profile_selftest PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(renderer_indexed_compatibility_profile_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/engine/core"
     "${CMAKE_SOURCE_DIR}/platform"
     "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
@@ -781,7 +789,7 @@ add_executable(renderer_scene_mesh_plan_selftest
     tools/validate/scene_mesh_plan_manifest.asm
 )
 set(_mesh_plan_manifest_dependencies
-    "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc"
+    "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/p4_mesh_plan.inc"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/p8_mesh_plan.inc")
@@ -789,7 +797,8 @@ set_source_files_properties(tools/validate/scene_mesh_plan_manifest.asm PROPERTI
     OBJECT_DEPENDS "${_mesh_plan_manifest_dependencies}")
 target_compile_definitions(renderer_scene_mesh_plan_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(renderer_scene_mesh_plan_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/core/render"
     "${CMAKE_SOURCE_DIR}/platform"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8"
@@ -858,8 +867,8 @@ if(Python3_Interpreter_FOUND)
              "${CMAKE_BINARY_DIR}/core/voodka_engine_render.dir/$<CONFIG>"
              "${CMAKE_BINARY_DIR}/core/voodka_engine_render_geometry.dir/$<CONFIG>"
              "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>"
-             "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_file_writer_win32.dir/$<CONFIG>"
-             "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_diagnostics_win32.dir/$<CONFIG>")
+             "${CMAKE_BINARY_DIR}/engine/platform/win32/voodka_engine_file_writer_win32.dir/$<CONFIG>"
+             "${CMAKE_BINARY_DIR}/engine/platform/win32/voodka_engine_diagnostics_win32.dir/$<CONFIG>")
     # C/ASM contract hygiene: every production-language vk_*/voodka_* import
     # must have a shared header declaration, and decorated names are forbidden.
     add_test(NAME abi.asm_symbols
@@ -881,10 +890,10 @@ if(Python3_Interpreter_FOUND)
                           --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_render.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_render_geometry.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>"
-                         --engine-objects "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_window_win32.dir/$<CONFIG>"
-                         --engine-objects "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_input_win32.dir/$<CONFIG>"
-                         --engine-objects "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_file_writer_win32.dir/$<CONFIG>"
-                         --engine-objects "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_diagnostics_win32.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/engine/platform/win32/voodka_engine_window_win32.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/engine/platform/win32/voodka_engine_input_win32.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/engine/platform/win32/voodka_engine_file_writer_win32.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/engine/platform/win32/voodka_engine_diagnostics_win32.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_exact.dir/$<CONFIG>"
                           --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_reference.dir/$<CONFIG>"
                          --exact-map "${CMAKE_BINARY_DIR}/VOODKA-$<CONFIG>.map"
@@ -981,10 +990,10 @@ add_executable(engine_audio_runtime_abi_probe
     tools/validate/engine_audio_runtime_abi_probe.cpp
     tools/validate/engine_audio_runtime_abi_probe.asm)
 target_include_directories(engine_audio_runtime_abi_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine/audio")
+    "${CMAKE_SOURCE_DIR}/engine/core/audio")
 set_source_files_properties(tools/validate/engine_audio_runtime_abi_probe.asm
     PROPERTIES OBJECT_DEPENDS
-        "${CMAKE_SOURCE_DIR}/core/engine/audio/engine_audio_runtime_abi.inc")
+        "${CMAKE_SOURCE_DIR}/engine/core/audio/engine_audio_runtime_abi.inc")
 add_test(NAME abi.engine_audio_runtime
          COMMAND engine_audio_runtime_abi_probe)
 
@@ -1078,12 +1087,13 @@ add_test(NAME audio.live_ring
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
 
 # ---- platform layer + assembly core -----------------------------------------
-add_subdirectory(core/engine/assets/xz)
+add_subdirectory(engine/core/assets/xz)
+add_subdirectory(engine/platform/win32)
 add_subdirectory(demo/voodka/content)
 add_subdirectory(core)
 target_link_libraries(v3d_crosscheck PRIVATE voodka_engine_asset_views)
 target_include_directories(v3d_crosscheck PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine/assets")
+    "${CMAKE_SOURCE_DIR}/engine/core/assets")
 
 # Toolset WORLD archive parsing shares Engine's generic borrowed byte-span
 # contract while keeping WORLD.PAS container policy outside Engine and Demo.
@@ -1149,7 +1159,7 @@ add_executable(win32_crash_probe
     tools/validate/win32_crash_probe.cpp)
 target_compile_definitions(win32_crash_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_crash_probe PRIVATE
-    demo/voodka/compatibility core/engine/platform/win32)
+    demo/voodka/compatibility engine/platform/win32)
 target_link_libraries(win32_crash_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.crash_report COMMAND win32_crash_probe)
 set_tests_properties(win32.crash_report PROPERTIES TIMEOUT 10)
@@ -1209,7 +1219,7 @@ target_compile_definitions(win32_timeline_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_ASSEMBLY_PLATFORM=1)
 target_include_directories(win32_timeline_probe PRIVATE
     platform
-    core/engine/platform/win32
+    engine/platform/win32
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_link_libraries(win32_timeline_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.timeline_sink COMMAND win32_timeline_probe)
@@ -1229,10 +1239,10 @@ set_tests_properties(engine.win32_file_writer PROPERTIES TIMEOUT 10)
 # crash reporting does not block on the logger lock held by the faulting call.
 add_executable(engine_diagnostics_reentrancy_probe
     tools/validate/engine_diagnostics_reentrancy_probe.cpp
-    core/engine/platform/win32/engine_log_sink_win32.asm
-    core/engine/platform/win32/engine_crash_filter_win32.asm)
+    engine/platform/win32/engine_log_sink_win32.asm
+    engine/platform/win32/engine_crash_filter_win32.asm)
 target_include_directories(engine_diagnostics_reentrancy_probe PRIVATE
-    core/inc core/engine/platform/win32)
+    core/inc engine/platform/win32)
 target_link_libraries(engine_diagnostics_reentrancy_probe PRIVATE kernel32)
 add_test(NAME engine.win32_crash_lock
          COMMAND engine_diagnostics_reentrancy_probe)
@@ -1242,7 +1252,7 @@ set_tests_properties(engine.win32_crash_lock PROPERTIES TIMEOUT 10)
 # with a hidden real HWND; no renderer or audio endpoint is involved.
 add_executable(engine_window_probe tools/validate/engine_window_probe.cpp)
 target_include_directories(engine_window_probe PRIVATE
-    core/engine/platform/win32)
+    engine/platform/win32)
 target_compile_definitions(engine_window_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(engine_window_probe PRIVATE
@@ -1255,7 +1265,7 @@ set_tests_properties(engine.win32_window PROPERTIES TIMEOUT 15)
 # message path through a hidden real HWND.
 add_executable(engine_input_probe tools/validate/engine_input_probe.cpp)
 target_include_directories(engine_input_probe PRIVATE
-    core/engine/platform/win32)
+    engine/platform/win32)
 target_compile_definitions(engine_input_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(engine_input_probe PRIVATE
@@ -1273,7 +1283,7 @@ target_compile_definitions(win32_arena_probe PRIVATE
 target_include_directories(win32_arena_probe PRIVATE platform)
 target_include_directories(win32_arena_probe PRIVATE
     "${CMAKE_BINARY_DIR}/generated"
-    "${CMAKE_SOURCE_DIR}/core/engine/memory"
+    "${CMAKE_SOURCE_DIR}/engine/core/memory"
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(win32_arena_probe PRIVATE
@@ -1295,7 +1305,7 @@ target_compile_definitions(win32_arena_prefix_probe PRIVATE
 target_include_directories(win32_arena_prefix_probe PRIVATE
     platform
     "${CMAKE_SOURCE_DIR}/core/inc"
-    "${CMAKE_SOURCE_DIR}/core/engine/memory"
+    "${CMAKE_SOURCE_DIR}/engine/core/memory"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(win32_arena_prefix_probe PRIVATE
     voodka_engine_memory_win32_reference
@@ -1316,7 +1326,7 @@ set_tests_properties(win32.arena_prefix PROPERTIES TIMEOUT 10)
 # verifies the exact NASM provider's status/output contract in isolation.
 add_executable(engine_memory_exact_probe
     tools/validate/engine_memory_provider_probe.cpp)
-target_include_directories(engine_memory_exact_probe PRIVATE core/engine/memory)
+target_include_directories(engine_memory_exact_probe PRIVATE engine/core/memory)
 target_compile_definitions(engine_memory_exact_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(engine_memory_exact_probe PRIVATE
@@ -1327,7 +1337,7 @@ set_tests_properties(engine.memory_exact PROPERTIES TIMEOUT 10)
 # Run the same provider contract probe against the C++ reference implementation.
 add_executable(engine_memory_reference_probe
     tools/validate/engine_memory_provider_probe.cpp)
-target_include_directories(engine_memory_reference_probe PRIVATE core/engine/memory)
+target_include_directories(engine_memory_reference_probe PRIVATE engine/core/memory)
 target_compile_definitions(engine_memory_reference_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(engine_memory_reference_probe PRIVATE
@@ -1386,7 +1396,7 @@ add_executable(win32_pause_abi_probe
 target_compile_definitions(win32_pause_abi_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_pause_abi_probe PRIVATE
-    platform core/inc core/eos_replace core/engine/platform/win32
+    platform core/inc core/eos_replace engine/platform/win32
     demo/voodka/compatibility)
 target_link_libraries(win32_pause_abi_probe PRIVATE
     voodka_engine_input_win32 kernel32)
@@ -1401,7 +1411,7 @@ add_executable(demo_pause_reference_probe
 target_compile_definitions(demo_pause_reference_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(demo_pause_reference_probe PRIVATE
-    platform core/inc core/engine/platform/win32
+    platform core/inc engine/platform/win32
     demo/voodka/compatibility)
 target_link_libraries(demo_pause_reference_probe PRIVATE
     voodka_engine_input_win32 kernel32 user32)
@@ -1414,7 +1424,7 @@ add_executable(win32_progress_abi_probe
     tools/validate/win32_progress_abi_probe.cpp
     demo/voodka/timeline/progress.cpp
     demo/voodka/timeline/bridge_progress.asm
-    core/engine/platform/win32/window_title.asm
+    engine/platform/win32/window_title.asm
     core/eos_replace/win32_log_format.asm)
 target_compile_definitions(win32_progress_abi_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_REFERENCE_BUILD=1
@@ -1424,7 +1434,7 @@ target_compile_options(win32_progress_abi_probe PRIVATE
 target_include_directories(win32_progress_abi_probe PRIVATE
     platform core/inc core/eos_replace
     demo/voodka/compatibility
-    core/engine/platform/win32
+    engine/platform/win32
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_link_libraries(win32_progress_abi_probe PRIVATE kernel32)
 add_test(NAME win32.progress_abi COMMAND win32_progress_abi_probe)
@@ -1487,7 +1497,7 @@ add_executable(shared_abi_header_probe
     tools/validate/shared_abi_headers_c.c
     tools/validate/demo_compatibility_abi_header_cpp.cpp)
 target_include_directories(shared_abi_header_probe PRIVATE
-    core/inc core/engine core/engine/memory core/engine/audio core/engine/platform/win32
+    core/inc engine/core engine/core/memory engine/core/audio engine/core/render engine/platform/win32
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
@@ -1501,7 +1511,7 @@ add_executable(shared_abi_layout_probe
     tools/validate/shared_abi_layout_probe.cpp
     tools/validate/shared_abi_layout_constants.asm)
 target_include_directories(shared_abi_layout_probe PRIVATE
-    core/engine/memory core/engine/platform/win32
+    engine/core/memory engine/platform/win32
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4")
 add_test(NAME abi.shared_layout COMMAND shared_abi_layout_probe)
@@ -1517,7 +1527,7 @@ target_compile_definitions(win32_app_host_probe PRIVATE
 target_include_directories(win32_app_host_probe PRIVATE
     platform
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
-    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32")
+    "${CMAKE_SOURCE_DIR}/engine/platform/win32")
 target_link_libraries(win32_app_host_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.app_host COMMAND win32_app_host_probe)
 set_tests_properties(win32.app_host PROPERTIES TIMEOUT 10)
@@ -1532,7 +1542,7 @@ target_compile_definitions(win32_platform_abi_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_platform_abi_probe PRIVATE
     platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace"
-    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32"
+    "${CMAKE_SOURCE_DIR}/engine/platform/win32"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(win32_platform_abi_probe PRIVATE kernel32)
@@ -1548,7 +1558,7 @@ add_executable(processorek_nevosolek_raster_probe
 target_compile_definitions(processorek_nevosolek_raster_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(processorek_nevosolek_raster_probe PRIVATE
     platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace"
-    "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/engine/core"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4")
 set_property(SOURCE demo/voodka/scenes/p4/p4_raster.asm APPEND PROPERTY OBJECT_DEPENDS
@@ -1590,9 +1600,9 @@ add_executable(renderer_water_ripple_step_selftest
 target_compile_definitions(renderer_water_ripple_step_selftest PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(renderer_water_ripple_step_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine")
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
 set_source_files_properties(tools/validate/water_ripple_step_probe.asm PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/core/engine/water_ripple_step.inc")
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/engine/core/render/water_ripple_step.inc")
 add_test(NAME renderer.water_ripple_step
          COMMAND renderer_water_ripple_step_selftest)
 set_tests_properties(renderer.water_ripple_step PROPERTIES TIMEOUT 10)
@@ -1606,11 +1616,12 @@ add_executable(win32_d3d_dispatch_probe
     core/eos_replace/win32_log_format.asm)
 set_source_files_properties(platform/win32_d3d_dispatch.asm PROPERTIES
     OBJECT_DEPENDS
-        "${CMAKE_SOURCE_DIR}/core/engine/render_state.inc")
+        "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc")
 target_compile_definitions(win32_d3d_dispatch_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_d3d_dispatch_probe PRIVATE
-    platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/engine"
-    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32"
+    platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/core/render"
+    "${CMAKE_SOURCE_DIR}/engine/platform/win32"
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(win32_d3d_dispatch_probe PRIVATE kernel32)
@@ -1636,7 +1647,7 @@ set_tests_properties(audio.dispatch PROPERTIES TIMEOUT 10)
 # sorted tick tables before the live audio orchestration consumes it.
 add_executable(audio_lookup_probe
     tools/validate/audio_lookup_probe.cpp
-    core/engine/audio/engine_audio_lower_bound.asm)
+    engine/core/audio/engine_audio_lower_bound.asm)
 target_compile_definitions(audio_lookup_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(audio_lookup_probe PRIVATE kernel32)
 add_test(NAME audio.lookup COMMAND audio_lookup_probe)
@@ -1646,9 +1657,9 @@ set_tests_properties(audio.lookup PROPERTIES TIMEOUT 10)
 # publish/increment/acknowledgement loop with a real Win32 helper thread.
 add_executable(audio_sync_probe
     tools/validate/audio_sync_probe.cpp
-    core/engine/platform/win32/audio_sync.asm)
+    engine/platform/win32/audio_sync.asm)
 target_compile_definitions(audio_sync_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(audio_sync_probe PRIVATE platform core/engine/audio)
+target_include_directories(audio_sync_probe PRIVATE platform engine/core/audio)
 target_link_libraries(audio_sync_probe PRIVATE kernel32)
 add_test(NAME audio.sync COMMAND audio_sync_probe)
 set_tests_properties(audio.sync PROPERTIES TIMEOUT 10)
@@ -1657,10 +1668,10 @@ set_tests_properties(audio.sync PROPERTIES TIMEOUT 10)
 # acknowledgement, ring flush, prebuffer, and resume across real Win32 workers.
 add_executable(audio_seek_probe
     tools/validate/audio_seek_probe.cpp
-    core/engine/platform/win32/audio_seek_transaction.asm
-    core/engine/platform/win32/audio_sync.asm)
+    engine/platform/win32/audio_seek_transaction.asm
+    engine/platform/win32/audio_sync.asm)
 target_compile_definitions(audio_seek_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(audio_seek_probe PRIVATE core/engine/audio)
+target_include_directories(audio_seek_probe PRIVATE engine/core/audio)
 target_link_libraries(audio_seek_probe PRIVATE kernel32)
 add_test(NAME audio.seek COMMAND audio_seek_probe)
 set_tests_properties(audio.seek PROPERTIES TIMEOUT 10)
@@ -1672,7 +1683,7 @@ add_executable(audio_controller_probe
     platform/audio_controller.asm)
 target_compile_definitions(audio_controller_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_controller_probe PRIVATE
-    core/inc core/engine/audio core/engine/platform/win32)
+    core/inc engine/core/audio engine/platform/win32)
 target_link_libraries(audio_controller_probe PRIVATE kernel32)
 add_test(NAME audio.controller COMMAND audio_controller_probe)
 set_tests_properties(audio.controller PROPERTIES TIMEOUT 10)
@@ -1684,7 +1695,7 @@ add_executable(audio_lifecycle_probe
     platform/audio_lifecycle.asm)
 target_compile_definitions(audio_lifecycle_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_lifecycle_probe PRIVATE
-    core/inc core/engine/audio core/engine/platform/win32)
+    core/inc engine/core/audio engine/platform/win32)
 target_link_libraries(audio_lifecycle_probe PRIVATE kernel32)
 add_test(NAME audio.lifecycle COMMAND audio_lifecycle_probe)
 set_tests_properties(audio.lifecycle PROPERTIES TIMEOUT 10)
@@ -1696,7 +1707,7 @@ add_executable(audio_seek_controller_probe
     platform/audio_seek_controller.asm)
 target_compile_definitions(audio_seek_controller_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_seek_controller_probe PRIVATE
-    core/inc core/engine/audio core/engine/platform/win32)
+    core/inc engine/core/audio engine/platform/win32)
 target_link_libraries(audio_seek_controller_probe PRIVATE kernel32)
 add_test(NAME audio.seek_controller COMMAND audio_seek_controller_probe)
 set_tests_properties(audio.seek_controller PROPERTIES TIMEOUT 10)
@@ -1707,15 +1718,15 @@ set_tests_properties(audio.seek_controller PROPERTIES TIMEOUT 10)
 # probes.
 add_executable(engine_audio_runtime_probe
     tools/validate/engine_audio_runtime_probe.cpp
-    core/engine/platform/win32/audio_runtime_state.asm
-    core/engine/platform/win32/audio_runtime.asm
-    core/engine/platform/win32/audio_runtime_control.asm
-    core/engine/platform/win32/audio_runtime_query.asm
-    core/engine/platform/win32/audio_runtime_seek.asm
-    core/engine/audio/engine_audio_lower_bound.asm)
+    engine/platform/win32/audio_runtime_state.asm
+    engine/platform/win32/audio_runtime.asm
+    engine/platform/win32/audio_runtime_control.asm
+    engine/platform/win32/audio_runtime_query.asm
+    engine/platform/win32/audio_runtime_seek.asm
+    engine/core/audio/engine_audio_lower_bound.asm)
 target_compile_definitions(engine_audio_runtime_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(engine_audio_runtime_probe PRIVATE
-    core/inc core/engine/audio core/engine/platform/win32)
+    core/inc engine/core/audio engine/platform/win32)
 target_link_libraries(engine_audio_runtime_probe PRIVATE kernel32)
 add_test(NAME audio.engine_runtime COMMAND engine_audio_runtime_probe)
 set_tests_properties(audio.engine_runtime PROPERTIES TIMEOUT 10)
@@ -1725,17 +1736,17 @@ set_tests_properties(audio.engine_runtime PROPERTIES TIMEOUT 10)
 add_executable(demo_timing_adapter_probe
     tools/validate/demo_timing_adapter_probe.cpp
     demo/voodka/timeline/demo_timing_adapter.asm
-    core/engine/platform/win32/engine_timer_win32.asm)
+    engine/platform/win32/engine_timer_win32.asm)
 set_source_files_properties(
     demo/voodka/timeline/demo_timing_adapter.asm
-    core/engine/platform/win32/engine_timer_win32.asm
+    engine/platform/win32/engine_timer_win32.asm
     PROPERTIES OBJECT_DEPENDS
-        "${CMAKE_SOURCE_DIR}/core/engine/platform/win32/engine_timer_abi.inc")
+        "${CMAKE_SOURCE_DIR}/engine/platform/win32/engine_timer_abi.inc")
 target_compile_definitions(demo_timing_adapter_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(demo_timing_adapter_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/core/inc"
-    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32"
+    "${CMAKE_SOURCE_DIR}/engine/platform/win32"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_link_libraries(demo_timing_adapter_probe PRIVATE kernel32)
@@ -1744,13 +1755,13 @@ set_tests_properties(timer.asm_probe PROPERTIES TIMEOUT 10)
 
 add_executable(engine_timer_probe
     tools/validate/engine_timer_probe.cpp
-    core/engine/platform/win32/engine_timer_win32.asm)
+    engine/platform/win32/engine_timer_win32.asm)
 set_source_files_properties(
-    core/engine/platform/win32/engine_timer_win32.asm
+    engine/platform/win32/engine_timer_win32.asm
     PROPERTIES OBJECT_DEPENDS
-        "${CMAKE_SOURCE_DIR}/core/engine/platform/win32/engine_timer_abi.inc")
+        "${CMAKE_SOURCE_DIR}/engine/platform/win32/engine_timer_abi.inc")
 target_include_directories(engine_timer_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32")
+    "${CMAKE_SOURCE_DIR}/engine/platform/win32")
 target_compile_definitions(engine_timer_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(engine_timer_probe PRIVATE kernel32)
@@ -1760,15 +1771,15 @@ set_tests_properties(engine.win32_timer PROPERTIES TIMEOUT 10)
 add_executable(demo_timer_reference_probe
     tools/validate/demo_timer_reference_probe.cpp
     demo/voodka/timeline/timer_reference.cpp
-    core/engine/platform/win32/engine_timer_win32.asm)
+    engine/platform/win32/engine_timer_win32.asm)
 set_source_files_properties(
-    core/engine/platform/win32/engine_timer_win32.asm
+    engine/platform/win32/engine_timer_win32.asm
     PROPERTIES OBJECT_DEPENDS
-        "${CMAKE_SOURCE_DIR}/core/engine/platform/win32/engine_timer_abi.inc")
+        "${CMAKE_SOURCE_DIR}/engine/platform/win32/engine_timer_abi.inc")
 target_include_directories(demo_timer_reference_probe PRIVATE
     platform
     "${CMAKE_SOURCE_DIR}/core/inc"
-    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32"
+    "${CMAKE_SOURCE_DIR}/engine/platform/win32"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_compile_definitions(demo_timer_reference_probe PRIVATE
@@ -1870,9 +1881,9 @@ set_tests_properties(bridge.log PROPERTIES TIMEOUT 10)
 # and Win32 CreateThread/WaitForSingleObject/CloseHandle ownership.
 add_executable(audio_workers_probe
     tools/validate/audio_workers_probe.cpp
-    core/engine/platform/win32/audio_workers.asm)
+    engine/platform/win32/audio_workers.asm)
 target_compile_definitions(audio_workers_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(audio_workers_probe PRIVATE core/engine/audio)
+target_include_directories(audio_workers_probe PRIVATE engine/core/audio)
 target_link_libraries(audio_workers_probe PRIVATE kernel32)
 add_test(NAME audio.workers COMMAND audio_workers_probe)
 set_tests_properties(audio.workers PROPERTIES TIMEOUT 10)
@@ -1892,7 +1903,7 @@ add_test(NAME d3d11.asm_probe COMMAND d3d11_asm_probe)
 add_executable(d3d11_asm_present_probe tools/validate/d3d11_asm_present_probe.cpp)
 target_compile_definitions(d3d11_asm_present_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(d3d11_asm_present_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine")
+    "${CMAKE_SOURCE_DIR}/engine/core")
 target_link_libraries(d3d11_asm_present_probe PRIVATE
     voodka_runtime_test_support d3d11 dxgi ole32 user32 gdi32
 )
@@ -1902,8 +1913,8 @@ add_executable(engine_d3d11_presenter_abi_probe
     tools/validate/engine_d3d11_presenter_abi_probe.c
     tools/validate/engine_d3d11_presenter_abi_probe.cpp)
 target_include_directories(engine_d3d11_presenter_abi_probe PRIVATE
-    core/engine
-    core/engine/platform/win32)
+    engine/core engine/core/render
+    engine/platform/win32)
 add_test(NAME engine.d3d11_presenter_abi
     COMMAND engine_d3d11_presenter_abi_probe)
 set_tests_properties(engine.d3d11_presenter_abi PROPERTIES TIMEOUT 10)
@@ -1915,8 +1926,8 @@ add_executable(engine_d3d11_presenter_probe
 target_compile_definitions(engine_d3d11_presenter_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(engine_d3d11_presenter_probe PRIVATE
-    core/engine
-    core/engine/platform/win32)
+    engine/core
+    engine/platform/win32)
 target_link_libraries(engine_d3d11_presenter_probe PRIVATE
     voodka_engine_d3d11_presenter_win32 ole32 user32)
 add_test(NAME engine.d3d11_presenter_live
@@ -1928,7 +1939,7 @@ add_executable(presentation_layout_test
 target_compile_definitions(presentation_layout_test PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(presentation_layout_test PRIVATE
-    core/engine/render)
+    engine/core/render)
 add_test(NAME presentation.layout COMMAND presentation_layout_test)
 set_tests_properties(presentation.layout PROPERTIES TIMEOUT 10)
 
@@ -1956,7 +1967,7 @@ target_compile_definitions(audio_thread_asm_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_thread_asm_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate"
-    core/engine/audio core/engine/platform/win32)
+    engine/core/audio engine/platform/win32)
 target_link_libraries(audio_thread_asm_probe PRIVATE
     voodka_engine_win32 ole32 kernel32)
 add_test(NAME audio.thread_asm_probe COMMAND audio_thread_asm_probe)
@@ -1976,7 +1987,7 @@ target_compile_definitions(audio_pcm_thread_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_pcm_thread_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate"
-    core/engine/audio core/engine/platform/win32)
+    engine/core/audio engine/platform/win32)
 target_link_libraries(audio_pcm_thread_probe PRIVATE
     voodka_engine_win32 ole32 kernel32)
 add_test(NAME audio.pcm_thread_probe
@@ -1996,7 +2007,7 @@ target_compile_definitions(audio_live_wasapi_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_live_wasapi_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate"
-    core/engine/audio core/engine/platform/win32)
+    engine/core/audio engine/platform/win32)
 target_link_libraries(audio_live_wasapi_probe PRIVATE
     voodka_engine_win32 ole32 kernel32)
 add_test(NAME audio.live_wasapi_probe

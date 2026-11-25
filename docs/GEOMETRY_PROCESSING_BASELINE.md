@@ -365,7 +365,7 @@ At the original P3 extraction, `enhanced_geometry_math.h/.cpp` owned camera
 clip distances, outcodes, polygon clipping, checked projection quantization,
 edge arithmetic, and one-time triangle-plane setup. E05f has since moved the
 generic code to Engine.Render.Geometry in
-`port/core/engine/render/geometry_pipeline.h/.cpp`; VOODKA's Euler transform
+`port/engine/core/render/geometry_pipeline.h/.cpp`; VOODKA's Euler transform
 and projection factories now live in Demo.Reference at
 `port/demo/voodka/reference/scene_geometry_policy.h/.cpp`. The Engine contract
 requires explicit projection values and caller-supplied side-plane equations.

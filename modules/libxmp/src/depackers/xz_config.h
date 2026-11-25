@@ -13,7 +13,7 @@
 #ifdef VOODKA_XZ_MINIMAL
 
 /* The no-CRT VOODKA image supplies its own allocator and byte primitives. */
-#include "../../../../port/core/engine/assets/xz/xz_decoder_runtime.h"
+#include "../../../../port/engine/core/assets/xz/xz_decoder_runtime.h"
 
 #else
 

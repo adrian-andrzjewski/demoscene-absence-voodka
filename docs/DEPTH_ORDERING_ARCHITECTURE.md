@@ -93,7 +93,7 @@ published step and its policy.
 | Scene state, retrace, presentation | Setup/update/wait/present steps | Source/timeline order | Source/timeline order | No depth access |
 
 The enhanced 3D material records do not expose alpha or cutout flags
-([`VoodkaRenderMaterialViewV1`](../port/core/engine/render_state.h#L378)), and
+([`VoodkaRenderMaterialViewV1`](../port/engine/core/render/render_state.h#L378)), and
 the triangle rasterizer shades and stores every covered sample
 ([`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp#L5414)). It
 treats sampled palette indices as color rather than discarding index zero.
@@ -199,7 +199,7 @@ and side planes before perspective division.
 
 The exact port keeps these compatibility contracts. The P2/P5 world sorter in
 the Demo adapter [`vr_visibility_compat.asm`](../port/demo/voodka/scenes/shared_vr/vr_visibility_compat.asm#L49)
-calls Engine.Core [`stable_depth_sort_q15.asm`](../port/core/engine/math/stable_depth_sort_q15.asm#L16), a stable insertion sort over
+calls Engine.Core [`stable_depth_sort_q15.asm`](../port/engine/core/math/stable_depth_sort_q15.asm#L16), a stable insertion sort over
 `(int16)low16(zet) >> shift`, using the profile's direction. Its worst case is
 O(n²), compared with four radix passes in DOS. The measured scene sizes are
 small (212 world records in P2 and 45 in P5), so this is bounded work; face

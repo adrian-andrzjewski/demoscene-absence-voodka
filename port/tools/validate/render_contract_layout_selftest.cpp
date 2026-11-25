@@ -1,6 +1,6 @@
 // render_contract_layout_selftest.cpp - compare the C and NASM render ABIs.
 
-#include "../../core/engine/render_state.h"
+#include "../../engine/core/render/render_state.h"
 #include "../../demo/voodka/render/demo_render_contract.h"
 #include "../../demo/voodka/render/demo_scene_ids.h"
 #include "../../demo/voodka/timeline/scene_catalog.h"

@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#include "../core/engine/render/texture_triangle_rasterizer.h"
+#include "../engine/core/render/texture_triangle_rasterizer.h"
 #include "../demo/voodka/render/demo_render_contract.h"
 #include "../demo/voodka/render/demo_scene_ids.h"
 

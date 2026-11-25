@@ -47,8 +47,8 @@ Primary sources (all in `demoscene-absence-voodka-master/`):
 | `CODE/WORLD/WORLD.ASM`, `CODE/WORLD/WORLD.V3D` | object-authoring harness + a dev snapshot of the torus ustep village (P5) world |
 | `VIRTUAL/OBJECTS/WORLD.PAS` (+ `WORLD`) | VIRTUAL object archive packer + archive |
 
-Port mirrors (in `port/`): generic `core/engine/{vprep,vrot,vvis,cammat,
-loader,mrotate,persp,txtr,normals}.asm`; Demo shared traversal/draw in
+Port mirrors (in `port/`): generic Engine kernels under
+`engine/core/{math,render}/`; Demo shared traversal/draw in
 `demo/voodka/scenes/shared_vr/{p2loop,p2draw,world_profile}.asm`; P2 camera,
 world, and table data in `demo/voodka/scenes/p2/`; P5 world/camera data and
 water/drop-table code in `demo/voodka/scenes/p5/`.
@@ -584,13 +584,13 @@ indirection.
 | Camera path torus ustep village (P5) | `P5/TRASA.!` (3876) | `demo/voodka/scenes/p5/p5_trasa.inc` | byte-identical |
 | Still cams swiatynia city (P2) | `P2/WIDOKI` (64) | `demo/voodka/scenes/p2/p2widoki.inc` | byte-identical |
 | Obj prepare | `VIRTUAL.INC PrepareObjectVirtual` | `demo/voodka/scenes/shared_vr/vr_object_prepare.asm` | fidelity port; Demo V3D/camera policy |
-| Obj rotate/transform | `MROTATE.PM` + `PLE2` | Demo adapter `demo/voodka/scenes/shared_vr/engine_math_compat.asm`; Engine kernels `core/engine/math/fixed_rotation_q15.asm`, `rotation_q15.asm`, `xyz_transform_q15.asm` | fidelity port through bounded Engine APIs |
-| Camera matrix | `VIRTUAL.INC MakeCameraMatrix` (SMC) | Demo camera state `vr_compatibility_state.asm`; adapter `engine_math_compat.asm`; Engine kernel `core/engine/math/camera_matrix_q15.asm` | arithmetic-identical; state and call policy stay Demo-owned |
-| Visibility | `VIRTUAL.INC CalculateVisiblating` | Demo adapter `demo/voodka/scenes/shared_vr/vr_visibility_compat.asm`; Engine kernel `core/engine/math/visibility_q15.asm` | identical (shrd-15) through explicit inputs |
-| World sort | `VIRSORT.PM VirSort` (P2 shift 0 / P5 shift 4) | Demo adapter `vr_visibility_compat.asm`; Engine kernel `core/engine/math/stable_depth_sort_q15.asm` | same shifted signed-low16 key; stable profile-selected direction |
+| Obj rotate/transform | `MROTATE.PM` + `PLE2` | Demo adapter `demo/voodka/scenes/shared_vr/engine_math_compat.asm`; Engine kernels `engine/core/math/fixed_rotation_q15.asm`, `rotation_q15.asm`, `xyz_transform_q15.asm` | fidelity port through bounded Engine APIs |
+| Camera matrix | `VIRTUAL.INC MakeCameraMatrix` (SMC) | Demo camera state `vr_compatibility_state.asm`; adapter `engine_math_compat.asm`; Engine kernel `engine/core/math/camera_matrix_q15.asm` | arithmetic-identical; state and call policy stay Demo-owned |
+| Visibility | `VIRTUAL.INC CalculateVisiblating` | Demo adapter `demo/voodka/scenes/shared_vr/vr_visibility_compat.asm`; Engine kernel `engine/core/math/visibility_q15.asm` | identical (shrd-15) through explicit inputs |
+| World sort | `VIRSORT.PM VirSort` (P2 shift 0 / P5 shift 4) | Demo adapter `vr_visibility_compat.asm`; Engine kernel `engine/core/math/stable_depth_sort_q15.asm` | same shifted signed-low16 key; stable profile-selected direction |
 | Projection | `PERSP.PM` | `demo/voodka/scenes/shared_vr/vr_project_vertices.asm` | identical; fixed VOODKA camera projection |
 | Draw dispatch | `OBJECTS.PM DrawZielonyLudek` | `demo/voodka/scenes/shared_vr/p2draw.asm` | fidelity port (+trace mode) |
-| Texture mapper | `TXTR.ASM tm_face` | `core/engine/render/texture_triangle_rasterizer.asm` | legacy scan conversion; frame width, height, and pitch come from the Engine render context |
+| Texture mapper | `TXTR.ASM tm_face` | `engine/core/render/texture_triangle_rasterizer.asm` | legacy scan conversion; frame width, height, and pitch come from the Engine render context |
 | World render loop | `P2.AS^`/`P5.AS^` inline | `demo/voodka/scenes/shared_vr/p2loop.asm vk_vr_world_render_frame_profiled` | fidelity port with explicit P2/P5 layout profiles; legacy ABI wrapper retained |
 | swiatynia city (P2) water stage | `P2/WATER/WATER.PM` | `demo/voodka/scenes/p2/water.p2.inc` | faithful (2026-08-05 rewrite) |
 | torus ustep village (P5) water RTT + mirror | `P5/WATER.PM` + `P5.AS^` rysujCiulusa/mirror | `core/parts/p5.asm` + `demo/voodka/scenes/p5/water.p5.inc` | faithful (mirror + drawWater + tex0 polygon) |
@@ -659,7 +659,7 @@ v/f counts match the documented format.
   C/NASM record declared by `port/demo/voodka/render/demo_render_contract.h`
   and `demo_render_contract.inc`. `port/demo/voodka/scenes/shared_vr/world_profile.asm`
   owns immutable P2/P5 descriptors; the generic frame and worker records it
-  borrows remain Engine-owned in `port/core/engine/render_state.h/.inc`. The
+  borrows remain Engine-owned in `port/engine/core/render/render_state.h/.inc`. The
   profiled loop validates record offsets/stride,
   object/texture table strides and slot counts, sort policy, and the 256-record
   worker bound once per frame, then caches values in the existing worker

@@ -887,4 +887,4 @@ docs/WORLD_ARCHITECTURE.md.
 | nad czerwonym lampa (P8) geometry | CODE/DATAS/SW_* and OB_*.INC | port/core/parts/p8_*.inc |
 | processorek Nevosolek (P4) camera | CODE/P4/TRASA.DAT, archive 74 | data/vodka.dat |
 | nad czerwonym lampa (P8) camera | CODE/COMS/TRASA.DAT, archive 75 | data/vodka.dat |
-| Shared raster/normal/sort primitives | CODE/INC/ENGINE.INC and linked engine objects | port/core/engine |
+| Shared raster/normal/sort primitives | CODE/INC/ENGINE.INC and linked engine objects | port/engine/core |

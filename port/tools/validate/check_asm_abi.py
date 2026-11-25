@@ -23,14 +23,14 @@ DECORATED_RE = re.compile(r"^(?:\?|_Z|_GLOBAL__|_imp_\?)|@@")
 DIRECTIVE_RE = re.compile(r"^\s*(extern|global)\s+(.+?)\s*$", re.IGNORECASE)
 COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
 ENGINE_ABI_HEADERS = (
-    Path("port/core/engine/memory/engine_memory_abi.h"),
-    Path("port/core/engine/platform/win32/engine_indexed_presenter.h"),
-    Path("port/core/engine/platform/win32/engine_window_title.h"),
-    Path("port/core/engine/platform/win32/engine_file_writer.h"),
-    Path("port/core/engine/platform/win32/engine_diagnostics_win32.h"),
-    Path("port/core/engine/platform/win32/engine_window.h"),
-    Path("port/core/engine/platform/win32/engine_input_win32.h"),
-    Path("port/core/engine/platform/win32/engine_timer_win32.h"),
+    Path("port/engine/core/memory/engine_memory_abi.h"),
+    Path("port/engine/platform/win32/engine_indexed_presenter.h"),
+    Path("port/engine/platform/win32/engine_window_title.h"),
+    Path("port/engine/platform/win32/engine_file_writer.h"),
+    Path("port/engine/platform/win32/engine_diagnostics_win32.h"),
+    Path("port/engine/platform/win32/engine_window.h"),
+    Path("port/engine/platform/win32/engine_input_win32.h"),
+    Path("port/engine/platform/win32/engine_timer_win32.h"),
 )
 DEMO_ABI_HEADERS = (
     Path("port/demo/voodka/compatibility/demo_product_abi.h"),
@@ -80,8 +80,9 @@ def nasm_declarations(root: Path) -> tuple[dict[str, list[str]], dict[str, list[
     imports: dict[str, list[str]] = defaultdict(list)
     providers: dict[str, list[str]] = defaultdict(list)
     decorated: list[str] = []
-    roots = (root / "port" / "core", root / "port" / "platform",
-             root / "port" / "demo", root / "port" / "tools" / "validate")
+    roots = (root / "port" / "engine", root / "port" / "core",
+             root / "port" / "platform", root / "port" / "demo",
+             root / "port" / "tools" / "validate")
     for base in roots:
         if not base.is_dir():
             continue
@@ -147,8 +148,8 @@ def c_linkage_ranges(text: str) -> list[tuple[int, int]]:
 
 def shared_header_declarations(root: Path) -> dict[str, list[str]]:
     declarations: dict[str, list[str]] = defaultdict(list)
-    roots = (root / "port" / "core", root / "port" / "platform",
-             root / "port" / "demo")
+    roots = (root / "port" / "engine", root / "port" / "core",
+             root / "port" / "platform", root / "port" / "demo")
     for base in roots:
         for path in sorted((*base.rglob("*.h"), *base.rglob("*.hpp"))):
             text = clean_header(path.read_text(encoding="utf-8-sig"))
@@ -273,8 +274,8 @@ def demo_compatibility_boundary_failures(
 
 def production_cpp_references(root: Path) -> set[str]:
     names: set[str] = set()
-    roots = (root / "port" / "core", root / "port" / "platform",
-             root / "port" / "demo")
+    roots = (root / "port" / "engine", root / "port" / "core",
+             root / "port" / "platform", root / "port" / "demo")
     for base in roots:
         for path in sorted((*base.rglob("*.c"), *base.rglob("*.cc"), *base.rglob("*.cpp"), *base.rglob("*.cxx"))):
             text = clean_header(path.read_text(encoding="utf-8-sig"))
@@ -284,8 +285,9 @@ def production_cpp_references(root: Path) -> set[str]:
 
 def assembly_call_sites(root: Path) -> dict[str, list[str]]:
     calls: dict[str, list[str]] = defaultdict(list)
-    roots = (root / "port" / "core", root / "port" / "platform",
-             root / "port" / "demo", root / "port" / "tools" / "validate")
+    roots = (root / "port" / "engine", root / "port" / "core",
+             root / "port" / "platform", root / "port" / "demo",
+             root / "port" / "tools" / "validate")
     call_re = re.compile(r"^\s*(call|jmp)\s+(?:near\s+)?([A-Za-z_.$?@][A-Za-z0-9_.$?@]*)\b", re.IGNORECASE)
     for base in roots:
         if not base.is_dir():

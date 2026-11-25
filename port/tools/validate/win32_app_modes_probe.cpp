@@ -116,8 +116,9 @@ extern "C" void vk_app_log_cpu_renderer_impl(int selectedOrError,
     g.cpuRendererRequest = requestedMode;
 }
 
-extern "C" void asm_install_crash_filter() {
+extern "C" int32_t vk_demo_install_crash_filter_v1() {
     g.crashFilter++;
+    return 1;
 }
 
 extern "C" int DemoStart32(uint8_t* arenaBase, uint64_t arenaSize) {

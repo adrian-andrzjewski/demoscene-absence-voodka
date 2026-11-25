@@ -281,7 +281,7 @@ records an A/V timeline under
 repeats the packaged P4 smoke three times, then cleans up the temporary package.
 
 The exact and reference products use the shared Engine provider in
-`core/engine/platform/win32/engine_window_win32.cpp` for class registration,
+`engine/platform/win32/engine_window_win32.cpp` for class registration,
 monitor-aware geometry, HWND creation/destruction, WndProc translation, and
 message dispatch. Exact host code and `app.cpp` retain product configuration;
 the Demo callback adapter translates key/pause/quit events into existing Demo
@@ -293,7 +293,7 @@ through the `VoodkaDemoEntryFn` callback declared in `platform/demo_entry.h`;
 the shipped image does not use CRT/STL initialization. Production raw command
 line storage remains in the host/mode assembly. Engine owns the low-level file,
 log-sink, and generic exception-filter services in
-`core/engine/platform/win32/engine_file_writer.asm`,
+`engine/platform/win32/engine_file_writer.asm`,
 `engine_log_sink_win32.asm`, and `engine_crash_filter_win32.asm`. The exact Demo
 adapters in `demo/voodka/compatibility/demo_logging_win32.asm` and
 `demo_crash_report.asm` select `voodka.log`, keep the session/crash formatting,

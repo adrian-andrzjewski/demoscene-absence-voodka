@@ -1,7 +1,7 @@
 #ifndef VOODKA_DEMO_RENDER_CONTRACT_H
 #define VOODKA_DEMO_RENDER_CONTRACT_H
 
-#include "../../../core/engine/render_state.h"
+#include "../../../engine/core/render/render_state.h"
 
 #ifdef __cplusplus
 extern "C" {
