@@ -34,6 +34,35 @@ $ErrorActionPreference = "Stop"
 # Capture Python before VsDevCmd replaces PATH. Only product areas that embed
 # the compressed runtime payload require the standard-library LZMA2 compressor.
 $pythonExecutable = (Get-Command python.exe -ErrorAction SilentlyContinue).Source
+$root = Split-Path -Parent $PSScriptRoot
+$port = Join-Path $root "port"
+$buildDir = Join-Path $port "build"
+$gitExecutable = (Get-Command git.exe -ErrorAction SilentlyContinue).Source
+
+# -Clean removes the complete build root, including ignored captures and local
+# worktrees if they are nested there. Refuse before mutating anything when a
+# registered worktree would be removed by that operation.
+if ($Clean -and (Test-Path -LiteralPath $buildDir)) {
+    if (-not $gitExecutable) {
+        throw "-Clean requires Git so it can protect linked worktrees below $buildDir. No files were changed."
+    }
+    $worktreeList = & $gitExecutable -C $root worktree list --porcelain
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not inspect linked worktrees; refusing -Clean. No files were changed."
+    }
+    $buildPrefix = [System.IO.Path]::GetFullPath($buildDir).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+    $nestedWorktrees = @(
+        $worktreeList |
+            Where-Object { $_.StartsWith("worktree ", [System.StringComparison]::Ordinal) } |
+            ForEach-Object { [System.IO.Path]::GetFullPath($_.Substring(9)) } |
+            Where-Object { $_.StartsWith($buildPrefix, [System.StringComparison]::OrdinalIgnoreCase) }
+    )
+    if ($nestedWorktrees.Count -gt 0) {
+        $paths = $nestedWorktrees -join [Environment]::NewLine
+        throw "-Clean refused because registered Git worktree(s) are below port/build:`n$paths`nMove or remove them with git worktree before cleaning. No files were changed."
+    }
+}
+
 $payloadAreas = @("All", "Exact", "Reference", "Validation")
 if (-not $pythonExecutable -and $Area -in $payloadAreas) {
     throw "Python 3 is required for -Area $Area because it embeds the compressed runtime payload."
@@ -79,11 +108,6 @@ if ($Test) {
         throw "Choose -TestSuite Unit, Integration, All, or Viewers for -Area All."
     }
 }
-# Repo root derived from this script's location (port/build.ps1 -> repo root);
-# keeps the build relocatable across machines/checkouts.
-$root = Split-Path -Parent $PSScriptRoot
-$port = Join-Path $root "port"
-$buildDir = Join-Path $port "build"
 $EXE_PATH = $env:COMSPEC
 
 # ---- locate VS instance via vswhere ----------------------------------------
@@ -133,19 +157,21 @@ if (-not (Test-Path $devcmd)) {
 }
 
 # ---- import VS x64 environment into this process & children ---------------
-$importFile = Join-Path $port "build_vs_env.cmd"
+if ($Clean -and (Test-Path -LiteralPath $buildDir)) {
+    Remove-Item -LiteralPath $buildDir -Recurse -Force
+}
 New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
+
+$invocationId = [Guid]::NewGuid().ToString("N")
+$tempRoot = [System.IO.Path]::GetTempPath()
+$importFile = Join-Path $tempRoot "voodka2-vsenv-$invocationId.cmd"
+$driver = Join-Path $tempRoot "voodka2-build-$invocationId.cmd"
 $inner = @"
 @echo off
 call "$devcmd" -arch=x64 -host_arch=x64
 if errorlevel 1 exit /b 1
 "@
 $inner | Set-Content -LiteralPath $importFile -Encoding Ascii
-
-if ($Clean -and (Test-Path $buildDir)) {
-    Remove-Item -LiteralPath $buildDir -Recurse -Force
-}
-New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 
 # ---- configure + build via cmd so VsDevCmd env propagates ------------------
 $cmakeD = Join-Path $buildDir $Config
@@ -201,7 +227,13 @@ if ($Test) {
     }
     $scriptLines += 'if errorlevel 1 exit /b 1'
 }
-$driver = Join-Path $buildDir "run_build.cmd"
 $scriptLines | Set-Content -LiteralPath $driver -Encoding Ascii
-& $EXE_PATH /d /c $driver
-exit $LASTEXITCODE
+try {
+    & $EXE_PATH /d /c $driver
+    $buildExitCode = $LASTEXITCODE
+}
+finally {
+    Remove-Item -LiteralPath $driver -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $importFile -Force -ErrorAction SilentlyContinue
+}
+exit $buildExitCode

@@ -312,6 +312,12 @@ decoding, water tables, tracker/mixer PCM, WASAPI lifecycle, timeline behavior,
 shutdown, relocation hygiene, and asset-viewer parsing. See
 [`docs/BUILDING.md`](docs/BUILDING.md) for suite definitions and labels.
 
+`-Clean` removes the complete ignored `port/build/` tree, including locally
+retained captures and logs. With an existing build tree it uses Git to inspect
+registered worktrees and refuses if one is nested there; move or remove those
+worktrees explicitly before requesting a clean build. Normal builds do not
+need this preflight.
+
 If configuring CMake manually, pass the vendored assembler explicitly, and
 use the generator that matches your Visual Studio major version
 (`Visual Studio 17 2022` for VS2022, `Visual Studio 18 2026` for VS2026):

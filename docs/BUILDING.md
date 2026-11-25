@@ -31,7 +31,7 @@ cd port
 .\build.ps1 -Config Release -Test    # build + run the portable unit suite
 .\build.ps1 -Config Release -Test -TestSuite Integration # runtime suite
 .\build.ps1 -Config Release -Test -TestSuite All # complete local matrix
-.\build.ps1 -Clean                   # wipe port/build first
+.\build.ps1 -Clean                   # remove local build/evidence tree (guarded)
 ```
 
 Area profiles build named target closures from the shared CMake configure:
@@ -63,6 +63,11 @@ Viewers profile selects `area-viewers`. These labels are orthogonal to Unit,
 Integration, desktop, D3D11, WASAPI, parity, and performance labels. Raw CTest
 without filters still runs every registered test, including
 `presentation.layout`.
+
+`-Clean` removes all of `port/build/`, including ignored captures, reports, and
+packages. The script checks registered Git worktrees first and refuses without
+changing files if any worktree is nested there. With an existing build tree,
+this preflight requires Git on `PATH`; ordinary builds and tests do not.
 
 ### Current CMake ownership targets
 
