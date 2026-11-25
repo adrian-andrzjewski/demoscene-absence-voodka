@@ -1,4 +1,4 @@
-; toonel.asm - pure tunnel-table filler, extracted so boot and the CTest can
+; tunnel_table_generator.asm - pure tunnel-table filler, extracted so boot and the CTest can
 ; both call it. Faithful NASM x64 port of DEMO.AS^ makeTableToonel's core
 ; computation, presented as a clean Win64 C ABI:
 ;

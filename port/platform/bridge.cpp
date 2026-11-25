@@ -88,7 +88,7 @@ void vk_app_log_demo_start(uint64_t arenaBase) {
 }
 
 // Production startup coordinator adapters.  The service order, checkpoints,
-// and ordinary failure branches live in win32_app_startup.asm; each wrapper
+// and ordinary failure branches live in demo_host_startup.asm; each wrapper
 // keeps one existing platform operation behind an explicit C ABI boundary.
 void vk_app_progress_init(void* hwnd) { vk::progressInit(hwnd); }
 int vk_app_input_init(void* hwnd) { return vk::inputInit(hwnd) ? 1 : 0; }
@@ -185,7 +185,7 @@ uint64_t vk_timer_get_qpc_us() {
 
 #if !defined(VOODKA_ASSEMBLY_PLATFORM)
 // Production shutdown coordinator ABI. The order is owned by
-// win32_shutdown.asm; these wrappers keep each existing subsystem teardown
+// demo_shutdown.asm; these wrappers keep each existing subsystem teardown
 // implementation unchanged and independently testable.
 uint32_t vk_shutdown_input()   { return vk::inputShutdown() ? 0u : 1u; }
 void vk_shutdown_audio()       { vk::audioShutdown(); }

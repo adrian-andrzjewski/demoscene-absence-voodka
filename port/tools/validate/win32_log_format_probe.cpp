@@ -110,8 +110,8 @@ int main() {
     const int t = formatAssembly(tiny, sizeof tiny, "abcdefghijk");
     if (t != 7 || std::strcmp(tiny, "abcdefg") != 0) return 5;
 
-    // ---- perf.asm report formatting (Phase-0 stage timing) ----------------
-    // The end-of-run perf report in core/eos_replace/perf.asm formats its
+    // ---- demo_stage_profiler.asm report formatting (Phase-0 stage timing) ----------------
+    // The end-of-run perf report in core/eos_replace/demo_stage_profiler.asm formats its
     // stage and per-scene tables through this formatter. These three layouts
     // are its entire grammar; if the formatter ever rejects one the report
     // silently emits nothing, which is exactly the failure this case guards.

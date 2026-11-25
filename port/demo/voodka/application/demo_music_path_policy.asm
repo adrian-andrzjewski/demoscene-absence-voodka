@@ -1,4 +1,4 @@
-; win32_paths.asm - production soundtrack identity.
+; demo_music_path_policy.asm - production soundtrack identity.
 ;
 ; The shipped player does not probe or open a filesystem module.  Keep the
 ; historical resolver ABI so command-line/application code remains stable,

@@ -1,4 +1,4 @@
-; win32_shutdown.asm - production shutdown coordinator.
+; demo_shutdown.asm - production shutdown coordinator.
 ;
 ; The coordinator owns the one-shot claim, teardown order, production window
 ; handles, and quit-to-ExitProcess handoff.  Individual platform services stay
@@ -64,7 +64,7 @@ asm_shutdown_all:
         call    vk_log_printf
 
         ; Phase-0 stage timing report, before the log sink is torn down. The
-        ; normal return path in boot.asm also reports; vk_perf_report is
+        ; normal return path in demo_scene_orchestrator.asm also reports; vk_perf_report is
         ; idempotent, so whichever path runs first wins and this covers the
         ; early-quit routes (ESC, window close, automation) that never return
         ; through DemoStart32.

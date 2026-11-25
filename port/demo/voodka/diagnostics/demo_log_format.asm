@@ -1,4 +1,4 @@
-; win32_log_format.asm - production fixed-format logger.
+; demo_log_format.asm - production fixed-format logger.
 ;
 ; The shipped target owns integer, pointer, character, narrow-string,
 ; wide-string, fixed-point floating-point, and literal conversions. The C++

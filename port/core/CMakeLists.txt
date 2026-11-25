@@ -98,22 +98,22 @@ set(VOODKA_DEMO_ASM
     ../demo/voodka/compatibility/voodka_mesh_normals_adapter.asm
     ../demo/voodka/compatibility/voodka_legacy_rotation_adapter.asm
     ../demo/voodka/compatibility/voodka_legacy_sort_adapter.asm
-    eos_replace/win32_app_host.asm
+    ../demo/voodka/application/demo_host_coordinator.asm
     ../demo/voodka/compatibility/demo_input_state.asm
-    eos_replace/win32_args.asm
+    ../demo/voodka/application/demo_command_line.asm
     ../demo/voodka/compatibility/demo_automation_policy.asm
-    eos_replace/win32_shutdown.asm
-    eos_replace/win32_log_format.asm
-    # perf.asm owns the Phase-0 stage timing accumulator and its end-of-run
+    ../demo/voodka/application/demo_shutdown.asm
+    ../demo/voodka/diagnostics/demo_log_format.asm
+    # demo_stage_profiler.asm owns the Phase-0 stage timing accumulator and its end-of-run
     # report. Diagnostics only; all state lives in .bss.
-    eos_replace/perf.asm
+    ../demo/voodka/diagnostics/demo_stage_profiler.asm
     ../demo/voodka/content/embedded_assets.asm
-    eos_replace/win32_paths.asm
-    eos_replace/win32_app_modes.asm
-    eos_replace/win32_app_startup.asm
-    eos_replace/boot.asm
-    eos_replace/toonel.asm
-    inc/globals.asm
+    ../demo/voodka/application/demo_music_path_policy.asm
+    ../demo/voodka/application/demo_run_modes.asm
+    ../demo/voodka/application/demo_host_startup.asm
+    ../demo/voodka/application/demo_scene_orchestrator.asm
+    ../demo/voodka/scenes/p3/tunnel_table_generator.asm
+    ../demo/voodka/compatibility/demo_runtime_state.asm
     ../demo/voodka/compatibility/voodka_legacy_geometry_state.asm
     ../demo/voodka/scenes/shared_vr/vr_project_vertices.asm
     ../demo/voodka/scenes/shared_vr/vr_object_prepare.asm
@@ -202,12 +202,11 @@ add_library(voodka_engine_win32 STATIC
 )
 target_include_directories(voodka_engine_win32 PRIVATE
     "${VOODKA_GENERATED_DIR}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/inc"
+    "${CMAKE_SOURCE_DIR}/engine/contracts"
     "${CMAKE_SOURCE_DIR}/engine/core"
     "${CMAKE_SOURCE_DIR}/engine/core/audio"
     "${CMAKE_SOURCE_DIR}/engine/core/render"
-    "${CMAKE_SOURCE_DIR}/engine/platform/win32"
-    "${CMAKE_CURRENT_SOURCE_DIR}/eos_replace")
+    "${CMAKE_SOURCE_DIR}/engine/platform/win32")
 target_include_directories(voodka_engine_win32 PUBLIC
     "${CMAKE_SOURCE_DIR}/engine/core/audio"
     "${CMAKE_SOURCE_DIR}/engine/platform/win32")
@@ -416,7 +415,7 @@ set_source_files_properties(
 # report nested include dependencies to CMake, so make every exact consumer
 # rebuild when catalog rows change.
 set_property(SOURCE
-    eos_replace/boot.asm
+    ../demo/voodka/application/demo_scene_orchestrator.asm
     ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p1/eye_glass_scene.asm
     ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/temple_city_scene.asm
     ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm
@@ -441,13 +440,13 @@ set_property(SOURCE
     "${_voodka_demo_scene_ids_inc}"
     "${_voodka_scene_catalog}")
 set_source_files_properties(
-    eos_replace/boot.asm
-    eos_replace/win32_app_modes.asm
+    ../demo/voodka/application/demo_scene_orchestrator.asm
+    ../demo/voodka/application/demo_run_modes.asm
     ../platform/bridge_application.asm
     ../demo/voodka/timeline/bridge_progress.asm
     PROPERTIES OBJECT_DEPENDS "${_voodka_scene_catalog}")
 set_property(SOURCE
-    eos_replace/win32_app_host.asm
+    ../demo/voodka/application/demo_host_coordinator.asm
     ../demo/voodka/compatibility/demo_window_events.asm
     ../demo/voodka/compatibility/demo_input_state.asm
     ../demo/voodka/compatibility/demo_automation_policy.asm
@@ -455,11 +454,11 @@ set_property(SOURCE
     APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline/window_title.inc;${CMAKE_SOURCE_DIR}/engine/platform/win32/engine_window_abi.inc;${CMAKE_SOURCE_DIR}/engine/platform/win32/engine_input_abi.inc")
 set_source_files_properties(
-    eos_replace/win32_app_host.asm
+    ../demo/voodka/application/demo_host_coordinator.asm
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_product_abi.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_memory_contract.inc")
 set_source_files_properties(
-    eos_replace/win32_app_startup.asm
+    ../demo/voodka/application/demo_host_startup.asm
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_product_abi.inc")
 set_source_files_properties(
@@ -490,9 +489,12 @@ set_source_files_properties(../demo/voodka/content/embedded_assets.asm PROPERTIE
 # NASM include paths
 target_include_directories(voodka_demo_voodka PUBLIC
     "${VOODKA_GENERATED_DIR}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/eos_replace"
-    "${CMAKE_CURRENT_SOURCE_DIR}/inc"
     "${CMAKE_SOURCE_DIR}/engine/core/memory"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/application"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/content"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/diagnostics"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p1"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"
@@ -500,7 +502,6 @@ target_include_directories(voodka_demo_voodka PUBLIC
     "${CMAKE_SOURCE_DIR}/demo/voodka/content/palettes"
     "${CMAKE_SOURCE_DIR}/engine/core"
     "${CMAKE_SOURCE_DIR}/engine/core/math"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"
 )
 target_include_directories(voodka_demo_voodka PRIVATE

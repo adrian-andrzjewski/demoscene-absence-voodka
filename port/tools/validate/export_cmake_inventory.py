@@ -214,7 +214,7 @@ def main() -> int:
             "- **voodka_embedded_payloads / compress_assets.py:** vodka.dat and "
             "music/amnezja2.mod produce generated/voodka_payload.bin and "
             "generated/voodka_payload_sizes.inc in the CMake binary tree; embedded_runtime.asm "
-            "is configured from core/eos_replace/embedded_runtime.asm.in.",
+            "is configured from demo/voodka/content/embedded_runtime.asm.in.",
             "- **voodka_shaders / d3d11_shader_compile:** the shader compiler source emits "
             "generated/voodka_present_vs.cso and generated/voodka_present_ps.cso; "
             "d3d11_shader_paths.inc is configured from its template and consumed by assembly.",

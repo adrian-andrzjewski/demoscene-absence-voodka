@@ -13,8 +13,8 @@
 ;   Main  : world fly-through (camera from trasa/widoki), exits at >0x730.
 ;   wodda : fade + pikus water picture; Main2 loops camera+world until 0xB3F.
 ;
-; EOS/allocator, palette (pal.inc), screen (video.inc), and the archive
-; (vodka.inc) macros match the other parts. Object loading uses vk_load_object
+; EOS/allocator, palette (palette_operations.inc), screen (indexed_video.inc), and the archive
+; (archive_asset_lookup.inc) macros match the other parts. Object loading uses vk_load_object
 ; (object_loader.asm); the WZet/Kol scratch and the World table come from temple_city_world_state.asm;
 ; camera selection from camera_path.asm.
 ;
@@ -24,9 +24,9 @@ BITS 64
 DEFAULT REL
 
 %include "eos.inc"
-%include "video.inc"
-%include "pal.inc"
-%include "vodka.inc"
+%include "indexed_video.inc"
+%include "palette_operations.inc"
+%include "archive_asset_lookup.inc"
 %include "render_state.inc"
 %include "demo_render_contract.inc"
 %include "demo_scene_ids.inc"
@@ -174,7 +174,7 @@ scene_swiatynia_city:
         ;      (an earlier version shifted t[1]/t[2] to obrazek/t001 - the
         ;      floor then showed the gold obrazek noise instead of t001)
         %macro texsel_from_vodka 2       ; %1=vka idx, %2=textury word slot
-        ; NOTE: _file_addr is a DWORD (globals.asm resd). A 64-bit load also
+        ; NOTE: _file_addr is a DWORD (demo_runtime_state.asm resd). A 64-bit load also
         ; scoops the following dword (`len`, which oko + szklo (P1) sets to 81), so after
         ; oko + szklo (P1) runs rsi becomes garbage (0x51_00040000) and the table deref
         ; crashes. Keep this a 32-bit load (zero-extends cleanly).

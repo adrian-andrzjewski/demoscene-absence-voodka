@@ -8,7 +8,7 @@
 //   - spot coordinates: u = int(atan2(x,y)*128/pi) and v = int(3000/r)
 //     for a spread of cells, within a small tolerance (x87 80-bit vs double).
 //
-// Cell layout after packing (see toonel.asm):
+// Cell layout after packing (see tunnel_table_generator.asm):
 //   cell index edi = (y+100)*320 + (x+160)
 //   edi even (2k):  u = buf[2k],     v = buf[2k+1]
 //   edi odd  (2k+1):u = buf[64000+2k], v = buf[64000+2k+1]

@@ -1,4 +1,4 @@
-; pal.inc - NASM port of CODE/INC/PAL (VGA palette read/set/fade).
+; palette_operations.inc - NASM port of CODE/INC/PAL (VGA palette read/set/fade).
 ;
 ; Original touched VGA DAC ports (3C7h/3C8h/3C9h/3DAh). In the port these
 ; become an in-memory 768-byte "current palette" + platform upload:
@@ -18,7 +18,7 @@ extern vk_set_palette_range
 extern vk_present_frame
 
 section .bss
-; per-part palette working buffer (each part includes pal.inc once; local)
+; per-part palette working buffer (each part includes palette_operations.inc once; local)
 pal_pom: resb 768
 ; Saved palette for a retrace-visible flash.  The VGA original changes only
 ; the DAC; the indexed framebuffer remains the already displayed frame.

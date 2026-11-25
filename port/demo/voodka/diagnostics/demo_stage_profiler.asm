@@ -1,4 +1,4 @@
-; perf.asm - per-frame stage timing for the production demo core.
+; demo_stage_profiler.asm - per-frame stage timing for the production demo core.
 ;
 ; Purpose
 ; -------
@@ -129,14 +129,14 @@ perf_scene_total:       times PERF_NSCENES_ROWS resq 1
 perf_scene_max:         times PERF_NSCENES_ROWS resq 1
 perf_scene_hist:        times PERF_NSCENES_ROWS*PERF_HIST_BYTES resb 1
 
-; written by boot.asm immediately before each scene call
+; written by demo_scene_orchestrator.asm immediately before each scene call
 perf_scene_id:          resd 1
 
 perf_report_done:       resd 1
 perf_line:              resb PERF_LINE_BYTES
 
 ; Formatting scratch.  The MSVC x64 va_list is a pointer to a flat array of
-; eight-byte argument slots (see win32_log_format.asm), so this block is filled
+; eight-byte argument slots (see demo_log_format.asm), so this block is filled
 ; by the caller and handed to asm_log_vformat directly.
 perf_args:              times PERF_NARGS resq 1
 

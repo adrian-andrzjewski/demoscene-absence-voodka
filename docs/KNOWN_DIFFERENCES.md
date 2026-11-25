@@ -283,6 +283,19 @@ were fixed:
   recovered byte order is restored, so the CPU markings and brown surface
   colors match the original palette contract.
 
+**processorek Nevosolek (P4) painter-key field order (2026-11-25):** the
+scene stored `p_z + 12000` in the low word and the face byte offset in the
+high word, but Engine's stable sorter processes the full unsigned dword.
+That made face-group offset primary, so the first 440 background-sphere
+faces were drawn after the later torus/ball groups. The Demo scene now packs
+depth into the high word and face offset into the low word; the stable
+Engine sort and backwards P4 walk are unchanged. A production exact capture
+at VBL 485 / ModPos `0x0F00` visibly places the foreground model over the
+sphere backdrop, and `render.assembly_p4_fullframe` matched all six complete
+frame+palette checkpoints under the shared timeline. The older curated
+`port_p4_plate.png` predates this correction; G07 owns its refresh with the
+capture provenance.
+
 The processorek Nevosolek (P4) asset assignments remain unchanged: `sw.inc`, `v_txr1.inc`,
 `proc.inc`, `metal.inc`, and camera path `trasa.dat` are the original indices.
 

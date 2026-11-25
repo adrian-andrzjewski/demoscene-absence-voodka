@@ -1,4 +1,4 @@
-; video.inc - NASM port of CODE/INC/VIDEO.PM helpers.
+; indexed_video.inc - NASM port of CODE/INC/VIDEO.PM helpers.
 ;
 ; Screen model (unchanged semantics, flat pointers):
 ;   _screen      : dword arena OFFSET of the offscreen render target
@@ -35,7 +35,7 @@ resolve_offset_macro_rdi:
         ; the 0x28 reservation below brings it back to 0 at every CALL.
         ;
         ; Phase-0 stage timing: the 64000-byte copy is timed into the COPY
-        ; histogram.  Diagnostics only; the stamp lives in perf.asm, so this
+        ; histogram.  Diagnostics only; the stamp lives in demo_stage_profiler.asm, so this
         ; macro never has to hold a timing value in a register or a slot.
         extern vk_perf_stamp_begin
         extern vk_perf_stamp_end

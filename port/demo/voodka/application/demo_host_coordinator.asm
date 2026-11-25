@@ -1,7 +1,7 @@
-; win32_app_host.asm - shipped production host coordinator.
+; demo_host_coordinator.asm - shipped production host coordinator.
 ;
 ; This is the production replacement for app.cpp's host body.  It consumes
-; the command-line values already parsed by win32_args.asm, preserves the
+; the command-line values already parsed by demo_command_line.asm, preserves the
 ; existing logging/window/startup/seek/run/shutdown order, and leaves the
 ; complete C++ host in VOODKA_REFERENCE.exe as the differential oracle.
 

@@ -825,7 +825,7 @@ namespace vk {
 
 // Full deterministic wind-down; the single teardown sequence shared by the
 // normal end-of-demo path and the ESC/window-close exit path. The shipped
-// target routes the coordinator through win32_shutdown.asm; the reference
+// target routes the coordinator through demo_shutdown.asm; the reference
 // target retains this C++ implementation as the differential oracle.
 void shutdownAll() {
 #if !defined(VOODKA_REFERENCE_BUILD)

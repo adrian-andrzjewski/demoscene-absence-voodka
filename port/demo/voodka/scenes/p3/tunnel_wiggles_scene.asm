@@ -37,9 +37,9 @@ BITS 64
 DEFAULT REL
 
 %include "eos.inc"
-%include "video.inc"
-%include "pal.inc"
-%include "vodka.inc"
+%include "indexed_video.inc"
+%include "palette_operations.inc"
+%include "archive_asset_lookup.inc"
 %include "render_state.inc"
 %include "demo_scene_ids.inc"
 %include "render_profile.inc"
@@ -80,7 +80,7 @@ extern sort
 extern prep_sort
 extern sinus
 
-; shared tunnel coord table (boot.asm builds it, 128000 bytes)
+; shared tunnel coord table (demo_scene_orchestrator.asm builds it, 128000 bytes)
 extern _tableToonel
 
 ile      EQU 32

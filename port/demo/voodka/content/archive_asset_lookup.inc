@@ -1,4 +1,4 @@
-; vodka.inc - NASM port of CODE/INC/VODKA (packed-archive index resolution).
+; archive_asset_lookup.inc - NASM port of CODE/INC/VODKA (packed-archive index resolution).
 ;
 ;   vodka <index>, <dwordDestVar>
 ;     _file_addr : dword arena offset of the packed archive's offset table.

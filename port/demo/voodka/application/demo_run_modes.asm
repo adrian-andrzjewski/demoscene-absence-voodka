@@ -1,4 +1,4 @@
-; win32_app_modes.asm - production assembly mode and entry-seek dispatcher.
+; demo_run_modes.asm - production assembly mode and entry-seek dispatcher.
 ;
 ; The argument parser already owns the raw command-line interpretation. This
 ; layer owns the former app.cpp branch order, scene-start table, self-test loop,

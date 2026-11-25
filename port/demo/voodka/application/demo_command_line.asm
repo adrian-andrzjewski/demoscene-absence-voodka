@@ -1,4 +1,4 @@
-; win32_args.asm - production command-line storage and selector parsing.
+; demo_command_line.asm - production command-line storage and selector parsing.
 ;
 ; This parser deliberately mirrors the current host's simple substring and
 ; token rules. It is not a general Windows command-line tokenizer; preserving

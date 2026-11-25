@@ -67,7 +67,7 @@ endif()
 add_library(voodka_engine_file_writer_win32 STATIC engine_file_writer.asm)
 target_include_directories(voodka_engine_file_writer_win32
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
-    PRIVATE "${CMAKE_SOURCE_DIR}/core/inc")
+    PRIVATE "${CMAKE_SOURCE_DIR}/engine/contracts")
 target_link_libraries(voodka_engine_file_writer_win32 PUBLIC kernel32)
 
 # Process-wide synchronized logging and generic unhandled-exception forwarding
@@ -78,6 +78,6 @@ add_library(voodka_engine_diagnostics_win32 STATIC
     engine_crash_filter_win32.asm)
 target_include_directories(voodka_engine_diagnostics_win32
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
-    PRIVATE "${CMAKE_SOURCE_DIR}/core/inc")
+    PRIVATE "${CMAKE_SOURCE_DIR}/engine/contracts")
 target_link_libraries(voodka_engine_diagnostics_win32 PUBLIC
     voodka_engine_file_writer_win32 kernel32)

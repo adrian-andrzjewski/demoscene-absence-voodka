@@ -140,10 +140,14 @@ is (160,100), and zoom is 160. The exact denominators and y signs differ
 between processorek Nevosolek (P4) and nad czerwonym lampa (P8) and are documented below. The resulting coordinates are
 signed screen-space values; face clips them during scan conversion.
 
-bit_sort calls the generic radix/painter sorter in ENGINE. Neither scene has
-per-pixel depth. The processorek Nevosolek (P4) show loop walks its sorted table backwards; nad czerwonym lampa (P8) walks
-forwards. This traversal is part of the original implementation and must be
-kept with the sorter’s key ordering to reproduce overlap.
+bit_sort calls the generic radix/painter sorter in ENGINE. Neither exact scene
+has per-pixel depth. The processorek Nevosolek (P4) show loop walks its sorted
+table backwards; nad czerwonym lampa (P8) walks forwards. P4's Windows port
+packs depth in the high word and face offset in the low word so the full-width
+sort orders by depth before the reverse walk. This corrects the earlier key
+layout that made face offset primary and let the background sphere cover later
+torus/ball faces. P8 retains its own key and forward walk. These traversal
+directions must stay paired with their respective key layouts.
 
 face sorts the three vertices by y, computes 16.16 edge slopes, computes
 16-bit UV slopes, clips the vertical span, and fills one scanline at a time.
@@ -380,7 +384,18 @@ The face is kept only if its centre is inside:
 -6600 <= p_z <= 4000
 ~~~
 
-The sort key is p_z+12000. For each unique vertex the processorek Nevosolek (P4) projection is:
+The DOS source's `draw_tab` entry stores `p_z + 12000` in its low word and the
+face byte offset in its high word. Because the shared sorter processes the
+whole 32-bit value, that layout makes face offset the primary key. The Windows
+port corrects the packing to
+`((uint16_t)(p_z + 12000) << 16) | face_byte_offset`; the bounded depth range
+is 5400..16000 and the maximum face offset is 5958, so both fields fit without
+truncation. The ascending full-width sort followed by P4's reverse walk draws
+larger `p_z` values first (far-to-near because the projection denominator is
+`p_z + 7600`) and uses face offset as the equal-depth order. This is the
+2026-11-25 P4 overlap correction; the original source tree remains unchanged.
+
+For each unique vertex the processorek Nevosolek (P4) projection is:
 
 ~~~text
 denom = p_z + 7600

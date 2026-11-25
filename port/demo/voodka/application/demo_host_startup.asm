@@ -1,4 +1,4 @@
-; win32_app_startup.asm - production subsystem initialization coordinator.
+; demo_host_startup.asm - production subsystem initialization coordinator.
 ;
 ; The production command-line parser constructs one fixed-layout configuration
 ; record here, so the shipped target owns service order, quit checkpoints, and

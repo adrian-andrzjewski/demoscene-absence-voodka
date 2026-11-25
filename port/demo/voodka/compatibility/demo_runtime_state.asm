@@ -1,4 +1,4 @@
-; globals.asm - shared runtime globals that several parts depend on.
+; demo_runtime_state.asm - shared runtime globals that several parts depend on.
 ; Mirrors the PUBLIC/EXTRN surface of DEMO.AS^ and the shared VGA helpers:
 ;   _screen, _scr_Addr, _scrSel, ModPos, GetModPos,
 ;   framebuffer_off (presented frame arena offset),

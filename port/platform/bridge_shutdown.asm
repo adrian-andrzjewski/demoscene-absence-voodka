@@ -1,6 +1,6 @@
 ; bridge_shutdown.asm - production shutdown service adapters.
 ;
-; win32_shutdown.asm owns the one-shot coordinator and ordering.  These
+; demo_shutdown.asm owns the one-shot coordinator and ordering.  These
 ; narrow C ABI names now forward directly to the already native assembly
 ; owners, removing the last C++ wrapper bodies from that teardown path.
 

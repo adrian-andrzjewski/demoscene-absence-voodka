@@ -1,4 +1,4 @@
-; boot.asm - assembly demo entry.  Replaces the phase-1b smoke loop.
+; demo_scene_orchestrator.asm - assembly demo entry.  Replaces the phase-1b smoke loop.
 ;
 ; DemoStart32 (Microsoft x64 ABI):
 ;       int DemoStart32(void* arenaBase, uint64_t arenaSize)
@@ -17,8 +17,8 @@ BITS 64
 DEFAULT REL
 
 %include "eos.inc"
-%include "video.inc"
-%include "vodka.inc"
+%include "indexed_video.inc"
+%include "archive_asset_lookup.inc"
 %include "render_state.inc"
 
 section .text
@@ -37,7 +37,7 @@ extern GetModPos
 extern ModPos
 
 ; shared tunnel tables (DEMO.AS^): _tableToonel arena offset, filled by the
-; standalone vk_make_toonel (toonel.asm) at Start32 time.
+; standalone vk_make_toonel (tunnel_table_generator.asm) at Start32 time.
 global _tableToonel
 section .bss
 _tableToonel: resd 1

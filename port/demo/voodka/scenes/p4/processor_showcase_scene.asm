@@ -32,9 +32,9 @@ BITS 64
 DEFAULT REL
 
 %include "eos.inc"
-%include "video.inc"
-%include "pal.inc"
-%include "vodka.inc"
+%include "indexed_video.inc"
+%include "palette_operations.inc"
+%include "archive_asset_lookup.inc"
 %include "render_state.inc"
 %include "demo_render_contract.inc"
 %include "demo_scene_ids.inc"
@@ -1472,9 +1472,10 @@ prep_rot2:
 
 ; ==================================================================== rotate
 ; Full 3D pass over the face centroids (pts_tab): object+view+project+clip.
-; Visible faces go into draw_tab (zet+12000 | face byte offset). For each
-; referenced vertex once, rotate+project it into rcalc. Uses the ob/ca
-; matrices from prep_rot1/prep_rot2 and the render shape + arena con block.
+; Visible faces go into draw_tab ((zet+12000)<<16 | face byte offset), so the
+; full-width radix sort prioritizes depth and the low word carries the face.
+; Project each referenced vertex once into rcalc. Uses the ob/ca matrices from
+; prep_rot1/prep_rot2 and the render shape + arena con block.
 rotate:
         ; clear check
         lea     rdi, [rel check]
@@ -1604,8 +1605,8 @@ rotate:
         jg      .no_face
 
         add     bp, 12000
-        mov     [rdi], bp
-        mov     [rdi+2], bx
+        mov     [rdi], bx
+        mov     [rdi+2], bp
         add     rdi, 4
         inc     dword [rel ile]
 
@@ -1892,7 +1893,7 @@ show:
         mov     dword [r12 + P4_NORMAL_UV_MODE], 0
 
         ; ---- con3 record for this face ----
-        movzx   eax, word [rsi+2]
+        movzx   eax, word [rsi]
         mov     edi, eax                 ; retain byte offset for con1/con2
         VK_P4_FACE_INDEX_FROM_OFFSET_V1 eax
         mov     r11d, eax                ; shared con3 record index

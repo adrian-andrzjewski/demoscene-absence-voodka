@@ -143,7 +143,7 @@ void logShutdown();                    // flush, close file, delete lock
 
 // ---- shutdown / exit ---------------------------------------------------------
 // Deterministic wind-down, identical to the end-of-demo path. The shipped
-// target owns the coordinator and quit handoff in win32_shutdown.asm; the
+// target owns the coordinator and quit handoff in demo_shutdown.asm; the
 // reference target retains the C++ implementation as the differential oracle.
 // Both paths stop and join input/audio workers, close recording/readback
 // outputs, release D3D11/selector/arena state, destroy the window, and close
