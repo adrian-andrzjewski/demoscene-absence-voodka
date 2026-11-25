@@ -107,9 +107,10 @@ source entries, and 170 CTest tests (76 Unit, 93 Integration, and one
 suite-unclassified layout test). Its target definitions, source membership,
 direct dependencies, and test names match the pre-split snapshot. Release and
 Debug full builds and all five area builds pass in both configurations. The
-post-split Release Unit run passed 75 of 76 tests, with
-`cpu_renderer.crosscheck` skipped. The complete post-migration Integration
-matrix and audio-enabled eight-scene playback remain open under G04/G05.
+post-migration Release All matrix passed 168 tests with zero failures and two
+explicit skips: AVX2-only `cpu_renderer.crosscheck` checks because AVX2 is
+unavailable, and `pal.repro` because archived P3/P4/P8 OMF inputs are absent.
+Audio-enabled eight-scene playback remains open under G05.
 
 G02b also corrected P4's packed painter key: translated camera depth is now the
 primary sort key and face offset is the secondary key. Engine's stable radix
