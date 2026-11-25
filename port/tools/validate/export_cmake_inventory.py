@@ -221,7 +221,8 @@ def main() -> int:
             "- **voodka_world / world_pack:** WORLD.TXT and both listed V3D inputs are configure/file "
             "dependencies for `<build>/data/world`; VIRTUAL and the asset viewer stage it next to their executables.",
             "- **voodka_sin / sin_tables:** generates `<build>/generated/sin_tables.asm`; "
-            "the tracked `core/inc/sin_tables.asm` remains the byte-identity baseline, not a build output.",
+            "the Toolset-only `tools/validate/fixtures/sin_tables_baseline.asm` is checked by "
+            "`toolset.sin_tables_baseline` and is not a runtime input.",
             "- **extract_v3d_assets / extract_v3d:** vodka.dat is extracted into the asset-viewer "
             "binary directory and a .stamp gates the viewer and parser selftest.",
             "- **Runtime binaries:** runtime, library, and archive outputs are rooted at the CMake binary "

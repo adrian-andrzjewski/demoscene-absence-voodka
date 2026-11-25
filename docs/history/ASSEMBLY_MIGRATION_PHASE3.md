@@ -21,7 +21,7 @@ reference executable.
 
 ## Phase 3A scope
 
-[`win32_runtime_probe.asm`](../../port/core/eos_replace/win32_runtime_probe.asm)
+[`win32_runtime_probe.asm`](../../port/tools/validate/fixtures/win32_runtime_probe.asm)
 is a standalone `WIN32` executable with a custom `/ENTRY` and
 `/NODEFAULTLIB`. It owns:
 

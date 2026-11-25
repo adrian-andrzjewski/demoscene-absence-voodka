@@ -249,6 +249,8 @@ set_property(TEST virtual.world_golden APPEND PROPERTY LABELS "area-viewers")
 
 # ---- Engine.Core sine tables (generated once for both legacy formats) ------
 set(VOODKA_SIN "${VOODKA_GENERATED_DIR}/sin_tables.asm")
+set(VOODKA_SIN_BASELINE
+    "${CMAKE_SOURCE_DIR}/tools/validate/fixtures/sin_tables_baseline.asm")
 add_custom_command(
     OUTPUT "${VOODKA_SIN}"
     COMMAND sin_tables
@@ -259,6 +261,10 @@ add_custom_command(
 )
 set_source_files_properties("${VOODKA_SIN}" PROPERTIES GENERATED TRUE)
 add_custom_target(voodka_sin DEPENDS "${VOODKA_SIN}")
+add_test(NAME toolset.sin_tables_baseline
+    COMMAND "${CMAKE_COMMAND}" -E compare_files
+        "${VOODKA_SIN}" "${VOODKA_SIN_BASELINE}")
+set_tests_properties(toolset.sin_tables_baseline PROPERTIES TIMEOUT 10)
 
 # ---- Engine/Demo geometry compatibility test -------------------------------
 # This Toolset executable cross-checks Engine math and the Demo's legacy
@@ -833,6 +839,11 @@ add_test(NAME v3d.crosscheck COMMAND v3d_crosscheck)
 
 # ---- tablica3.crosscheck: generated NASM tables vs original TASM tables ----
 add_executable(tablica3_crosscheck tools/validate/tablica3_crosscheck.cpp)
+set_source_files_properties(
+    tools/validate/fixtures/p2_tablica3_reference.asm
+    PROPERTIES HEADER_FILE_ONLY TRUE)
+target_sources(tablica3_crosscheck PRIVATE
+    tools/validate/fixtures/p2_tablica3_reference.asm)
 voodka_enable_repo_root_fallback(tablica3_crosscheck)
 add_test(NAME tablica3.crosscheck COMMAND tablica3_crosscheck)
 
@@ -1135,7 +1146,7 @@ set_tests_properties(demo.vpk1_decode PROPERTIES TIMEOUT 10)
 
 # Standalone no-CRT validation probe for the native x64 Win32/thread substrate.
 add_executable(win32_runtime_probe WIN32
-    core/eos_replace/win32_runtime_probe.asm)
+    tools/validate/fixtures/win32_runtime_probe.asm)
 target_include_directories(win32_runtime_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/contracts")
 set_target_properties(win32_runtime_probe PROPERTIES
@@ -1884,7 +1895,7 @@ set_tests_properties(audio.workers PROPERTIES TIMEOUT 10)
 # Release sequence are implemented directly in NASM.
 add_executable(d3d11_asm_probe
     tools/validate/d3d11_asm_probe.cpp
-    core/eos_replace/d3d11_asm_probe.asm)
+    tools/validate/fixtures/d3d11_asm_probe.asm)
 target_compile_definitions(d3d11_asm_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(d3d11_asm_probe PRIVATE
     voodka_runtime_test_support d3d11 dxgi ole32 user32 gdi32
@@ -1939,7 +1950,7 @@ set_tests_properties(presentation.layout PROPERTIES TIMEOUT 10)
 # render-buffer acquisition/release, and ordered teardown.
 add_executable(audio_wasapi_asm_probe
     tools/validate/audio_wasapi_asm_probe.cpp
-    core/eos_replace/audio_wasapi_probe.asm)
+    tools/validate/fixtures/audio_wasapi_probe.asm)
 target_compile_definitions(audio_wasapi_asm_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_wasapi_asm_probe PRIVATE
@@ -2219,6 +2230,7 @@ set(VOODKA_INTEGRATION_TESTS
     swiatynia_city.path.crosscheck
     swiatynia_city.world.crosscheck
     vodka.golden_hash
+    toolset.sin_tables_baseline
     v3d.crosscheck
     tablica3.crosscheck
     pal.integrity
@@ -2606,6 +2618,6 @@ foreach(_voodka_target IN LISTS _voodka_root_targets)
     endif()
 endforeach()
 add_custom_target(voodka_area_validation
-    DEPENDS ${_voodka_validation_targets})
+    DEPENDS ${_voodka_validation_targets} voodka_sin)
 
 message(STATUS "VOODKA x64 port configured. NASM: ${CMAKE_ASM_NASM_COMPILER}")

@@ -598,7 +598,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `vodka_pack` | C++ port of LINKER.PAS; explicit manifest, DANE root, and output arguments produce `<build>/data/vodka.dat` from canonical VODKA.TXT + DANE |
 | `compress_assets.py` | explicit archive/module/output/include arguments produce the deterministic VPK1 XZ/LZMA2 payload and size include under `<build>/generated/` |
 | `world_pack` | C++ port of WORLD.PAS; WORLD.TXT and its listed V3D files produce `<build>/data/world` |
-| `sin_tables` | generates `<build>/generated/sin_tables.asm` (`vkSin`, `sinus`); the generated file is byte-identical to the tracked `core/inc/sin_tables.asm` baseline |
+| `sin_tables` | generates `<build>/generated/sin_tables.asm` (`vkSin`, `sinus`); `toolset.sin_tables_baseline` checks it byte-for-byte against `tools/validate/fixtures/sin_tables_baseline.asm` |
 | `d3d11_shader_compile` | compiles the built-in VS/PS sources to the two explicit `.cso` paths requested by CMake under `<build>/generated/` |
 | `tabl2nasm` | explicit input/output paths convert TASM TABLICA3 water tables to NASM includes; the output comment records the supplied input path |
 | `frames2img` | explicit `frames.raw` and output-directory arguments convert recordings to PNG (dependency-free encoder) |

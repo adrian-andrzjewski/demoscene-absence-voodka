@@ -176,7 +176,7 @@ These were `INCLUDE`d / `incbin`'d into the part .OBJs at assembly time:
 | `sw.pal`, `v_txr1.pal`, `proc.pal`, `metal.pal` | processorek Nevosolek (P4) | missing; recovered from `P4.OBJ` (sw/metal byte-identical to the nad czerwonym lampa (P8) files; v_txr1 = 16 grays + 6 black, proc = 33 warm colors, verified against the textures' pixel ranges) |
 | `p8_sw.pal`, `metal.pal` | nad czerwonym lampa (P8) | missing; recovered from `P8.OBJ`; nad czerwonym lampa (P8)'s `p8_sw.pal` includes black entry 0 and is distinct from processorek Nevosolek (P4)'s `sw.pal` |
 | `macro.inc` | oko + szklo/tunel + wygibasy/processorek Nevosolek/nad czerwonym lampa (P1/P3/P4/P8) | missing; semantics reconstructed in the port |
-| `sinus.inc` | DEMO.AS^ | missing; generated at build time as `<build>/generated/sin_tables.asm` by `sin_tables`, byte-checked against the tracked `port/core/inc/sin_tables.asm` baseline |
+| `sinus.inc` | DEMO.AS^ | missing; generated at build time as `<build>/generated/sin_tables.asm` by `sin_tables`, byte-checked by `toolset.sin_tables_baseline` against `port/tools/validate/fixtures/sin_tables_baseline.asm` |
 | `EOS.INC` | all | external EOS 2.07 kernel header, never in the repo; replaced by `port/demo/voodka/compatibility/eos.inc` |
 
 **Compile-time meshes (`CODE/DATAS/*.INC`)** — also assembled into the part

@@ -441,7 +441,7 @@ the drop cursor, not random points. Variants:
 | File | Buffer width | Used by |
 |---|---|---|
 | `P2/WATER/TAB` | 320 | **the table swiatynia city (P2)'s water actually uses** (`WATER.PM:106`) → port `demo/voodka/scenes/p2/p2_watertab.asm` (label `watertab`) |
-| `P2/TABLICA3` ≡ `P7/TABLICA3` (byte-identical) | 320/160 | gratki + woda (P7) production water (`woda` macro); the swiatynia city (P2) copy is unreferenced by the original build and remains at `demo/voodka/scenes/p2/p2_tablica3.asm` for provenance cross-checking only |
+| `P2/TABLICA3` ≡ `P7/TABLICA3` (byte-identical) | 320/160 | gratki + woda (P7) production water (`woda` macro); the swiatynia city (P2) copy is unreferenced by the original build and is retained only as `tools/validate/fixtures/p2_tablica3_reference.asm` for provenance cross-checking |
 | `P5/TABLICA3` | 128 | torus ustep village (P5) `RIP` drop path → port `demo/voodka/scenes/p5/p5_tablica3.asm` |
 | `INC/TABLICA3` (+ `INC/RIP`) | 128 | dead dev files (random-scatter variant; `P5/RIP` shadows `INC/RIP`) |
 

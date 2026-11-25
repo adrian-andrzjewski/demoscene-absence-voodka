@@ -1,8 +1,9 @@
 // tablica3_crosscheck.cpp - CTest verifying the generated NASM water tables
-// (demo/voodka/scenes/p2/p{2_tablica3,p2_watertab}.asm,
+// (demo/voodka/scenes/p2/temple_city_water_drop_table.asm,
 // demo/voodka/scenes/p6/bump_map_table.asm,
 // demo/voodka/scenes/p7/water_phase_table.asm and
 // demo/voodka/scenes/p5/torus_village_water_drop_table.asm,
+// tools/validate/fixtures/p2_tablica3_reference.asm,
 // produced by tools/vodka_pack/tabl2nasm) match the original TASM text tables
 // value-for-value.
 //
@@ -69,10 +70,11 @@ static void check(const std::string& orig, const std::string& gen, const char* t
 int main() {
     std::string ref = std::string(VOODKA_REPO_ROOT) + "/reference/source/demoscene-absence-voodka-master/CODE";
     std::string p2gen = std::string(VOODKA_REPO_ROOT) + "/port/demo/voodka/scenes/p2";
+    std::string fixture = std::string(VOODKA_REPO_ROOT) + "/port/tools/validate/fixtures";
     std::string p5gen = std::string(VOODKA_REPO_ROOT) + "/port/demo/voodka/scenes/p5";
     std::string p6gen = std::string(VOODKA_REPO_ROOT) + "/port/demo/voodka/scenes/p6";
     std::string p7gen = std::string(VOODKA_REPO_ROOT) + "/port/demo/voodka/scenes/p7";
-    check(ref + "/P2/TABLICA3", p2gen + "/unused_water_reference_table.asm", "P2/TABLICA3");
+    check(ref + "/P2/TABLICA3", fixture + "/p2_tablica3_reference.asm", "P2/TABLICA3 reference fixture");
     check(ref + "/P6/TABLICA3", p6gen + "/bump_map_table.asm", "P6/TABLICA3");
     check(ref + "/P7/TABLICA3", p7gen + "/water_phase_table.asm", "P7/TABLICA3");
     // the table swiatynia city (P2)'s production water actually used (WATER.PM:106 `include

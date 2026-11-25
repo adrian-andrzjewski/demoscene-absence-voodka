@@ -307,7 +307,7 @@ then be reviewed and deliberately updated.
 Phase 2G proves the Windows audio API boundary without allowing C++ to own a
 COM interface or audio resource:
 
-- [`audio_wasapi_probe.asm`](../../port/core/eos_replace/audio_wasapi_probe.asm)
+- [`audio_wasapi_probe.asm`](../../port/tools/validate/fixtures/audio_wasapi_probe.asm)
   performs `CoInitializeEx`, `CoCreateInstance`, default endpoint selection,
   `IAudioClient` activation, exact 44.1 kHz stereo 16-bit negotiation,
   event-callback setup, start, wait, render-buffer acquisition/release, stop,

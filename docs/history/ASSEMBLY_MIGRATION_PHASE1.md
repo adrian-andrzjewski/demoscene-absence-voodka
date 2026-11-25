@@ -34,7 +34,7 @@ selects the presenter. It does not create or manipulate a D3D11 object when
 
 The validation target is:
 
-- NASM implementation: [`d3d11_asm_probe.asm`](../../port/core/eos_replace/d3d11_asm_probe.asm)
+- NASM implementation: [`d3d11_asm_probe.asm`](../../port/tools/validate/fixtures/d3d11_asm_probe.asm)
 - C++ host: [`d3d11_asm_probe.cpp`](../../port/tools/validate/d3d11_asm_probe.cpp)
 - CTest name: `d3d11.asm_probe`
 
