@@ -3,10 +3,11 @@
 #include "enhanced_renderer.h"
 #include "demo_compatibility_abi.h"
 #include "aa_post_filter.h"
-#include "enhanced_geometry_math.h"
+#include "geometry_pipeline.h"
 #include "enhanced_renderer_simd.h"
 #include "enhanced_tile_binner.h"
 #include "render_resource_adapter.h"
+#include "scene_geometry_policy.h"
 
 #include <algorithm>
 #include <array>
@@ -39,7 +40,8 @@ uint32_t vk_enhanced_profile_enabled = 0;
 
 namespace {
 
-namespace geometry = voodka::enhanced::geometry;
+namespace geometry = voodka::engine::render;
+namespace sceneGeometry = voodka::demo::reference;
 namespace tiles = voodka::enhanced::tiles;
 
 using geometry::ClipVertex;
@@ -60,12 +62,13 @@ using geometry::ProjectionParameters;
 constexpr int kLogicalWidth = VK_RENDER_WIDTH;
 constexpr int kLogicalHeight = VK_RENDER_HEIGHT;
 constexpr int kTileSize = 16;
-constexpr double kProjectionFocal = geometry::kProjectionFocal;
-constexpr double kProjectionXCenter = geometry::kProjectionXCenter;
-constexpr double kProjectionYCenter = geometry::kProjectionYCenter;
-constexpr double kProjectionDepthOffset = geometry::kProjectionDepthOffset;
-constexpr double kNearDepth = geometry::kNearDepth;
-constexpr double kFarDepth = geometry::kFarDepth;
+constexpr double kProjectionFocal = sceneGeometry::kVoodkaProjectionFocal;
+constexpr double kProjectionXCenter = sceneGeometry::kVoodkaProjectionXCenter;
+constexpr double kProjectionYCenter = sceneGeometry::kVoodkaProjectionYCenter;
+constexpr double kProjectionDepthOffset =
+    sceneGeometry::kVoodkaProjectionDepthOffset;
+constexpr double kNearDepth = sceneGeometry::kVoodkaNearDepth;
+constexpr double kFarDepth = sceneGeometry::kVoodkaFarDepth;
 constexpr size_t kInitialCommandCapacity = 16384;
 constexpr size_t kMaximumCommandCapacity = 131072;
 constexpr size_t kMaximumPreparedPrimitiveCapacity = 262144;
@@ -1696,7 +1699,7 @@ public:
             const ClipVertex vertex{static_cast<double>(source[0]),
                                     static_cast<double>(source[1]),
                                     viewDepth};
-            const uint32_t outcode = clipOutcode(vertex);
+            const uint32_t outcode = clipOutcode(vertex, cameraProjection_);
             outcodes[vertexIndex] = static_cast<uint8_t>(outcode);
             commonOutcode &= outcode;
         }
@@ -1879,7 +1882,7 @@ public:
                VK_ENHANCED_SCENE_TRANSFORM_FLAG_NORMAL_UV0) != 0) !=
              (input->source_normals != nullptr)))
             return 0;
-        return geometry::transformSceneVerticesDouble(
+        return sceneGeometry::transformVoodkaSceneVerticesDouble(
                    input->source_positions, input->source_stride_bytes,
                    input->vertex_count, input->source_normals,
                    input->camera_positions, input->normal_uv0,
@@ -1912,14 +1915,11 @@ public:
         cameraProjectionProfile_ = *projection;
         cameraDepthScale_ = projection->camera_depth_scale;
         cameraDepthOffset_ = projection->camera_depth_offset;
-        cameraProjection_ = {
-            projection->focal_x,
-            projection->focal_y,
-            projection->center_x,
-            projection->center_y,
-            projection->near_depth,
-            projection->far_depth,
-        };
+        cameraProjection_ = sceneGeometry::makeVoodkaCameraProfileProjection(
+            frame->width, frame->height, projection->focal_x,
+            projection->focal_y, projection->center_x,
+            projection->center_y, projection->near_depth,
+            projection->far_depth);
         cameraProjectionActive_ = true;
         return 2;
     }
@@ -1993,6 +1993,8 @@ public:
         cameraProjectionActive_ = false;
         cameraDepthScale_ = 1.0;
         cameraDepthOffset_ = kProjectionDepthOffset;
+        cameraProjection_ = sceneGeometry::makeVoodkaReferenceProjection(
+            frame->width, frame->height);
         hasLastTimingStats_ = false;
         hasLastGeometryProfile_ = false;
         hasLastTileWorkProfile_ = false;
@@ -4347,7 +4349,8 @@ private:
                     if ((unionOutcode & (1u << plane)) == 0) continue;
                     size_t outputCount = 0;
                     if (!clipPolygonAgainstPlane(input, count, output,
-                                                 outputCount, plane))
+                                                 outputCount, plane,
+                                                 cameraProjection_))
                         return false;
                     count = outputCount;
                     std::swap(input, output);
@@ -4358,10 +4361,12 @@ private:
             for (unsigned plane = 0; plane < 6; ++plane) {
                 for (size_t i = 0; i < count; ++i)
                     wasClipped = wasClipped ||
-                        clipPlaneDistance(input[i], plane) < 0.0;
+                        clipPlaneDistance(input[i], plane,
+                                          cameraProjection_) < 0.0;
                 size_t outputCount = 0;
                 if (!clipPolygonAgainstPlane(input, count, output,
-                                             outputCount, plane))
+                                             outputCount, plane,
+                                             cameraProjection_))
                     return false;
                 count = outputCount;
                 std::swap(input, output);
@@ -4374,7 +4379,8 @@ private:
 
         ScreenVertex polygon[geometry::kClipVertexCapacity]{};
         for (size_t i = 0; i < count; ++i) {
-            if (!projectClipVertex(input[i], rasterScale_, polygon[i]))
+            if (!projectClipVertex(input[i], cameraProjection_, rasterScale_,
+                                   polygon[i]))
                 return false;
         }
         clipProjectionTimer.stop();
@@ -7559,7 +7565,9 @@ private:
         VK_ENHANCED_SCENE_TRANSFORM_MODE_LEGACY;
     bool cameraProjectionActive_ = false;
     VoodkaEnhancedCameraProjectionV1 cameraProjectionProfile_{};
-    ProjectionParameters cameraProjection_{};
+    ProjectionParameters cameraProjection_ =
+        sceneGeometry::makeVoodkaReferenceProjection(kLogicalWidth,
+                                                     kLogicalHeight);
     double cameraDepthScale_ = 1.0;
     double cameraDepthOffset_ = kProjectionDepthOffset;
     uint64_t sceneFrameId_ = 0;

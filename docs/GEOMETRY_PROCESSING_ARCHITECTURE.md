@@ -460,8 +460,9 @@ cache across P5 deformation frames.
 
 ### P3 — Separate math modules and formalize numeric contracts `[complete 2026-11-22]`
 
-- [x] Extract pure clip/project/edge/setup math into
-  `enhanced_geometry_math.h/.cpp` and stable count/prefix/scatter into
+- [x] Extract pure clip/project/edge/setup math into the current
+  `port/core/engine/render/geometry_pipeline.h/.cpp` Engine module (originally
+  `enhanced_geometry_math.h/.cpp`) and stable count/prefix/scatter into
   `enhanced_tile_binner.h`. Keep frame-state, palette/mip/AA ownership in the
   orchestrator; command validation, raster, sampler, and resolve phases are
   explicitly grouped without introducing another state owner.

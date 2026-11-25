@@ -478,7 +478,7 @@ set_tests_properties(cpu_renderer.crosscheck PROPERTIES SKIP_RETURN_CODE 77)
 add_executable(enhanced_renderer_selftest
     tools/validate/enhanced_renderer_selftest.cpp
     platform/enhanced_renderer.cpp
-    platform/enhanced_geometry_math.cpp
+    demo/voodka/reference/scene_geometry_policy.cpp
     platform/aa_post_filter.cpp
     demo/voodka/reference/projected_scene_profile.cpp
     platform/render_resource_adapter.cpp
@@ -487,9 +487,12 @@ target_compile_definitions(enhanced_renderer_selftest PRIVATE
     VOODKA_ENHANCED_RENDERER_TESTING)
 target_include_directories(enhanced_renderer_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
+target_link_libraries(enhanced_renderer_selftest PRIVATE
+    voodka_engine_render_geometry)
 add_test(NAME enhanced_renderer.unit COMMAND enhanced_renderer_selftest --serial)
 add_test(NAME enhanced_renderer.parallel
     COMMAND enhanced_renderer_selftest --parallel)
@@ -498,7 +501,7 @@ add_test(NAME enhanced_renderer.parallel
 add_executable(aa_geometry_selftest
     tools/validate/aa_geometry_selftest.cpp
     platform/enhanced_renderer.cpp
-    platform/enhanced_geometry_math.cpp
+    demo/voodka/reference/scene_geometry_policy.cpp
     platform/aa_post_filter.cpp
     demo/voodka/reference/projected_scene_profile.cpp
     platform/render_resource_adapter.cpp
@@ -507,8 +510,11 @@ target_compile_definitions(aa_geometry_selftest PRIVATE
     VOODKA_ENHANCED_RENDERER_TESTING)
 target_include_directories(aa_geometry_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
+target_link_libraries(aa_geometry_selftest PRIVATE
+    voodka_engine_render_geometry)
 add_test(NAME enhanced_renderer.geometry_quality COMMAND aa_geometry_selftest)
 
 # Release benchmark for enhanced tiled rasterization; run manually because
@@ -516,7 +522,7 @@ add_test(NAME enhanced_renderer.geometry_quality COMMAND aa_geometry_selftest)
 add_executable(enhanced_renderer_bench
     tools/validate/enhanced_renderer_bench.cpp
     platform/enhanced_renderer.cpp
-    platform/enhanced_geometry_math.cpp
+    demo/voodka/reference/scene_geometry_policy.cpp
     platform/aa_post_filter.cpp
     platform/render_resource_adapter.cpp
     platform/enhanced_renderer_avx2.cpp)
@@ -524,6 +530,7 @@ target_compile_definitions(enhanced_renderer_bench PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 target_include_directories(enhanced_renderer_bench PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 
@@ -535,7 +542,8 @@ add_executable(aa_post_filter_selftest
 target_include_directories(aa_post_filter_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/platform")
 add_test(NAME enhanced_renderer.post_filter COMMAND aa_post_filter_selftest)
-target_link_libraries(enhanced_renderer_bench PRIVATE kernel32)
+target_link_libraries(enhanced_renderer_bench PRIVATE
+    voodka_engine_render_geometry kernel32)
 
 # Keep AVX2 code in its own object so baseline dispatch and scalar fallbacks
 # cannot acquire AVX instructions through compiler auto-vectorization.
@@ -583,8 +591,7 @@ add_test(NAME vprep.crosscheck COMMAND vprep_selftest)
 # AVX2 code is isolated from baseline dispatch in its own TU.
 add_executable(geometry_simd_probe
     tools/validate/geometry_simd_probe.cpp
-    tools/validate/geometry_simd_avx2.cpp
-    platform/enhanced_geometry_math.cpp)
+    tools/validate/geometry_simd_avx2.cpp)
 target_compile_definitions(geometry_simd_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(geometry_simd_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate"
@@ -592,7 +599,8 @@ target_include_directories(geometry_simd_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/core/engine/math"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr")
-target_link_libraries(geometry_simd_probe PRIVATE vprep_core_objects kernel32)
+target_link_libraries(geometry_simd_probe PRIVATE
+    voodka_engine_render_geometry vprep_core_objects kernel32)
 add_test(NAME geometry.simd_candidates COMMAND geometry_simd_probe)
 if(MSVC)
     set_source_files_properties(tools/validate/geometry_simd_avx2.cpp
@@ -887,6 +895,7 @@ if(Python3_Interpreter_FOUND)
              "${CMAKE_BINARY_DIR}/core/voodka_demo_voodka.dir/$<CONFIG>"
              "${CMAKE_BINARY_DIR}/core/voodka_engine_core.dir/$<CONFIG>"
              "${CMAKE_BINARY_DIR}/core/voodka_engine_render.dir/$<CONFIG>"
+             "${CMAKE_BINARY_DIR}/core/voodka_engine_render_geometry.dir/$<CONFIG>"
              "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>")
     # C/ASM contract hygiene: every production-language vk_*/voodka_* import
     # must have a shared header declaration, and decorated names are forbidden.
@@ -906,6 +915,7 @@ if(Python3_Interpreter_FOUND)
                          --reference-objects "${CMAKE_BINARY_DIR}/platform/voodka_demo_reference.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_core.dir/$<CONFIG>"
                           --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_render.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_render_geometry.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>"
                           --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_exact.dir/$<CONFIG>"
                           --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_reference.dir/$<CONFIG>"
@@ -2413,7 +2423,8 @@ endforeach()
 # a time. The generator executables are normal Toolset targets; product targets
 # pull only the generators they need through explicit custom-command edges.
 add_custom_target(voodka_area_engine
-    DEPENDS voodka_engine_core voodka_engine_render voodka_engine_win32
+    DEPENDS voodka_engine_core voodka_engine_render
+            voodka_engine_render_geometry voodka_engine_win32
             voodka_engine_d3d11_presenter_win32
             voodka_engine_audio_stream_win32
             voodka_engine_memory_win32_exact

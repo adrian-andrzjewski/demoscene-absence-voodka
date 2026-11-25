@@ -1,7 +1,8 @@
 #include "enhanced_renderer.h"
-#include "enhanced_geometry_math.h"
+#include "geometry_pipeline.h"
 #include "enhanced_tile_binner.h"
 #include "render_resource_adapter.h"
+#include "scene_geometry_policy.h"
 #include "demo_render_contract.h"
 
 #include <algorithm>
@@ -4601,7 +4602,7 @@ bool testFloatingSceneTransformAndCameraInput() {
 
 bool testDepthProjectionNumericLimits() {
     RendererStatsScope statsScope;
-    using namespace voodka::enhanced::geometry;
+    using namespace voodka::engine::render;
     setGrayPalette();
     const VoodkaEnhancedRendererOptions config{
         VK_ENHANCED_RENDERER_TILED, 1, 1,
@@ -4621,8 +4622,10 @@ bool testDepthProjectionNumericLimits() {
                "depth numeric limits", "renderer configuration failed"))
         return false;
 
-    const voodka::enhanced::geometry::ProjectionParameters projection{
-        185.0, 185.0, 160.0, 100.0, 1.0, 262144.0};
+    const voodka::engine::render::ProjectionParameters projection =
+        voodka::demo::reference::makeVoodkaCameraProfileProjection(
+            VK_RENDER_WIDTH, VK_RENDER_HEIGHT, 185.0, 185.0, 160.0, 100.0,
+            1.0, 262144.0);
     const auto referenceDistance = [&](const ClipVertex& vertex,
                                        unsigned plane) {
         switch (plane) {
@@ -5842,12 +5845,15 @@ bool testPreparedTriangleSetupTileParity() {
 }
 
 bool testGeometryMathContracts() {
-    using namespace voodka::enhanced::geometry;
+    using namespace voodka::engine::render;
+    using namespace voodka::demo::reference;
     using voodka::enhanced::tiles::PrimitiveBounds;
 
-    const double depth = kNearDepth + 1000.0;
+    const ProjectionParameters referenceProjection =
+        makeVoodkaReferenceProjection(VK_RENDER_WIDTH, VK_RENDER_HEIGHT);
+    const double depth = kVoodkaNearDepth + 1000.0;
     ClipVertex inside{0.0, 0.0, depth, 0.5, 1.25, 2.5, 5.0};
-    if (!check(clipOutcode(inside) == 0,
+    if (!check(clipOutcode(inside, referenceProjection) == 0,
                "geometry clip contract", "central point was outside the frustum"))
         return false;
 
@@ -5947,66 +5953,72 @@ bool testGeometryMathContracts() {
         ClipVertex interior = inside;
         switch (plane) {
         case 0:
-            boundary.depth = kNearDepth;
-            outside.depth = kNearDepth - 1.0;
-            interior.depth = kNearDepth + 1.0;
+            boundary.depth = kVoodkaNearDepth;
+            outside.depth = kVoodkaNearDepth - 1.0;
+            interior.depth = kVoodkaNearDepth + 1.0;
             break;
         case 1:
-            boundary.depth = kFarDepth;
-            outside.depth = kFarDepth + 1.0;
-            interior.depth = kFarDepth - 1.0;
+            boundary.depth = kVoodkaFarDepth;
+            outside.depth = kVoodkaFarDepth + 1.0;
+            interior.depth = kVoodkaFarDepth - 1.0;
             break;
         case 2: {
-            const double limit = -(kProjectionXCenter / kProjectionFocal) * depth;
+            const double limit = -(kVoodkaProjectionXCenter / kVoodkaProjectionFocal) * depth;
             boundary.x = limit;
             outside.x = limit - 1.0;
             interior.x = limit + 1.0;
             break;
         }
         case 3: {
-            const double limit = ((VK_RENDER_WIDTH - kProjectionXCenter) /
-                                  kProjectionFocal) * depth;
+            const double limit = ((VK_RENDER_WIDTH - kVoodkaProjectionXCenter) /
+                                  kVoodkaProjectionFocal) * depth;
             boundary.x = limit;
             outside.x = limit + 1.0;
             interior.x = limit - 1.0;
             break;
         }
         case 4: {
-            const double limit = -(kProjectionYCenter / kProjectionFocal) * depth;
+            const double limit = -(kVoodkaProjectionYCenter / kVoodkaProjectionFocal) * depth;
             boundary.y = limit;
             outside.y = limit - 1.0;
             interior.y = limit + 1.0;
             break;
         }
         default: {
-            const double limit = ((VK_RENDER_HEIGHT - kProjectionYCenter) /
-                                  kProjectionFocal) * depth;
+            const double limit = ((VK_RENDER_HEIGHT - kVoodkaProjectionYCenter) /
+                                  kVoodkaProjectionFocal) * depth;
             boundary.y = limit;
             outside.y = limit + 1.0;
             interior.y = limit - 1.0;
             break;
         }
         }
-        if (!check(std::abs(clipPlaneDistance(boundary, plane)) < 1.0e-8 &&
-                       (clipOutcode(boundary) & (1u << plane)) == 0 &&
-                       (clipOutcode(outside) & (1u << plane)) != 0 &&
-                       (clipOutcode(interior) & (1u << plane)) == 0,
+        if (!check(std::abs(clipPlaneDistance(
+                           boundary, plane, referenceProjection)) < 1.0e-8 &&
+                       (clipOutcode(boundary, referenceProjection) &
+                        (1u << plane)) == 0 &&
+                       (clipOutcode(outside, referenceProjection) &
+                        (1u << plane)) != 0 &&
+                       (clipOutcode(interior, referenceProjection) &
+                        (1u << plane)) == 0,
                    "geometry clip contract",
                    "inclusive boundary or canonical plane bit changed"))
             return false;
     }
-    if (!check(!std::isfinite(clipPlaneDistance(inside, kClipPlaneCount)),
+    if (!check(!std::isfinite(clipPlaneDistance(
+                   inside, kClipPlaneCount, referenceProjection)),
                "geometry clip contract", "invalid plane index was accepted"))
         return false;
 
     ClipVertex input[3]{
-        {0.0, 0.0, kNearDepth - 10.0, 0.0, 0.0, 2.0, 4.0},
-        {10.0, 0.0, kNearDepth + 10.0, 10.0, 2.0, 4.0, 8.0},
-        {0.0, 10.0, kNearDepth + 10.0, 20.0, 4.0, 6.0, 12.0},
+        {0.0, 0.0, kVoodkaNearDepth - 10.0, 0.0, 0.0, 2.0, 4.0},
+        {10.0, 0.0, kVoodkaNearDepth + 10.0, 10.0, 2.0, 4.0, 8.0},
+        {0.0, 10.0, kVoodkaNearDepth + 10.0, 20.0, 4.0, 6.0, 12.0},
     };
     ClipVertex clipped[kClipVertexCapacity]{};
     size_t clippedCount = 0;
-    if (!check(clipPolygonAgainstPlane(input, 3, clipped, clippedCount, 0) &&
+    if (!check(clipPolygonAgainstPlane(input, 3, clipped, clippedCount, 0,
+                                      referenceProjection) &&
                    clippedCount == 4 && clipped[0].u == 10.0 &&
                    clipped[0].v == 2.0 && clipped[0].u1 == 4.0 &&
                    clipped[0].v1 == 8.0 && clipped[1].u == 5.0 &&
@@ -6015,42 +6027,50 @@ bool testGeometryMathContracts() {
                "geometry clipping contract", "near-plane polygon was not clipped"))
         return false;
     for (size_t i = 0; i < clippedCount; ++i) {
-        if (!check(clipPlaneDistance(clipped[i], 0) >= -1.0e-9,
+        if (!check(clipPlaneDistance(clipped[i], 0, referenceProjection) >=
+                       -1.0e-9,
                    "geometry clipping contract",
                    "clipped output retained an outside vertex"))
             return false;
     }
-    if (!check(!clipPolygonAgainstPlane(input, 3, clipped, clippedCount, 6),
+    if (!check(!clipPolygonAgainstPlane(input, 3, clipped, clippedCount, 6,
+                                       referenceProjection),
                "geometry clipping contract", "invalid clip plane did not fail"))
         return false;
 
     ScreenVertex projected{};
-    inside = {0.0, 0.0, kNearDepth + 1000.0, 0.5, 1.25, 2.5, 5.0};
-    if (!check(projectClipVertex(inside, 2, projected) &&
+    inside = {0.0, 0.0, kVoodkaNearDepth + 1000.0, 0.5, 1.25, 2.5, 5.0};
+    if (!check(projectClipVertex(inside, referenceProjection, 2, projected) &&
                    projected.x == 160 * 2 * 256 &&
                    projected.y == 100 * 2 * 256 &&
                    projected.invDepth == 1.0 / inside.depth &&
                    projected.uOverDepth == inside.u / inside.depth &&
-                   !projectClipVertex(inside, 0, projected) &&
-                   !projectClipVertex(inside, 5, projected),
+                   !projectClipVertex(inside, referenceProjection, 0,
+                                      projected) &&
+                   !projectClipVertex(inside, referenceProjection, 5,
+                                      projected),
                "geometry projection contract",
                "projection scale, 1/256 quantization, or rejection changed"))
         return false;
     ClipVertex invalidProjection = inside;
     invalidProjection.depth = 0.0;
-    if (!check(!projectClipVertex(invalidProjection, 1, projected),
+    if (!check(!projectClipVertex(invalidProjection, referenceProjection, 1,
+                                  projected),
                "geometry projection contract",
                "zero depth reached perspective divide"))
         return false;
     invalidProjection = inside;
     invalidProjection.x = std::numeric_limits<double>::max();
-    if (!check(!projectClipVertex(invalidProjection, 4, projected),
+    if (!check(!projectClipVertex(invalidProjection, referenceProjection, 4,
+                                  projected),
                "geometry projection contract",
                "unrepresentable screen coordinate was narrowed"))
         return false;
 
-    const ProjectionParameters negativeFocalProjection{
-        -192.0, 160.0, 160.0, 100.0, 10.0, 1200.0};
+    const ProjectionParameters negativeFocalProjection =
+        makeVoodkaCameraProfileProjection(
+            VK_RENDER_WIDTH, VK_RENDER_HEIGHT, -192.0, 160.0, 160.0, 100.0,
+            10.0, 1200.0);
     const double negativeFocalDepth = 1000.0;
     ClipVertex cameraBoundary{
         160.0 * negativeFocalDepth / 192.0, 0.0,
@@ -6110,7 +6130,7 @@ bool testGeometryMathContracts() {
                "far intersections failed to carry both UV lanes"))
         return false;
 
-    const ProjectionParameters attributeProjection{};
+    const ProjectionParameters attributeProjection = referenceProjection;
     const auto referencePlaneDistance = [&](const ClipVertex& vertex,
                                             unsigned plane) {
         switch (plane) {

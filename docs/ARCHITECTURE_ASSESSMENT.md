@@ -62,13 +62,30 @@ quality and performance results are recorded in
 [`SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](SOFTWARE_ANTIALIASING_ARCHITECTURE.md);
 its lower-end physical CPU qualification is still open.
 
-The current Release build uses vendored NASM and registers 114 CTest cases:
-45 unit, 68 integration, and one unlabelled layout test. The full matrix passed
-114/114 on 2026-11-21 after the renderer cleanup, including the D3D11 teardown
-probe, P4 full-frame parity, enhanced scene smokes, and FXAA handoff. This
-checks the local validation contracts; it does not establish whole-scene visual
-parity for every enhanced scene or lower-end CPU performance. Run the matrix
-described in [`BUILDING.md`](BUILDING.md) for local validation.
+The earlier 2026-11-21 renderer-cleanup run registered 114 CTests and passed
+114/114. It is superseded by the 2026-11-25 migration run: the Release graph
+registers 160 CTests, and both Release and Debug full matrices report 158
+passed, 2 expected skips, and 0 failures. The skips are the AVX2-dependent
+vectorized branch and missing archival OMF input. The full matrices include P1-P8
+reference scene smokes, exact P4 frame parity, renderer checks, and the
+geometry-boundary assertions. Release/Debug production static verification
+also passes with the exact executable retaining its no-CRT/no-C++/no-libxmp
+closure. These results establish the local validation contracts; they do not
+establish full DOS hardware behavior or lower-end CPU performance. Run the
+matrix described in [`BUILDING.md`](BUILDING.md) for local validation.
+
+## Engine/Demo geometry ownership update (2026-11-25)
+
+The reusable enhanced clip, projection, edge, and triangle-setup algorithms now
+live in `port/core/engine/render/geometry_pipeline.*`, built as the distinct C++
+Engine.Render.Geometry target. Its API takes explicit viewport and projection
+values, including four caller-provided side-plane equations. VOODKA's normalized
+default-camera equations, unnormalized camera-profile equations, 1024-unit Euler
+convention, and signed source-mesh transform live in
+`port/demo/voodka/reference/scene_geometry_policy.*`. The exact `VOODKA` product
+remains on the NASM-only renderer target and excludes this C++ dependency. See
+the E05f record in `ENGINE_DEMO_TOOLSET_ARCHITECTURE.md` for the focused parity,
+full-matrix, and production-verifier evidence.
 
 ## Architecture map
 

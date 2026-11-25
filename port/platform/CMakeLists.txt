@@ -33,7 +33,7 @@ set(VOODKA_REFERENCE_SOURCES
     ../demo/voodka/compatibility/demo_compatibility_reference.cpp
     bridge.cpp
     enhanced_renderer.cpp
-    enhanced_geometry_math.cpp
+    ../demo/voodka/reference/scene_geometry_policy.cpp
     aa_post_filter.cpp
     render_resource_adapter.cpp
     ../demo/voodka/reference/scene_pass_plan.cpp
@@ -76,7 +76,8 @@ endif()
 target_link_libraries(voodka_demo_reference PRIVATE
     xmp_static
     voodka_engine_asset_views
-    voodka_engine_render)
+    voodka_engine_render
+    voodka_engine_render_geometry)
 
 add_executable(VOODKA WIN32 ${VOODKA_PLATFORM_SOURCES})
 set_target_properties(VOODKA PROPERTIES LINKER_LANGUAGE ASM_NASM)

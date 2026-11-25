@@ -1,29 +1,33 @@
-#ifndef VOODKA_ENHANCED_GEOMETRY_MATH_H
-#define VOODKA_ENHANCED_GEOMETRY_MATH_H
+#ifndef VOODKA_ENGINE_RENDER_GEOMETRY_PIPELINE_H
+#define VOODKA_ENGINE_RENDER_GEOMETRY_PIPELINE_H
 
 #include <cstddef>
 #include <cstdint>
 
-namespace voodka::enhanced::geometry {
+namespace voodka::engine::render {
 
 inline constexpr uint32_t kClipPlaneCount = 6;
 inline constexpr size_t kClipVertexCapacity = 12;
 inline constexpr size_t kMaximumClipOutputVertices = 11;
-inline constexpr double kProjectionFocal = 185.0;
-inline constexpr double kProjectionXCenter = 160.0;
-inline constexpr double kProjectionYCenter = 100.0;
-inline constexpr double kProjectionDepthOffset = 185.0 * 16.0;
-inline constexpr double kNearDepth = kProjectionDepthOffset + 1.0;
-inline constexpr double kFarDepth = 262144.0;
 inline constexpr int32_t kMaximumSafeTriangleCoordinate = (1 << 30) - 1;
 
+struct ClipPlaneEquation {
+    double xCoefficient;
+    double yCoefficient;
+    double depthCoefficient;
+    double offset;
+};
+
 struct ProjectionParameters {
-    double focalX = kProjectionFocal;
-    double focalY = kProjectionFocal;
-    double centerX = kProjectionXCenter;
-    double centerY = kProjectionYCenter;
-    double nearDepth = kNearDepth; // positive view depth after input adaptation
-    double farDepth = kFarDepth;
+    uint32_t viewportWidth;
+    uint32_t viewportHeight;
+    double focalX;
+    double focalY;
+    double centerX;
+    double centerY;
+    double nearDepth; // positive view depth after input adaptation
+    double farDepth;
+    ClipPlaneEquation sidePlanes[4]; // left, right, top, bottom
 };
 
 struct ClipVertex {
@@ -77,19 +81,14 @@ enum class TriangleSampleRectClass : uint8_t {
     Inside,
 };
 
-/* Signed distances for the canonical near, far, left, right, top, bottom
- * frustum planes. The plane boundary is inclusive (distance == 0). */
-double clipPlaneDistance(const ClipVertex& vertex, unsigned plane);
+/* Signed distances for the explicit near, far, left, right, top, bottom
+ * frustum. The plane boundary is inclusive (distance == 0). */
 double clipPlaneDistance(const ClipVertex& vertex, unsigned plane,
                          const ProjectionParameters& projection);
-uint32_t clipOutcode(const ClipVertex& vertex);
 uint32_t clipOutcode(const ClipVertex& vertex,
                      const ProjectionParameters& projection);
 ClipVertex interpolateClipVertex(const ClipVertex& a, const ClipVertex& b,
                                  double t);
-bool clipPolygonAgainstPlane(const ClipVertex* input, size_t inputCount,
-                             ClipVertex* output, size_t& outputCount,
-                             unsigned plane);
 bool clipPolygonAgainstPlane(const ClipVertex* input, size_t inputCount,
                              ClipVertex* output, size_t& outputCount,
                              unsigned plane,
@@ -98,8 +97,6 @@ bool clipPolygonAgainstPlane(const ClipVertex* input, size_t inputCount,
 /* Project camera-space values to signed 1/256-pixel coordinates. This keeps
  * the legacy round-to-nearest rule and rejects invalid depth/overflow before
  * narrowing to int32. */
-bool projectClipVertex(const ClipVertex& input, uint32_t rasterScale,
-                       ScreenVertex& output);
 bool projectClipVertex(const ClipVertex& input,
                        const ProjectionParameters& projection,
                        uint32_t rasterScale, ScreenVertex& output);
@@ -123,19 +120,6 @@ void initializeTriangleRasterSetup(TriangleRasterSetup& setup,
                                    uint32_t textureWidth,
                                    uint32_t textureHeight);
 
-/* Build the scene engine's 1024-unit Euler convention in double precision. */
-void buildSceneEulerMatrix1024(const int32_t angles[3], double matrix[9]);
-/* Apply the source engine's object rotation, camera rotation, then camera
- * translation to signed 16-bit source vertices. Optional normal UV output
- * applies the inverse object rotation and adds the supplied U/V bias. */
-bool transformSceneVerticesDouble(
-    const int16_t* sourcePositions, size_t sourceStrideBytes,
-    size_t vertexCount, const int16_t* sourceNormals,
-    double* cameraPositions, double* normalUv0,
-    const int32_t objectAngles[3], const int32_t cameraAngles[3],
-    double translationX, double translationY, double translationZ,
-    double normalUvBiasU, double normalUvBiasV);
-
-}  // namespace voodka::enhanced::geometry
+}  // namespace voodka::engine::render
 
 #endif

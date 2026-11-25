@@ -4,10 +4,11 @@ This report is generated from the active Release object files using MSVC dumpbin
 
 ## Object groups
 
-Orphaned incremental-build objects excluded: 0.
+Orphaned incremental-build objects excluded: 1.
 
 - <code>ENGINE_CORE</code>: 21 object files, 47 defined external symbols, 0 unresolved external names before other groups/libraries.
 - <code>ENGINE_RENDER</code>: 1 object files, 1 defined external symbols, 0 unresolved external names before other groups/libraries.
+- <code>ENGINE_RENDER_GEOMETRY</code>: 1 object files, 38 defined external symbols, 7 unresolved external names before other groups/libraries.
 - <code>ENGINE_WIN32</code>: 11 object files, 25 defined external symbols, 25 unresolved external names before other groups/libraries.
 - <code>ENGINE_PCM_STREAM</code>: 1 object files, 136 defined external symbols, 29 unresolved external names before other groups/libraries.
 - <code>ENGINE_MEMORY_EXACT</code>: 1 object files, 6 defined external symbols, 2 unresolved external names before other groups/libraries.
@@ -18,7 +19,7 @@ Orphaned incremental-build objects excluded: 0.
 - <code>ENGINE_XZ</code>: 5 object files, 18 defined external symbols, 0 unresolved external names before other groups/libraries.
 - <code>DEMO_VPK1</code>: 1 object files, 1 defined external symbols, 1 unresolved external names before other groups/libraries.
 - <code>ENGINE_D3D11_PRESENTER</code>: 1 object files, 33 defined external symbols, 12 unresolved external names before other groups/libraries.
-- <code>DEMO_REFERENCE</code>: 21 object files, 1590 defined external symbols, 174 unresolved external names before other groups/libraries.
+- <code>DEMO_REFERENCE</code>: 21 object files, 1573 defined external symbols, 182 unresolved external names before other groups/libraries.
 - <code>TOOLSET_WORLD_ARCHIVE</code>: 1 object files, 4 defined external symbols, 0 unresolved external names before other groups/libraries.
 - <code>PRODUCT_EXACT</code>: 2 object files, 19 defined external symbols, 9 unresolved external names before other groups/libraries.
 - <code>PRODUCT_REFERENCE</code>: 1 object files, 474 defined external symbols, 114 unresolved external names before other groups/libraries.
@@ -169,6 +170,15 @@ Product voodka count: 69.
 - <code>vk_enhanced_submit_triangle_v3</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>p2draw.obj</code>; provider group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>.
 - <code>vk_enhanced_transform_scene_vertices_v1</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_VOODKA</code> / <code>p1.obj</code>, <code>p3.obj</code>, <code>p4.obj</code>, <code>p8.obj</code>; provider group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>.
 - <code>vk_tm_face</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>; provider group/object(s): <code>ENGINE_RENDER</code> / <code>texture_triangle_rasterizer.obj</code>.
+- <code>?areTriangleCoordinatesSafeForEdgeMath@render@engine@voodka@@YA_NPEBUScreenVertex@123@@Z</code> -- ABI: MSVC-decorated C++ x64 symbol; argument contract must be checked at source; consumer group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>; provider group/object(s): <code>ENGINE_RENDER_GEOMETRY</code> / <code>geometry_pipeline.obj</code>.
+- <code>?classifyTriangleSampleRect@render@engine@voodka@@YA?AW4TriangleSampleRectClass@123@QEBUScreenVertex@123@AEBUTriangleRasterSetup@123@_J222@Z</code> -- ABI: MSVC-decorated C++ x64 symbol; argument contract must be checked at source; consumer group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>; provider group/object(s): <code>ENGINE_RENDER_GEOMETRY</code> / <code>geometry_pipeline.obj</code>.
+- <code>?clipOutcode@render@engine@voodka@@YAIAEBUClipVertex@123@AEBUProjectionParameters@123@@Z</code> -- ABI: MSVC-decorated C++ x64 symbol; argument contract must be checked at source; consumer group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>; provider group/object(s): <code>ENGINE_RENDER_GEOMETRY</code> / <code>geometry_pipeline.obj</code>.
+- <code>?clipPlaneDistance@render@engine@voodka@@YANAEBUClipVertex@123@IAEBUProjectionParameters@123@@Z</code> -- ABI: MSVC-decorated C++ x64 symbol; argument contract must be checked at source; consumer group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>; provider group/object(s): <code>ENGINE_RENDER_GEOMETRY</code> / <code>geometry_pipeline.obj</code>.
+- <code>?clipPolygonAgainstPlane@render@engine@voodka@@YA_NPEBUClipVertex@123@_KPEAU4123@AEA_KIAEBUProjectionParameters@123@@Z</code> -- ABI: MSVC-decorated C++ x64 symbol; argument contract must be checked at source; consumer group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>; provider group/object(s): <code>ENGINE_RENDER_GEOMETRY</code> / <code>geometry_pipeline.obj</code>.
+- <code>?edgeFunction@render@engine@voodka@@YA_JAEBUScreenVertex@123@0_J1@Z</code> -- ABI: MSVC-decorated C++ x64 symbol; argument contract must be checked at source; consumer group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>; provider group/object(s): <code>ENGINE_RENDER_GEOMETRY</code> / <code>geometry_pipeline.obj</code>.
+- <code>?initializeTriangleRasterSetup@render@engine@voodka@@YAXAEAUTriangleRasterSetup@123@QEBUScreenVertex@123@_J_NII@Z</code> -- ABI: MSVC-decorated C++ x64 symbol; argument contract must be checked at source; consumer group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>; provider group/object(s): <code>ENGINE_RENDER_GEOMETRY</code> / <code>geometry_pipeline.obj</code>.
+- <code>?preparedEdgeAtFixedPoint@render@engine@voodka@@YA_JQEBUScreenVertex@123@AEBUTriangleRasterSetup@123@_K_J3@Z</code> -- ABI: MSVC-decorated C++ x64 symbol; argument contract must be checked at source; consumer group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>; provider group/object(s): <code>ENGINE_RENDER_GEOMETRY</code> / <code>geometry_pipeline.obj</code>.
+- <code>?projectClipVertex@render@engine@voodka@@YA_NAEBUClipVertex@123@AEBUProjectionParameters@123@IAEAUScreenVertex@123@@Z</code> -- ABI: MSVC-decorated C++ x64 symbol; argument contract must be checked at source; consumer group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>; provider group/object(s): <code>ENGINE_RENDER_GEOMETRY</code> / <code>geometry_pipeline.obj</code>.
 - <code>asm_present_init</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_REFERENCE</code> / <code>d3d11_presenter_coordinator.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>d3d11_asm_present.obj</code>.
 - <code>asm_present_present</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_REFERENCE</code> / <code>d3d11_presenter_coordinator.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>d3d11_asm_present.obj</code>.
 - <code>asm_present_readback</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>DEMO_REFERENCE</code> / <code>d3d11_presenter_coordinator.obj</code>; provider group/object(s): <code>ENGINE_WIN32</code> / <code>d3d11_asm_present.obj</code>.
@@ -267,7 +277,7 @@ Product voodka count: 69.
 - <code>vk_enhanced_set_tile_work_profile_for_benchmark</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>PRODUCT_REFERENCE</code> / <code>app.obj</code>; provider group/object(s): <code>DEMO_REFERENCE</code> / <code>enhanced_renderer.obj</code>.
 - <code>vk_set_entry_scene</code> -- ABI: unmangled external symbol; source contract determines argument/register use; consumer group/object(s): <code>PRODUCT_REFERENCE</code> / <code>app.obj</code>; provider group/object(s): <code>DEMO_REFERENCE</code> / <code>bridge.obj</code>.
 
-Product voodka_reference count: 162.
+Product voodka_reference count: 171.
 
 ### Product <code>VIRTUAL</code>
 
@@ -289,7 +299,7 @@ Product virtual count: 4.
 - A matching symbol proves an object-level reference/definition, not semantic ownership.
 - The supplied groups follow current CMake targets; object-level separation records source ownership, not proof of semantic neutrality.
 - Product groups are the actual current link compositions: exact, reference, and VIRTUAL object groups are analyzed separately. A provider in another product is an alternative implementation, not a dependency or link edge.
-- Engine.Platform.Win32 links Engine.Core; Demo.VOodka links Engine.Core, Engine.Render, Engine.Platform.Win32, and Demo.ObjectLoader. Product roots compose those archives with product-specific objects; object-level symbol edges must be interpreted together with target dependencies and source ownership.
+- Engine.Platform.Win32 links Engine.Core; Demo.VOodka links Engine.Core, Engine.Render, Engine.Platform.Win32, and Demo.ObjectLoader; Demo.Reference consumes Engine.Render.Geometry through its explicit CMake target dependency. Product roots compose these dependencies with product-specific objects; object-level symbol edges must be interpreted together with target dependencies and source ownership.
 - ABI labels identify symbol encoding only. They do not claim that every argument and register contract was machine-verified; see the source-backed boundary table in the architecture plan.
 - Duplicate basenames are a source overlap clue, not proof that every object is link-identical.
 - Re-run after each source-list change. The architecture checklist uses this report to recheck Engine/Demo ownership and each product link closure.

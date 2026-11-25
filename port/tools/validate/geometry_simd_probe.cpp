@@ -1,7 +1,7 @@
 #include "geometry_simd_probe.h"
 
 #include "cpu_renderer.h"
-#include "enhanced_geometry_math.h"
+#include "geometry_pipeline.h"
 #include "vr_math_compat.h"
 
 #include <emmintrin.h>
@@ -21,6 +21,15 @@
 #endif
 
 namespace {
+
+namespace geometry = voodka::engine::render;
+
+constexpr geometry::ProjectionParameters kProbeProjection{
+    320, 200, 185.0, 185.0, 160.0, 100.0, 2961.0, 262144.0,
+    {{1.0, 0.0, 160.0 / 185.0, 0.0},
+     {-1.0, 0.0, 160.0 / 185.0, 0.0},
+     {0.0, 1.0, 100.0 / 185.0, 0.0},
+     {0.0, -1.0, 100.0 / 185.0, 0.0}}};
 
 using voodka::geometry_probe::AoSoABlock8;
 using voodka::geometry_probe::CoverageRow;
@@ -301,11 +310,11 @@ uint64_t consumeFacesCandidate(const MeshWorkload& workload,
 }
 
 uint8_t outcode(int32_t x, int32_t y, int32_t z) {
-    const voodka::enhanced::geometry::ClipVertex vertex{
+    const geometry::ClipVertex vertex{
         static_cast<double>(x), static_cast<double>(y),
         static_cast<double>(z)};
     return static_cast<uint8_t>(
-        voodka::enhanced::geometry::clipOutcode(vertex));
+        geometry::clipOutcode(vertex, kProbeProjection));
 }
 
 uint64_t runProductionScalar(MeshWorkload& workload) {
@@ -444,15 +453,15 @@ std::vector<CoverageRow> makeCoverageRows(uint32_t width,
     std::vector<CoverageRow> rows;
     rows.reserve(count);
     uint32_t state = seed;
-    using voodka::enhanced::geometry::ScreenVertex;
-    using voodka::enhanced::geometry::TriangleRasterSetup;
+    using geometry::ScreenVertex;
+    using geometry::TriangleRasterSetup;
     for (uint32_t i = 0; i < count; ++i) {
         ScreenVertex vertices[3]{};
         for (ScreenVertex& vertex : vertices) {
             vertex.x = (static_cast<int32_t>(nextRandom(state) % 360u) - 20) * 256;
             vertex.y = (static_cast<int32_t>(nextRandom(state) % 240u) - 20) * 256;
         }
-        int64_t area = voodka::enhanced::geometry::edgeFunction(
+        int64_t area = geometry::edgeFunction(
             vertices[0], vertices[1], vertices[2].x, vertices[2].y);
         if (area < 0) {
             std::swap(vertices[1], vertices[2]);
@@ -460,7 +469,7 @@ std::vector<CoverageRow> makeCoverageRows(uint32_t width,
         }
         if (area == 0) {
             vertices[2].x += 256;
-            area = voodka::enhanced::geometry::edgeFunction(
+            area = geometry::edgeFunction(
                 vertices[0], vertices[1], vertices[2].x, vertices[2].y);
             if (area < 0) {
                 std::swap(vertices[1], vertices[2]);
@@ -469,7 +478,7 @@ std::vector<CoverageRow> makeCoverageRows(uint32_t width,
             if (area == 0) continue;
         }
         TriangleRasterSetup setup{};
-        voodka::enhanced::geometry::initializeTriangleRasterSetup(
+        geometry::initializeTriangleRasterSetup(
             setup, vertices, area, false, 256, 256);
         const uint32_t x = nextRandom(state) % (320u - width + 1u);
         const uint32_t y = nextRandom(state) % 200u;
@@ -478,7 +487,7 @@ std::vector<CoverageRow> makeCoverageRows(uint32_t width,
         row.topLeftMask = setup.topLeftMask;
         for (uint32_t edge = 0; edge < 3; ++edge) {
             row.edge[edge] =
-                voodka::enhanced::geometry::preparedEdgeAtFixedPoint(
+                geometry::preparedEdgeAtFixedPoint(
                     vertices, setup, edge,
                     static_cast<int64_t>(x) * 256 + 128,
                     static_cast<int64_t>(y) * 256 + 128);

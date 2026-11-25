@@ -147,6 +147,13 @@ add_library(voodka_engine_render STATIC ${VOODKA_ENGINE_RENDER_ASM})
 target_include_directories(voodka_engine_render PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/engine"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/render")
+add_library(voodka_engine_render_geometry STATIC
+    engine/render/geometry_pipeline.cpp)
+target_include_directories(voodka_engine_render_geometry PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/render")
+if(MSVC)
+    target_compile_options(voodka_engine_render_geometry PRIVATE /W4)
+endif()
 set_source_files_properties(engine/render/texture_triangle_rasterizer.asm
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/render/texture_triangle_rasterizer.h")

@@ -175,10 +175,12 @@ projection rather than from the current integer rotated-normal buffers.
 | Shared tile renderer | Reuse current bounded bins and workers for coverage, depth test, perspective attribute recovery, material sampling, palette resolve, and output. |
 | Scene pass scheduler | Preserve original geometry/effect/overlay ordering, ModPos gates, VBL waits, palette changes, and presentation events. |
 
-The existing enhanced_geometry_math module is a starting point for shared
-geometry math, not the entire proposed module: it currently starts with
-camera-space int32 inputs. Keep the new responsibility boundaries explicit
-even if the first implementation retains EnhancedRenderer as the frame owner.
+The generic clipping and projection code has since moved into Engine.Render.Geometry
+(`port/core/engine/render/geometry_pipeline.*`). It receives explicit viewport,
+projection, near/far, and side-plane equation inputs; VOODKA transform and camera
+policy stays in Demo.Reference (`port/demo/voodka/reference/scene_geometry_policy.*`).
+EnhancedRenderer remains the frame owner. This separation preserves the original
+proposal's responsibility boundaries without introducing a second frame-state owner.
 
 ### 3. Homogeneous transform, clip, and project
 
@@ -201,8 +203,8 @@ and reciprocal W for later depth and attribute interpolation. The current
 P2/P5 helper already clips in double and projects to 1/256-pixel screen
 coordinates; retain its proven clip-plane tests, but move the start of double
 precision earlier to the source transform and expand the contract to every
-3D scene ([enhanced_geometry_math.cpp](../port/platform/enhanced_geometry_math.cpp#L10),
-[projection](../port/platform/enhanced_geometry_math.cpp#L52)).
+3D scene ([Engine geometry pipeline](../port/core/engine/render/geometry_pipeline.cpp#L10),
+[Demo.Reference projection policy](../port/demo/voodka/reference/scene_geometry_policy.cpp)).
 
 ### 4. One perspective-correct raster contract
 
@@ -429,8 +431,9 @@ CPU performance.
   [P4.ASM](../demoscene-absence-voodka-master/CODE/P4/P4.ASM),
   [P8.ASM](../demoscene-absence-voodka-master/CODE/P8/P8.ASM).
 - Current enhanced projection math and input contracts:
-  [enhanced_geometry_math.h](../port/platform/enhanced_geometry_math.h#L10),
-  [enhanced_geometry_math.cpp](../port/platform/enhanced_geometry_math.cpp#L10),
+  [geometry_pipeline.h](../port/core/engine/render/geometry_pipeline.h),
+  [geometry_pipeline.cpp](../port/core/engine/render/geometry_pipeline.cpp#L10),
+  [scene_geometry_policy.cpp](../port/demo/voodka/reference/scene_geometry_policy.cpp),
   [enhanced_renderer.h](../port/platform/enhanced_renderer.h#L188).
 - Exact versus reference build boundary:
   [platform CMake source lists](../port/platform/CMakeLists.txt#L14),

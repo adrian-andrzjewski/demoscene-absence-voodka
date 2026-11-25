@@ -22,11 +22,12 @@ EXACT_FORBIDDEN_OBJECTS = frozenset(
         "audio_libxmp.obj",
         "d3d11_present.obj",
         "d3d11_presenter_coordinator.obj",
-        "enhanced_geometry_math.obj",
         "enhanced_renderer.obj",
         "enhanced_renderer_avx2.obj",
+        "geometry_pipeline.obj",
         "projected_scene_profile.obj",
         "render_resource_adapter.obj",
+        "scene_geometry_policy.obj",
         "scene_indexed_compatibility_profile.obj",
         "scene_mesh_plan.obj",
         "scene_pass_plan.obj",
@@ -35,6 +36,7 @@ EXACT_FORBIDDEN_OBJECTS = frozenset(
 REFERENCE_REQUIRED_PROVIDERS = frozenset(
     {
         "voodka_demo_reference:enhanced_renderer.obj",
+        "voodka_engine_render_geometry:geometry_pipeline.obj",
         "voodka_engine_d3d11_presenter_win32:engine_d3d11_presenter.obj",
         "voodka_demo_reference:audio_libxmp.obj",
         ENGINE_PCM_STREAM_PROVIDER,

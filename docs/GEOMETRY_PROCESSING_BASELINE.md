@@ -361,15 +361,23 @@ commit `f4b8213`, candidate executable, P2/P5 scenarios, `ssaa2`, and
 
 ## P3 - Geometry math modules and numeric contracts
 
-`enhanced_geometry_math.h/.cpp` now owns camera clip distances, outcodes,
-polygon clipping, checked projection quantization, edge arithmetic, and
-one-time triangle-plane setup. `enhanced_tile_binner.h` owns reusable bounded
+At the original P3 extraction, `enhanced_geometry_math.h/.cpp` owned camera
+clip distances, outcodes, polygon clipping, checked projection quantization,
+edge arithmetic, and one-time triangle-plane setup. E05f has since moved the
+generic code to Engine.Render.Geometry in
+`port/core/engine/render/geometry_pipeline.h/.cpp`; VOODKA's Euler transform
+and projection factories now live in Demo.Reference at
+`port/demo/voodka/reference/scene_geometry_policy.h/.cpp`. The Engine contract
+requires explicit projection values and caller-supplied side-plane equations.
+`enhanced_tile_binner.h` owns reusable bounded
 tile counts, exclusive offsets, and stable submission-order scatter. The
 renderer remains the frame owner for allocation preflight and palette/mip/AA
 state. Command validation/resource adaptation, raster, sampling, and resolve
 are explicit phases in the orchestrator; palette-coupled sampling and resolve
 remain in that shared owner to avoid adding copies or a second state API. No
-public C/NASM record or exact renderer path changed.
+public C/NASM record or exact renderer path changed. The exact product continues
+to use the NASM-only `voodka_engine_render` target and does not link the C++
+geometry target.
 
 Scene-adjacent adapter comments and the supported ranges, formulas, and failure
 policy are recorded in

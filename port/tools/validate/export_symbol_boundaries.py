@@ -274,7 +274,7 @@ def main() -> int:
             "- A matching symbol proves an object-level reference/definition, not semantic ownership.",
             "- The supplied groups follow current CMake targets; object-level separation records source ownership, not proof of semantic neutrality.",
             "- Product groups are the actual current link compositions: exact, reference, and VIRTUAL object groups are analyzed separately. A provider in another product is an alternative implementation, not a dependency or link edge.",
-            "- Engine.Platform.Win32 links Engine.Core; Demo.VOodka links Engine.Core, Engine.Render, Engine.Platform.Win32, and Demo.ObjectLoader. Product roots compose those archives with product-specific objects; object-level symbol edges must be interpreted together with target dependencies and source ownership.",
+            "- Engine.Platform.Win32 links Engine.Core; Demo.VOodka links Engine.Core, Engine.Render, Engine.Platform.Win32, and Demo.ObjectLoader; Demo.Reference consumes Engine.Render.Geometry through its explicit CMake target dependency. Product roots compose these dependencies with product-specific objects; object-level symbol edges must be interpreted together with target dependencies and source ownership.",
             "- ABI labels identify symbol encoding only. They do not claim that every argument and register contract was machine-verified; see the source-backed boundary table in the architecture plan.",
             "- Duplicate basenames are a source overlap clue, not proof that every object is link-identical.",
             "- Re-run after each source-list change. The architecture checklist uses this report to recheck Engine/Demo ownership and each product link closure.",
