@@ -48,8 +48,8 @@ paths, water/bump data, MOD, presentation conversion) see
   `demo/voodka/content/archive_reference.cpp`. VIRTUAL owns its WORLD archive
   buffer and uses the bounded Toolset WORLD reader plus Engine.Assets; it does
   not initialize Engine.Memory or link the Demo materializer.
-  `VOODKA_ARENA_SIZE_BYTES` in `voodka_abi.h` and
-  `voodka_abi.inc` names the fixed capacity; `vk_arena_get()` and
+  `ENGINE_MEMORY_ARENA_SIZE_BYTES` in `engine_memory_abi.h` and
+  `engine_memory_abi.inc` names the fixed capacity; `vk_arena_get()` and
   `vk_arena_size()` expose the live base/capacity, with size zero outside the
   arena lifetime. The host passes those values into the Demo entry callback.
   `port/demo/voodka/compatibility/arena_contract.asm` owns the `Code32_addr`
@@ -107,8 +107,13 @@ never in the repo). The port reimplements the used services:
 - `demo/voodka/compatibility/demo_compatibility_abi.h` declares the scene-facing
   C exports for legacy allocation, selectors, wait/ModPos, file loading,
   palette/presentation, overlay views, audio controls, and the EOS key map.
-  `voodka_abi.h` retains shared host/provider contracts and does not expose
-  those legacy adapter declarations.
+  Engine.Memory declarations live in `core/engine/memory/engine_memory_abi.h`,
+  indexed presentation in `core/engine/platform/win32/engine_indexed_presenter.h`,
+  product startup/app callbacks in `demo/voodka/compatibility/demo_product_abi.h`,
+  timer/progress callbacks in `demo/voodka/timeline/demo_timeline_abi.h`, and P4
+  raster layout in `demo/voodka/scenes/p4/p4_raster_abi.h`. Each C/NASM consumer
+  includes its owning contract directly; the former `voodka_abi` umbrella is
+  removed.
 - `demo/voodka/compatibility/voodka_legacy_sort_setup_adapter.asm` preserves
   the scene-visible `prep_sort` symbol and performs its legacy EOS scratch
   allocation. The P2/P5 bucket layout is Demo-owned in

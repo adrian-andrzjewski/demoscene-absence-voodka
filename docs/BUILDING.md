@@ -567,9 +567,12 @@ state transitions, exact diagnostics, and audio-pump handoff.
 `win32.progress_abi` validates the decorated `vk::` progress namespace ABI,
 scene thresholds, timeline cadence, elapsed formatting, and transition-only
 logging.
-`abi.asm_symbols` treats `demo_compatibility_abi.h` as an explicit declaration
-source, locks its 29 legacy service/state names, and rejects those declarations
-from the shared `voodka_abi.h` and `platform_abi.h` headers.
+`abi.asm_symbols` checks the Engine and Demo declaration-owner headers, locks the
+29 legacy service/state names in `demo_compatibility_abi.h`, rejects Demo names
+from Engine-owned headers, and rejects duplicate authoritative C declarations.
+`abi.header_c` compiles the boundary headers as C; `abi.shared_layout` compares
+the Engine.Memory, Demo startup, and P4 raster NASM constants with C
+`sizeof`/`offsetof` values.
 `abi.demo_compatibility_providers` inspects configured MSVC object symbols and
 the exact/reference product linker maps. It requires one definition per Demo
 target, verifies the exact product selects the NASM compatibility objects and

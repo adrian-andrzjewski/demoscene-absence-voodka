@@ -5,15 +5,13 @@
 #include <windows.h>
 #include <objbase.h>
 #include "render_state.h"
+#include "engine_indexed_presenter.h"
 
 #include <cstdint>
 #include <cstdio>
 #include <vector>
 
 extern "C" uint32_t asm_present_init(HWND hwnd, uint32_t width, uint32_t height);
-extern "C" uint32_t voodka_engine_present_indexed_v1(
-    const VoodkaRenderTargetViewV1* target,
-    const VoodkaRenderPaletteViewV1* palette);
 extern "C" uint32_t asm_present_readback(uint8_t* out, uint32_t capacity);
 extern "C" int32_t asm_present_present(void);
 extern "C" void asm_present_shutdown(void);

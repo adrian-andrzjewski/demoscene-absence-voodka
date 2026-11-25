@@ -2,6 +2,7 @@
 // Engine.Memory owns only the backing arena and bounded offset allocation.
 
 #include "platform_abi.h"
+#include "engine_memory_abi.h"
 #include "vodka_archive_view.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -33,7 +34,7 @@ std::vector<uint8_t> g_archive;
 
 bool isValidReservedPrefix(uint32_t bytes) {
     return (bytes & 15u) == 0 &&
-           static_cast<uint64_t>(bytes) < VOODKA_ARENA_SIZE_BYTES;
+           static_cast<uint64_t>(bytes) < ENGINE_MEMORY_ARENA_SIZE_BYTES;
 }
 
 // Archive format and positional file table are Demo policy. This reference
@@ -127,8 +128,8 @@ bool platformInit(uint32_t reservedPrefixBytes) {
 
     const uint32_t status =
         vk_engine_memory_initialize_v1(reservedPrefixBytes);
-    if (status != VOODKA_ENGINE_MEMORY_SUCCESS) {
-        if (status == VOODKA_ENGINE_MEMORY_ALREADY_INITIALIZED) {
+    if (status != ENGINE_MEMORY_STATUS_SUCCESS_V1) {
+        if (status == ENGINE_MEMORY_STATUS_ALREADY_INITIALIZED_V1) {
             logPrint("[arena] active reserved prefix differs; requested=0x%08x\n",
                      reservedPrefixBytes);
         }
@@ -163,7 +164,7 @@ void platformShutdown() {
 uint32_t arenaAlloc(uint32_t bytes) {
     uint32_t offset = 0;
     if (vk_engine_memory_allocate_v1(bytes, &offset) !=
-        VOODKA_ENGINE_MEMORY_SUCCESS) {
+        ENGINE_MEMORY_STATUS_SUCCESS_V1) {
         failLegacyAllocation();
     }
     return offset;

@@ -1,6 +1,7 @@
 // win32_arena_probe.cpp - production NASM arena/archive service witness.
 
-#include "voodka_abi.h"
+#include "demo_product_abi.h"
+#include "engine_memory_abi.h"
 #include "demo_memory_contract.h"
 
 #include <cstddef>
@@ -13,9 +14,9 @@ int main() {
         vk_platform_arena_size_impl() != 0) return 13;
     if (vk_platform_init_impl(1u) || vk_platform_arena_size_impl() != 0)
         return 15;
-    if (vk_platform_init_impl(static_cast<uint32_t>(VOODKA_ARENA_SIZE_BYTES)) ||
+    if (vk_platform_init_impl(static_cast<uint32_t>(ENGINE_MEMORY_ARENA_SIZE_BYTES)) ||
         vk_platform_arena_size_impl() != 0) return 16;
-    if (vk_platform_init_impl(static_cast<uint32_t>(VOODKA_ARENA_SIZE_BYTES + 16u)) ||
+    if (vk_platform_init_impl(static_cast<uint32_t>(ENGINE_MEMORY_ARENA_SIZE_BYTES + 16u)) ||
         vk_platform_arena_size_impl() != 0) return 17;
     const uint32_t prefix = voodka::demo::memory::kArenaReservedPrefixBytes;
     if (!vk_platform_init_impl(prefix)) return 1;
@@ -23,8 +24,8 @@ int main() {
     uint8_t* base = vk_platform_arena_base_impl();
     if (!base) return 2;
     if (vk_arena_get() != reinterpret_cast<uint64_t>(base) ||
-        vk_arena_size() != VOODKA_ARENA_SIZE_BYTES ||
-        vk_platform_arena_size_impl() != VOODKA_ARENA_SIZE_BYTES) return 14;
+        vk_arena_size() != ENGINE_MEMORY_ARENA_SIZE_BYTES ||
+        vk_platform_arena_size_impl() != ENGINE_MEMORY_ARENA_SIZE_BYTES) return 14;
 
     const auto* archiveSource =
         static_cast<const uint8_t*>(vk_platform_archive_bytes_impl());
@@ -36,7 +37,7 @@ int main() {
     if (vk_platform_init_impl(prefix - 16u) ||
         vk_platform_arena_base_impl() != base ||
         vk_platform_archive_bytes_impl() != archiveSource ||
-        vk_platform_arena_size_impl() != VOODKA_ARENA_SIZE_BYTES) return 20;
+        vk_platform_arena_size_impl() != ENGINE_MEMORY_ARENA_SIZE_BYTES) return 20;
 
     const uint32_t first = vk_platform_arena_alloc_impl(1);
     // The archive is decoded into the arena during platformInit, so normal

@@ -9,7 +9,7 @@ BITS 64
 DEFAULT REL
 
 %include "win64_abi.inc"
-%include "voodka_abi.inc"
+%include "demo_product_abi.inc"
 %include "demo_memory_contract.inc"
 %include "engine_window_abi.inc"
 %include "window_title.inc"
@@ -39,7 +39,7 @@ global asm_voodka_host_main
 
 section .bss
 align 8
-app_startup_config: resb VOODKA_APP_CFG_SIZE
+app_startup_config: resb DEMO_STARTUP_CONFIG_V1_SIZE
 app_window_create_info: resb ENGINE_WINDOW_CREATE_INFO_V1_SIZE
 app_window_handle: resq 1
 app_window_error: resd 1
@@ -88,11 +88,11 @@ asm_voodka_host_main:
 
         ; Fill the fixed startup record from assembly-owned argument storage.
         lea     r15, [rel app_startup_config]
-        mov     [r15 + VOODKA_APP_CFG_ASM_PRESENTER], dword 1
-        mov     [r15 + VOODKA_APP_CFG_ARENA_RESERVED_PREFIX], dword VOODKA_DEMO_ARENA_RESERVED_PREFIX_BYTES
+        mov     [r15 + DEMO_STARTUP_CONFIG_V1_ASM_PRESENTER], dword 1
+        mov     [r15 + DEMO_STARTUP_CONFIG_V1_ARENA_RESERVED_PREFIX], dword VOODKA_DEMO_ARENA_RESERVED_PREFIX_BYTES
 
         call    asm_voodka_arg_record
-        mov     [r15 + VOODKA_APP_CFG_REC_DIR], rax
+        mov     [r15 + DEMO_STARTUP_CONFIG_V1_REC_DIR], rax
         test    rax, rax
         jz      .no_record
         lea     rcx, [rel app_record_message]
@@ -105,7 +105,7 @@ asm_voodka_host_main:
 .record_done:
 
         call    asm_voodka_arg_diag
-        mov     [r15 + VOODKA_APP_CFG_DIAG_DIR], rax
+        mov     [r15 + DEMO_STARTUP_CONFIG_V1_DIAG_DIR], rax
         test    rax, rax
         jz      .diag_done
         lea     rcx, [rel app_diag_message]
@@ -114,7 +114,7 @@ asm_voodka_host_main:
 .diag_done:
 
         call    asm_voodka_arg_timeline
-        mov     [r15 + VOODKA_APP_CFG_TIMELINE_PATH], rax
+        mov     [r15 + DEMO_STARTUP_CONFIG_V1_TIMELINE_PATH], rax
         test    rax, rax
         jz      .timeline_done
         lea     rcx, [rel app_timeline_message]
@@ -127,10 +127,10 @@ asm_voodka_host_main:
 
         call    asm_voodka_arg_libxmp
         and     eax, 1
-        mov     [r15 + VOODKA_APP_CFG_REFERENCE_AUDIO], eax
+        mov     [r15 + DEMO_STARTUP_CONFIG_V1_REFERENCE_AUDIO], eax
         mov     ecx, 1
         sub     ecx, eax
-        mov     [r15 + VOODKA_APP_CFG_ASM_AUDIO], ecx
+        mov     [r15 + DEMO_STARTUP_CONFIG_V1_ASM_AUDIO], ecx
         test    eax, eax
         jz      .assembly_audio
         lea     rcx, [rel app_reference_audio_message]
@@ -142,7 +142,7 @@ asm_voodka_host_main:
 .audio_log_done:
 
         call    asm_voodka_arg_auto_pause
-        mov     [r15 + VOODKA_APP_CFG_AUTO_PAUSE_MS], eax
+        mov     [r15 + DEMO_STARTUP_CONFIG_V1_AUTO_PAUSE_MS], eax
         test    eax, eax
         js      .pause_done
         lea     rcx, [rel app_pause_message]
@@ -151,7 +151,7 @@ asm_voodka_host_main:
 .pause_done:
 
         call    asm_voodka_arg_auto_close
-        mov     [r15 + VOODKA_APP_CFG_AUTO_CLOSE_MS], eax
+        mov     [r15 + DEMO_STARTUP_CONFIG_V1_AUTO_CLOSE_MS], eax
         test    eax, eax
         js      .close_done
         lea     rcx, [rel app_close_message]
@@ -162,7 +162,7 @@ asm_voodka_host_main:
         call    asm_voodka_arg_music
         mov     rcx, rax
         call    vk_app_resolve_music_path
-        mov     [r15 + VOODKA_APP_CFG_MUSIC_PATH], rax
+        mov     [r15 + DEMO_STARTUP_CONFIG_V1_MUSIC_PATH], rax
 
         ; Demo policy selects the title, 1280x800 client size, and the
         ; windowed versus borderless-primary-monitor profile. Engine owns the
@@ -205,7 +205,7 @@ asm_voodka_host_main:
         mov     eax, 1
         jmp     .done
 .window_ready:
-        mov     [r15 + VOODKA_APP_CFG_HWND], r13
+        mov     [r15 + DEMO_STARTUP_CONFIG_V1_HWND], r13
         mov     rcx, r13
         call    asm_shutdown_set_window
 

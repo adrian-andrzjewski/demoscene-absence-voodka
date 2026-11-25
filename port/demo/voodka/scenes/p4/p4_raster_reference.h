@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include "voodka_abi.h"
+#include "p4_raster_abi.h"
 
 namespace p4_raster_reference {
 
@@ -37,7 +37,7 @@ inline int32_t divide32(int32_t numerator, int32_t denominator) {
     return static_cast<int32_t>(static_cast<int64_t>(numerator) / denominator);
 }
 
-inline void drawTriangle(const ProcessorekNevosolekDrawArgs* args) {
+inline void drawTriangle(const DemoP4RasterTriangleArgsV1* args) {
     struct Vertex {
         int32_t x;
         int32_t y;

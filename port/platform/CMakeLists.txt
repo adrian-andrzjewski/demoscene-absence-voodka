@@ -61,6 +61,7 @@ target_include_directories(voodka_demo_reference PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/core/inc"
+    "${CMAKE_SOURCE_DIR}/core/engine/memory"
     "${CMAKE_SOURCE_DIR}/core/engine"
     "${CMAKE_SOURCE_DIR}/core/engine/platform/win32"
     "${CMAKE_BINARY_DIR}/generated")

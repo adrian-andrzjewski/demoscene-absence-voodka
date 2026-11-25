@@ -3,7 +3,8 @@
 #include <cstdint>
 #include <cstdio>
 #include "demo_compatibility_abi.h"
-#include "voodka_abi.h"
+#include "demo_product_abi.h"
+#include "demo_timeline_abi.h"
 
 namespace {
 uint64_t g_frameCounter = 0;

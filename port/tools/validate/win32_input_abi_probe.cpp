@@ -1,6 +1,6 @@
 // win32_input_abi_probe.cpp - decorated vk:: input ABI witness.
 
-#include "voodka_abi.h"
+#include "demo_product_abi.h"
 
 #include <cstdint>
 

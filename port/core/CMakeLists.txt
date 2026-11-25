@@ -256,17 +256,22 @@ endif()
 add_library(voodka_engine_memory_win32_exact STATIC
     engine/arena_memory_win32.asm)
 target_include_directories(voodka_engine_memory_win32_exact PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/inc")
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/memory")
+target_include_directories(voodka_engine_memory_win32_exact PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/memory")
 target_link_libraries(voodka_engine_memory_win32_exact PUBLIC kernel32)
 set_source_files_properties(engine/arena_memory_win32.asm PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/inc/voodka_abi.inc")
+    OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/memory/engine_memory_abi.inc")
 
 # C++ provider for reference and Toolset roots. It implements the same
 # Engine.Memory contract without Demo content or Toolset runtime dependencies.
 add_library(voodka_engine_memory_win32_reference STATIC
     engine/arena_memory_win32_reference.cpp)
 target_include_directories(voodka_engine_memory_win32_reference PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/inc")
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/memory")
+target_include_directories(voodka_engine_memory_win32_reference PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/memory")
 target_compile_definitions(voodka_engine_memory_win32_reference PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(voodka_engine_memory_win32_reference PUBLIC kernel32)
@@ -448,10 +453,11 @@ set_property(SOURCE
 set_source_files_properties(
     eos_replace/win32_app_host.asm
     PROPERTIES OBJECT_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/inc/voodka_abi.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_memory_contract.inc")
+        "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_product_abi.inc;${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_memory_contract.inc")
 set_source_files_properties(
     eos_replace/win32_app_startup.asm
-    PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/inc/voodka_abi.inc")
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility/demo_product_abi.inc")
 set_source_files_properties(parts/p2.asm parts/p5.asm
     ../demo/voodka/scenes/p7/p7.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/water_ripple_step.inc")
@@ -466,26 +472,31 @@ set_source_files_properties(../demo/voodka/scenes/p6/p6.asm PROPERTIES
 set_property(SOURCE ../demo/voodka/scenes/p7/p7.asm APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/water.p7.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/p7_tablica3.asm;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 set_source_files_properties(../demo/voodka/scenes/p4/p4_raster.asm PROPERTIES
-    OBJECT_DEPENDS "${_voodka_demo_shared_scanline_setup}")
+    OBJECT_DEPENDS
+        "${_voodka_demo_shared_scanline_setup};${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/p4_raster_abi.inc")
+set_source_files_properties(../demo/voodka/content/embedded_assets.asm PROPERTIES
+    OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/memory/engine_memory_abi.inc")
 
 # NASM include paths
 target_include_directories(voodka_demo_voodka PUBLIC
     "${VOODKA_GENERATED_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/eos_replace"
     "${CMAKE_CURRENT_SOURCE_DIR}/inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/memory"
     "${CMAKE_CURRENT_SOURCE_DIR}/parts"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/math"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"
 )
 target_include_directories(voodka_demo_voodka PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/audio"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p6"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8")

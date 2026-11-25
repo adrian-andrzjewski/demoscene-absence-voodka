@@ -5,7 +5,9 @@
 #include <cstring>
 #include <windows.h>
 
-#include "voodka_abi.h"
+#include "demo_product_abi.h"
+#include "demo_timeline_abi.h"
+#include "engine_timer_win32.h"
 
 namespace {
 

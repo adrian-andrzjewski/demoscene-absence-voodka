@@ -1,6 +1,6 @@
 // win32_platform_abi_probe.cpp - Demo Win32 logger/timeline adapter witness.
 
-#include "voodka_abi.h"
+#include "demo_product_abi.h"
 #include "demo_compatibility_abi.h"
 #include "demo_timeline_abi.h"
 #include "engine_diagnostics_win32.h"

@@ -5,6 +5,7 @@
 //
 #include "platform_abi.h"
 #include "engine_diagnostics_win32.h"
+#include "demo_timeline_abi.h"
 #include "timeline_api.h"
 #include "scene_catalog.h"
 #include "p4_raster_reference.h"
@@ -222,7 +223,7 @@ void vk_log_printf(const char* fmt, ...) {
 // Keep the non-shipped reference executable on the original DOS fixed-point
 // raster contract. The NASM production implementation is checked against the
 // same integer model by p4_raster_probe.
-void vk_processorek_nevosolek_draw_triangle(const ProcessorekNevosolekDrawArgs* a) {
+void vk_processorek_nevosolek_draw_triangle(const DemoP4RasterTriangleArgsV1* a) {
     p4_raster_reference::drawTriangle(a);
 }
 #endif

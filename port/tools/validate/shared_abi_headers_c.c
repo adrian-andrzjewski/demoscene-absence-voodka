@@ -1,7 +1,10 @@
-// Compile the public ABI header as C as well as C++. Layout checks live in the
-// header; this executable exists to keep C compatibility in the build graph.
+// Compile Engine and Demo boundary headers as C as well as C++. This keeps
+// each owner contract's C compatibility in the build graph.
 
-#include "voodka_abi.h"
+#include "engine_memory_abi.h"
+#include "engine_indexed_presenter.h"
+#include "demo_product_abi.h"
+#include "p4_raster_abi.h"
 #include "engine_audio_contract.h"
 #include "engine_audio_pcm_stream.h"
 #include "engine_audio_runtime.h"
@@ -23,9 +26,9 @@ int main(void) {
                    sizeof(EngineWindowGeometryV1) == 32u &&
                     sizeof(EngineInputAutomationConfigV1) == 32u &&
                     offsetof(EngineInputAutomationConfigV1, window) == 24u &&
-                   sizeof(VoodkaAppStartupConfig) == 64u &&
-                   offsetof(VoodkaAppStartupConfig, arenaReservedPrefixBytes) == 60u &&
-                   sizeof(ProcessorekNevosolekDrawArgs) == 64u &&
+                   sizeof(DemoProductStartupConfigV1) == 64u &&
+                   offsetof(DemoProductStartupConfigV1, arenaReservedPrefixBytes) == 60u &&
+                   sizeof(DemoP4RasterTriangleArgsV1) == 64u &&
                    sizeof(VoodkaVrWorldProfileV1) ==
                        VK_VR_WORLD_PROFILE_V1_SIZE &&
                    VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY == 10 &&

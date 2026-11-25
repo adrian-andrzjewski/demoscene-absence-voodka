@@ -10,8 +10,6 @@
 #include <cstring>
 #include "p4_raster_reference.h"
 
-extern "C" void vk_processorek_nevosolek_draw_triangle_asm(const ProcessorekNevosolekDrawArgs* args);
-
 namespace {
 
 constexpr int kWidth = 320;
@@ -46,7 +44,7 @@ uint32_t packedUv88(uint16_t u, uint16_t v) {
     return static_cast<uint32_t>(u) | (static_cast<uint32_t>(v) << 16);
 }
 
-bool checkTriangle(const ProcessorekNevosolekDrawArgs& input,
+bool checkTriangle(const DemoP4RasterTriangleArgsV1& input,
                    const std::array<uint8_t, 65536>& texture,
                    size_t caseIndex) {
     GuardedFrame reference{};
@@ -54,10 +52,10 @@ bool checkTriangle(const ProcessorekNevosolekDrawArgs& input,
     initFrame(reference);
     initFrame(assembly);
 
-    ProcessorekNevosolekDrawArgs ref = input;
+    DemoP4RasterTriangleArgsV1 ref = input;
     ref.texture = texture.data();
     ref.screen = reference.pixels.data();
-    ProcessorekNevosolekDrawArgs asmArgs = ref;
+    DemoP4RasterTriangleArgsV1 asmArgs = ref;
     asmArgs.screen = assembly.pixels.data();
     p4_raster_reference::drawTriangle(&ref);
     vk_processorek_nevosolek_draw_triangle_asm(&asmArgs);
@@ -86,7 +84,7 @@ bool checkRtlBoundaryCoverage() {
     texture.fill(1);
     GuardedFrame frame{};
     initFrame(frame);
-    ProcessorekNevosolekDrawArgs args = {
+    DemoP4RasterTriangleArgsV1 args = {
         {319, 0, 100, 100, 319, 198},
         {packedUv88(0x1000, 0x2000), packedUv88(0x5000, 0x6000),
          packedUv88(0x1000, 0x2000)}, texture.data(), frame.pixels.data(), 41};
@@ -100,7 +98,7 @@ bool checkRtlBoundaryCoverage() {
     return true;
 }
 
-int runBenchmark(const ProcessorekNevosolekDrawArgs* cases, size_t caseCount,
+int runBenchmark(const DemoP4RasterTriangleArgsV1* cases, size_t caseCount,
                  const uint8_t* texture, int repetitions) {
     std::array<uint8_t, kPixels> screen{};
     std::array<double, 7> samples{};
@@ -108,7 +106,7 @@ int runBenchmark(const ProcessorekNevosolekDrawArgs* cases, size_t caseCount,
         const auto begin = std::chrono::steady_clock::now();
         for (int repetition = 0; repetition < repetitions; ++repetition) {
             for (size_t i = 0; i < caseCount; ++i) {
-                ProcessorekNevosolekDrawArgs args = cases[i];
+                DemoP4RasterTriangleArgsV1 args = cases[i];
                 args.texture = texture;
                 args.screen = screen.data();
                 vk_processorek_nevosolek_draw_triangle_asm(&args);
@@ -133,10 +131,10 @@ int runStageBenchmark(int repetitions) {
     setupScreen.fill(0xa5);
     fillScreen.fill(0xa5);
     const uint32_t uv = packedUv88(0, 0);
-    ProcessorekNevosolekDrawArgs setupOnly = {
+    DemoP4RasterTriangleArgsV1 setupOnly = {
         {400, 0, 719, 0, 560, 198}, {uv, uv, uv},
         texture.data(), setupScreen.data(), 0};
-    ProcessorekNevosolekDrawArgs filled = {
+    DemoP4RasterTriangleArgsV1 filled = {
         {0, 0, 319, 0, 160, 198}, {uv, uv, uv},
         texture.data(), fillScreen.data(), 0};
 
@@ -154,7 +152,7 @@ int runStageBenchmark(int repetitions) {
 
     std::array<double, 7> setupNs{};
     std::array<double, 7> fillNs{};
-    auto measure = [&](ProcessorekNevosolekDrawArgs& triangle,
+    auto measure = [&](DemoP4RasterTriangleArgsV1& triangle,
                        uint8_t* screen, double& nsPerTriangle) {
         triangle.screen = screen;
         const auto begin = std::chrono::steady_clock::now();
@@ -191,7 +189,7 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < texture.size(); ++i)
         texture[i] = static_cast<uint8_t>((i * 37u + (i >> 8) * 11u) & 0xff);
 
-    const ProcessorekNevosolekDrawArgs cases[] = {
+    const DemoP4RasterTriangleArgsV1 cases[] = {
         {{10, 20, 200, 35, 70, 180},
          {packedUv(3, 7), packedUv(211, 19), packedUv(127, 250)}, nullptr, nullptr, 5},
         {{70, 180, 10, 20, 200, 35},
@@ -227,7 +225,7 @@ int main(int argc, char** argv) {
 
     // Source-rule edges: flat top/bottom, all-horizontal, vertical/zero-width,
     // signed viewport clips, byte-wrap UVs, and 32-bit slope overflow cases.
-    const ProcessorekNevosolekDrawArgs edgeCases[] = {
+    const DemoP4RasterTriangleArgsV1 edgeCases[] = {
         {{20, 30, 200, 30, 100, 100},
          {packedUv88(0x00ff, 0x00ff), packedUv88(0xff01, 0x0100),
           packedUv88(0x7fff, 0x8000)}, nullptr, nullptr, 255},
@@ -281,7 +279,7 @@ int main(int argc, char** argv) {
         auto coordinate = [&nextRandom]() {
             return static_cast<int32_t>(nextRandom() % 1401u) - 700;
         };
-        ProcessorekNevosolekDrawArgs triangle = {
+        DemoP4RasterTriangleArgsV1 triangle = {
             {coordinate(), coordinate(), coordinate(), coordinate(), coordinate(), coordinate()},
             {nextRandom(), nextRandom(), nextRandom()}, nullptr, nullptr, nextRandom()};
         if (!checkTriangle(triangle, texture, caseIndex++)) return 1;

@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include "demo_compatibility_abi.h"
-#include "voodka_abi.h"
+#include "demo_product_abi.h"
 
 namespace {
 uint8_t g_palette[768]{};

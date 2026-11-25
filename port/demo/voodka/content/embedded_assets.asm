@@ -9,7 +9,7 @@
 BITS 64
 DEFAULT REL
 
-%include "voodka_abi.inc"
+%include "engine_memory_abi.inc"
 
 extern vk_arena_get
 extern vk_engine_memory_initialize_v1

@@ -2,12 +2,12 @@
 ;
 ; This provider owns only the fixed-size arena lifetime and bounded bump
 ; allocation. Demo archive/module loading and EOS fatal-error policy live in
-; Demo adapters. The C ABI status values are in voodka_abi.h/.inc.
+; Demo adapters. The Engine.Memory status values are in engine_memory_abi.h/.inc.
 
 BITS 64
 DEFAULT REL
 
-%include "voodka_abi.inc"
+%include "engine_memory_abi.inc"
 
 %define MEM_COMMIT      0x00001000
 %define MEM_RESERVE     0x00002000
@@ -42,7 +42,7 @@ vk_engine_memory_initialize_v1:
 
         test    r12d, 15
         jnz     .invalid_argument
-        cmp     r12d, VOODKA_ARENA_SIZE_BYTES
+        cmp     r12d, ENGINE_MEMORY_ARENA_SIZE_BYTES
         jae     .invalid_argument
 
         cmp     qword [rel arena_base], 0
@@ -54,7 +54,7 @@ vk_engine_memory_initialize_v1:
 
 .allocate:
         xor     ecx, ecx
-        mov     edx, VOODKA_ARENA_SIZE_BYTES
+        mov     edx, ENGINE_MEMORY_ARENA_SIZE_BYTES
         mov     r8d, MEM_RESERVE | MEM_COMMIT
         mov     r9d, PAGE_READWRITE
         call    VirtualAlloc
@@ -68,13 +68,13 @@ vk_engine_memory_initialize_v1:
         jmp     .return
 
 .invalid_argument:
-        mov     eax, VOODKA_ENGINE_MEMORY_INVALID_ARGUMENT
+        mov     eax, ENGINE_MEMORY_STATUS_INVALID_ARGUMENT_V1
         jmp     .return
 .already_initialized:
-        mov     eax, VOODKA_ENGINE_MEMORY_ALREADY_INITIALIZED
+        mov     eax, ENGINE_MEMORY_STATUS_ALREADY_INITIALIZED_V1
         jmp     .return
 .out_of_memory:
-        mov     eax, VOODKA_ENGINE_MEMORY_OUT_OF_MEMORY
+        mov     eax, ENGINE_MEMORY_STATUS_OUT_OF_MEMORY_V1
 .return:
         add     rsp, 0x28
         pop     r12
@@ -109,7 +109,7 @@ vk_arena_get:
 vk_arena_size:
         cmp     qword [rel arena_base], 0
         je      .inactive
-        mov     eax, VOODKA_ARENA_SIZE_BYTES
+        mov     eax, ENGINE_MEMORY_ARENA_SIZE_BYTES
         ret
 .inactive:
         xor     eax, eax
@@ -140,7 +140,7 @@ vk_engine_memory_allocate_v1:
         mov     edx, eax
         add     edx, r11d
         jc      .out_of_memory
-        cmp     edx, VOODKA_ARENA_SIZE_BYTES
+        cmp     edx, ENGINE_MEMORY_ARENA_SIZE_BYTES
         ja      .out_of_memory
 
         mov     dword [rel arena_cursor], edx
@@ -156,13 +156,13 @@ vk_engine_memory_allocate_v1:
         jmp     .return
 
 .invalid_argument:
-        mov     eax, VOODKA_ENGINE_MEMORY_INVALID_ARGUMENT
+        mov     eax, ENGINE_MEMORY_STATUS_INVALID_ARGUMENT_V1
         jmp     .return
 .not_initialized:
-        mov     eax, VOODKA_ENGINE_MEMORY_NOT_INITIALIZED
+        mov     eax, ENGINE_MEMORY_STATUS_NOT_INITIALIZED_V1
         jmp     .return
 .out_of_memory:
-        mov     eax, VOODKA_ENGINE_MEMORY_OUT_OF_MEMORY
+        mov     eax, ENGINE_MEMORY_STATUS_OUT_OF_MEMORY_V1
 .return:
         add     rsp, 0x28
         pop     rdi

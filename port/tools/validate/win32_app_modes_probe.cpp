@@ -5,7 +5,8 @@
 #include <cstring>
 #include "demo_entry.h"
 #include "scene_catalog.h"
-#include "voodka_abi.h"
+#include "demo_product_abi.h"
+#include "engine_memory_abi.h"
 
 extern "C" int asm_parse_command_line(const char* commandLine);
 extern "C" int asm_voodka_apply_entry_seek(void);
@@ -206,7 +207,7 @@ int main() {
 
     if (!parse("--selftest --audiocheck 7")) return 13;
     resetState();
-    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), VOODKA_ARENA_SIZE_BYTES, nullptr) != 0 ||
+    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), ENGINE_MEMORY_ARENA_SIZE_BYTES, nullptr) != 0 ||
         g.selftestLog != 1 || g.selftestPattern != 1 || g.presentCalls != 3 ||
         g.audioCheckSeconds != 0) return 14;
 
@@ -222,24 +223,24 @@ int main() {
 
     if (!parse("")) return 19;
     resetState();
-    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), VOODKA_ARENA_SIZE_BYTES, &DemoStart32) != 73 ||
+    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), ENGINE_MEMORY_ARENA_SIZE_BYTES, &DemoStart32) != 73 ||
         g.cpuRendererLog < 0 || g.crashFilter != 1 || g.demoArena != 0x1234 ||
-        g.demoSize != VOODKA_ARENA_SIZE_BYTES || g.cpuRendererRequest != 0) return 20;
+        g.demoSize != ENGINE_MEMORY_ARENA_SIZE_BYTES || g.cpuRendererRequest != 0) return 20;
 
     if (!parse("--cpu-renderer=scalar")) return 31;
     resetState();
-    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), VOODKA_ARENA_SIZE_BYTES, &DemoStart32) != 73 ||
+    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), ENGINE_MEMORY_ARENA_SIZE_BYTES, &DemoStart32) != 73 ||
         g.cpuRendererLog != 0 || g.cpuRendererRequest != 1 ||
         g.crashFilter != 1) return 32;
 
     if (!parse("--cpu-renderer=bogus")) return 29;
     resetState();
-    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), VOODKA_ARENA_SIZE_BYTES, &DemoStart32) != 1 ||
+    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), ENGINE_MEMORY_ARENA_SIZE_BYTES, &DemoStart32) != 1 ||
         g.cpuRendererLog != -1 || g.crashFilter != 0 || g.demoSize != 0) return 30;
 
     if (!parse("")) return 33;
     resetState();
-    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), VOODKA_ARENA_SIZE_BYTES, nullptr) != 1 ||
+    if (asm_voodka_run_mode(reinterpret_cast<void*>(0x1234), ENGINE_MEMORY_ARENA_SIZE_BYTES, nullptr) != 1 ||
         g.crashFilter != 0 || g.demoSize != 0) return 34;
     return 0;
 }

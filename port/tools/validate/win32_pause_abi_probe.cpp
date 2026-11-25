@@ -1,6 +1,6 @@
 // win32_pause_abi_probe.cpp - decorated vk:: pause ABI witness.
 
-#include "voodka_abi.h"
+#include "demo_product_abi.h"
 
 #include <cstdarg>
 #include <cstdio>

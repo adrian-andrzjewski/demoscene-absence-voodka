@@ -3,6 +3,7 @@
 #include "platform_abi.h"
 #include "demo_entry.h"
 #include "demo_memory_contract.h"
+#include "engine_memory_abi.h"
 #include "engine_window.h"
 #include <cstdint>
 #include <cstring>
@@ -83,7 +84,7 @@ extern "C" int asm_voodka_initialize_subsystems(
 }
 extern "C" int asm_voodka_apply_entry_seek() { mark('K'); return 1; }
 extern "C" uint64_t vk_arena_get() { mark('A'); return 0x10000000ull; }
-extern "C" uint64_t vk_arena_size() { mark('Z'); return VOODKA_ARENA_SIZE_BYTES; }
+extern "C" uint64_t vk_arena_size() { mark('Z'); return ENGINE_MEMORY_ARENA_SIZE_BYTES; }
 extern "C" int asm_voodka_run_mode(
     uint8_t* base, uint64_t size, VoodkaDemoEntryFn demoEntry) {
     mark('R');
@@ -124,7 +125,7 @@ int main() {
         g.startup.arenaReservedPrefixBytes !=
             voodka::demo::memory::kArenaReservedPrefixBytes ||
         g.runBase != 0x10000000ull ||
-        g.runSize != VOODKA_ARENA_SIZE_BYTES ||
+        g.runSize != ENGINE_MEMORY_ARENA_SIZE_BYTES ||
         g.runEntry != &probe_demo_entry) return 2;
 
     if (!asm_parse_command_line("")) return 3;

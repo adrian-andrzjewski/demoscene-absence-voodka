@@ -5,7 +5,7 @@
 // worker thread.  This keeps the C++ implementation available as an oracle
 // while making the shipped NASM bridge independently testable.
 
-#include "voodka_abi.h"
+#include "demo_product_abi.h"
 #include "demo_timeline_abi.h"
 
 #include <cstdint>

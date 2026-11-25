@@ -22,18 +22,24 @@ PREFIX_RE = re.compile(r"^(?:vk_|voodka_)")
 DECORATED_RE = re.compile(r"^(?:\?|_Z|_GLOBAL__|_imp_\?)|@@")
 DIRECTIVE_RE = re.compile(r"^\s*(extern|global)\s+(.+?)\s*$", re.IGNORECASE)
 COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
-DEMO_COMPATIBILITY_HEADER = Path(
-    "port/demo/voodka/compatibility/demo_compatibility_abi.h"
-)
-SHARED_ABI_HEADERS = (
-    Path("port/core/inc/voodka_abi.h"),
-    Path("port/platform/platform_abi.h"),
+ENGINE_ABI_HEADERS = (
+    Path("port/core/engine/memory/engine_memory_abi.h"),
+    Path("port/core/engine/platform/win32/engine_indexed_presenter.h"),
     Path("port/core/engine/platform/win32/engine_window_title.h"),
     Path("port/core/engine/platform/win32/engine_file_writer.h"),
     Path("port/core/engine/platform/win32/engine_diagnostics_win32.h"),
     Path("port/core/engine/platform/win32/engine_window.h"),
     Path("port/core/engine/platform/win32/engine_input_win32.h"),
     Path("port/core/engine/platform/win32/engine_timer_win32.h"),
+)
+DEMO_ABI_HEADERS = (
+    Path("port/demo/voodka/compatibility/demo_product_abi.h"),
+    Path("port/demo/voodka/compatibility/demo_compatibility_abi.h"),
+    Path("port/demo/voodka/timeline/demo_timeline_abi.h"),
+    Path("port/demo/voodka/scenes/p4/p4_raster_abi.h"),
+)
+DEMO_COMPATIBILITY_HEADER = Path(
+    "port/demo/voodka/compatibility/demo_compatibility_abi.h"
 )
 DEMO_COMPATIBILITY_SYMBOLS = frozenset(
     {
@@ -179,6 +185,24 @@ def demo_compatibility_header_symbols(root: Path) -> list[str]:
     return symbols
 
 
+def c_contract_symbols(root: Path, relative: Path) -> list[str]:
+    path = root / relative
+    if not path.is_file():
+        raise RuntimeError(f"missing ABI contract header: {path}")
+    text = clean_header(path.read_text(encoding="utf-8-sig"))
+    ranges = c_linkage_ranges(text)
+    symbols: list[str] = []
+    for start, end in ranges:
+        symbols.extend(
+            match.group(1)
+            for match in re.finditer(
+                r"\b((?:vk_|voodka_)[A-Za-z0-9_]*|sel_base_table)\s*(?=\(|;|\[)",
+                text[start:end],
+            )
+        )
+    return symbols
+
+
 def demo_compatibility_boundary_failures(
     root: Path, declarations: dict[str, list[str]]
 ) -> list[str]:
@@ -215,26 +239,35 @@ def demo_compatibility_boundary_failures(
                 f"Demo compatibility symbol {name} is not recognized by the declaration scan"
             )
 
-    for relative in SHARED_ABI_HEADERS:
+    demo_symbols = {
+        name
+        for relative in DEMO_ABI_HEADERS
+        for name in c_contract_symbols(root, relative)
+    }
+    for relative in ENGINE_ABI_HEADERS:
         path = root / relative
         if not path.is_file():
-            failures.append(f"missing shared ABI header required by the audit: {path}")
+            failures.append(f"missing Engine ABI header required by the audit: {path}")
             continue
         locations = path.relative_to(root).as_posix()
-        text = clean_header(path.read_text(encoding="utf-8-sig"))
-        names = {
-            match.group(1)
-            for match in re.finditer(
-                r"\b((?:vk_|voodka_)[A-Za-z0-9_]*|sel_base_table)\s*(?=\(|;|\[)",
-                text,
-            )
-        }
-        leaked = sorted(names & DEMO_COMPATIBILITY_SYMBOLS)
+        names = set(c_contract_symbols(root, relative))
+        leaked = sorted(names & demo_symbols)
         if leaked:
-            failures.append(
-                f"shared Engine-facing header {locations} declares Demo compatibility symbols: "
-                + ", ".join(leaked)
+            failures.append(f"Engine header {locations} declares Demo symbols: " + ", ".join(leaked))
+
+    duplicates = {
+        name: sorted(set(locations))
+        for name, locations in declarations.items()
+        if len(locations) != 1
+    }
+    if duplicates:
+        failures.append(
+            "C-linkage contract symbols must have one authoritative declaration header: "
+            + "; ".join(
+                f"{name} ({', '.join(locations)})"
+                for name, locations in sorted(duplicates.items())
             )
+        )
     return failures
 
 
@@ -313,7 +346,7 @@ def main() -> int:
         for name, locations in missing:
             print(f"  {name}: {locations}")
     if boundary_failures:
-        print("Demo compatibility declaration ownership failures:")
+        print("C ABI declaration ownership failures:")
         for item in boundary_failures:
             print(f"  {item}")
     if not failures:

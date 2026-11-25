@@ -8,21 +8,20 @@
 //   waitVbl() emulates the VGA retrace tick (~70 Hz) via a high-res clock;
 //   getFrameCounter() mirrors the original `ramki`. 
 //
-// Functions declared in this namespace are the private C++ platform API. The
-// stable shared service boundary is declared separately in voodka_abi.h, while
-// EOS-era Demo exports use demo_compatibility_abi.h. NASM sources must not
-// import these C++ names directly.
+// Functions declared in this namespace are the private C++ reference-host
+// API. Demo product and EOS compatibility C exports have separate headers.
+// NASM sources must not import these C++ names directly.
 
 #pragma once
 #include <cstddef>
 #include <cstdint>
-#include "voodka_abi.h"
+#include "demo_product_abi.h"
 
 namespace vk {
 
 // Source-compatibility alias for the reference host and existing probes. The
 // record itself is globally declared in the C-compatible product ABI header.
-using AppStartupConfig = ::VoodkaAppStartupConfig;
+using AppStartupConfig = ::DemoProductStartupConfigV1;
 
 // ---- arena memory ----------------------------------------------------------
 uint8_t* arena();                     // base of the demo arena

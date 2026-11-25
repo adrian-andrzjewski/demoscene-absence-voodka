@@ -1,6 +1,7 @@
 // arena_prefix_probe.cpp - reference-provider reserved-prefix lifecycle gate.
 
 #include "platform_abi.h"
+#include "engine_memory_abi.h"
 #include "demo_memory_contract.h"
 
 #include <cstdint>
@@ -14,7 +15,7 @@ void logFlush() {}
 }  // namespace vk
 
 int main() {
-    const uint32_t capacity = static_cast<uint32_t>(VOODKA_ARENA_SIZE_BYTES);
+    const uint32_t capacity = static_cast<uint32_t>(ENGINE_MEMORY_ARENA_SIZE_BYTES);
     const uint32_t demoPrefix =
         voodka::demo::memory::kArenaReservedPrefixBytes;
     if (vk::arena() != nullptr || vk::arenaSize() != 0) return 1;
@@ -25,7 +26,7 @@ int main() {
 
     if (!vk::platformInit(demoPrefix)) return 3;
     uint8_t* const base = vk::arena();
-    if (!base || vk::arenaSize() != VOODKA_ARENA_SIZE_BYTES) return 4;
+    if (!base || vk::arenaSize() != ENGINE_MEMORY_ARENA_SIZE_BYTES) return 4;
     if (!vk::platformInit(demoPrefix) || vk::arena() != base) return 5;
 
     const uint32_t archive = vk::loadInternalFile("vodka.dat");
@@ -40,7 +41,7 @@ int main() {
     const uint32_t first = vk::arenaAlloc(1u);
     if (first != alignedArchiveEnd) return 8;
     if (vk::platformInit(0u) || vk::arena() != base ||
-        vk::arenaSize() != VOODKA_ARENA_SIZE_BYTES) return 9;
+        vk::arenaSize() != ENGINE_MEMORY_ARENA_SIZE_BYTES) return 9;
     if (vk::arenaAlloc(1u) != first + 16u) return 10;
 
     vk::platformShutdown();

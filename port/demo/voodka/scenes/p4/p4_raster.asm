@@ -9,9 +9,7 @@ BITS 64
 DEFAULT REL
 
 %include "shared_raster/scanline_setup.inc"
-%include "voodka_abi.inc"
-
-; ProcessorekNevosolekDrawArgs
+%include "p4_raster_abi.inc"
 
 ; Locals are below the seven saved nonvolatile registers (rbp-0x38).
 %define X1           -0x40
@@ -57,28 +55,28 @@ vk_processorek_nevosolek_draw_triangle_asm:
         sub     rsp, 0x80
 
         ; Resolve the selector-era resources once at the triangle boundary.
-        mov     r12, [rcx + VOODKA_P4_ARGS_TEXTURE]
-        mov     rax, [rcx + VOODKA_P4_ARGS_SCREEN]
+        mov     r12, [rcx + DEMO_P4_RASTER_ARGS_V1_TEXTURE]
+        mov     rax, [rcx + DEMO_P4_RASTER_ARGS_V1_SCREEN]
         mov     [rbp + SCREEN], rax
-        mov     r8d, [rcx + VOODKA_P4_ARGS_COLOR]
+        mov     r8d, [rcx + DEMO_P4_RASTER_ARGS_V1_COLOR]
 
-        mov     eax, [rcx + VOODKA_P4_ARGS_XY + 0]
+        mov     eax, [rcx + DEMO_P4_RASTER_ARGS_V1_XY + 0]
         mov     [rbp + X1], eax
-        mov     eax, [rcx + VOODKA_P4_ARGS_XY + 4]
+        mov     eax, [rcx + DEMO_P4_RASTER_ARGS_V1_XY + 4]
         mov     [rbp + Y1], eax
-        mov     eax, [rcx + VOODKA_P4_ARGS_XY + 8]
+        mov     eax, [rcx + DEMO_P4_RASTER_ARGS_V1_XY + 8]
         mov     [rbp + X2], eax
-        mov     eax, [rcx + VOODKA_P4_ARGS_XY + 12]
+        mov     eax, [rcx + DEMO_P4_RASTER_ARGS_V1_XY + 12]
         mov     [rbp + Y2], eax
-        mov     eax, [rcx + VOODKA_P4_ARGS_XY + 16]
+        mov     eax, [rcx + DEMO_P4_RASTER_ARGS_V1_XY + 16]
         mov     [rbp + X3], eax
-        mov     eax, [rcx + VOODKA_P4_ARGS_XY + 20]
+        mov     eax, [rcx + DEMO_P4_RASTER_ARGS_V1_XY + 20]
         mov     [rbp + Y3], eax
-        mov     eax, [rcx + VOODKA_P4_ARGS_UV + 0]
+        mov     eax, [rcx + DEMO_P4_RASTER_ARGS_V1_UV + 0]
         mov     [rbp + P1], eax
-        mov     eax, [rcx + VOODKA_P4_ARGS_UV + 4]
+        mov     eax, [rcx + DEMO_P4_RASTER_ARGS_V1_UV + 4]
         mov     [rbp + P2], eax
-        mov     eax, [rcx + VOODKA_P4_ARGS_UV + 8]
+        mov     eax, [rcx + DEMO_P4_RASTER_ARGS_V1_UV + 8]
         mov     [rbp + P3], eax
 
         ; Original stable Y ordering: y1 <= y2 <= y3.

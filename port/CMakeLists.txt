@@ -1273,6 +1273,7 @@ target_compile_definitions(win32_arena_probe PRIVATE
 target_include_directories(win32_arena_probe PRIVATE platform)
 target_include_directories(win32_arena_probe PRIVATE
     "${CMAKE_BINARY_DIR}/generated"
+    "${CMAKE_SOURCE_DIR}/core/engine/memory"
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(win32_arena_probe PRIVATE
@@ -1294,6 +1295,7 @@ target_compile_definitions(win32_arena_prefix_probe PRIVATE
 target_include_directories(win32_arena_prefix_probe PRIVATE
     platform
     "${CMAKE_SOURCE_DIR}/core/inc"
+    "${CMAKE_SOURCE_DIR}/core/engine/memory"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(win32_arena_prefix_probe PRIVATE
     voodka_engine_memory_win32_reference
@@ -1314,7 +1316,7 @@ set_tests_properties(win32.arena_prefix PROPERTIES TIMEOUT 10)
 # verifies the exact NASM provider's status/output contract in isolation.
 add_executable(engine_memory_exact_probe
     tools/validate/engine_memory_provider_probe.cpp)
-target_include_directories(engine_memory_exact_probe PRIVATE core/inc)
+target_include_directories(engine_memory_exact_probe PRIVATE core/engine/memory)
 target_compile_definitions(engine_memory_exact_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(engine_memory_exact_probe PRIVATE
@@ -1325,7 +1327,7 @@ set_tests_properties(engine.memory_exact PROPERTIES TIMEOUT 10)
 # Run the same provider contract probe against the C++ reference implementation.
 add_executable(engine_memory_reference_probe
     tools/validate/engine_memory_provider_probe.cpp)
-target_include_directories(engine_memory_reference_probe PRIVATE core/inc)
+target_include_directories(engine_memory_reference_probe PRIVATE core/engine/memory)
 target_compile_definitions(engine_memory_reference_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(engine_memory_reference_probe PRIVATE
@@ -1399,7 +1401,8 @@ add_executable(demo_pause_reference_probe
 target_compile_definitions(demo_pause_reference_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(demo_pause_reference_probe PRIVATE
-    platform core/inc core/engine/platform/win32)
+    platform core/inc core/engine/platform/win32
+    demo/voodka/compatibility)
 target_link_libraries(demo_pause_reference_probe PRIVATE
     voodka_engine_input_win32 kernel32 user32)
 add_test(NAME demo.pause_reference COMMAND demo_pause_reference_probe)
@@ -1420,6 +1423,7 @@ target_compile_options(win32_progress_abi_probe PRIVATE
     ${VOODKA_DEBUG_TITLE_ASM_OPTION})
 target_include_directories(win32_progress_abi_probe PRIVATE
     platform core/inc core/eos_replace
+    demo/voodka/compatibility
     core/engine/platform/win32
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_link_libraries(win32_progress_abi_probe PRIVATE kernel32)
@@ -1436,6 +1440,7 @@ target_compile_definitions(win32_application_abi_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_application_abi_probe PRIVATE
     platform core/inc core/eos_replace
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_BINARY_DIR}/generated")
 target_link_libraries(win32_application_abi_probe PRIVATE kernel32)
@@ -1478,15 +1483,29 @@ target_link_libraries(win32_app_startup_probe PRIVATE voodka_runtime_test_suppor
 add_test(NAME win32.app_startup COMMAND win32_app_startup_probe)
 set_tests_properties(win32.app_startup PROPERTIES TIMEOUT 10)
 
-add_executable(voodka_abi_header_c_probe
-    tools/validate/voodka_abi_header_c.c
+add_executable(shared_abi_header_probe
+    tools/validate/shared_abi_headers_c.c
     tools/validate/demo_compatibility_abi_header_cpp.cpp)
-target_include_directories(voodka_abi_header_c_probe PRIVATE
-    core/inc core/engine/audio core/engine/platform/win32
+target_include_directories(shared_abi_header_probe PRIVATE
+    core/inc core/engine core/engine/memory core/engine/audio core/engine/platform/win32
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
-add_test(NAME abi.header_c COMMAND voodka_abi_header_c_probe)
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4")
+add_test(NAME abi.header_c COMMAND shared_abi_header_probe)
+
+# Compare every NASM-owned shared ABI constant and record offset against C
+# sizeof/offsetof values. This guards the cross-language contract when its
+# owning headers and includes evolve independently.
+add_executable(shared_abi_layout_probe
+    tools/validate/shared_abi_layout_probe.cpp
+    tools/validate/shared_abi_layout_constants.asm)
+target_include_directories(shared_abi_layout_probe PRIVATE
+    core/engine/memory core/engine/platform/win32
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4")
+add_test(NAME abi.shared_layout COMMAND shared_abi_layout_probe)
+set_tests_properties(abi.shared_layout PROPERTIES TIMEOUT 10)
 
 # Validation witness: exercise the shipped NASM host's logging,
 # configuration-record construction, window failure, startup failure, seek,
@@ -1591,6 +1610,7 @@ set_source_files_properties(platform/win32_d3d_dispatch.asm PROPERTIES
 target_compile_definitions(win32_d3d_dispatch_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_d3d_dispatch_probe PRIVATE
     platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/engine"
+    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32"
     "${CMAKE_SOURCE_DIR}/core/eos_replace"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(win32_d3d_dispatch_probe PRIVATE kernel32)
@@ -1605,7 +1625,8 @@ add_executable(audio_dispatch_probe
     platform/audio_dispatch.asm)
 target_compile_definitions(audio_dispatch_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(audio_dispatch_probe PRIVATE
-    platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace")
+    platform "${CMAKE_SOURCE_DIR}/core/inc" "${CMAKE_SOURCE_DIR}/core/eos_replace"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(audio_dispatch_probe PRIVATE kernel32)
 add_test(NAME audio.dispatch COMMAND audio_dispatch_probe)
 set_tests_properties(audio.dispatch PROPERTIES TIMEOUT 10)
@@ -1714,7 +1735,9 @@ target_compile_definitions(demo_timing_adapter_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(demo_timing_adapter_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/core/inc"
-    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32")
+    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_link_libraries(demo_timing_adapter_probe PRIVATE kernel32)
 add_test(NAME timer.asm_probe COMMAND demo_timing_adapter_probe)
 set_tests_properties(timer.asm_probe PROPERTIES TIMEOUT 10)
@@ -1746,6 +1769,7 @@ target_include_directories(demo_timer_reference_probe PRIVATE
     platform
     "${CMAKE_SOURCE_DIR}/core/inc"
     "${CMAKE_SOURCE_DIR}/core/engine/platform/win32"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_compile_definitions(demo_timer_reference_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_REFERENCE_BUILD=1)
@@ -1789,7 +1813,8 @@ add_executable(bridge_timing_audio_probe
     demo/voodka/compatibility/bridge_timing_audio.asm)
 target_compile_definitions(bridge_timing_audio_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(bridge_timing_audio_probe PRIVATE
-    core/inc "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
+    core/inc "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
 target_link_libraries(bridge_timing_audio_probe PRIVATE kernel32)
 add_test(NAME bridge.timing_audio COMMAND bridge_timing_audio_probe)
 set_tests_properties(bridge.timing_audio PROPERTIES TIMEOUT 10)
@@ -2155,6 +2180,7 @@ set(VOODKA_UNIT_TESTS
     win32.app_modes
     win32.app_startup
     abi.header_c
+    abi.shared_layout
     win32.app_host
     win32.platform_abi
     demo.memory_contract
