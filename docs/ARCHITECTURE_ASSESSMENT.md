@@ -121,9 +121,10 @@ for artifact hashes, timing details, and open limitations. G06's clean Release
 build, production verifier, one-file package, and outside-checkout P4 run also
 passed. G07 reconciles the retained exact-mode reference fixtures against the
 current production capture and records per-scene frame/palette counts. The
-Engine/Demo/Toolset implementation checklist is complete; no-record D3D11
-shutdown, endpoint-audible sync, whole-scene cross-product parity, and physical
-DOS/EOS hardware are external qualification gates, not claimed as passed.
+Engine/Demo/Toolset implementation checklist is complete. The no-record D3D11
+shutdown fault remains unresolved application behavior; P1 camera-look parity,
+endpoint-audible sync, whole-scene cross-product parity, and physical DOS/EOS
+hardware remain open qualification gates.
 
 G02b also corrected P4's packed painter key: translated camera depth is now the
 primary sort key and face offset is the secondary key. Engine's stable radix

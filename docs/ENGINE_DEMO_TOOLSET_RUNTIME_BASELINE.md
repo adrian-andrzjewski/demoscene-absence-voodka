@@ -139,6 +139,7 @@ reference oracle. `orig_p4_plate.png` remains unchanged.
 - The eight-scene recorded run exited successfully on this Windows desktop and reached the expected terminal audio marker. QPC interval outliers are reported above; this run does not claim a hard real-time bound.
 - The verifier's unrecorded `--timeline` run exited with `0xC0000005` in `d3d11.dll` after about 36 seconds. A later no-record run logged an ESC/window-close shutdown near P5 and the same D3D11 exception. The cause and whether the close was externally initiated are unresolved; the recorded full run does not close this no-record/window-shutdown gate.
 - The exact production and `VOODKA_REFERENCE` share the NASM scene core. Reference fixtures and shared-core tests are not independent whole-scene parity evidence.
+- The P1 projection review verifies the legacy denominator/focal-length relationship, but there is no independently captured DOS frame at the current G05 P1 tracker/VBL checkpoint. P1 camera-look parity with the DOS original therefore remains unqualified; the z-order correction does not close that visual gate.
 - The separate live WASAPI and assembly audio integration tests passed; captured shutdown counters do not establish endpoint-audible qualification.
 - ModPos is published after PCM copy to the WASAPI render buffer, before `ReleaseBuffer`; endpoint-consumed and audible synchronization are not measured by this capture.
 - No claim is made for physical DOS/EOS hardware compatibility; the original external EOS/TASM build inputs are not present.
