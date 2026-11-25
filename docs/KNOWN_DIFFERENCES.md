@@ -329,6 +329,50 @@ vs `bialy` substitutions below, now fixed:
   outro reveals and part-start use bialy). Sub-frame transients, but now
   faithful.
 
+## Fixed divergences - P1 depth ordering and perspective contract (2026-11-25)
+
+The native P1 face painter previously reversed the camera-depth key, and its
+animation used fixed 1/2/3 angle increments instead of the original retrace
+delta. With P1's `z - 3600` denominator, forward view depth is `3600 - z`:
+smaller camera Z is farther away. The corrected native key puts the biased
+three-vertex Z sum in the high word and the face byte offset in the low word,
+so the ascending full-width radix sort draws far-to-near and keeps source-face
+order for equal keys. The original source and release remain untouched. The
+P1 angle update now uses the `wait_vbl` delta with the original 2/2/4 units.
+
+The enhanced camera profile uses depth `3600 - z` and focal lengths
+`-zoomx/-zoomy`; its screen coordinates are algebraically identical to the
+legacy divide. The source mesh radius is 1424.9, so its Z-sum bias of 16000
+does not wrap the P1 16-bit depth key. Exact and enhanced recordings replayed
+the same 1,906-frame VBL/ModPos trace; representative frames 953, 1226, and
+1680 were inspected in both modes. The five focused P1/radix tests and the
+full 170-test Release suite passed (168 passed, 2 skipped), with the existing
+AVX2 and missing archival OMF skips. This validates the native port paths; it is not a DOS
+hardware qualification.
+
+## Fixed divergence - P3/P8 native painter sort keys (2026-11-25)
+
+The original DOS engine performs four stable nibble passes and sorts only the
+low 16 bits of each draw record. P3 and P8 therefore stored biased depth in
+that low word and the face byte offset in the high word. The native Engine
+radix sorter performs four byte passes across the full 32-bit record, which
+made the face offset the primary key and allowed incorrectly ordered faces to
+overwrite nearer geometry. The native P3 and P8 records now store biased depth
+in the high word and the face byte offset in the low word. Their existing
+forward table walks then draw far-to-near, with source-face order as the
+equal-depth tie-break. The original DOS sources and release remain unchanged.
+
+Validation: the Release build passed, the focused radix and exact/enhanced
+scene checks passed 11/11, and the full Release CTest matrix passed 168/170;
+`cpu_renderer.crosscheck` was skipped by its host capability gate and
+`pal.repro` was skipped because the archival OMF inputs are absent. An exact
+P8 production recording exited cleanly after 3,143 frames and reached ModPos
+`0x2709`. Comparing it with the earlier exact P8 capture found 2,901 matching
+VBL/ModPos pairs. Indexed pixels changed in 8 paired frames (235,102 pixel
+indices total); 138 paired frames also had palette-byte differences, which are
+reported separately and are not attributed to the sort-key correction. The
+P8 comparison is port-to-port evidence, not DOS hardware qualification.
+
 ## Remaining known differences
 
 - **nad czerwonym lampa (P8) tone**: fixed 2026-08-06. The port's P8/P4 `metal.pal` had been a

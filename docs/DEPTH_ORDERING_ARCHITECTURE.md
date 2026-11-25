@@ -58,16 +58,16 @@ legacy projected adapter for P1/P3/P4/P8.
 
 | Scene | DOS and exact ordering | Enhanced default | Effective occlusion |
 | --- | --- | --- | --- |
-| **P1 — oko + szklo** | Per-face key is the low 16 bits of the three transformed vertex Z values summed with 16000. Shared radix sort orders that key ascending; `show` walks the resulting table forwards. The scene uses an integer projected-space backface test. | Double camera-space input reaches the shared clip/project path; prepared opaque polygons use per-pixel reciprocal-depth testing. The screen-projected adapter remains depth-disabled. | Per-pixel depth resolves opaque intersections; original order remains the equal-depth tie order. Legacy key wrap remains in the exact route. |
+| **P1 — oko + szklo** | The DOS source packs `zsum + 16000` in the low word and advances the face offset in the high word. The native port now uses the depth sum as the high word and face byte offset as the low-word tie key. Since `p_calc` divides by `z - 3600`, forward depth is `3600 - z`; ascending `zsum` and the forward `show` walk draw far-to-near. Integer projected-space backface culling remains scene-owned. | Double camera-space input reaches the shared clip/project path; prepared opaque polygons use per-pixel reciprocal-depth testing. The screen-projected compatibility adapter remains depth-disabled. | Enhanced per-pixel depth resolves opaque intersections. The native exact painter path uses corrected far-to-near order with source-face order for equal keys; the original DOS packed-key order remains unchanged in the protected reference tree. |
 | **P2 — swiatynia city** | World instances are sorted far-to-near using camera-forward `zet`; each object then sorts faces by a biased sum of its three vertex depths shifted right four bits. Neither stage writes or tests per-pixel depth. | `vr_world_render_loop.asm` retains visibility and world ordering; `object_rasterizer.asm` retains face ordering and submits camera-space triangles. Type-0 point objects use the camera-space point adapter while the enhanced frame is active. Main-scene captures had no point submissions. | The captured main world uses per-pixel depth for opaque triangles. The shared point path uses the same depth surface, though the P2 capture window does not exercise it. `sloneczko` and the `pikus` water-picture stage are direct indexed 2D composition. |
-| **P3 — tunel + wygibasy** | Uses the same low-16-bit sum-of-three-Z key and forward walk as P1, plus its own two-map indexed face mapper and screen-space backface test. | Camera-space clipping/projection and perspective interpolation use per-pixel depth; the two indexed maps still use nearest sampling for their byte-index addition. | Per-pixel depth resolves opaque intersections; original order remains the equal-depth tie order. |
-| **P4 — processorek Nevosolek** | The current Windows port packs `(p_z + 12000)` in the high word and face byte offset in the low word, sorts the full unsigned key, and walks backwards for far-to-near painter order. The original DOS source's opposite word packing is preserved and documented as a z-order defect. | Double camera input and shared clipping/projection use per-pixel depth. The corrected scene sort remains deterministic tie and pass order for equal-depth samples. | Per-pixel depth resolves opaque overlap; corrected center-depth order is retained for exact rendering and deterministic ties. |
+| **P3 — tunel + wygibasy** | DOS packs `zsum + 16000` in the low word and face byte offset in the high word; its original four-nibble sorter uses only the low word. The native port sorts all 32 bits, so it now puts depth in the high word and face byte offset in the low word before the forward far-to-near walk. The two-map indexed face mapper and screen-space backface test remain scene-owned. | Camera-space clipping/projection and perspective interpolation use per-pixel depth; the two indexed maps still use nearest sampling for their byte-index addition. | Per-pixel depth resolves opaque intersections; the corrected native key is the exact-route far-to-near order and deterministic face tie-break. |
+| **P4 — processorek Nevosolek** | DOS packs `(p_z + 12000)` in the low word and face byte offset in the high word; its original four-nibble sorter uses only the low word, then P4 walks backwards. The native port puts the biased center depth in the high word and face byte offset in the low word, sorts the full unsigned key, and walks backwards for far-to-near painter order. | Double camera input and shared clipping/projection use per-pixel depth. The corrected scene sort remains deterministic tie and pass order for equal-depth samples. | Per-pixel depth resolves opaque overlap; corrected center-depth order is retained for exact rendering and deterministic ties. |
 | **P5 — torus ustep village** | Uses the P2 two-level painter scheme. The world key is shifted right four bits before sorting; the per-object face sort also discards four low bits from each vertex depth before summing. | Main-world triangles and any type-0 points submitted by `object_rasterizer.asm` use per-pixel inverse depth. Captured main-scene frames contained no point submissions. Before that batch, `rysujCiulusa` draws a mirrored object to `_screen` with `vk_prepare_object`/`vk_draw_object` outside an enhanced frame; it uses the legacy painter path and copies its result into `_waterWorld`. | Main-world opaque geometry is depth-resolved. The off-screen 3D reflection is not; it is a separate compatibility render and remains a known visibility limitation. Water ripple updates, sun sprite, and palette work are ordered auxiliary passes. |
 | **P6 — gratki** | Indexed bump-map effect; no mesh, face sort, or depth test. | Compatibility indexed effect and presentation path. | No 3D visibility problem. |
 | **P7 — gratki + woda** | Indexed image/ripple-page effect; no mesh, face sort, or depth test. | Compatibility indexed effect and presentation path. | No 3D visibility problem. |
-| **P8 — nad czerwonym lampa** | Uses a per-face center key `p_z + 8000`, scene-specific bounds, a forward walk through the sorted table, and face-specific backface exceptions. | Double camera input and shared clipping/projection use per-pixel depth. Existing traversal remains the tie and pass order. | Per-pixel depth resolves opaque overlap; original order owns equal-depth ties. |
+| **P8 — nad czerwonym lampa** | DOS packs the per-face center key `p_z + 8000` in the low word and face byte offset in the high word; the original four-nibble sorter uses only the low word. The native port now puts the biased center depth in the high word and face byte offset in the low word for its full-width sort, then walks forward. Scene-specific bounds and face-specific backface exceptions remain. | Double camera input and shared clipping/projection use per-pixel depth. Existing traversal remains the tie and pass order. | Per-pixel depth resolves opaque overlap; the corrected native key is the exact-route far-to-near order and deterministic face tie-break. |
 
-Primary code references: [shared DOS radix sort](../demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM#L584), [P1 face ordering](../demoscene-absence-voodka-master/CODE/P1/P1.ASM#L529), [P3 face ordering](../demoscene-absence-voodka-master/CODE/P3/P3.ASM#L614), [P4 face-center key and reverse walk](../demoscene-absence-voodka-master/CODE/P4/P4.ASM#L1143), [P4 Windows depth-first key](../port/demo/voodka/scenes/p4/processor_showcase_scene.asm), [P8 face-center key and forward walk](../demoscene-absence-voodka-master/CODE/P8/P8.ASM#L1230), [world visibility](../demoscene-absence-voodka-master/CODE/P5/VIRTUAL.INC#L103), [P2 world sort](../demoscene-absence-voodka-master/CODE/INC/VIRSORT.PM#L5), [P5 world sort](../demoscene-absence-voodka-master/CODE/P5/VIRSORT.PM#L5), and [P2/P5 face sort](../demoscene-absence-voodka-master/CODE/P5/BITSORT.PM#L32).
+Primary code references: [DOS nibble radix sort](../demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM#L584), [native full-width radix sort](../port/engine/core/math/stable_radix_sort_u32.asm#L140), [P1 face ordering](../demoscene-absence-voodka-master/CODE/P1/P1.ASM#L529), [P3 face ordering](../demoscene-absence-voodka-master/CODE/P3/P3.ASM#L614), [native P3 full-width key](../port/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm), [P4 face-center key and reverse walk](../demoscene-absence-voodka-master/CODE/P4/P4.ASM#L1143), [P4 Windows depth-first key](../port/demo/voodka/scenes/p4/processor_showcase_scene.asm), [P8 face-center key and forward walk](../demoscene-absence-voodka-master/CODE/P8/P8.ASM#L1230), [native P8 full-width key](../port/demo/voodka/scenes/p8/rotation.asm), [world visibility](../demoscene-absence-voodka-master/CODE/P5/VIRTUAL.INC#L103), [P2 world sort](../demoscene-absence-voodka-master/CODE/INC/VIRSORT.PM#L5), [P5 world sort](../demoscene-absence-voodka-master/CODE/P5/VIRSORT.PM#L5), and [P2/P5 face sort](../demoscene-absence-voodka-master/CODE/P5/BITSORT.PM#L32).
 
 Port submission and pass boundaries: [P2/P5 enhanced world-frame traversal](../port/demo/voodka/scenes/shared_vr/vr_world_render_loop.asm), [camera-space point submission](../port/demo/voodka/scenes/shared_vr/object_rasterizer.asm), [camera-space triangle submission](../port/demo/voodka/scenes/shared_vr/object_rasterizer.asm), [P2 sun and water-picture effects](../port/demo/voodka/scenes/p2/temple_city_scene.asm), [P5 reflection pass and enhanced world batch](../port/demo/voodka/scenes/p5/torus_village_scene.asm), and [P5 reflection object drawer](../port/demo/voodka/scenes/p5/torus_village_scene.asm).
 
@@ -144,8 +144,10 @@ and mesh coordinates use the legacy fixed-unit representation described in
 That means a “depth key” can refer to a transformed vertex sum, a face center,
 or an object origin, depending on the stage. The values are not directly
 comparable between scenes or even between the world and face sort stages of
-P2/P5. The DOS and exact routes narrow these values through 16-bit words before
-sorting; projection also writes integer screen coordinates. P1/P3/P4/P8's
+P2/P5. The DOS source narrows scene-specific depth values through 16-bit words
+before sorting. The native exact route repacks those depth words and the
+16-bit face offset into the full-width Engine sort key; projection also writes
+integer screen coordinates. P1/P3/P4/P8's
 enhanced V2 camera contract instead carries double camera positions and double
 UV lanes, although many authored UVs still originate as 8.8 values. P2/P5's
 enhanced triangle contract carries int32 camera XYZ and packed 8.8 UVs, which
@@ -159,23 +161,29 @@ double camera V2 route.
 
 #### Sort structures and keys
 
-The shared engine sorter allocates scratch for 1200 dwords per each of 16
-buckets and performs four stable least-significant-digit passes, one nibble at
-a time. It therefore sorts only bits 0-15 of each packed dword. Higher bits
-carry the face or record index, but do not contribute to the sort key. Stable
-scatter/gather keeps source order for equal low-16-bit keys. The P2/P5 sort
-macros use the same four-nibble idea with 1000-entry bucket capacity; their
+The original DOS `ENGINE.ASM` sorter performs four stable nibble passes at
+shifts 0, 4, 8, and 12. It sorts only bits 0-15; the scene depth is in that low
+word, while the high word carries a face offset that remains unchanged through
+the stable sort. The native Engine sorter instead performs four stable byte
+passes at shifts 0, 8, 16, and 24 and orders the complete unsigned 32-bit
+value. The Demo compatibility adapter therefore requires native scene keys to
+put primary depth in the high word and the face offset in the low word. P1 and
+P4 already used that native layout; P3 and P8 have now been corrected after
+their DOS word layout let face index dominate the native full-width comparison.
+P2/P5 sort macros use four nibbles with 1000-entry bucket capacity; their
 descending variants gather buckets 15 down to 0.
 
 The keys are heuristics, not geometric visibility tests:
 
-- P1/P3 sum three transformed vertex Z words, add 16000 in a 16-bit register,
-  and use that low word. This is proportional to a face centroid only while
-  the sum does not wrap; no division is needed for ordering, but precision is
-  limited to the wrapped 16-bit sum.
+- P1/P3 sum three transformed vertex Z words and add 16000 in a 16-bit
+  register. This is proportional to a face centroid only while the sum does
+  not wrap; no division is needed for ordering, but precision is limited to
+  the wrapped 16-bit sum. The native full-width key stores this biased sum in
+  its high word and the face byte offset in the low word.
 - P4/P8 use a transformed face center, scene-specific bias, center bounds, and
-  a direction encoded partly in traversal (P4 backwards, P8 forwards). Scene
-  depth offsets and signed ranges differ, so raw key values are not comparable
+  a direction encoded partly in traversal (P4 backwards, P8 forwards). The
+  native key stores biased center depth high and face offset low. Scene depth
+  offsets and signed ranges differ, so raw key values are not comparable
   between parts.
 - P2/P5 first order world records by the camera-forward depth of each record's
   origin. They then order each object's faces by a sum of three `z >> 4`

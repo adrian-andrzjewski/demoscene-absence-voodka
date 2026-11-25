@@ -359,7 +359,7 @@ show:
 .lop:
         push    rsi
         mov     dword [rbp + P8_NORMAL_UV_MODE], 0
-        movzx   eax, word [rsi+2]
+        movzx   eax, word [rsi]
         mov     ebx, 6
         xor     edx, edx
         div     ebx
@@ -377,10 +377,10 @@ show:
         mov     r15d, [rel rcalc_a8]
         add     r15, qword [rel Code32_addr]   ; rcalc arena base
         lea     r11, [rel pkt]            ; pkt module base
-        movzx   edi, word [rsi+2]         ; face index (byte offset into con)
+        movzx   edi, word [rsi]           ; face index (byte offset into con)
 .als:
         ; vis/phong from con3 once more (idempotent per record)
-        movzx   eax, word [rsi+2]
+        movzx   eax, word [rsi]
         mov     ebx, 6
         xor     edx, edx
         div     ebx

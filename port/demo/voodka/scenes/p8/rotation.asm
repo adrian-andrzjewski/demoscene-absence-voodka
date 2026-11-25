@@ -558,9 +558,12 @@ rotate:
         jl      .no_face
         cmp     dword [rel p_z], z1_max
         jg      .no_face
+        ; The port's shared radix sorter orders the complete unsigned dword.
+        ; Keep face offset as the low-word tie key and biased camera Z as the
+        ; high-word primary key: (p_z + 8000, face byte offset).
         add     bp, 8000
-        mov     [rdi], bp
-        mov     [rdi+2], bx
+        mov     [rdi], bx
+        mov     [rdi+2], bp
         add     rdi, 4
         inc     dword [rel ile]
         ; per-vertex processing (3 verts)

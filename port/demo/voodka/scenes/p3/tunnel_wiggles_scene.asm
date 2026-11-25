@@ -834,7 +834,6 @@ bit_sort:
         mov     ecx, [rel faces]
         xor     esi, esi               ; con byte offset (0,6,12,..)
         xor     edi, edi               ; zet_tab byte offset
-        xor     ebx, ebx               ; high-word accumulator (face*6<<16)
 .make_tab:
         movzx   eax, word [r12 + rsi]
         lea     eax, [rax*2 + rax + 4]
@@ -846,12 +845,12 @@ bit_sort:
         lea     edx, [rdx*2 + rdx + 4]
         add     ax, word [r14 + rdx]
         add     ax, 16000
-        ; form dword: low16 = zet (ax), high16 = face*6 (ebx hi)
-        mov     [r13 + rdi], ebx       ; store high (face*6<<16) first
-        mov     [r13 + rdi], ax        ; then low (overwrites low16, keeps high)
+        ; The port sorts the complete unsigned dword. Put zsum in the high
+        ; word and the face byte offset in the low word so depth is primary.
+        mov     [r13 + rdi], si
+        mov     [r13 + rdi + 2], ax
         add     edi, 4
         add     esi, 6
-        add     ebx, 0x60000           ; next face*6
         dec     ecx
         jnz     .make_tab
 
@@ -1056,7 +1055,7 @@ show:
 .lop:
         push    rcx
         push    rsi
-        movzx   edi, word [rsi+2]      ; face byte offset
+        movzx   edi, word [rsi]        ; face byte offset (low-word tie key)
         mov     rax, [rbp + 24]
         lea     r11, [rax + RW_SCRATCH + RWS_P3 + P3_TRIANGLE]
 

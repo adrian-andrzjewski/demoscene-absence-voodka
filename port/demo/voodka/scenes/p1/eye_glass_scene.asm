@@ -325,15 +325,15 @@ scene_oko_szklo:
         call    eos_dispatch
         mov     [rel ramki], eax
 
-        ; Use constant angular increments rather than multiplying by an
-        ; accumulated frame number, which would grow quadratically and spin the
-        ; head several full turns per frame. The port preserves this slower,
-        ; constant-rate rotation:
-        ; small per-frame steps give a gentle tumble that completes only a few
-        ; full turns across the whole part (angles are mod-1024 in the matrix).
-        add     word [r_z], 1
-        add     word [r_y], 2
-        add     word [r_x], 3
+        ; Match P1.ASM: ramki is the wait_vbl tick delta (not an accumulated
+        ; frame number). Apply the original 2/2/4 angle units per tick while
+        ; preserving its low-word wrap semantics.
+        mov     eax, [rel ramki]
+        shl     ax, 1
+        add     word [r_z], ax
+        add     word [r_y], ax
+        shl     ax, 1
+        add     word [r_x], ax
 
         call    GetModPos
         mov     rcx, [rsp + 0x20]
@@ -720,8 +720,10 @@ clear:
 
 ; --------------------------------------------------------------- bit_sort ----
 ; Per face: sum the 3 vertices' z from rcalc (via the prepared con offset),
-; add 16000, store into zet_tab.  The high word accumulates 6 per face so
-; show() can recover the face byte-offset into con as word [zet+2].
+; add 16000, then store depth in the high word and the face byte-offset in the
+; low word. p_calc divides by (z - 3600), so visible forward depth is
+; (3600 - z): smaller z is farther away. The ascending full-width sort emits
+; far-to-near order, with source-face order retained for equal depth keys.
 bit_sort:
         push    rbp
         mov     rbp, rsp
@@ -759,13 +761,14 @@ bit_sort:
         lea     ebx, [rbx*2 + rbx + 4]
         add     ax, [r13 + rbx]
         add     ax, 16000
-        stosd                           ; low = zsum+16000; high = 6*face
+        mov     [rdi], si               ; low = face byte offset
+        mov     [rdi + 2], ax           ; high = zsum depth key
+        add     rdi, 4
         add     rsi, 6
-        add     eax, 0x60000
         dec     ecx
         jnz     .make_tab
 
-        call    sort                    ; ascending radix; draw order in high w
+        call    sort                    ; ascending radix: far-to-near, low word is face
 
         add     rsp, 0x28
         pop     r15
@@ -980,7 +983,7 @@ show:
 .lop:
         mov     rax, [rbp + 24]
         lea     r11, [rax + RW_SCRATCH + RWS_P1 + P1_TRIANGLE]
-        movzx   edi, word [r12+2]       ; high word = 6*face -> con byte offset
+        movzx   edi, word [r12]         ; low word = 6*face -> con byte offset
 
         movzx   ebx, word [r13 + rdi]           ; con[6f] = 2*v
         movsx   eax, word [r14 + rbx*2]         ; plane[4v] = x

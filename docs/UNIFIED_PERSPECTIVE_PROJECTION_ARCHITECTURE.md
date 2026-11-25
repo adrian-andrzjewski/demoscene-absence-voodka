@@ -89,21 +89,24 @@ profiles, not replace them with one arbitrary FOV:
 
 | Scene | Current screen mapping in the native port | Profile data to retain |
 |---|---|---|
-| P1 | D = z - 3600; sx = sh_x + zoomx*x/D; sy = sh_y + zoomy*y/D. | Frame-varying zoomx/zoomy and sh_x/sh_y; establish the visible sign of D from scene culling before mapping it to positive camera W. |
+| P1 | D = z - 3600; sx = sh_x + zoomx*x/D; sy = sh_y + zoomy*y/D. | The enhanced profile maps forward depth to `3600 - z` and focal lengths to `-zoomx/-zoomy`, which is algebraically identical. Preserve frame-varying zoomx/zoomy and sh_x/sh_y. |
 | P2/P5 | D = z + 2960; sx = 160 + 185*x/D; sy = 100 + 185*y/D. | Shared camera basis, 185 focal scale, center 160/100, and near/far range. |
 | P3 | D = z - 6200; sx = sh_x + (zoom+32)*x/D; sy = sh_y + zoom*y/D. | Frame-varying zoom and center; retain the scene's axis signs and dual-map UV semantics. |
 | P4 | D = z + 7600; sx = 160 + 192*x/D; sy = 100 + 160*y/D. | Positive screen Y factor and scene-specific camera/object transform composition. |
 | P8 | D = z - 7600; sx = 160 + 192*x/D; sy = 100 - 160*y/D. | P8's opposite denominator/Y signs; its view transform must preserve the current orientation and winding. |
 
 These equations are calibration constraints, not a recommendation to retain
-integer division. The current camera profiles already map the legacy depth
-signs/offsets and focal lengths into positive view depth, then use the shared
-double-precision near/far/side clipper and projection. P1/P3 zoom and shifts
-remain per-frame state. The current P1/P3/P4/P8 profiles use near depth 1 and
-far depth 262144; original-DOS capture review must confirm those limits. The
-legacy scene XY calculations still run for existing visibility/order and
-fallback behavior. The remaining target is to remove those duplicate integer
-divides only after scene decisions no longer depend on them.
+integer division. The P1 mesh in `head_vertices.inc` has a maximum source radius
+of 1424.9, well inside its camera plane at z=3600. Its forward view depth is
+therefore `3600 - z`; smaller z is farther away. The current camera profiles
+map the legacy depth signs/offsets and focal lengths into positive view depth,
+then use the shared double-precision near/far/side clipper and projection.
+P1/P3 zoom and shifts remain per-frame state. The current P1/P3/P4/P8 profiles
+use near depth 1 and far depth 262144; original-DOS capture review must confirm
+those clipping limits. The legacy scene XY calculations still run for existing
+visibility/culling and fallback behavior. The remaining target is to remove
+those duplicate integer divides only after scene decisions no longer depend on
+them.
 
 ## Proposed architecture
 
@@ -310,9 +313,9 @@ acceptance gate.
 | Status | Current evidence |
 |---|---|
 | Implemented and reusable | Shared enhanced tile rasterization and double-precision six-plane clipping/projection for all six 3D scene routes; P1/P3/P4/P8 shared double Euler transform and V2 double camera XYZ/UV input; reciprocal-depth and perspective UV planes; indexed material resolve, worker-safe bins, bounded staging. |
-| Partially implemented | P1/P3/P4/P8 transforms still start from int16 vertices and integer angle units; authored UVs promote from 8.8. P2/P5 positions still come from Q15 transforms. Raster X/Y quantize to 1/256 pixel. Only P2/P5 enable per-pixel depth testing. Original transforms and XY projection still run in P1/P3/P4/P8 for scene decisions and fallback. |
+| Partially implemented | P1/P3/P4/P8 transforms still start from int16 vertices and integer angle units; authored UVs promote from 8.8. P2/P5 positions still come from Q15 transforms. Raster X/Y quantize to 1/256 pixel. Enhanced camera-space input uses per-pixel depth for P1-P5/P8; projected compatibility input remains depth-disabled. Original transforms and XY projection still run in P1/P3/P4/P8 for scene decisions and fallback. |
 | Compatibility paths | `--enhanced-transform=legacy` retains integer/fixed-point camera transforms for P1/P3/P4/P8; `--enhanced-input=projected` preserves affine integer-XY input; `--renderer=exact` selects the scene's exact rasterizer. These are not the enhanced camera-input default. |
-| Not implemented | Double source transform for P2/P5; retirement of duplicate P1/P3/P4/P8 legacy transform/projection work; explicit homogeneous matrix/W pipeline; P1/P3/P4/P8 per-pixel depth policy; full original-DOS visual acceptance; and lower-end CPU performance qualification. |
+| Not implemented | Double source transform for P2/P5; retirement of duplicate P1/P3/P4/P8 legacy transform/projection work; explicit homogeneous matrix/W pipeline; full original-DOS visual acceptance; and lower-end CPU performance qualification. |
 
 The [numeric contract tests](GEOMETRY_NUMERIC_CONTRACTS.md#validation-coverage)
 cover the custom camera profiles' side, near, and far clipping, projection
