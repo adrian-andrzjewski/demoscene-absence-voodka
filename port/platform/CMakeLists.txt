@@ -77,7 +77,8 @@ target_link_libraries(voodka_demo_reference PRIVATE
     xmp_static
     voodka_engine_asset_views
     voodka_engine_render
-    voodka_engine_render_geometry)
+    voodka_engine_render_geometry
+    voodka_engine_win32)
 
 add_executable(VOODKA WIN32 ${VOODKA_PLATFORM_SOURCES})
 set_target_properties(VOODKA PROPERTIES LINKER_LANGUAGE ASM_NASM)

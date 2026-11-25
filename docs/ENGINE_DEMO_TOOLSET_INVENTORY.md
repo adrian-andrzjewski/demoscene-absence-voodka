@@ -1,15 +1,15 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-25 04:33 UTC
+**Snapshot:** 2026-11-25 04:58 UTC
 
 **Configuration:** Release
 
-**CMake:** 4.3.1-msvc1; generator Visual Studio 18 2026 (x64)
+**CMake:** 4.4.2; generator Visual Studio 18 2026 (x64)
 
 **Source root:** <code>&lt;source&gt;</code>
 
 **Build root:** <code>&lt;build&gt;</code>
-**Configured targets:** 163; **target source entries:** 763; **registered tests:** 160
+**Configured targets:** 163; **target source entries:** 765; **registered tests:** 160
 
 This is a generated baseline snapshot of the configured Release graph. It includes CMake utility/internal targets because they are part of the configured graph. Generated CMake rule files listed as target sources are build-system entries, not hand-maintained project source files.
 
@@ -1408,7 +1408,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Target ID:** <code>voodka_demo_reference::@06522778d3acbe1b37c9</code>
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_demo_reference.lib</code>
-- **Direct target dependencies:** <code>voodka_engine_asset_views [voodka_engine_asset_views::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@57760688d1f824db5d9c]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
+- **Direct target dependencies:** <code>voodka_engine_asset_views [voodka_engine_asset_views::@57760688d1f824db5d9c]</code>, <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render [voodka_engine_render::@57760688d1f824db5d9c]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@57760688d1f824db5d9c]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@57760688d1f824db5d9c]</code>, <code>xmp_static [xmp_static::@d3d09a9b787f4d5b6893]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
 - **Sources (21):**
   - <code>platform/log.cpp</code>
   - <code>demo/voodka/timeline/timeline.cpp</code>
@@ -1432,7 +1432,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>demo/voodka/reference/d3d11_presenter_coordinator.cpp</code>
   - <code>demo/voodka/reference/audio_libxmp.cpp</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/reference</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/core/engine/render</code>, <code>&lt;source&gt;/demo/voodka/render</code>, <code>&lt;source&gt;/demo/voodka/scenes/p4</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;build&gt;/generated</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/core/engine/assets</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>VOODKA_ENHANCED_RENDERER_BENCHMARKING=1</code>, <code>VOODKA_REFERENCE_BUILD=1</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>, <code>/W4</code>]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/demo/voodka/reference</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>, <code>&lt;source&gt;/core/engine/render</code>, <code>&lt;source&gt;/demo/voodka/render</code>, <code>&lt;source&gt;/demo/voodka/scenes/p4</code>, <code>&lt;source&gt;/demo/voodka/compatibility</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;build&gt;/generated</code>, <code>D:/Project/voodka2/modules/libxmp/include</code>, <code>&lt;source&gt;/core/engine/assets</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [<code>LIBXMP_STATIC</code>, <code>NOMINMAX</code>, <code>VOODKA_ENHANCED_RENDERER_BENCHMARKING=1</code>, <code>VOODKA_REFERENCE_BUILD=1</code>, <code>VOODKA_REPO_ROOT="D:/Project/voodka2"</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>, <code>/W4</code>]
 
 ### <code>voodka_demo_voodka</code> - <code>voodka_demo_voodka::@57760688d1f824db5d9c</code>
 
@@ -1648,7 +1648,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_engine_win32.lib</code>
 - **Direct target dependencies:** <code>voodka_engine_core [voodka_engine_core::@57760688d1f824db5d9c]</code>, <code>voodka_shaders [voodka_shaders::@6890427a1f51a3e7e1df]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (11):**
+- **Sources (12):**
   - <code>core/engine/platform/win32/audio_runtime_state.asm</code>
   - <code>core/engine/platform/win32/audio_runtime.asm</code>
   - <code>core/engine/platform/win32/audio_runtime_control.asm</code>
@@ -1660,6 +1660,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>core/engine/platform/win32/audio_producer.asm</code>
   - <code>core/engine/platform/win32/audio_ring_worker.asm</code>
   - <code>core/engine/platform/win32/d3d11_asm_present.asm</code>
+  - <code>core/engine/platform/win32/window_title.asm</code>
 - **Compile groups:**
   - <code>ASM_NASM</code>: includes [<code>&lt;build&gt;/generated</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/engine</code>, <code>&lt;source&gt;/core/engine/audio</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/engine/math</code>]; definitions [none]; options [none]
 
@@ -2027,14 +2028,15 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/win32_progress_abi_probe.exe</code>, <code>bin/Release/win32_progress_abi_probe.pdb</code>
 - **Direct target dependencies:** <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (4):**
+- **Sources (5):**
   - <code>tools/validate/win32_progress_abi_probe.cpp</code>
   - <code>demo/voodka/timeline/progress.cpp</code>
   - <code>demo/voodka/timeline/bridge_progress.asm</code>
+  - <code>core/engine/platform/win32/window_title.asm</code>
   - <code>core/eos_replace/win32_log_format.asm</code>
 - **Compile groups:**
-  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_REFERENCE_BUILD=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
-  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_REFERENCE_BUILD=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
+  - <code>CXX</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_REFERENCE_BUILD=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [<code>/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD</code>]
+  - <code>ASM_NASM</code>: includes [<code>&lt;source&gt;/platform</code>, <code>&lt;source&gt;/core/inc</code>, <code>&lt;source&gt;/core/eos_replace</code>, <code>&lt;source&gt;/core/engine/platform/win32</code>, <code>&lt;source&gt;/demo/voodka/timeline</code>]; definitions [<code>NOMINMAX</code>, <code>VOODKA_REFERENCE_BUILD=1</code>, <code>WIN32_LEAN_AND_MEAN</code>]; options [none]
 
 ### <code>win32_runtime_probe</code> - <code>win32_runtime_probe::@6890427a1f51a3e7e1df</code>
 

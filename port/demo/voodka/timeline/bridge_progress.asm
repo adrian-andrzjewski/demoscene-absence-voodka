@@ -24,11 +24,8 @@ extern vk_timeline_frame
 extern vk_audio_elapsed_seconds_impl
 extern asm_log_vformat
 extern vk_log_printf
-%if VOODKA_DEBUG_TITLE
-extern SetWindowTextA
-%else
-extern SetWindowTextW
-%endif
+extern vk_engine_win32_set_window_title_ansi_v1
+extern vk_engine_win32_set_window_title_utf16_v1
 
 global vk_progress_init
 global vk_progress_update
@@ -122,7 +119,7 @@ vk_progress_init:
         jz      .init_done
         sub     rsp, 0x28
         lea     rdx, [rel progress_production_title]
-        call    SetWindowTextW
+        call    vk_engine_win32_set_window_title_utf16_v1
         add     rsp, 0x28
 .init_done:
 %endif
@@ -234,7 +231,7 @@ vk_progress_update:
         test    rcx, rcx
         jz      .no_title
         lea     rdx, [rsp + PROG_TITLE]
-        call    SetWindowTextA
+        call    vk_engine_win32_set_window_title_ansi_v1
 .no_title:
 %endif
         ; Seven log arguments: the first four use registers and the final

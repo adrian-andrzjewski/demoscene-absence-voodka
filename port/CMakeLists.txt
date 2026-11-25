@@ -1318,13 +1318,18 @@ add_executable(win32_progress_abi_probe
     tools/validate/win32_progress_abi_probe.cpp
     demo/voodka/timeline/progress.cpp
     demo/voodka/timeline/bridge_progress.asm
+    core/engine/platform/win32/window_title.asm
     core/eos_replace/win32_log_format.asm)
 target_compile_definitions(win32_progress_abi_probe PRIVATE
-    NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_REFERENCE_BUILD=1)
+    NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_REFERENCE_BUILD=1
+    ${VOODKA_DEBUG_TITLE_DEFINITION})
+target_compile_options(win32_progress_abi_probe PRIVATE
+    ${VOODKA_DEBUG_TITLE_ASM_OPTION})
 target_include_directories(win32_progress_abi_probe PRIVATE
     platform core/inc core/eos_replace
+    core/engine/platform/win32
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
-target_link_libraries(win32_progress_abi_probe PRIVATE kernel32 user32)
+target_link_libraries(win32_progress_abi_probe PRIVATE kernel32)
 add_test(NAME win32.progress_abi COMMAND win32_progress_abi_probe)
 set_tests_properties(win32.progress_abi PROPERTIES TIMEOUT 10)
 

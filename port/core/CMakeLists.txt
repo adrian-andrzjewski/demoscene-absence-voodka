@@ -49,6 +49,7 @@ set(VOODKA_ENGINE_WIN32_ASM
     engine/platform/win32/audio_producer.asm
     engine/platform/win32/audio_ring_worker.asm
     engine/platform/win32/d3d11_asm_present.asm
+    engine/platform/win32/window_title.asm
 )
 
 # Demo scene progress is policy over the shared Engine clock/audio services.
@@ -202,7 +203,7 @@ target_include_directories(voodka_engine_win32 PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32")
 target_link_libraries(voodka_engine_win32 PUBLIC
     voodka_engine_core
-    d3d11 dxgi ole32 kernel32)
+    d3d11 dxgi ole32 kernel32 user32)
 add_dependencies(voodka_engine_win32 voodka_shaders)
 
 # C++ reference renderer presentation provider. This reusable Win32 Engine
@@ -421,6 +422,11 @@ set_source_files_properties(
     ../platform/bridge_application.asm
     ../demo/voodka/timeline/bridge_progress.asm
     PROPERTIES OBJECT_DEPENDS "${_voodka_scene_catalog}")
+set_property(SOURCE
+    eos_replace/win32_app_window.asm
+    ../demo/voodka/timeline/bridge_progress.asm
+    APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline/window_title.inc")
 set_source_files_properties(
     eos_replace/win32_app_host.asm
     PROPERTIES OBJECT_DEPENDS

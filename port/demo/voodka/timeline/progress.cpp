@@ -11,8 +11,8 @@
 #include "platform_abi.h"
 #include "timeline_api.h"
 #include "scene_catalog.h"
+#include "engine_window_title.h"
 #include "window_title.h"
-#include <windows.h>
 #include <cstdio>
 #include <cstdarg>
 
@@ -40,7 +40,7 @@ const Scene kScenes[] = {
 };
 const int kSceneCount = static_cast<int>(sizeof(kScenes) / sizeof(kScenes[0]));
 
-HWND g_hwnd = nullptr;
+void* g_windowHandle = nullptr;
 int  g_lastScene = -1;      // index of the last scene emitted (-1 = none yet)
 long g_transitionCount = 0; // running scene index (monotonic transition id)
 #if defined(VOODKA_REFERENCE_BUILD)
@@ -70,7 +70,7 @@ void formatElapsed(char* out, size_t n, double sec) {
 } // namespace
 
 void progressInit(void* hwnd) {
-    g_hwnd = (HWND)hwnd;
+    g_windowHandle = hwnd;
     g_lastScene = -1;
     g_transitionCount = 0;
 #if defined(VOODKA_REFERENCE_BUILD)
@@ -113,9 +113,12 @@ void progressUpdate() {
              scenePart(s.id), static_cast<int>(kSceneCatalogCount),
              sceneName(s.id), s.effect, tbuf, g_transitionCount);
 #endif
-    if (g_hwnd) SetWindowTextA(g_hwnd, title);
+    if (g_windowHandle)
+        vk_engine_win32_set_window_title_ansi_v1(g_windowHandle, title);
 #else
-    if (g_hwnd) SetWindowTextW(g_hwnd, kProductionWindowTitle);
+    if (g_windowHandle)
+        vk_engine_win32_set_window_title_utf16_v1(
+            g_windowHandle, kProductionWindowTitle);
 #endif
 
     logPrint("[scene] part=%d/%d scene=\"%s\" effect=\"%s\" elapsed=%s "
