@@ -26,8 +26,8 @@ also already present as an untracked documentation file. Those changes are
 preserved and are not attributed to Phase 0.
 
 The only Phase 0 source change is the declarative ABI include
-[`win64_abi.inc`](../../port/core/inc/win64_abi.inc), included by
-[`eos_dispatch.asm`](../../port/core/eos_replace/eos_dispatch.asm). It names the
+`win64_abi.inc`, included by
+`eos_dispatch.asm`. It names the
 stack-frame constant that was already hard-coded as `0x28`; it does not alter
 the generated calling sequence.
 
@@ -203,7 +203,7 @@ import; in particular it must contain no libxmp or C++ runtime dependency if
 
 ## Assembly ABI contract established by Phase 0
 
-[`win64_abi.inc`](../../port/core/inc/win64_abi.inc) records the rules that later
+`win64_abi.inc` records the rules that later
 phases must preserve:
 
 - Microsoft x64 integer/pointer arguments are `RCX`, `RDX`, `R8`, `R9`, with

@@ -84,7 +84,7 @@ hashes before any WASAPI integration or production audio switch is attempted.
 The first irreversible runtime boundary is now implemented as a native x64
 NASM parser, without Windows or C runtime calls:
 
-- [`audio_mod.asm`](../../port/core/eos_replace/audio_mod.asm) parses the checked-in
+- `audio_mod.asm` parses the checked-in
   module into an immutable summary structure.
 - [`audio_mod_abi.h`](../../port/tools/validate/audio_mod_abi.h) defines the packed
   NASM/C++ validation ABI.
@@ -126,7 +126,7 @@ or a Windows audio device backend.
 
 The next gate is a native NASM state machine for the module timeline:
 
-- [`audio_tracker.asm`](../../port/core/eos_replace/audio_tracker.asm) walks the
+- `audio_tracker.asm` walks the
   order list and rows without C, Windows, or libxmp calls.
 - [`audio_tracker_abi.h`](../../port/tools/validate/audio_tracker_abi.h) defines
   the packed row-transition record.
@@ -153,12 +153,12 @@ loop, interpolation, PCM mixer, thread, or WASAPI implementation is claimed.
 Phase 2D establishes the first stateful audio boundary without starting the
 mixer:
 
-- [`audio_event.asm`](../../port/core/eos_replace/audio_event.asm) decodes one
+- `audio_event.asm` decodes one
   packed MOD event into the eight-byte event ABI without calls into C, Windows,
   or libxmp.
 - [`audio_mod_event_probe.cpp`](../../port/tools/validate/audio_mod_event_probe.cpp)
   compares every packed event in the module with libxmp's decoded event.
-- [`audio_voice.asm`](../../port/core/eos_replace/audio_voice.asm) walks all
+- `audio_voice.asm` walks all
   2,688 chronological rows and tracks current zero-based note, instrument,
   selected sample, and sample-header volume for all 14 channels.
 - [`audio_mod_voice_probe.cpp`](../../port/tools/validate/audio_mod_voice_probe.cpp)
@@ -188,7 +188,7 @@ Phase 2E replaces the remaining tracker execution needed to reproduce the
 module's visible per-channel state. It is still an offline validation target;
 the production player and WASAPI path remain unchanged.
 
-- [`audio_effects.asm`](../../port/core/eos_replace/audio_effects.asm) executes
+- `audio_effects.asm` executes
   the module's `1xx`, `3xx`, `4xx`, `5xx`, `6xx`, `Axx`, `Cxx`, `Exx`, and
   `Fxx` behavior in native x64 assembly.
 - [`audio_tick_abi.h`](../../port/tools/validate/audio_tick_abi.h) defines the
@@ -227,7 +227,7 @@ removing libxmp from the production target.
 Phase 2F adds the module-specific software mixer in native x64 assembly and
 compares its complete direct-tick PCM stream against the libxmp oracle:
 
-- [`audio_pcm.asm`](../../port/core/eos_replace/audio_pcm.asm) mixes the checked-in
+- `audio_pcm.asm` mixes the checked-in
   signed 8-bit mono MOD samples with forward loops, linear interpolation,
   stereo pan levels, integer downmix, volume ramps, anti-click discharge,
   one-shot guards, and `E9x` retrigger revival.
@@ -340,7 +340,7 @@ margin, and full-demo A/V synchronization remain unproven. Production
 Phase 2H proves the worker lifetime and event-driven render loop independently
 of tracker state:
 
-- [`audio_thread_probe.asm`](../../port/core/eos_replace/audio_thread_probe.asm)
+- `audio_thread_probe.asm`
   creates the worker, initializes COM inside that worker, activates the exact
   PCM WASAPI stream, waits on both stop and audio events, services real render
   wakeups with silent buffers, stops/resets the client, releases COM objects,
@@ -386,7 +386,7 @@ library callback in the device path:
   the complete exact signed-16 stereo stream. It builds cumulative output-frame
   tick boundaries and `(order << 8) | row` ModPos values as immutable handoff
   arrays.
-- [`audio_thread_probe.asm`](../../port/core/eos_replace/audio_thread_probe.asm)
+- `audio_thread_probe.asm`
   receives that bounded handoff, copies the actual interleaved stereo PCM into
   `IAudioRenderClient` buffers, and publishes the timeline only after the
   corresponding device frames have been copied. It owns the worker, COM
@@ -443,7 +443,7 @@ full-demo A/V synchronization, and long-run underrun evidence remain required.
 Phase 2J removes a hidden obstacle to live production: the native mixer’s
 anti-click and ramp history is no longer forced to reset at every API call.
 
-- [`audio_pcm.asm`](../../port/core/eos_replace/audio_pcm.asm) retains the
+- `audio_pcm.asm` retains the
   original isolated entry point and adds
   `asm_audio_mix_tick_states_continuous`, whose seventh argument points to a
   caller-owned 224-byte history block containing four 14-channel int32 arrays.
@@ -485,7 +485,7 @@ a live producer/ring.
 
 Phase 2K turns the native effect/state machine into a resumable assembly API:
 
-- [`audio_effects.asm`](../../port/core/eos_replace/audio_effects.asm) exports
+- `audio_effects.asm` exports
   `asm_audio_live_init` and `asm_audio_live_next`. Initialization validates the
   module and stores the 14 internal 80-byte channel states in a caller-owned
   context. Each `next` call resumes at the saved order, row, tick, speed, and
@@ -529,7 +529,7 @@ shutdown, underrun, pause/seek, and full-demo synchronization behavior.
 Phase 2L adds the bounded handoff needed between the live tracker/mixer and the
 assembly-owned device worker:
 
-- [`audio_ring.asm`](../../port/core/eos_replace/audio_ring.asm) implements a
+- `audio_ring.asm` implements a
   context-based lock-free SPSC ring for interleaved stereo PCM. It publishes
   payload bytes before its producer index, never overwrites unread frames, and
   exposes explicit close and backpressure-event counters.

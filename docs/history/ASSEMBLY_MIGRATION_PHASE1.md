@@ -60,7 +60,7 @@ bytes, feature level, and row pitch.
 
 The production candidate is:
 
-- NASM implementation: [`d3d11_asm_present.asm`](../../port/core/eos_replace/d3d11_asm_present.asm)
+- NASM implementation: `d3d11_asm_present.asm`
 - Standalone C++ host: [`d3d11_asm_present_probe.cpp`](../../port/tools/validate/d3d11_asm_present_probe.cpp)
 - Build-time shader compiler: [`d3d11_shader_compile.cpp`](../../port/tools/validate/d3d11_shader_compile.cpp)
 - CTest name: `d3d11.asm_present_probe`
@@ -117,7 +117,7 @@ proving object creation:
   the probe validates the call while accepting that expected diagnostic-window
   status. A visible application window uses the normal successful path.
 
-These failures justify keeping the shared [`win64_abi.inc`](../../port/core/inc/win64_abi.inc)
+These failures justify keeping the shared `win64_abi.inc`
 contract and the executable probes in the repository.
 
 ## Validation evidence

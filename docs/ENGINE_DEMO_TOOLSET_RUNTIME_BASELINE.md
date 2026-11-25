@@ -71,6 +71,69 @@ Fixtures are from the reference capture set and validate these exact checkpoints
 
 Visual spot check: eight PNGs under `port/build/Release/evidence/G05-exit-20261125-2012/scene-checkpoints/` were converted from this capture and reviewed; each shows recognizable expected scene content. This is not an all-frame parity claim.
 
+## Renderer-contract baseline reconciliation
+
+The current capture is the shipped `VOODKA.exe` exact NASM x64 product
+(`0699cc849835728d08d70c8c9a80daf32d89e74a0192db8a86fdbf32f3abd471`), running
+the full sequence with assembly audio, D3D11, and WASAPI. The retained
+`reference/captures/renderer-contract-baseline` samples were captured earlier
+from `VOODKA_REFERENCE.exe` exact mode
+(`d36041e3382559360ae7d6cebf4c8af98a2776a1b36f5a32b7540efb0ad7b35e`), which
+uses the C++ reference presenter and libxmp audio; its P4 path also uses the
+C++ raster parity model. These are distinct products and capture modes, so the
+old fixture hashes remain provenance records rather than assertions that the
+current shipped executable is frame-identical.
+
+The table pairs each retained reference sample with the current G05 capture at
+the same scene and exact requested ModPos. If multiple current presentations
+share that ModPos, it selects the one nearest the reference sample's relative
+VBL offset from that scene's first recorded position. VBL values are local to
+each process; this deterministic pairing does not establish cross-process
+clock synchronization. A sample without an exact current ModPos is unpaired.
+Each count is over paired sample records only; indexed, palette, and complete
+record equality are counted independently. This is a checkpoint reconciliation,
+not whole-scene parity.
+
+| Scene | Reference sample rows | Same-ModPos pairs | Indexed equal | Palette equal | Full frame+palette equal |
+|---|---:|---:|---:|---:|---:|
+| P1 | 3 | 1 | 0/1 | 1/1 | 0/1 |
+| P2 | 7 | 5 | 0/5 | 4/5 | 0/5 |
+| P3 | 3 | 1 | 0/1 | 1/1 | 0/1 |
+| P4 | 6 | 5 | 2/5 | 4/5 | 1/5 |
+| P5 | 5 | 4 | 1/4 | 4/4 | 1/4 |
+| P6 | 3 | 0 | — | — | — |
+| P7 | 9 | 7 | 0/7 | 7/7 | 0/7 |
+| P8 | 8 | 6 | 4/6 | 4/6 | 3/6 |
+
+P6 has no same-ModPos sample in the G05 per-presentation metadata, so its
+retained fixture rows remain open comparisons. P1/P3/P8 include the corrected
+native painter behavior; their older C++ reference samples are not rewritten.
+The three retained P8 outro/exit fixtures separately match the G05 production
+capture exactly, as shown above. The old baseline integrity test still checks
+the retained files against their recorded hashes; it does not claim those
+samples are current production output. Do not refresh reference fixtures
+without a new capture with recorded executable, mode, VBL/ModPos, and hashes.
+The machine-readable pairings are retained at ignored
+`port/build/Release/evidence/G05-exit-20261125-2012/renderer-contract-comparison.csv`
+(SHA-256 `ee4e1d42486f5a90d1358ac88c4ab3978c823772c67ac5551cd66a306de10ee4`).
+
+### Curated P4 depth-order image
+
+`reference/captures/port_p4_plate.png` was refreshed from the G05 full-sequence
+production capture after the P4 painter-key correction. It is presentation
+record 6765, VBL 6602, requested ModPos `0x0F00`, captured by
+`VOODKA.exe` SHA-256
+`0699cc849835728d08d70c8c9a80daf32d89e74a0192db8a86fdbf32f3abd471` in exact
+NASM mode. The source 64,768-byte indexed-frame-plus-palette record hashes to
+`975496e73f8e0c5ae6e5f2f1fbdf7d5211486796f8d16e378c1fed2e31050687`; the
+320x200 PNG produced by `frames2img` hashes to
+`20eceb82528b83bf9bbe864c261d72a7038928697554cf02bed5c9b12aab72cf`. The
+previous port image is preserved as
+`reference/captures/port_p4_plate.pre-sort-fix.png` (SHA-256
+`2c34bf0032d04b6203886f0a07f8352c2f8d7341c743e7c6274f756cd5bc3194`); its
+capture provenance predates the migration ledger and it is not used as a
+reference oracle. `orig_p4_plate.png` remains unchanged.
+
 ## Limits and open qualification
 
 - The eight-scene recorded run exited successfully on this Windows desktop and reached the expected terminal audio marker. QPC interval outliers are reported above; this run does not claim a hard real-time bound.

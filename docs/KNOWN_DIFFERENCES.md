@@ -372,6 +372,11 @@ VBL/ModPos pairs. Indexed pixels changed in 8 paired frames (235,102 pixel
 indices total); 138 paired frames also had palette-byte differences, which are
 reported separately and are not attributed to the sort-key correction. The
 P8 comparison is port-to-port evidence, not DOS hardware qualification.
+The supervised full exact playback after these changes and the per-scene
+reference-sample comparison are recorded in
+[`ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md`](ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md).
+The sample comparison intentionally does not claim whole-scene parity between
+the NASM production presenter and the C++ reference presenter.
 
 ## Remaining known differences
 

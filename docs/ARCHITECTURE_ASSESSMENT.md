@@ -117,7 +117,13 @@ presented frames, 17,585 timeline rows, and 70.17 average FPS; scene checkpoints
 and P8 outro fixtures were reviewed. This does not establish endpoint-audible
 sync, DOS hardware compatibility, or a hard real-time bound. See the
 [`ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md`](ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md)
-for artifact hashes, timing details, and open limitations. G06-G07 remain.
+for artifact hashes, timing details, and open limitations. G06's clean Release
+build, production verifier, one-file package, and outside-checkout P4 run also
+passed. G07 reconciles the retained exact-mode reference fixtures against the
+current production capture and records per-scene frame/palette counts. The
+Engine/Demo/Toolset implementation checklist is complete; no-record D3D11
+shutdown, endpoint-audible sync, whole-scene cross-product parity, and physical
+DOS/EOS hardware are external qualification gates, not claimed as passed.
 
 G02b also corrected P4's packed painter key: translated camera depth is now the
 primary sort key and face offset is the secondary key. Engine's stable radix
