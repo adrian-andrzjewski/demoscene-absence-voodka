@@ -361,16 +361,13 @@ target_compile_definitions(palette_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN
 target_include_directories(palette_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
 add_test(NAME palette.crosscheck COMMAND palette_selftest)
 
-# toonel_selftest: validates vk_make_toonel, the shared 128000-byte tunnel
-# table filler (used by boot's Start32 + the tunnel parts). Checks determinism
-# (two fills hash identically), non-triviality, and spot u/v coordinate cells.
-add_library(toonel_core_objects STATIC
-    core/eos_replace/toonel.asm
-)
+# toonel_selftest validates the production Demo implementation of vk_make_toonel,
+# the shared 128000-byte tunnel table filler. Checks determinism, non-triviality,
+# and spot u/v coordinate cells against the owning Demo archive.
 add_executable(toonel_selftest tools/validate/toonel_selftest.cpp)
 target_compile_definitions(toonel_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(toonel_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(toonel_selftest PRIVATE toonel_core_objects voodka_engine_core)
+target_link_libraries(toonel_selftest PRIVATE voodka_demo_voodka)
 add_test(NAME toonel.crosscheck COMMAND toonel_selftest)
 
 # mrotate_selftest validates the production Engine.Core fixed-point rotation
@@ -440,23 +437,15 @@ target_include_directories(vrot_selftest PRIVATE
 target_link_libraries(vrot_selftest PRIVATE voodka_engine_core)
 add_test(NAME vrot.crosscheck COMMAND vrot_selftest)
 
-# vvis_selftest: visibility (CalculateVisiblating) + painter sort (VirSort)
-# -> Engine.Core visibility/sort APIs and Demo.SharedVR compatibility adapters.
-# Keep camera/backend policy in Demo while testing explicit Engine inputs.
-add_library(vvis_core_objects STATIC
-    demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
-    demo/voodka/scenes/shared_vr/engine_math_compat.asm
-    demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
-)
-target_include_directories(vvis_core_objects PRIVATE
-    "${CMAKE_SOURCE_DIR}/core/engine/math")
+# vvis_selftest exercises the production Demo.SharedVR adapters together with
+# their bounded Engine.Core providers; link the production Demo owner.
 add_executable(vvis_selftest tools/validate/vvis_selftest.cpp)
 target_compile_definitions(vvis_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(vvis_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/core/engine/math"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
     "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(vvis_selftest PRIVATE vvis_core_objects voodka_engine_core)
+target_link_libraries(vvis_selftest PRIVATE voodka_demo_voodka)
 add_test(NAME vvis.crosscheck COMMAND vvis_selftest)
 
 # CPU renderer validation calls the exact scalar and AVX2 NASM entry points.
@@ -622,53 +611,26 @@ target_compile_definitions(geometry_perspective_probe PRIVATE
 add_test(NAME geometry.perspective_candidates
     COMMAND geometry_perspective_probe)
 
-# swiatynia_city_path_selftest: swiatynia city camera-path data
-# (TRASA!/WIDOKI) + selection logic. Parses the reference text tables and
-# cross-checks the NASM data byte-exact + the canonical camera selection over
-# many ModPos / trasa_ruch samples.
-add_library(swiatynia_city_path_core_objects STATIC
-    demo/voodka/scenes/p2/p2path.asm
-)
-set_source_files_properties(demo/voodka/scenes/p2/p2path.asm PROPERTIES
-    OBJECT_DEPENDS
-        "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/p2trasa.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/p2widoki.inc")
-target_include_directories(swiatynia_city_path_core_objects PRIVATE
-    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2")
+# swiatynia_city_path_selftest checks camera-path data and selection logic
+# against the production Demo archive and reference text tables.
 add_executable(swiatynia_city_path_selftest tools/validate/p2path_selftest.cpp)
 target_compile_definitions(swiatynia_city_path_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 voodka_enable_repo_root_fallback(swiatynia_city_path_selftest)
 target_include_directories(swiatynia_city_path_selftest PRIVATE "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(swiatynia_city_path_selftest PRIVATE swiatynia_city_path_core_objects)
+target_link_libraries(swiatynia_city_path_selftest PRIVATE voodka_demo_voodka)
 add_test(NAME swiatynia_city.path.crosscheck COMMAND swiatynia_city_path_selftest)
 
-# swiatynia_city_world_selftest: swiatynia city World domain
-# (INC/WORLD data + camera globals).
-# Cross-checks the World data byte-exact and drives records through unit-8
-# CalculateVisiblating against a reference (integration).
-add_library(swiatynia_city_world_core_objects STATIC
-    demo/voodka/scenes/p2/p2world.asm
-    demo/voodka/scenes/shared_vr/vr_compatibility_state.asm
-    demo/voodka/scenes/shared_vr/engine_math_compat.asm
-    demo/voodka/scenes/shared_vr/vr_visibility_compat.asm
-)
-set_source_files_properties(demo/voodka/scenes/p2/p2world.asm PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/p2world.inc")
+# swiatynia_city_world_selftest checks production P2 world data and drives
+# records through Demo.SharedVR visibility against an independent reference.
 set_source_files_properties(tools/validate/p5world_test.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/p5_world.inc")
-target_include_directories(swiatynia_city_world_core_objects PRIVATE
-    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2"
-    "${CMAKE_SOURCE_DIR}/core/inc"
-    "${CMAKE_SOURCE_DIR}/core/engine"
-    "${CMAKE_SOURCE_DIR}/core/engine/math"
-    "${CMAKE_SOURCE_DIR}/core/eos_replace")
 add_executable(swiatynia_city_world_selftest tools/validate/p2world_selftest.cpp)
 target_compile_definitions(swiatynia_city_world_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 voodka_enable_repo_root_fallback(swiatynia_city_world_selftest)
 target_include_directories(swiatynia_city_world_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
     "${CMAKE_SOURCE_DIR}/platform")
-target_link_libraries(swiatynia_city_world_selftest PRIVATE
-    swiatynia_city_world_core_objects voodka_engine_core)
+target_link_libraries(swiatynia_city_world_selftest PRIVATE voodka_demo_voodka)
 add_test(NAME swiatynia_city.world.crosscheck COMMAND swiatynia_city_world_selftest)
 
 # vr_object_draw_selftest: shared VR object rasterizer (p2draw.asm DrawObject /
