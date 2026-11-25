@@ -295,7 +295,8 @@ assembly/C++ boundary. A bounded 1,024-byte worker scratch buffer is reused for
 each instance and copied into immutable commands before raster preparation;
 there is no persistent cache key to become stale when P5 deforms its torus.
 Failed capacity checks use the existing six-plane path. Exact triangle commands
-remain available for full-frame fallback. `p2draw.asm` and `p2loop.asm` now
+remain available for full-frame fallback. `object_rasterizer.asm` and
+`vr_world_render_loop.asm` now
 declare their `render_state.inc` build dependency in both production and
 selftest targets; this prevents an incremental build from mixing old and new
 P2 draw-state offsets.
@@ -434,7 +435,7 @@ fully clipped/off-screen triangle with an equivalent large visible fill to
 estimate the incremental per-covered-pixel cost; it reports the setup/row-walk
 base and the pixel-loop delta separately.
 
-`port/core/parts/p4.asm` now maps the unsigned face byte offset to the same
+`port/demo/voodka/scenes/p4/processor_showcase_scene.asm` now maps the unsigned face byte offset to the same
 `con3` record once. The previous loop divided the same u16 offset by six twice,
 reloaded it, and repeated the record-address calculation. The new
 `VK_P4_FACE_INDEX_FROM_OFFSET_V1` uses `imul 0xAAAB` and `shr 18`; its result is
@@ -443,7 +444,7 @@ record index feed the existing material reads. `VK_P4_PROJECT_XY_V1` factors
 the exact camera-space integer projection used by the original port loop. It
 retains both signed divisions and 16-bit destination wrap; it is not an
 approximate reciprocal path. Both macros are NASM-only and live under
-`port/core/parts/`; no original DOS TASM source, protected mirror, or release
+`port/demo/voodka/scenes/`; no original DOS TASM source, protected mirror, or release
 file changed.
 
 ### P4 measured results

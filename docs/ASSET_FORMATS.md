@@ -55,7 +55,7 @@ EOF = 2,731,687 bytes (8,000 table + 2,723,687 payload)
   raw duplicate copies. Demo `embedded_assets.asm` accepts both spellings and decodes the archive
   directly into the 64 MB arena (first alloc → `_file_addr = 0x40000`),
   idempotently. The ported
-  `vodka` macro (`port/core/inc/vodka.inc`) stores the same arena offset;
+  `vodka` macro (`port/demo/voodka/content/archive_asset_lookup.inc`) stores the same arena offset;
   its trailing-register state differs from the original (size never read,
   `rsi` left as offset not pointer) — unobservable: every call site in both
   trees reloads from the stored dword.
@@ -285,14 +285,14 @@ byte-identical copy of the V3D's face/UV tail). torus ustep village (P5) scales 
 `MakeMorphTable` precomputes **64 chained frames** of a vertex lerp
 (16.16 fixed deltas `((target−source)<<16)>>6`), and per frame patches the
 object's vertex pointer to `MorphAddreses[ktoryMorph]` (ping-pong ±5).
-Port: identical (`p5.asm:597-705`).
+Port: identical in `port/demo/voodka/scenes/p5/torus_village_scene.asm`.
 
 ### 4.3 World data (48-byte records)
 
 swiatynia city (P2) world (`CODE/INC/WORLD`, 212 records) and torus ustep village (P5) world (`CODE/P5/WORLD`, 45):
 `+0 visible, +4/8/12 x,y,z, +16 object no, +20/24/28 angles, +32/36/40 angle
-adders, +44 texture slot`. Ports: `demo/voodka/scenes/p2/p2world.inc`,
-`demo/voodka/scenes/p5/p5_world.inc` (verbatim data, cross-checked by `swiatynia_city.world.crosscheck`).
+adders, +44 texture slot`. Ports: `port/demo/voodka/scenes/p2/temple_city_world_records.inc`,
+`port/demo/voodka/scenes/p5/torus_village_world_records.inc` (verbatim data, cross-checked by `swiatynia_city.world.crosscheck`).
 `CODE/WORLD/WORLD.V3D` (2,164 B = 4 + 45×48) is a *world table* in a
 misnamed extension — a **dev snapshot of the torus ustep village (P5) world**: 44/45 records are
 byte-identical to `P5/WORLD`; only record 0 (the torus) differs (angle adders
@@ -389,10 +389,9 @@ families. Document them as development artifacts from earlier iterations, not
 consumed by the shipped demo link (`CODE/M.BAT`). Earlier notes claiming
 "six orphaned includes" missed the four `SW_*_3/4` pairs.
 
-**Port status:** the 22 consumed files are ported as NASM includes under
-`port/core/parts/` (`p1_shape/p1_con`, `log_s/log_c`, `p4_vws_1..4`/`p4_vwc_1..4`,
-`p8_sw_s_1..2`/`p8_sw_c_1..2`, `p8_ob_s_1..3`/`p8_ob_c_1..3`); the orphans
-are not ported. `vr_object_draw.crosscheck` and the engine selftests validate the
+**Port status:** the 22 consumed files are ported as NASM includes beside their
+Demo scenes under `port/demo/voodka/scenes/p1/`, `p3/`, `p4/`, and `p8/`; the
+orphans are not ported. `vr_object_draw.crosscheck` and the Engine selftests validate the
 rotation/render pipeline consuming them.
 
 ### 4.6 Camera paths
@@ -426,8 +425,8 @@ Text sources and their compiled binary node arrays.
   `ModPos > 0x63f`; index = `ModPos & 0x3f` (0..63) × 28 B → reads exactly
   the 64-entry table, **no over-read** (the flag triggers the `plum` flash).
   Earlier notes claiming 49 entries with a benign over-read were wrong.
-- Ports: `demo/voodka/scenes/p2/p2trasa.inc`, `demo/voodka/scenes/p2/p2widoki.inc` (NASM `%rep`
-  mirror of the original expansion), `demo/voodka/scenes/p5/p5_trasa.inc` verbatim;
+- Ports: `port/demo/voodka/scenes/p2/temple_city_camera_track_data.inc`, `port/demo/voodka/scenes/p2/temple_city_camera_view_data.inc` (NASM `%rep`
+  mirror of the original expansion), `port/demo/voodka/scenes/p5/torus_village_camera_track_data.inc` verbatim;
   `swiatynia_city.path.crosscheck` validates the camera switch logic.
 
 ## 5. Water, bump & drop-path data
@@ -440,9 +439,9 @@ the drop cursor, not random points. Variants:
 
 | File | Buffer width | Used by |
 |---|---|---|
-| `P2/WATER/TAB` | 320 | **the table swiatynia city (P2)'s water actually uses** (`WATER.PM:106`) → port `demo/voodka/scenes/p2/p2_watertab.asm` (label `watertab`) |
+| `P2/WATER/TAB` | 320 | **the table swiatynia city (P2)'s water actually uses** (`WATER.PM:106`) → port `port/demo/voodka/scenes/p2/temple_city_water_drop_table.asm` (label `watertab`) |
 | `P2/TABLICA3` ≡ `P7/TABLICA3` (byte-identical) | 320/160 | gratki + woda (P7) production water (`woda` macro); the swiatynia city (P2) copy is unreferenced by the original build and is retained only as `tools/validate/fixtures/p2_tablica3_reference.asm` for provenance cross-checking |
-| `P5/TABLICA3` | 128 | torus ustep village (P5) `RIP` drop path → port `demo/voodka/scenes/p5/p5_tablica3.asm` |
+| `P5/TABLICA3` | 128 | torus ustep village (P5) `RIP` drop path → port `port/demo/voodka/scenes/p5/torus_village_water_drop_table.asm` |
 | `INC/TABLICA3` (+ `INC/RIP`) | 128 | dead dev files (random-scatter variant; `P5/RIP` shadows `INC/RIP`) |
 
 Port conversion: `tabl2nasm`; CTest `tablica3.crosscheck` now verifies all
@@ -463,7 +462,7 @@ skip if |Δ| > 128. From the **height field `death.dat`**: `gx = p[i+1]−p[i−
 `gy = p[i+320]−p[i−320]`. Falloff `u = max(120−|gx−lx|,0)`,
 `v = max(120−|gy−ly|,0)`. Shade = **`mapa.dat[u*128 + v]`** (the 128×128
 lighting LUT). Overlay: `jaszczur[i] ≠ 0 ⇒ shade += 128` (palette bank
-select, §2.4). Port `p6.asm` is semantically exact.
+select, §2.4). Port `port/demo/voodka/scenes/p6/bump_mapped_face_scene.asm` is semantically exact.
 
 ### 5.4 Water engines (three different geometries!)
 
@@ -490,7 +489,7 @@ ripple state** (copied verbatim into `_bufor1`; measured value range
 `woda.dat` (`mieszanie`). Phase order: camorra, poison, substanc, tcman,
 hypnotiz, **motion (6th), pulse (7th)**.
 
-Port: `demo/voodka/scenes/p7/water.p7.inc` (gratki + woda (P7)), `demo/voodka/scenes/p5/water.p5.inc` (torus ustep village (P5)), `demo/voodka/scenes/p2/water.p2.inc`
+Port: `port/demo/voodka/scenes/p7/water_ripple.inc` (gratki + woda (P7)), `port/demo/voodka/scenes/p5/water_texture_ripple.inc` (torus ustep village (P5)), `port/demo/voodka/scenes/p2/reflective_floor_water.inc`
 (swiatynia city (P2) — added 2026-08-05, replacing a gratki + woda (P7) engine reuse that sampled the wrong
 picture and never installed `absence.pal`). Deliberate deviations, all
 documented in-code: row/col clamps instead of the original's out-of-grid DOS
@@ -500,7 +499,7 @@ bytes past the 64,000-byte frame — fixed). The propagation sum itself keeps
 the original's 16-bit signed `ax/dx` arithmetic: an earlier port used 32-bit
 `movzx` loads that zero-extended negative ripple values into large positives,
 corrupting the average/diff/damping into full-field noise — fixed 2026-08-05
-in both `demo/voodka/scenes/p7/water.p7.inc` and `demo/voodka/scenes/p5/water.p5.inc` (swiatynia city (P2) already used `ax`/`dx`).
+in both `port/demo/voodka/scenes/p7/water_ripple.inc` and `port/demo/voodka/scenes/p5/water_texture_ripple.inc` (swiatynia city (P2) already used `ax`/`dx`).
 
 ### 5.5 Sine tables
 
@@ -591,7 +590,7 @@ Port: two fixed Demo-owned arena overlays
 (`demo_memory_contract.h` / `demo_memory_contract.inc`): backbuffer `0x10000`
 (`_screen`) and framebuffer `0x20000` (the "VGA memory").
 `Ekran` blits backbuffer→framebuffer **and calls `vk_present_frame`**
-(`core/inc/video.inc`). **Rule enforced by this audit:** any framebuffer/
+(`port/demo/voodka/compatibility/indexed_video.inc`). **Rule enforced by this audit:** any framebuffer/
 palette change that was directly visible on DOS needs an explicit present —
 the processorek Nevosolek (P4) tull-picture outro and the nad czerwonym lampa (P8) end-screen sequence were invisible in
 the port until presents were added (2026-08-05); the nad czerwonym lampa (P8) outro now ends
@@ -670,8 +669,9 @@ embedded in the release EXE); `objects/world` (world_pack golden); all five
 water drop tables (`tablica3.crosscheck`); V3D/V3M decode (`v3d.crosscheck`);
 the 6 OBJ-recovered palettes (`pal.integrity`/`pal.repro`); engine math
 (sqrt/rotate/sort/normals/persp/cammat/txtr/v2d); Demo-owned scene code is
-under `demo/voodka/scenes/shared_vr/` (`p2draw`, `p2loop`) and
-`demo/voodka/scenes/p2/` (`p2path`, `p2world`).
+under `port/demo/voodka/scenes/shared_vr/` (`vr_world_render_loop.asm`,
+`object_rasterizer.asm`) and `port/demo/voodka/scenes/p2/`
+(`camera_path.asm`, `temple_city_world_state.asm`).
 `build.addr32` reloc hygiene.
 
 **Runtime-verified this audit (frame-recorded):** tunel + wygibasy (P3) palette ramp == original

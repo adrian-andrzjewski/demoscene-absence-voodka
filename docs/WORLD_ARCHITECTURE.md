@@ -49,7 +49,7 @@ Primary sources (all in `demoscene-absence-voodka-master/`):
 
 Port mirrors (in `port/`): generic Engine kernels under
 `engine/core/{math,render}/`; Demo shared traversal/draw in
-`demo/voodka/scenes/shared_vr/{p2loop,p2draw,world_profile}.asm`; P2 camera,
+`demo/voodka/scenes/shared_vr/{vr_world_render_loop,object_rasterizer,world_profile}.asm`; P2 camera,
 world, and table data in `demo/voodka/scenes/p2/`; P5 world/camera data and
 water/drop-table code in `demo/voodka/scenes/p5/`.
 
@@ -333,7 +333,7 @@ flowchart TD
 ```
 
 Both P2.AS^ and P5.AS^ implement exactly this skeleton (swiatynia city (P2) in `Main`/`Main2`,
-torus ustep village (P5) in `Main`); `port/demo/voodka/scenes/shared_vr/p2loop.asm` is the NASM port of the
+torus ustep village (P5) in `Main`); `port/demo/voodka/scenes/shared_vr/vr_world_render_loop.asm` is the NASM port of the
 "calc visibility → world sort → walk" part, with a `trace` mode that records
 the dispatch order for the CTest.
 
@@ -578,23 +578,23 @@ indirection.
 | Concept | Original (file) | Port | Parity |
 |---|---|---|---|
 | Object load | `OBJECTS.PM Load_Object` | `demo/voodka/content/object_loader.asm vk_load_object` | field-exact (v3d.crosscheck) |
-| World table swiatynia city (P2) (212 rec) | `CODE/INC/WORLD` | `demo/voodka/scenes/p2/p2world.inc` | **byte-identical** (0/212 diffs, verified) |
-| World table torus ustep village (P5) (45 rec) | `CODE/P5/WORLD` | `demo/voodka/scenes/p5/p5_world.inc` | byte-identical |
-| Camera path swiatynia city (P2) | `P2/TRASA.!` (2964) | `demo/voodka/scenes/p2/p2trasa.inc` | byte-identical |
-| Camera path torus ustep village (P5) | `P5/TRASA.!` (3876) | `demo/voodka/scenes/p5/p5_trasa.inc` | byte-identical |
-| Still cams swiatynia city (P2) | `P2/WIDOKI` (64) | `demo/voodka/scenes/p2/p2widoki.inc` | byte-identical |
+| World table swiatynia city (P2) (212 rec) | `CODE/INC/WORLD` | `port/demo/voodka/scenes/p2/temple_city_world_records.inc` | **byte-identical** (0/212 diffs, verified) |
+| World table torus ustep village (P5) (45 rec) | `CODE/P5/WORLD` | `port/demo/voodka/scenes/p5/torus_village_world_records.inc` | byte-identical |
+| Camera path swiatynia city (P2) | `P2/TRASA.!` (2964) | `port/demo/voodka/scenes/p2/temple_city_camera_track_data.inc` | byte-identical |
+| Camera path torus ustep village (P5) | `P5/TRASA.!` (3876) | `port/demo/voodka/scenes/p5/torus_village_camera_track_data.inc` | byte-identical |
+| Still cams swiatynia city (P2) | `P2/WIDOKI` (64) | `port/demo/voodka/scenes/p2/temple_city_camera_view_data.inc` | byte-identical |
 | Obj prepare | `VIRTUAL.INC PrepareObjectVirtual` | `demo/voodka/scenes/shared_vr/vr_object_prepare.asm` | fidelity port; Demo V3D/camera policy |
 | Obj rotate/transform | `MROTATE.PM` + `PLE2` | Demo adapter `demo/voodka/scenes/shared_vr/engine_math_compat.asm`; Engine kernels `engine/core/math/fixed_rotation_q15.asm`, `rotation_q15.asm`, `xyz_transform_q15.asm` | fidelity port through bounded Engine APIs |
 | Camera matrix | `VIRTUAL.INC MakeCameraMatrix` (SMC) | Demo camera state `vr_compatibility_state.asm`; adapter `engine_math_compat.asm`; Engine kernel `engine/core/math/camera_matrix_q15.asm` | arithmetic-identical; state and call policy stay Demo-owned |
 | Visibility | `VIRTUAL.INC CalculateVisiblating` | Demo adapter `demo/voodka/scenes/shared_vr/vr_visibility_compat.asm`; Engine kernel `engine/core/math/visibility_q15.asm` | identical (shrd-15) through explicit inputs |
 | World sort | `VIRSORT.PM VirSort` (P2 shift 0 / P5 shift 4) | Demo adapter `vr_visibility_compat.asm`; Engine kernel `engine/core/math/stable_depth_sort_q15.asm` | same shifted signed-low16 key; stable profile-selected direction |
 | Projection | `PERSP.PM` | `demo/voodka/scenes/shared_vr/vr_project_vertices.asm` | identical; fixed VOODKA camera projection |
-| Draw dispatch | `OBJECTS.PM DrawZielonyLudek` | `demo/voodka/scenes/shared_vr/p2draw.asm` | fidelity port (+trace mode) |
+| Draw dispatch | `OBJECTS.PM DrawZielonyLudek` | `port/demo/voodka/scenes/shared_vr/object_rasterizer.asm` | fidelity port (+trace mode) |
 | Texture mapper | `TXTR.ASM tm_face` | `engine/core/render/texture_triangle_rasterizer.asm` | legacy scan conversion; frame width, height, and pitch come from the Engine render context |
-| World render loop | `P2.AS^`/`P5.AS^` inline | `demo/voodka/scenes/shared_vr/p2loop.asm vk_vr_world_render_frame_profiled` | fidelity port with explicit P2/P5 layout profiles; legacy ABI wrapper retained |
-| swiatynia city (P2) water stage | `P2/WATER/WATER.PM` | `demo/voodka/scenes/p2/water.p2.inc` | faithful (2026-08-05 rewrite) |
-| torus ustep village (P5) water RTT + mirror | `P5/WATER.PM` + `P5.AS^` rysujCiulusa/mirror | `core/parts/p5.asm` + `demo/voodka/scenes/p5/water.p5.inc` | faithful (mirror + drawWater + tex0 polygon) |
-| torus ustep village (P5) morph | `P5.AS^ MakeMorphTable` | `core/parts/p5.asm` | faithful (incl. CalcRest delta rewind, KNOWN_DIFFERENCES) |
+| World render loop | `P2.AS^`/`P5.AS^` inline | `port/demo/voodka/scenes/shared_vr/vr_world_render_loop.asm vk_vr_world_render_frame_profiled` | fidelity port with explicit P2/P5 layout profiles; legacy ABI wrapper retained |
+| swiatynia city (P2) water stage | `P2/WATER/WATER.PM` | `port/demo/voodka/scenes/p2/reflective_floor_water.inc` | faithful (2026-08-05 rewrite) |
+| torus ustep village (P5) water RTT + mirror | `P5/WATER.PM` + `P5.AS^` rysujCiulusa/mirror | `port/demo/voodka/scenes/p5/torus_village_scene.asm` + `port/demo/voodka/scenes/p5/water_texture_ripple.inc` | faithful (mirror + drawWater + tex0 polygon) |
+| torus ustep village (P5) morph | `P5.AS^ MakeMorphTable` | `port/demo/voodka/scenes/p5/torus_village_scene.asm` | faithful (incl. CalcRest delta rewind, KNOWN_DIFFERENCES) |
 | Selector indirection | `textury[]` + EOS selectors | `bridge.cpp sel_base_table` + `fs_sel` | semantic equivalent |
 | VIRTUAL archive | `WORLD.PAS` → `objects/world` | `tools/world_pack` golden | byte-identical archive |
 
@@ -617,7 +617,7 @@ v/f counts match the documented format.
   never a VR per-face lighting pass; "lighting" in the worlds is baked
   palette/texture design.
 - **`+72` object tex-sel** is dead at runtime (the world overrides it), which
-  is exactly the port's `p2draw.asm` guard against overriding `fs_sel`.
+  is exactly the port's `object_rasterizer.asm` guard against overriding `fs_sel`.
 - **VirSort's index-high-bits packing** is vestigial: the 4-nibble radix
   touches only the low 16 bits. The sort key is `low16(zet)`; torus ustep
   village (P5) first arithmetic-shifts that signed 16-bit value right by four
@@ -636,12 +636,13 @@ v/f counts match the documented format.
 
 ## 13. Implementation notes for the port
 
-- **World data**: keep `p2world.inc`/`p5_world.inc` verbatim (CTests
+- **World data**: keep `temple_city_world_records.inc` and
+  `torus_village_world_records.inc` verbatim (CTests
   cross-check values per record). If an artist wants a new world, author
   `dd` rows in the same 48-byte + ×16-position convention and set
   `WorldsObjects = (EndWorld-World)/48`.
 - **Texture selectors**: a world record draws with `fs_sel = textury[+44]`
-  (`p2loop.asm` sets it before `vk_prepare_object`/`vk_draw_object`). Do not
+  (`vr_world_render_loop.asm` sets it before `vk_prepare_object`/`vk_draw_object`). Do not
   let `vk_draw_object` read the object's `+72` — history bug (KNOWN_DIFFERENCES).
 - **Visibility gate**: `vk_calc_visibility` returns a `visOut` that the loop
   copies back into `world+0`; a visible record draws even if every face

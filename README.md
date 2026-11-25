@@ -31,11 +31,11 @@ the original 320×200 logical framebuffer. Use
 `VOODKA.exe --fullscreen-1920x1080` for an opt-in borderless fullscreen
 presentation. On a 1920×1080 display it uses a centered 5× image (1600×1000)
 with 160-pixel side bars and 40-pixel top/bottom bars; all unused output
-pixels are pure black. The demo runs at approximately 70 frames per second
-and plays all eight scenes from beginning to end.
-`VOODKA.exe` is built from NASM x64 modules plus one small freestanding C
-XZ/LZMA2 decoder: no C++ object, CRT, STL, exception runtime, or libxmp code
-is part of the shipped demo.
+pixels are pure black. The demo targets the original eight-scene, music-driven
+timeline at approximately 70 frames per second.
+`VOODKA.exe` combines NASM x64 scene/audio code, a freestanding C XZ/LZMA2
+decoder, and the freestanding Engine Win32 window provider. It has no CRT,
+C++ runtime, STL, exception runtime, or libxmp dependency.
 
 ## Visual showcase - production port
 
@@ -300,14 +300,13 @@ For a clean rebuild:
 ```
 
 The script initializes the Visual Studio environment, configures CMake for
-x64, explicitly selects the vendored NASM, builds the demo and tools, and can
-run the portable unit suite or the full local matrix. The current registry
-contains **119 tests**: 50 unit tests, 68 integration tests, and one
+x64, explicitly selects the vendored NASM, builds the requested area, and can
+run the portable unit suite or the full local matrix. The configured Release
+registry contains **170 tests**: 76 unit tests, 93 integration tests, and one
 suite-unclassified presentation-layout test. The Validation and Viewers build
 profiles also select tests by their `area-validation` and `area-viewers`
-ownership labels. The 2026-11-23 full run completed with 118 passed;
-`pal.repro` was skipped because the archival P3/P4/P8 OMF inputs are not in
-this checkout. The suites cover assembly/reference equivalence, enhanced
+ownership labels. `pal.repro` is skipped when the archival P3/P4/P8 OMF inputs
+are absent. The suites cover assembly/reference equivalence, enhanced
 rendering, all eight scene routes, archive and palette reproducibility, V3D/V3M
 decoding, water tables, tracker/mixer PCM, WASAPI lifecycle, timeline behavior,
 shutdown, relocation hygiene, and asset-viewer parsing. See
@@ -330,11 +329,13 @@ generator from the detected Visual Studio installation.
 ### Tagged releases
 
 Pushing a tag named `voodka-port-v<major>.<minor>.<patch>` starts the GitHub
-Actions release workflow. It performs a clean Release x64 build, runs the full
-CTest and production playback gates, validates the executable's imports and
-the isolated runtime package, then publishes `VOODKA-<tag>.zip` to the matching
-GitHub Release. The workflow runs on `windows-2022` and uses the vendored NASM;
-no local tag or commit is created by CI.
+Actions release workflow. It performs a clean Release x64 build, runs the
+portable Unit suite, runs the production PE/import/source-contract verifier,
+validates the release package layout and ZIP, then publishes
+`VOODKA-<tag>.zip` to the matching GitHub Release. Hosted CI skips interactive
+desktop, D3D11, WASAPI, packaged smoke, and full-playback validation. The
+workflow runs on `windows-2022` and uses the vendored NASM; no local tag or
+commit is created by CI.
 
 ### Build output
 
@@ -379,7 +380,7 @@ VOODKA.exe --part N             historical numeric scene selector (1..8)
 VOODKA.exe --modpos N           start at an absolute (order<<8)|row position
 VOODKA.exe --order N            start at a module order
 VOODKA.exe --ms N               start at a millisecond offset
-VOODKA.exe --music <file>       compatibility label; playback remains embedded
+VOODKA.exe --music <file>       override the module path
 VOODKA.exe --fullscreen-1920x1080
                                 borderless fullscreen output, integer-scaled
 VOODKA.exe --record <directory> record each 320x200 frame and its palette
@@ -440,11 +441,13 @@ is correct.
 
 ```text
 VOODKA.exe
-  port/core/ + port/platform/*.asm     NASM x64 demo, EOS replacement,
-                                        Win32/D3D11/WASAPI platform, audio,
-                                        renderer, scenes, and shutdown
-  Windows import libraries             Win32, COM, D3D11, DXGI, WASAPI support
-  generated shaders + embedded payloads self-contained runtime assets
+  port/engine/                 reusable math, audio, memory, render and Win32 services
+  port/demo/                   VOODKA scenes, effects, data, timeline and compatibility
+  port/platform/               exact and reference product composition roots
+  port/tools/                  packers, converters, viewers, diagnostics and validation
+  port/tools/validate/         CTest probes, test support and source fixtures
+  Windows import libraries     Win32, COM, D3D11, DXGI and WASAPI support
+  generated shaders/payloads   build-local inputs embedded into the exact image
 
 VOODKA_REFERENCE.exe + host tools      C++ differential/oracle and packaging
                                         programs; never linked into VOODKA.exe
@@ -452,17 +455,20 @@ VOODKA_REFERENCE.exe + host tools      C++ differential/oracle and packaging
 reference/                              original source, release, and captures
 ```
 
-The assembly core remains assembly on purpose. That preserves the original's
+The scene and tracker code remains assembly where that preserves the original
 16-bit and 32-bit truncation, signed arithmetic, x87 operations, fixed-point
 formats, save/restore discipline, and deliberately unusual data layout. The
-The retained C++ implementations are verification/oracle code, not the
-production platform or rendering engine. The production assembly calls only
-the documented Windows ABI and explicit NASM-owned service boundaries.
+reference renderer and libxmp implementation are verification/oracle code;
+the production image also uses one freestanding Engine C++ window provider.
+The root CMake project registers owner-local Engine, Demo, and validation
+modules. Area targets select build closures from that shared configure graph;
+they are not separate standalone CMake projects.
 
 The major platform substitutions are:
 
-- EOS memory, selectors, timing, input, file, logging, and lifecycle services
-  become a small NASM Win32 layer over one 64 MB arena.
+- EOS memory, selectors, timing, input, file, logging, and lifecycle semantics
+  are provided by Engine Win32 services and Demo compatibility adapters over
+  one 64 MiB arena.
 - The original `fs`-based selector convention becomes an explicit selector
   table because user-mode x64 cannot assign arbitrary segment bases.
 - VGA framebuffer copies become an R8 index texture plus a 256×1 palette

@@ -21,7 +21,7 @@ the index map + recovery notes.
 - 8000-byte header; only the first 76 entries are used.
 - Files are addressed **by index = 0-based position in VODKA.TXT**.
   Code resolves one with the `vodka <index>, <addr>` macro
-  (`CODE/INC/VODKA`; port: `port/core/inc/vodka.inc`), which reads
+  (`CODE/INC/VODKA`; port: `port/demo/voodka/content/archive_asset_lookup.inc`), which reads
   `[tab + idx*8]` = offset, `[+4]` = size against the loaded archive base.
 - Offsets in the table are relative to the start of the file (header included),
   i.e. the first payload starts at 8000.
@@ -185,7 +185,8 @@ faces `*_C.INC`): oko + szklo (P1) `shape3`/`constr3` (602 v / 1156 f), tunel + 
 (341 / 646), processorek Nevosolek (P4) `vws_1..4` + `vwc_1..4` morph targets (222/81/8/256 v +
 440/158/12/384 f, plus zero-filled `s1..s3` interpolate buffers), nad czerwonym lampa (P8) `sw_s/c`
 and `ob_s/c` sets (40/33 + 40/48 v·f, 114/128/128 v + 224/256/256 f).
-Ported to `port/core/parts/p{1,4,8}_*.inc` + `log_*.inc`. Full format
+Ported as descriptive NASM includes under `port/demo/voodka/scenes/p1/`,
+`p3/`, `p4/`, and `p8/`. Full format
 spec (§4.5): text `dw` rows → raw word tables; the 10 orphan files
 (`TOR_C/TOR_S/SHAPE/CONSTR/CND/SHD.INC` + `SW_S_3/4` + `SW_C_3/4.INC`) are
 referenced by no current source.
@@ -196,8 +197,9 @@ includes that TASM turned into raw 6-bit bytes). It requires explicit
 `--source-root` and `--output-dir` arguments. For example, use
 `port/build/Release/generated/palettes` as the output directory so recovered
 files stay in the build tree; `pal.repro` does the same under
-`port/build/<config>/tests/pal_extract`. The committed `.pal` inputs remain
-under `port/core/parts/` and the provenance copy under `port/data/pal/`.
+`port/build/<config>/tests/pal_extract`. The committed recovered `.pal` inputs
+remain under `port/data/pal/`; runtime palette tables are under
+`port/demo/voodka/content/palettes/`.
 
 ## Generated / source-of-truth assets elsewhere in the tree
 
@@ -210,7 +212,8 @@ under `port/core/parts/` and the provenance copy under `port/data/pal/`.
   with zero-filled `s1..s3` buffers), nad czerwonym lampa (P8) (`sw_s/c`, `ob_s/c`, 40/33 + 40/48 + 114/128/128 v, 224/256/256 f). **Ten** orphaned includes
   (`TOR_C/TOR_S/SHAPE/CONSTR/CND/SHD.INC` + `SW_S_3/SW_S_4/SW_C_3/SW_C_4.INC`)
   are referenced by no current source (verified by grep of the whole tree).
-  Ported to `port/core/parts/p{1,4,8}_*.inc`, `log_*.inc`; full spec +
+  Ported as descriptive NASM includes under `port/demo/voodka/scenes/p1/`,
+  `p3/`, `p4/`, and `p8/`; full spec +
   complete 32-file inventory: ASSET_FORMATS.md §4.5.
 - `CODE/P2/TABLICA3`, `P6/TABLICA3`, `P7/TABLICA3`, `P5/TABLICA3`,
   `P2/WATER/TAB` - precomputed drop-path/light-path tables
@@ -221,9 +224,9 @@ under `port/core/parts/` and the provenance copy under `port/data/pal/`.
   gratki (P6)'s table is the bump-light path, not water. All five are covered by
   `tablica3.crosscheck`.
 - `CODE/P2/TRASA.!`, `P5/TRASA.!`, `P4/TRASA.DAT`, `COMS/TRASA.DAT` - camera
-  paths as text `dd` rows; ported to `demo/voodka/scenes/p2/p2trasa.inc` /
-  `demo/voodka/scenes/p5/p5_trasa.inc`. (See Format notes above; `P2/WIDOKI` →
-  `demo/voodka/scenes/p2/p2widoki.inc`.)
+  paths as text `dd` rows; ported to `port/demo/voodka/scenes/p2/temple_city_camera_track_data.inc` /
+  `port/demo/voodka/scenes/p5/torus_village_camera_track_data.inc`. (See Format notes above; `P2/WIDOKI` →
+  `port/demo/voodka/scenes/p2/temple_city_camera_view_data.inc`.)
 - `music/amnezja2.mod` - the music: **14-channel** module ("<>Amnezja<>" by
   Sudi; libxmp identifies it as "Fast Tracker 14CH", 42 orders, 31
   instruments, 39 patterns), 381,890 bytes. Loaded by the original via EOS /

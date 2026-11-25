@@ -9,6 +9,8 @@ holds the reconstruction and validation notes for the active port.
 | Document | Topic |
 | --- | --- |
 | [ENGINE_DEMO_TOOLSET_ARCHITECTURE.md](ENGINE_DEMO_TOOLSET_ARCHITECTURE.md) | verified current architecture, target Engine/Demo/Toolset boundaries, implementation phases, and execution checklist |
+| [ENGINE_DEMO_TOOLSET_INVENTORY.md](ENGINE_DEMO_TOOLSET_INVENTORY.md) | generated configured CMake target/source/dependency and CTest inventory |
+| [ENGINE_DEMO_TOOLSET_SYMBOL_BOUNDARIES.md](ENGINE_DEMO_TOOLSET_SYMBOL_BOUNDARIES.md) | active COFF imports/exports and Engine/Demo/Toolset dependency audit |
 | [ENGINE_DEMO_TOOLSET_ASSET_BASELINE.md](ENGINE_DEMO_TOOLSET_ASSET_BASELINE.md) | generated VODKA/WORLD manifest mapping, original positional and port named-ID call sites, music identity, and protected-tree hashes |
 | [ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md](ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md) | supervised eight-scene playback, scene/frame/palette checkpoints, timing, P8 fullscreen, and open runtime gates |
 | [ENGINE_DEMO_TOOLSET_E03C_RUNTIME_VALIDATION.md](ENGINE_DEMO_TOOLSET_E03C_RUNTIME_VALIDATION.md) | post-E03c Engine-audio migration playback, VPMD/timeline, shutdown counters, scene checkpoints, and artifact hashes |
@@ -23,7 +25,7 @@ holds the reconstruction and validation notes for the active port.
 | [`GEOMETRY_NUMERIC_CONTRACTS.md`](GEOMETRY_NUMERIC_CONTRACTS.md) | enhanced geometry modules, per-scene contracts, numeric bounds, and failure rules |
 | [`SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](SOFTWARE_ANTIALIASING_ARCHITECTURE.md) | CPU anti-aliasing architecture, trade-offs, and prioritized validation plan |
 | [TEXTURE_FILTERING_ARCHITECTURE.md](TEXTURE_FILTERING_ARCHITECTURE.md) | palette-aware filtering proposal, deterministic capture evidence, and implementation roadmap |
-| [`BUILDING.md`](BUILDING.md) | Build, run, test, and tool reference for `port/` |
+| [`BUILDING.md`](BUILDING.md) | Windows x64 prerequisites, CMake modules/build areas, run, test, and packaging guide |
 | [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) | default tiled CPU renderer for reference-executable 3D geometry and exact opt-out |
 | [`PORTING_NOTES.md`](PORTING_NOTES.md) | Architecture, ABI, memory model, and hard-won invariants |
 | [`ASSET_FORMATS.md`](ASSET_FORMATS.md) | reconstructed binary formats and color pipeline |

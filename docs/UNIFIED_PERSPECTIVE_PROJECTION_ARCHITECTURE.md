@@ -117,7 +117,7 @@ adds double camera XYZ/UV lanes for P1/P3/P4/P8, and a versioned transform
 request describes int16 source positions, normals, integer Euler angles,
 translations, and double output buffers. Keep both ABIs while the exact and
 legacy-transform adapters remain supported
-([render_state.h](../port/engine/core/render/render_state.h#L220),
+([render_state.h](../port/engine/core/render/render_state.h),
 [enhanced_renderer.h](../port/platform/enhanced_renderer.h#L249)).
 
 The new input should describe:
@@ -203,7 +203,7 @@ and reciprocal W for later depth and attribute interpolation. The current
 P2/P5 helper already clips in double and projects to 1/256-pixel screen
 coordinates; retain its proven clip-plane tests, but move the start of double
 precision earlier to the source transform and expand the contract to every
-3D scene ([Engine geometry pipeline](../port/engine/core/render/geometry_pipeline.cpp#L10),
+3D scene ([Engine geometry pipeline](../port/engine/core/render/geometry_pipeline.cpp),
 [Demo.Reference projection policy](../port/demo/voodka/reference/scene_geometry_policy.cpp)).
 
 ### 4. One perspective-correct raster contract
@@ -410,20 +410,20 @@ CPU performance.
   [RENDERER_ARCHITECTURE.md](RENDERER_ARCHITECTURE.md),
   [ENHANCED_RENDERER.md](ENHANCED_RENDERER.md).
 - P1/P3 projection and enhanced submissions:
-  [p1.asm](../port/core/parts/p1.asm#L773),
-  [p3.asm](../port/core/parts/p3.asm#L861),
+  [eye_glass_scene.asm](../port/demo/voodka/scenes/p1/eye_glass_scene.asm),
+  [tunnel_wiggles_scene.asm](../port/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm),
   [projected_scene_profile.cpp](../port/demo/voodka/reference/projected_scene_profile.cpp#L35).
 - P2/P5 transforms, legacy projection, and camera-space submission:
   [vr_object_prepare.asm](../port/demo/voodka/scenes/shared_vr/vr_object_prepare.asm#L37),
   [Demo math adapters](../port/demo/voodka/scenes/shared_vr/engine_math_compat.asm#L94),
-  [Engine Q15 transforms](../port/engine/core/math/xyz_transform_q15.asm#L39),
+  [Engine Q15 transforms](../port/engine/core/math/xyz_transform_q15.asm),
   [vr_project_vertices.asm](../port/demo/voodka/scenes/shared_vr/vr_project_vertices.asm#L1),
-  [p2draw.asm legacy projection](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L158),
-  [enhanced camera-space submission](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L379).
+  [object_rasterizer.asm legacy projection](../port/demo/voodka/scenes/shared_vr/object_rasterizer.asm),
+  [enhanced camera-space submission](../port/demo/voodka/scenes/shared_vr/object_rasterizer.asm).
 - P4/P8 transforms and projection:
-  [p4.asm](../port/core/parts/p4.asm#L1464),
-  [p4_math.inc](../port/core/parts/p4_math.inc#L13),
-  [p8_rot.asm](../port/core/parts/p8_rot.asm#L667).
+  [processor_showcase_scene.asm](../port/demo/voodka/scenes/p4/processor_showcase_scene.asm),
+  [projection_math.inc](../port/demo/voodka/scenes/p4/projection_math.inc),
+  [rotation.asm](../port/demo/voodka/scenes/p8/rotation.asm).
 - Archival DOS projection and shared transform sources:
   [P1.ASM](../demoscene-absence-voodka-master/CODE/P1/P1.ASM#L559),
   [P3.ASM](../demoscene-absence-voodka-master/CODE/P3/P3.ASM#L642),
@@ -433,7 +433,7 @@ CPU performance.
   [P8.ASM](../demoscene-absence-voodka-master/CODE/P8/P8.ASM).
 - Current enhanced projection math and input contracts:
   [geometry_pipeline.h](../port/engine/core/render/geometry_pipeline.h),
-  [geometry_pipeline.cpp](../port/engine/core/render/geometry_pipeline.cpp#L10),
+  [geometry_pipeline.cpp](../port/engine/core/render/geometry_pipeline.cpp),
   [scene_geometry_policy.cpp](../port/demo/voodka/reference/scene_geometry_policy.cpp),
   [enhanced_renderer.h](../port/platform/enhanced_renderer.h#L188).
 - Exact versus reference build boundary:

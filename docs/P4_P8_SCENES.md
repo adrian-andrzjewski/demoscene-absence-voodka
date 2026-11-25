@@ -4,7 +4,7 @@ This document is the source-level reconstruction of the two standalone 3D
 parts in VOODKA. It is intentionally more specific than the general
 asset-format and porting notes. The original source is under
 demoscene-absence-voodka-master/CODE; the modern implementation is under
-port/core and port/platform. Line references below use the original TASM
+`port/demo`, `port/engine`, and `port/platform`. Line references below use the original TASM
 files and named labels, so they remain useful even when generated includes
 are regenerated.
 
@@ -61,7 +61,7 @@ Texture bytes are palette indices, not RGB values. processorek Nevosolek (P4) an
 sw.inc pixels but do not use the same embedded sw palette arrangement. processorek Nevosolek (P4)
 includes sw.pal as the 64-colour processorek Nevosolek (P4) material source; nad czerwonym lampa (P8) includes a full base
 palette in the recovered object. The port names the recovered versions
-port/core/parts/sw.pal and port/core/parts/p8_sw.pal to prevent accidental
+port/demo/voodka/content/palettes/processor_surface.rgb6 and port/demo/voodka/content/palettes/red_lamp.rgb6 to prevent accidental
 substitution. metal.pal is the same 64-colour chrome ramp in both parts.
 
 The 16-bit DATAS files are also not archive files. A vertex include contains
@@ -161,8 +161,8 @@ in its pixel loop. `processorek_nevosolek.raster` compares complete frame
 buffers against the C++ source model, including clipped and overflow cases.
 
 In the port, P4 `show` submits its prepared face to the bounded Demo P4
-scanner in `port/demo/voodka/scenes/p4/p4_raster.asm`; the reference target
-uses the paired C++ model in `port/demo/voodka/scenes/p4/p4_raster_reference.h`.
+scanner in `port/demo/voodka/scenes/p4/textured_triangle_rasterizer.asm`; the reference target
+uses the paired C++ model in `port/demo/voodka/scenes/p4/textured_triangle_raster_reference.h`.
 The unused in-file P4 `face` body and its
 private scratch have been removed. The canonical TASM source remains in the
 original source tree, while the active scan converter and P4 scene contract
@@ -837,8 +837,8 @@ changes the final fade/picture boundary.
 ## 6. Modern implementation and known differences
 
 The modern implementation mirrors the source pipeline in
-port/core/parts/p4.asm, port/core/parts/p8.asm, port/core/parts/p8_rot.asm,
-port/core/parts/p8_more.asm, and the shared engine files. The significant
+port/demo/voodka/scenes/p4/processor_showcase_scene.asm, port/demo/voodka/scenes/p8/red_lamp_scene.asm, port/demo/voodka/scenes/p8/rotation.asm,
+port/demo/voodka/scenes/p8/scene_helpers.asm, and the shared engine files. The significant
 implementation differences are:
 
 - The 32-bit DOS arena and selectors are represented by a 64 MB arena plus
@@ -888,18 +888,18 @@ docs/WORLD_ARCHITECTURE.md.
 
 | Concern | Original source | Modern counterpart |
 |---|---|---|
-| processorek Nevosolek (P4) startup/loop/outro | CODE/P4/P4.ASM:286-540 | port/core/parts/p4.asm |
-| processorek Nevosolek (P4) UVs/palette/setup | CODE/P4/P4.ASM:551-750 | port/core/parts/p4.asm |
-| processorek Nevosolek (P4) animation | CODE/P4/P4.ASM:792-1045 | port/core/parts/p4.asm |
-| processorek Nevosolek (P4) projection/show | CODE/P4/P4.ASM:1046-1812 | port/core/parts/p4.asm, bridge.cpp |
-| processorek Nevosolek (P4) logo | CODE/P4/P4.ASM:1814-end | port/core/parts/p4.asm |
-| nad czerwonym lampa (P8) startup/loop/outro | CODE/P8/P8.ASM:300-600 | port/core/parts/p8.asm |
-| nad czerwonym lampa (P8) setup/palette/UVs | CODE/P8/P8.ASM:613-860 | port/core/parts/p8.asm |
-| nad czerwonym lampa (P8) hero rotation | CODE/P8/P8.ASM:861-1132 | port/core/parts/p8_rot.asm |
-| nad czerwonym lampa (P8) projection/show | CODE/P8/P8.ASM:1133-1900 | port/core/parts/p8.asm, p8_more.asm |
-| nad czerwonym lampa (P8) input/fade/flash/sun | CODE/P8/P8.ASM:1903-end | port/core/parts/p8_more.asm |
-| processorek Nevosolek (P4) geometry | CODE/DATAS/VWS_1..4.INC and VWC_1..4.INC | port/core/parts/p4_*.inc |
-| nad czerwonym lampa (P8) geometry | CODE/DATAS/SW_* and OB_*.INC | port/core/parts/p8_*.inc |
+| processorek Nevosolek (P4) startup/loop/outro | CODE/P4/P4.ASM:286-540 | port/demo/voodka/scenes/p4/processor_showcase_scene.asm |
+| processorek Nevosolek (P4) UVs/palette/setup | CODE/P4/P4.ASM:551-750 | port/demo/voodka/scenes/p4/processor_showcase_scene.asm |
+| processorek Nevosolek (P4) animation | CODE/P4/P4.ASM:792-1045 | port/demo/voodka/scenes/p4/processor_showcase_scene.asm |
+| processorek Nevosolek (P4) projection/show | CODE/P4/P4.ASM:1046-1812 | port/demo/voodka/scenes/p4/processor_showcase_scene.asm, bridge.cpp |
+| processorek Nevosolek (P4) logo | CODE/P4/P4.ASM:1814-end | port/demo/voodka/scenes/p4/processor_showcase_scene.asm |
+| nad czerwonym lampa (P8) startup/loop/outro | CODE/P8/P8.ASM:300-600 | port/demo/voodka/scenes/p8/red_lamp_scene.asm |
+| nad czerwonym lampa (P8) setup/palette/UVs | CODE/P8/P8.ASM:613-860 | port/demo/voodka/scenes/p8/red_lamp_scene.asm |
+| nad czerwonym lampa (P8) hero rotation | CODE/P8/P8.ASM:861-1132 | port/demo/voodka/scenes/p8/rotation.asm |
+| nad czerwonym lampa (P8) projection/show | CODE/P8/P8.ASM:1133-1900 | port/demo/voodka/scenes/p8/red_lamp_scene.asm |
+| nad czerwonym lampa (P8) input/fade/flash/sun | CODE/P8/P8.ASM:1903-end | port/demo/voodka/scenes/p8/scene_helpers.asm |
+| processorek Nevosolek (P4) geometry | CODE/DATAS/VWS_1..4.INC and VWC_1..4.INC | port/demo/voodka/scenes/p4/model_vertices_01..04.inc and model_faces_01..04.inc |
+| nad czerwonym lampa (P8) geometry | CODE/DATAS/SW_* and OB_*.INC | port/demo/voodka/scenes/p8/sw_mesh_*.inc and object_*.inc |
 | processorek Nevosolek (P4) camera | CODE/P4/TRASA.DAT, archive 74 | data/vodka.dat |
 | nad czerwonym lampa (P8) camera | CODE/COMS/TRASA.DAT, archive 75 | data/vodka.dat |
 | Shared raster/normal/sort primitives | CODE/INC/ENGINE.INC and linked engine objects | port/engine/core |

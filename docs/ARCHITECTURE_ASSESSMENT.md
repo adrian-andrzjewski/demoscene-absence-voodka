@@ -1,7 +1,8 @@
 # VOODKA Architecture Assessment
 
-**Audit date:** 2026-11-19  
-**Scope:** Original DOS source, Windows port, validation and tooling, build graph, runtime architecture, and project documentation. The source review was read-only; no tests or builds were run.
+**Initial audit date:** 2026-11-19  
+**Current status:** Updated 2026-11-25 after the Engine/Demo/Toolset ownership migration. The initial audit below was read-only; its dated measurements are historical where later updates supersede them.
+**Scope:** Original DOS source, Windows port, validation and tooling, build graph, runtime architecture, and project documentation.
 
 ## Executive assessment
 
@@ -62,17 +63,16 @@ quality and performance results are recorded in
 [`SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](SOFTWARE_ANTIALIASING_ARCHITECTURE.md);
 its lower-end physical CPU qualification is still open.
 
-The earlier 2026-11-21 renderer-cleanup run registered 114 CTests and passed
-114/114. It is superseded by the 2026-11-25 migration run: the Release graph
-registers 160 CTests, and both Release and Debug full matrices report 158
-passed, 2 expected skips, and 0 failures. The skips are the AVX2-dependent
-vectorized branch and missing archival OMF input. The full matrices include P1-P8
-reference scene smokes, exact P4 frame parity, renderer checks, and the
-geometry-boundary assertions. Release/Debug production static verification
-also passes with the exact executable retaining its no-CRT/no-C++/no-libxmp
-closure. These results establish the local validation contracts; they do not
-establish full DOS hardware behavior or lower-end CPU performance. Run the
-matrix described in [`BUILDING.md`](BUILDING.md) for local validation.
+The 2026-11-21 renderer-cleanup run registered 114 CTests and passed 114/114.
+The pre-G02d migration run on 2026-11-25 used a 160-test graph; its Release and
+Debug matrices each reported 158 passed and two expected skips (the AVX2
+vectorized branch and unavailable archival OMF input). G02d then preserved all
+target/source/dependency membership while refreshing the configured graph to
+170 tests. The current post-split inventory and latest Unit result are recorded
+in the Engine/Demo/Toolset update below. These local checks do not establish
+physical DOS behavior or lower-end CPU performance. See [`BUILDING.md`](BUILDING.md)
+for the current suites and [`ENGINE_DEMO_TOOLSET_ARCHITECTURE.md`](ENGINE_DEMO_TOOLSET_ARCHITECTURE.md)
+for migration gates.
 
 ## Engine/Demo geometry ownership update (2026-11-25)
 
@@ -90,34 +90,86 @@ V3D object-preparation routines now live in Demo.SharedVR under descriptive
 filenames, while their stable assembly call symbols delegate rotation and
 camera-matrix work to Engine.Core.
 
+## Engine/Demo/Toolset build ownership update (2026-11-25)
+
+The port now has owner-local source trees and CMake modules: `port/engine/`
+owns reusable runtime code and Win32 providers; `port/demo/` owns P1-P8,
+timeline, assets, and compatibility policy; and `port/tools/` owns generators,
+converters, viewers, diagnostics, and tests. `port/engine/CMakeLists.txt` and
+`port/demo/CMakeLists.txt` define their production libraries, while
+`port/tools/validate/CMakeLists.txt` defines test-only aggregate support. The
+root remains one CMake configure graph; named area targets select dependency
+closures rather than separate standalone builds. The target/source/test
+inventory is in [`ENGINE_DEMO_TOOLSET_INVENTORY.md`](ENGINE_DEMO_TOOLSET_INVENTORY.md).
+
+After G02d, the configured Release graph contains 176 targets, 790 target
+source entries, and 170 CTest tests (76 Unit, 93 Integration, and one
+suite-unclassified layout test). Its target definitions, source membership,
+direct dependencies, and test names match the pre-split snapshot. Release and
+Debug full builds and all five area builds pass in both configurations. The
+post-split Release Unit run passed 75 of 76 tests, with
+`cpu_renderer.crosscheck` skipped. The complete post-migration Integration
+matrix and audio-enabled eight-scene playback remain open under G04/G05.
+
+G02b also corrected P4's packed painter key: translated camera depth is now the
+primary sort key and face offset is the secondary key. Engine's stable radix
+sort and P4's reverse traversal are unchanged. Production exact output at VBL
+485 / ModPos `0x0F00` shows the foreground model in front of the sphere
+backdrop; six synchronized full-frame/palette P4 checkpoints match the
+reference. See the migration ledger for detailed evidence and the remaining
+qualification gates.
+
 ## Architecture map
 
 ```mermaid
 flowchart LR
   O[Original TASM source] --> D[DOS runtime: EOS and DIAMOND]
-  O --> P[NASM x64 port]
-  P --> E[Shared engine and scenes P1 to P8]
-  P --> W[Windows platform: Win32 and D3D11]
-  P --> A[NASM tracker and mixer]
-  A --> H[WASAPI output]
-  A -->|ModPos| E
-  R[VOODKA_REFERENCE: C++ platform and libxmp] -. shares voodka_core .-> E
-  T[Tests and development tools] --> P
+  O --> T[Toolset packers and asset checks]
+  T --> M[Demo content and asset IDs]
+  B[Root CMake configure] --> E[Engine module]
+  B --> M
+  B --> T
+  P[VOODKA exact product root] --> E
+  P --> M
+  R[VOODKA_REFERENCE product root] --> E
+  R --> M
+  R --> X[Reference renderer and libxmp]
+  V[Validation targets] --> E
+  V --> M
+  V --> T
+  M -->|Engine contracts| E
 ```
 
-The original entry point calls eight scene routines. The port preserves those scenes and substitutes EOS, VGA, and audio services with a Windows x64 runtime. The production platform sources are NASM, and the core links a freestanding C XZ decoder for the embedded payload. `VOODKA_REFERENCE` uses C++ platform code and libxmp but links the same `voodka_core` as production. [Original entry points](../demoscene-absence-voodka-master/CODE/DEMO.AS%5E#L18), [platform target graph](../port/platform/CMakeLists.txt#L43), [shared core linkage](../port/platform/CMakeLists.txt#L65), [XZ decoder linkage](../port/core/CMakeLists.txt#L68)
+The original entry point calls eight scene routines. The exact product preserves
+those scenes and substitutes EOS, VGA, and audio services with Windows x64
+providers. Its scene/audio implementation is NASM, with bounded freestanding C
+XZ decoding and a freestanding C++ Engine window provider; neither CRT nor C++
+runtime code is imported. `VOODKA_REFERENCE` shares the Demo scene library but
+has a separate C++ host, enhanced renderer, and libxmp audio policy. It is a
+useful alternate host and scene-callback oracle, not an independent whole-scene
+implementation. [Original entry points](../demoscene-absence-voodka-master/CODE/DEMO.AS%5E#L18), [product target graph](../port/platform/CMakeLists.txt), [Engine and Demo module definitions](../port/engine/CMakeLists.txt) and [Demo module](../port/demo/CMakeLists.txt)
 
 ## Subsystem assessment
 
 ### Modularity and component boundaries
 
-The top-level repository boundaries are clear: archival TASM source, port, reference materials, tools, and docs. Within the port, `voodka_core` groups scenes, renderer code, Windows startup, audio, and D3D presentation. Several interfaces rely on shared globals and fixed assembly offsets, so the file layout is more modular than the runtime contracts.
+The port now separates reusable Engine implementations, VOODKA-specific Demo
+policy and scenes, and development/validation tools in both its source tree and
+production CMake modules. The migration retains fixed assembly offsets and
+legacy globals at compatibility boundaries, so source ownership is clearer
+than the underlying legacy data representation. The root CMake configure still
+registers all areas together; area targets provide selectable build closures,
+not independently configured projects.
 
-The C++ reference executable can compare selected platform and audio behavior, and the isolated engine selftests compare NASM routines against C++ implementations. Because full scene runs share the production core, those runs do not independently verify scene behavior end to end. [Core source list](../port/core/CMakeLists.txt#L3), [reference target](../port/platform/CMakeLists.txt#L105)
+The C++ reference executable compares selected platform and audio behavior,
+and isolated Engine tests compare NASM routines against C++ models. Full scene
+runs share the Demo scene library, so they do not independently verify all
+scene behavior end to end. [Demo source list](../port/demo/CMakeLists.txt),
+[Engine source list](../port/engine/CMakeLists.txt), [product roots](../port/platform/CMakeLists.txt)
 
 ### Rendering pipeline and performance
 
-Scene code renders indexed 320×200 frames. The video helper copies the backbuffer into the presented framebuffer; the D3D11 path uploads the index texture and palette, then performs palette conversion and output scaling. This keeps legacy color and raster semantics while using the GPU primarily as a presenter. [Frame copy and present](../port/core/inc/video.inc#L30), [D3D11 upload](../port/engine/platform/win32/d3d11_asm_present.asm#L757)
+Scene code renders indexed 320×200 frames. The video helper copies the backbuffer into the presented framebuffer; the D3D11 path uploads the index texture and palette, then performs palette conversion and output scaling. This keeps legacy color and raster semantics while using the GPU primarily as a presenter. [Frame copy and present](../port/demo/voodka/compatibility/indexed_video.inc), [D3D11 upload](../port/engine/platform/win32/d3d11_asm_present.asm)
 
 Scene-specific transforms, visibility rules, material setup, and timing remain
 separate. In the reference executable, the enhanced tiled rasterizer now serves
@@ -129,11 +181,11 @@ coverage, clipping, projection, and sampling without forcing the distinct
 scene pipelines into one transform representation. [World-engine scope](WORLD_ARCHITECTURE.md#L20),
 [enhanced routes](ENHANCED_RENDERER.md#L1), [P4/P8 details](P4_P8_SCENES.md#L879)
 
-The repository documents approximately 70 fps, but this is not a bottleneck profile. A local, uncommitted profiler defines a PRESENT stage, while instrumentation calls appear around the framebuffer copy and pacing wait only. No present stamp appears in the presenter path, so presentation cost would be classified as COMPOSE. The profiler is included by the current modified core source list; its overhead also affects the path being measured. Do not use its stage breakdown for optimization until presenter timing and measurement overhead are validated. [Profiler stage definitions](../port/core/eos_replace/perf.asm#L60), [copy instrumentation](../port/core/inc/video.inc#L49), [Demo timing and wait instrumentation](../port/demo/voodka/timeline/demo_timing_adapter.asm)
+The repository documents approximately 70 fps, but that is not a bottleneck profile. The source-controlled Demo profiler defines a PRESENT stage, while its instrumentation records framebuffer-copy and pacing boundaries; no stamp appears inside the presenter. Presentation cost therefore remains folded into COMPOSE, and the observer affects the path being measured. Do not use its stage breakdown for optimization until presenter timing and measurement overhead are validated. [Profiler stage definitions](../port/demo/voodka/diagnostics/demo_stage_profiler.asm), [copy instrumentation](../port/demo/voodka/compatibility/indexed_video.inc), [Demo timing and wait instrumentation](../port/demo/voodka/timeline/demo_timing_adapter.asm)
 
 ### Audio and timeline synchronization
 
-Production audio is a custom NASM subsystem: module parsing, tracker advancement, mixing, a bounded PCM/timeline ring, and a WASAPI worker. Engine.Core validates a versioned borrowed module view and the fixed supported profile; `audio_runtime_storage.asm` initializes storage from the view and does not import embedded payload symbols. Engine.Platform.Win32 owns the fixed runtime state, startup/rollback/shutdown, producer and consumer coordination, pause/seek transactions, and transport queries. Demo keeps the embedded bytes, forced-failure hook, diagnostic wording, application pause/self-check policy, and legacy `vk_*` adapters. Toolset owns the timed probe harness, reports, and PCM hashing; the exact production worker passes no observer. The runtime ABI uses one active instance, typed `BUSY`, typed initialization failure details, a final shutdown snapshot, and a distinct seek transaction status/reached-ModPos result. [Engine.Audio validator](../port/engine/core/audio/module_validate.asm#L1), [Engine storage initializer](../port/engine/core/audio/audio_runtime_storage.asm#L1), [Engine runtime ABI](../port/engine/core/audio/engine_audio_runtime.h#L1), [Engine runtime coordinator](../port/engine/platform/win32/audio_runtime.asm#L1), [Demo lifecycle adapter](../port/platform/audio_lifecycle.asm#L1), [Engine producer](../port/engine/platform/win32/audio_producer.asm#L1), [Engine WASAPI worker](../port/engine/platform/win32/audio_ring_worker.asm)
+Production audio is a custom NASM subsystem: module parsing, tracker advancement, mixing, a bounded PCM/timeline ring, and a WASAPI worker. Engine.Core validates a versioned borrowed module view and the fixed supported profile; `audio_runtime_storage.asm` initializes storage from the view and does not import embedded payload symbols. Engine.Platform.Win32 owns the fixed runtime state, startup/rollback/shutdown, producer and consumer coordination, pause/seek transactions, and transport queries. Demo keeps the embedded bytes, forced-failure hook, diagnostic wording, application pause/self-check policy, and legacy `vk_*` adapters. Toolset owns the timed probe harness, reports, and PCM hashing; the exact production worker passes no observer. The runtime ABI uses one active instance, typed `BUSY`, typed initialization failure details, a final shutdown snapshot, and a distinct seek transaction status/reached-ModPos result. [Engine.Audio validator](../port/engine/core/audio/module_validate.asm), [Engine storage initializer](../port/engine/core/audio/audio_runtime_storage.asm), [Engine runtime ABI](../port/engine/core/audio/engine_audio_runtime.h), [Engine runtime coordinator](../port/engine/platform/win32/audio_runtime.asm), [Demo lifecycle adapter](../port/platform/audio_lifecycle.asm#L1), [Engine producer](../port/engine/platform/win32/audio_producer.asm), [Engine WASAPI worker](../port/engine/platform/win32/audio_ring_worker.asm)
 
 The Engine WASAPI worker publishes timeline markers after PCM is copied into the current render buffer and before `ReleaseBuffer`; scene code reads the published `ModPos`. The requested WASAPI buffer duration is 60 ms, and the path does not compensate the reported timeline for endpoint playback padding. Visual timing may therefore lead sound already heard by a device-dependent amount; this remains a source-based synchronization risk pending hardware measurement. The worker observer is synchronous and null in production. [WASAPI setup and render loop](../port/engine/platform/win32/audio_ring_worker.asm), [marker publication](../port/engine/platform/win32/audio_ring_worker.asm), [ModPos query](../port/platform/audio_controller.asm#L55)
 
@@ -143,19 +195,18 @@ The port’s scene transitions are documented as matching DOSBox within about 1.
 
 The 64 MiB arena and 32-bit offsets preserve the original EOS memory model. Exact NASM and reference C++ Engine.Memory providers return typed status for aligned, zeroed bump allocation; Demo adapters retain fatal exhaustion because legacy EOS callers have no recoverable allocation path. VIRTUAL no longer initializes Engine.Memory: it borrows its WORLD archive buffer through the bounded Toolset reader and validates V3D records through Engine.Assets. The arena still has a hard capacity and no per-scene high-water telemetry. Add diagnostics before expanding the runtime and define a deliberate policy for future non-legacy Engine/Demo clients. [Exact Engine provider](../port/engine/core/memory/arena_memory_win32.asm), [reference Engine provider](../port/engine/core/memory/arena_memory_win32_reference.cpp), [Demo content adapters](../port/demo/voodka/content/embedded_assets.asm)
 
-The asset pipeline is reproducible and embeds the archive and module into the executable. The original code uses numeric archive indexes whose meaning comes from manifest order. The port now generates named Demo indexes from the canonical manifest and validates their positions and consumer use; the golden archive check separately protects packaged bytes. [Original asset macro](../demoscene-absence-voodka-master/CODE/INC/VODKA#L5), [generated port asset IDs](../port/core/inc/vodka.inc#L20), [asset-ID validation](../port/CMakeLists.txt#L442)
+The asset pipeline is reproducible and embeds the archive and module into the executable. The original code uses numeric archive indexes whose meaning comes from manifest order. The port now generates named Demo indexes from the canonical manifest and validates their positions and consumer use; the golden archive check separately protects packaged bytes. [Original asset macro](../demoscene-absence-voodka-master/CODE/INC/VODKA#L5), [generated port asset IDs](../port/demo/voodka/content/archive_asset_lookup.inc), [asset-ID validation](../port/CMakeLists.txt#L442)
 
 ### Windows integration and reliability
 
-Win32, COM, D3D11, and WASAPI operations cross handwritten x64 ABI boundaries. Stack alignment, register preservation, argument layout, and fixed structure offsets are correctness requirements. The shutdown coordinator sequences worker stops and resource cleanup, then uses `ExitProcess` for quit paths because the assembly scene stack cannot unwind normally. Keep the assembly boundary explicit and mechanically validate its contracts. [ABI rules](PORTING_NOTES.md#L55), [shutdown coordinator](../port/core/eos_replace/win32_shutdown.asm#L59)
+Win32, COM, D3D11, and WASAPI operations cross handwritten x64 ABI boundaries. Stack alignment, register preservation, argument layout, and fixed structure offsets are correctness requirements. The shutdown coordinator sequences worker stops and resource cleanup, then uses `ExitProcess` for quit paths because the assembly scene stack cannot unwind normally. Keep the assembly boundary explicit and mechanically validate its contracts. [ABI rules](PORTING_NOTES.md#L55), [shutdown coordinator](../port/demo/voodka/application/demo_shutdown.asm)
 
 ### Build, tests, and documentation
 
 The Windows build pins vendored NASM and generates the packed runtime payload. The release workflow runs the portable unit suite and static production checks; integration coverage for a real desktop, D3D11, WASAPI, and full playback requires a capable host. Preserve this distinction in release records. [Release workflow](../.github/workflows/release.yml#L39), [integration host requirements](BUILDING.md#L138)
 
-The root `AGENTS.md` opening was corrected on 2026-11-21 to distinguish the
-archival DOS original from the active Windows port and its CMake test suites.
-Its detailed build and validation guidance remains the local source of truth.
+The root `AGENTS.md` records checkout invariants and quick build commands;
+[`BUILDING.md`](BUILDING.md) is the detailed, current build and validation guide.
 
 ## Prioritized recommendations
 
@@ -165,21 +216,21 @@ Its detailed build and validation guidance remains the local source of truth.
 | P1 | Define whether visual sync targets queued or played audio. Compare `ModPos` against actual WASAPI playback position and account for endpoint padding if required. | High | Medium | Medium |
 | P1 | Complete and validate the current profiler before using it: instrument presentation and measure observer overhead. | High | High | Low |
 | P1 | Track arena high-water usage per scene and make allocation failure explicit and diagnosable. | High | Medium | Medium |
-| P2 | Generate archive indexes and scene metadata from a single manifest to prevent drift among consumers, seek tables, progress labels, and reporting. | Medium | Medium | Medium |
-| P2 | Centralize assembly/C/C++ ABI layouts and symbol contracts; generate offsets or assert them, and add systematic stack-alignment checks. | High | High | Medium–High |
-| P2 | Keep portable release checks separate from hardware qualification, and retain full-run evidence from a Windows desktop host. | Medium | Medium | Medium |
-| P2 | Correct stale contributor guidance and reconcile conflicting runtime-option descriptions. | Medium | Medium | Low |
-| P3 | If an enhanced engine is desired, create a separate target with its own renderer and acceptance criteria; keep the faithful executable as the reference baseline. | High | High | High |
+| P2 | Keep archive IDs and scene metadata generated from their canonical manifests; route new consumers through those contracts and their drift checks. | Medium | Medium | Low |
+| P2 | Continue auditing assembly/C/C++ call sites against the centralized ABI contracts, especially stack alignment and ownership of borrowed buffers. | High | High | Medium |
+| P2 | Keep hosted release checks separate from Windows desktop/D3D11/WASAPI qualification, and retain full-run evidence from a capable host. | Medium | Medium | Medium |
+| P2 | Keep build and developer guidance synchronized with the owner-local CMake modules and current CLI behavior. | Medium | Medium | Low |
+| P3 | Keep enhanced geometry and libxmp confined to the Reference product; the shipped exact product remains the compatibility baseline. | High | High | Low |
 
 ## Improvement roadmap
 
-1. **Define product and validation boundaries.** Document the original DOS program, faithful Windows port, shared-core reference shell, and development viewers. Decide whether a separate enhanced engine is in scope.
-2. **Repair measurement and synchronization evidence.** Complete presenter timing, then capture CPU, GPU, pacing, underrun, and playback-position data on a Windows desktop. Compare scene transitions and recorded frames against the DOSBox baseline.
-3. **Harden runtime contracts.** Add arena high-water reporting, generated ABI definitions, systematic call-site checks, and generated archive indexes. Preserve original arithmetic and scene rasterizers during this phase.
-4. **Improve release assurance and contributor guidance.** Correct stale instructions and retain full-playback results from a capable host alongside portable CI results.
-5. **Continue reference-renderer validation.** The enhanced tiled geometry route is now implemented for all six 3D scenes in `VOODKA_REFERENCE`; the shipped exact executable remains separate. Focus follow-up work on complete-scene visual parity and representative frame-time measurements, not route coverage. See [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md).
+1. **Keep product boundaries explicit.** Engine and Demo source ownership and product composition now have separate CMake modules; the Reference product continues to share Demo scene code and is not an independent full-scene oracle.
+2. **Close runtime synchronization evidence.** Compare render-buffer-published ModPos with endpoint playback position on a Windows desktop and retain the full audio-enabled eight-scene run record.
+3. **Continue runtime diagnostics.** Add arena high-water and presenter-stage measurements only with bounded ownership and documented observer overhead.
+4. **Maintain release assurance.** Run deterministic suites and static package checks separately from desktop, D3D11, WASAPI, performance, and physical DOS qualification.
+5. **Keep Reference rendering independently configurable.** Preserve its enhanced geometry and AA modes behind Reference-only targets and options; the shipped executable remains exact-only. See [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md).
 
-## Audit limits
+## Initial audit limits (2026-11-19)
 
 At audit time, `main` was one commit ahead of `origin/main` and the working tree was dirty. The profiler observations above apply to the current uncommitted worktree and may not describe the committed release. Vendored NASM and libxmp internals were treated as dependencies; their integration and build boundaries were reviewed. This report was saved at the user's request; production and reference source files were not changed, and no tests were run.
 

@@ -42,16 +42,16 @@ indexed 2D effects. See the current
 The P2/P5 path builds world visibility and stable painter order, prepares each
 object in camera space, projects its vertices, sorts faces, performs its
 scene-owned visibility checks, and calls the indexed textured-face mapper.
-Relevant port code is in [p2loop.asm](../port/demo/voodka/scenes/shared_vr/p2loop.asm#L1),
+Relevant port code is in [vr_world_render_loop.asm](../port/demo/voodka/scenes/shared_vr/vr_world_render_loop.asm),
 [vr_object_prepare.asm](../port/demo/voodka/scenes/shared_vr/vr_object_prepare.asm#L1),
-[Engine rotation](../port/engine/core/math/fixed_rotation_q15.asm#L31) through the
+[Engine rotation](../port/engine/core/math/fixed_rotation_q15.asm) through the
 Demo adapter [engine_math_compat.asm](../port/demo/voodka/scenes/shared_vr/engine_math_compat.asm#L94),
 [vr_project_vertices.asm](../port/demo/voodka/scenes/shared_vr/vr_project_vertices.asm#L1), and
-[p2draw.asm](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L77). The original units use
+[object_rasterizer.asm](../port/demo/voodka/scenes/shared_vr/object_rasterizer.asm). The original units use
 scaled integer world coordinates, turn-table angles, fixed-point matrices,
 and integer projection. Legacy triangle mapping uses scanline edge and
 attribute stepping; see
-[texture_triangle_rasterizer.asm](../port/engine/core/render/texture_triangle_rasterizer.asm#L1).
+[texture_triangle_rasterizer.asm](../port/engine/core/render/texture_triangle_rasterizer.asm).
 
 P4/P8 are composite object renderers, not P2/P5 world tables. Their projection,
 normal/environment mapping, face sorting, visibility, and material selection
@@ -111,7 +111,7 @@ about 25.7x faster. These results favor measured, kernel-specific dispatch over
 an AVX2-wide default. See
 [the SIMD assessment](CPU_RENDERER_MODERNIZATION.md#implemented-initial-simd-slice-2026-11-19).
 
-The current [P4 exact rasterizer](../port/demo/voodka/scenes/p4/p4_raster.asm#L1) uses
+The current [P4 exact rasterizer](../port/demo/voodka/scenes/p4/textured_triangle_rasterizer.asm) uses
 signed integer division to calculate slopes during setup and advances packed
 UV values with integer additions in the pixel loop. It contains no floating
 point division in that loop. An older statement in the CPU modernization
@@ -280,7 +280,7 @@ On the original 386-compatible DOS build, use scalar integer/FPU kernels and
 avoid any instruction newer than the declared CPU target. The native x64
 build can use its baseline SIMD plus runtime-gated AVX2. Select a backend once
 at startup, check OS vector-state support, and keep scalar fallback. The
-existing [SIMD dispatch](../port/engine/core/math/cpu_dispatch.asm#L10) already
+existing [SIMD dispatch](../port/engine/core/math/cpu_dispatch.asm) already
 provides a model for that boundary.
 
 Best native SIMD targets are independent vertices in a batch, edge/attribute

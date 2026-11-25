@@ -19,7 +19,9 @@ behavior. Nothing in that reference graph is required at runtime by the demo.
 | NASM | **vendored** in `modules/` - the production demo core/platform is NASM |
 | libxmp | **vendored** in `modules/` - reference/oracle tooling only; never linked into `VOODKA.exe` |
 
-No package manager, no DOS toolchain, no external SDK.
+No package manager or DOS toolchain is required. The Windows SDK is supplied
+with the supported Visual Studio installation; no separate graphics or audio
+SDK is used.
 
 ## Build
 
@@ -32,8 +34,7 @@ cd port
 .\build.ps1 -Clean                   # wipe port/build first
 ```
 
-Area profiles build a named CMake target group while keeping the configured
-target graph stable:
+Area profiles build named target closures from the shared CMake configure:
 
 ```powershell
 .\build.ps1 -Config Release -Area Engine
@@ -74,8 +75,8 @@ The native build exposes source-owned Engine, Demo, and Toolset archives:
 | `voodka_engine_win32` | Win32 audio runtime state/coordinator, producer, WASAPI worker, synchronization/seek transactions, title/file services, and D3D11 indexed presenter; links Engine.Core and Windows libraries. |
 | `voodka_engine_window_win32` | Freestanding C++ Win32 class/HWND lifecycle and message-dispatch service behind a versioned C ABI; no Demo or runtime imports. Linked through Engine.Win32 by exact and reference products. |
 | `voodka_engine_audio_stream_win32` | Versioned callback-driven S16 stereo WASAPI stream for C++ reference hosts; owns COM/endpoint/thread lifetime, endpoint PCM/float conversion, and device counters. The shipped exact product does not link this target. |
-| `voodka_demo_voodka` | 64 active COFF objects for P1-P8 and shared scene code, Demo audio/window-event compatibility adapters, exact EOS/Win32 compatibility, content startup, and legacy geometry adapters. |
-| `voodka_demo_reference` | 21 reference C++ host, Demo.Reference libxmp source (`demo/voodka/reference/audio_libxmp.cpp`), enhanced-renderer, and scene-policy sources; private libxmp dependency. The product root links the Engine PCM stream separately. |
+| `voodka_demo_voodka` | 63 configured source entries for P1-P8 and shared scene code, Demo audio/window-event compatibility adapters, exact EOS/Win32 compatibility, content startup, and legacy geometry adapters. |
+| `voodka_demo_reference` | 24 C++ reference host, libxmp (`demo/voodka/reference/audio_libxmp.cpp`), enhanced-renderer, and scene-policy source entries; private libxmp dependency. The product root links the Engine PCM stream separately. |
 | `VOODKA`, `VOODKA_REFERENCE` | Product composition roots that link the Engine/Demo archives with their exact or reference bridge sources. |
 | `voodka_runtime_test_support` | Test-only interface for cross-subsystem probes; not linked by either product. |
 
@@ -83,8 +84,24 @@ The area targets are `voodka_area_engine`, `voodka_area_exact`,
 `voodka_area_reference`, `voodka_area_viewers`, `voodka_area_toolset`, and
 `voodka_area_validation`. Engine builds may build `d3d11_shader_compile` as a
 required shader-generation tool; it is a build-time prerequisite and is not
-linked into Engine. These are staged ownership/build boundaries, not the final
-source layout; see the [Engine/Demo/Toolset architecture plan](ENGINE_DEMO_TOOLSET_ARCHITECTURE.md).
+linked into Engine. These are build closures in one Windows x64 CMake project;
+they do not configure as separate standalone projects. Exact and Reference are
+product closures built on Engine and Demo.
+
+### CMake module ownership
+
+| CMake file | Responsibility |
+|---|---|
+| `port/CMakeLists.txt` | Single configure root; generated assets, test registration, tool targets, and named area closures. |
+| `port/engine/CMakeLists.txt` | Engine library source membership and Engine dependencies. |
+| `port/demo/CMakeLists.txt` | Exact Demo assembly library and Demo object materializer source membership. |
+| `port/platform/CMakeLists.txt` | Exact and Reference product composition roots and reference host sources. |
+| `port/tools/validate/CMakeLists.txt` | Test-only Engine/Demo aggregate support; neither product links it. |
+
+The configured target/source/test inventory is generated in
+[`ENGINE_DEMO_TOOLSET_INVENTORY.md`](ENGINE_DEMO_TOOLSET_INVENTORY.md). The
+target boundaries and dependency direction are explained in the
+[architecture plan](ENGINE_DEMO_TOOLSET_ARCHITECTURE.md).
 
 The script locates VS via `vswhere`, imports the x64 dev environment, then
 configures with a CMake generator that **matches the detected Visual Studio
@@ -155,10 +172,10 @@ The canonical release tag is `voodka-port-v<major>.<minor>.<patch>`, for
 example `voodka-port-v1.1.0`. Pushing such a tag starts
 `.github/workflows/release.yml` on a Windows x64 runner. The workflow performs
 a clean Release build, runs only the portable unit suite, validates the
-no-CRT production PE/import/source contracts, and then publishes the ZIP.
-Hosted runners are deliberately not treated as a graphics/audio validation
-host: they do not guarantee a D3D11 hardware device, a default WASAPI render
-endpoint, or an interactive desktop window station.
+no-CRT production PE/import/source contracts, and creates and validates the
+one-executable release ZIP. Packaging uses `-SkipHardwareSmoke`; hosted runners
+are not treated as a graphics/audio validation host and do not qualify a
+D3D11 device, WASAPI endpoint, interactive window, or full playback.
 
 ### Unit and integration suites
 
@@ -404,13 +421,14 @@ The `render.assembly_p4_fullframe` integration test explicitly selects
 exact production rasterizer with the exact reference model after the enhanced
 renderer became the default.
 
-With Python available, the current local matrix registers 154 tests: 66 unit
-tests, 87 integration tests, and one unlabelled layout test. The full Release
-and Debug matrices each report 153 passed and one skipped because `pal.repro`
-requires archival P3/P4/P8 OMF inputs that are absent from this checkout. The
-Debug matrix passed on a complete rerun after one initial transient
-`audio.reference_libxmp_headless_selfcheck` failure; that test passed alone and
-in the full rerun. The Engine C++ D3D11 provider has a direct live probe
+The configured Release matrix registers 170 tests: 76 unit tests, 93
+integration tests, and one suite-unclassified layout test. The latest
+architecture-migration validation results are recorded in
+[`ENGINE_DEMO_TOOLSET_ARCHITECTURE.md`](ENGINE_DEMO_TOOLSET_ARCHITECTURE.md);
+do not reuse counts from earlier snapshots after the test registry changes.
+`pal.repro` requires archival P3/P4/P8 OMF inputs that are absent from this
+checkout and reports an explicit skip. The Engine C++ D3D11 provider has a
+direct live probe
 (`engine.d3d11_presenter_live`) with two output sizes and full indexed/RGBA
 readback checks; the reference assembly presenter is covered by separate P1-P8
 scene smokes. CMake configuration is Python-optional; the

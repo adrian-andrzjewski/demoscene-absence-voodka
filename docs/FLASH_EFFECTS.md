@@ -220,7 +220,7 @@ the modern renderer would only present the final normal palette. The white
 state would never be visible, even though the original VGA DAC did display it
 between retrace writes.
 
-`port/core/inc/pal.inc` therefore adds three primitives:
+`port/demo/voodka/compatibility/palette_operations.inc` therefore adds three primitives:
 
 `pal_flash`:
 
@@ -288,18 +288,18 @@ would reduce the effective rate and change scene/audio timing.
 
 | Original source | Port location | Port translation |
 |---|---|---|
-| `CODE/INC/PAL`, `pal_set`/DAC write | `port/core/inc/pal.inc:pal_set` | Uploads the 768-byte raw palette without presenting; normal palette behavior |
-| `CODE/INC/PAL`, retrace sequencing | `port/core/inc/pal.inc:pal_flash` | Explicit flash present, EOS retrace hold, restore present |
-| oko + szklo (P1) `pal_fadein10` toward `white` then `pal` | `port/core/parts/p1.asm` | `pal_flash_brighten`, one retrace, restore current `pal` |
-| swiatynia city (P2) WIDOKI seventh dword | `port/demo/voodka/scenes/p2/p2path.asm` | Six camera dwords still go to `p2_cam_out`; dword seven goes to `vk_swiatynia_city_camera_flash_flag` |
-| swiatynia city (P2) WIDOKI camera flash | `port/core/parts/p2.asm` | `pal_flash_current`, then `bolek` negation and `plum` guard |
-| swiatynia city (P2) `lampa` | `port/core/parts/p2.asm` | `pal_flash(white, _pal, 1)` under the original `lampa` one-shot condition |
-| swiatynia city (P2) water `stary` transition | `port/core/parts/p2.asm` | Copy `stary` to `framebuffer_off`, then `pal_flash(white, _pal, 1)` |
-| tunel + wygibasy (P3) `flesze` | `port/core/parts/p3.asm` | Exact static 64-pair mask and source's zero-write behavior; `pal_flash_current` |
-| processorek Nevosolek (P4) `brum`/`tablica` | `port/core/parts/p4.asm` | `pal_flash(white, pic_pal, 2)` after the source table/latch tests |
-| torus ustep village (P5) scene-3/4 `intro_fade` | `port/core/parts/p5.asm:intro_fade` | `pal_flash_brighten` plus two restore-only `v_sync` calls |
-| gratki + woda (P7) phase setup | `port/demo/voodka/scenes/p7/p7.asm:PHASE_BODY` and phase 7 | `pal_flash(white, _paleta, 1)` at each source phase setup |
-| nad czerwonym lampa (P8) `brum`/`tablica` | `port/core/parts/p8_more.asm:brum` | `pal_flash(bialy, white, 1)` after the one-shot latch test |
+| `CODE/INC/PAL`, `pal_set`/DAC write | `port/demo/voodka/compatibility/palette_operations.inc:pal_set` | Uploads the 768-byte raw palette without presenting; normal palette behavior |
+| `CODE/INC/PAL`, retrace sequencing | `port/demo/voodka/compatibility/palette_operations.inc:pal_flash` | Explicit flash present, EOS retrace hold, restore present |
+| oko + szklo (P1) `pal_fadein10` toward `white` then `pal` | `port/demo/voodka/scenes/p1/eye_glass_scene.asm` | `pal_flash_brighten`, one retrace, restore current `pal` |
+| swiatynia city (P2) WIDOKI seventh dword | `port/demo/voodka/scenes/p2/camera_path.asm` | Six camera dwords still go to `p2_cam_out`; dword seven goes to `vk_swiatynia_city_camera_flash_flag` |
+| swiatynia city (P2) WIDOKI camera flash | `port/demo/voodka/scenes/p2/temple_city_scene.asm` | `pal_flash_current`, then `bolek` negation and `plum` guard |
+| swiatynia city (P2) `lampa` | `port/demo/voodka/scenes/p2/temple_city_scene.asm` | `pal_flash(white, _pal, 1)` under the original `lampa` one-shot condition |
+| swiatynia city (P2) water `stary` transition | `port/demo/voodka/scenes/p2/temple_city_scene.asm` | Copy `stary` to `framebuffer_off`, then `pal_flash(white, _pal, 1)` |
+| tunel + wygibasy (P3) `flesze` | `port/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm` | Exact static 64-pair mask and source's zero-write behavior; `pal_flash_current` |
+| processorek Nevosolek (P4) `brum`/`tablica` | `port/demo/voodka/scenes/p4/processor_showcase_scene.asm` | `pal_flash(white, pic_pal, 2)` after the source table/latch tests |
+| torus ustep village (P5) scene-3/4 `intro_fade` | `port/demo/voodka/scenes/p5/torus_village_scene.asm:intro_fade` | `pal_flash_brighten` plus two restore-only `v_sync` calls |
+| gratki + woda (P7) phase setup | `port/demo/voodka/scenes/p7/water_ripple_scene.asm:PHASE_BODY` and phase 7 | `pal_flash(white, _paleta, 1)` at each source phase setup |
+| nad czerwonym lampa (P8) `brum`/`tablica` | `port/demo/voodka/scenes/p8/scene_helpers.asm:brum` | `pal_flash(bialy, white, 1)` after the one-shot latch test |
 
 The source palette names are not interchangeable:
 
@@ -396,7 +396,7 @@ Useful source/port checks when debugging a mismatch:
 
 The source-of-truth files are the original `CODE/P1` through `CODE/P8` files,
 `CODE/INC/PAL`, and the included swiatynia city (P2) `WIDOKI`/water tables. The modern effect
-implementation is concentrated in `port/core/inc/pal.inc` plus the part call
+implementation is concentrated in `port/demo/voodka/compatibility/palette_operations.inc` plus the part call
 sites listed above. `docs/KNOWN_DIFFERENCES.md` records the historical port
 bug where palette-only flashes were uploaded and immediately overwritten
 before presentation; that issue is resolved by this design.

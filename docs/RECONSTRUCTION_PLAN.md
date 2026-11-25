@@ -80,7 +80,7 @@ are tracked in [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md),
   `reference/captures/` written. The validation pass found and fixed 10 port
   bugs (see KNOWN_DIFFERENCES "Fixed divergences"), ending with a clean full
   playthrough (exit 0, all 8 parts, ~66-70 fps). **processorek Nevosolek (P4) was removed from the
-  port on 2026-08-06 and restored the same day**: `port/core/parts/p4.asm`
+  port on 2026-08-06 and restored the same day**: `port/demo/voodka/scenes/p4/processor_showcase_scene.asm`
   (full NASM x64 port with the custom `face` rasterizer, ob/ca Euler
   matrices, 2,964-node camera path (swing-clamp `ruchow`=2,951; see
   ASSET_FORMATS.md §4.6), logo overlay, tull outro) is back,

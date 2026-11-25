@@ -55,7 +55,7 @@ covered by the test suite:
    screen selector. boot.asm now allocates it at Start32 like DEMO.AS^.
 7. VR face painter sort was missing entirely: `DrawZielonyLudek` calls
    BITSORT's Sort per object per frame (sumZ pack, 4x4-bit radix descending,
-   NaGut); now `pz_sort` in p2draw.asm, with `prep_sort` (SortMem) called by
+   NaGut); now `pz_sort` in `object_rasterizer.asm`, with `prep_sort` (SortMem) called by
    swiatynia city/torus ustep village (P2/P5) init. Cross-checked by vr_object_draw.crosscheck.
 8. EOS `wait_vbl` returned the absolute counter instead of the EOS delta;
    broke nad czerwonym lampa (P8)'s sun sprite (ran past the 19-frame table) and sped up every
@@ -81,7 +81,7 @@ all fixed and verified by frame recording (`--record` + palette/pixel diff):
     water engine (160x100 field, 2x2 upscale) sampling `obrazek.dat`, cleared
     the screen to black, and never installed `absence.pal` - ~1.5 s of
     all-white frames. Now a faithful port of `P2/WATER/WATER.PM`
-    (`demo/voodka/scenes/p2/water.p2.inc`): 320x200 int16 field, 318x80 sim, 320x80 1:1 strip
+    (`port/demo/voodka/scenes/p2/reflective_floor_water.inc`): 320x200 int16 field, 318x80 sim, 320x80 1:1 strip
     at screen rows 61..140 sampling `absence.dat` over the `water.abc`
     backdrop, `absence.pal` installed via SetPal, drops from the correct
     `P2/WATER/TAB` table (`p2_watertab.asm`; the shared `P2/TABLICA3` copy is
@@ -105,10 +105,10 @@ all fixed and verified by frame recording (`--record` + palette/pixel diff):
 16. **torus ustep village (P5) water had no drops.** The original's `RIP` include injects a drop
     into `_bufor1` every `calculateWater` call (crawling `P5/TABLICA3`);
     the port had none, so the water surface was static. Added to
-    `water.p5.inc`, including the original's duplicated `[esi+256]` poke bug
-    and odd byte offsets; table converted as `demo/voodka/scenes/p5/p5_tablica3.asm` (covered by
+    `water_texture_ripple.inc`, including the original's duplicated `[esi+256]` poke bug
+    and odd byte offsets; table converted as `port/demo/voodka/scenes/p5/torus_village_water_drop_table.asm` (covered by
     tablica3.crosscheck).
-17. **P7/P2-shared water drew 100 rows instead of 99** (`demo/voodka/scenes/p7/water.p7.inc`),
+17. **P7/P2-shared water drew 100 rows instead of 99** (`port/demo/voodka/scenes/p7/water_ripple.inc`),
     writing 2 bytes past the 64,000-byte frame each frame. Fixed to the
     original's 99.
 18. **Palette 6->8-bit conversion truncated** (`(v*255)/63`), losing <=1 LSB
@@ -139,7 +139,7 @@ port bugs and confirmed two already-faithful static pictures:
     (= `2WORLD.PAL`, which is torus ustep village (P5)'s palette). Under 2WORLD.PAL the swiatynia city (P2) stadium
     textures rendered olive/gold/tan instead of the shipped red/maroon/blue
     world (t001 -> olive, env -> gold; the "gold centerpiece" note below).
-    Fixed: `port/core/parts/jjdj.pal` copied into the arena at part start
+    Fixed: `port/demo/voodka/content/palettes/temple_city_world.rgb6` copied into the arena at part start
     (original `_pal dd jjdj` semantics). Frame-recorded: the swiatynia city (P2) phase now
     contains the original capture's exact 6-bit colors (e.g. t001's
     (158,8,8),(190,48,32),(206,130,89),(231,166,130)). Guarded by
@@ -147,7 +147,7 @@ port bugs and confirmed two already-faithful static pictures:
 22. **tunel + wygibasy (P3) face shaded with swapped textures.** P3.ASM fo_1/fo_2 sample
     `al=lgmap[es:bx(edx)]` + `ah=map[fs:bx(ecx)]`; the port sampled
     `map[edx]` + `lgmap[ecx]`, so every shaded tunnel face used the wrong
-    texture in each coordinate channel. Fixed p3.asm `.fo_1` to the original
+    texture in each coordinate channel. Fixed `tunnel_wiggles_scene.asm` `.fo_1` to the original
     order. The tunnel's palette (make_pal ramp) was already byte-exact; the
     wrong colors came from this sample swap.
 23. **tunel + wygibasy (P3) tunnel scroll offset did not accumulate.** Original tooneling ends
@@ -264,7 +264,7 @@ were fixed:
   extended 16-bit edge coordinates. Negative off-screen-left coordinates then
   became ~65K and were rejected instead of being virtually scanned into the
   320-pixel viewport. The four edge loads now sign-extend like the original's
-  `mov di`/`mov bp` path (`port/core/parts/p4.asm`).
+  `mov di`/`mov bp` path (`port/demo/voodka/scenes/p4/processor_showcase_scene.asm`).
 - **processorek Nevosolek (P4) triangle coverage:** even after the edge fix, the x64 translation of
   the legacy fixed-point scan converter dropped broad edge spans, leaving the
   tunnel and plate as disconnected triangles. processorek Nevosolek (P4) now marshals the same

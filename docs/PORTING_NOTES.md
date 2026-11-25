@@ -12,31 +12,35 @@ paths, water/bump data, MOD, presentation conversion) see
 ```
 +----------------------------------------------------------+
 | VOODKA.exe: native x64 production image                  |
-|   NASM entry/scenes plus freestanding Engine C++ window  |
-|   demo/voodka/compatibility EOS service map and adapters |
-|   engine/core       reusable assets, audio, math, render |
-|   engine/platform   generic Win32 and D3D11 services     |
-|   core/parts        P1..P8 scene entry glue and data     |
-|   platform/*.asm    Demo composition and bridge adapters |
+|   port/engine/      reusable assets, audio, math, render |
+|   port/demo/        scenes, effects, data, timeline       |
+|   port/platform/    exact/reference roots and host bridges|
 +---------------------------+------------------------------+
                             | explicit MS x64 ABI
 +---------------------------v------------------------------+
-| Non-shipped validation graph                             |
-|   VOODKA_REFERENCE.exe  C++/libxmp behavioral oracle      |
-|   tools/validate        differential and lifecycle tests  |
-|   tools/*               packers, viewers, converters      |
+| Toolset and validation                                     |
+|   port/tools/          packers, viewers, converters        |
+|   port/tools/validate/ CTest probes, support and fixtures  |
+|   VOODKA_REFERENCE.exe C++/libxmp behavioral oracle        |
 +----------------------------------------------------------+
 ```
+
+The root CMake project registers owner-local Engine and Demo modules plus
+Toolset validation support. Named area targets select dependency closures from
+that single configure graph; they are not separately configured projects.
+The configured target/source inventory is in
+[`ENGINE_DEMO_TOOLSET_INVENTORY.md`](ENGINE_DEMO_TOOLSET_INVENTORY.md).
 
 - The scene and compatibility code stay in assembly where line-faithful
   arithmetic matters (fixed-point, 16/32-bit wraparound, FPU quirks). Generic
   Win32 window lifecycle and message dispatch live in Engine behind a versioned
   C ABI; the shipped executable links that freestanding C++ object without a
   CRT or C++ runtime.
-- Every performance-critical routine also has a **C++ reference
-  implementation inside the cross-check tests** (`port/tools/validate/*`),
-  compared byte-for-byte (or within documented FPU tolerance) by CTest.
-  Those references are the portable fallback and the documentation of intent.
+- Performance-critical routines have **C++ reference implementations in
+  cross-check tests** (`port/tools/validate/*`), compared byte-for-byte (or
+  within documented FPU tolerance) by CTest. They are host-side validation
+  oracles, not a portable runtime backend; Windows x64 is the only supported
+  native platform.
 
 ## Memory model (the one arena rule)
 
@@ -113,7 +117,7 @@ never in the repo). The port reimplements the used services:
   indexed presentation in `engine/platform/win32/engine_indexed_presenter.h`,
   product startup/app callbacks in `demo/voodka/compatibility/demo_product_abi.h`,
   timer/progress callbacks in `demo/voodka/timeline/demo_timeline_abi.h`, and P4
-  raster layout in `demo/voodka/scenes/p4/p4_raster_abi.h`. Each C/NASM consumer
+  raster layout in `port/demo/voodka/scenes/p4/textured_triangle_raster_abi.h`. Each C/NASM consumer
   includes its owning contract directly; the former `voodka_abi` umbrella is
   removed.
 - `demo/voodka/compatibility/voodka_legacy_sort_setup_adapter.asm` preserves
@@ -141,10 +145,10 @@ mapper). The exact selector table is in
 The original patches instruction immediates, which is read-only under DEP.
 These are ported as memory variables with identical arithmetic:
 
-- gratki (P6) bump map: `BUMPXXX`/`BUMPYYY` -> `bump_x`/`bump_y` (`demo/voodka/scenes/p6/p6.asm`)
-- gratki + woda (P7) water: `WaterX`/`WaterY`, `innerWater` patch sites (`demo/voodka/scenes/p7/water.p7.inc`);
-  same treatment for the swiatynia city (P2) water (`demo/voodka/scenes/p2/water.p2.inc`, DESTINY=6) and the
-  torus ustep village (P5) water (`demo/voodka/scenes/p5/water.p5.inc`, DESTINY=6, 16-bit index wrap)
+- gratki (P6) bump map: `BUMPXXX`/`BUMPYYY` -> `bump_x`/`bump_y` (`port/demo/voodka/scenes/p6/bump_mapped_face_scene.asm`)
+- gratki + woda (P7) water: `WaterX`/`WaterY`, `innerWater` patch sites (`port/demo/voodka/scenes/p7/water_ripple.inc`);
+  same treatment for the swiatynia city (P2) water (`port/demo/voodka/scenes/p2/reflective_floor_water.inc`, DESTINY=6) and the
+  torus ustep village (P5) water (`port/demo/voodka/scenes/p5/water_texture_ripple.inc`, DESTINY=6, 16-bit index wrap)
 - nad czerwonym lampa (P8): `DESTINY` immediate
 - `cammat.asm`: VIRTUAL.INC SMC sites -> bss vars
 
@@ -179,7 +183,7 @@ code. Both are fixed; keep the pattern in mind.
    to a single screen point, the 16-bit back-face test culled all 256 faces
    (`skBF=256`), and the rotating torus vanished except on the occasional
    ktoryMorph pass through frame 0 - the intermittent appear/disappear.
-   Fix (`p5.asm MakeMorphTable`): rewind only the delta pointer (`rbx`) each
+   Fix (`torus_village_scene.asm MakeMorphTable`): rewind only the delta pointer (`rbx`) each
    iteration; `rsi`/`rdi` are already parked at `frame[i]`/`frame[i+1]`.
    Verified: frames lerp exactly like a Python replication of the reference
    chain, and the torus emits ~100-125 faces every rotation frame.
@@ -195,14 +199,14 @@ pointer advancement.**
   builder, engine `sqrt`). x64 still has x87; semantics are identical.
 - 15-bit fixed-point rotation (MROTATE.PM) and the 1024-entry `vkSin` /
   2048-entry `sinus` tables are regenerated at build time
-  (`tools/vodka_pack/sin_tables.cpp`) and cross-checked byte-exact.
+  (`port/tools/vodka_pack/sin_tables.cpp`) and cross-checked byte-exact.
 - `normals.crosscheck` compares within documented FPU tolerance; everything
   else compares byte-exact.
 
 ## Video path
 
 - Parts render 320x200x256 into the backbuffer; `Ekran`/`ShowPicture`
-  (`core/inc/video.inc`) copies backbuffer -> framebuffer and calls
+  (`port/demo/voodka/compatibility/indexed_video.inc`) copies backbuffer -> framebuffer and calls
   `vk_present_frame`.
 - The Demo adapter in `win32_d3d_dispatch.asm` resolves the fixed framebuffer
   overlay into a `VoodkaRenderTargetViewV1` and submits it with a
@@ -234,9 +238,9 @@ pointer advancement.**
   completed indexed frame. See [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md)
   for the route matrix and limits.
 - P4 `show` calls the bounded Demo rasterizer in
-  `demo/voodka/scenes/p4/p4_raster.asm`.
+  `port/demo/voodka/scenes/p4/textured_triangle_rasterizer.asm`.
   Its unused duplicate in-file rasterizer and private scratch have been
-  removed from `core/parts/p4.asm`; the canonical TASM source and C++ parity
+  removed from `port/demo/voodka/scenes/p4/processor_showcase_scene.asm`; the canonical TASM source and C++ parity
   model remain available for reference and the production-kernel/full-frame
   tests.
 - **Sampler pitfall (audit 2026-08-05):** the point sampler must be created
@@ -379,7 +383,7 @@ intermittent no-record shutdown issue remains open in the runtime baseline.
   (silent heap/stack corruption; sort/n_calc fail). `build.ps1` passes
   `-DCMAKE_ASM_NASM_COMPILER=...` explicitly; if you reconfigure by hand,
   verify `CMakeCache.txt`.
-- `tools/validate/audit_addr32.py` audits COFF relocations for unwanted
+- `port/tools/validate/audit_addr32.py` audits COFF relocations for unwanted
   ADDR32. It is registered as the `build.addr32` CTest and is skipped
   automatically when no Python interpreter is found.
 - Frame capture: `VOODKA.exe --record <dir>` dumps per-frame

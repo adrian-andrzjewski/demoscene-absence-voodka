@@ -59,17 +59,17 @@ legacy projected adapter for P1/P3/P4/P8.
 | Scene | DOS and exact ordering | Enhanced default | Effective occlusion |
 | --- | --- | --- | --- |
 | **P1 — oko + szklo** | Per-face key is the low 16 bits of the three transformed vertex Z values summed with 16000. Shared radix sort orders that key ascending; `show` walks the resulting table forwards. The scene uses an integer projected-space backface test. | Double camera-space input reaches the shared clip/project path; prepared opaque polygons use per-pixel reciprocal-depth testing. The screen-projected adapter remains depth-disabled. | Per-pixel depth resolves opaque intersections; original order remains the equal-depth tie order. Legacy key wrap remains in the exact route. |
-| **P2 — swiatynia city** | World instances are sorted far-to-near using camera-forward `zet`; each object then sorts faces by a biased sum of its three vertex depths shifted right four bits. Neither stage writes or tests per-pixel depth. | `p2loop` retains visibility and world ordering; `p2draw` retains face ordering and submits camera-space triangles. Type-0 point objects use the camera-space point adapter while the enhanced frame is active. Main-scene captures had no point submissions. | The captured main world uses per-pixel depth for opaque triangles. The shared point path uses the same depth surface, though the P2 capture window does not exercise it. `sloneczko` and the `pikus` water-picture stage are direct indexed 2D composition. |
+| **P2 — swiatynia city** | World instances are sorted far-to-near using camera-forward `zet`; each object then sorts faces by a biased sum of its three vertex depths shifted right four bits. Neither stage writes or tests per-pixel depth. | `vr_world_render_loop.asm` retains visibility and world ordering; `object_rasterizer.asm` retains face ordering and submits camera-space triangles. Type-0 point objects use the camera-space point adapter while the enhanced frame is active. Main-scene captures had no point submissions. | The captured main world uses per-pixel depth for opaque triangles. The shared point path uses the same depth surface, though the P2 capture window does not exercise it. `sloneczko` and the `pikus` water-picture stage are direct indexed 2D composition. |
 | **P3 — tunel + wygibasy** | Uses the same low-16-bit sum-of-three-Z key and forward walk as P1, plus its own two-map indexed face mapper and screen-space backface test. | Camera-space clipping/projection and perspective interpolation use per-pixel depth; the two indexed maps still use nearest sampling for their byte-index addition. | Per-pixel depth resolves opaque intersections; original order remains the equal-depth tie order. |
 | **P4 — processorek Nevosolek** | The current Windows port packs `(p_z + 12000)` in the high word and face byte offset in the low word, sorts the full unsigned key, and walks backwards for far-to-near painter order. The original DOS source's opposite word packing is preserved and documented as a z-order defect. | Double camera input and shared clipping/projection use per-pixel depth. The corrected scene sort remains deterministic tie and pass order for equal-depth samples. | Per-pixel depth resolves opaque overlap; corrected center-depth order is retained for exact rendering and deterministic ties. |
-| **P5 — torus ustep village** | Uses the P2 two-level painter scheme. The world key is shifted right four bits before sorting; the per-object face sort also discards four low bits from each vertex depth before summing. | Main-world triangles and any type-0 points submitted by `p2draw` use per-pixel inverse depth. Captured main-scene frames contained no point submissions. Before that batch, `rysujCiulusa` draws a mirrored object to `_screen` with `vk_prepare_object`/`vk_draw_object` outside an enhanced frame; it uses the legacy painter path and copies its result into `_waterWorld`. | Main-world opaque geometry is depth-resolved. The off-screen 3D reflection is not; it is a separate compatibility render and remains a known visibility limitation. Water ripple updates, sun sprite, and palette work are ordered auxiliary passes. |
+| **P5 — torus ustep village** | Uses the P2 two-level painter scheme. The world key is shifted right four bits before sorting; the per-object face sort also discards four low bits from each vertex depth before summing. | Main-world triangles and any type-0 points submitted by `object_rasterizer.asm` use per-pixel inverse depth. Captured main-scene frames contained no point submissions. Before that batch, `rysujCiulusa` draws a mirrored object to `_screen` with `vk_prepare_object`/`vk_draw_object` outside an enhanced frame; it uses the legacy painter path and copies its result into `_waterWorld`. | Main-world opaque geometry is depth-resolved. The off-screen 3D reflection is not; it is a separate compatibility render and remains a known visibility limitation. Water ripple updates, sun sprite, and palette work are ordered auxiliary passes. |
 | **P6 — gratki** | Indexed bump-map effect; no mesh, face sort, or depth test. | Compatibility indexed effect and presentation path. | No 3D visibility problem. |
 | **P7 — gratki + woda** | Indexed image/ripple-page effect; no mesh, face sort, or depth test. | Compatibility indexed effect and presentation path. | No 3D visibility problem. |
 | **P8 — nad czerwonym lampa** | Uses a per-face center key `p_z + 8000`, scene-specific bounds, a forward walk through the sorted table, and face-specific backface exceptions. | Double camera input and shared clipping/projection use per-pixel depth. Existing traversal remains the tie and pass order. | Per-pixel depth resolves opaque overlap; original order owns equal-depth ties. |
 
-Primary code references: [shared DOS radix sort](../demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM#L584), [P1 face ordering](../demoscene-absence-voodka-master/CODE/P1/P1.ASM#L529), [P3 face ordering](../demoscene-absence-voodka-master/CODE/P3/P3.ASM#L614), [P4 face-center key and reverse walk](../demoscene-absence-voodka-master/CODE/P4/P4.ASM#L1143), [P4 Windows depth-first key](../port/demo/voodka/scenes/p4/processor_showcase_scene.asm#L1474), [P8 face-center key and forward walk](../demoscene-absence-voodka-master/CODE/P8/P8.ASM#L1230), [world visibility](../demoscene-absence-voodka-master/CODE/P5/VIRTUAL.INC#L103), [P2 world sort](../demoscene-absence-voodka-master/CODE/INC/VIRSORT.PM#L5), [P5 world sort](../demoscene-absence-voodka-master/CODE/P5/VIRSORT.PM#L5), and [P2/P5 face sort](../demoscene-absence-voodka-master/CODE/P5/BITSORT.PM#L32).
+Primary code references: [shared DOS radix sort](../demoscene-absence-voodka-master/CODE/INC/ENGINE.ASM#L584), [P1 face ordering](../demoscene-absence-voodka-master/CODE/P1/P1.ASM#L529), [P3 face ordering](../demoscene-absence-voodka-master/CODE/P3/P3.ASM#L614), [P4 face-center key and reverse walk](../demoscene-absence-voodka-master/CODE/P4/P4.ASM#L1143), [P4 Windows depth-first key](../port/demo/voodka/scenes/p4/processor_showcase_scene.asm), [P8 face-center key and forward walk](../demoscene-absence-voodka-master/CODE/P8/P8.ASM#L1230), [world visibility](../demoscene-absence-voodka-master/CODE/P5/VIRTUAL.INC#L103), [P2 world sort](../demoscene-absence-voodka-master/CODE/INC/VIRSORT.PM#L5), [P5 world sort](../demoscene-absence-voodka-master/CODE/P5/VIRSORT.PM#L5), and [P2/P5 face sort](../demoscene-absence-voodka-master/CODE/P5/BITSORT.PM#L32).
 
-Port submission and pass boundaries: [P2/P5 enhanced world-frame traversal](../port/demo/voodka/scenes/shared_vr/p2loop.asm#L330), [camera-space point submission](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L202), [camera-space triangle submission](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L371), [P2 sun and water-picture effects](../port/core/parts/p2.asm#L649), [P5 reflection pass and enhanced world batch](../port/core/parts/p5.asm#L411), and [P5 reflection object drawer](../port/core/parts/p5.asm#L533).
+Port submission and pass boundaries: [P2/P5 enhanced world-frame traversal](../port/demo/voodka/scenes/shared_vr/vr_world_render_loop.asm), [camera-space point submission](../port/demo/voodka/scenes/shared_vr/object_rasterizer.asm), [camera-space triangle submission](../port/demo/voodka/scenes/shared_vr/object_rasterizer.asm), [P2 sun and water-picture effects](../port/demo/voodka/scenes/p2/temple_city_scene.asm), [P5 reflection pass and enhanced world batch](../port/demo/voodka/scenes/p5/torus_village_scene.asm), and [P5 reflection object drawer](../port/demo/voodka/scenes/p5/torus_village_scene.asm).
 
 ## Pass material and depth contract
 
@@ -93,7 +93,7 @@ published step and its policy.
 | Scene state, retrace, presentation | Setup/update/wait/present steps | Source/timeline order | Source/timeline order | No depth access |
 
 The enhanced 3D material records do not expose alpha or cutout flags
-([`VoodkaRenderMaterialViewV1`](../port/engine/core/render/render_state.h#L378)), and
+([`VoodkaRenderMaterialViewV1`](../port/engine/core/render/render_state.h)), and
 the triangle rasterizer shades and stores every covered sample
 ([`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp#L5414)). It
 treats sampled palette indices as color rather than discarding index zero.
@@ -113,7 +113,7 @@ A-buffer or order-independent transparency path is not justified by current
 scene content or captures. Revisit it only after a real blended asset/pass
 shows sorting artifacts.
 
-The source-order audit for auxiliary composition is backed by [`p2.asm`](../port/core/parts/p2.asm#L649) (zero-key sun and direct water-picture blit), [`p4.asm`](../port/core/parts/p4.asm#L2332) (zero-key logo), [`p5.asm`](../port/core/parts/p5.asm#L411) (reflection and water ordering), [`p7_mix.asm`](../port/demo/voodka/scenes/p7/p7_mix.asm#L1) (nonzero-index selection), and the static pass/policy mapping in [`scene_pass_plan.cpp`](../port/demo/voodka/reference/scene_pass_plan.cpp#L12).
+The source-order audit for auxiliary composition is backed by [`temple_city_scene.asm`](../port/demo/voodka/scenes/p2/temple_city_scene.asm) (zero-key sun and direct water-picture blit), [`processor_showcase_scene.asm`](../port/demo/voodka/scenes/p4/processor_showcase_scene.asm) (zero-key logo), [`torus_village_scene.asm`](../port/demo/voodka/scenes/p5/torus_village_scene.asm) (reflection and water ordering), [`palette_blend.asm`](../port/demo/voodka/scenes/p7/palette_blend.asm) (nonzero-index selection), and the static pass/policy mapping in [`scene_pass_plan.cpp`](../port/demo/voodka/reference/scene_pass_plan.cpp#L12).
 
 The separate `VIRTUAL.exe` port loads and reports object records, then idles; it
 does not render a 3D scene ([`virtual_main.cpp`](../port/platform/virtual_main.cpp#L1)).
@@ -199,12 +199,12 @@ and side planes before perspective division.
 
 The exact port keeps these compatibility contracts. The P2/P5 world sorter in
 the Demo adapter [`vr_visibility_compat.asm`](../port/demo/voodka/scenes/shared_vr/vr_visibility_compat.asm#L49)
-calls Engine.Core [`stable_depth_sort_q15.asm`](../port/engine/core/math/stable_depth_sort_q15.asm#L16), a stable insertion sort over
+calls Engine.Core [`stable_depth_sort_q15.asm`](../port/engine/core/math/stable_depth_sort_q15.asm), a stable insertion sort over
 `(int16)low16(zet) >> shift`, using the profile's direction. Its worst case is
 O(n²), compared with four radix passes in DOS. The measured scene sizes are
 small (212 world records in P2 and 45 in P5), so this is bounded work; face
 sorting still uses the ported four-pass radix path in
-[`p2draw.asm`](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L400). P1/P3/P4/P8 use the shared
+[`object_rasterizer.asm`](../port/demo/voodka/scenes/shared_vr/object_rasterizer.asm). P1/P3/P4/P8 use the shared
 ported sorter. Exact triangle drawing remains painter-based throughout.
 The insertion-sort worst-case comparison counts at those scene sizes are
 22,366 for P2 and 990 for P5; this is not a likely frame bottleneck, but it is
@@ -231,7 +231,7 @@ The world-triangle route reaches `prepareTriangle`; its `PreparedPrimitive`
 defaults to `depthTest=true` ([`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp#L883),
 [`prepareTriangle`](../port/platform/enhanced_renderer.cpp#L4222)). P2/P5 submit
 these camera-space inputs after their existing painter traversal
-([`p2draw.asm`](../port/demo/voodka/scenes/shared_vr/p2draw.asm#L379)). Camera points, triangles,
+([`object_rasterizer.asm`](../port/demo/voodka/scenes/shared_vr/object_rasterizer.asm)). Camera points, triangles,
 and the P2/P5 mesh outcode prepass all use the same frame-scoped source-Z
 adapter. They then clip against the shared six-plane camera frustum, project,
 and interpolate reciprocal depth and UV-over-depth values. Per-sample depth
@@ -281,7 +281,7 @@ array when enabled.
   that image is then copied into `_waterWorld`. This is separate from the main
   depth-tested world batch and is a remaining enhanced-visibility gap.
 - **P2/P5 point coverage is code-supported but not scene-capture exercised:**
-  `p2draw` submits type-0 object points with camera-space XYZ through
+  `object_rasterizer.asm` submits type-0 object points with camera-space XYZ through
   `vk_enhanced_submit_point` during an active enhanced frame. The paired P2 and
   P5 main-scene captures contained no points. A renderer-level mixed
   point/triangle fixture now verifies that points and triangles share the same
@@ -466,8 +466,8 @@ array when enabled.
   `-DepthMode on|off` to reproduce the controlled comparison.
 
 - **P1.2 — P2/P5 world, point, and auxiliary-pass audit: complete.** The
-  shared `p2loop` visibility/world traversal opens and closes the enhanced
-  frame around the main object walk. `p2draw` sends the main mesh faces as
+  shared `vr_world_render_loop.asm` visibility/world traversal opens and closes the enhanced
+  frame around the main object walk. `object_rasterizer.asm` sends the main mesh faces as
   camera-space triangles and sends type-0 objects as camera-space points; both
   reach primitives whose default policy is depth-tested. Paired main-scene
   telemetry showed active depth in all 474 P2 geometry frames (327-1,022
