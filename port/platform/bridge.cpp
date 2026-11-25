@@ -154,9 +154,9 @@ static int g_entry_scene = 0;
 void vk_set_entry_scene(int scenePart) { g_entry_scene = scenePart; }
 int  vk_get_entry_scene()              { return g_entry_scene; }
 
-// Native x64 production WndProc wrappers. The reference executable keeps
-// app.cpp's C++ callback for differential validation; VOODKA's callback calls
-// these fixed C ABI names from win32_app_wndproc.asm.
+// Demo input adapters used by the reference host and exact assembly provider.
+// Engine.Platform.Win32 invokes a caller-supplied event callback and never
+// imports these Demo policy functions.
 void vk_key_down(uint32_t scancode) {
     vk::keyDown(static_cast<uint8_t>(scancode));
 }

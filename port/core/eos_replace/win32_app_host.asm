@@ -11,6 +11,8 @@ DEFAULT REL
 %include "win64_abi.inc"
 %include "voodka_abi.inc"
 %include "demo_memory_contract.inc"
+%include "engine_window_abi.inc"
+%include "window_title.inc"
 
 extern asm_log_init
 extern vk_log_printf
@@ -21,8 +23,10 @@ extern asm_voodka_arg_music
 extern asm_voodka_arg_timeline
 extern asm_voodka_arg_auto_pause
 extern asm_voodka_arg_auto_close
+extern asm_voodka_arg_fullscreen
 extern vk_app_resolve_music_path
-extern asm_create_voodka_window
+extern vk_engine_win32_window_create_v1
+extern demo_window_event_v1
 extern asm_shutdown_set_window
 extern asm_shutdown_all
 extern asm_voodka_initialize_subsystems
@@ -36,6 +40,9 @@ global asm_voodka_host_main
 section .bss
 align 8
 app_startup_config: resb VOODKA_APP_CFG_SIZE
+app_window_create_info: resb ENGINE_WINDOW_CREATE_INFO_V1_SIZE
+app_window_handle: resq 1
+app_window_error: resd 1
 
 section .data
 app_session_message: db "---- VOODKA x64 port session ----", 10, 0
@@ -50,6 +57,15 @@ app_assembly_audio_message: db "[app] dedicated assembly audio selected (default
 app_pause_message:    db "[app] auto-pause after %ld ms (resume after 1 s)", 10, 0
 app_close_message:    db "[app] auto-close after %ld ms", 10, 0
 app_window_failure:   db "[app] assembly window bootstrap failed", 10, 0
+align 2
+app_window_title:
+        VOODKA_EMIT_WINDOW_TITLE_W
+
+%define CS_HREDRAW                  0x0002
+%define CS_VREDRAW                  0x0001
+%define WS_OVERLAPPEDWINDOW         0x00CF0000
+%define WS_POPUP                    0x80000000
+%define WS_EX_TOPMOST               0x00000008
 
 section .text
 
@@ -150,11 +166,41 @@ asm_voodka_host_main:
         call    vk_app_resolve_music_path
         mov     [r15 + VOODKA_APP_CFG_MUSIC_PATH], rax
 
-        mov     rcx, r12
-        call    asm_create_voodka_window
-        mov     r13, rax                     ; HWND
+        ; Demo policy selects the title, 1280x800 client size, and the
+        ; windowed versus borderless-primary-monitor profile. Engine owns the
+        ; Win32 class/window lifecycle and message procedure.
+        lea     r14, [rel app_window_create_info]
+        mov     dword [r14 + ENGINE_WINDOW_CREATE_INFO_V1_STRUCT_SIZE], ENGINE_WINDOW_CREATE_INFO_V1_SIZE
+        mov     dword [r14 + ENGINE_WINDOW_CREATE_INFO_V1_LAYOUT], ENGINE_WINDOW_LAYOUT_CENTERED_WORK_AREA_V1
+        mov     [r14 + ENGINE_WINDOW_CREATE_INFO_V1_INSTANCE], r12
+        lea     rax, [rel app_window_title]
+        mov     [r14 + ENGINE_WINDOW_CREATE_INFO_V1_TITLE], rax
+        mov     dword [r14 + ENGINE_WINDOW_CREATE_INFO_V1_CLIENT_WIDTH], 1280
+        mov     dword [r14 + ENGINE_WINDOW_CREATE_INFO_V1_CLIENT_HEIGHT], 800
+        mov     dword [r14 + ENGINE_WINDOW_CREATE_INFO_V1_CLASS_STYLE], CS_HREDRAW | CS_VREDRAW
+        mov     dword [r14 + ENGINE_WINDOW_CREATE_INFO_V1_WINDOW_STYLE], WS_OVERLAPPEDWINDOW
+        mov     dword [r14 + ENGINE_WINDOW_CREATE_INFO_V1_EXTENDED_STYLE], WS_EX_TOPMOST
+        mov     dword [r14 + ENGINE_WINDOW_CREATE_INFO_V1_FLAGS], ENGINE_WINDOW_CREATE_SHOW_V1 | ENGINE_WINDOW_CREATE_FOCUS_V1 | ENGINE_WINDOW_CREATE_POST_QUIT_ON_DESTROY_V1
+        lea     rax, [rel demo_window_event_v1]
+        mov     [r14 + ENGINE_WINDOW_CREATE_INFO_V1_EVENT_CALLBACK], rax
+        mov     qword [r14 + ENGINE_WINDOW_CREATE_INFO_V1_EVENT_CONTEXT], 0
+        call    asm_voodka_arg_fullscreen
+        test    eax, eax
+        jz      .window_config_ready
+        mov     dword [r14 + ENGINE_WINDOW_CREATE_INFO_V1_LAYOUT], ENGINE_WINDOW_LAYOUT_PRIMARY_MONITOR_V1
+        mov     dword [r14 + ENGINE_WINDOW_CREATE_INFO_V1_WINDOW_STYLE], WS_POPUP
+.window_config_ready:
+        lea     rcx, [rel app_window_create_info]
+        lea     rdx, [rel app_window_handle]
+        xor     r8d, r8d                    ; optional geometry is not logged here
+        lea     r9, [rel app_window_error]
+        call    vk_engine_win32_window_create_v1
+        test    eax, eax
+        jz      .window_create_failed
+        mov     r13, [rel app_window_handle] ; opaque Engine window handle
         test    r13, r13
         jnz     .window_ready
+.window_create_failed:
         lea     rcx, [rel app_window_failure]
         call    vk_log_printf
         call    asm_shutdown_all
@@ -163,7 +209,6 @@ asm_voodka_host_main:
 .window_ready:
         mov     [r15 + VOODKA_APP_CFG_HWND], r13
         mov     rcx, r13
-        mov     rdx, r12
         call    asm_shutdown_set_window
 
         mov     rcx, r15

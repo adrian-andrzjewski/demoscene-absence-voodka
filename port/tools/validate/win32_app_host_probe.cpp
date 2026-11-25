@@ -3,6 +3,7 @@
 #include "platform_abi.h"
 #include "demo_entry.h"
 #include "demo_memory_contract.h"
+#include "engine_window.h"
 #include <cstdint>
 #include <cstring>
 
@@ -21,6 +22,7 @@ struct State {
     int runResult = 73;
     int logCalls = 0;
     void* window = reinterpret_cast<void*>(0x1234);
+    EngineWindowCreateInfoV1 windowConfig{};
     vk::AppStartupConfig startup{};
     uint64_t runBase = 0;
     uint64_t runSize = 0;
@@ -54,11 +56,24 @@ extern "C" const char* vk_app_resolve_music_path(const char* overridePath) {
     static const char resolved[] = "resolved.mod";
     return overridePath && overridePath[0] ? overridePath : resolved;
 }
-extern "C" void* asm_create_voodka_window(void*) {
+extern "C" int32_t vk_engine_win32_window_create_v1(
+    const EngineWindowCreateInfoV1* createInfo,
+    EngineWindowHandle* outWindow,
+    EngineWindowGeometryV1*,
+    uint32_t* outError) {
     mark('W');
-    return g.windowResult ? g.window : nullptr;
+    if (!createInfo || !outWindow) return 0;
+    g.windowConfig = *createInfo;
+    *outWindow = g.windowResult ? g.window : nullptr;
+    if (outError) {
+        *outError = g.windowResult
+                        ? ENGINE_WINDOW_CREATE_ERROR_NONE_V1
+                        : ENGINE_WINDOW_CREATE_ERROR_CREATE_WINDOW_V1;
+    }
+    return g.windowResult;
 }
-extern "C" void asm_shutdown_set_window(void*, void*) { mark('H'); }
+extern "C" void demo_window_event_v1(uint32_t, uint32_t, uint32_t, void*) {}
+extern "C" void asm_shutdown_set_window(void*) { mark('H'); }
 extern "C" void asm_shutdown_all() { mark('S'); }
 extern "C" int asm_voodka_initialize_subsystems(
     const vk::AppStartupConfig* config) {
@@ -90,6 +105,14 @@ int main() {
     if (asm_voodka_host_main(reinterpret_cast<void*>(0xBEEF), nullptr, 0,
                              &probe_demo_entry) != 73 ||
         !seq("JLLLLLLLLLMWHIKAZRS") ||
+        g.windowConfig.struct_size != sizeof(EngineWindowCreateInfoV1) ||
+        g.windowConfig.layout != ENGINE_WINDOW_LAYOUT_PRIMARY_MONITOR_V1 ||
+        g.windowConfig.client_width != 1280 ||
+        g.windowConfig.client_height != 800 ||
+        g.windowConfig.class_style != 3u ||
+        g.windowConfig.window_style != 0x80000000u ||
+        g.windowConfig.extended_style != 8u ||
+        g.windowConfig.flags != 7u || !g.windowConfig.event_callback ||
         g.startup.hwnd != g.window ||
         std::strcmp(g.startup.recDir, "capture") != 0 ||
         std::strcmp(g.startup.diagDir, "readback") != 0 ||
@@ -110,6 +133,8 @@ int main() {
     if (asm_voodka_host_main(reinterpret_cast<void*>(0xBEEF), nullptr, 0,
                              &probe_demo_entry) != 73 ||
         !seq("JLLLLLMWHIKAZRS") ||
+        g.windowConfig.layout != ENGINE_WINDOW_LAYOUT_CENTERED_WORK_AREA_V1 ||
+        g.windowConfig.window_style != 0x00CF0000u ||
         g.startup.asmAudio != 1 || g.startup.referenceAudio != 0 ||
         g.startup.recDir != nullptr || g.startup.diagDir != nullptr ||
         g.startup.timelinePath != nullptr ||

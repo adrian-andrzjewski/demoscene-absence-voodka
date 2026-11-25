@@ -6,6 +6,7 @@
 // request, independent of the active scene or the assembly's Key_Map users.
 
 #include "platform_abi.h"
+#include "engine_window.h"
 #include <windows.h>
 #include <cstring>
 
@@ -162,20 +163,15 @@ void updateInput() {
 #if !defined(VOODKA_REFERENCE_BUILD)
     asm_input_update();
 #else
-    // process any queued Windows messages (drives keyDown/keyUp)
-    MSG msg;
-    while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
-        if (msg.message == WM_QUIT) {
-            // The X button (WM_CLOSE -> WM_DESTROY -> PostQuitMessage) lands
-            // here as a queue-only WM_QUIT (no window). Record it; the demo
-            // core runs on this thread, so the per-frame choke points turn it
-            // into a full teardown + process exit. Do not dispatch: WM_QUIT
-            // has no window, and once queued it must not pile up.
-            requestQuit();
-            continue;
-        }
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
+    // Engine owns Win32 queue dispatch. Reference policy consumes only the
+    // returned quit status; key and close events arrive through the callback
+    // installed by the application root.
+    if (!g_inputWindow) return;
+    uint32_t pumpStatus = ENGINE_WINDOW_PUMP_STATUS_NONE_V1;
+    if (!vk_engine_win32_window_dispatch_v1(
+            static_cast<EngineWindowHandle>(g_inputWindow), &pumpStatus) ||
+        (pumpStatus & ENGINE_WINDOW_PUMP_STATUS_QUIT_V1) != 0) {
+        requestQuit();
     }
 #endif
 }

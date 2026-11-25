@@ -8,6 +8,7 @@ BITS 64
 DEFAULT REL
 
 %include "win64_abi.inc"
+%include "engine_window_abi.inc"
 
 %define VK_ESCAPE                   0x1B
 %define WM_CLOSE                    0x0010
@@ -21,9 +22,7 @@ extern SetEvent
 extern CloseHandle
 extern GetAsyncKeyState
 extern PostMessageW
-extern PeekMessageW
-extern TranslateMessage
-extern DispatchMessageW
+extern vk_engine_win32_window_dispatch_v1
 extern vk_request_quit
 
 global asm_input_init
@@ -59,8 +58,6 @@ asm_input_keys:      resb 128
 asm_input_escape:    resb 1
 align 4
 asm_input_quit_requested: resd 1
-align 8
-asm_input_message:   resb 48
 
 section .text
 
@@ -251,32 +248,24 @@ asm_input_escape_queued:
         ret
 
 ; void asm_input_update(void)
-;
-; PeekMessageW uses one stack argument (PM_REMOVE), so the 0x20-byte frame is
-; the mandatory home area and the call-site remains 16-byte aligned.
+; Delegate thread-message dispatch to Engine.Platform.Win32. Demo only maps
+; the Engine quit status into its existing cancellation state.
 asm_input_update:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 0x30
-.message_loop:
-        lea     rcx, [rel asm_input_message]
-        xor     edx, edx
-        xor     r8d, r8d
-        xor     r9d, r9d
-        mov     qword [rsp + 0x20], 1         ; PM_REMOVE
-        call    PeekMessageW
+        mov     qword [rsp + 0x20], ENGINE_WINDOW_PUMP_STATUS_NONE_V1
+        mov     rcx, [rel asm_input_window]
+        lea     rdx, [rsp + 0x20]
+        call    vk_engine_win32_window_dispatch_v1
         test    eax, eax
-        jz      .message_done
-        cmp     dword [rel asm_input_message + 8], 0x0012 ; WM_QUIT
-        jne     .dispatch
+        jnz     .check_quit_status
         call    vk_request_quit
-        jmp     .message_loop
-.dispatch:
-        lea     rcx, [rel asm_input_message]
-        call    TranslateMessage
-        lea     rcx, [rel asm_input_message]
-        call    DispatchMessageW
-        jmp     .message_loop
+        jmp     .message_done
+.check_quit_status:
+        test    dword [rsp + 0x20], ENGINE_WINDOW_PUMP_STATUS_QUIT_V1
+        jz      .message_done
+        call    vk_request_quit
 .message_done:
         add     rsp, 0x30
         pop     rbp

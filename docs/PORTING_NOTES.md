@@ -11,8 +11,8 @@ paths, water/bump data, MOD, presentation conversion) see
 
 ```
 +----------------------------------------------------------+
-| VOODKA.exe: NASM x64 production image                    |
-|   core/eos_replace  entry, Win32, audio                  |
+| VOODKA.exe: native x64 production image                  |
+|   NASM entry/scenes plus freestanding Engine C++ window  |
 |   demo/voodka/compatibility EOS service map and adapters |
 |   core/engine       rasterizers, transforms, VR engine   |
 |   core/parts        P1..P8 and generated scene data      |
@@ -27,10 +27,11 @@ paths, water/bump data, MOD, presentation conversion) see
 +----------------------------------------------------------+
 ```
 
-- The demo and its Windows platform are **kept in assembly on purpose**: it is a line-faithful
-  port, so every effect retains its original arithmetic (fixed-point,
-  16/32-bit wraparound, FPU quirks). Behavior parity matters more than
-  language purity.
+- The scene and compatibility code stay in assembly where line-faithful
+  arithmetic matters (fixed-point, 16/32-bit wraparound, FPU quirks). Generic
+  Win32 window lifecycle and message dispatch live in Engine behind a versioned
+  C ABI; the shipped executable links that freestanding C++ object without a
+  CRT or C++ runtime.
 - Every performance-critical routine also has a **C++ reference
   implementation inside the cross-check tests** (`port/tools/validate/*`),
   compared byte-for-byte (or within documented FPU tolerance) by CTest.
@@ -351,17 +352,18 @@ pointer advancement.**
   atomic quit request as `WndProc`, so ESC is not dependent on the per-frame
   message pump. `waitVbl` checks the request during its pacing spin and
   `presentFrame` checks it before touching D3D11 state.
-- The chain: `WM_CLOSE` (explicit in the NASM WndProc) -> `DestroyWindow`
-  -> `WM_DESTROY` -> `PostQuitMessage(0)` -> **`WM_QUIT`** lands in
+- Engine's WndProc turns `WM_CLOSE` into `DestroyWindow`, reports `WM_DESTROY`,
+  and posts `WM_QUIT`. Engine's dispatcher returns that quit result to
   `updateInput()` (called from `waitVbl` and `presentFrame` every frame).
   `updateInput` records it (`vk::requestQuit`/`quitRequested`) instead of
-  dispatching - `WM_QUIT` has no window.
+  dispatching - `WM_QUIT` has no window. The Demo event adapter maps key,
+  pause, and close/destroy events into existing Demo policy.
 - The per-frame choke points (`waitVbl` in `timer.asm` - including its
   pause-park loop - and `presentFrame`) call `vk::shutdownAndExit()` when a
   quit is pending. The idempotent sequence stops/join the input and WASAPI
   workers, closes recording/readback files, releases D3D11 resources, clears
-  selector state, frees the arena/archive, destroys the window, flushes and
-  closes the log, then calls `ExitProcess(0)`. `ExitProcess` is deliberate:
+  selector state, frees the arena/archive, asks Engine to destroy the window,
+  flushes and closes the log, then calls `ExitProcess(0)`. `ExitProcess` is deliberate:
   the demo core is still on the stack (assembly frames have no unwind info),
   so a normal return cannot reach `WinMain`'s tail. The normal tail uses the
   same `vk::shutdownAll()` sequence without the process exit.

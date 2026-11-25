@@ -5,11 +5,10 @@ set(VOODKA_PLATFORM_SOURCES
     ../demo/voodka/compatibility/enhanced_renderer_stub.asm
 )
 
-# The shipped platform is deliberately assembly-only. Keep this invariant at
-# configure time so an accidental C/C++ source addition cannot silently put
-# runtime, STL, exception, or CRT code back into the platform target. The only
-# C objects in VOODKA.exe are the freestanding Engine.XZ transform and the
-# Demo.Content VPK1 adapter; both are built without CRT dependencies.
+# The shipped platform entry/root is deliberately assembly-only. Engine.Win32
+# may contribute freestanding C++ platform providers; keep every C/C++ object
+# in VOODKA.exe free of runtime, STL, exception, and CRT dependencies. The C
+# objects are the Engine.XZ transform and Demo.Content VPK1 adapter.
 foreach(_voodka_production_source IN LISTS VOODKA_PLATFORM_SOURCES)
     if(_voodka_production_source MATCHES "\\.(c|cc|cpp|cxx)$")
         message(FATAL_ERROR
@@ -141,7 +140,8 @@ target_link_libraries(VOODKA_REFERENCE PRIVATE
     voodka_engine_d3d11_presenter_win32)
 target_include_directories(VOODKA_REFERENCE PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
+    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32")
 configure_voodka_platform_target(VOODKA_REFERENCE)
 voodka_enable_repo_root_fallback(VOODKA_REFERENCE)
 target_compile_definitions(VOODKA_REFERENCE PRIVATE

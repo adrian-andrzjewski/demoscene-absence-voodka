@@ -7,6 +7,7 @@
 #include "engine_audio_runtime.h"
 #include "engine_window_title.h"
 #include "engine_file_writer.h"
+#include "engine_window.h"
 #include "demo_compatibility_abi.h"
 #include "demo_timeline_abi.h"
 #include "demo_render_contract.h"
@@ -16,6 +17,9 @@ int demo_compatibility_abi_header_cpp_probe(void);
 int main(void) {
     return sizeof(wchar_t) == 2u &&
                    sizeof(EngineFileWriterHandle) == sizeof(void*) &&
+                   sizeof(EngineWindowCreateInfoV1) == 64u &&
+                   offsetof(EngineWindowCreateInfoV1, event_callback) == 48u &&
+                   sizeof(EngineWindowGeometryV1) == 32u &&
                    sizeof(VoodkaAppStartupConfig) == 64u &&
                    offsetof(VoodkaAppStartupConfig, arenaReservedPrefixBytes) == 60u &&
                    sizeof(ProcessorekNevosolekDrawArgs) == 64u &&

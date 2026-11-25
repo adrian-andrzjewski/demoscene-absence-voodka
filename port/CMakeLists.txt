@@ -2,9 +2,8 @@ cmake_minimum_required(VERSION 3.24)
 
 # =============================================================================
 # VOODKA - native Windows x64 port of the 1990s Absence demoscene demo.
-# The shipped demo is a no-CRT NASM x64 image plus one minimal C XZ decoder.
-# C++ remains confined to the separate reference executable and host-side
-# validation/packaging tools.
+# The shipped demo is a no-CRT NASM x64 image plus bounded freestanding C/C++
+# providers; C++ runtime policy stays in the reference and tool hosts.
 # =============================================================================
 
 project(VOODKA LANGUAGES C CXX ASM_NASM)
@@ -879,6 +878,7 @@ if(Python3_Interpreter_FOUND)
                           --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_render.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_render_geometry.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_window_win32.dir/$<CONFIG>"
                           --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_exact.dir/$<CONFIG>"
                           --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_reference.dir/$<CONFIG>"
                          --exact-map "${CMAKE_BINARY_DIR}/VOODKA-$<CONFIG>.map"
@@ -1197,6 +1197,18 @@ target_include_directories(engine_file_writer_probe PRIVATE
 add_test(NAME engine.win32_file_writer COMMAND engine_file_writer_probe)
 set_tests_properties(engine.win32_file_writer PROPERTIES TIMEOUT 10)
 
+# Exercise Engine-owned registration, geometry, message forwarding, and teardown
+# with a hidden real HWND; no renderer or audio endpoint is involved.
+add_executable(engine_window_probe tools/validate/engine_window_probe.cpp)
+target_include_directories(engine_window_probe PRIVATE
+    core/engine/platform/win32)
+target_compile_definitions(engine_window_probe PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(engine_window_probe PRIVATE
+    voodka_engine_window_win32 user32 kernel32)
+add_test(NAME engine.win32_window COMMAND engine_window_probe)
+set_tests_properties(engine.win32_window PROPERTIES TIMEOUT 15)
+
 # Validation witness: exercise the production NASM arena,
 # archive discovery/loading, zeroed bump allocation, and teardown boundary.
 add_executable(win32_arena_probe
@@ -1414,7 +1426,9 @@ add_executable(win32_app_host_probe
 target_compile_definitions(win32_app_host_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_app_host_probe PRIVATE
-    platform "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
+    platform
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
+    "${CMAKE_SOURCE_DIR}/core/engine/platform/win32")
 target_link_libraries(win32_app_host_probe PRIVATE voodka_runtime_test_support kernel32)
 add_test(NAME win32.app_host COMMAND win32_app_host_probe)
 set_tests_properties(win32.app_host PROPERTIES TIMEOUT 10)
@@ -2082,6 +2096,7 @@ set(VOODKA_INTEGRATION_TESTS
     audio.live_tracker
     audio.live_ring
     win32.runtime_probe
+    engine.win32_window
     win32.crash_report
     win32.log_sink
     win32.log_api
@@ -2294,6 +2309,7 @@ add_custom_target(voodka_all_tests
 # additionally need a D3D11-capable device and GPU readback.
 set_property(TEST
     win32.runtime_probe
+    engine.win32_window
     d3d11.asm_probe
     d3d11.asm_present_probe
     engine.d3d11_presenter_live

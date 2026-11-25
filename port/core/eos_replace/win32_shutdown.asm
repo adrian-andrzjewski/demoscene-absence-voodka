@@ -11,7 +11,7 @@ DEFAULT REL
 %include "win64_abi.inc"
 
 extern asm_lifecycle_stop
-extern asm_destroy_voodka_window
+extern vk_engine_win32_window_destroy_v1
 extern vk_shutdown_input
 extern vk_shutdown_audio
 extern vk_shutdown_recording
@@ -33,7 +33,6 @@ global asm_shutdown_and_exit
 section .bss
 align 8
 asm_shutdown_hwnd:       resq 1
-asm_shutdown_hinst:      resq 1
 align 4
 asm_shutdown_started:    resd 1
 
@@ -43,10 +42,9 @@ shutdown_quit_message:    db "[app] quit requested (ESC/window close) - shutting
 
 section .text
 
-; void asm_shutdown_set_window(HWND hwnd, HINSTANCE hInst)
+; void asm_shutdown_set_window(EngineWindowHandle window)
 asm_shutdown_set_window:
         mov     [rel asm_shutdown_hwnd], rcx
-        mov     [rel asm_shutdown_hinst], rdx
         ret
 
 ; void asm_shutdown_all(void)
@@ -83,10 +81,8 @@ asm_shutdown_all:
         call    vk_shutdown_platform
 
         mov     rcx, [rel asm_shutdown_hwnd]
-        mov     rdx, [rel asm_shutdown_hinst]
-        call    asm_destroy_voodka_window
+        call    vk_engine_win32_window_destroy_v1
         mov     qword [rel asm_shutdown_hwnd], 0
-        mov     qword [rel asm_shutdown_hinst], 0
 
         call    vk_shutdown_log_flush
         call    vk_shutdown_log_shutdown

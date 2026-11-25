@@ -1,8 +1,8 @@
 # Building & running the VOODKA Windows port
 
-The production migration is complete: `VOODKA.exe` is a native x64 NASM
-image with a custom assembly entry point, a small embedded XZ/LZMA2 decoder,
-and no C/C++ runtime dependency.
+`VOODKA.exe` is a native x64 image with a custom NASM entry point, an embedded
+XZ/LZMA2 decoder, and a freestanding Engine C++ window service behind a C ABI.
+The shipped image has no CRT or C++ runtime dependency.
 `VOODKA_REFERENCE.exe` and the host tools remain separate C++ validation
 programs so the port can continue to be compared against the original
 behavior. Nothing in that reference graph is required at runtime by the demo.
@@ -71,9 +71,10 @@ The native build exposes source-owned Engine, Demo, and Toolset archives:
 |---|---|
 | `voodka_engine_core` | OS-independent NASM audio runtime primitives plus reusable fixed-point transform, visibility/depth-sort, bounded vertex-normal, and integer-square-root kernels with C/NASM contracts. |
 | `voodka_engine_render` | OS-independent indexed textured-triangle rasterizer; consumes borrowed render-frame width, height, and pitch, with Engine worker-owned scratch. |
-| `voodka_engine_win32` | Win32 audio runtime state/coordinator, producer, WASAPI worker, synchronization/seek transactions, and D3D11 indexed presenter; links Engine.Core and Windows libraries. |
+| `voodka_engine_win32` | Win32 audio runtime state/coordinator, producer, WASAPI worker, synchronization/seek transactions, title/file services, and D3D11 indexed presenter; links Engine.Core and Windows libraries. |
+| `voodka_engine_window_win32` | Freestanding C++ Win32 class/HWND lifecycle and message-dispatch service behind a versioned C ABI; no Demo or runtime imports. Linked through Engine.Win32 by exact and reference products. |
 | `voodka_engine_audio_stream_win32` | Versioned callback-driven S16 stereo WASAPI stream for C++ reference hosts; owns COM/endpoint/thread lifetime, endpoint PCM/float conversion, and device counters. The shipped exact product does not link this target. |
-| `voodka_demo_voodka` | 65 COFF objects for P1-P8 and shared scene code, Demo audio compatibility adapters, exact EOS/Win32 compatibility, content startup, and legacy geometry adapters. |
+| `voodka_demo_voodka` | 64 active COFF objects for P1-P8 and shared scene code, Demo audio/window-event compatibility adapters, exact EOS/Win32 compatibility, content startup, and legacy geometry adapters. |
 | `voodka_demo_reference` | 21 reference C++ host, Demo.Reference libxmp source (`demo/voodka/reference/audio_libxmp.cpp`), enhanced-renderer, and scene-policy sources; private libxmp dependency. The product root links the Engine PCM stream separately. |
 | `VOODKA`, `VOODKA_REFERENCE` | Product composition roots that link the Engine/Demo archives with their exact or reference bridge sources. |
 | `voodka_runtime_test_support` | Test-only interface for cross-subsystem probes; not linked by either product. |
@@ -279,28 +280,29 @@ records an A/V timeline under
 `port/build/`, verifies frame/audio monotonicity and terminal ModPos `0x2803`,
 repeats the packaged P4 smoke three times, then cleans up the temporary package.
 
-The shipped `VOODKA.exe` registers the NASM x64 callback in
-`core/eos_replace/win32_app_wndproc.asm`. `VOODKA_REFERENCE.exe` intentionally
-keeps the C++ callback so close, pause, input, and lifecycle behavior can be
-compared against the assembly production path. Production window
-class registration, monitor-aware geometry, creation, focus, and teardown are
-also implemented in `core/eos_replace/win32_app_window.asm`. Production raw
+The exact and reference products use the shared Engine provider in
+`core/engine/platform/win32/engine_window_win32.cpp` for class registration,
+monitor-aware geometry, HWND creation/destruction, WndProc translation, and
+message dispatch. Exact host code and `app.cpp` retain product configuration;
+the Demo callback adapter translates key/pause/quit events into existing Demo
+policy. Production raw
 command-line acquisition, module-handle acquisition, DPI setup, and direct
 `/ENTRY` startup are implemented in `platform/voodka_product_entry.asm`;
 that composition root binds `DemoStart32` and passes it to generic host code
 through the `VoodkaDemoEntryFn` callback declared in `platform/demo_entry.h`;
 the shipped image does not use CRT/STL initialization. Production raw
-command-line storage, exception-filter entry,
-and the global Escape watcher lifecycle are also implemented in
+command-line storage, exception-filter entry, and the global Escape watchdog
+lifecycle are also implemented in
 `core/eos_replace/win32_crash.asm`, `core/eos_replace/win32_input.asm`, and
-`core/eos_replace/win32_log.asm`; crash formatting, the key map, message pump,
-low-level logging sink, and formatted timeline/file sink are now assembly-owned;
-production arena, archive loading, log, progress, crash-trace, fixed-point
-float, timeline record formatting, application bridge adapters, and process
-entry are NASM-owned. `VOODKA.exe` is linked with `/ENTRY` and
+`core/eos_replace/win32_log.asm`; crash formatting, the Escape watchdog, key
+map, input-worker lifecycle, low-level logging sink, and Demo formatting remain
+assembly-owned; the generic window and file services have Engine ownership.
+Production arena, archive loading, Demo log formatting, progress, crash-trace,
+fixed-point float, timeline record formatting, application bridge adapters,
+and process entry remain NASM-owned. `VOODKA.exe` is linked with `/ENTRY` and
 `/NODEFAULTLIB`; custom-entry startup is covered by the production-entry
-smoke gate. C++ remains in the reference executable and host tools only; it is
-not part of the production source or link graph.
+smoke gate. The Engine window object in the production graph introduces no CRT
+or C++ runtime imports; `verify_production.ps1` checks the shipped closure.
 
 ## Running
 
@@ -618,6 +620,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `d3d11_asm_present_probe` | Engine indexed-view validation, padded-row upload, RGB6 palette conversion, GPU readback/scaling/bars, Present, and Release gate (CTest `d3d11.asm_present_probe`) |
 | `engine_d3d11_presenter_probe` | Direct live checks of the Engine C++ D3D11 provider: invalid-view rejection, padded INDEX8/RGB6 and RGBA uploads, full backbuffer readback at 640x400 and 1920x1080, and indexed recovery after RGBA rejection (CTest `engine.d3d11_presenter_live`; requires desktop/D3D11) |
 | `win32_runtime_probe` | Phase 3A no-CRT NASM process, HWND/WndProc, message pump, worker/event, exception-filter registration, and teardown gate (CTest `win32.runtime_probe`) |
+| `engine_window_probe` | Direct Engine window-service checks for invalid dimensions, hidden HWND creation, event metadata/order, close/destroy, WM_QUIT, and idempotent destruction (CTest `engine.win32_window`) |
 | `win32_crash_probe` | Phase 3B.6.2 synthetic `EXCEPTION_POINTERS`/Win64 varargs witness for the production NASM crash formatter (CTest `win32.crash_report`) |
 | `win32_log_probe` | Phase 3B.6.3 production NASM file sink, critical section, flush/close, and on-disk marker witness (CTest `win32.log_sink`) |
 | `win32_log_format_probe` | Phase 3B.6.4-5 byte-level MSVC-oracle comparison for NASM integer/string/pointer/fixed-float formatting (CTest `win32.log_format`) |
@@ -655,12 +658,12 @@ Python-based tests skip cleanly if no interpreter is found.
 | `bridge_input_probe` | Phase 3B.6.7C.4 NASM 128-byte normalized key-map copy and bounds gate (CTest `bridge.input`) |
 | `bridge_shutdown_probe` | Phase 3B.6.7C.5 NASM shutdown-forwarding and teardown-order gate (CTest `bridge.shutdown`) |
 | `bridge_log_probe` | Phase 3B.6.7C.5 Win64 register/stack-varargs logging bridge gate (CTest `bridge.log`) |
-| `VOODKA` lifecycle gates | Phase 3B.1 production NASM WndProc with pause/close validation; the reference executable retains the C++ callback |
-| `VOODKA` window bootstrap | Phase 3B.2 production NASM class registration, monitor geometry, creation/focus, and teardown; reference remains C++ |
+| `VOODKA` lifecycle gates | Engine.Platform.Win32 WndProc/dispatch with synchronous events; Demo maps key, pause and close policy in `demo_window_events.asm` (CTest `engine.win32_window`, plus exact/reference close gates) |
+| `VOODKA` window bootstrap | Engine.Platform.Win32 class registration, monitor geometry, HWND creation/focus and teardown; exact/reference roots supply policy and retain opaque handles |
 | `VOODKA` host handoff | Phase 3B.3-4 production NASM module/command-line/DPI handoff and complete host coordination; reference retains the C++ host |
 | `VOODKA` process entry | Phase 3B.6.7C.6.6 native NASM `/ENTRY`, `/NODEFAULTLIB`, direct Win32 startup, and `ExitProcess` handoff (CTest `win32.production_entry`) |
 | `VOODKA` early host services | Phase 3B.4 production NASM raw-command-line storage, exception-filter entry, and Escape watcher thread/event lifecycle |
-| `VOODKA` command-line/input bridge | Phase 3B.5 production NASM flag/value parsing, selector storage, 128-byte key map, and main-thread message pump; reference retains C++ behavior |
+| `VOODKA` command-line/input bridge | Production Demo flag/value parsing, selector storage and 128-byte key map; exact and reference input adapters call Engine's main-thread message dispatcher, while the Escape watchdog remains Demo-owned pending E09b |
 | `VOODKA` lifecycle automation | Phase 3B.6 production NASM pause/close automation worker, event/thread state, message injection, join, and handle cleanup; reference retains C++ behavior |
 | `VOODKA` shutdown coordinator | Phase 3B.6.1 production NASM atomic shutdown claim, teardown ordering, window destruction, log close, and quit-to-ExitProcess handoff; reference retains C++ behavior |
 | `VOODKA` crash formatter | Phase 3B.6.2 production NASM exception-record/context formatting and log-flush handoff; reference retains the C++ formatter |

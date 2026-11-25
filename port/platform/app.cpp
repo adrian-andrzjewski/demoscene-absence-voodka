@@ -12,6 +12,7 @@
 #include "demo_entry.h"
 #include "scene_catalog.h"
 #include "window_title.h"
+#include "engine_window.h"
 #if defined(VOODKA_REFERENCE_BUILD)
 #include "enhanced_renderer.h"
 #endif
@@ -43,9 +44,6 @@ extern "C" LONG WINAPI vk_crash_report(EXCEPTION_POINTERS* ep) {
 #endif
 
 // bridge symbols (extern "C"): select which scene the assembly core runs
-extern "C" LRESULT CALLBACK asm_voodka_wndproc(HWND, UINT, WPARAM, LPARAM);
-extern "C" HWND asm_create_voodka_window(HINSTANCE);
-extern "C" void asm_destroy_voodka_window(HWND, HINSTANCE);
 extern "C" int vk_voodka_host_main(HINSTANCE, LPSTR, int);
 extern "C" int asm_voodka_winmain(HINSTANCE, HINSTANCE, LPSTR, int);
 extern "C" const char* asm_voodka_resolve_music_path(const char*, const char*);
@@ -60,11 +58,10 @@ extern "C" int32_t asm_voodka_arg_auto_close(void);
 extern "C" int asm_voodka_apply_entry_seek(void);
 extern "C" int asm_voodka_run_mode(uint8_t*, uint64_t, VoodkaDemoEntryFn);
 extern "C" int asm_lifecycle_start(void* hwnd, int32_t pauseMs, int32_t closeMs);
-extern "C" void asm_shutdown_set_window(HWND, HINSTANCE);
+extern "C" void asm_shutdown_set_window(EngineWindowHandle);
 #endif
 
 namespace {
-constexpr const wchar_t* kWinClass = L"VOODKA";
 // 1280x800 = 320x200 logic upscaled exactly 4x; the presenter point-samples
 // (nearest-neighbour, no filtering), so each source texel is a clean 4x4 block.
 constexpr int kWinW = 1280;
@@ -73,7 +70,6 @@ constexpr int kFullscreenTargetW = 1920;
 constexpr int kFullscreenTargetH = 1080;
 #if defined(VOODKA_REFERENCE_BUILD)
 HWND g_hwnd = nullptr;
-HINSTANCE g_hInst = nullptr;
 volatile LONG g_shutdownStarted = 0;
 #endif
 
@@ -210,59 +206,31 @@ static std::string resolveMusicPath(const char* overridePath) {
 }
 #endif
 
-LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
-    switch (m) {
-    case WM_KEYDOWN: {
-        // translate virtual key to PC scancode (keyboard layout independent)
-        UINT sc = (UINT)((l >> 16) & 0xFF);
-        if (l & 0x01000000) sc |= 0x80;             // extended
-        vk::keyDown((uint8_t)(sc & 0x7F));
-        if (sc == 0x39 && !(l & 0x40000000))  // Space scancode, ignore auto-repeat
+void reference_window_event(uint32_t event_type, uint32_t value,
+                            uint32_t flags, void*) {
+    switch (event_type) {
+    case ENGINE_WINDOW_EVENT_KEY_DOWN_V1:
+        vk::keyDown(static_cast<uint8_t>(value));
+        if (value == 0x39 &&
+            (flags & ENGINE_WINDOW_KEY_REPEAT_V1) == 0) {
             vk::pauseToggle();
-        vk::keyUp((uint8_t)(sc & 0x7F));
-        // re-press semantics: report held while down via timer in EOS; for
-        // the port we mirror held state each WM_KEYDOWN.
-        return 0;
-    }
-    case WM_KEYUP: {
-        UINT sc = (UINT)((l >> 16) & 0xFF);
-        vk::keyUp((uint8_t)(sc & 0x7F));
-        return 0;
-    }
-    case WM_PAINT: {
-        PAINTSTRUCT ps; BeginPaint(h, &ps); EndPaint(h, &ps);
-        return 0;
-    }
-    case WM_ACTIVATE:
-        // Stay topmost for the whole lifetime: the window must always float
-        // over other apps during development/testing/debugging.
-        if (w != WA_INACTIVE)
-            SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0,
-                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+        vk::keyUp(static_cast<uint8_t>(value));
         break;
-    case WM_CLOSE:
-        // Explicitly close on the titlebar X (DefWindowProc's default path
-        // also destroys, but spelling it out keeps the intent clear): the
-        // window goes away immediately and WM_DESTROY -> PostQuitMessage
-        // posts the WM_QUIT that the demo loop turns into a full shutdown.
+    case ENGINE_WINDOW_EVENT_KEY_UP_V1:
+        vk::keyUp(static_cast<uint8_t>(value));
+        break;
+    case ENGINE_WINDOW_EVENT_CLOSE_REQUESTED_V1:
+    case ENGINE_WINDOW_EVENT_DESTROYED_V1:
         vk::requestQuit();
-        DestroyWindow(h);
-        return 0;
-    case WM_DESTROY:
-        // PostQuitMessage(0) posts WM_QUIT to the thread's queue. updateInput()
-        // (per frame) picks it up and flags the pending quit; waitVbl /
-        // presentFrame then run the teardown and terminate the process.
-        vk::requestQuit();
-        PostQuitMessage(0);
-        return 0;
+        break;
+    default:
+        break;
     }
-    return DefWindowProcW(h, m, w, l);
 }
 
 extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
-#if defined(VOODKA_REFERENCE_BUILD)
-    g_hInst = hInst;
-#else
+#if !defined(VOODKA_REFERENCE_BUILD)
     (void)lpCmd;
 #endif
     vk::logInit();
@@ -677,112 +645,57 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             vk::logPrint("[app] auto-close after %ld ms\n", autoCloseMs);
     }
 
-    // ---- register/create window -------------------------------------------
-#if defined(VOODKA_REFERENCE_BUILD)
-    WNDCLASSW wc{};
-    wc.lpfnWndProc = WndProc;
-    wc.hInstance = hInst;
-    wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-    wc.lpszClassName = kWinClass;
-    wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
-    if (!RegisterClassW(&wc)) {
-        vk::logPrint("[app] RegisterClassW failed\n");
-        vk::shutdownAll();
-        return 1;
-    }
-    DWORD windowStyle = WS_OVERLAPPEDWINDOW;
-    RECT rc{0, 0, kWinW, kWinH};
-    int winW = kWinW;
-    int winH = kWinH;
-
-    POINT origin{0, 0};
-    HMONITOR mon = MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
-    MONITORINFO mi{};
-    mi.cbSize = sizeof(mi);
-    const bool haveMonitor = mon && GetMonitorInfoW(mon, &mi) != FALSE;
-
-    if (fullscreen) {
-        // Borderless mode covers the complete primary monitor, including the
-        // taskbar area. The output size is taken from the monitor so the D3D11
-        // surface and the black bars cover the actual display.
-        windowStyle = WS_POPUP;
-        if (haveMonitor) {
-            rc = mi.rcMonitor;
-        } else {
-            rc.left = 0;
-            rc.top = 0;
-            rc.right = GetSystemMetrics(SM_CXSCREEN);
-            rc.bottom = GetSystemMetrics(SM_CYSCREEN);
-        }
-        winW = rc.right - rc.left;
-        winH = rc.bottom - rc.top;
-        vk::logPrint("[app] borderless fullscreen output %dx%d at %d,%d\n",
-                     winW, winH, rc.left, rc.top);
-    } else {
-        AdjustWindowRectEx(&rc, windowStyle, FALSE, WS_EX_TOPMOST);
-        winW = rc.right - rc.left;
-        winH = rc.bottom - rc.top;
-
-        // Center the window on the primary display's work area. The taskbar
-        // remains visible in the normal windowed mode.
-        RECT wa{};
-        if (haveMonitor) {
-            wa = mi.rcWork;
-        } else {
-            wa.left = 0;
-            wa.top = 0;
-            wa.right = GetSystemMetrics(SM_CXSCREEN);
-            wa.bottom = GetSystemMetrics(SM_CYSCREEN);
-        }
-        int x = wa.left + (wa.right - wa.left - winW) / 2;
-        int y = wa.top + (wa.bottom - wa.top - winH) / 2;
-        if (x < wa.left) x = wa.left;
-        if (y < wa.top) y = wa.top;
-        vk::logPrint("[app] primary work area %dx%d at %d,%d; window %dx%d at %d,%d\n",
-                     wa.right - wa.left, wa.bottom - wa.top, wa.left, wa.top,
-                     winW, winH, x, y);
-        rc.left = x;
-        rc.top = y;
-        rc.right = x + winW;
-        rc.bottom = y + winH;
-    }
-
-    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, kWinClass,
+    // ---- create the Engine-owned Win32 window ------------------------------
+    EngineWindowCreateInfoV1 windowConfig{};
+    windowConfig.struct_size = sizeof(windowConfig);
+    windowConfig.layout = fullscreen
+                              ? ENGINE_WINDOW_LAYOUT_PRIMARY_MONITOR_V1
+                              : ENGINE_WINDOW_LAYOUT_CENTERED_WORK_AREA_V1;
+    windowConfig.instance = hInst;
 #if defined(VOODKA_DEBUG_TITLE)
-                                vk::kDebugWindowTitle,
+    windowConfig.title = vk::kDebugWindowTitle;
 #else
-                                vk::kProductionWindowTitle,
+    windowConfig.title = vk::kProductionWindowTitle;
 #endif
-                                windowStyle,
-                                rc.left, rc.top, winW, winH,
-                                nullptr, nullptr, hInst, nullptr);
-    if (!hwnd) {
-        vk::logPrint("[app] CreateWindowW failed\n");
+    windowConfig.client_width = kWinW;
+    windowConfig.client_height = kWinH;
+    windowConfig.class_style = 0;
+    windowConfig.window_style = fullscreen ? WS_POPUP : WS_OVERLAPPEDWINDOW;
+    windowConfig.extended_style = WS_EX_TOPMOST;
+    windowConfig.flags = ENGINE_WINDOW_CREATE_SHOW_V1 |
+                         ENGINE_WINDOW_CREATE_FOCUS_V1 |
+                         ENGINE_WINDOW_CREATE_POST_QUIT_ON_DESTROY_V1;
+    windowConfig.event_callback = reference_window_event;
+    windowConfig.event_context = nullptr;
+
+    EngineWindowHandle windowHandle = nullptr;
+    EngineWindowGeometryV1 geometry{};
+    uint32_t createError = ENGINE_WINDOW_CREATE_ERROR_NONE_V1;
+    if (!vk_engine_win32_window_create_v1(&windowConfig, &windowHandle,
+                                          &geometry, &createError)) {
+        if (createError == ENGINE_WINDOW_CREATE_ERROR_REGISTER_CLASS_V1)
+            vk::logPrint("[app] RegisterClassW failed\n");
+        else if (createError == ENGINE_WINDOW_CREATE_ERROR_ADJUST_RECT_V1)
+            vk::logPrint("[app] AdjustWindowRectEx failed\n");
+        else
+            vk::logPrint("[app] CreateWindowW failed\n");
         vk::shutdownAll();
         return 1;
     }
-    ShowWindow(hwnd, SW_SHOW);
-    UpdateWindow(hwnd);
-    SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    SetForegroundWindow(hwnd);
-    SetActiveWindow(hwnd);
-    SetFocus(hwnd);
-#else
-    // Production window class, geometry, creation, show, focus, and topmost
-    // handoff are owned by the native x64 adapter. The C++ host receives only
-    // the resulting HWND and continues with the existing subsystem order.
-    HWND hwnd = asm_create_voodka_window(hInst);
-    if (!hwnd) {
-        vk::logPrint("[app] assembly window bootstrap failed\n");
-        vk::shutdownAll();
-        return 1;
+    if (fullscreen) {
+        vk::logPrint("[app] borderless fullscreen output %dx%d at %d,%d\n",
+                     geometry.width, geometry.height, geometry.x, geometry.y);
+    } else {
+        vk::logPrint("[app] primary work area %dx%d at %d,%d; window %dx%d at %d,%d\n",
+                     geometry.work_area_width, geometry.work_area_height,
+                     geometry.work_area_x, geometry.work_area_y,
+                     geometry.width, geometry.height, geometry.x, geometry.y);
     }
-#endif
+    HWND hwnd = static_cast<HWND>(windowHandle);
 #if defined(VOODKA_REFERENCE_BUILD)
     g_hwnd = hwnd;
 #else
-    asm_shutdown_set_window(hwnd, hInst);
+    asm_shutdown_set_window(windowHandle);
 #endif
 #if defined(VOODKA_REFERENCE_BUILD)
     vk::progressInit(hwnd);
@@ -1033,17 +946,7 @@ void shutdownAll() {
     if (g_hwnd) {
         HWND h = g_hwnd;
         g_hwnd = nullptr;
-#if defined(VOODKA_REFERENCE_BUILD)
-        if (IsWindow(h)) DestroyWindow(h);
-#else
-        asm_destroy_voodka_window(h, g_hInst);
-#endif
-    }
-    if (g_hInst) {
-#if defined(VOODKA_REFERENCE_BUILD)
-        UnregisterClassW(kWinClass, g_hInst);
-#endif
-        g_hInst = nullptr;
+        vk_engine_win32_window_destroy_v1(static_cast<EngineWindowHandle>(h));
     }
     vk::logFlush();
     vk::logShutdown();
