@@ -32,7 +32,7 @@ extern vk_app_diag_init
 extern vk_app_log_present_failure
 extern vk_app_log_automation_failure
 extern vk_app_log_automation
-extern asm_lifecycle_start
+extern demo_automation_start
 extern GetClientRect
 
 global asm_voodka_initialize_subsystems
@@ -150,7 +150,7 @@ asm_voodka_initialize_subsystems:
         mov     rcx, [r12 + VOODKA_APP_CFG_HWND]
         mov     edx, [r12 + VOODKA_APP_CFG_AUTO_PAUSE_MS]
         mov     r8d, [r12 + VOODKA_APP_CFG_AUTO_CLOSE_MS]
-        call    asm_lifecycle_start
+        call    demo_automation_start
         test    eax, eax
         jnz     .automation_ok
         call    vk_app_log_automation_failure

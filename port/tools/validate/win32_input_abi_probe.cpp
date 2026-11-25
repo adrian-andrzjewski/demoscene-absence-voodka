@@ -4,10 +4,6 @@
 
 #include <cstdint>
 
-extern "C" void vk_request_quit() {
-    vk_input_request_quit_impl();
-}
-
 int main() {
     if (!vk_input_init_impl(nullptr)) return 1;
 

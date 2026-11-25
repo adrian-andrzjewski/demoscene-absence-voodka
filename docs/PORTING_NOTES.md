@@ -129,9 +129,11 @@ never in the repo). The port reimplements the used services:
   deliberate no-ops in the dispatcher: the module is loaded and auto-started
   by the NASM audio service before `DemoStart32` runs. Only nad czerwonym lampa (P8)'s final
   `EOS_STOP_MODULE` reaches the platform.
-- Keyboard: EOS hooked int 09 and exposed a scancode `Key_Map`; the port
-  fills the same table from Win32 messages (`win32_input.asm` maps virtual keys ->
-  PC scancodes, layout-independent).
+  - Keyboard: EOS hooked int 09 and exposed a scancode `Key_Map`; the Demo input
+    adapter fills the same table from Win32 messages and maps virtual keys to PC
+    scancodes without depending on the active keyboard layout. Engine owns the
+    generic Escape polling and timed input-worker lifecycle; Demo retains the
+    legacy key identities and response policy.
 
 ## Selectors (fs/gs are off-limits in user-mode x64)
 
@@ -347,23 +349,27 @@ pointer advancement.**
   consumers. A titlebar-X close likewise must not just destroy the window
   (`WM_DESTROY -> PostQuitMessage`); something still on the main thread has to
   notice and run the teardown.
-- `win32_input.asm` starts a small Win32 watchdog before archive/module/scene
-  loading. It watches `VK_ESCAPE` with `GetAsyncKeyState` and sets the same
-  atomic quit request as `WndProc`, so ESC is not dependent on the per-frame
-  message pump. `waitVbl` checks the request during its pacing spin and
-  `presentFrame` checks it before touching D3D11 state.
+- The Demo input adapter starts Engine's Win32 Escape worker before
+  archive/module/scene loading. Engine samples `VK_ESCAPE` with
+  `GetAsyncKeyState` and sets the shared atomic cancel state, so ESC is not
+  dependent on the per-frame message pump. `waitVbl` checks the request during
+  its pacing spin and `presentFrame` checks it before touching D3D11 state.
 - Engine's WndProc turns `WM_CLOSE` into `DestroyWindow`, reports `WM_DESTROY`,
   and posts `WM_QUIT`. Engine's dispatcher returns that quit result to
   `updateInput()` (called from `waitVbl` and `presentFrame` every frame).
   `updateInput` records it (`vk::requestQuit`/`quitRequested`) instead of
   dispatching - `WM_QUIT` has no window. The Demo event adapter maps key,
-  pause, and close/destroy events into existing Demo policy.
+  pause, and close/destroy events into existing Demo policy. Engine owns the
+  automation worker and message injection; Demo owns the requested Space or
+  close action and its CLI threshold.
 - The per-frame choke points (`waitVbl` in `timer.asm` - including its
   pause-park loop - and `presentFrame`) call `vk::shutdownAndExit()` when a
   quit is pending. The idempotent sequence stops/join the input and WASAPI
   workers, closes recording/readback files, releases D3D11 resources, clears
   selector state, frees the arena/archive, asks Engine to destroy the window,
-  flushes and closes the log, then calls `ExitProcess(0)`. `ExitProcess` is deliberate:
+  flushes and closes the log, then calls `ExitProcess(0)`. Worker stop status
+  is propagated through Demo adapters; roots retry once and terminate before
+  audio/window teardown if a worker still cannot stop. `ExitProcess` is deliberate:
   the demo core is still on the stack (assembly frames have no unwind info),
   so a normal return cannot reach `WinMain`'s tail. The normal tail uses the
   same `vk::shutdownAll()` sequence without the process exit.

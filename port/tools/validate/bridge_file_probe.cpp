@@ -14,7 +14,7 @@ extern "C" uint32_t asm_arena_load_internal_file(const char* name) {
     return name && name[0] == 'v' ? 0x00012340u : 0;
 }
 
-extern "C" uint8_t* asm_input_key_map() {
+extern "C" uint8_t* demo_input_key_map() {
     static uint8_t unused[128]{};
     return unused;
 }

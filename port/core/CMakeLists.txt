@@ -66,7 +66,7 @@ set(VOODKA_DEMO_PLATFORM_ASM
     ../platform/audio_lifecycle.asm
     ../platform/audio_seek_controller.asm
     ../demo/voodka/compatibility/demo_arena_services.asm
-    ../platform/bridge_pause.asm
+    ../demo/voodka/compatibility/demo_pause_policy.asm
     ../platform/bridge_application.asm
     ../platform/timer.asm
     ../platform/audio_dispatch.asm
@@ -99,9 +99,9 @@ set(VOODKA_DEMO_ASM
     ../demo/voodka/compatibility/voodka_legacy_sort_adapter.asm
     eos_replace/win32_app_host.asm
     eos_replace/win32_crash.asm
-    eos_replace/win32_input.asm
+    ../demo/voodka/compatibility/demo_input_state.asm
     eos_replace/win32_args.asm
-    eos_replace/win32_lifecycle.asm
+    ../demo/voodka/compatibility/demo_automation_policy.asm
     eos_replace/win32_shutdown.asm
     eos_replace/win32_log.asm
     eos_replace/win32_log_format.asm
@@ -208,6 +208,7 @@ target_include_directories(voodka_engine_win32 PUBLIC
 target_link_libraries(voodka_engine_win32 PUBLIC
     voodka_engine_core
     voodka_engine_window_win32
+    voodka_engine_input_win32
     d3d11 dxgi ole32 kernel32 user32 gdi32)
 add_dependencies(voodka_engine_win32 voodka_shaders)
 
@@ -429,10 +430,12 @@ set_source_files_properties(
     PROPERTIES OBJECT_DEPENDS "${_voodka_scene_catalog}")
 set_property(SOURCE
     eos_replace/win32_app_host.asm
-    eos_replace/win32_input.asm
+    ../demo/voodka/compatibility/demo_window_events.asm
+    ../demo/voodka/compatibility/demo_input_state.asm
+    ../demo/voodka/compatibility/demo_automation_policy.asm
     ../demo/voodka/timeline/bridge_progress.asm
     APPEND PROPERTY OBJECT_DEPENDS
-    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline/window_title.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_window_abi.inc")
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline/window_title.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_window_abi.inc;${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/win32/engine_input_abi.inc")
 set_source_files_properties(
     eos_replace/win32_app_host.asm
     PROPERTIES OBJECT_DEPENDS

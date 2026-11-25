@@ -186,7 +186,7 @@ uint64_t vk_timer_get_qpc_us() {
 // Production shutdown coordinator ABI. The order is owned by
 // win32_shutdown.asm; these wrappers keep each existing subsystem teardown
 // implementation unchanged and independently testable.
-void vk_shutdown_input()       { vk::inputShutdown(); }
+uint32_t vk_shutdown_input()   { return vk::inputShutdown() ? 0u : 1u; }
 void vk_shutdown_audio()       { vk::audioShutdown(); }
 void vk_shutdown_recording()   { vk::recClose(); }
 void vk_shutdown_diagnostics() { vk::diagReadbackShutdown(); }

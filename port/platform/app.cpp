@@ -10,6 +10,7 @@
 #include "demo_memory_contract.h"
 #include "timeline_api.h"
 #include "demo_entry.h"
+#include "demo_automation.h"
 #include "scene_catalog.h"
 #include "window_title.h"
 #include "engine_window.h"
@@ -57,7 +58,6 @@ extern "C" int32_t asm_voodka_arg_auto_close(void);
 #if !defined(VOODKA_REFERENCE_BUILD)
 extern "C" int asm_voodka_apply_entry_seek(void);
 extern "C" int asm_voodka_run_mode(uint8_t*, uint64_t, VoodkaDemoEntryFn);
-extern "C" int asm_lifecycle_start(void* hwnd, int32_t pauseMs, int32_t closeMs);
 extern "C" void asm_shutdown_set_window(EngineWindowHandle);
 #endif
 
@@ -73,97 +73,6 @@ HWND g_hwnd = nullptr;
 volatile LONG g_shutdownStarted = 0;
 #endif
 
-// Opt-in lifecycle automation used by the runtime gates.  It injects the
-// same window messages a user would generate, so pause/resume and close are
-// exercised through the real Win32 path instead of a private test shortcut.
-#if defined(VOODKA_REFERENCE_BUILD)
-struct AutomationState {
-    HWND hwnd = nullptr;
-    HANDLE stop = nullptr;
-    HANDLE thread = nullptr;
-    DWORD pauseAtMs = INFINITE;
-    DWORD closeAtMs = INFINITE;
-};
-AutomationState g_automation;
-
-void postSpace(HWND hwnd) {
-    constexpr LPARAM kSpaceDown = static_cast<LPARAM>(0x00390000);
-    constexpr LPARAM kSpaceUp = static_cast<LPARAM>(0xC0390000);
-    PostMessageW(hwnd, WM_KEYDOWN, VK_SPACE, kSpaceDown);
-    PostMessageW(hwnd, WM_KEYUP, VK_SPACE, kSpaceUp);
-}
-
-DWORD WINAPI automationThreadProc(void* opaque) {
-    auto* state = static_cast<AutomationState*>(opaque);
-    const ULONGLONG start = GetTickCount64();
-    bool paused = false;
-    bool resumed = false;
-    for (;;) {
-        if (WaitForSingleObject(state->stop, 5) == WAIT_OBJECT_0)
-            return 0;
-        const ULONGLONG elapsed = GetTickCount64() - start;
-        if (!paused && state->pauseAtMs != INFINITE &&
-            elapsed >= state->pauseAtMs) {
-            postSpace(state->hwnd);
-            paused = true;
-        }
-        if (paused && !resumed &&
-            elapsed >= static_cast<ULONGLONG>(state->pauseAtMs) + 1000) {
-            postSpace(state->hwnd);
-            resumed = true;
-        }
-        if (state->closeAtMs != INFINITE && elapsed >= state->closeAtMs) {
-            PostMessageW(state->hwnd, WM_CLOSE, 0, 0);
-            return 0;
-        }
-    }
-}
-
-bool startAutomation(HWND hwnd, long pauseAtMs, long closeAtMs) {
-    if (pauseAtMs < 0 && closeAtMs < 0) return true;
-    g_automation = {};
-    g_automation.hwnd = hwnd;
-    g_automation.pauseAtMs = pauseAtMs >= 0 ? static_cast<DWORD>(pauseAtMs)
-                                            : INFINITE;
-    g_automation.closeAtMs = closeAtMs >= 0 ? static_cast<DWORD>(closeAtMs)
-                                            : INFINITE;
-    g_automation.stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (!g_automation.stop) return false;
-    g_automation.thread = CreateThread(nullptr, 0, automationThreadProc,
-                                       &g_automation, 0, nullptr);
-    if (!g_automation.thread) {
-        CloseHandle(g_automation.stop);
-        g_automation.stop = nullptr;
-        return false;
-    }
-    vk::logPrint("[app] lifecycle automation: pause=%s close=%s\n",
-                 pauseAtMs >= 0 ? "enabled" : "off",
-                 closeAtMs >= 0 ? "enabled" : "off");
-    return true;
-}
-
-void stopAutomation() {
-    if (!g_automation.stop) return;
-    SetEvent(g_automation.stop);
-    if (g_automation.thread) {
-        WaitForSingleObject(g_automation.thread, INFINITE);
-        CloseHandle(g_automation.thread);
-    }
-    CloseHandle(g_automation.stop);
-    g_automation = {};
-}
-#else
-bool startAutomation(HWND hwnd, long pauseAtMs, long closeAtMs) {
-    if (!asm_lifecycle_start(hwnd, static_cast<int32_t>(pauseAtMs),
-                             static_cast<int32_t>(closeAtMs)))
-        return false;
-    vk::logPrint("[app] lifecycle automation: pause=%s close=%s\n",
-                 pauseAtMs >= 0 ? "enabled" : "off",
-                 closeAtMs >= 0 ? "enabled" : "off");
-    return true;
-}
-
-#endif
 }
 
 // ---- music module path resolution ------------------------------------------
@@ -760,11 +669,16 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
     }
     vk::diagReadbackInit(diagDir);
     if (vk::quitRequested()) vk::shutdownAndExit();
-    if (!startAutomation(hwnd, autoPauseMs, autoCloseMs)) {
+    if (!demo_automation_start(hwnd,
+                               static_cast<int32_t>(autoPauseMs),
+                               static_cast<int32_t>(autoCloseMs))) {
         vk::logPrint("[app] lifecycle automation initialization failed\n");
         vk::shutdownAll();
         return 1;
     }
+    vk::logPrint("[app] lifecycle automation: pause=%s close=%s\n",
+                 autoPauseMs >= 0 ? "enabled" : "off",
+                 autoCloseMs >= 0 ? "enabled" : "off");
 #else
     const char* musicPathValue =
         asm_voodka_resolve_music_path(musicOverride, VOODKA_REPO_ROOT);
@@ -933,8 +847,20 @@ void shutdownAll() {
         return;
 
     vk::logPrint("[app] shutting down all subsystems\n");
-    ::stopAutomation();
-    vk::inputShutdown();
+    uint32_t automation_status = demo_automation_stop();
+    if (automation_status != 0)
+        automation_status = demo_automation_stop();
+    if (automation_status != 0) {
+        vk::logPrint("[app] automation worker stop failed after retry; terminating\n");
+        ExitProcess(1);
+    }
+    uint32_t input_status = vk::inputShutdown() ? 0u : 1u;
+    if (input_status != 0)
+        input_status = vk::inputShutdown() ? 0u : 1u;
+    if (input_status != 0) {
+        vk::logPrint("[app] input worker stop failed after retry; terminating\n");
+        ExitProcess(1);
+    }
     vk::audioShutdown();
     vk::recClose();
     vk::diagReadbackShutdown();

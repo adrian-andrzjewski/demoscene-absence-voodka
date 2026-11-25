@@ -291,12 +291,14 @@ command-line acquisition, module-handle acquisition, DPI setup, and direct
 that composition root binds `DemoStart32` and passes it to generic host code
 through the `VoodkaDemoEntryFn` callback declared in `platform/demo_entry.h`;
 the shipped image does not use CRT/STL initialization. Production raw
-command-line storage, exception-filter entry, and the global Escape watchdog
-lifecycle are also implemented in
-`core/eos_replace/win32_crash.asm`, `core/eos_replace/win32_input.asm`, and
-`core/eos_replace/win32_log.asm`; crash formatting, the Escape watchdog, key
-map, input-worker lifecycle, low-level logging sink, and Demo formatting remain
-assembly-owned; the generic window and file services have Engine ownership.
+command-line storage, exception-filter entry, and log-file services are
+implemented in `core/eos_replace/win32_crash.asm` and
+`core/eos_replace/win32_log.asm`. Crash formatting, the low-level logging sink,
+and Demo formatting remain assembly-owned. `engine_input_win32.cpp` owns the
+generic Escape polling and automation workers; Demo adapters in
+`demo_input_state.asm`, `demo_pause_policy.asm`, and
+`demo_automation_policy.asm` retain key mapping and response policy. The generic
+window, input-worker, and file services have Engine ownership.
 Production arena, archive loading, Demo log formatting, progress, crash-trace,
 fixed-point float, timeline record formatting, application bridge adapters,
 and process entry remain NASM-owned. `VOODKA.exe` is linked with `/ENTRY` and
@@ -662,9 +664,9 @@ Python-based tests skip cleanly if no interpreter is found.
 | `VOODKA` window bootstrap | Engine.Platform.Win32 class registration, monitor geometry, HWND creation/focus and teardown; exact/reference roots supply policy and retain opaque handles |
 | `VOODKA` host handoff | Phase 3B.3-4 production NASM module/command-line/DPI handoff and complete host coordination; reference retains the C++ host |
 | `VOODKA` process entry | Phase 3B.6.7C.6.6 native NASM `/ENTRY`, `/NODEFAULTLIB`, direct Win32 startup, and `ExitProcess` handoff (CTest `win32.production_entry`) |
-| `VOODKA` early host services | Phase 3B.4 production NASM raw-command-line storage, exception-filter entry, and Escape watcher thread/event lifecycle |
-| `VOODKA` command-line/input bridge | Production Demo flag/value parsing, selector storage and 128-byte key map; exact and reference input adapters call Engine's main-thread message dispatcher, while the Escape watchdog remains Demo-owned pending E09b |
-| `VOODKA` lifecycle automation | Phase 3B.6 production NASM pause/close automation worker, event/thread state, message injection, join, and handle cleanup; reference retains C++ behavior |
+| `VOODKA` early host services | Phase 3B.4 production NASM raw-command-line storage and exception-filter entry; the Demo input adapter starts Engine's Escape worker before archive/module/scene loading and preserves stop status during teardown |
+| `VOODKA` command-line/input bridge | Production Demo flag/value parsing, selector storage and 128-byte key map; exact and reference input adapters use Engine's main-thread message dispatcher and input service, while Demo retains scancode, pause, and quit policy |
+| `VOODKA` lifecycle automation | Engine owns timed automation worker/event state, generic key/close message injection, join, and handle cleanup; Demo adapters retain CLI threshold and Space/close policy for exact and reference products. Each root retries a failed worker stop once and terminates before dependent teardown if it still fails |
 | `VOODKA` shutdown coordinator | Phase 3B.6.1 production NASM atomic shutdown claim, teardown ordering, window destruction, log close, and quit-to-ExitProcess handoff; reference retains C++ behavior |
 | `VOODKA` crash formatter | Phase 3B.6.2 production NASM exception-record/context formatting and log-flush handoff; reference retains the C++ formatter |
 | `VOODKA` log sink | Phase 3B.6.3 production NASM path/file/critical-section/write/flush/close sink; Phase 3B.6.4-6 NASM integer/string/pointer/fixed-float/timeline formatting and file output; reference/VIRTUAL retain C++ paths |

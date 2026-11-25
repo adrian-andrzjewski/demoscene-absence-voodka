@@ -8,7 +8,7 @@ BITS 64
 DEFAULT REL
 
 extern asm_arena_load_internal_file
-extern asm_input_key_map
+extern demo_input_key_map
 extern vk_log_printf
 
 global vk_load_internal_file
@@ -61,7 +61,7 @@ vk_key_map_copy:
         push    r13
         sub     rsp, 0x28                    ; RSP%16 == 0 at CALL
         mov     r12, rcx
-        call    asm_input_key_map
+        call    demo_input_key_map
         mov     r13, rax
         xor     ecx, ecx
 .copy_loop:

@@ -879,6 +879,7 @@ if(Python3_Interpreter_FOUND)
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_render_geometry.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_window_win32.dir/$<CONFIG>"
+                          --engine-objects "${CMAKE_BINARY_DIR}/core/engine/platform/win32/voodka_engine_input_win32.dir/$<CONFIG>"
                           --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_exact.dir/$<CONFIG>"
                           --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_reference.dir/$<CONFIG>"
                          --exact-map "${CMAKE_BINARY_DIR}/VOODKA-$<CONFIG>.map"
@@ -1209,6 +1210,19 @@ target_link_libraries(engine_window_probe PRIVATE
 add_test(NAME engine.win32_window COMMAND engine_window_probe)
 set_tests_properties(engine.win32_window PROPERTIES TIMEOUT 15)
 
+# Engine input/control workers and timed event injection run without Demo
+# policy. This probe covers worker lifetime, atomic pause state, and the normal
+# message path through a hidden real HWND.
+add_executable(engine_input_probe tools/validate/engine_input_probe.cpp)
+target_include_directories(engine_input_probe PRIVATE
+    core/engine/platform/win32)
+target_compile_definitions(engine_input_probe PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(engine_input_probe PRIVATE
+    voodka_engine_input_win32 voodka_engine_window_win32 user32 kernel32)
+add_test(NAME engine.win32_input COMMAND engine_input_probe)
+set_tests_properties(engine.win32_input PROPERTIES TIMEOUT 10)
+
 # Validation witness: exercise the production NASM arena,
 # archive discovery/loading, zeroed bump allocation, and teardown boundary.
 add_executable(win32_arena_probe
@@ -1311,8 +1325,8 @@ set_tests_properties(toolset.world_archive PROPERTIES
     TIMEOUT 10
     LABELS "area-viewers")
 
-# Validation witness: exercise the decorated vk:: input ABI
-# directly against the production NASM key map, quit state, and worker.
+# Validation witness: exercise the Demo compatibility ABI over the Engine
+# input worker and Demo-owned EOS scancode map.
 add_executable(win32_input_abi_probe
     tools/validate/win32_input_abi_probe.cpp)
 target_compile_definitions(win32_input_abi_probe PRIVATE
@@ -1326,14 +1340,30 @@ set_tests_properties(win32.input_abi PROPERTIES TIMEOUT 10)
 # exact formatted diagnostics, and the audio-pump handoff through NASM.
 add_executable(win32_pause_abi_probe
     tools/validate/win32_pause_abi_probe.cpp
-    platform/bridge_pause.asm)
+    demo/voodka/compatibility/demo_pause_policy.asm)
 target_compile_definitions(win32_pause_abi_probe PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(win32_pause_abi_probe PRIVATE
-    platform core/inc core/eos_replace)
-target_link_libraries(win32_pause_abi_probe PRIVATE kernel32)
+    platform core/inc core/eos_replace core/engine/platform/win32
+    demo/voodka/compatibility)
+target_link_libraries(win32_pause_abi_probe PRIVATE
+    voodka_engine_input_win32 kernel32)
 add_test(NAME win32.pause_abi COMMAND win32_pause_abi_probe)
 set_tests_properties(win32.pause_abi PROPERTIES TIMEOUT 10)
+
+# The reference Demo adapter shares Engine's atomic pause state but retains its
+# own diagnostics and audio-pump response. Verify both transitions directly.
+add_executable(demo_pause_reference_probe
+    tools/validate/demo_pause_reference_probe.cpp
+    demo/voodka/compatibility/demo_pause_reference.cpp)
+target_compile_definitions(demo_pause_reference_probe PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(demo_pause_reference_probe PRIVATE
+    platform core/inc core/engine/platform/win32)
+target_link_libraries(demo_pause_reference_probe PRIVATE
+    voodka_engine_input_win32 kernel32 user32)
+add_test(NAME demo.pause_reference COMMAND demo_pause_reference_probe)
+set_tests_properties(demo.pause_reference PROPERTIES TIMEOUT 10)
 
 # Validation witness: validate scene boundaries,
 # per-frame timeline calls, elapsed formatting, and transition-only logging.
@@ -2041,6 +2071,7 @@ set(VOODKA_UNIT_TESTS
     renderer.water_ripple_step
     win32.log_format
     win32.pause_abi
+    demo.pause_reference
     win32.progress_abi
     win32.application_abi
     win32.app_modes
@@ -2097,6 +2128,7 @@ set(VOODKA_INTEGRATION_TESTS
     audio.live_ring
     win32.runtime_probe
     engine.win32_window
+    engine.win32_input
     win32.crash_report
     win32.log_sink
     win32.log_api
@@ -2310,6 +2342,7 @@ add_custom_target(voodka_all_tests
 set_property(TEST
     win32.runtime_probe
     engine.win32_window
+    engine.win32_input
     d3d11.asm_probe
     d3d11.asm_present_probe
     engine.d3d11_presenter_live
@@ -2425,6 +2458,7 @@ endforeach()
 add_custom_target(voodka_area_engine
     DEPENDS voodka_engine_core voodka_engine_render
             voodka_engine_render_geometry voodka_engine_win32
+            voodka_engine_input_win32
             voodka_engine_d3d11_presenter_win32
             voodka_engine_audio_stream_win32
             voodka_engine_memory_win32_exact

@@ -7,7 +7,7 @@
 #include "demo_timeline_abi.h"
 
 extern "C" {
-void vk_shutdown_input();
+uint32_t vk_shutdown_input();
 void vk_shutdown_audio();
 void vk_shutdown_recording();
 void vk_shutdown_diagnostics();
@@ -17,7 +17,7 @@ void vk_shutdown_selectors();
 void vk_shutdown_platform();
 void vk_shutdown_log_flush();
 void vk_shutdown_log_shutdown();
-void asm_input_shutdown();
+uint32_t vk_input_shutdown_impl();
 void asm_arena_platform_shutdown();
 }
 
@@ -30,7 +30,11 @@ void mark(uint32_t id) {
 }
 }
 
-extern "C" void asm_input_shutdown() { mark(1); }
+uint32_t g_input_shutdown_status = 0;
+extern "C" uint32_t vk_input_shutdown_impl() {
+    mark(1);
+    return g_input_shutdown_status;
+}
 extern "C" void asm_arena_platform_shutdown() { mark(8); }
 
 extern "C" void vk_audio_shutdown_impl() { mark(2); }
@@ -48,7 +52,9 @@ static bool check(bool condition, const char* message) {
 }
 
 int main() {
-    vk_shutdown_input();
+    g_input_shutdown_status = 7;
+    const uint32_t input_status = vk_shutdown_input();
+    g_input_shutdown_status = 0;
     vk_shutdown_audio();
     vk_shutdown_recording();
     vk_shutdown_diagnostics();
@@ -60,7 +66,9 @@ int main() {
     vk_shutdown_log_shutdown();
 
     const uint32_t expected[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
-    bool ok = check(g_count == 10, "every shutdown adapter dispatches once");
+    bool ok = check(input_status == 7,
+                    "input shutdown adapter preserves worker-stop failure");
+    ok &= check(g_count == 10, "every shutdown adapter dispatches once");
     for (uint32_t i = 0; i < 10 && ok; ++i)
         ok &= check(g_order[i] == expected[i], "teardown service mapping/order");
     return ok ? 0 : 1;

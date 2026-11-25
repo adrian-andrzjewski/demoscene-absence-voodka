@@ -81,8 +81,8 @@ void pauseToggle();         // toggle pause (WndProc Space key-down edge)
 
 // ---- input -----------------------------------------------------------------
 // PC scancode -> pressed (1)/released(0), mirrors EOS Key_Map.
-bool inputInit(void* hwnd);       // start the global ESC watcher
-void inputShutdown();             // stop and join the watcher
+bool inputInit(void* hwnd);       // start Engine's global ESC worker
+bool inputShutdown();             // stop and join; false preserves state for retry
 int  isKeyDown(int scancode);
 void updateInput();           // pump Win32 messages; call each frame
 void keyDown(uint8_t sc);     // Win32 WndProc hook

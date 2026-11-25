@@ -12,7 +12,7 @@ namespace {
 uint8_t g_source[128]{};
 }
 
-extern "C" uint8_t* asm_input_key_map() {
+extern "C" uint8_t* demo_input_key_map() {
     return g_source;
 }
 

@@ -184,7 +184,7 @@ uint32_t vk_audio_seek_order_impl(int32_t order);
 int32_t vk_audio_self_check_impl(int32_t seconds);
 
 int32_t vk_input_init_impl(void* hwnd);
-void vk_input_shutdown_impl(void);
+uint32_t vk_input_shutdown_impl(void);
 int32_t vk_input_is_key_down_impl(int32_t scancode);
 void vk_input_update_impl(void);
 void vk_input_key_down_impl(uint8_t scancode);
@@ -283,7 +283,9 @@ void vk_platform_update_input(void);
 int32_t vk_platform_quit_requested(void);
 
 // Shutdown callbacks stop and join workers before releasing their owner.
-void vk_shutdown_input(void);
+// A nonzero input result means the worker still owns resources; the root must
+// retry once and fail fast before tearing down audio or its window.
+uint32_t vk_shutdown_input(void);
 void vk_shutdown_audio(void);
 void vk_shutdown_recording(void);
 void vk_shutdown_diagnostics(void);

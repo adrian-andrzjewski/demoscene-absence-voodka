@@ -26,8 +26,9 @@ set(VOODKA_REFERENCE_SOURCES
     timer.cpp
     ../demo/voodka/content/archive_reference.cpp
     ../demo/voodka/content/vodka_archive_view.cpp
-    input.cpp
-    pause.cpp
+    ../demo/voodka/compatibility/demo_input_reference.cpp
+    ../demo/voodka/compatibility/demo_pause_reference.cpp
+    ../demo/voodka/compatibility/demo_automation_reference.cpp
     ../demo/voodka/timeline/progress.cpp
     ../demo/voodka/compatibility/demo_compatibility_reference.cpp
     bridge.cpp

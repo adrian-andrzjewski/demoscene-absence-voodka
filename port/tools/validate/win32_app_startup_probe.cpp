@@ -113,8 +113,8 @@ extern "C" void vk_app_log_automation_failure() { mark('z'); }
 extern "C" void vk_app_log_automation(int32_t pauseMs, int32_t closeMs) {
     mark('O'); g.automationPause = pauseMs; g.automationClose = closeMs;
 }
-extern "C" int asm_lifecycle_start(void* hwnd, int32_t pauseMs,
-                                    int32_t closeMs) {
+extern "C" int demo_automation_start(void* hwnd, int32_t pauseMs,
+                                     int32_t closeMs) {
     mark('C'); g.hwnd = hwnd; g.lifecyclePause = pauseMs;
     g.lifecycleClose = closeMs; return g.lifecycleResult;
 }

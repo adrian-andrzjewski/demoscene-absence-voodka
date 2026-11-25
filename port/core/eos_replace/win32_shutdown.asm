@@ -10,7 +10,7 @@ DEFAULT REL
 
 %include "win64_abi.inc"
 
-extern asm_lifecycle_stop
+extern demo_automation_stop
 extern vk_engine_win32_window_destroy_v1
 extern vk_shutdown_input
 extern vk_shutdown_audio
@@ -39,6 +39,8 @@ asm_shutdown_started:    resd 1
 section .data
 shutdown_all_message:     db "[app] shutting down all subsystems", 10, 0
 shutdown_quit_message:    db "[app] quit requested (ESC/window close) - shutting down", 10, 0
+shutdown_automation_failure_message: db "[app] automation worker stop failed after retry; terminating", 10, 0
+shutdown_input_failure_message:      db "[app] input worker stop failed after retry; terminating", 10, 0
 
 section .text
 
@@ -70,8 +72,32 @@ asm_shutdown_all:
 
         ; Preserve the established C++ order: stop automation and input before
         ; audio, then close capture/timeline, graphics, selectors, and arena.
-        call    asm_lifecycle_stop
+        call    demo_automation_stop
+        test    eax, eax
+        jz      .automation_stopped
+        ; Engine retains any live handles on failure, so one root-level retry
+        ; is safe and does not lose ownership.
+        call    demo_automation_stop
+        test    eax, eax
+        jz      .automation_stopped
+        lea     rcx, [rel shutdown_automation_failure_message]
+        call    vk_log_printf
+        mov     ecx, 1
+        call    ExitProcess
+        int3
+.automation_stopped:
         call    vk_shutdown_input
+        test    eax, eax
+        jz      .input_stopped
+        call    vk_shutdown_input
+        test    eax, eax
+        jz      .input_stopped
+        lea     rcx, [rel shutdown_input_failure_message]
+        call    vk_log_printf
+        mov     ecx, 1
+        call    ExitProcess
+        int3
+.input_stopped:
         call    vk_shutdown_audio
         call    vk_shutdown_recording
         call    vk_shutdown_diagnostics

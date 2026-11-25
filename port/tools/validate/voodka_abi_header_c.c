@@ -8,6 +8,7 @@
 #include "engine_window_title.h"
 #include "engine_file_writer.h"
 #include "engine_window.h"
+#include "engine_input_win32.h"
 #include "demo_compatibility_abi.h"
 #include "demo_timeline_abi.h"
 #include "demo_render_contract.h"
@@ -20,6 +21,8 @@ int main(void) {
                    sizeof(EngineWindowCreateInfoV1) == 64u &&
                    offsetof(EngineWindowCreateInfoV1, event_callback) == 48u &&
                    sizeof(EngineWindowGeometryV1) == 32u &&
+                    sizeof(EngineInputAutomationConfigV1) == 32u &&
+                    offsetof(EngineInputAutomationConfigV1, window) == 24u &&
                    sizeof(VoodkaAppStartupConfig) == 64u &&
                    offsetof(VoodkaAppStartupConfig, arenaReservedPrefixBytes) == 60u &&
                    sizeof(ProcessorekNevosolekDrawArgs) == 64u &&

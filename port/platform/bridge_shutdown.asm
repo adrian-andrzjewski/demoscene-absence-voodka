@@ -7,7 +7,7 @@
 BITS 64
 DEFAULT REL
 
-extern asm_input_shutdown
+extern vk_input_shutdown_impl
 extern vk_audio_shutdown_impl
 extern vk_recording_close_impl
 extern vk_diagnostics_readback_shutdown_impl
@@ -32,7 +32,7 @@ global vk_shutdown_log_shutdown
 section .text
 
 vk_shutdown_input:
-        jmp     asm_input_shutdown
+        jmp     vk_input_shutdown_impl
 
 vk_shutdown_audio:
         jmp     vk_audio_shutdown_impl
