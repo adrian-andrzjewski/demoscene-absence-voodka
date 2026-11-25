@@ -3,7 +3,7 @@
 BITS 64
 DEFAULT REL
 
-%include "scanline_setup.inc"
+%include "shared_raster/scanline_setup.inc"
 
 %define PROBE_X1       0
 %define PROBE_Y1       4

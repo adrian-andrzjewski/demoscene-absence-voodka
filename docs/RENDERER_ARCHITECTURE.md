@@ -1071,7 +1071,7 @@ specialization; they do not establish P3/P8 full-scene parity with DOS.
 
 #### Shared setup implementation and validation
 
-[`scanline_setup.inc`](../port/core/engine/scanline_setup.inc) now provides
+[`scanline_setup.inc`](../port/demo/voodka/render/shared_raster/scanline_setup.inc) now provides
 inline NASM macros for stable ascending-Y vertex ordering, zero-height edge
 divisors, long-edge and vertical UV setup, flat-top/middle-edge initialization,
 and packed horizontal UV gradients. The UV channel count is an assembly-time

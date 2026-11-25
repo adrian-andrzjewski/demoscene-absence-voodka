@@ -375,14 +375,16 @@ set(_voodka_p4_asm_dependencies
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 set_source_files_properties(parts/p4.asm PROPERTIES
     OBJECT_DEPENDS "${_voodka_p4_asm_dependencies}")
+set(_voodka_demo_shared_scanline_setup
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render/shared_raster/scanline_setup.inc")
 set_source_files_properties(parts/p3.asm PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/scanline_setup.inc")
+    OBJECT_DEPENDS "${_voodka_demo_shared_scanline_setup}")
 set(_voodka_p8_asm_dependencies
     "${CMAKE_CURRENT_SOURCE_DIR}/parts/p8_more.asm"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/p8_mesh_plan.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/render_state.inc"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc"
-    "${CMAKE_CURRENT_SOURCE_DIR}/engine/scanline_setup.inc")
+    "${_voodka_demo_shared_scanline_setup}")
 set_source_files_properties(parts/p8.asm PROPERTIES
     OBJECT_DEPENDS "${_voodka_p8_asm_dependencies}")
 
@@ -441,7 +443,7 @@ set_source_files_properties(../demo/voodka/scenes/p6/p6.asm PROPERTIES
 set_property(SOURCE ../demo/voodka/scenes/p7/p7.asm APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/water.p7.inc;${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/p7_tablica3.asm;${CMAKE_SOURCE_DIR}/demo/voodka/render/demo_render_contract.inc")
 set_source_files_properties(../demo/voodka/scenes/p4/p4_raster.asm PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/scanline_setup.inc")
+    OBJECT_DEPENDS "${_voodka_demo_shared_scanline_setup}")
 
 # NASM include paths
 target_include_directories(voodka_demo_voodka PUBLIC

@@ -29,7 +29,7 @@ DEFAULT REL
 %include "demo_render_contract.inc"
 %include "demo_scene_ids.inc"
 %include "render_profile.inc"
-%include "scanline_setup.inc"
+%include "shared_raster/scanline_setup.inc"
 %include "p8_mesh_plan.inc"
 
 extern _screen

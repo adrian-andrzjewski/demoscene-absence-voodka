@@ -43,7 +43,7 @@ DEFAULT REL
 %include "render_state.inc"
 %include "demo_scene_ids.inc"
 %include "render_profile.inc"
-%include "scanline_setup.inc"
+%include "shared_raster/scanline_setup.inc"
 
 extern _screen
 extern _scr_Addr

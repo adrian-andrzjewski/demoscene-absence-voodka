@@ -8,7 +8,7 @@
 BITS 64
 DEFAULT REL
 
-%include "scanline_setup.inc"
+%include "shared_raster/scanline_setup.inc"
 %include "voodka_abi.inc"
 
 ; ProcessorekNevosolekDrawArgs
