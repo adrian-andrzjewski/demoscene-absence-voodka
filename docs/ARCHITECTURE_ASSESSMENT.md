@@ -110,7 +110,14 @@ Debug full builds and all five area builds pass in both configurations. The
 post-migration Release All matrix passed 168 tests with zero failures and two
 explicit skips: AVX2-only `cpu_renderer.crosscheck` checks because AVX2 is
 unavailable, and `pal.repro` because archived P3/P4/P8 OMF inputs are absent.
-Audio-enabled eight-scene playback remains open under G05.
+G05 subsequently passed supervised exact eight-scene playback on the supported
+Windows desktop: the process exited 0, audio shutdown reported zero underruns,
+and the terminal audio marker reached `0x2803`. The capture records 17,608
+presented frames, 17,585 timeline rows, and 70.17 average FPS; scene checkpoints
+and P8 outro fixtures were reviewed. This does not establish endpoint-audible
+sync, DOS hardware compatibility, or a hard real-time bound. See the
+[`ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md`](ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md)
+for artifact hashes, timing details, and open limitations. G06-G07 remain.
 
 G02b also corrected P4's packed painter key: translated camera depth is now the
 primary sort key and face offset is the secondary key. Engine's stable radix
