@@ -10,6 +10,7 @@
 #include <cstring>
 #include <iterator>
 #include <numeric>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -320,6 +321,124 @@ bool benchmarkLegacyLayerComposition() {
     return true;
 }
 
+bool benchmarkSpriteSampling() {
+    constexpr uint32_t kSourceWidth = 128;
+    constexpr uint32_t kSourceHeight = 128;
+    constexpr uint32_t kTargetWidth = 64;
+    constexpr uint32_t kTargetHeight = 50;
+    constexpr uint32_t kIterations = 12;
+    const size_t sourcePixels =
+        static_cast<size_t>(kSourceWidth) * kSourceHeight;
+    const size_t targetPixels =
+        static_cast<size_t>(kTargetWidth) * kTargetHeight;
+    std::vector<VoodkaRgba16LinearPremultiplied> source(sourcePixels);
+    std::vector<VoodkaRgba16LinearPremultiplied> initial(targetPixels);
+    std::vector<VoodkaRgba16LinearPremultiplied> target(targetPixels);
+    for (size_t pixel = 0; pixel < sourcePixels; ++pixel) {
+        const uint16_t alpha = static_cast<uint16_t>(
+            (pixel * 97u + (pixel / kSourceWidth) * 237u) & 0xffffu);
+        const uint16_t r = static_cast<uint16_t>((pixel * 313u) & 0xffffu);
+        const uint16_t g = static_cast<uint16_t>((pixel * 173u + 8191u) & 0xffffu);
+        const uint16_t b = static_cast<uint16_t>((pixel * 61u + 29017u) & 0xffffu);
+        source[pixel] = {
+            static_cast<uint16_t>(static_cast<uint32_t>(r) * alpha / 65535u),
+            static_cast<uint16_t>(static_cast<uint32_t>(g) * alpha / 65535u),
+            static_cast<uint16_t>(static_cast<uint32_t>(b) * alpha / 65535u),
+            alpha};
+    }
+    for (size_t pixel = 0; pixel < targetPixels; ++pixel)
+        initial[pixel] = {
+            static_cast<uint16_t>((pixel * 71u) & 0xffffu),
+            static_cast<uint16_t>((pixel * 113u) & 0xffffu),
+            static_cast<uint16_t>((pixel * 47u) & 0xffffu), 65535};
+
+    VoodkaSpriteAssetViewV1 asset{};
+    asset.struct_size = sizeof(asset);
+    asset.version = VOODKA_SPRITE_ASSET_VIEW_VERSION_1;
+    asset.pixels = reinterpret_cast<const uint8_t*>(source.data());
+    asset.byte_length = source.size() * sizeof(source[0]);
+    asset.content_identity = 0x5350524954454649ull;
+    asset.width = kSourceWidth;
+    asset.height = kSourceHeight;
+    asset.row_stride_bytes = kSourceWidth * sizeof(source[0]);
+    asset.pixel_format = VOODKA_SPRITE_PIXEL_RGBA16_LINEAR_PREMULTIPLIED;
+    asset.alpha_mode = VOODKA_SPRITE_ALPHA_PREMULTIPLIED;
+    asset.color_encoding = VOODKA_SPRITE_ENCODING_LINEAR;
+
+    VoodkaSpriteTargetV1 spriteTarget{};
+    spriteTarget.struct_size = sizeof(spriteTarget);
+    spriteTarget.version = VOODKA_SPRITE_TARGET_VERSION_1;
+    spriteTarget.pixels = reinterpret_cast<uint8_t*>(target.data());
+    spriteTarget.byte_length = target.size() * sizeof(target[0]);
+    spriteTarget.width = kTargetWidth;
+    spriteTarget.height = kTargetHeight;
+    spriteTarget.row_stride_bytes = kTargetWidth * sizeof(target[0]);
+    spriteTarget.pixel_format =
+        VOODKA_SPRITE_TARGET_RGBA16_LINEAR_PREMULTIPLIED;
+
+    VoodkaSpriteCommandV1 command{};
+    command.struct_size = sizeof(command);
+    command.version = VOODKA_SPRITE_COMMAND_VERSION_1;
+    command.transform[0] = 0.5;
+    command.transform[2] = 0.25;
+    command.transform[4] = 0.5;
+    command.transform[5] = 0.5;
+    command.clip_right = kTargetWidth;
+    command.clip_bottom = kTargetHeight;
+    command.source_width = kSourceWidth;
+    command.source_height = kSourceHeight;
+    command.blend_mode = VOODKA_SPRITE_BLEND_SOURCE_OVER;
+    command.coverage_mode = VOODKA_SPRITE_COVERAGE_BINARY;
+    command.depth_policy = VOODKA_SPRITE_DEPTH_DISABLED;
+    std::fill_n(command.tint_linear_rgba, 4, uint16_t{65535});
+
+    const std::array<std::pair<uint32_t, const char*>, 4> filters{{
+        {VOODKA_SPRITE_FILTER_NEAREST, "nearest"},
+        {VOODKA_SPRITE_FILTER_BILINEAR, "bilinear"},
+        {VOODKA_SPRITE_FILTER_BICUBIC_MITCHELL, "Mitchell"},
+        {VOODKA_SPRITE_FILTER_TRILINEAR, "trilinear"},
+    }};
+    for (const auto& [filter, label] : filters) {
+        command.sampler = filter;
+        const auto run = [&] {
+            for (uint32_t iteration = 0; iteration < kIterations; ++iteration) {
+                std::copy(initial.begin(), initial.end(), target.begin());
+                if (voodka::render::compositeSpriteScalarV1(
+                        asset, command, spriteTarget) !=
+                    VOODKA_SPRITE_STATUS_DRAWN)
+                    return false;
+            }
+            return true;
+        };
+        if (!run()) {
+            std::fprintf(stderr, "sprite %s sampler preflight failed\n", label);
+            return false;
+        }
+        for (uint32_t warmup = 0; warmup < 3; ++warmup)
+            if (!run()) return false;
+        std::array<double, kSamples> sampleNs{};
+        for (size_t sample = 0; sample < kSamples; ++sample) {
+            const uint64_t start = ticksNow();
+            if (!run()) return false;
+            sampleNs[sample] = ticksToNanoseconds(ticksNow() - start) /
+                               kIterations;
+        }
+        const double center = median(sampleNs);
+        const double pixelsPerFrame = static_cast<double>(targetPixels);
+        uint64_t checksum = 0;
+        for (const auto& pixel : target)
+            checksum += static_cast<uint64_t>(pixel.r) + pixel.g +
+                        pixel.b + pixel.a;
+        std::printf(
+            "sprite sampler %-9s 128x128 -> 64x50: median=%7.3f us/frame "
+            "throughput=%6.2f Mpix/s MAD=%4.1f%% checksum=%016llx\n",
+            label, center / 1.0e3, pixelsPerFrame / center * 1.0e3,
+            100.0 * medianAbsoluteDeviation(sampleNs, center) / center,
+            static_cast<unsigned long long>(checksum));
+    }
+    return true;
+}
+
 bool benchmarkLinearSourceOverSpan(uint32_t width, uint32_t height,
                                    const char* label) {
     const uint32_t pixelCount = width * height;
@@ -446,6 +565,7 @@ int main() {
                       VOODKA_SPRITE_INDEX_ADD_OFFSET, "large opaque add"}})
         if (!benchmark(workload)) return 2;
     if (!benchmarkLegacyLayerComposition()) return 3;
+    if (!benchmarkSpriteSampling()) return 4;
     for (const auto& workload : {
              std::array<uint32_t, 2>{8, 8},
              std::array<uint32_t, 2>{64, 50},
@@ -455,7 +575,7 @@ int main() {
                                 : "large premul source-over";
         if (!benchmarkLinearSourceOverSpan(
                 workload[0], workload[1], label))
-            return 4;
+            return 5;
     }
     return 0;
 }

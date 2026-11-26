@@ -94,13 +94,22 @@ coverage; no current scene requests arbitrary alpha, a new blend mode, or a
 world-space sprite depth policy.
 
 The sprite mip implementation remains independent from the enhanced geometry
-sampler's mip/filter code and cache. Sprite source-over and indexed byte kernels
-share the existing CPU/OS capability discovery, but the RGBA span kernel is
-specific to a canonical linear-premultiplied source-over workload; it does not
-share geometry's texture sampling or filter kernels. The sprite API does not
-yet expose anisotropic or EWA filtering. World-facing images should continue through the existing
-perspective-correct triangle/material route until a world-sprite adapter is
-specified. Weighted blended OIT is not implemented; stable ordered
+sampler's mip/filter code and cache. The two samplers intentionally share the
+linear transfer tables, palette color interpretation, and capability
+discovery, but retain their own filtering loops and mip caches. Geometry
+sampling consumes perspective-correct derivatives and resolves indexed
+material/shade state during rasterization; sprite sampling consumes an affine
+inverse transform and filters alpha-safe linear-premultiplied texels before
+compositing. Forcing both into one sampler would add conversions and conditional
+work to both hot loops, while the existing storage contracts are different.
+A cross-path palette-edge fixture now verifies their bilinear linear-light
+results within one RGBA8 code value when geometry shading is matched. The
+geometry filter and sprite filter workloads are benchmarked independently; the
+numbers are not presented as a direct comparison because they rasterize
+different primitives and output contracts. The sprite API does not expose
+anisotropic or EWA filtering; world-facing images should continue through the
+existing perspective-correct triangle/material route until a world-sprite
+adapter is specified. Weighted blended OIT is not implemented; stable ordered
 compositing remains the behavior for transparent sprites.
 
 ### Source map
@@ -144,6 +153,15 @@ tails. The full compositor fast-path fixture also matches the scalar output
 including clipping and row padding. These are operation-level measurements;
 no current authored scene submits this RGBA16 asset format, so they do not
 claim a whole-scene speedup.
+
+The sprite sampler benchmark uses a 128x128 linear-premultiplied image scaled
+to a clipped 64x50 target, with a warm mip cache and scalar compositor. The
+measured median times were 124.5 us nearest, 317.6 us bilinear, 1,224.0 us
+Mitchell bicubic, and 555.2 us trilinear (7 samples, 12 frames per sample).
+MAD was 1.8-8.7%. This fixture measures the affine sprite sampler end to end;
+the geometry sampler's independent stress measurements are in
+[TEXTURE_FILTERING_ARCHITECTURE.md](TEXTURE_FILTERING_ARCHITECTURE.md), and are
+not cross-compared as equivalent workloads.
 
 An enhanced no-AA scene replay measured render/resolve p95 above the 14.29 ms
 70 Hz budget for P2, P4, P5, and P8 in the recorded runs (P2 24.44/37.36 ms,
@@ -914,7 +932,7 @@ reviewable point.
 | P1 | Define versioned asset, palette/profile, command, transform, blend, layer, depth, and diagnostic POD contracts. | P0. | **Implemented.** V1 records, field validation, immutability/lifetime rules, format distinctions, static ABI sizes/offsets are in the shared header. | ABI and descriptor self-tests pass; unsupported metadata leaves targets unchanged. |
 | P2 | Implement scalar reference math, sRGB conversion, linear premultiplied storage, source-over, named modes, custom factors, tint, key, and mask. | P1. | **Implemented.** Mathematical fixtures cover transfer tables, source-over, named modes, key/mask and indexed/RGBA paths. | All reference fixtures pass with declared UNORM16 tolerances; indexed operations remain bit-exact. |
 | P3 | Implement clipped affine rasterization, subpixel inverse mapping, coverage, sampling and checked bounds. | P1-P2. | **Implemented and boundary-tested.** Double transforms, Q32.32 stepping, clipping, nearest/bilinear/bicubic/trilinear, edge coverage, and depth are covered by curated tests plus 512 seeded affine/clip cases with outer and row-padding canaries. | Keep the deterministic canary corpus; add guard-page tests if the allocator/test harness gains a portable protected-page fixture. |
-| P4 | Integrate mip/advanced sampling, bicubic, palette-epoch keys and alpha-safe filtering. | P2-P3. | **Partial.** Sprite-specific Mitchell/trilinear mip generation and an 8 MiB epoch-aware cache are implemented. Geometry filtering/cache are not shared, and sprite anisotropic/EWA are not exposed. | Add cross-path palette-edge fixtures and decide whether to share sampler code or retain and benchmark separate implementations. |
+| P4 | Integrate mip/advanced sampling, bicubic, palette-epoch keys and alpha-safe filtering. | P2-P3. | **Implemented for the sprite V1 contract.** Mitchell bicubic, linear-premultiplied trilinear mip generation, an 8 MiB palette-epoch-aware LRU cache, and alpha-safe filtering are covered. A cross-path four-color palette-edge fixture matches geometry and sprite bilinear output within one RGBA8 code value after applying the same shade. Decision: retain separate sampling loops and mip caches because triangle sampling requires perspective derivatives and indexed material/shade handling, while sprites use affine inverse mapping and premultiplied alpha; keep shared sRGB transfer tables and CPU feature discovery. Separate sprite and geometry sampler benchmarks run and are documented without claiming equivalent workloads. Anisotropic/EWA remain geometry-material features and are not exposed on sprites. | Keep cache invalidation keyed to content and palette epochs, preserve transparent-edge fixtures, and re-evaluate shared texel primitives only if a common source-format contract appears. |
 | P5 | Integrate sprite commands into enhanced preparation, layer order, palette barriers, scene color and post-filter handoff. | P0-P4. | **Implemented for RGBA commands, with scale-1 depth in eligible enhanced frames.** `vk_submit_sprite_v1` validates and records generic V1 commands alongside the palette-snapshotted legacy stream; non-depth commands preserve painter order in direct enhanced composition and compatibility-resolve fallback. Commands retain immutable source storage through preparation; indexed generic palettes are snapshotted. The 64-command bound remains. | Keep mixed legacy/generic order, alpha math, invalid-command no-op, immutable-source lifetime, and both enhanced/fallback paths covered. Add an explicit scene palette-barrier object if future generic commands need to observe multiple indexed palette epochs in one frame. |
 | P6 | Add direct/tiled execution, stable per-tile order, worker ownership and depth policy. | P3-P5. | **Implemented for enhanced RGBA commands.** Batches switch from direct serial execution to stable 32x32 bins at eight visible commands, at least 32,768 estimated pixels, and multiple workers. Tile ownership covers both color and depth; each tile replays commands in submission order. At scale 1, depth-enabled commands import the enhanced renderer's inverse-depth surface as conventional `z=1/q`, then test/write their own float depth plane. If the frame cannot use enhanced output, depth commands take the exact compatibility fallback and are discarded instead of blending with invented depth. | Keep serial/multiworker color and depth output byte-identical; test near/far ordering, clipping, tile boundaries, and scale eligibility. Tests now cover a projected opaque triangle rejecting sprites behind its imported depth while a nearer sprite remains visible. Confirm scene-specific crossover before raising the queue threshold or enabling generic command submission from authored scenes. |
 | P7 | Add measured SSE2/AVX2 kernels, shared capability dispatch and workload-aware scalar fallback. | P2-P6. | **Implemented for measured linear-premultiplied source-over spans.** A baseline SSE2 object and separately compiled AVX2 object use the indexed kernel's cached CPU/OS capability result. `compositeSpriteV1` dispatches only the validated identity-transform, nearest, binary-coverage, source-over, no-depth RGBA16-linear-premultiplied case; all other commands retain the scalar sampler/compositor. Exact tests compare scalar, SSE2, AVX2 when available, and dispatched output for 514 lengths, unaligned buffers, malformed premultiplication, tails, clipping, and row padding. The host benchmark measured 4.78x-5.14x for scene/large span workloads; authored scenes do not currently use this asset format. Geometry texture-filter kernels remain separate. | Keep backend selection guarded by the shared OS-aware capability result; preserve byte-exact scalar parity, tails, and safe fallback on machines without AVX2. Rebenchmark before expanding the fast-path predicate or claiming whole-scene gains. |
@@ -924,9 +942,11 @@ reviewable point.
 
 The checklist status is deliberately not summarized as “complete”: the reusable
 compositor, generic RGBA command submission, depth-aware stable tile execution,
-measured source-over SIMD, and legacy scene migration are implemented. Shared
-geometry/sprite sampling, broader scene fixtures, and whole-renderer
-frame-budget qualification remain open.
+measured source-over SIMD, sprite/geometry palette-edge agreement, and legacy
+scene migration are implemented. Geometry-specific anisotropic/EWA filters do
+not have a sprite adapter; broader authored RGBA sprite fixtures, matched
+pre/post whole-frame timing, memory-bandwidth profiling, and DOS hardware
+qualification remain open.
 
 ## Trade-offs, risks, and deferred work
 

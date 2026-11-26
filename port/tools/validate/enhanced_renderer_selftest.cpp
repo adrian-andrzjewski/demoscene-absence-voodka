@@ -146,6 +146,8 @@ struct PointJob {
     uint32_t color = 0;
 };
 
+double referenceShade(const VoodkaEnhancedTriangleInput& input);
+
 struct Options {
     uint32_t scale = 1;
     uint32_t zbuffer = 0;
@@ -2727,6 +2729,120 @@ bool testPaletteFilterAndShading() {
         return false;
     return check(bilinear.second == 100, "palette bilinear",
                  "filtering did not interpolate RGB palette colors before quantization");
+}
+
+bool testSpriteGeometryPaletteEdgeAgreement() {
+    g_palette.fill(0);
+    g_palette[1 * 3 + 0] = 63;
+    g_palette[2 * 3 + 1] = 63;
+    g_palette[3 * 3 + 2] = 63;
+    g_palette[4 * 3 + 0] = 63;
+    g_palette[4 * 3 + 1] = 63;
+    g_palette[4 * 3 + 2] = 63;
+    const std::array<uint8_t, 4> indices{1, 2, 3, 4};
+
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0,
+               "cross-path palette edge", "could not select RGBA output"))
+        return false;
+    const VoodkaEnhancedTextureViewV1 geometryView = makeTextureView(
+        indices.data(), indices.size(), 2, 2, 2);
+    const auto geometrySampler = makeSampler(
+        VK_ENHANCED_SAMPLER_FILTER_BILINEAR, VK_ENHANCED_WRAP_CLAMP,
+        VK_ENHANCED_WRAP_CLAMP);
+    const TriangleJob geometryJob{
+        simpleTriangle(5550, 0.5, 0.5), indices.data()};
+    const Options geometryOptions{
+        1, 0, VK_ENHANCED_FILTER_BILINEAR, 1, false, false,
+        VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    Surface geometrySurface(0);
+    if (!check(renderWithView({geometryJob}, geometryView, &geometrySampler,
+                              geometryOptions, geometrySurface),
+               "cross-path palette edge", "geometry sample failed"))
+        return false;
+    VoodkaEnhancedRgbaFrameV1 geometryFrame{};
+    if (!check(vk_enhanced_take_rgba_frame(&geometryFrame) != 0 &&
+                   geometryFrame.pixels,
+               "cross-path palette edge", "geometry RGBA frame was unavailable"))
+        return false;
+    const size_t geometryOffset = 80u * geometryFrame.row_stride + 160u * 4u;
+
+    std::array<uint8_t, 768> palette = g_palette;
+    VoodkaSpriteAssetViewV1 spriteAsset{};
+    spriteAsset.struct_size = sizeof(spriteAsset);
+    spriteAsset.version = VOODKA_SPRITE_ASSET_VIEW_VERSION_1;
+    spriteAsset.pixels = indices.data();
+    spriteAsset.byte_length = indices.size();
+    spriteAsset.content_identity = 0x50414c4544474501ull;
+    spriteAsset.width = 2;
+    spriteAsset.height = 2;
+    spriteAsset.row_stride_bytes = 2;
+    spriteAsset.pixel_format = VOODKA_SPRITE_PIXEL_INDEX8;
+    spriteAsset.alpha_mode = VOODKA_SPRITE_ALPHA_OPAQUE;
+    spriteAsset.color_encoding = VOODKA_SPRITE_ENCODING_VGA_DAC6;
+    spriteAsset.palette = palette.data();
+    spriteAsset.palette_byte_length = palette.size();
+    spriteAsset.palette_identity = 0x50414c4554544501ull;
+    spriteAsset.palette_epoch = 1;
+    spriteAsset.palette_format = VOODKA_SPRITE_PALETTE_DAC6_RGB;
+
+    VoodkaSpriteCommandV1 spriteCommand{};
+    spriteCommand.struct_size = sizeof(spriteCommand);
+    spriteCommand.version = VOODKA_SPRITE_COMMAND_VERSION_1;
+    spriteCommand.transform[0] = 1.0;
+    spriteCommand.transform[2] = -0.5;
+    spriteCommand.transform[4] = 1.0;
+    spriteCommand.transform[5] = -0.5;
+    spriteCommand.clip_right = 1;
+    spriteCommand.clip_bottom = 1;
+    spriteCommand.source_width = 2;
+    spriteCommand.source_height = 2;
+    spriteCommand.sampler = VOODKA_SPRITE_FILTER_BILINEAR;
+    spriteCommand.blend_mode = VOODKA_SPRITE_BLEND_SOURCE_OVER;
+    spriteCommand.coverage_mode = VOODKA_SPRITE_COVERAGE_BINARY;
+    const uint16_t geometryShade = static_cast<uint16_t>(std::lround(
+        referenceShade(geometryJob.input) * 65535.0));
+    std::fill_n(spriteCommand.tint_linear_rgba, 3, geometryShade);
+    spriteCommand.tint_linear_rgba[3] = 65535;
+
+    VoodkaRgba16LinearPremultiplied spritePixel{};
+    VoodkaSpriteTargetV1 spriteTarget{};
+    spriteTarget.struct_size = sizeof(spriteTarget);
+    spriteTarget.version = VOODKA_SPRITE_TARGET_VERSION_1;
+    spriteTarget.pixels = reinterpret_cast<uint8_t*>(&spritePixel);
+    spriteTarget.byte_length = sizeof(spritePixel);
+    spriteTarget.width = 1;
+    spriteTarget.height = 1;
+    spriteTarget.row_stride_bytes = sizeof(spritePixel);
+    spriteTarget.pixel_format =
+        VOODKA_SPRITE_TARGET_RGBA16_LINEAR_PREMULTIPLIED;
+    if (!check(voodka::render::compositeSpriteScalarV1(
+                   spriteAsset, spriteCommand, spriteTarget) ==
+                   VOODKA_SPRITE_STATUS_DRAWN,
+               "cross-path palette edge", "sprite bilinear sample failed"))
+        return false;
+
+    const auto& encode = voodka::render::linearQ16ToSrgb8V1();
+    const std::array<uint8_t, 4> spriteRgba{
+        encode[spritePixel.r], encode[spritePixel.g],
+        encode[spritePixel.b], encode[spritePixel.a]};
+    const uint8_t* geometryRgba = geometryFrame.pixels + geometryOffset;
+    const bool agrees = std::equal(spriteRgba.begin(), spriteRgba.end(),
+                                   geometryRgba,
+                                   [](uint8_t a, uint8_t b) {
+                                       return std::abs(static_cast<int>(a) -
+                                                       static_cast<int>(b)) <= 1;
+                                   });
+    if (!agrees)
+        std::fprintf(stderr,
+                     "[enhanced_renderer] palette edge sprite=%u,%u,%u,%u geometry=%u,%u,%u,%u\n",
+                     spriteRgba[0], spriteRgba[1], spriteRgba[2], spriteRgba[3],
+                     geometryRgba[0], geometryRgba[1], geometryRgba[2],
+                     geometryRgba[3]);
+    if (!vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED))
+        return check(false, "cross-path palette edge",
+                     "could not restore indexed output");
+    return check(agrees, "cross-path palette edge",
+                 "sprite and geometry bilinear paths disagreed at a palette edge");
 }
 
 uint16_t expectedLinearQ16(uint8_t encoded) {
@@ -8122,6 +8238,7 @@ int main(int argc, char** argv) {
           testGenericSpriteCommandSubmission() &&
           testGenericSpriteDepthAgainstGeometry() &&
           testPaletteFilterAndShading() &&
+          testSpriteGeometryPaletteEdgeAgreement() &&
           testRenderStatistics() &&
           testCoverageAA() &&
           testTileBinMemoryPreflightFallback() &&
