@@ -66,11 +66,20 @@ target_include_directories(voodka_engine_render PUBLIC
     "${CMAKE_SOURCE_DIR}/engine/core/render")
 add_library(voodka_engine_render_geometry STATIC
     ${CMAKE_SOURCE_DIR}/engine/core/render/geometry_pipeline.cpp
-    ${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_compositor.cpp)
+    ${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_compositor.cpp
+    ${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_blend_sse2.cpp
+    ${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_blend_avx2.cpp)
 target_include_directories(voodka_engine_render_geometry PUBLIC
     "${CMAKE_SOURCE_DIR}/engine/core/render")
 if(MSVC)
     target_compile_options(voodka_engine_render_geometry PRIVATE /W4)
+    set_source_files_properties(
+        ${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_blend_avx2.cpp
+        PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set_source_files_properties(
+        ${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_blend_avx2.cpp
+        PROPERTIES COMPILE_OPTIONS "-mavx2")
 endif()
 set_source_files_properties(${CMAKE_SOURCE_DIR}/engine/core/render/texture_triangle_rasterizer.asm
     PROPERTIES OBJECT_DEPENDS

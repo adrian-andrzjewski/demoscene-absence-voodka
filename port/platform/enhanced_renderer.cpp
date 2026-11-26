@@ -3306,7 +3306,7 @@ private:
             for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal) {
                 if (!active[ordinal]) continue;
                 const uint32_t status =
-                    voodka::render::compositeSpriteScalarV1(
+                    voodka::render::compositeSpriteV1(
                         assets[ordinal], commands[ordinal], target);
                 if (status != VOODKA_SPRITE_STATUS_DRAWN &&
                     status != VOODKA_SPRITE_STATUS_CLIPPED)
@@ -3410,7 +3410,7 @@ private:
                                   command.clip_bottom = std::min(
                                       command.clip_bottom, tileBottom);
                                   const uint32_t status =
-                                      voodka::render::compositeSpriteScalarV1(
+                                      voodka::render::compositeSpriteV1(
                                           contextPointer->assets[ordinal],
                                           command,
                                           *contextPointer->target);

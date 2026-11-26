@@ -320,6 +320,106 @@ bool benchmarkLegacyLayerComposition() {
     return true;
 }
 
+bool benchmarkLinearSourceOverSpan(uint32_t width, uint32_t height,
+                                   const char* label) {
+    const uint32_t pixelCount = width * height;
+    const uint32_t iterations = std::max<uint32_t>(
+        1u, static_cast<uint32_t>((1u << 20) / pixelCount));
+    std::vector<VoodkaRgba16LinearPremultiplied> source(pixelCount);
+    std::vector<VoodkaRgba16LinearPremultiplied> initial(pixelCount);
+    std::vector<VoodkaRgba16LinearPremultiplied> scalar(pixelCount);
+    std::vector<VoodkaRgba16LinearPremultiplied> dispatched(pixelCount);
+    uint32_t random = 0x42e1b37du;
+    auto next = [&]() {
+        random = random * 1664525u + 1013904223u;
+        return static_cast<uint16_t>(random >> 16);
+    };
+    for (uint32_t pixel = 0; pixel < pixelCount; ++pixel) {
+        const uint16_t sourceAlpha = next();
+        source[pixel] = {
+            static_cast<uint16_t>(
+                static_cast<uint32_t>(sourceAlpha) * next() / 65535u),
+            static_cast<uint16_t>(
+                static_cast<uint32_t>(sourceAlpha) * next() / 65535u),
+            static_cast<uint16_t>(
+                static_cast<uint32_t>(sourceAlpha) * next() / 65535u),
+            sourceAlpha};
+        const uint16_t destinationAlpha = next();
+        initial[pixel] = {
+            static_cast<uint16_t>(
+                static_cast<uint32_t>(destinationAlpha) * next() / 65535u),
+            static_cast<uint16_t>(
+                static_cast<uint32_t>(destinationAlpha) * next() / 65535u),
+            static_cast<uint16_t>(
+                static_cast<uint32_t>(destinationAlpha) * next() / 65535u),
+            destinationAlpha};
+    }
+
+    const auto runScalar = [&] {
+        std::copy(initial.begin(), initial.end(), scalar.begin());
+        for (uint32_t iteration = 0; iteration < iterations; ++iteration)
+            voodka::render::sourceOverPremultipliedSpanScalarV1(
+                reinterpret_cast<const uint8_t*>(source.data()),
+                reinterpret_cast<uint8_t*>(scalar.data()), pixelCount);
+    };
+    const auto runDispatched = [&] {
+        std::copy(initial.begin(), initial.end(), dispatched.begin());
+        for (uint32_t iteration = 0; iteration < iterations; ++iteration)
+            voodka::render::sourceOverPremultipliedSpanV1(
+                reinterpret_cast<const uint8_t*>(source.data()),
+                reinterpret_cast<uint8_t*>(dispatched.data()), pixelCount);
+    };
+    voodka::render::sourceOverPremultipliedSpanScalarV1(
+        reinterpret_cast<const uint8_t*>(source.data()),
+        reinterpret_cast<uint8_t*>(scalar.data()), pixelCount);
+    voodka::render::sourceOverPremultipliedSpanV1(
+        reinterpret_cast<const uint8_t*>(source.data()),
+        reinterpret_cast<uint8_t*>(dispatched.data()), pixelCount);
+    if (std::memcmp(scalar.data(), dispatched.data(),
+                    static_cast<size_t>(pixelCount) * sizeof(scalar[0])) != 0) {
+        std::fprintf(stderr, "%s scalar/SIMD preflight differed\n", label);
+        return false;
+    }
+
+    std::array<double, kSamples> scalarNs{};
+    std::array<double, kSamples> dispatchedNs{};
+    for (uint32_t warmup = 0; warmup < 4; ++warmup) {
+        runScalar();
+        runDispatched();
+    }
+    for (size_t sample = 0; sample < kSamples; ++sample) {
+        const auto measure = [&](const auto& function) {
+            const uint64_t start = ticksNow();
+            function();
+            return ticksToNanoseconds(ticksNow() - start);
+        };
+        if ((sample & 1u) == 0) {
+            scalarNs[sample] = measure(runScalar);
+            dispatchedNs[sample] = measure(runDispatched);
+        } else {
+            dispatchedNs[sample] = measure(runDispatched);
+            scalarNs[sample] = measure(runScalar);
+        }
+    }
+    const double scalarMedian = median(scalarNs);
+    const double dispatchedMedian = median(dispatchedNs);
+    std::array<double, kSamples> speedups{};
+    for (size_t sample = 0; sample < kSamples; ++sample)
+        speedups[sample] = scalarNs[sample] / dispatchedNs[sample];
+    const double pixelsMeasured =
+        static_cast<double>(pixelCount) * iterations;
+    std::printf(
+        "%-22s %4ux%-3u calls=%5u scalar=%7.3f ns/pixel "
+        "SSE2/AVX2-dispatch=%7.3f ns/pixel paired=%5.2fx MAD=%4.1f%%/%4.1f%%\n",
+        label, width, height, iterations,
+        scalarMedian / pixelsMeasured, dispatchedMedian / pixelsMeasured,
+        median(speedups),
+        100.0 * medianAbsoluteDeviation(scalarNs, scalarMedian) / scalarMedian,
+        100.0 * medianAbsoluteDeviation(dispatchedNs, dispatchedMedian) /
+            dispatchedMedian);
+    return true;
+}
+
 }  // namespace
 
 int main() {
@@ -346,5 +446,16 @@ int main() {
                       VOODKA_SPRITE_INDEX_ADD_OFFSET, "large opaque add"}})
         if (!benchmark(workload)) return 2;
     if (!benchmarkLegacyLayerComposition()) return 3;
+    for (const auto& workload : {
+             std::array<uint32_t, 2>{8, 8},
+             std::array<uint32_t, 2>{64, 50},
+             std::array<uint32_t, 2>{256, 200}}) {
+        const char* label = workload[0] == 8 ? "small premul source-over"
+            : workload[0] == 64 ? "scene premul source-over"
+                                : "large premul source-over";
+        if (!benchmarkLinearSourceOverSpan(
+                workload[0], workload[1], label))
+            return 4;
+    }
     return 0;
 }

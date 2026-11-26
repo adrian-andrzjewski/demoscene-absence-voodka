@@ -185,6 +185,167 @@ void testSourceOverAndBlendModes() {
           destination.b == 0 && destination.a == 65535);
 }
 
+void testSourceOverSpanSimdParity() {
+    const uint32_t backend = voodka_indexed_sprite_backend_v1();
+    CHECK(backend == VOODKA_SPRITE_SIMD_BACKEND_SSE2 ||
+          backend == VOODKA_SPRITE_SIMD_BACKEND_AVX2);
+
+    constexpr uint32_t kPixelCount = 513;
+    constexpr uint8_t kGuard = 0xa7;
+    std::vector<uint8_t> sourceBytes(
+        1u + static_cast<size_t>(kPixelCount) * 8u + 1u, kGuard);
+    std::vector<uint8_t> initialBytes(
+        3u + static_cast<size_t>(kPixelCount) * 8u + 2u, kGuard);
+    uint32_t random = 0x9367ab1du;
+    auto nextRandom = [&]() {
+        random = random * 1664525u + 1013904223u;
+        return static_cast<uint16_t>(random >> 16);
+    };
+    for (uint32_t pixel = 0; pixel < kPixelCount; ++pixel) {
+        const uint16_t alpha = nextRandom();
+        VoodkaRgba16LinearPremultiplied source{
+            static_cast<uint16_t>((static_cast<uint32_t>(alpha) * nextRandom()) /
+                                  65535u),
+            static_cast<uint16_t>((static_cast<uint32_t>(alpha) * nextRandom()) /
+                                  65535u),
+            static_cast<uint16_t>((static_cast<uint32_t>(alpha) * nextRandom()) /
+                                  65535u),
+            alpha};
+        if ((pixel % 7u) == 0) source.r = 65535;
+        const uint16_t destinationAlpha = nextRandom();
+        VoodkaRgba16LinearPremultiplied destination{
+            static_cast<uint16_t>(
+                (static_cast<uint32_t>(destinationAlpha) * nextRandom()) /
+                65535u),
+            static_cast<uint16_t>(
+                (static_cast<uint32_t>(destinationAlpha) * nextRandom()) /
+                65535u),
+            static_cast<uint16_t>(
+                (static_cast<uint32_t>(destinationAlpha) * nextRandom()) /
+                65535u),
+            destinationAlpha};
+        if ((pixel % 11u) == 0) destination.b = 65535;
+        std::memcpy(sourceBytes.data() + 1u + pixel * 8u,
+                    &source, sizeof(source));
+        std::memcpy(initialBytes.data() + 3u + pixel * 8u,
+                    &destination, sizeof(destination));
+    }
+
+    for (uint32_t count = 0; count <= kPixelCount; ++count) {
+        auto scalar = initialBytes;
+        auto sse2 = initialBytes;
+        auto dispatched = initialBytes;
+        auto avx2 = initialBytes;
+        voodka::render::sourceOverPremultipliedSpanScalarV1(
+            sourceBytes.data() + 1u, scalar.data() + 3u, count);
+        voodka::render::sourceOverPremultipliedSpanSse2V1(
+            sourceBytes.data() + 1u, sse2.data() + 3u, count);
+        voodka::render::sourceOverPremultipliedSpanV1(
+            sourceBytes.data() + 1u, dispatched.data() + 3u, count);
+        CHECK(scalar == sse2);
+        CHECK(scalar == dispatched);
+        if (backend == VOODKA_SPRITE_SIMD_BACKEND_AVX2) {
+            voodka::render::sourceOverPremultipliedSpanAvx2V1(
+                sourceBytes.data() + 1u, avx2.data() + 3u, count);
+            CHECK(scalar == avx2);
+        }
+        CHECK(std::all_of(scalar.begin(), scalar.begin() + 3,
+                          [=](uint8_t value) { return value == kGuard; }));
+        CHECK(std::all_of(scalar.end() - 2, scalar.end(),
+                          [=](uint8_t value) { return value == kGuard; }));
+    }
+
+    constexpr uint32_t kAssetWidth = 11;
+    constexpr uint32_t kAssetHeight = 5;
+    constexpr uint32_t kTargetWidth = 16;
+    constexpr uint32_t kTargetHeight = 8;
+    constexpr uint32_t kAssetStride = kAssetWidth * 8u + 3u;
+    constexpr uint32_t kTargetStride = kTargetWidth * 8u + 5u;
+    std::vector<uint8_t> assetBytes(1u + kAssetStride * kAssetHeight, 0x5d);
+    std::vector<uint8_t> initialTarget(2u + kTargetStride * kTargetHeight, 0xc3);
+    for (uint32_t y = 0; y < kAssetHeight; ++y) {
+        for (uint32_t x = 0; x < kAssetWidth; ++x) {
+            const uint16_t alpha = static_cast<uint16_t>(
+                ((x * 37u + y * 59u) & 0xffu) * 257u);
+            const VoodkaRgba16LinearPremultiplied pixel{
+                static_cast<uint16_t>(alpha / 3u),
+                static_cast<uint16_t>(alpha / 5u),
+                static_cast<uint16_t>(alpha / 7u), alpha};
+            std::memcpy(assetBytes.data() + 1u + y * kAssetStride + x * 8u,
+                        &pixel, sizeof(pixel));
+        }
+    }
+    for (uint32_t y = 0; y < kTargetHeight; ++y) {
+        for (uint32_t x = 0; x < kTargetWidth; ++x) {
+            const VoodkaRgba16LinearPremultiplied pixel{
+                static_cast<uint16_t>(x * 1800u),
+                static_cast<uint16_t>(y * 2400u),
+                static_cast<uint16_t>((x + y) * 1100u), 65535};
+            std::memcpy(initialTarget.data() + 2u + y * kTargetStride + x * 8u,
+                        &pixel, sizeof(pixel));
+        }
+    }
+
+    VoodkaSpriteAssetViewV1 asset{};
+    asset.struct_size = sizeof(asset);
+    asset.version = VOODKA_SPRITE_ASSET_VIEW_VERSION_1;
+    asset.pixels = assetBytes.data() + 1u;
+    asset.byte_length = assetBytes.size() - 1u;
+    asset.content_identity = 0x5350524954450001ull;
+    asset.width = kAssetWidth;
+    asset.height = kAssetHeight;
+    asset.row_stride_bytes = kAssetStride;
+    asset.pixel_format = VOODKA_SPRITE_PIXEL_RGBA16_LINEAR_PREMULTIPLIED;
+    asset.alpha_mode = VOODKA_SPRITE_ALPHA_PREMULTIPLIED;
+    asset.color_encoding = VOODKA_SPRITE_ENCODING_LINEAR;
+
+    VoodkaSpriteCommandV1 command{};
+    command.struct_size = sizeof(command);
+    command.version = VOODKA_SPRITE_COMMAND_VERSION_1;
+    command.transform[0] = 1.0;
+    command.transform[2] = 2.0;
+    command.transform[4] = 1.0;
+    command.transform[5] = 1.0;
+    command.clip_left = 5;
+    command.clip_top = 2;
+    command.clip_right = 11;
+    command.clip_bottom = 4;
+    command.source_x = 1;
+    command.source_y = 1;
+    command.source_width = 8;
+    command.source_height = 3;
+    command.sampler = VOODKA_SPRITE_FILTER_NEAREST;
+    command.blend_mode = VOODKA_SPRITE_BLEND_SOURCE_OVER;
+    command.coverage_mode = VOODKA_SPRITE_COVERAGE_BINARY;
+    command.depth_policy = VOODKA_SPRITE_DEPTH_DISABLED;
+    for (uint16_t& tint : command.tint_linear_rgba) tint = 65535;
+    command.source_factor = VOODKA_SPRITE_FACTOR_ONE;
+    command.destination_factor = VOODKA_SPRITE_FACTOR_ZERO;
+
+    auto scalarTargetBytes = initialTarget;
+    auto dispatchTargetBytes = initialTarget;
+    const auto makeTarget = [=](std::vector<uint8_t>& bytes) {
+        VoodkaSpriteTargetV1 target{};
+        target.struct_size = sizeof(target);
+        target.version = VOODKA_SPRITE_TARGET_VERSION_1;
+        target.pixels = bytes.data() + 2u;
+        target.byte_length = bytes.size() - 2u;
+        target.width = kTargetWidth;
+        target.height = kTargetHeight;
+        target.row_stride_bytes = kTargetStride;
+        target.pixel_format =
+            VOODKA_SPRITE_TARGET_RGBA16_LINEAR_PREMULTIPLIED;
+        return target;
+    };
+    VoodkaSpriteTargetV1 scalarTarget = makeTarget(scalarTargetBytes);
+    VoodkaSpriteTargetV1 dispatchTarget = makeTarget(dispatchTargetBytes);
+    CHECK(voodka::render::compositeSpriteScalarV1(
+              asset, command, scalarTarget) == VOODKA_SPRITE_STATUS_DRAWN);
+    CHECK(voodka::render::compositeSpriteV1(
+              asset, command, dispatchTarget) == VOODKA_SPRITE_STATUS_DRAWN);
+    CHECK(scalarTargetBytes == dispatchTargetBytes);
+}
+
 uint16_t unorm16(double value) {
     return static_cast<uint16_t>(std::lround(value * 65535.0));
 }
@@ -799,6 +960,7 @@ void testIndexedVectorWidthScalarAndAssemblyParity() {
 int main() {
     testTransferTables();
     testSourceOverAndBlendModes();
+    testSourceOverSpanSimdParity();
     testNamedBlendModeReferenceValues();
     testKeyModesAndClipping();
     testOpaqueIndexedSrgbSpecialization();

@@ -1107,6 +1107,43 @@ void sourceOverPremultiplied(
     destination.b = std::min(destination.b, destination.a);
 }
 
+void sourceOverPremultipliedSpanScalarV1(const uint8_t* source,
+                                         uint8_t* destination,
+                                         uint32_t pixelCount) noexcept {
+    if (!source || !destination) return;
+    for (uint32_t pixel = 0; pixel < pixelCount; ++pixel) {
+        VoodkaRgba16LinearPremultiplied sourceColor{};
+        VoodkaRgba16LinearPremultiplied destinationColor{};
+        const size_t offset = static_cast<size_t>(pixel) * sizeof(sourceColor);
+        std::memcpy(&sourceColor, source + offset, sizeof(sourceColor));
+        std::memcpy(&destinationColor, destination + offset,
+                    sizeof(destinationColor));
+        sourceColor.r = std::min(sourceColor.r, sourceColor.a);
+        sourceColor.g = std::min(sourceColor.g, sourceColor.a);
+        sourceColor.b = std::min(sourceColor.b, sourceColor.a);
+        destinationColor.r = std::min(destinationColor.r, destinationColor.a);
+        destinationColor.g = std::min(destinationColor.g, destinationColor.a);
+        destinationColor.b = std::min(destinationColor.b, destinationColor.a);
+        sourceOverPremultiplied(sourceColor, destinationColor);
+        std::memcpy(destination + offset, &destinationColor,
+                    sizeof(destinationColor));
+    }
+}
+
+void sourceOverPremultipliedSpanV1(const uint8_t* source,
+                                   uint8_t* destination,
+                                   uint32_t pixelCount) noexcept {
+    if (!source || !destination || pixelCount == 0) return;
+    const uint32_t backend = voodka_indexed_sprite_backend_v1();
+    if (backend == VOODKA_SPRITE_SIMD_BACKEND_AVX2) {
+        sourceOverPremultipliedSpanAvx2V1(source, destination, pixelCount);
+    } else if (backend == VOODKA_SPRITE_SIMD_BACKEND_SSE2) {
+        sourceOverPremultipliedSpanSse2V1(source, destination, pixelCount);
+    } else {
+        sourceOverPremultipliedSpanScalarV1(source, destination, pixelCount);
+    }
+}
+
 void blendPremultiplied(const VoodkaRgba16LinearPremultiplied& source,
                         VoodkaRgba16LinearPremultiplied& destination,
                         uint32_t mode, uint32_t sourceFactor,
@@ -1308,6 +1345,66 @@ uint32_t compositeSpriteScalarV1(const VoodkaSpriteAssetViewV1& asset,
         }
         rowU += duDyQ32;
         rowV += dvDyQ32;
+    }
+    return VOODKA_SPRITE_STATUS_DRAWN;
+}
+
+uint32_t compositeSpriteV1(const VoodkaSpriteAssetViewV1& asset,
+                           const VoodkaSpriteCommandV1& command,
+                           VoodkaSpriteTargetV1& target) noexcept {
+    const bool identityTranslation =
+        command.transform[0] == 1.0 && command.transform[1] == 0.0 &&
+        command.transform[3] == 0.0 && command.transform[4] == 1.0 &&
+        std::trunc(command.transform[2]) == command.transform[2] &&
+        std::trunc(command.transform[5]) == command.transform[5];
+    bool fastEligible =
+        asset.pixel_format ==
+            VOODKA_SPRITE_PIXEL_RGBA16_LINEAR_PREMULTIPLIED &&
+        asset.alpha_mode == VOODKA_SPRITE_ALPHA_PREMULTIPLIED &&
+        asset.color_encoding == VOODKA_SPRITE_ENCODING_LINEAR &&
+        target.pixel_format ==
+            VOODKA_SPRITE_TARGET_RGBA16_LINEAR_PREMULTIPLIED &&
+        command.sampler == VOODKA_SPRITE_FILTER_NEAREST &&
+        command.blend_mode == VOODKA_SPRITE_BLEND_SOURCE_OVER &&
+        command.coverage_mode == VOODKA_SPRITE_COVERAGE_BINARY &&
+        command.depth_policy == VOODKA_SPRITE_DEPTH_DISABLED &&
+        command.flags == 0 && identityTranslation;
+    for (uint16_t tint : command.tint_linear_rgba)
+        fastEligible = fastEligible && tint == kUnorm16One;
+
+    if (!fastEligible || !validAsset(asset) || !validTarget(target) ||
+        !validCommand(asset, command, target) ||
+        addressRangesOverlap(asset.pixels, asset.byte_length,
+                             target.pixels, target.byte_length) ||
+        (target.depth && addressRangesOverlap(
+            asset.pixels, asset.byte_length,
+            target.depth, target.depth_byte_length)))
+        return compositeSpriteScalarV1(asset, command, target);
+
+    double inverse[4]{};
+    Bounds bounds{};
+    const uint32_t boundsStatus = compositeBounds(command, target,
+                                                   bounds, inverse);
+    if (boundsStatus != VOODKA_SPRITE_STATUS_DRAWN) return boundsStatus;
+    const int64_t originX = static_cast<int64_t>(command.transform[2]);
+    const int64_t originY = static_cast<int64_t>(command.transform[5]);
+    const uint32_t sourceX = command.source_x + static_cast<uint32_t>(
+        static_cast<int64_t>(bounds.left) - originX);
+    const uint32_t sourceY = command.source_y + static_cast<uint32_t>(
+        static_cast<int64_t>(bounds.top) - originY);
+    const uint32_t width = static_cast<uint32_t>(bounds.right - bounds.left);
+    const uint32_t height = static_cast<uint32_t>(bounds.bottom - bounds.top);
+    const size_t sourcePixelBytes =
+        sizeof(VoodkaRgba16LinearPremultiplied);
+    for (uint32_t row = 0; row < height; ++row) {
+        const uint8_t* source = asset.pixels +
+            static_cast<size_t>(sourceY + row) * asset.row_stride_bytes +
+            static_cast<size_t>(sourceX) * sourcePixelBytes;
+        uint8_t* destination = target.pixels +
+            static_cast<size_t>(bounds.top + static_cast<int32_t>(row)) *
+                target.row_stride_bytes +
+            static_cast<size_t>(bounds.left) * sourcePixelBytes;
+        sourceOverPremultipliedSpanV1(source, destination, width);
     }
     return VOODKA_SPRITE_STATUS_DRAWN;
 }

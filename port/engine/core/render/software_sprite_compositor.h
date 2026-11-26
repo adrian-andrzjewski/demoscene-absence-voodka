@@ -194,6 +194,25 @@ const std::array<uint8_t, 65536>& linearQ16ToSrgb8V1() noexcept;
 uint16_t multiplyUnorm16(uint16_t a, uint16_t b) noexcept;
 void sourceOverPremultiplied(const VoodkaRgba16LinearPremultiplied& source,
                              VoodkaRgba16LinearPremultiplied& destination) noexcept;
+/* Exact source-over span kernels for contiguous linear-premultiplied pixels.
+ * The dispatched form selects the existing SSE2/AVX2 capability result;
+ * scalar remains the bit-exact reference and handles tails in both kernels. */
+void sourceOverPremultipliedSpanScalarV1(
+    const uint8_t* source,
+    uint8_t* destination,
+    uint32_t pixelCount) noexcept;
+void sourceOverPremultipliedSpanSse2V1(
+    const uint8_t* source,
+    uint8_t* destination,
+    uint32_t pixelCount) noexcept;
+void sourceOverPremultipliedSpanAvx2V1(
+    const uint8_t* source,
+    uint8_t* destination,
+    uint32_t pixelCount) noexcept;
+void sourceOverPremultipliedSpanV1(
+    const uint8_t* source,
+    uint8_t* destination,
+    uint32_t pixelCount) noexcept;
 void blendPremultiplied(const VoodkaRgba16LinearPremultiplied& source,
                         VoodkaRgba16LinearPremultiplied& destination,
                         uint32_t mode, uint32_t sourceFactor,
@@ -201,6 +220,11 @@ void blendPremultiplied(const VoodkaRgba16LinearPremultiplied& source,
 uint32_t compositeSpriteScalarV1(const VoodkaSpriteAssetViewV1& asset,
                                  const VoodkaSpriteCommandV1& command,
                                  VoodkaSpriteTargetV1& target) noexcept;
+/* Workload-dispatched enhanced compositor. The scalar entry point above
+ * remains the mathematical oracle and fallback for unsupported combinations. */
+uint32_t compositeSpriteV1(const VoodkaSpriteAssetViewV1& asset,
+                           const VoodkaSpriteCommandV1& command,
+                           VoodkaSpriteTargetV1& target) noexcept;
 /* Validates immutable asset/command metadata and computes whether its affine
  * bounds intersect a target extent. CLIPPED is a valid command result. */
 uint32_t validateSpriteCommandScalarV1(
