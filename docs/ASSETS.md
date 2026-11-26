@@ -11,6 +11,12 @@ the release `VOODKA.EXE`).
 consumption semantics, port parity) see `ASSET_FORMATS.md`.** This file is
 the index map + recovery notes.
 
+For a directly browseable, lossless indexed-PNG export of runtime art, legacy
+source images, palettes, and animation frames, see
+[`2D_ASSET_CATALOG.md`](2D_ASSET_CATALOG.md) and the offline
+[2D gallery](../assets/2d/index.html). The converter preserves all original
+files and records source/output hashes in its manifest.
+
 ## Archive format (`vodka.dat`)
 
 ```
@@ -197,14 +203,22 @@ includes that TASM turned into raw 6-bit bytes). It requires explicit
 `--source-root` and `--output-dir` arguments. For example, use
 `port/build/Release/generated/palettes` as the output directory so recovered
 files stay in the build tree; `pal.repro` does the same under
-`port/build/<config>/tests/pal_extract`. The committed recovered `.pal` inputs
-remain under `port/data/pal/`; runtime palette tables are under
-`port/demo/voodka/content/palettes/`.
+`port/build/<config>/tests/pal_extract`. The original OBJ inputs are not in
+this checkout, so OBJ re-extraction cannot currently run and `pal.repro` is
+skipped. The port's committed raw palette inputs are under `port/data/pal/`;
+the palette tables used by the runtime are under
+`port/demo/voodka/content/palettes/`. The 2D catalog swatches the palette
+files present in these locations and records their exact source paths.
 
 ## Generated / source-of-truth assets elsewhere in the tree
 
-- `CODE/FLI/` + `CODE/FLI/CLAT/` - GIF/FLC eye-animation art sources and the
-  dumped key frames that became `klatki.dat`/`s2.dat`-style anim blobs.
+- `CODE/FLI/` + `CODE/FLI/CLAT/` - 36 320x200 GIF art sheets, two 36-frame
+  64x64 FLC sequences, distinct raw K and CLAT frame sets, CEL containers,
+  palettes, and the raw 36-frame stack. Their exact identities and conversion
+  are documented in `ASSET_FORMATS.md` §9 and the 2D catalog.
+- `CODE/P2/T001.CEL` - 256x128 CEL source with an embedded 768-byte RGB6
+  palette and raw pixel plane. The embedded palette matches `P2/T001.PAL`;
+  the pixel plane matches `P2/T001.DAT`.
 - `CODE/DATAS/` - **compile-time mesh includes** (text `dw` rows → raw word
   tables in the part OBJs), NOT in vodka.dat. Consumed: oko + szklo (P1)
   (`shape3`/`constr3`, 602 v/1156 f), tunel + wygibasy (P3) (`log_s`/`log_c`, 341/646), processorek Nevosolek (P4)
@@ -233,14 +247,23 @@ remain under `port/data/pal/`; runtime palette tables are under
   DIAMOND at 44,000 Hz; played by the dedicated NASM tracker/mixer and
   WASAPI worker in the shipped port. libxmp is used only by the reference
   oracle and host-side audio comparisons.
-- `NFO/FO.TXT` - binary block-structured data (font/ANSI), not recovered as
-  text; not used by the demo itself.
+- `NFO/FO.TXT` - NUL/CP437-full-block text drawing (27 rows, up to 80
+  columns), exported as a monochrome PNG. It is not an in-demo font. The
+  separate `VOODKA.NFO` is CP437 information text and is previewed as HTML.
 
 ## Not recoverable / notes
 
-- No asset is unrecoverable: every runtime file exists in `DANE/`, and every
-  compile-time palette was recovered from the shipped OBJs.
-- `CODE/WATER/*.DAT` are truncated older scraps (e.g. `OBRAZEK.DAT` 6,524 B);
-  the authoritative copies are the DANE ones inside the archive.
-- Same-name files elsewhere differ in content (`CODE/FLI/2` vs
-  `DANE/KLATKI.DAT`; `P2/T001.DAT` vs `DANE/T001.DAT`) - always trust DANE.
+- Every 2D bitmap, sprite, frame, and palette source identified in the working
+  source tree is exported or explicitly classified in `assets/2d/manifest.json`.
+  Effect-state arrays, camera paths, placeholders, and 3D objects are not
+  presented as 2D images.
+- `CODE/WATER/*.DAT` are truncated older scraps (for example
+  `OBRAZEK.DAT` is 6,524 B). Their complete rows and trailing fragments are
+  browseable separately; the complete runtime copies are in DANE.
+- `CODE/P6/MAPA.DAT` is a 5,999-byte partial copy of the 128x128 DANE lookup
+  table; the available bytes are exported without padding.
+- Matching names do not imply matching bytes. The CLAT frame stack matches
+  DANE `KLATKI.DAT`; root `CODE/FLI/K*.DAT` instead matches `CODE/FLI/2` and
+  DANE `S2.DAT`. `CODE/P2/BAQ/T001.DAT` matches DANE `T001.DAT`, while
+  `CODE/P2/T001.DAT` differs. All source variants remain separate in the
+  catalog.

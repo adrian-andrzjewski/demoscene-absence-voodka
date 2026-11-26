@@ -697,35 +697,51 @@ undefined memory.
 
 ## 9. Source art pipeline (`CODE/FLI/`)
 
-The `CODE/FLI/` directory holds the raw art sources that became the packed
-sun/eye animation blobs (§3.4 `klatki.dat` idx 16 / `s2.dat` idx 23):
+The repository contains several related-looking but byte-distinct eye-art
+representations. The generated offline browser catalog is
+[`assets/2d/index.html`](../assets/2d/index.html); its converter and exactness
+rules are in [`2D_ASSET_CATALOG.md`](2D_ASSET_CATALOG.md). Source files remain
+unchanged.
 
-- **`EYE_AN01..36.GIF`** (36 files): 64×64 GIF frames of the eye animation.
-  These were dumped to raw `.DAT` frames (K1..K36.DAT, each 4,096 B = 64×64
-  8-bit indexed) and concatenated into `klatki.dat` (swiatynia city (P2) sun, idx 16) and
-  `s2.dat` (tunel + wygibasy (P3) sun, idx 23). Each `.DAT` has an accompanying `.PAL`
-  (768 B, per-frame palette — some frames share palette-only files).
-- **`K1..K36.DAT`** (36 × 4,096 B): raw 64×64 indexed pixel dumps, the
-  primary frames.
-- **`K1..K36.PAL`** (36 × 768 B): per-frame palettes (31 `K*.PAL` + 5
-  `EYE_AN15..19.PAL` palette-only files).
-- **`CLAT/K1..K36.DAT`** (36 × 4,096 B): the same frames as raw pixel
-  extractions — the **authoritative source** for the packed animation blobs.
-- **`CLAT/K1..K36.CEL`** (36 × 4,896 B): Autodesk Animator CEL frames;
-  **not RLE as previously guessed**. 4,896 = 4,096 pixels + 768 palette
-  + 32-byte header. Hex-verified from K1.CEL: first 8 bytes
-  `19 91 40 00 40 00 00 00` — byte 0 = `0x19` (header size? not 0x0A), bytes
-  2-3/4-5 = width/height `0x0040` = 64, not the textbook 8-byte CEL header
-  `width:u16,height:u16,xoff:s16,yoff:s16`. Constant 4,896-B size across all
-  36 files confirms **raw, not RLE**.
-- **`EYE_ANI.FLC` / `EYE_AN2.FLC`** (~46 KB each): Autodesk Animator FLC
-  animations — the sequence containers. **Not consumed by the demo at
-  runtime.**
-- **`AA.CFG`** (84 B): Autodesk Animator config file. Not consumed.
-- **`2`** (147,456 B = 36 × 4,096): raw dump of the first animation sequence
-  — the concatenation source, matching `klatki.dat`/`s2.dat` size.
+- **`EYE_AN01..36.GIF`**: 36 single-frame indexed GIF art sheets, each 320×200.
+  They are not individual 64×64 animation frames. The exporter preserves each
+  complete canvas, embedded palette, and any GIF transparency without
+  resizing or dithering.
+- **`EYE_ANI.FLC` / `EYE_AN2.FLC`**: Autodesk FLC files. Both headers declare
+  36 frames at 64×64, 8-bit indexed color, with a 71 ms frame delay. The
+  palettes are encoded in the FLC chunk streams; the catalog decodes every
+  frame and records the resulting per-frame index plane and effective 8-bit
+  palette. These files are not consumed by the runtime demo.
+- **`K1..K36.DAT`**: 36 headerless 64×64 index planes (4,096 bytes each).
+  They are paired with 31 `K*.PAL` files (`K1..K14` and `K20..K36`); frames
+  15–19 use `EYE_AN15..19.PAL`. All are 768-byte RGB6 palettes. Each frame is
+  exported using its paired palette.
+- **`CLAT/K1..K36.DAT`**: a second, distinct set of 36 headerless 64×64
+  planes. None of the 36 planes matches the same-numbered root `K*.DAT`.
+  Concatenating the CLAT files reproduces DANE `KLATKI.DAT` byte-for-byte
+  (SHA-256
+  `8e5b12ecc8925a0c95e369a6c662a6491b7523bdac91ea0be25082a46817e949`).
+- **`CLAT/K1..K36.CEL`**: 4,896-byte Autodesk CEL-style records, not RLE:
+  32-byte header, 768-byte RGB6 palette at offsets 32–799, then 4,096 pixels
+  at offsets 800–4895. Bytes 2–5 give width and height. For K1 the header
+  begins `19 91 40 00 40 00 00 00`; the dimensions are 64×64. Every CEL pixel
+  plane matches its same-numbered CLAT `.DAT`. None of the 36 embedded CEL
+  palettes equals the root K sidecar palette. The exporter uses the embedded
+  CEL palette for the CLAT pixels.
+- **`CODE/FLI/2`**: one 147,456-byte raw stack of 36 64×64 planes. Its bytes
+  match DANE `S2.DAT` exactly (SHA-256
+  `220e2791b2fdb866c90e7921f1e41637f46cf37c5759fd54570d3c0ade784b3c`),
+  not DANE `KLATKI.DAT`. The runtime P3 blitter treats index `0x60` as
+  transparent; the catalog applies that key only to this P3 sprite stack.
+- **`CODE/P2/T001.CEL`** is another CEL-style container, at 256×128. It has
+  the same 32-byte header + 768-byte RGB6 palette + raw-pixel-plane layout.
+  Its embedded palette equals `CODE/P2/T001.PAL`, and its pixel bytes equal
+  `CODE/P2/T001.DAT`.
+- **`AA.CFG`** is an Autodesk Animator configuration file, not pixel data.
 
-**Pipeline:** GIF/FLC → Autodesk Animator → per-frame CEL + raw
-`.DAT`/`.PAL` → concatenate the raw frames → `klatki.dat`/`s2.dat` in
-DANE/ → packed into vodka.dat. Nothing in FLI/ is read at runtime; it is
-the recoverable source art for the animation blobs.
+The reproducible identity checks distinguish the source families rather than
+assuming that equal dimensions or filenames mean equal content. Source-file
+hashes and each exported frame's pixel and palette hashes are stored in the
+machine-readable manifest. The index 16 `klatki.dat` and index 23 `s2.dat`
+runtime stacks are both exported frame-by-frame with their scene palette
+semantics.

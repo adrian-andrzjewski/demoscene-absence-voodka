@@ -29,6 +29,8 @@ holds the reconstruction and validation notes for the active port.
 | [`PORTING_NOTES.md`](PORTING_NOTES.md) | Architecture, ABI, memory model, and hard-won invariants |
 | [`ASSET_FORMATS.md`](ASSET_FORMATS.md) | reconstructed binary formats and color pipeline |
 | [`ASSETS.md`](ASSETS.md) | the 76-entry archive inventory |
+| [`2D_ASSET_CATALOG.md`](2D_ASSET_CATALOG.md) | source-grounded 2D format findings, lossless indexed-PNG export, and validation |
+| [Offline 2D gallery](../assets/2d/index.html) | 468 generated PNG previews and palette swatches |
 | [`WORLD_ARCHITECTURE.md`](WORLD_ARCHITECTURE.md) | swiatynia city and torus ustep village worlds |
 | [`P4_P8_SCENES.md`](P4_P8_SCENES.md) | processorek Nevosolek and nad czerwonym lampa scene reconstruction |
 | [`KNOWN_DIFFERENCES.md`](KNOWN_DIFFERENCES.md) | measured port differences and validation notes |

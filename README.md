@@ -431,6 +431,10 @@ turning it into a black box:
   viewer.
 - `frames2img.exe` converts `frames.raw` from `--record` into PNG frames for
   phase-aligned visual comparison.
+- [`assets/2d/index.html`](assets/2d/index.html) browses the recovered 2D
+  textures, screens, sprites, palette swatches, and source-animation frames as
+  indexed PNGs. `docs/2D_ASSET_CATALOG.md` describes the formats and rebuild
+  command.
 - `vodka_pack`, `world_pack`, `tabl2nasm`, `extract_v3d`, palette extractors,
   and the `*_selftest.exe` programs expose the data and format pipeline used
   during reconstruction.
