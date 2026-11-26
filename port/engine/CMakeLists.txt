@@ -31,6 +31,7 @@ set(VOODKA_ENGINE_MATH_ASM
 )
 set(VOODKA_ENGINE_RENDER_ASM
     ${CMAKE_SOURCE_DIR}/engine/core/render/texture_triangle_rasterizer.asm
+    ${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_blit.asm
 )
 set(VOODKA_ENGINE_CORE_ASM
     ${VOODKA_ENGINE_AUDIO_ASM}
@@ -64,7 +65,8 @@ target_include_directories(voodka_engine_render PUBLIC
     "${CMAKE_SOURCE_DIR}/engine/core"
     "${CMAKE_SOURCE_DIR}/engine/core/render")
 add_library(voodka_engine_render_geometry STATIC
-    ${CMAKE_SOURCE_DIR}/engine/core/render/geometry_pipeline.cpp)
+    ${CMAKE_SOURCE_DIR}/engine/core/render/geometry_pipeline.cpp
+    ${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_compositor.cpp)
 target_include_directories(voodka_engine_render_geometry PUBLIC
     "${CMAKE_SOURCE_DIR}/engine/core/render")
 if(MSVC)
@@ -73,6 +75,9 @@ endif()
 set_source_files_properties(${CMAKE_SOURCE_DIR}/engine/core/render/texture_triangle_rasterizer.asm
     PROPERTIES OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc;${CMAKE_SOURCE_DIR}/engine/core/render/texture_triangle_rasterizer.h")
+set_source_files_properties(${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_blit.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_compositor.inc;${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_compositor.h")
 set_source_files_properties(${VOODKA_ENGINE_MATH_KERNEL_ASM} PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/engine/core/math/engine_math_abi.inc")
 set_source_files_properties(

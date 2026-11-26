@@ -1,4 +1,5 @@
 #include "aa_post_filter.h"
+#include "software_sprite_compositor.h"
 
 #include <algorithm>
 #include <array>
@@ -9,40 +10,12 @@ namespace voodka::render {
 namespace {
 
 const std::array<uint16_t, 256>& srgbToLinearQ16() {
-    static const std::array<uint16_t, 256> table = [] {
-        std::array<uint16_t, 256> result{};
-        for (uint32_t i = 0; i < result.size(); ++i) {
-            const double encoded = static_cast<double>(i) / 255.0;
-            const double linear = encoded <= 0.04045
-                ? encoded / 12.92
-                : std::pow((encoded + 0.055) / 1.055, 2.4);
-            result[i] = static_cast<uint16_t>(
-                std::lround(linear * 65535.0));
-        }
-        return result;
-    }();
-    return table;
+    return voodka::render::srgbToLinearQ16V1();
 }
 
 uint8_t linearQ16ToSrgb8(uint32_t value) {
-    static const std::array<uint8_t, 65536> table = [] {
-        std::array<uint8_t, 65536> result{};
-        const auto& linear = srgbToLinearQ16();
-        uint32_t high = 0;
-        for (uint32_t value = 0; value < result.size(); ++value) {
-            while (high < 255u && linear[high] < value) ++high;
-            if (high == 0) {
-                result[value] = 0;
-                continue;
-            }
-            const uint32_t lowDistance = value - linear[high - 1u];
-            const uint32_t highDistance = linear[high] - value;
-            result[value] = static_cast<uint8_t>(
-                lowDistance <= highDistance ? high - 1u : high);
-        }
-        return result;
-    }();
-    return table[std::min(value, 65535u)];
+    return voodka::render::linearQ16ToSrgb8V1()[
+        std::min(value, 65535u)];
 }
 
 uint32_t luma(const uint8_t* pixel) {

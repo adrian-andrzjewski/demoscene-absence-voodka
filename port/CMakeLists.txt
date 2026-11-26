@@ -481,6 +481,27 @@ set_tests_properties(cpu_renderer.crosscheck PROPERTIES SKIP_RETURN_CODE 77)
 
 # Enhanced CPU renderer acceptance: near/frustum clipping, edge ownership,
 # perspective UVs, depth, palette filtering, supersampling, and worker stability.
+add_executable(software_sprite_compositor_selftest
+    tools/validate/software_sprite_compositor_selftest.cpp)
+target_include_directories(software_sprite_compositor_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(software_sprite_compositor_selftest PRIVATE
+    voodka_engine_render_geometry voodka_engine_render)
+add_test(NAME software_sprite_compositor.unit
+    COMMAND software_sprite_compositor_selftest)
+
+# Paired Release microbenchmark for the bounded indexed sprite kernel. It is
+# opt-in/manual because timings are host-specific and never gate correctness.
+add_executable(software_sprite_compositor_bench
+    tools/validate/software_sprite_compositor_bench.cpp)
+target_compile_definitions(software_sprite_compositor_bench PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(software_sprite_compositor_bench PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(software_sprite_compositor_bench PRIVATE
+    voodka_engine_render_geometry voodka_engine_render kernel32)
+
 add_executable(enhanced_renderer_selftest
     tools/validate/enhanced_renderer_selftest.cpp
     platform/enhanced_renderer.cpp
@@ -498,7 +519,7 @@ target_include_directories(enhanced_renderer_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(enhanced_renderer_selftest PRIVATE
-    voodka_engine_render_geometry)
+    voodka_engine_render_geometry voodka_engine_render)
 add_test(NAME enhanced_renderer.unit COMMAND enhanced_renderer_selftest --serial)
 add_test(NAME enhanced_renderer.parallel
     COMMAND enhanced_renderer_selftest --parallel)
@@ -520,7 +541,7 @@ target_include_directories(aa_geometry_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/core"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(aa_geometry_selftest PRIVATE
-    voodka_engine_render_geometry)
+    voodka_engine_render_geometry voodka_engine_render)
 add_test(NAME enhanced_renderer.geometry_quality COMMAND aa_geometry_selftest)
 
 # Release benchmark for enhanced tiled rasterization; run manually because
@@ -546,10 +567,13 @@ add_executable(aa_post_filter_selftest
     tools/validate/aa_post_filter_selftest.cpp
     platform/aa_post_filter.cpp)
 target_include_directories(aa_post_filter_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/platform")
+    "${CMAKE_SOURCE_DIR}/platform"
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(aa_post_filter_selftest PRIVATE
+    voodka_engine_render_geometry)
 add_test(NAME enhanced_renderer.post_filter COMMAND aa_post_filter_selftest)
 target_link_libraries(enhanced_renderer_bench PRIVATE
-    voodka_engine_render_geometry kernel32)
+    voodka_engine_render_geometry voodka_engine_render kernel32)
 
 # Keep AVX2 code in its own object so baseline dispatch and scalar fallbacks
 # cannot acquire AVX instructions through compiler auto-vectorization.
@@ -2211,6 +2235,7 @@ set(VOODKA_UNIT_TESTS
     vrot.crosscheck
     vvis.crosscheck
     cpu_renderer.crosscheck
+    software_sprite_compositor.unit
     enhanced_renderer.unit
     enhanced_renderer.geometry_quality
     enhanced_renderer.post_filter
