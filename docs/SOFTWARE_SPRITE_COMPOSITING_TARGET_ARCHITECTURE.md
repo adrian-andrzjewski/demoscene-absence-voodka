@@ -1,0 +1,822 @@
+# Target Architecture: Software Sprite Rendering and Compositing
+
+## Executive decision
+
+Build one CPU-only 2D rendering subsystem for the enhanced renderer, with a
+shared command model and specialized scalar/SIMD kernels. Keep the classic
+renderer and its indexed framebuffer behavior as an isolated compatibility
+path. The new system should preserve the existing palette-index operations
+where they encode authored behavior, while adding a high-precision linear
+color path for sprites that request smooth transforms, real alpha, or modern
+blend modes.
+
+The target has four important properties:
+
+1. Scene code describes assets, transforms, layer order, and effects. It does
+   not implement another per-pixel sprite loop.
+2. The engine prepares and clips commands once, then routes them to a
+   scanline, tiled, indexed, or RGBA kernel based on their declared semantics.
+3. The enhanced renderer composites sprites into the same completed scene
+   image as geometry, before post-processing and presentation.
+4. Optimized kernels are accepted only against a scalar mathematical oracle
+   and repeatable end-to-end benchmarks.
+
+This is a target design, not an implementation change. The existing
+[sprite audit](SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md) is the source
+inventory and compatibility baseline for the proposal.
+
+## Existing architecture and reusable work
+
+### Current source-grounded state
+
+The current sprite/effect path is predominantly 320x200 INDEX8 plus a
+scene-owned RGB6 palette. Sprites are raw indexed frame planes with key values
+tested by scene-specific loops. P7's phase mixer is a binary nonzero-index
+select; P1/P3/P6 palette-index arithmetic and the DAC palette fades are
+different operations, not general RGB blending. The audit documents the P1-P8
+inventory, scene order, key values, and the P2/P3/P5/P8 edge-pixel invariant.
+
+There is no reusable sprite transform or source-over interface today.
+P2/P3/P4/P5/P8 retain separate keyed blitters, and P1 has a separate
+variable-sized logo path. The reference pass plan is metadata; the assembly
+scene routines still own execution. In explicit enhanced RGBA output, sprites
+written directly to the indexed target after geometry can be absent from the
+already-produced RGBA frame. See the
+[source audit](SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md#source-confirmed-limitations-and-defects).
+
+### Enhanced facilities to extend
+
+This design is an extension of existing software-renderer facilities, not a
+second geometry or texture engine:
+
+| Existing facility | Reuse in the sprite subsystem |
+| --- | --- |
+| Enhanced renderer accepts indexed textures with palette identity/epoch, immutable frame-lifetime views, wrap policy, and versioned sampler state. See [enhanced_renderer.h](../port/platform/enhanced_renderer.h#L354). | Extend the versioned texture/asset view with alpha mode and color encoding. Reuse palette epochs, content identity, validation, mip-cache invalidation, and sampler selection. Do not average palette indices. |
+| The enhanced triangle sampler already supports nearest, bilinear, trilinear, bounded anisotropy, and capped EWA; mip levels may be generated or supplied. See [sampler contract](../port/platform/enhanced_renderer.h#L423) and [TEXTURE_FILTERING_ARCHITECTURE.md](TEXTURE_FILTERING_ARCHITECTURE.md). | Route transformed sprites through the same texel sampling and palette-aware filtering implementation. A sprite transform supplies its own UV derivatives; it does not need a duplicate filter stack. |
+| The reference rasterizer has 16x16 tiles by default, a worker executor, optional depth, and tile work diagnostics. See [enhanced_renderer.cpp](../port/platform/enhanced_renderer.cpp#L64) and [tile binner](../port/platform/enhanced_tile_binner.h). | Reuse tile ownership, ordered per-tile work, worker contexts, depth storage, and frame timing. Add sprite command preparation and binning to the frame pipeline. |
+| Enhanced output supports indexed, ordered-dither, and RGBA8 sRGB modes, plus compatibility/display-RGB/linear-light color modes. See [enhanced_renderer.h](../port/platform/enhanced_renderer.h#L77) and [RGBA output contract](../port/platform/enhanced_renderer.h#L460). | Keep indexed output as the exact-style route. Add a high-precision scene-color intermediate for enhanced composition, then use the existing final output and presentation modes. |
+| Geometry antialiasing and the RGBA post-filter are configured separately. See [SOFTWARE_ANTIALIASING_ARCHITECTURE.md](SOFTWARE_ANTIALIASING_ARCHITECTURE.md). | Reuse the existing coverage/sample policy and run post-filters after all sprite and geometry layers are complete. |
+| The reference renderer has scalar, SSE2, and AVX2 filter backends. Its measurements show that automatic dispatch can correctly retain scalar when SIMD is not faster. See [TEXTURE_FILTERING_ARCHITECTURE.md](TEXTURE_FILTERING_ARCHITECTURE.md). | Use the same measured-dispatch approach. Do not assume AVX2 or a wider vector path wins for sparse, tiny sprites. |
+| The shared Engine CPU dispatcher currently exposes scalar/AVX2 selection for reusable math kernels. See [cpu_dispatch.asm](../port/engine/core/math/cpu_dispatch.asm#L1). | Consolidate feature discovery and dispatch policy with the existing reference filter backend over time; do not perform CPUID checks inside a draw loop. |
+
+The current enhanced public texture view is indexed/RGB oriented and does not
+define general sprite alpha or blend state. Add a new versioned API rather
+than changing V1 layouts consumed by NASM/C++ callers. Existing D3D11 code
+remains presentation-only; sprite sampling, rasterization, depth, and
+compositing stay on the CPU.
+
+## Architectural decisions
+
+| Decision | Choice | Reason |
+| --- | --- | --- |
+| Classic renderer | Keep the original indexed call paths unchanged. | Exact palette indices, ordering, retrace timing, and visible pixels are the compatibility contract. |
+| Enhanced sprite API | One versioned command/asset model, with indexed and RGBA backends. | Scene adapters stop owning pixel loops while retaining animation and authored order. |
+| Working color | Premultiplied linear UNORM16 RGBA for ordinary SDR compositing. | 16-bit channels give finer intermediate precision than RGBA8 while requiring half the storage of RGBA32F and avoiding per-operation 8-bit banding. |
+| HDR | Defer a general HDR target. Add RGBA16F/float only if an authored effect needs values above 1 or negative intermediates. | Current assets and palette output are SDR; a second numeric model would add conversion and SIMD complexity without current content requiring it. |
+| Sampling | Reuse the existing enhanced sampler, palette-aware mip generation, and bounded advanced filters. | The costly filter logic already exists and is validated for geometry textures. |
+| Transforms | Double precision at submission/preparation; quantize prepared screen-space increments to signed 32.32 fixed point. | High subpixel precision and repeatable raster stepping without double arithmetic per pixel. |
+| Antialiasing | Pixel-art mode stays integer-aligned/nearest. Smooth transformed sprites use the existing coverage sample policy. | These are different artistic goals; one global filter cannot satisfy both. |
+| Transparency | Stable ordered compositing is the default. Weighted blended OIT is optional and explicitly approximate. | Painter order is the intended 2D behavior; exact order-independent transparency costs more memory and is unnecessary for current sprites. |
+| Parallelism | Tile ownership with stable command order inside each tile. | Different tiles write disjoint pixels; overlapping transparent commands retain deterministic order. |
+| SIMD | Scalar oracle, SSE2 baseline on supported x64, optional AVX2; any further ISA is benchmark-gated. | Existing measurements show that SIMD can regress some workloads. |
+| Legacy palette | Palette-linked content carries a color-profile and palette epoch. Exact output keeps current DAC expansion unchanged. | Correct enhanced blending needs an explicit transfer function without silently changing the classic result. |
+
+## High-level rendering pipelines
+
+The compatibility and enhanced pipelines share asset descriptions and
+diagnostics, but not the final pixel contract.
+
+```mermaid
+flowchart LR
+    A[Raw indexed or RGBA asset] --> B[Immutable asset registry]
+    B --> C[Scene submits versioned sprite command]
+    C --> D[Validate, transform, cull, clip]
+    D --> E{Renderer route}
+    E -->|Classic or exact opt-out| F[Existing INDEX8 scene routines]
+    F --> G[INDEX8 frame plus RGB6 palette]
+    G --> H[Existing palette presenter]
+    E -->|Enhanced reference renderer| I[Prepared sprite and geometry commands]
+    I --> J[Stable tile bins and depth/layer passes]
+    J --> K[INDEX8 compatibility plane when required]
+    J --> L[Linear premultiplied RGBA16 scene color]
+    K --> M[Palette epoch resolve and ordered composite]
+    L --> M
+    M --> N[Post-AA and final encode]
+    N --> O[Existing window presenter]
+```
+
+The per-command path is:
+
+```mermaid
+flowchart TD
+    A[Asset handle and immutable view] --> B[Check extent, format, key, palette and lifetime]
+    B --> C[Build transform and conservative bounds]
+    C --> D{Target-space class}
+    D -->|2D affine| E[Inverse-map scanline or tile rasterizer]
+    D -->|World or projective plane| F[Clip and submit two perspective-correct triangles]
+    E --> G[Sample: nearest, bilinear, mip, anisotropic or EWA]
+    F --> G
+    G --> H[Apply key or mask coverage and tint]
+    H --> I[Depth test if explicitly enabled]
+    I --> J[Blend in declared color space]
+    J --> K[Linear scene-color target]
+    K --> L[Post-processing, quantization or RGBA8 sRGB encode]
+```
+
+No operation in these diagrams requires GPU rendering. The platform presenter
+only displays the completed CPU frame.
+
+## Modules, ownership, and dependencies
+
+| Module | Responsibility | Must not own |
+| --- | --- | --- |
+| Asset registry and decoder | Validate immutable source extent, format, alpha mode, palette identity/epoch, mip metadata, and content version; cache converted views by complete identity. | Scene animation, draw order, or per-frame heap allocation. |
+| Sprite command API | Accept versioned POD commands and asset handles; validate enum ranges and retain commands in frame-owned fixed-capacity/arena storage. | Pixel loops or global mutable scene state. |
+| Transform and visibility preparation | Compose local/world/camera transforms, reject singular transforms, clip to viewport/frustum, compute conservative bounds and UV/depth derivatives. | Color blending or asset decoding. |
+| 2D rasterizer | Rasterize affine sprites with top-left edge rules and fixed-point incremental UV; prepare tile spans. | Palette policy or scene timing. |
+| World-sprite adapter | Convert a camera-facing or arbitrary planar sprite to the existing clipped triangle path and perspective-correct UV attributes. | A second camera, projection, or mip/filter implementation. |
+| Sampler | Reuse nearest/bilinear/trilinear/anisotropic/EWA and palette-aware lookup/mip code; expose RGBA and indexed sampling through one typed result. | Scene selection or destination blending. |
+| Pixel conversion and color tables | Decode source transfer functions, expand DAC6 under the selected profile, apply tint, and encode the final output. Cache LUTs by profile and palette epoch. | Scene pass ordering. |
+| Blend kernels | Implement exact indexed operations, premultiplied linear source-over, named blend modes, and validated factor blending. Provide scalar reference and dispatched optimized kernels. | Asset transforms or worker scheduling. |
+| Layer/depth compositor | Execute palette barriers, opaque/cutout, transparent, and overlay passes in stable order; use optional depth according to the command. | Scene-specific animation logic. |
+| Tile executor and diagnostics | Reuse current worker pool and tile ownership; collect opt-in command, overdraw, clip, cache, and stage timing counters. | Reordering noncommutative blend operations. |
+| Demo scene adapters | Preserve P1-P8 frame choice, VBL/ModPos timing, and authored sequence; submit commands/effect kernels. | Reimplementing common sprite sampling or compositing loops. |
+| Platform output | Run post-filters after composite, perform final indexed/RGBA conversion, and hand off a completed frame. | Drawing individual sprites or using GPU blend state. |
+
+The dependency direction is Asset → Command → Preparation → Raster/Sampler →
+Blend/Layer → Output. Scene adapters call into the command API; Engine modules
+do not call back into P1-P8. The current static pass-plan metadata must become
+either a diagnostic projection of commands that actually execute or be
+retired. It must not become a competing scheduler.
+
+## Asset and command contracts
+
+### Sprite asset descriptor
+
+Assets remain immutable and row-major. Existing archive bytes do not need to
+change; descriptors attach interpretation to a bounded view.
+
+```text
+SpriteAssetV2
+  handle: AssetId
+  content_identity: uint64
+  pixel_format: INDEX8 | MASK8 | RGBA8_SRGB | RGBA16_LINEAR
+  alpha_mode: OPAQUE | COLOR_KEY | COVERAGE_MASK | STRAIGHT | PREMULTIPLIED
+  width, height, row_stride, frame_count, frame_stride: uint32
+  palette_identity, palette_epoch: uint64
+  key_index: uint8, key_enabled: uint32
+  color_encoding: VGA_DAC_COMPAT | SRGB | LINEAR
+  quality_hint: PIXEL_ART | SMOOTH_COLOR | LOOKUP_DATA
+  mip_chain: immutable optional view
+SpriteCommandV2
+  asset: AssetId; frame: uint32
+  target: SCENE_INDEX | SCENE_COLOR | AUXILIARY
+  coordinate_space: SCREEN | CAMERA | WORLD
+  transform: affine 3x3 or world 4x4
+  clip: signed integer rectangle
+  layer_id, submission_ordinal: uint32
+  sampler, wrap_u, wrap_v
+  blend_state, tint_linear_rgba
+  depth_policy: DISABLED | TEST_READ | TEST_WRITE
+  coverage: OPAQUE | KEYED | MASKED | ALPHA
+```
+
+This is a contract sketch, not a source implementation. The shipped C ABI
+should use struct_size, version, reserved-zero fields, fixed-width integers,
+and static layout assertions, following existing enhanced API conventions.
+Pointers and mip data must remain immutable until frame completion; an asset
+handle is preferable to copying raw pointers into every command.
+
+Validation rejects:
+
+- overflow in frame offset, last-row extent, or palette lookup;
+- row_stride smaller than width or frame_stride smaller than the full plane;
+- a key mode on a format without indices, or alpha metadata on an opaque view;
+- unsupported blend/filter/space enum values and nonzero reserved fields;
+- a world-space command without a valid camera and declared depth policy;
+- a nonfinite or singular transform and bounds outside representable limits.
+
+### Command batching and scene state
+
+Scene code computes animation frame, layer, and transform from its own state,
+then submits commands in original order. The renderer assigns a monotonically
+increasing frame-local ordinal. Submission is allocation-free after frame
+capacity is prepared. Commands may be grouped by adjacent compatible state to
+amortize setup, but no transparent or index-dependent command may be reordered
+across an overlapping command.
+
+Cache keys include content identity, pixel format, alpha mode, color profile,
+palette identity and epoch, and mip-generation parameters. Replacing bytes
+requires a new content identity. Palette changes invalidate only palette-
+dependent resolved/mip data, not the original indexed asset.
+
+## Coordinate transforms, rasterization, and visibility
+
+### Screen-space affine sprites
+
+The forward transform maps source edge coordinates to destination coordinates:
+
+**x_d = a x_s + c y_s + t_x**
+
+**y_d = b x_s + d y_s + t_y**
+
+For a nonsingular transform, preparation computes the inverse once. Raster
+samples are evaluated at destination pixel centers (x+0.5, y+0.5), inverse
+mapped to source space, then sent to the selected sampler. The determinant
+is ad-bc; a zero or configured near-zero determinant rejects the command.
+The transform supports fractional translation, nonuniform scale, rotation,
+reflection, and shear.
+
+Preparation transforms the four source rectangle corners, computes a
+conservative half-open integer bounding box, intersects it with the viewport
+and caller clip, and rejects empty bounds. Each row computes the first inverse
+sample and advances source U/V by fixed increments. Convert the prepared
+inverse and increments to signed 32.32 fixed point with round-to-nearest-even.
+Use checked setup arithmetic; no floating-point transform or division occurs
+per pixel.
+
+The affine quad uses a deterministic top-left edge rule so adjacent commands
+do not double-cover a shared edge. A simple axis-aligned integer opaque sprite
+may use the faster row-copy kernel after the same validation/clipping stage.
+Pixel-art policy can snap the transform origin to integer coordinates; smooth
+policy retains fractional positions.
+
+### World-space and perspective sprites
+
+World sprites are planar geometry, not a second 2D projection system. Transform
+their corners using the existing camera path, clip against the same near/far
+planes as geometry, and submit two triangles through the current enhanced
+triangle rasterizer. The shared rasterizer already performs perspective-
+correct texture interpolation and computes texture derivatives for filtering.
+The diagonal uses the same top-left rule as triangles to avoid a crack or
+double blend.
+
+A screen-space projective quadrilateral can use the same two-triangle route.
+Use a homography only if a demonstrated screen-space need cannot be expressed
+by this path. Do not implement a separate perspective-correct sprite sampler.
+
+### Clipping and culling
+
+- Reject invalid/fully transparent frame metadata and off-screen transformed
+  bounds before binning.
+- Intersect the transformed bounding box with viewport, layer clip, and
+  optional UI scissor once. Derive source start coordinates from the clipped
+  destination; do not branch on bounds for every pixel.
+- For world sprites, use frustum clipping and tile bounds before raster work.
+- Per-tile opacity summaries or sparse row spans may skip empty blocks; build
+  them at asset registration only when profiling shows value.
+- Treat clip as half-open [left,right) × [top,bottom). Signed origins are
+  valid; pointer arithmetic is formed only after the clipped rectangle is
+  inside the target.
+
+### Depth and visibility policy
+
+Screen-space sprites default to no depth test and no depth write. World sprites
+must choose one of:
+
+- **Overlay:** ignore depth and draw in the declared overlay pass.
+- **TestRead:** compare against opaque geometry depth; never modify it.
+- **TestWrite:** compare and update depth for opaque/cutout texels.
+- **TransparentTest:** compare against opaque depth but do not write; then
+  participate in stable transparent ordering.
+
+Depth uses the enhanced renderer's positive-view-depth/inverse-depth convention
+and the same tie rule as geometry. For cutout sprites, key/mask rejection
+happens before depth write. For blended sprites, depth-write is off by default.
+If a scene has no reliable geometry depth, world sprites must use the declared
+painter/layer route until that scene's depth contract is established.
+
+## Texture sampling and antialiasing
+
+### Filter policy
+
+| Filter | Selection | Correctness and cost |
+| --- | --- | --- |
+| Nearest | Default for all existing VGA/pixel-art assets and exact compatibility. | Preserves palette indices and hard pixel edges; lowest cost. Integer-aligned positions give pixel-perfect output. |
+| Bilinear | Smooth-color magnification and optional smooth subpixel sprite movement. | Four taps, visually smooth; must interpolate linear premultiplied color and coverage, never raw palette indices. |
+| Bicubic | Explicit high-quality magnification preset for authored smooth images. | Sixteen taps; use a bounded Mitchell-Netravali kernel (B=C=1/3) to limit ringing. Clamp alpha to [0,1] and premultiplied RGB to [0,alpha] after reconstruction. Do not make it the default for pixel art. |
+| Mipmapped trilinear | Isotropic minification using the existing palette-aware generated/supplied mip chain. | Prevents aliasing and reduces source bandwidth; mip levels are built in linear premultiplied color or with the existing palette-aware indexed policy. |
+| Anisotropic/EWA | Oblique or strongly anisotropic footprints when requested and within the existing quality budget. | Reuse the current bounded probes/EWA taps and deterministic fallback. Avoid a new unbounded per-pixel filter. |
+| Supersample/area | Optional quality mode for severe minification or reference capture. | High cost and temporary sample storage; allocate only under an explicit frame quality budget. |
+
+The sprite sampler derives dU/dx, dV/dx, dU/dy, and dV/dy from the inverse
+transform. The existing trilinear/anisotropic/EWA code consumes these
+footprints. Bicubic can be a sprite magnification kernel; it does not replace
+mipmap minification.
+
+### Pixel-art and smooth-sprite presets
+
+Pixel-art preset: integer-snapped origin by default, nearest filtering,
+no post-image smoothing, binary coverage, and no palette interpolation in the
+indexed backend. A scene may opt into a subpixel pixel-art mode, but nearest
+sampling can visibly step as it moves; this is an explicit trade-off.
+
+Smooth-color preset: subpixel transforms, linear-light premultiplied sampling,
+bilinear magnification, mipmapped minification, and edge coverage. Bicubic
+magnification or EWA is an explicit higher-cost quality selection. These
+presets are asset hints with per-command overrides, not a renderer-wide
+setting that forces every sprite to look alike.
+
+### Edge antialiasing and transparency boundaries
+
+For transformed sprite geometry, use the same coverage sample positions and
+frame quality policy as enhanced triangles. Coverage multiplies source alpha
+after texel sampling. An axis-aligned integer rectangle has exact full-pixel
+coverage and uses no edge-AA work.
+
+Color-key comparison occurs on the original index before palette lookup or
+filtering. A keyed texel becomes (RGB=0, alpha=0) in the enhanced sample.
+Palette-resolved non-key texels become linear RGB with alpha 1. Filtering and
+blending use premultiplied values, so the hidden RGB in a transparent texel
+cannot bleed a key-color halo into its neighbor.
+
+For indexed bilinear sampling, resolve each of the four source indices through
+the correct palette epoch, decode to linear light, premultiply by per-texel
+coverage, interpolate RGBA, then composite. Do not bilinearly average the
+index bytes. For the exact path, retain nearest indexed sampling and the
+original key test.
+
+## Color science and numeric representation
+
+### Transfer functions and palette interpretation
+
+The exact indexed presenter keeps its current expansion exactly:
+
+**display8 = floor((DAC6 × 255 + 31) / 63)**
+
+No sRGB decode, rounding, palette, or dither change is permitted in the
+classic route.
+
+Enhanced assets declare their encoding. For sRGB byte channels, decode before
+filtering or blending:
+
+- If s ≤ 0.04045, linear = s / 12.92.
+- Otherwise, linear = ((s + 0.055) / 1.055) ^ 2.4.
+
+Encode only at final output:
+
+- If linear ≤ 0.0031308, s = 12.92 × linear.
+- Otherwise, s = 1.055 × linear^(1/2.4) - 0.055.
+
+The legacy VGA6 palette requires an explicit profile. Exact output uses the
+current display mapping. Enhanced composition can select the current
+compatibility/display-RGB behavior or treat the expanded display values as
+sRGB and decode them for linear compositing. The selected profile is captured
+with the frame and palette epoch; do not silently change the profile during
+scene migration. The enhanced default for newly authored true-alpha sprites
+is linear-light compositing.
+
+### Working and storage formats
+
+| Data | Format | Role |
+| --- | --- | --- |
+| Legacy framebuffer | INDEX8, 320x200 or current internal scale | Exact color index and fallback evidence. |
+| Legacy palette | 256 × RGB6 plus monotonically increasing epoch | Scene palette and cache identity. |
+| Smooth source assets | RGBA8 sRGB straight on disk, or optional RGBA16 linear | Import format; keep straight-alpha metadata explicit. |
+| Enhanced scene color | RGBA16 UNORM linear premultiplied | Persistent LDR composition target; each channel is 0..65535. |
+| Final enhanced output | RGBA8 sRGB or requested indexed/dithered output | Post-AA input/presenter format. Alpha is preserved only if the output contract requires it. |
+| Optional depth | Existing positive-view/inverse-depth representation | Shared with world sprites; not allocated for screen-only composition. |
+
+At 320x200 one RGBA16 target is 512,000 bytes (500 KiB). At 1280x800 it is
+8,192,000 bytes (7.82 MiB). Allocate the linear target only for enhanced
+frames that need color composition or high-quality filtering; resolve once to
+the final output. Do not keep full-size copies for every sprite layer. The
+existing indexed target remains available for exact fallback and capture.
+
+UNORM16 uses integer values [0,65535]. The scalar multiply primitive is:
+
+**mul16(a,b) = floor((a × b + 32767) / 65535)**
+
+An individual UNORM16-by-UNORM16 product plus rounding bias fits in unsigned
+32-bit arithmetic; sums and multi-term blend expressions use widened or
+checked accumulators. Clamp only at operations whose declared semantics
+require saturation or at final UNORM storage. Source-over, mask, and tint do
+not clamp each input channel independently before alpha has been applied.
+
+### Premultiplied alpha and tint
+
+Convert straight-alpha source color after transfer decoding:
+
+**C_p = C_linear × A**
+
+The effective source alpha is:
+
+**A_s = A_texel × A_mask × A_primitiveCoverage × A_tint**
+
+Apply RGB tint in linear light before premultiplication or equivalently to the
+premultiplied source channels. A transparent sample is canonicalized to
+(0,0,0,0). At every premultiplied store enforce 0 ≤ RGB ≤ A for LDR source-over
+surfaces. This invariant prevents dark and colored fringes and simplifies
+blend kernels.
+
+### Dithering and indexed output
+
+Do not dither the exact renderer. Enhanced RGBA output is encoded directly and
+does not need palette quantization. If a caller requests indexed output from
+true-color composition, resolve to the frame's palette in linear color space,
+then use the existing deterministic ordered-dither policy or nearest palette
+search. Quantize once at the final boundary. Error-diffusion dithering is not
+the default because scanline dependencies impede tile parallelism and make
+replay/order contracts harder.
+
+## Blending, mixing, and compositing mathematics
+
+All RGB math is performed in the declared linear working space. Keyed and
+mask coverage are not blend modes; they determine whether/how much source
+coverage reaches the blend kernel.
+
+### Source-over
+
+Inputs are premultiplied. Let source be (Cs, As) and destination be (Cd, Ad):
+
+**Aout = As + Ad × (1 - As)**
+
+**Cout = Cs + Cd × (1 - As)**
+
+This is the native fast path. For straight-alpha public inputs, convert once
+on asset load or sampler output. Do not store straight alpha in the
+compositing target.
+
+### Named blend modes
+
+For multiply, screen, overlay, soft-light, hard-light, minimum, maximum, and
+difference, evaluate the blend function B on unassociated linear colors, then
+use the standard source-over blend-mode composition:
+
+**Cout = (1 - As) × Cd_p + (1 - Ad) × Cs_p + As × Ad × B(Cd, Cs)**
+
+**Aout = As + Ad × (1 - As)**
+
+Here Cd and Cs are unassociated linear RGB, and Cd_p/Cs_p are their
+premultiplied forms. For each channel in [0,1]:
+
+| Mode | Blend function B(backdrop, source) |
+| --- | --- |
+| Multiply | backdrop × source |
+| Screen | backdrop + source - backdrop × source |
+| Overlay | 2 × backdrop × source when backdrop ≤ 0.5; otherwise 1 - 2 × (1 - backdrop) × (1 - source). |
+| Hard-light | Overlay with the branch selected by source ≤ 0.5. |
+| Soft-light | W3C soft-light curve; use the cubic D(backdrop) below 0.25 and sqrt(backdrop) otherwise. |
+| Minimum / maximum | min(backdrop, source) / max(backdrop, source). |
+| Difference | abs(backdrop - source). |
+
+Soft-light uses:
+
+- For source ≤ 0.5: B = backdrop - (1 - 2×source) × backdrop × (1 - backdrop).
+- Otherwise: B = backdrop + (2×source - 1) × (D(backdrop) - backdrop).
+- D(x) = ((16x - 12)x + 4)x when x ≤ 0.25; D(x) = sqrt(x) otherwise.
+
+Clamp the blend-function result to [0,1] before composition. A reference
+implementation uses double precision; production scalar and SIMD kernels
+follow the same expression order and output quantization.
+
+### Additive, subtractive, and configurable factors
+
+Additive-light and subtractive effects are named blend functions evaluated
+through the same source-over blend-mode equation:
+
+- **Plus:** B = min(1, backdrop + source × intensity); alpha is source-over.
+  On an opaque destination this adds source light and saturates at one.
+- **Subtract:** B = max(0, backdrop - source × intensity); alpha is
+  source-over. On an opaque destination this subtracts source color and
+  saturates at zero.
+- **Modulate:** multiply destination premultiplied RGB by a linear tint; alpha
+  is unchanged unless the command explicitly requests alpha modulation.
+
+The expert factor interface provides source/destination factors, separate
+RGB/alpha factors, and Add/Subtract/ReverseSubtract/Min/Max operations. It
+evaluates declared factors on unassociated linear source/destination channels
+and the separately declared alpha channels, computes the straight output,
+clamps to [0,1], then premultiplies by the computed alpha for storage.
+Factors include Zero, One, SourceAlpha, InverseSourceAlpha, DestinationAlpha,
+InverseDestinationAlpha, SourceColor, InverseSourceColor, DestinationColor,
+InverseDestinationColor, and a declared constant color/alpha. Every command
+also declares its alpha result policy. Reject undefined combinations; after a
+custom operation, convert to canonical premultiplied form and force RGB to
+zero when output alpha is zero. There is no arbitrary user callback inside a
+pixel loop.
+
+### Which operations are native or configurable
+
+| Class | Operations | Execution policy |
+| --- | --- | --- |
+| Indexed compatibility | Opaque copy, keyed copy, index offset/add, mask-bank select, P7 nonzero-select, palette fade/flash | Dedicated exact byte kernels and palette events; never reinterpret as RGB alpha. |
+| Native enhanced fast paths | Opaque copy, key/mask coverage, source-over, tint, plus, subtract, multiply | Specialized scalar reference and SSE2/AVX2 kernels with common command semantics. |
+| Named optional modes | Screen, overlay, soft-light, hard-light, min, max, difference | Scalar mathematical oracle first; vectorize only after end-to-end measurements. |
+| Configurable factors | Explicit source/destination factor equations and operations | Validated generic fallback, not a per-material arbitrary shader. Profile before adding SIMD. |
+| Order-independent transparency | Weighted blended OIT for dense particle-like world content | Explicit approximate mode only; preserve ordered source-over as default. |
+
+## Layering, depth, palette events, and post-processing
+
+The frame graph contains stable pass classes:
+
+1. opaque/cutout geometry and opaque sprites that may write depth;
+2. scene-authored indexed effects and palette-linked image passes;
+3. transparent geometry and sprites, ordered by layer and stable submission
+   ordinal (or back-to-front depth where the scene declares it);
+4. screen-space overlays/UI;
+5. final palette/true-color resolve, post-AA, output conversion, and present.
+
+This is a policy template, not permission to move an existing P1-P8 effect.
+Each migrated scene first records its original sequence. Palette changes and
+flash presentations are explicit barrier commands with a palette epoch and
+retrace boundary. A palette change invalidates palette-dependent resolved
+textures and causes indexed layers to resolve under the new palette before
+the corresponding present.
+
+Opaque geometry establishes depth first. A cutout texel that passes its key
+test may write depth. Alpha sprites test opaque depth by default but do not
+write depth. Transparent sprites preserve deterministic layer order. If
+multiple world-space transparent objects require order-independent behavior,
+weighted blended OIT may accumulate weighted premultiplied color and
+revealage, but it is approximate and consumes additional tile buffers.
+Per-pixel linked lists or an unbounded fragment buffer are rejected for the
+initial design.
+
+For the optional weighted mode, normalize positive view depth to z in [0,1]
+and use the deterministic weight w = clamp(1 / (0.01 + z*z), 0.01, 8).
+Each fragment adds straightRGB × alpha × w to a tile-local color accumulator,
+alpha × w to the weight accumulator, and multiplies revealage by (1-alpha).
+Resolve straight color as colorSum / max(weightSum, epsilon), coverage as
+one minus revealage, premultiply the resolved color by that coverage, then
+source-over the approximate layer on the opaque scene. The depth range,
+weight, and accumulation precision are part of the quality profile and are
+compared with a sorted reference. This mode is limited to authored
+particle-like effects, never the default for logos, UI, or historical scene
+overlays.
+
+All post-filters, including the current FXAA path, consume the completed
+composite. Palette resolve cannot happen before a palette-linked overlay, and
+post-AA cannot happen before the overlay. The indexed exact path keeps its
+existing palette-to-output timing.
+
+## CPU performance architecture
+
+### Work decomposition
+
+- **Small/simple screen sprites:** clipped row/scanline loop, no tile queue,
+  one prepared inverse transform, contiguous source and destination walks.
+- **Many sprites or large transformed bounds:** bin command references into
+  existing screen tiles. Each worker owns each output tile and executes that
+  tile's commands in stable order.
+- **World sprites:** use the existing triangle binner/rasterizer and its
+  depth, perspective, and sampler paths.
+- **Palette resolve and output:** fuse resolve with final composite when
+  ordering permits. Avoid a full-frame resolve between every layer.
+
+The crossover between direct scanline work and tile scheduling is measured
+from command count and covered area; do not hardcode an unmeasured sprite-size
+threshold. The existing 16x16 tile is the initial candidate, with 8/16/32
+variants measured against representative sprite and geometry scenes.
+
+### Memory and cache behavior
+
+- Keep source assets row-major and immutable. Align asset rows and working
+  surfaces to 64-byte boundaries where possible; retain explicit row stride.
+- Store command references and tile bins in frame-arena memory with bounded
+  capacity. Overflow must select a deterministic serial fallback or reject
+  enhanced submission before partially drawing.
+- Keep only the required scene-color target, final output, indexed
+  compatibility plane, and existing depth/sample storage. Reuse tile-local
+  scratch instead of allocating one surface per layer.
+- Resolve palette/index data to color once per sample or cached palette epoch.
+  A cache key missing palette epoch or color profile is incorrect.
+- Use early empty-bounds and empty-tile rejection. For binary keys, optional
+  precomputed row spans or transparent-block summaries may skip work; only
+  retain them if registration cost plus memory is repaid by measured frames.
+- Opaque row copies use memcpy/vector stores. Keyed INDEX8 uses compare masks
+  and selects; do not add unpredictable per-pixel branches to the vector path.
+- SIMD RGBA uses structure-of-arrays scratch only if measured benefits exceed
+  its conversion and memory cost. The public target remains interleaved RGBA
+  for low-bandwidth cache-friendly streaming.
+
+### SIMD and runtime dispatch
+
+The scalar kernel is the reference result and fallback. On x64, SSE2 is the
+baseline vector backend; AVX2 is optional after CPUID and OS state checks.
+Discover capabilities once at renderer initialization and store an immutable
+backend table. The hot loop has no feature checks or indirect function lookup
+per pixel.
+
+Dispatch by kernel and workload, not one process-wide “fastest SIMD” label.
+An opaque copy, sparse key mask, source-over, bilinear sample, and soft-light
+have different crossover points. Use scalar for tiny tails and low-count
+commands. Avoid AVX-512 until representative hardware proves a repeatable
+whole-frame gain without regressions in frequency, latency, or portability.
+
+Correctness rules:
+
+- Integer indexed operations are bit-exact across scalar and vector paths.
+- UNORM16 source-over and simple blend kernels are bit-exact where practical;
+  otherwise maximum error is one UNORM16 unit per output component.
+- Nonlinear named modes may use a maximum 2 UNORM16-unit component error
+  between scalar and SIMD, and final RGBA8 output may differ by at most one
+  code value. Record the measured tolerance per kernel.
+- Fused multiply-add is disabled for kernels whose exact expression order is
+  part of a tighter tolerance. Build flags cannot silently change the math.
+
+### Branching, batching, and overdraw
+
+Batch adjacent commands sharing asset format, sampler, blend, and target to
+reduce setup. Preserve submission order for all overlapping noncommutative
+commands. Reorder only opaque commands proven disjoint or mathematically
+commutative, and retain the original ordinal for diagnostics.
+
+Depth/coverage rejection happens before texture sampling. Fully clipped or
+occluded samples do not invoke the sampler. Opaque and cutout work may be
+front-to-back for early depth rejection only when the scene pass contract
+allows it. Transparent work stays in defined back-to-front or authored order.
+Measure overdraw and bytes moved; do not optimize command count at the cost of
+additional full-frame copies.
+
+## Classic and enhanced renderer integration
+
+### Classic and exact route
+
+- Do not change the original DOS source, release executable, or exact port
+  kernels during this architecture phase.
+- The classic path remains INDEX8 plus its current palette and frame timing.
+  It never invokes RGBA alpha, smoothing, or new blend modes.
+- Exact-mode frame and palette captures remain the oracle for any later shared
+  indexed-kernel extraction.
+- If a byte kernel is later shared with the enhanced compatibility backend,
+  it must prove byte-identical results including key values, index wrapping,
+  destination order, and palette transitions.
+
+### Enhanced default route
+
+In the reference renderer, all sprite-like draws use the common asset,
+transform, clipping, sampler, layer, and blend contracts by default. The
+selected asset hint preserves intended style:
+
+- Existing archive sprites and image plates default to indexed palette
+  sampling, per-asset key, nearest filtering, and authored layer order.
+- Smooth RGBA assets default to linear premultiplied composition, bilinear
+  magnification, mipmapped minification, and subpixel transforms.
+- Bicubic, anisotropic/EWA, post-AA, and OIT remain explicit quality choices
+  with bounded work budgets.
+- A command that requires true alpha or non-index-representable color promotes
+  the enhanced frame to scene-color composition. The promotion is visible in
+  diagnostics and never changes the exact renderer.
+
+Preserve each scene's animation and music synchronization in its adapter.
+Replace the pixel loops, not the event timing. Migrate the P2/P3/P4/P5/P8
+keyed overlays to the common sprite API. P1's logo uses a remap/index-offset
+operation in the indexed backend plus a palette-resolved enhanced path.
+P1's dissolve, P6 bump effect, and P7 ripple/phase mix remain typed indexed
+effect operations because their semantics are not ordinary sprites. They use
+the same layer barriers and output compositor without being forced into an
+incorrect generic sprite abstraction.
+
+Every affected scene submits actual commands to the execution stream.
+Diagnostics/pass metadata are derived from that stream, eliminating the
+current mismatch where descriptive coverage metadata cannot express P3's
+0x60 key. A bounded failure before rendering chooses a complete exact or
+indexed fallback; a partially composited enhanced frame is never presented.
+
+## Testing and benchmarking strategy
+
+No tests or benchmarks were run for this architecture proposal. The following
+gates are required before implementation can be considered complete.
+
+### Mathematical and pixel correctness
+
+Build a slow independent double-precision reference for transforms, filtering,
+alpha, and blend modes. Test:
+
+- alpha 0 identity, alpha 1 replacement, source-over associativity within
+  declared quantization, and premultiplied RGB ≤ alpha;
+- all blend-mode endpoint/branch values, including 0, 0.25, 0.5, 1, and
+  soft-light's 0.25 branch;
+- sRGB transfer thresholds, 256 palette inputs, all DAC6 values, and all
+  65,536 linear-to-sRGB output table entries;
+- a transparent key texel with hostile/nonblack hidden RGB beside opaque
+  colored pixels, masks at 0/1/half coverage, and source/destination alpha 0;
+- transforms at integer, quarter-pixel, negative, offscreen, mirrored,
+  rotated, sheared, extreme-scale, near-singular, and singular cases;
+- nearest/bilinear/bicubic edges, clamp/repeat boundaries, mip LOD transitions,
+  anisotropy budgets, and EWA tap-cap fallback;
+- clip rectangles on every edge, negative origins, empty clip, padded stride,
+  maximum legal dimensions, and checked pointer/extent arithmetic.
+
+Every optimized kernel is compared against the scalar oracle using its
+declared exact/tolerance contract. Multiworker output must be byte-identical
+to one-worker output for deterministic modes.
+
+### Deterministic scene regression
+
+Use fixed scene, VBL, ModPos, palette epoch, and asset version. Capture:
+
+- the 64,000-byte indexed plane and all 768 palette bytes for exact mode;
+- the high-precision composite before encode plus final RGBA8 sRGB for
+  enhanced mode;
+- command list, layer order, blend mode, filter, depth policy, fallback state,
+  and active CPU kernel.
+
+Exact output requires zero index and palette differences for all baseline
+captures. Enhanced visual changes require approved reference captures with
+edge, color, alpha-halo, palette-transition, and post-filter inspection. Cover
+every P1-P8 scene and the relevant transitions, not just a synthetic quad.
+
+### Performance matrix
+
+Benchmark the same build and fixed inputs at internal scales 1x, 2x, and 4x,
+with output windows kept separate from raster time. Workloads include:
+
+- 1, 16, and 128 sprites; small, 64x64, and full-screen sizes;
+- opaque, 0-key sparse, 0x60-key sparse, masks, straight alpha, and overlap;
+- integer move, subpixel move, scale up/down, rotate, shear, and world plane;
+- nearest, bilinear, bicubic, trilinear, anisotropic, and capped EWA;
+- every built-in blend class, single/threaded tile paths, and direct scanline;
+- all affected scenes with matched music/VBL replay and compositor toggles.
+
+Record command preparation, clip/bin setup, raster/sample, blend, palette
+resolve, post-filter, present handoff, total CPU frame time, median/p95/p99,
+pixels tested/covered/blended, overdraw, bytes read/written, worker utilization,
+and available cache/branch counters. Report host CPU, compiler, build flags,
+worker count, and cache state. A kernel microbenchmark is not a whole-frame
+performance result.
+
+### Measurable acceptance gates
+
+1. Exact mode has zero differing index pixels and palette components at every
+   established deterministic checkpoint.
+2. Scalar blend outputs match the mathematical reference within 1 UNORM16
+   unit for specified fixed-point paths; nonlinear approximations remain
+   within their documented 2-unit/one-final-byte tolerance.
+3. Scalar/SSE2/AVX2 and one/multiple workers are deterministic within those
+   limits; indexed math is bit-identical.
+4. No framebuffer write occurs outside validated target bounds under fuzzed
+   signed transforms and clips.
+5. All P1-P8 reference captures show sprites in the correct layer; P2/P4/P5/P8
+   RGBA output includes late sprite writes; P1/P3 palette-linked effects
+   match declared palette epochs.
+6. Legacy enhanced presets regress by no more than 5% in p95 CPU frame time
+   versus the same-build baseline on the named qualification host.
+7. New quality modes meet the configured frame budget on the named host.
+   Any budget reduction or filter fallback is deterministic and reported.
+8. The compositor adds no per-sprite heap allocation and no unexplained
+   full-frame copy. At 4x internal scale, memory use for the working color
+   target, final RGBA output, and OIT scratch is reported separately.
+
+## Prioritized implementation checklist
+
+The phases are ordered to prove contracts before routing all scenes through
+new code. Dependencies and gates are explicit so work can stop safely at each
+reviewable point.
+
+| Priority | Work | Depends on | Acceptance gate |
+| --- | --- | --- | --- |
+| P0 | Freeze current contracts: indexed frame/palette captures; per-sprite key, origin, dimensions, cadence, destination, ordering; current RGBA omission repro case; baseline performance. | None. | Deterministic P1-P8 capture set with source hashes and exact index/palette files. No code changes required for the architecture artifact. |
+| P1 | Define versioned asset, palette/profile, sprite command, transform, blend, layer, depth, and diagnostic POD contracts. Add format/range/lifetime rules. | P0. | Header/API review confirms ABI sizes, immutable lifetime, and no ambiguity between key, alpha, index operation, and RGB blending. |
+| P2 | Implement scalar reference math: sRGB tables, palette resolve, UNORM16 premultiplied storage, source-over, named modes, factor fallback, tint, key and mask conversion. | P1. | Mathematical fixtures pass exact/tolerance gates; conversion tables are exhaustive and deterministic. |
+| P3 | Implement scalar clipped affine rasterizer: subpixel inverse mapping, top-left coverage, nearest/bilinear, axis-aligned fast path, and checked bounds. | P1-P2. | Transform/clip fuzz corpus has no out-of-target writes; scalar pixel output matches the independent reference. |
+| P4 | Integrate shared mip/advanced sampler and optional bicubic mode. Add palette-epoch cache keys and alpha-safe filtering. | P2-P3 and existing sampler API review. | Transparent-edge tests show no key-color halo; existing geometry sampler outputs and filter budgets remain unchanged. |
+| P5 | Add sprite commands to enhanced frame preparation, actual layer stream, palette barriers, scene-color target, and final post-AA handoff. | P0-P4. | Repro case shows all late sprites in RGBA; geometry, palette event, and post-AA order match command trace. Bounded fallback never presents partial output. |
+| P6 | Add tile bins, stable per-tile order, direct scanline path, and worker ownership. Integrate optional read/test-write depth for world sprites. | P3-P5. | One/multiple worker outputs match; depth/transparent order fixtures pass; direct/tile crossover is measured. |
+| P7 | Add SSE2 and AVX2 kernels per proven workload; centralize capability discovery; keep scalar dispatch for workloads where vectors lose. | P2-P6. | Per-kernel equivalence tests pass; matched end-to-end scene runs show repeatable gains before automatic selection. |
+| P8 | Migrate P2/P3/P4/P5/P8 sprite loops; then P1 logos. Keep P1 dissolve, P6 bump, and P7 phase/water as typed effect operations. | P5-P7. | All exact baselines remain identical; enhanced sprites use the common path and preserve VBL/ModPos timing. No scene retains a duplicate keyed pixel loop. |
+| P9 | Enable enhanced smooth-color/alpha defaults by asset hint; add optional bicubic, OIT, and quality presets only where authored content uses them. | P8 and approved visual references. | Visual review approves each quality feature; no pixel-art asset changes style by default; OIT is clearly labeled approximate. |
+| P10 | Complete whole-scene regression, memory profile, SIMD dispatch benchmark, and documentation/API migration notes. | P0-P9. | All measurable gates in the validation section pass on named hardware and build; unsupported modes fail or fall back explicitly. |
+
+## Trade-offs, risks, and deferred work
+
+- **Compatibility is a separate contract.** Routing exact mode through modern
+  color math would alter palette lookup and blending. Keep it isolated even if
+  some clipped indexed kernels are eventually shared.
+- **Linear-light SDR is the chosen enhanced baseline.** It is correct for
+  alpha/filter math but may differ from legacy display-space effects. Preserve
+  an explicit display-RGB compatibility profile and compare captures before
+  changing scene defaults.
+- **UNORM16 is a throughput/memory balance, not HDR.** It provides ample
+  precision for current palette/SDR material. HDR, negative light, and large
+  additive accumulation require a separately justified float target.
+- **Bicubic and EWA are not free.** Bilinear/mips cover most sprites; high-tap
+  filters stay opt-in and budgeted. User-facing “best quality” must not hide
+  unbounded CPU work.
+- **Depth only works with a real scene depth contract.** Painter-ordered
+  scenes cannot gain meaningful world-sprite occlusion by setting a flag.
+- **Order-independent transparency is approximate or expensive.** Weighted
+  OIT is appropriate only for dense translucent effects that tolerate
+  approximation. Exact painter order remains the default for authored 2D.
+- **Multithreaded transparency can expose hidden ordering assumptions.**
+  Tile-local command order is mandatory; shared scanline writes and global
+  blend sorting are disallowed.
+- **Current enhanced filtering has measured regressions.** Automatic backend
+  selection remains evidence-driven. A vector path is not accepted from
+  instruction count or isolated throughput alone.
+- **Command abstraction can cost more than a small sprite.** Fixed-capacity
+  recording, adjacent-state batching, direct scanline execution, and workload
+  crossover measurements keep the abstraction out of the pixel hot path.
+- **Art intent is data.** Existing indexed assets default to pixel-art and
+  palette-aware behavior. Smooth alpha, new tinting, and blend modes require
+  explicit asset/scene declarations and visual approval.
+
+## Related references
+
+- [Sprite implementation audit and source inventory](SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md)
+- [Current renderer architecture and scene execution contracts](RENDERER_ARCHITECTURE.md)
+- [Enhanced texture filtering and measured kernels](TEXTURE_FILTERING_ARCHITECTURE.md)
+- [Enhanced geometry coverage and post-processing](SOFTWARE_ANTIALIASING_ARCHITECTURE.md)
+- [Asset formats and color pipeline](ASSET_FORMATS.md)
+- [Enhanced renderer contract](ENHANCED_RENDERER.md)
