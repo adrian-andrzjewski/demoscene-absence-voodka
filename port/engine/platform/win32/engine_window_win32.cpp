@@ -1,6 +1,7 @@
 // engine_window_win32.cpp - Engine-owned Win32 window lifecycle and dispatch.
 
 #include "engine_window.h"
+#include "engine_window_resource.h"
 
 #include <windows.h>
 
@@ -50,6 +51,34 @@ void make_class_name(wchar_t* out, size_t capacity) {
     }
     const size_t terminator = prefix_length + 8;
     if (terminator < capacity) out[terminator] = L'\0';
+}
+
+HICON load_application_icon(HINSTANCE instance, int width, int height) {
+    return static_cast<HICON>(LoadImageW(
+        instance, MAKEINTRESOURCEW(IDI_VOODKA_APPLICATION), IMAGE_ICON,
+        width, height, LR_DEFAULTCOLOR | LR_SHARED));
+}
+
+void set_dpi_application_icons(HWND window, WindowState* state, UINT dpi) {
+    if (!window || !state || dpi == 0) return;
+    const int large_size = MulDiv(32, static_cast<int>(dpi), 96);
+    const int small_size = MulDiv(16, static_cast<int>(dpi), 96);
+    const HICON large_icon = load_application_icon(
+        state->instance, large_size, large_size);
+    const HICON small_icon = load_application_icon(
+        state->instance, small_size, small_size);
+    if (large_icon) {
+        SetClassLongPtrW(window, GCLP_HICON,
+                         reinterpret_cast<LONG_PTR>(large_icon));
+        SendMessageW(window, WM_SETICON, ICON_BIG,
+                     reinterpret_cast<LPARAM>(large_icon));
+    }
+    if (small_icon) {
+        SetClassLongPtrW(window, GCLP_HICONSM,
+                         reinterpret_cast<LONG_PTR>(small_icon));
+        SendMessageW(window, WM_SETICON, ICON_SMALL,
+                     reinterpret_cast<LPARAM>(small_icon));
+    }
 }
 
 bool get_primary_bounds(RECT* monitor_rect, RECT* work_rect) {
@@ -114,6 +143,9 @@ LRESULT CALLBACK engine_window_proc(HWND window, UINT message,
         EndPaint(window, &paint);
         return 0;
     }
+    case WM_DPICHANGED:
+        set_dpi_application_icons(window, state, HIWORD(wparam));
+        break;
     case WM_ACTIVATE:
         if (state && wparam != WA_INACTIVE &&
             (state->extended_style & WS_EX_TOPMOST) != 0) {
@@ -200,12 +232,16 @@ extern "C" int32_t vk_engine_win32_window_create_v1(
     window_class.cbClsExtra = 0;
     window_class.cbWndExtra = 0;
     window_class.hInstance = state->instance;
-    window_class.hIcon = nullptr;
+    window_class.hIcon = load_application_icon(
+        state->instance, GetSystemMetrics(SM_CXICON),
+        GetSystemMetrics(SM_CYICON));
     window_class.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     window_class.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
     window_class.lpszMenuName = nullptr;
     window_class.lpszClassName = state->class_name;
-    window_class.hIconSm = nullptr;
+    window_class.hIconSm = load_application_icon(
+        state->instance, GetSystemMetrics(SM_CXSMICON),
+        GetSystemMetrics(SM_CYSMICON));
     state->class_atom = RegisterClassExW(&window_class);
     if (!state->class_atom) {
         if (out_error) *out_error = ENGINE_WINDOW_CREATE_ERROR_REGISTER_CLASS_V1;
@@ -279,6 +315,14 @@ extern "C" int32_t vk_engine_win32_window_create_v1(
 
     state->native_window = window;
     state->original_window = window;
+    if (window_class.hIcon) {
+        SendMessageW(window, WM_SETICON, ICON_BIG,
+                     reinterpret_cast<LPARAM>(window_class.hIcon));
+    }
+    if (window_class.hIconSm) {
+        SendMessageW(window, WM_SETICON, ICON_SMALL,
+                     reinterpret_cast<LPARAM>(window_class.hIconSm));
+    }
     if ((create_info->flags & ENGINE_WINDOW_CREATE_SHOW_V1) != 0) {
         ShowWindow(window, SW_SHOW);
         UpdateWindow(window);

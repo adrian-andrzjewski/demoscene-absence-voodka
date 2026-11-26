@@ -20,6 +20,16 @@ set(VOODKA_REFERENCE_ENTRY_SOURCES
     app.cpp
 )
 
+set(VOODKA_APP_ICON_RESOURCE
+    "${CMAKE_CURRENT_SOURCE_DIR}/voodka_app_icon.rc")
+set(VOODKA_APP_ICON_FILE
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/voodka_app.ico")
+set(VOODKA_APP_ICON_HEADER
+    "${CMAKE_CURRENT_SOURCE_DIR}/../engine/platform/win32/engine_window_resource.h")
+set_source_files_properties("${VOODKA_APP_ICON_RESOURCE}" PROPERTIES
+    OBJECT_DEPENDS
+        "${VOODKA_APP_ICON_FILE};${VOODKA_APP_ICON_HEADER}")
+
 set(VOODKA_REFERENCE_SOURCES
     log.cpp
     ../demo/voodka/compatibility/demo_logging_reference.cpp
@@ -84,6 +94,7 @@ target_link_libraries(voodka_demo_reference PRIVATE
     voodka_engine_diagnostics_win32)
 
 add_executable(VOODKA WIN32 ${VOODKA_PLATFORM_SOURCES})
+target_sources(VOODKA PRIVATE "${VOODKA_APP_ICON_RESOURCE}")
 set_target_properties(VOODKA PROPERTIES LINKER_LANGUAGE ASM_NASM)
 target_link_options(VOODKA PRIVATE
     "/ENTRY:asm_voodka_process_entry"
@@ -135,6 +146,7 @@ target_compile_definitions(VOODKA PRIVATE VOODKA_ASSEMBLY_PLATFORM=1)
 # Non-shipped behavioral oracle. This target is intentionally separate from
 # VOODKA so C++, the CRT, and libxmp cannot enter the production graph.
 add_executable(VOODKA_REFERENCE WIN32 ${VOODKA_REFERENCE_ENTRY_SOURCES})
+target_sources(VOODKA_REFERENCE PRIVATE "${VOODKA_APP_ICON_RESOURCE}")
 target_link_options(VOODKA_REFERENCE PRIVATE
     "/MAP:${CMAKE_BINARY_DIR}/VOODKA_REFERENCE-$<CONFIG>.map")
 target_link_libraries(VOODKA_REFERENCE PRIVATE

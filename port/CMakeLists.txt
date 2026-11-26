@@ -50,6 +50,8 @@ if(NOT WIN32)
     message(FATAL_ERROR "VOODKA port currently targets Windows only (Win32 x64).")
 endif()
 
+enable_language(RC)
+
 # ---- vendored toolchain -----------------------------------------------------
 set(VOODKA_NASM_BIN "${CMAKE_SOURCE_DIR}/../modules/nasm/nasm.exe")
 if(EXISTS "${VOODKA_NASM_BIN}")

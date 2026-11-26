@@ -138,3 +138,23 @@ This is an asset extraction and browsing catalog. It does not reconstruct
 palette animation over time, render textures on their 3D meshes, or simulate
 the P6/P7 effects. Those behaviors remain the responsibility of the demo and
 are not needed to inspect the source pixel data.
+
+## Windows application icon
+
+`port/platform/resources/voodka_app.ico` is derived from the indexed P5
+`2WORLD` sprite shown in this catalog. The sprite already uses palette index 0
+for transparency. `port/tools/asset_export/build_voodka_icon.py` trims only the
+transparent canvas margin and preserves the visible 4:3 artwork. It creates
+16, 20, 24, 32, 40, 48, 64, 128, and 256-pixel variants directly from the
+source: small icons use premultiplied-alpha Lanczos downsampling, while larger
+icons keep the original palette colors crisp and antialias the silhouette's
+alpha. Rebuild it with:
+
+```powershell
+python port/tools/asset_export/build_voodka_icon.py
+```
+
+The Win32 resource is embedded in both `VOODKA.exe` and `VOODKA_REFERENCE.exe`.
+The shared Engine window provider supplies large and small icons to the class,
+the title bar, and the taskbar, and refreshes them when Windows sends
+`WM_DPICHANGED`.
