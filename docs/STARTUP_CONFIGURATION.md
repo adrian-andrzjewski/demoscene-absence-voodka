@@ -61,6 +61,10 @@ explicit command-line override.
   policy, and opens the selected WASAPI endpoint with default-device fallback.
 - Demo scene code receives no UI or settings structures. It continues to
   render the existing 320x200 indexed frame and palette.
+- Enhanced startup prepares the embedded MOD through Demo.Content before the
+  reference host starts the unchanged assembly audio player. This preserves the
+  soundtrack and synchronization path while Engine.Audio opens the selected
+  WASAPI endpoint.
 
 The settings ABI is process-local and versioned. Its configuration is
 committed before Engine startup; no renderer or audio subsystem reads the INI

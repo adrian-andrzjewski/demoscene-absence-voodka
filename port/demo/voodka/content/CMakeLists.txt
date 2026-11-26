@@ -1,5 +1,7 @@
 # Demo-owned embedded asset routing. The generic transform remains in Engine.
-add_library(voodka_demo_vpk1 STATIC vpk1_decode.c)
+add_library(voodka_demo_vpk1 STATIC
+    vpk1_decode.c
+    embedded_audio_module.cpp)
 target_include_directories(voodka_demo_vpk1 PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
@@ -17,8 +19,13 @@ if(MSVC)
     endif()
     if(_voodka_cmp0184 STREQUAL "NEW")
         set_property(TARGET voodka_demo_vpk1 PROPERTY MSVC_RUNTIME_CHECKS "")
-    else()
-        string(REGEX REPLACE "(^|[ \t])/RTC1([ \t]|$)" "\\1\\2"
-            CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
     endif()
+    # The target now contains both C and C++ objects. Visual Studio can still
+    # materialize /RTC1 as BasicRuntimeChecks from the directory-wide Debug
+    # flags despite the target property, so remove it in this subdirectory's
+    # scope for both languages. The production archive must remain CRT-free.
+    string(REGEX REPLACE "(^|[ \t])/RTC1([ \t]|$)" "\\1\\2"
+        CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+    string(REGEX REPLACE "(^|[ \t])/RTC1([ \t]|$)" "\\1\\2"
+        CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
 endif()

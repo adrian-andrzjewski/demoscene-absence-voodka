@@ -193,6 +193,7 @@ target_include_directories(VOODKA_REFERENCE PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/platform/win32")
 configure_voodka_platform_target(VOODKA_REFERENCE)
 target_link_libraries(VOODKA_REFERENCE PRIVATE voodka_startup_config_win32)
+target_link_libraries(VOODKA_REFERENCE PRIVATE voodka_demo_vpk1)
 voodka_enable_repo_root_fallback(VOODKA_REFERENCE)
 target_compile_definitions(VOODKA_REFERENCE PRIVATE
     VOODKA_REFERENCE_BUILD=1 VOODKA_ENHANCED_RENDERER_BENCHMARKING=1)

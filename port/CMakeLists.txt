@@ -2117,6 +2117,9 @@ set_tests_properties(audio.reference_demo_close PROPERTIES TIMEOUT 30)
 add_test(NAME audio.reference_libxmp_selfcheck
          COMMAND VOODKA_REFERENCE --libxmp-audio --audiocheck 3)
 set_tests_properties(audio.reference_libxmp_selfcheck PROPERTIES TIMEOUT 30)
+add_test(NAME audio.reference_assembly_selfcheck
+         COMMAND VOODKA_REFERENCE --asm-audio --audiocheck 1)
+set_tests_properties(audio.reference_assembly_selfcheck PROPERTIES TIMEOUT 30)
 add_test(NAME audio.reference_libxmp_headless_selfcheck
          COMMAND VOODKA_REFERENCE --libxmp-audio --audiocheck 3)
 set_tests_properties(audio.reference_libxmp_headless_selfcheck PROPERTIES
@@ -2331,6 +2334,7 @@ set(VOODKA_INTEGRATION_TESTS
     audio.assembly_audio_fail_device
     audio.reference_demo_close
     audio.reference_libxmp_selfcheck
+    audio.reference_assembly_selfcheck
     audio.reference_libxmp_headless_selfcheck
     engine.audio_pcm_stream_live
     render.enhanced_p2_scene
@@ -2519,6 +2523,7 @@ set_property(TEST
     win32.production_entry
     audio.assembly_audio_fail_device
     audio.reference_demo_close
+    audio.reference_assembly_selfcheck
     render.enhanced_p2_scene
     render.enhanced_p5_scene
     render.enhanced_p5_exit
@@ -2551,6 +2556,7 @@ set_property(TEST
     win32.production_entry
     audio.reference_demo_close
     audio.reference_libxmp_selfcheck
+    audio.reference_assembly_selfcheck
     render.enhanced_p2_scene
     render.enhanced_p5_scene
     render.enhanced_p1_scene
@@ -2593,6 +2599,7 @@ set_property(TEST
     audio.assembly_demo_pause
     audio.assembly_demo_close
     audio.reference_libxmp_selfcheck
+    audio.reference_assembly_selfcheck
     win32.production_entry
     audio.reference_demo_close
     render.enhanced_p2_scene

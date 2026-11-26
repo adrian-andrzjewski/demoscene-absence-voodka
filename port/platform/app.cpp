@@ -15,6 +15,7 @@
 #include "window_title.h"
 #include "engine_window.h"
 #include "startup_config_win32.h"
+#include "../demo/voodka/content/embedded_audio_module.h"
 #include "demo_crash_report.h"
 #include "demo_logging_reference.h"
 #if defined(VOODKA_REFERENCE_BUILD)
@@ -675,6 +676,18 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
 #endif
     vk::logPrint("[app] music module: '%s'\n",
                  musicPathValue && musicPathValue[0] ? musicPathValue : "(none)");
+#if defined(VOODKA_REFERENCE_BUILD)
+    if (asmAudio) {
+        const VoodkaVpk1Status moduleStatus =
+            vk_demo_prepare_embedded_audio_module_v1();
+        if (moduleStatus != VOODKA_VPK1_OK) {
+            vk::logPrint("[app] embedded soundtrack preparation failed status=%u\n",
+                         static_cast<unsigned>(moduleStatus));
+            vk::shutdownAll();
+            return 1;
+        }
+    }
+#endif
     vk::audioSetAssemblyMode(asmAudio);
     const int audioOk = vk::audioInit(musicPathValue ? musicPathValue : "", 44100);
     if ((asmAudio || referenceAudio) && !audioOk) {
