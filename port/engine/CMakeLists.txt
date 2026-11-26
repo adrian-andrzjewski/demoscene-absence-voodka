@@ -71,6 +71,8 @@ add_library(voodka_engine_render_geometry STATIC
     ${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_blend_avx2.cpp)
 target_include_directories(voodka_engine_render_geometry PUBLIC
     "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(voodka_engine_render_geometry PUBLIC
+    voodka_engine_render)
 if(MSVC)
     target_compile_options(voodka_engine_render_geometry PRIVATE /W4)
     set_source_files_properties(
