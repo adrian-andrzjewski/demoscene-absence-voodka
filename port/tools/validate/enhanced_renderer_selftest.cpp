@@ -4474,8 +4474,189 @@ bool testGenericSpriteCommandSubmission() {
         !check(fallbackSurface.guardsIntact(), "generic sprite bounds",
                "generic composition touched indexed target guards"))
         return false;
+
+    std::vector<uint8_t> batchPixels(64u * 50u * 4u);
+    for (size_t pixel = 0; pixel < 64u * 50u; ++pixel) {
+        batchPixels[pixel * 4u + 0] = static_cast<uint8_t>(pixel * 13u);
+        batchPixels[pixel * 4u + 1] = static_cast<uint8_t>(pixel * 29u);
+        batchPixels[pixel * 4u + 2] = static_cast<uint8_t>(pixel * 7u);
+        batchPixels[pixel * 4u + 3] =
+            static_cast<uint8_t>((pixel * 17u) & 255u);
+    }
+    const auto runGenericBatch = [&](uint32_t workers,
+                                     std::vector<uint8_t>& output) {
+        const Options batchOptions{
+            1, 1, VK_ENHANCED_FILTER_NEAREST, workers, false, false,
+            VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+        const VoodkaEnhancedRendererOptions batchConfig =
+            rendererOptions(batchOptions);
+        if (!vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) ||
+            !vk_enhanced_configure(&batchConfig))
+            return false;
+        Surface batchSurface(0);
+        if (!vk_enhanced_begin_frame(&batchSurface.frame,
+                                     batchSurface.worker.get())) {
+            std::printf("[enhanced_renderer] generic batch begin failed workers=%u\n", workers);
+            return false;
+        }
+        VoodkaSpriteAssetViewV1 batchAsset = asset;
+        batchAsset.pixels = batchPixels.data();
+        batchAsset.byte_length = batchPixels.size();
+        batchAsset.content_identity = 0x4753505249540064ull;
+        batchAsset.width = 64;
+        batchAsset.height = 50;
+        batchAsset.row_stride_bytes = 64u * 4u;
+        for (uint32_t ordinal = 0; ordinal < 16; ++ordinal) {
+            VoodkaSpriteCommandV1 batchCommand = command;
+            batchCommand.source_width = 64;
+            batchCommand.source_height = 50;
+            batchCommand.transform[2] =
+                static_cast<double>(ordinal % 4u) * 56.0;
+            batchCommand.transform[5] =
+                static_cast<double>(ordinal / 4u) * 36.0;
+            batchCommand.depth_policy = VOODKA_SPRITE_DEPTH_TEST_WRITE;
+            batchCommand.depth_value = 9000.0f - ordinal * 100.0f;
+            const uint32_t submitStatus =
+                vk_submit_sprite_v1(&batchAsset, &batchCommand);
+            if (submitStatus != VOODKA_SPRITE_STATUS_DRAWN) {
+                std::printf("[enhanced_renderer] generic batch submit failed workers=%u ordinal=%u status=%u\n", workers, ordinal, submitStatus);
+                return false;
+            }
+        }
+        vk_enhanced_end_frame(&batchSurface.frame,
+                              batchSurface.worker.get());
+        const uint32_t route = vk_enhanced_prepare_present_frame(
+            batchSurface.pixels, kPitch, g_palette.data());
+        if (route != VK_ENHANCED_PRESENTATION_GEOMETRY) {
+            std::printf("[enhanced_renderer] generic batch present failed workers=%u route=%u\n", workers, route);
+            return false;
+        }
+        VoodkaEnhancedRgbaFrameV1 batchFrame{};
+        if (!vk_enhanced_take_rgba_frame(&batchFrame) || !batchFrame.pixels ||
+            batchFrame.width != kWidth || batchFrame.height != kHeight ||
+            batchFrame.row_stride < kWidth * 4u)
+            return false;
+        output.resize(static_cast<size_t>(kWidth) * kHeight * 4u);
+        for (uint32_t y = 0; y < kHeight; ++y)
+            std::memcpy(output.data() + static_cast<size_t>(y) * kWidth * 4u,
+                        batchFrame.pixels + static_cast<size_t>(y) *
+                                               batchFrame.row_stride,
+                        kWidth * 4u);
+        return batchSurface.guardsIntact();
+    };
+    std::vector<uint8_t> serialBatch;
+    std::vector<uint8_t> tiledBatch;
+    if (!check(runGenericBatch(1, serialBatch) &&
+                   runGenericBatch(4, tiledBatch),
+               "generic sprite tile execution",
+               "serial or multiworker generic batch did not render") ||
+        !check(serialBatch == tiledBatch,
+               "generic sprite tile determinism",
+               "stable per-tile painter order differs from serial output"))
+        return false;
     return check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0,
                  "generic sprite cleanup", "could not restore indexed output");
+}
+
+bool testGenericSpriteDepthOrdering() {
+    setGrayPalette();
+    const Options options{1, 1, VK_ENHANCED_FILTER_NEAREST, 1, false, false,
+                          VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaEnhancedRendererOptions config = rendererOptions(options);
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0 &&
+                   vk_enhanced_configure(&config) != 0,
+               "generic sprite depth setup",
+               "could not enable scale-1 enhanced RGBA output"))
+        return false;
+
+    Surface surface(0);
+    if (!check(vk_enhanced_begin_frame(&surface.frame,
+                                      surface.worker.get()) != 0,
+               "generic sprite depth setup",
+               "enhanced frame did not begin"))
+        return false;
+
+    const std::array<uint8_t, 4> farBlue{0, 0, 255, 255};
+    const std::array<uint8_t, 4> nearRed{255, 0, 0, 255};
+    const std::array<uint8_t, 4> behindGreen{0, 255, 0, 255};
+    const auto makeAsset = [](const std::array<uint8_t, 4>& pixels,
+                              uint64_t identity) {
+        VoodkaSpriteAssetViewV1 asset{};
+        asset.struct_size = sizeof(asset);
+        asset.version = VOODKA_SPRITE_ASSET_VIEW_VERSION_1;
+        asset.pixels = pixels.data();
+        asset.byte_length = pixels.size();
+        asset.content_identity = identity;
+        asset.width = 1;
+        asset.height = 1;
+        asset.row_stride_bytes = 4;
+        asset.pixel_format = VOODKA_SPRITE_PIXEL_RGBA8;
+        asset.alpha_mode = VOODKA_SPRITE_ALPHA_STRAIGHT;
+        asset.color_encoding = VOODKA_SPRITE_ENCODING_SRGB;
+        return asset;
+    };
+    const auto makeDepthCommand = [](float value) {
+        VoodkaSpriteCommandV1 command{};
+        command.struct_size = sizeof(command);
+        command.version = VOODKA_SPRITE_COMMAND_VERSION_1;
+        command.transform[0] = 1.0;
+        command.transform[2] = 160.0;
+        command.transform[4] = 1.0;
+        command.transform[5] = 100.0;
+        command.clip_right = kWidth;
+        command.clip_bottom = kHeight;
+        command.source_width = 1;
+        command.source_height = 1;
+        command.sampler = VOODKA_SPRITE_FILTER_NEAREST;
+        command.blend_mode = VOODKA_SPRITE_BLEND_SOURCE_OVER;
+        command.coverage_mode = VOODKA_SPRITE_COVERAGE_BINARY;
+        command.depth_policy = VOODKA_SPRITE_DEPTH_TEST_WRITE;
+        command.depth_value = value;
+        command.tint_linear_rgba[0] = 65535;
+        command.tint_linear_rgba[1] = 65535;
+        command.tint_linear_rgba[2] = 65535;
+        command.tint_linear_rgba[3] = 65535;
+        return command;
+    };
+    const VoodkaSpriteAssetViewV1 blueAsset = makeAsset(farBlue, 0x424c5545);
+    const VoodkaSpriteAssetViewV1 redAsset = makeAsset(nearRed, 0x52454400);
+    const VoodkaSpriteAssetViewV1 greenAsset =
+        makeAsset(behindGreen, 0x47524545);
+    const VoodkaSpriteCommandV1 farCommand = makeDepthCommand(9000.0f);
+    const VoodkaSpriteCommandV1 nearCommand = makeDepthCommand(8000.0f);
+    const VoodkaSpriteCommandV1 behindCommand = makeDepthCommand(8500.0f);
+    const uint32_t blueStatus = vk_submit_sprite_v1(&blueAsset, &farCommand);
+    const uint32_t redStatus = vk_submit_sprite_v1(&redAsset, &nearCommand);
+    const uint32_t greenStatus =
+        vk_submit_sprite_v1(&greenAsset, &behindCommand);
+    if (blueStatus != VOODKA_SPRITE_STATUS_DRAWN ||
+        redStatus != VOODKA_SPRITE_STATUS_DRAWN ||
+        greenStatus != VOODKA_SPRITE_STATUS_DRAWN) {
+        return check(false, "generic sprite depth ordering",
+                     "valid depth-tested sprites were rejected");
+    }
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    const uint32_t presentationRoute = vk_enhanced_prepare_present_frame(
+        surface.pixels, kPitch, g_palette.data());
+    if (!check(presentationRoute == VK_ENHANCED_PRESENTATION_GEOMETRY,
+               "generic sprite depth ordering",
+               "depth-aware sprite layer did not prepare on the enhanced route"))
+        return false;
+    VoodkaEnhancedRgbaFrameV1 frame{};
+    if (!check(vk_enhanced_take_rgba_frame(&frame) != 0 && frame.pixels,
+               "generic sprite depth ordering", "RGBA frame was unavailable"))
+        return false;
+    const size_t pixel = 100u * frame.row_stride + 160u * 4u;
+    if (!check(frame.pixels[pixel + 0] == 255 &&
+                   frame.pixels[pixel + 1] == 0 &&
+                   frame.pixels[pixel + 2] == 0 &&
+                   frame.pixels[pixel + 3] == 255,
+               "generic sprite depth ordering",
+               "far sprites crossed depth order or the nearer sprite failed to write depth"))
+        return false;
+    return check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0,
+                 "generic sprite depth cleanup",
+                 "could not restore indexed output");
 }
 
 bool testFloatingSceneTransformAndCameraInput() {
@@ -7914,6 +8095,7 @@ int main(int argc, char** argv) {
           testDitherAndRgbaOutput(reportDirectory) &&
           testLegacySpriteLayerComposition() &&
           testGenericSpriteCommandSubmission() &&
+          testGenericSpriteDepthOrdering() &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&
           testCoverageAA() &&

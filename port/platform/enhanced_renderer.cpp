@@ -1525,12 +1525,18 @@ public:
             outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 ||
             (!activeFrame_ && !enhancedFrameReady_))
             return VOODKA_SPRITE_STATUS_INVALID;
+        const bool commandUsesDepth =
+            command->depth_policy != VOODKA_SPRITE_DEPTH_DISABLED;
+        if (commandUsesDepth && (!options_.zbuffer || rasterScale_ != 1))
+            return VOODKA_SPRITE_STATUS_INVALID;
         const uint32_t status = voodka::render::validateSpriteCommandScalarV1(
             *asset, *command, kLogicalWidth, kLogicalHeight,
-            VOODKA_SPRITE_TARGET_DEPTH_NONE);
+            commandUsesDepth ? VOODKA_SPRITE_TARGET_DEPTH_FLOAT32
+                             : VOODKA_SPRITE_TARGET_DEPTH_NONE);
         if (status != VOODKA_SPRITE_STATUS_DRAWN) return status;
         if (pendingSpriteCount_ >= pendingSprites_.size() ||
-            !ensureSpriteLinearScratch())
+            !ensureSpriteLinearScratch() ||
+            (commandUsesDepth && !ensureSpriteDepthScratch()))
             return VOODKA_SPRITE_STATUS_INVALID;
 
         PendingLegacySprite& pending = pendingSprites_[pendingSpriteCount_];
@@ -2977,6 +2983,25 @@ private:
         return true;
     }
 
+    bool ensureSpriteDepthScratch() {
+        constexpr size_t pixelCount =
+            static_cast<size_t>(kLogicalWidth) * kLogicalHeight;
+        if (spriteDepthScratch_.size() == pixelCount) return true;
+        FrameStoragePlan storage = currentFrameStoragePlan();
+        storage.spriteDepthScratch = pixelCount;
+        if (!frameStorageWithinBudget(storage)) return false;
+        std::vector<float> candidate;
+        try {
+            candidate.resize(pixelCount);
+        } catch (...) {
+            return false;
+        }
+        storage.spriteDepthScratch = candidate.capacity();
+        if (!frameStorageWithinBudget(storage)) return false;
+        spriteDepthScratch_.swap(candidate);
+        return true;
+    }
+
     bool applyLegacySpriteToExpectedIndexed(
         const PendingLegacySprite& pending) noexcept {
         if (expectedIndexedOutput_.size() !=
@@ -3021,8 +3046,10 @@ private:
         if (!expectedIndexedReady_ || pendingSpriteFailure_ || !indexedFrame ||
             !paletteRgb6 || rowStride < kLogicalWidth ||
             expectedIndexedOutput_.size() !=
-                static_cast<size_t>(kLogicalWidth) * kLogicalHeight ||
-            std::memcmp(framePaletteRgb6_.data(), paletteRgb6,
+                static_cast<size_t>(kLogicalWidth) * kLogicalHeight) {
+            return false;
+        }
+        if (std::memcmp(framePaletteRgb6_.data(), paletteRgb6,
                         framePaletteRgb6_.size()) != 0)
             return false;
         // VGA palette writes are global and resolve the entire indexed image
@@ -3092,32 +3119,123 @@ private:
         command.index_offset = operation.index_offset;
     }
 
+    struct SpriteCompositeBounds {
+        int32_t left = 0;
+        int32_t top = 0;
+        int32_t right = 0;
+        int32_t bottom = 0;
+    };
+
+    bool spriteCommandBounds(const VoodkaSpriteCommandV1& command,
+                             SpriteCompositeBounds& output) const noexcept {
+        const double a = command.transform[0];
+        const double c = command.transform[1];
+        const double tx = command.transform[2];
+        const double b = command.transform[3];
+        const double d = command.transform[4];
+        const double ty = command.transform[5];
+        const double xs[4] = {0.0, static_cast<double>(command.source_width),
+                              0.0, static_cast<double>(command.source_width)};
+        const double ys[4] = {0.0, 0.0,
+                              static_cast<double>(command.source_height),
+                              static_cast<double>(command.source_height)};
+        double minX = std::numeric_limits<double>::infinity();
+        double minY = std::numeric_limits<double>::infinity();
+        double maxX = -std::numeric_limits<double>::infinity();
+        double maxY = -std::numeric_limits<double>::infinity();
+        for (size_t corner = 0; corner < 4; ++corner) {
+            const double x = a * xs[corner] + c * ys[corner] + tx;
+            const double y = b * xs[corner] + d * ys[corner] + ty;
+            if (!std::isfinite(x) || !std::isfinite(y) ||
+                x < static_cast<double>(std::numeric_limits<int32_t>::min()) ||
+                y < static_cast<double>(std::numeric_limits<int32_t>::min()) ||
+                x > static_cast<double>(std::numeric_limits<int32_t>::max()) ||
+                y > static_cast<double>(std::numeric_limits<int32_t>::max()))
+                return false;
+            minX = std::min(minX, x);
+            minY = std::min(minY, y);
+            maxX = std::max(maxX, x);
+            maxY = std::max(maxY, y);
+        }
+        const int64_t left = std::max<int64_t>(
+            {0, command.clip_left,
+             static_cast<int64_t>(std::floor(minX))});
+        const int64_t top = std::max<int64_t>(
+            {0, command.clip_top,
+             static_cast<int64_t>(std::floor(minY))});
+        const int64_t right = std::min<int64_t>(
+            {kLogicalWidth, command.clip_right,
+             static_cast<int64_t>(std::ceil(maxX))});
+        const int64_t bottom = std::min<int64_t>(
+            {kLogicalHeight, command.clip_bottom,
+             static_cast<int64_t>(std::ceil(maxY))});
+        if (left >= right || top >= bottom) return false;
+        output = {static_cast<int32_t>(left), static_cast<int32_t>(top),
+                  static_cast<int32_t>(right), static_cast<int32_t>(bottom)};
+        return true;
+    }
+
     bool applyPendingSpritesLinear(bool genericOnly) {
         if (pendingSpriteCount_ == 0) return !pendingSpriteFailure_;
+        bool hasDepthCommands = false;
+        for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal) {
+            const PendingLegacySprite& pending = pendingSprites_[ordinal];
+            if (pending.generic &&
+                pending.genericCommand.depth_policy !=
+                    VOODKA_SPRITE_DEPTH_DISABLED)
+                hasDepthCommands = true;
+        }
         if ((!genericOnly && pendingSpriteFailure_) ||
+            (genericOnly && hasDepthCommands) ||
             outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 ||
             rgbaOutput_.size() !=
                 static_cast<size_t>(kLogicalWidth) * kLogicalHeight * 4u ||
-            !ensureSpriteLinearScratch())
+            !ensureSpriteLinearScratch() ||
+            (hasDepthCommands && !ensureSpriteDepthScratch()))
             return false;
 
+        std::array<VoodkaSpriteAssetViewV1,
+                   kMaximumPendingLegacySprites> assets{};
+        std::array<VoodkaSpriteCommandV1,
+                   kMaximumPendingLegacySprites> commands{};
+        std::array<SpriteCompositeBounds,
+                   kMaximumPendingLegacySprites> bounds{};
+        std::array<uint8_t, kMaximumPendingLegacySprites> active{};
+        size_t activeCommandCount = 0;
+        uint64_t visiblePixelWork = 0;
         for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal) {
             const PendingLegacySprite& pending = pendingSprites_[ordinal];
             if (genericOnly && !pending.generic) continue;
-            VoodkaSpriteAssetViewV1 asset{};
-            VoodkaSpriteCommandV1 command{};
             if (pending.generic) {
-                asset = pending.genericAsset;
-                command = pending.genericCommand;
+                assets[ordinal] = pending.genericAsset;
+                commands[ordinal] = pending.genericCommand;
             } else {
                 makeLegacySpriteCommand(pending,
-                    static_cast<uint32_t>(ordinal), asset, command);
+                    static_cast<uint32_t>(ordinal), assets[ordinal],
+                    commands[ordinal]);
             }
-            if (voodka::render::validateSpriteCommandScalarV1(
-                    asset, command, kLogicalWidth, kLogicalHeight,
-                    VOODKA_SPRITE_TARGET_DEPTH_NONE) ==
-                VOODKA_SPRITE_STATUS_INVALID)
+            const uint32_t validation =
+                voodka::render::validateSpriteCommandScalarV1(
+                    assets[ordinal], commands[ordinal], kLogicalWidth,
+                    kLogicalHeight, hasDepthCommands
+                        ? VOODKA_SPRITE_TARGET_DEPTH_FLOAT32
+                        : VOODKA_SPRITE_TARGET_DEPTH_NONE);
+            if (validation == VOODKA_SPRITE_STATUS_INVALID)
                 return false;
+            if (validation == VOODKA_SPRITE_STATUS_CLIPPED ||
+                !spriteCommandBounds(commands[ordinal], bounds[ordinal]))
+                continue;
+            active[ordinal] = 1;
+            ++activeCommandCount;
+            visiblePixelWork +=
+                static_cast<uint64_t>(bounds[ordinal].right -
+                                      bounds[ordinal].left) *
+                static_cast<uint64_t>(bounds[ordinal].bottom -
+                                      bounds[ordinal].top);
+        }
+        if (activeCommandCount == 0) {
+            discardPendingLegacySprites();
+            return true;
         }
 
         const auto& decode = voodka::render::srgbToLinearQ16V1();
@@ -3136,6 +3254,30 @@ private:
                 decode[input[2]], alpha);
         }
 
+        if (hasDepthCommands) {
+            std::fill(spriteDepthScratch_.begin(), spriteDepthScratch_.end(),
+                      std::numeric_limits<float>::infinity());
+            const size_t requiredDepthBytes =
+                pitch_ >= kLogicalWidth
+                    ? static_cast<size_t>(kLogicalHeight - 1u) * pitch_ +
+                          kLogicalWidth
+                    : std::numeric_limits<size_t>::max();
+            if (!genericOnly && options_.zbuffer && rasterScale_ == 1 &&
+                depth_.size() >= requiredDepthBytes) {
+                for (uint32_t y = 0; y < kLogicalHeight; ++y) {
+                    for (uint32_t x = 0; x < kLogicalWidth; ++x) {
+                        const float inverseDepth = depth_[
+                            static_cast<size_t>(y) * pitch_ + x];
+                        if (inverseDepth > 0.0f &&
+                            std::isfinite(inverseDepth))
+                            spriteDepthScratch_[
+                                static_cast<size_t>(y) * kLogicalWidth + x] =
+                                1.0f / inverseDepth;
+                    }
+                }
+            }
+        }
+
         VoodkaSpriteTargetV1 target{};
         target.struct_size = sizeof(target);
         target.version = VOODKA_SPRITE_TARGET_VERSION_1;
@@ -3148,25 +3290,137 @@ private:
                                   sizeof(VoodkaRgba16LinearPremultiplied);
         target.pixel_format =
             VOODKA_SPRITE_TARGET_RGBA16_LINEAR_PREMULTIPLIED;
-        target.depth_format = VOODKA_SPRITE_TARGET_DEPTH_NONE;
+        if (hasDepthCommands) {
+            target.depth = spriteDepthScratch_.data();
+            target.depth_byte_length = spriteDepthScratch_.size() *
+                                      sizeof(float);
+            target.depth_row_stride_bytes = kLogicalWidth * sizeof(float);
+            target.depth_format = VOODKA_SPRITE_TARGET_DEPTH_FLOAT32;
+        }
 
-        for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal) {
-            const PendingLegacySprite& pending = pendingSprites_[ordinal];
-            if (genericOnly && !pending.generic) continue;
-            VoodkaSpriteAssetViewV1 asset{};
-            VoodkaSpriteCommandV1 command{};
-            if (pending.generic) {
-                asset = pending.genericAsset;
-                command = pending.genericCommand;
-            } else {
-                makeLegacySpriteCommand(pending,
-                    static_cast<uint32_t>(ordinal), asset, command);
+        const bool useTileExecutor =
+            activeCommandCount >= kSpriteBatchParallelCommandThreshold &&
+            visiblePixelWork >= kSpriteBatchParallelPixelThreshold &&
+            executor_.workerCount() > 1;
+        if (!useTileExecutor) {
+            for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal) {
+                if (!active[ordinal]) continue;
+                const uint32_t status =
+                    voodka::render::compositeSpriteScalarV1(
+                        assets[ordinal], commands[ordinal], target);
+                if (status != VOODKA_SPRITE_STATUS_DRAWN &&
+                    status != VOODKA_SPRITE_STATUS_CLIPPED)
+                    return false;
             }
-            const uint32_t status = voodka::render::compositeSpriteScalarV1(
-                asset, command, target);
-            if (status != VOODKA_SPRITE_STATUS_DRAWN &&
-                status != VOODKA_SPRITE_STATUS_CLIPPED)
-                return false;
+        } else {
+            std::array<uint32_t, kSpriteCompositeTileCount> tileCounts{};
+            std::array<uint32_t, kSpriteCompositeTileCount + 1> tileOffsets{};
+            std::array<uint32_t, kSpriteCompositeTileCount> tileCursor{};
+            std::array<uint32_t, kMaximumPendingLegacySprites *
+                                     kSpriteCompositeTileCount> spriteRefs{};
+            std::array<uint32_t, kSpriteCompositeTileCount> activeTiles{};
+            uint32_t activeTileCount = 0;
+            const auto visitBounds = [&](size_t ordinal, auto&& visit) {
+                const SpriteCompositeBounds& rect = bounds[ordinal];
+                const uint32_t firstTileX =
+                    static_cast<uint32_t>(rect.left) /
+                    kSpriteCompositeTileSize;
+                const uint32_t lastTileX =
+                    static_cast<uint32_t>(rect.right - 1) /
+                    kSpriteCompositeTileSize;
+                const uint32_t firstTileY =
+                    static_cast<uint32_t>(rect.top) /
+                    kSpriteCompositeTileSize;
+                const uint32_t lastTileY =
+                    static_cast<uint32_t>(rect.bottom - 1) /
+                    kSpriteCompositeTileSize;
+                for (uint32_t tileY = firstTileY; tileY <= lastTileY; ++tileY)
+                    for (uint32_t tileX = firstTileX; tileX <= lastTileX;
+                         ++tileX)
+                        visit(tileY * kSpriteCompositeTilesX + tileX);
+            };
+            for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal)
+                if (active[ordinal])
+                    visitBounds(ordinal, [&](uint32_t tile) {
+                        ++tileCounts[tile];
+                    });
+            for (uint32_t tile = 0; tile < kSpriteCompositeTileCount; ++tile) {
+                tileOffsets[tile + 1] = tileOffsets[tile] + tileCounts[tile];
+                tileCursor[tile] = tileOffsets[tile];
+                if (tileCounts[tile] != 0)
+                    activeTiles[activeTileCount++] = tile;
+            }
+            if (tileOffsets.back() > spriteRefs.size()) return false;
+            for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal)
+                if (active[ordinal])
+                    visitBounds(ordinal, [&](uint32_t tile) {
+                        spriteRefs[tileCursor[tile]++] =
+                            static_cast<uint32_t>(ordinal);
+                    });
+
+            struct SpriteTileBatchContext {
+                const VoodkaSpriteAssetViewV1* assets;
+                const VoodkaSpriteCommandV1* commands;
+                const uint32_t* offsets;
+                const uint32_t* references;
+                const uint32_t* activeTiles;
+                uint32_t activeTileCount;
+                VoodkaSpriteTargetV1* target;
+                std::atomic<bool> failed{false};
+            } context{assets.data(), commands.data(), tileOffsets.data(),
+                      spriteRefs.data(), activeTiles.data(), activeTileCount,
+                      &target};
+            SpriteTileBatchContext* contextPointer = &context;
+            executor_.run(activeTileCount,
+                          [contextPointer](uint32_t activeTile) {
+                              const uint32_t tile =
+                                  contextPointer->activeTiles[activeTile];
+                              const uint32_t tileX =
+                                  tile % kSpriteCompositeTilesX;
+                              const uint32_t tileY =
+                                  tile / kSpriteCompositeTilesX;
+                              const int32_t tileLeft = static_cast<int32_t>(
+                                  tileX * kSpriteCompositeTileSize);
+                              const int32_t tileTop = static_cast<int32_t>(
+                                  tileY * kSpriteCompositeTileSize);
+                              const int32_t tileRight = static_cast<int32_t>(
+                                  std::min<uint32_t>(
+                                      kLogicalWidth,
+                                      (tileX + 1) *
+                                          kSpriteCompositeTileSize));
+                              const int32_t tileBottom = static_cast<int32_t>(
+                                  std::min<uint32_t>(
+                                      kLogicalHeight,
+                                      (tileY + 1) *
+                                          kSpriteCompositeTileSize));
+                              for (uint32_t ref =
+                                       contextPointer->offsets[tile];
+                                   ref < contextPointer->offsets[tile + 1];
+                                   ++ref) {
+                                  const uint32_t ordinal =
+                                      contextPointer->references[ref];
+                                  VoodkaSpriteCommandV1 command =
+                                      contextPointer->commands[ordinal];
+                                  command.clip_left = std::max(
+                                      command.clip_left, tileLeft);
+                                  command.clip_top = std::max(
+                                      command.clip_top, tileTop);
+                                  command.clip_right = std::min(
+                                      command.clip_right, tileRight);
+                                  command.clip_bottom = std::min(
+                                      command.clip_bottom, tileBottom);
+                                  const uint32_t status =
+                                      voodka::render::compositeSpriteScalarV1(
+                                          contextPointer->assets[ordinal],
+                                          command,
+                                          *contextPointer->target);
+                                  if (status != VOODKA_SPRITE_STATUS_DRAWN &&
+                                      status != VOODKA_SPRITE_STATUS_CLIPPED)
+                                      contextPointer->failed.store(
+                                          true, std::memory_order_relaxed);
+                              }
+                          }, true);
+            if (context.failed.load(std::memory_order_relaxed)) return false;
         }
 
         const auto& encode = voodka::render::linearQ16ToSrgb8V1();
@@ -3538,6 +3792,7 @@ private:
         size_t tileStats = 0;
         size_t expectedIndexedOutput = 0;
         size_t spriteLinearScratch = 0;
+        size_t spriteDepthScratch = 0;
     };
 
     enum class TriangleBoundsResult {
@@ -3595,6 +3850,7 @@ private:
             tileStats_.capacity(),
             expectedIndexedOutput_.capacity(),
             spriteLinearScratch_.capacity(),
+            spriteDepthScratch_.capacity(),
         };
     }
 
@@ -3640,6 +3896,7 @@ private:
                              sizeof(uint8_t)) ||
             !addStorageBytes(total, plan.spriteLinearScratch,
                              sizeof(VoodkaRgba16LinearPremultiplied)) ||
+            !addStorageBytes(total, plan.spriteDepthScratch, sizeof(float)) ||
             !addStorageBytes(total, generatedMipCacheStorageBytes_,
                              sizeof(uint8_t)) ||
             !addStorageBytes(total, kMaximumTileCount, sizeof(uint32_t)) ||
@@ -3680,6 +3937,7 @@ private:
                              sizeof(uint8_t)) ||
             !addStorageBytes(total, plan.spriteLinearScratch,
                              sizeof(VoodkaRgba16LinearPremultiplied)) ||
+            !addStorageBytes(total, plan.spriteDepthScratch, sizeof(float)) ||
             !addStorageBytes(total, generatedMipCacheStorageBytes_,
                              sizeof(uint8_t)))
             return 0;
@@ -8303,6 +8561,7 @@ private:
     std::vector<uint8_t> rgbaOutput_;
     std::vector<uint8_t> expectedIndexedOutput_;
     std::vector<VoodkaRgba16LinearPremultiplied> spriteLinearScratch_;
+    std::vector<float> spriteDepthScratch_;
     std::array<PendingLegacySprite, kMaximumPendingLegacySprites>
         pendingSprites_{};
     size_t pendingSpriteCount_ = 0;
