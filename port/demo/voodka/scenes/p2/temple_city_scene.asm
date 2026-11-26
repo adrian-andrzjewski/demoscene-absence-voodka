@@ -28,6 +28,7 @@ DEFAULT REL
 %include "palette_operations.inc"
 %include "archive_asset_lookup.inc"
 %include "render_state.inc"
+%include "software_sprite_compositor.inc"
 %include "demo_render_contract.inc"
 %include "demo_scene_ids.inc"
 %include "reflective_floor_water.inc"
@@ -128,6 +129,7 @@ obroty:     dd 22,22,8
 section .bss align=16
 worldzet:   resd 256
 worldkol:   resd 256
+sprite_command: resb LSB1_BYTES
 
 section .text
 
@@ -679,26 +681,21 @@ sloneczko:
         add     esi, eax
         add     rsi, qword [rel Code32_addr]
 
-        ; dest = screen + ((205-64)*320)+254
+        ; Sprite operation: indexed key 0 at (254,141), clipped to the
+        ; 320x200 target. The animation step below remains scene-owned.
         mov     edi, [rel _screen]
         add     rdi, qword [rel Code32_addr]
-        add     rdi, ((205-64)*320)+254
-
-        mov     r14, 64                 ; rows
-.sr1:
-        mov     r13, 64                 ; cols
-.sr2:
-        lodsb
-        or      al, al
-        jz      .skip
-        mov     [rdi], al
-.skip:
-        inc     rdi
-        dec     r13
-        jnz     .sr2
-        add     rdi, 320-64
-        dec     r14
-        jnz     .sr1
+        VOODKA_LEGACY_SPRITE_TARGET sprite_command
+        mov     qword [rel sprite_command + LSB1_SOURCE], rsi
+        mov     qword [rel sprite_command + LSB1_SOURCE_BYTES], 4096
+        mov     qword [rel sprite_command + LSB1_TARGET], rdi
+        mov     dword [rel sprite_command + LSB1_SOURCE_WIDTH], 64
+        mov     dword [rel sprite_command + LSB1_SOURCE_HEIGHT], 64
+        mov     dword [rel sprite_command + LSB1_SOURCE_STRIDE], 64
+        mov     dword [rel sprite_command + LSB1_DESTINATION_X], 254
+        mov     dword [rel sprite_command + LSB1_DESTINATION_Y], 141
+        mov     dword [rel sprite_command + LSB1_KEY_INDEX], 0
+        VOODKA_LEGACY_SPRITE_SUBMIT sprite_command
 
         ; advance sun_step (bounded: keep it a valid 0..35 frame index)
         mov     ebx, [rel bolek]

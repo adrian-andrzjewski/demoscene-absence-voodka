@@ -36,6 +36,7 @@ DEFAULT REL
 %include "palette_operations.inc"
 %include "archive_asset_lookup.inc"
 %include "render_state.inc"
+%include "software_sprite_compositor.inc"
 %include "demo_render_contract.inc"
 %include "demo_scene_ids.inc"
 %include "render_profile.inc"
@@ -183,6 +184,7 @@ znacznik:  resd 1
 znacznik2: resd 1
 znacznik3: resd 1
 sun_step:  resd 1
+sprite_command: resb LSB1_BYTES
 ciota:     resd 1
 ile_fade:  resd 1
 mnoznik:   resd 1
@@ -2348,23 +2350,20 @@ show_logo:
         add     rax, qword [rel Code32_addr]
         mov     rsi, rax
         mov     edi, [rel scr_addr]
-        add     edi, (4*320)+255
         add     rdi, qword [rel Code32_addr]
-        mov     ecx, 50
-.sp1:
-        mov     ebp, 64
-.sp2:
-        lodsb
-        or      al, al
-        jz      .sun_sk
-        mov     [rdi], al
-.sun_sk:
-        inc     rdi
-        dec     ebp
-        jnz     .sp2
-        add     rdi, 320-64
-        dec     ecx
-        jnz     .sp1
+        VOODKA_LEGACY_SPRITE_TARGET sprite_command
+        mov     qword [rel sprite_command + LSB1_SOURCE], rsi
+        mov     qword [rel sprite_command + LSB1_SOURCE_BYTES], 3200
+        mov     qword [rel sprite_command + LSB1_TARGET], rdi
+        mov     dword [rel sprite_command + LSB1_SOURCE_WIDTH], 64
+        mov     dword [rel sprite_command + LSB1_SOURCE_HEIGHT], 50
+        mov     dword [rel sprite_command + LSB1_SOURCE_STRIDE], 64
+        mov     dword [rel sprite_command + LSB1_DESTINATION_X], 255
+        mov     dword [rel sprite_command + LSB1_DESTINATION_Y], 4
+        mov     dword [rel sprite_command + LSB1_KEY_INDEX], 0
+        sub     rsp, 0x28
+        VOODKA_LEGACY_SPRITE_SUBMIT sprite_command
+        add     rsp, 0x28
 
         mov     eax, [rel frames]
         cmp     eax, 2

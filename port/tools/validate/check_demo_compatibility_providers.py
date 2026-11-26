@@ -17,6 +17,15 @@ EXACT_PROVIDER_OBJECTS = frozenset(
     {"bridge_services.obj", "bridge_timing_audio.obj", "bridge_file_input.obj"}
 )
 REFERENCE_PROVIDER_OBJECT = "demo_compatibility_reference.obj"
+# The indexed sprite submission is a renderer bridge with product-specific
+# implementations: the exact product forwards directly to the Engine kernel,
+# while the reference renderer records the operation for enhanced composition.
+PRODUCT_RENDERER_ADAPTERS = {
+    "vk_submit_legacy_indexed_sprite_v1": {
+        "VOODKA exact": "enhanced_renderer_stub.obj",
+        "VOODKA_REFERENCE": "enhanced_renderer.obj",
+    },
+}
 EXACT_PROVIDER_ANCHORS = {
     "vk_selector_alloc": "bridge_services.obj",
     "vk_wait_vbl": "bridge_timing_audio.obj",
@@ -204,6 +213,8 @@ def main() -> int:
                 + ", ".join(missing_objects),
             )
         for symbol in sorted(DEMO_COMPATIBILITY_SYMBOLS):
+            if symbol in PRODUCT_RENDERER_ADAPTERS:
+                continue
             providers = [
                 path
                 for path, (definitions, _) in records.items()
@@ -324,6 +335,17 @@ def main() -> int:
                 f"{label} linker map does not select every expected compatibility object: "
                 + ", ".join(sorted(expected_objects - selected_expected)),
             )
+    for product_label, publics in (("VOODKA exact", exact_map),
+                                   ("VOODKA_REFERENCE", reference_map)):
+        for symbol, product_providers in PRODUCT_RENDERER_ADAPTERS.items():
+            expected_object = product_providers[product_label]
+            providers = {provider for provider in publics.get(symbol, []) if provider}
+            if providers != {expected_object}:
+                report_failure(
+                    failures,
+                    f"{product_label} must resolve {symbol} from {expected_object}; "
+                    f"linker map reports {sorted(providers) or 'no active provider'}",
+                )
 
     for product_label, publics in (("VOODKA exact", exact_map),
                                    ("VOODKA_REFERENCE", reference_map)):

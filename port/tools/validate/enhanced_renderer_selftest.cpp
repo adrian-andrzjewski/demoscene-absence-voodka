@@ -4,6 +4,7 @@
 #include "render_resource_adapter.h"
 #include "scene_geometry_policy.h"
 #include "demo_render_contract.h"
+#include "demo_compatibility_abi.h"
 
 #include <algorithm>
 #include <array>
@@ -3997,6 +3998,321 @@ bool testDitherAndRgbaOutput(const std::string& reportDirectory) {
     return true;
 }
 
+bool testLegacySpriteLayerComposition() {
+    g_palette.fill(0);
+    g_palette[1u * 3u + 0u] = 63;
+    g_palette[243u * 3u + 1u] = 63;
+    const Options options{1, 0, VK_ENHANCED_FILTER_NEAREST, 1, false, false,
+                          VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaEnhancedRendererOptions config = rendererOptions(options);
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0 &&
+                   vk_enhanced_configure(&config) != 0,
+               "legacy sprite composition setup",
+               "could not select tiled linear RGBA output"))
+        return false;
+
+    Surface surface(1);
+    if (!check(vk_enhanced_begin_frame(&surface.frame, surface.worker.get()) != 0,
+               "legacy sprite composition setup", "frame begin failed"))
+        return false;
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+
+    const std::array<uint8_t, 4> source{0, 2, 3, 0};
+    VoodkaLegacyIndexedSpriteV1 sprite{};
+    sprite.struct_size = sizeof(sprite);
+    sprite.version = 1;
+    sprite.source = source.data();
+    sprite.source_byte_length = source.size();
+    sprite.target = surface.pixels;
+    sprite.target_byte_length = static_cast<uint64_t>(kPitch) * kHeight;
+    sprite.source_width = 2;
+    sprite.source_height = 2;
+    sprite.source_row_stride_bytes = 2;
+    sprite.target_width = kWidth;
+    sprite.target_height = kHeight;
+    sprite.target_row_stride_bytes = kPitch;
+    sprite.destination_x = static_cast<int32_t>(kWidth) - 1;
+    sprite.destination_y = static_cast<int32_t>(kHeight) - 2;
+    sprite.key_mode = VOODKA_SPRITE_ALPHA_COLOR_KEY;
+    sprite.key_index = 0;
+    sprite.index_operation = VOODKA_SPRITE_INDEX_ADD_OFFSET;
+    sprite.index_offset = 240;
+    const VoodkaRenderIndexedCompatibilityProfileV1 p1Profile{
+        VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_V1_SIZE,
+        VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_VERSION_1,
+        VK_RENDER_SCENE_P1,
+        VK_RENDER_BACKEND_CAP_EXACT |
+            VK_RENDER_BACKEND_CAP_COMPATIBILITY_PRESENTATION,
+        VK_RENDER_OUTPUT_CAP_INDEXED | VK_RENDER_OUTPUT_CAP_RGBA8_SRGB,
+        VK_RENDER_PIXEL_FORMAT_INDEX8,
+        VK_RENDER_PALETTE_FORMAT_DAC_RGB6,
+        VK_RENDER_INDEXED_EFFECT_MASK_FADE |
+            VK_RENDER_INDEXED_EFFECT_LOGO_OVERLAY |
+            VK_RENDER_INDEXED_EFFECT_PALETTE_EVENTS,
+        0};
+    if (!check(vk_submit_legacy_indexed_sprite_v1(&sprite) ==
+                   VOODKA_SPRITE_STATUS_DRAWN,
+               "legacy sprite composition submit",
+               "shared clipped INDEX8 operation rejected a valid sprite") ||
+        !check(surface.at(kWidth - 1, kHeight - 2) == 1 &&
+                   surface.at(kWidth - 1, kHeight - 1) == 243,
+               "legacy sprite composition indexed result",
+               "key, index offset, or bottom-right clipping changed"))
+        return false;
+
+    if (!check(vk_enhanced_prepare_present_frame_v1(
+                   surface.pixels, kPitch, g_palette.data(), &p1Profile) ==
+                   VK_ENHANCED_PRESENTATION_GEOMETRY,
+               "legacy sprite composition layer",
+               "enhanced geometry presentation did not accept the sprite layer"))
+        return false;
+    VoodkaEnhancedRgbaFrameV1 frame{};
+    if (!check(vk_enhanced_take_rgba_frame(&frame) != 0 && frame.pixels,
+               "legacy sprite composition layer",
+               "linear RGBA frame was unavailable after composition"))
+        return false;
+    const size_t spriteOffset =
+        static_cast<size_t>(kHeight - 1) * frame.row_stride +
+        static_cast<size_t>(kWidth - 1) * 4u;
+    const size_t untouchedOffset =
+        static_cast<size_t>(kHeight - 1) * frame.row_stride +
+        static_cast<size_t>(kWidth - 2) * 4u;
+    const bool colorsMatch =
+        frame.pixels[spriteOffset + 0] == 0 &&
+        frame.pixels[spriteOffset + 1] == 255 &&
+        frame.pixels[spriteOffset + 2] == 0 &&
+        frame.pixels[spriteOffset + 3] == 255 &&
+        frame.pixels[untouchedOffset + 0] == 255 &&
+        frame.pixels[untouchedOffset + 1] == 0 &&
+        frame.pixels[untouchedOffset + 2] == 0 &&
+        frame.pixels[untouchedOffset + 3] == 255;
+    if (!check(colorsMatch, "legacy sprite composition color",
+               "palette resolve, linear source-over, or neighboring pixels differ") ||
+        !check(surface.guardsIntact(), "legacy sprite composition bounds",
+               "sprite kernel touched row padding or guard bytes"))
+        return false;
+
+    // Force the parallel 32x32 sprite-tile path with overlapping keyed
+    // commands. Resolving the final exact INDEX8 buffer is the independent
+    // oracle for stable per-tile painter order and disjoint worker ownership.
+    for (uint32_t index = 0; index < 256; ++index) {
+        g_palette[index * 3u + 0] = static_cast<uint8_t>(index & 63u);
+        g_palette[index * 3u + 1] = static_cast<uint8_t>((index * 17u) & 63u);
+        g_palette[index * 3u + 2] = static_cast<uint8_t>((index * 31u) & 63u);
+    }
+    std::vector<uint8_t> tileSource(64u * 50u);
+    for (size_t i = 0; i < tileSource.size(); ++i) {
+        tileSource[i] = static_cast<uint8_t>((i * 23u + i / 11u) & 0xffu);
+        if ((i % 5u) == 0) tileSource[i] = 0;
+    }
+    constexpr size_t tileBenchmarkSamples = 7;
+    std::array<double, tileBenchmarkSamples> directMicroseconds{};
+    std::array<double, tileBenchmarkSamples> tiledMicroseconds{};
+    std::vector<uint8_t> directOutput;
+    std::vector<uint8_t> tiledOutput;
+    const auto runSpriteBatch = [&](uint32_t workers,
+                                    std::vector<uint8_t>& output,
+                                    double& elapsedMicroseconds) {
+        const Options batchOptions{
+            1, 0, VK_ENHANCED_FILTER_NEAREST, workers, false, false,
+            VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+        const VoodkaEnhancedRendererOptions batchConfig =
+            rendererOptions(batchOptions);
+        if (!vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) ||
+            !vk_enhanced_configure(&batchConfig))
+            return false;
+        Surface batchSurface(1);
+        if (!vk_enhanced_begin_frame(
+                &batchSurface.frame, batchSurface.worker.get()))
+            return false;
+        vk_enhanced_end_frame(&batchSurface.frame, batchSurface.worker.get());
+        VoodkaLegacyIndexedSpriteV1 tileSprite = sprite;
+        tileSprite.source = tileSource.data();
+        tileSprite.source_byte_length = tileSource.size();
+        tileSprite.target = batchSurface.pixels;
+        tileSprite.target_byte_length =
+            static_cast<uint64_t>(kPitch) * kHeight;
+        tileSprite.source_width = 64;
+        tileSprite.source_height = 50;
+        tileSprite.source_row_stride_bytes = 64;
+        tileSprite.target_width = kWidth;
+        tileSprite.target_height = kHeight;
+        tileSprite.target_row_stride_bytes = kPitch;
+        tileSprite.key_mode = VOODKA_SPRITE_ALPHA_COLOR_KEY;
+        tileSprite.key_index = 0;
+        for (uint32_t ordinal = 0; ordinal < 16; ++ordinal) {
+            tileSprite.destination_x =
+                static_cast<int32_t>(ordinal % 4u) * 60;
+            tileSprite.destination_y =
+                static_cast<int32_t>(ordinal / 4u) * 40;
+            tileSprite.index_operation = ordinal & 1u
+                ? VOODKA_SPRITE_INDEX_ADD_OFFSET : VOODKA_SPRITE_INDEX_COPY;
+            tileSprite.index_offset = static_cast<int32_t>(ordinal * 7u);
+            if (vk_submit_legacy_indexed_sprite_v1(&tileSprite) !=
+                VOODKA_SPRITE_STATUS_DRAWN)
+                return false;
+        }
+        const auto start = std::chrono::steady_clock::now();
+        const uint32_t route = vk_enhanced_prepare_present_frame_v1(
+            batchSurface.pixels, kPitch, g_palette.data(), &p1Profile);
+        const auto end = std::chrono::steady_clock::now();
+        elapsedMicroseconds = std::chrono::duration<double, std::micro>(
+            end - start).count();
+        if (route != VK_ENHANCED_PRESENTATION_GEOMETRY) return false;
+        VoodkaEnhancedRgbaFrameV1 rgba{};
+        if (!vk_enhanced_take_rgba_frame(&rgba) || !rgba.pixels ||
+            rgba.width != kWidth || rgba.height != kHeight ||
+            rgba.row_stride < kWidth * 4u)
+            return false;
+        output.resize(static_cast<size_t>(kWidth) * kHeight * 4u);
+        bool matchesIndexedResolve = true;
+        for (uint32_t y = 0; y < kHeight; ++y) {
+            for (uint32_t x = 0; x < kWidth; ++x) {
+                const uint8_t paletteIndex = batchSurface.at(x, y);
+                const size_t paletteOffset =
+                    static_cast<size_t>(paletteIndex) * 3u;
+                const size_t outputOffset =
+                    (static_cast<size_t>(y) * kWidth + x) * 4u;
+                const size_t rgbaOffset = static_cast<size_t>(y) *
+                    rgba.row_stride + static_cast<size_t>(x) * 4u;
+                for (uint32_t channel = 0; channel < 3; ++channel) {
+                    const uint8_t component =
+                        g_palette[paletteOffset + channel];
+                    const uint8_t expanded = static_cast<uint8_t>(
+                        (static_cast<uint32_t>(component) * 255u + 31u) / 63u);
+                    output[outputOffset + channel] = rgba.pixels[
+                        rgbaOffset + channel];
+                    if (output[outputOffset + channel] != expanded)
+                        matchesIndexedResolve = false;
+                }
+                output[outputOffset + 3u] = rgba.pixels[rgbaOffset + 3u];
+                if (output[outputOffset + 3u] != 255)
+                    matchesIndexedResolve = false;
+            }
+        }
+        return matchesIndexedResolve && batchSurface.guardsIntact();
+    };
+    for (size_t sampleIndex = 0; sampleIndex < tileBenchmarkSamples;
+         ++sampleIndex) {
+        const bool directFirst = (sampleIndex & 1u) == 0;
+        const bool firstOk = directFirst
+            ? runSpriteBatch(1, directOutput, directMicroseconds[sampleIndex])
+            : runSpriteBatch(4, tiledOutput, tiledMicroseconds[sampleIndex]);
+        const bool secondOk = directFirst
+            ? runSpriteBatch(4, tiledOutput, tiledMicroseconds[sampleIndex])
+            : runSpriteBatch(1, directOutput, directMicroseconds[sampleIndex]);
+        if (!check(firstOk && secondOk,
+                   "legacy sprite direct/tile benchmark",
+                   "a batch failed output, clipping, or palette correctness"))
+            return false;
+        if (!check(directOutput == tiledOutput,
+                   "legacy sprite direct/tile parity",
+                   "parallel tiles differ from serial ordered composition"))
+            return false;
+    }
+    std::sort(directMicroseconds.begin(), directMicroseconds.end());
+    std::sort(tiledMicroseconds.begin(), tiledMicroseconds.end());
+    const double tileSpeedup = directMicroseconds[tileBenchmarkSamples / 2] /
+                               tiledMicroseconds[tileBenchmarkSamples / 2];
+    std::printf(
+        "[enhanced_renderer] 16x64x50 sprite batch direct/tiled median=%.1f/%.1f us speedup=%.2fx; palette-resolve parity passed\n",
+        directMicroseconds[tileBenchmarkSamples / 2],
+        tiledMicroseconds[tileBenchmarkSamples / 2], tileSpeedup);
+
+    g_palette.fill(0);
+    g_palette[1u * 3u + 0u] = 63;
+    g_palette[243u * 3u + 1u] = 63;
+    Surface effectSurface(1);
+    sprite.target = effectSurface.pixels;
+    sprite.target_byte_length = static_cast<uint64_t>(kPitch) * kHeight;
+    if (!check(vk_enhanced_begin_frame(
+                   &effectSurface.frame, effectSurface.worker.get()) != 0,
+               "legacy sprite compatibility fallback", "frame begin failed"))
+        return false;
+    vk_enhanced_end_frame(&effectSurface.frame, effectSurface.worker.get());
+    if (!check(vk_submit_legacy_indexed_sprite_v1(&sprite) ==
+                   VOODKA_SPRITE_STATUS_DRAWN,
+               "legacy sprite compatibility fallback",
+               "sprite command failed before the compatibility effect"))
+        return false;
+    effectSurface.pixels[10u * kPitch + 10u] = 2;
+    if (!check(vk_enhanced_prepare_present_frame_v1(
+                   effectSurface.pixels, kPitch, g_palette.data(), &p1Profile) ==
+                   VK_ENHANCED_PRESENTATION_COMPATIBILITY,
+               "legacy sprite compatibility fallback",
+               "unrecorded indexed effect was not preserved"))
+        return false;
+    VoodkaEnhancedRgbaFrameV1 effectFrame{};
+    if (!check(vk_enhanced_take_rgba_frame(&effectFrame) != 0 &&
+                   effectFrame.pixels &&
+                   effectFrame.pixels[
+                       10u * effectFrame.row_stride + 10u * 4u] == 0 &&
+                   effectFrame.pixels[
+                       10u * effectFrame.row_stride + 10u * 4u + 1u] == 0,
+               "legacy sprite compatibility fallback",
+               "compatibility resolve omitted the indexed effect"))
+        return false;
+
+    Surface paletteSurface(1);
+    VoodkaLegacyIndexedSpriteV1 paletteSprite = sprite;
+    const std::array<uint8_t, 1> palettePixel{1};
+    paletteSprite.source = palettePixel.data();
+    paletteSprite.source_byte_length = palettePixel.size();
+    paletteSprite.target = paletteSurface.pixels;
+    paletteSprite.target_byte_length =
+        static_cast<uint64_t>(kPitch) * kHeight;
+    paletteSprite.source_width = 1;
+    paletteSprite.source_height = 1;
+    paletteSprite.source_row_stride_bytes = 1;
+    paletteSprite.target_width = kWidth;
+    paletteSprite.target_height = kHeight;
+    paletteSprite.target_row_stride_bytes = kPitch;
+    paletteSprite.destination_x = 5;
+    paletteSprite.destination_y = 5;
+    paletteSprite.key_mode = VOODKA_SPRITE_ALPHA_COLOR_KEY;
+    paletteSprite.key_index = 0;
+    paletteSprite.index_operation = VOODKA_SPRITE_INDEX_COPY;
+    if (!check(vk_enhanced_begin_frame(
+                   &paletteSurface.frame, paletteSurface.worker.get()) != 0,
+               "legacy sprite palette epoch fallback",
+               "frame begin failed"))
+        return false;
+    vk_enhanced_end_frame(&paletteSurface.frame, paletteSurface.worker.get());
+    g_palette[1u * 3u + 0u] = 0;
+    g_palette[1u * 3u + 1u] = 63;
+    if (!check(vk_submit_legacy_indexed_sprite_v1(&paletteSprite) ==
+                   VOODKA_SPRITE_STATUS_DRAWN,
+               "legacy sprite palette epoch fallback",
+               "sprite submit failed under the intermediate palette"))
+        return false;
+    g_palette[1u * 3u + 0u] = 63;
+    g_palette[1u * 3u + 1u] = 0;
+    if (!check(vk_enhanced_prepare_present_frame_v1(
+                   paletteSurface.pixels, kPitch, g_palette.data(), &p1Profile) ==
+                   VK_ENHANCED_PRESENTATION_COMPATIBILITY,
+               "legacy sprite palette epoch fallback",
+               "intermediate sprite palette was composed as a late RGBA layer"))
+        return false;
+    VoodkaEnhancedRgbaFrameV1 paletteFrame{};
+    if (!check(vk_enhanced_take_rgba_frame(&paletteFrame) != 0 &&
+                   paletteFrame.pixels,
+               "legacy sprite palette epoch fallback",
+               "final palette resolve was not available"))
+        return false;
+    const size_t palettePixelOffset =
+        static_cast<size_t>(5) * paletteFrame.row_stride + 5u * 4u;
+    if (!check(paletteFrame.pixels[palettePixelOffset + 0] == 255 &&
+                   paletteFrame.pixels[palettePixelOffset + 1] == 0 &&
+                   paletteFrame.pixels[palettePixelOffset + 2] == 0,
+               "legacy sprite palette epoch fallback",
+               "final VGA palette did not resolve the indexed sprite"))
+        return false;
+
+    return check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0,
+                 "legacy sprite composition cleanup",
+                 "could not restore indexed output mode");
+}
+
 bool testFloatingSceneTransformAndCameraInput() {
     RendererStatsScope statsScope;
     setGrayPalette();
@@ -7431,6 +7747,7 @@ int main(int argc, char** argv) {
           testDepthProjectionNumericLimits() &&
           testDepthReorderedSceneMaterials() &&
           testDitherAndRgbaOutput(reportDirectory) &&
+          testLegacySpriteLayerComposition() &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&
           testCoverageAA() &&

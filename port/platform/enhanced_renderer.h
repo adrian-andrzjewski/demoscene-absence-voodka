@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "../engine/core/render/texture_triangle_rasterizer.h"
+#include "../engine/core/render/software_sprite_compositor.h"
 #include "../demo/voodka/render/demo_render_contract.h"
 #include "../demo/voodka/render/demo_scene_ids.h"
 

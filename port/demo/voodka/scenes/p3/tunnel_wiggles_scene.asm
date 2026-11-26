@@ -41,6 +41,7 @@ DEFAULT REL
 %include "palette_operations.inc"
 %include "archive_asset_lookup.inc"
 %include "render_state.inc"
+%include "software_sprite_compositor.inc"
 %include "demo_scene_ids.inc"
 %include "render_profile.inc"
 %include "shared_raster/scanline_setup.inc"
@@ -190,6 +191,7 @@ align 8
 camera_xyz_double: resq p_num*3
 camera_uv0_double: resq p_num*2
 camera_transform_request: resb EST_V1_SIZE
+sprite_command: resb LSB1_BYTES
 
 section .data align=16
 
@@ -1745,23 +1747,17 @@ sloneczko:
         add     rsi, qword [rel Code32_addr]
         mov     edi, [rel skrin]
         add     rdi, qword [rel Code32_addr]
-        add     rdi, ((206-64)*320)+254
-        mov     r14, 64
-.ep1:
-        mov     r13, 64
-.ep2:
-        movzx   eax, byte [rsi]
-        inc     rsi
-        cmp     al, 0x60
-        je      .sun_sk
-        mov     [rdi], al
-.sun_sk:
-        inc     rdi
-        dec     r13
-        jnz     .ep2
-        add     rdi, 320-64
-        dec     r14
-        jnz     .ep1
+        VOODKA_LEGACY_SPRITE_TARGET sprite_command
+        mov     qword [rel sprite_command + LSB1_SOURCE], rsi
+        mov     qword [rel sprite_command + LSB1_SOURCE_BYTES], 4096
+        mov     qword [rel sprite_command + LSB1_TARGET], rdi
+        mov     dword [rel sprite_command + LSB1_SOURCE_WIDTH], 64
+        mov     dword [rel sprite_command + LSB1_SOURCE_HEIGHT], 64
+        mov     dword [rel sprite_command + LSB1_SOURCE_STRIDE], 64
+        mov     dword [rel sprite_command + LSB1_DESTINATION_X], 254
+        mov     dword [rel sprite_command + LSB1_DESTINATION_Y], 142
+        mov     dword [rel sprite_command + LSB1_KEY_INDEX], 0x60
+        VOODKA_LEGACY_SPRITE_SUBMIT sprite_command
         mov     eax, [rel ramki]
         cmp     eax, 4
         jle     .plo

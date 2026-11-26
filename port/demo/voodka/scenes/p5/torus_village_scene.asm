@@ -21,6 +21,7 @@ DEFAULT REL
 %include "palette_operations.inc"
 %include "archive_asset_lookup.inc"
 %include "render_state.inc"
+%include "software_sprite_compositor.inc"
 %include "demo_render_contract.inc"
 %include "demo_scene_ids.inc"
 %include "water_texture_ripple.inc"
@@ -133,6 +134,7 @@ tablica2: times 31*3 dd 0
 section .bss align=16
 worldzet: resd 1000
 worldkol: resd 1000
+sprite_command: resb LSB1_BYTES
 
 section .data align=16
 r_tmp_kol: dq 0
@@ -820,22 +822,17 @@ sloneczko:
         add     rsi, qword [rel Code32_addr]
         mov     edi, [rel _screen]
         add     rdi, qword [rel Code32_addr]
-        add     rdi, ((205-64)*320)+254
-        mov     r12, 64
-.sp1:
-        mov     r13, 64
-.sp2:
-        lodsb
-        or      al, al
-        jz      .sun_sk
-        mov     [rdi], al
-.sun_sk:
-        inc     rdi
-        dec     r13
-        jnz     .sp2
-        add     rdi, 320-64
-        dec     r12
-        jnz     .sp1
+        VOODKA_LEGACY_SPRITE_TARGET sprite_command
+        mov     qword [rel sprite_command + LSB1_SOURCE], rsi
+        mov     qword [rel sprite_command + LSB1_SOURCE_BYTES], 4096
+        mov     qword [rel sprite_command + LSB1_TARGET], rdi
+        mov     dword [rel sprite_command + LSB1_SOURCE_WIDTH], 64
+        mov     dword [rel sprite_command + LSB1_SOURCE_HEIGHT], 64
+        mov     dword [rel sprite_command + LSB1_SOURCE_STRIDE], 64
+        mov     dword [rel sprite_command + LSB1_DESTINATION_X], 254
+        mov     dword [rel sprite_command + LSB1_DESTINATION_Y], 141
+        mov     dword [rel sprite_command + LSB1_KEY_INDEX], 0
+        VOODKA_LEGACY_SPRITE_SUBMIT sprite_command
 
         mov     eax, [rel ramki]
         cmp     eax, 4

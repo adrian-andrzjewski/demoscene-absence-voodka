@@ -31,6 +31,7 @@ BITS 64
 DEFAULT REL
 
 %include "eos.inc"
+%include "software_sprite_compositor.inc"
 %include "indexed_video.inc"
 %include "palette_operations.inc"
 %include "archive_asset_lookup.inc"
@@ -107,6 +108,7 @@ align 8
 camera_xyz_double: resq p_num*3
 camera_uv0_double: resq p_num*2
 camera_transform_request: resb EST_V1_SIZE
+sprite_command: resb LSB1_BYTES
 
 l_addr:     resd 1          ; logo index 0..3 (from logo_tab entry)
 l_add:      resd 1
@@ -673,24 +675,26 @@ copy:
         add     rsi, qword [rel Code32_addr]
         mov     edi, [rel scr_addr]
         add     rdi, qword [rel Code32_addr]
-        mov     edx, [rel l_add]
-        add     rdi, rdx
-        mov     ecx, [rel l_y]
-.co1:
-        mov     ebp, [rel l_x]
-.co2:
-        lodsb
-        or      al, al
-        jz      .empty
-        add     al, 240
-        mov     [rdi], al
-.empty:
-        inc     rdi
-        dec     ebp
-        jnz     .co2
-        mov     edx, [rel l_sub]
-        add     rdi, rdx
-        loop    .co1
+        VOODKA_LEGACY_SPRITE_TARGET sprite_command
+        mov     qword [rel sprite_command + LSB1_SOURCE], rsi
+        mov     qword [rel sprite_command + LSB1_TARGET], rdi
+        mov     eax, [rel l_x]
+        mov     dword [rel sprite_command + LSB1_SOURCE_WIDTH], eax
+        mov     dword [rel sprite_command + LSB1_SOURCE_STRIDE], eax
+        mov     edx, [rel l_y]
+        mov     dword [rel sprite_command + LSB1_SOURCE_HEIGHT], edx
+        imul    eax, edx
+        mov     qword [rel sprite_command + LSB1_SOURCE_BYTES], rax
+        mov     eax, [rel l_add]
+        xor     edx, edx
+        mov     ecx, 320
+        div     ecx
+        mov     dword [rel sprite_command + LSB1_DESTINATION_X], edx
+        mov     dword [rel sprite_command + LSB1_DESTINATION_Y], eax
+        mov     dword [rel sprite_command + LSB1_KEY_INDEX], 0
+        mov     dword [rel sprite_command + LSB1_INDEX_OPERATION], SPRITE_INDEX_ADD_OFFSET
+        mov     dword [rel sprite_command + LSB1_INDEX_OFFSET], 240
+        VOODKA_LEGACY_SPRITE_SUBMIT sprite_command
 
         add     rsp, 0x20
         pop     r12

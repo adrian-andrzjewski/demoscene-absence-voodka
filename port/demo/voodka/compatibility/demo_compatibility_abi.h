@@ -13,6 +13,8 @@
 extern "C" {
 #endif
 
+struct VoodkaLegacyIndexedSpriteV1;
+
 // Legacy EOS allocation returns a zeroed, 16-byte-aligned 32-bit arena offset.
 // Free is retained as a no-op for existing scene call sites.
 uint32_t vk_arena_alloc(uint32_t bytes);
@@ -45,6 +47,11 @@ void* vk_backbuffer_ptr(void);
 void* vk_framebuffer_ptr(void);
 uint32_t vk_framebuffer_offset(void);
 uint32_t vk_backbuffer_offset(void);
+// Shared bounded INDEX8 operation. The exact product dispatches directly to
+// the NASM kernel; the reference renderer also records this operation for its
+// linear-light sprite composition pass.
+uint32_t vk_submit_legacy_indexed_sprite_v1(
+    const struct VoodkaLegacyIndexedSpriteV1* command);
 
 // The active scene tag selects Demo.Reference compatibility policy.
 extern uint32_t vk_render_active_scene_id;

@@ -1,5 +1,7 @@
 section .text
 
+%include "software_sprite_compositor.inc"
+
 extern vk_enhanced_begin_projected_scene_frame_v1
 extern vk_enhanced_submit_projected_triangle_v1
 extern vk_enhanced_begin_scene_input_frame_v1
@@ -1140,7 +1142,6 @@ sloneczko:
         push    rsi
         push    rdi
         push    r12
-        push    rcx
         sub     rsp, 0x20
         ; (module var sun_step)
         ; Clamp sun_step into the 19-frame table (log.inc = 19x4096 bytes).
@@ -1166,22 +1167,17 @@ sloneczko:
         add     rsi, qword [rel Code32_addr]
         mov     edi, [rel scr_addr]
         add     rdi, qword [rel Code32_addr]
-        add     rdi, (-2*320)+254
-        mov     ecx, 64
-.sp1:
-        mov     ebp, 64
-.sp2:
-        lodsb
-        or      al, al
-        jz      .sun_sk
-        mov     [rdi], al
-.sun_sk:
-        inc     rdi
-        dec     ebp
-        jnz     .sp2
-        add     rdi, 320-64
-        dec     ecx
-        jnz     .sp1
+        VOODKA_LEGACY_SPRITE_TARGET sprite_command
+        mov     qword [rel sprite_command + LSB1_SOURCE], rsi
+        mov     qword [rel sprite_command + LSB1_SOURCE_BYTES], 4096
+        mov     qword [rel sprite_command + LSB1_TARGET], rdi
+        mov     dword [rel sprite_command + LSB1_SOURCE_WIDTH], 64
+        mov     dword [rel sprite_command + LSB1_SOURCE_HEIGHT], 64
+        mov     dword [rel sprite_command + LSB1_SOURCE_STRIDE], 64
+        mov     dword [rel sprite_command + LSB1_DESTINATION_X], 254
+        mov     dword [rel sprite_command + LSB1_DESTINATION_Y], -2
+        mov     dword [rel sprite_command + LSB1_KEY_INDEX], 0
+        VOODKA_LEGACY_SPRITE_SUBMIT sprite_command
         mov     eax, [rel frames]
         cmp     eax, 4
         jle     .plo
@@ -1192,7 +1188,6 @@ sloneczko:
 .doit:
         add     [rel sun_step], eax
         add     rsp, 0x20
-        pop     rcx
         pop     r12
         pop     rdi
         pop     rsi
@@ -1202,4 +1197,5 @@ sloneczko:
 
 section .bss
 sun_step: resd 1
+sprite_command: resb LSB1_BYTES
 

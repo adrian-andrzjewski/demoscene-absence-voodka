@@ -5,6 +5,7 @@
 #include "aa_post_filter.h"
 #include "geometry_pipeline.h"
 #include "enhanced_renderer_simd.h"
+#include "software_sprite_compositor.h"
 #include "enhanced_tile_binner.h"
 #include "render_resource_adapter.h"
 #include "scene_geometry_policy.h"
@@ -85,6 +86,18 @@ constexpr size_t kMaximumTileCount =
       kSmallestSupportedTileSize - 1) / kSmallestSupportedTileSize);
 constexpr size_t kGeneratedMipCacheBudgetBytes = 8u * 1024u * 1024u;
 constexpr size_t kMaximumGeneratedMipCacheEntries = 128;
+constexpr size_t kMaximumPendingLegacySprites = 64;
+constexpr uint32_t kSpriteCompositeTileSize = 32;
+constexpr uint32_t kSpriteCompositeTilesX =
+    (kLogicalWidth + kSpriteCompositeTileSize - 1) /
+    kSpriteCompositeTileSize;
+constexpr uint32_t kSpriteCompositeTilesY =
+    (kLogicalHeight + kSpriteCompositeTileSize - 1) /
+    kSpriteCompositeTileSize;
+constexpr uint32_t kSpriteCompositeTileCount =
+    kSpriteCompositeTilesX * kSpriteCompositeTilesY;
+constexpr uint64_t kSpriteBatchParallelPixelThreshold = 32768;
+constexpr size_t kSpriteBatchParallelCommandThreshold = 8;
 constexpr size_t kMaximumRendererFrameMemoryBytes = 96u * 1024u * 1024u;
 constexpr uint32_t kColorCubeSide = 32;
 constexpr size_t kColorCubeEntries =
@@ -134,29 +147,11 @@ uint8_t normalizeVga6ToRgb8(uint8_t value) {
 }
 
 const std::array<uint16_t, 256>& srgbToLinearQ16() {
-    static const std::array<uint16_t, 256> table = [] {
-        std::array<uint16_t, 256> result{};
-        for (uint32_t i = 0; i < result.size(); ++i) {
-            const double encoded = static_cast<double>(i) / 255.0;
-            const double linear = encoded <= 0.04045
-                ? encoded / 12.92
-                : std::pow((encoded + 0.055) / 1.055, 2.4);
-            result[i] = static_cast<uint16_t>(std::lround(linear * 65535.0));
-        }
-        return result;
-    }();
-    return table;
+    return voodka::render::srgbToLinearQ16V1();
 }
 
 uint8_t linearQ16ToSrgb8(uint16_t value) {
-    const auto& table = srgbToLinearQ16();
-    const auto upper = std::lower_bound(table.begin(), table.end(), value);
-    if (upper == table.begin()) return 0;
-    if (upper == table.end()) return 255;
-    const size_t high = static_cast<size_t>(upper - table.begin());
-    const size_t low = high - 1;
-    return static_cast<uint8_t>(value - table[low] <= table[high] - value
-        ? low : high);
+    return voodka::render::linearQ16ToSrgb8V1()[value];
 }
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
@@ -1482,6 +1477,43 @@ public:
         lastGeometryProfile_.present_call_wall_ns = presentNs;
     }
 
+    uint32_t submitLegacyIndexedSprite(
+        const VoodkaLegacyIndexedSpriteV1* command) {
+        const uint32_t status = voodka_indexed_sprite_blit_v1(command);
+        if (status != VOODKA_SPRITE_STATUS_DRAWN) {
+            if (status == VOODKA_SPRITE_STATUS_INVALID &&
+                options_.renderer == VK_ENHANCED_RENDERER_TILED &&
+                outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 &&
+                (activeFrame_ || enhancedFrameReady_))
+                pendingSpriteFailure_ = true;
+            return status;
+        }
+        if (options_.renderer != VK_ENHANCED_RENDERER_TILED ||
+            outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 ||
+            (!activeFrame_ && !enhancedFrameReady_))
+            return status;
+        if (!command || pendingSpriteCount_ >= pendingSprites_.size()) {
+            pendingSpriteFailure_ = true;
+            return status;
+        }
+
+        PendingLegacySprite& pending = pendingSprites_[pendingSpriteCount_];
+        pending.operation = *command;
+        vk_get_palette(pending.palette.data());
+        uint64_t identity = UINT64_C(1469598103934665603);
+        for (uint8_t component : pending.palette) {
+            identity ^= component;
+            identity *= UINT64_C(1099511628211);
+        }
+        pending.paletteIdentity = identity;
+        pending.paletteEpoch = paletteEpoch_;
+        ++pendingSpriteCount_;
+        if (!activeFrame_ && expectedIndexedReady_ &&
+            !applyLegacySpriteToExpectedIndexed(pending))
+            pendingSpriteFailure_ = true;
+        return status;
+    }
+
     int setOutputMode(uint32_t mode) {
         if (activeFrame_ || mode > VK_ENHANCED_OUTPUT_RGBA8 ||
             (postFilterMode_ == VK_ENHANCED_POST_FILTER_FXAA &&
@@ -1492,8 +1524,10 @@ public:
         if (mode == VK_ENHANCED_OUTPUT_INDEXED) {
             std::vector<uint16_t>().swap(workingColor_);
             std::vector<uint8_t>().swap(rgbaOutput_);
+            std::vector<uint8_t>().swap(expectedIndexedOutput_);
         } else if (mode == VK_ENHANCED_OUTPUT_ORDERED_DITHER) {
             std::vector<uint8_t>().swap(rgbaOutput_);
+            std::vector<uint8_t>().swap(expectedIndexedOutput_);
             if (hasPaletteSnapshot_) rebuildDitherAmplitude();
         }
         return 1;
@@ -1558,6 +1592,7 @@ public:
                    profile->reserved == 0;
         };
         if (!isValidCompatibilityProfile(compatibilityProfile)) {
+            discardPendingLegacySprites();
             enhancedFrameReady_ = false;
             rgbaFrameReady_ = false;
             return VK_ENHANCED_PRESENTATION_FALLBACK;
@@ -1569,10 +1604,21 @@ public:
 
         if (enhancedFrameReady_) {
             enhancedFrameReady_ = false;
-            if (!compatibilityProfile)
+            if (canPresentEnhancedFrame(indexedFrame, rowStride,
+                                        paletteRgb6)) {
+                if (!applyPendingLegacySprites()) {
+                    discardPendingLegacySprites();
+                    rgbaFrameReady_ = false;
+                    return VK_ENHANCED_PRESENTATION_FALLBACK;
+                }
+                rgbaFrameReady_ = outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 &&
+                                  !rgbaOutput_.empty();
                 return VK_ENHANCED_PRESENTATION_GEOMETRY;
+            }
+            discardPendingLegacySprites();
         }
 
+        discardPendingLegacySprites();
         rgbaFrameReady_ = false;
         if (!indexedFrame || !paletteRgb6 || rowStride < kLogicalWidth)
             return VK_ENHANCED_PRESENTATION_FALLBACK;
@@ -1988,6 +2034,7 @@ public:
 
         enhancedFrameReady_ = false;
         rgbaFrameReady_ = false;
+        discardPendingLegacySprites();
         sceneFrameContractActive_ = false;
         projectedSceneProfile_ = nullptr;
         cameraProjectionActive_ = false;
@@ -2066,6 +2113,9 @@ public:
                 storage.rgbaOutput = std::max(
                     storage.rgbaOutput,
                     static_cast<size_t>(frame->width) * frame->height * 4u);
+            if (outputMode_ == VK_ENHANCED_OUTPUT_RGBA8)
+                storage.expectedIndexedOutput = std::max(
+                    storage.expectedIndexedOutput, logicalPixels);
             if (postFilterMode_ == VK_ENHANCED_POST_FILTER_FXAA)
                 storage.rgbaPostFilterScratch = std::max(
                     storage.rgbaPostFilterScratch,
@@ -2117,6 +2167,10 @@ public:
                             static_cast<size_t>(frame->width) * frame->height * 4u);
                     else
                         rgbaOutput_.clear();
+                    if (outputMode_ == VK_ENHANCED_OUTPUT_RGBA8)
+                        expectedIndexedOutput_.resize(logicalPixels);
+                    else
+                        expectedIndexedOutput_.clear();
                 }
                 if (!options_.zbuffer)
                     depth_.clear();
@@ -2168,6 +2222,7 @@ public:
             std::vector<uint8_t>().swap(color_);
             std::vector<uint16_t>().swap(workingColor_);
             std::vector<uint8_t>().swap(rgbaOutput_);
+            std::vector<uint8_t>().swap(expectedIndexedOutput_);
             std::vector<float>().swap(depth_);
             std::vector<uint8_t>().swap(coveragePixelFlags_);
             std::vector<uint8_t>().swap(adaptiveCandidateFlags_);
@@ -2209,6 +2264,7 @@ public:
             vk_get_palette(paletteSnapshot.data());
         }
         updatePaletteSnapshot(paletteSnapshot);
+        framePaletteRgb6_ = paletteSnapshot;
 
         for (GeneratedMipChain& chain : generatedMipCache_)
             chain.pinnedThisFrame = false;
@@ -2686,6 +2742,10 @@ public:
                 fallbackAll();
             }
         }
+        expectedIndexedReady_ = false;
+        if (!fallback_ && outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 &&
+            !initializeExpectedIndexedOutput())
+            pendingSpriteFailure_ = true;
         rgbaFrameReady_ = !fallback_ &&
             outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 && !rgbaOutput_.empty();
         enhancedFrameReady_ = !fallback_;
@@ -2816,6 +2876,316 @@ public:
     }
 
 private:
+    struct PendingLegacySprite {
+        VoodkaLegacyIndexedSpriteV1 operation{};
+        std::array<uint8_t, 768> palette{};
+        uint64_t paletteIdentity = 0;
+        uint64_t paletteEpoch = 0;
+    };
+
+    void discardPendingLegacySprites() noexcept {
+        pendingSpriteCount_ = 0;
+        pendingSpriteFailure_ = false;
+        expectedIndexedReady_ = false;
+    }
+
+    bool applyLegacySpriteToExpectedIndexed(
+        const PendingLegacySprite& pending) noexcept {
+        if (expectedIndexedOutput_.size() !=
+            static_cast<size_t>(kLogicalWidth) * kLogicalHeight)
+            return false;
+        VoodkaLegacyIndexedSpriteV1 expected = pending.operation;
+        expected.target = expectedIndexedOutput_.data();
+        expected.target_byte_length = expectedIndexedOutput_.size();
+        expected.target_width = kLogicalWidth;
+        expected.target_height = kLogicalHeight;
+        expected.target_row_stride_bytes = kLogicalWidth;
+        return voodka::render::indexedSpriteBlitScalarV1(expected) ==
+               VOODKA_SPRITE_STATUS_DRAWN;
+    }
+
+    bool initializeExpectedIndexedOutput() {
+        if (outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 || !frame_ ||
+            !backbuffer_ ||
+            expectedIndexedOutput_.size() !=
+                static_cast<size_t>(kLogicalWidth) * kLogicalHeight ||
+            frame_->pitch < kLogicalWidth)
+            return false;
+        for (uint32_t y = 0; y < kLogicalHeight; ++y)
+            std::memcpy(expectedIndexedOutput_.data() +
+                            static_cast<size_t>(y) * kLogicalWidth,
+                        backbuffer_ + static_cast<size_t>(y) * frame_->pitch,
+                        kLogicalWidth);
+        expectedIndexedReady_ = true;
+        for (size_t i = 0; i < pendingSpriteCount_; ++i) {
+            if (!applyLegacySpriteToExpectedIndexed(pendingSprites_[i])) {
+                expectedIndexedReady_ = false;
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool canPresentEnhancedFrame(const uint8_t* indexedFrame,
+                                 uint32_t rowStride,
+                                 const uint8_t* paletteRgb6) const {
+        if (!expectedIndexedReady_ || pendingSpriteFailure_ || !indexedFrame ||
+            !paletteRgb6 || rowStride < kLogicalWidth ||
+            expectedIndexedOutput_.size() !=
+                static_cast<size_t>(kLogicalWidth) * kLogicalHeight ||
+            std::memcmp(framePaletteRgb6_.data(), paletteRgb6,
+                        framePaletteRgb6_.size()) != 0)
+            return false;
+        // VGA palette writes are global and resolve the entire indexed image
+        // at presentation time. A queued sprite that observed an intermediate
+        // palette epoch cannot be replayed as a late truecolor layer safely.
+        // Fall back to the final indexed resolve for that frame.
+        for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal)
+            if (std::memcmp(pendingSprites_[ordinal].palette.data(),
+                            paletteRgb6, framePaletteRgb6_.size()) != 0)
+                return false;
+        for (uint32_t y = 0; y < kLogicalHeight; ++y)
+            if (std::memcmp(expectedIndexedOutput_.data() +
+                                static_cast<size_t>(y) * kLogicalWidth,
+                            indexedFrame + static_cast<size_t>(y) * rowStride,
+                            kLogicalWidth) != 0)
+                return false;
+        return true;
+    }
+
+    bool applyPendingLegacySprites() {
+        if (pendingSpriteCount_ == 0)
+            return !pendingSpriteFailure_;
+        if (pendingSpriteFailure_ ||
+            outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 ||
+            rgbaOutput_.size() !=
+                static_cast<size_t>(kLogicalWidth) * kLogicalHeight * 4u)
+            return false;
+
+        VoodkaSpriteRgba8SrgbTargetV1 target{};
+        target.struct_size = sizeof(target);
+        target.version = VOODKA_SPRITE_RGBA8_SRGB_TARGET_VERSION_1;
+        target.pixels = rgbaOutput_.data();
+        target.byte_length = rgbaOutput_.size();
+        target.width = kLogicalWidth;
+        target.height = kLogicalHeight;
+        target.row_stride_bytes = kLogicalWidth * 4u;
+
+        std::array<VoodkaSpriteAssetViewV1,
+                   kMaximumPendingLegacySprites> assets;
+        std::array<VoodkaSpriteCommandV1,
+                   kMaximumPendingLegacySprites> commands;
+        uint64_t visiblePixelWork = 0;
+        for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal) {
+            const PendingLegacySprite& pending = pendingSprites_[ordinal];
+            const VoodkaLegacyIndexedSpriteV1& operation = pending.operation;
+            VoodkaSpriteAssetViewV1 asset{};
+            asset.struct_size = sizeof(asset);
+            asset.version = VOODKA_SPRITE_ASSET_VIEW_VERSION_1;
+            asset.pixels = operation.source;
+            asset.byte_length = operation.source_byte_length;
+            asset.content_identity = static_cast<uint64_t>(
+                reinterpret_cast<uintptr_t>(operation.source));
+            asset.width = operation.source_width;
+            asset.height = operation.source_height;
+            asset.row_stride_bytes = operation.source_row_stride_bytes;
+            asset.pixel_format = VOODKA_SPRITE_PIXEL_INDEX8;
+            asset.alpha_mode = operation.key_mode;
+            asset.color_encoding = VOODKA_SPRITE_ENCODING_VGA_DAC6;
+            asset.key_index = operation.key_index;
+            asset.palette = pending.palette.data();
+            asset.palette_byte_length = pending.palette.size();
+            asset.palette_identity = pending.paletteIdentity;
+            asset.palette_epoch = pending.paletteEpoch;
+            asset.palette_format = VOODKA_SPRITE_PALETTE_DAC6_RGB;
+
+            VoodkaSpriteCommandV1 command{};
+            command.struct_size = sizeof(command);
+            command.version = VOODKA_SPRITE_COMMAND_VERSION_1;
+            command.transform[0] = 1.0;
+            command.transform[2] = operation.destination_x;
+            command.transform[4] = 1.0;
+            command.transform[5] = operation.destination_y;
+            command.clip_right = kLogicalWidth;
+            command.clip_bottom = kLogicalHeight;
+            command.source_width = operation.source_width;
+            command.source_height = operation.source_height;
+            command.sampler = VOODKA_SPRITE_FILTER_NEAREST;
+            command.blend_mode = VOODKA_SPRITE_BLEND_SOURCE_OVER;
+            command.coverage_mode = VOODKA_SPRITE_COVERAGE_BINARY;
+            command.depth_policy = VOODKA_SPRITE_DEPTH_DISABLED;
+            command.tint_linear_rgba[0] = 65535;
+            command.tint_linear_rgba[1] = 65535;
+            command.tint_linear_rgba[2] = 65535;
+            command.tint_linear_rgba[3] = 65535;
+            command.layer_id = 0;
+            command.submission_ordinal = static_cast<uint32_t>(ordinal);
+            command.index_operation = operation.index_operation;
+            command.index_offset = operation.index_offset;
+            assets[ordinal] = asset;
+            commands[ordinal] = command;
+
+            const int64_t left = std::max<int64_t>(0, operation.destination_x);
+            const int64_t top = std::max<int64_t>(0, operation.destination_y);
+            const int64_t right = std::min<int64_t>(
+                kLogicalWidth,
+                static_cast<int64_t>(operation.destination_x) +
+                    operation.source_width);
+            const int64_t bottom = std::min<int64_t>(
+                kLogicalHeight,
+                static_cast<int64_t>(operation.destination_y) +
+                    operation.source_height);
+            if (left < right && top < bottom)
+                visiblePixelWork += static_cast<uint64_t>(right - left) *
+                                    static_cast<uint64_t>(bottom - top);
+        }
+
+        const bool batchLargeEnough =
+            pendingSpriteCount_ >= kSpriteBatchParallelCommandThreshold &&
+            visiblePixelWork >= kSpriteBatchParallelPixelThreshold &&
+            executor_.workerCount() > 1;
+        if (!batchLargeEnough) {
+            for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal)
+                if (voodka::render::compositeIndexedSpriteSrgb8OpaqueV1(
+                        assets[ordinal], commands[ordinal], target) !=
+                    VOODKA_SPRITE_STATUS_DRAWN)
+                    return false;
+            discardPendingLegacySprites();
+            return true;
+        }
+
+        std::array<uint32_t, kSpriteCompositeTileCount> tileCounts{};
+        std::array<uint32_t, kSpriteCompositeTileCount + 1> tileOffsets{};
+        std::array<uint32_t, kSpriteCompositeTileCount> tileCursor{};
+        std::array<uint32_t, kMaximumPendingLegacySprites *
+                                 kSpriteCompositeTileCount> spriteRefs;
+        std::array<uint32_t, kSpriteCompositeTileCount> activeTiles{};
+        uint32_t activeTileCount = 0;
+        for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal) {
+            const VoodkaLegacyIndexedSpriteV1& operation =
+                pendingSprites_[ordinal].operation;
+            const int64_t left = std::max<int64_t>(0, operation.destination_x);
+            const int64_t top = std::max<int64_t>(0, operation.destination_y);
+            const int64_t right = std::min<int64_t>(
+                kLogicalWidth,
+                static_cast<int64_t>(operation.destination_x) +
+                    operation.source_width);
+            const int64_t bottom = std::min<int64_t>(
+                kLogicalHeight,
+                static_cast<int64_t>(operation.destination_y) +
+                    operation.source_height);
+            if (left >= right || top >= bottom) continue;
+            const uint32_t firstTileX =
+                static_cast<uint32_t>(left) / kSpriteCompositeTileSize;
+            const uint32_t lastTileX =
+                static_cast<uint32_t>(right - 1) / kSpriteCompositeTileSize;
+            const uint32_t firstTileY =
+                static_cast<uint32_t>(top) / kSpriteCompositeTileSize;
+            const uint32_t lastTileY =
+                static_cast<uint32_t>(bottom - 1) / kSpriteCompositeTileSize;
+            for (uint32_t tileY = firstTileY; tileY <= lastTileY; ++tileY)
+                for (uint32_t tileX = firstTileX; tileX <= lastTileX; ++tileX)
+                    ++tileCounts[tileY * kSpriteCompositeTilesX + tileX];
+        }
+        for (uint32_t tile = 0; tile < kSpriteCompositeTileCount; ++tile) {
+            tileOffsets[tile + 1] = tileOffsets[tile] + tileCounts[tile];
+            tileCursor[tile] = tileOffsets[tile];
+            if (tileCounts[tile] != 0)
+                activeTiles[activeTileCount++] = tile;
+        }
+        if (tileOffsets.back() > spriteRefs.size()) return false;
+
+        // Bins are filled in submission order, preserving the painter order
+        // independently inside every disjoint destination tile.
+        for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal) {
+            const VoodkaLegacyIndexedSpriteV1& operation =
+                pendingSprites_[ordinal].operation;
+            const int64_t left = std::max<int64_t>(0, operation.destination_x);
+            const int64_t top = std::max<int64_t>(0, operation.destination_y);
+            const int64_t right = std::min<int64_t>(
+                kLogicalWidth,
+                static_cast<int64_t>(operation.destination_x) +
+                    operation.source_width);
+            const int64_t bottom = std::min<int64_t>(
+                kLogicalHeight,
+                static_cast<int64_t>(operation.destination_y) +
+                    operation.source_height);
+            if (left >= right || top >= bottom) continue;
+            const uint32_t firstTileX =
+                static_cast<uint32_t>(left) / kSpriteCompositeTileSize;
+            const uint32_t lastTileX =
+                static_cast<uint32_t>(right - 1) / kSpriteCompositeTileSize;
+            const uint32_t firstTileY =
+                static_cast<uint32_t>(top) / kSpriteCompositeTileSize;
+            const uint32_t lastTileY =
+                static_cast<uint32_t>(bottom - 1) / kSpriteCompositeTileSize;
+            for (uint32_t tileY = firstTileY; tileY <= lastTileY; ++tileY)
+                for (uint32_t tileX = firstTileX; tileX <= lastTileX; ++tileX) {
+                    const uint32_t tile = tileY * kSpriteCompositeTilesX +
+                                          tileX;
+                    spriteRefs[tileCursor[tile]++] =
+                        static_cast<uint32_t>(ordinal);
+                }
+        }
+
+        struct SpriteTileBatchContext {
+            const VoodkaSpriteAssetViewV1* assets;
+            const VoodkaSpriteCommandV1* commands;
+            const uint32_t* offsets;
+            const uint32_t* references;
+            const uint32_t* activeTiles;
+            uint32_t activeTileCount;
+            VoodkaSpriteRgba8SrgbTargetV1* target;
+            std::atomic<bool> failed{false};
+        } context{assets.data(), commands.data(), tileOffsets.data(),
+                  spriteRefs.data(), activeTiles.data(), activeTileCount,
+                  &target};
+        SpriteTileBatchContext* contextPointer = &context;
+        executor_.run(activeTileCount,
+                      [contextPointer](uint32_t activeTile) {
+                          const uint32_t tile =
+                              contextPointer->activeTiles[activeTile];
+                          const uint32_t tileX =
+                              tile % kSpriteCompositeTilesX;
+                          const uint32_t tileY =
+                              tile / kSpriteCompositeTilesX;
+                          const int32_t clipLeft = static_cast<int32_t>(
+                              tileX * kSpriteCompositeTileSize);
+                          const int32_t clipTop = static_cast<int32_t>(
+                              tileY * kSpriteCompositeTileSize);
+                          const int32_t clipRight = static_cast<int32_t>(
+                              std::min<uint32_t>(
+                                  kLogicalWidth,
+                                  (tileX + 1) * kSpriteCompositeTileSize));
+                          const int32_t clipBottom = static_cast<int32_t>(
+                              std::min<uint32_t>(
+                                  kLogicalHeight,
+                                  (tileY + 1) * kSpriteCompositeTileSize));
+                          for (uint32_t ref = contextPointer->offsets[tile];
+                               ref < contextPointer->offsets[tile + 1]; ++ref) {
+                              const uint32_t ordinal =
+                                  contextPointer->references[ref];
+                              VoodkaSpriteCommandV1 command =
+                                  contextPointer->commands[ordinal];
+                              command.clip_left = clipLeft;
+                              command.clip_top = clipTop;
+                              command.clip_right = clipRight;
+                              command.clip_bottom = clipBottom;
+                              if (voodka::render::
+                                      compositeIndexedSpriteSrgb8OpaqueV1(
+                                          contextPointer->assets[ordinal],
+                                          command,
+                                          *contextPointer->target) !=
+                                  VOODKA_SPRITE_STATUS_DRAWN)
+                                  contextPointer->failed.store(
+                                      true, std::memory_order_relaxed);
+                          }
+                      }, true);
+        if (context.failed.load(std::memory_order_relaxed)) return false;
+        discardPendingLegacySprites();
+        return true;
+    }
+
     static void addSceneStageTime(VoodkaEnhancedGeometryProfileV1& profile,
                                   uint32_t stage, uint64_t elapsedNs) {
         switch (stage) {
@@ -2923,6 +3293,7 @@ private:
         size_t tileCursor = 0;
         size_t refs = 0;
         size_t tileStats = 0;
+        size_t expectedIndexedOutput = 0;
     };
 
     enum class TriangleBoundsResult {
@@ -2978,6 +3349,7 @@ private:
             tileCursor_.capacity(),
             refs_.capacity(),
             tileStats_.capacity(),
+            expectedIndexedOutput_.capacity(),
         };
     }
 
@@ -3019,6 +3391,8 @@ private:
             !addStorageBytes(total, plan.tileCursor, sizeof(uint32_t)) ||
             !addStorageBytes(total, plan.refs, sizeof(uint32_t)) ||
             !addStorageBytes(total, plan.tileStats, sizeof(TileRenderStats)) ||
+            !addStorageBytes(total, plan.expectedIndexedOutput,
+                             sizeof(uint8_t)) ||
             !addStorageBytes(total, generatedMipCacheStorageBytes_,
                              sizeof(uint8_t)) ||
             !addStorageBytes(total, kMaximumTileCount, sizeof(uint32_t)) ||
@@ -3055,6 +3429,8 @@ private:
             !addStorageBytes(total, plan.tileCursor, sizeof(uint32_t)) ||
             !addStorageBytes(total, plan.refs, sizeof(uint32_t)) ||
             !addStorageBytes(total, plan.tileStats, sizeof(TileRenderStats)) ||
+            !addStorageBytes(total, plan.expectedIndexedOutput,
+                             sizeof(uint8_t)) ||
             !addStorageBytes(total, generatedMipCacheStorageBytes_,
                              sizeof(uint8_t)))
             return 0;
@@ -7600,6 +7976,8 @@ private:
     bool rgbaFrameReady_ = false;
     bool hasPresentPalette_ = false;
     bool statsEnabled_ = false;
+    std::array<uint8_t, 768> framePaletteRgb6_{};
+    bool expectedIndexedReady_ = false;
     bool hasLastStats_ = false;
     bool hasLastDepthStats_ = false;
     bool hasLastDepthStatsV2_ = false;
@@ -7674,6 +8052,11 @@ private:
     std::vector<uint8_t> color_;
     std::vector<uint16_t> workingColor_;
     std::vector<uint8_t> rgbaOutput_;
+    std::vector<uint8_t> expectedIndexedOutput_;
+    std::array<PendingLegacySprite, kMaximumPendingLegacySprites>
+        pendingSprites_{};
+    size_t pendingSpriteCount_ = 0;
+    bool pendingSpriteFailure_ = false;
     std::vector<uint8_t> rgbaPostFilterScratch_;
     std::vector<float> depth_;
     std::vector<uint8_t> coveragePixelFlags_;
@@ -7729,6 +8112,11 @@ extern "C" uint32_t vk_enhanced_get_last_refinement_stats_v1(
 
 extern "C" int vk_enhanced_set_output_mode(uint32_t mode) {
     return g_renderer.setOutputMode(mode);
+}
+
+extern "C" uint32_t vk_submit_legacy_indexed_sprite_v1(
+    const VoodkaLegacyIndexedSpriteV1* command) {
+    return g_renderer.submitLegacyIndexedSprite(command);
 }
 
 extern "C" uint32_t vk_enhanced_take_rgba_frame(

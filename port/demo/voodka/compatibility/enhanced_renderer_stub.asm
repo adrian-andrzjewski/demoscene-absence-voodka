@@ -5,11 +5,19 @@
 BITS 64
 DEFAULT REL
 
+extern voodka_indexed_sprite_blit_v1
+
 section .data
 global vk_enhanced_profile_enabled
 vk_enhanced_profile_enabled: dd 0
 
 section .text
+
+; The exact product keeps the indexed byte/palette contract. Share only the
+; bounded kernel implementation with the reference renderer.
+global vk_submit_legacy_indexed_sprite_v1
+vk_submit_legacy_indexed_sprite_v1:
+        jmp     voodka_indexed_sprite_blit_v1
 
 global vk_enhanced_profile_stage_v1
 vk_enhanced_profile_stage_v1:
