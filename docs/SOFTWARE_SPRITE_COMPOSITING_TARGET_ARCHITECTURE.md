@@ -51,14 +51,24 @@ distinct routes:
    integer-positioned indexed-to-sRGB kernel handles the current opaque/keyed
    scene sprites without allocating a full-frame color scratch buffer.
 
-The reference renderer queues the migrated legacy scene operations with the
-palette used at submission. After geometry, it applies them to the completed
-enhanced scene only if scalar replay reproduces the final indexed framebuffer
-and all recorded palette snapshots agree with the final palette. The queued
-sprite layer is composed before the configured post-filter. Queue overflow,
-unrecorded index writes, replay mismatch, or palette mismatch discards the RGBA
-overlay and uses the indexed compatibility result. This prevents partial or
-stale-palette output. The queue currently holds at most 64 migrated records.
+The reference renderer records legacy indexed operations and generic V1
+commands in one bounded, ordered stream. Legacy records retain their palette
+snapshot and must replay to the final indexed framebuffer before the enhanced
+route can use them. Generic commands validate without drawing and retain their
+source view until frame preparation; indexed generic assets snapshot their
+768-byte palette. On a matching enhanced frame, the ordered stream composes
+into a retained linear-premultiplied RGBA16 surface before conversion to the
+RGBA8 output and configured post-filter. This general path currently uses one
+full logical-frame scratch surface (512 KiB at 320x200). Legacy-only frames
+keep the specialized direct or tiled palette kernel and avoid that scratch.
+
+If unrecorded indexed writes, replay mismatch, or palette mismatch force the
+compatibility route, legacy commands are omitted from the late layer because
+they are already present in the indexed framebuffer; accepted generic commands
+are applied over its resolved RGBA image. Malformed compatibility profiles
+retain their established immediate fallback behavior. The stream holds at most
+64 records. Generic depth-tested commands are not accepted by this integration
+until a compatible enhanced depth surface is available.
 
 The generic V1 API supports INDEX8, MASK8, RGBA8, and linear premultiplied
 RGBA16; source-over, add, subtract, multiply, screen, overlay, soft-light,
@@ -88,6 +98,7 @@ compositing remains the behavior for transparent sprites.
 | INDEX8 scalar oracle and x64 SIMD kernel | [software_sprite_blit.asm](../port/engine/core/render/software_sprite_blit.asm) |
 | Shared NASM command layout/macros | [software_sprite_compositor.inc](../port/engine/core/render/software_sprite_compositor.inc) |
 | Enhanced command capture, palette validation, batch composition and fallback | [enhanced_renderer.cpp](../port/platform/enhanced_renderer.cpp) |
+| Generic V1 submission ABI, with an exact-mode unsupported stub | [enhanced_renderer.h](../port/platform/enhanced_renderer.h), [demo_compatibility_abi.h](../port/demo/voodka/compatibility/demo_compatibility_abi.h) |
 | Post-filter handoff | [aa_post_filter.cpp](../port/platform/aa_post_filter.cpp) |
 | Scalar, SIMD, color, transform and edge tests | [software_sprite_compositor_selftest.cpp](../port/tools/validate/software_sprite_compositor_selftest.cpp) |
 | Enhanced integration, batch determinism and crossover tests | [enhanced_renderer_selftest.cpp](../port/tools/validate/enhanced_renderer_selftest.cpp) |
@@ -119,8 +130,11 @@ index-plus-palette record matches its checked-in P1-P8 fixture hash. This
 proves host exact-route parity at those checkpoints. DOSBox, physical DOS
 hardware, and analog VGA parity are outside this host validation. The Release
 CTest run completed with 172 passes, two documented skips, and no failures.
-After adding the seeded affine/clip canary corpus,
-`software_sprite_compositor.unit` was rebuilt and passed again.
+After adding the seeded affine/clip canary corpus and generic command
+integration, the focused compositor and enhanced renderer tests passed. The
+enhanced serial and parallel suites also pass with direct-route mixed ordering
+and indexed-fallback composition covered. The current full matrix is rerun
+after the remaining integration work.
 
 ## Existing architecture and reusable work
 
@@ -873,7 +887,7 @@ reviewable point.
 | P2 | Implement scalar reference math, sRGB conversion, linear premultiplied storage, source-over, named modes, custom factors, tint, key, and mask. | P1. | **Implemented.** Mathematical fixtures cover transfer tables, source-over, named modes, key/mask and indexed/RGBA paths. | All reference fixtures pass with declared UNORM16 tolerances; indexed operations remain bit-exact. |
 | P3 | Implement clipped affine rasterization, subpixel inverse mapping, coverage, sampling and checked bounds. | P1-P2. | **Implemented and boundary-tested.** Double transforms, Q32.32 stepping, clipping, nearest/bilinear/bicubic/trilinear, edge coverage, and depth are covered by curated tests plus 512 seeded affine/clip cases with outer and row-padding canaries. | Keep the deterministic canary corpus; add guard-page tests if the allocator/test harness gains a portable protected-page fixture. |
 | P4 | Integrate mip/advanced sampling, bicubic, palette-epoch keys and alpha-safe filtering. | P2-P3. | **Partial.** Sprite-specific Mitchell/trilinear mip generation and an 8 MiB epoch-aware cache are implemented. Geometry filtering/cache are not shared, and sprite anisotropic/EWA are not exposed. | Add cross-path palette-edge fixtures and decide whether to share sampler code or retain and benchmark separate implementations. |
-| P5 | Integrate sprite commands into enhanced preparation, layer order, palette barriers, scene color and post-filter handoff. | P0-P4. | **Partial.** Migrated legacy operations queue with palette snapshots, validate against the final indexed frame, composite before post-filter, and fall back atomically. Generic V1 color commands are not part of the enhanced frame command stream; pending legacy queue is capped at 64. | Add general V1 submission/ownership and explicit palette barriers, then verify RGBA captures for all scenes and failure fallbacks. |
+| P5 | Integrate sprite commands into enhanced preparation, layer order, palette barriers, scene color and post-filter handoff. | P0-P4. | **Implemented for RGBA commands without depth.** `vk_submit_sprite_v1` validates and records generic V1 commands alongside the palette-snapshotted legacy stream; direct enhanced composition and compatibility-resolve fallback preserve order and are covered by integration tests. Commands retain immutable source storage through preparation; indexed generic palettes are snapshotted. The 64-command bound remains. | Keep mixed legacy/generic order, alpha math, invalid-command no-op, immutable-source lifetime, and both enhanced/fallback paths covered. Add an explicit scene palette-barrier object if future generic commands need to observe multiple indexed palette epochs in one frame. |
 | P6 | Add direct/tiled execution, stable per-tile order, worker ownership and depth policy. | P3-P5. | **Partial.** Legacy sprite batches use direct ordered execution or stable 32x32 bins; worker determinism and a synthetic crossover are tested. Generic depth-enabled V1 commands are not integrated into the tile executor or any current scene. | Add tile-path depth/order fixtures for generic color commands and measure scene-scale crossover before routing scene work through bins. |
 | P7 | Add measured SSE2/AVX2 kernels, shared capability dispatch and workload-aware scalar fallback. | P2-P6. | **Partial.** NASM INDEX8 copy/key/index-add kernels dispatch scalar/SSE2/AVX2 and pass parity tests. The linear RGBA compositor remains scalar; geometry's separate SIMD/filter dispatch remains separate. | Implement SIMD only for measured RGBA hotspots; require scalar parity and matched scene timing before selection. |
 | P8 | Migrate P2/P3/P4/P5/P8 loops and P1 logos; retain typed P1 dissolve, P6 bump and P7 phase/water effects. | P5-P7. | **Implemented for existing scene operations.** P1/P2/P3/P4/P5/P8 use the shared bounded indexed kernel; P6/P7 semantic effects remain specialized. All eight checked-in exact entry fixtures match, and Release scene tests pass. | Keep all established exact fixtures identical and preserve VBL/ModPos behavior across P1-P8. |
@@ -881,9 +895,10 @@ reviewable point.
 | P10 | Complete scene regression, memory profile, dispatch and whole-frame benchmarks, and API migration documentation. | P0-P9. | **Partial.** Release CTest passed (172 passed, 2 documented skips); the compositor unit passed again after the seeded corpus addition. Checked-in visual fixtures cover all eight scenes and focused benchmarks are recorded. Memory-bandwidth profiling, matched pre/post frame timing, and DOS hardware qualification remain open. | Close all gates in this section on named hardware/build; report remaining host and DOS limits separately. |
 
 The checklist status is deliberately not summarized as “complete”: the reusable
-compositor and legacy scene migration are implemented, while generic enhanced
-command submission, shared geometry/sprite sampling, broader scene fixtures,
-RGBA SIMD, and whole-renderer frame-budget qualification remain open.
+compositor, generic RGBA command submission, and legacy scene migration are
+implemented. Shared geometry/sprite sampling, generic depth/tile integration,
+RGBA SIMD, broader scene fixtures, and whole-renderer frame-budget
+qualification remain open.
 
 ## Trade-offs, risks, and deferred work
 

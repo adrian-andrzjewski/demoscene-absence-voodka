@@ -60,6 +60,7 @@ DEMO_COMPATIBILITY_SYMBOLS = frozenset(
         "vk_set_palette_range",
         "vk_present_frame",
         "vk_submit_legacy_indexed_sprite_v1",
+        "vk_submit_sprite_v1",
         "vk_backbuffer_ptr",
         "vk_framebuffer_ptr",
         "vk_framebuffer_offset",

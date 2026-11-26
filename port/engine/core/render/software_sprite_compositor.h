@@ -201,6 +201,13 @@ void blendPremultiplied(const VoodkaRgba16LinearPremultiplied& source,
 uint32_t compositeSpriteScalarV1(const VoodkaSpriteAssetViewV1& asset,
                                  const VoodkaSpriteCommandV1& command,
                                  VoodkaSpriteTargetV1& target) noexcept;
+/* Validates immutable asset/command metadata and computes whether its affine
+ * bounds intersect a target extent. CLIPPED is a valid command result. */
+uint32_t validateSpriteCommandScalarV1(
+    const VoodkaSpriteAssetViewV1& asset,
+    const VoodkaSpriteCommandV1& command,
+    uint32_t targetWidth, uint32_t targetHeight,
+    uint32_t targetDepthFormat) noexcept;
 /* Exact binary-alpha source-over for integer-positioned indexed sprites.
  * Opaque samples replace the sRGB destination with the resolved palette
  * color; keyed samples preserve it. Other transforms and blend modes must
@@ -257,6 +264,11 @@ uint32_t voodka_sprite_composite_scalar_v1(
     const VoodkaSpriteAssetViewV1* asset,
     const VoodkaSpriteCommandV1* command,
     VoodkaSpriteTargetV1* target);
+uint32_t voodka_sprite_validate_v1(
+    const VoodkaSpriteAssetViewV1* asset,
+    const VoodkaSpriteCommandV1* command,
+    uint32_t target_width, uint32_t target_height,
+    uint32_t target_depth_format);
 
 /* NASM implementation linked into both the exact product and the reference
  * executable; this operation writes INDEX8 targets only. */

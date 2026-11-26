@@ -14,6 +14,8 @@ extern "C" {
 #endif
 
 struct VoodkaLegacyIndexedSpriteV1;
+struct VoodkaSpriteAssetViewV1;
+struct VoodkaSpriteCommandV1;
 
 // Legacy EOS allocation returns a zeroed, 16-byte-aligned 32-bit arena offset.
 // Free is retained as a no-op for existing scene call sites.
@@ -52,6 +54,11 @@ uint32_t vk_backbuffer_offset(void);
 // linear-light sprite composition pass.
 uint32_t vk_submit_legacy_indexed_sprite_v1(
     const struct VoodkaLegacyIndexedSpriteV1* command);
+// Enhanced-only V1 submission. Asset pixel and palette storage must remain
+// immutable and alive until the matching present-frame preparation completes.
+uint32_t vk_submit_sprite_v1(
+    const struct VoodkaSpriteAssetViewV1* asset,
+    const struct VoodkaSpriteCommandV1* command);
 
 // The active scene tag selects Demo.Reference compatibility policy.
 extern uint32_t vk_render_active_scene_id;

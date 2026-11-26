@@ -19,6 +19,13 @@ global vk_submit_legacy_indexed_sprite_v1
 vk_submit_legacy_indexed_sprite_v1:
         jmp     voodka_indexed_sprite_blit_v1
 
+; Generic RGBA sprite commands belong to the optional reference renderer.
+; The exact product remains indexed and reports an unsupported submission.
+global vk_submit_sprite_v1
+vk_submit_sprite_v1:
+        xor     eax, eax
+        ret
+
 global vk_enhanced_profile_stage_v1
 vk_enhanced_profile_stage_v1:
         ret

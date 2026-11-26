@@ -5,6 +5,7 @@
 #include "scene_geometry_policy.h"
 #include "demo_render_contract.h"
 #include "demo_compatibility_abi.h"
+#include "software_sprite_compositor.h"
 
 #include <algorithm>
 #include <array>
@@ -4313,6 +4314,170 @@ bool testLegacySpriteLayerComposition() {
                  "could not restore indexed output mode");
 }
 
+bool testGenericSpriteCommandSubmission() {
+    g_palette.fill(0);
+    g_palette[2u * 3u + 1u] = 63;
+    g_palette[3u * 3u + 2u] = 63;
+    const Options options{1, 0, VK_ENHANCED_FILTER_NEAREST, 1, false, false,
+                          VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaEnhancedRendererOptions config = rendererOptions(options);
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0 &&
+                   vk_enhanced_configure(&config) != 0,
+               "generic sprite setup", "could not select tiled RGBA output"))
+        return false;
+
+    Surface surface(0);
+    if (!check(vk_enhanced_begin_frame(&surface.frame,
+                                      surface.worker.get()) != 0,
+               "generic sprite setup", "frame begin failed"))
+        return false;
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+
+    const std::array<uint8_t, 1> indexedSource{2};
+    VoodkaLegacyIndexedSpriteV1 legacy{};
+    legacy.struct_size = sizeof(legacy);
+    legacy.version = 1;
+    legacy.source = indexedSource.data();
+    legacy.source_byte_length = indexedSource.size();
+    legacy.target = surface.pixels;
+    legacy.target_byte_length =
+        static_cast<uint64_t>(kPitch) * kHeight;
+    legacy.source_width = 1;
+    legacy.source_height = 1;
+    legacy.source_row_stride_bytes = 1;
+    legacy.target_width = kWidth;
+    legacy.target_height = kHeight;
+    legacy.target_row_stride_bytes = kPitch;
+    legacy.destination_x = 20;
+    legacy.destination_y = 20;
+    legacy.key_mode = VOODKA_SPRITE_ALPHA_COLOR_KEY;
+    legacy.key_index = 0;
+
+    const std::array<uint8_t, 4> rgbaSource{255, 0, 0, 128};
+    VoodkaSpriteAssetViewV1 asset{};
+    asset.struct_size = sizeof(asset);
+    asset.version = VOODKA_SPRITE_ASSET_VIEW_VERSION_1;
+    asset.pixels = rgbaSource.data();
+    asset.byte_length = rgbaSource.size();
+    asset.content_identity = 0x4753505249540001ull;
+    asset.width = 1;
+    asset.height = 1;
+    asset.row_stride_bytes = 4;
+    asset.pixel_format = VOODKA_SPRITE_PIXEL_RGBA8;
+    asset.alpha_mode = VOODKA_SPRITE_ALPHA_STRAIGHT;
+    asset.color_encoding = VOODKA_SPRITE_ENCODING_SRGB;
+
+    VoodkaSpriteCommandV1 command{};
+    command.struct_size = sizeof(command);
+    command.version = VOODKA_SPRITE_COMMAND_VERSION_1;
+    command.transform[0] = 1.0;
+    command.transform[2] = 20.0;
+    command.transform[4] = 1.0;
+    command.transform[5] = 20.0;
+    command.clip_right = kWidth;
+    command.clip_bottom = kHeight;
+    command.source_width = 1;
+    command.source_height = 1;
+    command.sampler = VOODKA_SPRITE_FILTER_NEAREST;
+    command.blend_mode = VOODKA_SPRITE_BLEND_SOURCE_OVER;
+    command.coverage_mode = VOODKA_SPRITE_COVERAGE_BINARY;
+    command.depth_policy = VOODKA_SPRITE_DEPTH_DISABLED;
+    command.tint_linear_rgba[0] = 65535;
+    command.tint_linear_rgba[1] = 65535;
+    command.tint_linear_rgba[2] = 65535;
+    command.tint_linear_rgba[3] = 65535;
+
+    if (!check(vk_submit_legacy_indexed_sprite_v1(&legacy) ==
+                   VOODKA_SPRITE_STATUS_DRAWN,
+               "generic sprite mixed order", "legacy sprite submit failed") ||
+        !check(vk_submit_sprite_v1(&asset, &command) ==
+                   VOODKA_SPRITE_STATUS_DRAWN,
+               "generic sprite submit", "valid RGBA command was rejected"))
+        return false;
+
+    VoodkaSpriteCommandV1 invalidCommand = command;
+    invalidCommand.source_width = 0;
+    if (!check(vk_submit_sprite_v1(&asset, &invalidCommand) ==
+                   VOODKA_SPRITE_STATUS_INVALID,
+               "generic sprite validation",
+               "invalid metadata was accepted or modified the batch"))
+        return false;
+
+    if (!check(vk_enhanced_prepare_present_frame(
+                   surface.pixels, kPitch, g_palette.data()) ==
+                   VK_ENHANCED_PRESENTATION_GEOMETRY,
+               "generic sprite enhanced route",
+               "validated sprite batch did not compose with enhanced output"))
+        return false;
+    VoodkaEnhancedRgbaFrameV1 enhancedFrame{};
+    if (!check(vk_enhanced_take_rgba_frame(&enhancedFrame) != 0 &&
+                   enhancedFrame.pixels,
+               "generic sprite enhanced route",
+               "enhanced RGBA frame was not available"))
+        return false;
+    const size_t enhancedMixedOffset =
+        20u * enhancedFrame.row_stride + 20u * 4u;
+    if (!check(std::abs(static_cast<int>(
+                           enhancedFrame.pixels[enhancedMixedOffset + 0]) - 188) <= 1 &&
+                   std::abs(static_cast<int>(
+                           enhancedFrame.pixels[enhancedMixedOffset + 1]) - 188) <= 1 &&
+                   enhancedFrame.pixels[enhancedMixedOffset + 2] == 0 &&
+                   enhancedFrame.pixels[enhancedMixedOffset + 3] == 255,
+               "generic sprite mixed order",
+               "legacy then generic sprites differed from linear source-over"))
+        return false;
+
+    // Force indexed compatibility fallback with a write that was not submitted
+    // through the legacy adapter. Generic color sprites must still compose on
+    // top of that resolved frame, after the earlier legacy indexed command.
+    Surface fallbackSurface(0);
+    if (!check(vk_enhanced_begin_frame(&fallbackSurface.frame,
+                                      fallbackSurface.worker.get()) != 0,
+               "generic sprite fallback", "frame begin failed"))
+        return false;
+    vk_enhanced_end_frame(&fallbackSurface.frame,
+                          fallbackSurface.worker.get());
+    legacy.target = fallbackSurface.pixels;
+    legacy.target_byte_length =
+        static_cast<uint64_t>(kPitch) * kHeight;
+    if (!check(vk_submit_legacy_indexed_sprite_v1(&legacy) ==
+                   VOODKA_SPRITE_STATUS_DRAWN &&
+                   vk_submit_sprite_v1(&asset, &command) ==
+                       VOODKA_SPRITE_STATUS_DRAWN,
+               "generic sprite fallback", "mixed sprite submit failed"))
+        return false;
+    fallbackSurface.pixels[30u * kPitch + 30u] = 3;
+    if (!check(vk_enhanced_prepare_present_frame(
+                   fallbackSurface.pixels, kPitch, g_palette.data()) ==
+                   VK_ENHANCED_PRESENTATION_COMPATIBILITY,
+               "generic sprite fallback",
+               "unrecorded indexed write did not select compatibility resolve"))
+        return false;
+    VoodkaEnhancedRgbaFrameV1 frame{};
+    if (!check(vk_enhanced_take_rgba_frame(&frame) != 0 && frame.pixels,
+               "generic sprite fallback", "RGBA frame was not available"))
+        return false;
+    const size_t mixedOffset = 20u * frame.row_stride + 20u * 4u;
+    const size_t indexedOffset = 30u * frame.row_stride + 30u * 4u;
+    if (!check(std::abs(static_cast<int>(frame.pixels[mixedOffset + 0]) - 188) <= 1 &&
+                   std::abs(static_cast<int>(frame.pixels[mixedOffset + 1]) - 188) <= 1 &&
+                   frame.pixels[mixedOffset + 2] == 0 &&
+                   frame.pixels[mixedOffset + 3] == 255,
+               "generic sprite linear source-over",
+               "ordered mixed sprites were not composed in linear light") ||
+        !check(frame.pixels[indexedOffset + 0] == 0 &&
+                   frame.pixels[indexedOffset + 1] == 0 &&
+                   frame.pixels[indexedOffset + 2] == 255 &&
+                   frame.pixels[indexedOffset + 3] == 255,
+               "generic sprite fallback preservation",
+               "compatibility indexed write was lost under generic composition") ||
+        !check(fallbackSurface.guardsIntact(), "generic sprite bounds",
+               "generic composition touched indexed target guards"))
+        return false;
+    return check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0,
+                 "generic sprite cleanup", "could not restore indexed output");
+}
+
 bool testFloatingSceneTransformAndCameraInput() {
     RendererStatsScope statsScope;
     setGrayPalette();
@@ -7748,6 +7913,7 @@ int main(int argc, char** argv) {
           testDepthReorderedSceneMaterials() &&
           testDitherAndRgbaOutput(reportDirectory) &&
           testLegacySpriteLayerComposition() &&
+          testGenericSpriteCommandSubmission() &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&
           testCoverageAA() &&

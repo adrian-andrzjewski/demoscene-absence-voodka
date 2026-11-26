@@ -1312,6 +1312,29 @@ uint32_t compositeSpriteScalarV1(const VoodkaSpriteAssetViewV1& asset,
     return VOODKA_SPRITE_STATUS_DRAWN;
 }
 
+uint32_t validateSpriteCommandScalarV1(
+    const VoodkaSpriteAssetViewV1& asset,
+    const VoodkaSpriteCommandV1& command,
+    uint32_t targetWidth, uint32_t targetHeight,
+    uint32_t targetDepthFormat) noexcept {
+    if (!validAsset(asset) || targetWidth == 0 || targetHeight == 0 ||
+        targetWidth > static_cast<uint32_t>(std::numeric_limits<int32_t>::max()) ||
+        targetHeight > static_cast<uint32_t>(std::numeric_limits<int32_t>::max()))
+        return VOODKA_SPRITE_STATUS_INVALID;
+    VoodkaSpriteTargetV1 boundsTarget{};
+    boundsTarget.struct_size = sizeof(boundsTarget);
+    boundsTarget.version = VOODKA_SPRITE_TARGET_VERSION_1;
+    boundsTarget.width = targetWidth;
+    boundsTarget.height = targetHeight;
+    boundsTarget.pixel_format = VOODKA_SPRITE_TARGET_RGBA16_LINEAR_PREMULTIPLIED;
+    boundsTarget.depth_format = targetDepthFormat;
+    if (!validCommand(asset, command, boundsTarget))
+        return VOODKA_SPRITE_STATUS_INVALID;
+    Bounds bounds{};
+    double inverse[4]{};
+    return compositeBounds(command, boundsTarget, bounds, inverse);
+}
+
 uint32_t compositeIndexedSpriteSrgb8OpaqueV1(
     const VoodkaSpriteAssetViewV1& asset,
     const VoodkaSpriteCommandV1& command,
@@ -1411,6 +1434,16 @@ extern "C" uint32_t voodka_sprite_composite_scalar_v1(
     VoodkaSpriteTargetV1* target) {
     if (!asset || !command || !target) return VOODKA_SPRITE_STATUS_INVALID;
     return voodka::render::compositeSpriteScalarV1(*asset, *command, *target);
+}
+
+extern "C" uint32_t voodka_sprite_validate_v1(
+    const VoodkaSpriteAssetViewV1* asset,
+    const VoodkaSpriteCommandV1* command,
+    uint32_t targetWidth, uint32_t targetHeight,
+    uint32_t targetDepthFormat) {
+    if (!asset || !command) return VOODKA_SPRITE_STATUS_INVALID;
+    return voodka::render::validateSpriteCommandScalarV1(
+        *asset, *command, targetWidth, targetHeight, targetDepthFormat);
 }
 
 extern "C" uint16_t voodka_srgb8_to_linear16_v1(uint8_t value) {
