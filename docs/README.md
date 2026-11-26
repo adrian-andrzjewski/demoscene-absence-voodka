@@ -18,8 +18,8 @@ holds the reconstruction and validation notes for the active port.
 | [DEPTH_ORDERING_ARCHITECTURE.md](DEPTH_ORDERING_ARCHITECTURE.md) | source audit of painter sorting, per-pixel depth, scene coverage, and a prioritized migration plan |
 | [ORIGINAL_VS_ENHANCED_RENDERER.md](ORIGINAL_VS_ENHANCED_RENDERER.md) | source-grounded side-by-side comparison of the DOS/exact and enhanced renderers |
 | [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md) | all-scene renderer assessment, current enhanced geometry routes, and migration record |
-| [SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md](SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md) | source-grounded sprite, indexed blending, palette, clipping, and exact/enhanced compositing architecture |
-| [SOFTWARE_SPRITE_COMPOSITING_TARGET_ARCHITECTURE.md](SOFTWARE_SPRITE_COMPOSITING_TARGET_ARCHITECTURE.md) | production target design for CPU sprite transforms, filtering, linear blending, depth, SIMD, tiling, validation, and migration |
+| [SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md](SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md) | pre-integration source audit plus the as-built sprite kernel, legacy scene routing, and enhanced composition pipeline |
+| [SOFTWARE_SPRITE_COMPOSITING_TARGET_ARCHITECTURE.md](SOFTWARE_SPRITE_COMPOSITING_TARGET_ARCHITECTURE.md) | target architecture, implementation status, measured performance, open gates, and prioritized migration checklist |
 | [`ARCHITECTURE_ASSESSMENT.md`](ARCHITECTURE_ASSESSMENT.md) | whole-repository architecture review with dated current-status updates |
 | [`CPU_RENDERER_MODERNIZATION.md`](CPU_RENDERER_MODERNIZATION.md) | CPU renderer kernel analysis, modernization options, and benchmark boundaries |
 | [`GEOMETRY_PROCESSING_ARCHITECTURE.md`](GEOMETRY_PROCESSING_ARCHITECTURE.md) | geometry, clipping, precision, raster setup, and completed P0-P7 implementation checklist |

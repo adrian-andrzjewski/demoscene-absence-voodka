@@ -21,13 +21,110 @@ The target has four important properties:
 4. Optimized kernels are accepted only against a scalar mathematical oracle
    and repeatable end-to-end benchmarks.
 
-This is a target design, not an implementation change. The existing
-[sprite audit](SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md) is the source
-inventory and compatibility baseline for the proposal.
+This document began as the target design. Implementation now exists in the
+active Windows x64 port; the as-built status and remaining gates are recorded
+below. The [sprite audit](SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md)
+contains the pre-integration source inventory and the current implementation
+summary.
+
+## As-built implementation status
+
+### Current architecture
+
+The new subsystem lives in `port/engine/core/render/`. The bounded NASM
+INDEX8 kernel is linked into both products; the scalar color compositor is
+linked into the reference renderer and validation tools, while the shipped
+exact product remains free of the C++ color path. It has two deliberately
+distinct routes:
+
+1. **Indexed compatibility route.** `VoodkaLegacyIndexedSpriteV1` describes a
+   bounded INDEX8 operation. The scalar oracle and NASM kernel implement copy,
+   key skip, and modulo index offset with stride validation, clipping, overlap
+   handling, and scalar tails. Runtime selection checks SSE2/AVX2 and OS vector
+   state once and caches the backend. The migrated P1/P2/P3/P4/P5/P8 call sites
+   preserve their original keys, index operation, draw order, and timing.
+2. **Enhanced color route.** `VoodkaSpriteAssetViewV1`,
+   `VoodkaSpriteCommandV1`, and `VoodkaSpriteTargetV1` describe immutable source
+   views, double-precision affine transforms, clip, filter, tint, blend, and
+   optional depth. The scalar compositor uses linear-light premultiplied
+   UNORM16, Q32.32 raster stepping, and checked target bounds. A specialized
+   integer-positioned indexed-to-sRGB kernel handles the current opaque/keyed
+   scene sprites without allocating a full-frame color scratch buffer.
+
+The reference renderer queues the migrated legacy scene operations with the
+palette used at submission. After geometry, it applies them to the completed
+enhanced scene only if scalar replay reproduces the final indexed framebuffer
+and all recorded palette snapshots agree with the final palette. The queued
+sprite layer is composed before the configured post-filter. Queue overflow,
+unrecorded index writes, replay mismatch, or palette mismatch discards the RGBA
+overlay and uses the indexed compatibility result. This prevents partial or
+stale-palette output. The queue currently holds at most 64 migrated records.
+
+The generic V1 API supports INDEX8, MASK8, RGBA8, and linear premultiplied
+RGBA16; source-over, add, subtract, multiply, screen, overlay, soft-light,
+hard-light, min, max, difference, and custom factors; nearest, bilinear,
+Mitchell bicubic, and linear-premultiplied trilinear mip sampling; tint; 2x2
+edge coverage; and float depth test/read/write. Palette-aware sprite mip chains
+use an 8 MiB bounded LRU and include asset identity and palette identity/epoch
+in their cache key. These features are implemented and tested as reusable API
+capabilities. Current P1-P8 scene adapters still request historical binary
+coverage; no current scene requests arbitrary alpha, a new blend mode, or a
+world-space sprite depth policy.
+
+The sprite mip implementation is currently independent from the enhanced
+geometry sampler's existing mip/filter code. The sprite API does not yet expose
+anisotropic or EWA filtering, nor does it share geometry sampler cache or SIMD
+kernels. World-facing images should continue through the existing
+perspective-correct triangle/material route until a world-sprite adapter is
+specified. Weighted blended OIT is not implemented; stable ordered
+compositing remains the behavior for transparent sprites.
+
+### Source map
+
+| Layer | Current source |
+| --- | --- |
+| Versioned records, enums, ABI checks, math API | [software_sprite_compositor.h](../port/engine/core/render/software_sprite_compositor.h) |
+| Scalar validation, transforms, sampling, mip cache, blending, direct palette path | [software_sprite_compositor.cpp](../port/engine/core/render/software_sprite_compositor.cpp) |
+| INDEX8 scalar oracle and x64 SIMD kernel | [software_sprite_blit.asm](../port/engine/core/render/software_sprite_blit.asm) |
+| Shared NASM command layout/macros | [software_sprite_compositor.inc](../port/engine/core/render/software_sprite_compositor.inc) |
+| Enhanced command capture, palette validation, batch composition and fallback | [enhanced_renderer.cpp](../port/platform/enhanced_renderer.cpp) |
+| Post-filter handoff | [aa_post_filter.cpp](../port/platform/aa_post_filter.cpp) |
+| Scalar, SIMD, color, transform and edge tests | [software_sprite_compositor_selftest.cpp](../port/tools/validate/software_sprite_compositor_selftest.cpp) |
+| Enhanced integration, batch determinism and crossover tests | [enhanced_renderer_selftest.cpp](../port/tools/validate/enhanced_renderer_selftest.cpp) |
+
+### Measured evidence and open gates
+
+The Release configuration used VS18/MSVC 14.52.37025, vendored NASM, and an
+AMD Ryzen 5 3600. The compositor benchmark used eight warmups and seven
+alternating sample pairs. In the recorded run, the assembly INDEX8 kernel was
+16.98x faster than the scalar C++ oracle for the 64x50 keyed P4-sized workload,
+19.13x for 64x64 keyed copy, 15.28x for 64x64 keyed index-add, 21.39x for
+256x200 keyed copy, and 41.14x for 256x200 opaque index-add. The 8x8 opaque
+case was 0.83x (slower), which is why small work remains on the scalar route.
+The tile crossover test measured 379.3 us direct versus 184.9 us tiled for a
+synthetic batch of sixteen 64x50 sprites (2.05x); this is a synthetic workload,
+not a measured scene speedup. Scene adapters currently submit one sprite at a
+time and use the direct route.
+
+An enhanced no-AA scene replay measured render/resolve p95 above the 14.29 ms
+70 Hz budget for P2, P4, P5, and P8 in the recorded runs (P2 24.44/37.36 ms,
+P4 18.11/21.39 ms, P5 16.19/15.86 ms, P8 14.49/14.42 ms across paired runs).
+There is no same-build pre-change measurement, so these values neither
+attribute the time to the sprite path nor prove a regression. They leave the
+whole-renderer frame-budget gate open. The per-kernel benchmark demonstrates
+the indexed kernel's measured workload gains only.
+
+Exact scene captures ran for all eight parts, and every first-frame
+index-plus-palette record matches its checked-in P1-P8 fixture hash. This
+proves host exact-route parity at those checkpoints. DOSBox, physical DOS
+hardware, and analog VGA parity are outside this host validation. The Release
+CTest run completed with 172 passes, two documented skips, and no failures.
+After adding the seeded affine/clip canary corpus,
+`software_sprite_compositor.unit` was rebuilt and passed again.
 
 ## Existing architecture and reusable work
 
-### Current source-grounded state
+### Pre-integration source-grounded state (2026-11-25)
 
 The current sprite/effect path is predominantly 320x200 INDEX8 plus a
 scene-owned RGB6 palette. Sprites are raw indexed frame planes with key values
@@ -36,7 +133,8 @@ select; P1/P3/P6 palette-index arithmetic and the DAC palette fades are
 different operations, not general RGB blending. The audit documents the P1-P8
 inventory, scene order, key values, and the P2/P3/P5/P8 edge-pixel invariant.
 
-There is no reusable sprite transform or source-over interface today.
+Before the implementation update above, there was no reusable sprite transform
+or source-over interface.
 P2/P3/P4/P5/P8 retain separate keyed blitters, and P1 has a separate
 variable-sized logo path. The reference pass plan is metadata; the assembly
 scene routines still own execution. In explicit enhanced RGBA output, sprites
@@ -59,11 +157,10 @@ second geometry or texture engine:
 | The reference renderer has scalar, SSE2, and AVX2 filter backends. Its measurements show that automatic dispatch can correctly retain scalar when SIMD is not faster. See [TEXTURE_FILTERING_ARCHITECTURE.md](TEXTURE_FILTERING_ARCHITECTURE.md). | Use the same measured-dispatch approach. Do not assume AVX2 or a wider vector path wins for sparse, tiny sprites. |
 | The shared Engine CPU dispatcher currently exposes scalar/AVX2 selection for reusable math kernels. See [cpu_dispatch.asm](../port/engine/core/math/cpu_dispatch.asm#L1). | Consolidate feature discovery and dispatch policy with the existing reference filter backend over time; do not perform CPUID checks inside a draw loop. |
 
-The current enhanced public texture view is indexed/RGB oriented and does not
-define general sprite alpha or blend state. Add a new versioned API rather
-than changing V1 layouts consumed by NASM/C++ callers. Existing D3D11 code
-remains presentation-only; sprite sampling, rasterization, depth, and
-compositing stay on the CPU.
+The enhanced geometry texture view remains indexed/RGB oriented and does not
+define general sprite alpha or blend state. The new sprite V1 API is separate
+from that geometry ABI. Existing D3D11 code remains presentation-only; sprite
+sampling, rasterization, depth, and compositing stay on the CPU.
 
 ## Architectural decisions
 
@@ -676,8 +773,12 @@ indexed fallback; a partially composited enhanced frame is never presented.
 
 ## Testing and benchmarking strategy
 
-No tests or benchmarks were run for this architecture proposal. The following
-gates are required before implementation can be considered complete.
+The implementation has focused compositor and enhanced-renderer tests,
+end-to-end exact scene captures, and a repeatable benchmark harness. The
+observed results and limits are recorded in
+[Measured evidence and open gates](#measured-evidence-and-open-gates). The
+matrix below remains the validation contract for features not yet integrated
+or not yet qualified end to end.
 
 ### Mathematical and pixel correctness
 
@@ -765,19 +866,24 @@ The phases are ordered to prove contracts before routing all scenes through
 new code. Dependencies and gates are explicit so work can stop safely at each
 reviewable point.
 
-| Priority | Work | Depends on | Acceptance gate |
-| --- | --- | --- | --- |
-| P0 | Freeze current contracts: indexed frame/palette captures; per-sprite key, origin, dimensions, cadence, destination, ordering; current RGBA omission repro case; baseline performance. | None. | Deterministic P1-P8 capture set with source hashes and exact index/palette files. No code changes required for the architecture artifact. |
-| P1 | Define versioned asset, palette/profile, sprite command, transform, blend, layer, depth, and diagnostic POD contracts. Add format/range/lifetime rules. | P0. | Header/API review confirms ABI sizes, immutable lifetime, and no ambiguity between key, alpha, index operation, and RGB blending. |
-| P2 | Implement scalar reference math: sRGB tables, palette resolve, UNORM16 premultiplied storage, source-over, named modes, factor fallback, tint, key and mask conversion. | P1. | Mathematical fixtures pass exact/tolerance gates; conversion tables are exhaustive and deterministic. |
-| P3 | Implement scalar clipped affine rasterizer: subpixel inverse mapping, top-left coverage, nearest/bilinear, axis-aligned fast path, and checked bounds. | P1-P2. | Transform/clip fuzz corpus has no out-of-target writes; scalar pixel output matches the independent reference. |
-| P4 | Integrate shared mip/advanced sampler and optional bicubic mode. Add palette-epoch cache keys and alpha-safe filtering. | P2-P3 and existing sampler API review. | Transparent-edge tests show no key-color halo; existing geometry sampler outputs and filter budgets remain unchanged. |
-| P5 | Add sprite commands to enhanced frame preparation, actual layer stream, palette barriers, scene-color target, and final post-AA handoff. | P0-P4. | Repro case shows all late sprites in RGBA; geometry, palette event, and post-AA order match command trace. Bounded fallback never presents partial output. |
-| P6 | Add tile bins, stable per-tile order, direct scanline path, and worker ownership. Integrate optional read/test-write depth for world sprites. | P3-P5. | One/multiple worker outputs match; depth/transparent order fixtures pass; direct/tile crossover is measured. |
-| P7 | Add SSE2 and AVX2 kernels per proven workload; centralize capability discovery; keep scalar dispatch for workloads where vectors lose. | P2-P6. | Per-kernel equivalence tests pass; matched end-to-end scene runs show repeatable gains before automatic selection. |
-| P8 | Migrate P2/P3/P4/P5/P8 sprite loops; then P1 logos. Keep P1 dissolve, P6 bump, and P7 phase/water as typed effect operations. | P5-P7. | All exact baselines remain identical; enhanced sprites use the common path and preserve VBL/ModPos timing. No scene retains a duplicate keyed pixel loop. |
-| P9 | Enable enhanced smooth-color/alpha defaults by asset hint; add optional bicubic, OIT, and quality presets only where authored content uses them. | P8 and approved visual references. | Visual review approves each quality feature; no pixel-art asset changes style by default; OIT is clearly labeled approximate. |
-| P10 | Complete whole-scene regression, memory profile, SIMD dispatch benchmark, and documentation/API migration notes. | P0-P9. | All measurable gates in the validation section pass on named hardware and build; unsupported modes fail or fall back explicitly. |
+| Priority | Work | Depends on | Status | Acceptance gate |
+| --- | --- | --- | --- | --- |
+| P0 | Freeze indexed frame/palette contracts, per-sprite key/origin/dimensions/cadence/order, RGBA omission case, and baseline performance. | None. | **Partial.** Checked-in first-frame fixtures exist for P1-P8 and all eight match byte-for-byte. A matched same-build pre-change timing baseline is not available. | Keep the exact P1-P8 entry fixture gate and add paired pre/post compositor and whole-frame timing from the same build/host. |
+| P1 | Define versioned asset, palette/profile, command, transform, blend, layer, depth, and diagnostic POD contracts. | P0. | **Implemented.** V1 records, field validation, immutability/lifetime rules, format distinctions, static ABI sizes/offsets are in the shared header. | ABI and descriptor self-tests pass; unsupported metadata leaves targets unchanged. |
+| P2 | Implement scalar reference math, sRGB conversion, linear premultiplied storage, source-over, named modes, custom factors, tint, key, and mask. | P1. | **Implemented.** Mathematical fixtures cover transfer tables, source-over, named modes, key/mask and indexed/RGBA paths. | All reference fixtures pass with declared UNORM16 tolerances; indexed operations remain bit-exact. |
+| P3 | Implement clipped affine rasterization, subpixel inverse mapping, coverage, sampling and checked bounds. | P1-P2. | **Implemented and boundary-tested.** Double transforms, Q32.32 stepping, clipping, nearest/bilinear/bicubic/trilinear, edge coverage, and depth are covered by curated tests plus 512 seeded affine/clip cases with outer and row-padding canaries. | Keep the deterministic canary corpus; add guard-page tests if the allocator/test harness gains a portable protected-page fixture. |
+| P4 | Integrate mip/advanced sampling, bicubic, palette-epoch keys and alpha-safe filtering. | P2-P3. | **Partial.** Sprite-specific Mitchell/trilinear mip generation and an 8 MiB epoch-aware cache are implemented. Geometry filtering/cache are not shared, and sprite anisotropic/EWA are not exposed. | Add cross-path palette-edge fixtures and decide whether to share sampler code or retain and benchmark separate implementations. |
+| P5 | Integrate sprite commands into enhanced preparation, layer order, palette barriers, scene color and post-filter handoff. | P0-P4. | **Partial.** Migrated legacy operations queue with palette snapshots, validate against the final indexed frame, composite before post-filter, and fall back atomically. Generic V1 color commands are not part of the enhanced frame command stream; pending legacy queue is capped at 64. | Add general V1 submission/ownership and explicit palette barriers, then verify RGBA captures for all scenes and failure fallbacks. |
+| P6 | Add direct/tiled execution, stable per-tile order, worker ownership and depth policy. | P3-P5. | **Partial.** Legacy sprite batches use direct ordered execution or stable 32x32 bins; worker determinism and a synthetic crossover are tested. Generic depth-enabled V1 commands are not integrated into the tile executor or any current scene. | Add tile-path depth/order fixtures for generic color commands and measure scene-scale crossover before routing scene work through bins. |
+| P7 | Add measured SSE2/AVX2 kernels, shared capability dispatch and workload-aware scalar fallback. | P2-P6. | **Partial.** NASM INDEX8 copy/key/index-add kernels dispatch scalar/SSE2/AVX2 and pass parity tests. The linear RGBA compositor remains scalar; geometry's separate SIMD/filter dispatch remains separate. | Implement SIMD only for measured RGBA hotspots; require scalar parity and matched scene timing before selection. |
+| P8 | Migrate P2/P3/P4/P5/P8 loops and P1 logos; retain typed P1 dissolve, P6 bump and P7 phase/water effects. | P5-P7. | **Implemented for existing scene operations.** P1/P2/P3/P4/P5/P8 use the shared bounded indexed kernel; P6/P7 semantic effects remain specialized. All eight checked-in exact entry fixtures match, and Release scene tests pass. | Keep all established exact fixtures identical and preserve VBL/ModPos behavior across P1-P8. |
+| P9 | Enable enhanced quality modes by explicit asset/scene hint; add OIT only for suitable content. | P8 and approved references. | **Partial/deferred.** Generic filtering/blend modes exist; authored scenes default to their historical binary keyed look. OIT is not implemented and no current content requires it. | Enable new looks only with explicit content declarations, reviewed captures, and measured budgets. |
+| P10 | Complete scene regression, memory profile, dispatch and whole-frame benchmarks, and API migration documentation. | P0-P9. | **Partial.** Release CTest passed (172 passed, 2 documented skips); the compositor unit passed again after the seeded corpus addition. Checked-in visual fixtures cover all eight scenes and focused benchmarks are recorded. Memory-bandwidth profiling, matched pre/post frame timing, and DOS hardware qualification remain open. | Close all gates in this section on named hardware/build; report remaining host and DOS limits separately. |
+
+The checklist status is deliberately not summarized as “complete”: the reusable
+compositor and legacy scene migration are implemented, while generic enhanced
+command submission, shared geometry/sprite sampling, broader scene fixtures,
+RGBA SIMD, and whole-renderer frame-budget qualification remain open.
 
 ## Trade-offs, risks, and deferred work
 

@@ -2,12 +2,12 @@
 
 ## Purpose and evidence
 
-This report maps the original DOS renderer and the active Windows x64 port's
-2D image, sprite, palette, and composition paths. It is an architecture review
-only: implementation files were not changed, and no build, test, playback, or
-visual-capture run was performed for this review. Findings below come from
-source inspection, existing project documentation, and static inspection of
-the referenced raw sprite-frame edge bytes.
+This report records the source-grounded baseline review of the original DOS
+renderer and the active Windows x64 port's 2D image, sprite, palette, and
+composition paths. That review was read-only and predates the implementation
+described below. The inventory and limitations after the as-built update are
+historical baseline findings; consult the target architecture document and
+current source for the implemented design.
 
 The two rendering contracts must stay distinct:
 
@@ -18,14 +18,60 @@ The two rendering contracts must stay distinct:
   rasterization and optionally produce RGBA output. Its scene-owned 2D effects
   still mostly mutate the legacy indexed framebuffer directly.
 
-The main architectural conclusion is that the project has a useful set of
+At the time of that baseline review, the project had a useful set of
 specialized indexed operations, but no shared sprite command or compositor.
 Keyed sprites, masks, palette-bank effects, phase overlays, and palette fades
 are separate scene-owned operations. That specialization preserves historical
 behavior, but it also leaves clipping, coverage semantics, ordering metadata,
 and enhanced-output integration inconsistent.
 
-## Current end-to-end pipeline
+## As-built implementation update (2026-11-26)
+
+The active port now has a shared software sprite module and a compatibility
+adapter for the legacy indexed sprites. The original assessment below describes
+the pre-integration state; this section describes the current implementation.
+
+| Responsibility | Current implementation | Source |
+| --- | --- | --- |
+| Versioned assets and commands | Immutable non-owning V1 views describe INDEX8, MASK8, RGBA8, and premultiplied linear RGBA16 sources; palette identity/epoch, encoding, alpha/key mode, affine transform, clip, sampling, blend, tint, layer ordinal, and optional depth are explicit. Static size and offset checks protect the C/NASM ABI. | [software_sprite_compositor.h](../port/engine/core/render/software_sprite_compositor.h) |
+| Scalar compositor | Validates byte ranges and strides, inverse-maps affine transforms with double precision, steps coordinates in Q32.32, clips to half-open rectangles, samples nearest/bilinear/Mitchell bicubic/trilinear, and composites in premultiplied linear UNORM16. It includes color-key and coverage-mask semantics, source-over, named blend modes, configurable factors, tint, and optional depth test/write. | [software_sprite_compositor.cpp](../port/engine/core/render/software_sprite_compositor.cpp) |
+| Indexed compatibility kernel | Bounded INDEX8 copy, color-key, and modulo index-offset operations have a scalar oracle and a NASM implementation with runtime SSE2/AVX2 dispatch and scalar tails. The scene include defines the shared record and submit macro. | [software_sprite_blit.asm](../port/engine/core/render/software_sprite_blit.asm), [software_sprite_compositor.inc](../port/engine/core/render/software_sprite_compositor.inc) |
+| Scene adapters | P1/P2/P3/P4/P5/P8 submit their existing keyed or index-offset sprite operations through the shared bounded kernel. P3 retains key 0x60; the other migrated keyed sprites retain key 0. P6 bump mapping and P7 phase/water mixing remain their authored indexed effects. | [P1](../port/demo/voodka/scenes/p1/eye_glass_scene.asm), [P2](../port/demo/voodka/scenes/p2/temple_city_scene.asm), [P3](../port/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm), [P4](../port/demo/voodka/scenes/p4/processor_showcase_scene.asm), [P5](../port/demo/voodka/scenes/p5/torus_village_scene.asm), [P8](../port/demo/voodka/scenes/p8/scene_helpers.asm) |
+| Enhanced composition | The reference renderer records the migrated legacy sprite operations with palette snapshots. At frame composition it checks that the recorded operations reproduce the final indexed image and that their palettes still match; only then does it resolve the binary-alpha sprites into the completed sRGB scene image after geometry and before post-filtering. Failure, overflow, an unrecorded indexed write, or palette mismatch selects the indexed compatibility result. | [enhanced_renderer.cpp](../port/platform/enhanced_renderer.cpp), [aa_post_filter.cpp](../port/platform/aa_post_filter.cpp) |
+| Batching | Small batches use direct ordered composition. Larger batches use stable submission-order 32x32 tile bins with disjoint tile ownership and worker execution. The current enhanced adapter bounds pending legacy commands to 64. | [enhanced_renderer.cpp](../port/platform/enhanced_renderer.cpp) |
+
+The current enhanced scene adapter uses the exact binary-coverage palette
+resolve fast path for the migrated legacy sprites. It avoids the former
+full-frame linear sprite scratch image. The general scalar API is available for
+smooth transforms, fractional alpha, masks, depth, and additional blend modes,
+but current P1-P8 scene adapters do not submit those new artistic operations.
+The exact renderer stays indexed and preserves the existing sprite key,
+index arithmetic, operation order, frame cadence, and DAC palette behavior.
+
+The current pipeline is:
+
+```mermaid
+flowchart LR
+    A[Indexed or RGBA asset view] --> B[Scene submits bounded legacy record or V1 command]
+    B --> C[Validate, clip, choose scalar or specialized kernel]
+    C --> D[Exact path: ordered INDEX8 writes plus original palette]
+    C --> E[Enhanced path: record legacy operation and palette snapshot]
+    E --> F[Geometry frame plus final indexed frame]
+    F --> G{Indexed replay and palette match?}
+    G -->|yes| H[Resolve binary-alpha sprites into completed sRGB image]
+    G -->|no| I[Use indexed compatibility result]
+    H --> J[Post-filter and present]
+    I --> J
+```
+
+Validation completed for this update: exact captures for P1-P8 match all eight
+checked-in scene-entry index-plus-palette fixtures byte-for-byte. The Release
+scene/parity suite also passed. These facts establish host exact-route parity
+at the recorded checkpoints, not DOS hardware output parity. The enhanced
+scene benchmark and remaining integration limits are recorded in
+[the target architecture's as-built status](SOFTWARE_SPRITE_COMPOSITING_TARGET_ARCHITECTURE.md#as-built-implementation-status).
+
+## Pre-integration end-to-end pipeline (baseline)
 
 1. The positional manifest at
    [VODKA.TXT](../demoscene-absence-voodka-master/CODE/LINKER/VODKA.TXT)
@@ -111,7 +157,7 @@ arithmetic, masks, palette changes, or direct byte selection. A future
 true-color blend must be a separate, explicit enhanced-renderer operation;
 relabeling these byte operations as alpha blending would change their meaning.
 
-## Implementation inventory
+## Pre-integration implementation inventory
 
 The table separates sprite-like overlays from full-screen indexed effects.
 Coordinates and order below describe the active port code; the original scene
@@ -134,7 +180,7 @@ indices in their own traversal order. The existing
 [renderer architecture inventory](RENDERER_ARCHITECTURE.md#L1175) provides
 additional asset and frame-lifecycle detail.
 
-## Composition order and synchronization
+## Pre-integration composition order and synchronization
 
 The effective layer order is currently the order of assembly calls and
 explicit frame/palette operations. There is no general layer sorting or sprite
@@ -160,7 +206,7 @@ animation and gates presentation. A compositing refactor must preserve both
 the operation order and which palette snapshot is paired with each presented
 frame.
 
-## Source-confirmed limitations and defects
+## Source-confirmed baseline limitations and defects
 
 ### Duplicated scene-local blitters
 
