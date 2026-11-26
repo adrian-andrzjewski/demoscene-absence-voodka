@@ -4558,7 +4558,7 @@ bool testGenericSpriteCommandSubmission() {
                  "generic sprite cleanup", "could not restore indexed output");
 }
 
-bool testGenericSpriteDepthOrdering() {
+bool testGenericSpriteDepthAgainstGeometry() {
     setGrayPalette();
     const Options options{1, 1, VK_ENHANCED_FILTER_NEAREST, 1, false, false,
                           VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
@@ -4575,6 +4575,15 @@ bool testGenericSpriteDepthOrdering() {
                "generic sprite depth setup",
                "enhanced frame did not begin"))
         return false;
+    const std::vector<uint8_t> geometryTexture = solidTexture(5);
+    const TriangleJob geometryJob{simpleTriangle(8500),
+                                  geometryTexture.data()};
+    VoodkaRenderTriangle geometryTriangle{};
+    geometryTriangle.flags = 1;
+    VoodkaRenderMaterial geometryMaterial{};
+    geometryMaterial.texture0 = geometryJob.texture;
+    vk_enhanced_submit_triangle(surface.worker.get(), &geometryTriangle,
+                                &geometryMaterial, &geometryJob.input);
 
     const std::array<uint8_t, 4> farBlue{0, 0, 255, 255};
     const std::array<uint8_t, 4> nearRed{255, 0, 0, 255};
@@ -4595,12 +4604,12 @@ bool testGenericSpriteDepthOrdering() {
         asset.color_encoding = VOODKA_SPRITE_ENCODING_SRGB;
         return asset;
     };
-    const auto makeDepthCommand = [](float value) {
+    const auto makeDepthCommand = [](float value, double x) {
         VoodkaSpriteCommandV1 command{};
         command.struct_size = sizeof(command);
         command.version = VOODKA_SPRITE_COMMAND_VERSION_1;
         command.transform[0] = 1.0;
-        command.transform[2] = 160.0;
+        command.transform[2] = x;
         command.transform[4] = 1.0;
         command.transform[5] = 100.0;
         command.clip_right = kWidth;
@@ -4622,16 +4631,22 @@ bool testGenericSpriteDepthOrdering() {
     const VoodkaSpriteAssetViewV1 redAsset = makeAsset(nearRed, 0x52454400);
     const VoodkaSpriteAssetViewV1 greenAsset =
         makeAsset(behindGreen, 0x47524545);
-    const VoodkaSpriteCommandV1 farCommand = makeDepthCommand(9000.0f);
-    const VoodkaSpriteCommandV1 nearCommand = makeDepthCommand(8000.0f);
-    const VoodkaSpriteCommandV1 behindCommand = makeDepthCommand(8500.0f);
+    const VoodkaSpriteCommandV1 farCommand = makeDepthCommand(9000.0f, 150.0);
+    const VoodkaSpriteCommandV1 nearCommand = makeDepthCommand(8000.0f, 160.0);
+    const VoodkaSpriteCommandV1 behindRedCommand =
+        makeDepthCommand(8100.0f, 160.0);
+    const VoodkaSpriteCommandV1 behindGeometryCommand =
+        makeDepthCommand(9000.0f, 170.0);
     const uint32_t blueStatus = vk_submit_sprite_v1(&blueAsset, &farCommand);
     const uint32_t redStatus = vk_submit_sprite_v1(&redAsset, &nearCommand);
     const uint32_t greenStatus =
-        vk_submit_sprite_v1(&greenAsset, &behindCommand);
+        vk_submit_sprite_v1(&greenAsset, &behindRedCommand);
+    const uint32_t behindGeometryStatus =
+        vk_submit_sprite_v1(&blueAsset, &behindGeometryCommand);
     if (blueStatus != VOODKA_SPRITE_STATUS_DRAWN ||
         redStatus != VOODKA_SPRITE_STATUS_DRAWN ||
-        greenStatus != VOODKA_SPRITE_STATUS_DRAWN) {
+        greenStatus != VOODKA_SPRITE_STATUS_DRAWN ||
+        behindGeometryStatus != VOODKA_SPRITE_STATUS_DRAWN) {
         return check(false, "generic sprite depth ordering",
                      "valid depth-tested sprites were rejected");
     }
@@ -4647,12 +4662,22 @@ bool testGenericSpriteDepthOrdering() {
                "generic sprite depth ordering", "RGBA frame was unavailable"))
         return false;
     const size_t pixel = 100u * frame.row_stride + 160u * 4u;
+    const size_t farPixel = 100u * frame.row_stride + 150u * 4u;
+    const size_t behindPixel = 100u * frame.row_stride + 170u * 4u;
+    const size_t geometryPixel = 100u * frame.row_stride + 180u * 4u;
     if (!check(frame.pixels[pixel + 0] == 255 &&
                    frame.pixels[pixel + 1] == 0 &&
                    frame.pixels[pixel + 2] == 0 &&
                    frame.pixels[pixel + 3] == 255,
                "generic sprite depth ordering",
-               "far sprites crossed depth order or the nearer sprite failed to write depth"))
+               "near sprite failed the geometry depth test"))
+        return false;
+    if (!check(std::memcmp(frame.pixels + farPixel,
+                           frame.pixels + geometryPixel, 4u) == 0 &&
+                   std::memcmp(frame.pixels + behindPixel,
+                               frame.pixels + geometryPixel, 4u) == 0,
+               "generic sprite geometry depth",
+               "sprites behind opaque geometry were not rejected"))
         return false;
     return check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0,
                  "generic sprite depth cleanup",
@@ -8095,7 +8120,7 @@ int main(int argc, char** argv) {
           testDitherAndRgbaOutput(reportDirectory) &&
           testLegacySpriteLayerComposition() &&
           testGenericSpriteCommandSubmission() &&
-          testGenericSpriteDepthOrdering() &&
+          testGenericSpriteDepthAgainstGeometry() &&
           testPaletteFilterAndShading() &&
           testRenderStatistics() &&
           testCoverageAA() &&
