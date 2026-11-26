@@ -1,4 +1,5 @@
 #include "engine_audio_pcm_stream.h"
+#include "engine_platform_settings_win32.h"
 
 #include <windows.h>
 #include <audioclient.h>
@@ -154,8 +155,18 @@ DWORD WINAPI streamThreadMain(void* parameter) {
     hr = CoCreateInstance(kDeviceEnumeratorClass, nullptr, CLSCTX_ALL,
                           kDeviceEnumeratorInterface,
                           reinterpret_cast<void**>(&enumerator));
-    if (SUCCEEDED(hr))
-        hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device);
+    if (SUCCEEDED(hr)) {
+        const wchar_t* endpoint_id =
+            vk_engine_win32_audio_endpoint_id_v1();
+        if (endpoint_id) hr = enumerator->GetDevice(endpoint_id, &device);
+        if (!endpoint_id || FAILED(hr)) {
+            if (device) {
+                device->Release();
+                device = nullptr;
+            }
+            hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device);
+        }
+    }
     if (SUCCEEDED(hr))
         hr = device->Activate(kAudioClientInterface, CLSCTX_ALL, nullptr,
                               reinterpret_cast<void**>(&audioClient));

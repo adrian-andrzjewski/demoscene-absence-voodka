@@ -20,6 +20,15 @@ cd port
 .\build\Release\bin\Release\VOODKA.exe
 ```
 
+With no arguments, VOODKA opens its native startup settings dialog before
+initializing the demo. It configures Classic or Enhanced rendering, window or
+fullscreen output, monitor, graphics adapter, audio output, resolution,
+pixel-aspect correction, scale mode, and filtering. Settings are saved per
+Windows user under `%LOCALAPPDATA%\Absence\VOODKA\settings.ini`. Existing
+command-line runs skip the dialog; pass `--configure` to open it for a
+diagnostic launch or `--no-startup-dialog` to opt out. See
+[`docs/STARTUP_CONFIGURATION.md`](docs/STARTUP_CONFIGURATION.md).
+
 The build produces the production `VOODKA.exe` in
 `port/build/Release/bin/Release/`; the same directory also contains development
 and validation tools. Generated assets stay inside their CMake build tree, so
@@ -389,6 +398,8 @@ VOODKA.exe --ms N               start at a millisecond offset
 VOODKA.exe --music <file>       override the module path
 VOODKA.exe --fullscreen-1920x1080
                                 borderless fullscreen output, integer-scaled
+VOODKA.exe --configure        show startup settings before the selected run
+VOODKA.exe --no-startup-dialog skip startup settings for automation
 VOODKA.exe --record <directory> record each 320x200 frame and its palette
 VOODKA.exe --diag <directory>   enable GPU readback diagnostics
 VOODKA.exe --audiocheck [sec]   exercise the audio path without the demo

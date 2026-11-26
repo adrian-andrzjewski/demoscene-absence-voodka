@@ -1,0 +1,43 @@
+IDD_VOODKA_STARTUP DIALOGEX 0, 0, 420, 540
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_APPWINDOW
+CAPTION "VOODKA - Startup Settings"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    GROUPBOX        "Renderer", -1, 8, 8, 404, 64
+    AUTORADIOBUTTON "Classic - original DOS renderer", IDC_RENDER_CLASSIC, 18, 23, 188, 14, WS_TABSTOP | WS_GROUP
+    AUTORADIOBUTTON "Enhanced - modern software renderer", IDC_RENDER_ENHANCED, 212, 23, 190, 14, WS_TABSTOP
+    LTEXT           "Classic preserves the original indexed pipeline and palette.", -1, 18, 43, 380, 16
+
+    GROUPBOX        "Display", -1, 8, 78, 404, 126
+    AUTORADIOBUTTON "Windowed", IDC_DISPLAY_WINDOWED, 18, 94, 90, 14, WS_TABSTOP | WS_GROUP
+    AUTORADIOBUTTON "Fullscreen", IDC_DISPLAY_FULLSCREEN, 116, 94, 100, 14, WS_TABSTOP
+    LTEXT           "Display monitor (where the window appears)", -1, 18, 113, 390, 12
+    COMBOBOX        IDC_MONITOR, 18, 127, 384, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Resolution", IDC_RESOLUTION_LABEL, 18, 153, 96, 12
+    COMBOBOX        IDC_RESOLUTION, 116, 150, 160, 110, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Fullscreen changes the selected display mode and restores it on exit.", -1, 18, 178, 384, 15
+
+    GROUPBOX        "Graphics device", -1, 8, 210, 404, 62
+    LTEXT           "Rendering device (GPU)", -1, 18, 227, 126, 12
+    COMBOBOX        IDC_GRAPHICS_DEVICE, 148, 224, 254, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+
+    GROUPBOX        "Scaling", -1, 8, 278, 404, 100
+    LTEXT           "Scale", -1, 18, 296, 80, 12
+    COMBOBOX        IDC_SCALE_MODE, 102, 293, 300, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Filter", -1, 18, 320, 80, 12
+    COMBOBOX        IDC_FILTER, 102, 317, 130, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Pixel aspect", -1, 242, 320, 76, 12
+    COMBOBOX        IDC_PIXEL_ASPECT, 316, 317, 86, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Integer uses whole pixels when it fits; otherwise it uses aspect fit.", -1, 18, 348, 384, 14
+
+    GROUPBOX        "Audio", -1, 8, 384, 404, 68
+    LTEXT           "Output device", -1, 18, 403, 88, 12
+    COMBOBOX        IDC_AUDIO_DEVICE, 110, 400, 292, 110, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "System default follows the current Windows audio output.", -1, 18, 426, 384, 14
+
+    LTEXT           "Settings are saved for this Windows user.", IDC_STATUS, 12, 460, 396, 34
+    PUSHBUTTON      "Reset to Defaults", IDC_RESET_DEFAULTS, 12, 506, 106, 24
+    DEFPUSHBUTTON   "Start", IDOK, 290, 506, 56, 24
+    PUSHBUTTON      "Cancel", IDCANCEL, 352, 506, 56, 24
+END

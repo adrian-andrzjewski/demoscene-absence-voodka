@@ -1,5 +1,6 @@
 /* Engine-owned D3D11 presenter for borrowed indexed and RGBA render views. */
 #include "engine_d3d11_presenter.h"
+#include "engine_platform_settings_win32.h"
 
 #include "presentation_layout.h"
 
@@ -24,10 +25,12 @@ struct VoodkaEngineD3D11Presenter {
     ID3D11Texture2D* readback_texture = nullptr;
     ID3D11VertexShader* vertex_shader = nullptr;
     ID3D11PixelShader* indexed_pixel_shader = nullptr;
+    ID3D11PixelShader* indexed_linear_pixel_shader = nullptr;
     ID3D11PixelShader* rgba_pixel_shader = nullptr;
     ID3D11InputLayout* input_layout = nullptr;
     ID3D11Buffer* vertex_buffer = nullptr;
     ID3D11SamplerState* sampler = nullptr;
+    ID3D11SamplerState* linear_sampler = nullptr;
     ID3D11RasterizerState* rasterizer = nullptr;
     ID3D11RenderTargetView* render_target = nullptr;
     uint32_t output_width = 0;
@@ -61,6 +64,25 @@ const char kIndexedPixelShaderSource[] =
     "    return PalTex.Sample(S0, float2((idx + 0.5) / 256.0, 0.5));\n"
     "}\n";
 
+const char kIndexedLinearPixelShaderSource[] =
+    "Texture2D IndexTex : register(t0);\n"
+    "Texture2D PalTex  : register(t1);\n"
+    "struct VSOut { float4 pos : SV_Position; float2 uv : TEX; };\n"
+    "float4 colorAt(int2 pixel, int2 size) {\n"
+    "    pixel = clamp(pixel, int2(0,0), size - 1);\n"
+    "    float idx = round(IndexTex.Load(int3(pixel,0)).r * 255.0);\n"
+    "    return PalTex.Load(int3((int)idx,0,0));\n"
+    "}\n"
+    "float4 main(VSOut i) : SV_Target {\n"
+    "    uint width, height; IndexTex.GetDimensions(width,height);\n"
+    "    int2 size = int2(width,height);\n"
+    "    float2 p = i.uv * float2(size) - 0.5;\n"
+    "    int2 p0 = int2(floor(p)); float2 f = frac(p);\n"
+    "    float4 a = lerp(colorAt(p0,size), colorAt(p0+int2(1,0),size), f.x);\n"
+    "    float4 b = lerp(colorAt(p0+int2(0,1),size), colorAt(p0+int2(1,1),size), f.x);\n"
+    "    return lerp(a,b,f.y);\n"
+    "}\n";
+
 const char kRgbaPixelShaderSource[] =
     "Texture2D RgbaTex : register(t0);\n"
     "SamplerState S0 : register(s0);\n"
@@ -90,10 +112,12 @@ void releaseResources(Presenter* presenter) {
     }
     releaseCom(presenter->render_target);
     releaseCom(presenter->rasterizer);
+    releaseCom(presenter->linear_sampler);
     releaseCom(presenter->sampler);
     releaseCom(presenter->vertex_buffer);
     releaseCom(presenter->input_layout);
     releaseCom(presenter->rgba_pixel_shader);
+    releaseCom(presenter->indexed_linear_pixel_shader);
     releaseCom(presenter->indexed_pixel_shader);
     releaseCom(presenter->vertex_shader);
     releaseCom(presenter->readback_texture);
@@ -291,10 +315,23 @@ HRESULT initializePipeline(Presenter* presenter, void* hwnd) {
     swap_description.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
 
     D3D_FEATURE_LEVEL feature_level = D3D_FEATURE_LEVEL_11_0;
+    IDXGIAdapter* selected_adapter = static_cast<IDXGIAdapter*>(
+        vk_engine_win32_selected_adapter_v1());
     HRESULT result = D3D11CreateDeviceAndSwapChain(
-        nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, &feature_level, 1,
+        selected_adapter,
+        selected_adapter ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE,
+        nullptr, 0, &feature_level, 1,
         D3D11_SDK_VERSION, &swap_description, &presenter->swap_chain,
         &presenter->device, nullptr, &presenter->context);
+    if (FAILED(result) && selected_adapter) {
+        releaseCom(presenter->context);
+        releaseCom(presenter->device);
+        releaseCom(presenter->swap_chain);
+        result = D3D11CreateDeviceAndSwapChain(
+            nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, &feature_level, 1,
+            D3D11_SDK_VERSION, &swap_description, &presenter->swap_chain,
+            &presenter->device, nullptr, &presenter->context);
+    }
     if (FAILED(result) || !presenter->swap_chain || !presenter->device ||
         !presenter->context)
         return FAILED(result) ? result : E_FAIL;
@@ -324,6 +361,7 @@ HRESULT initializePipeline(Presenter* presenter, void* hwnd) {
 
     ID3DBlob* vertex_blob = nullptr;
     ID3DBlob* indexed_blob = nullptr;
+    ID3DBlob* indexed_linear_blob = nullptr;
     result = D3DCompile(kVertexShaderSource, sizeof(kVertexShaderSource) - 1,
         "engine_present_vs", nullptr, nullptr, "main", "vs_4_0", 0, 0,
         &vertex_blob, nullptr);
@@ -340,6 +378,15 @@ HRESULT initializePipeline(Presenter* presenter, void* hwnd) {
         goto cleanup_blobs;
     }
 
+    result = D3DCompile(kIndexedLinearPixelShaderSource,
+        sizeof(kIndexedLinearPixelShaderSource) - 1,
+        "engine_present_indexed_linear_ps", nullptr, nullptr, "main",
+        "ps_4_0", 0, 0, &indexed_linear_blob, nullptr);
+    if (FAILED(result) || !indexed_linear_blob) {
+        if (SUCCEEDED(result)) result = E_FAIL;
+        goto cleanup_blobs;
+    }
+
     result = presenter->device->CreateVertexShader(
         vertex_blob->GetBufferPointer(), vertex_blob->GetBufferSize(), nullptr,
         &presenter->vertex_shader);
@@ -352,6 +399,15 @@ HRESULT initializePipeline(Presenter* presenter, void* hwnd) {
         indexed_blob->GetBufferPointer(), indexed_blob->GetBufferSize(), nullptr,
         &presenter->indexed_pixel_shader);
     if (FAILED(result) || !presenter->indexed_pixel_shader) {
+        if (SUCCEEDED(result)) result = E_FAIL;
+        goto cleanup_blobs;
+    }
+
+    result = presenter->device->CreatePixelShader(
+        indexed_linear_blob->GetBufferPointer(),
+        indexed_linear_blob->GetBufferSize(), nullptr,
+        &presenter->indexed_linear_pixel_shader);
+    if (FAILED(result) || !presenter->indexed_linear_pixel_shader) {
         if (SUCCEEDED(result)) result = E_FAIL;
         goto cleanup_blobs;
     }
@@ -405,6 +461,13 @@ HRESULT initializePipeline(Presenter* presenter, void* hwnd) {
         result = presenter->device->CreateSamplerState(
             &description, &presenter->sampler);
         if (FAILED(result) || !presenter->sampler) {
+            if (SUCCEEDED(result)) result = E_FAIL;
+            goto cleanup_blobs;
+        }
+        description.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+        result = presenter->device->CreateSamplerState(
+            &description, &presenter->linear_sampler);
+        if (FAILED(result) || !presenter->linear_sampler) {
             if (SUCCEEDED(result)) result = E_FAIL;
             goto cleanup_blobs;
         }
@@ -470,6 +533,7 @@ HRESULT initializePipeline(Presenter* presenter, void* hwnd) {
     }
 
 cleanup_blobs:
+    releaseCom(indexed_linear_blob);
     releaseCom(indexed_blob);
     releaseCom(vertex_blob);
     return result;
@@ -487,16 +551,21 @@ HRESULT resizeLayout(Presenter* presenter, uint32_t source_width,
                      uint32_t source_height,
                      D3D11_VIEWPORT* out_viewport) {
     if (!presenter || !out_viewport) return E_INVALIDARG;
-    const engine::render::IntegerPresentationLayout layout =
-        engine::render::computeIntegerPresentationLayout(
-            static_cast<int>(source_width), static_cast<int>(source_height),
-            static_cast<int>(presenter->output_width),
-            static_cast<int>(presenter->output_height));
-    if (!layout.valid()) return E_INVALIDARG;
-    out_viewport->TopLeftX = static_cast<float>(layout.x);
-    out_viewport->TopLeftY = static_cast<float>(layout.y);
-    out_viewport->Width = static_cast<float>(layout.width);
-    out_viewport->Height = static_cast<float>(layout.height);
+    int32_t x = 0;
+    int32_t y = 0;
+    int32_t width = 0;
+    int32_t height = 0;
+    if (!vk_engine_win32_presentation_viewport_v1(
+            static_cast<int32_t>(source_width),
+            static_cast<int32_t>(source_height),
+            static_cast<int32_t>(presenter->output_width),
+            static_cast<int32_t>(presenter->output_height),
+            &x, &y, &width, &height))
+        return E_INVALIDARG;
+    out_viewport->TopLeftX = static_cast<float>(x);
+    out_viewport->TopLeftY = static_cast<float>(y);
+    out_viewport->Width = static_cast<float>(width);
+    out_viewport->Height = static_cast<float>(height);
     out_viewport->MinDepth = 0.0f;
     out_viewport->MaxDepth = 1.0f;
     return S_OK;
@@ -505,7 +574,8 @@ HRESULT resizeLayout(Presenter* presenter, uint32_t source_width,
 void drawQuad(Presenter* presenter, const D3D11_VIEWPORT& viewport,
               ID3D11PixelShader* pixel_shader,
               ID3D11ShaderResourceView* first_view,
-              ID3D11ShaderResourceView* second_view) {
+              ID3D11ShaderResourceView* second_view,
+              ID3D11SamplerState* sampler) {
     const FLOAT clear_color[4] = {0, 0, 0, 1};
     presenter->context->OMSetRenderTargets(1, &presenter->render_target, nullptr);
     presenter->context->RSSetViewports(1, &viewport);
@@ -523,7 +593,7 @@ void drawQuad(Presenter* presenter, const D3D11_VIEWPORT& viewport,
     presenter->context->PSSetShaderResources(0, 1, &first_view);
     presenter->context->PSSetShaderResources(1, 1, &second_view);
     presenter->context->RSSetState(presenter->rasterizer);
-    presenter->context->PSSetSamplers(0, 1, &presenter->sampler);
+    presenter->context->PSSetSamplers(0, 1, &sampler);
     presenter->context->Draw(6, 0);
     presenter->frame_drawn = true;
 }
@@ -662,8 +732,13 @@ extern "C" uint32_t voodka_engine_d3d11_presenter_draw_indexed_v1(
     }
 
     const auto draw_start = std::chrono::steady_clock::now();
-    drawQuad(presenter, viewport, presenter->indexed_pixel_shader,
-             presenter->index_view, presenter->palette_view);
+    const bool linear_filter = vk_engine_win32_presentation_filter_v1() ==
+                               ENGINE_WIN32_FILTER_BILINEAR_V1;
+    drawQuad(presenter, viewport,
+             linear_filter ? presenter->indexed_linear_pixel_shader
+                           : presenter->indexed_pixel_shader,
+             presenter->index_view, presenter->palette_view,
+             presenter->sampler);
     if (optional_metrics) {
         optional_metrics->draw_nanoseconds = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -733,8 +808,11 @@ extern "C" uint32_t voodka_engine_d3d11_presenter_draw_rgba_v1(
 
     ID3D11ShaderResourceView* no_second_view = nullptr;
     const auto draw_start = std::chrono::steady_clock::now();
+    const bool linear_filter = vk_engine_win32_presentation_filter_v1() ==
+                               ENGINE_WIN32_FILTER_BILINEAR_V1;
     drawQuad(presenter, viewport, presenter->rgba_pixel_shader,
-             presenter->rgba_view, no_second_view);
+             presenter->rgba_view, no_second_view,
+             linear_filter ? presenter->linear_sampler : presenter->sampler);
     if (optional_metrics) {
         optional_metrics->draw_nanoseconds = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(

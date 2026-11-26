@@ -10,6 +10,8 @@ DEFAULT REL
 %include "win64_abi.inc"
 
 %define DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 -4
+%define VOODKA_STARTUP_RESULT_RUN_V1 1
+%define VOODKA_STARTUP_RESULT_ERROR_V1 -1
 
 extern GetModuleHandleA
 extern GetCommandLineA
@@ -20,6 +22,7 @@ extern ExitProcess
 extern asm_parse_command_line
 extern asm_voodka_host_main
 extern DemoStart32
+extern vk_voodka_startup_configure_v1
 
 global asm_voodka_winmain
 global asm_voodka_process_entry
@@ -138,11 +141,26 @@ asm_voodka_winmain:
 
         call    asm_apply_dpi_awareness
 
+        mov     rcx, r13                     ; process instance
+        xor     edx, edx                     ; classic shipped target
+        call    vk_voodka_startup_configure_v1
+        cmp     eax, VOODKA_STARTUP_RESULT_RUN_V1
+        jne     .startup_not_running
+
         mov     rcx, r13                     ; HINSTANCE
         mov     rdx, r14                     ; raw command line
         xor     r8d, r8d                     ; nCmdShow is not used by host
         lea     r9, [rel DemoStart32]         ; product root binds the Demo
         call    asm_voodka_host_main
+        jmp     .startup_return
+.startup_not_running:
+        cmp     eax, VOODKA_STARTUP_RESULT_ERROR_V1
+        jne     .startup_cancelled
+        mov     eax, 1
+        jmp     .startup_return
+.startup_cancelled:
+        xor     eax, eax
+.startup_return:
 
         add     rsp, 0x28
         pop     r14
@@ -174,11 +192,26 @@ asm_voodka_process_entry:
 
         call    asm_apply_dpi_awareness
 
+        mov     rcx, r12                     ; process instance
+        xor     edx, edx                     ; classic shipped target
+        call    vk_voodka_startup_configure_v1
+        cmp     eax, VOODKA_STARTUP_RESULT_RUN_V1
+        jne     .process_startup_not_running
+
         mov     rcx, r12
         mov     rdx, r13
         xor     r8d, r8d                     ; nCmdShow is not used by host
         lea     r9, [rel DemoStart32]         ; product root binds the Demo
         call    asm_voodka_host_main
+        jmp     .process_exit
+.process_startup_not_running:
+        cmp     eax, VOODKA_STARTUP_RESULT_ERROR_V1
+        jne     .process_cancelled
+        mov     eax, 1
+        jmp     .process_exit
+.process_cancelled:
+        xor     eax, eax
+.process_exit:
 
         mov     ecx, eax
         call    ExitProcess

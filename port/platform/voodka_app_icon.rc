@@ -1,3 +1,7 @@
+#include <windows.h>
 #include "../engine/platform/win32/engine_window_resource.h"
+#include "startup_config_resource.h"
 
 IDI_VOODKA_APPLICATION ICON "resources/voodka_app.ico"
+
+#include "startup_config_resource.rcinc"

@@ -6,6 +6,19 @@ verified. Current external qualification limits remain documented below.
 **Source review:** 2026-11-25
 **Scope:** Recovered DOS sources and assets, native Windows x64 port, exact and reference products, VIRTUAL, build graph, tools, and validation.
 
+## Current implementation addendum (2026-11-26)
+
+The native startup settings dialog is product-owned policy in
+`port/platform/startup_config_win32.*`. It runs before the exact/reference host
+initializes rendering or playback, then passes a versioned settings structure
+to Engine.Win32 through `engine_platform_settings_win32.*`. Engine applies the
+chosen monitor, display mode, output size, scale/filter/pixel aspect, preferred
+DXGI adapter and WASAPI endpoint; Demo retains its 320x200 indexed frame,
+scene logic, timing, and audio content. The shared settings contract does not
+introduce a Demo-to-UI or Engine-to-Demo dependency. See
+[`STARTUP_CONFIGURATION.md`](STARTUP_CONFIGURATION.md) for the option behavior
+and the verified runtime/build evidence.
+
 ## Executive decision
 
 The repository contains three explicit areas, and the build graph assigns Engine, Demo, reference, Toolset and validation targets. OS-free audio primitives, Win32 audio/timing services, generic title and file services, reusable window lifecycle/dispatch, and the audited Engine source tree now have Engine ownership; product-specific compatibility bridges remain in Demo alongside app, EOS, scene and P2/P5 VR code. D08a moved the EOS service contract under Demo compatibility and removed its allocation-service dependency from the sorter implementation. D08b1 moved the arena base and indexed-surface offsets into Demo-owned compatibility contracts; D08b2 passes the borrowed framebuffer through the compatibility bridge into both presenters; D08b3 makes reserved-prefix policy an explicit product-composition input and gives archive-cache state the provider lifecycle. E01a/E01b provide exact and reference Engine.Memory implementations, with Demo owning embedded/reference archive routing and cache state. E02b3 moves VIRTUAL off Engine.Memory and the Demo materializer onto the bounded Toolset WORLD reader and Engine.Assets; E02c separates Engine's XZ transform from Demo's VPK1 policy. E05b now places fixed-point rotation, camera-matrix, XYZ-transform, and CPU-dispatch kernels in Engine.Core behind explicit C/NASM inputs; E05d1-E05d3 add bounded normal, legacy signed-word rotation, and full-uint32 sorting APIs. Demo retains the legacy scene symbols, arena offsets, EOS allocation, and P2/P5 bucket/painter policy in descriptive compatibility code. G02d split the mixed CMake ownership definitions into Engine and Demo modules and a Toolset validation support module. The root remains a single configure graph; named area targets select independent build closures. E09c, E06, G01, G02a-G02d, and G03-G06 are implemented and validated. G05 completed on 2026-11-25 with supervised exact eight-scene playback, a clean process exit, terminal audio marker, and zero underruns. G07 completed by reconciling retained renderer samples and explicitly recording remaining external qualification limits. G01 moved the audited Engine code to `port/engine` and gave the shared tracker/audio routines descriptive filenames without changing their assembly symbols or algorithms.

@@ -15,6 +15,7 @@ extern CoInitializeEx
 extern CoUninitialize
 extern CoCreateInstance
 extern CoTaskMemFree
+extern vk_engine_win32_audio_endpoint_id_v1
 extern CreateEventW
 extern SetEvent
 extern WaitForMultipleObjects
@@ -200,7 +201,8 @@ engine_audio_wasapi_ring_worker:
         js      .worker_com_init_failed
         mov     dword [rel thread_com_initialized], 1
 
-        ; Enumerate and activate the default render endpoint.
+        ; Enumerate and activate the configured endpoint. A stale endpoint
+        ; falls back to the current Windows default before audio startup fails.
         lea     rcx, [rel thread_clsid_mmdevice]
         xor     edx, edx
         mov     r8d, CLSCTX_ALL
@@ -211,6 +213,18 @@ engine_audio_wasapi_ring_worker:
         test    eax, eax
         js      .worker_endpoint_failed
 
+        call    vk_engine_win32_audio_endpoint_id_v1
+        test    rax, rax
+        jz      .worker_default_endpoint
+        mov     rcx, [rel thread_enumerator]
+        mov     rdx, rax                    ; configured endpoint ID
+        lea     r8, [rel thread_device]
+        mov     rax, [rcx]
+        call    qword [rax + IMM_ENUM_GET_DEVICE * 8]
+        test    eax, eax
+        jns     .worker_endpoint_ready
+        mov     qword [rel thread_device], 0
+.worker_default_endpoint:
         mov     rcx, [rel thread_enumerator]
         xor     edx, edx                    ; eRender
         xor     r8d, r8d                    ; eConsole
@@ -219,6 +233,7 @@ engine_audio_wasapi_ring_worker:
         call    qword [rax + IMM_ENUM_GET_DEFAULT_ENDPOINT * 8]
         test    eax, eax
         js      .worker_endpoint_failed
+.worker_endpoint_ready:
 
         mov     rcx, [rel thread_device]
         lea     rdx, [rel thread_iid_audio_client]

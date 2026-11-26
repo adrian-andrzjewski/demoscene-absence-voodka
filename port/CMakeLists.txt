@@ -162,6 +162,8 @@ target_link_libraries(d3d11_shader_compile PRIVATE d3dcompiler)
 set(VOODKA_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
 set(VOODKA_D3D11_VS_CSO "${VOODKA_GENERATED_DIR}/voodka_present_vs.cso")
 set(VOODKA_D3D11_PS_CSO "${VOODKA_GENERATED_DIR}/voodka_present_ps.cso")
+set(VOODKA_D3D11_PS_LINEAR_CSO
+    "${VOODKA_GENERATED_DIR}/voodka_present_ps_linear.cso")
 file(MAKE_DIRECTORY "${VOODKA_GENERATED_DIR}" "${VOODKA_DATA_DIR}")
 execute_process(
     COMMAND "${CMAKE_COMMAND}"
@@ -182,14 +184,17 @@ configure_file(
     "${VOODKA_GENERATED_DIR}/d3d11_shader_paths.inc" @ONLY)
 add_custom_command(
     OUTPUT "${VOODKA_D3D11_VS_CSO}" "${VOODKA_D3D11_PS_CSO}"
+           "${VOODKA_D3D11_PS_LINEAR_CSO}"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${VOODKA_GENERATED_DIR}"
     COMMAND $<TARGET_FILE:d3d11_shader_compile>
             "${VOODKA_D3D11_VS_CSO}" "${VOODKA_D3D11_PS_CSO}"
+            "${VOODKA_D3D11_PS_LINEAR_CSO}"
     DEPENDS d3d11_shader_compile
     COMMENT "Compiling embedded D3D11 presenter shaders"
     VERBATIM)
 add_custom_target(voodka_shaders DEPENDS
-    "${VOODKA_D3D11_VS_CSO}" "${VOODKA_D3D11_PS_CSO}")
+    "${VOODKA_D3D11_VS_CSO}" "${VOODKA_D3D11_PS_CSO}"
+    "${VOODKA_D3D11_PS_LINEAR_CSO}")
 
 add_custom_command(
     OUTPUT "${VOODKA_DAT}"
@@ -867,15 +872,15 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME jjdj.repro
              COMMAND "${Python3_EXECUTABLE}"
                      "${CMAKE_SOURCE_DIR}/tools/validate/pal_jjdj_check.py")
-    # build hygiene: 0 ADDR32 relocations in every core NASM object
+    # build hygiene: 0 ADDR32 relocations in Engine/Demo NASM objects
     add_test(NAME build.addr32
              COMMAND "${Python3_EXECUTABLE}"
                      "${CMAKE_SOURCE_DIR}/tools/validate/audit_addr32.py"
-             "${CMAKE_BINARY_DIR}/core/voodka_demo_voodka.dir/$<CONFIG>"
-             "${CMAKE_BINARY_DIR}/core/voodka_engine_core.dir/$<CONFIG>"
-             "${CMAKE_BINARY_DIR}/core/voodka_engine_render.dir/$<CONFIG>"
-             "${CMAKE_BINARY_DIR}/core/voodka_engine_render_geometry.dir/$<CONFIG>"
-             "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>"
+             "${CMAKE_BINARY_DIR}/demo/voodka_demo_voodka.dir/$<CONFIG>"
+             "${CMAKE_BINARY_DIR}/engine/voodka_engine_core.dir/$<CONFIG>"
+             "${CMAKE_BINARY_DIR}/engine/voodka_engine_render.dir/$<CONFIG>"
+             "${CMAKE_BINARY_DIR}/engine/voodka_engine_render_geometry.dir/$<CONFIG>"
+             "${CMAKE_BINARY_DIR}/engine/voodka_engine_win32.dir/$<CONFIG>"
              "${CMAKE_BINARY_DIR}/engine/platform/win32/voodka_engine_file_writer_win32.dir/$<CONFIG>"
              "${CMAKE_BINARY_DIR}/engine/platform/win32/voodka_engine_diagnostics_win32.dir/$<CONFIG>")
     # C/ASM contract hygiene: every production-language vk_*/voodka_* import
@@ -892,19 +897,20 @@ if(Python3_Interpreter_FOUND)
                  COMMAND "${Python3_EXECUTABLE}"
                          "${CMAKE_SOURCE_DIR}/tools/validate/check_demo_compatibility_providers.py"
                          --dumpbin "${_voodka_dumpbin}"
-                         --exact-objects "${CMAKE_BINARY_DIR}/core/voodka_demo_voodka.dir/$<CONFIG>"
+                         --exact-objects "${CMAKE_BINARY_DIR}/demo/voodka_demo_voodka.dir/$<CONFIG>"
                          --reference-objects "${CMAKE_BINARY_DIR}/platform/voodka_demo_reference.dir/$<CONFIG>"
                          --reference-entry-objects "${CMAKE_BINARY_DIR}/platform/VOODKA_REFERENCE.dir/$<CONFIG>"
-                         --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_core.dir/$<CONFIG>"
-                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_render.dir/$<CONFIG>"
-                         --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_render_geometry.dir/$<CONFIG>"
-                         --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_win32.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/engine/voodka_engine_core.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/engine/voodka_engine_render.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/engine/voodka_engine_render_geometry.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/engine/voodka_engine_win32.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/engine/platform/win32/voodka_engine_window_win32.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/engine/platform/win32/voodka_engine_input_win32.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/engine/platform/win32/voodka_engine_file_writer_win32.dir/$<CONFIG>"
                          --engine-objects "${CMAKE_BINARY_DIR}/engine/platform/win32/voodka_engine_diagnostics_win32.dir/$<CONFIG>"
-                         --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_exact.dir/$<CONFIG>"
-                          --engine-objects "${CMAKE_BINARY_DIR}/core/voodka_engine_memory_win32_reference.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/engine/platform/win32/voodka_engine_platform_settings_win32.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/engine/voodka_engine_memory_win32_exact.dir/$<CONFIG>"
+                         --engine-objects "${CMAKE_BINARY_DIR}/engine/voodka_engine_memory_win32_reference.dir/$<CONFIG>"
                          --exact-map "${CMAKE_BINARY_DIR}/VOODKA-$<CONFIG>.map"
                          --reference-map "${CMAKE_BINARY_DIR}/VOODKA_REFERENCE-$<CONFIG>.map"
                          --virtual-map "${CMAKE_BINARY_DIR}/VIRTUAL-$<CONFIG>.map")
@@ -1909,7 +1915,8 @@ add_test(NAME d3d11.asm_probe COMMAND d3d11_asm_probe)
 add_executable(d3d11_asm_present_probe tools/validate/d3d11_asm_present_probe.cpp)
 target_compile_definitions(d3d11_asm_present_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(d3d11_asm_present_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/engine/core")
+    "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/platform/win32")
 target_link_libraries(d3d11_asm_present_probe PRIVATE
     voodka_runtime_test_support d3d11 dxgi ole32 user32 gdi32
 )
@@ -1948,6 +1955,33 @@ target_include_directories(presentation_layout_test PRIVATE
     engine/core/render)
 add_test(NAME presentation.layout COMMAND presentation_layout_test)
 set_tests_properties(presentation.layout PROPERTIES TIMEOUT 10)
+
+add_executable(engine_platform_settings_probe
+    tools/validate/engine_platform_settings_probe.cpp)
+target_compile_definitions(engine_platform_settings_probe PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(engine_platform_settings_probe PRIVATE
+    engine/platform/win32)
+target_link_libraries(engine_platform_settings_probe PRIVATE
+    voodka_engine_platform_settings_win32 dxgi kernel32)
+add_test(NAME engine.platform_settings
+    COMMAND engine_platform_settings_probe)
+set_tests_properties(engine.platform_settings PROPERTIES TIMEOUT 10)
+
+add_executable(startup_config_dialog_probe
+    tools/validate/startup_config_dialog_probe.cpp
+    "${CMAKE_SOURCE_DIR}/platform/voodka_app_icon.rc")
+target_compile_definitions(startup_config_dialog_probe PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(startup_config_dialog_probe PRIVATE
+    platform
+    engine/platform/win32)
+target_link_libraries(startup_config_dialog_probe PRIVATE
+    voodka_startup_config_win32 voodka_engine_window_win32
+    user32 gdi32 ole32 dxgi kernel32)
+add_test(NAME win32.startup_dialog
+    COMMAND startup_config_dialog_probe --configure)
+set_tests_properties(win32.startup_dialog PROPERTIES TIMEOUT 30)
 
 # Phase 2G feasibility gate: the C++ host only prints the report. NASM owns
 # COM initialization, WASAPI endpoint activation, event-driven client setup,
@@ -2183,6 +2217,8 @@ set(VOODKA_UNIT_TESTS
     vr_object_draw.crosscheck
     vr_world_loop.crosscheck
     renderer_contract.layout
+    presentation.layout
+    engine.platform_settings
     engine.d3d11_presenter_abi
     renderer_contract.pass_plan
     renderer_contract.mesh_plan
@@ -2249,6 +2285,7 @@ set(VOODKA_INTEGRATION_TESTS
     audio.live_tracker
     audio.live_ring
     win32.runtime_probe
+    win32.startup_dialog
     engine.win32_window
     engine.win32_input
     win32.crash_report
@@ -2389,6 +2426,7 @@ voodka_label_acceptance(runtime-stability
     win32.runtime_probe
     win32.app_startup
     win32.app_host
+    win32.startup_dialog
     win32.production_entry
     enhanced_renderer.parallel
     audio.workers
@@ -2466,6 +2504,7 @@ add_custom_target(voodka_all_tests
 # additionally need a D3D11-capable device and GPU readback.
 set_property(TEST
     win32.runtime_probe
+    win32.startup_dialog
     engine.win32_window
     engine.win32_input
     d3d11.asm_probe

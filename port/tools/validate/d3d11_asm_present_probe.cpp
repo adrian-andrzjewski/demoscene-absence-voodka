@@ -6,7 +6,10 @@
 #include <objbase.h>
 #include "render_state.h"
 #include "engine_indexed_presenter.h"
+#include "engine_platform_settings_win32.h"
 
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <vector>
@@ -28,6 +31,17 @@ static LRESULT CALLBACK probeWindowProc(HWND hwnd, UINT message,
 static uint8_t vgaTo8(uint8_t value) {
     return static_cast<uint8_t>(
         (static_cast<unsigned>(value & 63u) * 255u + 31u) / 63u);
+}
+
+static std::array<uint8_t, 4> paletteColorAt(
+    int32_t x, int32_t y, const std::vector<uint8_t>& palette) {
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x >= static_cast<int32_t>(VK_RENDER_WIDTH)) x = VK_RENDER_WIDTH - 1;
+    if (y >= static_cast<int32_t>(VK_RENDER_HEIGHT)) y = VK_RENDER_HEIGHT - 1;
+    const uint32_t index = static_cast<uint32_t>(((x / 80) + (y / 50) * 2) & 7);
+    const uint8_t* rgb = &palette[index * 3u];
+    return {vgaTo8(rgb[0]), vgaTo8(rgb[1]), vgaTo8(rgb[2]), 255};
 }
 
 int main() {
@@ -84,8 +98,30 @@ int main() {
     paletteView.entry_count = VK_RENDER_DAC_RGB6_ENTRY_COUNT;
     paletteView.format = VK_RENDER_PALETTE_FORMAT_DAC_RGB6;
 
-    struct Case { uint32_t width; uint32_t height; };
-    const Case cases[] = {{640, 400}, {1920, 1080}};
+    struct Case {
+        uint32_t width;
+        uint32_t height;
+        uint32_t scale_mode;
+        uint32_t filter;
+        uint32_t pixel_aspect;
+    };
+    const Case cases[] = {
+        {640, 400, ENGINE_WIN32_SCALE_INTEGER_V1,
+         ENGINE_WIN32_FILTER_NEAREST_V1,
+         ENGINE_WIN32_PIXEL_ASPECT_SQUARE_V1},
+        {1920, 1080, ENGINE_WIN32_SCALE_INTEGER_V1,
+         ENGINE_WIN32_FILTER_NEAREST_V1,
+         ENGINE_WIN32_PIXEL_ASPECT_SQUARE_V1},
+        {1920, 1080, ENGINE_WIN32_SCALE_ASPECT_FIT_V1,
+         ENGINE_WIN32_FILTER_BILINEAR_V1,
+         ENGINE_WIN32_PIXEL_ASPECT_DOS_VGA_V1},
+    };
+    EngineWin32PlatformSettingsV1 platformSettings{};
+    platformSettings.struct_size = sizeof(platformSettings);
+    platformSettings.abi_version =
+        ENGINE_WIN32_PLATFORM_SETTINGS_ABI_VERSION_1;
+    platformSettings.flags = ENGINE_WIN32_SETTINGS_APPLY_WINDOW_V1;
+    platformSettings.display_mode = ENGINE_WIN32_DISPLAY_WINDOWED_V1;
     size_t totalMismatches = 0;
     bool allPassed = true;
     uint32_t lastInit = 1;
@@ -94,6 +130,18 @@ int main() {
     uint32_t lastPresent = 0xffffffffu;
 
     for (const Case test : cases) {
+        platformSettings.scale_mode = test.scale_mode;
+        platformSettings.filter = test.filter;
+        platformSettings.pixel_aspect = test.pixel_aspect;
+        platformSettings.display_width = test.width;
+        platformSettings.display_height = test.height;
+        if (!vk_engine_win32_platform_settings_set_v1(&platformSettings)) {
+            std::fprintf(stderr,
+                         "unable to apply assembly presenter probe settings\n");
+            allPassed = false;
+            continue;
+        }
+
         HWND hwnd = CreateWindowExW(0, className,
                                     L"VOODKA assembly presenter probe",
                                     WS_POPUP, 0, 0,
@@ -149,35 +197,81 @@ int main() {
                 readback = asm_present_readback(
                     gpu.data(), static_cast<uint32_t>(gpu.size()));
 
-            const uint32_t scaleX = test.width / kLogicWidth;
-            const uint32_t scaleY = test.height / kLogicHeight;
-            const uint32_t scale = scaleX < scaleY ? scaleX : scaleY;
-            const uint32_t contentWidth = kLogicWidth * scale;
-            const uint32_t contentHeight = kLogicHeight * scale;
-            const uint32_t offsetX = (test.width - contentWidth) / 2u;
-            const uint32_t offsetY = (test.height - contentHeight) / 2u;
+            int32_t viewportX = 0;
+            int32_t viewportY = 0;
+            int32_t viewportWidth = 0;
+            int32_t viewportHeight = 0;
+            const bool layoutValid =
+                vk_engine_win32_presentation_viewport_v1(
+                    kLogicWidth, kLogicHeight,
+                    static_cast<int32_t>(test.width),
+                    static_cast<int32_t>(test.height),
+                    &viewportX, &viewportY, &viewportWidth,
+                    &viewportHeight) != 0;
+            if (!layoutValid) ++mismatches;
 
-            if (readback == 0) {
+            if (readback == 0 && layoutValid) {
                 for (uint32_t y = 0; y < test.height; ++y) {
                     for (uint32_t x = 0; x < test.width; ++x) {
                         const bool inContent =
-                            x >= offsetX && x < offsetX + contentWidth &&
-                            y >= offsetY && y < offsetY + contentHeight;
+                            x >= static_cast<uint32_t>(viewportX) &&
+                            x < static_cast<uint32_t>(viewportX + viewportWidth) &&
+                            y >= static_cast<uint32_t>(viewportY) &&
+                            y < static_cast<uint32_t>(viewportY + viewportHeight);
                         uint8_t expected[4] = {0, 0, 0, 255};
                         if (inContent) {
-                            const uint32_t sx = (x - offsetX) / scale;
-                            const uint32_t sy = (y - offsetY) / scale;
-                            const uint8_t index = static_cast<uint8_t>(
-                                ((sx / 80u) + (sy / 50u) * 2u) & 7u);
-                            const uint8_t* rgb = &palette[index * 3u];
-                            expected[0] = vgaTo8(rgb[0]);
-                            expected[1] = vgaTo8(rgb[1]);
-                            expected[2] = vgaTo8(rgb[2]);
+                            if (test.filter == ENGINE_WIN32_FILTER_BILINEAR_V1) {
+                                const double sx =
+                                    (static_cast<double>(
+                                         static_cast<int32_t>(x) - viewportX) + 0.5) *
+                                        kLogicWidth / viewportWidth - 0.5;
+                                const double sy =
+                                    (static_cast<double>(
+                                         static_cast<int32_t>(y) - viewportY) + 0.5) *
+                                        kLogicHeight / viewportHeight - 0.5;
+                                const int32_t x0 = static_cast<int32_t>(std::floor(sx));
+                                const int32_t y0 = static_cast<int32_t>(std::floor(sy));
+                                const double fx = sx - x0;
+                                const double fy = sy - y0;
+                                const auto p00 = paletteColorAt(x0, y0, palette);
+                                const auto p10 = paletteColorAt(x0 + 1, y0, palette);
+                                const auto p01 = paletteColorAt(x0, y0 + 1, palette);
+                                const auto p11 = paletteColorAt(x0 + 1, y0 + 1, palette);
+                                for (uint32_t channel = 0; channel < 4; ++channel) {
+                                    const double top = p00[channel] * (1.0 - fx) +
+                                                       p10[channel] * fx;
+                                    const double bottom = p01[channel] * (1.0 - fx) +
+                                                          p11[channel] * fx;
+                                    expected[channel] = static_cast<uint8_t>(
+                                        top * (1.0 - fy) + bottom * fy + 0.5);
+                                }
+                            } else {
+                                const uint32_t sx = static_cast<uint32_t>(
+                                    (static_cast<uint64_t>(
+                                         static_cast<int32_t>(x) - viewportX) *
+                                     kLogicWidth) / viewportWidth);
+                                const uint32_t sy = static_cast<uint32_t>(
+                                    (static_cast<uint64_t>(
+                                         static_cast<int32_t>(y) - viewportY) *
+                                     kLogicHeight) / viewportHeight);
+                                const auto color = paletteColorAt(
+                                    static_cast<int32_t>(sx),
+                                    static_cast<int32_t>(sy), palette);
+                                for (uint32_t channel = 0; channel < 4; ++channel)
+                                    expected[channel] = color[channel];
+                            }
                         }
                         const size_t pixel =
                             (static_cast<size_t>(y) * test.width + x) * 4u;
-                        for (uint32_t c = 0; c < 4; ++c)
-                            mismatches += gpu[pixel + c] != expected[c];
+                        for (uint32_t c = 0; c < 4; ++c) {
+                            const int difference =
+                                static_cast<int>(gpu[pixel + c]) - expected[c];
+                            const int absolute_difference = difference < 0
+                                ? -difference : difference;
+                            mismatches += absolute_difference >
+                                (test.filter == ENGINE_WIN32_FILTER_BILINEAR_V1
+                                     ? 1 : 0);
+                        }
                     }
                 }
             }
@@ -197,9 +291,12 @@ int main() {
         lastDraw = draw;
         lastReadback = readback;
         lastPresent = presentBits;
-        std::printf("asm_present_case %ux%u init=%u draw=%u readback=%u "
+        std::printf("asm_present_case %ux%u filter=%s init=%u draw=%u readback=%u "
                     "present=%08X mismatches=%zu\n",
-                    test.width, test.height, init, draw, readback,
+                    test.width, test.height,
+                    test.filter == ENGINE_WIN32_FILTER_BILINEAR_V1
+                        ? "bilinear" : "nearest",
+                    init, draw, readback,
                     presentBits, mismatches);
     }
 

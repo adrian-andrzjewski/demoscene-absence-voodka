@@ -1,11 +1,13 @@
 // Direct contract and live-output probe for the reusable Engine D3D11 presenter.
 
 #include "engine_d3d11_presenter.h"
+#include "engine_platform_settings_win32.h"
 
 #include <windows.h>
 #include <objbase.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <vector>
@@ -287,7 +289,8 @@ bool rejectInvalidContracts(HWND hwnd,
 template <typename ExpectedPixel>
 bool readbackMatches(VoodkaEngineD3D11Presenter* presenter,
                      uint32_t output_width, uint32_t output_height,
-                     ExpectedPixel expected_pixel, const char* label) {
+                     ExpectedPixel expected_pixel, const char* label,
+                     bool bilinear_filter = false) {
     const uint32_t row_stride = output_width * 4u + kReadbackPadding;
     const uint64_t byte_length =
         static_cast<uint64_t>(output_height - 1u) * row_stride +
@@ -315,29 +318,89 @@ bool readbackMatches(VoodkaEngineD3D11Presenter* presenter,
                       "read back rendered frame"))
         return false;
 
-    const uint32_t scale_x = output_width / VK_RENDER_WIDTH;
-    const uint32_t scale_y = output_height / VK_RENDER_HEIGHT;
-    const uint32_t scale = scale_x < scale_y ? scale_x : scale_y;
-    const uint32_t content_width = VK_RENDER_WIDTH * scale;
-    const uint32_t content_height = VK_RENDER_HEIGHT * scale;
-    const uint32_t offset_x = (output_width - content_width) / 2u;
-    const uint32_t offset_y = (output_height - content_height) / 2u;
+    int32_t viewport_x = 0;
+    int32_t viewport_y = 0;
+    int32_t viewport_width = 0;
+    int32_t viewport_height = 0;
+    if (!vk_engine_win32_presentation_viewport_v1(
+            VK_RENDER_WIDTH, VK_RENDER_HEIGHT,
+            static_cast<int32_t>(output_width),
+            static_cast<int32_t>(output_height),
+            &viewport_x, &viewport_y, &viewport_width, &viewport_height))
+        return false;
     size_t mismatches = 0;
     size_t padding_mismatches = 0;
+    size_t reported_mismatches = 0;
     for (uint32_t y = 0; y < output_height; ++y) {
-        const bool in_y = y >= offset_y && y < offset_y + content_height;
-        const uint32_t source_y = in_y ? (y - offset_y) / scale : 0u;
         for (uint32_t x = 0; x < output_width; ++x) {
-            const bool in_content = in_y && x >= offset_x &&
-                                    x < offset_x + content_width;
+            const bool in_content =
+                x >= static_cast<uint32_t>(viewport_x) &&
+                x < static_cast<uint32_t>(viewport_x + viewport_width) &&
+                y >= static_cast<uint32_t>(viewport_y) &&
+                y < static_cast<uint32_t>(viewport_y + viewport_height);
             std::array<uint8_t, 4> expected = {0, 0, 0, 255};
             if (in_content) {
-                const uint32_t source_x = (x - offset_x) / scale;
-                expected = expected_pixel(source_x, source_y);
+                if (bilinear_filter) {
+                    const double source_x =
+                        (static_cast<double>(static_cast<int32_t>(x) - viewport_x) + 0.5) *
+                            VK_RENDER_WIDTH / viewport_width - 0.5;
+                    const double source_y =
+                        (static_cast<double>(static_cast<int32_t>(y) - viewport_y) + 0.5) *
+                            VK_RENDER_HEIGHT / viewport_height - 0.5;
+                    const int32_t x0 = static_cast<int32_t>(std::floor(source_x));
+                    const int32_t y0 = static_cast<int32_t>(std::floor(source_y));
+                    const double fx = source_x - x0;
+                    const double fy = source_y - y0;
+                    const auto sample = [&expected_pixel](int32_t sx, int32_t sy) {
+                        if (sx < 0) sx = 0;
+                        if (sy < 0) sy = 0;
+                        if (sx >= static_cast<int32_t>(VK_RENDER_WIDTH))
+                            sx = VK_RENDER_WIDTH - 1;
+                        if (sy >= static_cast<int32_t>(VK_RENDER_HEIGHT))
+                            sy = VK_RENDER_HEIGHT - 1;
+                        return expected_pixel(static_cast<uint32_t>(sx),
+                                              static_cast<uint32_t>(sy));
+                    };
+                    const auto p00 = sample(x0, y0);
+                    const auto p10 = sample(x0 + 1, y0);
+                    const auto p01 = sample(x0, y0 + 1);
+                    const auto p11 = sample(x0 + 1, y0 + 1);
+                    for (uint32_t channel = 0; channel < 4; ++channel) {
+                        const double top = p00[channel] * (1.0 - fx) +
+                                           p10[channel] * fx;
+                        const double bottom = p01[channel] * (1.0 - fx) +
+                                              p11[channel] * fx;
+                        expected[channel] = static_cast<uint8_t>(
+                            top * (1.0 - fy) + bottom * fy + 0.5);
+                    }
+                } else {
+                    const uint32_t source_x = static_cast<uint32_t>(
+                        (static_cast<uint64_t>(static_cast<int32_t>(x) - viewport_x) *
+                         VK_RENDER_WIDTH) / viewport_width);
+                    const uint32_t source_y = static_cast<uint32_t>(
+                        (static_cast<uint64_t>(static_cast<int32_t>(y) - viewport_y) *
+                         VK_RENDER_HEIGHT) / viewport_height);
+                    expected = expected_pixel(source_x, source_y);
+                }
             }
             const size_t pixel = static_cast<size_t>(y) * row_stride + x * 4u;
-            for (uint32_t channel = 0; channel < 4; ++channel)
-                mismatches += output[pixel + channel] != expected[channel];
+            for (uint32_t channel = 0; channel < 4; ++channel) {
+                const int difference = static_cast<int>(output[pixel + channel]) -
+                                       static_cast<int>(expected[channel]);
+                const int absolute_difference = difference < 0
+                    ? -difference : difference;
+                // D3D11 linear filtering may quantize the interpolation
+                // fraction in hardware. Allow two 8-bit levels for that
+                // documented precision freedom; point scaling stays exact.
+                if (absolute_difference > (bilinear_filter ? 2 : 0)) {
+                    ++mismatches;
+                    if (reported_mismatches++ < 6)
+                        std::fprintf(stderr,
+                            "  mismatch at %u,%u channel %u actual=%u expected=%u\n",
+                            x, y, channel, output[pixel + channel],
+                            expected[channel]);
+                }
+            }
         }
         for (uint32_t byte = output_width * 4u; byte < row_stride; ++byte) {
             const size_t offset = static_cast<size_t>(y) * row_stride + byte;
@@ -356,7 +419,15 @@ bool readbackMatches(VoodkaEngineD3D11Presenter* presenter,
 
 bool runCase(const wchar_t* class_name, HINSTANCE instance,
              uint32_t output_width, uint32_t output_height,
-             const std::array<uint8_t, VK_RENDER_DAC_RGB6_PALETTE_BYTES>& palette) {
+             const std::array<uint8_t, VK_RENDER_DAC_RGB6_PALETTE_BYTES>& palette,
+             const EngineWin32PlatformSettingsV1& platform_settings) {
+    if (!vk_engine_win32_platform_settings_set_v1(&platform_settings)) {
+        std::fprintf(stderr,
+                     "engine_d3d11_presenter_probe: invalid presentation settings\n");
+        return false;
+    }
+    const bool bilinear_filter =
+        platform_settings.filter == ENGINE_WIN32_FILTER_BILINEAR_V1;
     HWND hwnd = CreateWindowExW(
         0, class_name, L"VOODKA Engine D3D11 presenter probe", WS_POPUP,
         0, 0, static_cast<int>(output_width), static_cast<int>(output_height),
@@ -440,7 +511,8 @@ bool runCase(const wchar_t* class_name, HINSTANCE instance,
                              vgaTo8(palette[offset + 1u]),
                              vgaTo8(palette[offset + 2u]), 255};
                      },
-                     "indexed point-scale/palette/black-bar readback") && passed;
+                      "indexed palette/scaling/black-bar readback",
+                      bilinear_filter) && passed;
         const uint32_t present_status =
             voodka_engine_d3d11_presenter_present_v1(presenter,
                                                       &native_hresult);
@@ -462,7 +534,8 @@ bool runCase(const wchar_t* class_name, HINSTANCE instance,
         if (status == VOODKA_ENGINE_D3D11_STATUS_OK) {
             passed = readbackMatches(
                          presenter, output_width, output_height, rgbaAt,
-                         "RGBA point-scale/black-bar readback") && passed;
+                         "RGBA scaling/black-bar readback",
+                         bilinear_filter) && passed;
             const uint32_t present_status =
                 voodka_engine_d3d11_presenter_present_v1(
                     presenter, &native_hresult);
@@ -493,7 +566,8 @@ bool runCase(const wchar_t* class_name, HINSTANCE instance,
                                  vgaTo8(palette[offset + 1u]),
                                  vgaTo8(palette[offset + 2u]), 255};
                          },
-                         "indexed fallback readback") && passed;
+                          "indexed fallback readback",
+                          bilinear_filter) && passed;
             passed = expectStatus(voodka_engine_d3d11_presenter_present_v1(
                                       presenter, &native_hresult),
                                   VOODKA_ENGINE_D3D11_STATUS_OK,
@@ -507,8 +581,9 @@ bool runCase(const wchar_t* class_name, HINSTANCE instance,
                           "reject present without pending frame") && passed;
     voodka_engine_d3d11_presenter_destroy_v1(presenter);
     DestroyWindow(hwnd);
-    std::printf("engine_d3d11_presenter_case %ux%u rgba=%s status=%s\n",
+    std::printf("engine_d3d11_presenter_case %ux%u filter=%s rgba=%s status=%s\n",
                 output_width, output_height,
+                bilinear_filter ? "bilinear" : "nearest",
                 rgba_supported ? "available" : "unavailable",
                 passed ? "PASS" : "FAIL");
     return passed;
@@ -540,10 +615,29 @@ int main() {
     }
 
     const auto palette = makePalette();
-    const bool case_640 = runCase(class_name, instance, 640, 400, palette);
-    const bool case_1920 = runCase(class_name, instance, 1920, 1080, palette);
+    EngineWin32PlatformSettingsV1 settings{};
+    settings.struct_size = sizeof(settings);
+    settings.abi_version = ENGINE_WIN32_PLATFORM_SETTINGS_ABI_VERSION_1;
+    settings.flags = ENGINE_WIN32_SETTINGS_APPLY_WINDOW_V1;
+    settings.scale_mode = ENGINE_WIN32_SCALE_INTEGER_V1;
+    settings.filter = ENGINE_WIN32_FILTER_NEAREST_V1;
+    settings.pixel_aspect = ENGINE_WIN32_PIXEL_ASPECT_SQUARE_V1;
+    settings.display_mode = ENGINE_WIN32_DISPLAY_WINDOWED_V1;
+    settings.display_width = 640;
+    settings.display_height = 400;
+    const bool case_640 = runCase(class_name, instance, 640, 400, palette,
+                                  settings);
+    settings.display_width = 1920;
+    settings.display_height = 1080;
+    const bool case_1920 = runCase(class_name, instance, 1920, 1080, palette,
+                                   settings);
+    settings.scale_mode = ENGINE_WIN32_SCALE_ASPECT_FIT_V1;
+    settings.filter = ENGINE_WIN32_FILTER_BILINEAR_V1;
+    settings.pixel_aspect = ENGINE_WIN32_PIXEL_ASPECT_DOS_VGA_V1;
+    const bool case_bilinear = runCase(
+        class_name, instance, 1920, 1080, palette, settings);
 
     CoUninitialize();
     UnregisterClassW(class_name, instance);
-    return case_640 && case_1920 ? 0 : 1;
+    return case_640 && case_1920 && case_bilinear ? 0 : 1;
 }

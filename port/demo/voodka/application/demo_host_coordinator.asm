@@ -25,7 +25,7 @@ extern asm_voodka_arg_auto_pause
 extern asm_voodka_arg_auto_close
 extern asm_voodka_arg_fullscreen
 extern vk_app_resolve_music_path
-extern vk_engine_win32_window_create_v1
+extern vk_engine_win32_window_create_configured_v1
 extern demo_window_event_v1
 extern asm_shutdown_set_window
 extern asm_shutdown_all
@@ -192,7 +192,7 @@ asm_voodka_host_main:
         lea     rdx, [rel app_window_handle]
         xor     r8d, r8d                    ; optional geometry is not logged here
         lea     r9, [rel app_window_error]
-        call    vk_engine_win32_window_create_v1
+        call    vk_engine_win32_window_create_configured_v1
         test    eax, eax
         jz      .window_create_failed
         mov     r13, [rel app_window_handle] ; opaque Engine window handle

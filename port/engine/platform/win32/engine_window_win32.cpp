@@ -2,6 +2,7 @@
 
 #include "engine_window.h"
 #include "engine_window_resource.h"
+#include "engine_platform_settings_win32.h"
 
 #include <windows.h>
 
@@ -17,11 +18,27 @@ struct WindowState {
     DWORD extended_style;
     uint32_t create_flags;
     ATOM class_atom;
+    BOOL display_mode_changed;
+    wchar_t display_device_name[CCHDEVICENAME];
     wchar_t class_name[40];
 };
 
 WindowState* g_windows = nullptr;
 volatile LONG g_next_class_id = 0;
+
+void clear_bytes(void* destination, size_t count) {
+    volatile unsigned char* bytes =
+        static_cast<volatile unsigned char*>(destination);
+    for (size_t i = 0; i < count; ++i) bytes[i] = 0;
+}
+
+void copy_bytes(void* destination, const void* source, size_t count) {
+    volatile unsigned char* out =
+        static_cast<volatile unsigned char*>(destination);
+    const volatile unsigned char* in =
+        static_cast<const volatile unsigned char*>(source);
+    for (size_t i = 0; i < count; ++i) out[i] = in[i];
+}
 
 WindowState* find_window(EngineWindowHandle handle) {
     for (WindowState* state = g_windows; state; state = state->next) {
@@ -81,24 +98,65 @@ void set_dpi_application_icons(HWND window, WindowState* state, UINT dpi) {
     }
 }
 
-bool get_primary_bounds(RECT* monitor_rect, RECT* work_rect) {
-    if (!monitor_rect || !work_rect) return false;
-    POINT origin = {0, 0};
-    const HMONITOR monitor = MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
-    MONITORINFO info;
-    info.cbSize = sizeof(info);
-    if (monitor && GetMonitorInfoW(monitor, &info)) {
-        *monitor_rect = info.rcMonitor;
-        *work_rect = info.rcWork;
-        return true;
-    }
+struct MonitorBoundsSearch {
+    const wchar_t* requested_device;
+    RECT monitor_rect;
+    RECT work_rect;
+    wchar_t device[CCHDEVICENAME];
+    bool found_requested;
+    bool found_primary;
+};
 
-    monitor_rect->left = 0;
-    monitor_rect->top = 0;
-    monitor_rect->right = GetSystemMetrics(SM_CXSCREEN);
-    monitor_rect->bottom = GetSystemMetrics(SM_CYSCREEN);
-    *work_rect = *monitor_rect;
-    return monitor_rect->right > 0 && monitor_rect->bottom > 0;
+BOOL CALLBACK find_monitor_bounds(HMONITOR monitor, HDC, LPRECT, LPARAM context) {
+    auto* search = reinterpret_cast<MonitorBoundsSearch*>(context);
+    if (!search) return TRUE;
+    MONITORINFOEXW info;
+    info.cbSize = sizeof(info);
+    if (!GetMonitorInfoW(monitor, &info)) return TRUE;
+    const bool primary = (info.dwFlags & MONITORINFOF_PRIMARY) != 0;
+    const bool requested = search->requested_device &&
+        search->requested_device[0] &&
+        CompareStringOrdinal(search->requested_device, -1, info.szDevice, -1,
+                             TRUE) == CSTR_EQUAL;
+    if (requested || (!search->requested_device && primary)) {
+        search->monitor_rect = info.rcMonitor;
+        search->work_rect = info.rcWork;
+        lstrcpynW(search->device, info.szDevice, CCHDEVICENAME);
+        search->found_requested = true;
+        return FALSE;
+    }
+    if (primary) {
+        search->monitor_rect = info.rcMonitor;
+        search->work_rect = info.rcWork;
+        lstrcpynW(search->device, info.szDevice, CCHDEVICENAME);
+        search->found_primary = true;
+    }
+    return TRUE;
+}
+
+bool get_monitor_bounds(const wchar_t* requested_device,
+                        RECT* monitor_rect, RECT* work_rect,
+                        wchar_t* resolved_device) {
+    if (!monitor_rect || !work_rect) return false;
+    MonitorBoundsSearch search;
+    clear_bytes(&search, sizeof(search));
+    search.requested_device = requested_device;
+    EnumDisplayMonitors(nullptr, nullptr, find_monitor_bounds,
+                        reinterpret_cast<LPARAM>(&search));
+    if (!search.found_requested && !search.found_primary) {
+        search.monitor_rect.left = 0;
+        search.monitor_rect.top = 0;
+        search.monitor_rect.right = GetSystemMetrics(SM_CXSCREEN);
+        search.monitor_rect.bottom = GetSystemMetrics(SM_CYSCREEN);
+        search.work_rect = search.monitor_rect;
+        lstrcpynW(search.device, L"\\.\\DISPLAY1", CCHDEVICENAME);
+    }
+    *monitor_rect = search.monitor_rect;
+    *work_rect = search.work_rect;
+    if (resolved_device)
+        lstrcpynW(resolved_device, search.device, CCHDEVICENAME);
+    return monitor_rect->right > monitor_rect->left &&
+           monitor_rect->bottom > monitor_rect->top;
 }
 
 LRESULT CALLBACK engine_window_proc(HWND window, UINT message,
@@ -180,6 +238,11 @@ LRESULT CALLBACK engine_window_proc(HWND window, UINT message,
 
 bool release_window_state(WindowState* state) {
     if (!state) return false;
+    if (state->display_mode_changed) {
+        ChangeDisplaySettingsExW(state->display_device_name, nullptr, nullptr,
+                                 0, nullptr);
+        state->display_mode_changed = FALSE;
+    }
     if (state->class_atom &&
         !UnregisterClassW(state->class_name, state->instance)) return false;
     state->class_atom = 0;
@@ -192,11 +255,15 @@ bool release_window_state(WindowState* state) {
 
 } // namespace
 
-extern "C" int32_t vk_engine_win32_window_create_v1(
+static int32_t create_window_impl(
     const EngineWindowCreateInfoV1* create_info,
     EngineWindowHandle* out_window,
     EngineWindowGeometryV1* out_geometry,
-    uint32_t* out_error) {
+    uint32_t* out_error,
+    const wchar_t* requested_monitor,
+    BOOL change_display_mode,
+    uint32_t requested_width,
+    uint32_t requested_height) {
     if (out_window) *out_window = nullptr;
     if (out_error) *out_error = ENGINE_WINDOW_CREATE_ERROR_NONE_V1;
     if (!create_info || !out_window ||
@@ -253,13 +320,47 @@ extern "C" int32_t vk_engine_win32_window_create_v1(
 
     RECT monitor_rect;
     RECT work_rect;
-    if (!get_primary_bounds(&monitor_rect, &work_rect)) {
+    wchar_t resolved_device[CCHDEVICENAME];
+    resolved_device[0] = L'\0';
+    if (!get_monitor_bounds(requested_monitor, &monitor_rect, &work_rect,
+                            resolved_device)) {
         if (!release_window_state(state)) {
             if (out_error) *out_error = ENGINE_WINDOW_CREATE_ERROR_UNREGISTER_CLASS_V1;
         } else if (out_error) {
             *out_error = ENGINE_WINDOW_CREATE_ERROR_ADJUST_RECT_V1;
         }
         return 0;
+    }
+
+    if (change_display_mode && requested_width >= 320 &&
+        requested_height >= 200) {
+        DEVMODEW current_mode;
+        current_mode.dmSize = sizeof(current_mode);
+        if (EnumDisplaySettingsW(resolved_device, ENUM_CURRENT_SETTINGS,
+                                 &current_mode) &&
+            (current_mode.dmPelsWidth != requested_width ||
+             current_mode.dmPelsHeight != requested_height)) {
+            DEVMODEW requested_mode;
+            copy_bytes(&requested_mode, &current_mode, sizeof(requested_mode));
+            requested_mode.dmPelsWidth = requested_width;
+            requested_mode.dmPelsHeight = requested_height;
+            requested_mode.dmFields |= DM_PELSWIDTH | DM_PELSHEIGHT;
+            LONG mode_result = ChangeDisplaySettingsExW(
+                resolved_device, &requested_mode, nullptr,
+                CDS_TEST | CDS_FULLSCREEN, nullptr);
+            if (mode_result == DISP_CHANGE_SUCCESSFUL) {
+                mode_result = ChangeDisplaySettingsExW(
+                    resolved_device, &requested_mode, nullptr,
+                    CDS_FULLSCREEN, nullptr);
+            }
+            if (mode_result == DISP_CHANGE_SUCCESSFUL) {
+                state->display_mode_changed = TRUE;
+                lstrcpynW(state->display_device_name, resolved_device,
+                          CCHDEVICENAME);
+                get_monitor_bounds(resolved_device, &monitor_rect, &work_rect,
+                                   resolved_device);
+            }
+        }
     }
 
     RECT window_rect;
@@ -349,6 +450,65 @@ extern "C" int32_t vk_engine_win32_window_create_v1(
     }
     *out_window = window;
     return 1;
+}
+
+extern "C" int32_t vk_engine_win32_window_create_v1(
+    const EngineWindowCreateInfoV1* create_info,
+    EngineWindowHandle* out_window,
+    EngineWindowGeometryV1* out_geometry,
+    uint32_t* out_error) {
+    return create_window_impl(create_info, out_window, out_geometry, out_error,
+                              nullptr, FALSE, 0, 0);
+}
+
+extern "C" int32_t vk_engine_win32_window_create_configured_v1(
+    const EngineWindowCreateInfoV1* create_info,
+    EngineWindowHandle* out_window,
+    EngineWindowGeometryV1* out_geometry,
+    uint32_t* out_error) {
+    EngineWin32PlatformSettingsV1 settings;
+    settings.struct_size = sizeof(settings);
+    if (!vk_engine_win32_platform_settings_get_v1(&settings) ||
+        (settings.flags & ENGINE_WIN32_SETTINGS_APPLY_WINDOW_V1) == 0) {
+        return vk_engine_win32_window_create_v1(
+            create_info, out_window, out_geometry, out_error);
+    }
+    if (!create_info) {
+        if (out_window) *out_window = nullptr;
+        if (out_error)
+            *out_error = ENGINE_WINDOW_CREATE_ERROR_INVALID_ARGUMENT_V1;
+        return 0;
+    }
+
+    EngineWindowCreateInfoV1 configured;
+    configured.struct_size = create_info->struct_size;
+    configured.layout = create_info->layout;
+    configured.instance = create_info->instance;
+    configured.title = create_info->title;
+    configured.client_width = create_info->client_width;
+    configured.client_height = create_info->client_height;
+    configured.class_style = create_info->class_style;
+    configured.window_style = create_info->window_style;
+    configured.extended_style = create_info->extended_style;
+    configured.flags = create_info->flags;
+    configured.event_callback = create_info->event_callback;
+    configured.event_context = create_info->event_context;
+    const bool fullscreen =
+        settings.display_mode == ENGINE_WIN32_DISPLAY_FULLSCREEN_V1;
+    if (fullscreen) {
+        configured.layout = ENGINE_WINDOW_LAYOUT_PRIMARY_MONITOR_V1;
+        configured.window_style = WS_POPUP;
+    } else {
+        configured.layout = ENGINE_WINDOW_LAYOUT_CENTERED_WORK_AREA_V1;
+        configured.window_style = WS_OVERLAPPEDWINDOW;
+        configured.client_width = static_cast<int32_t>(settings.display_width);
+        configured.client_height = static_cast<int32_t>(settings.display_height);
+    }
+    return create_window_impl(
+        &configured, out_window, out_geometry, out_error,
+        settings.monitor_device_name[0] ? settings.monitor_device_name : nullptr,
+        fullscreen ? TRUE : FALSE, settings.display_width,
+        settings.display_height);
 }
 
 extern "C" int32_t vk_engine_win32_window_dispatch_v1(

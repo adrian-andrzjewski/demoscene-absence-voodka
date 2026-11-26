@@ -91,6 +91,15 @@ int32_t vk_engine_win32_window_create_v1(
     EngineWindowGeometryV1* out_geometry,
     uint32_t* out_error);
 
+// Product startup variant. It applies the pre-launch monitor, resolution, and
+// window mode selected through Engine.Platform.Win32 settings; generic Engine
+// callers should continue to use create_v1 without application policy.
+int32_t vk_engine_win32_window_create_configured_v1(
+    const EngineWindowCreateInfoV1* create_info,
+    EngineWindowHandle* out_window,
+    EngineWindowGeometryV1* out_geometry,
+    uint32_t* out_error);
+
 // Dispatches all pending messages for the calling thread. A nonzero quit bit
 // reports a removed WM_QUIT message. Returns zero for invalid/unknown handles.
 int32_t vk_engine_win32_window_dispatch_v1(

@@ -45,6 +45,39 @@ REFERENCE_REQUIRED_PROVIDERS = frozenset(
     }
 )
 ENGINE_PCM_FORBIDDEN_IMPORTS = ("xmp_", "vk_", "demostart32", "getmodpos")
+ENGINE_PLATFORM_SETTINGS_IMPORTS = frozenset(
+    {
+        "vk_engine_win32_audio_endpoint_id_v1",
+        "vk_engine_win32_selected_adapter_v1",
+        "vk_engine_win32_presentation_filter_v1",
+        "vk_engine_win32_presentation_viewport_v1",
+    }
+)
+ENGINE_SYMBOL_RE = re.compile(
+    r"(?:__imp_|_imp_)?_?(?:vk_[A-Za-z0-9_]+|xmp_[A-Za-z0-9_]+|DemoStart32|GetModPos)",
+    re.IGNORECASE,
+)
+
+
+def is_forbidden_engine_import(name: str) -> bool:
+    normalized = name.casefold()
+    for prefix in ("__imp_", "_imp_"):
+        if normalized.startswith(prefix):
+            normalized = normalized[len(prefix):]
+    while normalized.startswith("_"):
+        normalized = normalized[1:]
+    if normalized in ENGINE_PLATFORM_SETTINGS_IMPORTS:
+        return False
+    return any(fragment in normalized for fragment in ENGINE_PCM_FORBIDDEN_IMPORTS)
+
+
+def forbidden_engine_imports(symbols: str) -> list[str]:
+    return sorted(
+        {
+            name for name in ENGINE_SYMBOL_RE.findall(symbols)
+            if is_forbidden_engine_import(name)
+        }
+    )
 
 
 def map_providers(path: Path) -> set[str]:
@@ -152,19 +185,13 @@ def main() -> int:
             + ", ".join(missing)
         )
 
-    pcm_stream_folded = pcm_stream_symbols.casefold()
-    forbidden_pcm_imports = [
-        name for name in ENGINE_PCM_FORBIDDEN_IMPORTS
-        if name.casefold() in pcm_stream_folded
-    ]
+    forbidden_pcm_imports = forbidden_engine_imports(pcm_stream_symbols)
     for name in forbidden_pcm_imports:
         failures.append(f"Engine PCM stream archive references Demo/libxmp symbol {name}")
 
-    d3d11_presenter_folded = d3d11_presenter_symbols.casefold()
-    forbidden_presenter_imports = [
-        name for name in ENGINE_PCM_FORBIDDEN_IMPORTS
-        if name.casefold() in d3d11_presenter_folded
-    ]
+    forbidden_presenter_imports = forbidden_engine_imports(
+        d3d11_presenter_symbols
+    )
     for name in forbidden_presenter_imports:
         failures.append(
             f"Engine D3D11 presenter archive references Demo/libxmp symbol {name}"

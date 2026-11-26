@@ -14,6 +14,7 @@
 #include "scene_catalog.h"
 #include "window_title.h"
 #include "engine_window.h"
+#include "startup_config_win32.h"
 #include "demo_crash_report.h"
 #include "demo_logging_reference.h"
 #if defined(VOODKA_REFERENCE_BUILD)
@@ -168,6 +169,20 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
     long autoCloseMs = -1;
 #if defined(VOODKA_REFERENCE_BUILD)
     bool fullscreen = false;
+    EngineWin32PlatformSettingsV1 startupPlatformSettings{};
+    startupPlatformSettings.struct_size = sizeof(startupPlatformSettings);
+    const bool hasStartupPlatformSettings =
+        vk_engine_win32_platform_settings_get_v1(&startupPlatformSettings) &&
+        (startupPlatformSettings.flags &
+         ENGINE_WIN32_SETTINGS_APPLY_WINDOW_V1) != 0;
+    int32_t requestedWindowWidth = kWinW;
+    int32_t requestedWindowHeight = kWinH;
+    if (hasStartupPlatformSettings) {
+        requestedWindowWidth = static_cast<int32_t>(
+            startupPlatformSettings.display_width);
+        requestedWindowHeight = static_cast<int32_t>(
+            startupPlatformSettings.display_height);
+    }
     auto argDirOf = [](const std::string& cmd, const char* flag) -> const char* {
         std::string f = "--" + std::string(flag);
         auto p = cmd.find(f);
@@ -210,7 +225,12 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         timelinePath = argDirOf(cmd, "timeline");
         replayTimelinePath = argDirOf(cmd, "timeline-replay");
         replayTimelineFast = cmd.find("--timeline-replay-fast") != std::string::npos;
-        fullscreen = cmd.find("--fullscreen-1920x1080") != std::string::npos;
+        const bool commandLineFullscreen =
+            cmd.find("--fullscreen-1920x1080") != std::string::npos;
+        fullscreen = commandLineFullscreen ||
+            (hasStartupPlatformSettings &&
+             startupPlatformSettings.display_mode ==
+                 ENGINE_WIN32_DISPLAY_FULLSCREEN_V1);
         const bool explicitAsmPresenter =
             cmd.find("--asm-present") != std::string::npos;
 #if defined(VOODKA_REFERENCE_BUILD)
@@ -293,7 +313,12 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             if (replayTimelineFast)
                 vk::logPrint("[timeline] unpaced replay enabled\n");
         }
-        const std::string renderer = optionValue("--renderer");
+        const std::string rendererOption = optionValue("--renderer");
+        const std::string renderer = rendererOption.empty()
+            ? (vk_voodka_startup_renderer_v1() ==
+                       VOODKA_STARTUP_RENDERER_ENHANCED_V1
+                   ? "enhanced" : "exact")
+            : rendererOption;
         const std::string enhancedOutput = optionValue("--enhanced-output");
         const std::string enhancedInput = optionValue("--enhanced-input");
         const std::string enhancedTransform =
@@ -475,7 +500,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                     : options.scale == 2 ? "ssaa2"
                     : options.scale == 3 ? "ssaa3" : "ssaa4";
                 vk::logPrint("[app] renderer=enhanced%s input=%s transform=%s aa=%s post-aa=%s scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u aa-budget=%u\n",
-                             renderer.empty() ? " (default)" : "",
+                             rendererOption.empty() ? " (startup selection)" : "",
                              sceneInputMode == VK_ENHANCED_SCENE_INPUT_MODE_CAMERA
                                  ? "camera" : "projected",
                              sceneTransformMode ==
@@ -551,8 +576,18 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
 #else
     windowConfig.title = vk::kProductionWindowTitle;
 #endif
-    windowConfig.client_width = kWinW;
-    windowConfig.client_height = kWinH;
+    windowConfig.client_width =
+#if defined(VOODKA_REFERENCE_BUILD)
+        requestedWindowWidth;
+#else
+        kWinW;
+#endif
+    windowConfig.client_height =
+#if defined(VOODKA_REFERENCE_BUILD)
+        requestedWindowHeight;
+#else
+        kWinH;
+#endif
     windowConfig.class_style = 0;
     windowConfig.window_style = fullscreen ? WS_POPUP : WS_OVERLAPPEDWINDOW;
     windowConfig.extended_style = WS_EX_TOPMOST;
@@ -565,8 +600,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
     EngineWindowHandle windowHandle = nullptr;
     EngineWindowGeometryV1 geometry{};
     uint32_t createError = ENGINE_WINDOW_CREATE_ERROR_NONE_V1;
-    if (!vk_engine_win32_window_create_v1(&windowConfig, &windowHandle,
-                                          &geometry, &createError)) {
+    if (!vk_engine_win32_window_create_configured_v1(
+            &windowConfig, &windowHandle, &geometry, &createError)) {
         if (createError == ENGINE_WINDOW_CREATE_ERROR_REGISTER_CLASS_V1)
             vk::logPrint("[app] RegisterClassW failed\n");
         else if (createError == ENGINE_WINDOW_CREATE_ERROR_ADJUST_RECT_V1)
@@ -651,7 +686,17 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
     }
     if (vk::quitRequested()) vk::shutdownAndExit();
     vk::setAssemblyPresenter(asmPresenter);
-    if (!vk::initPresent(hwnd, kWinW, kWinH)) {
+    RECT clientRect{};
+    if (!GetClientRect(hwnd, &clientRect) ||
+        clientRect.right <= clientRect.left ||
+        clientRect.bottom <= clientRect.top) {
+        vk::logPrint("[app] window client area is invalid\n");
+        vk::shutdownAll();
+        return 1;
+    }
+    const int32_t outputWidth = clientRect.right - clientRect.left;
+    const int32_t outputHeight = clientRect.bottom - clientRect.top;
+    if (!vk::initPresent(hwnd, outputWidth, outputHeight)) {
         vk::logPrint("[app] D3D11 init failed\n");
         vk::shutdownAll();
         return 1;
@@ -813,6 +858,13 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
 // calls the host directly so its C++ lifecycle remains the differential oracle.
 #if defined(VOODKA_REFERENCE_BUILD)
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR lpCmd, int nCmdShow) {
+    const int32_t startupResult = vk_voodka_startup_configure_v1(
+        hInst, VOODKA_STARTUP_TARGET_REFERENCE_EXE_V1);
+    if (startupResult == VOODKA_STARTUP_RESULT_CANCEL_V1 ||
+        startupResult == VOODKA_STARTUP_RESULT_CHILD_STARTED_V1)
+        return 0;
+    if (startupResult != VOODKA_STARTUP_RESULT_RUN_V1)
+        return 1;
     return vk_voodka_host_main(hInst, lpCmd, nCmdShow);
 }
 #else

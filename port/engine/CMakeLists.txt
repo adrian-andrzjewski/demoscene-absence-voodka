@@ -110,6 +110,7 @@ target_link_libraries(voodka_engine_win32 PUBLIC
     voodka_engine_core
     voodka_engine_window_win32
     voodka_engine_input_win32
+    voodka_engine_platform_settings_win32
     voodka_engine_file_writer_win32
     d3d11 dxgi ole32 kernel32 user32 gdi32)
 add_dependencies(voodka_engine_win32 voodka_shaders)
@@ -126,7 +127,7 @@ target_include_directories(voodka_engine_d3d11_presenter_win32 PUBLIC
 target_compile_definitions(voodka_engine_d3d11_presenter_win32 PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(voodka_engine_d3d11_presenter_win32 PUBLIC
-    d3d11 dxgi d3dcompiler)
+    voodka_engine_platform_settings_win32 d3d11 dxgi d3dcompiler)
 if(MSVC)
     target_compile_options(voodka_engine_d3d11_presenter_win32 PRIVATE /W4)
 endif()
@@ -140,7 +141,8 @@ target_include_directories(voodka_engine_audio_stream_win32 PUBLIC
     "${CMAKE_SOURCE_DIR}/engine/platform/win32")
 target_compile_definitions(voodka_engine_audio_stream_win32 PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(voodka_engine_audio_stream_win32 PUBLIC ole32 kernel32)
+target_link_libraries(voodka_engine_audio_stream_win32 PUBLIC
+    voodka_engine_platform_settings_win32 ole32 kernel32)
 if(MSVC)
     target_compile_options(voodka_engine_audio_stream_win32 PRIVATE /W4)
 endif()

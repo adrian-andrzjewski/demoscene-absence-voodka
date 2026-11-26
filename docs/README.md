@@ -8,6 +8,7 @@ holds the reconstruction and validation notes for the active port.
 
 | Document | Topic |
 | --- | --- |
+| [STARTUP_CONFIGURATION.md](STARTUP_CONFIGURATION.md) | native startup dialog options, persistence, ownership, fallback behavior, and validation |
 | [ENGINE_DEMO_TOOLSET_ARCHITECTURE.md](ENGINE_DEMO_TOOLSET_ARCHITECTURE.md) | completed Engine/Demo/Toolset migration, verified current ownership, 109-item execution record, and remaining external qualification gates |
 | [ENGINE_DEMO_TOOLSET_INVENTORY.md](ENGINE_DEMO_TOOLSET_INVENTORY.md) | generated configured CMake target/source/dependency and CTest inventory |
 | [ENGINE_DEMO_TOOLSET_SYMBOL_BOUNDARIES.md](ENGINE_DEMO_TOOLSET_SYMBOL_BOUNDARIES.md) | active COFF imports/exports and Engine/Demo/Toolset dependency audit |

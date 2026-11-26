@@ -28,7 +28,39 @@ set(VOODKA_APP_ICON_HEADER
     "${CMAKE_CURRENT_SOURCE_DIR}/../engine/platform/win32/engine_window_resource.h")
 set_source_files_properties("${VOODKA_APP_ICON_RESOURCE}" PROPERTIES
     OBJECT_DEPENDS
-        "${VOODKA_APP_ICON_FILE};${VOODKA_APP_ICON_HEADER}")
+        "${VOODKA_APP_ICON_FILE};${VOODKA_APP_ICON_HEADER};${CMAKE_CURRENT_SOURCE_DIR}/startup_config_resource.h;${CMAKE_CURRENT_SOURCE_DIR}/startup_config_resource.rcinc")
+
+# Native pre-launch configuration dialog and user settings. This provider is
+# freestanding too, preserving the classic executable's no-CRT contract.
+add_library(voodka_startup_config_win32 STATIC startup_config_win32.cpp)
+target_include_directories(voodka_startup_config_win32 PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_SOURCE_DIR}/engine/platform/win32")
+target_compile_definitions(voodka_startup_config_win32 PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(voodka_startup_config_win32 PUBLIC
+    voodka_engine_platform_settings_win32 dxgi ole32 shell32 user32 gdi32 kernel32)
+if(MSVC)
+    set_property(TARGET voodka_startup_config_win32 PROPERTY
+        MSVC_RUNTIME_LIBRARY "")
+    target_compile_options(voodka_startup_config_win32 PRIVATE
+        /W4 /GS- /Zl)
+    if(POLICY CMP0184)
+        cmake_policy(GET CMP0184 _voodka_startup_cmp0184)
+    else()
+        set(_voodka_startup_cmp0184 OLD)
+    endif()
+    if(_voodka_startup_cmp0184 STREQUAL "NEW")
+        set_property(TARGET voodka_startup_config_win32 PROPERTY
+            MSVC_RUNTIME_CHECKS "")
+    else()
+        # CMake versions before CMP0184 encode Debug runtime checks in the
+        # directory-wide flags. Remove them in this isolated product-support
+        # directory so this no-CRT target does not gain runtime-check helpers.
+        string(REGEX REPLACE "(^|[ \t])/RTC1([ \t]|$)" "\\1\\2"
+            CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+    endif()
+endif()
 
 set(VOODKA_REFERENCE_SOURCES
     log.cpp
@@ -139,6 +171,7 @@ add_dependencies(${target} voodka_embedded_payloads)
 endfunction()
 
 configure_voodka_platform_target(VOODKA)
+target_link_libraries(VOODKA PRIVATE voodka_startup_config_win32)
 target_link_libraries(VOODKA PRIVATE voodka_demo_vpk1)
 target_link_libraries(VOODKA PRIVATE voodka_engine_memory_win32_exact)
 target_compile_definitions(VOODKA PRIVATE VOODKA_ASSEMBLY_PLATFORM=1)
@@ -159,6 +192,7 @@ target_include_directories(VOODKA_REFERENCE PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/engine/platform/win32")
 configure_voodka_platform_target(VOODKA_REFERENCE)
+target_link_libraries(VOODKA_REFERENCE PRIVATE voodka_startup_config_win32)
 voodka_enable_repo_root_fallback(VOODKA_REFERENCE)
 target_compile_definitions(VOODKA_REFERENCE PRIVATE
     VOODKA_REFERENCE_BUILD=1 VOODKA_ENHANCED_RENDERER_BENCHMARKING=1)

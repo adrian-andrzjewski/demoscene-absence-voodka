@@ -44,6 +44,7 @@
 %define THREAD_PRIORITY_ABOVE_NORMAL       1
 
 %define IMM_ENUM_GET_DEFAULT_ENDPOINT      4
+%define IMM_ENUM_GET_DEVICE               5
 %define IMM_DEVICE_ACTIVATE               3
 %define IAudioClient_INITIALIZE            3
 %define IAudioClient_GET_BUFFER_SIZE       4

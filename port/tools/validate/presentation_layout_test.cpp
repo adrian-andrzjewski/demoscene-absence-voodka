@@ -1,4 +1,4 @@
-// presentation_layout_test.cpp - deterministic integer-scaling geometry gate.
+// presentation_layout_test.cpp - deterministic scaling/pixel-aspect geometry gate.
 
 #include "presentation_layout.h"
 
@@ -44,5 +44,32 @@ int main() {
                320, 200, 320, 199).valid();
     ok &= !engine::render::computeIntegerPresentationLayout(
                0, 200, 320, 200).valid();
+
+    using engine::render::PresentationPixelAspect;
+    using engine::render::PresentationScaleMode;
+    ok &= check(engine::render::computePresentationLayout(
+                    320, 200, 1280, 800, PresentationScaleMode::Integer,
+                    PresentationPixelAspect::Square),
+                0, 0, 1280, 800, 4, "configured-square-integer");
+    ok &= check(engine::render::computePresentationLayout(
+                    320, 200, 1920, 1080, PresentationScaleMode::AspectFit,
+                    PresentationPixelAspect::Square),
+                96, 0, 1728, 1080, 0, "configured-square-fit");
+    ok &= check(engine::render::computePresentationLayout(
+                    320, 200, 1920, 1080, PresentationScaleMode::AspectFit,
+                    PresentationPixelAspect::DosVga),
+                240, 0, 1440, 1080, 0, "configured-dos-vga-fit");
+    ok &= check(engine::render::computePresentationLayout(
+                    320, 200, 2560, 1440, PresentationScaleMode::Integer,
+                    PresentationPixelAspect::DosVga),
+                480, 120, 1600, 1200, 1, "configured-dos-vga-integer");
+    ok &= check(engine::render::computePresentationLayout(
+                    320, 200, 1920, 1080, PresentationScaleMode::Integer,
+                    PresentationPixelAspect::DosVga),
+                240, 0, 1440, 1080, 0, "dos-vga-integer-fit-fallback");
+    ok &= check(engine::render::computePresentationLayout(
+                    320, 200, 1024, 768, PresentationScaleMode::Stretch,
+                    PresentationPixelAspect::DosVga),
+                0, 0, 1024, 768, 0, "configured-stretch");
     return ok ? 0 : 1;
 }

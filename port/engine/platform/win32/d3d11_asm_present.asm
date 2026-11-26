@@ -13,6 +13,7 @@ DEFAULT REL
 %include "render_state.inc"
 
 %define D3D_DRIVER_TYPE_HARDWARE        1
+%define D3D_DRIVER_TYPE_UNKNOWN         0
 %define D3D_FEATURE_LEVEL_11_0          0xB000
 %define D3D11_SDK_VERSION               7
 %define DXGI_FORMAT_R8_UNORM            61
@@ -151,6 +152,9 @@ DEFAULT REL
 %define MAPPED_ROW_PITCH                8
 
 extern D3D11CreateDeviceAndSwapChain
+extern vk_engine_win32_selected_adapter_v1
+extern vk_engine_win32_presentation_viewport_v1
+extern vk_engine_win32_presentation_filter_v1
 
 global asm_present_init
 global voodka_engine_present_indexed_v1
@@ -176,6 +180,8 @@ pres_sampler:           resq 1
 pres_rasterizer:        resq 1
 pres_rtv:               resq 1
 pres_staging:           resq 1
+; Kept outside the 16-interface block cleared by pres_release_all.
+pres_selected_adapter:  resq 1
 
 pres_swap_desc:         resb DXGI_SWAP_CHAIN_DESC_BYTES
 pres_texture_desc:      resb TEXTURE2D_DESC_BYTES
@@ -188,7 +194,6 @@ pres_mapped:            resb 16
 pres_out_feature:       resd 1
 pres_width:             resd 1
 pres_height:            resd 1
-pres_scale:             resd 1
 pres_view_x:            resd 1
 pres_view_y:            resd 1
 pres_view_width:        resd 1
@@ -233,8 +238,12 @@ pres_vs_end:
 pres_ps_blob:
         incbin VOODKA_D3D11_PS_CSO
 pres_ps_end:
+pres_ps_linear_blob:
+        incbin VOODKA_D3D11_PS_LINEAR_CSO
+pres_ps_linear_end:
 %define PRES_VS_BYTES (pres_vs_end - pres_vs_blob)
 %define PRES_PS_BYTES (pres_ps_end - pres_ps_blob)
+%define PRES_PS_LINEAR_BYTES (pres_ps_linear_end - pres_ps_linear_blob)
 
 ; Release every interface currently held by the presenter. Called with the
 ; caller's aligned frame still active; COM implementations preserve nonvolatile
@@ -379,45 +388,26 @@ asm_present_init:
         mov     [rel pres_width], r14d
         mov     [rel pres_height], r15d
 
-        ; The source is 320x200. Reject an output that cannot show the full
-        ; image, otherwise select the largest clean integer scale and center
-        ; the resulting rectangle inside the cleared render target.
-        cmp     r14d, 320
-        jb      .init_fail
-        cmp     r15d, 200
-        jb      .init_fail
-
         call    pres_release_all
 
-        mov     eax, r14d
-        xor     edx, edx
+        ; Share the Engine viewport policy with the reference renderer. This
+        ; preserves the default 320x200 integer output while honoring the
+        ; configured scale mode and DOS VGA pixel aspect when selected.
         mov     ecx, 320
-        div     ecx
-        mov     r12d, eax
-        mov     eax, r15d
-        xor     edx, edx
-        mov     ecx, 200
-        div     ecx
-        cmp     eax, r12d
-        cmovb   r12d, eax
-        test    r12d, r12d
+        mov     edx, 200
+        mov     r8d, r14d
+        mov     r9d, r15d
+        lea     rax, [rel pres_view_x]
+        mov     [rsp + 0x20], rax
+        lea     rax, [rel pres_view_y]
+        mov     [rsp + 0x28], rax
+        lea     rax, [rel pres_view_width]
+        mov     [rsp + 0x30], rax
+        lea     rax, [rel pres_view_height]
+        mov     [rsp + 0x38], rax
+        call    vk_engine_win32_presentation_viewport_v1
+        test    eax, eax
         jz      .init_fail
-        mov     [rel pres_scale], r12d
-
-        mov     eax, r12d
-        imul    eax, 320
-        mov     [rel pres_view_width], eax
-        mov     eax, r12d
-        imul    eax, 200
-        mov     [rel pres_view_height], eax
-        mov     eax, r14d
-        sub     eax, [rel pres_view_width]
-        shr     eax, 1
-        mov     [rel pres_view_x], eax
-        mov     eax, r15d
-        sub     eax, [rel pres_view_height]
-        shr     eax, 1
-        mov     [rel pres_view_y], eax
 
         lea     rdi, [rel pres_swap_desc]
         xor     eax, eax
@@ -447,13 +437,22 @@ asm_present_init:
         mov     [rsp + 0x50], rax
         lea     rax, [rel pres_context]
         mov     [rsp + 0x58], rax
-        xor     ecx, ecx
-        mov     edx, D3D_DRIVER_TYPE_HARDWARE
-        xor     r8d, r8d
-        xor     r9d, r9d
-        call    D3D11CreateDeviceAndSwapChain
+        call    vk_engine_win32_selected_adapter_v1
+        mov     [rel pres_selected_adapter], rax
+        call    pres_create_device
+        test    eax, eax
+        jns     .device_created
+        cmp     qword [rel pres_selected_adapter], 0
+        je      .init_fail
+        ; A saved adapter can disappear between enumeration and device
+        ; creation. Tear down any partial interfaces and retry the Windows
+        ; default hardware adapter before reporting failure.
+        call    pres_release_all
+        mov     qword [rel pres_selected_adapter], 0
+        call    pres_create_device
         test    eax, eax
         js      .init_fail
+.device_created:
         ; Dynamic indexed texture.
         lea     rdi, [rel pres_texture_desc]
         xor     eax, eax
@@ -516,9 +515,17 @@ asm_present_init:
         call    qword [rax + DEVICE_CREATE_VERTEX_SHADER * 8]
         test    eax, eax
         js      .init_fail
-        mov     rcx, [rel pres_device]
+        call    vk_engine_win32_presentation_filter_v1
+        test    eax, eax
+        jnz     .create_linear_pixel_shader
         lea     rdx, [rel pres_ps_blob]
         mov     r8d, PRES_PS_BYTES
+        jmp     .create_pixel_shader
+.create_linear_pixel_shader:
+        lea     rdx, [rel pres_ps_linear_blob]
+        mov     r8d, PRES_PS_LINEAR_BYTES
+.create_pixel_shader:
+        mov     rcx, [rel pres_device]
         xor     r9d, r9d
         lea     rax, [rel pres_pixel_shader]
         mov     qword [rsp + 0x20], rax
@@ -653,6 +660,39 @@ asm_present_init:
         pop     rsi
         pop     rbx
         pop     rbp
+        ret
+
+; Create a D3D11 device and swap chain using the configured adapter when one
+; was selected, or the default hardware adapter otherwise. The caller owns
+; the aligned frame and outgoing argument area.
+pres_create_device:
+        sub     rsp, 0x68
+        lea     rax, [rel pres_feature_levels]
+        mov     [rsp + 0x20], rax
+        mov     qword [rsp + 0x28], 1
+        mov     qword [rsp + 0x30], D3D11_SDK_VERSION
+        lea     rax, [rel pres_swap_desc]
+        mov     [rsp + 0x38], rax
+        lea     rax, [rel pres_swap]
+        mov     [rsp + 0x40], rax
+        lea     rax, [rel pres_device]
+        mov     [rsp + 0x48], rax
+        lea     rax, [rel pres_out_feature]
+        mov     [rsp + 0x50], rax
+        lea     rax, [rel pres_context]
+        mov     [rsp + 0x58], rax
+        mov     rcx, [rel pres_selected_adapter]
+        test    rcx, rcx
+        jz      .default_adapter
+        xor     edx, edx                    ; D3D_DRIVER_TYPE_UNKNOWN
+        jmp     .create
+.default_adapter:
+        mov     edx, D3D_DRIVER_TYPE_HARDWARE
+.create:
+        xor     r8d, r8d
+        xor     r9d, r9d
+        call    D3D11CreateDeviceAndSwapChain
+        add     rsp, 0x68
         ret
 
 ; uint32_t voodka_engine_present_indexed_v1(

@@ -57,7 +57,7 @@ extern "C" const char* vk_app_resolve_music_path(const char* overridePath) {
     static const char resolved[] = "resolved.mod";
     return overridePath && overridePath[0] ? overridePath : resolved;
 }
-extern "C" int32_t vk_engine_win32_window_create_v1(
+extern "C" int32_t vk_engine_win32_window_create_configured_v1(
     const EngineWindowCreateInfoV1* createInfo,
     EngineWindowHandle* outWindow,
     EngineWindowGeometryV1*,

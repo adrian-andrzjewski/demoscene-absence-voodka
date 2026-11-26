@@ -78,6 +78,7 @@ The native build exposes source-owned Engine, Demo, and Toolset archives:
 | `voodka_engine_core` | OS-independent NASM audio runtime primitives plus reusable fixed-point transform, visibility/depth-sort, bounded vertex-normal, and integer-square-root kernels with C/NASM contracts. |
 | `voodka_engine_render` | OS-independent indexed textured-triangle rasterizer; consumes borrowed render-frame width, height, and pitch, with Engine worker-owned scratch. |
 | `voodka_engine_win32` | Win32 audio runtime state/coordinator, producer, WASAPI worker, synchronization/seek transactions, title/file services, and D3D11 indexed presenter; links Engine.Core and Windows libraries. |
+| `voodka_engine_platform_settings_win32` | Versioned process-local settings ABI for preferred graphics/audio devices, presentation layout/filter, monitor, resolution, and display mode. Product startup configures it before Engine initialization. |
 | `voodka_engine_window_win32` | Freestanding C++ Win32 class/HWND lifecycle and message-dispatch service behind a versioned C ABI; no Demo or runtime imports. Linked through Engine.Win32 by exact and reference products. |
 | `voodka_engine_audio_stream_win32` | Versioned callback-driven S16 stereo WASAPI stream for C++ reference hosts; owns COM/endpoint/thread lifetime, endpoint PCM/float conversion, and device counters. The shipped exact product does not link this target. |
 | `voodka_demo_voodka` | 63 configured source entries for P1-P8 and shared scene code, Demo audio/window-event compatibility adapters, exact EOS/Win32 compatibility, content startup, and legacy geometry adapters. |
@@ -100,7 +101,7 @@ product closures built on Engine and Demo.
 | `port/CMakeLists.txt` | Single configure root; generated assets, test registration, tool targets, and named area closures. |
 | `port/engine/CMakeLists.txt` | Engine library source membership and Engine dependencies. |
 | `port/demo/CMakeLists.txt` | Exact Demo assembly library and Demo object materializer source membership. |
-| `port/platform/CMakeLists.txt` | Exact and Reference product composition roots and reference host sources. |
+| `port/platform/CMakeLists.txt` | Exact and Reference product composition roots, native startup configuration dialog, and reference host sources. |
 | `port/tools/validate/CMakeLists.txt` | Test-only Engine/Demo aggregate support; neither product links it. |
 
 The configured target/source/test inventory is generated in
@@ -342,7 +343,9 @@ or C++ runtime imports; `verify_production.ps1` checks the shipped closure.
 ## Running
 
 ```
-VOODKA.exe                     full demo, all eight scenes (~70 fps, 1280x800 window)
+VOODKA.exe                     startup settings dialog, then full demo (all eight scenes)
+VOODKA.exe --configure        force settings dialog before a command-line run
+VOODKA.exe --no-startup-dialog skip dialog for automation/diagnostics
 VOODKA.exe --fullscreen-1920x1080
                                 borderless monitor output; centered integer scale
 VOODKA.exe --scene <slug>      canonical scene selector (for example, gratki-woda)
@@ -375,6 +378,15 @@ VOODKA.exe --selftest          render the built-in test pattern
 Space                          pause/resume (freezes retrace + audio)
 Esc                            quit immediately from any scene/loading state
 ```
+
+The native dialog configures renderer, window/fullscreen mode, monitor,
+rendering GPU, audio endpoint, resolution, pixel aspect, scale mode, and
+nearest/bilinear filtering. Choices are saved in
+`%LOCALAPPDATA%\Absence\VOODKA\settings.ini`. Existing invocations with
+arguments skip the dialog to preserve automation; `--configure` forces it.
+The Classic choice keeps the exact indexed renderer; Enhanced launches the
+reference product. See [`STARTUP_CONFIGURATION.md`](STARTUP_CONFIGURATION.md)
+for defaults, fallback behavior, ownership, and hardware-validation limits.
 
 The default presentation remains the 1280×800 window. The explicit
 `--fullscreen-1920x1080` option uses a borderless primary-monitor window; on a
