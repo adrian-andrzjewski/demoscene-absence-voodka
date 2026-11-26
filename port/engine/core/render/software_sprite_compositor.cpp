@@ -1,4 +1,5 @@
 #include "software_sprite_compositor.h"
+#include "geometry_pipeline.h"
 
 #include <algorithm>
 #include <cmath>
@@ -267,7 +268,8 @@ bool factorValid(uint32_t factor) noexcept {
 
 bool validCommand(const VoodkaSpriteAssetViewV1& asset,
                   const VoodkaSpriteCommandV1& command,
-                  const VoodkaSpriteTargetV1& target) noexcept {
+                  const VoodkaSpriteTargetV1& target,
+                  bool projective = false) noexcept {
     if (command.struct_size != sizeof(command) ||
         command.version != VOODKA_SPRITE_COMMAND_VERSION_1 ||
         !allZero(command.reserved, 2) ||
@@ -279,18 +281,20 @@ bool validCommand(const VoodkaSpriteAssetViewV1& asset,
         command.clip_bottom < command.clip_top ||
         command.sampler > VOODKA_SPRITE_FILTER_TRILINEAR ||
         command.blend_mode > VOODKA_SPRITE_BLEND_CUSTOM_FACTORS ||
-        command.coverage_mode > VOODKA_SPRITE_COVERAGE_EDGE_2X2 ||
+        command.coverage_mode > VOODKA_SPRITE_COVERAGE_GEOMETRY_2X2 ||
         command.index_operation > VOODKA_SPRITE_INDEX_ADD_OFFSET ||
         (command.flags & ~VOODKA_SPRITE_COMMAND_FLAG_PIXEL_ART_SNAP) != 0 ||
         command.depth_policy > VOODKA_SPRITE_DEPTH_TEST_WRITE ||
         (command.depth_policy != VOODKA_SPRITE_DEPTH_DISABLED &&
          (target.depth_format != VOODKA_SPRITE_TARGET_DEPTH_FLOAT32 ||
-          !std::isfinite(command.depth_value) || command.depth_value <= 0.0f)) ||
+          (!projective && (!std::isfinite(command.depth_value) ||
+                           command.depth_value <= 0.0f)))) ||
         (command.blend_mode == VOODKA_SPRITE_BLEND_CUSTOM_FACTORS &&
          (!factorValid(command.source_factor) ||
           !factorValid(command.destination_factor)))
         )
         return false;
+    if (projective) return true;
     for (double value : command.transform)
         if (!std::isfinite(value) || std::abs(value) > kMaximumTransformValue)
             return false;
@@ -974,6 +978,124 @@ uint32_t edgeCoverage(int64_t centerU, int64_t centerV,
     return covered;
 }
 
+bool makeProjectedVertices(
+    const VoodkaSpriteCommandV1& command,
+    const VoodkaSpriteProjectedPolygonV1& polygon,
+    voodka::engine::render::ScreenVertex* vertices) noexcept {
+    if (!vertices) return false;
+    for (uint32_t i = 0; i < polygon.vertex_count; ++i) {
+        const VoodkaSpriteProjectedVertexV1& source = polygon.vertex[i];
+        int64_t x = source.x_24_8;
+        int64_t y = source.y_24_8;
+        if (command.flags & VOODKA_SPRITE_COMMAND_FLAG_PIXEL_ART_SNAP) {
+            x = static_cast<int64_t>(std::floor(
+                    static_cast<double>(x) / 256.0 + 0.5)) * 256;
+            y = static_cast<int64_t>(std::floor(
+                    static_cast<double>(y) / 256.0 + 0.5)) * 256;
+        }
+        if (x < -voodka::engine::render::kMaximumSafeTriangleCoordinate ||
+            x > voodka::engine::render::kMaximumSafeTriangleCoordinate ||
+            y < -voodka::engine::render::kMaximumSafeTriangleCoordinate ||
+            y > voodka::engine::render::kMaximumSafeTriangleCoordinate ||
+            !std::isfinite(source.inverse_depth) ||
+            !(source.inverse_depth > 0.0) ||
+            !std::isfinite(1.0 / source.inverse_depth) ||
+            1.0 / source.inverse_depth >
+                std::numeric_limits<float>::max() ||
+            1.0 / source.inverse_depth <
+                std::numeric_limits<float>::denorm_min() ||
+            !std::isfinite(source.u_over_depth) ||
+            !std::isfinite(source.v_over_depth))
+            return false;
+        const double u = source.u_over_depth / source.inverse_depth;
+        const double v = source.v_over_depth / source.inverse_depth;
+        if (!std::isfinite(u) || !std::isfinite(v) ||
+            std::abs(u) > kMaximumTransformValue ||
+            std::abs(v) > kMaximumTransformValue)
+            return false;
+        vertices[i] = {
+            static_cast<int32_t>(x), static_cast<int32_t>(y),
+            source.inverse_depth, source.u_over_depth, source.v_over_depth,
+            0.0, 0.0};
+    }
+
+    int winding = 0;
+    for (uint32_t i = 0; i < polygon.vertex_count; ++i) {
+        const auto& a = vertices[i];
+        const auto& b = vertices[(i + 1u) % polygon.vertex_count];
+        const auto& c = vertices[(i + 2u) % polygon.vertex_count];
+        const int64_t turn = voodka::engine::render::edgeFunction(
+            a, b, c.x, c.y);
+        if (turn == std::numeric_limits<int64_t>::min()) return false;
+        if (turn == 0) continue;
+        const int currentWinding = turn < 0 ? -1 : 1;
+        if (winding != 0 && winding != currentWinding) return false;
+        winding = currentWinding;
+    }
+    return winding != 0;
+}
+
+uint32_t projectedPolygonBounds(
+    const VoodkaSpriteAssetViewV1& asset,
+    const VoodkaSpriteCommandV1& command,
+    const VoodkaSpriteProjectedPolygonV1& polygon,
+    uint32_t targetWidth, uint32_t targetHeight,
+    uint32_t targetDepthFormat, Bounds& output) noexcept {
+    if (!validAsset(asset) || targetWidth == 0 || targetHeight == 0 ||
+        targetWidth > static_cast<uint32_t>(std::numeric_limits<int32_t>::max()) ||
+        targetHeight > static_cast<uint32_t>(std::numeric_limits<int32_t>::max()) ||
+        polygon.struct_size != sizeof(polygon) ||
+        polygon.version != VOODKA_SPRITE_PROJECTED_POLYGON_VERSION_1 ||
+        polygon.vertex_count < 3 ||
+        polygon.vertex_count > VOODKA_SPRITE_PROJECTED_POLYGON_MAX_VERTICES ||
+        polygon.reserved != 0)
+        return VOODKA_SPRITE_STATUS_INVALID;
+
+    VoodkaSpriteTargetV1 boundsTarget{};
+    boundsTarget.struct_size = sizeof(boundsTarget);
+    boundsTarget.version = VOODKA_SPRITE_TARGET_VERSION_1;
+    boundsTarget.width = targetWidth;
+    boundsTarget.height = targetHeight;
+    boundsTarget.pixel_format =
+        VOODKA_SPRITE_TARGET_RGBA16_LINEAR_PREMULTIPLIED;
+    boundsTarget.depth_format = targetDepthFormat;
+    if (!validCommand(asset, command, boundsTarget, true))
+        return VOODKA_SPRITE_STATUS_INVALID;
+
+    voodka::engine::render::ScreenVertex vertices[
+        VOODKA_SPRITE_PROJECTED_POLYGON_MAX_VERTICES]{};
+    if (!makeProjectedVertices(command, polygon, vertices))
+        return VOODKA_SPRITE_STATUS_INVALID;
+
+    int32_t minX = vertices[0].x;
+    int32_t minY = vertices[0].y;
+    int32_t maxX = vertices[0].x;
+    int32_t maxY = vertices[0].y;
+    for (uint32_t i = 1; i < polygon.vertex_count; ++i) {
+        minX = std::min(minX, vertices[i].x);
+        minY = std::min(minY, vertices[i].y);
+        maxX = std::max(maxX, vertices[i].x);
+        maxY = std::max(maxY, vertices[i].y);
+    }
+    const int64_t left = static_cast<int64_t>(std::floor(minX / 256.0));
+    const int64_t top = static_cast<int64_t>(std::floor(minY / 256.0));
+    const int64_t right = static_cast<int64_t>(std::ceil(maxX / 256.0));
+    const int64_t bottom = static_cast<int64_t>(std::ceil(maxY / 256.0));
+    const int64_t clipLeft = std::max<int64_t>(0, command.clip_left);
+    const int64_t clipTop = std::max<int64_t>(0, command.clip_top);
+    const int64_t clipRight = std::min<int64_t>(targetWidth,
+                                                command.clip_right);
+    const int64_t clipBottom = std::min<int64_t>(targetHeight,
+                                                 command.clip_bottom);
+    output.left = static_cast<int32_t>(std::max(left, clipLeft));
+    output.top = static_cast<int32_t>(std::max(top, clipTop));
+    output.right = static_cast<int32_t>(std::min(right, clipRight));
+    output.bottom = static_cast<int32_t>(std::min(bottom, clipBottom));
+    if (output.left >= output.right || output.top >= output.bottom)
+        return VOODKA_SPRITE_STATUS_CLIPPED;
+    return VOODKA_SPRITE_STATUS_DRAWN;
+}
+
 }  // namespace
 
 const std::array<uint16_t, 256>& srgbToLinearQ16V1() noexcept {
@@ -1277,11 +1399,31 @@ uint32_t compositeSpriteScalarV1(const VoodkaSpriteAssetViewV1& asset,
         int64_t v = rowV;
         for (int32_t x = bounds.left; x < bounds.right; ++x) {
             VoodkaRgba16LinearPremultiplied source{};
-            if (command.coverage_mode == VOODKA_SPRITE_COVERAGE_EDGE_2X2) {
+            uint16_t geometryCoverageWeight = kUnorm16One;
+            if (command.coverage_mode == VOODKA_SPRITE_COVERAGE_EDGE_2X2 ||
+                command.coverage_mode ==
+                    VOODKA_SPRITE_COVERAGE_GEOMETRY_2X2) {
                 const uint32_t coverage = edgeCoverage(
                     u, v, duDxQ32, duDyQ32, dvDxQ32, dvDyQ32,
                     command.source_width, command.source_height);
-                if (coverage != 0) {
+                if (command.coverage_mode ==
+                    VOODKA_SPRITE_COVERAGE_GEOMETRY_2X2) {
+                    static constexpr uint16_t coverageWeights[5]{
+                        0, 16384, 32768, 49151, 65535};
+                    if (coverage != 0) {
+                        const int64_t maxU =
+                            static_cast<int64_t>(command.source_width) *
+                                kQ32One - 1;
+                        const int64_t maxV =
+                            static_cast<int64_t>(command.source_height) *
+                                kQ32One - 1;
+                        const int64_t shadeU = std::clamp<int64_t>(u, 0, maxU);
+                        const int64_t shadeV = std::clamp<int64_t>(v, 0, maxV);
+                        source = sample(asset, command, shadeU, shadeV,
+                                        mipChain.get(), lod);
+                        geometryCoverageWeight = coverageWeights[coverage];
+                    }
+                } else if (coverage != 0) {
                     uint32_t sampleSum[4]{};
                     const int64_t quarterUFromX = duDxQ32 / 4;
                     const int64_t quarterVFromX = dvDxQ32 / 4;
@@ -1331,9 +1473,15 @@ uint32_t compositeSpriteScalarV1(const VoodkaSpriteAssetViewV1& asset,
                         }
                     }
                     auto destination = readTarget(target, targetX, targetY);
+                    const auto destinationBeforeBlend = destination;
                     blendPremultiplied(source, destination, command.blend_mode,
                                        command.source_factor,
                                        command.destination_factor);
+                    if (command.coverage_mode ==
+                        VOODKA_SPRITE_COVERAGE_GEOMETRY_2X2)
+                        destination = lerpColor(
+                            destinationBeforeBlend, destination,
+                            geometryCoverageWeight);
                     writeTarget(target, targetX, targetY, destination);
                     if (command.depth_policy == VOODKA_SPRITE_DEPTH_TEST_WRITE)
                         writeDepth(target, targetX, targetY,
@@ -1405,6 +1553,491 @@ uint32_t compositeSpriteV1(const VoodkaSpriteAssetViewV1& asset,
                 target.row_stride_bytes +
             static_cast<size_t>(bounds.left) * sourcePixelBytes;
         sourceOverPremultipliedSpanV1(source, destination, width);
+    }
+    return VOODKA_SPRITE_STATUS_DRAWN;
+}
+
+uint32_t validateSpriteProjectedPolygonV1(
+    const VoodkaSpriteAssetViewV1& asset,
+    const VoodkaSpriteCommandV1& command,
+    const VoodkaSpriteProjectedPolygonV1& polygon,
+    uint32_t targetWidth, uint32_t targetHeight,
+    uint32_t targetDepthFormat,
+    VoodkaSpriteProjectedBoundsV1& bounds) noexcept {
+    Bounds result{};
+    const uint32_t status = projectedPolygonBounds(
+        asset, command, polygon, targetWidth, targetHeight,
+        targetDepthFormat, result);
+    bounds = {result.left, result.top, result.right, result.bottom};
+    return status;
+}
+
+uint32_t compositeSpriteProjectedPolygonV1(
+    const VoodkaSpriteAssetViewV1& asset,
+    const VoodkaSpriteCommandV1& command,
+    const VoodkaSpriteProjectedPolygonV1& polygon,
+    VoodkaSpriteTargetV1& target) noexcept {
+    if (!validAsset(asset) || !validTarget(target))
+        return VOODKA_SPRITE_STATUS_INVALID;
+    if (addressRangesOverlap(asset.pixels, asset.byte_length,
+                             target.pixels, target.byte_length) ||
+        (asset.palette && addressRangesOverlap(
+            asset.palette, asset.palette_byte_length,
+            target.pixels, target.byte_length)) ||
+        (target.depth &&
+         (addressRangesOverlap(asset.pixels, asset.byte_length,
+                               target.depth, target.depth_byte_length) ||
+          (asset.palette && addressRangesOverlap(
+              asset.palette, asset.palette_byte_length,
+              target.depth, target.depth_byte_length))))
+        )
+        return VOODKA_SPRITE_STATUS_INVALID;
+
+    Bounds bounds{};
+    const uint32_t boundsStatus = projectedPolygonBounds(
+        asset, command, polygon, target.width, target.height,
+        target.depth_format, bounds);
+    if (boundsStatus != VOODKA_SPRITE_STATUS_DRAWN) return boundsStatus;
+
+    using voodka::engine::render::ScreenVertex;
+    using voodka::engine::render::TriangleRasterSetup;
+    constexpr size_t kMaximumTriangles =
+        VOODKA_SPRITE_PROJECTED_POLYGON_MAX_VERTICES - 2u;
+    struct Triangle {
+        ScreenVertex vertex[3]{};
+        TriangleRasterSetup setup{};
+    };
+    ScreenVertex vertices[VOODKA_SPRITE_PROJECTED_POLYGON_MAX_VERTICES]{};
+    if (!makeProjectedVertices(command, polygon, vertices))
+        return VOODKA_SPRITE_STATUS_INVALID;
+    Triangle triangles[kMaximumTriangles]{};
+    size_t triangleCount = 0;
+    bool requiresMipChain = false;
+    for (uint32_t i = 1; i + 1u < polygon.vertex_count; ++i) {
+        Triangle triangle{};
+        triangle.vertex[0] = vertices[0];
+        triangle.vertex[1] = vertices[i];
+        triangle.vertex[2] = vertices[i + 1u];
+        int64_t area = voodka::engine::render::edgeFunction(
+            triangle.vertex[0], triangle.vertex[1], triangle.vertex[2].x,
+            triangle.vertex[2].y);
+        if (area == 0) continue;
+        if (area < 0) {
+            if (area == std::numeric_limits<int64_t>::min())
+                return VOODKA_SPRITE_STATUS_INVALID;
+            std::swap(triangle.vertex[1], triangle.vertex[2]);
+            area = -area;
+        }
+        if (!voodka::engine::render::areTriangleCoordinatesSafeForEdgeMath(
+                triangle.vertex))
+            return VOODKA_SPRITE_STATUS_INVALID;
+        voodka::engine::render::initializeTriangleRasterSetup(
+            triangle.setup, triangle.vertex, area, false,
+            command.source_width, command.source_height);
+
+        const auto& gradient = triangle.setup.attributeGradients;
+        double qMin = triangle.vertex[0].invDepth;
+        double qMax = qMin;
+        double maxAbsUOverQ = std::abs(triangle.vertex[0].uOverDepth);
+        double maxAbsVOverQ = std::abs(triangle.vertex[0].vOverDepth);
+        for (size_t vertex = 1; vertex < 3; ++vertex) {
+            qMin = std::min(qMin, triangle.vertex[vertex].invDepth);
+            qMax = std::max(qMax, triangle.vertex[vertex].invDepth);
+            maxAbsUOverQ = std::max(
+                maxAbsUOverQ,
+                std::abs(triangle.vertex[vertex].uOverDepth));
+            maxAbsVOverQ = std::max(
+                maxAbsVOverQ,
+                std::abs(triangle.vertex[vertex].vOverDepth));
+        }
+        if (command.sampler == VOODKA_SPRITE_FILTER_TRILINEAR &&
+            (command.source_width > 1 || command.source_height > 1)) {
+            const double denominator = qMin * qMin;
+            if (!(denominator > 0.0) || !std::isfinite(denominator))
+                return VOODKA_SPRITE_STATUS_INVALID;
+            const double duDxBound =
+                (std::abs(gradient.uOverDepthDx) * qMax +
+                 maxAbsUOverQ * std::abs(gradient.reciprocalDepthDx)) /
+                denominator;
+            const double duDyBound =
+                (std::abs(gradient.uOverDepthDy) * qMax +
+                 maxAbsUOverQ * std::abs(gradient.reciprocalDepthDy)) /
+                denominator;
+            const double dvDxBound =
+                (std::abs(gradient.vOverDepthDx) * qMax +
+                 maxAbsVOverQ * std::abs(gradient.reciprocalDepthDx)) /
+                denominator;
+            const double dvDyBound =
+                (std::abs(gradient.vOverDepthDy) * qMax +
+                 maxAbsVOverQ * std::abs(gradient.reciprocalDepthDy)) /
+                denominator;
+            const double footprintBound = std::max(
+                std::hypot(duDxBound, dvDxBound),
+                std::hypot(duDyBound, dvDyBound));
+            if (!std::isfinite(footprintBound))
+                return VOODKA_SPRITE_STATUS_INVALID;
+            requiresMipChain = requiresMipChain || footprintBound > 1.0;
+        }
+        triangles[triangleCount++] = triangle;
+    }
+    if (triangleCount == 0) return VOODKA_SPRITE_STATUS_CLIPPED;
+
+    std::shared_ptr<const SpriteMipChain> mipChain;
+    if (requiresMipChain) {
+        mipChain = spriteMipChain(asset, command);
+        if (!mipChain) return VOODKA_SPRITE_STATUS_INVALID;
+    }
+
+    static constexpr int32_t kBinarySampleOffset = 128;
+    const uint32_t sampleCount =
+        command.coverage_mode == VOODKA_SPRITE_COVERAGE_BINARY ? 1u : 4u;
+    const bool singleShadeCoverage = command.coverage_mode ==
+        VOODKA_SPRITE_COVERAGE_GEOMETRY_2X2;
+    static constexpr int32_t kSampleOffsetX[4] = {64, 192, 64, 192};
+    static constexpr int32_t kSampleOffsetY[4] = {64, 64, 192, 192};
+    static constexpr size_t kEdgeStartVertex[3] = {1, 2, 0};
+    int64_t edgeAtRowStart[4][kMaximumTriangles][3]{};
+    int64_t edgeAtSample[4][kMaximumTriangles][3]{};
+    double rowQ[kMaximumTriangles]{};
+    double rowUOverQ[kMaximumTriangles]{};
+    double rowVOverQ[kMaximumTriangles]{};
+    double sampleQOffset[kMaximumTriangles][4]{};
+    double sampleUOverQOffset[kMaximumTriangles][4]{};
+    double sampleVOverQOffset[kMaximumTriangles][4]{};
+    for (size_t triangleIndex = 0; triangleIndex < triangleCount;
+         ++triangleIndex) {
+        const Triangle& triangle = triangles[triangleIndex];
+        const auto& gradient = triangle.setup.attributeGradients;
+        const ScreenVertex& anchor = triangle.vertex[0];
+        const double deltaX = bounds.left + 0.5 - anchor.x / 256.0;
+        const double deltaY = bounds.top + 0.5 - anchor.y / 256.0;
+        rowQ[triangleIndex] = anchor.invDepth +
+            gradient.reciprocalDepthDx * deltaX +
+            gradient.reciprocalDepthDy * deltaY;
+        rowUOverQ[triangleIndex] = anchor.uOverDepth +
+            gradient.uOverDepthDx * deltaX +
+            gradient.uOverDepthDy * deltaY;
+        rowVOverQ[triangleIndex] = anchor.vOverDepth +
+            gradient.vOverDepthDx * deltaX +
+            gradient.vOverDepthDy * deltaY;
+        for (uint32_t sampleIndex = 0; sampleIndex < sampleCount;
+             ++sampleIndex) {
+            const double sampleDeltaX = sampleCount == 1
+                ? 0.0 : (kSampleOffsetX[sampleIndex] - kBinarySampleOffset) /
+                              256.0;
+            const double sampleDeltaY = sampleCount == 1
+                ? 0.0 : (kSampleOffsetY[sampleIndex] - kBinarySampleOffset) /
+                              256.0;
+            sampleQOffset[triangleIndex][sampleIndex] =
+                gradient.reciprocalDepthDx * sampleDeltaX +
+                gradient.reciprocalDepthDy * sampleDeltaY;
+            sampleUOverQOffset[triangleIndex][sampleIndex] =
+                gradient.uOverDepthDx * sampleDeltaX +
+                gradient.uOverDepthDy * sampleDeltaY;
+            sampleVOverQOffset[triangleIndex][sampleIndex] =
+                gradient.vOverDepthDx * sampleDeltaX +
+                gradient.vOverDepthDy * sampleDeltaY;
+        }
+    }
+    for (uint32_t sampleIndex = 0; sampleIndex < sampleCount; ++sampleIndex) {
+        const int32_t offsetX = sampleCount == 1
+            ? kBinarySampleOffset : kSampleOffsetX[sampleIndex];
+        const int32_t offsetY = sampleCount == 1
+            ? kBinarySampleOffset : kSampleOffsetY[sampleIndex];
+        const int64_t sampleX = static_cast<int64_t>(bounds.left) * 256 +
+                                offsetX;
+        const int64_t sampleY = static_cast<int64_t>(bounds.top) * 256 +
+                                offsetY;
+        for (size_t triangleIndex = 0; triangleIndex < triangleCount;
+             ++triangleIndex) {
+            const Triangle& triangle = triangles[triangleIndex];
+            for (size_t edgeIndex = 0; edgeIndex < 3; ++edgeIndex) {
+                const ScreenVertex& start =
+                    triangle.vertex[kEdgeStartVertex[edgeIndex]];
+                const int64_t coefficientX =
+                    triangle.setup.edgeStepX[edgeIndex] / 256;
+                const int64_t coefficientY =
+                    triangle.setup.edgeStepY[edgeIndex] / 256;
+                edgeAtRowStart[sampleIndex][triangleIndex][edgeIndex] =
+                    coefficientY * (sampleY - start.y) +
+                    coefficientX * (sampleX - start.x);
+            }
+        }
+    }
+
+    for (int32_t y = bounds.top; y < bounds.bottom; ++y) {
+        std::memcpy(edgeAtSample, edgeAtRowStart, sizeof(edgeAtSample));
+        double qAtPixel[kMaximumTriangles]{};
+        double uOverQAtPixel[kMaximumTriangles]{};
+        double vOverQAtPixel[kMaximumTriangles]{};
+        std::copy_n(rowQ, triangleCount, qAtPixel);
+        std::copy_n(rowUOverQ, triangleCount, uOverQAtPixel);
+        std::copy_n(rowVOverQ, triangleCount, vOverQAtPixel);
+        for (int32_t x = bounds.left; x < bounds.right; ++x) {
+            const VoodkaRgba16LinearPremultiplied destination =
+                readTarget(target, static_cast<uint32_t>(x),
+                           static_cast<uint32_t>(y));
+            VoodkaRgba16LinearPremultiplied results[4]{
+                destination, destination, destination, destination};
+            bool pixelTouched = false;
+            double nearestWriteDepth =
+                std::numeric_limits<double>::infinity();
+            double coverageQ = 0.0;
+            double coverageUOverQ = 0.0;
+            double coverageVOverQ = 0.0;
+            uint32_t geometryCoveredSamples = 0;
+            size_t coverageShadeTriangle = 0;
+            for (uint32_t sampleIndex = 0; sampleIndex < sampleCount;
+                 ++sampleIndex) {
+                for (size_t triangleIndex = 0;
+                     triangleIndex < triangleCount; ++triangleIndex) {
+                    const Triangle& triangle = triangles[triangleIndex];
+                    const int64_t* edge =
+                        edgeAtSample[sampleIndex][triangleIndex];
+                    bool inside = true;
+                    for (size_t edgeIndex = 0; edgeIndex < 3; ++edgeIndex) {
+                        const bool ownsBoundary =
+                            (triangle.setup.topLeftMask &
+                             (1u << edgeIndex)) != 0;
+                        if (edge[edgeIndex] < 0 ||
+                            (edge[edgeIndex] == 0 && !ownsBoundary)) {
+                            inside = false;
+                            break;
+                        }
+                    }
+                    if (!inside) continue;
+
+                    const double q = qAtPixel[triangleIndex] +
+                                     sampleQOffset[triangleIndex][sampleIndex];
+                    const double uOverQ = uOverQAtPixel[triangleIndex] +
+                        sampleUOverQOffset[triangleIndex][sampleIndex];
+                    const double vOverQ = vOverQAtPixel[triangleIndex] +
+                        sampleVOverQOffset[triangleIndex][sampleIndex];
+                    if (!(q > 0.0) || !std::isfinite(q)) break;
+                    const double z = 1.0 / q;
+                    if (!std::isfinite(z) || z <= 0.0) break;
+                    if (command.depth_policy != VOODKA_SPRITE_DEPTH_DISABLED &&
+                        !(z < readDepth(target, static_cast<uint32_t>(x),
+                                        static_cast<uint32_t>(y))))
+                        break;
+
+                    if (singleShadeCoverage) {
+                        if (geometryCoveredSamples == 0)
+                            coverageShadeTriangle = triangleIndex;
+                        coverageQ += q;
+                        coverageUOverQ += uOverQ;
+                        coverageVOverQ += vOverQ;
+                        ++geometryCoveredSamples;
+                        nearestWriteDepth = std::min(nearestWriteDepth, z);
+                        break;
+                    }
+
+                    const double u = uOverQ / q;
+                    const double v = vOverQ / q;
+                    VoodkaRgba16LinearPremultiplied source{};
+                    if (u >= 0.0 && v >= 0.0 &&
+                        u < command.source_width &&
+                        v < command.source_height) {
+                        int64_t uQ32 = 0;
+                        int64_t vQ32 = 0;
+                        if (!q32FromDouble(u, uQ32) ||
+                            !q32FromDouble(v, vQ32))
+                            return VOODKA_SPRITE_STATUS_INVALID;
+                        double lod = 0.0;
+                        if (command.sampler ==
+                                VOODKA_SPRITE_FILTER_TRILINEAR && mipChain) {
+                            const auto& gradients =
+                                triangle.setup.attributeGradients;
+                            const double inverseQSquared = 1.0 / (q * q);
+                            const double duDx =
+                                (gradients.uOverDepthDx * q -
+                                 uOverQ * gradients.reciprocalDepthDx) *
+                                inverseQSquared;
+                            const double duDy =
+                                (gradients.uOverDepthDy * q -
+                                 uOverQ * gradients.reciprocalDepthDy) *
+                                inverseQSquared;
+                            const double dvDx =
+                                (gradients.vOverDepthDx * q -
+                                 vOverQ * gradients.reciprocalDepthDx) *
+                                inverseQSquared;
+                            const double dvDy =
+                                (gradients.vOverDepthDy * q -
+                                 vOverQ * gradients.reciprocalDepthDy) *
+                                inverseQSquared;
+                            const double footprint = std::max(
+                                std::hypot(duDx, dvDx),
+                                std::hypot(duDy, dvDy));
+                            if (!std::isfinite(footprint))
+                                return VOODKA_SPRITE_STATUS_INVALID;
+                            if (footprint > 1.0)
+                                lod = std::min(
+                                    std::log2(footprint),
+                                    static_cast<double>(mipChain->levels.size()));
+                        }
+                        source = sample(asset, command, uQ32, vQ32,
+                                        mipChain.get(), lod);
+                    }
+                    if (source.a != 0) {
+                        applyTint(source, command);
+                        if (source.a != 0) {
+                            VoodkaRgba16LinearPremultiplied composited =
+                                destination;
+                            blendPremultiplied(
+                                source, composited, command.blend_mode,
+                                command.source_factor,
+                                command.destination_factor);
+                            results[sampleIndex] = composited;
+                            pixelTouched = true;
+                            nearestWriteDepth = std::min(nearestWriteDepth, z);
+                        }
+                    }
+                    break; // Convex fan triangles have single-sample ownership.
+                }
+            }
+
+            if (singleShadeCoverage && geometryCoveredSamples != 0) {
+                const double sampleCountReciprocal =
+                    1.0 / geometryCoveredSamples;
+                const double q = coverageQ * sampleCountReciprocal;
+                const double uOverQ = coverageUOverQ * sampleCountReciprocal;
+                const double vOverQ = coverageVOverQ * sampleCountReciprocal;
+                const double u = uOverQ / q;
+                const double v = vOverQ / q;
+                VoodkaRgba16LinearPremultiplied source{};
+                if (u >= 0.0 && v >= 0.0 && u < command.source_width &&
+                    v < command.source_height) {
+                    int64_t uQ32 = 0;
+                    int64_t vQ32 = 0;
+                    if (!q32FromDouble(u, uQ32) ||
+                        !q32FromDouble(v, vQ32))
+                        return VOODKA_SPRITE_STATUS_INVALID;
+                    double lod = 0.0;
+                    const Triangle& triangle =
+                        triangles[coverageShadeTriangle];
+                    if (command.sampler ==
+                            VOODKA_SPRITE_FILTER_TRILINEAR && mipChain) {
+                        const auto& gradients =
+                            triangle.setup.attributeGradients;
+                        const double inverseQSquared = 1.0 / (q * q);
+                        const double duDx =
+                            (gradients.uOverDepthDx * q -
+                             uOverQ * gradients.reciprocalDepthDx) *
+                            inverseQSquared;
+                        const double duDy =
+                            (gradients.uOverDepthDy * q -
+                             uOverQ * gradients.reciprocalDepthDy) *
+                            inverseQSquared;
+                        const double dvDx =
+                            (gradients.vOverDepthDx * q -
+                             vOverQ * gradients.reciprocalDepthDx) *
+                            inverseQSquared;
+                        const double dvDy =
+                            (gradients.vOverDepthDy * q -
+                             vOverQ * gradients.reciprocalDepthDy) *
+                            inverseQSquared;
+                        const double footprint = std::max(
+                            std::hypot(duDx, dvDx),
+                            std::hypot(duDy, dvDy));
+                        if (!std::isfinite(footprint))
+                            return VOODKA_SPRITE_STATUS_INVALID;
+                        if (footprint > 1.0)
+                            lod = std::min(
+                                std::log2(footprint),
+                                static_cast<double>(mipChain->levels.size()));
+                    }
+                    source = sample(asset, command, uQ32, vQ32,
+                                    mipChain.get(), lod);
+                }
+                if (source.a != 0) {
+                    applyTint(source, command);
+                    if (source.a != 0) {
+                        VoodkaRgba16LinearPremultiplied composited =
+                            destination;
+                        blendPremultiplied(
+                            source, composited, command.blend_mode,
+                            command.source_factor,
+                            command.destination_factor);
+                        static constexpr uint16_t coverageWeights[5]{
+                            0, 16384, 32768, 49151, 65535};
+                        composited = lerpColor(
+                            destination, composited,
+                            coverageWeights[geometryCoveredSamples]);
+                        for (auto& result : results) result = composited;
+                        pixelTouched = true;
+                    }
+                }
+            }
+
+            if (x + 1 < bounds.right) {
+                for (uint32_t sampleIndex = 0; sampleIndex < sampleCount;
+                     ++sampleIndex)
+                    for (size_t triangleIndex = 0;
+                         triangleIndex < triangleCount; ++triangleIndex)
+                        for (size_t edgeIndex = 0; edgeIndex < 3; ++edgeIndex)
+                            edgeAtSample[sampleIndex][triangleIndex][edgeIndex] +=
+                                triangles[triangleIndex].setup.edgeStepX[edgeIndex];
+                for (size_t triangleIndex = 0; triangleIndex < triangleCount;
+                     ++triangleIndex) {
+                    qAtPixel[triangleIndex] +=
+                        triangles[triangleIndex].setup.attributeGradients
+                            .reciprocalDepthDx;
+                    uOverQAtPixel[triangleIndex] +=
+                        triangles[triangleIndex].setup.attributeGradients
+                            .uOverDepthDx;
+                    vOverQAtPixel[triangleIndex] +=
+                        triangles[triangleIndex].setup.attributeGradients
+                            .vOverDepthDx;
+                }
+            }
+            if (!pixelTouched) continue;
+            VoodkaRgba16LinearPremultiplied output{};
+            uint64_t sum[4]{};
+            for (uint32_t sampleIndex = 0; sampleIndex < sampleCount;
+                 ++sampleIndex) {
+                sum[0] += results[sampleIndex].r;
+                sum[1] += results[sampleIndex].g;
+                sum[2] += results[sampleIndex].b;
+                sum[3] += results[sampleIndex].a;
+            }
+            output.r = static_cast<uint16_t>(
+                (sum[0] + sampleCount / 2u) / sampleCount);
+            output.g = static_cast<uint16_t>(
+                (sum[1] + sampleCount / 2u) / sampleCount);
+            output.b = static_cast<uint16_t>(
+                (sum[2] + sampleCount / 2u) / sampleCount);
+            output.a = static_cast<uint16_t>(
+                (sum[3] + sampleCount / 2u) / sampleCount);
+            output.r = std::min(output.r, output.a);
+            output.g = std::min(output.g, output.a);
+            output.b = std::min(output.b, output.a);
+            writeTarget(target, static_cast<uint32_t>(x),
+                        static_cast<uint32_t>(y), output);
+            if (command.depth_policy == VOODKA_SPRITE_DEPTH_TEST_WRITE &&
+                std::isfinite(nearestWriteDepth))
+                writeDepth(target, static_cast<uint32_t>(x),
+                           static_cast<uint32_t>(y),
+                           static_cast<float>(nearestWriteDepth));
+        }
+        for (uint32_t sampleIndex = 0; sampleIndex < sampleCount;
+             ++sampleIndex)
+            for (size_t triangleIndex = 0; triangleIndex < triangleCount;
+                 ++triangleIndex)
+                for (size_t edgeIndex = 0; edgeIndex < 3; ++edgeIndex)
+                    edgeAtRowStart[sampleIndex][triangleIndex][edgeIndex] +=
+                        triangles[triangleIndex].setup.edgeStepY[edgeIndex];
+        for (size_t triangleIndex = 0; triangleIndex < triangleCount;
+             ++triangleIndex) {
+            rowQ[triangleIndex] +=
+                triangles[triangleIndex].setup.attributeGradients
+                    .reciprocalDepthDy;
+            rowUOverQ[triangleIndex] +=
+                triangles[triangleIndex].setup.attributeGradients
+                    .uOverDepthDy;
+            rowVOverQ[triangleIndex] +=
+                triangles[triangleIndex].setup.attributeGradients
+                    .vOverDepthDy;
+        }
     }
     return VOODKA_SPRITE_STATUS_DRAWN;
 }

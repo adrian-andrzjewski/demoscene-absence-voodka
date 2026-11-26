@@ -439,6 +439,149 @@ bool benchmarkSpriteSampling() {
     return true;
 }
 
+bool benchmarkProjectiveSpriteRasterization() {
+    constexpr uint32_t kSourceWidth = 128;
+    constexpr uint32_t kSourceHeight = 128;
+    constexpr uint32_t kTargetWidth = 320;
+    constexpr uint32_t kTargetHeight = 200;
+    constexpr uint32_t kIterations = 4;
+    const size_t sourcePixels =
+        static_cast<size_t>(kSourceWidth) * kSourceHeight;
+    const size_t targetPixels =
+        static_cast<size_t>(kTargetWidth) * kTargetHeight;
+    std::vector<VoodkaRgba16LinearPremultiplied> source(sourcePixels);
+    std::vector<VoodkaRgba16LinearPremultiplied> initial(targetPixels);
+    std::vector<VoodkaRgba16LinearPremultiplied> first(targetPixels);
+    std::vector<VoodkaRgba16LinearPremultiplied> second(targetPixels);
+    for (size_t pixel = 0; pixel < sourcePixels; ++pixel) {
+        const uint16_t alpha = static_cast<uint16_t>(
+            24000u + ((pixel * 197u + pixel / kSourceWidth * 53u) % 41536u));
+        const uint16_t red = static_cast<uint16_t>((pixel * 313u) & 0xffffu);
+        const uint16_t green = static_cast<uint16_t>(
+            (pixel * 173u + 8191u) & 0xffffu);
+        const uint16_t blue = static_cast<uint16_t>(
+            (pixel * 61u + 29017u) & 0xffffu);
+        source[pixel] = {
+            static_cast<uint16_t>(static_cast<uint32_t>(red) * alpha / 65535u),
+            static_cast<uint16_t>(static_cast<uint32_t>(green) * alpha / 65535u),
+            static_cast<uint16_t>(static_cast<uint32_t>(blue) * alpha / 65535u),
+            alpha};
+    }
+    for (size_t pixel = 0; pixel < targetPixels; ++pixel)
+        initial[pixel] = {
+            static_cast<uint16_t>((pixel * 71u) & 0xffffu),
+            static_cast<uint16_t>((pixel * 113u) & 0xffffu),
+            static_cast<uint16_t>((pixel * 47u) & 0xffffu), 65535};
+
+    VoodkaSpriteAssetViewV1 asset{};
+    asset.struct_size = sizeof(asset);
+    asset.version = VOODKA_SPRITE_ASSET_VIEW_VERSION_1;
+    asset.pixels = reinterpret_cast<const uint8_t*>(source.data());
+    asset.byte_length = source.size() * sizeof(source[0]);
+    asset.content_identity = 0x50524f4a53505254ull;
+    asset.width = kSourceWidth;
+    asset.height = kSourceHeight;
+    asset.row_stride_bytes = kSourceWidth * sizeof(source[0]);
+    asset.pixel_format = VOODKA_SPRITE_PIXEL_RGBA16_LINEAR_PREMULTIPLIED;
+    asset.alpha_mode = VOODKA_SPRITE_ALPHA_PREMULTIPLIED;
+    asset.color_encoding = VOODKA_SPRITE_ENCODING_LINEAR;
+
+    VoodkaSpriteTargetV1 target{};
+    target.struct_size = sizeof(target);
+    target.version = VOODKA_SPRITE_TARGET_VERSION_1;
+    target.byte_length = targetPixels * sizeof(first[0]);
+    target.width = kTargetWidth;
+    target.height = kTargetHeight;
+    target.row_stride_bytes = kTargetWidth * sizeof(first[0]);
+    target.pixel_format =
+        VOODKA_SPRITE_TARGET_RGBA16_LINEAR_PREMULTIPLIED;
+
+    VoodkaSpriteCommandV1 command{};
+    command.struct_size = sizeof(command);
+    command.version = VOODKA_SPRITE_COMMAND_VERSION_1;
+    command.clip_right = kTargetWidth;
+    command.clip_bottom = kTargetHeight;
+    command.source_width = kSourceWidth;
+    command.source_height = kSourceHeight;
+    command.sampler = VOODKA_SPRITE_FILTER_BILINEAR;
+    command.blend_mode = VOODKA_SPRITE_BLEND_SOURCE_OVER;
+    command.coverage_mode = VOODKA_SPRITE_COVERAGE_EDGE_2X2;
+    command.depth_policy = VOODKA_SPRITE_DEPTH_DISABLED;
+    std::fill_n(command.tint_linear_rgba, 4, uint16_t{65535});
+
+    VoodkaSpriteProjectedPolygonV1 polygon{};
+    polygon.struct_size = sizeof(polygon);
+    polygon.version = VOODKA_SPRITE_PROJECTED_POLYGON_VERSION_1;
+    polygon.vertex_count = 4;
+    polygon.vertex[0] = {8 * 256, 12 * 256, 1.0, 0.0, 0.0};
+    polygon.vertex[1] = {310 * 256, 4 * 256, 0.5, 64.0, 0.0};
+    polygon.vertex[2] = {318 * 256, 188 * 256, 0.5, 64.0, 64.0};
+    polygon.vertex[3] = {2 * 256, 196 * 256, 1.0, 0.0, 128.0};
+
+    const auto render = [&](const VoodkaSpriteCommandV1& renderCommand,
+                            std::vector<VoodkaRgba16LinearPremultiplied>& output,
+                            double* elapsedNs) {
+        std::copy(initial.begin(), initial.end(), output.begin());
+        target.pixels = reinterpret_cast<uint8_t*>(output.data());
+        const uint64_t start = elapsedNs ? ticksNow() : 0;
+        for (uint32_t iteration = 0; iteration < kIterations; ++iteration)
+            if (voodka::render::compositeSpriteProjectedPolygonV1(
+                    asset, renderCommand, polygon, target) !=
+                VOODKA_SPRITE_STATUS_DRAWN)
+                return false;
+        if (elapsedNs)
+            *elapsedNs = ticksToNanoseconds(ticksNow() - start) /
+                         kIterations;
+        return true;
+    };
+    const double testedPixels =
+        static_cast<double>((318 - 2) * (196 - 4));
+    const std::array<std::pair<uint32_t, uint32_t>, 4> modes{{
+        {VOODKA_SPRITE_FILTER_NEAREST, VOODKA_SPRITE_COVERAGE_BINARY},
+        {VOODKA_SPRITE_FILTER_BILINEAR, VOODKA_SPRITE_COVERAGE_BINARY},
+        {VOODKA_SPRITE_FILTER_BILINEAR,
+         VOODKA_SPRITE_COVERAGE_EDGE_2X2},
+        {VOODKA_SPRITE_FILTER_BILINEAR,
+         VOODKA_SPRITE_COVERAGE_GEOMETRY_2X2},
+    }};
+    const std::array<const char*, 4> labels{{
+        "nearest/binary", "bilinear/binary", "bilinear/sample2x2",
+        "bilinear/geometry2x2"}};
+    for (size_t mode = 0; mode < modes.size(); ++mode) {
+        command.sampler = modes[mode].first;
+        command.coverage_mode = modes[mode].second;
+        if (!render(command, first, nullptr) ||
+            !render(command, second, nullptr) ||
+            std::memcmp(first.data(), second.data(),
+                        first.size() * sizeof(first[0])) != 0) {
+            std::fprintf(stderr,
+                "projective sprite %s deterministic preflight failed\n",
+                labels[mode]);
+            return false;
+        }
+
+        for (uint32_t warmup = 0; warmup < 4; ++warmup)
+            if (!render(command, (warmup & 1u) ? first : second, nullptr))
+                return false;
+        std::array<double, kSamples> sampleNs{};
+        for (double& elapsed : sampleNs)
+            if (!render(command, first, &elapsed)) return false;
+        const double center = median(sampleNs);
+        uint64_t checksum = 0;
+        for (const auto& pixel : first)
+            checksum += static_cast<uint64_t>(pixel.r) + pixel.g +
+                        pixel.b + pixel.a;
+        std::printf(
+            "projective sprite 128x128 -> 320x200: %-16s "
+            "median=%7.3f us/composite bbox-throughput=%6.2f Mpix/s "
+            "MAD=%4.1f%% checksum=%016llx\n",
+            labels[mode], center / 1.0e3, testedPixels / center * 1.0e3,
+            100.0 * medianAbsoluteDeviation(sampleNs, center) / center,
+            static_cast<unsigned long long>(checksum));
+    }
+    return true;
+}
+
 bool benchmarkLinearSourceOverSpan(uint32_t width, uint32_t height,
                                    const char* label) {
     const uint32_t pixelCount = width * height;
@@ -566,6 +709,7 @@ int main() {
         if (!benchmark(workload)) return 2;
     if (!benchmarkLegacyLayerComposition()) return 3;
     if (!benchmarkSpriteSampling()) return 4;
+    if (!benchmarkProjectiveSpriteRasterization()) return 5;
     for (const auto& workload : {
              std::array<uint32_t, 2>{8, 8},
              std::array<uint32_t, 2>{64, 50},
@@ -575,7 +719,7 @@ int main() {
                                 : "large premul source-over";
         if (!benchmarkLinearSourceOverSpan(
                 workload[0], workload[1], label))
-            return 5;
+            return 6;
     }
     return 0;
 }

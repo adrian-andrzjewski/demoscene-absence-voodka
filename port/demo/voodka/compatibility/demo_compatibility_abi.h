@@ -16,6 +16,8 @@ extern "C" {
 struct VoodkaLegacyIndexedSpriteV1;
 struct VoodkaSpriteAssetViewV1;
 struct VoodkaSpriteCommandV1;
+struct VoodkaSpriteProjectedPolygonV1;
+struct VoodkaEnhancedCameraSpriteQuadV1;
 
 // Legacy EOS allocation returns a zeroed, 16-byte-aligned 32-bit arena offset.
 // Free is retained as a no-op for existing scene call sites.
@@ -54,11 +56,22 @@ uint32_t vk_backbuffer_offset(void);
 // linear-light sprite composition pass.
 uint32_t vk_submit_legacy_indexed_sprite_v1(
     const struct VoodkaLegacyIndexedSpriteV1* command);
-// Enhanced-only V1 submission. Asset pixel and palette storage must remain
-// immutable and alive until the matching present-frame preparation completes.
+// Enhanced-only V1 submissions. Asset pixel and palette storage must remain
+// immutable and alive until matching present-frame preparation completes.
 uint32_t vk_submit_sprite_v1(
     const struct VoodkaSpriteAssetViewV1* asset,
     const struct VoodkaSpriteCommandV1* command);
+// Projective submission accepts a camera-clipped convex polygon in 1/256
+// logical-pixel coordinates. The camera-space quad adapter uses the active
+// enhanced camera profile and performs frustum clipping before queueing.
+uint32_t vk_submit_projected_sprite_polygon_v1(
+    const struct VoodkaSpriteAssetViewV1* asset,
+    const struct VoodkaSpriteCommandV1* command,
+    const struct VoodkaSpriteProjectedPolygonV1* polygon);
+uint32_t vk_submit_camera_sprite_quad_v1(
+    const struct VoodkaSpriteAssetViewV1* asset,
+    const struct VoodkaSpriteCommandV1* command,
+    const struct VoodkaEnhancedCameraSpriteQuadV1* quad);
 
 // The active scene tag selects Demo.Reference compatibility policy.
 extern uint32_t vk_render_active_scene_id;

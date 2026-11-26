@@ -670,6 +670,222 @@ void testAffineCoverageAndDepth() {
           VOODKA_SPRITE_STATUS_DRAWN);
     for (const auto& pixel : fractionalTarget.color)
         CHECK(pixel.a == 16384);
+
+    fractionalDraw.coverage_mode =
+        VOODKA_SPRITE_COVERAGE_GEOMETRY_2X2;
+    TargetStorage singleShadeTarget(2, 2);
+    CHECK(voodka_sprite_composite_scalar_v1(
+              &fractionalAsset, &fractionalDraw, &singleShadeTarget.view) ==
+          VOODKA_SPRITE_STATUS_DRAWN);
+    for (const auto& pixel : singleShadeTarget.color)
+        CHECK(pixel.a == 16384);
+}
+
+void testProjectiveSpritePolygon() {
+    const auto makeRgbaAsset = [](const uint8_t* pixels, uint32_t width,
+                                  uint32_t height, uint32_t stride,
+                                  uint64_t identity) {
+        VoodkaSpriteAssetViewV1 asset{};
+        asset.struct_size = sizeof(asset);
+        asset.version = VOODKA_SPRITE_ASSET_VIEW_VERSION_1;
+        asset.pixels = pixels;
+        asset.byte_length = static_cast<uint64_t>(stride) * height;
+        asset.content_identity = identity;
+        asset.width = width;
+        asset.height = height;
+        asset.row_stride_bytes = stride;
+        asset.pixel_format = VOODKA_SPRITE_PIXEL_RGBA8;
+        asset.alpha_mode = VOODKA_SPRITE_ALPHA_STRAIGHT;
+        asset.color_encoding = VOODKA_SPRITE_ENCODING_SRGB;
+        return asset;
+    };
+    const auto makeQuad = [](int32_t left24_8, int32_t top24_8,
+                             int32_t right24_8, int32_t bottom24_8,
+                             const double q[4], const double u[4],
+                             const double v[4]) {
+        VoodkaSpriteProjectedPolygonV1 polygon{};
+        polygon.struct_size = sizeof(polygon);
+        polygon.version = VOODKA_SPRITE_PROJECTED_POLYGON_VERSION_1;
+        polygon.vertex_count = 4;
+        const int32_t x[4] = {left24_8, right24_8, right24_8, left24_8};
+        const int32_t y[4] = {top24_8, top24_8, bottom24_8, bottom24_8};
+        for (size_t i = 0; i < 4; ++i) {
+            polygon.vertex[i].x_24_8 = x[i];
+            polygon.vertex[i].y_24_8 = y[i];
+            polygon.vertex[i].inverse_depth = q[i];
+            polygon.vertex[i].u_over_depth = u[i] * q[i];
+            polygon.vertex[i].v_over_depth = v[i] * q[i];
+        }
+        return polygon;
+    };
+
+    std::array<uint8_t, 4u * 4u * 4u> texels{};
+    const uint8_t colors[4][3] = {
+        {255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 0}};
+    for (uint32_t y = 0; y < 4; ++y) {
+        for (uint32_t x = 0; x < 4; ++x) {
+            const size_t offset = (static_cast<size_t>(y) * 4u + x) * 4u;
+            texels[offset + 0] = colors[x][0];
+            texels[offset + 1] = colors[x][1];
+            texels[offset + 2] = colors[x][2];
+            texels[offset + 3] = 255;
+        }
+    }
+    const auto asset = makeRgbaAsset(texels.data(), 4, 4, 16,
+                                     UINT64_C(0x50524f4a53505231));
+    auto draw = command(4, 4);
+    draw.clip_right = 8;
+    draw.clip_bottom = 8;
+    draw.transform[0] = 0.0; // Projected route must not use affine state.
+    const double q[4] = {1.0, 0.5, 0.5, 1.0};
+    const double u[4] = {0.0, 4.0, 4.0, 0.0};
+    const double v[4] = {0.0, 0.0, 4.0, 4.0};
+    const auto polygon = makeQuad(1 * 256, 1 * 256, 7 * 256, 7 * 256,
+                                  q, u, v);
+    TargetStorage target(8, 8);
+    VoodkaSpriteProjectedBoundsV1 bounds{};
+    CHECK(voodka::render::validateSpriteProjectedPolygonV1(
+              asset, draw, polygon, 8, 8, VOODKA_SPRITE_TARGET_DEPTH_NONE,
+              bounds) == VOODKA_SPRITE_STATUS_DRAWN);
+    CHECK(bounds.left == 1 && bounds.top == 1 &&
+          bounds.right == 7 && bounds.bottom == 7);
+    CHECK(voodka::render::compositeSpriteProjectedPolygonV1(
+              asset, draw, polygon, target.view) == VOODKA_SPRITE_STATUS_DRAWN);
+    size_t covered = 0;
+    for (uint32_t y = 0; y < 8; ++y) {
+        for (uint32_t x = 0; x < 8; ++x) {
+            const bool inside = x >= 1 && x < 7 && y >= 1 && y < 7;
+            covered += target.at(x, y).a != 0;
+            CHECK((target.at(x, y).a != 0) == inside);
+        }
+    }
+    CHECK(covered == 36);
+    // At this pixel perspective-correct u is below 2 and selects green. An
+    // affine screen-space interpolation would select blue instead.
+    CHECK(target.at(4, 3).g == 65535 && target.at(4, 3).b == 0);
+    CHECK(target.at(1, 1).r == 65535 && target.at(1, 1).g == 0);
+
+    std::array<uint8_t, 4u * 4u * 4u> translucentTexels{};
+    for (size_t pixel = 0; pixel < translucentTexels.size() / 4u; ++pixel) {
+        translucentTexels[pixel * 4u + 0] = 255;
+        translucentTexels[pixel * 4u + 3] = 128;
+    }
+    const auto translucentAsset = makeRgbaAsset(
+        translucentTexels.data(), 4, 4, 16,
+        UINT64_C(0x50524f4a53505232));
+    auto coverageDraw = command(4, 4);
+    coverageDraw.clip_right = 8;
+    coverageDraw.clip_bottom = 8;
+    coverageDraw.coverage_mode = VOODKA_SPRITE_COVERAGE_EDGE_2X2;
+    const double uniformQ[4] = {1.0, 1.0, 1.0, 1.0};
+    const auto coveragePolygon = makeQuad(
+        1 * 256 + 128, 1 * 256 + 128,
+        5 * 256 + 128, 5 * 256 + 128,
+        uniformQ, u, v);
+    TargetStorage coverageTarget(8, 8);
+    CHECK(voodka::render::compositeSpriteProjectedPolygonV1(
+              translucentAsset, coverageDraw, coveragePolygon,
+              coverageTarget.view) == VOODKA_SPRITE_STATUS_DRAWN);
+    CHECK(coverageTarget.at(1, 1).a == 8224); // one of four sub-samples.
+    CHECK(coverageTarget.at(3, 3).a == 32896); // fan diagonal blends once.
+
+    auto singleShadeCoverageDraw = coverageDraw;
+    singleShadeCoverageDraw.coverage_mode =
+        VOODKA_SPRITE_COVERAGE_GEOMETRY_2X2;
+    TargetStorage singleShadeCoverageTarget(8, 8);
+    CHECK(voodka::render::compositeSpriteProjectedPolygonV1(
+              translucentAsset, singleShadeCoverageDraw, coveragePolygon,
+              singleShadeCoverageTarget.view) == VOODKA_SPRITE_STATUS_DRAWN);
+    CHECK(singleShadeCoverageTarget.at(1, 1).a == 8224);
+    CHECK(singleShadeCoverageTarget.at(3, 3).a == 32896);
+
+    const std::array<uint8_t, 4> opaqueRed{255, 0, 0, 255};
+    const auto opaqueRedAsset = makeRgbaAsset(
+        opaqueRed.data(), 1, 1, 4, UINT64_C(0x50524f4a4d554c54));
+    auto multiplyCoverageDraw = command(1, 1);
+    multiplyCoverageDraw.clip_right = 8;
+    multiplyCoverageDraw.clip_bottom = 8;
+    multiplyCoverageDraw.blend_mode = VOODKA_SPRITE_BLEND_MULTIPLY;
+    multiplyCoverageDraw.coverage_mode =
+        VOODKA_SPRITE_COVERAGE_GEOMETRY_2X2;
+    const double oneByOneU[4] = {0.0, 1.0, 1.0, 0.0};
+    const double oneByOneV[4] = {0.0, 0.0, 1.0, 1.0};
+    const auto multiplyPolygon = makeQuad(
+        1 * 256 + 128, 1 * 256 + 128,
+        5 * 256 + 128, 5 * 256 + 128,
+        uniformQ, oneByOneU, oneByOneV);
+    TargetStorage multiplyCoverageTarget(8, 8);
+    for (auto& pixel : multiplyCoverageTarget.color)
+        pixel = {32768, 32768, 32768, 65535};
+    CHECK(voodka::render::compositeSpriteProjectedPolygonV1(
+              opaqueRedAsset, multiplyCoverageDraw, multiplyPolygon,
+              multiplyCoverageTarget.view) == VOODKA_SPRITE_STATUS_DRAWN);
+    CHECK(multiplyCoverageTarget.at(1, 1).r == 32768 &&
+          multiplyCoverageTarget.at(1, 1).g >= 24575 &&
+          multiplyCoverageTarget.at(1, 1).g <= 24577 &&
+          multiplyCoverageTarget.at(1, 1).b ==
+              multiplyCoverageTarget.at(1, 1).g);
+
+    TargetStorage depthTarget(8, 8, true);
+    const double linearDepthQ[4] = {1.0, 0.5, 0.5, 1.0};
+    const auto depthPolygon = makeQuad(1 * 256, 1 * 256, 7 * 256, 7 * 256,
+                                       linearDepthQ, u, v);
+    auto depthDraw = command(4, 4);
+    depthDraw.clip_right = 8;
+    depthDraw.clip_bottom = 8;
+    depthDraw.depth_policy = VOODKA_SPRITE_DEPTH_TEST_WRITE;
+    CHECK(voodka::render::compositeSpriteProjectedPolygonV1(
+              asset, depthDraw, depthPolygon, depthTarget.view) ==
+          VOODKA_SPRITE_STATUS_DRAWN);
+    CHECK(depthTarget.depth[1u * 8u + 1u] > 1.0f &&
+          depthTarget.depth[1u * 8u + 1u] < 1.1f);
+    CHECK(depthTarget.depth[3u * 8u + 4u] > 1.3f &&
+          depthTarget.depth[3u * 8u + 4u] < 1.6f);
+
+    TargetStorage occludedTarget(8, 8, true);
+    occludedTarget.depth[3u * 8u + 4u] = 1.2f;
+    depthDraw.depth_policy = VOODKA_SPRITE_DEPTH_TEST_READ;
+    CHECK(voodka::render::compositeSpriteProjectedPolygonV1(
+              asset, depthDraw, depthPolygon, occludedTarget.view) ==
+          VOODKA_SPRITE_STATUS_DRAWN);
+    CHECK(occludedTarget.at(4, 3).a == 0);
+    CHECK(occludedTarget.at(1, 1).a == 65535);
+
+    auto clippedDraw = draw;
+    clippedDraw.clip_left = 4;
+    VoodkaSpriteProjectedBoundsV1 clippedBounds{};
+    CHECK(voodka::render::validateSpriteProjectedPolygonV1(
+              asset, clippedDraw, polygon, 8, 8,
+              VOODKA_SPRITE_TARGET_DEPTH_NONE, clippedBounds) ==
+          VOODKA_SPRITE_STATUS_DRAWN);
+    CHECK(clippedBounds.left == 4 && clippedBounds.right == 7);
+    TargetStorage clippedTarget(8, 8);
+    CHECK(voodka::render::compositeSpriteProjectedPolygonV1(
+              asset, clippedDraw, polygon, clippedTarget.view) ==
+          VOODKA_SPRITE_STATUS_DRAWN);
+    CHECK(clippedTarget.at(3, 3).a == 0 && clippedTarget.at(4, 3).a == 65535);
+
+    auto invalidPolygon = polygon;
+    invalidPolygon.vertex[2].inverse_depth = 0.0;
+    TargetStorage invalidTarget(8, 8);
+    const auto invalidBefore = invalidTarget.color;
+    CHECK(voodka::render::compositeSpriteProjectedPolygonV1(
+              asset, draw, invalidPolygon, invalidTarget.view) ==
+          VOODKA_SPRITE_STATUS_INVALID);
+    CHECK(std::memcmp(invalidTarget.color.data(), invalidBefore.data(),
+                      invalidTarget.color.size() *
+                          sizeof(invalidTarget.color[0])) == 0);
+
+    invalidPolygon = polygon;
+    for (uint32_t i = 0; i < invalidPolygon.vertex_count; ++i)
+        invalidPolygon.vertex[i].inverse_depth =
+            std::numeric_limits<double>::max();
+    CHECK(voodka::render::compositeSpriteProjectedPolygonV1(
+              asset, draw, invalidPolygon, invalidTarget.view) ==
+          VOODKA_SPRITE_STATUS_INVALID);
+    CHECK(std::memcmp(invalidTarget.color.data(), invalidBefore.data(),
+                      invalidTarget.color.size() *
+                          sizeof(invalidTarget.color[0])) == 0);
 }
 
 uint32_t nextCorpusValue(uint32_t& state) noexcept {
@@ -968,6 +1184,7 @@ int main() {
     testTrilinearMipFilteringAndPaletteEpoch();
     testCoverageMaskTint();
     testAffineCoverageAndDepth();
+    testProjectiveSpritePolygon();
     testAffineClipGuardCorpus();
     testInvalidDescriptorsAndDeterminism();
     testIndexedScalarAndAssemblyParity();

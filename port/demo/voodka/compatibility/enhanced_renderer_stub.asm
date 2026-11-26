@@ -26,6 +26,17 @@ vk_submit_sprite_v1:
         xor     eax, eax
         ret
 
+; Projective sprite submission requires the optional camera/color pipeline.
+global vk_submit_projected_sprite_polygon_v1
+vk_submit_projected_sprite_polygon_v1:
+        xor     eax, eax
+        ret
+
+global vk_submit_camera_sprite_quad_v1
+vk_submit_camera_sprite_quad_v1:
+        xor     eax, eax
+        ret
+
 global vk_enhanced_profile_stage_v1
 vk_enhanced_profile_stage_v1:
         ret

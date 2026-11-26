@@ -4800,6 +4800,230 @@ bool testGenericSpriteDepthAgainstGeometry() {
                  "could not restore indexed output");
 }
 
+bool testProjectiveCameraSpriteSubmission() {
+    setGrayPalette();
+    const Options options{1, 1, VK_ENHANCED_FILTER_NEAREST, 1, false, false,
+                          VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaEnhancedRendererOptions config = rendererOptions(options);
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0 &&
+                   vk_enhanced_configure(&config) != 0 &&
+                   vk_enhanced_set_scene_input_mode_v1(
+                       VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) != 0,
+               "camera sprite setup",
+               "could not configure the camera-space RGBA route"))
+        return false;
+
+    const VoodkaEnhancedCameraProjectionV1 projection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        VK_RENDER_SCENE_P1,
+        0,
+        100.0, 100.0, 160.0, 100.0,
+        1.0, 0.0, 1.0, 1000.0};
+    const std::array<uint8_t, 8> perspectivePixels{
+        0, 255, 0, 255, 0, 0, 255, 255};
+    VoodkaSpriteAssetViewV1 asset{};
+    asset.struct_size = sizeof(asset);
+    asset.version = VOODKA_SPRITE_ASSET_VIEW_VERSION_1;
+    asset.pixels = perspectivePixels.data();
+    asset.byte_length = perspectivePixels.size();
+    asset.content_identity = 0x43414d5350524954ull;
+    asset.width = 2;
+    asset.height = 1;
+    asset.row_stride_bytes = 8;
+    asset.pixel_format = VOODKA_SPRITE_PIXEL_RGBA8;
+    asset.alpha_mode = VOODKA_SPRITE_ALPHA_STRAIGHT;
+    asset.color_encoding = VOODKA_SPRITE_ENCODING_SRGB;
+
+    VoodkaSpriteCommandV1 command{};
+    command.struct_size = sizeof(command);
+    command.version = VOODKA_SPRITE_COMMAND_VERSION_1;
+    command.transform[0] = 1.0;
+    command.transform[4] = 1.0;
+    command.clip_right = kWidth;
+    command.clip_bottom = kHeight;
+    command.source_width = 2;
+    command.source_height = 1;
+    command.sampler = VOODKA_SPRITE_FILTER_NEAREST;
+    command.blend_mode = VOODKA_SPRITE_BLEND_SOURCE_OVER;
+    command.coverage_mode = VOODKA_SPRITE_COVERAGE_BINARY;
+    command.depth_policy = VOODKA_SPRITE_DEPTH_TEST_WRITE;
+    command.tint_linear_rgba[0] = 65535;
+    command.tint_linear_rgba[1] = 65535;
+    command.tint_linear_rgba[2] = 65535;
+    command.tint_linear_rgba[3] = 65535;
+
+    Surface occlusionSurface(0);
+    if (!check(vk_enhanced_begin_scene_input_frame_v1(
+                   &occlusionSurface.frame, occlusionSurface.worker.get(),
+                   &projection) == 2,
+               "camera sprite frame",
+               "the camera-space scene frame was not selected"))
+        return false;
+
+    const std::vector<uint8_t> geometryTexture = solidTexture(5);
+    VoodkaRenderMaterial geometryMaterial{};
+    geometryMaterial.texture0 = geometryTexture.data();
+    VoodkaRenderTriangle geometryTriangle{};
+    geometryTriangle.flags = 1;
+    VoodkaEnhancedCameraTriangleInputV2 geometryInput{};
+    geometryInput.struct_size = sizeof(geometryInput);
+    geometryInput.version = VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2;
+    geometryInput.vertex[0] = { -5.0, -5.0, 50.0, 0.0, 0.0, 0.0, 0.0};
+    geometryInput.vertex[1] = {  5.0, -5.0, 50.0, 0.0, 0.0, 0.0, 0.0};
+    geometryInput.vertex[2] = {  0.0,  5.0, 50.0, 0.0, 0.0, 0.0, 0.0};
+    vk_enhanced_submit_camera_triangle_v2(
+        occlusionSurface.worker.get(), &geometryTriangle, &geometryMaterial,
+        &geometryInput);
+
+    VoodkaEnhancedCameraSpriteQuadV1 quad{};
+    quad.struct_size = sizeof(quad);
+    quad.version = VK_ENHANCED_CAMERA_SPRITE_QUAD_VERSION_1;
+    quad.vertex[0] = {-50.0, -40.0, 100.0, 0.0, 0.0};
+    quad.vertex[1] = {100.0, -80.0, 200.0, 2.0, 0.0};
+    quad.vertex[2] = {100.0,  80.0, 200.0, 2.0, 1.0};
+    quad.vertex[3] = {-50.0,  40.0, 100.0, 0.0, 1.0};
+    const uint32_t submitStatus =
+        vk_submit_camera_sprite_quad_v1(&asset, &command, &quad);
+    VoodkaEnhancedCameraSpriteQuadV1 malformedQuad = quad;
+    malformedQuad.struct_size -= 1;
+    const uint32_t malformedStatus =
+        vk_submit_camera_sprite_quad_v1(&asset, &command, &malformedQuad);
+    if (!check(submitStatus == VOODKA_SPRITE_STATUS_DRAWN &&
+                   malformedStatus == VOODKA_SPRITE_STATUS_INVALID,
+               "camera sprite validation",
+               "valid projective quad or malformed ABI handling failed"))
+        return false;
+
+    vk_enhanced_end_frame(&occlusionSurface.frame,
+                          occlusionSurface.worker.get());
+    const uint32_t route = vk_enhanced_prepare_present_frame(
+        occlusionSurface.pixels, kPitch, g_palette.data());
+    VoodkaEnhancedRgbaFrameV1 occlusionFrame{};
+    if (!check(route == VK_ENHANCED_PRESENTATION_GEOMETRY &&
+                   vk_enhanced_take_rgba_frame(&occlusionFrame) != 0 &&
+                   occlusionFrame.pixels &&
+                   occlusionSurface.at(160, 100) == 5 &&
+                   occlusionSurface.guardsIntact(),
+               "camera sprite geometry depth",
+               "geometry setup or enhanced composition failed"))
+        return false;
+    const size_t visible = 100u * occlusionFrame.row_stride + 168u * 4u;
+    const size_t occluded = 100u * occlusionFrame.row_stride + 160u * 4u;
+    if (!check(occlusionFrame.pixels[visible + 0] == 0 &&
+                   occlusionFrame.pixels[visible + 1] == 255 &&
+                   occlusionFrame.pixels[visible + 2] == 0 &&
+                   occlusionFrame.pixels[occluded + 1] != 255 &&
+                   occlusionFrame.pixels[occluded + 2] != 255,
+               "camera sprite perspective and depth",
+               "perspective UV interpolation or imported geometry depth ordering failed"))
+        return false;
+
+    const size_t referenceBytes = static_cast<size_t>(occlusionFrame.row_stride) *
+                                  occlusionFrame.height;
+    const std::vector<uint8_t> serialReference(
+        occlusionFrame.pixels, occlusionFrame.pixels + referenceBytes);
+    const Options threadedOptions{1, 1, VK_ENHANCED_FILTER_NEAREST, 4,
+                                  false, false,
+                                  VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaEnhancedRendererOptions threadedConfig =
+        rendererOptions(threadedOptions);
+    if (!check(vk_enhanced_configure(&threadedConfig) != 0 &&
+                   vk_enhanced_set_scene_input_mode_v1(
+                       VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) != 0,
+               "projective sprite tile setup",
+               "could not configure the multiworker sprite queue"))
+        return false;
+    Surface threadedSurface(0);
+    if (!check(vk_enhanced_begin_scene_input_frame_v1(
+                   &threadedSurface.frame, threadedSurface.worker.get(),
+                   &projection) == 2,
+               "projective sprite tile setup",
+               "multiworker camera frame did not begin"))
+        return false;
+    vk_enhanced_submit_camera_triangle_v2(
+        threadedSurface.worker.get(), &geometryTriangle, &geometryMaterial,
+        &geometryInput);
+    bool allProjectiveCommandsQueued = true;
+    for (uint32_t i = 0; i < 8; ++i)
+        allProjectiveCommandsQueued &=
+            vk_submit_camera_sprite_quad_v1(&asset, &command, &quad) ==
+            VOODKA_SPRITE_STATUS_DRAWN;
+    if (!check(allProjectiveCommandsQueued,
+               "projective sprite tile submission",
+               "one or more projective commands were rejected"))
+        return false;
+    vk_enhanced_end_frame(&threadedSurface.frame, threadedSurface.worker.get());
+    const uint32_t threadedRoute = vk_enhanced_prepare_present_frame(
+        threadedSurface.pixels, kPitch, g_palette.data());
+    VoodkaEnhancedRgbaFrameV1 threadedFrame{};
+    if (!check(threadedRoute == VK_ENHANCED_PRESENTATION_GEOMETRY &&
+                   vk_enhanced_take_rgba_frame(&threadedFrame) != 0 &&
+                   threadedFrame.pixels &&
+                   threadedSurface.guardsIntact() &&
+                   threadedFrame.row_stride == occlusionFrame.row_stride &&
+                   threadedFrame.height == occlusionFrame.height &&
+                   std::memcmp(threadedFrame.pixels, serialReference.data(),
+                               referenceBytes) == 0,
+               "projective sprite serial/tile determinism",
+               "stable tile replay differed from single-command serial composition"))
+        return false;
+
+    Surface clippedSurface(0);
+    if (!check(vk_enhanced_begin_scene_input_frame_v1(
+                   &clippedSurface.frame, clippedSurface.worker.get(),
+                   &projection) == 2,
+               "camera sprite frustum clipping",
+               "could not begin the clipped camera frame"))
+        return false;
+    const std::array<uint8_t, 4> redPixel{255, 0, 0, 255};
+    VoodkaSpriteAssetViewV1 redAsset = asset;
+    redAsset.pixels = redPixel.data();
+    redAsset.byte_length = redPixel.size();
+    redAsset.content_identity = 0x43414d5245440001ull;
+    redAsset.width = 1;
+    redAsset.row_stride_bytes = 4;
+    command.source_width = 1;
+    command.depth_policy = VOODKA_SPRITE_DEPTH_DISABLED;
+    command.coverage_mode = VOODKA_SPRITE_COVERAGE_GEOMETRY_2X2;
+    VoodkaEnhancedCameraSpriteQuadV1 clippedQuad{};
+    clippedQuad.struct_size = sizeof(clippedQuad);
+    clippedQuad.version = VK_ENHANCED_CAMERA_SPRITE_QUAD_VERSION_1;
+    clippedQuad.vertex[0] = {-0.4, -0.4, 0.5, 0.0, 0.0};
+    clippedQuad.vertex[1] = { 0.4, -0.4, 2.0, 1.0, 0.0};
+    clippedQuad.vertex[2] = { 0.4,  0.4, 2.0, 1.0, 1.0};
+    clippedQuad.vertex[3] = {-0.4,  0.4, 0.5, 0.0, 1.0};
+    const uint32_t clippedSubmit =
+        vk_submit_camera_sprite_quad_v1(&redAsset, &command, &clippedQuad);
+    VoodkaEnhancedCameraSpriteQuadV1 behindNearPlane = clippedQuad;
+    for (auto& vertex : behindNearPlane.vertex) vertex.camera_z = 0.5;
+    const uint32_t rejectedSubmit =
+        vk_submit_camera_sprite_quad_v1(&redAsset, &command, &behindNearPlane);
+    if (!check(clippedSubmit == VOODKA_SPRITE_STATUS_DRAWN &&
+                   rejectedSubmit == VOODKA_SPRITE_STATUS_CLIPPED,
+               "camera sprite near-plane clipping",
+               "straddling quad was not clipped or fully hidden quad was queued"))
+        return false;
+    vk_enhanced_end_frame(&clippedSurface.frame, clippedSurface.worker.get());
+    const uint32_t clippedRoute = vk_enhanced_prepare_present_frame(
+        clippedSurface.pixels, kPitch, g_palette.data());
+    VoodkaEnhancedRgbaFrameV1 clippedFrame{};
+    if (!check(clippedRoute == VK_ENHANCED_PRESENTATION_GEOMETRY &&
+                   vk_enhanced_take_rgba_frame(&clippedFrame) != 0 &&
+                   clippedFrame.pixels && clippedSurface.guardsIntact(),
+               "camera sprite frustum clipping",
+               "clipped sprite did not complete on the enhanced route"))
+        return false;
+    const size_t clippedCenter = 100u * clippedFrame.row_stride + 160u * 4u;
+    return check(clippedFrame.pixels[clippedCenter + 0] == 255 &&
+                     clippedFrame.pixels[clippedCenter + 1] == 0 &&
+                     clippedFrame.pixels[clippedCenter + 2] == 0 &&
+                     vk_enhanced_set_output_mode(
+                         VK_ENHANCED_OUTPUT_INDEXED) != 0,
+                 "camera sprite near-plane clipping",
+                 "frustum-clipped sprite did not cover its center pixel");
+}
+
 bool testFloatingSceneTransformAndCameraInput() {
     RendererStatsScope statsScope;
     setGrayPalette();
@@ -8237,6 +8461,7 @@ int main(int argc, char** argv) {
           testLegacySpriteLayerComposition() &&
           testGenericSpriteCommandSubmission() &&
           testGenericSpriteDepthAgainstGeometry() &&
+          testProjectiveCameraSpriteSubmission() &&
           testPaletteFilterAndShading() &&
           testSpriteGeometryPaletteEdgeAgreement() &&
           testRenderStatistics() &&

@@ -58,7 +58,10 @@ enum {
     VOODKA_SPRITE_FACTOR_DEST_COLOR = 8,
     VOODKA_SPRITE_FACTOR_INV_DEST_COLOR = 9,
     VOODKA_SPRITE_COVERAGE_BINARY = 0,
+    /* Shade each covered 2x2 subsample independently. */
     VOODKA_SPRITE_COVERAGE_EDGE_2X2 = 1,
+    /* Shade once at the covered-sample centroid; blend by 2x2 coverage. */
+    VOODKA_SPRITE_COVERAGE_GEOMETRY_2X2 = 2,
     VOODKA_SPRITE_DEPTH_DISABLED = 0,
     VOODKA_SPRITE_DEPTH_TEST_READ = 1,
     VOODKA_SPRITE_DEPTH_TEST_WRITE = 2,
@@ -67,6 +70,10 @@ enum {
     VOODKA_SPRITE_TARGET_DEPTH_FLOAT32 = 1,
     VOODKA_SPRITE_RGBA8_SRGB_TARGET_VERSION_1 = 1,
     VOODKA_SPRITE_RGBA8_SRGB_TARGET_V1_SIZE = 48,
+    VOODKA_SPRITE_PROJECTED_POLYGON_VERSION_1 = 1,
+    VOODKA_SPRITE_PROJECTED_POLYGON_MAX_VERTICES = 11,
+    VOODKA_SPRITE_PROJECTED_VERTEX_V1_SIZE = 32,
+    VOODKA_SPRITE_PROJECTED_POLYGON_V1_SIZE = 368,
     VOODKA_SPRITE_INDEX_COPY = 0,
     VOODKA_SPRITE_INDEX_ADD_OFFSET = 1,
     VOODKA_SPRITE_STATUS_INVALID = 0,
@@ -158,6 +165,34 @@ typedef struct VoodkaSpriteRgba8SrgbTargetV1 {
     uint32_t reserved[3];
 } VoodkaSpriteRgba8SrgbTargetV1;
 
+/* A camera-projected sprite vertex. x/y are signed 1/256 logical-pixel
+ * coordinates; q is reciprocal positive view depth; u_over_q/v_over_q are
+ * source-subrectangle texel coordinates multiplied by q. A convex polygon is
+ * clipped before submission and carries 3..11 vertices. */
+typedef struct VoodkaSpriteProjectedVertexV1 {
+    int32_t x_24_8;
+    int32_t y_24_8;
+    double inverse_depth;
+    double u_over_depth;
+    double v_over_depth;
+} VoodkaSpriteProjectedVertexV1;
+
+typedef struct VoodkaSpriteProjectedPolygonV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t vertex_count;
+    uint32_t reserved;
+    VoodkaSpriteProjectedVertexV1 vertex[
+        VOODKA_SPRITE_PROJECTED_POLYGON_MAX_VERTICES];
+} VoodkaSpriteProjectedPolygonV1;
+
+typedef struct VoodkaSpriteProjectedBoundsV1 {
+    int32_t left;
+    int32_t top;
+    int32_t right;
+    int32_t bottom;
+} VoodkaSpriteProjectedBoundsV1;
+
 typedef struct VoodkaLegacyIndexedSpriteV1 {
     uint32_t struct_size;
     uint32_t version;
@@ -225,6 +260,23 @@ uint32_t compositeSpriteScalarV1(const VoodkaSpriteAssetViewV1& asset,
 uint32_t compositeSpriteV1(const VoodkaSpriteAssetViewV1& asset,
                            const VoodkaSpriteCommandV1& command,
                            VoodkaSpriteTargetV1& target) noexcept;
+/* Projective polygon route for camera/world-space sprites. Rasterization uses
+ * the same fixed-point edge convention as enhanced geometry and perspective-
+ * correct q/uq/vq interpolation. The command supplies source rectangle,
+ * sampler, tint, blend, coverage, and depth policy; transform and depth_value
+ * are ignored because position and depth come from the polygon vertices. */
+uint32_t validateSpriteProjectedPolygonV1(
+    const VoodkaSpriteAssetViewV1& asset,
+    const VoodkaSpriteCommandV1& command,
+    const VoodkaSpriteProjectedPolygonV1& polygon,
+    uint32_t targetWidth, uint32_t targetHeight,
+    uint32_t targetDepthFormat,
+    VoodkaSpriteProjectedBoundsV1& bounds) noexcept;
+uint32_t compositeSpriteProjectedPolygonV1(
+    const VoodkaSpriteAssetViewV1& asset,
+    const VoodkaSpriteCommandV1& command,
+    const VoodkaSpriteProjectedPolygonV1& polygon,
+    VoodkaSpriteTargetV1& target) noexcept;
 /* Validates immutable asset/command metadata and computes whether its affine
  * bounds intersect a target extent. CLIPPED is a valid command result. */
 uint32_t validateSpriteCommandScalarV1(
@@ -268,6 +320,12 @@ static_assert(offsetof(VoodkaSpriteTargetV1, depth) == 40);
 static_assert(offsetof(VoodkaSpriteTargetV1, depth_format) == 60);
 static_assert(offsetof(VoodkaSpriteRgba8SrgbTargetV1, pixels) == 8);
 static_assert(offsetof(VoodkaSpriteRgba8SrgbTargetV1, row_stride_bytes) == 32);
+static_assert(sizeof(VoodkaSpriteProjectedVertexV1) ==
+              VOODKA_SPRITE_PROJECTED_VERTEX_V1_SIZE);
+static_assert(sizeof(VoodkaSpriteProjectedPolygonV1) ==
+              VOODKA_SPRITE_PROJECTED_POLYGON_V1_SIZE);
+static_assert(offsetof(VoodkaSpriteProjectedPolygonV1, vertex) == 16);
+static_assert(sizeof(VoodkaSpriteProjectedBoundsV1) == 16);
 static_assert(offsetof(VoodkaLegacyIndexedSpriteV1, source) == 8);
 static_assert(offsetof(VoodkaLegacyIndexedSpriteV1, source_byte_length) == 16);
 static_assert(offsetof(VoodkaLegacyIndexedSpriteV1, target) == 24);

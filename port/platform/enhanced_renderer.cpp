@@ -30,6 +30,8 @@
 #if defined(_MSC_VER)
 #include <intrin.h>
 #pragma comment(linker, "/include:vk_submit_sprite_v1")
+#pragma comment(linker, "/include:vk_submit_projected_sprite_polygon_v1")
+#pragma comment(linker, "/include:vk_submit_camera_sprite_quad_v1")
 #elif defined(__GNUC__) || defined(__clang__)
 #include <cpuid.h>
 #endif
@@ -1554,6 +1556,113 @@ public:
         return VOODKA_SPRITE_STATUS_DRAWN;
     }
 
+    uint32_t submitProjectedSpritePolygonV1(
+        const VoodkaSpriteAssetViewV1* asset,
+        const VoodkaSpriteCommandV1* command,
+        const VoodkaSpriteProjectedPolygonV1* polygon) {
+        if (!asset || !command || !polygon ||
+            options_.renderer != VK_ENHANCED_RENDERER_TILED ||
+            outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 ||
+            (!activeFrame_ && !enhancedFrameReady_))
+            return VOODKA_SPRITE_STATUS_INVALID;
+        const bool commandUsesDepth =
+            command->depth_policy != VOODKA_SPRITE_DEPTH_DISABLED;
+        if (commandUsesDepth && (!options_.zbuffer || rasterScale_ != 1))
+            return VOODKA_SPRITE_STATUS_INVALID;
+        VoodkaSpriteProjectedBoundsV1 bounds{};
+        const uint32_t status =
+            voodka::render::validateSpriteProjectedPolygonV1(
+                *asset, *command, *polygon, kLogicalWidth, kLogicalHeight,
+                commandUsesDepth ? VOODKA_SPRITE_TARGET_DEPTH_FLOAT32
+                                 : VOODKA_SPRITE_TARGET_DEPTH_NONE,
+                bounds);
+        if (status != VOODKA_SPRITE_STATUS_DRAWN) return status;
+        if (pendingSpriteCount_ >= pendingSprites_.size() ||
+            !ensureSpriteLinearScratch() ||
+            (commandUsesDepth && !ensureSpriteDepthScratch()))
+            return VOODKA_SPRITE_STATUS_INVALID;
+
+        PendingLegacySprite& pending = pendingSprites_[pendingSpriteCount_];
+        pending = {};
+        pending.generic = true;
+        pending.projective = true;
+        pending.genericAsset = *asset;
+        pending.genericCommand = *command;
+        pending.genericPolygon = *polygon;
+        if (asset->pixel_format == VOODKA_SPRITE_PIXEL_INDEX8) {
+            std::memcpy(pending.palette.data(), asset->palette,
+                        pending.palette.size());
+            pending.genericAsset.palette = pending.palette.data();
+            pending.genericAsset.palette_byte_length = pending.palette.size();
+        }
+        ++pendingSpriteCount_;
+        return VOODKA_SPRITE_STATUS_DRAWN;
+    }
+
+    uint32_t submitCameraSpriteQuadV1(
+        const VoodkaSpriteAssetViewV1* asset,
+        const VoodkaSpriteCommandV1* command,
+        const VoodkaEnhancedCameraSpriteQuadV1* quad) {
+        if (!asset || !command || !quad || !cameraProjectionActive_ ||
+            quad->struct_size != sizeof(*quad) ||
+            quad->version != VK_ENHANCED_CAMERA_SPRITE_QUAD_VERSION_1 ||
+            quad->flags != 0 || quad->reserved != 0)
+            return VOODKA_SPRITE_STATUS_INVALID;
+
+        ClipVertex first[geometry::kClipVertexCapacity]{};
+        ClipVertex second[geometry::kClipVertexCapacity]{};
+        uint32_t unionOutcode = 0;
+        uint32_t commonOutcode = 0x3fu;
+        for (size_t i = 0; i < 4; ++i) {
+            const VoodkaEnhancedCameraSpriteVertexV1& source =
+                quad->vertex[i];
+            if (!std::isfinite(source.camera_x) ||
+                !std::isfinite(source.camera_y) ||
+                !std::isfinite(source.camera_z) ||
+                !std::isfinite(source.u) || !std::isfinite(source.v))
+                return VOODKA_SPRITE_STATUS_INVALID;
+            double viewDepth = 0.0;
+            if (!cameraDepthToViewDepth(source.camera_z, viewDepth))
+                return VOODKA_SPRITE_STATUS_INVALID;
+            first[i] = {source.camera_x, source.camera_y, viewDepth,
+                        source.u, source.v, 0.0, 0.0};
+            const uint32_t outcode = clipOutcode(first[i], cameraProjection_);
+            unionOutcode |= outcode;
+            commonOutcode &= outcode;
+        }
+        if (commonOutcode != 0) return VOODKA_SPRITE_STATUS_CLIPPED;
+
+        ClipVertex* input = first;
+        ClipVertex* output = second;
+        size_t count = 4;
+        for (unsigned plane = 0; plane < geometry::kClipPlaneCount; ++plane) {
+            if ((unionOutcode & (1u << plane)) == 0) continue;
+            size_t outputCount = 0;
+            if (!clipPolygonAgainstPlane(input, count, output, outputCount,
+                                         plane, cameraProjection_))
+                return VOODKA_SPRITE_STATUS_INVALID;
+            count = outputCount;
+            std::swap(input, output);
+            if (count < 3) return VOODKA_SPRITE_STATUS_CLIPPED;
+        }
+        if (count > VOODKA_SPRITE_PROJECTED_POLYGON_MAX_VERTICES)
+            return VOODKA_SPRITE_STATUS_INVALID;
+
+        VoodkaSpriteProjectedPolygonV1 polygon{};
+        polygon.struct_size = sizeof(polygon);
+        polygon.version = VOODKA_SPRITE_PROJECTED_POLYGON_VERSION_1;
+        polygon.vertex_count = static_cast<uint32_t>(count);
+        for (size_t i = 0; i < count; ++i) {
+            ScreenVertex projected{};
+            if (!projectClipVertex(input[i], cameraProjection_, 1, projected))
+                return VOODKA_SPRITE_STATUS_INVALID;
+            polygon.vertex[i] = {
+                projected.x, projected.y, projected.invDepth,
+                projected.uOverDepth, projected.vOverDepth};
+        }
+        return submitProjectedSpritePolygonV1(asset, command, &polygon);
+    }
+
     int setOutputMode(uint32_t mode) {
         if (activeFrame_ || pendingSpriteCount_ != 0 ||
             mode > VK_ENHANCED_OUTPUT_RGBA8 ||
@@ -2926,9 +3035,11 @@ public:
 private:
     struct PendingLegacySprite {
         bool generic = false;
+        bool projective = false;
         VoodkaLegacyIndexedSpriteV1 operation{};
         VoodkaSpriteAssetViewV1 genericAsset{};
         VoodkaSpriteCommandV1 genericCommand{};
+        VoodkaSpriteProjectedPolygonV1 genericPolygon{};
         std::array<uint8_t, 768> palette{};
         uint64_t paletteIdentity = 0;
         uint64_t paletteEpoch = 0;
@@ -3198,6 +3309,9 @@ private:
                    kMaximumPendingLegacySprites> assets{};
         std::array<VoodkaSpriteCommandV1,
                    kMaximumPendingLegacySprites> commands{};
+        std::array<VoodkaSpriteProjectedPolygonV1,
+                   kMaximumPendingLegacySprites> polygons{};
+        std::array<uint8_t, kMaximumPendingLegacySprites> projective{};
         std::array<SpriteCompositeBounds,
                    kMaximumPendingLegacySprites> bounds{};
         std::array<uint8_t, kMaximumPendingLegacySprites> active{};
@@ -3209,21 +3323,41 @@ private:
             if (pending.generic) {
                 assets[ordinal] = pending.genericAsset;
                 commands[ordinal] = pending.genericCommand;
+                projective[ordinal] = pending.projective ? 1u : 0u;
+                if (pending.projective)
+                    polygons[ordinal] = pending.genericPolygon;
             } else {
                 makeLegacySpriteCommand(pending,
                     static_cast<uint32_t>(ordinal), assets[ordinal],
                     commands[ordinal]);
             }
-            const uint32_t validation =
-                voodka::render::validateSpriteCommandScalarV1(
+            uint32_t validation = VOODKA_SPRITE_STATUS_INVALID;
+            if (projective[ordinal]) {
+                VoodkaSpriteProjectedBoundsV1 projectedBounds{};
+                validation = voodka::render::validateSpriteProjectedPolygonV1(
+                    assets[ordinal], commands[ordinal], polygons[ordinal],
+                    kLogicalWidth, kLogicalHeight,
+                    hasDepthCommands ? VOODKA_SPRITE_TARGET_DEPTH_FLOAT32
+                                     : VOODKA_SPRITE_TARGET_DEPTH_NONE,
+                    projectedBounds);
+                if (validation == VOODKA_SPRITE_STATUS_DRAWN) {
+                    bounds[ordinal] = {
+                        projectedBounds.left, projectedBounds.top,
+                        projectedBounds.right, projectedBounds.bottom};
+                }
+            } else {
+                validation = voodka::render::validateSpriteCommandScalarV1(
                     assets[ordinal], commands[ordinal], kLogicalWidth,
                     kLogicalHeight, hasDepthCommands
                         ? VOODKA_SPRITE_TARGET_DEPTH_FLOAT32
                         : VOODKA_SPRITE_TARGET_DEPTH_NONE);
+                if (validation == VOODKA_SPRITE_STATUS_DRAWN &&
+                    !spriteCommandBounds(commands[ordinal], bounds[ordinal]))
+                    validation = VOODKA_SPRITE_STATUS_CLIPPED;
+            }
             if (validation == VOODKA_SPRITE_STATUS_INVALID)
                 return false;
-            if (validation == VOODKA_SPRITE_STATUS_CLIPPED ||
-                !spriteCommandBounds(commands[ordinal], bounds[ordinal]))
+            if (validation == VOODKA_SPRITE_STATUS_CLIPPED)
                 continue;
             active[ordinal] = 1;
             ++activeCommandCount;
@@ -3305,9 +3439,12 @@ private:
         if (!useTileExecutor) {
             for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal) {
                 if (!active[ordinal]) continue;
-                const uint32_t status =
-                    voodka::render::compositeSpriteV1(
-                        assets[ordinal], commands[ordinal], target);
+                const uint32_t status = projective[ordinal]
+                    ? voodka::render::compositeSpriteProjectedPolygonV1(
+                          assets[ordinal], commands[ordinal],
+                          polygons[ordinal], target)
+                    : voodka::render::compositeSpriteV1(
+                          assets[ordinal], commands[ordinal], target);
                 if (status != VOODKA_SPRITE_STATUS_DRAWN &&
                     status != VOODKA_SPRITE_STATUS_CLIPPED)
                     return false;
@@ -3361,15 +3498,17 @@ private:
             struct SpriteTileBatchContext {
                 const VoodkaSpriteAssetViewV1* assets;
                 const VoodkaSpriteCommandV1* commands;
+                const VoodkaSpriteProjectedPolygonV1* polygons;
+                const uint8_t* projective;
                 const uint32_t* offsets;
                 const uint32_t* references;
                 const uint32_t* activeTiles;
                 uint32_t activeTileCount;
                 VoodkaSpriteTargetV1* target;
                 std::atomic<bool> failed{false};
-            } context{assets.data(), commands.data(), tileOffsets.data(),
-                      spriteRefs.data(), activeTiles.data(), activeTileCount,
-                      &target};
+            } context{assets.data(), commands.data(), polygons.data(),
+                      projective.data(), tileOffsets.data(), spriteRefs.data(),
+                      activeTiles.data(), activeTileCount, &target};
             SpriteTileBatchContext* contextPointer = &context;
             executor_.run(activeTileCount,
                           [contextPointer](uint32_t activeTile) {
@@ -3410,10 +3549,18 @@ private:
                                   command.clip_bottom = std::min(
                                       command.clip_bottom, tileBottom);
                                   const uint32_t status =
-                                      voodka::render::compositeSpriteV1(
-                                          contextPointer->assets[ordinal],
-                                          command,
-                                          *contextPointer->target);
+                                      contextPointer->projective[ordinal]
+                                          ? voodka::render::
+                                                compositeSpriteProjectedPolygonV1(
+                                                    contextPointer->assets[ordinal],
+                                                    command,
+                                                    contextPointer->polygons[ordinal],
+                                                    *contextPointer->target)
+                                          : voodka::render::
+                                                compositeSpriteV1(
+                                                    contextPointer->assets[ordinal],
+                                                    command,
+                                                    *contextPointer->target);
                                   if (status != VOODKA_SPRITE_STATUS_DRAWN &&
                                       status != VOODKA_SPRITE_STATUS_CLIPPED)
                                       contextPointer->failed.store(
@@ -8632,6 +8779,20 @@ extern "C" uint32_t vk_submit_sprite_v1(
     const VoodkaSpriteAssetViewV1* asset,
     const VoodkaSpriteCommandV1* command) {
     return g_renderer.submitSpriteV1(asset, command);
+}
+
+extern "C" uint32_t vk_submit_projected_sprite_polygon_v1(
+    const VoodkaSpriteAssetViewV1* asset,
+    const VoodkaSpriteCommandV1* command,
+    const VoodkaSpriteProjectedPolygonV1* polygon) {
+    return g_renderer.submitProjectedSpritePolygonV1(asset, command, polygon);
+}
+
+extern "C" uint32_t vk_submit_camera_sprite_quad_v1(
+    const VoodkaSpriteAssetViewV1* asset,
+    const VoodkaSpriteCommandV1* command,
+    const VoodkaEnhancedCameraSpriteQuadV1* quad) {
+    return g_renderer.submitCameraSpriteQuadV1(asset, command, quad);
 }
 
 extern "C" uint32_t vk_enhanced_take_rgba_frame(

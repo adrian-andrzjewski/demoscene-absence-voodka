@@ -37,6 +37,8 @@ enum {
     VK_ENHANCED_CAMERA_TRIANGLE_V1_SIZE = 76,
     VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2 = 2,
     VK_ENHANCED_CAMERA_TRIANGLE_V2_SIZE = 184,
+    VK_ENHANCED_CAMERA_SPRITE_QUAD_VERSION_1 = 1,
+    VK_ENHANCED_CAMERA_SPRITE_QUAD_V1_SIZE = 176,
     VK_ENHANCED_DEPTH_STATS_VERSION_1 = 1,
     VK_ENHANCED_DEPTH_STATS_VERSION_2 = 2,
     VK_ENHANCED_DEPTH_STATUS_DISABLED = 0,
@@ -267,6 +269,26 @@ typedef struct VoodkaEnhancedCameraTriangleInputV2 {
     uint32_t reserved;
     VoodkaEnhancedCameraVertexInputV2 vertex[3];
 } VoodkaEnhancedCameraTriangleInputV2;
+
+/* Camera-space quad adapter for projective RGBA/indexed sprites. UV values
+ * are local texel-edge coordinates within the command's source rectangle.
+ * The renderer clips the convex quad against its active camera frustum, then
+ * submits perspective-correct q/uq/vq values to the shared sprite compositor. */
+typedef struct VoodkaEnhancedCameraSpriteVertexV1 {
+    double camera_x;
+    double camera_y;
+    double camera_z;
+    double u;
+    double v;
+} VoodkaEnhancedCameraSpriteVertexV1;
+
+typedef struct VoodkaEnhancedCameraSpriteQuadV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t flags;
+    uint32_t reserved;
+    VoodkaEnhancedCameraSpriteVertexV1 vertex[4];
+} VoodkaEnhancedCameraSpriteQuadV1;
 
 /* Frame-scoped scene transform request. Source positions and normals are
  * signed 16-bit XYZ triples with the supplied byte stride. Output positions
@@ -815,6 +837,10 @@ static_assert(sizeof(VoodkaEnhancedCameraVertexInputV2) == 56);
 static_assert(sizeof(VoodkaEnhancedCameraTriangleInputV2) ==
               VK_ENHANCED_CAMERA_TRIANGLE_V2_SIZE);
 static_assert(offsetof(VoodkaEnhancedCameraTriangleInputV2, vertex) == 16);
+static_assert(sizeof(VoodkaEnhancedCameraSpriteVertexV1) == 40);
+static_assert(sizeof(VoodkaEnhancedCameraSpriteQuadV1) ==
+              VK_ENHANCED_CAMERA_SPRITE_QUAD_V1_SIZE);
+static_assert(offsetof(VoodkaEnhancedCameraSpriteQuadV1, vertex) == 16);
 static_assert(sizeof(VoodkaEnhancedSceneTransformInputV1) ==
               VK_ENHANCED_SCENE_TRANSFORM_V1_SIZE);
 static_assert(offsetof(VoodkaEnhancedSceneTransformInputV1, source_positions) ==
