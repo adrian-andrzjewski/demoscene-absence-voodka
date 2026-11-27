@@ -114,7 +114,7 @@ No existing source file is moved; new modules are added beside their owner's cur
 |---|---|---|
 | `port/engine/core/water/water_types.h` | Engine | Versioned field/source/target/command/profile records, enums, fixed-width fields; paired `.inc` for NASM constants |
 | `port/engine/core/water/water_field.h/.cpp` | Engine | Float height-field state, pipelined ping-pong, impulse injection, fixed-step accumulator, halo policy, stats (P2.1 implemented) |
-| `port/engine/core/water/water_gerstner.h/.cpp` | Engine | Wave component tables, constraints, height/gradient/Jacobian evaluation |
+| `port/engine/core/water/water_gerstner.h/.cpp` | Engine | Wave component tables, constraints, height/gradient/Jacobian evaluation (P2.2 implemented) |
 | `port/engine/core/water/water_spectrum.h/.cpp` | Engine | Optional FFT provider: plan, twiddles, spectrum evolution, inverse transform, spectral derivatives |
 | `port/engine/core/water/water_geometry.h/.cpp` | Engine | Parametric surface patch, screen-space error LOD, crack-free refinement, UV generation |
 | `port/engine/core/water/water_shading.h/.cpp` | Engine | Pure per-pixel shading functions (Fresnel, Beer-Lambert, foam, caustics sampling) |
@@ -512,7 +512,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | ID | Action | Depends on | Acceptance |
 |---|---|---|---|
 | [x] P2.1 | Implement float field state, ping-pong, halo, drop kernel, and fixed-step accumulator | P1.4 | `water.field_step` passes 10k-step stability and analytic impulse checks |
-| P2.2 | Implement Gerstner table, gradients, steepness/Jacobian guard | P1.4 | `water.gerstner` passes derivative and invariant checks |
+| [x] P2.2 | Implement Gerstner table, gradients, steepness/Jacobian guard | P1.4 | `water.gerstner` passes derivative and invariant checks |
 | P2.3 | Add palette-resolve-before-filter water sampler with explicit address modes | P1.1, P2.1 | No interpolated indices; corner/tail tests pass |
 | P2.4 | Add `WaterSurfaceCommand` submission and validation in the enhanced renderer; P5 world patch first | P1.2, P2.1, P2.3 | P5 enhanced frame contains a water command with nonzero pixels; exact opt-out unchanged |
 | P2.5 | Implement tile shading: Fresnel, refraction from scene color/depth, absorption LUT, crest foam | P2.2, P2.4 | Reviewed paired captures; `water.enhanced_captures` passes; no shader branch changes timing |
@@ -1200,7 +1200,66 @@ SIMD and parallel path timing belong to P4.
   repeatedly stalls will simulate fewer steps, which is the intended
   deterministic degradation.
 
-## 24. References
+## 24. Implementation record: P2.2 (2026-11-27)
+
+### Selected item
+
+P2.2 depends on P1.4, which is complete. It adds the analytic wave component
+provider without touching exact scene code.
+
+### Implementation decisions
+
+- Added [`water_gerstner.h/.cpp`](../port/engine/core/water/water_gerstner.h):
+  versioned config, 32-byte wave component records, a 52-byte sample record,
+  and up to eight components. All accumulation is `double`; results are stored
+  as `float` at the sample boundary.
+- `prepare` computes temporal cosine/sine from `phase - omega*t`. Angular
+  frequency is regenerated from `sqrt(gravity * k)`, so the config gravity is
+  authoritative and the component's stored frequency is informational.
+- `evaluate` returns height, horizontal displacement, height gradients, the
+  horizontal-displacement Jacobian terms, and the determinant `J`.
+- Create-time steepness guard scales all `Q_i` uniformly when
+  `sum(Q_i*k_i*A_i)` exceeds the configured limit (at most 1.0), preserving
+  direction and phase while preventing folded crests.
+
+### Review corrections
+
+- A stale `phase_offsets` reference in `prepare` was replaced with the stored
+  phase array.
+- The horizontal-displacement derivatives initially multiplied by `k`
+  twice; the corrected fields are `-Q*A*dx*k*dx*sin(phase)` and the
+  analogous `dz` terms.
+- The steepness-scaling assertion used an overly tight absolute tolerance for
+  a `float` limit; it now compares against the promoted `float` value.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; the new C++ module and selftest compiled without warnings.
+- `water.gerstner` passed config rejection, steepness scaling to 0.2,
+  finite-difference derivatives for height and displacement at five points
+  and three times, positive Jacobian across all samples, finite bounded
+  values, and same-input hash determinism.
+- Full Unit suite: 86/86 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+`water.gerstner` ran in 0.03 s for all derivative, grid, and determinism
+checks. This is a correctness probe, not a rendering benchmark; SIMD timing
+belongs to P4.
+
+### Remaining limitations
+
+- No scene descriptor creates or evaluates a Gerstner field yet; integration
+  is P2.4 onward.
+- No SIMD path exists; the scalar provider is the determinism reference.
+- Stability is guarded by the steepness limit and positive-Jacobian test, not
+  by a formal wave-breaking proof.
+- FFT superposition and normals from the field are separate later work; this
+  item covers only analytic Gerstner components.
+
+## 25. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
