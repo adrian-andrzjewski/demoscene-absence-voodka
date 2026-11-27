@@ -82,6 +82,7 @@ set(VOODKA_REFERENCE_SOURCES
     ../engine/core/water/water_shading.cpp
     ../engine/core/water/water_reflection.cpp
     ../engine/core/water/water_caustics.cpp
+    ../engine/core/water/water_underwater.cpp
     ../demo/voodka/reference/water_scene_profiles.cpp
     ../demo/voodka/reference/scene_geometry_policy.cpp
     aa_post_filter.cpp

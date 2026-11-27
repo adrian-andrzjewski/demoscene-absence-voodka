@@ -280,8 +280,12 @@ uint32_t renderCommand(const VoodkaWaterSurfaceCommandV1* command,
             input.reflection_r = reflectionColor.r;
             input.reflection_g = reflectionColor.g;
             input.reflection_b = reflectionColor.b;
-            input.depth = static_cast<float>(
+            const float surfaceDepth = static_cast<float>(
                 std::clamp(1.0 + center * 0.02, 0.1, 4.0));
+            input.depth =
+                (command->flags & VK_WATER_COMMAND_FLAG_UNDERWATER) != 0
+                    ? -surfaceDepth
+                    : surfaceDepth;
             const double slope =
                 std::sqrt(vgrad * vgrad + hgrad * hgrad);
             input.slope = static_cast<float>(slope);

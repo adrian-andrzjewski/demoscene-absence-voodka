@@ -125,13 +125,17 @@ extern "C" uint32_t vk_water_shade_pixel_lut(
     double vz = input->view_z;
     normalize3(nx, ny, nz);
     normalize3(vx, vy, vz);
+    const bool underwater = input->depth < 0.0f;
     const double cosTheta = std::clamp(nx * vx + ny * vy + nz * vz, 0.0, 1.0);
-    const double fresnel = vk_water_fresnel_schlick(config, cosTheta);
+    const double fresnel =
+        underwater ? 0.0 : vk_water_fresnel_schlick(config, cosTheta);
     const double sinT2 = 1.777 * (1.0 - cosTheta * cosTheta);
-    const double transmission = sinT2 > 1.0 ? 0.0 : 1.0 - fresnel;
+    const double transmission =
+        underwater ? 1.0 : (sinT2 > 1.0 ? 0.0 : 1.0 - fresnel);
 
-    const double depth = std::clamp(static_cast<double>(input->depth), 0.0,
-                                    static_cast<double>(config->max_depth));
+    const double depth = std::clamp(
+        std::fabs(static_cast<double>(input->depth)), 0.0,
+        static_cast<double>(config->max_depth));
     const double attenuation[3] = {
         lutLookup(absorption_red, lut_entries, depth, config->max_depth),
         lutLookup(absorption_green, lut_entries, depth, config->max_depth),
@@ -148,6 +152,12 @@ extern "C" uint32_t vk_water_shade_pixel_lut(
         const double refracted =
             (scene[channel] * attenuation[channel] + scatterTerm) * causticGain;
         channels[channel] = fresnel * reflected[channel] + transmission * refracted;
+    }
+
+    if (underwater) {
+        channels[0] *= 0.65;
+        channels[1] *= 0.9;
+        channels[2] = std::min(1.0, channels[2] * 1.05 + 0.02);
     }
 
     const double lx = 0.4;

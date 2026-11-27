@@ -510,6 +510,7 @@ add_executable(enhanced_renderer_selftest
     engine/core/water/water_shading.cpp
     engine/core/water/water_reflection.cpp
     engine/core/water/water_caustics.cpp
+    engine/core/water/water_underwater.cpp
     demo/voodka/reference/water_scene_profiles.cpp
     demo/voodka/reference/scene_geometry_policy.cpp
     platform/aa_post_filter.cpp
@@ -1782,6 +1783,16 @@ target_include_directories(water_caustics_selftest PRIVATE
 add_test(NAME water.caustics COMMAND water_caustics_selftest)
 set_tests_properties(water.caustics PROPERTIES TIMEOUT 10)
 
+# Hysteretic above/below-surface transition state.
+add_executable(water_underwater_selftest
+    tools/validate/water_underwater_selftest.cpp
+    engine/core/water/water_underwater.cpp)
+target_compile_definitions(water_underwater_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(water_underwater_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/water")
+add_test(NAME water.underwater COMMAND water_underwater_selftest)
+set_tests_properties(water.underwater PROPERTIES TIMEOUT 10)
+
 # First enhanced-renderer integration: typed P5 water surface command.
 add_executable(water_surface_command_selftest
     tools/validate/water_surface_command_selftest.cpp
@@ -1791,6 +1802,7 @@ add_executable(water_surface_command_selftest
     engine/core/water/water_shading.cpp
     engine/core/water/water_reflection.cpp
     engine/core/water/water_caustics.cpp
+    engine/core/water/water_underwater.cpp
     demo/voodka/reference/water_scene_profiles.cpp
     demo/voodka/reference/scene_indexed_compatibility_profile.cpp
     demo/voodka/reference/scene_geometry_policy.cpp
@@ -2460,6 +2472,7 @@ set(VOODKA_UNIT_TESTS
     water.reflection
     water.lod
     water.caustics
+    water.underwater
     water.surface_command
     water.enhanced_captures
     water.presentation_route
@@ -2643,6 +2656,7 @@ voodka_label_acceptance(math-kernel-equality
     water.reflection
     water.lod
     water.caustics
+    water.underwater
     water.surface_command
     water.enhanced_captures
     water.presentation_route

@@ -528,7 +528,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | [x] P3.1 | Add half-res planar reflection target and mirrored-camera pass for P5 | P2.5, budget plan | Reflection completes before water shading; mirrored 160x100 target respects its 16 KiB budget; paired capture deterministic |
 | [x] P3.2 | Add footprint-driven mesh LOD with 2:1 balance, skirts, and deterministic tie-break | P2.4 | LOD hashes stable across worker counts; balanced edges with skirts; triangle cap enforced |
 | [x] P3.3 | Add amortized caustic field and profile gain | P2.1, P2.5 | Coherent consecutive frames; clamped sampling; shading gain applied without timing changes |
-| P3.4 | Add underwater capability behind profile flag (no current scene enables it) | P2.5 | Synthetic camera-below-plane fixture passes; transition hysteresis tested |
+| [x] P3.4 | Add underwater capability behind profile flag (no current scene enables it) | P2.5 | Synthetic camera-below-plane state and hysteresis pass; underwater shading branch tested |
 | P3.5 | Implement optional FFT spectrum provider and spectral derivatives | P2.2, P3.1 | `water.spectrum` passes symmetry/energy/round-trip; cost gate before default enable |
 
 ### P4 — Performance and hardening
@@ -1735,7 +1735,43 @@ probe, not a benchmark.
   a depth surface.
 - No scene adapter sets the caustic gain yet; the tier is API-level.
 
-## 34. References
+## 34. Implementation record: P3.4 (2026-11-27)
+
+### Selected item
+
+P3.4 depends on P2.5, which is complete. It adds an opt-in underwater state
+and shading branch; no current scene enables it.
+
+### Implementation decisions
+
+- Added [`water_underwater.h/.cpp`](../port/engine/core/water/water_underwater.h)
+  with a 16-byte versioned config and hysteretic above/below transition state.
+- The shading input already carried a signed depth; negative depth now denotes
+  underwater. The shader disables reflection, keeps full transmission, and
+  applies channel-dependent underwater absorption/tint.
+- Commands set negative depth only with `VK_WATER_COMMAND_FLAG_UNDERWATER`.
+
+### Validation evidence
+
+- Release build succeeded; `water.underwater` passed below/above transitions,
+  hysteresis hold, near-surface state, and non-finite input behavior.
+- `water.shading` and paired captures remained deterministic and unchanged for
+  non-underwater commands.
+- Full Unit suite: 96/96 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+The underwater gate ran in 0.02 s. It is a contract check, not a benchmark.
+
+### Remaining limitations
+
+- The transition state is API-level; no scene supplies a camera height yet.
+- No real underwater scene geometry or depth surface is rendered; only the
+  water surface shading changes.
+- No current profile enables the flag, so live demo output is unchanged.
+
+## 35. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
