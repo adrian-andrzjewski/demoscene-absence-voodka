@@ -452,7 +452,7 @@ scene smokes. CMake configuration is Python-optional; the
 Python-driven checks are omitted when no interpreter is available.
 Payload-consuming build areas still require Python for compression.
 The opt-in renderer performance tests are not part of these counts; enabling
-`VOODKA_REGISTER_PERFORMANCE_TESTS` adds three tests under the `performance`
+`VOODKA_REGISTER_PERFORMANCE_TESTS` adds four tests under the `performance`
 label, outside both default suites.
 Run the integration suite with
 `-TestSuite Integration`; it contains the external/runtime checks below and is
@@ -480,7 +480,7 @@ ctest --test-dir port\build\Release -C Release --output-on-failure -L "^runtime-
 
 Register and run the host-sensitive benchmarks separately. Reconfigure the
 existing CMake build directory with `-DVOODKA_REGISTER_PERFORMANCE_TESTS=ON`,
-build `cpu_renderer_bench`, `enhanced_renderer_bench`, and
+build `cpu_renderer_bench`, `enhanced_renderer_bench`, `water_pass_bench`, and
 `vr_world_loop_selftest`, then run:
 
 ```powershell
@@ -502,6 +502,15 @@ cross-checks. It reports host, build, 64 warmup iterations, seven measurement
 batches, median/MAD, and a repeatable trace checksum. There is only one
 implementation under measurement, so its batches are unpaired and it reports no
 relative speedup.
+
+`water_pass_bench` records host, CPU, logical processors, build, QPC frequency,
+backend (`scalar-cpp-model`), disabled audio, warmup and sample counts, and the
+source-order pass sequence for P2/P5/P7. It models the exact loop bounds and
+arithmetic of the existing copy/draw/recurrence, mirror/draw/recurrence, and
+mix/draw/recurrence passes, resets deterministic state before each sample, and
+checks repeated output hashes. It reports median and p95 per pass; `--trace`
+also prints all per-sample times. There is no automatic speedup threshold, and
+it is not an instrumented production kernel.
 
 `enhanced_renderer_bench` records CPU, logical processors, build, color
 space, QPC, renderer/audio mode, warmup, sampling protocol, output validation,

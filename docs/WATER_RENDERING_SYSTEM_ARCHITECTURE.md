@@ -495,7 +495,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | [x] P0.3 | Bound P5 output to the declared 256x256 texture and field reads to declared halos; keep in-bounds bytes identical | P0.1, P0.2 | Canaries unchanged; all in-range bytes match baseline; P5 exit cue reached |
 | [x] P0.4 | Document explicit legacy edge policy for P2/P5 wrapped picture offsets; instrument frequency | P0.1 | No asset-exceeding read in enhanced profile; exact policy named and captured |
 | [x] P0.5 | Capture multi-frame P5 mirror/water texture sequence to classify the OR accumulation | P0.1 | Sequence is reproducible and its exact operation is named in the profile |
-| P0.6 | Record baseline CPU time for existing P2/P5/P7 water passes without changing order | P0.1 | Repeatable median/p95 for copy, draw, mix, mirror, and recurrence; CPU/back-end recorded |
+| [x] P0.6 | Record baseline CPU time for existing P2/P5/P7 water passes without changing order | P0.1 | Repeatable median/p95 for copy, draw, mix, mirror, and recurrence; CPU/back-end recorded |
 
 ### P1 — Contract and profiles (no visual change)
 
@@ -785,7 +785,83 @@ benchmark; no performance claim is made.
 - The earlier benchmark work started for P0.6 was reverted before this item;
   P0.6 remains unimplemented and is not claimed here.
 
-## 17. References
+## 17. Implementation record: P0.6 (2026-11-27)
+
+### Selected item
+
+P0.6 is the last P0 row; its P0.1 dependency is satisfied. The baseline is a
+pass-level model of the existing workloads, not an instrumented production
+kernel. No production source or pass order was changed.
+
+### Implementation
+
+Added [`water_pass_bench.cpp`](../port/tools/validate/water_pass_bench.cpp)
+and registered the opt-in CTest `water.performance` under
+`VOODKA_REGISTER_PERFORMANCE_TESTS` (`performance` label, `RUN_SERIAL`, 600 s
+timeout). The tool:
+
+- uses QPC with 2 warmups and 20 samples per pass, in source order
+  (P2 copy/draw/recurrence, P5 mirror/draw/recurrence, P7 mix/draw/recurrence);
+- resets deterministic field, source, and target state before each sample;
+- models the exact loop bounds, int16 wrap, arithmetic shifts, clamps, and the
+  post-P0.3 P5 write bound;
+- hashes each scene's output and aborts if any sample differs;
+- records host, CPU brand, logical processors, build, QPC frequency, backend
+  (`scalar-cpp-model`), disabled audio, warmup/sample counts, and uncertainty;
+- prints median/p95 per pass, with `--trace` adding all per-sample times.
+
+### Measured baseline
+
+Host `DESKTOP-EEC50T4`, AMD Ryzen 5 3600 (12 logical processors), Release,
+QPC 10 MHz, scalar C++ model, 2 warmups, 20 samples. Values are median/p95
+microseconds:
+
+| Scene | Pass | Items | Median us | p95 us | ns/item |
+|---|---|---:|---:|---:|---:|
+| P2 | copy | 64,000 | 1.150 | 1.300 | 0.018 |
+| P2 | draw | 25,600 | 173.050 | 218.700 | 6.760 |
+| P2 | recurrence | 25,440 | 105.800 | 121.100 | 4.159 |
+| P5 | mirror | 51,200 | 35.000 | 37.100 | 0.684 |
+| P5 | draw | 16,384 | 107.600 | 121.100 | 6.567 |
+| P5 | recurrence | 15,876 | 64.750 | 84.400 | 4.078 |
+| P7 | mix | 16,000 | 17.550 | 21.100 | 1.097 |
+| P7 | draw | 15,840 | 131.450 | 175.300 | 8.299 |
+| P7 | recurrence | 15,484 | 102.950 | 127.200 | 6.649 |
+
+Scene hashes were `13cc07c5` (P2), `93cce4c5` (P5), and `716a85c5` (P7),
+identical across repeated processes.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; the benchmark compiled without warnings.
+- Direct execution produced stable hashes and complete median/p95 rows;
+  `--trace` printed 20 per-sample times per pass.
+- A temporary configure with `-DVOODKA_REGISTER_PERFORMANCE_TESTS=ON` listed
+  `water.performance` as test #179 with the `performance` label; the temporary
+  build tree was removed.
+- Full Unit suite: 82/82 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance interpretation
+
+A second run produced different medians (for example P2 draw 122.250 us),
+so these numbers are host-condition snapshots, not stable constants. There is
+no automatic speedup threshold; the repository convention is to retain the
+report and compare equivalent workloads, build types, and hosts.
+
+### Remaining limitations
+
+- The benchmark is a faithful scalar C++ model of the loop bounds and
+  arithmetic, not a call into the production NASM kernels. P4.3 should repeat
+  these measurements against instrumented production passes before claiming
+  SIMD or threading speedups.
+- P7's phase mixer runs once per phase in the scene, not once per displayed
+  frame; it is timed here as one pass to provide a comparable baseline.
+- No SIMD or multithreaded variant is measured; `backend=scalar-cpp-model`
+  records that explicitly.
+
+## 18. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

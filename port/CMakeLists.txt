@@ -595,6 +595,12 @@ target_include_directories(cpu_renderer_bench PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7")
 target_link_libraries(cpu_renderer_bench PRIVATE voodka_runtime_test_support kernel32)
 
+# QPC pass-level baseline for the existing P2/P5/P7 water workloads. It models
+# the exact loop bounds and arithmetic in source order; it is opt-in and never
+# gates correctness tests.
+add_executable(water_pass_bench tools/validate/water_pass_bench.cpp)
+target_compile_definitions(water_pass_bench PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+
 # VR object-prepare selftest: Demo.SharedVR object preparation over the
 # verified Engine rotate/transform primitives. Verifies copy,
 # angle setup, rotation, world/camera offset, transform sequencing.
@@ -2533,6 +2539,11 @@ if(VOODKA_REGISTER_PERFORMANCE_TESTS)
         LABELS "performance"
         RUN_SERIAL TRUE
         TIMEOUT 900)
+    add_test(NAME water.performance COMMAND water_pass_bench)
+    set_tests_properties(water.performance PROPERTIES
+        LABELS "performance"
+        RUN_SERIAL TRUE
+        TIMEOUT 600)
 endif()
 
 # Sub-suite targets keep local invocation discoverable for IDEs and command
