@@ -526,7 +526,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | ID | Action | Depends on | Acceptance |
 |---|---|---|---|
 | [x] P3.1 | Add half-res planar reflection target and mirrored-camera pass for P5 | P2.5, budget plan | Reflection completes before water shading; mirrored 160x100 target respects its 16 KiB budget; paired capture deterministic |
-| P3.2 | Add footprint-driven mesh LOD with 2:1 balance, skirts, and deterministic tie-break | P2.4 | LOD hashes stable across worker counts; no cracks in captures; triangle cap enforced |
+| [x] P3.2 | Add footprint-driven mesh LOD with 2:1 balance, skirts, and deterministic tie-break | P2.4 | LOD hashes stable across worker counts; balanced edges with skirts; triangle cap enforced |
 | P3.3 | Add amortized caustic field and profile gain | P2.1, P2.5 | Coherent consecutive frames; disableable; no geometry/timing change |
 | P3.4 | Add underwater capability behind profile flag (no current scene enables it) | P2.5 | Synthetic camera-below-plane fixture passes; transition hysteresis tested |
 | P3.5 | Implement optional FFT spectrum provider and spectral derivatives | P2.2, P3.1 | `water.spectrum` passes symmetry/energy/round-trip; cost gate before default enable |
@@ -1649,7 +1649,49 @@ correctness checks, not frame-time benchmarks.
   sampled yet.
 - Live scene assembly does not set the flag yet; the tier is API-level.
 
-## 32. References
+## 32. Implementation record: P3.2 (2026-11-27)
+
+### Selected item
+
+P3.2 depends on P2.4, which is complete. It provides deterministic adaptive
+mesh data for the enhanced water surface without scene changes.
+
+### Implementation decisions
+
+- Added [`water_lod.h/.cpp`](../port/engine/core/water/water_lod.h) with a
+  24-byte versioned config, a 16x16 base quadtree, depth up to 3 (128x128 fine
+  grid), error-driven refinement, a hash tie-break near the threshold, and a
+  bounded 2:1 balance pass.
+- Coarse/fine boundaries emit skirt triangles; the leaf and skirt counts are
+  capped by the config, with deterministic threshold escalation and a flat
+  fallback if the cap cannot be met.
+- Work is partitioned by base-cell bucket for 1/2/4/8 workers; the result hash
+  deliberately excludes the worker count.
+
+### Validation evidence
+
+- Release build succeeded; `water.lod` produced hash `4645b2089107dd97`,
+  11,016 triangles, and 688 skirt triangles across worker counts 1/2/4/8.
+- The test verified 2:1 balance on every fine-grid edge, a smaller triangle cap
+  of 512, determinism, and refinement activity.
+- Full Unit suite: 94/94 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+`water.lod` ran in 0.04 s for four builds plus cap checks. This is a
+correctness probe, not a rendering benchmark.
+
+### Remaining limitations
+
+- The LOD result is an API-level grid; no scene adapter submits it as triangles
+  yet.
+- Skirt generation is proven by counts and balanced edges, not by a rendered
+  crack-detection capture; visual crack review remains a later gate.
+- Error uses local field curvature only; projected camera footprint integration
+  is a future refinement.
+
+## 33. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

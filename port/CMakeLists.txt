@@ -1761,6 +1761,16 @@ target_include_directories(water_reflection_selftest PRIVATE
 add_test(NAME water.reflection COMMAND water_reflection_selftest)
 set_tests_properties(water.reflection PROPERTIES TIMEOUT 10)
 
+# Deterministic quadtree LOD with 2:1 balance and crack-hiding skirts.
+add_executable(water_lod_selftest
+    tools/validate/water_lod_selftest.cpp
+    engine/core/water/water_lod.cpp)
+target_compile_definitions(water_lod_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(water_lod_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/water")
+add_test(NAME water.lod COMMAND water_lod_selftest)
+set_tests_properties(water.lod PROPERTIES TIMEOUT 10)
+
 # First enhanced-renderer integration: typed P5 water surface command.
 add_executable(water_surface_command_selftest
     tools/validate/water_surface_command_selftest.cpp
@@ -2436,6 +2446,7 @@ set(VOODKA_UNIT_TESTS
     water.sampler
     water.shading
     water.reflection
+    water.lod
     water.surface_command
     water.enhanced_captures
     water.presentation_route
@@ -2617,6 +2628,7 @@ voodka_label_acceptance(math-kernel-equality
     water.sampler
     water.shading
     water.reflection
+    water.lod
     water.surface_command
     water.enhanced_captures
     water.presentation_route

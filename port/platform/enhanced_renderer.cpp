@@ -2489,11 +2489,13 @@ public:
         if (!activeFrame_ || worker != worker_ || !command ||
             options_.renderer != VK_ENHANCED_RENDERER_TILED)
             return 0;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
         if (testFailNextWater_) {
             testFailNextWater_ = false;
             fallbackAll();
             return 0;
         }
+#endif
         const bool worldPatch = command->scene_id == VK_WATER_SCENE_P5 &&
                                 command->domain_kind == VK_WATER_DOMAIN_WORLD_PATCH;
         const bool screenRect =
