@@ -505,7 +505,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | [x] P1.2 | Define P2/P5/P7 profiles with extents, strides, drops, damping, tick policy, tier defaults | P0.4, P0.5, P1.1 | Profiles validate and reproduce current extents/drop sequences; exact dispatch unchanged |
 | [x] P1.3 | Move page counters and drop cursors into profile-owned state; retain exact initialization parity | P1.2 | Isolated and full-sequence exact baselines still match |
 | [x] P1.4 | Keep `water_ripple_step.inc` as the scalar oracle; add parity wrappers for P2/P5/P7 | P1.2 | `renderer.water_ripple_step` and new profile-bounds tests pass |
-| P1.5 | Add exact-frame and palette gates at all water sample IDs to CI-visible unit/integration suites | P0.1 | `water.frame_parity` passes with exact equality |
+| [x] P1.5 | Add exact-frame and palette gates at all water sample IDs to CI-visible unit/integration suites | P0.1 | `water.frame_parity` passes with exact equality |
 
 ### P2 — Enhanced Core (first visible change)
 
@@ -1089,7 +1089,58 @@ correctness probe, not a renderer benchmark; no speedup claim is made.
 - No SIMD oracle exists; P4.2 must keep this scalar wrapper as the bit-exact
   comparison basis.
 
-## 22. References
+## 22. Implementation record: P1.5 (2026-11-27)
+
+### Selected item
+
+P1.5 depends only on P0.1, which is satisfied. It makes the frozen water
+checkpoints a CI-visible exact gate.
+
+### Implementation decisions
+
+- Added [`water_frame_parity.py`](../port/tools/validate/water_frame_parity.py)
+  and CTest `water.frame_parity`. The gate covers all 14 water sample IDs:
+  `p2_water_pre/start/final_gate`, `p5_live_water_start/mid`, and
+  `p7_entry/phase2..phase7/fade_start/exit`.
+- For each sample it verifies the raw frame hash, 64,000-byte indexed plane
+  hash, 768-byte palette hash, 6-bit DAC range, PNG signature and 320x200
+  dimensions, and the presence of the correct ModPos in the per-present timing
+  sidecar.
+- The test is Unit-labeled (no window, GPU, or audio), so it runs in the
+  portable CI gate, and carries both `indexed-frame-equality` and
+  `palette-timing-equality` acceptance labels. `renderer_contract_baseline.integrity`
+  remains the whole-scene fixture check; this test is the water-scoped gate.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; the Python gate registered cleanly.
+- `ctest --test-dir port/build/Release -C Release -V -R "^water.frame_parity$"`
+  passed all 14 samples with exact index and palette hashes and timing
+  consistency.
+- `renderer_contract_baseline.integrity` passed alongside the new gate.
+- Full Unit suite: 84/84 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+The gate ran in 0.15 s. It is a static fixture check; no rendering benchmark
+is implied.
+
+### Remaining limitations
+
+- This gate validates the **frozen** exact frames and palettes; it does not
+  rerender scenes with the current executable. Exploratory live replays during
+  this task confirmed that timeline and real-time runs change presentation
+  cadence around palette/phase gates, so they cannot byte-match the pinned
+  fixture captured with a different executable revision. That live-rerender
+  gate remains open and is not claimed here.
+- The PNG check validates signature and dimensions; full PNG decode coverage
+  remains in `renderer_contract_baseline.integrity`.
+- Temporary capture directories and exploratory scripts used during analysis
+  were removed; only the CI gate remains.
+
+## 23. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

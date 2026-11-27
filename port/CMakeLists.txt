@@ -977,6 +977,12 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME renderer_contract_baseline.integrity
              COMMAND "${Python3_EXECUTABLE}"
                      "${CMAKE_SOURCE_DIR}/tools/validate/renderer_contract_baseline.py")
+    add_test(NAME water.frame_parity
+             COMMAND "${Python3_EXECUTABLE}"
+                     "${CMAKE_SOURCE_DIR}/tools/validate/water_frame_parity.py")
+    set_tests_properties(water.frame_parity PROPERTIES
+        TIMEOUT 30
+        LABELS "unit;indexed-frame-equality;palette-timing-equality")
 endif()
 
 # ---- libxmp (vendored reference oracle) ------------------------------------

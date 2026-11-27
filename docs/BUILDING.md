@@ -701,6 +701,7 @@ Python-based tests skip cleanly if no interpreter is found.
 | `renderer_scanline_setup_selftest` | Deterministic NASM-vs-integer-model parity for shared P3/P4/P8 stable sorting, edge setup, one/two UV channels, and packed horizontal gradients (CTest `renderer.scanline_setup`) |
 | `renderer_water_ripple_step_selftest` | Signed-16 NASM ripple recurrence vs an independent wrap-aware arithmetic model for P2/P5/P7 strides and damping (CTest `renderer.water_ripple_step`) |
 | `renderer_contract_baseline.py` | Exact P1–P8 indexed frame/palette fixtures, previews, present-index-to-ModPos/VBL/QPC integrity, and complete P2/P5 VBL replay traces (CTest `renderer_contract_baseline.integrity`) |
+| `water_frame_parity.py` | Exact-frame, 6-bit palette, preview, and ModPos-sidecar gate over the 14 frozen P2/P5/P7 water checkpoints (CTest `water.frame_parity`) |
 | `VOODKA --part 4 --auto-close-ms 3000` | Phase 3B.6.7C P4 live-scene smoke gate covering the assembly face loop and rasterizer saved-register contract (CTest `render.assembly_p4_scene`) |
 | `p4_production_frame_parity.py` | Production NASM vs C++ P4 complete indexed-frame/palette checkpoints, paired by VBL and ModPos from a production-trace replay (CTest `render.assembly_p4_fullframe`) |
 | `win32_d3d_dispatch_probe` | Production Demo-to-Engine V1 target/palette view handoff, byte-identical frame/palette recording and VBL/ModPos metadata, readback diagnostics, Win32 file handles, and lifecycle witness (CTest `win32.d3d_dispatch`) |
