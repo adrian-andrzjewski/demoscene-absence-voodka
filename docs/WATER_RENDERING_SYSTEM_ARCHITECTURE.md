@@ -118,7 +118,7 @@ No existing source file is moved; new modules are added beside their owner's cur
 | `port/engine/core/water/water_spectrum.h/.cpp` | Engine | Optional FFT provider: plan, twiddles, spectrum evolution, inverse transform, spectral derivatives |
 | `port/engine/core/water/water_geometry.h/.cpp` | Engine | Parametric surface patch, screen-space error LOD, crack-free refinement, UV generation |
 | `port/engine/core/water/water_sampler.h/.cpp` | Engine | INDEX8 palette-resolve-before-filter sampler with address modes (P2.3 implemented) |
-| `port/engine/core/water/water_shading.h/.cpp` | Engine | Pure per-pixel shading functions (Fresnel, Beer-Lambert, foam, caustics sampling) |
+| `port/engine/core/water/water_shading.h/.cpp` | Engine | Pure per-pixel shading functions (Fresnel, Beer-Lambert, foam, caustics sampling); Fresnel/refraction/absorption/foam implemented in P2.5 |
 | `port/engine/core/water/water_simd.h` + `water_*_sse2.cpp` / `water_*_avx2.cpp` | Engine | Row kernels selected once per pass; scalar oracle stays authoritative |
 | `port/platform/water_renderer.h/.cpp` | Platform | Frame-owned buffers, tile integration, reflection/refraction targets, sampling adapters, composition into working color, budget/fallback (P2.4 initial P5 patch path) |
 | `port/demo/voodka/reference/water_scene_profiles.h/.cpp` | Demo | P2/P5/P7 authored profiles, drop table mapping, phase behavior, tier defaults (P1.2 implemented) |
@@ -516,7 +516,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | [x] P2.2 | Implement Gerstner table, gradients, steepness/Jacobian guard | P1.4 | `water.gerstner` passes derivative and invariant checks |
 | [x] P2.3 | Add palette-resolve-before-filter water sampler with explicit address modes | P1.1, P2.1 | No interpolated indices; corner/tail tests pass |
 | [x] P2.4 | Add `WaterSurfaceCommand` submission and validation in the enhanced renderer; P5 world patch first | P1.2, P2.1, P2.3 | P5 enhanced frame contains a water command with nonzero pixels; exact opt-out unchanged |
-| P2.5 | Implement tile shading: Fresnel, refraction from scene color/depth, absorption LUT, crest foam | P2.2, P2.4 | Reviewed paired captures; `water.enhanced_captures` passes; no shader branch changes timing |
+| [x] P2.5 | Implement tile shading: Fresnel, refraction from scene color/depth, absorption LUT, crest foam | P2.2, P2.4 | Reviewed paired captures; `water.enhanced_captures` passes; no shader branch changes timing |
 | P2.6 | Route P2 and P7 screen-space profiles through the same shading kernel | P2.5 | Authored strip/full-screen composition and palette events preserved; captures reviewed |
 | P2.7 | Add enhanced-water presentation route so P7's compatibility mask is not globally cleared | P2.6 | Profile selftest and presentation routing test pass; exact P7 unchanged |
 | P2.8 | Implement full exact fallback on any water validation/budget failure | P2.4 | Fault injection test produces a complete exact frame and palette |
@@ -1387,7 +1387,82 @@ frame-time claim is made for the command path.
 - Invalid commands return zero but do not yet force a complete fallback frame;
   fault-injection coverage is P2.8.
 
-## 27. References
+## 27. Implementation record: P2.5 (2026-11-27)
+
+### Selected item
+
+P2.5 depends on P2.2 and P2.4, both complete. It replaces the P2.4 gradient
+tint with bounded physical shading terms while preserving exact-mode output.
+
+### Implementation decisions
+
+- Added [`water_shading.h/.cpp`](../port/engine/core/water/water_shading.h):
+  versioned 44-byte config and 64-byte input records; Schlick Fresnel with a
+  water-to-air total-internal-reflection cutoff; a 256-entry Beer-Lambert
+  absorption LUT; a bounded scattering term; Blinn specular; and thresholded
+  crest foam.
+- `vk_water_shade_pixel_lut` accepts a precomputed LUT. The convenience
+  wrapper builds it for callers that shade one pixel; the renderer builds it
+  once per command, avoiding 768 exponentials per pixel.
+- The water command path derives normals from bounded field gradients, uses
+  the current indexed framebuffer as the refraction source with normal-based
+  UV perturbation, uses palette entry 255 as the analytic sky reflection, and
+  derives approximate water depth from the field height.
+- Shaded color is resolved in display space, modulated by the authored source
+  palette index, and written into both the indexed and working color buffers
+  at the selected raster scale. Palette indices are never interpolated.
+
+### Review corrections
+
+- The first absorption LUT used a division for `sinT2`, which made total
+  internal reflection unreachable; it now uses the water-to-air ratio
+  `1.777 * (1 - cos^2)`.
+- The depth test initially assumed all channels darken with depth; scattering
+  can brighten deep blue, so the test now isolates absorption with `scatter=0`.
+- The LUT was initially rebuilt inside every pixel; it is now prepared once
+  per command and passed explicitly.
+- `foam_threshold` was previously unused; the foam drive is now normalized
+  against it before smoothstep.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; the shading module, renderer path, and selftests compiled
+  without warnings.
+- `water.shading` passed config bounds, LUT endpoints/monotonicity, Fresnel
+  endpoints/monotonicity, TIR cutoff, depth absorption, foam brightening,
+  LUT/wrapper agreement, and determinism.
+- `water.enhanced_captures` produced paired exact/enhanced frame hashes
+  `7b25420d07df6583` and `cd10e6398e121543`; the enhanced frame differed from
+  exact and repeated identically. Sample P2/P5/P7 exact-vs-enhanced images
+  were also generated and inspected during this session.
+- `water.surface_command` still passed with nonzero pixels and intact guards;
+  exact opt-out remained unchanged.
+- Full Unit suite: 90/90 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+`water.shading` ran in 0.03 s for all math checks; `water.enhanced_captures`
+ran in 0.03 s for three full logical frames. These are correctness probes,
+not frame-time benchmarks. The LUT reuse removes one 256-entry exponential
+table build per shaded pixel; no speedup claim is made without P4 benchmarking.
+
+### Remaining limitations
+
+- No planar reflection target or true depth-buffer refraction yet; those are
+  P3.1/P3-tier work. Current reflection and depth are authored/synthesized
+  inputs.
+- No Gerstner superposition in the command field yet; crest foam uses a
+  bounded slope/Jacobian proxy rather than the analytic Gerstner Jacobian.
+- No scene adapter calls the water command in live playback; P2.6 is required
+  before enhanced water appears in the demo's own P2/P5/P7 frames.
+- The paired capture gate is deterministic and sample images were inspected;
+  it is not an automated perceptual-quality metric.
+- Exact mode is unchanged, but full fallback fault injection for a failed
+  shading command remains P2.8.
+
+## 28. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

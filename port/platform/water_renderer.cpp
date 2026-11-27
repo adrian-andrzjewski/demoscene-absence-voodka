@@ -2,8 +2,10 @@
 
 #include "../demo/voodka/reference/water_scene_profiles.h"
 #include "../engine/core/water/water_sampler.h"
+#include "../engine/core/water/water_shading.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 
@@ -27,6 +29,12 @@ uint8_t nearestPaletteIndex(const uint8_t palette[768], float r, float g, float 
     return static_cast<uint8_t>(bestIndex);
 }
 
+double paletteChannel(const uint8_t palette[768], uint32_t index,
+                      uint32_t channel) {
+    const uint8_t value = palette[index * 3u + channel];
+    return static_cast<double>((value * 255u + 31u) / 63u) / 255.0;
+}
+
 float fieldAt(const float* field, uint32_t width, uint32_t height,
               uint32_t x, uint32_t y) {
     const uint32_t cx = std::min(x, width - 1u);
@@ -39,6 +47,10 @@ uint32_t renderCommand(const VoodkaWaterSurfaceCommandV1* command,
                        uint32_t frameWidth, uint32_t frameHeight,
                        uint32_t framePitch, uint32_t rasterScale,
                        const uint8_t palette[768], uint64_t paletteEpoch) {
+    if (paletteEpoch > 0xffffffffu || rasterScale == 0 ||
+        frameWidth / rasterScale > 0xffffu ||
+        frameHeight / rasterScale > 0xffffu)
+        return 0;
     if (!command || command->version != VK_WATER_TYPES_VERSION_1 ||
         command->struct_size != VK_WATER_COMMAND_V1_SIZE ||
         command->scene_id != VK_WATER_SCENE_P5 ||
@@ -63,7 +75,7 @@ uint32_t renderCommand(const VoodkaWaterSurfaceCommandV1* command,
     source.allocation_bytes = profile->source_allocation_bytes;
     source.pixels = command->source;
     source.palette_identity = 1;
-    source.palette_epoch = paletteEpoch;
+    source.palette_epoch = static_cast<uint32_t>(paletteEpoch);
 
     VoodkaWaterSamplerConfigV1 sampler{};
     sampler.version = VK_WATER_SAMPLER_CONFIG_VERSION_1;
@@ -75,6 +87,42 @@ uint32_t renderCommand(const VoodkaWaterSurfaceCommandV1* command,
     sampler.border_r = 0.0f;
     sampler.border_g = 0.0f;
     sampler.border_b = 0.0f;
+
+    VoodkaWaterShadingConfigV1 shading{};
+    shading.version = VK_WATER_SHADING_CONFIG_VERSION_1;
+    shading.struct_size = VK_WATER_SHADING_CONFIG_V1_SIZE;
+    shading.color_space = VK_WATER_COLOR_SPACE_DISPLAY_RGB;
+    shading.foam_enabled = 1;
+    shading.fresnel_f0 = 0.02f;
+    shading.absorption_r = 0.45f;
+    shading.absorption_g = 0.12f;
+    shading.absorption_b = 0.04f;
+    shading.scatter = 0.12f;
+    shading.foam_threshold = 0.3f;
+    shading.foam_gain = 1.2f;
+    shading.specular_power = 48.0f;
+    shading.max_depth = 4.0f;
+
+    VoodkaWaterSourceViewV1 sceneView{};
+    sceneView.version = VK_WATER_TYPES_VERSION_1;
+    sceneView.struct_size = VK_WATER_SOURCE_VIEW_V1_SIZE;
+    sceneView.pixel_format = VK_WATER_PIXEL_FORMAT_INDEX8;
+    sceneView.address_mode = VK_WATER_BORDER_CLAMP;
+    sceneView.width = static_cast<uint16_t>(frameWidth / rasterScale);
+    sceneView.height = static_cast<uint16_t>(frameHeight / rasterScale);
+    sceneView.row_stride_bytes = framePitch;
+    sceneView.allocation_bytes = static_cast<uint32_t>(
+        static_cast<std::size_t>(frameHeight) * framePitch);
+    sceneView.pixels = indexed;
+    sceneView.palette_identity = 1;
+    sceneView.palette_epoch = static_cast<uint32_t>(paletteEpoch);
+
+    std::array<float, VK_WATER_ABSORPTION_LUT_ENTRIES> lutRed{};
+    std::array<float, VK_WATER_ABSORPTION_LUT_ENTRIES> lutGreen{};
+    std::array<float, VK_WATER_ABSORPTION_LUT_ENTRIES> lutBlue{};
+    vk_water_build_absorption_lut(&shading, lutRed.data(), lutGreen.data(),
+                                  lutBlue.data(),
+                                  VK_WATER_ABSORPTION_LUT_ENTRIES);
 
     const uint32_t left = command->clip_left;
     const uint32_t top = command->clip_top;
@@ -104,12 +152,51 @@ uint32_t renderCommand(const VoodkaWaterSurfaceCommandV1* command,
                                         0.0, static_cast<double>(source.width - 1u));
             const double v = std::clamp(static_cast<double>(fy) + vgrad * gradientScale,
                                         0.0, static_cast<double>(source.height - 1u));
-            VoodkaWaterColorV1 color{};
-            if (!vk_water_sample_index8(&source, palette, &sampler, u, v, &color))
+            VoodkaWaterColorV1 sourceColor{};
+            if (!vk_water_sample_index8(&source, palette, &sampler, u, v,
+                                        &sourceColor))
                 return 0;
-            const double shade =
-                std::clamp(1.0 + vgrad / 256.0, 0.5, 1.5);
-            const double channels[3] = {color.r * shade, color.g * shade, color.b * shade};
+            const double sceneU =
+                std::clamp(static_cast<double>(fx) + hgrad * 0.02, 0.0,
+                           static_cast<double>(sceneView.width - 1u));
+            const double sceneV =
+                std::clamp(static_cast<double>(fy) + vgrad * 0.02, 0.0,
+                           static_cast<double>(sceneView.height - 1u));
+            VoodkaWaterColorV1 sceneColor{};
+            if (!vk_water_sample_index8(&sceneView, palette, &sampler, sceneU,
+                                        sceneV, &sceneColor))
+                return 0;
+            VoodkaWaterShadingInputV1 input{};
+            input.normal_x = static_cast<float>(-hgrad * 0.25);
+            input.normal_y = 1.0f;
+            input.normal_z = static_cast<float>(-vgrad * 0.25);
+            input.view_x = 0.0f;
+            input.view_y = 0.0f;
+            input.view_z = 1.0f;
+            input.scene_r = sceneColor.r;
+            input.scene_g = sceneColor.g;
+            input.scene_b = sceneColor.b;
+            input.reflection_r = static_cast<float>(paletteChannel(palette, 255u, 0));
+            input.reflection_g = static_cast<float>(paletteChannel(palette, 255u, 1));
+            input.reflection_b = static_cast<float>(paletteChannel(palette, 255u, 2));
+            input.depth = static_cast<float>(
+                std::clamp(1.0 + center * 0.02, 0.1, 4.0));
+            const double slope =
+                std::sqrt(vgrad * vgrad + hgrad * hgrad);
+            input.slope = static_cast<float>(slope);
+            input.jacobian = static_cast<float>(
+                std::clamp(1.0 - slope / 8.0, 0.0, 1.0));
+            VoodkaWaterColorV1 shaded{};
+            if (!vk_water_shade_pixel_lut(&shading, &input, lutRed.data(),
+                                          lutGreen.data(), lutBlue.data(),
+                                          VK_WATER_ABSORPTION_LUT_ENTRIES,
+                                          &shaded))
+                return 0;
+            const double channels[3] = {
+                shaded.r * (0.8 + 0.2 * sourceColor.r),
+                shaded.g * (0.8 + 0.2 * sourceColor.g),
+                shaded.b * (0.8 + 0.2 * sourceColor.b),
+            };
             const uint8_t paletteIndex = nearestPaletteIndex(
                 palette, static_cast<float>(channels[0]),
                 static_cast<float>(channels[1]), static_cast<float>(channels[2]));

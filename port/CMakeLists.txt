@@ -507,6 +507,7 @@ add_executable(enhanced_renderer_selftest
     platform/enhanced_renderer.cpp
     platform/water_renderer.cpp
     engine/core/water/water_sampler.cpp
+    engine/core/water/water_shading.cpp
     demo/voodka/reference/water_scene_profiles.cpp
     demo/voodka/reference/scene_geometry_policy.cpp
     platform/aa_post_filter.cpp
@@ -1739,12 +1740,23 @@ target_include_directories(water_sampler_selftest PRIVATE
 add_test(NAME water.sampler COMMAND water_sampler_selftest)
 set_tests_properties(water.sampler PROPERTIES TIMEOUT 10)
 
+# Physical shading kernels used by the enhanced water command path.
+add_executable(water_shading_selftest
+    tools/validate/water_shading_selftest.cpp
+    engine/core/water/water_shading.cpp)
+target_compile_definitions(water_shading_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(water_shading_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/water")
+add_test(NAME water.shading COMMAND water_shading_selftest)
+set_tests_properties(water.shading PROPERTIES TIMEOUT 10)
+
 # First enhanced-renderer integration: typed P5 water surface command.
 add_executable(water_surface_command_selftest
     tools/validate/water_surface_command_selftest.cpp
     platform/enhanced_renderer.cpp
     platform/water_renderer.cpp
     engine/core/water/water_sampler.cpp
+    engine/core/water/water_shading.cpp
     demo/voodka/reference/water_scene_profiles.cpp
     demo/voodka/reference/scene_geometry_policy.cpp
     platform/aa_post_filter.cpp
@@ -1764,6 +1776,9 @@ target_link_libraries(water_surface_command_selftest PRIVATE
     voodka_engine_render_geometry voodka_engine_render)
 add_test(NAME water.surface_command COMMAND water_surface_command_selftest)
 set_tests_properties(water.surface_command PROPERTIES TIMEOUT 30)
+add_test(NAME water.enhanced_captures
+         COMMAND water_surface_command_selftest --captures)
+set_tests_properties(water.enhanced_captures PROPERTIES TIMEOUT 30)
 
 # Immutable P2/P5/P7 water scene profiles with authored extents and drop rules.
 add_executable(water_scene_profiles_selftest
@@ -2400,7 +2415,9 @@ set(VOODKA_UNIT_TESTS
     water.field_step
     water.gerstner
     water.sampler
+    water.shading
     water.surface_command
+    water.enhanced_captures
     win32.log_format
 
 
@@ -2576,7 +2593,9 @@ voodka_label_acceptance(math-kernel-equality
     water.field_step
     water.gerstner
     water.sampler
-    water.surface_command)
+    water.shading
+    water.surface_command
+    water.enhanced_captures)
 
 # These tests compare complete indexed outputs across implementations or worker
 # schedules, including production P4 frames against the trace-paired C++ model.

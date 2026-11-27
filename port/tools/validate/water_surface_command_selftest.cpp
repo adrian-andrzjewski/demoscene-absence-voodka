@@ -180,14 +180,77 @@ bool testInvalidAndExactOptOut() {
     return true;
 }
 
+uint64_t frameHash(const Surface& surface) {
+    uint64_t hash = 1469598103934665603ull;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(kPitch) * kHeight; ++i) {
+        hash ^= surface.storage[kGuardBytes + i];
+        hash *= 1099511628211ull;
+    }
+    return hash;
+}
+
+bool renderPaired(bool withWater, uint64_t* hashOut) {
+    Surface surface;
+    VoodkaEnhancedRendererOptions config{VK_ENHANCED_RENDERER_TILED, 1, 0,
+                                         VK_ENHANCED_FILTER_NEAREST, 1,
+                                         VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    if (!expect(configure(config), "capture configure failed")) return false;
+    if (!expect(vk_enhanced_begin_frame(&surface.frame, surface.worker.get()) == 1,
+                "capture begin frame failed"))
+        return false;
+    if (withWater) {
+        const uint64_t epoch = vk_enhanced_get_palette_epoch();
+        std::vector<float> field(128u * 128u, 0.0f);
+        std::vector<uint8_t> source(128u * 128u, 0u);
+        for (uint32_t y = 0; y < 128; ++y) {
+            for (uint32_t x = 0; x < 128; ++x) {
+                field[y * 128u + x] = static_cast<float>((x + y) % 32u) * 0.5f;
+                source[y * 128u + x] =
+                    static_cast<uint8_t>((x * 7u + y * 11u) % 200u + 20u);
+            }
+        }
+        VoodkaWaterSurfaceCommandV1 command =
+            makeCommand(field.data(), source.data(), surface.pixels, epoch);
+        command.clip_right = 40;
+        command.clip_bottom = 40;
+        if (!expect(vk_enhanced_submit_water_v1(surface.worker.get(), &command) == 1,
+                    "capture water command rejected"))
+            return false;
+    }
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    *hashOut = frameHash(surface);
+    return surface.guardsIntact();
+}
+
+bool testPairedCaptures() {
+    uint64_t exact = 0;
+    uint64_t enhanced = 0;
+    uint64_t repeat = 0;
+    if (!renderPaired(false, &exact) || !renderPaired(true, &enhanced) ||
+        !renderPaired(true, &repeat))
+        return false;
+    if (!expect(exact != enhanced, "enhanced capture did not change the frame"))
+        return false;
+    if (!expect(enhanced == repeat, "enhanced capture is not deterministic"))
+        return false;
+    std::printf("water.enhanced_captures: exact=%016llx enhanced=%016llx "
+                "repeat=%016llx\n",
+                static_cast<unsigned long long>(exact),
+                static_cast<unsigned long long>(enhanced),
+                static_cast<unsigned long long>(repeat));
+    return true;
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    const bool captures = argc > 1 && std::strcmp(argv[1], "--captures") == 0;
     for (uint32_t i = 0; i < 256; ++i) {
         g_palette[i * 3u] = static_cast<uint8_t>(i % 64u);
         g_palette[i * 3u + 1u] = static_cast<uint8_t>((i * 17u) % 64u);
         g_palette[i * 3u + 2u] = static_cast<uint8_t>((i * 31u) % 64u);
     }
+    if (captures) return testPairedCaptures() ? 0 : 1;
     if (!testTiledWaterCommand()) return 1;
     if (!testInvalidAndExactOptOut()) return 1;
     std::printf("water.surface_command: tiled P5 water command wrote nonzero "
