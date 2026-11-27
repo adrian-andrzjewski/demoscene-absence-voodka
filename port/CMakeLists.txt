@@ -1682,6 +1682,22 @@ set_source_files_properties(tools/validate/water_types_abi.asm PROPERTIES
 add_test(NAME water.profile_bounds COMMAND water_profile_bounds_selftest)
 set_tests_properties(water.profile_bounds PROPERTIES TIMEOUT 10)
 
+# Profile-keyed parity wrapper around the production signed-16 ripple oracle.
+add_executable(water_ripple_oracle_selftest
+    tools/validate/water_ripple_oracle_selftest.cpp
+    tools/validate/water_ripple_oracle_probe.asm
+    demo/voodka/reference/water_scene_profiles.cpp)
+target_compile_definitions(water_ripple_oracle_selftest PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(water_ripple_oracle_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render"
+    "${CMAKE_SOURCE_DIR}/engine/core/water"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/reference")
+set_source_files_properties(tools/validate/water_ripple_oracle_probe.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/engine/core/render/water_ripple_step.inc;${CMAKE_SOURCE_DIR}/engine/core/water/water_types.inc")
+add_test(NAME water.ripple_oracle COMMAND water_ripple_oracle_selftest)
+set_tests_properties(water.ripple_oracle PROPERTIES TIMEOUT 10)
+
 # Immutable P2/P5/P7 water scene profiles with authored extents and drop rules.
 add_executable(water_scene_profiles_selftest
     tools/validate/water_scene_profiles_selftest.cpp
@@ -2313,8 +2329,9 @@ set(VOODKA_UNIT_TESTS
     water.p5_bounds
     water.edge_policy
     water.profile_bounds
-    water.scene_profiles
+    water.ripple_oracle
     win32.log_format
+
 
     win32.pause_abi
     demo.pause_reference
@@ -2483,7 +2500,8 @@ voodka_label_acceptance(math-kernel-equality
     water.edge_policy
     water.p5_mirror_sequence
     water.profile_bounds
-    water.scene_profiles)
+    water.scene_profiles
+    water.ripple_oracle)
 
 # These tests compare complete indexed outputs across implementations or worker
 # schedules, including production P4 frames against the trace-paired C++ model.

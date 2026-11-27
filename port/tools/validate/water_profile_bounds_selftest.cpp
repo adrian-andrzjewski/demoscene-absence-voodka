@@ -16,6 +16,7 @@ std::vector<uint32_t> expectedManifest() {
         VK_WATER_FIELD_VIEW_V1_SIZE, VK_WATER_SOURCE_VIEW_V1_SIZE,
         VK_WATER_TARGET_VIEW_V1_SIZE, VK_WATER_PROFILE_V1_SIZE,
         VK_WATER_COMMAND_V1_SIZE, VK_WATER_SCENE_STATE_V1_SIZE,
+        VK_WATER_ORACLE_ARGS_V1_SIZE,
 
         VK_WATER_FIELD_FORMAT_I16, VK_WATER_PIXEL_FORMAT_INDEX8,
         VK_WATER_BORDER_LEGACY_WRAP16, VK_WATER_BORDER_WRAP_MODULO_ASSET,
@@ -30,6 +31,15 @@ std::vector<uint32_t> expectedManifest() {
         ABI_OFFSET(VoodkaWaterSceneStateV1, drop_cursor),
         ABI_OFFSET(VoodkaWaterSceneStateV1, retrace_delta),
         ABI_OFFSET(VoodkaWaterSceneStateV1, reserved0),
+
+        ABI_OFFSET(VoodkaWaterRippleOracleArgsV1, version),
+        ABI_OFFSET(VoodkaWaterRippleOracleArgsV1, struct_size),
+        ABI_OFFSET(VoodkaWaterRippleOracleArgsV1, profile_id),
+        ABI_OFFSET(VoodkaWaterRippleOracleArgsV1, damping_shift),
+        ABI_OFFSET(VoodkaWaterRippleOracleArgsV1, source_stride_bytes),
+        ABI_OFFSET(VoodkaWaterRippleOracleArgsV1, reserved0),
+        ABI_OFFSET(VoodkaWaterRippleOracleArgsV1, source_center),
+        ABI_OFFSET(VoodkaWaterRippleOracleArgsV1, destination),
 
         ABI_OFFSET(VoodkaWaterFieldViewV1, version),
         ABI_OFFSET(VoodkaWaterFieldViewV1, struct_size),

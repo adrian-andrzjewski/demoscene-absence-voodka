@@ -16,6 +16,7 @@ enum {
     VK_WATER_PROFILE_V1_SIZE = 80,
     VK_WATER_COMMAND_V1_SIZE = 112,
     VK_WATER_SCENE_STATE_V1_SIZE = 24,
+    VK_WATER_ORACLE_ARGS_V1_SIZE = 32,
 
     VK_WATER_FIELD_FORMAT_I16 = 1,
     VK_WATER_FIELD_FORMAT_F32 = 2,
@@ -53,6 +54,17 @@ enum {
     VK_WATER_SCENE_P5 = 5,
     VK_WATER_SCENE_P7 = 7
 };
+
+typedef struct VoodkaWaterRippleOracleArgsV1 {
+    uint16_t version;
+    uint16_t struct_size;
+    uint16_t profile_id;
+    uint16_t damping_shift;
+    uint32_t source_stride_bytes;
+    uint32_t reserved0;
+    void* source_center;
+    void* destination;
+} VoodkaWaterRippleOracleArgsV1;
 
 typedef struct VoodkaWaterSceneStateV1 {
     uint16_t version;
@@ -174,6 +186,8 @@ typedef struct VoodkaWaterSurfaceCommandV1 {
 } VoodkaWaterSurfaceCommandV1;
 
 #if defined(__cplusplus)
+static_assert(sizeof(VoodkaWaterRippleOracleArgsV1) == VK_WATER_ORACLE_ARGS_V1_SIZE, "water oracle args size");
+static_assert(offsetof(VoodkaWaterRippleOracleArgsV1, source_center) == 16, "water oracle source offset");
 static_assert(sizeof(VoodkaWaterSceneStateV1) == VK_WATER_SCENE_STATE_V1_SIZE, "water scene state size");
 static_assert(offsetof(VoodkaWaterSceneStateV1, page) == 8, "water state page offset");
 static_assert(offsetof(VoodkaWaterSceneStateV1, drop_cursor) == 12, "water state cursor offset");

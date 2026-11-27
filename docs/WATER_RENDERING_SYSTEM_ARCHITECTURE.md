@@ -123,7 +123,7 @@ No existing source file is moved; new modules are added beside their owner's cur
 | `port/demo/voodka/reference/water_scene_profiles.h/.cpp` | Demo | P2/P5/P7 authored profiles, drop table mapping, phase behavior, tier defaults (P1.2 implemented) |
 | `port/tools/validate/water_*` | Toolset | Scalar oracles, boundary tests, determinism hashes, paired benchmark |
 
-The current `water_ripple_step.inc` remains in `port/engine/core/render/` as the exact scalar oracle. The new module must never edit it to "improve" enhanced behavior.
+The current `water_ripple_step.inc` remains in `port/engine/core/render/` as the exact scalar oracle. P1.4 added a profile-keyed test wrapper around it; the macro itself was not edited and must never be "improved" to change enhanced behavior.
 
 ### 4.3 Versioned ABI contract
 
@@ -504,7 +504,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | [x] P1.1 | Add versioned water type records and NASM constant sidecars; size/offset assertions | P0.3 | `water.profile_bounds` passes; no existing ABI offsets change |
 | [x] P1.2 | Define P2/P5/P7 profiles with extents, strides, drops, damping, tick policy, tier defaults | P0.4, P0.5, P1.1 | Profiles validate and reproduce current extents/drop sequences; exact dispatch unchanged |
 | [x] P1.3 | Move page counters and drop cursors into profile-owned state; retain exact initialization parity | P1.2 | Isolated and full-sequence exact baselines still match |
-| P1.4 | Keep `water_ripple_step.inc` as the scalar oracle; add parity wrappers for P2/P5/P7 | P1.2 | `renderer.water_ripple_step` and new profile-bounds tests pass |
+| [x] P1.4 | Keep `water_ripple_step.inc` as the scalar oracle; add parity wrappers for P2/P5/P7 | P1.2 | `renderer.water_ripple_step` and new profile-bounds tests pass |
 | P1.5 | Add exact-frame and palette gates at all water sample IDs to CI-visible unit/integration suites | P0.1 | `water.frame_parity` passes with exact equality |
 
 ### P2 — Enhanced Core (first visible change)
@@ -1026,7 +1026,70 @@ is made for a storage-ownership change.
 - No exact pixel arithmetic was changed, so the existing frozen scene baselines
   remain the parity evidence for isolated runs.
 
-## 21. References
+## 21. Implementation record: P1.4 (2026-11-27)
+
+### Selected item
+
+P1.4 depends on P1.2, which is complete. It keeps the production
+`water_ripple_step.inc` macro untouched and adds one profile-keyed parity
+wrapper for the P2/P5/P7 specializations.
+
+### Implementation decisions
+
+- Added `VoodkaWaterRippleOracleArgsV1` (32 bytes) to
+  [`water_types.h`](../port/engine/core/water/water_types.h) and matching NASM
+  constants to [`water_types.inc`](../port/engine/core/water/water_types.inc).
+  The record carries version, size, profile id, damping shift, source stride,
+  neighbor-center pointer, and destination pointer.
+- Added [`water_ripple_oracle_probe.asm`](../port/tools/validate/water_ripple_oracle_probe.asm),
+  which validates the record and dispatches to the unmodified macro with the
+  profile's exact immediate stride and damping (640/6, 256/6, 320/4). Invalid
+  profile, stride, damping, version, or null pointers return 0 without touching
+  memory.
+- Added [`water_ripple_oracle_selftest.cpp`](../port/tools/validate/water_ripple_oracle_selftest.cpp)
+  and CTest `water.ripple_oracle` (Unit, `math-kernel-equality`). It derives
+  stride and damping from the P1.2 profiles, runs 32,768 edge combinations plus
+  16,384 randomized cases per scene, and compares byte-exactly against an
+  independent signed-16 reference model.
+- Extended the NASM ABI manifest and `water.profile_bounds` to cover the new
+  record; 125 C/NASM size and offset values now match.
+
+### Review corrections
+
+- The first wrapper passed the stride in a register, but the macro's
+  `[center - stride]` addressing cannot be encoded with a register displacement
+  in x64 NASM. It was rewritten to dispatch with immediate constants per
+  profile.
+- The profile id was initially loaded as a dword, which included the adjacent
+  damping field. It is now a zero-extended word load.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; the corrected NASM wrapper and C++ test compiled without warnings.
+- `water.ripple_oracle` passed all three profiles and all invalid-argument
+  rejection checks in 0.06 s.
+- `renderer.water_ripple_step`, `water.profile_bounds`, and
+  `water.scene_profiles` passed alongside the new test.
+- Full Unit suite: 83/83 passed with one expected AVX2 skip.
+- `water_ripple_step.inc` was not modified; `git diff --check` reported no
+  whitespace errors.
+
+### Performance measurement
+
+The oracle test ran in 0.06 s for 147,456 calls plus rejection cases. It is a
+correctness probe, not a renderer benchmark; no speedup claim is made.
+
+### Remaining limitations
+
+- The wrapper is validation-only and is not linked into the shipped exact
+  image. Production scene code still includes the macro directly.
+- The wrapper accepts only the stride/damping pairs defined by the P1.2
+  profiles; a new specialization requires a new profile and wrapper branch.
+- No SIMD oracle exists; P4.2 must keep this scalar wrapper as the bit-exact
+  comparison basis.
+
+## 22. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
