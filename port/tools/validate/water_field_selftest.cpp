@@ -64,7 +64,7 @@ bool testAnalyticImpulse() {
     if (!expect(state != nullptr, "impulse field creation failed")) return false;
     vk_water_field_emit_drop(state, 16, 16, 1.0f, 2);
     const float* height = vk_water_field_height(state);
-    const uint32_t pitch = vk_water_field_width(state) + 2 * vk_water_field_halo(state);
+    const uint32_t pitch = vk_water_field_row_stride(state);
     double sum = 0.0;
     for (uint32_t y = 0; y < 32; ++y) {
         for (uint32_t x = 0; x < 32; ++x) {

@@ -1825,6 +1825,17 @@ target_include_directories(water_determinism_selftest PRIVATE
 add_test(NAME water.determinism COMMAND water_determinism_selftest)
 set_tests_properties(water.determinism PROPERTIES TIMEOUT 10)
 
+# Cache-aligned field layout and bandwidth accounting.
+add_executable(water_cache_selftest
+    tools/validate/water_cache_selftest.cpp
+    engine/core/water/water_field.cpp)
+target_compile_definitions(water_cache_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(water_cache_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/water")
+target_link_libraries(water_cache_selftest PRIVATE kernel32)
+add_test(NAME water.cache COMMAND water_cache_selftest)
+set_tests_properties(water.cache PROPERTIES TIMEOUT 30)
+
 # First enhanced-renderer integration: typed P5 water surface command.
 add_executable(water_surface_command_selftest
     tools/validate/water_surface_command_selftest.cpp
@@ -2508,6 +2519,7 @@ set(VOODKA_UNIT_TESTS
     water.spectrum
     water.simd
     water.determinism
+    water.cache
     water.surface_command
     water.enhanced_captures
     water.presentation_route
@@ -2695,6 +2707,7 @@ voodka_label_acceptance(math-kernel-equality
     water.spectrum
     water.simd
     water.determinism
+    water.cache
     water.surface_command
     water.enhanced_captures
     water.presentation_route

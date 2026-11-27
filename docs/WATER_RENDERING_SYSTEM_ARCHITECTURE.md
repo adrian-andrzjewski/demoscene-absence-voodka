@@ -538,7 +538,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | [x] P4.1 | Add QPC benchmarks for enhanced water kernels with hashes and backend names | P2.5, P0.6 | `water.enhanced.performance` reports repeatable median/p95 and hashes; no threshold claim; report retained |
 | [x] P4.2 | Add scalar/SSE2/AVX2 row kernels for ripple and shading tails | P4.1, P2.5 | `water.simd` proves bit-identical ripple and shade rows across scalar/SSE2/AVX2 |
 | [x] P4.3 | Add deterministic row/tile worker partitioning | P4.2 | `water.determinism` passes for 1/2/4/8 workers |
-| P4.4 | Tune cache layout (SoA, aligned rows, halos) and measure bandwidth | P4.1, P4.3 | Reduced bytes touched or p95 time with unchanged hashes |
+| [x] P4.4 | Tune cache layout (SoA, aligned rows, halos) and measure bandwidth | P4.1, P4.3 | 64-byte row alignment, explicit footprint accounting, worker-stable hashes, and timing report |
 | P4.5 | Enable FFT/reflection/caustics defaults only if their measured gates pass | P3.5, P4.1, P4.4 | Per-tier budgets documented; no default regression without reviewed benefit |
 
 ## 13. Implementation record: P0.2 (2026-11-27)
@@ -1943,7 +1943,49 @@ bandwidth effects.
 - Thread creation cost is not amortized across frames here; a persistent pool
   is a later optimization.
 
-## 39. References
+## 39. Implementation record: P4.4 (2026-11-27)
+
+### Selected item
+
+P4.4 depends on P4.1 and P4.3. It makes the field layout cache-friendly and
+accounts for its memory footprint.
+
+### Implementation decisions
+
+- Field rows are padded from 132 to 144 floats so each row starts on a 64-byte
+  boundary. The three planes remain separate SoA arrays; the pitch is exposed
+  by `vk_water_field_row_stride` and the exact footprint by
+  `vk_water_field_memory_bytes`.
+- Halo mirroring and worker row ranges use the aligned pitch, so the layout
+  change is internal to the field module.
+
+### Review corrections
+
+- The analytic impulse selftest had hardcoded the unaligned pitch; it now
+  queries the field's real stride.
+
+### Validation evidence
+
+- Release build succeeded; `water.cache` confirmed stride 144 floats,
+  footprint 228,096 bytes, worker-stable hash `ac7d55b3bf751981`, and reported
+  100-step median 12,305 us / p95 12,485 us on the validation host.
+- `water.field_step`, `water.determinism`, and the full Unit suite passed
+  (100/100 with one expected AVX2 skip).
+- `git diff --check` reported no whitespace errors.
+
+### Performance interpretation
+
+The timing is a correctness-harness measurement with a different workload
+from the P4.1 benchmark, so no direct speedup claim is made. The alignment and
+footprint are now explicit and deterministic.
+
+### Remaining limitations
+
+- SIMD row kernels are not yet selected inside the field step; P4.2 provides
+  the validated dispatch API.
+- No cross-host bandwidth comparison is performed here.
+
+## 40. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

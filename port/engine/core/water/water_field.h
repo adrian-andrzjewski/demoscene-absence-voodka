@@ -49,6 +49,8 @@ const float* vk_water_field_height(const VoodkaWaterFieldState* state);
 uint32_t vk_water_field_width(const VoodkaWaterFieldState* state);
 uint32_t vk_water_field_height_cells(const VoodkaWaterFieldState* state);
 uint32_t vk_water_field_halo(const VoodkaWaterFieldState* state);
+uint32_t vk_water_field_row_stride(const VoodkaWaterFieldState* state);
+uint64_t vk_water_field_memory_bytes(const VoodkaWaterFieldState* state);
 uint32_t vk_water_field_steps(const VoodkaWaterFieldState* state);
 uint64_t vk_water_field_hash(const VoodkaWaterFieldState* state);
 

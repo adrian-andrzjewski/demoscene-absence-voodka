@@ -40,7 +40,9 @@ extern "C" VoodkaWaterFieldState* vk_water_field_create(
     if (!vk_water_field_valid(config)) return nullptr;
     auto* state = new VoodkaWaterFieldState();
     state->config = *config;
-    state->pitch = static_cast<uint32_t>(config->width) + 2u * config->halo;
+    const uint32_t rawPitch =
+        static_cast<uint32_t>(config->width) + 2u * config->halo;
+    state->pitch = (rawPitch + 15u) & ~15u;
     state->rows = static_cast<uint32_t>(config->height) + 2u * config->halo;
     const std::size_t count = static_cast<std::size_t>(state->pitch) * state->rows;
     state->plane0.assign(count, 0.0f);
@@ -248,6 +250,15 @@ extern "C" uint32_t vk_water_field_height_cells(const VoodkaWaterFieldState* sta
 
 extern "C" uint32_t vk_water_field_halo(const VoodkaWaterFieldState* state) {
     return state ? state->config.halo : 0;
+}
+
+extern "C" uint32_t vk_water_field_row_stride(const VoodkaWaterFieldState* state) {
+    return state ? state->pitch : 0;
+}
+
+extern "C" uint64_t vk_water_field_memory_bytes(const VoodkaWaterFieldState* state) {
+    if (!state) return 0;
+    return static_cast<uint64_t>(state->pitch) * state->rows * 3u * sizeof(float);
 }
 
 extern "C" uint32_t vk_water_field_steps(const VoodkaWaterFieldState* state) {
