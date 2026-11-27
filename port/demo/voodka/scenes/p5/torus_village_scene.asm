@@ -179,12 +179,32 @@ scene_torus_ustep_village:
         call    eos_dispatch
         mov     word [rel textury+0], ax
 
-        AllocateMemoryFree 128*2*128, _bufor1
-        AllocateMemoryFree 128*2*128, _bufor2
+        AllocateMemoryFree 128*2*128+256, _bufor1
+        AllocateMemoryFree 128*2*128+256, _bufor2
 
         vodka   VOODKA_ASSET_DO_WATER, obrazek_off
         mov     eax, [rel obrazek_off]
         mov     [rel _obrazek], eax
+
+        ; Explicit ripple halos: the original read the first row of the next
+        ; arena allocation past each page. bufor2's row zero is never written
+        ; by the recurrence, and do_water is immutable, so copy those 256 bytes
+        ; into declared halos and keep every in-range water pixel identical.
+        mov     esi, [rel _bufor2]
+        add     rsi, qword [rel Code32_addr]
+        mov     edi, [rel _bufor1]
+        add     rdi, qword [rel Code32_addr]
+        add     rdi, 128*2*128
+        mov     ecx, 256/4
+        rep movsd
+
+        mov     esi, [rel _obrazek]
+        add     rsi, qword [rel Code32_addr]
+        mov     edi, [rel _bufor2]
+        add     rdi, qword [rel Code32_addr]
+        add     rdi, 128*2*128
+        mov     ecx, 256/4
+        rep movsd
         vodkasel 39, fn, textury+2
         vodkasel 40, fn, textury+4
         vodkasel 38, fn, textury+6

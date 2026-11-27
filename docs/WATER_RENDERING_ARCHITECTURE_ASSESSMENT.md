@@ -209,11 +209,15 @@ The original uses the same 2×2 output stores, but allocates both pages before w
 
 **Required resolution:** define a 256×256 destination extent, make every output store in-range, and guard the destination with canary bytes in a test. Capture exact P5 before changing the edge result. The undefined row beyond the texture is not a valid texture pixel and should not be emulated by corrupting a field page.
 
+**Status (2026-11-27):** resolved by checklist item P0.3. The invalid second output row of source row 127 is skipped, and `water.p5_bounds` proves the declared texture bytes are unchanged; see [`WATER_RENDERING_SYSTEM_ARCHITECTURE.md`](WATER_RENDERING_SYSTEM_ARCHITECTURE.md#14-implementation-record-p03-2026-11-27).
+
 ### P1: P5 ripple draw reads missing right/bottom halo samples
 
 P5 allocates each field as exactly 128×128 signed words ([torus_village_scene.asm](../port/demo/voodka/scenes/p5/torus_village_scene.asm#L182-L183)). The draw traverses all 128×128 cells and reads [rsi+256] and [rsi+2] for gradients ([water_texture_ripple.inc](../port/demo/voodka/scenes/p5/water_texture_ripple.inc#L149-L163)). For the last row/column these addresses are beyond the page. The next arena allocation can supply the observed values, so the result depends on adjacent state rather than a declared edge condition.
 
 **Required resolution:** give the field a declared halo or use an explicit border rule. Keep the exact interior recurrence and in-bounds output unchanged; compare edge pixels against captured P5 frames and test with guard pages/canaries.
+
+**Status (2026-11-27):** resolved by checklist item P0.3. Both pages now carry declared 256-byte halos initialized from the previously adjacent bytes, so the draw stays in range while the in-range texture output is byte-identical.
 
 ### P1: P5 picture reads are bounded by 16 bits, not by the asset
 

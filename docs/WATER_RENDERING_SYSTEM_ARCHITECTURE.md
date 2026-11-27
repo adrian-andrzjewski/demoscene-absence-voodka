@@ -492,7 +492,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 |---|---|---|---|
 | P0.1 | Freeze exact P2/P5/P7 baselines including water sample IDs, full palettes, ModPos/VBL sidecars, and source binary hash | none | Repeated captures hash-match; fixture integrity test passes |
 | [x] P0.2 | Add canary guards around P5 `waterWorld` and both ripple pages; demonstrate current OOB addresses | P0.1 | Test reports the 256 B spill and 254 B halo reads; no uncontrolled memory access remains |
-| P0.3 | Bound P5 output to the declared 256x256 texture and field reads to declared halos; keep in-bounds bytes identical | P0.1, P0.2 | Canaries unchanged; all in-range bytes match baseline; P5 exit cue reached |
+| [x] P0.3 | Bound P5 output to the declared 256x256 texture and field reads to declared halos; keep in-bounds bytes identical | P0.1, P0.2 | Canaries unchanged; all in-range bytes match baseline; P5 exit cue reached |
 | P0.4 | Document explicit legacy edge policy for P2/P5 wrapped picture offsets; instrument frequency | P0.1 | No asset-exceeding read in enhanced profile; exact policy named and captured |
 | P0.5 | Capture multi-frame P5 mirror/water texture sequence to classify the OR accumulation | P0.1 | Sequence is reproducible and its exact operation is named in the profile |
 | P0.6 | Record baseline CPU time for existing P2/P5/P7 water passes without changing order | P0.1 | Repeatable median/p95 for copy, draw, mix, mirror, and recurrence; CPU/back-end recorded |
@@ -602,7 +602,68 @@ no performance gate or speedup claim is attached to P0.2.
   by closed-form expressions; it does not execute the production NASM kernel.
   P0.3 should extend canary coverage to the real kernel once bounds are fixed.
 
-## 14. References
+## 14. Implementation record: P0.3 (2026-11-27)
+
+### Selected item
+
+P0.3 is the next highest-priority row; its dependencies P0.1 (verified baseline)
+and P0.2 (canary proof) are satisfied. This item changes the exact P5 water
+kernel's memory safety without changing any defined output byte.
+
+### Implementation decisions
+
+- Both ripple pages are allocated with a declared 256-byte halo
+  (`128*2*128+256`). The halo is initialized once at scene setup from the bytes
+  the original effect read past each page: `bufor1` halo from `bufor2` row 0
+  (never written by the recurrence), and `bufor2` halo from the immutable
+  `do_water` asset's first row. No draw-time work was added for this copy.
+- `drawWaterTorusUstepVillage` skips only the second output row of source row
+  127, which maps entirely to texture row 256. Every store that previously
+  landed inside the declared 256x256 texture is still performed.
+- The recurrence and the drop table are untouched. Table offsets peak at
+  22208, and the interior recurrence ends at byte 32766, so neither reaches
+  the halo.
+- Production ABI is unchanged: no new pushes, the `0x28` stack reservation is
+  intact, and the row flag reuses already-saved `r12`/`r14`.
+- The selftest now models the original contiguous arena, runs the legacy
+  addressing for both page parities, and compares every declared texture byte
+  against the guarded implementation with explicit halos and clipped writes.
+
+### Validation evidence
+
+- Release build via the configured CMake tree succeeded on Visual Studio 18
+  2026; `VOODKA.exe` and the selftest linked without errors.
+- `water.p5_bounds` passed: both parities byte-identical in range, 0 write or
+  read violations, canaries intact, hash `aed30c0b`, median 0.285 ms.
+- P5 scene checks passed 4/4: `render.assembly_p5_scene`,
+  `render.enhanced_p5_scene`, `render.enhanced_p5_exit`, and
+  `render.reference_assembly_p5_scene`. The exit check covers the scene cue.
+- `renderer_contract_baseline.integrity` and `renderer.water_ripple_step`
+  passed after the change.
+- `filter_capture.ps1 -Repetitions 2` passed: P5 exact replay produced 222
+  frames at ModPos `0x1600..0x1620`, matched the frozen `p5_live_water_start`
+  and water-motion checkpoints, and reported 0 palette differences. The
+  temporary capture directory was removed after review.
+- Full Unit suite: 80/80 passed with one expected AVX2 skip.
+
+### Performance measurement
+
+The guarded-draw median of 0.285 ms includes per-run buffer allocation and halo
+setup; it is a diagnostic for the probe, not a water-kernel benchmark. The
+integrated P5 exact capture reported present intervals of 6943/7054 us and
+6942/7041 us (p50/p95) on the validation host; those describe the complete
+scene, not an isolated water pass.
+
+### Remaining limitations
+
+- The authored mirror OR accumulation and one-frame texture latency remain
+  exact behaviors and are unchanged by this item.
+- Halo correctness depends on `bufor2` row 0 staying unwritten and `do_water`
+  staying immutable. A future writer to those bytes must refresh the halos.
+- Enhanced water shading (P2.1 onward) is not started. P0.3 makes the exact
+  base memory-safe; it does not introduce enhanced water appearance.
+
+## 15. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

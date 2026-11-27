@@ -122,6 +122,7 @@ drawWaterTorusUstepVillage:
         sub     rsp, 0x28
 
         xor     ebx, ebx
+        xor     r12d, r12d
         mov     r13d, [rel _obrazek]
         add     r13, qword [rel Code32_addr]
         mov     edi, [rel _waterWorld]
@@ -145,6 +146,9 @@ drawWaterTorusUstepVillage:
         ; low 16 of ecx = 128 (columns); count rows via high word sign.
         mov     cx, 128
         mov     word [rel torus_ustep_village_water_x], 0
+        cmp     r12d, 127
+        sete    r14b
+        movzx   r14d, r14b
 .loop1:
         movzx   eax, word [rsi]
         movzx   edx, word [rsi + 128*2]
@@ -200,8 +204,11 @@ drawWaterTorusUstepVillage:
         and     eax, 31
         mov     [rdi+256], al
         mov     [rdi+257], al
+        test    r14d, r14d
+        jnz     .no_second_row
         mov     [rdi+256+256], al
         mov     [rdi+257+256], al
+.no_second_row:
 
         add     rdi, 2
         add     rsi, 2
@@ -211,6 +218,7 @@ drawWaterTorusUstepVillage:
 
         add     rdi, 256
         inc     word [rel torus_ustep_village_water_y]
+        inc     r12d
         add     rcx, 0x10000
         js      .loop0
 
