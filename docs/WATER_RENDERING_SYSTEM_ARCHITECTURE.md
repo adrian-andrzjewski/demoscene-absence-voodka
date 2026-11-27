@@ -2022,7 +2022,58 @@ reports remain the evidence; no default regression was introduced.
 - Manual overrides remain possible through command flags, but tier selection
   is not wired into live playback.
 
-## 41. References
+## 41. Final integration review (2026-11-27)
+
+### Checklist state
+
+All 29 actionable items P0.1 through P4.5 are marked complete, each with an
+implementation record above and committed validation evidence.
+
+### Full regression
+
+`ctest --test-dir port/build/Release -C Release --output-on-failure` ran 203
+tests: **203 passed**, with three expected skips:
+
+- `cpu_renderer.crosscheck` — no AVX2 on the validation host.
+- `pal.repro` — archival P3/P4/P8 OMF inputs absent.
+- `cpu_renderer.performance` — AVX2-only benchmark skipped.
+
+Suite label totals: unit 101, integration 95, performance 5,
+math-kernel-equality 43, indexed-frame-equality 4, palette-timing-equality 10,
+enhanced-visual-quality 3, runtime-stability 28.
+
+### Final benchmark reconciliation
+
+`water_enhanced_bench` on the validation host (AMD Ryzen 5 3600, 12 logical
+processors, scalar C++, QPC 10 MHz):
+
+| Workload | Median us | p95 us | Hash |
+|---|---:|---:|---|
+| field 200 steps | 9,479 | 10,291 | `0e692f93b549403c` |
+| Gerstner 4,096 evaluations | 815 | 821 | `f07bf5f000bec033` |
+| sampler 4,096 samples | 288 | 294 | `95f343366c02b245` |
+| 64x64 spectrum, 20 evolutions | 8,911 | 9,236 | `6a9425b80bd5b776` |
+
+`water_pass_bench` legacy baselines remained hash-stable (P2 `13cc07c5`,
+P5 `93cce4c5`, P7 `716a85c5`). No automatic speedup threshold was applied.
+
+### Integration status and limitations
+
+- Exact P2/P5/P7 behavior and all frozen frame/palette fixtures are unchanged.
+- Enhanced water is a reusable API tier set: versioned records, profiles,
+  state, field, Gerstner, sampler, shading, fallback, reflection, LOD,
+  caustics, underwater, spectrum, SIMD, worker partitioning, and cache layout.
+- No live scene adapter calls the water command API yet, so the demo's own
+  enhanced playback still uses the authored indexed effects. This is the main
+  remaining integration boundary, not a hidden regression.
+- FFT, reflection, caustics, and underwater remain off by default from the P4.5
+  measured tier decision; no default tier was enabled without reviewed benefit.
+- The paired-capture gates are deterministic hashes, not perceptual metrics;
+  sample exact/enhanced images were generated and inspected for P2/P5/P7.
+- Physical DOS/EOS behavior and endpoint-audible synchronization remain outside
+  host-test claims (`KNOWN_DIFFERENCES.md`).
+
+## 42. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
