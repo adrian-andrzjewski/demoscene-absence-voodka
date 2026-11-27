@@ -1836,6 +1836,16 @@ target_link_libraries(water_cache_selftest PRIVATE kernel32)
 add_test(NAME water.cache COMMAND water_cache_selftest)
 set_tests_properties(water.cache PROPERTIES TIMEOUT 30)
 
+# Measured tier defaults and explicit per-tier budgets.
+add_executable(water_tiers_selftest
+    tools/validate/water_tiers_selftest.cpp
+    engine/core/water/water_tiers.cpp)
+target_compile_definitions(water_tiers_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(water_tiers_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/water")
+add_test(NAME water.tiers COMMAND water_tiers_selftest)
+set_tests_properties(water.tiers PROPERTIES TIMEOUT 10)
+
 # First enhanced-renderer integration: typed P5 water surface command.
 add_executable(water_surface_command_selftest
     tools/validate/water_surface_command_selftest.cpp
@@ -2520,6 +2530,7 @@ set(VOODKA_UNIT_TESTS
     water.simd
     water.determinism
     water.cache
+    water.tiers
     water.surface_command
     water.enhanced_captures
     water.presentation_route
@@ -2708,6 +2719,7 @@ voodka_label_acceptance(math-kernel-equality
     water.simd
     water.determinism
     water.cache
+    water.tiers
     water.surface_command
     water.enhanced_captures
     water.presentation_route

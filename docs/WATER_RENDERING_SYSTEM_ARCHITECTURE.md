@@ -491,7 +491,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 
 | ID | Action | Depends on | Acceptance |
 |---|---|---|---|
-| P0.1 | Freeze exact P2/P5/P7 baselines including water sample IDs, full palettes, ModPos/VBL sidecars, and source binary hash | none | Repeated captures hash-match; fixture integrity test passes |
+| [x] P0.1 | Freeze exact P2/P5/P7 baselines including water sample IDs, full palettes, ModPos/VBL sidecars, and source binary hash | none | Repeated captures hash-match; fixture integrity test passes |
 | [x] P0.2 | Add canary guards around P5 `waterWorld` and both ripple pages; demonstrate current OOB addresses | P0.1 | Test reports the 256 B spill and 254 B halo reads; no uncontrolled memory access remains |
 | [x] P0.3 | Bound P5 output to the declared 256x256 texture and field reads to declared halos; keep in-bounds bytes identical | P0.1, P0.2 | Canaries unchanged; all in-range bytes match baseline; P5 exit cue reached |
 | [x] P0.4 | Document explicit legacy edge policy for P2/P5 wrapped picture offsets; instrument frequency | P0.1 | No asset-exceeding read in enhanced profile; exact policy named and captured |
@@ -539,7 +539,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | [x] P4.2 | Add scalar/SSE2/AVX2 row kernels for ripple and shading tails | P4.1, P2.5 | `water.simd` proves bit-identical ripple and shade rows across scalar/SSE2/AVX2 |
 | [x] P4.3 | Add deterministic row/tile worker partitioning | P4.2 | `water.determinism` passes for 1/2/4/8 workers |
 | [x] P4.4 | Tune cache layout (SoA, aligned rows, halos) and measure bandwidth | P4.1, P4.3 | 64-byte row alignment, explicit footprint accounting, worker-stable hashes, and timing report |
-| P4.5 | Enable FFT/reflection/caustics defaults only if their measured gates pass | P3.5, P4.1, P4.4 | Per-tier budgets documented; no default regression without reviewed benefit |
+| [x] P4.5 | Enable FFT/reflection/caustics defaults only if their measured gates pass | P3.5, P4.1, P4.4 | Per-tier budgets documented; no default regression without reviewed benefit |
 
 ## 13. Implementation record: P0.2 (2026-11-27)
 
@@ -1985,7 +1985,44 @@ footprint are now explicit and deterministic.
   the validated dispatch API.
 - No cross-host bandwidth comparison is performed here.
 
-## 40. References
+## 40. Implementation record: P4.5 (2026-11-27)
+
+### Selected item
+
+P4.5 is the final checklist item and depends on P3.5, P4.1, and P4.4, all
+complete. It records the tier decisions from the measured gates.
+
+### Implementation decisions
+
+- Added [`water_tiers.h/.cpp`](../port/engine/core/water/water_tiers.h) with
+  core/high/ultra policies and explicit extra-memory budgets of 4 KiB, 16 KiB,
+  and 48 KiB.
+- Reflection, caustics, and FFT remain off by default in every tier. The ultra
+  tier caps a manually enabled spectrum at 64x64; lower tiers disallow FFT.
+- The decision follows the recorded gates: FFT measured 432 us per 64x64
+  evolution with no reviewed visual benefit, while reflection and caustics are
+  correctness-gated but not scene-wired. No tier default is changed without a
+  reviewed benefit.
+
+### Validation evidence
+
+- Release build succeeded; `water.tiers` verified core/high/ultra defaults,
+  budgets, the 64x64 ultra FFT cap, and rejection of unknown tiers.
+- Full Unit suite: 101/101 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance interpretation
+
+Per-tier budgets are caps, not measured per-frame costs. The P4.1 and P3.5
+reports remain the evidence; no default regression was introduced.
+
+### Remaining limitations
+
+- The policy function is API-level; no scene CLI flag consumes it yet.
+- Manual overrides remain possible through command flags, but tier selection
+  is not wired into live playback.
+
+## 41. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
