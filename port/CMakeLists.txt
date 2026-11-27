@@ -1704,6 +1704,17 @@ set_source_files_properties(tools/validate/water_ripple_oracle_probe.asm PROPERT
 add_test(NAME water.ripple_oracle COMMAND water_ripple_oracle_selftest)
 set_tests_properties(water.ripple_oracle PROPERTIES TIMEOUT 10)
 
+# Deterministic float height field with explicit halo, ping-pong, drops, and
+# fixed-step accumulator. No runtime coupling to scene code.
+add_executable(water_field_selftest
+    tools/validate/water_field_selftest.cpp
+    engine/core/water/water_field.cpp)
+target_compile_definitions(water_field_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(water_field_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/water")
+add_test(NAME water.field_step COMMAND water_field_selftest)
+set_tests_properties(water.field_step PROPERTIES TIMEOUT 30)
+
 # Immutable P2/P5/P7 water scene profiles with authored extents and drop rules.
 add_executable(water_scene_profiles_selftest
     tools/validate/water_scene_profiles_selftest.cpp
@@ -2336,6 +2347,7 @@ set(VOODKA_UNIT_TESTS
     water.edge_policy
     water.profile_bounds
     water.ripple_oracle
+    water.field_step
     win32.log_format
 
 
@@ -2507,7 +2519,8 @@ voodka_label_acceptance(math-kernel-equality
     water.p5_mirror_sequence
     water.profile_bounds
     water.scene_profiles
-    water.ripple_oracle)
+    water.ripple_oracle
+    water.field_step)
 
 # These tests compare complete indexed outputs across implementations or worker
 # schedules, including production P4 frames against the trace-paired C++ model.

@@ -113,7 +113,7 @@ No existing source file is moved; new modules are added beside their owner's cur
 | Proposed file (new) | Owner | Responsibility |
 |---|---|---|
 | `port/engine/core/water/water_types.h` | Engine | Versioned field/source/target/command/profile records, enums, fixed-width fields; paired `.inc` for NASM constants |
-| `port/engine/core/water/water_field.h/.cpp` | Engine | Float height-field state, pipelined ping-pong, impulse injection, fixed-step accumulator, halo policy, stats |
+| `port/engine/core/water/water_field.h/.cpp` | Engine | Float height-field state, pipelined ping-pong, impulse injection, fixed-step accumulator, halo policy, stats (P2.1 implemented) |
 | `port/engine/core/water/water_gerstner.h/.cpp` | Engine | Wave component tables, constraints, height/gradient/Jacobian evaluation |
 | `port/engine/core/water/water_spectrum.h/.cpp` | Engine | Optional FFT provider: plan, twiddles, spectrum evolution, inverse transform, spectral derivatives |
 | `port/engine/core/water/water_geometry.h/.cpp` | Engine | Parametric surface patch, screen-space error LOD, crack-free refinement, UV generation |
@@ -511,7 +511,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 
 | ID | Action | Depends on | Acceptance |
 |---|---|---|---|
-| P2.1 | Implement float field state, ping-pong, halo, drop kernel, and fixed-step accumulator | P1.4 | `water.field_step` passes 10k-step stability and analytic impulse checks |
+| [x] P2.1 | Implement float field state, ping-pong, halo, drop kernel, and fixed-step accumulator | P1.4 | `water.field_step` passes 10k-step stability and analytic impulse checks |
 | P2.2 | Implement Gerstner table, gradients, steepness/Jacobian guard | P1.4 | `water.gerstner` passes derivative and invariant checks |
 | P2.3 | Add palette-resolve-before-filter water sampler with explicit address modes | P1.1, P2.1 | No interpolated indices; corner/tail tests pass |
 | P2.4 | Add `WaterSurfaceCommand` submission and validation in the enhanced renderer; P5 world patch first | P1.2, P2.1, P2.3 | P5 enhanced frame contains a water command with nonzero pixels; exact opt-out unchanged |
@@ -1140,7 +1140,67 @@ is implied.
 - Temporary capture directories and exploratory scripts used during analysis
   were removed; only the CI gate remains.
 
-## 23. References
+## 23. Implementation record: P2.1 (2026-11-27)
+
+### Selected item
+
+P2.1 depends on P1.4, which is complete. It is the first enhanced-core item:
+a reusable float height field, not a new exact-path effect.
+
+### Implementation decisions
+
+- Added [`water_field.h/.cpp`](../port/engine/core/water/water_field.h) with a
+  28-byte versioned config: width, height, halo, `c2 = (c*dt/dx)^2 <= 0.5`,
+  velocity damping, and a step cap of at most 8 per call.
+- State owns two float height planes and one velocity plane. Each step reads
+  one height plane, writes the other, updates velocity in place, mirrors the
+  halo from interior edges, and swaps the planes.
+- Time is a fixed-step accumulator scaled by 16, driven only by the scene's
+  retrace delta. A delta of 1 advances one step, 2 advances two; backlog above
+  the cap is clamped deterministically instead of using wall-clock time.
+- Drops use a separable Gaussian-derivative kernel with zero net volume and
+  clamped interior centers. Sampling is bilinear in double accumulators with
+  clamped coordinates and explicit halo indices.
+- The module has no scene, audio, palette, or window dependency, and no
+  production source was changed.
+
+### Review corrections
+
+- Initial definitions mixed reference and pointer member access in the
+  pointer-taking entry points; the corrected code keeps `state.` inside the
+  internal reference helper and `state->` in the C entry points.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; the C++ module and selftest compiled without warnings.
+- `water.field_step` passed config-bound rejection, analytic impulse equality
+  (all 32x32 cells within 2e-6), zero kernel volume, 10,000 frames of mixed
+  retrace deltas with periodic drops, finite/bounded heights, fixed-step
+  equivalence between ten delta-1 calls and five delta-2 calls, and halo
+  clamped sampling.
+- Full Unit suite: 85/85 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+`water.field_step` ran in 0.20 s including 10,000 update frames and all
+per-frame bounds scans. This is a correctness probe, not a renderer benchmark;
+SIMD and parallel path timing belong to P4.
+
+### Remaining limitations
+
+- No SIMD or worker partitioning yet; the implementation is the scalar
+  reference for later bit/determinism comparisons.
+- Scene descriptors do not yet create or advance a field; that integration is
+  P2.4 onward.
+- Stability is demonstrated by the bounded 10k-step test and the explicit CFL
+  guard, not by a formal von Neumann analysis in this document.
+- The accumulator deliberately drops backlog above the step cap; a scene that
+  repeatedly stalls will simulate fewer steps, which is the intended
+  deterministic degradation.
+
+## 24. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
