@@ -107,12 +107,16 @@ bool expect(bool condition, const char* message) {
 }
 
 VoodkaWaterSurfaceCommandV1 makeCommand(float* field, uint8_t* source,
-                                        uint8_t* target, uint64_t epoch) {
+                                        uint8_t* target, uint64_t epoch,
+                                        uint16_t scene = VK_WATER_SCENE_P5,
+                                        uint16_t domain = VK_WATER_DOMAIN_WORLD_PATCH,
+                                        uint16_t left = 0, uint16_t top = 0,
+                                        uint16_t right = 40, uint16_t bottom = 40) {
     VoodkaWaterSurfaceCommandV1 command{};
     command.version = VK_WATER_TYPES_VERSION_1;
     command.struct_size = VK_WATER_COMMAND_V1_SIZE;
-    command.scene_id = VK_WATER_SCENE_P5;
-    command.domain_kind = VK_WATER_DOMAIN_WORLD_PATCH;
+    command.scene_id = scene;
+    command.domain_kind = domain;
     command.tick_policy = VK_WATER_TICK_FRAME;
     command.shading_tier = VK_WATER_SHADING_CORE;
     command.field_count = 1;
@@ -120,9 +124,57 @@ VoodkaWaterSurfaceCommandV1 makeCommand(float* field, uint8_t* source,
     command.source = source;
     command.target = target;
     command.palette_epoch = epoch;
-    command.clip_right = 40;
-    command.clip_bottom = 40;
+    command.clip_left = left;
+    command.clip_top = top;
+    command.clip_right = right;
+    command.clip_bottom = bottom;
     return command;
+}
+
+void fillSceneBuffers(uint16_t scene, std::vector<float>& field,
+                      std::vector<uint8_t>& source) {
+    const uint32_t width = scene == VK_WATER_SCENE_P7 ? 160u : 320u;
+    const uint32_t height = scene == VK_WATER_SCENE_P7 ? 100u : 200u;
+    field.assign(static_cast<std::size_t>(width) * height, 0.0f);
+    source.assign(static_cast<std::size_t>(width) * height, 0u);
+    for (uint32_t y = 0; y < height; ++y) {
+        for (uint32_t x = 0; x < width; ++x) {
+            field[static_cast<std::size_t>(y) * width + x] =
+                static_cast<float>((x + y) % 32u) * 0.5f;
+            source[static_cast<std::size_t>(y) * width + x] =
+                static_cast<uint8_t>((x * 7u + y * 11u) % 200u + 20u);
+        }
+    }
+}
+
+bool testScreenSpaceCommand(uint16_t scene, uint32_t top, uint32_t bottom) {
+    Surface surface;
+    VoodkaEnhancedRendererOptions config{VK_ENHANCED_RENDERER_TILED, 1, 0,
+                                         VK_ENHANCED_FILTER_NEAREST, 1,
+                                         VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    if (!expect(configure(config), "screen-space configure failed")) return false;
+    if (!expect(vk_enhanced_begin_frame(&surface.frame, surface.worker.get()) == 1,
+                "screen-space begin frame failed"))
+        return false;
+    const uint64_t epoch = vk_enhanced_get_palette_epoch();
+    std::vector<float> field;
+    std::vector<uint8_t> source;
+    fillSceneBuffers(scene, field, source);
+    VoodkaWaterSurfaceCommandV1 command =
+        makeCommand(field.data(), source.data(), surface.pixels, epoch, scene,
+                    VK_WATER_DOMAIN_SCREEN_RECT, 0, static_cast<uint16_t>(top),
+                    320, static_cast<uint16_t>(bottom));
+    if (!expect(vk_enhanced_submit_water_v1(surface.worker.get(), &command) == 1,
+                "screen-space command rejected"))
+        return false;
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    uint32_t changed = 0;
+    for (uint32_t y = top; y < bottom; ++y)
+        for (uint32_t x = 0; x < 320; ++x)
+            if (surface.at(x, y) != kBackground) ++changed;
+    if (!expect(changed > 0, "screen-space command produced no pixels"))
+        return false;
+    return expect(surface.guardsIntact(), "screen-space command touched a guard");
 }
 
 bool testTiledWaterCommand() {
@@ -189,7 +241,8 @@ uint64_t frameHash(const Surface& surface) {
     return hash;
 }
 
-bool renderPaired(bool withWater, uint64_t* hashOut) {
+bool renderPaired(bool withWater, uint16_t scene, uint16_t domain,
+                  uint32_t top, uint32_t bottom, uint64_t* hashOut) {
     Surface surface;
     VoodkaEnhancedRendererOptions config{VK_ENHANCED_RENDERER_TILED, 1, 0,
                                          VK_ENHANCED_FILTER_NEAREST, 1,
@@ -200,19 +253,12 @@ bool renderPaired(bool withWater, uint64_t* hashOut) {
         return false;
     if (withWater) {
         const uint64_t epoch = vk_enhanced_get_palette_epoch();
-        std::vector<float> field(128u * 128u, 0.0f);
-        std::vector<uint8_t> source(128u * 128u, 0u);
-        for (uint32_t y = 0; y < 128; ++y) {
-            for (uint32_t x = 0; x < 128; ++x) {
-                field[y * 128u + x] = static_cast<float>((x + y) % 32u) * 0.5f;
-                source[y * 128u + x] =
-                    static_cast<uint8_t>((x * 7u + y * 11u) % 200u + 20u);
-            }
-        }
-        VoodkaWaterSurfaceCommandV1 command =
-            makeCommand(field.data(), source.data(), surface.pixels, epoch);
-        command.clip_right = 40;
-        command.clip_bottom = 40;
+        std::vector<float> field;
+        std::vector<uint8_t> source;
+        fillSceneBuffers(scene, field, source);
+        VoodkaWaterSurfaceCommandV1 command = makeCommand(
+            field.data(), source.data(), surface.pixels, epoch, scene, domain,
+            0, static_cast<uint16_t>(top), 320, static_cast<uint16_t>(bottom));
         if (!expect(vk_enhanced_submit_water_v1(surface.worker.get(), &command) == 1,
                     "capture water command rejected"))
             return false;
@@ -223,21 +269,40 @@ bool renderPaired(bool withWater, uint64_t* hashOut) {
 }
 
 bool testPairedCaptures() {
-    uint64_t exact = 0;
-    uint64_t enhanced = 0;
-    uint64_t repeat = 0;
-    if (!renderPaired(false, &exact) || !renderPaired(true, &enhanced) ||
-        !renderPaired(true, &repeat))
-        return false;
-    if (!expect(exact != enhanced, "enhanced capture did not change the frame"))
-        return false;
-    if (!expect(enhanced == repeat, "enhanced capture is not deterministic"))
-        return false;
-    std::printf("water.enhanced_captures: exact=%016llx enhanced=%016llx "
-                "repeat=%016llx\n",
-                static_cast<unsigned long long>(exact),
-                static_cast<unsigned long long>(enhanced),
-                static_cast<unsigned long long>(repeat));
+    const struct {
+        uint16_t scene;
+        uint16_t domain;
+        uint32_t top;
+        uint32_t bottom;
+        const char* name;
+    } cases[] = {
+        {VK_WATER_SCENE_P5, VK_WATER_DOMAIN_WORLD_PATCH, 0, 40, "p5"},
+        {VK_WATER_SCENE_P2, VK_WATER_DOMAIN_SCREEN_RECT, 0, 200, "p2"},
+        {VK_WATER_SCENE_P7, VK_WATER_DOMAIN_SCREEN_RECT, 0, 200, "p7"},
+    };
+    for (const auto& item : cases) {
+        std::printf("water.enhanced_captures: rendering %s\n", item.name);
+        std::fflush(stdout);
+        uint64_t exact = 0;
+        uint64_t enhanced = 0;
+        uint64_t repeat = 0;
+        if (!renderPaired(false, item.scene, item.domain, item.top, item.bottom,
+                          &exact) ||
+            !renderPaired(true, item.scene, item.domain, item.top, item.bottom,
+                          &enhanced) ||
+            !renderPaired(true, item.scene, item.domain, item.top, item.bottom,
+                          &repeat))
+            return false;
+        if (!expect(exact != enhanced, "enhanced capture did not change the frame"))
+            return false;
+        if (!expect(enhanced == repeat, "enhanced capture is not deterministic"))
+            return false;
+        std::printf("water.enhanced_captures: %s exact=%016llx enhanced=%016llx "
+                    "repeat=%016llx\n",
+                    item.name, static_cast<unsigned long long>(exact),
+                    static_cast<unsigned long long>(enhanced),
+                    static_cast<unsigned long long>(repeat));
+    }
     return true;
 }
 
@@ -252,6 +317,8 @@ int main(int argc, char** argv) {
     }
     if (captures) return testPairedCaptures() ? 0 : 1;
     if (!testTiledWaterCommand()) return 1;
+    if (!testScreenSpaceCommand(VK_WATER_SCENE_P2, 0, 200)) return 1;
+    if (!testScreenSpaceCommand(VK_WATER_SCENE_P7, 0, 200)) return 1;
     if (!testInvalidAndExactOptOut()) return 1;
     std::printf("water.surface_command: tiled P5 water command wrote nonzero "
                 "pixels with guards intact; exact opt-out unchanged\n");

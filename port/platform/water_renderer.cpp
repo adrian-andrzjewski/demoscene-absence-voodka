@@ -53,11 +53,16 @@ uint32_t renderCommand(const VoodkaWaterSurfaceCommandV1* command,
         return 0;
     if (!command || command->version != VK_WATER_TYPES_VERSION_1 ||
         command->struct_size != VK_WATER_COMMAND_V1_SIZE ||
-        command->scene_id != VK_WATER_SCENE_P5 ||
-        command->domain_kind != VK_WATER_DOMAIN_WORLD_PATCH ||
         command->palette_epoch != paletteEpoch ||
         !command->field || !command->source || !command->target)
         return 0;
+    const bool worldPatch = command->scene_id == VK_WATER_SCENE_P5 &&
+                            command->domain_kind == VK_WATER_DOMAIN_WORLD_PATCH;
+    const bool screenRect =
+        (command->scene_id == VK_WATER_SCENE_P2 ||
+         command->scene_id == VK_WATER_SCENE_P7) &&
+        command->domain_kind == VK_WATER_DOMAIN_SCREEN_RECT;
+    if (!worldPatch && !screenRect) return 0;
     const VoodkaWaterEffectProfileV1* profile =
         vk_water_scene_profile(command->scene_id);
     if (!profile || profile->field_width == 0 || profile->field_height == 0 ||
@@ -132,14 +137,41 @@ uint32_t renderCommand(const VoodkaWaterSurfaceCommandV1* command,
         right > frameWidth / rasterScale || bottom > frameHeight / rasterScale)
         return 0;
 
+    uint32_t fieldScaleX = 1u;
+    uint32_t fieldScaleY = 1u;
+    if (screenRect) {
+        if (profile->source_width == 0 || profile->source_height == 0 ||
+            profile->target_width == 0 || profile->target_height == 0)
+            return 0;
+        fieldScaleX = profile->target_width / profile->source_width;
+        fieldScaleY = profile->target_height / profile->source_height;
+        if (fieldScaleX == 0 || fieldScaleY == 0 ||
+            profile->target_width % profile->source_width != 0 ||
+            profile->target_height % profile->source_height != 0)
+            return 0;
+        const uint32_t logicalWidth = frameWidth / rasterScale;
+        const uint32_t logicalHeight = frameHeight / rasterScale;
+        if (left != 0u || top != 0u || right != logicalWidth ||
+            bottom != logicalHeight)
+            return 0;
+    }
+
     const float* field = static_cast<const float*>(command->field);
     const double gradientScale = profile->gradient_scale > 0
                                      ? 1.0 / static_cast<double>(profile->gradient_scale)
                                      : 0.0;
     for (uint32_t y = top; y < bottom; ++y) {
         for (uint32_t x = left; x < right; ++x) {
-            const uint32_t fx = std::min(x, profile->field_width - 1u);
-            const uint32_t fy = std::min(y, profile->field_height - 1u);
+            const uint32_t fx = worldPatch
+                                    ? std::min(x, profile->field_width - 1u)
+                                    : std::min((x - left) / fieldScaleX,
+                                               profile->field_width - 1u);
+            const uint32_t fy = worldPatch
+                                    ? std::min(y, profile->field_height - 1u)
+                                    : std::min((y - top) / fieldScaleY,
+                                               profile->field_height - 1u);
+            const uint32_t sceneBaseX = worldPatch ? fx : x;
+            const uint32_t sceneBaseY = worldPatch ? fy : y;
             const double center = fieldAt(field, profile->field_width,
                                           profile->field_height, fx, fy);
             const double below = fieldAt(field, profile->field_width,
@@ -157,10 +189,10 @@ uint32_t renderCommand(const VoodkaWaterSurfaceCommandV1* command,
                                         &sourceColor))
                 return 0;
             const double sceneU =
-                std::clamp(static_cast<double>(fx) + hgrad * 0.02, 0.0,
+                std::clamp(static_cast<double>(sceneBaseX) + hgrad * 0.02, 0.0,
                            static_cast<double>(sceneView.width - 1u));
             const double sceneV =
-                std::clamp(static_cast<double>(fy) + vgrad * 0.02, 0.0,
+                std::clamp(static_cast<double>(sceneBaseY) + vgrad * 0.02, 0.0,
                            static_cast<double>(sceneView.height - 1u));
             VoodkaWaterColorV1 sceneColor{};
             if (!vk_water_sample_index8(&sceneView, palette, &sampler, sceneU,

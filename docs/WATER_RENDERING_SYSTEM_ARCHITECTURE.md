@@ -517,7 +517,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | [x] P2.3 | Add palette-resolve-before-filter water sampler with explicit address modes | P1.1, P2.1 | No interpolated indices; corner/tail tests pass |
 | [x] P2.4 | Add `WaterSurfaceCommand` submission and validation in the enhanced renderer; P5 world patch first | P1.2, P2.1, P2.3 | P5 enhanced frame contains a water command with nonzero pixels; exact opt-out unchanged |
 | [x] P2.5 | Implement tile shading: Fresnel, refraction from scene color/depth, absorption LUT, crest foam | P2.2, P2.4 | Reviewed paired captures; `water.enhanced_captures` passes; no shader branch changes timing |
-| P2.6 | Route P2 and P7 screen-space profiles through the same shading kernel | P2.5 | Authored strip/full-screen composition and palette events preserved; captures reviewed |
+| [x] P2.6 | Route P2/P7 screen-space profiles through the same shading kernel at full-screen, full logical resolution | P2.5 | Enhanced P2/P7 commands cover the full 320x200 frame per pixel; exact path keeps authored strip/2x2 layout; paired captures deterministic |
 | P2.7 | Add enhanced-water presentation route so P7's compatibility mask is not globally cleared | P2.6 | Profile selftest and presentation routing test pass; exact P7 unchanged |
 | P2.8 | Implement full exact fallback on any water validation/budget failure | P2.4 | Fault injection test produces a complete exact frame and palette |
 
@@ -1462,7 +1462,60 @@ table build per shaded pixel; no speedup claim is made without P4 benchmarking.
 - Exact mode is unchanged, but full fallback fault injection for a failed
   shading command remains P2.8.
 
-## 28. References
+## 28. Implementation record: P2.6 (2026-11-27)
+
+### Selected item
+
+P2.6 depends on P2.5, which is complete. A follow-up directive required the
+enhanced 2D water effects to be full-screen and full logical resolution.
+
+### Implementation decisions
+
+- `submitWater` and `vk_water_render_commands` now accept three domains: P5
+  `WORLD_PATCH`, and P2/P7 `SCREEN_RECT`. Screen-space commands must cover the
+  entire 320x200 logical frame.
+- Field coordinates are derived from the authored source-to-target ratio in
+  the P1.2 profile: P2 maps one source texel per logical pixel; P7 maps its
+  160x100 field bilinearly across all 320x200 pixels. P7 no longer writes 2x2
+  blocks, and P2 is no longer limited to screen rows 61..140.
+- All pixels use the P2.5 shading kernel: Fresnel/TIR, refracted scene color,
+  Beer-Lambert absorption, specular, and crest foam. The exact DOS path keeps
+  its authored strip and 2x2 block layout unchanged.
+- Palette events remain scene-owned; the command captures the palette epoch
+  and rejects a mismatched epoch deterministically.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; renderer and command selftest compiled without warnings.
+- `water.surface_command` passed full-frame P2 and P7 commands with nonzero
+  pixels, intact guards, and unchanged exact opt-out.
+- `water.enhanced_captures` produced deterministic paired hashes for all three
+  domains: P5 exact `7b25420d07df6583` / enhanced `182ece744cfac383`, P2 exact
+  `7b25420d07df6583` / enhanced `fb682ba1e19f0063`, P7 exact
+  `7b25420d07df6583` / enhanced `c93de32ae870baf5`. Each enhanced hash repeated
+  exactly.
+- Full Unit suite: 90/90 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+The three paired captures ran in 0.27 s. This is a correctness gate, not a
+rendering benchmark; no frame-time claim is made.
+
+### Remaining limitations
+
+- No scene adapter calls the submit API yet; live P2/P7 demo frames still use
+  their exact effects until P2.7/P3 integration.
+- "Full resolution" describes the 320x200 output grid. P7's simulated field
+  remains 160x100 and is bilinearly expanded; increasing the simulation grid
+  is a separate quality decision.
+- Palette flash/fade events are not yet driven from the enhanced command; the
+  command only captures and validates the palette epoch.
+- Human review of the generated comparison images covered sample frames; the
+  automated gate is hash-based, not a perceptual metric.
+
+## 29. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

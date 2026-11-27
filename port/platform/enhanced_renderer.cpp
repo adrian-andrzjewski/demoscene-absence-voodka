@@ -2466,10 +2466,15 @@ public:
         if (!activeFrame_ || worker != worker_ || !command ||
             options_.renderer != VK_ENHANCED_RENDERER_TILED)
             return 0;
+        const bool worldPatch = command->scene_id == VK_WATER_SCENE_P5 &&
+                                command->domain_kind == VK_WATER_DOMAIN_WORLD_PATCH;
+        const bool screenRect =
+            (command->scene_id == VK_WATER_SCENE_P2 ||
+             command->scene_id == VK_WATER_SCENE_P7) &&
+            command->domain_kind == VK_WATER_DOMAIN_SCREEN_RECT;
         if (command->version != VK_WATER_TYPES_VERSION_1 ||
             command->struct_size != VK_WATER_COMMAND_V1_SIZE ||
-            command->scene_id != VK_WATER_SCENE_P5 ||
-            command->domain_kind != VK_WATER_DOMAIN_WORLD_PATCH ||
+            (!worldPatch && !screenRect) ||
             command->palette_epoch != paletteEpoch_ ||
             !command->field || !command->source || !command->target ||
             command->clip_left >= command->clip_right ||
