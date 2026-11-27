@@ -1653,6 +1653,15 @@ target_compile_definitions(water_p5_bounds_selftest PRIVATE
 add_test(NAME water.p5_bounds COMMAND water_p5_bounds_selftest)
 set_tests_properties(water.p5_bounds PROPERTIES TIMEOUT 10)
 
+# Name the exact wrapped-picture addressing policies and measure how often
+# they leave their source assets; the enhanced policy must stay in range.
+add_executable(water_edge_policy_selftest
+    tools/validate/water_edge_policy_selftest.cpp)
+target_compile_definitions(water_edge_policy_selftest PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+add_test(NAME water.edge_policy COMMAND water_edge_policy_selftest)
+set_tests_properties(water.edge_policy PROPERTIES TIMEOUT 10)
+
 # Validation witness: validate the production NASM D3D11 service ABI,
 # palette/frame recording, readback diagnostics, and lifecycle state.
 add_executable(win32_d3d_dispatch_probe
@@ -2262,6 +2271,7 @@ set(VOODKA_UNIT_TESTS
     renderer.scanline_setup
     renderer.water_ripple_step
     water.p5_bounds
+    water.edge_policy
     win32.log_format
     win32.pause_abi
     demo.pause_reference
@@ -2426,7 +2436,8 @@ voodka_label_acceptance(math-kernel-equality
     swiatynia_city.world.crosscheck
     processorek_nevosolek.raster
     renderer.water_ripple_step
-    water.p5_bounds)
+    water.p5_bounds
+    water.edge_policy)
 
 # These tests compare complete indexed outputs across implementations or worker
 # schedules, including production P4 frames against the trace-paired C++ model.

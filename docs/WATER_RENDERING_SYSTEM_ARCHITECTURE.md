@@ -493,7 +493,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | P0.1 | Freeze exact P2/P5/P7 baselines including water sample IDs, full palettes, ModPos/VBL sidecars, and source binary hash | none | Repeated captures hash-match; fixture integrity test passes |
 | [x] P0.2 | Add canary guards around P5 `waterWorld` and both ripple pages; demonstrate current OOB addresses | P0.1 | Test reports the 256 B spill and 254 B halo reads; no uncontrolled memory access remains |
 | [x] P0.3 | Bound P5 output to the declared 256x256 texture and field reads to declared halos; keep in-bounds bytes identical | P0.1, P0.2 | Canaries unchanged; all in-range bytes match baseline; P5 exit cue reached |
-| P0.4 | Document explicit legacy edge policy for P2/P5 wrapped picture offsets; instrument frequency | P0.1 | No asset-exceeding read in enhanced profile; exact policy named and captured |
+| [x] P0.4 | Document explicit legacy edge policy for P2/P5 wrapped picture offsets; instrument frequency | P0.1 | No asset-exceeding read in enhanced profile; exact policy named and captured |
 | P0.5 | Capture multi-frame P5 mirror/water texture sequence to classify the OR accumulation | P0.1 | Sequence is reproducible and its exact operation is named in the profile |
 | P0.6 | Record baseline CPU time for existing P2/P5/P7 water passes without changing order | P0.1 | Repeatable median/p95 for copy, draw, mix, mirror, and recurrence; CPU/back-end recorded |
 
@@ -663,7 +663,71 @@ scene, not an isolated water pass.
 - Enhanced water shading (P2.1 onward) is not started. P0.3 makes the exact
   base memory-safe; it does not introduce enhanced water appearance.
 
-## 15. References
+## 15. Implementation record: P0.4 (2026-11-27)
+
+### Selected item
+
+P0.4 is the next highest-priority unimplemented row and depends only on the
+verified P0.1 baseline. It names the existing wrapped-picture address rules and
+measures their frequency without altering exact pixels.
+
+### Named policies
+
+- P2 exact: `LEGACY_WRAP16_ROW60_CLAMP`. The displaced row is clamped to
+  `[0,199]`, the picture pointer starts at row 60 of `absence.dat`, the column
+  uses the shifted horizontal gradient plus a per-column counter, and the
+  combined `row*320 + column` offset is wrapped modulo 65536 before the byte
+  read. The final address can exceed the 64000-byte asset while staying inside
+  the arena.
+- P5 exact: `LEGACY_WRAP16_TOROIDAL`. The shifted vertical and horizontal
+  gradients plus per-row/per-column counters form an index that is wrapped
+  modulo 65536 before reading the 16384-byte `do_water` asset.
+- Enhanced: `WRAP_MODULO_ASSET` for both profiles. The final address (P2) or
+  index (P5) is reduced modulo the declared asset byte count. This is the
+  bounded rule to be implemented by the P2.x enhanced sampler; P0.4 validates
+  the rule in a probe and does not change the current renderer.
+
+### Frequency instrumentation
+
+Added [`water_edge_policy_selftest.cpp`](../port/tools/validate/water_edge_policy_selftest.cpp)
+and CTest `water.edge_policy` (Unit, `math-kernel-equality`, 10 s timeout). The
+probe runs 32 deterministic frames of each int16 recurrence with injected
+impulses, then evaluates every draw cell's source address:
+
+| Profile | Samples | Legacy asset-exceeding | Rate | Enhanced asset-exceeding |
+|---|---:|---:|---:|---:|
+| P2 | 819,200 | 86,657 | 10.578% | 0 |
+| P5 | 524,288 | 92,105 | 17.568% | 0 |
+
+These are corpus measurements, not a claim about every possible ModPos or a
+substitute for scene captures.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; `water_edge_policy_selftest` compiled without warnings.
+- `ctest --test-dir port/build/Release -C Release -V -R "^water.edge_policy$"`
+  passed and printed both named policies and the table above.
+- Full Unit suite: 81/81 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+The probe ran in 0.19 s for 1.34 million sampled cells including both
+simulations. It is a correctness/frequency instrument, not a renderer
+benchmark; no frame-time claim is made.
+
+### Remaining limitations
+
+- `WRAP_MODULO_ASSET` is validated as a policy, not yet wired into enhanced
+  sampling (P3.3). The exact effect is unchanged.
+- The corpus uses deterministic synthetic impulses rather than captured field
+  pages, because the shipped frames store indexed pixels, not the int16 field
+  state. The reported rates characterize the probe, not a full playthrough.
+- P7 has picture mixing but no wrapped picture sample of this kind; it is out
+  of scope for this item.
+
+## 16. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

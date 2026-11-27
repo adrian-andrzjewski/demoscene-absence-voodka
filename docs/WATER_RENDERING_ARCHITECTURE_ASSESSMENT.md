@@ -225,6 +225,8 @@ The P5 draw masks the calculated picture offset with 0xFFFF before reading do_wa
 
 **Required resolution:** declare the asset extent and select an explicit legacy edge policy versus enhanced clamp/wrap/mirror sampling. Instrument how often the current P5 field produces indices >=16,384 before changing exact output.
 
+**Status (2026-11-27):** addressed by checklist item P0.4. The exact rule is named `LEGACY_WRAP16_TOROIDAL`; a deterministic probe corpus produced 92,105 asset-exceeding indices out of 524,288 samples (17.568%). The enhanced rule is `WRAP_MODULO_ASSET` and stayed in range for every sample.
+
 ### P2: shared P2/P7 page counter differs from original state ownership
 
 The original P2 wrapper declares its own page counter in [CODE/P2/WATER/WATER](../demoscene-absence-voodka-master/CODE/P2/WATER/WATER#L5-L12); original P7 declares its own counter in [P7.AS^](../demoscene-absence-voodka-master/CODE/P7/P7.AS%5E#L20-L30). The port instead places one global nPage in [shared_water/water_state.asm](../port/demo/voodka/scenes/shared_water/water_state.asm#L1-L16), and both P2 and P7 consume it. P7 re-seeds page one for each phase but does not visibly reset the shared page counter at scene entry.
@@ -238,6 +240,8 @@ The shared-state comment says the counter is shared to preserve parity/allocatio
 The P2 port clamps the displaced row, but wraps the combined row/column picture offset to 16 bits and starts the source pointer at row 60 ([reflective_floor_water.inc](../port/demo/voodka/scenes/p2/reflective_floor_water.inc#L16-L21), [sample path](../port/demo/voodka/scenes/p2/reflective_floor_water.inc#L164-L187)). The address remains inside the 64 MiB arena but can exceed the 64,000-byte absence.dat asset. This is a preserved legacy-style adjacent-memory read for extreme gradients, not a bounded image sample. The port's documented clamp already changes behavior where the original read undefined adjacent DOS memory ([KNOWN_DIFFERENCES.md](KNOWN_DIFFERENCES.md#L397-L400)).
 
 For exact compatibility, keep the current behavior as an explicitly named boundary policy and retain capture evidence. For enhanced water, use a bounded sampler and a selected clamp, wrap, mirror, or border color mode.
+
+**Status (2026-11-27):** addressed by checklist item P0.4. The exact rule is named `LEGACY_WRAP16_ROW60_CLAMP`; the probe measured 86,657 asset-exceeding addresses out of 819,200 samples (10.578%). The enhanced rule `WRAP_MODULO_ASSET` produced zero out-of-asset addresses.
 
 ### P5: duplicate gradient calculations in the draw hot loop
 
