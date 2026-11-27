@@ -117,6 +117,7 @@ No existing source file is moved; new modules are added beside their owner's cur
 | `port/engine/core/water/water_gerstner.h/.cpp` | Engine | Wave component tables, constraints, height/gradient/Jacobian evaluation (P2.2 implemented) |
 | `port/engine/core/water/water_spectrum.h/.cpp` | Engine | Optional FFT provider: plan, twiddles, spectrum evolution, inverse transform, spectral derivatives |
 | `port/engine/core/water/water_geometry.h/.cpp` | Engine | Parametric surface patch, screen-space error LOD, crack-free refinement, UV generation |
+| `port/engine/core/water/water_sampler.h/.cpp` | Engine | INDEX8 palette-resolve-before-filter sampler with address modes (P2.3 implemented) |
 | `port/engine/core/water/water_shading.h/.cpp` | Engine | Pure per-pixel shading functions (Fresnel, Beer-Lambert, foam, caustics sampling) |
 | `port/engine/core/water/water_simd.h` + `water_*_sse2.cpp` / `water_*_avx2.cpp` | Engine | Row kernels selected once per pass; scalar oracle stays authoritative |
 | `port/platform/water_renderer.h/.cpp` | Platform | Frame-owned buffers, tile integration, reflection/refraction targets, sampling adapters, composition into working color, budget/fallback |
@@ -513,7 +514,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 |---|---|---|---|
 | [x] P2.1 | Implement float field state, ping-pong, halo, drop kernel, and fixed-step accumulator | P1.4 | `water.field_step` passes 10k-step stability and analytic impulse checks |
 | [x] P2.2 | Implement Gerstner table, gradients, steepness/Jacobian guard | P1.4 | `water.gerstner` passes derivative and invariant checks |
-| P2.3 | Add palette-resolve-before-filter water sampler with explicit address modes | P1.1, P2.1 | No interpolated indices; corner/tail tests pass |
+| [x] P2.3 | Add palette-resolve-before-filter water sampler with explicit address modes | P1.1, P2.1 | No interpolated indices; corner/tail tests pass |
 | P2.4 | Add `WaterSurfaceCommand` submission and validation in the enhanced renderer; P5 world patch first | P1.2, P2.1, P2.3 | P5 enhanced frame contains a water command with nonzero pixels; exact opt-out unchanged |
 | P2.5 | Implement tile shading: Fresnel, refraction from scene color/depth, absorption LUT, crest foam | P2.2, P2.4 | Reviewed paired captures; `water.enhanced_captures` passes; no shader branch changes timing |
 | P2.6 | Route P2 and P7 screen-space profiles through the same shading kernel | P2.5 | Authored strip/full-screen composition and palette events preserved; captures reviewed |
@@ -1259,7 +1260,64 @@ belongs to P4.
 - FFT superposition and normals from the field are separate later work; this
   item covers only analytic Gerstner components.
 
-## 25. References
+## 25. Implementation record: P2.3 (2026-11-27)
+
+### Selected item
+
+P2.3 depends on P1.1 and P2.1, both complete. It adds the bounded INDEX8
+sampling policy required before enhanced water shading can use authored
+palette assets.
+
+### Implementation decisions
+
+- Added [`water_sampler.h/.cpp`](../port/engine/core/water/water_sampler.h)
+  with a 28-byte versioned config, a 12-byte working-color record, and a
+  `VoodkaWaterSourceViewV1` input from P1.1.
+- Palette entries are converted from 6-bit DAC to display color
+  `(v*255+31)/63 / 255`, optionally decoded to linear sRGB. Every tap is
+  resolved to color **before** bilinear combination; palette indices are never
+  interpolated.
+- Address modes are explicit: clamp, wrap, mirror, zero/border, and
+  `WRAP_MODULO_ASSET` (treated as 2D wrap for indexed source views). Nearest
+  and bilinear filters are supported.
+- Every tap validates `row*stride + column` against the declared allocation;
+  invalid views, non-finite coordinates, and invalid configs return a
+  deterministic status and leave the caller's color unchanged.
+
+### Review corrections
+
+- The sampler initially indexed the `void* pixels` field directly; it now
+  casts to `const uint8_t*` after validation.
+- The test fixture wrote row padding past its declared allocation, corrupting
+  its own guard bytes; the fixture now leaves the final row's trailing bytes
+  as untouched guards.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; the new module and selftest compiled without warnings.
+- `water.sampler` passed resolve-before-filter comparison at a fractional
+  coordinate (including a check that index interpolation would differ), all
+  five address modes at a negative corner, display/linear color conversion,
+  stride/allocation rejection, and guard/padding byte preservation.
+- Full Unit suite: 87/87 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+`water.sampler` ran in 0.02 s for all analytic and guard checks. This is a
+correctness probe, not a shading benchmark; SIMD sampling belongs to P4.
+
+### Remaining limitations
+
+- No bicubic, anisotropic, or mip sampling yet; bilinear is the enhanced
+  baseline required by the architecture.
+- No scene or enhanced-renderer integration until P2.4; the sampler is a
+  reusable pure module today.
+- Border color is assumed to already be expressed in the selected color
+  space; callers must convert authored border colors accordingly.
+
+## 26. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
