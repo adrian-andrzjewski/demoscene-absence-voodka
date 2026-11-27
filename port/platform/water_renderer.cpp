@@ -3,6 +3,7 @@
 #include "../demo/voodka/reference/water_scene_profiles.h"
 #include "../engine/core/water/water_sampler.h"
 #include "../engine/core/water/water_shading.h"
+#include "../engine/core/water/water_reflection.h"
 
 #include <algorithm>
 #include <array>
@@ -129,6 +130,36 @@ uint32_t renderCommand(const VoodkaWaterSurfaceCommandV1* command,
                                   lutBlue.data(),
                                   VK_WATER_ABSORPTION_LUT_ENTRIES);
 
+    std::array<uint8_t, VK_WATER_REFLECTION_TARGET_BYTES> reflection{};
+    bool reflectionReady = false;
+    if ((command->flags & VK_WATER_COMMAND_FLAG_REFLECTION) != 0) {
+        VoodkaWaterReflectionConfigV1 reflectionConfig{};
+        reflectionConfig.version = VK_WATER_REFLECTION_CONFIG_VERSION_1;
+        reflectionConfig.struct_size = VK_WATER_REFLECTION_CONFIG_V1_SIZE;
+        reflectionConfig.source_width =
+            static_cast<uint16_t>(frameWidth / rasterScale);
+        reflectionConfig.source_height =
+            static_cast<uint16_t>(frameHeight / rasterScale);
+        reflectionConfig.source_stride = framePitch;
+        reflectionConfig.source_allocation = static_cast<uint32_t>(
+            static_cast<std::size_t>(frameHeight) * framePitch);
+        reflectionConfig.horizon_row = reflectionConfig.source_height / 2u;
+        reflectionReady = vk_water_reflection_generate(
+                              &reflectionConfig, indexed, reflection.data()) == 1;
+    }
+    VoodkaWaterSourceViewV1 reflectionView{};
+    reflectionView.version = VK_WATER_TYPES_VERSION_1;
+    reflectionView.struct_size = VK_WATER_SOURCE_VIEW_V1_SIZE;
+    reflectionView.pixel_format = VK_WATER_PIXEL_FORMAT_INDEX8;
+    reflectionView.address_mode = VK_WATER_BORDER_CLAMP;
+    reflectionView.width = VK_WATER_REFLECTION_TARGET_WIDTH;
+    reflectionView.height = VK_WATER_REFLECTION_TARGET_HEIGHT;
+    reflectionView.row_stride_bytes = VK_WATER_REFLECTION_TARGET_WIDTH;
+    reflectionView.allocation_bytes = VK_WATER_REFLECTION_TARGET_BYTES;
+    reflectionView.pixels = reflection.data();
+    reflectionView.palette_identity = 1;
+    reflectionView.palette_epoch = static_cast<uint32_t>(paletteEpoch);
+
     const uint32_t left = command->clip_left;
     const uint32_t top = command->clip_top;
     const uint32_t right = command->clip_right;
@@ -208,9 +239,28 @@ uint32_t renderCommand(const VoodkaWaterSurfaceCommandV1* command,
             input.scene_r = sceneColor.r;
             input.scene_g = sceneColor.g;
             input.scene_b = sceneColor.b;
-            input.reflection_r = static_cast<float>(paletteChannel(palette, 255u, 0));
-            input.reflection_g = static_cast<float>(paletteChannel(palette, 255u, 1));
-            input.reflection_b = static_cast<float>(paletteChannel(palette, 255u, 2));
+            VoodkaWaterColorV1 reflectionColor{};
+            if (reflectionReady) {
+                const double reflectionU =
+                    std::clamp(static_cast<double>(sceneBaseX) / 2.0, 0.0,
+                               static_cast<double>(reflectionView.width - 1u));
+                const double reflectionV =
+                    std::clamp(static_cast<double>(sceneBaseY) / 2.0, 0.0,
+                               static_cast<double>(reflectionView.height - 1u));
+                if (!vk_water_sample_index8(&reflectionView, palette, &sampler,
+                                            reflectionU, reflectionV,
+                                            &reflectionColor))
+                    return 0;
+            } else {
+                reflectionColor = {
+                    static_cast<float>(paletteChannel(palette, 255u, 0)),
+                    static_cast<float>(paletteChannel(palette, 255u, 1)),
+                    static_cast<float>(paletteChannel(palette, 255u, 2)),
+                };
+            }
+            input.reflection_r = reflectionColor.r;
+            input.reflection_g = reflectionColor.g;
+            input.reflection_b = reflectionColor.b;
             input.depth = static_cast<float>(
                 std::clamp(1.0 + center * 0.02, 0.1, 4.0));
             const double slope =

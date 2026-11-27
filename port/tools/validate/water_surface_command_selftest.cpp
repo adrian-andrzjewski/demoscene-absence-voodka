@@ -260,6 +260,8 @@ bool renderPaired(bool withWater, uint16_t scene, uint16_t domain,
         VoodkaWaterSurfaceCommandV1 command = makeCommand(
             field.data(), source.data(), surface.pixels, epoch, scene, domain,
             0, static_cast<uint16_t>(top), 320, static_cast<uint16_t>(bottom));
+        if (scene == VK_WATER_SCENE_P5)
+            command.flags = VK_WATER_COMMAND_FLAG_REFLECTION;
         if (!expect(vk_enhanced_submit_water_v1(surface.worker.get(), &command) == 1,
                     "capture water command rejected"))
             return false;

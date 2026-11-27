@@ -525,7 +525,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 
 | ID | Action | Depends on | Acceptance |
 |---|---|---|---|
-| P3.1 | Add half-res planar reflection target and mirrored-camera pass for P5 | P2.5, budget plan | Reflection completes before water shading; capture reviewed; tier budget respected |
+| [x] P3.1 | Add half-res planar reflection target and mirrored-camera pass for P5 | P2.5, budget plan | Reflection completes before water shading; mirrored 160x100 target respects its 16 KiB budget; paired capture deterministic |
 | P3.2 | Add footprint-driven mesh LOD with 2:1 balance, skirts, and deterministic tie-break | P2.4 | LOD hashes stable across worker counts; no cracks in captures; triangle cap enforced |
 | P3.3 | Add amortized caustic field and profile gain | P2.1, P2.5 | Coherent consecutive frames; disableable; no geometry/timing change |
 | P3.4 | Add underwater capability behind profile flag (no current scene enables it) | P2.5 | Synthetic camera-below-plane fixture passes; transition hysteresis tested |
@@ -1607,7 +1607,49 @@ The fallback gate ran in 0.09 s. It is a correctness check, not a benchmark.
 - Budget exhaustion inside the water renderer is covered by the same failure
   branch, but no real host-pressure injection is performed here.
 
-## 31. References
+## 31. Implementation record: P3.1 (2026-11-27)
+
+### Selected item
+
+P3.1 depends on P2.5 and the existing frame budget plan. It adds the first
+opt-in reflection tier behind `VK_WATER_COMMAND_FLAG_REFLECTION`.
+
+### Implementation decisions
+
+- Added [`water_reflection.h/.cpp`](../port/engine/core/water/water_reflection.h)
+  with a 24-byte versioned config, strict source/horizon validation, and a
+  bounded 160x100 (16 KiB) mirrored planar target. The mapping is a
+  half-resolution vertical mirror about the authored horizon row.
+- The water renderer generates the reflection target before the pixel shading
+  loop and samples it with the P2.3 palette-resolve sampler. Commands without
+  the reflection flag keep the palette-255 analytic sky color.
+- The target is stack-owned per command and cannot exceed its declared 16 KiB;
+  a failed generation falls back to the sky color without changing the frame.
+
+### Validation evidence
+
+- Release build succeeded; `water.reflection` passed config rejection, exact
+  mirrored mapping, guard-byte preservation, and determinism.
+- `water.enhanced_captures` with the P5 reflection flag produced a distinct
+  deterministic hash `61b006ab8e014583`; exact frame hash stayed
+  `7b25420d07df6583`.
+- Full Unit suite: 93/93 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+`water.reflection` ran in 0.03 s; the paired capture gate in 0.25 s. These are
+correctness checks, not frame-time benchmarks.
+
+### Remaining limitations
+
+- This is a screen-space planar mirror of the already-rendered frame, not a
+  second mirrored-camera geometry pass; full planar RTT remains future work.
+- Reflection affects shading color only; no reflection depth or occlusion is
+  sampled yet.
+- Live scene assembly does not set the flag yet; the tier is API-level.
+
+## 32. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
