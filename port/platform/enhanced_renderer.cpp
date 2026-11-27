@@ -1755,6 +1755,22 @@ public:
             return VK_ENHANCED_PRESENTATION_FALLBACK;
         }
 
+        if (enhancedFrameReady_ && waterSubmitted_) {
+            enhancedFrameReady_ = false;
+            if (!indexedFrame || !paletteRgb6 || rowStride < kLogicalWidth ||
+                std::memcmp(framePaletteRgb6_.data(), paletteRgb6,
+                            framePaletteRgb6_.size()) != 0) {
+                discardPendingLegacySprites();
+                return VK_ENHANCED_PRESENTATION_FALLBACK;
+            }
+            if (applyPendingLegacySprites()) {
+                rgbaFrameReady_ = outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 &&
+                                  !rgbaOutput_.empty();
+                return VK_ENHANCED_PRESENTATION_ENHANCED_WATER;
+            }
+            retainPendingGenericSprites();
+        }
+
         if (enhancedFrameReady_) {
             enhancedFrameReady_ = false;
             if (canPresentEnhancedFrame(indexedFrame, rowStride,
@@ -1762,7 +1778,9 @@ public:
                 if (applyPendingLegacySprites()) {
                     rgbaFrameReady_ = outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 &&
                                       !rgbaOutput_.empty();
-                    return VK_ENHANCED_PRESENTATION_GEOMETRY;
+                    return waterSubmitted_
+                               ? VK_ENHANCED_PRESENTATION_ENHANCED_WATER
+                               : VK_ENHANCED_PRESENTATION_GEOMETRY;
                 }
             }
             retainPendingGenericSprites();
@@ -2196,6 +2214,7 @@ public:
         discardPendingLegacySprites();
         sceneFrameContractActive_ = false;
         waterCommands_.clear();
+        waterSubmitted_ = false;
         projectedSceneProfile_ = nullptr;
         cameraProjectionActive_ = false;
         cameraDepthScale_ = 1.0;
@@ -2483,6 +2502,7 @@ public:
             command->clip_bottom > height_ / rasterScale_)
             return 0;
         waterCommands_.push_back(*command);
+        waterSubmitted_ = true;
         return 1;
     }
 
@@ -8744,6 +8764,7 @@ private:
     uint64_t generatedMipCacheHits_ = 0;
     std::vector<Command> commands_;
     std::vector<VoodkaWaterSurfaceCommandV1> waterCommands_;
+    bool waterSubmitted_ = false;
     std::vector<PreparedPrimitive> prepared_;
     std::vector<TriangleRasterSetup> triangleSetups_;
     std::vector<uint8_t> color_;

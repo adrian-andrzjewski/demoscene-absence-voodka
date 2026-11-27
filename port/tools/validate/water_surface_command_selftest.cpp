@@ -1,4 +1,5 @@
 #include "enhanced_renderer.h"
+#include "demo_scene_ids.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -306,16 +307,68 @@ bool testPairedCaptures() {
     return true;
 }
 
+bool testPresentationRoute() {
+    const VoodkaRenderIndexedCompatibilityProfileV1* profile =
+        vk_render_get_indexed_compatibility_profile_v1(VK_RENDER_SCENE_P7);
+    if (!expect(profile != nullptr, "P7 compatibility profile missing") ||
+        !expect((profile->indexed_effect_mask &
+                 VK_RENDER_INDEXED_EFFECT_WATER_SIMULATION) != 0,
+                "P7 water compatibility flag was cleared"))
+        return false;
+
+    Surface surface;
+    VoodkaEnhancedRendererOptions config{VK_ENHANCED_RENDERER_TILED, 1, 0,
+                                         VK_ENHANCED_FILTER_NEAREST, 1,
+                                         VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    if (!expect(configure(config), "route configure failed") ||
+        !expect(vk_enhanced_begin_frame(&surface.frame, surface.worker.get()) == 1,
+                "route begin frame failed"))
+        return false;
+    const uint64_t epoch = vk_enhanced_get_palette_epoch();
+    std::vector<float> field;
+    std::vector<uint8_t> source;
+    fillSceneBuffers(VK_WATER_SCENE_P7, field, source);
+    VoodkaWaterSurfaceCommandV1 command = makeCommand(
+        field.data(), source.data(), surface.pixels, epoch, VK_WATER_SCENE_P7,
+        VK_WATER_DOMAIN_SCREEN_RECT, 0, 0, 320, 200);
+    if (!expect(vk_enhanced_submit_water_v1(surface.worker.get(), &command) == 1,
+                "route water command rejected"))
+        return false;
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    const uint32_t route = vk_enhanced_prepare_present_frame_v1(
+        surface.pixels, kPitch, g_palette, profile);
+    if (!expect(route == VK_ENHANCED_PRESENTATION_ENHANCED_WATER,
+                "water frame did not use the enhanced-water route"))
+        return false;
+
+    Surface plain;
+    if (!expect(vk_enhanced_begin_frame(&plain.frame, plain.worker.get()) == 1,
+                "plain begin frame failed"))
+        return false;
+    vk_enhanced_end_frame(&plain.frame, plain.worker.get());
+    const uint32_t plainRoute = vk_enhanced_prepare_present_frame_v1(
+        plain.pixels, kPitch, g_palette, profile);
+    if (!expect(plainRoute == VK_ENHANCED_PRESENTATION_GEOMETRY ||
+                    plainRoute == VK_ENHANCED_PRESENTATION_COMPATIBILITY,
+                "non-water frame routing changed"))
+        return false;
+    std::printf("water.presentation_route: P7 mask retained, water=%u plain=%u\n",
+                route, plainRoute);
+    return true;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     const bool captures = argc > 1 && std::strcmp(argv[1], "--captures") == 0;
+    const bool routing = argc > 1 && std::strcmp(argv[1], "--routing") == 0;
     for (uint32_t i = 0; i < 256; ++i) {
         g_palette[i * 3u] = static_cast<uint8_t>(i % 64u);
         g_palette[i * 3u + 1u] = static_cast<uint8_t>((i * 17u) % 64u);
         g_palette[i * 3u + 2u] = static_cast<uint8_t>((i * 31u) % 64u);
     }
     if (captures) return testPairedCaptures() ? 0 : 1;
+    if (routing) return testPresentationRoute() ? 0 : 1;
     if (!testTiledWaterCommand()) return 1;
     if (!testScreenSpaceCommand(VK_WATER_SCENE_P2, 0, 200)) return 1;
     if (!testScreenSpaceCommand(VK_WATER_SCENE_P7, 0, 200)) return 1;

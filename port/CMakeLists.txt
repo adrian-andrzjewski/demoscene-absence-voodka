@@ -1758,6 +1758,7 @@ add_executable(water_surface_command_selftest
     engine/core/water/water_sampler.cpp
     engine/core/water/water_shading.cpp
     demo/voodka/reference/water_scene_profiles.cpp
+    demo/voodka/reference/scene_indexed_compatibility_profile.cpp
     demo/voodka/reference/scene_geometry_policy.cpp
     platform/aa_post_filter.cpp
     demo/voodka/reference/projected_scene_profile.cpp
@@ -1779,6 +1780,9 @@ set_tests_properties(water.surface_command PROPERTIES TIMEOUT 30)
 add_test(NAME water.enhanced_captures
          COMMAND water_surface_command_selftest --captures)
 set_tests_properties(water.enhanced_captures PROPERTIES TIMEOUT 30)
+add_test(NAME water.presentation_route
+         COMMAND water_surface_command_selftest --routing)
+set_tests_properties(water.presentation_route PROPERTIES TIMEOUT 30)
 
 # Immutable P2/P5/P7 water scene profiles with authored extents and drop rules.
 add_executable(water_scene_profiles_selftest
@@ -2418,6 +2422,7 @@ set(VOODKA_UNIT_TESTS
     water.shading
     water.surface_command
     water.enhanced_captures
+    water.presentation_route
     win32.log_format
 
 
@@ -2595,7 +2600,8 @@ voodka_label_acceptance(math-kernel-equality
     water.sampler
     water.shading
     water.surface_command
-    water.enhanced_captures)
+    water.enhanced_captures
+    water.presentation_route)
 
 # These tests compare complete indexed outputs across implementations or worker
 # schedules, including production P4 frames against the trace-paired C++ model.

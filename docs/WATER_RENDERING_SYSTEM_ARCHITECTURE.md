@@ -518,7 +518,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | [x] P2.4 | Add `WaterSurfaceCommand` submission and validation in the enhanced renderer; P5 world patch first | P1.2, P2.1, P2.3 | P5 enhanced frame contains a water command with nonzero pixels; exact opt-out unchanged |
 | [x] P2.5 | Implement tile shading: Fresnel, refraction from scene color/depth, absorption LUT, crest foam | P2.2, P2.4 | Reviewed paired captures; `water.enhanced_captures` passes; no shader branch changes timing |
 | [x] P2.6 | Route P2/P7 screen-space profiles through the same shading kernel at full-screen, full logical resolution | P2.5 | Enhanced P2/P7 commands cover the full 320x200 frame per pixel; exact path keeps authored strip/2x2 layout; paired captures deterministic |
-| P2.7 | Add enhanced-water presentation route so P7's compatibility mask is not globally cleared | P2.6 | Profile selftest and presentation routing test pass; exact P7 unchanged |
+| [x] P2.7 | Add enhanced-water presentation route so P7's compatibility mask is not globally cleared | P2.6 | Profile selftest and presentation routing test pass; exact P7 unchanged |
 | P2.8 | Implement full exact fallback on any water validation/budget failure | P2.4 | Fault injection test produces a complete exact frame and palette |
 
 ### P3 — Enhanced Quality tiers
@@ -1515,7 +1515,62 @@ rendering benchmark; no frame-time claim is made.
 - Human review of the generated comparison images covered sample frames; the
   automated gate is hash-based, not a perceptual metric.
 
-## 29. References
+## 29. Implementation record: P2.7 (2026-11-27)
+
+### Selected item
+
+P2.7 depends on P2.6, which is complete. It adds a presentation route for
+frames containing enhanced water commands without changing P7's source-owned
+compatibility mask.
+
+### Implementation decisions
+
+- Added `VK_ENHANCED_PRESENTATION_ENHANCED_WATER = 4` and a per-frame
+  `waterSubmitted_` flag set only when `vk_enhanced_submit_water_v1` collects a
+  valid command and cleared at frame begin.
+- `preparePresentFrame_v1` now has a dedicated enhanced-water branch before
+  the geometry and compatibility paths. It validates the framebuffer and
+  palette, applies pending legacy sprites, and returns `ENHANCED_WATER`.
+  Non-water frames keep `GEOMETRY`/`COMPATIBILITY` behavior.
+- P7's `VK_RENDER_INDEXED_EFFECT_WATER_SIMULATION` bit remains set. No profile
+  table, validation mask, or exact scene code was changed.
+
+### Review corrections
+
+- The first implementation returned `COMPATIBILITY` for water frames in
+  indexed output mode because `canPresentEnhancedFrame` relies on an expected
+  indexed snapshot that is initialized only for RGBA output. The dedicated
+  water branch removes that dependency while keeping palette and sprite checks.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; renderer, profile, and routing test compiled without warnings.
+- `water.presentation_route` confirmed the P7 compatibility mask still
+  contains the water bit, a tiled P7 water frame returns route 4, and a
+  non-water frame does not.
+- `renderer_contract.compatibility_profile`, `enhanced_renderer.unit`,
+  `enhanced_renderer.parallel`, `water.surface_command`, and
+  `water.enhanced_captures` all passed.
+- Full Unit suite: 91/91 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+The routing test ran in 0.09 s. It is a contract check, not a presentation
+benchmark; no frame-time claim is made.
+
+### Remaining limitations
+
+- No live scene adapter calls the water command yet, so the shipped P7 path
+  remains exact and the new route is currently exercised only through the
+  renderer API.
+- The water route validates the captured palette epoch but does not drive
+  mid-frame palette flashes; that remains scene-owned work.
+- Sprite handling uses the existing pending-sprite application path; a
+  water-specific sprite epoch fixture is not part of this item.
+
+## 30. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
