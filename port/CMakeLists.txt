@@ -1645,6 +1645,14 @@ add_test(NAME renderer.water_ripple_step
          COMMAND renderer_water_ripple_step_selftest)
 set_tests_properties(renderer.water_ripple_step PROPERTIES TIMEOUT 10)
 
+# Prove the current P5 water texture/page addressing defects with canary-backed
+# buffers and verify that a guarded traversal stays inside declared extents.
+add_executable(water_p5_bounds_selftest tools/validate/water_p5_bounds_selftest.cpp)
+target_compile_definitions(water_p5_bounds_selftest PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+add_test(NAME water.p5_bounds COMMAND water_p5_bounds_selftest)
+set_tests_properties(water.p5_bounds PROPERTIES TIMEOUT 10)
+
 # Validation witness: validate the production NASM D3D11 service ABI,
 # palette/frame recording, readback diagnostics, and lifecycle state.
 add_executable(win32_d3d_dispatch_probe
@@ -2253,6 +2261,7 @@ set(VOODKA_UNIT_TESTS
     renderer_contract.compatibility_profile
     renderer.scanline_setup
     renderer.water_ripple_step
+    water.p5_bounds
     win32.log_format
     win32.pause_abi
     demo.pause_reference
@@ -2416,7 +2425,8 @@ voodka_label_acceptance(math-kernel-equality
     swiatynia_city.path.crosscheck
     swiatynia_city.world.crosscheck
     processorek_nevosolek.raster
-    renderer.water_ripple_step)
+    renderer.water_ripple_step
+    water.p5_bounds)
 
 # These tests compare complete indexed outputs across implementations or worker
 # schedules, including production P4 frames against the trace-paired C++ model.

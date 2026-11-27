@@ -1,0 +1,611 @@
+# Unified CPU Water System Architecture (Enhanced Renderer)
+
+- **Document type:** architecture and implementation plan. No implementation was performed for this document; no source files were changed.
+- **Date:** 2026-11-27
+- **Scope:** the enhanced (`VOODKA_REFERENCE.exe`) CPU renderer and the three water effects in P2/P5/P7. The shipped `VOODKA.exe` and the classic exact path are explicitly out of scope for behavior changes.
+- **Evidence base:** source inspection of the current port, the existing water assessment, the enhanced renderer, and the validation infrastructure. Performance figures below are **analytic cost estimates and design budgets**, not measurements; every claim of that kind is labeled.
+
+## 1. Executive decision
+
+VOODKA does not need a general-purpose fluid simulator. It needs one **reusable CPU water subsystem with three authored profiles** and a strict compatibility boundary:
+
+1. **Exact profile (unchanged).** Keep the current signed-16 ripple recurrence, byte-level drop writes, palette-index arithmetic, page cadence, and ModPos gates in NASM. This is the only path in the shipped executable.
+2. **Enhanced Core profile (new default in enhanced mode).** One signed/floating height-field solver, analytic Gerstner superposition, typed resource views, palette-resolve-before-filter sampling, Fresnel/refraction shading in linear light, and depth-aware compositing. P2/P5/P7 submit one water command type with scene-authored profiles; they no longer own independent simulation code.
+3. **Enhanced Quality tiers (opt-in, measured).** Adaptive water geometry LOD for P5, half-resolution planar reflection, procedural caustics, and an optional FFT spectrum provider. Each tier is admitted only when it passes a visual gate and a measured per-pass cost gate.
+
+The FFT ocean simulation is **not** the default. At 320x200 logical resolution, with three small authored effects and a 70 Hz retrace-paced timeline, a 2D spectral transform per frame is not justified by visual benefit. It is specified as a bounded, optional provider for the P5 open-water surface, admitted only by measurement (Section 5.4).
+
+The single most important architectural rule is that **water behavior is data, not scene code**: field extents, strides, border policy, damping, drop pattern, tick cadence, source/target formats, palette policy, and shading tier live in a versioned profile. A scene may choose a profile; it may not bypass resource validation or invent a private simulation.
+
+## 2. Current implementation assessment
+
+### 2.1 What exists today
+
+| Scene | Effect today | Simulation | Output | Enhanced involvement |
+|---|---|---|---|---|
+| P2 swiatynia city | 320x80 screen-space displaced picture strip over a copied 320x200 backdrop | 320x200 int16 pages, stride 640 B, interior 318x80 at word 321, damping shift 6 | Opaque indexed pixels; `(source_index * intensity) >> 8` | World geometry only; water is NASM; static pass metadata exists |
+| P5 torus ustep village | 128x128 ripple field writes a 256x256 indexed texture; screen crop is OR-masked into that texture | 128x128 int16 pages, stride 256 B, interior 126x126 at word 129, damping shift 6 | Indexed texture sampled by the world water polygon via `textury[0]` | World geometry only; water/mirror are NASM; static pass metadata exists |
+| P7 gratki + woda | 160x100 ripple field; 2x2 output blocks over 320x200; seven phase image/palette pairs | 160x100 int16 pages, stride 320 B, interior 158x98 at word 161, damping shift 4 | Opaque indexed pixels; same index-brightness multiply | Compatibility presentation; only the phase mixer has a scalar/AVX2 path |
+
+Sources: P2 [`temple_city_scene.asm`](../port/demo/voodka/scenes/p2/temple_city_scene.asm#L723-L796) and [`reflective_floor_water.inc`](../port/demo/voodka/scenes/p2/reflective_floor_water.inc#L53-L211); P5 [`torus_village_scene.asm`](../port/demo/voodka/scenes/p5/torus_village_scene.asm#L347-L517) and [`water_texture_ripple.inc`](../port/demo/voodka/scenes/p5/water_texture_ripple.inc#L40-L215); P7 [`water_ripple_scene.asm`](../port/demo/voodka/scenes/p7/water_ripple_scene.asm#L53-L245) and [`water_ripple.inc`](../port/demo/voodka/scenes/p7/water_ripple.inc#L28-L196).
+
+The only shared simulation primitive is [`water_ripple_step.inc`](../port/engine/core/render/water_ripple_step.inc#L1-L23), a NASM inline macro:
+
+```text
+s   = wrap16(up + down + left + right)
+v   = wrap16((s >>a 1) - old_center)       ; arithmetic shift, 16-bit wrap
+new = wrap16(v - (v >>a damping_shift))
+```
+
+P2/P5 use damping shift 6; P7 uses 4. The macro deliberately leaves page selection, traversal, bounds, and border handling to each call site. This is necessary for exact parity and is the root cause of the duplication: the three scenes independently own drop cursors, page counters, clipping, source addressing, and shading.
+
+`shared_water/water_state.asm` holds four 32-bit arena offsets (`_obrazek`, `_bufor1`, `_bufor2`, `nPage`) used as sequential scene storage slots, not as an owning interface. P2 and P7 share `nPage`; P5 owns a private page counter ([`water_state.asm`](../port/demo/voodka/scenes/shared_water/water_state.asm#L1-L16), [`water_texture_ripple.inc`](../port/demo/voodka/scenes/p5/water_texture_ripple.inc#L28)). No scene resets those slots at entry.
+
+### 2.2 Integration with the enhanced renderer
+
+- The enhanced renderer has **only triangle and point commands**; there is no effect command execution path ([`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp#L417-L445), `submit*` entries at `:2459-2842`).
+- `VK_RENDER_PASS_OP_WATER_DRAW`, `MIRROR_BAKE`, and `RIPPLE_UPDATE` exist as enum values in [`demo_render_contract.h`](../port/demo/voodka/render/demo_render_contract.h#L55-L69) and are emitted only by the static [`scene_pass_plan.cpp`](../port/demo/voodka/reference/scene_pass_plan.cpp#L161-L380). Validation tools consume them; runtime code does not.
+- `VoodkaRenderEffect` is consumed only by P6/P7 scene assembly, not by C++ dispatch. P7's `VK_RENDER_INDEXED_EFFECT_WATER_SIMULATION` bit is used for presentation routing ([`scene_indexed_compatibility_profile.cpp`](../port/demo/voodka/reference/scene_indexed_compatibility_profile.cpp#L53-L66)).
+- The shipped exact product links no-op enhanced stubs ([`enhanced_renderer_stub.asm`](../port/demo/voodka/compatibility/enhanced_renderer_stub.asm#L44-L52)). Any new enhanced water entry point is therefore reference-only by construction.
+- The enhanced renderer already owns the machinery a water subsystem needs: 16x16 tile bins with stable submission order ([`enhanced_tile_binner.h`](../port/platform/enhanced_tile_binner.h#L20-L127)), a bounded `TileExecutor` pool ([`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp#L1111-L1235)), a float inverse-depth surface allocated on demand (`:5102-L5160`), palette-resolve-before-filter sampling (`:6721-L6751`), a 96 MiB frame-storage budget with `FrameStoragePlan` (`:3919-L4053`), and a full exact fallback that replays untouched indexed commands (`:4555-L4561`).
+- The sprite compositor resolves into the completed scene after geometry and before post-filter/present ([`software_sprite_compositor.h`](../port/engine/core/render/software_sprite_compositor.h#L225-L363)). Water must join that ordered color pipeline, not write the indexed target directly in enhanced mode.
+
+### 2.3 Defects and limits the architecture must not inherit
+
+These are source-confirmed properties of the current exact implementation; they are a separate safety track and must not be silently "fixed" inside a fidelity change:
+
+- P5 writes up to 256 bytes past its 65536-byte `_waterWorld` in the final output row; the next allocation is `_bufor1`, so the spill aliases a live ripple page ([`water_texture_ripple.inc`](../port/demo/voodka/scenes/p5/water_texture_ripple.inc#L201-L215), [`torus_village_scene.asm`](../port/demo/voodka/scenes/p5/torus_village_scene.asm#L173-L183)).
+- P5 reads 254 bytes past a 32768-byte page while computing right/bottom gradients ([`water_texture_ripple.inc`](../port/demo/voodka/scenes/p5/water_texture_ripple.inc#L142-L163)).
+- P2 and P5 mask picture offsets to 16 bits; a large displacement can index beyond the 64000-byte and 16384-byte assets while remaining inside the arena ([`reflective_floor_water.inc`](../port/demo/voodka/scenes/p2/reflective_floor_water.inc#L180-L187), [`water_texture_ripple.inc`](../port/demo/voodka/scenes/p5/water_texture_ripple.inc#L184-L193)).
+- P5's mirror bake ORs into an uncleared texture and is followed by a full texture rewrite in the same frame; whether the accumulation is authored intent is not established by code alone ([`torus_village_scene.asm`](../port/demo/voodka/scenes/p5/torus_village_scene.asm#L417-L439)).
+- The exact recurrence advances once per displayed frame, not by elapsed time; P7's initial phase field range does not exercise int16 wrap ([`ASSET_FORMATS.md`](ASSET_FORMATS.md#L485-L502)).
+- The P7 phase mixer has scalar/AVX2 dispatch; no ripple simulation or water draw is SIMD, and no water-specific benchmark exists.
+
+Full detail, including finding classification and existing test coverage, is in [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md). The design below assumes those findings remain valid until captures prove otherwise.
+
+## 3. Design principles
+
+1. **Exact is irreversible; enhanced is additive.** No change to exact arithmetic, byte writes, palette timing, presentation order, or ModPos gates. Enhanced water is a new command path in the reference executable, selected by profile.
+2. **Music owns the timeline.** P2 water gate `0x073F`, P5 `0x1B3F`, and P7 `0x203F` remain scene-owned. Enhanced simulation uses a deterministic tick derived from the retrace delta; it never samples wall-clock time inside a kernel and never changes phase boundaries.
+3. **Resource views, not arena offsets.** Every field, source, target, and table is passed with pointer, byte length, row stride, format, extent, and border policy. Only adapters resolve 32-bit arena offsets and selectors.
+4. **Profile-driven variation.** P2 strip, P5 surface, and P7 full-screen are three profiles over one subsystem. Hidden scene branches inside the water kernels are forbidden.
+5. **Determinism across worker counts and SIMD backends.** Identical input records and tick sequence produce byte-identical output with 1, 2, 4, or 8 workers and on scalar/SSE2/AVX2 paths. No FMA contraction, no cross-thread reductions with data-dependent order.
+6. **Bounded memory, zero per-frame allocation.** All water scratch is planned before the frame and charged to the existing frame-storage budget; failure degrades tier or falls back to exact, never partially composes a frame.
+7. **Palette-resolve before filtering.** Palette indices are never interpolated as colors. Enhanced shading works in the renderer's linear working space from the same 768-byte DAC snapshot; conversion back uses the existing palette quantizer/dither path.
+8. **Measure before optimizing.** SIMD, FFT, threading, and caustics are gated by per-pass timings and paired captures, not by their theoretical sophistication.
+
+## 4. Target architecture
+
+### 4.1 Layer and dependency diagram
+
+```mermaid
+flowchart TD
+    S[Scene script P2/P5/P7<br/>ModPos gates, retrace delta, palette events] --> P[Water scene profile<br/>dimensions, drop map, tick policy, quality tier]
+    P --> C[WaterSurfaceCommand<br/>typed resource views + phase + shading policy]
+    C --> V[Resource validation<br/>extents, strides, formats, identity, epochs]
+    V --> SIM[Simulation providers<br/>exact int16 oracle / float ripple / Gerstner / optional FFT]
+    V --> G[Geometry and LOD provider<br/>surface patch, UVs, projected footprint]
+    SIM --> N[Normal and flow field<br/>analytic derivatives + finite differences]
+    N --> SH[Tile shading kernel<br/>reflection, refraction, Fresnel, absorption, foam, caustics]
+    G --> SH
+    SH --> COMP[Frame working color<br/>depth-tested, blended, sprite order preserved]
+    COMP --> RES[Existing resolve / dither / present]
+    P -. exact profile .-> EX[Legacy NASM water passes<br/>byte-identical, unchanged]
+    EX --> RES
+    VAL[Validation tools and scalar oracles] -. reads pure kernels only .-> SIM
+```
+
+Allowed dependency direction:
+
+```text
+demo scene profile -> water types / simulation math -> platform water renderer -> frame output
+                                    ^                              ^
+                                    |                              |
+                          validation oracles             existing tile/sample/AA helpers
+```
+
+Water kernels must not call `GetModPos`, EOS dispatch, windowing, audio, or archive services. The scene supplies tick and phase records at frame begin.
+
+### 4.2 Proposed module ownership
+
+No existing source file is moved; new modules are added beside their owner's current tree.
+
+| Proposed file (new) | Owner | Responsibility |
+|---|---|---|
+| `port/engine/core/water/water_types.h` | Engine | Versioned field/source/target/command/profile records, enums, fixed-width fields; paired `.inc` for NASM constants |
+| `port/engine/core/water/water_field.h/.cpp` | Engine | Float height-field state, pipelined ping-pong, impulse injection, fixed-step accumulator, halo policy, stats |
+| `port/engine/core/water/water_gerstner.h/.cpp` | Engine | Wave component tables, constraints, height/gradient/Jacobian evaluation |
+| `port/engine/core/water/water_spectrum.h/.cpp` | Engine | Optional FFT provider: plan, twiddles, spectrum evolution, inverse transform, spectral derivatives |
+| `port/engine/core/water/water_geometry.h/.cpp` | Engine | Parametric surface patch, screen-space error LOD, crack-free refinement, UV generation |
+| `port/engine/core/water/water_shading.h/.cpp` | Engine | Pure per-pixel shading functions (Fresnel, Beer-Lambert, foam, caustics sampling) |
+| `port/engine/core/water/water_simd.h` + `water_*_sse2.cpp` / `water_*_avx2.cpp` | Engine | Row kernels selected once per pass; scalar oracle stays authoritative |
+| `port/platform/water_renderer.h/.cpp` | Platform | Frame-owned buffers, tile integration, reflection/refraction targets, sampling adapters, composition into working color, budget/fallback |
+| `port/demo/voodka/reference/water_scene_profiles.h/.cpp` | Demo | P2/P5/P7 authored profiles, drop table mapping, phase behavior, tier defaults |
+| `port/tools/validate/water_*` | Toolset | Scalar oracles, boundary tests, determinism hashes, paired benchmark |
+
+The current `water_ripple_step.inc` remains in `port/engine/core/render/` as the exact scalar oracle. The new module must never edit it to "improve" enhanced behavior.
+
+### 4.3 Versioned ABI contract
+
+New records are sidecars; existing `render_state.h/.inc` and `demo_render_contract.h/.inc` offsets are not changed. Follow the established pattern of `version` + `struct_size` + `static_assert` ([`enhanced_renderer.h`](../port/platform/enhanced_renderer.h#L810-L870)).
+
+```text
+VoodkaWaterFieldViewV1:
+    uint16 version, struct_size, format, border_mode
+    uint16 width, height; uint32 row_stride_bytes, allocation_bytes, halo_cells
+    void*  samples[2]        ; read page / write page, explicit ownership
+    uint32 identity          ; palette/content identity for cache invalidation
+
+VoodkaWaterSourceViewV1:
+    uint16 version, struct_size, pixel_format, address_mode
+    uint16 width, height; uint32 row_stride_bytes, allocation_bytes
+    void*  pixels; uint64 palette_identity; uint32 palette_epoch
+
+VoodkaWaterSurfaceCommandV1:
+    uint16 version, struct_size, scene_id, profile_id, phase
+    uint16 domain_kind       ; SCREEN_RECT | WORLD_PATCH | INDEXED_TEXTURE
+    uint16 tick_policy, shading_tier, depth_policy, reflection_mode
+    uint16 field_count, wave_component_count, flags
+    rect/clip, world transform id, UV basis
+    views: field, source, target, depth, reflection, refraction, palette
+
+VoodkaWaterEffectProfileV1:
+    immutable authored parameters: extents, strides, damping, drop map id,
+    displacement scale, gradient scale, absorption coefficients,
+    foam thresholds, caustic enable, tick divisor, tier defaults
+```
+
+Validation at setup: reject any view whose maximum legal address exceeds `allocation_bytes`, any mismatched stride/dimension, any unsupported enum, any palette identity with stale epoch. In validation builds these checks are assertions; in release they return `false` and select exact fallback.
+
+## 5. Algorithm selection and mathematical foundations
+
+### 5.1 Decision matrix
+
+| Requested capability | Decision | Justification |
+|---|---|---|
+| Preserve classic water | Mandatory, unchanged | Authored palette arithmetic and timing are the production image; [`KNOWN_DIFFERENCES.md`](KNOWN_DIFFERENCES.md) records the deliberate port differences |
+| Signed int16 ripple recurrence | Keep as exact oracle | Required for byte parity; already cross-checked by `renderer.water_ripple_step` |
+| Float dynamic ripple solver | **Adopt** for enhanced | Small, stable, cheap O(W*H); supports arbitrary impulse amplitudes and clean normals |
+| Gerstner superposition | **Adopt** for enhanced | Analytic crests, horizontal displacement, and analytic derivatives at 4-8 components; no solver |
+| FFT ocean spectrum | **Optional Tier 3** | O(N^2 log N) work and large temporary transforms; only justified for P5 open water if paired captures and the cost gate pass |
+| Dynamic drops / disturbances | **Adopt** as normalized impulse kernel | One shared emitter with authored maps; exact byte poke retained separately |
+| Adaptive mesh / LOD | **Adopt for P5 only**, Tier 2+ | P2/P7 are screen-space; a mesh would change their composition. P5's world polygon can use footprint-driven refinement |
+| Perspective-correct mapping | **Adopt** | Reuse existing clip/project and perspective recovery; no new math |
+| Fresnel / TIR | **Adopt** | Schlick approximation plus a transmission cutoff is cheap and visually decisive |
+| Reflection / refraction | Reflection Tier 2+, refraction Tier 1 | Refraction reuses the existing color+depth buffers; planar reflection costs a second geometry pass |
+| Absorption / scattering | **Adopt** | Beer-Lambert is a few exponential lookups per pixel via LUT |
+| Foam / shoreline | Crest foam Tier 1; shoreline only where authored | P7 has no shoreline; inventing one would change art direction |
+| Procedural caustics | Tier 2, low-resolution, amortized | Per-pixel ray focusing is too expensive; a small coherent field is enough |
+| Underwater transition | Capability only, no current scene uses it | Implement the interface, gate it behind a profile flag |
+| SIMD / threads / tiles | **Adopt within existing infrastructure** | Reuse TileExecutor, tile bins, SIMD dispatch; never for the tiny exact kernels |
+
+### 5.2 Surface model
+
+Use one additive surface model with independently selectable terms:
+
+```text
+H(x,z,t) = H_gerstner(x,z,t) + H_fft(x,z,t) + H_ripple(x,z,t)
+P(x,z,t) = (x + DX_gerstner, H, z + DZ_gerstner)
+n        = normalize(-dH/dx, 1, -dH/dz)
+```
+
+`H` is the height sampled for shading; `P` is the displaced vertex position used for geometry. Keeping the shading lookup at undisturbed `(x,z)` avoids the non-invertibility problem of horizontal Gerstner displacement while retaining its silhouette. The steepness constraint is enforced per component:
+
+```text
+sum_i Q_i * k_i * A_i <= 1        (no crests folding back)
+J = det(I + dDX/dx  dDX/dz; dDZ/dx dDZ/dz) > J_min
+```
+
+`J` is also the crest-foam signal (Section 5.7). When the constraint is violated the profile reduces `Q_i`, never the component count, so wave direction and phase remain stable.
+
+### 5.3 Gerstner component set
+
+Each component holds direction `(dx,dz)`, wavenumber `k = 2*pi/lambda`, angular frequency `omega = sqrt(g*k)` (deep-water dispersion), amplitude `A`, steepness `Q`, and phase. Precompute `cos(omega*t)`, `sin(omega*t)`, `k*A*Q`, and the gradient scale once per tick in a compact SoA table; the per-vertex/per-pixel kernel then evaluates only multiplies and adds.
+
+```text
+phase_i = k_i * (dx_i*x + dz_i*z) - omega_i*t + phi_i
+DX += (Q_i*A_i*dx_i) * cos(phase_i)
+DZ += (Q_i*A_i*dz_i) * cos(phase_i)
+H  += A_i * sin(phase_i)
+dH/dx += A_i*k_i*dx_i * cos(phase_i)
+dH/dz += A_i*k_i*dz_i * cos(phase_i)
+```
+
+Use 4 components for Tier 1, 8 for Tier 2/3. Directions are authored per scene profile with irrational ratios to prevent visible periodicity; seeds are fixed integers so captures are reproducible.
+
+### 5.4 FFT provider (optional Tier 3)
+
+Only for the P5 world patch. Specification:
+
+- Spectrum size 64x64 (Tier 3 default) or 128x128; power of two only.
+- Initial spectrum from a fixed-seed Phillips-like distribution; evolve `h~(k,t) = h~(k,0) * exp(i*omega(k)*t)` with drift terms if needed.
+- Separable radix-2 FFT with precomputed twiddles and bit-reversal tables; pack two real rows into one complex FFT to halve transform work; AVX2 complex butterfly kernels with a scalar oracle.
+- Compute `h` and slopes `dH/dx = i*kx*h~`, `dH/dz = i*kz*h~` in the same inverse pass (spectral derivatives are free).
+- Enforce Hermite symmetry; validate Parseval energy and round-trip error in tests.
+- Update cadence: every 2 retrace ticks at 64x64, with linear blending of the two most recent fields; phase boundaries force a deterministic reset from the seed.
+
+Cost estimate (to be measured, not a claim): a 128x128 2D FFT is roughly 1.1e5 butterflies per transform; one forward-plus-inverse update per frame is roughly 0.5-1.5 ms single-threaded AVX2 on a modern x64 CPU. That is a significant fraction of a 14 ms frame and is why this tier is opt-in. Admission gate: median p95 pass cost within the Tier 3 budget **and** reviewed paired captures show broadband detail that Gerstner alone cannot provide.
+
+### 5.5 Dynamic ripple solver (enhanced)
+
+Use a damped 2D wave equation on a regular grid, two history planes and one output plane:
+
+```text
+lap = h[x-1,z] + h[x+1,z] + h[x,z-1] + h[x,z+1] - 4*h[x,z]
+v   = (v_prev + C2 * lap) * damping
+h_next = h + v
+```
+
+with `C2 = (c*dt/dx)^2 <= 0.5` (2D CFL stability), `damping = exp(-lambda*dt)` via LUT, and absorbing border cells (one-cell halo with extrapolation). Steps are fixed-count per retrace tick; a bounded accumulator absorbs retrace delta jitter and caps catch-up steps to avoid spiral-of-death. Remove DC drift every N steps by subtracting the mean or applying a high-pass boundary condition; this prevents a slowly rising offset that would corrupt Fresnel and depth.
+
+Drops are band-limited impulses: a small signed Gaussian-derivative kernel (radius 2-3 cells, zero net volume) instead of the exact single-byte poke. Exact profile retains the byte poke unchanged. One shared emitter consumes authored drop tables; the exact and enhanced maps are stored separately in the profile so neither alters the other.
+
+### 5.6 Normals, gradients, and geometry LOD
+
+Normals combine analytic Gerstner/FFT slopes with central differences of the ripple field. Normalize once per vertex for geometry and per pixel for shading; use a precomputed reciprocal-sqrt approximation with a scalar oracle check.
+
+For P5's world patch, refine a quad based on projected height error:
+
+```text
+e = curvature_bound(cell) * pixels_per_world_unit(cell)
+if e > 0.5 px and depth < max_depth: split into 4 children
+```
+
+- `pixels_per_world_unit` comes from the existing projected camera transform; `curvature_bound` from the second derivative of `H` at cell corners.
+- Enforce 2:1 balancing and add skirts at coarse/fine edges to hide cracks.
+- Stable tie-break by cell hash; rebuild only when the camera or wave phase moves beyond a threshold; cache command buffers across ticks.
+- Cap refinement depth to 3 and total water triangles to a profile limit; exceeding the cap reduces LOD globally rather than producing an unstable mix.
+
+P2 and P7 do not use mesh LOD; they use sample-rate LOD: simulate at the authored resolution, upsample with palette-resolved bilinear/bicubic sampling, and keep the authored output footprint.
+
+### 5.7 Shading model
+
+Per pixel, in linear working color:
+
+```text
+N   = normalized surface normal
+V   = normalized view direction
+cosT = max(dot(N,V), 0)
+F   = F0 + (1-F0) * (1-cosT)^5              ; Schlick, F0 ~ 0.02 for water
+sinT2 = (1-F0^2) * (1-cosT^2)
+T   = 0 when sinT2 > 1                      ; total internal reflection
+T   = 1 - F otherwise
+
+Lr  = sampleReflection(reflect(-V,N), reflectionBuffer)
+Lt  = sampleRefraction(refract(-V,N,eta), sceneColorBuffer)   ; distorted UV
+d   = clamp(depthBuffer - surfaceDepth, dmin, dmax)
+Lt *= exp(-absorption * d) + scatter * (1 - exp(-scatterCoeff * d))
+L   = F * Lr + T * Lt + specular(N,V,L) + foam + caustic
+```
+
+- Refraction uses the already-rendered opaque scene color and enhanced depth; no second scene pass. If the depth surface is unavailable (exact scenes, missing depth-tested geometry), use the profile's `defaultDepth`; do not guess from host state.
+- Reflection is a half-resolution planar render from a mirrored camera for P5's water plane, performed before water shading. The scene's exact mirror bake is untouched. If the reflection target cannot be allocated, fall back to an analytic sky/environment color from the profile.
+- Specular uses the scene's authored light direction, Blinn-Phong or GGX chosen by tier; one light only, matching the demo's single-source aesthetic.
+- Foam: `foam = smoothstep(Jmin,Jmax,J) * crestNoise + slopeTerm * k + shallowMask`. `shallowMask` is enabled only when a shoreline is authored; P7 has none.
+- Caustics: a 128x128 grayscale field updated every 4 ticks from the refracted-ray divergence of the same height field, sampled bilinearly into the refracted term. It is additive, bounded, and disabling it changes no geometry or timing.
+- Underwater: when the camera is below the plane, skip reflection, use absorption-only transmission with view-dependent path length, and apply `smoothstep` over a small height band with hysteresis. No current scene supplies this flag; it is a capability, not a visual change.
+
+All constants (absorption, scatter, F0, foam thresholds, caustic gain, light direction) are profile data with authored defaults. No universal constant is imposed on P2/P5/P7.
+
+### 5.8 Sampling, filtering, and color
+
+- Reuse the enhanced renderer's palette-resolve-before-filter samplers ([`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp#L6721-L6751)): resolve INDEX8 taps through the 6-bit DAC snapshot to linear working color, filter colors, quantize once at resolve.
+- Exact profile keeps nearest sampling and the integer `(index * intensity) >> 8` formula.
+- Micro-detail is a deterministic procedural normal perturbation derived from fixed-seed noise in surface-space coordinates, scaled by a profile parameter; it modifies `N` only, never the authored palette indices or the height field used for geometry. It replaces a stored normal-map asset without adding an archive entry.
+- Wrap/clamp/mirror modes are explicit in the source view. No water effect may rely on adjacent arena bytes.
+- Reflection/refraction buffers are RGBA16 linear-premultiplied, matching the sprite compositor's working format; resolve to indexed or RGBA8 at the existing end-of-frame boundary.
+- Palette epochs: the water command captures a palette snapshot at frame begin. Scene-authored palette flash commits stay in the scene script; if a commit occurs mid-frame, split the water pass at the commit boundary rather than sampling mixed epochs.
+
+## 6. Data structures, pipeline, and scheduling
+
+### 6.1 Frame flow
+
+```mermaid
+sequenceDiagram
+    participant S as Scene (P2/P5/P7)
+    participant E as Enhanced renderer
+    participant W as Water renderer
+    participant T as Tile workers
+    S->>E: begin scene frame (ModPos, VBL delta, palette, views)
+    S->>W: submit WaterSurfaceCommand (profile + resources)
+    W->>W: validate views, plan scratch, resolve tick
+    W->>W: advance simulation (Gerstner + ripple + optional FFT)
+    opt P5 Tier 2+
+        W->>E: render mirrored camera into half-res reflection target
+    end
+    S->>E: submit opaque geometry (existing path)
+    E->>T: prepare, bin, rasterize geometry
+    W->>T: water surface tiles (depth test on, depth write off)
+    T->>W: per-tile shaded linear color
+    W->>E: composite into working color in submission-stable order
+    E->>E: sprites, post-filter, resolve, palette/present
+```
+
+Ordering rules:
+
+- P5: mirror/reflection must complete **before** the world draw consumes the water surface; the exact one-frame texture latency remains only in the exact profile.
+- P7: phase image mixing remains a scene-driven event before water shading; palette flashes remain at their ModPos boundaries.
+- P2: strip placement, backdrop copy, and palette events remain scene-owned; enhanced shading replaces only the strip's color derivation.
+- Sprites composite after water, before post-filter, preserving the current renderer contract.
+
+### 6.2 Simulation pseudocode
+
+```text
+advance_water(cmd, tick_delta):
+    steps = accumulator.add(tick_delta, cmd.tick_policy)
+    steps = min(steps, MAX_CATCHUP_STEPS)
+    for step in 1..steps:
+        time_tick += 1
+        update_gerstner_table(time_tick)        ; one-thread, once per frame
+        emit_drops(profile.drop_map, time_tick)  ; deterministic cursor
+        for row in parallel_rows(field):
+            ripple_step_row(row, halo, damping)  ; row-owned, no atomics
+        if profile.fft_enabled and time_tick % fft_divisor == 0:
+            spectrum_step()                      ; single owner, stable order
+        if time_tick % drift_period == 0:
+            remove_dc(field)                     ; deterministic tree reduction
+        swap(field.read, field.write)
+```
+
+### 6.3 Per-tile shading pseudocode
+
+```text
+shade_water_tile(tile, cmd, scene_color, depth, reflection, palette):
+    for y, x in tile (SIMD 4/8 pixels, scalar tail):
+        P = surface_point(x, y, cmd.transform)       ; perspective-correct
+        H, dHdx, dHdz = sample_height_and_slopes(P, cmd)
+        N = normalize(-dHdx, 1, -dHdz)
+        F = schlick_fresnel(dot(N,V), F0)
+        refractUV = project(P) + normal_perturbation(dHdx,dHdz)
+        Lt = sample(scene_color, refractUV)
+        d  = thickness(depth, P)
+        Lt = absorb_and_scatter(Lt, d, profile)
+        Lr = reflection ? sample(reflection, mirrored_uv(P,N)) : profile.sky
+        L  = F*Lr + (1-F)*Lt + specular + foam(J,slope,depth) + caustic
+        out[y,x] = premultiply_linear(L)
+    annotate_tile_stats(tile, pixels, waves, fallback)
+```
+
+No per-pixel allocations, virtual calls, capability tests, or palette lookups through global state. Table lookups (absorption, caustic, noise) are precomputed and immutable for the frame.
+
+### 6.4 Memory and threading
+
+- Water scratch is charged through `FrameStoragePlan`; proposed sub-budgets: Tier 1 <= 4 MiB, Tier 2 <= 16 MiB, Tier 3 <= 48 MiB, all within the existing 96 MiB renderer cap ([`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp#L104)). These are design caps, not measured usage.
+- SoA layout: one float array per field plane with 64-byte-aligned rows and a halo on all four sides; component coefficients in separate arrays; drop table as fixed records.
+- Threading: rows for simulation, tiles for shading; partition boundaries are computed from worker count before dispatch, so results do not depend on scheduling. Per-worker stats use distinct array slots; no shared counters in the hot loop.
+- Parallelism thresholds mirror the existing renderer: enable workers only when the field has enough rows or the water tile count is high enough; Tier 1 at 320x200 is expected to stay serial unless measurement shows otherwise.
+- Overdraw is limited by submitting water only to tiles with nonzero surface coverage and by rejecting tiles fully occluded by the enhanced depth surface before shading; rejected tiles still preserve their exact fallback record.
+- SIMD dispatch uses the existing scalar/SSE2/AVX2 registry pattern, selected once per pass. SIMD must reproduce the scalar order: no FMA contraction, explicit rounding, scalar tails, and bit-identical output for the exact profile; enhanced profiles are hashed across backends.
+
+## 7. Performance considerations and trade-offs
+
+Analytic estimates (to be replaced by measurement):
+
+| Workload | Tier 1 | Tier 2 | Tier 3 |
+|---|---|---|---|
+| Ripple field | O(W*H), e.g. 160x100 = 1.6e4 cells | 256x256 = 6.5e4 cells | 256x256 plus FFT update |
+| Gerstner | 4 components, table-driven | 8 components | 8 components + spectrum |
+| Shading | 320x200 tiles | same logical target, higher sample rate | same, with reflection |
+| Reflection | none | one half-res mirrored geometry pass | configurable |
+| FFT | none | none | 64x64 or 128x128 per 2 ticks |
+| Traffic | 2 field planes + scene color | + reflection + depth | + spectrum planes |
+
+Trade-offs accepted by this design:
+
+- **Refraction over a second scene pass:** less cost, less physical accuracy; sufficient at 320x200.
+- **Planar reflection over ray-traced reflection:** correct for the P5 water plane, not for arbitrary waves; normals perturb the lookup to hide the plane assumption.
+- **Amortized caustics over per-pixel focusing:** avoids unstable per-pixel noise; updated at a fixed cadence for temporal coherence.
+- **Height-field sampling for Gerstner geometry:** keeps sampling invertible; sacrifices exact geometric self-shadowing.
+- **No temporal accumulation by default:** host captures and music sync are authoritative; optional TAA-lite would need its own gate and is not part of this design.
+- **No worker threads for exact profile:** dispatch cost would dominate; exact parity also depends on a single deterministic order.
+
+## 8. Quality tiers and configuration
+
+New options live in the existing enhanced option validation path ([`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp#L1295-L1425)) and are rejected or ignored by the shipped executable:
+
+| Flag | Values | Meaning |
+|---|---|---|
+| `--water` | `exact`, `enhanced` | Profile selection; default `enhanced` in enhanced renderer, `exact` in shipped build |
+| `--water-tier` | `core`, `high`, `ultra` | Tier 1/2/3; default per scene: P2/P7 `core`, P5 `core` upgrading to `high` only if the budget and visual gate pass |
+| `--water-waves` | `0..8` | Gerstner component count; 0 disables analytic waves |
+| `--water-fft` | `off`, `64`, `128` | Optional spectrum provider; default `off` |
+| `--water-reflection` | `off`, `half` | Planar reflection target; default `off` in Tier 1, `half` in Tier 2+ |
+| `--water-caustics` | `0`, `1` | Amortized caustic field; default `0` Tier 1, `1` Tier 2+ |
+| `--water-tessellation` | `0..3` | P5 patch refinement depth; default `0` |
+| `--water-threads` | `0..8` | Worker override; 0 follows renderer worker count |
+
+Unsupported combinations (e.g. FFT on P7, reflection without geometry, caustics on the exact profile) are validated at setup and logged; they do not silently alter scene behavior.
+
+## 9. Migration and integration strategy
+
+1. **Safety track (no visual change):** bound P5's texture writes and field reads, add canaries, and capture exact baselines first. This isolates pre-existing defects from water enhancements.
+2. **Contract track (no visual change):** introduce the versioned records and scene profiles; keep dispatching to the legacy NASM routines. Prove profiles reproduce current extents, drops, and page cadence.
+3. **Enhanced Core track:** add the float field solver, Gerstner provider, and tile shading; route P2/P5/P7 enhanced submissions through them. Exact submissions still call NASM. Resolve the P7 presentation-mask interaction explicitly with a new enhanced-water presentation route rather than clearing the compatibility bit globally.
+4. **Enhanced Quality track:** add reflection, LOD, caustics, then the FFT provider, each behind its own option and gate.
+5. **Optimization track:** SIMD row kernels and worker partitioning only after per-pass benchmarks exist.
+6. **Removal track (optional, late):** retire duplicated scene-owned water arithmetic only after exact captures prove equivalence; keep the scalar oracle even then.
+
+Fallback contract: any validation failure, allocation failure, unsupported format, budget overflow, or exception degrades to the complete exact water pass and exact presentation. No partially shaded water pixels may be committed. This mirrors the renderer's existing `fallbackAll()` discipline and its final indexed-frame consistency gate.
+
+## 10. Risks, dependencies, and mitigations
+
+| Risk / dependency | Impact | Mitigation |
+|---|---|---|
+| P5 confirmed out-of-bounds write into `_bufor1` | Enhanced work built on an unstable base | Safety track first; canary tests; exact captures before and after |
+| P7 indexed-effect compatibility mask forces compatibility presentation | Enhanced water may be routed away | Add explicit enhanced-water presentation route; scoped profile change with selftest |
+| Palette-index art direction interpreted as color | Enhanced image looks wrong | Palette resolve before filtering; scene profile selects display-space legacy look by default |
+| Mid-frame palette flashes | Mixed epochs in one water tile | Palette epoch captured at begin; split pass at commit boundary |
+| FFT cost on 70 Hz timeline | Frame-time regression and audio drift | Opt-in, low resolution, amortized cadence, hard per-pass budget |
+| Gerstner folding / drifting normals | Visual NaNs, black tiles | Steepness constraint, Jacobian check, normal clamp, drift removal |
+| Thread-count-dependent results | Non-reproducible captures | Deterministic row/tile partitions, fixed reduction order, hash tests across worker counts |
+| SIMD backend differences | Parity failures | No FMA contraction, scalar tails, per-backend hash gates |
+| Reflection doubles geometry work | P5 frame-time regression | Half resolution, optional, budget-gated, exact fallback |
+| Scene attribution of P5 mirror OR unknown | Enhanced reflection could "fix" authored art | Exact OR preserved; enhanced replacement is opt-in and capture-reviewed |
+| New records drifting from NASM offsets | ABI crashes | Sidecar records only; `static_assert` size/offset checks; contract layout selftest |
+| Hidden coupling to demo globals | Water module unusable outside scenes | Dependency direction in Section 4.1; lint/review check; no timeline service calls in kernels |
+
+## 11. Validation and benchmarking strategy
+
+### 11.1 Test inventory to add
+
+Follow existing conventions: `add_executable(<name>_selftest tools/validate/<name>_selftest.cpp ...)`, `add_test(NAME <area>.<name> ...)`, explicit suite membership, acceptance labels via `voodka_label_acceptance`, and `RUN_SERIAL` + `LABELS performance` for benchmarks behind `VOODKA_REGISTER_PERFORMANCE_TESTS` ([`CMakeLists.txt`](../port/CMakeLists.txt#L1633-L1646), [`BUILDING.md`](BUILDING.md#L457-L534)).
+
+| New test | Suite | Acceptance label | Gate |
+|---|---|---|---|
+| `water.field_step` | Unit | `math-kernel-equality` | Float solver vs independent model; CFL and energy bounds; 10k-step stability; no NaN |
+| `water.gerstner` | Unit | `math-kernel-equality` | Analytic height/gradient/Jacobian vs finite differences; steepness invariant |
+| `water.spectrum` | Unit | `math-kernel-equality` | Hermite symmetry, inverse round-trip, Parseval energy, fixed-seed reproducibility |
+| `water.profile_bounds` | Unit | `math-kernel-equality` | Every P2/P5/P7 view's max address within allocation; halo and tail guards |
+| `water.determinism` | Unit | `indexed-frame-equality` | Identical hashes across worker counts 1/2/4/8 and scalar/sse2/avx2 backends |
+| `water.frame_parity` | Integration | `indexed-frame-equality`, `palette-timing-equality` | Exact profile frames and palettes byte-identical at existing baseline sample IDs |
+| `water.enhanced_captures` | Integration | `enhanced-visual-quality` | Paired captures at P2/P5/P7 water moments; reviewed; no edge/guard artifacts |
+| `water.performance` | Performance (opt-in) | `performance` | Paired QPC medians/p95, FNV-1a hashes, bytes touched, backend names; no automatic speedup threshold |
+
+### 11.2 Acceptance criteria
+
+- **Exact correctness:** all current in-range P2/P5/P7 indexed pixels and 768-byte palettes remain byte-identical at `p2_water_pre/start/final_gate`, `p5_live_water_start/mid`, and `p7_phase2..phase7` fixture keys ([`renderer_contract_baseline.py`](../port/tools/validate/renderer_contract_baseline.py#L31-L48)). No acceptance claim from a scene smoke alone.
+- **Numerical:** `C2 <= 0.5`, damping in (0,1], `|n|-1 < 1e-3`, Fresnel in [0,1], Beer-Lambert factor in [0,1], `J > 0` for all authored profiles, no DC drift over 10k steps.
+- **Temporal:** consecutive enhanced frames at fixed ModPos/VBL keys show no phase-boundary pop; reflection/caustic cadence changes are bounded and reviewed; exact ModPos phase gates unchanged.
+- **Determinism:** byte-identical water scratch and output across worker counts and SIMD backends; zero per-frame heap allocations counted by the frame-storage instrumentation.
+- **Performance:** report median and p95 per pass with CPU affinity and backend recorded; compare paired scalar/AVX2 and 1-vs-N worker runs; Tier gates are design targets to be confirmed on the validation host, not claims. Follow the repository rule that benchmark completion is not an automatic pass/fail speedup gate ([`BUILDING.md`](BUILDING.md#L531-L534)).
+- **Memory:** no access outside declared views; canaries unchanged; peak water scratch within the tier sub-budget and total renderer cap.
+- **Integration:** exact fallback produces a complete exact frame; P5 mirror/world/water ordering preserved; P7 phase and palette events preserved; full playback reaches ModPos `0x2803` with audio and frame monotonicity intact.
+
+Commands follow existing conventions:
+
+```powershell
+.\port\build.ps1 -Config Release -Test -TestSuite Unit
+.\port\build.ps1 -Config Release -Test -TestSuite Integration
+ctest --test-dir port\build\Release -C Release --output-on-failure -L "^unit$"
+ctest --test-dir port\build\Release -C Release --output-on-failure -L "^math-kernel-equality$"
+# performance tests only when configured with -DVOODKA_REGISTER_PERFORMANCE_TESTS=ON
+ctest --test-dir port\build\Release -C Release --output-on-failure -L "^performance$"
+```
+
+## 12. Prioritized implementation checklist
+
+Dependencies are explicit. A row may start only after its dependencies are accepted. "Accept" means the named gate passes. Rows marked `[x]` have an implementation record in Section 13; all other rows remain planned.
+
+### P0 — Evidence and safety (no visual change)
+
+| ID | Action | Depends on | Acceptance |
+|---|---|---|---|
+| P0.1 | Freeze exact P2/P5/P7 baselines including water sample IDs, full palettes, ModPos/VBL sidecars, and source binary hash | none | Repeated captures hash-match; fixture integrity test passes |
+| [x] P0.2 | Add canary guards around P5 `waterWorld` and both ripple pages; demonstrate current OOB addresses | P0.1 | Test reports the 256 B spill and 254 B halo reads; no uncontrolled memory access remains |
+| P0.3 | Bound P5 output to the declared 256x256 texture and field reads to declared halos; keep in-bounds bytes identical | P0.1, P0.2 | Canaries unchanged; all in-range bytes match baseline; P5 exit cue reached |
+| P0.4 | Document explicit legacy edge policy for P2/P5 wrapped picture offsets; instrument frequency | P0.1 | No asset-exceeding read in enhanced profile; exact policy named and captured |
+| P0.5 | Capture multi-frame P5 mirror/water texture sequence to classify the OR accumulation | P0.1 | Sequence is reproducible and its exact operation is named in the profile |
+| P0.6 | Record baseline CPU time for existing P2/P5/P7 water passes without changing order | P0.1 | Repeatable median/p95 for copy, draw, mix, mirror, and recurrence; CPU/back-end recorded |
+
+### P1 — Contract and profiles (no visual change)
+
+| ID | Action | Depends on | Acceptance |
+|---|---|---|---|
+| P1.1 | Add versioned water type records and NASM constant sidecars; size/offset assertions | P0.3 | `water.profile_bounds` passes; no existing ABI offsets change |
+| P1.2 | Define P2/P5/P7 profiles with extents, strides, drops, damping, tick policy, tier defaults | P0.4, P0.5, P1.1 | Profiles validate and reproduce current extents/drop sequences; exact dispatch unchanged |
+| P1.3 | Move page counters and drop cursors into profile-owned state; retain exact initialization parity | P1.2 | Isolated and full-sequence exact baselines still match |
+| P1.4 | Keep `water_ripple_step.inc` as the scalar oracle; add parity wrappers for P2/P5/P7 | P1.2 | `renderer.water_ripple_step` and new profile-bounds tests pass |
+| P1.5 | Add exact-frame and palette gates at all water sample IDs to CI-visible unit/integration suites | P0.1 | `water.frame_parity` passes with exact equality |
+
+### P2 — Enhanced Core (first visible change)
+
+| ID | Action | Depends on | Acceptance |
+|---|---|---|---|
+| P2.1 | Implement float field state, ping-pong, halo, drop kernel, and fixed-step accumulator | P1.4 | `water.field_step` passes 10k-step stability and analytic impulse checks |
+| P2.2 | Implement Gerstner table, gradients, steepness/Jacobian guard | P1.4 | `water.gerstner` passes derivative and invariant checks |
+| P2.3 | Add palette-resolve-before-filter water sampler with explicit address modes | P1.1, P2.1 | No interpolated indices; corner/tail tests pass |
+| P2.4 | Add `WaterSurfaceCommand` submission and validation in the enhanced renderer; P5 world patch first | P1.2, P2.1, P2.3 | P5 enhanced frame contains a water command with nonzero pixels; exact opt-out unchanged |
+| P2.5 | Implement tile shading: Fresnel, refraction from scene color/depth, absorption LUT, crest foam | P2.2, P2.4 | Reviewed paired captures; `water.enhanced_captures` passes; no shader branch changes timing |
+| P2.6 | Route P2 and P7 screen-space profiles through the same shading kernel | P2.5 | Authored strip/full-screen composition and palette events preserved; captures reviewed |
+| P2.7 | Add enhanced-water presentation route so P7's compatibility mask is not globally cleared | P2.6 | Profile selftest and presentation routing test pass; exact P7 unchanged |
+| P2.8 | Implement full exact fallback on any water validation/budget failure | P2.4 | Fault injection test produces a complete exact frame and palette |
+
+### P3 — Enhanced Quality tiers
+
+| ID | Action | Depends on | Acceptance |
+|---|---|---|---|
+| P3.1 | Add half-res planar reflection target and mirrored-camera pass for P5 | P2.5, budget plan | Reflection completes before water shading; capture reviewed; tier budget respected |
+| P3.2 | Add footprint-driven mesh LOD with 2:1 balance, skirts, and deterministic tie-break | P2.4 | LOD hashes stable across worker counts; no cracks in captures; triangle cap enforced |
+| P3.3 | Add amortized caustic field and profile gain | P2.1, P2.5 | Coherent consecutive frames; disableable; no geometry/timing change |
+| P3.4 | Add underwater capability behind profile flag (no current scene enables it) | P2.5 | Synthetic camera-below-plane fixture passes; transition hysteresis tested |
+| P3.5 | Implement optional FFT spectrum provider and spectral derivatives | P2.2, P3.1 | `water.spectrum` passes symmetry/energy/round-trip; cost gate before default enable |
+
+### P4 — Performance and hardening
+
+| ID | Action | Depends on | Acceptance |
+|---|---|---|---|
+| P4.1 | Add `water.performance` paired QPC benchmark with hashes and backend names | P2.5, P0.6 | Repeatable median/p95; no threshold claim; report retained |
+| P4.2 | Add scalar/SSE2/AVX2 row kernels for ripple and shading tails | P4.1, P2.5 | Bit-identical exact output; enhanced hashes equal across backends |
+| P4.3 | Add deterministic row/tile worker partitioning | P4.2 | `water.determinism` passes for 1/2/4/8 workers |
+| P4.4 | Tune cache layout (SoA, aligned rows, halos) and measure bandwidth | P4.1, P4.3 | Reduced bytes touched or p95 time with unchanged hashes |
+| P4.5 | Enable FFT/reflection/caustics defaults only if their measured gates pass | P3.5, P4.1, P4.4 | Per-tier budgets documented; no default regression without reviewed benefit |
+
+## 13. Implementation record: P0.2 (2026-11-27)
+
+### Selected item and prerequisite
+
+P0.2 was selected because it is the highest-priority unimplemented row whose
+dependency is satisfied. The P0.1 gate was verified before implementation:
+`renderer_contract_baseline.integrity` passed 1/1 on the checked-in fixture.
+No production NASM source was changed for P0.2.
+
+### Implementation decisions
+
+- Added [`water_p5_bounds_selftest.cpp`](../port/tools/validate/water_p5_bounds_selftest.cpp)
+  and registered `water.p5_bounds` as a Unit test with the
+  `math-kernel-equality` and `area-validation` labels and a 10 s timeout.
+- `GuardedBuffer` places 64-byte canary bands around a 65536-byte texture and
+  each 32768-byte ripple page. Every read and write goes through a checked
+  accessor: an out-of-range offset is counted, never dereferenced. Canaries are
+  verified after every pass.
+- Two independent address oracles must agree: closed-form bounds derived from
+  the loop extents and a complete enumeration of all 128x128 cell accesses.
+  This prevents a transcription error from silently validating the wrong bound.
+- The guarded traversal applies an explicit bounded policy (zero-fill for
+  missing field neighbors, clipped texture writes) so the guarded model never
+  even requests an illegal address. The legacy address model only computes
+  addresses; it does not touch guarded memory.
+- The 126x126 recurrence interior starting at word 129 is checked separately,
+  so the draw-time defects are distinguished from a valid simulation walk.
+- Output is hashed with FNV-1a across 32 repeated guarded passes to establish
+  determinism independent of timing.
+
+### Validation evidence
+
+- Clean Release build with `port/build.ps1 -Config Release` succeeded on
+  Visual Studio 18 2026; the new selftest compiled without warnings.
+- `ctest --test-dir port/build/Release -C Release -V -R "^water.p5_bounds$"`
+  passed and reported: texture 65536 B, legacy max write end 65792 B
+  (256 B spill into page 1 bytes 0..255, 256 OOB writes); field 32768 B,
+  legacy max read end 33024 B (256 B overrun, 129 OOB word reads); ripple
+  interior in range; guarded pass 0 violations, canaries intact, hash
+  `920fec9f`, median 0.399 ms.
+- Full Unit suite: `ctest --test-dir port/build/Release -C Release -L "^unit$"`
+  passed 80/80 with one expected skip (`cpu_renderer.crosscheck` without AVX2).
+- Prerequisite `renderer_contract_baseline.integrity` passed before and after
+  the change.
+
+### Performance measurement
+
+The guarded pass median of 0.399 ms includes three buffer allocations and the
+test harness itself. It is a diagnostic figure for a correctness probe only;
+no performance gate or speedup claim is attached to P0.2.
+
+### Remaining limitations
+
+- The production NASM routines still perform the reported OOB accesses; P0.2
+  isolates and proves them, and P0.3 must bound the production code.
+- The 254 B figure in the checklist is the maximum read *start* offset beyond
+  the page; the measured maximum read *end* overrun is 256 B. The test reports
+  both extents to avoid ambiguity.
+- The address model uses constants mirrored from the source and cross-checked
+  by closed-form expressions; it does not execute the production NASM kernel.
+  P0.3 should extend canary coverage to the real kernel once bounds are fixed.
+
+## 14. References
+
+- Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
+- Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
+- Sampling, sprites, AA: [`TEXTURE_FILTERING_ARCHITECTURE.md`](TEXTURE_FILTERING_ARCHITECTURE.md), [`SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md`](SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md), [`SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](SOFTWARE_ANTIALIASING_ARCHITECTURE.md)
+- Asset and platform invariants: [`ASSET_FORMATS.md`](ASSET_FORMATS.md), [`WORLD_ARCHITECTURE.md`](WORLD_ARCHITECTURE.md), [`PORTING_NOTES.md`](PORTING_NOTES.md), [`KNOWN_DIFFERENCES.md`](KNOWN_DIFFERENCES.md)
+- Build and validation: [`BUILDING.md`](BUILDING.md), [`renderer_contract_baseline` fixture](../reference/captures/renderer-contract-baseline/README.md)
