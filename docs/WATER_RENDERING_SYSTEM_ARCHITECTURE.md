@@ -537,7 +537,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 |---|---|---|---|
 | [x] P4.1 | Add QPC benchmarks for enhanced water kernels with hashes and backend names | P2.5, P0.6 | `water.enhanced.performance` reports repeatable median/p95 and hashes; no threshold claim; report retained |
 | [x] P4.2 | Add scalar/SSE2/AVX2 row kernels for ripple and shading tails | P4.1, P2.5 | `water.simd` proves bit-identical ripple and shade rows across scalar/SSE2/AVX2 |
-| P4.3 | Add deterministic row/tile worker partitioning | P4.2 | `water.determinism` passes for 1/2/4/8 workers |
+| [x] P4.3 | Add deterministic row/tile worker partitioning | P4.2 | `water.determinism` passes for 1/2/4/8 workers |
 | P4.4 | Tune cache layout (SoA, aligned rows, halos) and measure bandwidth | P4.1, P4.3 | Reduced bytes touched or p95 time with unchanged hashes |
 | P4.5 | Enable FFT/reflection/caustics defaults only if their measured gates pass | P3.5, P4.1, P4.4 | Per-tier budgets documented; no default regression without reviewed benefit |
 
@@ -1901,7 +1901,49 @@ a paired scalar/SIMD timing comparison is retained for P4.4.
   guarded by runtime capability checks.
 - Only row-level kernels are provided; full-field multithreading is P4.3.
 
-## 38. References
+## 38. Implementation record: P4.3 (2026-11-27)
+
+### Selected item
+
+P4.3 depends on P4.2, which is complete. It proves that worker partitioning
+does not change simulation results.
+
+### Implementation decisions
+
+- Added `vk_water_field_advance_workers` with contiguous deterministic row
+  ranges for 1..8 workers. Each worker updates disjoint interior rows; halo
+  mirroring and plane swap happen once after all workers join.
+- The accumulator, step cap, damping, and arithmetic are identical to the
+  serial path; invalid worker counts return 0 without touching state.
+
+### Review corrections
+
+- Pointer member access in the pointer-taking worker entry was corrected to
+  `state->plane1/plane0`.
+- The selftest uses an explicit array of worker counts for portable C++ range
+  iteration.
+
+### Validation evidence
+
+- Release build succeeded; `water.determinism` compared 50 frames of drops and
+  advancing at worker counts 1, 2, 4, and 8. Hash `3285528a06e013fa` and step
+  count matched for all.
+- Full Unit suite: 99/99 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+No speedup claim is made; determinism is the gate. P4.4 will measure cache and
+bandwidth effects.
+
+### Remaining limitations
+
+- Only the field step is worker-partitioned; shading and water command
+  composition remain serial.
+- Thread creation cost is not amortized across frames here; a persistent pool
+  is a later optimization.
+
+## 39. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

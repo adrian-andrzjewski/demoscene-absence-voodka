@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <thread>
 #include <vector>
 
 struct VoodkaWaterFieldState {
@@ -88,12 +89,12 @@ void mirrorHalo(const VoodkaWaterFieldConfigV1& config, uint32_t pitch,
     }
 }
 
-void stepField(VoodkaWaterFieldState& state) {
+void stepFieldRows(VoodkaWaterFieldState& state, uint32_t begin, uint32_t end) {
     const VoodkaWaterFieldConfigV1& config = state.config;
     const uint32_t halo = config.halo;
     const std::vector<float>& source = state.current == 0 ? state.plane0 : state.plane1;
     std::vector<float>& target = state.current == 0 ? state.plane1 : state.plane0;
-    for (uint32_t row = 0; row < config.height; ++row) {
+    for (uint32_t row = begin; row < end; ++row) {
         for (uint32_t column = 0; column < config.width; ++column) {
             const uint32_t index = (row + halo) * state.pitch + column + halo;
             const double north = source[index - state.pitch];
@@ -109,6 +110,12 @@ void stepField(VoodkaWaterFieldState& state) {
             target[index] = static_cast<float>(center + velocity);
         }
     }
+}
+
+void stepField(VoodkaWaterFieldState& state) {
+    stepFieldRows(state, 0, state.config.height);
+    const VoodkaWaterFieldConfigV1& config = state.config;
+    std::vector<float>& target = state.current == 0 ? state.plane1 : state.plane0;
     mirrorHalo(config, state.pitch, state.rows, target, &state.velocity);
     state.current = state.current == 0 ? 1 : 0;
     ++state.steps;
@@ -126,6 +133,41 @@ extern "C" uint32_t vk_water_field_advance(VoodkaWaterFieldState* state,
     while (state->accumulator >= VK_WATER_FIELD_ACCUMULATOR_SCALE &&
            steps < state->config.max_steps_per_call) {
         stepField(*state);
+        state->accumulator -= VK_WATER_FIELD_ACCUMULATOR_SCALE;
+        ++steps;
+    }
+    if (state->accumulator >= VK_WATER_FIELD_ACCUMULATOR_SCALE)
+        state->accumulator = VK_WATER_FIELD_ACCUMULATOR_SCALE - 1;
+    if (steps_out) *steps_out = steps;
+    return 1;
+}
+
+extern "C" uint32_t vk_water_field_advance_workers(
+    VoodkaWaterFieldState* state, uint32_t retrace_delta,
+    uint32_t worker_count, uint32_t* steps_out) {
+    if (!state || worker_count == 0 || worker_count > 8u) return 0;
+    state->accumulator += static_cast<uint64_t>(retrace_delta) *
+                          VK_WATER_FIELD_ACCUMULATOR_SCALE;
+    uint32_t steps = 0;
+    while (state->accumulator >= VK_WATER_FIELD_ACCUMULATOR_SCALE &&
+           steps < state->config.max_steps_per_call) {
+        std::vector<std::thread> workers;
+        workers.reserve(worker_count);
+        for (uint32_t worker = 0; worker < worker_count; ++worker) {
+            const uint32_t begin = state->config.height * worker / worker_count;
+            const uint32_t end = state->config.height * (worker + 1u) / worker_count;
+            if (begin >= end) continue;
+            workers.emplace_back([state, begin, end] {
+                stepFieldRows(*state, begin, end);
+            });
+        }
+        for (auto& worker : workers) worker.join();
+        std::vector<float>& target =
+            state->current == 0 ? state->plane1 : state->plane0;
+        mirrorHalo(state->config, state->pitch, state->rows, target,
+                   &state->velocity);
+        state->current = state->current == 0 ? 1 : 0;
+        ++state->steps;
         state->accumulator -= VK_WATER_FIELD_ACCUMULATOR_SCALE;
         ++steps;
     }

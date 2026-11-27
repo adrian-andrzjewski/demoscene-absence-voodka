@@ -36,6 +36,10 @@ uint32_t vk_water_field_valid(const VoodkaWaterFieldConfigV1* config);
 uint32_t vk_water_field_advance(VoodkaWaterFieldState* state,
                                 uint32_t retrace_delta,
                                 uint32_t* steps_out);
+uint32_t vk_water_field_advance_workers(VoodkaWaterFieldState* state,
+                                        uint32_t retrace_delta,
+                                        uint32_t worker_count,
+                                        uint32_t* steps_out);
 void vk_water_field_emit_drop(VoodkaWaterFieldState* state,
                               uint32_t center_x, uint32_t center_y,
                               float amplitude, uint32_t radius);
