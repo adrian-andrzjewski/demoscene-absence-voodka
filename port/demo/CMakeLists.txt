@@ -286,10 +286,11 @@ target_include_directories(voodka_demo_voodka PUBLIC
     "${CMAKE_SOURCE_DIR}/demo/voodka/content/palettes"
     "${CMAKE_SOURCE_DIR}/engine/core"
     "${CMAKE_SOURCE_DIR}/engine/core/math"
+    "${CMAKE_SOURCE_DIR}/engine/core/water"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"
 )
 set_property(SOURCE ${VOODKA_DEMO_ASM} APPEND PROPERTY OBJECT_DEPENDS
-    "${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_compositor.inc;${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_compositor.h")
+    "${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_compositor.inc;${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_compositor.h;${CMAKE_SOURCE_DIR}/engine/core/water/water_types.inc")
 target_include_directories(voodka_demo_voodka PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/core/audio"
     "${CMAKE_SOURCE_DIR}/engine/platform/win32"

@@ -15,12 +15,21 @@ std::vector<uint32_t> expectedManifest() {
     return {
         VK_WATER_FIELD_VIEW_V1_SIZE, VK_WATER_SOURCE_VIEW_V1_SIZE,
         VK_WATER_TARGET_VIEW_V1_SIZE, VK_WATER_PROFILE_V1_SIZE,
-        VK_WATER_COMMAND_V1_SIZE,
+        VK_WATER_COMMAND_V1_SIZE, VK_WATER_SCENE_STATE_V1_SIZE,
 
         VK_WATER_FIELD_FORMAT_I16, VK_WATER_PIXEL_FORMAT_INDEX8,
         VK_WATER_BORDER_LEGACY_WRAP16, VK_WATER_BORDER_WRAP_MODULO_ASSET,
         VK_WATER_DOMAIN_SCREEN_RECT, VK_WATER_SHADING_EXACT_INDEX,
         VK_WATER_SCENE_P2, VK_WATER_SCENE_P5, VK_WATER_SCENE_P7,
+
+        ABI_OFFSET(VoodkaWaterSceneStateV1, version),
+        ABI_OFFSET(VoodkaWaterSceneStateV1, struct_size),
+        ABI_OFFSET(VoodkaWaterSceneStateV1, scene_id),
+        ABI_OFFSET(VoodkaWaterSceneStateV1, flags),
+        ABI_OFFSET(VoodkaWaterSceneStateV1, page),
+        ABI_OFFSET(VoodkaWaterSceneStateV1, drop_cursor),
+        ABI_OFFSET(VoodkaWaterSceneStateV1, retrace_delta),
+        ABI_OFFSET(VoodkaWaterSceneStateV1, reserved0),
 
         ABI_OFFSET(VoodkaWaterFieldViewV1, version),
         ABI_OFFSET(VoodkaWaterFieldViewV1, struct_size),

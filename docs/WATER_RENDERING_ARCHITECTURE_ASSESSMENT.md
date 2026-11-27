@@ -235,6 +235,8 @@ The shared-state comment says the counter is shared to preserve parity/allocatio
 
 **Required resolution:** compare P7 entered after full P2 playback with P7 entered alone at identical ModPos, VBL, and phase seed. Give every scene/effect an explicit page state, initialized as its original owner was, unless parity captures prove a deliberate shared contract.
 
+**Status (2026-11-27):** ownership resolved by P1.3. P2, P5, and P7 each own a 24-byte state record with page and drop cursor, reset at scene entry; the shared `nPage` is gone. An isolated P7 replay reproduces the frozen `p7_entry` hash exactly. Full-playback and isolated captures still differ in retrace-driven drop timing, so a strict identical-VBL comparison remains open (see the system architecture record).
+
 ### P2: legacy picture lookup can leave the asset
 
 The P2 port clamps the displaced row, but wraps the combined row/column picture offset to 16 bits and starts the source pointer at row 60 ([reflective_floor_water.inc](../port/demo/voodka/scenes/p2/reflective_floor_water.inc#L16-L21), [sample path](../port/demo/voodka/scenes/p2/reflective_floor_water.inc#L164-L187)). The address remains inside the 64 MiB arena but can exceed the 64,000-byte absence.dat asset. This is a preserved legacy-style adjacent-memory read for extreme gradients, not a bounded image sample. The port's documented clamp already changes behavior where the original read undefined adjacent DOS memory ([KNOWN_DIFFERENCES.md](KNOWN_DIFFERENCES.md#L397-L400)).

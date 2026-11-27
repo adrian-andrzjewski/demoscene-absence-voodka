@@ -29,6 +29,7 @@ DEFAULT REL
 %include "archive_asset_lookup.inc"
 %include "render_state.inc"
 %include "software_sprite_compositor.inc"
+%include "water_types.inc"
 %include "demo_render_contract.inc"
 %include "demo_scene_ids.inc"
 %include "reflective_floor_water.inc"
@@ -147,6 +148,8 @@ scene_swiatynia_city:
         push    r15
         sub     rsp, 0x38
         VK_RENDER_SAVE_STACK_CONTEXT
+        mov     dword [rel swiatynia_city_water_state + WST1_PAGE], 0
+        mov     dword [rel swiatynia_city_water_state + WST1_DROP_CURSOR], 0
 
         ; ---- screen setup: _screen = _scr_Addr, clear backbuffer ----
         mov     eax, [rel _scr_Addr]
@@ -751,7 +754,7 @@ pikus:
         ; render until ModPos > 0x73f (original label: Keye)
 .pikus_loop:
         ; a 3x2-word drop around the current drop position (always _bufor1)
-        mov     eax, [rel licznik]
+        mov     eax, [rel swiatynia_city_water_state + WST1_DROP_CURSOR]
         and     eax, 127
         lea     rbx, [rel watertab]
         mov     ebx, [rbx + rax*4]
@@ -768,11 +771,11 @@ pikus:
         mov     eax, [rel ramki]
         cmp     eax, 2
         jge     .nic
-        inc     dword [rel licznik]
+        inc     dword [rel swiatynia_city_water_state + WST1_DROP_CURSOR]
         jmp     .ouss
 .nic:
         shr     eax, 1
-        add     [rel licznik], eax
+        add     [rel swiatynia_city_water_state + WST1_DROP_CURSOR], eax
 .ouss:
 
         ; backdrop: water.abc -> _screen (full 64000-byte frame)
@@ -785,7 +788,7 @@ pikus:
 
         call    drawWaterSwiatyniaCity
         call    calculateWaterSwiatyniaCity
-        inc     dword [rel nPage]
+        inc     dword [rel swiatynia_city_water_state + WST1_PAGE]
 
         WaitVblDelta
         Ekran
@@ -818,8 +821,8 @@ _obidx:   dd 0
 _obrazek2: dd 0                     ; absence.dat (refraction pic)
 _waterPIC: dd 0                     ; water.abc (backdrop)
 _paleta:   dd 0                     ; absence.pal
-; Shared arena offsets _bufor1/_bufor2/nPage are provided by
-; demo/voodka/scenes/shared_water/water_state.asm.
-licznik:  dd 0
+; Shared arena offsets _bufor1/_bufor2 are provided by
+; demo/voodka/scenes/shared_water/water_state.asm. Page and cursor are owned here.
+swiatynia_city_water_state: times VK_WATER_SCENE_STATE_V1_SIZE db 0
 
 %include "temple_city_water_drop_table.asm"   ; P2/WATER/TAB: the drop-path table (label watertab)

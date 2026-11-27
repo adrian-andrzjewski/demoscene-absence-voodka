@@ -25,12 +25,13 @@
 
 %include "eos.inc"
 %include "water_ripple_step.inc"
+%include "water_types.inc"
 
 extern Code32_addr
 extern _screen
 extern _bufor1
 extern _bufor2
-extern nPage
+extern swiatynia_city_water_state
 extern _obrazek2                  ; absence.dat arena offset (defined in p2.asm)
 
 section .bss
@@ -52,7 +53,7 @@ section .text
 
 ; ----------------------------------------------------- calculateWaterSwiatyniaCity ----
 ; 320x200 16-bit page ripple over the interior 318 cols x 80 rows starting at
-; word 321. edi = write page, esi = read page (nPage parity), then swapped
+; word 321. edi = write page, esi = read page (scene-owned parity), then swapped
 ; roles as in the original (edi is the accumulator source, [esi] the target).
 calculateWaterSwiatyniaCity:
         push    rbp
@@ -65,7 +66,7 @@ calculateWaterSwiatyniaCity:
         push    r14
         sub     rsp, 0x28
 
-        mov     eax, [rel nPage]
+        mov     eax, [rel swiatynia_city_water_state + WST1_PAGE]
         and     eax, 1
         test    eax, eax
         jnz     .ches1
@@ -133,7 +134,7 @@ drawWaterSwiatyniaCity:
         add     rdi, qword [rel Code32_addr]
         add     rdi, 60*320
 
-        mov     eax, [rel nPage]
+        mov     eax, [rel swiatynia_city_water_state + WST1_PAGE]
         and     eax, 1
         jnz     .vamp1
         mov     esi, [rel _bufor1]

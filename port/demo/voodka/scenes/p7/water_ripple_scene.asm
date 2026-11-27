@@ -19,6 +19,7 @@ DEFAULT REL
 %include "render_state.inc"
 %include "demo_render_contract.inc"
 %include "water_ripple.inc"
+%include "water_types.inc"
 
 extern _screen
 extern _scr_Addr
@@ -28,7 +29,7 @@ extern Code32_addr
 extern eos_dispatch
 extern white
 extern vk_p7_mix
-extern _obrazek, _bufor1, _bufor2, nPage
+extern _obrazek, _bufor1, _bufor2
 
 section .data
 ; P7-only water state. Shared arena offsets live in water_state.asm.
@@ -41,7 +42,8 @@ x_of:       dd 10
 y_of:       dd 50
 x_jest:     db 0
 y_jest:     db 0
-licznik:    dd 0
+global gratki_woda_water_state
+gratki_woda_water_state: times VK_WATER_SCENE_STATE_V1_SIZE db 0
 _pulse:     dd 0
 _pulseW:    dd 0
 znikanie:   dd 0
@@ -54,13 +56,13 @@ section .text
         mov     rcx, [rsp + 0x20]
         mov     rdx, [rsp + 0x28]
         lea     r8, [rdx + RW_SCRATCH + RWS_EFFECT]
-        mov     eax, [rel nPage]
+        mov     eax, [rel gratki_woda_water_state + WST1_PAGE]
         mov     [r8 + RE_PARAM], eax
 %endmacro
 
 ; ------------------------------------------------------------------ woda ----
 %macro woda 0
-        mov     eax, [rel licznik]
+        mov     eax, [rel gratki_woda_water_state + WST1_DROP_CURSOR]
         and     eax, 127
         lea     rcx, [rel tablica3]
         mov     ebx, [rcx + rax*4]
@@ -70,7 +72,7 @@ section .text
         mov     eax, ebx
         mov     byte [rsi + rax], 0xFF
         mov     eax, [rel ramki]
-        add     [rel licznik], eax
+        add     [rel gratki_woda_water_state + WST1_DROP_CURSOR], eax
 %endmacro
 
 ; ----------------------------------------------------------------- mieszanie
@@ -131,7 +133,7 @@ mieszanie:
         sub     rsp, 0x20
         call    calculateWater
         add     rsp, 0x20
-        inc     dword [rel nPage]
+        inc     dword [rel gratki_woda_water_state + WST1_PAGE]
         WaitVbl
         mov     [rel ramki], eax
         Ekran
@@ -154,6 +156,8 @@ scene_gratki_woda:
         sub     rsp, 0x38
         mov     [rsp + 0x20], rcx
         mov     [rsp + 0x28], rdx
+        mov     dword [rel gratki_woda_water_state + WST1_PAGE], 0
+        mov     dword [rel gratki_woda_water_state + WST1_DROP_CURSOR], 0
 
         mov     eax, [rel _scr_Addr]
         mov     [rel _screen], eax
@@ -219,7 +223,7 @@ scene_gratki_woda:
         sub     rsp, 0x20
         call    calculateWater
         add     rsp, 0x20
-        inc     dword [rel nPage]
+        inc     dword [rel gratki_woda_water_state + WST1_PAGE]
         WaitVbl
         mov     [rel ramki], eax
         Ekran

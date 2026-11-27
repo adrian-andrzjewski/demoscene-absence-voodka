@@ -157,6 +157,8 @@ scene_torus_ustep_village:
         push    r15
         sub     rsp, 0x38
         VK_RENDER_SAVE_STACK_CONTEXT
+        mov     dword [rel torus_ustep_village_water_state + WST1_PAGE], 0
+        mov     dword [rel torus_ustep_village_water_state + WST1_DROP_CURSOR], 0
 
         lea     rsi, [rel white]
         call    pal_set

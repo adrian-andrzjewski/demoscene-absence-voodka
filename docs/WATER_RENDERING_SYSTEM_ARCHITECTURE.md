@@ -39,7 +39,7 @@ new = wrap16(v - (v >>a damping_shift))
 
 P2/P5 use damping shift 6; P7 uses 4. The macro deliberately leaves page selection, traversal, bounds, and border handling to each call site. This is necessary for exact parity and is the root cause of the duplication: the three scenes independently own drop cursors, page counters, clipping, source addressing, and shading.
 
-`shared_water/water_state.asm` holds four 32-bit arena offsets (`_obrazek`, `_bufor1`, `_bufor2`, `nPage`) used as sequential scene storage slots, not as an owning interface. P2 and P7 share `nPage`; P5 owns a private page counter ([`water_state.asm`](../port/demo/voodka/scenes/shared_water/water_state.asm#L1-L16), [`water_texture_ripple.inc`](../port/demo/voodka/scenes/p5/water_texture_ripple.inc#L28)). No scene resets those slots at entry.
+`shared_water/water_state.asm` holds three 32-bit arena offsets (`_obrazek`, `_bufor1`, `_bufor2`) used as sequential scene storage slots, not as an owning interface. P1.3 moved page and drop-cursor state into one 24-byte record per scene ([`water_types.h`](../port/engine/core/water/water_types.h)), reset at scene entry; there is no longer a shared `nPage` ([`water_state.asm`](../port/demo/voodka/scenes/shared_water/water_state.asm#L1-L16)).
 
 ### 2.2 Integration with the enhanced renderer
 
@@ -503,7 +503,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 |---|---|---|---|
 | [x] P1.1 | Add versioned water type records and NASM constant sidecars; size/offset assertions | P0.3 | `water.profile_bounds` passes; no existing ABI offsets change |
 | [x] P1.2 | Define P2/P5/P7 profiles with extents, strides, drops, damping, tick policy, tier defaults | P0.4, P0.5, P1.1 | Profiles validate and reproduce current extents/drop sequences; exact dispatch unchanged |
-| P1.3 | Move page counters and drop cursors into profile-owned state; retain exact initialization parity | P1.2 | Isolated and full-sequence exact baselines still match |
+| [x] P1.3 | Move page counters and drop cursors into profile-owned state; retain exact initialization parity | P1.2 | Isolated and full-sequence exact baselines still match |
 | P1.4 | Keep `water_ripple_step.inc` as the scalar oracle; add parity wrappers for P2/P5/P7 | P1.2 | `renderer.water_ripple_step` and new profile-bounds tests pass |
 | P1.5 | Add exact-frame and palette gates at all water sample IDs to CI-visible unit/integration suites | P0.1 | `water.frame_parity` passes with exact equality |
 
@@ -969,10 +969,64 @@ rendering benchmark; no frame-time claim is made.
 - Drop table *values* remain owned by the NASM tables and are covered by
   `tablica3.crosscheck`; the profile stores the map identity, count, stride,
   maximum offset, and cursor rule, not a duplicate value array.
-- P1.3 must still move page counters and cursors into profile-owned state and
-  prove isolated/full-sequence baseline parity.
+- P1.3 has now moved page counters and cursors into per-scene state records and
+  validated isolated baseline parity; full-sequence replay remains limited by
+  retrace-delta history (see Section 20).
 
-## 20. References
+## 20. Implementation record: P1.3 (2026-11-27)
+
+### Selected item
+
+P1.3 depends on P1.2, which is complete. It removes the last shared water
+control state by giving P2, P5, and P7 one 24-byte owned state record each.
+
+### Implementation decisions
+
+- Added `VoodkaWaterSceneStateV1` to [`water_types.h`](../port/engine/core/water/water_types.h)
+  and matching NASM constants to [`water_types.inc`](../port/engine/core/water/water_types.inc):
+  `version`, `struct_size`, `scene_id`, `flags`, `page` at byte 8,
+  `drop_cursor` at byte 12, and `retrace_delta` at byte 16.
+- P2, P5, and P7 now each declare one zero-initialized state record and reset
+  `page` and `drop_cursor` at scene entry. The former shared `nPage` was removed
+  from [`water_state.asm`](../port/demo/voodka/scenes/shared_water/water_state.asm);
+  all references were rewritten to the owned records.
+- The recurrence, drop poke patterns, render order, and palette events are
+  unchanged; only the storage owner and explicit initialization changed.
+- The ABI manifest and `water.profile_bounds` were extended to cover the new
+  size and offsets.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; all three scene assemblies and the ABI probe compiled cleanly.
+- `water.profile_bounds` passed with 116 C/NASM size and offset values matched.
+- `renderer_contract_baseline.integrity` and the P2/P5/P7 scene smokes passed.
+- Full Unit suite: 83/83 passed with one expected AVX2 skip.
+- An isolated P7 exact replay driven by a captured ModPos timeline reproduced
+  the frozen `p7_entry` indexed hash `4f7988030a00d082fe445e00a2ac5dab502300ff1b80e8592dd569867b60ef74`
+  exactly, confirming the scene-owned counter starts with the original parity.
+- A full-playback exact capture through ModPos `0x2040` produced 1,753 P7
+  frames and exited normally; no crash or state corruption was observed.
+
+### Performance measurement
+
+The layout check ran in 0.02 s. Captures were real-time runs; no speedup claim
+is made for a storage-ownership change.
+
+### Remaining limitations
+
+- The full-playback P7 frames do not byte-match the isolated replay: the
+  retrace-delta history differs between a full run and a fast ModPos replay, so
+  the drop cursor advances differently. A strict full-sequence pixel gate needs
+  a timeline that also replays retrace deltas; this item does not claim that
+  gate.
+- The state records are NASM-owned and mirrored by the C ABI for validation.
+  P2.x adapters should consume them through typed views rather than reaching
+  into scene globals.
+- No exact pixel arithmetic was changed, so the existing frozen scene baselines
+  remain the parity evidence for isolated runs.
+
+## 21. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

@@ -14,6 +14,7 @@
 
 %include "eos.inc"
 %include "water_ripple_step.inc"
+%include "water_types.inc"
 
 extern Code32_addr
 extern _bufor1
@@ -25,8 +26,7 @@ section .bss
 torus_ustep_village_water_x:  resw 1
 torus_ustep_village_water_y:  resw 1
 torus_ustep_village_inner:    resb 1
-torus_ustep_village_page:     resd 1
-torus_ustep_village_licznikwat: resd 1               ; RIP drop cursor (P5/RIP licznikWat)
+torus_ustep_village_water_state: resb VK_WATER_SCENE_STATE_V1_SIZE
 
 section .text
 
@@ -49,7 +49,7 @@ calculateWaterTorusUstepVillage:
         sub     rsp, 0x28
 
         ; ---- rip (drop injection, always into _bufor1) ----
-        mov     eax, [rel torus_ustep_village_licznikwat]
+        mov     eax, [rel torus_ustep_village_water_state + WST1_DROP_CURSOR]
         and     eax, 127
         lea     rbx, [rel tablica3]
         mov     ebx, [rbx + rax*4]
@@ -60,9 +60,9 @@ calculateWaterTorusUstepVillage:
         mov     byte [rsi+1], 0xff
         mov     byte [rsi+256], 0xff
         mov     byte [rsi+256], 0xff    ; duplicate offset, as the original
-        inc     dword [rel torus_ustep_village_licznikwat]
+        inc     dword [rel torus_ustep_village_water_state + WST1_DROP_CURSOR]
 
-        mov     eax, [rel torus_ustep_village_page]
+        mov     eax, [rel torus_ustep_village_water_state + WST1_PAGE]
         and     eax, 1
         test    eax, eax
         jnz     .ches1
@@ -77,7 +77,7 @@ calculateWaterTorusUstepVillage:
         add     rsi, qword [rel Code32_addr]
         add     rsi, 129*2
         add     rdi, 129*2
-        inc     dword [rel torus_ustep_village_page]
+        inc     dword [rel torus_ustep_village_water_state + WST1_PAGE]
 
         mov     r12d, 126                 ; outer (x Count)
 .outer:
@@ -129,7 +129,7 @@ drawWaterTorusUstepVillage:
         add     rdi, qword [rel Code32_addr]
 
         ; rsi = read page
-        mov     eax, [rel torus_ustep_village_page]
+        mov     eax, [rel torus_ustep_village_water_state + WST1_PAGE]
         and     eax, 1
         test    eax, eax
         jz      .vamp1

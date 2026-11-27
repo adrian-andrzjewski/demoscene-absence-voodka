@@ -15,6 +15,7 @@ enum {
     VK_WATER_TARGET_VIEW_V1_SIZE = 40,
     VK_WATER_PROFILE_V1_SIZE = 80,
     VK_WATER_COMMAND_V1_SIZE = 112,
+    VK_WATER_SCENE_STATE_V1_SIZE = 24,
 
     VK_WATER_FIELD_FORMAT_I16 = 1,
     VK_WATER_FIELD_FORMAT_F32 = 2,
@@ -52,6 +53,17 @@ enum {
     VK_WATER_SCENE_P5 = 5,
     VK_WATER_SCENE_P7 = 7
 };
+
+typedef struct VoodkaWaterSceneStateV1 {
+    uint16_t version;
+    uint16_t struct_size;
+    uint16_t scene_id;
+    uint16_t flags;
+    uint32_t page;
+    uint32_t drop_cursor;
+    uint32_t retrace_delta;
+    uint32_t reserved0;
+} VoodkaWaterSceneStateV1;
 
 typedef struct VoodkaWaterFieldViewV1 {
     uint16_t version;
@@ -162,6 +174,9 @@ typedef struct VoodkaWaterSurfaceCommandV1 {
 } VoodkaWaterSurfaceCommandV1;
 
 #if defined(__cplusplus)
+static_assert(sizeof(VoodkaWaterSceneStateV1) == VK_WATER_SCENE_STATE_V1_SIZE, "water scene state size");
+static_assert(offsetof(VoodkaWaterSceneStateV1, page) == 8, "water state page offset");
+static_assert(offsetof(VoodkaWaterSceneStateV1, drop_cursor) == 12, "water state cursor offset");
 static_assert(sizeof(VoodkaWaterFieldViewV1) == VK_WATER_FIELD_VIEW_V1_SIZE, "water field view size");
 static_assert(sizeof(VoodkaWaterSourceViewV1) == VK_WATER_SOURCE_VIEW_V1_SIZE, "water source view size");
 static_assert(sizeof(VoodkaWaterTargetViewV1) == VK_WATER_TARGET_VIEW_V1_SIZE, "water target view size");
