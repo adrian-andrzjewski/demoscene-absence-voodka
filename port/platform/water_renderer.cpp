@@ -4,11 +4,13 @@
 #include "../engine/core/water/water_sampler.h"
 #include "../engine/core/water/water_shading.h"
 #include "../engine/core/water/water_reflection.h"
+#include "../engine/core/water/water_caustics.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 
 namespace {
 
@@ -160,6 +162,23 @@ uint32_t renderCommand(const VoodkaWaterSurfaceCommandV1* command,
     reflectionView.palette_identity = 1;
     reflectionView.palette_epoch = static_cast<uint32_t>(paletteEpoch);
 
+    VoodkaWaterCausticsConfigV1 causticConfig{};
+    causticConfig.version = VK_WATER_CAUSTICS_CONFIG_VERSION_1;
+    causticConfig.struct_size = VK_WATER_CAUSTICS_CONFIG_V1_SIZE;
+    causticConfig.field_width = profile->field_width;
+    causticConfig.field_height = profile->field_height;
+    causticConfig.update_period = 4u;
+    causticConfig.gain = 0.5f;
+    std::unique_ptr<VoodkaWaterCausticsState,
+                    decltype(&vk_water_caustics_destroy)>
+        caustics(vk_water_caustics_create(&causticConfig),
+                 &vk_water_caustics_destroy);
+    if (!caustics) return 0;
+    if (!vk_water_caustics_update(
+            caustics.get(), static_cast<const float*>(command->field),
+            command->phase))
+        return 0;
+
     const uint32_t left = command->clip_left;
     const uint32_t top = command->clip_top;
     const uint32_t right = command->clip_right;
@@ -268,6 +287,13 @@ uint32_t renderCommand(const VoodkaWaterSurfaceCommandV1* command,
             input.slope = static_cast<float>(slope);
             input.jacobian = static_cast<float>(
                 std::clamp(1.0 - slope / 8.0, 0.0, 1.0));
+            input.caustic = vk_water_caustics_sample(
+                                caustics.get(),
+                                static_cast<double>(fx) /
+                                    std::max(1u, profile->field_width - 1u),
+                                static_cast<double>(fy) /
+                                    std::max(1u, profile->field_height - 1u)) -
+                            1.0f;
             VoodkaWaterColorV1 shaded{};
             if (!vk_water_shade_pixel_lut(&shading, &input, lutRed.data(),
                                           lutGreen.data(), lutBlue.data(),

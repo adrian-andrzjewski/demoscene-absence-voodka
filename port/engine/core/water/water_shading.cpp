@@ -143,8 +143,10 @@ extern "C" uint32_t vk_water_shade_pixel_lut(
                                  input->reflection_b};
     double channels[3] = {};
     for (uint32_t channel = 0; channel < 3; ++channel) {
+        const double causticGain =
+            std::clamp(1.0 + static_cast<double>(input->caustic), 0.0, 2.0);
         const double refracted =
-            scene[channel] * attenuation[channel] + scatterTerm;
+            (scene[channel] * attenuation[channel] + scatterTerm) * causticGain;
         channels[channel] = fresnel * reflected[channel] + transmission * refracted;
     }
 

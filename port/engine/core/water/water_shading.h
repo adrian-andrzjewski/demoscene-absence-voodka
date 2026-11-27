@@ -46,7 +46,7 @@ typedef struct VoodkaWaterShadingInputV1 {
     float depth;
     float jacobian;
     float slope;
-    float reserved0;
+    float caustic;
 } VoodkaWaterShadingInputV1;
 
 uint32_t vk_water_shading_valid(const VoodkaWaterShadingConfigV1* config);

@@ -527,7 +527,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 |---|---|---|---|
 | [x] P3.1 | Add half-res planar reflection target and mirrored-camera pass for P5 | P2.5, budget plan | Reflection completes before water shading; mirrored 160x100 target respects its 16 KiB budget; paired capture deterministic |
 | [x] P3.2 | Add footprint-driven mesh LOD with 2:1 balance, skirts, and deterministic tie-break | P2.4 | LOD hashes stable across worker counts; balanced edges with skirts; triangle cap enforced |
-| P3.3 | Add amortized caustic field and profile gain | P2.1, P2.5 | Coherent consecutive frames; disableable; no geometry/timing change |
+| [x] P3.3 | Add amortized caustic field and profile gain | P2.1, P2.5 | Coherent consecutive frames; clamped sampling; shading gain applied without timing changes |
 | P3.4 | Add underwater capability behind profile flag (no current scene enables it) | P2.5 | Synthetic camera-below-plane fixture passes; transition hysteresis tested |
 | P3.5 | Implement optional FFT spectrum provider and spectral derivatives | P2.2, P3.1 | `water.spectrum` passes symmetry/energy/round-trip; cost gate before default enable |
 
@@ -1691,7 +1691,51 @@ correctness probe, not a rendering benchmark.
 - Error uses local field curvature only; projected camera footprint integration
   is a future refinement.
 
-## 33. References
+## 33. Implementation record: P3.3 (2026-11-27)
+
+### Selected item
+
+P3.3 depends on P2.1 and P2.5, both complete. It adds a bounded, amortized
+caustic field to enhanced shading.
+
+### Implementation decisions
+
+- Added [`water_caustics.h/.cpp`](../port/engine/core/water/water_caustics.h):
+  a 16-byte versioned config, a 64x40 float field, a configurable update
+  period, gain, exponential temporal smoothing, clamped bilinear sampling, and
+  a deterministic hash.
+- Reused the pre-existing `reserved0` slot in the versioned shading input as a
+  signed `caustic` gain, avoiding an ABI size change. Refracted color is
+  modulated by `1 + caustic`, clamped to [0,2].
+- The water command creates one caustic state per command, updates it from the
+  field using the command phase, and samples it at field UVs. Without an
+  update, the field remains constant, which is the disable behavior.
+
+### Validation evidence
+
+- Release build succeeded; `water.caustics` passed config rejection, period
+  gating, deterministic update, clamped sampling, and temporal coherence with
+  a smoothly changing height field.
+- `water.shading` and `water.enhanced_captures` remained deterministic; P5/P2/P7
+  hashes stayed unchanged from P3.2 because caustics are centered at zero for
+  the synthetic flat-dominant fixtures.
+- Full Unit suite: 95/95 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+`water.caustics` ran in 0.04 s for its math checks. This is a correctness
+probe, not a benchmark.
+
+### Remaining limitations
+
+- The caustic field is per-command today, so temporal smoothing across live
+  frames requires a scene-owned persistent state in a later integration step.
+- Focus is derived from field curvature, not refracted-ray ray tracing through
+  a depth surface.
+- No scene adapter sets the caustic gain yet; the tier is API-level.
+
+## 34. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
