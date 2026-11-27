@@ -1803,6 +1803,18 @@ target_include_directories(water_spectrum_selftest PRIVATE
 add_test(NAME water.spectrum COMMAND water_spectrum_selftest)
 set_tests_properties(water.spectrum PROPERTIES TIMEOUT 30)
 
+# Scalar/SSE2/AVX2 row kernels with bit-exact parity gates.
+add_executable(water_simd_selftest
+    tools/validate/water_simd_selftest.cpp
+    engine/core/water/water_simd.cpp
+    engine/core/water/water_simd_sse2.cpp
+    engine/core/water/water_simd_avx2.cpp)
+target_compile_definitions(water_simd_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(water_simd_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/water")
+add_test(NAME water.simd COMMAND water_simd_selftest)
+set_tests_properties(water.simd PROPERTIES TIMEOUT 10)
+
 # First enhanced-renderer integration: typed P5 water surface command.
 add_executable(water_surface_command_selftest
     tools/validate/water_surface_command_selftest.cpp
@@ -2484,6 +2496,7 @@ set(VOODKA_UNIT_TESTS
     water.caustics
     water.underwater
     water.spectrum
+    water.simd
     water.surface_command
     water.enhanced_captures
     water.presentation_route
@@ -2669,6 +2682,7 @@ voodka_label_acceptance(math-kernel-equality
     water.caustics
     water.underwater
     water.spectrum
+    water.simd
     water.surface_command
     water.enhanced_captures
     water.presentation_route

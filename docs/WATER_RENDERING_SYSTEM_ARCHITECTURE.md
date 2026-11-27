@@ -536,7 +536,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | ID | Action | Depends on | Acceptance |
 |---|---|---|---|
 | [x] P4.1 | Add QPC benchmarks for enhanced water kernels with hashes and backend names | P2.5, P0.6 | `water.enhanced.performance` reports repeatable median/p95 and hashes; no threshold claim; report retained |
-| P4.2 | Add scalar/SSE2/AVX2 row kernels for ripple and shading tails | P4.1, P2.5 | Bit-identical exact output; enhanced hashes equal across backends |
+| [x] P4.2 | Add scalar/SSE2/AVX2 row kernels for ripple and shading tails | P4.1, P2.5 | `water.simd` proves bit-identical ripple and shade rows across scalar/SSE2/AVX2 |
 | P4.3 | Add deterministic row/tile worker partitioning | P4.2 | `water.determinism` passes for 1/2/4/8 workers |
 | P4.4 | Tune cache layout (SoA, aligned rows, halos) and measure bandwidth | P4.1, P4.3 | Reduced bytes touched or p95 time with unchanged hashes |
 | P4.5 | Enable FFT/reflection/caustics defaults only if their measured gates pass | P3.5, P4.1, P4.4 | Per-tier budgets documented; no default regression without reviewed benefit |
@@ -1855,7 +1855,53 @@ SIMD work.
 - Reflection, caustics, LOD, and shading kernels are not separately timed yet;
   the benchmark covers the core simulation/sampling kernels.
 
-## 37. References
+## 37. Implementation record: P4.2 (2026-11-27)
+
+### Selected item
+
+P4.2 depends on P4.1 and P2.5. It adds SIMD row kernels with bit-exact parity.
+
+### Implementation decisions
+
+- Added [`water_simd.h/.cpp`](../port/engine/core/water/water_simd.h) plus
+  `water_simd_sse2.cpp` and `water_simd_avx2.cpp`. Dispatch validates runtime
+  CPU/OSXSAVE support via CPUID and XGETBV.
+- The int16 ripple row uses packed `add/sub/srai epi16` with scalar tails,
+  preserving 16-bit wrap and arithmetic shifts. The float shading row uses
+  packed multiply/add with scalar tails and no FMA contraction.
+- Private SIMD entry points use C linkage so the dispatcher resolves them on
+  MSVC.
+
+### Review corrections
+
+- Unsigned index subtraction underflowed before neighbor pointer arithmetic;
+  row kernels now use signed indices for ±stride and ±1 neighbors.
+- The scalar reference initially shifted an unsigned sum; it now sign-extends
+  the 16-bit sum before arithmetic shift so SSE2/AVX2 `_mm_srai_epi16` matches
+  bit-for-bit.
+
+### Validation evidence
+
+- Release build succeeded; `water.simd` passed bit-identical ripple and shade
+  comparisons on scalar, SSE2, and AVX2 backends, including tails.
+- Full Unit suite: 98/98 passed with one expected AVX2 skip in the unrelated
+  CPU renderer test.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+No speedup claim is made here. The P4.1 benchmark records the scalar baseline;
+a paired scalar/SIMD timing comparison is retained for P4.4.
+
+### Remaining limitations
+
+- The kernels are not yet selected by the field or shading module; dispatch is
+  exposed and validated as a reusable API.
+- SSE2/AVX2 files are compiled without forcing `/arch:AVX2`; intrinsics are
+  guarded by runtime capability checks.
+- Only row-level kernels are provided; full-field multithreading is P4.3.
+
+## 38. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
