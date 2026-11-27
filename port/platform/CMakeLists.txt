@@ -91,6 +91,7 @@ set(VOODKA_REFERENCE_SOURCES
     ../demo/voodka/reference/scene_mesh_plan.cpp
     ../demo/voodka/reference/projected_scene_profile.cpp
     ../demo/voodka/reference/scene_indexed_compatibility_profile.cpp
+    ../demo/voodka/reference/water_scene_submit.cpp
     enhanced_renderer_avx2.cpp
     ../demo/voodka/reference/d3d11_presenter_coordinator.cpp
     ../demo/voodka/reference/audio_libxmp.cpp
@@ -106,6 +107,7 @@ target_include_directories(voodka_demo_reference PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
     "${CMAKE_SOURCE_DIR}/engine/core/render"
+    "${CMAKE_SOURCE_DIR}/engine/core/water"
     "${CMAKE_SOURCE_DIR}/engine/core/water"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"

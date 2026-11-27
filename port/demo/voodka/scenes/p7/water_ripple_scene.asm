@@ -20,7 +20,11 @@ DEFAULT REL
 %include "demo_render_contract.inc"
 %include "water_ripple.inc"
 %include "water_types.inc"
+%include "water_scene_submit.inc"
 
+extern vk_enhanced_begin_frame
+extern vk_enhanced_end_frame
+extern vk_water_submit_scene_v1
 extern _screen
 extern _scr_Addr
 extern ModPos
@@ -110,6 +114,59 @@ mieszanie:
         pop     rbp
         ret
 
+%macro P7_WATER_CMD 0
+        mov     rcx, [rbp + 16]
+        mov     rdx, [rbp + 24]
+        call    vk_enhanced_begin_frame
+        test    eax, eax
+        jz      %%legacy
+        sub     rsp, 0x60
+        mov     dword [rsp + 0x20 + WSS1_VERSION], VK_WATER_SCENE_SUBMIT_VERSION_1
+        mov     dword [rsp + 0x20 + WSS1_STRUCT_SIZE], VK_WATER_SCENE_SUBMIT_V1_SIZE
+        mov     dword [rsp + 0x20 + WSS1_SCENE_ID], VK_WATER_SCENE_P7
+        mov     dword [rsp + 0x20 + WSS1_DOMAIN_KIND], VK_WATER_DOMAIN_SCREEN_RECT
+        mov     dword [rsp + 0x20 + WSS1_FLAGS], VK_WATER_COMMAND_FLAG_REFLECTION
+        mov     eax, [rel ModPos]
+        and     eax, 0xff
+        mov     dword [rsp + 0x20 + WSS1_PHASE], eax
+        mov     rax, [rbp + 24]
+        mov     [rsp + 0x20 + WSS1_WORKER], rax
+        mov     eax, [rel gratki_woda_water_state + WST1_PAGE]
+        and     eax, 1
+        mov     esi, [rel _bufor1]
+        test    eax, eax
+        jz      %%field
+        mov     esi, [rel _bufor2]
+%%field:
+        add     rsi, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_FIELD], rsi
+        mov     eax, [rel _obrazek]
+        add     rax, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_SOURCE], rax
+        mov     eax, [rel _paleta]
+        add     rax, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_PALETTE], rax
+        mov     eax, [rel _screen]
+        add     rax, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_TARGET], rax
+        mov     dword [rsp + 0x20 + WSS1_FIELD_WIDTH], 160
+        mov     dword [rsp + 0x20 + WSS1_FIELD_HEIGHT], 100
+        mov     dword [rsp + 0x20 + WSS1_FIELD_STRIDE_WORDS], 160
+        mov     eax, [rel ramki]
+        mov     dword [rsp + 0x20 + WSS1_RETRACE_DELTA], eax
+        lea     rcx, [rsp + 0x20]
+        call    vk_water_submit_scene_v1
+        add     rsp, 0x60
+        mov     rcx, [rbp + 16]
+        mov     rdx, [rbp + 24]
+        call    vk_enhanced_end_frame
+        mov     eax, 1
+        jmp     %%done
+%%legacy:
+        xor     eax, eax
+%%done:
+%endmacro
+
 ; ---------------------------------------------------- phase_body macro ----
 ; sets up one phase: two vodka loads, mieszanie, palette setup, then the
 ; frame loop (woda + drawWater + calculateWater + wait_vbl + Ekran) until
@@ -125,10 +182,14 @@ mieszanie:
         call    pal_flash
 %%.frame_loop:
         woda
+        P7_WATER_CMD
+        test    eax, eax
+        jnz     %%.enhanced_draw
         P7_RENDER_ARGS
         sub     rsp, 0x20
         call    drawWater
         add     rsp, 0x20
+%%.enhanced_draw:
         P7_RENDER_ARGS
         sub     rsp, 0x20
         call    calculateWater
@@ -215,10 +276,14 @@ scene_gratki_woda:
         call    pal_flash
 .seven_loop:
         woda
+        P7_WATER_CMD
+        test    eax, eax
+        jnz     .enhanced_draw
         P7_RENDER_ARGS
         sub     rsp, 0x20
         call    drawWater
         add     rsp, 0x20
+.enhanced_draw:
         P7_RENDER_ARGS
         sub     rsp, 0x20
         call    calculateWater

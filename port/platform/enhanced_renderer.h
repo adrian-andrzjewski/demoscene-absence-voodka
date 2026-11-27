@@ -623,6 +623,7 @@ void vk_enhanced_get_mip_cache_stats(VoodkaEnhancedMipCacheStats* stats);
 #endif
 
 int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options);
+uint32_t vk_enhanced_renderer_tiled(void);
 int vk_enhanced_configure_aa_v1(const VoodkaEnhancedAAConfigV1* config);
 int vk_enhanced_configure_post_filter_v1(
     const VoodkaEnhancedPostFilterConfigV1* config);

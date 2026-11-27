@@ -2073,7 +2073,44 @@ P5 `93cce4c5`, P7 `716a85c5`). No automatic speedup threshold was applied.
 - Physical DOS/EOS behavior and endpoint-audible synchronization remain outside
   host-test claims (`KNOWN_DIFFERENCES.md`).
 
-## 42. References
+## 42. Scene integration and live enhanced run (2026-11-27)
+
+### Implementation decisions
+
+- Added `vk_water_submit_scene_v1` with a 72-byte versioned submit record
+  ([`water_scene_submit.h/.inc`](../port/demo/voodka/reference/water_scene_submit.h)).
+  It converts the scene's signed-16 ripple page into a reusable float field,
+  builds a `VoodkaWaterSurfaceCommandV1`, and calls the enhanced renderer. It
+  returns immediately when the renderer is not tiled, so exact mode pays no
+  conversion cost.
+- P5 submits after world-frame setup using its existing frame; P2 and P7 wrap
+  their water loops with `vk_enhanced_begin_frame`/`vk_enhanced_end_frame`.
+  Enhanced frames skip the legacy indexed water draw while keeping the exact
+  simulation update and page cadence.
+- The shipped exact image resolves `vk_water_submit_scene_v1` to a no-op stub,
+  preserving exact output and link isolation.
+
+### Validation evidence
+
+- Release build clean; full Unit suite 101/101 passed with one expected AVX2
+  skip, and the four water-scene smokes passed.
+- Scene-selector captures at matched ModPos showed distinct enhanced water
+  pixels: P5 `382521ae…` → `7382fc71…`, P7 `8f3130ce…` → `07e5ed89…`, P2
+  `e1810d07…` → `75167f31…`; palettes were unchanged.
+- Full `VOODKA_REFERENCE.exe --renderer=enhanced --no-startup-dialog` run
+  completed all eight scenes with exit 0, recorded 9,337 water-window frames,
+  and logged `geometry=0 compatibility=17592 fallback=0`.
+
+### Remaining limitations
+
+- The converted float field uses a reference-side per-scene cache, not a
+  scene-owned arena allocation.
+- No CLI exposes reflection/caustics tier overrides for these submissions yet;
+  scene commands currently request the planar reflection flag.
+- Exact presentation routes remain unchanged; enhanced water appears only when
+  the tiled renderer is active.
+
+## 43. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

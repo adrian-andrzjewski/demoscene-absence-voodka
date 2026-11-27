@@ -25,7 +25,9 @@ DEFAULT REL
 %include "demo_render_contract.inc"
 %include "demo_scene_ids.inc"
 %include "water_texture_ripple.inc"
+%include "water_scene_submit.inc"
 
+extern vk_water_submit_scene_v1
 extern _screen
 extern _scr_Addr
 extern _scrSel
@@ -367,6 +369,44 @@ scene_torus_ustep_village:
 
 ; ------------------------------------------------------------------ Main ---
 .main:
+        sub     rsp, 0x60
+        mov     dword [rsp + 0x20 + WSS1_VERSION], VK_WATER_SCENE_SUBMIT_VERSION_1
+        mov     dword [rsp + 0x20 + WSS1_STRUCT_SIZE], VK_WATER_SCENE_SUBMIT_V1_SIZE
+        mov     dword [rsp + 0x20 + WSS1_SCENE_ID], VK_WATER_SCENE_P5
+        mov     dword [rsp + 0x20 + WSS1_DOMAIN_KIND], VK_WATER_DOMAIN_WORLD_PATCH
+        mov     dword [rsp + 0x20 + WSS1_FLAGS], VK_WATER_COMMAND_FLAG_REFLECTION
+        mov     eax, [rel ModPos]
+        and     eax, 0xff
+        mov     dword [rsp + 0x20 + WSS1_PHASE], eax
+        mov     rax, [rbp + 24]
+        mov     [rsp + 0x20 + WSS1_WORKER], rax
+        mov     eax, [rel torus_ustep_village_water_state + WST1_PAGE]
+        and     eax, 1
+        mov     esi, [rel _bufor1]
+        test    eax, eax
+        jz      .water_submit_page
+        mov     esi, [rel _bufor2]
+.water_submit_page:
+        add     rsi, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_FIELD], rsi
+        mov     eax, [rel _obrazek]
+        add     rax, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_SOURCE], rax
+        mov     eax, [rel _pal]
+        add     rax, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_PALETTE], rax
+        mov     eax, [rel _screen]
+        add     rax, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_TARGET], rax
+        mov     dword [rsp + 0x20 + WSS1_FIELD_WIDTH], 128
+        mov     dword [rsp + 0x20 + WSS1_FIELD_HEIGHT], 128
+        mov     dword [rsp + 0x20 + WSS1_FIELD_STRIDE_WORDS], 128
+        mov     eax, [rel ramki]
+        mov     dword [rsp + 0x20 + WSS1_RETRACE_DELTA], eax
+        lea     rcx, [rsp + 0x20]
+        call    vk_water_submit_scene_v1
+        add     rsp, 0x60
+
         cmp     dword [rel znikanie], 83
         jg      .kdkd
         mov     edi, [rel _pal]

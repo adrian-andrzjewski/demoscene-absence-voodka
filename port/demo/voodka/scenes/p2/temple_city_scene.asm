@@ -30,6 +30,7 @@ DEFAULT REL
 %include "render_state.inc"
 %include "software_sprite_compositor.inc"
 %include "water_types.inc"
+%include "water_scene_submit.inc"
 %include "demo_render_contract.inc"
 %include "demo_scene_ids.inc"
 %include "reflective_floor_water.inc"
@@ -42,6 +43,9 @@ DEFAULT REL
         mov     [rel ramki], eax
 %endmacro
 
+extern vk_enhanced_begin_frame
+extern vk_enhanced_end_frame
+extern vk_water_submit_scene_v1
 extern _screen
 extern _scr_Addr
 extern _file_addr
@@ -751,6 +755,59 @@ pikus:
         AllocateMemoryFree 320*200*2, _bufor1
         AllocateMemoryFree 320*200*2, _bufor2
 
+%macro P2_WATER_CMD 0
+        mov     rcx, [rbp + 16]
+        mov     rdx, [rbp + 24]
+        call    vk_enhanced_begin_frame
+        test    eax, eax
+        jz      %%legacy
+        sub     rsp, 0x60
+        mov     dword [rsp + 0x20 + WSS1_VERSION], VK_WATER_SCENE_SUBMIT_VERSION_1
+        mov     dword [rsp + 0x20 + WSS1_STRUCT_SIZE], VK_WATER_SCENE_SUBMIT_V1_SIZE
+        mov     dword [rsp + 0x20 + WSS1_SCENE_ID], VK_WATER_SCENE_P2
+        mov     dword [rsp + 0x20 + WSS1_DOMAIN_KIND], VK_WATER_DOMAIN_SCREEN_RECT
+        mov     dword [rsp + 0x20 + WSS1_FLAGS], VK_WATER_COMMAND_FLAG_REFLECTION
+        mov     eax, [rel ModPos]
+        and     eax, 0xff
+        mov     dword [rsp + 0x20 + WSS1_PHASE], eax
+        mov     rax, [rbp + 24]
+        mov     [rsp + 0x20 + WSS1_WORKER], rax
+        mov     eax, [rel swiatynia_city_water_state + WST1_PAGE]
+        and     eax, 1
+        mov     esi, [rel _bufor1]
+        test    eax, eax
+        jz      %%field
+        mov     esi, [rel _bufor2]
+%%field:
+        add     rsi, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_FIELD], rsi
+        mov     eax, [rel _obrazek2]
+        add     rax, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_SOURCE], rax
+        mov     eax, [rel _paleta]
+        add     rax, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_PALETTE], rax
+        mov     eax, [rel _screen]
+        add     rax, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_TARGET], rax
+        mov     dword [rsp + 0x20 + WSS1_FIELD_WIDTH], 320
+        mov     dword [rsp + 0x20 + WSS1_FIELD_HEIGHT], 200
+        mov     dword [rsp + 0x20 + WSS1_FIELD_STRIDE_WORDS], 320
+        mov     eax, [rel ramki]
+        mov     dword [rsp + 0x20 + WSS1_RETRACE_DELTA], eax
+        lea     rcx, [rsp + 0x20]
+        call    vk_water_submit_scene_v1
+        add     rsp, 0x60
+        mov     rcx, [rbp + 16]
+        mov     rdx, [rbp + 24]
+        call    vk_enhanced_end_frame
+        mov     eax, 1
+        jmp     %%done
+%%legacy:
+        xor     eax, eax
+%%done:
+%endmacro
+
         ; render until ModPos > 0x73f (original label: Keye)
 .pikus_loop:
         ; a 3x2-word drop around the current drop position (always _bufor1)
@@ -786,7 +843,11 @@ pikus:
         mov     ecx, 16000
         rep movsd
 
+        P2_WATER_CMD
+        test    eax, eax
+        jnz     .enhanced_water_draw
         call    drawWaterSwiatyniaCity
+.enhanced_water_draw:
         call    calculateWaterSwiatyniaCity
         inc     dword [rel swiatynia_city_water_state + WST1_PAGE]
 

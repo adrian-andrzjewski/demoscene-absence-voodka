@@ -2484,6 +2484,10 @@ public:
 
     // Command validation/collection boundary. Public ABI records and scene
     // profiles are checked here, then copied into immutable frame commands.
+    bool rendererTiled() const {
+        return options_.renderer == VK_ENHANCED_RENDERER_TILED;
+    }
+
     uint32_t submitWater(VoodkaRenderWorkerContext* worker,
                          const VoodkaWaterSurfaceCommandV1* command) {
         if (!activeFrame_ || worker != worker_ || !command ||
@@ -8819,7 +8823,11 @@ EnhancedRenderer g_renderer;
 
 } // namespace
 
-extern "C" int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options) {
+extern "C" extern "C" uint32_t vk_enhanced_renderer_tiled(void) {
+    return g_renderer.rendererTiled() ? 1u : 0u;
+}
+
+int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options) {
     return options ? g_renderer.configure(*options) : 0;
 }
 

@@ -295,6 +295,7 @@ target_include_directories(voodka_demo_voodka PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/core/audio"
     "${CMAKE_SOURCE_DIR}/engine/platform/win32"
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5"

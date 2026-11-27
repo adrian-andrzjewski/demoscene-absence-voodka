@@ -109,4 +109,9 @@ global vk_enhanced_end_frame
 vk_enhanced_end_frame:
         ret
 
+global vk_water_submit_scene_v1
+vk_water_submit_scene_v1:
+        xor     eax, eax
+        ret
+
 section .note.GNU-stack noalloc noexec nowrite progbits
