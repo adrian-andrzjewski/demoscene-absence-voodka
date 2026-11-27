@@ -255,6 +255,8 @@ The mirror pass masks to five bits and ORs into waterWorld without clearing the 
 
 **Required resolution:** capture several consecutive P5 frames with the water pass isolated, record old and new texture bytes, and preserve OR as an explicit exact operation. An enhanced profile may offer replace, masked merge, or blend only as a separately selected behavior.
 
+**Status (2026-11-27):** classified by checklist item P0.5 as `VK_WATER_P5_MIRROR_OR_TRANSIENT_V1`: the OR feeds the world draw in the same frame and all 51,200 mirrored bytes are rewritten before presentation, so it does not accumulate across frames. The exact rule is preserved.
+
 ### P7: extra page padding appears unused
 
 P7 allocates 32,000 + 640 bytes per page ([water_ripple_scene.asm](../port/demo/voodka/scenes/p7/water_ripple_scene.asm#L164-L171)). Its draw iterates 99 rows and 160 columns, and the maximum vertical neighbor access is row 99 of the 160×100 field; the maximum horizontal access also remains in that field ([water_ripple.inc](../port/demo/voodka/scenes/p7/water_ripple.inc#L117-L196)). The extra 1,280 total bytes therefore appear unnecessary. This is a small memory cost, and removal should follow a guard-page test rather than precede one.

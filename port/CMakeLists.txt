@@ -1662,6 +1662,14 @@ target_compile_definitions(water_edge_policy_selftest PRIVATE
 add_test(NAME water.edge_policy COMMAND water_edge_policy_selftest)
 set_tests_properties(water.edge_policy PROPERTIES TIMEOUT 10)
 
+# Record the P5 mirror/water texture sequence and classify the exact OR rule.
+add_executable(water_p5_mirror_sequence_selftest
+    tools/validate/water_p5_mirror_sequence_selftest.cpp)
+target_compile_definitions(water_p5_mirror_sequence_selftest PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+add_test(NAME water.p5_mirror_sequence COMMAND water_p5_mirror_sequence_selftest)
+set_tests_properties(water.p5_mirror_sequence PROPERTIES TIMEOUT 10)
+
 # Validation witness: validate the production NASM D3D11 service ABI,
 # palette/frame recording, readback diagnostics, and lifecycle state.
 add_executable(win32_d3d_dispatch_probe
@@ -2272,6 +2280,7 @@ set(VOODKA_UNIT_TESTS
     renderer.water_ripple_step
     water.p5_bounds
     water.edge_policy
+    water.p5_mirror_sequence
     win32.log_format
     win32.pause_abi
     demo.pause_reference
@@ -2437,7 +2446,8 @@ voodka_label_acceptance(math-kernel-equality
     processorek_nevosolek.raster
     renderer.water_ripple_step
     water.p5_bounds
-    water.edge_policy)
+    water.edge_policy
+    water.p5_mirror_sequence)
 
 # These tests compare complete indexed outputs across implementations or worker
 # schedules, including production P4 frames against the trace-paired C++ model.

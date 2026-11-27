@@ -57,7 +57,7 @@ These are source-confirmed properties of the current exact implementation; they 
 - P5 writes up to 256 bytes past its 65536-byte `_waterWorld` in the final output row; the next allocation is `_bufor1`, so the spill aliases a live ripple page ([`water_texture_ripple.inc`](../port/demo/voodka/scenes/p5/water_texture_ripple.inc#L201-L215), [`torus_village_scene.asm`](../port/demo/voodka/scenes/p5/torus_village_scene.asm#L173-L183)).
 - P5 reads 254 bytes past a 32768-byte page while computing right/bottom gradients ([`water_texture_ripple.inc`](../port/demo/voodka/scenes/p5/water_texture_ripple.inc#L142-L163)).
 - P2 and P5 mask picture offsets to 16 bits; a large displacement can index beyond the 64000-byte and 16384-byte assets while remaining inside the arena ([`reflective_floor_water.inc`](../port/demo/voodka/scenes/p2/reflective_floor_water.inc#L180-L187), [`water_texture_ripple.inc`](../port/demo/voodka/scenes/p5/water_texture_ripple.inc#L184-L193)).
-- P5's mirror bake ORs into an uncleared texture and is followed by a full texture rewrite in the same frame; whether the accumulation is authored intent is not established by code alone ([`torus_village_scene.asm`](../port/demo/voodka/scenes/p5/torus_village_scene.asm#L417-L439)).
+- P5's mirror bake ORs into an uncleared texture and is followed by a full texture rewrite in the same frame; P0.5 names this exact rule `VK_WATER_P5_MIRROR_OR_TRANSIENT_V1` and proves the OR is consumed by the world draw before the rewrite, not accumulated across frames ([`torus_village_scene.asm`](../port/demo/voodka/scenes/p5/torus_village_scene.asm#L417-L439)).
 - The exact recurrence advances once per displayed frame, not by elapsed time; P7's initial phase field range does not exercise int16 wrap ([`ASSET_FORMATS.md`](ASSET_FORMATS.md#L485-L502)).
 - The P7 phase mixer has scalar/AVX2 dispatch; no ripple simulation or water draw is SIMD, and no water-specific benchmark exists.
 
@@ -494,7 +494,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | [x] P0.2 | Add canary guards around P5 `waterWorld` and both ripple pages; demonstrate current OOB addresses | P0.1 | Test reports the 256 B spill and 254 B halo reads; no uncontrolled memory access remains |
 | [x] P0.3 | Bound P5 output to the declared 256x256 texture and field reads to declared halos; keep in-bounds bytes identical | P0.1, P0.2 | Canaries unchanged; all in-range bytes match baseline; P5 exit cue reached |
 | [x] P0.4 | Document explicit legacy edge policy for P2/P5 wrapped picture offsets; instrument frequency | P0.1 | No asset-exceeding read in enhanced profile; exact policy named and captured |
-| P0.5 | Capture multi-frame P5 mirror/water texture sequence to classify the OR accumulation | P0.1 | Sequence is reproducible and its exact operation is named in the profile |
+| [x] P0.5 | Capture multi-frame P5 mirror/water texture sequence to classify the OR accumulation | P0.1 | Sequence is reproducible and its exact operation is named in the profile |
 | P0.6 | Record baseline CPU time for existing P2/P5/P7 water passes without changing order | P0.1 | Repeatable median/p95 for copy, draw, mix, mirror, and recurrence; CPU/back-end recorded |
 
 ### P1 — Contract and profiles (no visual change)
@@ -727,7 +727,65 @@ benchmark; no frame-time claim is made.
 - P7 has picture mixing but no wrapped picture sample of this kind; it is out
   of scope for this item.
 
-## 16. References
+## 16. Implementation record: P0.5 (2026-11-27)
+
+### Selected item and named operation
+
+P0.5 is the next highest-priority unimplemented row; its P0.1 dependency is
+satisfied. The exact P5 mirror rule is now named in the profile as
+`VK_WATER_P5_MIRROR_OR_TRANSIENT_V1` and classified as
+`OR_THEN_FULL_OVERWRITE_BEFORE_PRESENT`.
+
+- `MIRROR_BAKE` ORs `screen[row*320+32+col] & 31` into
+  `waterWorld[(25+row)*256+col]` for rows 0..199 and columns 0..255.
+- The world draw samples the merged texture at this point in the frame.
+- `WATER_DRAW` then writes every byte of texture rows 1..255, including all
+  51,200 bytes of the mirror region, before presentation.
+- The OR is therefore visible for one world draw and does not accumulate into
+  the next frame's texture.
+
+### Implementation
+
+Added [`water_p5_mirror_sequence_selftest.cpp`](../port/tools/validate/water_p5_mirror_sequence_selftest.cpp)
+and CTest `water.p5_mirror_sequence` (Unit, `math-kernel-equality`, 10 s
+timeout). The probe runs eight deterministic frames of the exact pass order
+(mirror bake, water draw, ripple update), snapshots the texture before mirror,
+after mirror, and after draw, and verifies:
+
+- repeated runs produce identical per-frame hashes;
+- the mirror OR changes bytes in every frame;
+- the water draw rewrites all 51,200 mirror-region bytes in every frame;
+- frame N+1's starting texture hash equals frame N's after-draw hash.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; the selftest compiled without warnings.
+- `ctest --test-dir port/build/Release -C Release -V -R "^water.p5_mirror_sequence$"`
+  passed. Frame 0 hashes were `18979dc5` (before), `3352adc5` (after mirror),
+  `93cce4c5` (after draw). Across eight frames the OR changed 39,378 to 49,600
+  bytes, and the draw rewrote 51,200/51,200 mirror-region bytes each frame.
+- Full Unit suite: 82/82 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+The eight-frame probe ran in 0.28 s including two complete sequences and all
+snapshot hashing. It is a correctness/sequence instrument, not a frame-time
+benchmark; no performance claim is made.
+
+### Remaining limitations
+
+- The texture, screen, and field contents are synthesized deterministically;
+  the shipped recorder stores indexed screen frames, not the intermediate
+  water texture. The operation classification follows from the source order
+  and is independent of those contents.
+- The enhanced planar reflection remains an opt-in future tier (P3.1). This
+  item names and preserves the exact rule; it does not replace it.
+- The earlier benchmark work started for P0.6 was reverted before this item;
+  P0.6 remains unimplemented and is not claimed here.
+
+## 17. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
