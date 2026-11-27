@@ -120,7 +120,7 @@ No existing source file is moved; new modules are added beside their owner's cur
 | `port/engine/core/water/water_shading.h/.cpp` | Engine | Pure per-pixel shading functions (Fresnel, Beer-Lambert, foam, caustics sampling) |
 | `port/engine/core/water/water_simd.h` + `water_*_sse2.cpp` / `water_*_avx2.cpp` | Engine | Row kernels selected once per pass; scalar oracle stays authoritative |
 | `port/platform/water_renderer.h/.cpp` | Platform | Frame-owned buffers, tile integration, reflection/refraction targets, sampling adapters, composition into working color, budget/fallback |
-| `port/demo/voodka/reference/water_scene_profiles.h/.cpp` | Demo | P2/P5/P7 authored profiles, drop table mapping, phase behavior, tier defaults |
+| `port/demo/voodka/reference/water_scene_profiles.h/.cpp` | Demo | P2/P5/P7 authored profiles, drop table mapping, phase behavior, tier defaults (P1.2 implemented) |
 | `port/tools/validate/water_*` | Toolset | Scalar oracles, boundary tests, determinism hashes, paired benchmark |
 
 The current `water_ripple_step.inc` remains in `port/engine/core/render/` as the exact scalar oracle. The new module must never edit it to "improve" enhanced behavior.
@@ -502,7 +502,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | ID | Action | Depends on | Acceptance |
 |---|---|---|---|
 | [x] P1.1 | Add versioned water type records and NASM constant sidecars; size/offset assertions | P0.3 | `water.profile_bounds` passes; no existing ABI offsets change |
-| P1.2 | Define P2/P5/P7 profiles with extents, strides, drops, damping, tick policy, tier defaults | P0.4, P0.5, P1.1 | Profiles validate and reproduce current extents/drop sequences; exact dispatch unchanged |
+| [x] P1.2 | Define P2/P5/P7 profiles with extents, strides, drops, damping, tick policy, tier defaults | P0.4, P0.5, P1.1 | Profiles validate and reproduce current extents/drop sequences; exact dispatch unchanged |
 | P1.3 | Move page counters and drop cursors into profile-owned state; retain exact initialization parity | P1.2 | Isolated and full-sequence exact baselines still match |
 | P1.4 | Keep `water_ripple_step.inc` as the scalar oracle; add parity wrappers for P2/P5/P7 | P1.2 | `renderer.water_ripple_step` and new profile-bounds tests pass |
 | P1.5 | Add exact-frame and palette gates at all water sample IDs to CI-visible unit/integration suites | P0.1 | `water.frame_parity` passes with exact equality |
@@ -912,7 +912,67 @@ rendering benchmark; no frame-time claim is made.
 - Profile fields such as displacement scale and drop map id are typed but not
   yet interpreted by any kernel.
 
-## 19. References
+## 19. Implementation record: P1.2 (2026-11-27)
+
+### Selected item
+
+P1.2 is the next unimplemented row; its dependencies P0.4, P0.5, and P1.1 are
+complete. It defines the authored scene profiles without changing exact
+dispatch or any production NASM source.
+
+### Implementation decisions
+
+- Added [`water_scene_profiles.h/.cpp`](../port/demo/voodka/reference/water_scene_profiles.h)
+  under Demo/reference ownership. Each scene exposes one immutable
+  `VoodkaWaterEffectProfileV1` and one `VoodkaWaterDropProfileV1`.
+- Profiles encode the current extents and strides from P0.2-P0.4: P2
+  320x200/640, P5 128x128/256 with a 256-byte halo, P7 160x100/320 with a
+  640-byte halo, with damping shifts 6, 6, and 4 respectively.
+- Drop rules are data: table id, 129 entries of 4 bytes, 127-entry cursor mask,
+  source-derived maximum offsets, and the three advance/write patterns used by
+  the current NASM (half-retrace+six bytes, one+four pokes, retrace+one byte).
+- All profiles default to `TICK_FRAME` and `SHADING_EXACT_INDEX`, so enhanced
+  tier selection remains a later, explicit decision (P2.1 onward).
+- Only reference-side files and validation registration were added. The exact
+  scene kernels and dispatch path are unchanged.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; the profile translation unit compiled without warnings.
+- `ctest --test-dir port/build/Release -C Release -V -R "^water.scene_profiles$"`
+  passed. It checked version/size, scene IDs, domain, damping, tick policy,
+  tier default, extents/strides/allocations, drop metadata, immutability of
+  accessors, unknown-scene rejection, and the cursor sequences for retrace
+  deltas 0..5.
+
+| Scene | Domain | Damping | Field | Stride | Drop map | Cursor after deltas 0..5 | Hash |
+|---|---:|---:|---|---:|---:|---|---|
+| swiatynia-city | SCREEN_RECT | 6 | 320x200 | 640 | 1 | 1,2,3,4,6,8 | `0547ac72` |
+| torus-ustep-village | WORLD_PATCH | 6 | 128x128 | 256 | 2 | 1,2,3,4,5,6 | `d154300b` |
+| gratki-woda | SCREEN_RECT | 4 | 160x100 | 320 | 3 | 0,1,3,6,10,15 | `a4e44bb8` |
+
+- Full Unit suite: 83/83 passed with one expected AVX2 skip.
+- No production source was edited; `git diff --check` reported no whitespace
+  errors.
+
+### Performance measurement
+
+The profile validation ran in 0.02 s. It is a static data check, not a
+rendering benchmark; no frame-time claim is made.
+
+### Remaining limitations
+
+- Profiles are not yet consumed by scene adapters or kernels; wiring them in
+  is P1.3 onward. Validation proves the data is correct, not that runtime
+  enforcement exists.
+- Drop table *values* remain owned by the NASM tables and are covered by
+  `tablica3.crosscheck`; the profile stores the map identity, count, stride,
+  maximum offset, and cursor rule, not a duplicate value array.
+- P1.3 must still move page counters and cursors into profile-owned state and
+  prove isolated/full-sequence baseline parity.
+
+## 20. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

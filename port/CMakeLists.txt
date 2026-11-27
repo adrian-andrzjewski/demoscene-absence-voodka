@@ -1682,6 +1682,18 @@ set_source_files_properties(tools/validate/water_types_abi.asm PROPERTIES
 add_test(NAME water.profile_bounds COMMAND water_profile_bounds_selftest)
 set_tests_properties(water.profile_bounds PROPERTIES TIMEOUT 10)
 
+# Immutable P2/P5/P7 water scene profiles with authored extents and drop rules.
+add_executable(water_scene_profiles_selftest
+    tools/validate/water_scene_profiles_selftest.cpp
+    demo/voodka/reference/water_scene_profiles.cpp)
+target_compile_definitions(water_scene_profiles_selftest PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(water_scene_profiles_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/water"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/reference")
+add_test(NAME water.scene_profiles COMMAND water_scene_profiles_selftest)
+set_tests_properties(water.scene_profiles PROPERTIES TIMEOUT 10)
+
 # Record the P5 mirror/water texture sequence and classify the exact OR rule.
 add_executable(water_p5_mirror_sequence_selftest
     tools/validate/water_p5_mirror_sequence_selftest.cpp)
@@ -2301,6 +2313,7 @@ set(VOODKA_UNIT_TESTS
     water.p5_bounds
     water.edge_policy
     water.profile_bounds
+    water.scene_profiles
     win32.log_format
 
     win32.pause_abi
@@ -2469,7 +2482,8 @@ voodka_label_acceptance(math-kernel-equality
     water.p5_bounds
     water.edge_policy
     water.p5_mirror_sequence
-    water.profile_bounds)
+    water.profile_bounds
+    water.scene_profiles)
 
 # These tests compare complete indexed outputs across implementations or worker
 # schedules, including production P4 frames against the trace-paired C++ model.
