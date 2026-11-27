@@ -1668,6 +1668,20 @@ target_compile_definitions(water_edge_policy_selftest PRIVATE
 add_test(NAME water.edge_policy COMMAND water_edge_policy_selftest)
 set_tests_properties(water.edge_policy PROPERTIES TIMEOUT 10)
 
+# Compare the versioned C water records with their NASM sidecar and validate
+# the declared P2/P5/P7 view extents.
+add_executable(water_profile_bounds_selftest
+    tools/validate/water_profile_bounds_selftest.cpp
+    tools/validate/water_types_abi.asm)
+target_compile_definitions(water_profile_bounds_selftest PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(water_profile_bounds_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/water")
+set_source_files_properties(tools/validate/water_types_abi.asm PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/engine/core/water/water_types.inc")
+add_test(NAME water.profile_bounds COMMAND water_profile_bounds_selftest)
+set_tests_properties(water.profile_bounds PROPERTIES TIMEOUT 10)
+
 # Record the P5 mirror/water texture sequence and classify the exact OR rule.
 add_executable(water_p5_mirror_sequence_selftest
     tools/validate/water_p5_mirror_sequence_selftest.cpp)
@@ -2286,8 +2300,9 @@ set(VOODKA_UNIT_TESTS
     renderer.water_ripple_step
     water.p5_bounds
     water.edge_policy
-    water.p5_mirror_sequence
+    water.profile_bounds
     win32.log_format
+
     win32.pause_abi
     demo.pause_reference
     win32.progress_abi
@@ -2453,7 +2468,8 @@ voodka_label_acceptance(math-kernel-equality
     renderer.water_ripple_step
     water.p5_bounds
     water.edge_policy
-    water.p5_mirror_sequence)
+    water.p5_mirror_sequence
+    water.profile_bounds)
 
 # These tests compare complete indexed outputs across implementations or worker
 # schedules, including production P4 frames against the trace-paired C++ model.

@@ -127,7 +127,7 @@ The current `water_ripple_step.inc` remains in `port/engine/core/render/` as the
 
 ### 4.3 Versioned ABI contract
 
-New records are sidecars; existing `render_state.h/.inc` and `demo_render_contract.h/.inc` offsets are not changed. Follow the established pattern of `version` + `struct_size` + `static_assert` ([`enhanced_renderer.h`](../port/platform/enhanced_renderer.h#L810-L870)).
+New records are sidecars; existing `render_state.h/.inc` and `demo_render_contract.h/.inc` offsets are not changed. Follow the established pattern of `version` + `struct_size` + `static_assert` ([`enhanced_renderer.h`](../port/platform/enhanced_renderer.h#L810-L870)). P1.1 defined these records in [`water_types.h`](../port/engine/core/water/water_types.h) and [`water_types.inc`](../port/engine/core/water/water_types.inc).
 
 ```text
 VoodkaWaterFieldViewV1:
@@ -501,7 +501,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 
 | ID | Action | Depends on | Acceptance |
 |---|---|---|---|
-| P1.1 | Add versioned water type records and NASM constant sidecars; size/offset assertions | P0.3 | `water.profile_bounds` passes; no existing ABI offsets change |
+| [x] P1.1 | Add versioned water type records and NASM constant sidecars; size/offset assertions | P0.3 | `water.profile_bounds` passes; no existing ABI offsets change |
 | P1.2 | Define P2/P5/P7 profiles with extents, strides, drops, damping, tick policy, tier defaults | P0.4, P0.5, P1.1 | Profiles validate and reproduce current extents/drop sequences; exact dispatch unchanged |
 | P1.3 | Move page counters and drop cursors into profile-owned state; retain exact initialization parity | P1.2 | Isolated and full-sequence exact baselines still match |
 | P1.4 | Keep `water_ripple_step.inc` as the scalar oracle; add parity wrappers for P2/P5/P7 | P1.2 | `renderer.water_ripple_step` and new profile-bounds tests pass |
@@ -861,7 +861,58 @@ report and compare equivalent workloads, build types, and hosts.
 - No SIMD or multithreaded variant is measured; `backend=scalar-cpp-model`
   records that explicitly.
 
-## 18. References
+## 18. Implementation record: P1.1 (2026-11-27)
+
+### Selected item
+
+P1.1 is the next unimplemented row and depends only on P0.3, which is complete.
+It adds the versioned type contract without modifying any existing ABI header.
+
+### Implementation decisions
+
+- Added [`water_types.h`](../port/engine/core/water/water_types.h) with five
+  fixed-layout records: field view, source view, target view, effect profile,
+  and surface command. Every record carries `version` and `struct_size`;
+  explicit reserved fields keep 4/8-byte alignment predictable.
+- Added [`water_types.inc`](../port/engine/core/water/water_types.inc) with the
+  matching NASM sizes, enum values, and byte offsets, following the
+  `render_state.h/.inc` pattern.
+- The border enum includes both P0.4 outcomes: `LEGACY_WRAP16` and
+  `WRAP_MODULO_ASSET`. The field view carries a halo count so P0.3's declared
+  P5 halo has a typed representation.
+- Added NASM manifest [`water_types_abi.asm`](../port/tools/validate/water_types_abi.asm)
+  and C++ test [`water_profile_bounds_selftest.cpp`](../port/tools/validate/water_profile_bounds_selftest.cpp)
+  with C `static_assert`s plus runtime size/offset comparison. The test also
+  constructs P2/P5/P7 field, source, and target views and verifies that every
+  declared byte address stays inside its allocation.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; the new C and NASM translation units compiled without warnings.
+- `ctest --test-dir port/build/Release -C Release -V -R "^water.profile_bounds$"`
+  passed: 107 C/NASM size and offset values matched, and all P2/P5/P7 view
+  extents were in range.
+- Full Unit suite: 82/82 passed with one expected AVX2 skip.
+- No existing ABI header was edited; `git diff --check` reported no whitespace
+  errors.
+
+### Performance measurement
+
+The layout/bounds test ran in 0.02 s. It is a static contract check, not a
+rendering benchmark; no frame-time claim is made.
+
+### Remaining limitations
+
+- The records are not yet consumed by scene adapters or the enhanced renderer;
+  wiring them in is P1.2 onward. Validation today proves layout correctness and
+  declared extents, not runtime enforcement in the shipped product.
+- The NASM/C agreement is checked by a test-only manifest at build time; there
+  is no production-side assertion in the exact image, which remains exact-only.
+- Profile fields such as displacement scale and drop map id are typed but not
+  yet interpreted by any kernel.
+
+## 19. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
