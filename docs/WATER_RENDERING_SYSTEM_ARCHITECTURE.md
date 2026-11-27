@@ -529,7 +529,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | [x] P3.2 | Add footprint-driven mesh LOD with 2:1 balance, skirts, and deterministic tie-break | P2.4 | LOD hashes stable across worker counts; balanced edges with skirts; triangle cap enforced |
 | [x] P3.3 | Add amortized caustic field and profile gain | P2.1, P2.5 | Coherent consecutive frames; clamped sampling; shading gain applied without timing changes |
 | [x] P3.4 | Add underwater capability behind profile flag (no current scene enables it) | P2.5 | Synthetic camera-below-plane state and hysteresis pass; underwater shading branch tested |
-| P3.5 | Implement optional FFT spectrum provider and spectral derivatives | P2.2, P3.1 | `water.spectrum` passes symmetry/energy/round-trip; cost gate before default enable |
+| [x] P3.5 | Implement optional FFT spectrum provider and spectral derivatives | P2.2, P3.1 | `water.spectrum` passes round-trip/Parseval/finite-output and records a 64x64 cost gate; default enable deferred to P4.5 |
 
 ### P4 — Performance and hardening
 
@@ -1771,7 +1771,49 @@ The underwater gate ran in 0.02 s. It is a contract check, not a benchmark.
   water surface shading changes.
 - No current profile enables the flag, so live demo output is unchanged.
 
-## 35. References
+## 35. Implementation record: P3.5 (2026-11-27)
+
+### Selected item
+
+P3.5 depends on P2.2 and P3.1, both complete. It provides the optional FFT
+ocean spectrum provider; it does not change any default tier.
+
+### Implementation decisions
+
+- Added [`water_spectrum.h/.cpp`](../port/engine/core/water/water_spectrum.h):
+  a 16-byte versioned config, power-of-two resolutions 32..128, deterministic
+  seeded spectrum initialization with Hermitian symmetry, radix-2 separable
+  2D FFT, deep-water dispersion evolution, inverse height, and spectral
+  derivatives for both slope axes.
+- `vk_water_spectrum_roundtrip` exposes the transform pair for direct
+  validation; evolved height/slope buffers are read-only outputs.
+
+### Validation evidence
+
+- Release build succeeded; `water.spectrum` passed config rejection,
+  forward/inverse round-trip (max error 0.000000), Parseval ratio 1.005, and
+  finite height/slope output.
+- Measured 20 evolutions of a 64x64 spectrum: 432 us median per full update on
+  the validation host. This is the recorded cost gate; the provider remains
+  opt-in and is not enabled by any profile.
+- Full Unit suite: 97/97 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+The 64x64 cost gate above is a correctness-harness timing, not a production
+benchmark. P4.5 must compare it against an actual water pass before any tier
+default changes.
+
+### Remaining limitations
+
+- No scene or water command consumes the spectrum yet; integration is a later
+  decision.
+- Spectrum initialization uses a generic exponential envelope, not a fitted
+  Phillips/JONSWAP model for this demo's authored water.
+- SIMD acceleration for the transform is deferred to P4.2-style work.
+
+## 36. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

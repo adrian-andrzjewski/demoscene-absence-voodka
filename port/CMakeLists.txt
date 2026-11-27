@@ -1793,6 +1793,16 @@ target_include_directories(water_underwater_selftest PRIVATE
 add_test(NAME water.underwater COMMAND water_underwater_selftest)
 set_tests_properties(water.underwater PROPERTIES TIMEOUT 10)
 
+# Optional FFT spectrum provider with spectral derivatives.
+add_executable(water_spectrum_selftest
+    tools/validate/water_spectrum_selftest.cpp
+    engine/core/water/water_spectrum.cpp)
+target_compile_definitions(water_spectrum_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(water_spectrum_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/water")
+add_test(NAME water.spectrum COMMAND water_spectrum_selftest)
+set_tests_properties(water.spectrum PROPERTIES TIMEOUT 30)
+
 # First enhanced-renderer integration: typed P5 water surface command.
 add_executable(water_surface_command_selftest
     tools/validate/water_surface_command_selftest.cpp
@@ -2473,6 +2483,7 @@ set(VOODKA_UNIT_TESTS
     water.lod
     water.caustics
     water.underwater
+    water.spectrum
     water.surface_command
     water.enhanced_captures
     water.presentation_route
@@ -2657,6 +2668,7 @@ voodka_label_acceptance(math-kernel-equality
     water.lod
     water.caustics
     water.underwater
+    water.spectrum
     water.surface_command
     water.enhanced_captures
     water.presentation_route
