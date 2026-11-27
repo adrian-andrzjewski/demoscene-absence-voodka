@@ -519,7 +519,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | [x] P2.5 | Implement tile shading: Fresnel, refraction from scene color/depth, absorption LUT, crest foam | P2.2, P2.4 | Reviewed paired captures; `water.enhanced_captures` passes; no shader branch changes timing |
 | [x] P2.6 | Route P2/P7 screen-space profiles through the same shading kernel at full-screen, full logical resolution | P2.5 | Enhanced P2/P7 commands cover the full 320x200 frame per pixel; exact path keeps authored strip/2x2 layout; paired captures deterministic |
 | [x] P2.7 | Add enhanced-water presentation route so P7's compatibility mask is not globally cleared | P2.6 | Profile selftest and presentation routing test pass; exact P7 unchanged |
-| P2.8 | Implement full exact fallback on any water validation/budget failure | P2.4 | Fault injection test produces a complete exact frame and palette |
+| [x] P2.8 | Implement full exact fallback on any water validation/budget failure | P2.4 | Fault injection test produces a complete exact frame and palette |
 
 ### P3 — Enhanced Quality tiers
 
@@ -1570,7 +1570,44 @@ benchmark; no frame-time claim is made.
 - Sprite handling uses the existing pending-sprite application path; a
   water-specific sprite epoch fixture is not part of this item.
 
-## 30. References
+## 30. Implementation record: P2.8 (2026-11-27)
+
+### Selected item
+
+P2.8 depends on P2.4, which is complete. It guarantees that a failed water
+command never leaves a partially shaded enhanced frame.
+
+### Implementation decisions
+
+- Added test-only `vk_enhanced_test_fail_next_water_v1` and a per-frame fault
+  flag. A faulted submission calls `fallbackAll()` immediately and collects no
+  water command.
+- The end-of-frame water render now suppresses `resolveToLogicalFramebuffer`
+  when composition fails, so partially written staging color cannot overwrite
+  the exact replay written by `fallbackAll()`.
+- P7's indexed compatibility handoff remains the exact presentation route for
+  a fallback frame; no profile mask was changed.
+
+### Validation evidence
+
+- Release build succeeded; `water.exact_fallback` faulted a P7 full-screen
+  water command, verified the indexed frame and palette were byte-identical to
+  the pre-frame snapshot, and verified the present result was `COMPATIBILITY`.
+- Related routing, surface-command, and paired-capture tests passed.
+- Full Unit suite: 92/92 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+The fallback gate ran in 0.09 s. It is a correctness check, not a benchmark.
+
+### Remaining limitations
+
+- The fault hook is test-only and compiled only for `VOODKA_ENHANCED_RENDERER_TESTING`.
+- Budget exhaustion inside the water renderer is covered by the same failure
+  branch, but no real host-pressure injection is performed here.
+
+## 31. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

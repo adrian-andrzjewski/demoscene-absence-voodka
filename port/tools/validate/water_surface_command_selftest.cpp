@@ -357,11 +357,60 @@ bool testPresentationRoute() {
     return true;
 }
 
+bool testWaterFallback() {
+    Surface surface;
+    for (uint32_t y = 0; y < kHeight; ++y) {
+        for (uint32_t x = 0; x < kWidth; ++x)
+            surface.pixels[static_cast<std::size_t>(y) * kPitch + x] =
+                static_cast<uint8_t>((x * 13u + y * 7u) & 0xffu);
+    }
+    std::vector<uint8_t> expected(kPitch * kHeight);
+    std::memcpy(expected.data(), surface.pixels, expected.size());
+    uint8_t expectedPalette[768];
+    std::memcpy(expectedPalette, g_palette, sizeof expectedPalette);
+
+    VoodkaEnhancedRendererOptions config{VK_ENHANCED_RENDERER_TILED, 1, 0,
+                                         VK_ENHANCED_FILTER_NEAREST, 1,
+                                         VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    if (!expect(configure(config), "fallback configure failed")) return false;
+    if (!expect(vk_enhanced_begin_frame(&surface.frame, surface.worker.get()) == 1,
+                "fallback begin frame failed"))
+        return false;
+    const uint64_t epoch = vk_enhanced_get_palette_epoch();
+    std::vector<float> field;
+    std::vector<uint8_t> source;
+    fillSceneBuffers(VK_WATER_SCENE_P7, field, source);
+    VoodkaWaterSurfaceCommandV1 command = makeCommand(
+        field.data(), source.data(), surface.pixels, epoch, VK_WATER_SCENE_P7,
+        VK_WATER_DOMAIN_SCREEN_RECT, 0, 0, 320, 200);
+    vk_enhanced_test_fail_next_water_v1();
+    if (!expect(vk_enhanced_submit_water_v1(surface.worker.get(), &command) == 0,
+                "faulted water command was accepted"))
+        return false;
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    if (!expect(std::memcmp(expected.data(), surface.pixels, expected.size()) == 0,
+                "fallback changed the exact indexed frame") ||
+        !expect(std::memcmp(expectedPalette, g_palette, sizeof expectedPalette) == 0,
+                "fallback changed the palette"))
+        return false;
+    const VoodkaRenderIndexedCompatibilityProfileV1* profile =
+        vk_render_get_indexed_compatibility_profile_v1(VK_RENDER_SCENE_P7);
+    const uint32_t route = vk_enhanced_prepare_present_frame_v1(
+        surface.pixels, kPitch, g_palette, profile);
+    if (!expect(route == VK_ENHANCED_PRESENTATION_COMPATIBILITY,
+                "fallback did not hand off the exact frame"))
+        return false;
+    std::printf("water.exact_fallback: faulted water command preserved exact "
+                "frame and palette; route=%u\n", route);
+    return true;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     const bool captures = argc > 1 && std::strcmp(argv[1], "--captures") == 0;
     const bool routing = argc > 1 && std::strcmp(argv[1], "--routing") == 0;
+    const bool fault = argc > 1 && std::strcmp(argv[1], "--fault") == 0;
     for (uint32_t i = 0; i < 256; ++i) {
         g_palette[i * 3u] = static_cast<uint8_t>(i % 64u);
         g_palette[i * 3u + 1u] = static_cast<uint8_t>((i * 17u) % 64u);
@@ -369,6 +418,7 @@ int main(int argc, char** argv) {
     }
     if (captures) return testPairedCaptures() ? 0 : 1;
     if (routing) return testPresentationRoute() ? 0 : 1;
+    if (fault) return testWaterFallback() ? 0 : 1;
     if (!testTiledWaterCommand()) return 1;
     if (!testScreenSpaceCommand(VK_WATER_SCENE_P2, 0, 200)) return 1;
     if (!testScreenSpaceCommand(VK_WATER_SCENE_P7, 0, 200)) return 1;

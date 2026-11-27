@@ -1283,6 +1283,10 @@ public:
         testFailNextAAAllocation_ = true;
     }
 
+    void testFailNextWaterForTesting() {
+        testFailNextWater_ = true;
+    }
+
     int setFrameMemoryBudgetForTesting(uint64_t bytes) {
         if (activeFrame_ || bytes > kMaximumRendererFrameMemoryBytes ||
             (bytes != 0 && bytes < 1024u * 1024u))
@@ -2485,6 +2489,11 @@ public:
         if (!activeFrame_ || worker != worker_ || !command ||
             options_.renderer != VK_ENHANCED_RENDERER_TILED)
             return 0;
+        if (testFailNextWater_) {
+            testFailNextWater_ = false;
+            fallbackAll();
+            return 0;
+        }
         const bool worldPatch = command->scene_id == VK_WATER_SCENE_P5 &&
                                 command->domain_kind == VK_WATER_DOMAIN_WORLD_PATCH;
         const bool screenRect =
@@ -2940,21 +2949,27 @@ public:
                             waterWorking.assign(color_.size() * 3u, 0u);
                             waterWorkingData = waterWorking.data();
                         }
+                        bool waterReady = true;
                         if (!waterCommands_.empty() &&
                             !vk_water_render_commands(
                                 waterCommands_.data(),
                                 static_cast<uint32_t>(waterCommands_.size()),
                                 color_.data(), waterWorkingData, width_,
                                 height_, pitch_, rasterScale_, palette_.data(),
-                                paletteEpoch_))
+                                paletteEpoch_)) {
+                            waterReady = false;
                             fallbackAll();
-                        const auto resolveStart = statsEnabled_
-                            ? RendererClock::now()
-                            : RendererClock::time_point{};
-                        resolveToLogicalFramebuffer();
-                        if (statsEnabled_)
-                            frameTimingStats_.resolve_wall_ns = elapsedNanoseconds(
-                                resolveStart, RendererClock::now());
+                        }
+                        if (waterReady) {
+                            const auto resolveStart = statsEnabled_
+                                ? RendererClock::now()
+                                : RendererClock::time_point{};
+                            resolveToLogicalFramebuffer();
+                            if (statsEnabled_)
+                                frameTimingStats_.resolve_wall_ns =
+                                    elapsedNanoseconds(resolveStart,
+                                                       RendererClock::now());
+                        }
                     }
                 }
             } catch (...) {
@@ -8793,6 +8808,7 @@ private:
     std::vector<TileRenderStats> tileStats_;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
     bool testFailNextAAAllocation_ = false;
+    bool testFailNextWater_ = false;
 #endif
     TileExecutor executor_;
 };
@@ -8993,6 +9009,10 @@ extern "C" void vk_enhanced_test_fail_next_worker_start(void) {
 
 extern "C" void vk_enhanced_test_fail_next_aa_allocation(void) {
     g_renderer.testFailNextAAAllocationForTesting();
+}
+
+extern "C" void vk_enhanced_test_fail_next_water_v1(void) {
+    g_renderer.testFailNextWaterForTesting();
 }
 
 extern "C" int vk_enhanced_test_set_frame_memory_budget(uint64_t bytes) {
