@@ -120,7 +120,7 @@ No existing source file is moved; new modules are added beside their owner's cur
 | `port/engine/core/water/water_sampler.h/.cpp` | Engine | INDEX8 palette-resolve-before-filter sampler with address modes (P2.3 implemented) |
 | `port/engine/core/water/water_shading.h/.cpp` | Engine | Pure per-pixel shading functions (Fresnel, Beer-Lambert, foam, caustics sampling) |
 | `port/engine/core/water/water_simd.h` + `water_*_sse2.cpp` / `water_*_avx2.cpp` | Engine | Row kernels selected once per pass; scalar oracle stays authoritative |
-| `port/platform/water_renderer.h/.cpp` | Platform | Frame-owned buffers, tile integration, reflection/refraction targets, sampling adapters, composition into working color, budget/fallback |
+| `port/platform/water_renderer.h/.cpp` | Platform | Frame-owned buffers, tile integration, reflection/refraction targets, sampling adapters, composition into working color, budget/fallback (P2.4 initial P5 patch path) |
 | `port/demo/voodka/reference/water_scene_profiles.h/.cpp` | Demo | P2/P5/P7 authored profiles, drop table mapping, phase behavior, tier defaults (P1.2 implemented) |
 | `port/tools/validate/water_*` | Toolset | Scalar oracles, boundary tests, determinism hashes, paired benchmark |
 
@@ -515,7 +515,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 | [x] P2.1 | Implement float field state, ping-pong, halo, drop kernel, and fixed-step accumulator | P1.4 | `water.field_step` passes 10k-step stability and analytic impulse checks |
 | [x] P2.2 | Implement Gerstner table, gradients, steepness/Jacobian guard | P1.4 | `water.gerstner` passes derivative and invariant checks |
 | [x] P2.3 | Add palette-resolve-before-filter water sampler with explicit address modes | P1.1, P2.1 | No interpolated indices; corner/tail tests pass |
-| P2.4 | Add `WaterSurfaceCommand` submission and validation in the enhanced renderer; P5 world patch first | P1.2, P2.1, P2.3 | P5 enhanced frame contains a water command with nonzero pixels; exact opt-out unchanged |
+| [x] P2.4 | Add `WaterSurfaceCommand` submission and validation in the enhanced renderer; P5 world patch first | P1.2, P2.1, P2.3 | P5 enhanced frame contains a water command with nonzero pixels; exact opt-out unchanged |
 | P2.5 | Implement tile shading: Fresnel, refraction from scene color/depth, absorption LUT, crest foam | P2.2, P2.4 | Reviewed paired captures; `water.enhanced_captures` passes; no shader branch changes timing |
 | P2.6 | Route P2 and P7 screen-space profiles through the same shading kernel | P2.5 | Authored strip/full-screen composition and palette events preserved; captures reviewed |
 | P2.7 | Add enhanced-water presentation route so P7's compatibility mask is not globally cleared | P2.6 | Profile selftest and presentation routing test pass; exact P7 unchanged |
@@ -1317,7 +1317,77 @@ correctness probe, not a shading benchmark; SIMD sampling belongs to P4.
 - Border color is assumed to already be expressed in the selected color
   space; callers must convert authored border colors accordingly.
 
-## 26. References
+## 26. Implementation record: P2.4 (2026-11-27)
+
+### Selected item
+
+P2.4 depends on P1.2, P2.1, and P2.3, all complete. It is the first water
+command path inside the enhanced renderer; P5's world patch is the only
+supported domain at this step.
+
+### Implementation decisions
+
+- Added public C API `vk_enhanced_submit_water_v1` and an internal
+  `submitWater` validator. It accepts only an active tiled frame, scene P5,
+  `WORLD_PATCH` domain, a matching palette epoch, non-null field/source/target
+  pointers, and a clip rect inside the logical frame. Invalid commands return
+  zero without touching the frame.
+- Commands are cleared at frame begin, collected for the frame, and rendered
+  after tile rasterization but before `resolveToLogicalFramebuffer`. A render
+  failure triggers the same exact fallback used for other resource failures.
+- Added [`water_renderer.h/.cpp`](../port/platform/water_renderer.h). For each
+  pixel in the command's clip rect it samples the float field, derives
+  clamped vertical/horizontal gradients, perturbs the lookup into the INDEX8
+  source, uses the P2.3 palette-resolve-before-filter sampler, applies a
+  bounded gradient tint, and writes both the indexed color and working color
+  at the selected raster scale.
+- Indexed output has no persistent `workingColor_` buffer; the renderer
+  supplies a bounded temporary working buffer for water composition so the
+  command path works in every output mode.
+
+### Review corrections
+
+- The first test run produced no pixels because indexed output leaves
+  `workingColor_` empty and the water renderer rejected the null buffer. The
+  renderer now allocates a temporary working buffer for that case.
+- The standalone test needed local C stubs for NASM exact-fallback symbols
+  (`vk_get_palette`, `vk_tm_face`, and the P1/P3/P4/P8 draw callbacks).
+- The initial water render wrote only raster pixel (x,y) rather than the
+  scale-block; it now fills each `rasterScale x rasterScale` block.
+
+### Validation evidence
+
+- Release reconfigure and build through `port/build.ps1 -Config Release`
+  succeeded; enhanced renderer, water renderer, and reference library linked
+  cleanly.
+- `water.surface_command` passed: a valid tiled P5 command produced 1,600
+  changed pixels in a 40x40 clip, frame guards stayed intact, and exact mode
+  with no active tiled frame left the framebuffer unchanged and rejected the
+  command.
+- `enhanced_renderer.unit` and `enhanced_renderer.parallel` passed unchanged,
+  including the existing exact-separation gate.
+- Full Unit suite: 88/88 passed with one expected AVX2 skip.
+- `git diff --check` reported no whitespace errors.
+
+### Performance measurement
+
+`water.surface_command` ran in 0.03 s for one 40x40 patched frame plus the
+exact-mode check. This is a correctness probe, not a renderer benchmark; no
+frame-time claim is made for the command path.
+
+### Remaining limitations
+
+- Only P5 `WORLD_PATCH` commands are accepted; P2/P7 screen-space routing is
+  P2.6.
+- No scene assembly calls the submit API yet; the CTest drives it directly.
+  The NASM scene path remains unchanged, so exact opt-out is trivially
+  preserved but no live enhanced P5 frame uses water yet.
+- The field pointer is a raw float plane; Gerstner superposition, reflection,
+  refraction, Fresnel, depth, and caustics are P2.5 onward.
+- Invalid commands return zero but do not yet force a complete fallback frame;
+  fault-injection coverage is P2.8.
+
+## 27. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

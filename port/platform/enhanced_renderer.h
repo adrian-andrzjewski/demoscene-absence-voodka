@@ -7,6 +7,7 @@
 #include "../engine/core/render/software_sprite_compositor.h"
 #include "../demo/voodka/render/demo_render_contract.h"
 #include "../demo/voodka/render/demo_scene_ids.h"
+#include "../engine/core/water/water_types.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -765,6 +766,11 @@ int vk_enhanced_begin_scene_frame_v1(
     uint32_t scene_id, uint32_t mod_pos, uint32_t retrace_delta,
     const uint64_t* texture_bases, uint32_t texture_count,
     const VoodkaVrWorldProfileV1* world_profile);
+/* P2.4: typed water surface command. P5 WORLD_PATCH is the first supported
+ * domain. Returns 1 when collected, 0 for exact mode or invalid commands. */
+uint32_t vk_enhanced_submit_water_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaWaterSurfaceCommandV1* command);
 void vk_enhanced_submit_triangle(VoodkaRenderWorkerContext* worker,
                                  const VoodkaRenderTriangle* exact_triangle,
                                  const VoodkaRenderMaterial* material,

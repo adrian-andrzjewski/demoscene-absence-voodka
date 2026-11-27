@@ -9,6 +9,8 @@
 #include "enhanced_tile_binner.h"
 #include "render_resource_adapter.h"
 #include "scene_geometry_policy.h"
+#include "water_renderer.h"
+#include "water_scene_profiles.h"
 
 #include <algorithm>
 #include <array>
@@ -2193,6 +2195,7 @@ public:
         rgbaFrameReady_ = false;
         discardPendingLegacySprites();
         sceneFrameContractActive_ = false;
+        waterCommands_.clear();
         projectedSceneProfile_ = nullptr;
         cameraProjectionActive_ = false;
         cameraDepthScale_ = 1.0;
@@ -2458,6 +2461,26 @@ public:
 
     // Command validation/collection boundary. Public ABI records and scene
     // profiles are checked here, then copied into immutable frame commands.
+    uint32_t submitWater(VoodkaRenderWorkerContext* worker,
+                         const VoodkaWaterSurfaceCommandV1* command) {
+        if (!activeFrame_ || worker != worker_ || !command ||
+            options_.renderer != VK_ENHANCED_RENDERER_TILED)
+            return 0;
+        if (command->version != VK_WATER_TYPES_VERSION_1 ||
+            command->struct_size != VK_WATER_COMMAND_V1_SIZE ||
+            command->scene_id != VK_WATER_SCENE_P5 ||
+            command->domain_kind != VK_WATER_DOMAIN_WORLD_PATCH ||
+            command->palette_epoch != paletteEpoch_ ||
+            !command->field || !command->source || !command->target ||
+            command->clip_left >= command->clip_right ||
+            command->clip_top >= command->clip_bottom ||
+            command->clip_right > width_ / rasterScale_ ||
+            command->clip_bottom > height_ / rasterScale_)
+            return 0;
+        waterCommands_.push_back(*command);
+        return 1;
+    }
+
     void submitTriangle(VoodkaRenderWorkerContext* worker,
                         const VoodkaRenderTriangle* exactTriangle,
                         const VoodkaRenderMaterial* material,
@@ -2886,6 +2909,20 @@ public:
                         if (statsEnabled_)
                             frameTimingStats_.raster_wall_ns = elapsedNanoseconds(
                                 rasterStart, RendererClock::now());
+                        std::vector<uint16_t> waterWorking;
+                        uint16_t* waterWorkingData = workingColor_.data();
+                        if (workingColor_.empty()) {
+                            waterWorking.assign(color_.size() * 3u, 0u);
+                            waterWorkingData = waterWorking.data();
+                        }
+                        if (!waterCommands_.empty() &&
+                            !vk_water_render_commands(
+                                waterCommands_.data(),
+                                static_cast<uint32_t>(waterCommands_.size()),
+                                color_.data(), waterWorkingData, width_,
+                                height_, pitch_, rasterScale_, palette_.data(),
+                                paletteEpoch_))
+                            fallbackAll();
                         const auto resolveStart = statsEnabled_
                             ? RendererClock::now()
                             : RendererClock::time_point{};
@@ -8701,6 +8738,7 @@ private:
     uint64_t generatedMipCacheBuilds_ = 0;
     uint64_t generatedMipCacheHits_ = 0;
     std::vector<Command> commands_;
+    std::vector<VoodkaWaterSurfaceCommandV1> waterCommands_;
     std::vector<PreparedPrimitive> prepared_;
     std::vector<TriangleRasterSetup> triangleSetups_;
     std::vector<uint8_t> color_;
@@ -9065,6 +9103,12 @@ extern "C" int vk_enhanced_begin_scene_frame_v1(
     return g_renderer.beginSceneFrameV1(
         frame, worker, sceneId, modPos, retraceDelta, textureBases,
         textureCount, worldProfile);
+}
+
+extern "C" uint32_t vk_enhanced_submit_water_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaWaterSurfaceCommandV1* command) {
+    return g_renderer.submitWater(worker, command);
 }
 
 extern "C" void vk_enhanced_submit_triangle(
