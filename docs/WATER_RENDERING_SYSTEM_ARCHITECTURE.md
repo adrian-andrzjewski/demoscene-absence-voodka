@@ -535,7 +535,7 @@ Dependencies are explicit. A row may start only after its dependencies are accep
 
 | ID | Action | Depends on | Acceptance |
 |---|---|---|---|
-| P4.1 | Add `water.performance` paired QPC benchmark with hashes and backend names | P2.5, P0.6 | Repeatable median/p95; no threshold claim; report retained |
+| [x] P4.1 | Add QPC benchmarks for enhanced water kernels with hashes and backend names | P2.5, P0.6 | `water.enhanced.performance` reports repeatable median/p95 and hashes; no threshold claim; report retained |
 | P4.2 | Add scalar/SSE2/AVX2 row kernels for ripple and shading tails | P4.1, P2.5 | Bit-identical exact output; enhanced hashes equal across backends |
 | P4.3 | Add deterministic row/tile worker partitioning | P4.2 | `water.determinism` passes for 1/2/4/8 workers |
 | P4.4 | Tune cache layout (SoA, aligned rows, halos) and measure bandwidth | P4.1, P4.3 | Reduced bytes touched or p95 time with unchanged hashes |
@@ -1813,7 +1813,49 @@ default changes.
   Phillips/JONSWAP model for this demo's authored water.
 - SIMD acceleration for the transform is deferred to P4.2-style work.
 
-## 36. References
+## 36. Implementation record: P4.1 (2026-11-27)
+
+### Selected item
+
+P4.1 depends on P2.5 and P0.6. It establishes measurable CPU baselines for the
+enhanced water kernels before SIMD or threading work.
+
+### Implementation decisions
+
+- Added [`water_enhanced_bench.cpp`](../port/tools/validate/water_enhanced_bench.cpp)
+  with QueryPerformanceCounter timing, two warmups, 20 samples, median/p95,
+  per-workload hashes, CPU brand, logical processor count, backend name, and
+  QPC frequency.
+- Registered `water.enhanced.performance` only under
+  `VOODKA_REGISTER_PERFORMANCE_TESTS` with `performance` and `RUN_SERIAL`
+  properties; it is outside unit and integration suites.
+
+### Validation evidence
+
+- Release build succeeded; full Unit suite 97/97 passed with one expected AVX2
+  skip.
+- Benchmark report on the validation host (AMD Ryzen 5 3600, 12 logical
+  processors, scalar C++): field 200 steps median 9,423 us / p95 9,909 us
+  hash `06bf236f3d832a3c`; Gerstner 4,096 evaluations 818/827 us hash
+  `f07bf5f000bec033`; sampler 4,096 samples 290/324 us hash
+  `95f343366c02b245`; 64x64 spectrum 20 evolutions 9,065/9,324 us hash
+  `6a9425b80bd5b776`.
+- `git diff --check` reported no whitespace errors.
+
+### Performance interpretation
+
+These numbers are host-specific snapshots with no automatic threshold. They
+identify the field step and spectrum as the dominant kernels, which guides P4.2
+SIMD work.
+
+### Remaining limitations
+
+- No second backend exists yet, so this baseline is unpaired; P4.2 will add
+  paired scalar/SIMD comparisons.
+- Reflection, caustics, LOD, and shading kernels are not separately timed yet;
+  the benchmark covers the core simulation/sampling kernels.
+
+## 37. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

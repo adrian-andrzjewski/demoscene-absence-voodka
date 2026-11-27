@@ -480,7 +480,8 @@ ctest --test-dir port\build\Release -C Release --output-on-failure -L "^runtime-
 
 Register and run the host-sensitive benchmarks separately. Reconfigure the
 existing CMake build directory with `-DVOODKA_REGISTER_PERFORMANCE_TESTS=ON`,
-build `cpu_renderer_bench`, `enhanced_renderer_bench`, `water_pass_bench`, and
+build `cpu_renderer_bench`, `enhanced_renderer_bench`, `water_pass_bench`,
+`water_enhanced_bench`, and
 `vr_world_loop_selftest`, then run:
 
 ```powershell

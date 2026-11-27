@@ -2758,11 +2758,27 @@ if(VOODKA_REGISTER_PERFORMANCE_TESTS)
         LABELS "performance"
         RUN_SERIAL TRUE
         TIMEOUT 900)
+    add_executable(water_enhanced_bench
+    tools/validate/water_enhanced_bench.cpp
+    engine/core/water/water_field.cpp
+    engine/core/water/water_gerstner.cpp
+    engine/core/water/water_sampler.cpp
+    engine/core/water/water_spectrum.cpp)
+target_compile_definitions(water_enhanced_bench PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(water_enhanced_bench PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/water")
+add_test(NAME water.enhanced.performance COMMAND water_enhanced_bench)
+
     add_test(NAME water.performance COMMAND water_pass_bench)
     set_tests_properties(water.performance PROPERTIES
         LABELS "performance"
         RUN_SERIAL TRUE
         TIMEOUT 600)
+    set_tests_properties(water.enhanced.performance PROPERTIES
+        LABELS "performance"
+        RUN_SERIAL TRUE
+        TIMEOUT 600)
+
 endif()
 
 # Sub-suite targets keep local invocation discoverable for IDEs and command
