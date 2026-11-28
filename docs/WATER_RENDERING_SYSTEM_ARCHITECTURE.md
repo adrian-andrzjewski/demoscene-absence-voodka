@@ -2205,7 +2205,7 @@ Completed incremental extractions:
 
 | Original hotspot | Before | After | Extracted modules |
 |---|---:|---:|---|
-| `port/platform/enhanced_renderer.cpp` | 9,259 | 8,199 | perspective math, tile executor, contract validation, frame budget |
+| `port/platform/enhanced_renderer.cpp` | 9,259 | 7,970 | perspective math, tile executor, contract validation, frame budget, filter dispatch |
 | `port/engine/core/render/software_sprite_compositor.cpp` | 2,185 | 1,800 | validation, shared color/fixed-point primitives |
 
 All extracted modules are cohesive, stateless or singly-owned, and compile in
