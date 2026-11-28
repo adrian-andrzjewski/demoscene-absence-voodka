@@ -8,6 +8,9 @@ The enhanced default uses scale-2 supersampling; optional coverage, adaptive,
 scale-4, and stateless FXAA modes are available only in the reference
 executable. Their measured quality/performance gates are recorded in
 [`SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](SOFTWARE_ANTIALIASING_ARCHITECTURE.md).
+Worker scheduling, multithread scaling data, and current full-playback route
+evidence are recorded in
+[`MULTITHREADING_PERFORMANCE.md`](MULTITHREADING_PERFORMANCE.md).
 
 P1, P3, P4, and P8 submit double camera-space triangles to the common clipping
 and projection path by default. Their enhanced route uses a shared double
