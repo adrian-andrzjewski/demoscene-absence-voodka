@@ -87,6 +87,11 @@ Two frame-path allocations remain candidates for a separate measured change:
   default enables caustics, so P2/P5/P7 water commands churn this memory during
   playback.
 
+An attempted indexed-output bypass of the working-color vector was reverted:
+the enhanced water capture check became nondeterministic and repeated P7 runs
+could crash. Keep the scratch buffer until the indexed and true-color command
+paths can share it without changing their ownership assumptions.
+
 Adaptive AA reuses its candidate vectors but clears/assigns full logical-frame
 arrays on each frame. Depth-tested frames clear their depth plane. These are
 bandwidth costs rather than allocator churn. The sprite mip cache allocates on
