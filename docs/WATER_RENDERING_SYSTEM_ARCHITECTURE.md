@@ -2089,22 +2089,23 @@ P5 `93cce4c5`, P7 `716a85c5`). No automatic speedup threshold was applied.
   simulation update and page cadence.
 - The shipped exact image resolves `vk_water_submit_scene_v1` to a no-op stub,
   preserving exact output and link isolation.
+- The converted float height field is now a scene-owned arena allocation passed
+  as `WSS1_FIELD_FLOAT`; the reference-side per-scene cache was removed.
 
 ### Validation evidence
 
 - Release build clean; full Unit suite 101/101 passed with one expected AVX2
   skip, and the four water-scene smokes passed.
-- Scene-selector captures at matched ModPos showed distinct enhanced water
-  pixels: P5 `382521ae…` → `7382fc71…`, P7 `8f3130ce…` → `07e5ed89…`, P2
-  `e1810d07…` → `75167f31…`; palettes were unchanged.
+- Scene-selector captures after the arena-field change showed distinct enhanced
+  water pixels: P5 `7382fc71.` -> `e8238bd3.`, P7 `8f3130ce.` -> `07e5ed89.`,
+  P2 `e1810d07.` -> `75167f31.`; palettes were unchanged.
 - Full `VOODKA_REFERENCE.exe --renderer=enhanced --no-startup-dialog` run
-  completed all eight scenes with exit 0, recorded 9,337 water-window frames,
-  and logged `geometry=0 compatibility=17592 fallback=0`.
+  completed all eight scenes with exit 0 and logged
+  `geometry=0 compatibility=17594 fallback=0`.
+
 
 ### Remaining limitations
 
-- The converted float field uses a reference-side per-scene cache, not a
-  scene-owned arena allocation.
 - No CLI exposes reflection/caustics tier overrides for these submissions yet;
   scene commands currently request the planar reflection flag.
 - Exact presentation routes remain unchanged; enhanced water appears only when

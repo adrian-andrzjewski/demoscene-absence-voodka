@@ -9,7 +9,7 @@ extern "C" {
 
 enum {
     VK_WATER_SCENE_SUBMIT_VERSION_1 = 1,
-    VK_WATER_SCENE_SUBMIT_V1_SIZE = 72
+    VK_WATER_SCENE_SUBMIT_V1_SIZE = 80
 };
 
 typedef struct VoodkaWaterSceneSubmitV1 {
@@ -28,6 +28,7 @@ typedef struct VoodkaWaterSceneSubmitV1 {
     uint32_t field_height;
     uint32_t field_stride_words;
     uint32_t retrace_delta;
+    uint64_t field_float;
 } VoodkaWaterSceneSubmitV1;
 
 uint32_t vk_water_submit_scene_v1(const VoodkaWaterSceneSubmitV1* submit);

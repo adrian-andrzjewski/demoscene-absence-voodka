@@ -140,6 +140,7 @@ sprite_command: resb LSB1_BYTES
 
 section .data align=16
 r_tmp_kol: dq 0
+_water_float: dd 0
 r_tmp_obj: dq 0
 r_tmp_tex: dq 0
 _obidx:    dd 0
@@ -185,6 +186,7 @@ scene_torus_ustep_village:
 
         AllocateMemoryFree 128*2*128+256, _bufor1
         AllocateMemoryFree 128*2*128+256, _bufor2
+        AllocateMemoryFree 128*128*4, _water_float
 
         vodka   VOODKA_ASSET_DO_WATER, obrazek_off
         mov     eax, [rel obrazek_off]
@@ -389,6 +391,9 @@ scene_torus_ustep_village:
 .water_submit_page:
         add     rsi, qword [rel Code32_addr]
         mov     [rsp + 0x20 + WSS1_FIELD], rsi
+        mov     eax, [rel _water_float]
+        add     rax, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_FIELD_FLOAT], rax
         mov     eax, [rel _obrazek]
         add     rax, qword [rel Code32_addr]
         mov     [rsp + 0x20 + WSS1_SOURCE], rax

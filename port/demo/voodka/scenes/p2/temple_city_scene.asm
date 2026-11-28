@@ -754,6 +754,7 @@ pikus:
 
         AllocateMemoryFree 320*200*2, _bufor1
         AllocateMemoryFree 320*200*2, _bufor2
+        AllocateMemoryFree 320*200*4, _water_float
 
 %macro P2_WATER_CMD 0
         mov     rcx, [rbp + 16]
@@ -781,6 +782,9 @@ pikus:
 %%field:
         add     rsi, qword [rel Code32_addr]
         mov     [rsp + 0x20 + WSS1_FIELD], rsi
+        mov     eax, [rel _water_float]
+        add     rax, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_FIELD_FLOAT], rax
         mov     eax, [rel _obrazek2]
         add     rax, qword [rel Code32_addr]
         mov     [rsp + 0x20 + WSS1_SOURCE], rax
@@ -885,5 +889,6 @@ _paleta:   dd 0                     ; absence.pal
 ; Shared arena offsets _bufor1/_bufor2 are provided by
 ; demo/voodka/scenes/shared_water/water_state.asm. Page and cursor are owned here.
 swiatynia_city_water_state: times VK_WATER_SCENE_STATE_V1_SIZE db 0
+_water_float: dd 0
 
 %include "temple_city_water_drop_table.asm"   ; P2/WATER/TAB: the drop-path table (label watertab)

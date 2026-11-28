@@ -38,6 +38,7 @@ extern _obrazek, _bufor1, _bufor2
 section .data
 ; P7-only water state. Shared arena offsets live in water_state.asm.
 ramki:      dd 0
+_water_float: dd 0
 _paleta:    dd 0
 _bufor3:    dd 0
 _obrazek2:  dd 0
@@ -140,6 +141,9 @@ mieszanie:
 %%field:
         add     rsi, qword [rel Code32_addr]
         mov     [rsp + 0x20 + WSS1_FIELD], rsi
+        mov     eax, [rel _water_float]
+        add     rax, qword [rel Code32_addr]
+        mov     [rsp + 0x20 + WSS1_FIELD_FLOAT], rax
         mov     eax, [rel _obrazek]
         add     rax, qword [rel Code32_addr]
         mov     [rsp + 0x20 + WSS1_SOURCE], rax
@@ -234,6 +238,7 @@ scene_gratki_woda:
         ; guard pages fault instead.
         AllocateMemoryFree 32000 + 640, _bufor1
         AllocateMemoryFree 32000 + 640, _bufor2
+        AllocateMemoryFree 160*100*4, _water_float
 
         ; The water effect receives resolved resources and its page index
         ; through the worker-owned effect record.

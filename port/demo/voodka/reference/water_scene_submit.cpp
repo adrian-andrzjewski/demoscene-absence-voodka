@@ -2,18 +2,6 @@
 #include "../../platform/enhanced_renderer.h"
 #include "../../engine/core/water/water_types.h"
 
-#include <unordered_map>
-#include <vector>
-
-namespace {
-
-std::unordered_map<uint32_t, std::vector<float>>& fieldPool() {
-    static std::unordered_map<uint32_t, std::vector<float>> pool;
-    return pool;
-}
-
-}  // namespace
-
 extern "C" uint32_t vk_water_submit_scene_v1(
     const VoodkaWaterSceneSubmitV1* submit) {
     if (!vk_enhanced_renderer_tiled()) return 0;
@@ -21,12 +9,11 @@ extern "C" uint32_t vk_water_submit_scene_v1(
         submit->struct_size != VK_WATER_SCENE_SUBMIT_V1_SIZE ||
         submit->field_width == 0 || submit->field_height == 0 ||
         submit->field_stride_words < submit->field_width || !submit->worker ||
-        !submit->field || !submit->source || !submit->palette || !submit->target)
+        !submit->field || !submit->field_float || !submit->source ||
+        !submit->palette || !submit->target)
         return 0;
 
-    const uint32_t count = submit->field_width * submit->field_height;
-    auto& buffer = fieldPool()[submit->scene_id];
-    if (buffer.size() != count) buffer.assign(count, 0.0f);
+    auto* buffer = reinterpret_cast<float*>(submit->field_float);
     const auto* sourceField = reinterpret_cast<const int16_t*>(submit->field);
     for (uint32_t row = 0; row < submit->field_height; ++row) {
         for (uint32_t column = 0; column < submit->field_width; ++column)
@@ -53,7 +40,7 @@ extern "C" uint32_t vk_water_submit_scene_v1(
         static_cast<uint32_t>(vk_enhanced_get_palette_epoch());
     command.clip_right = 320;
     command.clip_bottom = 200;
-    command.field = buffer.data();
+    command.field = buffer;
     command.source = reinterpret_cast<void*>(submit->source);
     command.target = reinterpret_cast<void*>(submit->target);
     command.palette = reinterpret_cast<void*>(submit->palette);
