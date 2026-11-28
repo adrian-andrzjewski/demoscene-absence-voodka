@@ -2199,7 +2199,32 @@ to 1,800 lines.
 Validation: Release build clean, unit suite 101/101 (one expected AVX2 skip),
 and sprite/enhanced-renderer/layout gates passed.
 
-## 49. References
+## 49. Final refactoring reconciliation (2026-11-27)
+
+Completed incremental extractions:
+
+| Original hotspot | Before | After | Extracted modules |
+|---|---:|---:|---|
+| `port/platform/enhanced_renderer.cpp` | 9,259 | 8,199 | perspective math, tile executor, contract validation, frame budget |
+| `port/engine/core/render/software_sprite_compositor.cpp` | 2,185 | 1,800 | validation, shared color/fixed-point primitives |
+
+All extracted modules are cohesive, stateless or singly-owned, and compile in
+the same build graph; call sites were preserved through namespace aliases or
+stable qualified names. Generated data tables and large selftests were
+reviewed and left intact — splitting them would create artificial files without
+improving ownership or dependencies.
+
+Full regression after all commits: `ctest --test-dir port/build/Release
+-C Release --output-on-failure` passed 203/203 with three expected skips
+(`cpu_renderer.crosscheck`, `pal.repro`, `cpu_renderer.performance`).
+
+Remaining high-risk candidates (palette quantizer, generated-mip cache,
+projected sprite rasterizer, scene-input adapters, ABI wrapper section) are
+stateful or hot-path subsystems with many exact-behavior invariants. They are
+not safe incremental moves; they need dedicated interface design and their own
+validation cycles, and are deliberately deferred rather than split blindly.
+
+## 50. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
