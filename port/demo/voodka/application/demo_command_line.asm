@@ -9,7 +9,6 @@ DEFAULT REL
 
 %include "win64_abi.inc"
 
-%define ARG_LIBXMP                 0x00000001
 %define ARG_SELFTEST               0x00000002
 %define ARG_AUDIOCHECK             0x00000004
 %define ARG_RECORD                 0x00000008
@@ -30,7 +29,6 @@ extern asm_find_command_flag
 extern asm_copy_command_value
 
 global asm_parse_command_line
-global asm_voodka_arg_libxmp
 global asm_voodka_arg_selftest
 global asm_voodka_arg_audiocheck
 global asm_voodka_arg_record
@@ -67,7 +65,6 @@ asm_arg_music_buf:      resb 1024
 asm_arg_timeline_buf:   resb 1024
 
 section .data
-arg_libxmp_s:       db "--libxmp-audio", 0
 arg_selftest_s:     db "--selftest", 0
 arg_audiocheck_s:   db "--audiocheck", 0
 arg_record_s:       db "--record", 0
@@ -119,13 +116,6 @@ asm_parse_command_line:
         test    rax, rax
         jz      .selftest
         or      dword [rel asm_arg_flags], ARG_FULLSCREEN_1080P
-
-        mov     rcx, r12
-        lea     rdx, [rel arg_libxmp_s]
-        call    asm_find_command_flag
-        test    rax, rax
-        jz      .selftest
-        or      dword [rel asm_arg_flags], ARG_LIBXMP
 
 .selftest:
         mov     rcx, r12
@@ -520,7 +510,6 @@ asm_parse_command_value:
         ret
 %endmacro
 
-ARG_FLAG_GETTER asm_voodka_arg_libxmp,       ARG_LIBXMP
 ARG_FLAG_GETTER asm_voodka_arg_selftest,     ARG_SELFTEST
 ARG_FLAG_GETTER asm_voodka_arg_audiocheck,   ARG_AUDIOCHECK
 ARG_FLAG_GETTER asm_voodka_arg_fullscreen,   ARG_FULLSCREEN_1080P

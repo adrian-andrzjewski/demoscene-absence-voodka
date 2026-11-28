@@ -4,6 +4,11 @@ Updated 2026-11-28. This report covers the native C++ renderer in
 `VOODKA_REFERENCE.exe`. It does not change the shipped exact-only
 `VOODKA.exe`, the original DOS source, or the audio and input worker lifecycles.
 
+Natural-playback measurements below that specify silent libxmp timing are
+historical renderer runs from before the 2026-11-28 cutover. The current
+Reference host shares the project-owned tracker with exact VOODKA; see
+[`AUDIO_ENGINE_IMPLEMENTATION.md`](AUDIO_ENGINE_IMPLEMENTATION.md).
+
 ## Execution model and changes
 
 The enhanced renderer already owns a persistent `TileExecutor`. It starts its

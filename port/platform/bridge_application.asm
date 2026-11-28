@@ -20,7 +20,6 @@ extern vk_input_quit_requested_impl
 extern vk_timer_init
 extern vk_timeline_init
 extern vk_recording_init_impl
-extern vk_audio_set_assembly_mode_impl
 extern vk_audio_init_impl
 extern vk_renderer_set_assembly_presenter_impl
 extern vk_renderer_present_init_impl
@@ -64,7 +63,6 @@ global vk_app_timer_init
 global vk_app_timeline_init
 global vk_app_rec_init
 global vk_app_log_music
-global vk_app_audio_set_mode
 global vk_app_audio_init
 global vk_app_log_input_failure
 global vk_app_log_arena_failure
@@ -117,8 +115,7 @@ app_music_format: db "[app] music module: '%s'", 10, 0
 app_input_failure_format: db '[app] input watcher init failed', 10, 0
 app_arena_failure_format: db '[app] arena init failed', 10, 0
 app_timer_failure_format: db '[app] timer initialization failed (status=%u)', 10, 0
-app_reference_audio_failure: db '[app] reference audio initialization failed', 10, 0
-app_assembly_audio_failure: db '[app] assembly audio initialization failed', 10, 0
+app_assembly_audio_failure: db '[app] project-owned audio initialization failed', 10, 0
 app_present_failure_format: db '[app] D3D11 init failed', 10, 0
 app_automation_failure_format: db '[app] lifecycle automation initialization failed', 10, 0
 app_automation_format: db '[app] lifecycle automation: pause=%s close=%s', 10, 0
@@ -518,9 +515,6 @@ vk_app_log_music:
         add     rsp, 0x28
         ret
 
-vk_app_audio_set_mode:
-        jmp     vk_audio_set_assembly_mode_impl
-
 vk_app_audio_init:
         test    rcx, rcx
         jnz     .audio_path_ready
@@ -544,13 +538,7 @@ vk_app_log_arena_failure:
 
 vk_app_log_audio_failure:
         sub     rsp, 0x28
-        test    ecx, ecx
-        jz      .assembly_failure
-        lea     rcx, [rel app_reference_audio_failure]
-        jmp     .audio_failure_log
-.assembly_failure:
         lea     rcx, [rel app_assembly_audio_failure]
-.audio_failure_log:
         call    vk_log_printf
         add     rsp, 0x28
         ret

@@ -2,8 +2,8 @@
 ;
 ; These are the second bridge slice.  They preserve the existing C ABI used by
 ; demo/voodka/compatibility/eos_dispatch.asm while forwarding directly to the already assembly-owned
-; QPC/timer and dedicated-player namespace ABI.  The reference target keeps
-; The C++ reference implementation remains the timer/libxmp oracle.
+; QPC/timer and dedicated-player namespace ABI. The reference host's thin
+; native audio adapter forwards into the same dedicated-player services.
 
 BITS 64
 DEFAULT REL

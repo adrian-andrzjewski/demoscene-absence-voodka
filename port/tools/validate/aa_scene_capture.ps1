@@ -64,7 +64,6 @@ try {
             $runDirectory = Join-Path $OutputDirectory $runName
             New-Item -ItemType Directory -Path $runDirectory | Out-Null
             $arguments = @(
-                "--libxmp-audio",
                 "--part", $part.ToString(),
                 "--record", $runDirectory,
                 "--auto-close-ms", $AutoCloseMilliseconds.ToString(),

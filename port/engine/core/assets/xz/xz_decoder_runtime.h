@@ -3,7 +3,7 @@
 #ifndef VOODKA_XZ_DECODER_RUNTIME_H
 #define VOODKA_XZ_DECODER_RUNTIME_H
 
-#include "../../../modules/libxmp/src/depackers/xz.h"
+#include "xz.h"
 #include <stddef.h>
 
 #ifdef __cplusplus

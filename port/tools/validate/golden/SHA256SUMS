@@ -1,0 +1,4 @@
+# Frozen audio compatibility evidence (paths are relative to repository root).
+973A9D958BD547CADFC50DBE9915F63D2EB134A5D56BB8447B371A381210F3E3  port/tools/validate/golden/libxmp_mod_baseline.txt
+AF15259340F4420144FE1340DD68D73462167B772387A9703D9AC5F3B79D7424  port/tools/validate/golden/audio_native_golden.txt
+09B0198ABF4DADCD864EA9A0BBE6E1DABE07A1E2F3E0C572C822CED2392474E5  music/amnezja2.mod

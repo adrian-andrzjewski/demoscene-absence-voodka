@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-uint32_t libxmp_crc32_A(const uint8_t *buf, size_t size, uint32_t crc) {
+uint32_t voodka_xz_crc32(const uint8_t *buf, size_t size, uint32_t crc) {
     crc = ~crc;
     while (size--) {
         crc ^= *buf++;

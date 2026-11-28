@@ -99,7 +99,7 @@ extern "C" int probe_demo_entry(uint8_t*, uint64_t) { return 0; }
 int main() {
     if (!asm_parse_command_line(
             "--record capture --diag readback --timeline av.raw "
-            "--music override.mod --libxmp-audio --auto-pause-ms 125 "
+            "--music override.mod --auto-pause-ms 125 "
             "--auto-close-ms 900 --fullscreen-1920x1080")) return 1;
     if (asm_voodka_arg_fullscreen() == 0) return 9;
     reset();
@@ -119,7 +119,7 @@ int main() {
         std::strcmp(g.startup.diagDir, "readback") != 0 ||
         std::strcmp(g.startup.timelinePath, "av.raw") != 0 ||
         std::strcmp(g.startup.musicPath, "override.mod") != 0 ||
-        g.startup.asmAudio != 0 || g.startup.referenceAudio != 1 ||
+        g.startup.audioPolicyReserved != 0 || g.startup.audioReserved != 0 ||
         g.startup.asmPresenter != 1 || g.startup.autoPauseMs != 125 ||
         g.startup.autoCloseMs != 900 ||
         g.startup.arenaReservedPrefixBytes !=
@@ -136,7 +136,7 @@ int main() {
         !seq("JLLLLLMWHIKAZRS") ||
         g.windowConfig.layout != ENGINE_WINDOW_LAYOUT_CENTERED_WORK_AREA_V1 ||
         g.windowConfig.window_style != 0x00CF0000u ||
-        g.startup.asmAudio != 1 || g.startup.referenceAudio != 0 ||
+        g.startup.audioPolicyReserved != 0 || g.startup.audioReserved != 0 ||
         g.startup.recDir != nullptr || g.startup.diagDir != nullptr ||
         g.startup.timelinePath != nullptr ||
         std::strcmp(g.startup.musicPath, "resolved.mod") != 0) return 4;

@@ -2,8 +2,7 @@
 //
 // The probe supplies tiny namespace-vk stubs, then exercises every production
 // application adapter without creating a window, device, audio endpoint, or
-// worker thread.  This keeps the C++ implementation available as an oracle
-// while making the shipped NASM bridge independently testable.
+// worker thread. This keeps the shipped NASM bridge independently testable.
 
 #include "demo_product_abi.h"
 #include "demo_timeline_abi.h"
@@ -34,7 +33,6 @@ static bool diagEnabled;
 static bool audioInitResult;
 static int audioSelfCheckResult;
 static int audioSelfCheckArg;
-static bool audioMode;
 static const char* timelinePath;
 static const char* recDir;
 static const char* audioPath;
@@ -84,9 +82,6 @@ extern "C" void vk_timeline_init(const char* path) {
     vk::timelinePath = path;
 }
 extern "C" void vk_recording_init_impl(const char* dir) { vk::recDir = dir; }
-extern "C" void vk_audio_set_assembly_mode_impl(int32_t enabled) {
-    vk::audioMode = enabled != 0;
-}
 extern "C" int32_t vk_audio_init_impl(const char* path, int32_t sampleRate) {
     vk::audioPath = path;
     vk::audioRate = sampleRate;
@@ -282,8 +277,7 @@ int main() {
     vk_app_log_music("music/test.mod");
     vk_app_log_input_failure();
     vk_app_log_arena_failure();
-    vk_app_log_audio_failure(0);
-    vk_app_log_audio_failure(1);
+    vk_app_log_audio_failure();
     vk_app_log_present_failure();
     vk_app_log_automation_failure();
     vk_app_log_automation(-1, 2000);
@@ -294,8 +288,8 @@ int main() {
           "demo-start logging adapter");
     CHECK(logHas("music module: '(none)'"), "null music path logging adapter");
     CHECK(logHas("music module: 'music/test.mod'"), "music path logging adapter");
-    CHECK(logHas("assembly audio initialization failed"), "assembly failure logging adapter");
-    CHECK(logHas("reference audio initialization failed"), "reference failure logging adapter");
+    CHECK(logHas("project-owned audio initialization failed"),
+          "tracker failure logging adapter");
     CHECK(logHas("pause=off close=enabled"), "automation logging adapter");
 
     initInputResult = true;
@@ -319,8 +313,6 @@ int main() {
           "timeline path forwarding");
     vk_app_rec_init("frames");
     CHECK(std::strcmp(recDir, "frames") == 0, "record path forwarding");
-    vk_app_audio_set_mode(1);
-    CHECK(audioMode, "audio mode forwarding");
     CHECK(vk_app_audio_init(nullptr, 48000) == 1,
           "audio init result forwarding");
     CHECK(audioPath && audioPath[0] == 0 && audioRate == 48000,

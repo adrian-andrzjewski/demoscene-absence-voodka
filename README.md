@@ -44,7 +44,7 @@ pixels are pure black. The demo targets the original eight-scene, music-driven
 timeline at approximately 70 frames per second.
 `VOODKA.exe` combines NASM x64 scene/audio code, a freestanding C XZ/LZMA2
 decoder, and the freestanding Engine Win32 window provider. It has no CRT,
-C++ runtime, STL, exception runtime, or libxmp dependency.
+C++ runtime, STL, exception runtime, or third-party tracker dependency.
 
 ## Visual showcase - production port
 
@@ -239,8 +239,8 @@ uses a dedicated NASM tracker, mixer, ring, and event-driven WASAPI worker at
 44.1 kHz stereo. Its `ModPos` value is represented as `(order << 8) | row`, just
 as the demo expects, so scene changes, palette flashes, morphs, camera movement,
 and animation are driven by the same musical timeline rather than by an
-unrelated wall clock. Vendored libxmp remains only in `VOODKA_REFERENCE.exe`
-and host-side differential tests.
+unrelated wall clock. `VOODKA_REFERENCE.exe` now uses the same project-owned
+tracker, mixer, transport ring, and WASAPI service as the shipped product.
 
 ## Original authors: tribute and credits
 
@@ -288,10 +288,9 @@ silently rewritten as modern port credits.
 - PowerShell 7 or newer
 
 NASM 2.16.03 is vendored under `modules/`. Python 3 is used at build time by
-the standard-library XZ compressor. libxmp 4.6.2 is also vendored, but is used
-only by the non-shipped C++ reference/oracle tools. No package manager, DOS
-compiler, TASM installation, or external runtime audio library is needed by
-`VOODKA.exe`.
+the standard-library XZ compressor. No package manager, DOS compiler, TASM
+installation, or external runtime audio library is needed by the native
+products.
 
 ### Build and test
 
@@ -485,8 +484,9 @@ reference/                              original source, release, and captures
 The scene and tracker code remains assembly where that preserves the original
 16-bit and 32-bit truncation, signed arithmetic, x87 operations, fixed-point
 formats, save/restore discipline, and deliberately unusual data layout. The
-reference renderer and libxmp implementation are verification/oracle code;
-the production image also uses one freestanding Engine C++ window provider.
+reference renderer remains a separate enhanced-rendering host; both products
+share the project-owned tracker implementation. The production image also uses
+one freestanding Engine C++ window provider.
 The root CMake project registers owner-local Engine, Demo, and validation
 modules. Area targets select build closures from that shared configure graph;
 they are not separate standalone CMake projects.
@@ -551,10 +551,9 @@ be the same hardware:
   use square pixels and point sampling, while the original CRT/DOS display had
   a different physical pixel aspect.
 - The original uses its binary-only DIAMOND player and Sound Blaster output.
-  The port uses its dedicated assembly player at 44.1 kHz through WASAPI. The
-  retained libxmp build is a reference oracle only. Under DOSBox/SB16 the
-  original's measured playback is about five percent slower; both versions
-  remain internally synchronized because scene changes are driven by
+  Both native products use the same project-owned tracker at 44.1 kHz through
+  WASAPI. Under DOSBox/SB16 the original's measured playback is about five percent slower;
+  both versions remain internally synchronized because scene changes are driven by
   `ModPos`.
 - The original's FPU precalculation creates a visible startup pause in DOSBox;
   the port performs the same required work much faster.
@@ -583,7 +582,7 @@ reference/release/                 shipped 1996 release and original NFO
 reference/captures/                DOSBox reference frames and comparisons
 music/amnezja2.mod                 canonical build/validation input; embedded
                                    once into the shipped VOODKA.exe
-modules/                           vendored NASM and libxmp
+modules/                           vendored NASM
 port/                              active native Windows x64 implementation
 docs/                              reconstruction and validation notes
 ```

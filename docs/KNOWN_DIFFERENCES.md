@@ -25,8 +25,9 @@ animation, rasterization, and outros, see docs/P4_P8_SCENES.md.
   41667 Hz (TC=232) -> playback ~5.3% slow with a ~0.9 semitone pitch drop.
   Unverified without disassembling DIAMOND.OBJ (binary-only; EOS 2.07 source
   is not in the repo). The port plays the module as written at 44.1 kHz via
-  its dedicated NASM tracker/mixer. libxmp is retained as a host-side oracle,
-  not as the shipped playback implementation.
+  its project-owned NASM tracker/mixer. The shipped and C++ reference products
+  share this audio service; historical libxmp output is retained only as a
+  frozen comparison record (see `AUDIO_ENGINE_IMPLEMENTATION.md`).
 - **Frame rate: ~70 fps, like the original.** waitVbl is QPC-paced 70 Hz
   retrace emulation; the presenter uses immediate Present(0) (a former
   Present(1) vsync lock summed two clocks to ~31 fps). Per-frame deltas come
@@ -412,9 +413,8 @@ the NASM production presenter and the C++ reference presenter.
 - **Audio:** dedicated NASM tracker/mixer vs the custom DIAMOND player
   (14-channel FastTracker module). Playback-rate difference noted above;
   mixing/filter nuances are those of the port's 44.1 kHz WASAPI path vs
-  DIAMOND's SB16 output. libxmp remains a differential oracle only.
-  The module file carries 233,984 trailing bytes (61%) past the well-formed
-  module end - inert for both players (ASSET_FORMATS.md section 6.1).
+  DIAMOND's SB16 output. The module body contains 241,030 sample bytes and no
+  trailing data (ASSET_FORMATS.md section 6.1).
 - **Palette flashes**: fixed 2026-08-09.  The original's full-screen flashes
   are retrace-paced VGA-DAC palette replacements over the already displayed
   indexed frame, not alpha overlays.  The port now presents the flash palette,

@@ -539,10 +539,10 @@ tolerance 3 for 80-bit-vs-64 rounding).
 | Magic @1080 | **`14CH`** — FastTracker-family 14-channel |
 | Orders | **42** (restart 0 → loops to order 0) |
 | Patterns | **39** (max index 38; orders reference patterns 3,4,23 twice) |
-| Instruments | 31 headers (25 non-empty), 8-bit **signed** samples, 7,046 B total, 5 looped |
+| Instruments | 31 headers (25 non-empty), 8-bit **signed** samples, 241,030 B total, 5 looped |
 | Pattern data | 39 × 64 rows × 14 ch × 4 B = 139,776 B @1084 (34,944 cells decode 100% clean, classic PT periods 113..856) |
 | Tempo | 125 BPM speed 5 (pattern 1 row 0: `F7D F05`) |
-| **Trailing data** | **233,984 B (61% of the file!)** past the well-formed module end at 147,906 — no MOD magic, not an integral pattern count for any channel width; inert for both DIAMOND and libxmp (merged session leftover, most likely) |
+| **Trailing data** | **0 B** — the 39-pattern body ends at byte 140,860 and the 241,030 sample bytes end exactly at byte 381,890 |
 
 ### 6.2 Original playback & sync
 
@@ -550,8 +550,10 @@ EOS/DIAMOND (`DIAMOND.OBJ`, binary-only): `Load_Module` with **bx = 44,000**
 requested Hz (`DEMO.AS^:112`), `Set_Pattern 0`, `Play_Module`. Measured
 DOSBox/SB16 playback is ~5% slow (fit r = 0.950; hypothesis: SB16 DSP time
 constant quantization 44,000 → 41,667 Hz, ≈0.9 semitone flat) — the port
-plays pitch-correct at 44,100 Hz via the dedicated NASM tracker/mixer and
-WASAPI worker (documented, not "fixed"). libxmp is a reference oracle only.
+plays pitch-correct at 44,100 Hz via the project-owned NASM tracker/mixer and
+WASAPI worker (documented, not "fixed"). The C++ reference host now uses the
+same tracker service; historical libxmp comparisons are retained as frozen
+regression evidence in [AUDIO_ENGINE_IMPLEMENTATION.md](AUDIO_ENGINE_IMPLEMENTATION.md).
 
 **ModPos = (order << 8) | row** — proven by `DEMO.AS^:240-244`
 (`mov al,bl` merges BL's row into AH's order), oko + szklo (P1)'s `and bx,0ff00h / sub bh,2`

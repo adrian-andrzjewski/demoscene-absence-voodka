@@ -16,7 +16,6 @@ DEFAULT REL
 
 extern vk_log_init
 extern vk_log_printf
-extern asm_voodka_arg_libxmp
 extern asm_voodka_arg_record
 extern asm_voodka_arg_diag
 extern asm_voodka_arg_music
@@ -52,8 +51,7 @@ app_no_record:       db "[app] no --record", 10, 0
 app_diag_message:    db "[app] readback diag to '%s'", 10, 0
 app_timeline_message: db "[app] A/V timeline to '%s'", 10, 0
 app_presenter_message: db "[app] native x64 assembly presenter selected (production default)", 10, 0
-app_reference_audio_message: db "[app] --libxmp-audio reference path selected", 10, 0
-app_assembly_audio_message: db "[app] dedicated assembly audio selected (default)", 10, 0
+app_native_audio_message: db "[app] project-owned MOD tracker selected", 10, 0
 app_pause_message:    db "[app] auto-pause after %ld ms (resume after 1 s)", 10, 0
 app_close_message:    db "[app] auto-close after %ld ms", 10, 0
 app_window_failure:   db "[app] assembly window bootstrap failed", 10, 0
@@ -125,21 +123,10 @@ asm_voodka_host_main:
         lea     rcx, [rel app_presenter_message]
         call    vk_log_printf
 
-        call    asm_voodka_arg_libxmp
-        and     eax, 1
-        mov     [r15 + DEMO_STARTUP_CONFIG_V1_REFERENCE_AUDIO], eax
-        mov     ecx, 1
-        sub     ecx, eax
-        mov     [r15 + DEMO_STARTUP_CONFIG_V1_ASM_AUDIO], ecx
-        test    eax, eax
-        jz      .assembly_audio
-        lea     rcx, [rel app_reference_audio_message]
+        mov     dword [r15 + DEMO_STARTUP_CONFIG_V1_AUDIO_POLICY_RESERVED], 0
+        mov     dword [r15 + DEMO_STARTUP_CONFIG_V1_AUDIO_RESERVED], 0
+        lea     rcx, [rel app_native_audio_message]
         call    vk_log_printf
-        jmp     .audio_log_done
-.assembly_audio:
-        lea     rcx, [rel app_assembly_audio_message]
-        call    vk_log_printf
-.audio_log_done:
 
         call    asm_voodka_arg_auto_pause
         mov     [r15 + DEMO_STARTUP_CONFIG_V1_AUTO_PAUSE_MS], eax

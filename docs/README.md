@@ -33,6 +33,8 @@ holds the reconstruction and validation notes for the active port.
 | [WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md) | source-grounded P2/P5/P7 water audit, bounds findings, and prioritized reusable-water roadmap |
 | [WATER_RENDERING_SYSTEM_ARCHITECTURE.md](WATER_RENDERING_SYSTEM_ARCHITECTURE.md) | target architecture for a unified enhanced CPU water system: algorithms, interfaces, migration, and validation |
 | [`BUILDING.md`](BUILDING.md) | Windows x64 prerequisites, CMake modules/build areas, run, test, and packaging guide |
+| [AUDIO_ENGINE_IMPLEMENTATION.md](AUDIO_ENGINE_IMPLEMENTATION.md) | As-built dependency removal, tracker ownership, golden comparisons, benchmarks, validation, and remaining audio limitations |
+| [AUDIO_ENGINE_ARCHITECTURE.md](AUDIO_ENGINE_ARCHITECTURE.md) | Superseded C99 tracker proposal retained for its asset and semantics analysis; implementation status is in the record above |
 | [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md) | default tiled CPU renderer for reference-executable 3D geometry and exact opt-out |
 | [`PORTING_NOTES.md`](PORTING_NOTES.md) | Architecture, ABI, memory model, and hard-won invariants |
 | [`ASSET_FORMATS.md`](ASSET_FORMATS.md) | reconstructed binary formats and color pipeline |

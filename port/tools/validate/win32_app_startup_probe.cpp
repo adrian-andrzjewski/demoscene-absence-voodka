@@ -24,9 +24,7 @@ struct State {
     const char* rec = nullptr;
     const char* music = nullptr;
     const char* diag = nullptr;
-    int audioMode = -1;
     int audioRate = 0;
-    int audioFailureReference = -1;
     int presenter = -1;
     int presentWidth = 0;
     int presentHeight = 0;
@@ -59,7 +57,7 @@ vk::AppStartupConfig config() {
     static const char timeline[] = "timeline.raw";
     static const char music[] = "amnezja2.mod";
     return {reinterpret_cast<void*>(0x1234), rec, diag, timeline, music,
-            1, 0, 1, 125, 900, 0x00012340u};
+            0, 0, 1, 125, 900, 0x00012340u};
 }
 
 } // namespace
@@ -88,9 +86,6 @@ extern "C" void vk_app_rec_init(const char* path) {
 extern "C" void vk_app_log_music(const char* path) {
     mark('M'); g.music = path;
 }
-extern "C" void vk_app_audio_set_mode(int enabled) {
-    mark('m'); g.audioMode = enabled;
-}
 extern "C" int vk_app_audio_init(const char* path, int sampleRate) {
     mark('a'); g.music = path; g.audioRate = sampleRate; return g.audioResult;
 }
@@ -99,8 +94,8 @@ extern "C" void vk_app_log_arena_failure() { mark('b'); }
 extern "C" void vk_app_log_timer_failure(uint32_t status) {
     mark('t'); g.timerResult = status;
 }
-extern "C" void vk_app_log_audio_failure(int referenceAudio) {
-    mark('F'); g.audioFailureReference = referenceAudio;
+extern "C" void vk_app_log_audio_failure() {
+    mark('F');
 }
 extern "C" void vk_app_set_assembly_presenter(int enabled) {
     mark('p'); g.presenter = enabled;
@@ -128,11 +123,11 @@ int main() {
 
     reset();
     if (asm_voodka_initialize_subsystems(&startup) != 1 ||
-        !sequenceIs("PIAQTLRMmaQpDGQCO") ||
+        !sequenceIs("PIAQTLRMaQpDGQCO") ||
         g.hwnd != reinterpret_cast<void*>(0x1234) ||
         g.timeline != startup.timelinePath || g.rec != startup.recDir ||
         g.music != startup.musicPath || g.diag != startup.diagDir ||
-        g.audioMode != 1 || g.audioRate != 44100 || g.presenter != 1 ||
+        g.audioRate != 44100 || g.presenter != 1 ||
         g.reservedPrefixBytes != startup.arenaReservedPrefixBytes ||
         g.presentWidth != 1280 || g.presentHeight != 800 ||
         g.lifecyclePause != 125 || g.lifecycleClose != 900 ||
@@ -155,20 +150,18 @@ int main() {
 
     reset();
     g.audioResult = 0;
-    auto referenceAudio = startup;
-    referenceAudio.referenceAudio = 1;
-    if (asm_voodka_initialize_subsystems(&referenceAudio) != 0 ||
-        !sequenceIs("PIAQTLRMmaFS") || g.audioFailureReference != 1) return 5;
+    if (asm_voodka_initialize_subsystems(&startup) != 0 ||
+        !sequenceIs("PIAQTLRMaFS")) return 5;
 
     reset();
     g.presentResult = 0;
     if (asm_voodka_initialize_subsystems(&startup) != 0 ||
-        !sequenceIs("PIAQTLRMmaQpDeS")) return 6;
+        !sequenceIs("PIAQTLRMaQpDeS")) return 6;
 
     reset();
     g.lifecycleResult = 0;
     if (asm_voodka_initialize_subsystems(&startup) != 0 ||
-        !sequenceIs("PIAQTLRMmaQpDGQCzS")) return 7;
+        !sequenceIs("PIAQTLRMaQpDGQCzS")) return 7;
 
     return 0;
 }

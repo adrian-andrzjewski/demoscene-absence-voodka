@@ -339,9 +339,9 @@ unknown trigger behavior:
    palette mutation has been inserted between the source range updates and
    the flash. Keep tunel + wygibasy (P3) palette ownership unchanged when modifying that part.
 6. **Audio rate can shift wall-clock time.** The event conditions remain
-   `ModPos`-based, but the original DOS module player and libxmp do not have
-   identical elapsed-time behavior. Validate by order/row and phase-aligned
-   frames.
+   `ModPos`-based, but the original DOS module player and the native 44.1 kHz
+   tracker do not have identical elapsed-time behavior. Validate by order/row
+   and phase-aligned frames.
 
 The one-retrace flash is intentionally not represented by a normal one-second
 reference screenshot. A screenshot can land before or after it. Use the port's

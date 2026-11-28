@@ -159,7 +159,7 @@ $runMetadata = [ordered]@{
         coarse_tile_reject = [bool]$CoarseTileReject
         tile_profile = [bool]$TileProfile
     }
-    audio = "libxmp selected by CLI; output device disabled by VOODKA_NOAUDIO=1"
+    audio = "project-owned tracker; output device disabled by VOODKA_NOAUDIO=1"
     sampling = [ordered]@{
         repetitions_per_mode = $Repetitions
         warmup_renderer_frames = 30
@@ -203,7 +203,7 @@ try {
             $seedDir = Join-Path $OutputDirectory "seed-$($scenario.Name)"
             New-Item -ItemType Directory -Path $seedDir | Out-Null
             $seedTimeline = Join-Path $seedDir "$($scenario.Name).timeline.txt"
-            $seedArgs = @("--libxmp-audio") + $scenario.Start + @(
+            $seedArgs = $scenario.Start + @(
                 "--renderer=exact", "--profile", (Join-Path $seedDir "profile"),
                 "--timeline", $seedTimeline,
                 "--record-from-modpos=$(Convert-ToHexModPos $scenario.From)",
@@ -219,7 +219,7 @@ try {
                 $runDir = Join-Path $OutputDirectory $runName
                 New-Item -ItemType Directory -Path $runDir | Out-Null
                 $profileDir = Join-Path $runDir "profile"
-                $args = @("--libxmp-audio") + $scenario.Start + @(
+                $args = $scenario.Start + @(
                     "--timeline-replay", $seedTimeline, "--timeline-replay-fast",
                     "--profile", $profileDir, "--timeline", (Join-Path $runDir "timeline.txt"),
                     "--record-from-modpos=$(Convert-ToHexModPos $scenario.From)",

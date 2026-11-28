@@ -12,6 +12,11 @@ Worker scheduling, multithread scaling data, and current full-playback route
 evidence are recorded in
 [`MULTITHREADING_PERFORMANCE.md`](MULTITHREADING_PERFORMANCE.md).
 
+Audio-route note: historical playback runs below that specify
+`--libxmp-audio` predate the 2026-11-28 audio cutover. That selector no longer
+exists; the current Reference host uses the project-owned tracker shared with
+the exact product. See [`AUDIO_ENGINE_IMPLEMENTATION.md`](AUDIO_ENGINE_IMPLEMENTATION.md).
+
 P1, P3, P4, and P8 submit double camera-space triangles to the common clipping
 and projection path by default. Their enhanced route uses a shared double
 Euler transform; the NASM scene code still runs its original integer transform

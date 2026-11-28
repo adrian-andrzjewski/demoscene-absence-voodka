@@ -4,8 +4,8 @@
 # prefers 2022 but accepts 2026, imports its x64 dev environment via
 # VsDevCmd.bat, then configures and builds with CMake using a generator that
 # matches the chosen instance and the vendored NASM. The C++ compiler is needed
-# only for host tools and the non-shipped reference oracle; VOODKA.exe itself
-# is a no-CRT native image with a small embedded XZ decoder. No external
+# only for host tools and the non-shipped enhanced-renderer host; VOODKA.exe
+# itself is a no-CRT native image with a small embedded XZ decoder. No external
 # package manager or DOS toolchain is required.
 #
 # Usage:

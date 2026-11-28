@@ -21,7 +21,7 @@ paths, water/bump data, MOD, presentation conversion) see
 | Toolset and validation                                     |
 |   port/tools/          packers, viewers, converters        |
 |   port/tools/validate/ CTest probes, support and fixtures  |
-|   VOODKA_REFERENCE.exe C++/libxmp behavioral oracle        |
+|   VOODKA_REFERENCE.exe C++ enhanced renderer, shared audio |
 +----------------------------------------------------------+
 ```
 
@@ -277,10 +277,11 @@ pointer advancement.**
 
 - Original: DIAMOND.OBJ player (binary-only) driven by EOS, 44,000 Hz,
   "SB & GUZ ONLY".
-- Port: dedicated NASM parser, tracker, effect engine, mixer, PCM ring, and
+- Port: project-owned NASM parser, tracker, effect engine, mixer, PCM ring, and
   event-driven WASAPI render worker at 44,100 Hz / 2 ch. The module is a
-  14-channel FastTracker file ("<>Amnezja<>", 42 orders). libxmp 4.6.2 is
-  retained only for `VOODKA_REFERENCE.exe` and host-side differential tests.
+  14-channel FastTracker file ("<>Amnezja<>", 42 orders). Both native products
+  share this audio service; historical libxmp comparison data and the migration
+  validation record are in `AUDIO_ENGINE_IMPLEMENTATION.md`.
 - Current ownership is split: the MOD parser, typed module validator,
   tracker/mixer/ring objects, fixed storage/timeline initializer, and seek-index
   primitive are in `voodka_engine_core`; the runtime state/coordinator,

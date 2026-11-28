@@ -206,9 +206,7 @@ try {
                 $rawPath = Join-Path $runDirectory "frames.raw"
                 $metadataPath = Join-Path $runDirectory "frames.csv"
                 $timelinePath = Join-Path $runDirectory "timeline.txt"
-                $arguments = @(
-                    "--libxmp-audio"
-                ) + $scenario.StartArguments + @(
+                $arguments = $scenario.StartArguments + @(
                     "--timeline-replay", $seedTimeline,
                     "--timeline-replay-fast",
                     "--record-from-modpos=0x$('{0:X4}' -f $scenario.RecordFrom)",

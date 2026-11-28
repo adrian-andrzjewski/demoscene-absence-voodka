@@ -160,8 +160,8 @@ those scenes and substitutes EOS, VGA, and audio services with Windows x64
 providers. Its scene/audio implementation is NASM, with bounded freestanding C
 XZ decoding and a freestanding C++ Engine window provider; neither CRT nor C++
 runtime code is imported. `VOODKA_REFERENCE` shares the Demo scene library but
-has a separate C++ host, enhanced renderer, and libxmp audio policy. It is a
-useful alternate host and scene-callback oracle, not an independent whole-scene
+has a separate C++ host and enhanced renderer, and uses the same project-owned tracker service.
+It remains a useful alternate host and scene-callback oracle, not an independent whole-scene
 implementation. [Original entry points](../demoscene-absence-voodka-master/CODE/DEMO.AS%5E#L18), [product target graph](../port/platform/CMakeLists.txt), [Engine and Demo module definitions](../port/engine/CMakeLists.txt) and [Demo module](../port/demo/CMakeLists.txt)
 
 ## Subsystem assessment
@@ -235,7 +235,7 @@ The root `AGENTS.md` records checkout invariants and quick build commands;
 | P2 | Continue auditing assembly/C/C++ call sites against the centralized ABI contracts, especially stack alignment and ownership of borrowed buffers. | High | High | Medium |
 | P2 | Keep hosted release checks separate from Windows desktop/D3D11/WASAPI qualification, and retain full-run evidence from a capable host. | Medium | Medium | Medium |
 | P2 | Keep build and developer guidance synchronized with the owner-local CMake modules and current CLI behavior. | Medium | Medium | Low |
-| P3 | Keep enhanced geometry and libxmp confined to the Reference product; the shipped exact product remains the compatibility baseline. | High | High | Low |
+| P3 | Keep enhanced geometry confined to the Reference product; exact and Reference products share the validated project-owned tracker. | High | High | Low |
 
 ## Improvement roadmap
 
@@ -248,6 +248,17 @@ The root `AGENTS.md` records checkout invariants and quick build commands;
 ## Initial audit limits (2026-11-19)
 
 At audit time, `main` was one commit ahead of `origin/main` and the working tree was dirty. The profiler observations above apply to the current uncommitted worktree and may not describe the committed release. Vendored NASM and libxmp internals were treated as dependencies; their integration and build boundaries were reviewed. This report was saved at the user's request; production and reference source files were not changed, and no tests were run.
+
+## Audio dependency follow-up (2026-11-28)
+
+The C++ Reference host now forwards tracker operations to the same project-owned
+NASM service used by exact VOODKA. The duplicate playback implementation,
+`xmp_static` build edge, old libxmp-linked probes, and vendored libxmp tree have
+been removed; XZ Embedded decoder sources are now owned under
+`port/engine/core/assets/xz/`. Live differential results, frozen audio reports,
+native benchmarks, the remaining old-reference PCM limitation, and current
+validation status are tracked in
+[`AUDIO_ENGINE_IMPLEMENTATION.md`](AUDIO_ENGINE_IMPLEMENTATION.md).
 
 ## Follow-up implementation (2026-11-20, historical)
 

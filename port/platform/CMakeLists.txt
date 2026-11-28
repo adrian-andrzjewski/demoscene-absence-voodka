@@ -99,7 +99,7 @@ set(VOODKA_REFERENCE_SOURCES
     ../demo/voodka/reference/water_scene_submit.cpp
     enhanced_renderer_avx2.cpp
     ../demo/voodka/reference/d3d11_presenter_coordinator.cpp
-    ../demo/voodka/reference/audio_libxmp.cpp
+    ../demo/voodka/reference/audio_native.cpp
 )
 
 # The reference executable owns only its entry/composition root. Host services,
@@ -133,7 +133,6 @@ if(MSVC)
         $<$<COMPILE_LANGUAGE:CXX>:/W4>)
 endif()
 target_link_libraries(voodka_demo_reference PRIVATE
-    xmp_static
     voodka_engine_asset_views
     voodka_engine_render
     voodka_engine_render_geometry
@@ -191,8 +190,8 @@ target_link_libraries(VOODKA PRIVATE voodka_demo_vpk1)
 target_link_libraries(VOODKA PRIVATE voodka_engine_memory_win32_exact)
 target_compile_definitions(VOODKA PRIVATE VOODKA_ASSEMBLY_PLATFORM=1)
 
-# Non-shipped behavioral oracle. This target is intentionally separate from
-# VOODKA so C++, the CRT, and libxmp cannot enter the production graph.
+# Non-shipped enhanced-renderer host. This target is intentionally separate
+# from VOODKA; both products share the project-owned tracker audio service.
 add_executable(VOODKA_REFERENCE WIN32 ${VOODKA_REFERENCE_ENTRY_SOURCES})
 target_sources(VOODKA_REFERENCE PRIVATE "${VOODKA_APP_ICON_RESOURCE}")
 target_link_options(VOODKA_REFERENCE PRIVATE
@@ -200,7 +199,6 @@ target_link_options(VOODKA_REFERENCE PRIVATE
 target_link_libraries(VOODKA_REFERENCE PRIVATE
     voodka_demo_reference
     voodka_engine_memory_win32_reference
-    voodka_engine_audio_stream_win32
     voodka_engine_d3d11_presenter_win32)
 target_include_directories(VOODKA_REFERENCE PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"

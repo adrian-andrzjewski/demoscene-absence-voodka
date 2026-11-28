@@ -76,7 +76,7 @@ are tracked in [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md),
   DOSBox 0.74-3 (251 timed screenshots + video; tooling in
   `reference/dosbox/`); all 8 transitions match the port's scene table within
   +/-1.7 s over 4 min; ModPos encoding confirmed; original playback rate
-  measured at ~0.95x libxmp (documented); `docs/KNOWN_DIFFERENCES.md` +
+  measured at ~0.95x the historical libxmp host playback (documented); `docs/KNOWN_DIFFERENCES.md` +
   `reference/captures/` written. The validation pass found and fixed 10 port
   bugs (see KNOWN_DIFFERENCES "Fixed divergences"), ending with a clean full
   playthrough (exit 0, all 8 parts, ~66-70 fps). **processorek Nevosolek (P4) was removed from the
@@ -152,10 +152,10 @@ are tracked in [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md),
   against the original DIAMOND/SB16 path is documented in `KNOWN_DIFFERENCES.md`;
   physical DOS playback is not qualified by this timing evidence.
 - **14-channel module**: unusual FastTracker 14CH format. DIAMOND was a custom
-  player; the shipped NASM player and the C++/libxmp oracle may have playback
-  nuances documented in
-  `KNOWN_DIFFERENCES.md`. The file's 233,984-byte trailing region (61%) is
-  inert for both players (ASSET_FORMATS.md 6.1).
+  player; the project-owned NASM tracker and DIAMOND may have playback nuances
+  documented in `KNOWN_DIFFERENCES.md`. The 381,890-byte file consists of the
+  module header/pattern body and 241,030 sample bytes, with no trailing region.
+  Preserve the source asset byte-for-byte.
 - **Odd-sized `.INC` blobs**: resolved by the Phase 7 audit - dimensions
   derived from consumer code for every blob (ASSET_FORMATS.md 3.3);
   `t002.dat` carries no header (256-wide, ~128 content rows, zero tail).

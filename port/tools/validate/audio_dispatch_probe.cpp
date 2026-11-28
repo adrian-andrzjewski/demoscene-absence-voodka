@@ -1,4 +1,4 @@
-// audio_dispatch_probe.cpp - differential witness for the NASM audio ABI shim.
+// audio_dispatch_probe.cpp - direct-forwarding witness for the NASM audio ABI.
 
 #include "platform_abi.h"
 #include "demo_product_abi.h"
@@ -18,21 +18,10 @@ int g_seekRowsCalls = 0;
 int g_seekMsCalls = 0;
 int g_seekOrderCalls = 0;
 int g_selfCheckCalls = 0;
-int g_logCalls = 0;
 const char* g_lastPath = nullptr;
 int g_lastRate = 0;
 uint32_t g_lastValue = 0;
 int g_lastSigned = 0;
-}
-
-extern "C" void vk_log_printf(const char* fmt, ...) {
-    ++g_logCalls;
-    if (!fmt || std::strcmp(fmt,
-            "[audio] libxmp reference path is unavailable in VOODKA.exe\n") != 0) {
-        std::fprintf(stderr, "unexpected audio dispatch log format\n");
-        std::fflush(stderr);
-        std::abort();
-    }
 }
 
 extern "C" int32_t vk_audio_backend_init(const char* path, int32_t rate) {
@@ -97,24 +86,6 @@ int main() {
                 "order seek forwarding");
     ok &= check(vk_audio_self_check_impl(4) == 29 && g_lastSigned == 4,
                 "self-check forwarding");
-
-    vk_audio_set_assembly_mode_impl(0);
-    ok &= check(vk_audio_init_impl(path, 22050) == 0, "disabled init result");
-    ok &= check(vk_audio_play_impl() == 0 && vk_audio_stop_impl() == 0,
-                "disabled play/stop result");
-    vk_audio_pump_impl();
-    ok &= check(vk_audio_get_modpos_impl() == 0 &&
-                    vk_audio_get_mod_length_impl() == 0,
-                "disabled scalar result");
-    ok &= check(vk_audio_elapsed_seconds_impl() == 0.0,
-                "disabled elapsed result");
-    ok &= check(vk_audio_seek_rows_impl(1) == 0 &&
-                    vk_audio_seek_ms_impl(2) == 0 &&
-                    vk_audio_seek_order_impl(3) == 0,
-                "disabled seek result");
-    ok &= check(vk_audio_self_check_impl(4) == 1, "disabled self-check result");
-    ok &= check(g_logCalls == 1 && g_initCalls == 1 && g_pumpCalls == 1,
-                "disabled calls do not reach player");
 
     vk_audio_shutdown_impl();
     ok &= check(g_shutdownCalls == 1, "shutdown always forwards");

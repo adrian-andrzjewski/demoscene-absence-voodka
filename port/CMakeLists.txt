@@ -1022,28 +1022,41 @@ if(Python3_Interpreter_FOUND)
         LABELS "unit;indexed-frame-equality;palette-timing-equality")
 endif()
 
-# ---- libxmp (vendored reference oracle) ------------------------------------
-add_subdirectory("${CMAKE_SOURCE_DIR}/../modules/libxmp"
-                 "${CMAKE_BINARY_DIR}/libxmp")
-
-# Phase 2A: host-side libxmp behavioral oracle.  This remains a validation
-# tool; it is deliberately not linked into the production assembly core.
-add_executable(audio_oracle tools/validate/audio_oracle.cpp)
-target_compile_definitions(audio_oracle PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(audio_oracle PRIVATE xmp_static)
-add_test(NAME audio.oracle
-         COMMAND audio_oracle
-                 "${VOODKA_REPO_ROOT}/music/amnezja2.mod"
-                 "${CMAKE_CURRENT_BINARY_DIR}/audio_oracle_report.txt")
-
-add_executable(audio_mod_parse_probe tools/validate/audio_mod_parse_probe.cpp)
-target_compile_definitions(audio_mod_parse_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(audio_mod_parse_probe PRIVATE
+# Check the project-owned playback engine against its frozen output hashes.
+# The report was recorded after all live differential probes against libxmp
+# passed; the regression gate itself has no third-party dependency.
+add_executable(audio_native_golden_probe
+    tools/validate/audio_native_golden_probe.cpp)
+target_include_directories(audio_native_golden_probe PRIVATE
     "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_mod_parse_probe PRIVATE xmp_static voodka_engine_core)
-add_test(NAME audio.mod_parse
-         COMMAND audio_mod_parse_probe
+target_link_libraries(audio_native_golden_probe PRIVATE voodka_engine_core)
+add_test(NAME audio.native_golden
+         COMMAND audio_native_golden_probe
+                 "${VOODKA_REPO_ROOT}/music/amnezja2.mod"
+                 "${CMAKE_SOURCE_DIR}/tools/validate/golden/audio_native_golden.txt")
+if(Python3_Interpreter_FOUND)
+    add_test(NAME audio.golden_manifest
+             COMMAND "${Python3_EXECUTABLE}"
+                     "${CMAKE_SOURCE_DIR}/tools/validate/verify_audio_golden.py")
+    set_tests_properties(audio.golden_manifest PROPERTIES LABELS "unit;audio")
+endif()
+
+add_executable(audio_native_bench tools/validate/audio_native_bench.cpp)
+target_include_directories(audio_native_bench PRIVATE
+    "${CMAKE_SOURCE_DIR}/tools/validate")
+target_link_libraries(audio_native_bench PRIVATE voodka_engine_core psapi)
+
+add_executable(audio_native_conformance_probe
+    tools/validate/audio_native_conformance_probe.cpp)
+target_include_directories(audio_native_conformance_probe PRIVATE
+    "${CMAKE_SOURCE_DIR}/tools/validate")
+target_link_libraries(audio_native_conformance_probe PRIVATE voodka_engine_core)
+add_test(NAME audio.native_conformance
+         COMMAND audio_native_conformance_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
+set_tests_properties(audio.native_conformance PROPERTIES
+    LABELS "unit;audio;robustness"
+    TIMEOUT 30)
 
 add_executable(engine_audio_module_contract_probe
     tools/validate/engine_audio_module_contract_probe.cpp)
@@ -1085,56 +1098,8 @@ set_source_files_properties(tools/validate/engine_audio_runtime_abi_probe.asm
 add_test(NAME abi.engine_audio_runtime
          COMMAND engine_audio_runtime_abi_probe)
 
-add_executable(audio_mod_trace_probe tools/validate/audio_mod_trace_probe.cpp)
-target_compile_definitions(audio_mod_trace_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(audio_mod_trace_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_mod_trace_probe PRIVATE xmp_static voodka_engine_core)
-add_test(NAME audio.mod_trace
-         COMMAND audio_mod_trace_probe
-                 "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
-
-add_executable(audio_mod_event_probe tools/validate/audio_mod_event_probe.cpp)
-target_compile_definitions(audio_mod_event_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(audio_mod_event_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_mod_event_probe PRIVATE xmp_static voodka_engine_core)
-add_test(NAME audio.mod_events
-         COMMAND audio_mod_event_probe
-                 "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
-
-add_executable(audio_mod_voice_probe tools/validate/audio_mod_voice_probe.cpp)
-target_compile_definitions(audio_mod_voice_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(audio_mod_voice_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_mod_voice_probe PRIVATE xmp_static voodka_engine_core)
-add_test(NAME audio.mod_voices
-         COMMAND audio_mod_voice_probe
-                 "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
-
-add_executable(audio_mod_tick_probe tools/validate/audio_mod_tick_probe.cpp)
-target_compile_definitions(audio_mod_tick_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(audio_mod_tick_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_mod_tick_probe PRIVATE xmp_static voodka_engine_core)
-add_test(NAME audio.mod_ticks
-         COMMAND audio_mod_tick_probe
-                 "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
-
-add_executable(audio_mod_mixer_probe
-    tools/validate/audio_mod_mixer_probe.cpp)
-target_compile_definitions(audio_mod_mixer_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(audio_mod_mixer_probe PRIVATE
-    "${CMAKE_SOURCE_DIR}/tools/validate")
-target_link_libraries(audio_mod_mixer_probe PRIVATE xmp_static voodka_engine_core)
-add_test(NAME audio.mod_pcm
-         COMMAND audio_mod_mixer_probe
-                 "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
-
-# Phase 2J feasibility gate: preserve the assembly mixer's anti-click/ramp
-# history across deliberately irregular bounded calls. This is the continuity
-# contract required before a live tracker/ring producer can replace the
-# immutable Phase 2I stream.
+# Preserve the assembly mixer's anti-click/ramp history across deliberately
+# irregular bounded calls while the live tracker/ring producer is in use.
 add_executable(audio_mod_stream_probe
     tools/validate/audio_mod_stream_probe.cpp)
 target_compile_definitions(audio_mod_stream_probe PRIVATE
@@ -1146,9 +1111,8 @@ add_test(NAME audio.mod_stream
          COMMAND audio_mod_stream_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
 
-# Phase 2K feasibility gate: initialize one persistent NASM tracker context,
-# emit one tick at a time, compare every internal state byte with the offline
-# oracle, and pass those live states through the continuous mixer.
+# Initialize one persistent NASM tracker context, emit one tick at a time,
+# compare each live state with the offline NASM trace, then mix those states.
 add_executable(audio_live_tracker_probe
     tools/validate/audio_live_tracker_probe.cpp)
 target_compile_definitions(audio_live_tracker_probe PRIVATE
@@ -1160,9 +1124,9 @@ add_test(NAME audio.live_tracker
          COMMAND audio_live_tracker_probe
                  "${VOODKA_REPO_ROOT}/music/amnezja2.mod")
 
-# Phase 2L feasibility gate: run the persistent assembly tracker and
-# continuous mixer in one thread, hand exact PCM plus ModPos markers through a
-# bounded SPSC ring, and verify concurrent consumption without loss.
+# Run the persistent assembly tracker and continuous mixer in one thread,
+# hand PCM plus ModPos markers through a bounded SPSC ring, and verify
+# concurrent consumption without loss.
 add_executable(audio_live_ring_probe
     tools/validate/audio_live_ring_probe.cpp)
 target_compile_definitions(audio_live_ring_probe PRIVATE
@@ -2331,14 +2295,10 @@ target_link_libraries(audio_thread_asm_probe PRIVATE
     voodka_engine_win32 ole32 kernel32)
 add_test(NAME audio.thread_asm_probe COMMAND audio_thread_asm_probe)
 
-# Phase 2I feasibility gate: the host pre-renders the exact native assembly
-# tracker/mixer stream, then passes immutable PCM and tick/ModPos timing arrays
-# to the assembly worker. NASM performs the signed-16 stereo device copy and
-# publishes the post-copy timeline snapshot; the probe still uses libxmp for
-# its own reference stream. The production executable now defaults to the
-# dedicated assembly player.
-# Keep this probe's libxmp dependency because it validates the reference PCM
-# and timeline contract independently of the production selection.
+# The host pre-renders the exact native assembly tracker/mixer stream, then
+# passes immutable PCM and tick/ModPos timing arrays to the assembly worker.
+# NASM performs the signed-16 stereo device copy and publishes the post-copy
+# timeline snapshot. The probe checks consumed PCM against the native stream.
 add_executable(audio_pcm_thread_probe
     tools/validate/audio_pcm_thread_probe.cpp
     tools/validate/audio_thread_probe_host.cpp)
@@ -2357,8 +2317,8 @@ add_test(NAME audio.pcm_thread_probe
 # bounded PCM/ModPos ring while the assembly-owned WASAPI worker consumes it
 # under the real device clock.  The control modes additionally exercise
 # ordered pause/resume and a coordinated tracker/mixer seek with a ring flush.
-# The production executable now uses the dedicated assembly audio service;
-# these probes remain independent oracle and long-run synchronization gates.
+# The production executable uses the same project-owned tracker/mixer service;
+# these probes remain long-run synchronization and transport gates.
 add_executable(audio_live_wasapi_probe
     tools/validate/audio_live_wasapi_probe.cpp
     tools/validate/audio_thread_probe_host.cpp)
@@ -2431,66 +2391,51 @@ set_tests_properties(audio.assembly_audio_fail_device PROPERTIES
     PASS_REGULAR_EXPRESSION "forced device failure injection;assembly audio initialization failed")
 
 add_test(NAME audio.reference_demo_close
-         COMMAND VOODKA_REFERENCE --libxmp-audio --scene oko-szklo --auto-close-ms 2000)
+         COMMAND VOODKA_REFERENCE --scene oko-szklo --auto-close-ms 2000)
 set_tests_properties(audio.reference_demo_close PROPERTIES TIMEOUT 30)
-add_test(NAME audio.reference_libxmp_selfcheck
-         COMMAND VOODKA_REFERENCE --libxmp-audio --audiocheck 3)
-set_tests_properties(audio.reference_libxmp_selfcheck PROPERTIES TIMEOUT 30)
-add_test(NAME audio.reference_assembly_selfcheck
-         COMMAND VOODKA_REFERENCE --asm-audio --audiocheck 1)
-set_tests_properties(audio.reference_assembly_selfcheck PROPERTIES TIMEOUT 30)
-add_test(NAME audio.reference_libxmp_headless_selfcheck
-         COMMAND VOODKA_REFERENCE --libxmp-audio --audiocheck 3)
-set_tests_properties(audio.reference_libxmp_headless_selfcheck PROPERTIES
+add_test(NAME audio.reference_native_selfcheck
+         COMMAND VOODKA_REFERENCE --audiocheck 3)
+set_tests_properties(audio.reference_native_selfcheck PROPERTIES TIMEOUT 30)
+add_test(NAME audio.reference_native_headless_selfcheck
+         COMMAND VOODKA_REFERENCE --audiocheck 3)
+set_tests_properties(audio.reference_native_headless_selfcheck PROPERTIES
     TIMEOUT 30
     ENVIRONMENT "VOODKA_NOAUDIO=1")
 add_test(NAME render.enhanced_p2_scene
-         COMMAND VOODKA_REFERENCE --libxmp-audio
-                 --part 2 --auto-close-ms 2500)
+         COMMAND VOODKA_REFERENCE --part 2 --auto-close-ms 2500)
 set_tests_properties(render.enhanced_p2_scene PROPERTIES TIMEOUT 30)
 add_test(NAME render.enhanced_p5_scene
-         COMMAND VOODKA_REFERENCE --libxmp-audio
-                 --part 5 --auto-close-ms 2500)
+         COMMAND VOODKA_REFERENCE --part 5 --auto-close-ms 2500)
 set_tests_properties(render.enhanced_p5_scene PROPERTIES TIMEOUT 30)
 add_test(NAME render.enhanced_p5_exit
-         COMMAND VOODKA_REFERENCE --libxmp-audio
-                 --part 5 --auto-close-ms 80000)
+         COMMAND VOODKA_REFERENCE --part 5 --auto-close-ms 80000)
 set_tests_properties(render.enhanced_p5_exit PROPERTIES TIMEOUT 100)
 foreach(part RANGE 1 8)
     if(part EQUAL 2 OR part EQUAL 5)
         continue()
     endif()
     add_test(NAME render.enhanced_p${part}_scene
-             COMMAND VOODKA_REFERENCE --libxmp-audio
-                     --part ${part} --auto-close-ms 2500)
+             COMMAND VOODKA_REFERENCE --part ${part} --auto-close-ms 2500)
     set_tests_properties(render.enhanced_p${part}_scene PROPERTIES TIMEOUT 30)
 endforeach()
 foreach(part RANGE 1 8)
     add_test(NAME render.reference_assembly_p${part}_scene
-             COMMAND VOODKA_REFERENCE --libxmp-audio --asm-present
+             COMMAND VOODKA_REFERENCE --asm-present
                      --part ${part} --auto-close-ms 2500)
     set_tests_properties(render.reference_assembly_p${part}_scene PROPERTIES
         TIMEOUT 30)
 endforeach()
 add_test(NAME render.exact_opt_out
-         COMMAND VOODKA_REFERENCE --libxmp-audio --renderer=exact
+         COMMAND VOODKA_REFERENCE --renderer=exact
                  --part 1 --auto-close-ms 1500)
 set_tests_properties(render.exact_opt_out PROPERTIES
     TIMEOUT 30)
 add_test(NAME render.enhanced_fxaa_post_filter
-         COMMAND VOODKA_REFERENCE --libxmp-audio --part 1
+         COMMAND VOODKA_REFERENCE --part 1
                  --renderer=enhanced --aa=coverage4 --enhanced-scale=1
                  --post-aa=fxaa --enhanced-output=rgba
                  --auto-close-ms=2500)
 set_tests_properties(render.enhanced_fxaa_post_filter PROPERTIES TIMEOUT 30)
-
-add_test(NAME audio.production_reference_rejected
-         COMMAND VOODKA --libxmp-audio --scene oko-szklo)
-set_tests_properties(audio.production_reference_rejected PROPERTIES
-    TIMEOUT 30
-    WILL_FAIL TRUE
-    PASS_REGULAR_EXPRESSION
-        "libxmp reference path is unavailable in VOODKA.exe;reference audio initialization failed")
 
 # ---- test-suite classification ---------------------------------------------
 # The default suite is the portable unit layer.  These tests use deterministic
@@ -2507,6 +2452,9 @@ set(VOODKA_UNIT_TESTS
     demo.vpk1_decode
     engine.audio_module_contract
     engine.audio_storage
+    audio.native_golden
+    audio.native_conformance
+    audio.golden_manifest
     engine.audio_pcm_stream_contract
     audio.engine_runtime
     abi.engine_audio_runtime
@@ -2620,13 +2568,6 @@ set(VOODKA_INTEGRATION_TESTS
     v3d.crosscheck
     tablica3.crosscheck
     pal.integrity
-    audio.oracle
-    audio.mod_parse
-    audio.mod_trace
-    audio.mod_events
-    audio.mod_voices
-    audio.mod_ticks
-    audio.mod_pcm
     audio.mod_stream
     audio.live_tracker
     audio.live_ring
@@ -2676,9 +2617,8 @@ set(VOODKA_INTEGRATION_TESTS
     win32.production_entry
     audio.assembly_audio_fail_device
     audio.reference_demo_close
-    audio.reference_libxmp_selfcheck
-    audio.reference_assembly_selfcheck
-    audio.reference_libxmp_headless_selfcheck
+    audio.reference_native_selfcheck
+    audio.reference_native_headless_selfcheck
     engine.audio_pcm_stream_live
     render.enhanced_p2_scene
     render.enhanced_p5_scene
@@ -2699,7 +2639,8 @@ set(VOODKA_INTEGRATION_TESTS
     render.reference_assembly_p8_scene
     render.enhanced_fxaa_post_filter
     render.exact_opt_out
-    audio.production_reference_rejected)
+    audio.native_golden
+    audio.native_conformance)
 if(Python3_Interpreter_FOUND)
     list(APPEND VOODKA_INTEGRATION_TESTS
         pal.repro jjdj.repro build.addr32 render.assembly_p4_fullframe)
@@ -2772,8 +2713,7 @@ endif()
 set(VOODKA_PALETTE_TIMING_EQUALITY_TESTS
     palette.crosscheck
     pal.integrity
-    audio.mod_trace
-    audio.mod_ticks
+    audio.native_golden
     timer.asm_probe
     bridge.timing_audio)
 if(Python3_Interpreter_FOUND)
@@ -2819,7 +2759,7 @@ voodka_label_acceptance(runtime-stability
     render.enhanced_p6_scene
     render.enhanced_p7_scene
     render.enhanced_p8_scene
-    audio.production_reference_rejected)
+    audio.reference_native_selfcheck)
 if(Python3_Interpreter_FOUND)
     voodka_label_acceptance(runtime-stability
         render.assembly_p4_fullframe)
@@ -2910,7 +2850,7 @@ set_property(TEST
     win32.production_entry
     audio.assembly_audio_fail_device
     audio.reference_demo_close
-    audio.reference_assembly_selfcheck
+    audio.reference_native_selfcheck
     render.enhanced_p2_scene
     render.enhanced_p5_scene
     render.enhanced_p5_exit
@@ -2942,8 +2882,7 @@ set_property(TEST
     audio.assembly_demo_close
     win32.production_entry
     audio.reference_demo_close
-    audio.reference_libxmp_selfcheck
-    audio.reference_assembly_selfcheck
+    audio.reference_native_selfcheck
     render.enhanced_p2_scene
     render.enhanced_p5_scene
     render.enhanced_p1_scene
@@ -2965,7 +2904,7 @@ set_property(TEST
 
 # The explicit VOODKA_NOAUDIO case exercises the Demo headless clock without
 # requiring an audio endpoint while retaining the normal D3D window lifecycle.
-set_property(TEST audio.reference_libxmp_headless_selfcheck
+set_property(TEST audio.reference_native_headless_selfcheck
     APPEND PROPERTY LABELS "requires-desktop;requires-d3d11")
 
 # These probes activate the machine's default WASAPI render endpoint and
@@ -2985,8 +2924,7 @@ set_property(TEST
     render.assembly_p4_scene
     audio.assembly_demo_pause
     audio.assembly_demo_close
-    audio.reference_libxmp_selfcheck
-    audio.reference_assembly_selfcheck
+    audio.reference_native_selfcheck
     win32.production_entry
     audio.reference_demo_close
     render.enhanced_p2_scene

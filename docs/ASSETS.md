@@ -242,11 +242,12 @@ files present in these locations and records their exact source paths.
   `port/demo/voodka/scenes/p5/torus_village_camera_track_data.inc`. (See Format notes above; `P2/WIDOKI` →
   `port/demo/voodka/scenes/p2/temple_city_camera_view_data.inc`.)
 - `music/amnezja2.mod` - the music: **14-channel** module ("<>Amnezja<>" by
-  Sudi; libxmp identifies it as "Fast Tracker 14CH", 42 orders, 31
-  instruments, 39 patterns), 381,890 bytes. Loaded by the original via EOS /
-  DIAMOND at 44,000 Hz; played by the dedicated NASM tracker/mixer and
-  WASAPI worker in the shipped port. libxmp is used only by the reference
-  oracle and host-side audio comparisons.
+  Sudi; its `14CH` signature identifies the FastTracker-family layout, with
+  42 orders, 31 instruments, and 39 patterns), 381,890 bytes. Loaded by the
+  original via EOS / DIAMOND at 44,000 Hz; played by the project-owned NASM
+  tracker/mixer and WASAPI worker in both native products. Frozen historical
+  libxmp comparison data is documented in
+  [AUDIO_ENGINE_IMPLEMENTATION.md](AUDIO_ENGINE_IMPLEMENTATION.md).
 - `NFO/FO.TXT` - NUL/CP437-full-block text drawing (27 rows, up to 80
   columns), exported as a monochrome PNG. It is not an in-demo font. The
   separate `VOODKA.NFO` is CP437 information text and is previewed as HTML.

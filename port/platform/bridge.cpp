@@ -105,9 +105,6 @@ void vk_app_log_music(const char* path) {
     vk::logPrint("[app] music module: '%s'\n",
                  path && path[0] ? path : "(none)");
 }
-void vk_app_audio_set_mode(int enabled) {
-    vk::audioSetAssemblyMode(enabled != 0);
-}
 int vk_app_audio_init(const char* path, int sampleRate) {
     return vk::audioInit(path ? path : "", sampleRate);
 }
@@ -117,10 +114,8 @@ void vk_app_log_input_failure() {
 void vk_app_log_arena_failure() {
     vk::logPrint("[app] arena init failed\n");
 }
-void vk_app_log_audio_failure(int referenceAudio) {
-    vk::logPrint(referenceAudio
-                     ? "[app] reference audio initialization failed\n"
-                     : "[app] assembly audio initialization failed\n");
+void vk_app_log_audio_failure() {
+    vk::logPrint("[app] project-owned audio initialization failed\n");
 }
 void vk_app_set_assembly_presenter(int enabled) {
     vk::setAssemblyPresenter(enabled != 0);

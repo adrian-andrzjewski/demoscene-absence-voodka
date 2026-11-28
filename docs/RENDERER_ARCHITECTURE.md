@@ -7,6 +7,11 @@ port, the enhanced renderer, and the adjacent model tools. The current-status
 section below records the 2026-11-22 camera-input follow-up;
 historical audit sections retain the earlier evidence and decisions.
 
+Audio commands recorded in historical captures below may contain the removed
+`--libxmp-audio` selector. Since 2026-11-28 both native products use the shared
+project-owned tracker; current audio architecture and playback evidence are in
+[`AUDIO_ENGINE_IMPLEMENTATION.md`](AUDIO_ENGINE_IMPLEMENTATION.md).
+
 VOODKA has eight authored scenes, but it does not have eight copies of one
 renderer. It has several rendering families with different image contracts:
 indexed 2D effects, two instances of a shared VR world renderer, and several

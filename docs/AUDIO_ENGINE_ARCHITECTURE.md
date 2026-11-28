@@ -1,12 +1,21 @@
 # Audio Engine Architecture: Replacing the Vendored Tracker Dependency
 
-**Status:** Architecture proposal only. No source code was implemented or modified.
-This revision extends the original assessment with the full playback-semantics
-audit (loop modes, envelopes, effect memory), device/rate/buffer independence,
-parser robustness, and CPU/memory benchmarking requirements.
+**Status:** The original C99 implementation proposal is superseded by the
+as-built decision and validation record in
+[AUDIO_ENGINE_IMPLEMENTATION.md](AUDIO_ENGINE_IMPLEMENTATION.md). The project
+owned NASM audio engine already served the shipped product and is now shared
+with `VOODKA_REFERENCE`; this document's proposed `va_*` C implementation and
+G0-G10 migration sequence are historical planning material, not current
+acceptance status.
 **Scope:** `port/` build graph, `music/amnezja2.mod`, validation toolchain, and the
 audio-related documentation set.
-**Audience:** maintainers implementing the migration described in Sections 4/7.
+**Audience:** maintainers consulting the superseded C99 proposal. For current
+architecture, checklist status, and validation results, use
+`AUDIO_ENGINE_IMPLEMENTATION.md`.
+
+Everything below this notice records the pre-cutover audit and proposal. Paths,
+build links, and acceptance statuses in those sections describe that historical
+state and may refer to files that have since been removed.
 
 ---
 

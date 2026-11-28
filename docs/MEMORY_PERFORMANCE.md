@@ -4,6 +4,11 @@ Status date: 2026-11-28. This record covers the native x64 port. The archival
 DOS source, shipped exact `VOODKA.exe` path, and read-only source/release mirrors
 were not changed.
 
+Some Reference-host playback measurements below predate the 2026-11-28 audio
+cutover and record the removed libxmp path as historical provenance. The current
+audio path and its allocation/runtime measurements are documented in
+[`AUDIO_ENGINE_IMPLEMENTATION.md`](AUDIO_ENGINE_IMPLEMENTATION.md).
+
 ## Ownership and lifetime audit
 
 | Resource | Owner and lifetime | Allocation behavior |

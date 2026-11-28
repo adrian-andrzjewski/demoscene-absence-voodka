@@ -6,6 +6,13 @@
 **Audit basis:** current worktree, which already contains unrelated local edits to `AGENTS.md`, `port/demo/CMakeLists.txt`, `port/platform/CMakeLists.txt`, `port/platform/enhanced_renderer.{cpp,h}`, `enhanced_renderer_stub.asm`, three scene files, and an untracked `docs/AUDIO_ENGINE_ARCHITECTURE.md` plus `water_scene_submit.*`. Those edits were left untouched. Line references below are indicative of this worktree, not a stable contract.
 **Audited size:** 131 source `.asm` files (~36,100 lines) + 69 source `.inc` files (~16,000 lines) under `port/`; 5 generated `.asm` files in `port/build/`; 322 C/C++ source and header files. One GCC-style inline-asm statement; no MSVC `__asm` blocks.
 
+**Audio follow-up (2026-11-28):** The tracker dependency removal used the
+existing project-owned NASM engine rather than the proposed C++ tracker. Both
+products now share it, and libxmp plus its linked probes are removed. Audio
+planning and compatibility status in this dated proposal are historical; see
+[`AUDIO_ENGINE_IMPLEMENTATION.md`](AUDIO_ENGINE_IMPLEMENTATION.md) for current
+behavior, test results, and remaining parity limits.
+
 ---
 
 ## 1. Executive summary

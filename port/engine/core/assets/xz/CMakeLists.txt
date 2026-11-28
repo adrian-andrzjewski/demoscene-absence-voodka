@@ -7,15 +7,14 @@ add_library(voodka_engine_xz STATIC
     xz_decode.c
     xz_decoder_runtime.c
     xz_crc32_minimal.c
-    "${CMAKE_SOURCE_DIR}/../modules/libxmp/src/depackers/xz_dec_lzma2.c"
-    "${CMAKE_SOURCE_DIR}/../modules/libxmp/src/depackers/xz_dec_stream.c")
+    xz_dec_lzma2.c
+    xz_dec_stream.c)
 target_compile_definitions(voodka_engine_xz PRIVATE VOODKA_XZ_MINIMAL=1)
 target_include_directories(voodka_engine_xz PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 target_include_directories(voodka_engine_xz PRIVATE
-    "${CMAKE_SOURCE_DIR}/../modules/libxmp/src/depackers"
-    "${CMAKE_SOURCE_DIR}/../modules/libxmp/include")
+    "${CMAKE_CURRENT_SOURCE_DIR}")
 
 if(MSVC)
     # This code supplies its own allocation and byte primitives. Do not emit a

@@ -12,7 +12,6 @@ from pathlib import Path
 
 MAP_ADDRESS_RE = re.compile(r"^[0-9A-Fa-f]+:[0-9A-Fa-f]+$")
 REFERENCE_ARCHIVE = "voodka_demo_reference:"
-LIBXMP_ARCHIVE = "libxmp-static:"
 ENGINE_PCM_STREAM_PROVIDER = (
     "voodka_engine_audio_stream_win32:audio_pcm_stream.obj"
 )
@@ -20,7 +19,6 @@ ENGINE_TIMER_PROVIDER = "voodka_engine_win32:engine_timer_win32.obj"
 EXACT_FORBIDDEN_OBJECTS = frozenset(
     {
         "aa_post_filter.obj",
-        "audio_libxmp.obj",
         "d3d11_present.obj",
         "d3d11_presenter_coordinator.obj",
         "enhanced_renderer.obj",
@@ -39,9 +37,7 @@ REFERENCE_REQUIRED_PROVIDERS = frozenset(
         "voodka_demo_reference:enhanced_renderer.obj",
         "voodka_engine_render_geometry:geometry_pipeline.obj",
         "voodka_engine_d3d11_presenter_win32:engine_d3d11_presenter.obj",
-        "voodka_demo_reference:audio_libxmp.obj",
-        ENGINE_PCM_STREAM_PROVIDER,
-        "libxmp-static:control.obj",
+        "voodka_demo_reference:audio_native.obj",
     }
 )
 ENGINE_PCM_FORBIDDEN_IMPORTS = ("xmp_", "vk_", "demostart32", "getmodpos")
@@ -149,8 +145,9 @@ def main() -> int:
         )
     if any(provider.startswith(REFERENCE_ARCHIVE) for provider in exact):
         failures.append("VOODKA exact link map contains Demo.Reference archive objects")
-    if any(provider.startswith(LIBXMP_ARCHIVE) for provider in exact):
-        failures.append("VOODKA exact link map contains libxmp playback objects")
+    if any("libxmp" in provider or "xmp_static" in provider
+           for provider in exact):
+        failures.append("VOODKA exact link map contains tracker dependency objects")
     if any(provider.startswith("voodka_engine_audio_stream_win32:")
            for provider in exact):
         failures.append("VOODKA exact link map contains the C++ Engine PCM stream")
@@ -184,6 +181,11 @@ def main() -> int:
             "VOODKA_REFERENCE link map is missing expected renderer/audio providers: "
             + ", ".join(missing)
         )
+    if any(provider.startswith(ENGINE_PCM_STREAM_PROVIDER.rsplit(":", 1)[0] + ":")
+           for provider in reference):
+        failures.append(
+            "VOODKA_REFERENCE unexpectedly links the unused C++ Engine PCM stream"
+        )
 
     forbidden_pcm_imports = forbidden_engine_imports(pcm_stream_symbols)
     for name in forbidden_pcm_imports:
@@ -205,10 +207,10 @@ def main() -> int:
 
     print(
         "Demo exact/reference isolation audit passed: VOODKA selects the Demo-owned "
-        "renderer stub without reference renderer/audio or libxmp providers; "
-        "VOODKA_REFERENCE selects its enhanced renderer, Demo.Reference libxmp "
-        "adapter, and Engine PCM/D3D11 providers without the exact stub. The "
-        "Engine stream and presenter archives have no Demo or libxmp imports."
+        "renderer stub without reference providers; VOODKA_REFERENCE selects its "
+        "enhanced renderer and Demo.Reference native tracker adapter without the "
+        "exact stub or unused C++ PCM stream. The independent Engine stream and "
+        "presenter archives have no Demo tracker imports."
     )
     return 0
 

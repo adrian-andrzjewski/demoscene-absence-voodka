@@ -36,6 +36,8 @@ engine_audio_storage_prepare:
         mov     r12, rcx                    ; borrowed module view
         mov     r14, rdx                    ; supported playback profile
         mov     r13, r8                     ; output descriptor
+        test    r13, r13
+        jz      .storage_invalid_argument
 
         mov     rdi, r13
         xor     eax, eax
@@ -184,6 +186,9 @@ engine_audio_storage_prepare:
 
 .storage_fail_parse:
         mov     eax, ENGINE_AUDIO_STATUS_INVALID_MODULE
+        jmp     .storage_return
+.storage_invalid_argument:
+        mov     eax, ENGINE_AUDIO_STATUS_INVALID_ARGUMENT
         jmp     .storage_return
 .storage_fail_states:
         mov     eax, ENGINE_AUDIO_STORAGE_STATUS_STATE_CAPACITY

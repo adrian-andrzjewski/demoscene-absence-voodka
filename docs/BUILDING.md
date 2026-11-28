@@ -17,7 +17,6 @@ behavior. Nothing in that reference graph is required at runtime by the demo.
 | PowerShell 7+ | for `build.ps1` |
 | Python 3 | Required for payload-consuming areas (All/Exact/Reference/Validation); standard-library compressor generates the deterministic payload |
 | NASM | **vendored** in `modules/` - the production demo core/platform is NASM |
-| libxmp | **vendored** in `modules/` - reference/oracle tooling only; never linked into `VOODKA.exe` |
 
 No package manager or DOS toolchain is required. The Windows SDK is supplied
 with the supported Visual Studio installation; no separate graphics or audio
@@ -82,7 +81,7 @@ The native build exposes source-owned Engine, Demo, and Toolset archives:
 | `voodka_engine_window_win32` | Freestanding C++ Win32 class/HWND lifecycle and message-dispatch service behind a versioned C ABI; no Demo or runtime imports. Linked through Engine.Win32 by exact and reference products. |
 | `voodka_engine_audio_stream_win32` | Versioned callback-driven S16 stereo WASAPI stream for C++ reference hosts; owns COM/endpoint/thread lifetime, endpoint PCM/float conversion, and device counters. The shipped exact product does not link this target. |
 | `voodka_demo_voodka` | 63 configured source entries for P1-P8 and shared scene code, Demo audio/window-event compatibility adapters, exact EOS/Win32 compatibility, content startup, and legacy geometry adapters. |
-| `voodka_demo_reference` | 24 C++ reference host, libxmp (`demo/voodka/reference/audio_libxmp.cpp`), enhanced-renderer, and scene-policy source entries; private libxmp dependency. The product root links the Engine PCM stream separately. |
+| `voodka_demo_reference` | C++ reference host, thin native audio adapter (`demo/voodka/reference/audio_native.cpp`), enhanced renderer, and scene-policy sources; uses the same project-owned tracker backend as the exact product. |
 | `VOODKA`, `VOODKA_REFERENCE` | Product composition roots that link the Engine/Demo archives with their exact or reference bridge sources. |
 | `voodka_runtime_test_support` | Test-only interface for cross-subsystem probes; not linked by either product. |
 
@@ -127,7 +126,7 @@ relocatable.
 
 ```
 VOODKA.exe          the complete demo (NASM x64 + minimal no-CRT XZ decoder)
-VOODKA_REFERENCE.exe non-shipped C++/libxmp behavioral-oracle build
+VOODKA_REFERENCE.exe non-shipped C++ enhanced-renderer host using native audio
 win32_runtime_probe.exe standalone no-CRT assembly Win32/thread validation probe
 VIRTUAL.exe         the standalone VR-engine test viewer (Esc quits; --check loads+exits)
 asset_viewer.exe   the V3D/V3M asset viewer (loads all 9 3D models from data/vodka.dat)
@@ -137,13 +136,9 @@ renderer_contract_layout_selftest.exe checks Engine and Demo C/NASM render sizes
 data/               staged runtime assets required by reference/viewer tools
 embedded_payload_check.exe  verifies one compressed payload and exact decoded bytes
 *_selftest.exe      cross-check test binaries + tools
-audio_oracle.exe    libxmp module/timing/PCM oracle for Phase 2 validation
-audio_mod_parse_probe.exe  NASM-vs-libxmp module parser cross-check
-audio_mod_trace_probe.exe  NASM-vs-libxmp tracker timing cross-check
-audio_mod_event_probe.exe  NASM-vs-libxmp packed event cross-check
-audio_mod_voice_probe.exe  NASM-vs-libxmp row voice identity cross-check
-audio_mod_tick_probe.exe   NASM-vs-libxmp per-tick effect/state cross-check
-audio_mod_mixer_probe.exe  native assembly PCM mixer vs libxmp tick-stream cross-check
+audio_native_golden_probe.exe    project-owned tracker/mixer frozen-output regression gate
+audio_native_conformance_probe.exe  guarded malformed-MOD and deterministic parser checks
+audio_native_bench.exe   tracker parse, trace, mix, seek, and memory benchmark
 audio_mod_stream_probe.exe  continuous bounded assembly mixer history gate
 audio_live_tracker_probe.exe  persistent assembly tracker state equivalence gate
 audio_live_ring_probe.exe  concurrent bounded live PCM/ModPos ring gate
@@ -192,7 +187,7 @@ not accidentally run by the release gate.
 | Suite | Contents | Environment contract |
 |---|---|---|
 | `unit` | deterministic raster/math/parser checks plus ABI tests using in-process fakes and read-only build-object audits | no runtime archives, windows, GPU, audio endpoint, or wall-clock pacing |
-| `integration` | archive/provenance checks, libxmp comparisons, Win32 sinks/threads, D3D11, WASAPI, asset loading, and production playback | Windows runtime; selected tests additionally require source/reference files, a desktop, D3D11/GPU, or a default WASAPI render endpoint |
+| `integration` | archive/provenance checks, Win32 sinks/threads, D3D11, WASAPI, asset loading, and product playback | Windows runtime; selected tests additionally require source/reference files, a desktop, D3D11/GPU, or a default WASAPI render endpoint |
 
 The ABI tests that remain in `unit` deliberately replace platform callbacks
 with C/C++ fakes and exercise only the assembly contract. Tests that call a
@@ -281,7 +276,7 @@ VOODKA-voodka-port-v1.2.0/
 system libraries such as Win32,
 COM, D3D11, DXGI, and WASAPI are supplied by the supported Windows platform;
 the shipped executable does not intentionally depend on the C/C++ runtime,
-STL, exception runtime, or libxmp. The packaging script starts the executable-only
+STL, exception runtime, or third-party tracker library. The packaging script starts the executable-only
 P4 scene with the package as its working directory, checks the exact file set,
 and expands the final ZIP again to verify that the archive preserves the same
 self-contained layout. Development tools, reference binaries, source trees,
@@ -353,14 +348,11 @@ VOODKA.exe --part N             historical numeric scene selector alias (1..8)
 VOODKA.exe --modpos N          start at ModPos N  ((order<<8)|row)
 VOODKA.exe --order N           start at order N
 VOODKA.exe --ms N              start N milliseconds into the module
-VOODKA.exe --music <file>      override the module path
-VOODKA.exe --asm-audio          historical alias for the default assembly player
-VOODKA_REFERENCE.exe --libxmp-audio  non-shipped C++/libxmp oracle path
-VOODKA_REFERENCE.exe --libxmp-audio --renderer=enhanced
+VOODKA.exe --music <file>      legacy path argument; runtime soundtrack is embedded
+VOODKA_REFERENCE.exe --renderer=enhanced
                                 enhanced tiled geometry for P1/P2/P3/P4/P5/P8; P6/P7 keep indexed effects
-VOODKA_REFERENCE.exe --libxmp-audio --renderer=enhanced --enhanced-output=rgba
+VOODKA_REFERENCE.exe --renderer=enhanced --enhanced-output=rgba
                                 RGBA output; P6/P7 enter through the compatibility handoff
-VOODKA.exe --libxmp-audio       rejected: production has no libxmp path
 VOODKA.exe --record <dir>      dump every frame (320x200 index + palette)
                                 plus frames.meta (VPMD v2: VBL frame + scene ModPos)
 VOODKA_REFERENCE.exe --record <dir>
@@ -558,24 +550,25 @@ headers, all 16 CODE/DATAS mesh pair counts, 2 VIRTUAL world objects).
 through the enhanced reference path with RGBA output and a 2.5-second
 auto-close. These are per-scene startup/presentation smoke checks; they do not
 replace a full-timeline transition run.
-`audio.oracle` inventories `amnezja2.mod` and records the current libxmp
-44.1 kHz stereo PCM and row-transition baseline for the dedicated assembly
-player. `audio.mod_parse` verifies that the native NASM module parser matches
-libxmp on the module layout, samples, orders, patterns, events, and effects.
-`audio.mod_trace` compares every NASM row transition and timing field with the
-libxmp replay trace. `audio.mod_events` compares all packed MOD events, and
-`audio.mod_voices` compares all chronological row-start note/instrument/sample
-states against libxmp.
-`audio.mod_ticks` compares every per-tick period, pitch bend, voice, volume,
-pan, event, and logical sample-position state against libxmp.
-`audio.mod_pcm` compares every direct-tick signed-16 stereo sample from the
-native x64 assembly mixer against libxmp; the complete checked-in stream is
-11,613,525 frames with FNV-1a `18C7451650A7C772`.
+`audio.native_golden` checks the project-owned parser, event decode, row/tick
+trace, voices, mixer, and full direct-tick S16 stream against the checked-in
+native report: 11,613,525 frames with FNV-1a `18C7451650A7C772`.
+`audio.golden_manifest` verifies the SHA-256 checksums for the native report
+and the frozen historical libxmp report. The historical libxmp
+`xmp_play_buffer` output is 11,617,219 frames with FNV-1a
+`1BE9D4F5B3744B32`; it is a separate API stream and is not byte-identical to
+the native direct-tick output. Before removal, the parser, row, event, voice,
+tick, and direct-tick mixer checks were run live against libxmp and passed.
+Their old libxmp-linked probes are no longer part of the build.
+`audio.native_conformance` runs the 2,195-case guarded malformed-input and
+repeat-parse determinism corpus. `engine.audio_module_contract` and
+`engine.audio_storage` cover the supported profile, bounded storage, and
+failure cleanup.
 `audio.mod_stream` sends those same native states through 78 irregular bounded
 assembly mixer calls while preserving caller-owned anti-click/ramp history;
 the complete stream must retain the same PCM hash.
 `audio.live_tracker` advances a persistent NASM tracker context one tick at a
-time, compares every internal state byte with the offline oracle, verifies
+time, compares every internal state byte with the offline NASM trace, verifies
 completion, and preserves the PCM hash through the continuous mixer.
 `audio.live_ring` runs that live tracker/mixer concurrently against a bounded
 assembly SPSC PCM/timeline ring, verifies wrap-around, backpressure, marker
@@ -658,12 +651,9 @@ Python-based tests skip cleanly if no interpreter is found.
 | `engine_radix_sort_abi_probe` | C and C++ view-layout and call probes for Engine's bounded uint32 radix-sort ABI (CTest `abi.engine_radix_sort`) |
 | `engine_fixed_rotation_selftest` | Independent scalar-oracle checks for Engine fixed-word matrices, XYZ transforms, bounded spans, and XY normal transforms (CTest `engine.fixed_rotation_crosscheck`) |
 | `engine_fixed_rotation_abi_probe` | C and C++ ABI probes for the Engine fixed-rotation view records and calls (CTest `abi.engine_fixed_rotation`) |
-| `audio_oracle` | Phase 2A host-side libxmp module inventory, PCM hash, and row/tick trace oracle (CTest `audio.oracle`) |
-| `audio_mod_parse_probe` | Phase 2B NASM module parser vs libxmp inventory cross-check (CTest `audio.mod_parse`) |
-| `audio_mod_trace_probe` | Phase 2C NASM tracker timing vs libxmp row-transition cross-check (CTest `audio.mod_trace`) |
-| `audio_mod_event_probe` | Phase 2D NASM MOD event decoder vs libxmp event cross-check (CTest `audio.mod_events`) |
-| `audio_mod_voice_probe` | Phase 2D NASM row voice identity vs libxmp channel state cross-check (CTest `audio.mod_voices`) |
-| `audio_mod_tick_probe` | Phase 2E NASM per-tick effect/state vs libxmp channel state cross-check (CTest `audio.mod_ticks`) |
+| `audio_native_golden_probe` | Project-owned module, event, row, tick, voice, and direct-tick PCM regression gate (CTest `audio.native_golden`) |
+| `audio_native_conformance_probe` | Guarded malformed-module, loop-clamp, failure-clear, and deterministic parse corpus (CTest `audio.native_conformance`) |
+| `audio_native_bench` | Parse, trace, mix, terminal replay, and working-set benchmark; opt-in executable, not a CTest |
 | `audio_mod_stream_probe` | Phase 2J bounded continuous assembly mixer history gate (CTest `audio.mod_stream`) |
 | `audio_live_tracker_probe` | Phase 2K persistent live tracker state equivalence gate (CTest `audio.live_tracker`) |
 | `audio_live_ring_probe` | Phase 2L concurrent bounded PCM/ModPos ring gate (CTest `audio.live_ring`) |
@@ -740,21 +730,20 @@ Python-based tests skip cleanly if no interpreter is found.
 | `VOODKA --scene nad-czerwonym-lampa --auto-close-ms 30000` | Phase 1C shipped production assembly presenter later-scene lifecycle witness |
 | `win32_d3d_dispatch.asm` | Phase 3B.6.7B.7 production namespace-vk presenter/recording/readback dispatch (supersedes the now-removed `d3d11_dispatch.cpp`) |
 | `VOODKA_REFERENCE --asm-present` | Phase 1C reference-target comparison path using the NASM presenter |
-| `VOODKA --asm-audio --scene oko-szklo` | Phase 2R real demo oko + szklo (P1) integration with assembly tracker/mixer/WASAPI and clean shutdown (CTest `audio.assembly_demo_oko_szklo`) |
-| `VOODKA --asm-audio` | Phase 2T full eight-part assembly producer service witness: scene progression, seek/timeline behavior, and clean WASAPI teardown |
 | `VOODKA --scene oko-szklo` | Phase 2W production-default assembly-audio oko + szklo (P1) integration and clean shutdown (CTest `audio.assembly_demo_oko_szklo`) |
-| `VOODKA_REFERENCE --libxmp-audio --scene oko-szklo --auto-close-ms 2000` | Phase 2X non-shipped C++/libxmp reference-path initialization and teardown (CTest `audio.reference_demo_close`) |
-| `VOODKA --libxmp-audio --scene oko-szklo` | Phase 2X production dependency-boundary rejection (CTest `audio.production_reference_rejected`) |
 | `audio_dispatch.asm` | Phase 3B.6.7B.8 production namespace-vk audio ABI dispatch into the dedicated assembly player (supersedes the now-removed `audio_dispatch.cpp`) |
-| `VOODKA_REFERENCE` | Phase 2X non-shipped host target compiling `demo/voodka/reference/audio_libxmp.cpp`, using `xmp_static` for music decoding and the separately linked `voodka_engine_audio_stream_win32` for WASAPI output |
+| `VOODKA_REFERENCE --scene oko-szklo --auto-close-ms 2000` | Reference renderer startup and clean shutdown using the shared project-owned tracker (CTest `audio.reference_demo_close`) |
+| `VOODKA_REFERENCE --audiocheck 3` | Shared tracker timing, endpoint counters, and dropout self-check (CTest `audio.reference_native_selfcheck`) |
+| `VOODKA_REFERENCE --audiocheck 3` with `VOODKA_NOAUDIO=1` | Shared tracker headless clock and timeline self-check (CTest `audio.reference_native_headless_selfcheck`) |
+| `VOODKA_REFERENCE` | Non-shipped C++ enhanced-renderer host with a thin adapter to the same project-owned tracker/WASAPI service as `VOODKA` |
 | `engine_audio_wasapi_ring_worker` | E03b direct Engine.Platform.Win32 CreateThread entry with versioned arguments/runtime state; production passes no observer. Toolset probe modes call this same worker through `audio_thread_probe_host.cpp`. |
-| `engine_audio_pcm_stream_*` | E03d versioned Win32 C ABI for callback-driven interleaved S16 PCM; Engine owns WASAPI COM/thread lifetime, endpoint format selection/conversion, and counters, while Demo.Reference owns the borrowed fill callback and libxmp/timeline policy. |
+| `engine_audio_pcm_stream_*` | Standalone versioned Win32 C ABI for callback-driven interleaved S16 PCM; exercised by its own Engine contract/live probes and no longer linked into the reference audio path. |
 | `engine_audio_storage_prepare` | Engine.Audio Core module-view validation and initialization of fixed tracker/timeline storage, PCM ring buffers, producer scratch, and mixer history in `audio_runtime_storage.asm` |
 | `engine_audio_runtime_*` | E03c3 Engine.Platform.Win32 runtime lifecycle, rollback, worker coordination, control, query, and seek API. The Demo lifecycle/controller/seek objects are legacy compatibility adapters over these versioned Engine calls. |
 | `engine_audio_producer_thread` | Engine.Platform.Win32 `Sleep`-paced PCM producer loop in `audio_producer.asm`; the Engine coordinator joins it after the WASAPI consumer during teardown. |
-| `VOODKA --asm-audio --scene oko-szklo --auto-pause-ms 1000` | Phase 2S real Win32 Space pause/resume injection through the assembly audio service (CTest `audio.assembly_demo_pause`) |
-| `VOODKA --asm-audio --scene oko-szklo --auto-close-ms 2000` | Phase 2S real WM_CLOSE teardown during playback (CTest `audio.assembly_demo_close`) |
-| `VOODKA_ASM_AUDIO_FAIL_DEVICE=1 VOODKA --asm-audio --scene oko-szklo` | Phase 2S deterministic assembly-device initialization failure and cleanup (CTest `audio.assembly_audio_fail_device`) |
+| `VOODKA --scene oko-szklo --auto-pause-ms 1000` | Real Win32 Space pause/resume injection through the shared native audio service (CTest `audio.assembly_demo_pause`) |
+| `VOODKA --scene oko-szklo --auto-close-ms 2000` | Real WM_CLOSE teardown during native playback (CTest `audio.assembly_demo_close`) |
+| `VOODKA_ASM_AUDIO_FAIL_DEVICE=1 VOODKA --scene oko-szklo` | Deterministic native audio-device initialization failure and cleanup (CTest `audio.assembly_audio_fail_device`) |
 
 ## Troubleshooting
 

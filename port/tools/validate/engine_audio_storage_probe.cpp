@@ -110,6 +110,17 @@ int main(int argc, char** argv) {
                     &truncatedView, &config, &rejected) ==
                     ENGINE_AUDIO_STATUS_INVALID_MODULE,
                 "truncated module rejected by Engine parser");
+    ok &= check(engine_audio_storage_prepare(
+                    &view, &config, nullptr) ==
+                    ENGINE_AUDIO_STATUS_INVALID_ARGUMENT,
+                "null storage descriptor rejected without a write");
+    ok &= check(engine_audio_storage_prepare(
+                    &view, nullptr, &rejected) ==
+                    ENGINE_AUDIO_STATUS_INVALID_ARGUMENT,
+                "null config rejected with a cleared descriptor");
+    ok &= check(rejected.module == nullptr && rejected.stateFrames == 0 &&
+                    rejected.tickStarts == nullptr,
+                "invalid config leaves storage descriptor cleared");
 
     if (ok) {
         std::printf("engine_audio_storage_probe: PASS states=%u frames=%u "

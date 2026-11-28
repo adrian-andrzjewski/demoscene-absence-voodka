@@ -20,8 +20,8 @@ typedef struct DemoProductStartupConfigV1 {
     const char* diagDir;
     const char* timelinePath;
     const char* musicPath;
-    int32_t asmAudio;
-    int32_t referenceAudio;
+    int32_t audioPolicyReserved;
+    int32_t audioReserved;
     int32_t asmPresenter;
     int32_t autoPauseMs;
     int32_t autoCloseMs;
@@ -40,10 +40,10 @@ DEMO_PRODUCT_ABI_ASSERT(offsetof(DemoProductStartupConfigV1, timelinePath) == 24
                         "DemoProductStartupConfigV1.timelinePath offset");
 DEMO_PRODUCT_ABI_ASSERT(offsetof(DemoProductStartupConfigV1, musicPath) == 32,
                         "DemoProductStartupConfigV1.musicPath offset");
-DEMO_PRODUCT_ABI_ASSERT(offsetof(DemoProductStartupConfigV1, asmAudio) == 40,
-                        "DemoProductStartupConfigV1.asmAudio offset");
-DEMO_PRODUCT_ABI_ASSERT(offsetof(DemoProductStartupConfigV1, referenceAudio) == 44,
-                        "DemoProductStartupConfigV1.referenceAudio offset");
+DEMO_PRODUCT_ABI_ASSERT(offsetof(DemoProductStartupConfigV1, audioPolicyReserved) == 40,
+                        "DemoProductStartupConfigV1.audioPolicyReserved offset");
+DEMO_PRODUCT_ABI_ASSERT(offsetof(DemoProductStartupConfigV1, audioReserved) == 44,
+                        "DemoProductStartupConfigV1.audioReserved offset");
 DEMO_PRODUCT_ABI_ASSERT(offsetof(DemoProductStartupConfigV1, asmPresenter) == 48,
                         "DemoProductStartupConfigV1.asmPresenter offset");
 DEMO_PRODUCT_ABI_ASSERT(offsetof(DemoProductStartupConfigV1, autoPauseMs) == 52,
@@ -60,8 +60,7 @@ DEMO_PRODUCT_ABI_ASSERT(sizeof(DemoProductStartupConfigV1) == 64,
 extern "C" {
 #endif
 
-// Demo-owned controller used by the exact assembly audio path and the
-// reference product's optional assembly-audio mode.
+// Demo-owned tracker and mixer used by both executable compositions.
 int32_t vk_audio_backend_init(const char* module_path, int32_t sample_rate);
 void vk_audio_backend_shutdown(void);
 int32_t vk_audio_backend_play(void);
@@ -78,7 +77,6 @@ int32_t vk_audio_is_paused(void);
 
 // Exact-product service adapters. Demo owns these legacy calls and translates
 // them to Engine services while preserving their existing symbol contract.
-void vk_audio_set_assembly_mode_impl(int32_t enabled);
 int32_t vk_audio_init_impl(const char* module_path, int32_t sample_rate);
 void vk_audio_shutdown_impl(void);
 int32_t vk_audio_play_impl(void);
@@ -170,11 +168,10 @@ void vk_app_log_timer_failure(uint32_t status);
 void vk_app_timeline_init(const char* path);
 void vk_app_rec_init(const char* directory);
 void vk_app_log_music(const char* path);
-void vk_app_audio_set_mode(int32_t enabled);
 int32_t vk_app_audio_init(const char* path, int32_t sample_rate);
 void vk_app_log_input_failure(void);
 void vk_app_log_arena_failure(void);
-void vk_app_log_audio_failure(int32_t reference_audio);
+void vk_app_log_audio_failure(void);
 void vk_app_set_assembly_presenter(int32_t enabled);
 int32_t vk_app_present_init(void* hwnd, int32_t width, int32_t height);
 void vk_app_diag_init(const char* directory);

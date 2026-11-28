@@ -1,9 +1,8 @@
-; module_parser.asm - parser for the checked-in 14CH FastTracker module.
+; module_parser.asm - bounded parser for the supported 14CH FastTracker module.
 ;
-; This is an offline parser gate, not production playback yet.  It accepts the
-; classic 14-channel MOD layout used by amnezja2.mod, validates all offsets and
-; sample bounds, and emits a compact immutable inventory for the NASM mixer to
-; consume later.  No Windows or C runtime calls are made here.
+; It accepts the classic 14-channel MOD layout used by amnezja2.mod, validates
+; all offsets and sample bounds, and emits the immutable inventory consumed by
+; the project-owned tracker/mixer. No Windows or C runtime calls are made here.
 
 BITS 64
 DEFAULT REL
@@ -148,11 +147,25 @@ asm_audio_parse_mod:
         shl     edi, 4
         lea     rdi, [r13 + SUMMARY_SAMPLES + rdi]
         mov     [rdi + 0], edx
+        ; Malformed loop offsets must stay inside the sample even if the
+        ; archive is structurally large enough to pass the outer bounds check.
+        cmp     ecx, edx
+        jbe     .loop_start_clamped
+        mov     ecx, edx
+.loop_start_clamped:
         mov     [rdi + 4], ecx
-        lea     edx, [rcx + rax]
-        mov     [rdi + 8], edx
+        mov     r9d, edx
+        sub     r9d, ecx
+        cmp     eax, r9d
+        jbe     .loop_length_clamped
+        mov     eax, r9d
+.loop_length_clamped:
+        lea     r9d, [rcx + rax]
+        mov     [rdi + 8], r9d
         xor     r10d, r10d
         cmp     eax, 2
+        jbe     .sample_no_loop
+        cmp     r9d, ecx
         jbe     .sample_no_loop
         mov     r10d, 2                      ; XMP_SAMPLE_LOOP
 .sample_no_loop:
@@ -250,6 +263,12 @@ asm_audio_parse_mod:
         xor     eax, eax
         jmp     .return
 .bad:
+        ; Never expose a partially initialized inventory on failure.
+        mov     rdi, r13
+        xor     eax, eax
+        mov     ecx, SUMMARY_BYTES
+        cld
+        rep stosb
         mov     dword [r13 + SUMMARY_STATUS], 1
         mov     eax, 1
 .return:

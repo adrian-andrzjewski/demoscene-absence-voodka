@@ -35,7 +35,6 @@
 extern "C" int vk_voodka_host_main(HINSTANCE, LPSTR, int);
 extern "C" int asm_voodka_winmain(HINSTANCE, HINSTANCE, LPSTR, int);
 extern "C" const char* asm_voodka_resolve_music_path(const char*, const char*);
-extern "C" uint32_t asm_voodka_arg_libxmp(void);
 extern "C" const char* asm_voodka_arg_record(void);
 extern "C" const char* asm_voodka_arg_diag(void);
 extern "C" const char* asm_voodka_arg_music(void);
@@ -162,10 +161,6 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
 #else
     bool asmPresenter = true;
 #endif
-    // The dedicated x64 assembly player is now the production default. Keep
-    // an explicit libxmp escape hatch for oracle comparisons and diagnostics.
-    bool asmAudio = true;
-    bool referenceAudio = false;
     long autoPauseMs = -1;
     long autoCloseMs = -1;
 #if defined(VOODKA_REFERENCE_BUILD)
@@ -208,13 +203,10 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
 #endif
     {
 #if !defined(VOODKA_REFERENCE_BUILD)
-        const uint32_t assemblyArgFlags = asm_voodka_arg_libxmp();
         recDir = asm_voodka_arg_record();
         diagDir = asm_voodka_arg_diag();
         musicOverride = asm_voodka_arg_music();
         timelinePath = asm_voodka_arg_timeline();
-        referenceAudio = (assemblyArgFlags & 0x00000001u) != 0;
-        asmAudio = !referenceAudio;
         autoPauseMs = asm_voodka_arg_auto_pause();
         autoCloseMs = asm_voodka_arg_auto_close();
 #else
@@ -239,11 +231,6 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
 #else
         (void)explicitAsmPresenter; // reference-only presenter comparison selector.
 #endif
-        const bool explicitAsmAudio =
-            cmd.find("--asm-audio") != std::string::npos;
-        referenceAudio = !explicitAsmAudio &&
-            cmd.find("--libxmp-audio") != std::string::npos;
-        asmAudio = !referenceAudio;
         auto parseMs = [&](const char* flag) -> long {
             auto p = cmd.find(flag);
             if (p == std::string::npos) return -1;
@@ -590,10 +577,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             );
         else
             vk::logPrint("[app] C++ reference presenter selected\n");
-        if (referenceAudio)
-            vk::logPrint("[app] --libxmp-audio reference path selected\n");
-        else
-            vk::logPrint("[app] dedicated assembly audio selected (default)\n");
+        vk::logPrint("[app] project-owned MOD tracker selected\n");
         if (autoPauseMs >= 0)
             vk::logPrint("[app] auto-pause after %ld ms (resume after 1 s)\n",
                          autoPauseMs);
@@ -713,23 +697,18 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
     vk::logPrint("[app] music module: '%s'\n",
                  musicPathValue && musicPathValue[0] ? musicPathValue : "(none)");
 #if defined(VOODKA_REFERENCE_BUILD)
-    if (asmAudio) {
-        const VoodkaVpk1Status moduleStatus =
-            vk_demo_prepare_embedded_audio_module_v1();
-        if (moduleStatus != VOODKA_VPK1_OK) {
-            vk::logPrint("[app] embedded soundtrack preparation failed status=%u\n",
-                         static_cast<unsigned>(moduleStatus));
-            vk::shutdownAll();
-            return 1;
-        }
+    const VoodkaVpk1Status moduleStatus =
+        vk_demo_prepare_embedded_audio_module_v1();
+    if (moduleStatus != VOODKA_VPK1_OK) {
+        vk::logPrint("[app] embedded soundtrack preparation failed status=%u\n",
+                     static_cast<unsigned>(moduleStatus));
+        vk::shutdownAll();
+        return 1;
     }
 #endif
-    vk::audioSetAssemblyMode(asmAudio);
     const int audioOk = vk::audioInit(musicPathValue ? musicPathValue : "", 44100);
-    if ((asmAudio || referenceAudio) && !audioOk) {
-        vk::logPrint(referenceAudio
-                         ? "[app] reference audio initialization failed\n"
-                         : "[app] assembly audio initialization failed\n");
+    if (!audioOk) {
+        vk::logPrint("[app] project-owned audio initialization failed\n");
         vk::shutdownAll();
         return 1;
     }
@@ -771,8 +750,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         diagDir,
         timelinePath,
         musicPathValue,
-        asmAudio ? 1 : 0,
-        referenceAudio ? 1 : 0,
+        0,
+        0,
         asmPresenter ? 1 : 0,
         static_cast<int32_t>(autoPauseMs),
         static_cast<int32_t>(autoCloseMs),

@@ -21,7 +21,6 @@ extern vk_app_timer_init
 extern vk_app_timeline_init
 extern vk_app_rec_init
 extern vk_app_log_music
-extern vk_app_audio_set_mode
 extern vk_app_audio_init
 extern vk_app_log_input_failure
 extern vk_app_log_arena_failure
@@ -100,14 +99,11 @@ asm_voodka_initialize_subsystems:
 
         mov     rcx, [r12 + DEMO_STARTUP_CONFIG_V1_MUSIC_PATH]
         call    vk_app_log_music
-        mov     ecx, [r12 + DEMO_STARTUP_CONFIG_V1_ASM_AUDIO]
-        call    vk_app_audio_set_mode
         mov     rcx, [r12 + DEMO_STARTUP_CONFIG_V1_MUSIC_PATH]
         mov     edx, 44100
         call    vk_app_audio_init
         test    eax, eax
         jnz     .audio_ok
-        mov     ecx, [r12 + DEMO_STARTUP_CONFIG_V1_REFERENCE_AUDIO]
         call    vk_app_log_audio_failure
         call    vk_app_shutdown_all
         xor     eax, eax

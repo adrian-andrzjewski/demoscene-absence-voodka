@@ -4,6 +4,11 @@
 
 **Scope:** the archival DOS renderer and the Windows port's exact/fidelity path versus the tiled CPU backend in VOODKA_REFERENCE. “Exact” here means the legacy scene raster route in the port; the name alone does not establish byte-for-byte parity with DOS output across platform presentation. This is a source analysis with paired enhanced-input scene captures.
 
+Historical runs below that include `--libxmp-audio` predate the 2026-11-28
+audio cutover. The selector was removed; the current Reference host shares the
+project-owned tracker with the exact product. See
+[`AUDIO_ENGINE_IMPLEMENTATION.md`](AUDIO_ENGINE_IMPLEMENTATION.md).
+
 ## Conclusion
 
 The enhanced renderer is a shared triangle raster backend around the existing scene code. It consolidates all six 3D scenes into one CPU rasterizer, adds subpixel coverage, palette-aware color filtering, camera-space clipping and perspective-correct UVs for all six 3D scene routes, and parallel tile execution. P2/P5 submit camera-space geometry through their world adapter. P1/P3/P4/P8 use a shared double-precision pose transform and camera-space input by default in VOODKA_REFERENCE; `--enhanced-transform=legacy` keeps their prior integer/fixed-point transform, `--enhanced-input=projected` keeps their earlier affine adapter, and `--renderer=exact` selects the legacy scene rasterizers.
