@@ -2160,7 +2160,19 @@ unchanged. `enhanced_renderer.cpp` dropped from 8,356 to 8,234 lines.
 Validation: Release build clean, unit suite 101/101 (one expected AVX2 skip),
 and enhanced renderer, layout, and water command gates passed.
 
-## 46. References
+## 46. Refactoring record: frame budget extraction (2026-11-27)
+
+Overflow-safe byte accounting moved into
+[`enhanced_frame_budget.h/.cpp`](../port/platform/enhanced_frame_budget.h).
+The renderer's budget check and `frameStorageBytes()` now share one
+`appendFrameStorageBytes` helper instead of duplicating a 26-term sum; the two
+free helpers are pure and independently testable. `enhanced_renderer.cpp`
+dropped from 8,234 to 8,199 lines.
+
+Validation: Release build clean, unit suite 101/101 (one expected AVX2 skip),
+and enhanced renderer unit/parallel/geometry/water gates passed.
+
+## 47. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

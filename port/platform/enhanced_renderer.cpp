@@ -10,6 +10,7 @@
 #include "enhanced_tile_executor.h"
 #include "enhanced_perspective_math.h"
 #include "enhanced_contract_validation.h"
+#include "enhanced_frame_budget.h"
 #include "render_resource_adapter.h"
 #include "scene_geometry_policy.h"
 #include "water_renderer.h"
@@ -54,8 +55,11 @@ namespace sceneGeometry = voodka::demo::reference;
 namespace tiles = voodka::enhanced::tiles;
 namespace perspective = voodka::enhanced::perspective;
 namespace contract = voodka::enhanced::contract;
+namespace budget = voodka::enhanced::budget;
 
 using tiles::TileExecutor;
+using budget::addStorageBytes;
+using budget::sumStorageBytes;
 using contract::hasValidImageStorage;
 using contract::isValidTextureViewV1;
 using contract::isValidSamplerStateV1;
@@ -3447,16 +3451,6 @@ private:
         ArithmeticFailure,
     };
 
-    static bool addStorageBytes(size_t& total, size_t count,
-                                size_t elementBytes) {
-        if (elementBytes != 0 &&
-            count > (std::numeric_limits<size_t>::max() - total) /
-                        elementBytes)
-            return false;
-        total += count * elementBytes;
-        return true;
-    }
-
     static bool generatedMipChainStorageBytes(
         const GeneratedMipChain& chain, size_t& bytes) {
         bytes = sizeof(GeneratedMipChain);
@@ -3507,87 +3501,59 @@ private:
 #endif
     }
 
+    bool appendFrameStorageBytes(size_t& total, const FrameStoragePlan& plan,
+                                 size_t generatedMipCacheBytes,
+                                 bool includeTileReserve,
+                                 size_t additionalBytes) const {
+        return sumStorageBytes(total, {
+            {plan.commands, sizeof(Command)},
+            {plan.prepared, sizeof(PreparedPrimitive)},
+            {plan.triangleSetups, sizeof(TriangleRasterSetup)},
+            {plan.color, sizeof(uint8_t)},
+            {plan.workingColor, sizeof(uint16_t)},
+            {plan.rgbaOutput, sizeof(uint8_t)},
+            {plan.rgbaPostFilterScratch, sizeof(uint8_t)},
+            {plan.depth, sizeof(float)},
+            {plan.coveragePixelFlags, sizeof(uint8_t)},
+            {plan.adaptiveCandidateFlags, sizeof(uint8_t)},
+            {plan.adaptiveCandidateCost, sizeof(uint32_t)},
+            {plan.adaptiveCandidateMap, sizeof(uint32_t)},
+            {plan.refinementColor, sizeof(uint8_t)},
+            {plan.refinementWorkingColor, sizeof(uint16_t)},
+            {plan.refinementDepth, sizeof(float)},
+            {plan.tileCounts, sizeof(uint32_t)},
+            {plan.tileOffsets, sizeof(uint32_t)},
+            {plan.tileCursor, sizeof(uint32_t)},
+            {plan.refs, sizeof(uint32_t)},
+            {plan.tileStats, sizeof(TileRenderStats)},
+            {plan.expectedIndexedOutput, sizeof(uint8_t)},
+            {plan.spriteLinearScratch, sizeof(VoodkaRgba16LinearPremultiplied)},
+            {plan.spriteDepthScratch, sizeof(float)},
+            {generatedMipCacheBytes, sizeof(uint8_t)},
+            {includeTileReserve ? static_cast<size_t>(kMaximumTileCount) : 0u,
+             sizeof(uint32_t)},
+            {additionalBytes, sizeof(uint8_t)},
+        });
+    }
+
     bool frameStorageWithinBudget(const FrameStoragePlan& plan,
                                   size_t additionalBytes = 0) const {
         size_t total = 0;
-        if (!addStorageBytes(total, plan.commands, sizeof(Command)) ||
-            !addStorageBytes(total, plan.prepared, sizeof(PreparedPrimitive)) ||
-            !addStorageBytes(total, plan.triangleSetups,
-                             sizeof(TriangleRasterSetup)) ||
-            !addStorageBytes(total, plan.color, sizeof(uint8_t)) ||
-            !addStorageBytes(total, plan.workingColor, sizeof(uint16_t)) ||
-            !addStorageBytes(total, plan.rgbaOutput, sizeof(uint8_t)) ||
-            !addStorageBytes(total, plan.rgbaPostFilterScratch, sizeof(uint8_t)) ||
-            !addStorageBytes(total, plan.depth, sizeof(float)) ||
-            !addStorageBytes(total, plan.coveragePixelFlags,
-                             sizeof(uint8_t)) ||
-            !addStorageBytes(total, plan.adaptiveCandidateFlags,
-                             sizeof(uint8_t)) ||
-            !addStorageBytes(total, plan.adaptiveCandidateCost,
-                             sizeof(uint32_t)) ||
-            !addStorageBytes(total, plan.adaptiveCandidateMap,
-                             sizeof(uint32_t)) ||
-            !addStorageBytes(total, plan.refinementColor,
-                             sizeof(uint8_t)) ||
-            !addStorageBytes(total, plan.refinementWorkingColor,
-                             sizeof(uint16_t)) ||
-            !addStorageBytes(total, plan.refinementDepth, sizeof(float)) ||
-            !addStorageBytes(total, plan.tileCounts, sizeof(uint32_t)) ||
-            !addStorageBytes(total, plan.tileOffsets, sizeof(uint32_t)) ||
-            !addStorageBytes(total, plan.tileCursor, sizeof(uint32_t)) ||
-            !addStorageBytes(total, plan.refs, sizeof(uint32_t)) ||
-            !addStorageBytes(total, plan.tileStats, sizeof(TileRenderStats)) ||
-            !addStorageBytes(total, plan.expectedIndexedOutput,
-                             sizeof(uint8_t)) ||
-            !addStorageBytes(total, plan.spriteLinearScratch,
-                             sizeof(VoodkaRgba16LinearPremultiplied)) ||
-            !addStorageBytes(total, plan.spriteDepthScratch, sizeof(float)) ||
-            !addStorageBytes(total, generatedMipCacheStorageBytes_,
-                             sizeof(uint8_t)) ||
-            !addStorageBytes(total, kMaximumTileCount, sizeof(uint32_t)) ||
-            !addStorageBytes(total, additionalBytes, sizeof(uint8_t)))
-            return false;
-        return total <= frameMemoryBudgetBytes();
+        return appendFrameStorageBytes(total, plan,
+                                       generatedMipCacheStorageBytes_, true,
+                                       additionalBytes) &&
+               total <= frameMemoryBudgetBytes();
     }
 
     uint64_t frameStorageBytes() const {
         const FrameStoragePlan plan = currentFrameStoragePlan();
         size_t total = 0;
-        if (!addStorageBytes(total, plan.commands, sizeof(Command)) ||
-            !addStorageBytes(total, plan.prepared, sizeof(PreparedPrimitive)) ||
-            !addStorageBytes(total, plan.triangleSetups,
-                             sizeof(TriangleRasterSetup)) ||
-            !addStorageBytes(total, plan.color, sizeof(uint8_t)) ||
-            !addStorageBytes(total, plan.workingColor, sizeof(uint16_t)) ||
-            !addStorageBytes(total, plan.rgbaOutput, sizeof(uint8_t)) ||
-            !addStorageBytes(total, plan.rgbaPostFilterScratch, sizeof(uint8_t)) ||
-            !addStorageBytes(total, plan.depth, sizeof(float)) ||
-            !addStorageBytes(total, plan.coveragePixelFlags, sizeof(uint8_t)) ||
-            !addStorageBytes(total, plan.adaptiveCandidateFlags,
-                             sizeof(uint8_t)) ||
-            !addStorageBytes(total, plan.adaptiveCandidateCost,
-                             sizeof(uint32_t)) ||
-            !addStorageBytes(total, plan.adaptiveCandidateMap,
-                             sizeof(uint32_t)) ||
-            !addStorageBytes(total, plan.refinementColor, sizeof(uint8_t)) ||
-            !addStorageBytes(total, plan.refinementWorkingColor,
-                             sizeof(uint16_t)) ||
-            !addStorageBytes(total, plan.refinementDepth, sizeof(float)) ||
-            !addStorageBytes(total, plan.tileCounts, sizeof(uint32_t)) ||
-            !addStorageBytes(total, plan.tileOffsets, sizeof(uint32_t)) ||
-            !addStorageBytes(total, plan.tileCursor, sizeof(uint32_t)) ||
-            !addStorageBytes(total, plan.refs, sizeof(uint32_t)) ||
-            !addStorageBytes(total, plan.tileStats, sizeof(TileRenderStats)) ||
-            !addStorageBytes(total, plan.expectedIndexedOutput,
-                             sizeof(uint8_t)) ||
-            !addStorageBytes(total, plan.spriteLinearScratch,
-                             sizeof(VoodkaRgba16LinearPremultiplied)) ||
-            !addStorageBytes(total, plan.spriteDepthScratch, sizeof(float)) ||
-            !addStorageBytes(total, generatedMipCacheStorageBytes_,
-                             sizeof(uint8_t)))
-            return 0;
-        return static_cast<uint64_t>(total);
+        return appendFrameStorageBytes(total, plan,
+                                       generatedMipCacheStorageBytes_, false, 0)
+                   ? static_cast<uint64_t>(total)
+                   : 0u;
     }
+
 
     void buildSceneFrameContract(
         uint32_t sceneId, uint32_t modPos, uint32_t retraceDelta,
