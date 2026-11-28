@@ -326,12 +326,23 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             optionValue("--enhanced-transform");
         const std::string enhancedAa = optionValue("--aa");
         const std::string postAa = optionValue("--post-aa");
+        const std::string waterReflection = optionValue("--water-reflection");
+        const std::string waterCaustics = optionValue("--water-caustics");
+        const std::string waterUnderwater = optionValue("--water-underwater");
+        const std::string waterFft = optionValue("--water-fft");
+        VoodkaWaterRuntimeConfigV1 waterConfig{
+            VK_WATER_RUNTIME_CONFIG_V1_SIZE,
+            VK_WATER_RUNTIME_CONFIG_VERSION_1,
+            VK_WATER_RUNTIME_REFLECTION | VK_WATER_RUNTIME_CAUSTICS, 0, 0};
         if (renderer == "exact") {
             vk::logPrint("[app] renderer=exact\n");
             if (!enhancedOutput.empty() && enhancedOutput != "indexed")
                 vk::logPrint("[app] --enhanced-output requires --renderer enhanced; using indexed output\n");
             if (!postAa.empty() && postAa != "none")
                 vk::logPrint("[app] --post-aa requires --renderer enhanced; ignoring post filter\n");
+            if (!waterReflection.empty() || !waterCaustics.empty() ||
+                !waterUnderwater.empty() || !waterFft.empty())
+                vk::logPrint("[app] --water-* requires --renderer enhanced; ignored\n");
         } else if (renderer.empty() || renderer == "enhanced") {
             VoodkaEnhancedRendererOptions options{
                 VK_ENHANCED_RENDERER_TILED, 2, 1,
@@ -478,13 +489,31 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 vk::logPrint("[app] enhanced color output requires the C++ presenter\n");
                 valid = false;
             }
+            auto waterToggle = [&](const std::string& value, uint16_t flag) {
+                if (value.empty()) return true;
+                if (value == "on") waterConfig.flags |= flag;
+                else if (value == "off") waterConfig.flags &= ~flag;
+                else valid = false;
+                return true;
+            };
+            valid = valid && waterToggle(waterReflection,
+                                         VK_WATER_RUNTIME_REFLECTION) &&
+                    waterToggle(waterCaustics, VK_WATER_RUNTIME_CAUSTICS) &&
+                    waterToggle(waterUnderwater, VK_WATER_RUNTIME_UNDERWATER);
+            if (!waterFft.empty()) {
+                if (waterFft == "off") waterConfig.fft_resolution = 0;
+                else if (waterFft == "64") waterConfig.fft_resolution = 64;
+                else if (waterFft == "128") waterConfig.fft_resolution = 128;
+                else valid = false;
+            }
             if (valid && vk_enhanced_configure_aa_v1(&aaConfig) &&
                 vk_enhanced_configure(&options) &&
                 vk_enhanced_set_scene_input_mode_v1(sceneInputMode) &&
                 vk_enhanced_set_scene_transform_mode_v1(
                     sceneTransformMode) &&
                 vk_enhanced_set_output_mode(outputMode) &&
-                vk_enhanced_configure_post_filter_v1(&postFilterConfig)) {
+                vk_enhanced_configure_post_filter_v1(&postFilterConfig) &&
+                vk_enhanced_configure_water_v1(&waterConfig)) {
                 const char* colorSpaceName =
                     options.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY
                         ? "compatibility"
@@ -500,7 +529,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                     : options.scale == 1 ? "none"
                     : options.scale == 2 ? "ssaa2"
                     : options.scale == 3 ? "ssaa3" : "ssaa4";
-                vk::logPrint("[app] renderer=enhanced%s input=%s transform=%s aa=%s post-aa=%s scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u aa-budget=%u\n",
+                vk::logPrint("[app] renderer=enhanced%s input=%s transform=%s aa=%s post-aa=%s scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u aa-budget=%u water-reflection=%s water-caustics=%s water-underwater=%s water-fft=%u\n",
                              rendererOption.empty() ? " (startup selection)" : "",
                              sceneInputMode == VK_ENHANCED_SCENE_INPUT_MODE_CAMERA
                                  ? "camera" : "projected",
@@ -517,7 +546,14 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                              colorSpaceName, outputName,
                              options.workers,
                              aaConfig.mode == VK_ENHANCED_AA_ADAPTIVE
-                                 ? aaConfig.refinement_budget : 0);
+                                 ? aaConfig.refinement_budget : 0,
+                             (waterConfig.flags & VK_WATER_RUNTIME_REFLECTION)
+                                 ? "on" : "off",
+                             (waterConfig.flags & VK_WATER_RUNTIME_CAUSTICS)
+                                 ? "on" : "off",
+                             (waterConfig.flags & VK_WATER_RUNTIME_UNDERWATER)
+                                 ? "on" : "off",
+                             waterConfig.fft_resolution);
                 if (geometryTileSize != 0 || coarseTilePolicySpecified ||
                     geometryTileProfile)
                     vk::logPrint("[app] geometry benchmark tile-size=%u coarse-reject=%s tile-profile=%u\n",

@@ -23,6 +23,16 @@ extern "C" uint32_t vk_water_submit_scene_v1(
                 8.0f;
     }
 
+    VoodkaWaterRuntimeConfigV1 water{};
+    if (!vk_enhanced_water_config_v1(&water)) return 0;
+    uint32_t flags = 0;
+    if ((water.flags & VK_WATER_RUNTIME_REFLECTION) != 0)
+        flags |= VK_WATER_COMMAND_FLAG_REFLECTION;
+    if ((water.flags & VK_WATER_RUNTIME_CAUSTICS) != 0)
+        flags |= VK_WATER_COMMAND_FLAG_CAUSTICS;
+    if ((water.flags & VK_WATER_RUNTIME_UNDERWATER) != 0)
+        flags |= VK_WATER_COMMAND_FLAG_UNDERWATER;
+
     VoodkaWaterSurfaceCommandV1 command{};
     command.version = VK_WATER_TYPES_VERSION_1;
     command.struct_size = VK_WATER_COMMAND_V1_SIZE;
@@ -31,9 +41,11 @@ extern "C" uint32_t vk_water_submit_scene_v1(
     command.tick_policy = VK_WATER_TICK_FRAME;
     command.shading_tier = VK_WATER_SHADING_CORE;
     command.depth_policy = VK_WATER_DEPTH_TEST_NO_WRITE;
-    command.reflection_mode = VK_WATER_REFLECTION_PLANAR_HALF;
+    command.reflection_mode = (flags & VK_WATER_COMMAND_FLAG_REFLECTION) != 0
+                                  ? VK_WATER_REFLECTION_PLANAR_HALF
+                                  : VK_WATER_REFLECTION_NONE;
     command.field_count = 1;
-    command.flags = submit->flags;
+    command.flags = flags;
     command.phase = static_cast<uint16_t>(submit->phase);
     command.tick_delta = static_cast<uint32_t>(submit->retrace_delta);
     command.palette_epoch =

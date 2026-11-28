@@ -2091,6 +2091,10 @@ P5 `93cce4c5`, P7 `716a85c5`). No automatic speedup threshold was applied.
   preserving exact output and link isolation.
 - The converted float height field is now a scene-owned arena allocation passed
   as `WSS1_FIELD_FLOAT`; the reference-side per-scene cache was removed.
+- A versioned `VoodkaWaterRuntimeConfigV1` with `vk_enhanced_configure_water_v1`
+  exposes reflection, caustics, underwater, and FFT settings. Scene submissions
+  translate those flags into command flags; caustics are gated by
+  `VK_WATER_COMMAND_FLAG_CAUSTICS`.
 
 ### Validation evidence
 
@@ -2102,12 +2106,16 @@ P5 `93cce4c5`, P7 `716a85c5`). No automatic speedup threshold was applied.
 - Full `VOODKA_REFERENCE.exe --renderer=enhanced --no-startup-dialog` run
   completed all eight scenes with exit 0 and logged
   `geometry=0 compatibility=17594 fallback=0`.
-
+- CLI validation logged
+  `water-reflection=off water-caustics=off water-underwater=on water-fft=64`;
+  P5 captures with reflection and caustics disabled differed from the default
+  (`2829463c…` vs `99aeed74…` at matched ModPos).
 
 ### Remaining limitations
 
-- No CLI exposes reflection/caustics tier overrides for these submissions yet;
-  scene commands currently request the planar reflection flag.
+- `--water-fft` is validated, stored, and logged, but no scene submits FFT
+  spectrum data yet; it does not change rendered pixels.
+
 - Exact presentation routes remain unchanged; enhanced water appears only when
   the tiled renderer is active.
 

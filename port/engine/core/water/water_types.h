@@ -55,7 +55,8 @@ enum {
     VK_WATER_SCENE_P7 = 7,
 
     VK_WATER_COMMAND_FLAG_REFLECTION = 1u << 0,
-    VK_WATER_COMMAND_FLAG_UNDERWATER = 1u << 1
+    VK_WATER_COMMAND_FLAG_UNDERWATER = 1u << 1,
+    VK_WATER_COMMAND_FLAG_CAUSTICS = 1u << 2
 };
 
 typedef struct VoodkaWaterRippleOracleArgsV1 {

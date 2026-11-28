@@ -169,14 +169,18 @@ uint32_t renderCommand(const VoodkaWaterSurfaceCommandV1* command,
     causticConfig.field_height = profile->field_height;
     causticConfig.update_period = 4u;
     causticConfig.gain = 0.5f;
+    const bool causticsEnabled =
+        (command->flags & VK_WATER_COMMAND_FLAG_CAUSTICS) != 0;
     std::unique_ptr<VoodkaWaterCausticsState,
                     decltype(&vk_water_caustics_destroy)>
-        caustics(vk_water_caustics_create(&causticConfig),
+        caustics(causticsEnabled ? vk_water_caustics_create(&causticConfig)
+                                 : nullptr,
                  &vk_water_caustics_destroy);
-    if (!caustics) return 0;
-    if (!vk_water_caustics_update(
-            caustics.get(), static_cast<const float*>(command->field),
-            command->phase))
+    if (causticsEnabled && !caustics) return 0;
+    if (caustics && !vk_water_caustics_update(
+                         caustics.get(),
+                         static_cast<const float*>(command->field),
+                         command->phase))
         return 0;
 
     const uint32_t left = command->clip_left;
@@ -291,13 +295,15 @@ uint32_t renderCommand(const VoodkaWaterSurfaceCommandV1* command,
             input.slope = static_cast<float>(slope);
             input.jacobian = static_cast<float>(
                 std::clamp(1.0 - slope / 8.0, 0.0, 1.0));
-            input.caustic = vk_water_caustics_sample(
-                                caustics.get(),
-                                static_cast<double>(fx) /
-                                    std::max(1u, profile->field_width - 1u),
-                                static_cast<double>(fy) /
-                                    std::max(1u, profile->field_height - 1u)) -
-                            1.0f;
+            input.caustic =
+                caustics ? vk_water_caustics_sample(
+                               caustics.get(),
+                               static_cast<double>(fx) /
+                                   std::max(1u, profile->field_width - 1u),
+                               static_cast<double>(fy) /
+                                   std::max(1u, profile->field_height - 1u)) -
+                               1.0f
+                         : 0.0f;
             VoodkaWaterColorV1 shaded{};
             if (!vk_water_shade_pixel_lut(&shading, &input, lutRed.data(),
                                           lutGreen.data(), lutBlue.data(),

@@ -624,6 +624,25 @@ void vk_enhanced_get_mip_cache_stats(VoodkaEnhancedMipCacheStats* stats);
 
 int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options);
 uint32_t vk_enhanced_renderer_tiled(void);
+
+enum {
+    VK_WATER_RUNTIME_REFLECTION = 1u << 0,
+    VK_WATER_RUNTIME_CAUSTICS = 1u << 1,
+    VK_WATER_RUNTIME_UNDERWATER = 1u << 2,
+    VK_WATER_RUNTIME_CONFIG_V1_SIZE = 12,
+    VK_WATER_RUNTIME_CONFIG_VERSION_1 = 1
+};
+
+typedef struct VoodkaWaterRuntimeConfigV1 {
+    uint16_t struct_size;
+    uint16_t version;
+    uint16_t flags;
+    uint16_t fft_resolution;
+    uint32_t reserved0;
+} VoodkaWaterRuntimeConfigV1;
+
+int vk_enhanced_configure_water_v1(const VoodkaWaterRuntimeConfigV1* config);
+uint32_t vk_enhanced_water_config_v1(VoodkaWaterRuntimeConfigV1* config);
 int vk_enhanced_configure_aa_v1(const VoodkaEnhancedAAConfigV1* config);
 int vk_enhanced_configure_post_filter_v1(
     const VoodkaEnhancedPostFilterConfigV1* config);
@@ -817,6 +836,7 @@ void vk_enhanced_end_frame(VoodkaRenderFrameContext* frame,
 }
 
 static_assert(sizeof(VoodkaEnhancedRendererOptions) == 24);
+static_assert(sizeof(VoodkaWaterRuntimeConfigV1) == VK_WATER_RUNTIME_CONFIG_V1_SIZE);
 static_assert(sizeof(VoodkaEnhancedAAConfigV1) == 24);
 static_assert(sizeof(VoodkaEnhancedPostFilterConfigV1) == 16);
 static_assert(sizeof(VoodkaEnhancedAAStatsV1) == 120);

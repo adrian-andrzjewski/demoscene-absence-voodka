@@ -414,6 +414,12 @@ mode. See [`docs/ENHANCED_RENDERER.md`](docs/ENHANCED_RENDERER.md) for the CLI
 contract and [`docs/SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](docs/SOFTWARE_ANTIALIASING_ARCHITECTURE.md)
 for measured quality, performance, and the open lower-end CPU qualification.
 
+Enhanced water tiers are also reference-only: `--water-reflection=on|off`,
+`--water-caustics=on|off`, `--water-underwater=on|off`, and
+`--water-fft=off|64|128` control P2/P5/P7 enhanced-water submissions. Reflection
+and caustics default to on, underwater defaults to off, and FFT defaults to off;
+the FFT value is validated and logged but no scene consumes the spectrum yet.
+
 Controls:
 
 - **Space** pauses or resumes the demo, including its retrace-paced timeline

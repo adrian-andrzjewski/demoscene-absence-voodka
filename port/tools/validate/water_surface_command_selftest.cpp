@@ -407,6 +407,35 @@ bool testWaterFallback() {
     return true;
 }
 
+bool testWaterRuntimeConfig() {
+    VoodkaWaterRuntimeConfigV1 invalid{};
+    invalid.struct_size = VK_WATER_RUNTIME_CONFIG_V1_SIZE;
+    invalid.version = VK_WATER_RUNTIME_CONFIG_VERSION_1;
+    invalid.flags = 0xffffu;
+    if (!expect(vk_enhanced_configure_water_v1(&invalid) == 0,
+                "invalid water flags accepted"))
+        return false;
+    invalid.flags = VK_WATER_RUNTIME_REFLECTION;
+    invalid.fft_resolution = 32;
+    if (!expect(vk_enhanced_configure_water_v1(&invalid) == 0,
+                "invalid FFT resolution accepted"))
+        return false;
+    VoodkaWaterRuntimeConfigV1 restored{
+        VK_WATER_RUNTIME_CONFIG_V1_SIZE, VK_WATER_RUNTIME_CONFIG_VERSION_1,
+        VK_WATER_RUNTIME_REFLECTION | VK_WATER_RUNTIME_CAUSTICS, 0, 0};
+    if (!expect(vk_enhanced_configure_water_v1(&restored) == 1,
+                "valid water config rejected"))
+        return false;
+    VoodkaWaterRuntimeConfigV1 actual{};
+    if (!expect(vk_enhanced_water_config_v1(&actual) == 1 &&
+                    actual.flags == restored.flags &&
+                    actual.fft_resolution == 0,
+                "water config getter mismatch"))
+        return false;
+    std::printf("water.surface_command: runtime water config validation passed\n");
+    return true;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -418,6 +447,7 @@ int main(int argc, char** argv) {
         g_palette[i * 3u + 1u] = static_cast<uint8_t>((i * 17u) % 64u);
         g_palette[i * 3u + 2u] = static_cast<uint8_t>((i * 31u) % 64u);
     }
+    if (!testWaterRuntimeConfig()) return 1;
     if (captures) return testPairedCaptures() ? 0 : 1;
     if (routing) return testPresentationRoute() ? 0 : 1;
     if (fault) return testWaterFallback() ? 0 : 1;

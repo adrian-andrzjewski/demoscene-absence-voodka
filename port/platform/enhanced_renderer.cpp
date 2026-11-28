@@ -2488,6 +2488,26 @@ public:
         return options_.renderer == VK_ENHANCED_RENDERER_TILED;
     }
 
+    int configureWater(const VoodkaWaterRuntimeConfigV1* config) {
+        if (activeFrame_ || !config ||
+            config->struct_size != VK_WATER_RUNTIME_CONFIG_V1_SIZE ||
+            config->version != VK_WATER_RUNTIME_CONFIG_VERSION_1 ||
+            (config->flags & ~(VK_WATER_RUNTIME_REFLECTION |
+                               VK_WATER_RUNTIME_CAUSTICS |
+                               VK_WATER_RUNTIME_UNDERWATER)) != 0 ||
+            (config->fft_resolution != 0 && config->fft_resolution != 64 &&
+             config->fft_resolution != 128))
+            return 0;
+        waterConfig_ = *config;
+        return 1;
+    }
+
+    uint32_t waterConfig(VoodkaWaterRuntimeConfigV1* config) const {
+        if (!config) return 0;
+        *config = waterConfig_;
+        return 1;
+    }
+
     uint32_t submitWater(VoodkaRenderWorkerContext* worker,
                          const VoodkaWaterSurfaceCommandV1* command) {
         if (!activeFrame_ || worker != worker_ || !command ||
@@ -8660,6 +8680,9 @@ private:
     VoodkaEnhancedRendererOptions options_{VK_ENHANCED_RENDERER_EXACT, 1, 1,
                                            VK_ENHANCED_FILTER_BILINEAR, 0,
                                            VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    VoodkaWaterRuntimeConfigV1 waterConfig_{
+        VK_WATER_RUNTIME_CONFIG_V1_SIZE, VK_WATER_RUNTIME_CONFIG_VERSION_1,
+        VK_WATER_RUNTIME_REFLECTION | VK_WATER_RUNTIME_CAUSTICS, 0, 0};
     VoodkaEnhancedAAConfigV1 aaConfig_{
         sizeof(VoodkaEnhancedAAConfigV1),
         VK_ENHANCED_AA_CONFIG_VERSION_1,
@@ -8825,6 +8848,16 @@ EnhancedRenderer g_renderer;
 
 extern "C" extern "C" uint32_t vk_enhanced_renderer_tiled(void) {
     return g_renderer.rendererTiled() ? 1u : 0u;
+}
+
+extern "C" int vk_enhanced_configure_water_v1(
+    const VoodkaWaterRuntimeConfigV1* config) {
+    return g_renderer.configureWater(config);
+}
+
+extern "C" uint32_t vk_enhanced_water_config_v1(
+    VoodkaWaterRuntimeConfigV1* config) {
+    return g_renderer.waterConfig(config);
 }
 
 int vk_enhanced_configure(const VoodkaEnhancedRendererOptions* options) {
