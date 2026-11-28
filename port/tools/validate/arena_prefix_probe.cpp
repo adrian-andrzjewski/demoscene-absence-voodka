@@ -4,8 +4,30 @@
 #include "engine_memory_abi.h"
 #include "demo_memory_contract.h"
 
+#define PSAPI_VERSION 2
+#include <windows.h>
+#include <psapi.h>
+
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
+
+namespace {
+
+bool processPrivateBytes(std::size_t& bytes) {
+    PROCESS_MEMORY_COUNTERS_EX counters{};
+    counters.cb = sizeof counters;
+    if (!GetProcessMemoryInfo(
+            GetCurrentProcess(),
+            reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
+            sizeof counters))
+        return false;
+    bytes = static_cast<std::size_t>(counters.PrivateUsage);
+    return true;
+}
+
+}  // namespace
 
 namespace vk {
 
@@ -29,9 +51,20 @@ int main() {
     if (!base || vk::arenaSize() != ENGINE_MEMORY_ARENA_SIZE_BYTES) return 4;
     if (!vk::platformInit(demoPrefix) || vk::arena() != base) return 5;
 
+    std::size_t privateBytesWithStaging = 0;
+    const bool haveStagingMemory = processPrivateBytes(privateBytesWithStaging);
     const uint32_t archive = vk::loadInternalFile("vodka.dat");
     if (!archive || archive != demoPrefix || vk::archiveSize() == 0 ||
-        !vk::archiveBytes()) return 6;
+        vk::archiveBytes() != base + archive) return 6;
+    std::size_t privateBytesAfterLoad = 0;
+    if (haveStagingMemory && processPrivateBytes(privateBytesAfterLoad)) {
+        const int64_t delta = static_cast<int64_t>(privateBytesAfterLoad) -
+                              static_cast<int64_t>(privateBytesWithStaging);
+        std::printf("win32.arena_prefix.memory: archive_bytes=%zu "
+                    "private_before=%zu private_after=%zu delta=%lld\n",
+                    vk::archiveSize(), privateBytesWithStaging,
+                    privateBytesAfterLoad, static_cast<long long>(delta));
+    }
     if (std::memcmp(base + archive, vk::archiveBytes(), vk::archiveSize()) != 0)
         return 19;
     if (vk::loadInternalFile("voodka.dat") != archive) return 7;
@@ -51,7 +84,8 @@ int main() {
     if (!vk::platformInit(secondPrefix)) return 12;
     if (vk::loadInternalFile("vodka.dat") != secondPrefix) return 13;
     if (vk::loadInternalFile("voodka.dat") != secondPrefix) return 14;
-    if (std::memcmp(vk::arena() + secondPrefix, vk::archiveBytes(),
+    if (vk::archiveBytes() != vk::arena() + secondPrefix ||
+        std::memcmp(vk::arena() + secondPrefix, vk::archiveBytes(),
                     vk::archiveSize()) != 0) return 20;
     vk::platformShutdown();
     if (vk::arena() != nullptr || vk::arenaSize() != 0) return 15;

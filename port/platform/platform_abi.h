@@ -36,6 +36,8 @@ void     arenaFree(uint32_t offset);  // no-op free (mark released)
 // name is a NUL-terminated ASCII path (e.g. "voodka.dat"). Returns offset
 // into arena, or 0 on failure.
 uint32_t loadInternalFile(const char* name);
+// Validated staging view before loadInternalFile; arena-backed view afterward.
+// Reacquire after loading and do not retain it past platformShutdown().
 const void* archiveBytes();
 size_t      archiveSize();
 

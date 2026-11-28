@@ -27,6 +27,7 @@ namespace {
 
 uint32_t g_reservedPrefix = 0;
 uint32_t g_archiveOffset = 0;
+size_t g_archiveSize = 0;
 bool g_contentInitialized = false;
 bool g_archiveLoaded = false;
 bool g_archiveAvailable = false;
@@ -90,6 +91,7 @@ bool loadArchive() {
         }
 
         g_archive.swap(bytes);
+        g_archiveSize = g_archive.size();
         logPrint("[arena] loaded archive %S (%zu bytes)\n", candidate.c_str(),
                  g_archive.size());
         return true;
@@ -154,6 +156,7 @@ bool platformInit(uint32_t reservedPrefixBytes) {
 void platformShutdown() {
     g_reservedPrefix = 0;
     g_archiveOffset = 0;
+    g_archiveSize = 0;
     g_contentInitialized = false;
     g_archiveLoaded = false;
     g_archiveAvailable = false;
@@ -191,13 +194,20 @@ uint32_t loadInternalFile(const char* name) {
         std::memcpy(base + offset, g_archive.data(), g_archive.size());
     g_archiveOffset = offset;
     g_archiveLoaded = true;
+    // Legacy code uses the arena copy from this point onward. Keeping the
+    // staging vector would retain a second full archive for the process life.
+    const size_t stagingCapacity = g_archive.capacity();
+    std::vector<uint8_t>().swap(g_archive);
+    logPrint("[arena] released archive staging buffer (%zu bytes, %zu capacity)\n",
+             g_archiveSize, stagingCapacity);
     return g_archiveOffset;
 }
 
 const void* archiveBytes() {
-    return g_archiveAvailable ? g_archive.data() : nullptr;
+    if (!g_archiveAvailable) return nullptr;
+    return g_archiveLoaded ? arena() + g_archiveOffset : g_archive.data();
 }
 
-size_t archiveSize() { return g_archiveAvailable ? g_archive.size() : 0; }
+size_t archiveSize() { return g_archiveAvailable ? g_archiveSize : 0; }
 
 }  // namespace vk

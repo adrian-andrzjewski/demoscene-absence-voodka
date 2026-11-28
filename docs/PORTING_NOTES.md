@@ -49,7 +49,7 @@ The configured target/source inventory is in
   `engine/core/memory/arena_memory_win32_reference.cpp` for reference, both backed by
   `VirtualAlloc`). Exact embedded content and EOS offset adapters live in
   `demo/voodka/content/embedded_assets.asm`; reference archive discovery,
-  copying, caching and legacy offset adapters live in
+  validation, staging and legacy offset adapters live in
   `demo/voodka/content/archive_reference.cpp`. VIRTUAL owns its WORLD archive
   buffer and uses the bounded Toolset WORLD reader plus Engine.Assets; it does
   not initialize Engine.Memory or link the Demo materializer.
@@ -61,6 +61,11 @@ The configured target/source inventory is in
   `port/demo/voodka/compatibility/arena_contract.asm` owns the `Code32_addr`
   qword; the demo stores 32-bit offsets in dwords and adds that base before
   dereferencing.
+- The reference archive is validated from one staging vector, then copied into
+  its arena offset on the first `loadInternalFile()`. That transition releases
+  the vector and changes `archiveBytes()` to the arena-backed view; reacquire
+  that pointer after loading and do not retain it past `platformShutdown()`.
+  The archive length remains stable through the transition.
 - The paired Demo contracts `demo_memory_contract.h` and
   `demo_memory_contract.inc` own the VGA overlays: backbuffer `0x10000`
   (parts draw here; the old `_screen`) and framebuffer `0x20000` (presented;
