@@ -21,6 +21,7 @@ holds the reconstruction and validation notes for the active port.
 | [SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md](SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md) | pre-integration source audit plus the as-built sprite kernel, legacy scene routing, and enhanced composition pipeline |
 | [SOFTWARE_SPRITE_COMPOSITING_TARGET_ARCHITECTURE.md](SOFTWARE_SPRITE_COMPOSITING_TARGET_ARCHITECTURE.md) | target architecture, implementation status, measured performance, open gates, and prioritized migration checklist |
 | [MULTITHREADING_PERFORMANCE.md](MULTITHREADING_PERFORMANCE.md) | enhanced renderer worker scheduling, row resolve parallelism, matched per-scene and full-playback measurements, and open output-route limits |
+| [MEMORY_PERFORMANCE.md](MEMORY_PERFORMANCE.md) | allocation ownership, arena/archive copy release, reusable FFT scratch, measured memory deltas, and remaining frame-path costs |
 | [`ARCHITECTURE_ASSESSMENT.md`](ARCHITECTURE_ASSESSMENT.md) | whole-repository architecture review with dated current-status updates |
 | [`NATIVE_CPP_MIGRATION_ARCHITECTURE.md`](NATIVE_CPP_MIGRATION_ARCHITECTURE.md) | read-only architecture analysis and incremental plan for migrating the Windows port from NASM to 100% MSVC C++ |
 | [`CPU_RENDERER_MODERNIZATION.md`](CPU_RENDERER_MODERNIZATION.md) | CPU renderer kernel analysis, modernization options, and benchmark boundaries |

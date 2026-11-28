@@ -1,6 +1,7 @@
 #include "water_spectrum.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -10,8 +11,7 @@ namespace {
 
 using Complex = std::complex<double>;
 
-void fft1d(std::vector<Complex>& data, bool inverse) {
-    const std::size_t n = data.size();
+void fft1d(Complex* data, std::size_t n, bool inverse) {
     for (std::size_t i = 1, j = 0; i < n; ++i) {
         std::size_t bit = n >> 1;
         while (j & bit) {
@@ -37,22 +37,22 @@ void fft1d(std::vector<Complex>& data, bool inverse) {
         }
     }
     if (inverse)
-        for (Complex& value : data) value /= static_cast<double>(n);
+        for (std::size_t i = 0; i < n; ++i)
+            data[i] /= static_cast<double>(n);
 }
 
-void fft2d(std::vector<Complex>& data, uint32_t n, bool inverse) {
+void fft2d(std::vector<Complex>& data, uint32_t n, bool inverse,
+           Complex* line) {
     for (uint32_t row = 0; row < n; ++row) {
-        std::vector<Complex> line(data.begin() + static_cast<std::size_t>(row) * n,
-                                  data.begin() + static_cast<std::size_t>(row + 1) * n);
-        fft1d(line, inverse);
-        std::copy(line.begin(), line.end(),
-                  data.begin() + static_cast<std::size_t>(row) * n);
+        const std::size_t offset = static_cast<std::size_t>(row) * n;
+        std::copy_n(data.data() + offset, n, line);
+        fft1d(line, n, inverse);
+        std::copy_n(line, n, data.data() + offset);
     }
     for (uint32_t column = 0; column < n; ++column) {
-        std::vector<Complex> line(n);
         for (uint32_t row = 0; row < n; ++row)
             line[row] = data[static_cast<std::size_t>(row) * n + column];
-        fft1d(line, inverse);
+        fft1d(line, n, inverse);
         for (uint32_t row = 0; row < n; ++row)
             data[static_cast<std::size_t>(row) * n + column] = line[row];
     }
@@ -79,6 +79,7 @@ struct VoodkaWaterSpectrumState {
     VoodkaWaterSpectrumConfigV1 config{};
     std::vector<Complex> initial;
     std::vector<Complex> working;
+    std::vector<Complex> transform;
     std::vector<float> height;
     std::vector<float> slopeX;
     std::vector<float> slopeZ;
@@ -106,6 +107,7 @@ extern "C" VoodkaWaterSpectrumState* vk_water_spectrum_create(
                               config->resolution;
     state->initial.assign(count, Complex(0.0, 0.0));
     state->working.assign(count, Complex(0.0, 0.0));
+    state->transform.resize(count);
     state->height.assign(count, 0.0f);
     state->slopeX.assign(count, 0.0f);
     state->slopeZ.assign(count, 0.0f);
@@ -161,6 +163,7 @@ extern "C" void vk_water_spectrum_evolve(VoodkaWaterSpectrumState* state,
                                          double timeSeconds) {
     if (!state) return;
     const uint32_t n = state->config.resolution;
+    std::array<Complex, VK_WATER_SPECTRUM_MAX_SIZE> line{};
     for (uint32_t z = 0; z < n; ++z) {
         for (uint32_t x = 0; x < n; ++x) {
             const double kx = waveNumber(x, n);
@@ -174,8 +177,9 @@ extern "C" void vk_water_spectrum_evolve(VoodkaWaterSpectrumState* state,
                 Complex(std::cos(phase), std::sin(phase));
         }
     }
-    std::vector<Complex> buffer = state->working;
-    fft2d(buffer, n, true);
+    std::vector<Complex>& buffer = state->transform;
+    std::copy(state->working.begin(), state->working.end(), buffer.begin());
+    fft2d(buffer, n, true, line.data());
     for (std::size_t i = 0; i < buffer.size(); ++i)
         state->height[i] = static_cast<float>(buffer[i].real());
 
@@ -187,7 +191,7 @@ extern "C" void vk_water_spectrum_evolve(VoodkaWaterSpectrumState* state,
             buffer[index] = state->working[index] * Complex(0.0, kx);
         }
     }
-    fft2d(buffer, n, true);
+    fft2d(buffer, n, true, line.data());
     for (std::size_t i = 0; i < buffer.size(); ++i)
         state->slopeX[i] = static_cast<float>(buffer[i].real());
 
@@ -198,7 +202,7 @@ extern "C" void vk_water_spectrum_evolve(VoodkaWaterSpectrumState* state,
             buffer[index] = state->working[index] * Complex(0.0, kz);
         }
     }
-    fft2d(buffer, n, true);
+    fft2d(buffer, n, true, line.data());
     for (std::size_t i = 0; i < buffer.size(); ++i)
         state->slopeZ[i] = static_cast<float>(buffer[i].real());
 }
@@ -237,11 +241,12 @@ extern "C" uint32_t vk_water_spectrum_roundtrip(
         return 0;
     const std::size_t count = static_cast<std::size_t>(config->resolution) *
                               config->resolution;
+    std::array<Complex, VK_WATER_SPECTRUM_MAX_SIZE> line{};
     std::vector<Complex> data(count);
     for (std::size_t i = 0; i < count; ++i)
         data[i] = Complex(inputReal[i], inputImag[i]);
-    fft2d(data, config->resolution, false);
-    fft2d(data, config->resolution, true);
+    fft2d(data, config->resolution, false, line.data());
+    fft2d(data, config->resolution, true, line.data());
     for (std::size_t i = 0; i < count; ++i) {
         outputReal[i] = static_cast<float>(data[i].real());
         outputImag[i] = static_cast<float>(data[i].imag());

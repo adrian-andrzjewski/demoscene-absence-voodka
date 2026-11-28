@@ -1,5 +1,9 @@
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
 #include <Windows.h>
 #include <intrin.h>
 
@@ -199,7 +203,7 @@ uint64_t spectrumWorkload() {
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     QueryPerformanceFrequency(&g_frequency);
     char cpu[128]{};
     cpuBrand(cpu, sizeof cpu);
@@ -215,6 +219,13 @@ int main() {
     Result gerstner{"gerstner_4096"};
     Result sampler{"sampler_4096"};
     Result spectrum{"spectrum_64_20"};
+    if (argc == 2 && std::strcmp(argv[1], "--spectrum-only") == 0) {
+        measure(spectrum, spectrumWorkload);
+        std::printf("  %-18s median=%9.3f us p95=%9.3f us hash=%016llx\n",
+                    spectrum.name, spectrum.median, spectrum.p95,
+                    static_cast<unsigned long long>(spectrum.hash));
+        return 0;
+    }
     measure(field, fieldWorkload);
     measure(gerstner, gerstnerWorkload);
     measure(sampler, samplerWorkload);
