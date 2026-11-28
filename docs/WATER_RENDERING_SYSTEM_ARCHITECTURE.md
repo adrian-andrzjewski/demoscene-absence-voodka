@@ -2148,7 +2148,19 @@ Validation: Release build clean, unit suite 101/101 (one expected AVX2 skip),
 and enhanced renderer unit/parallel/geometry-quality gates passed, confirming
 worker determinism and fail injection remain intact.
 
-## 45. References
+## 45. Refactoring record: contract validation extraction (2026-11-27)
+
+The stateless versioned-record validators (texture/sampler/quality/projected
+profile/camera projection) were moved from `enhanced_renderer.cpp` into
+[`enhanced_contract_validation.h/.cpp`](../port/platform/enhanced_contract_validation.h).
+They are now a 142-line module with no renderer state; the renderer imports the
+same names through a namespace alias, so every validation call site is
+unchanged. `enhanced_renderer.cpp` dropped from 8,356 to 8,234 lines.
+
+Validation: Release build clean, unit suite 101/101 (one expected AVX2 skip),
+and enhanced renderer, layout, and water command gates passed.
+
+## 46. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
