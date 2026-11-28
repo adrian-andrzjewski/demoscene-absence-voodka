@@ -77,6 +77,7 @@ set(VOODKA_REFERENCE_SOURCES
     ../demo/voodka/compatibility/demo_compatibility_reference.cpp
     bridge.cpp
     enhanced_renderer.cpp
+    enhanced_perspective_math.cpp
     water_renderer.cpp
     ../engine/core/water/water_sampler.cpp
     ../engine/core/water/water_shading.cpp

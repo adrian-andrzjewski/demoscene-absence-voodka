@@ -505,6 +505,7 @@ target_link_libraries(software_sprite_compositor_bench PRIVATE
 add_executable(enhanced_renderer_selftest
     tools/validate/enhanced_renderer_selftest.cpp
     platform/enhanced_renderer.cpp
+    platform/enhanced_perspective_math.cpp
     platform/water_renderer.cpp
     engine/core/water/water_sampler.cpp
     engine/core/water/water_shading.cpp
@@ -536,6 +537,13 @@ add_test(NAME enhanced_renderer.parallel
 add_executable(aa_geometry_selftest
     tools/validate/aa_geometry_selftest.cpp
     platform/enhanced_renderer.cpp
+    platform/enhanced_perspective_math.cpp
+    platform/water_renderer.cpp
+    engine/core/water/water_sampler.cpp
+    engine/core/water/water_shading.cpp
+    engine/core/water/water_reflection.cpp
+    engine/core/water/water_caustics.cpp
+    demo/voodka/reference/water_scene_profiles.cpp
     demo/voodka/reference/scene_geometry_policy.cpp
     platform/aa_post_filter.cpp
     demo/voodka/reference/projected_scene_profile.cpp
@@ -547,6 +555,7 @@ target_include_directories(aa_geometry_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
     "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/core/water"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(aa_geometry_selftest PRIVATE
     voodka_engine_render_geometry voodka_engine_render)
@@ -557,6 +566,13 @@ add_test(NAME enhanced_renderer.geometry_quality COMMAND aa_geometry_selftest)
 add_executable(enhanced_renderer_bench
     tools/validate/enhanced_renderer_bench.cpp
     platform/enhanced_renderer.cpp
+    platform/enhanced_perspective_math.cpp
+    platform/water_renderer.cpp
+    engine/core/water/water_sampler.cpp
+    engine/core/water/water_shading.cpp
+    engine/core/water/water_reflection.cpp
+    engine/core/water/water_caustics.cpp
+    demo/voodka/reference/water_scene_profiles.cpp
     demo/voodka/reference/scene_geometry_policy.cpp
     platform/aa_post_filter.cpp
     platform/render_resource_adapter.cpp
@@ -567,6 +583,7 @@ target_include_directories(enhanced_renderer_bench PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
     "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/core/water"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 
 # Truecolor-only post-filter oracle: diagonal edge quality, pixel-art
@@ -1850,6 +1867,7 @@ set_tests_properties(water.tiers PROPERTIES TIMEOUT 10)
 add_executable(water_surface_command_selftest
     tools/validate/water_surface_command_selftest.cpp
     platform/enhanced_renderer.cpp
+    platform/enhanced_perspective_math.cpp
     platform/water_renderer.cpp
     engine/core/water/water_sampler.cpp
     engine/core/water/water_shading.cpp

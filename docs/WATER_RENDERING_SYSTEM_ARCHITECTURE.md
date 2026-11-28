@@ -2119,7 +2119,22 @@ P5 `93cce4c5`, P7 `716a85c5`). No automatic speedup threshold was applied.
 - Exact presentation routes remain unchanged; enhanced water appears only when
   the tiled renderer is active.
 
-## 43. References
+## 43. Refactoring record: perspective math extraction (2026-11-27)
+
+`enhanced_renderer.cpp` was 9,259 lines and mixed pure numeric contracts with
+renderer state, rasterization, and host boundaries. The stateless perspective
+recovery, LOD, footprint, Bayer, and EWA weight math was moved verbatim to
+[`enhanced_perspective_math.h/.cpp`](../port/platform/enhanced_perspective_math.h),
+a 311-line module with no renderer state. The renderer imports the types and
+functions through namespace aliases, so raster call sites and exact arithmetic
+are unchanged. The renderer dropped to 8,471 lines.
+
+Validation: full Release build succeeded, unit suite 101/101 (one expected AVX2
+skip), and the five enhanced-renderer/water gates passed, including the
+perspective verifier and geometry-quality oracle. No visual or numeric behavior
+was changed by this pure extraction.
+
+## 44. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
