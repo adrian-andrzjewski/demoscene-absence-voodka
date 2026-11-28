@@ -433,7 +433,35 @@ public:
     }
 #endif
 
+#if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+    int setTileBatchForBenchmark(uint32_t batchSize) {
+        if (activeFrame_) return 0;
+        return executor_.setBatchSizeForBenchmark(batchSize) ? 1 : 0;
+    }
+
+    int setWorkerDiagnosticsForBenchmark(int enabled) {
+        if (activeFrame_ || (enabled != 0 && enabled != 1)) return 0;
+        return executor_.setDiagnosticsEnabledForBenchmark(enabled != 0)
+            ? 1 : 0;
+    }
+
+    void resetWorkerDiagnosticsForBenchmark() {
+        executor_.resetDiagnosticsForBenchmark();
+    }
+
+    uint32_t getWorkerDiagnosticsForBenchmark(uint64_t* taskCounts,
+                                               uint64_t* cpuTime100ns,
+                                               uint32_t capacity) const {
+        return executor_.getDiagnosticsForBenchmark(taskCounts,
+                                                    cpuTime100ns, capacity);
+    }
+#endif
+
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+    void testFailNextWorkerStartForTesting() {
+        executor_.setFailNextStartForTesting();
+    }
+
     void testFailNextAAAllocationForTesting() {
         testFailNextAAAllocation_ = true;
     }
@@ -7589,6 +7617,30 @@ private:
         }
     }
 
+    template <typename RowFunction>
+    void forEachLogicalResolveRow(RowFunction&& rowFunction) {
+        // Keep each claim cache-friendly while leaving a useful number of
+        // jobs for dynamic balancing on the logical output surface.
+        constexpr uint32_t kRowsPerJob = 2;
+        const uint32_t taskCount =
+            (frame_->height + kRowsPerJob - 1u) / kRowsPerJob;
+        const uint64_t logicalPixels =
+            static_cast<uint64_t>(frame_->width) * frame_->height;
+        const bool parallel = taskCount >= 32u && logicalPixels >= 32768u &&
+                              executor_.workerCount() > 1u;
+        if (!parallel) {
+            for (uint32_t y = 0; y < frame_->height; ++y) rowFunction(y);
+            return;
+        }
+        executor_.run(taskCount,
+            [this, &rowFunction, kRowsPerJob](uint32_t task) {
+                const uint32_t begin = task * kRowsPerJob;
+                const uint32_t end = std::min(
+                    frame_->height, begin + kRowsPerJob);
+                for (uint32_t y = begin; y < end; ++y) rowFunction(y);
+            }, true);
+    }
+
     // Resolve boundary: indexed/RGBA output and AA resolve consume the private
     // staging surfaces only after geometry preparation and raster succeed.
     void resolveToLogicalFramebuffer() {
@@ -7632,7 +7684,7 @@ private:
         }
         if (outputMode_ != VK_ENHANCED_OUTPUT_INDEXED) {
             const uint32_t scale = rasterScale_;
-            for (uint32_t y = 0; y < frame_->height; ++y) {
+            forEachLogicalResolveRow([this, scale](uint32_t y) {
                 for (uint32_t x = 0; x < frame_->width; ++x) {
                     const size_t logicalPixel =
                         static_cast<size_t>(y) * frame_->width + x;
@@ -7728,7 +7780,7 @@ private:
                         rgbaOutput_[rgbaOffset + 3] = 255;
                     }
                 }
-            }
+            });
             return;
         }
         if (rasterScale_ == 1) {
@@ -7740,7 +7792,7 @@ private:
         }
         const uint32_t scale = rasterScale_;
         const uint32_t sampleCount = scale * scale;
-        for (uint32_t y = 0; y < frame_->height; ++y) {
+        forEachLogicalResolveRow([this, scale, sampleCount](uint32_t y) {
             for (uint32_t x = 0; x < frame_->width; ++x) {
                 const size_t logicalPixel =
                     static_cast<size_t>(y) * frame_->width + x;
@@ -7789,7 +7841,7 @@ private:
                 }
                 backbuffer_[static_cast<size_t>(y) * frame_->pitch + x] = resolved;
             }
-        }
+        });
     }
 
     VoodkaEnhancedRendererOptions options_{VK_ENHANCED_RENDERER_EXACT, 1, 1,
@@ -8120,6 +8172,26 @@ extern "C" uint32_t vk_enhanced_active_workers(void) {
     return g_renderer.activeWorkerCount();
 }
 
+#if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+extern "C" int vk_enhanced_set_tile_batch_for_benchmark(uint32_t batchSize) {
+    return g_renderer.setTileBatchForBenchmark(batchSize);
+}
+
+extern "C" int vk_enhanced_set_worker_diagnostics_for_benchmark(int enabled) {
+    return g_renderer.setWorkerDiagnosticsForBenchmark(enabled);
+}
+
+extern "C" void vk_enhanced_reset_worker_diagnostics_for_benchmark(void) {
+    g_renderer.resetWorkerDiagnosticsForBenchmark();
+}
+
+extern "C" uint32_t vk_enhanced_get_worker_diagnostics_for_benchmark(
+    uint64_t* taskCounts, uint64_t* cpuTime100ns, uint32_t capacity) {
+    return g_renderer.getWorkerDiagnosticsForBenchmark(
+        taskCounts, cpuTime100ns, capacity);
+}
+#endif
+
 extern "C" int vk_enhanced_set_tile_size_for_benchmark(uint32_t tileSize) {
     return g_renderer.setTileSizeForBenchmark(tileSize);
 }
@@ -8162,7 +8234,7 @@ extern "C" void vk_enhanced_get_mip_cache_stats(
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 extern "C" void vk_enhanced_test_fail_next_worker_start(void) {
-    tiles::setFailNextStartForTesting();
+    g_renderer.testFailNextWorkerStartForTesting();
 }
 
 extern "C" void vk_enhanced_test_fail_next_aa_allocation(void) {
