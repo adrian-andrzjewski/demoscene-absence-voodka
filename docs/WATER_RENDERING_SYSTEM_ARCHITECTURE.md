@@ -2184,7 +2184,22 @@ unchanged. `software_sprite_compositor.cpp` dropped from 2,185 to 1,876 lines.
 Validation: Release build clean, unit suite 101/101 (one expected AVX2 skip),
 and sprite/enhanced-renderer/layout gates passed.
 
-## 48. References
+## 48. Refactoring record: sprite color primitives extraction (2026-11-27)
+
+Shared fixed-point and color-conversion primitives (`q32FromDouble`,
+`floorQ32`, `q16Fraction`, `lerp16`, `clampRound16`, `expandByte`,
+`expandDac6`, `decodeRgb8`, `paletteComponentSrgb8`, the sRGB/linear LUTs, and
+`multiplyUnorm16`) moved into
+[`sprite_color_q16.h/.cpp`](../port/engine/core/render/sprite_color_q16.h).
+The compositor imports them through the shared `voodka::render` namespace;
+external users in `enhanced_renderer.cpp` and `aa_post_filter.cpp` keep their
+existing qualified calls. `software_sprite_compositor.cpp` dropped from 1,876
+to 1,800 lines.
+
+Validation: Release build clean, unit suite 101/101 (one expected AVX2 skip),
+and sprite/enhanced-renderer/layout gates passed.
+
+## 49. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

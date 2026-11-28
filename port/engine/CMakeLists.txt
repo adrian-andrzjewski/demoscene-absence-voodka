@@ -68,6 +68,7 @@ add_library(voodka_engine_render_geometry STATIC
     ${CMAKE_SOURCE_DIR}/engine/core/render/geometry_pipeline.cpp
     ${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_compositor.cpp
     ${CMAKE_SOURCE_DIR}/engine/core/render/sprite_validation.cpp
+    ${CMAKE_SOURCE_DIR}/engine/core/render/sprite_color_q16.cpp
     ${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_blend_sse2.cpp
     ${CMAKE_SOURCE_DIR}/engine/core/render/software_sprite_blend_avx2.cpp)
 target_include_directories(voodka_engine_render_geometry PUBLIC
