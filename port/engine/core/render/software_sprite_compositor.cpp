@@ -29,9 +29,9 @@ using color::decodeRgb8;
 using color::paletteComponentSrgb8;
 using color::srgbToLinearQ16V1;
 using color::linearQ16ToSrgb8V1;
-using color::multiplyUnorm16;
 constexpr size_t kSpriteMipCacheBudgetBytes = 8u * 1024u * 1024u;
 constexpr uint64_t kMaximumSpriteMipSourcePixels = 1024u * 1024u;
+constexpr double kMaximumTransformValue = 1.0e9;
 
 struct ClipRect {
     int32_t left;
@@ -177,7 +177,7 @@ VoodkaRgba16LinearPremultiplied readTexel(
                 asset.alpha_mode == VOODKA_SPRITE_ALPHA_STRAIGHT ||
                 (asset.alpha_mode == VOODKA_SPRITE_ALPHA_PREMULTIPLIED &&
                  asset.color_encoding == VOODKA_SPRITE_ENCODING_SRGB)
-                    ? multiplyUnorm16(straight, result.a)
+                    ? color::multiplyUnorm16(straight, result.a)
                     : asset.alpha_mode == VOODKA_SPRITE_ALPHA_PREMULTIPLIED
                         ? std::min(straight, result.a)
                         : straight;
@@ -559,10 +559,10 @@ VoodkaRgba16LinearPremultiplied sampleBicubic(
 
 void applyTint(VoodkaRgba16LinearPremultiplied& color,
                const VoodkaSpriteCommandV1& command) noexcept {
-    color.r = multiplyUnorm16(color.r, command.tint_linear_rgba[0]);
-    color.g = multiplyUnorm16(color.g, command.tint_linear_rgba[1]);
-    color.b = multiplyUnorm16(color.b, command.tint_linear_rgba[2]);
-    color.a = multiplyUnorm16(color.a, command.tint_linear_rgba[3]);
+    color.r = color::multiplyUnorm16(color.r, command.tint_linear_rgba[0]);
+    color.g = color::multiplyUnorm16(color.g, command.tint_linear_rgba[1]);
+    color.b = color::multiplyUnorm16(color.b, command.tint_linear_rgba[2]);
+    color.a = color::multiplyUnorm16(color.a, command.tint_linear_rgba[3]);
     color.r = std::min(color.r, color.a);
     color.g = std::min(color.g, color.a);
     color.b = std::min(color.b, color.a);
@@ -842,6 +842,18 @@ uint32_t projectedPolygonBounds(
 
 }  // namespace
 
+const std::array<uint16_t, 256>& srgbToLinearQ16V1() noexcept {
+    return voodka::render::color::srgbToLinearQ16V1();
+}
+
+const std::array<uint8_t, 65536>& linearQ16ToSrgb8V1() noexcept {
+    return voodka::render::color::linearQ16ToSrgb8V1();
+}
+
+uint16_t multiplyUnorm16(uint16_t a, uint16_t b) noexcept {
+    return voodka::render::color::multiplyUnorm16(a, b);
+}
+
 uint32_t indexedSpriteBlitScalarV1(
     const VoodkaLegacyIndexedSpriteV1& command) noexcept {
     if (command.struct_size != sizeof(command) || command.version != 1 ||
@@ -920,13 +932,13 @@ void sourceOverPremultiplied(
     VoodkaRgba16LinearPremultiplied& destination) noexcept {
     const uint16_t inverseAlpha = static_cast<uint16_t>(65535u - source.a);
     destination.r = static_cast<uint16_t>(std::min<uint32_t>(
-        65535u, source.r + multiplyUnorm16(destination.r, inverseAlpha)));
+        65535u, source.r + color::multiplyUnorm16(destination.r, inverseAlpha)));
     destination.g = static_cast<uint16_t>(std::min<uint32_t>(
-        65535u, source.g + multiplyUnorm16(destination.g, inverseAlpha)));
+        65535u, source.g + color::multiplyUnorm16(destination.g, inverseAlpha)));
     destination.b = static_cast<uint16_t>(std::min<uint32_t>(
-        65535u, source.b + multiplyUnorm16(destination.b, inverseAlpha)));
+        65535u, source.b + color::multiplyUnorm16(destination.b, inverseAlpha)));
     destination.a = static_cast<uint16_t>(std::min<uint32_t>(
-        65535u, source.a + multiplyUnorm16(destination.a, inverseAlpha)));
+        65535u, source.a + color::multiplyUnorm16(destination.a, inverseAlpha)));
     destination.r = std::min(destination.r, destination.a);
     destination.g = std::min(destination.g, destination.a);
     destination.b = std::min(destination.b, destination.a);
@@ -983,8 +995,8 @@ void blendPremultiplied(const VoodkaRgba16LinearPremultiplied& source,
             const uint16_t d = blendSampleChannel(destination, source, channel);
             const uint16_t sf = factor(sourceFactor, channel, source, destination);
             const uint16_t df = factor(destinationFactor, channel, source, destination);
-            const uint32_t sum = multiplyUnorm16(s, sf) +
-                                 multiplyUnorm16(d, df);
+            const uint32_t sum = color::multiplyUnorm16(s, sf) +
+                                 color::multiplyUnorm16(d, df);
             setChannel(destination, channel,
                        static_cast<uint16_t>(std::min<uint32_t>(65535u, sum)));
         }
@@ -998,7 +1010,7 @@ void blendPremultiplied(const VoodkaRgba16LinearPremultiplied& source,
         static_cast<uint16_t>(65535u - source.a);
     const uint16_t inverseDestinationAlpha =
         static_cast<uint16_t>(65535u - destination.a);
-    const uint16_t overlap = multiplyUnorm16(source.a, destination.a);
+    const uint16_t overlap = color::multiplyUnorm16(source.a, destination.a);
     VoodkaRgba16LinearPremultiplied result{};
     result.a = static_cast<uint16_t>(std::min<uint32_t>(
         65535u, source.a + destination.a - overlap));
@@ -1017,11 +1029,11 @@ void blendPremultiplied(const VoodkaRgba16LinearPremultiplied& source,
                  destination.a / 2u) / destination.a));
         const uint16_t blended = blendChannel(sourceStraight,
                                                destinationStraight, mode);
-        uint32_t output = multiplyUnorm16(sourcePremul,
-                                          inverseDestinationAlpha) +
-                          multiplyUnorm16(destinationPremul,
-                                          inverseSourceAlpha) +
-                          multiplyUnorm16(blended, overlap);
+        uint32_t output = color::multiplyUnorm16(sourcePremul,
+                                                 inverseDestinationAlpha) +
+                          color::multiplyUnorm16(destinationPremul,
+                                                 inverseSourceAlpha) +
+                          color::multiplyUnorm16(blended, overlap);
         output = std::min<uint32_t>(output, result.a);
         setChannel(result, channel, static_cast<uint16_t>(output));
     }

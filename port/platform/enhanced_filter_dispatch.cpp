@@ -1,4 +1,5 @@
 #include "enhanced_filter_dispatch.h"
+#include "enhanced_renderer.h"
 
 #if defined(_MSC_VER)
 #include <intrin.h>

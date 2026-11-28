@@ -18,7 +18,7 @@ int64_t floorQ32(int64_t value) noexcept;
 uint16_t q16Fraction(int64_t value, int64_t whole) noexcept;
 uint16_t lerp16(uint16_t a, uint16_t b, uint16_t weight) noexcept;
 uint16_t clampRound16(double value) noexcept;
-uint8_t expandByte(uint8_t value) noexcept;
+uint16_t expandByte(uint8_t value) noexcept;
 uint8_t expandDac6(uint8_t value) noexcept;
 uint16_t decodeRgb8(uint8_t value, uint32_t encoding) noexcept;
 uint8_t paletteComponentSrgb8(const VoodkaSpriteAssetViewV1& asset,

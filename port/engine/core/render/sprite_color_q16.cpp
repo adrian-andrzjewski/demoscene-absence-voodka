@@ -45,7 +45,7 @@ uint16_t clampRound16(double value) noexcept {
     return static_cast<uint16_t>(std::floor(value + 0.5));
 }
 
-uint8_t expandByte(uint8_t value) noexcept {
+uint16_t expandByte(uint8_t value) noexcept {
     return static_cast<uint16_t>(static_cast<uint32_t>(value) * 257u);
 }
 
