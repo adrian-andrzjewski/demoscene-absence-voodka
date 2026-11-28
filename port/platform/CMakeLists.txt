@@ -80,6 +80,7 @@ set(VOODKA_REFERENCE_SOURCES
     enhanced_perspective_math.cpp
     enhanced_contract_validation.cpp
     enhanced_frame_budget.cpp
+    enhanced_filter_dispatch.cpp
     enhanced_tile_executor.cpp
     water_renderer.cpp
     ../engine/core/water/water_sampler.cpp

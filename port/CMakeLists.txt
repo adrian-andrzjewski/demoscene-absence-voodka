@@ -508,6 +508,7 @@ add_executable(enhanced_renderer_selftest
     platform/enhanced_perspective_math.cpp
     platform/enhanced_contract_validation.cpp
     platform/enhanced_frame_budget.cpp
+    platform/enhanced_filter_dispatch.cpp
     platform/enhanced_tile_executor.cpp
     platform/water_renderer.cpp
     engine/core/water/water_sampler.cpp
@@ -543,6 +544,7 @@ add_executable(aa_geometry_selftest
     platform/enhanced_perspective_math.cpp
     platform/enhanced_contract_validation.cpp
     platform/enhanced_frame_budget.cpp
+    platform/enhanced_filter_dispatch.cpp
     platform/enhanced_tile_executor.cpp
     platform/water_renderer.cpp
     engine/core/water/water_sampler.cpp
@@ -575,6 +577,7 @@ add_executable(enhanced_renderer_bench
     platform/enhanced_perspective_math.cpp
     platform/enhanced_contract_validation.cpp
     platform/enhanced_frame_budget.cpp
+    platform/enhanced_filter_dispatch.cpp
     platform/enhanced_tile_executor.cpp
     platform/water_renderer.cpp
     engine/core/water/water_sampler.cpp
@@ -1879,6 +1882,7 @@ add_executable(water_surface_command_selftest
     platform/enhanced_perspective_math.cpp
     platform/enhanced_contract_validation.cpp
     platform/enhanced_frame_budget.cpp
+    platform/enhanced_filter_dispatch.cpp
     platform/enhanced_tile_executor.cpp
     platform/water_renderer.cpp
     engine/core/water/water_sampler.cpp

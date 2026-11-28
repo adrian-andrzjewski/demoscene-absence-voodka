@@ -2224,7 +2224,19 @@ stateful or hot-path subsystems with many exact-behavior invariants. They are
 not safe incremental moves; they need dedicated interface design and their own
 validation cycles, and are deliberately deferred rather than split blindly.
 
-## 50. References
+## 50. Refactoring record: filter dispatch extraction (2026-11-27)
+
+CPU capability detection, SSE2 helper kernels, backend kernel singletons,
+filter wrappers, and backend request state moved into
+[`enhanced_filter_dispatch.h/.cpp`](../port/platform/enhanced_filter_dispatch.h).
+The renderer keeps the same unqualified call names through namespace aliases;
+test/benchmark setters call the module's explicit request functions.
+`enhanced_renderer.cpp` dropped from 8,199 to 7,970 lines.
+
+Validation: Release build clean, unit suite 101/101 (one expected AVX2 skip),
+and enhanced renderer, SIMD candidate, and water command gates passed.
+
+## 51. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
