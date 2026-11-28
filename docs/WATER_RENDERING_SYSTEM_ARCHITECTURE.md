@@ -2172,7 +2172,19 @@ dropped from 8,234 to 8,199 lines.
 Validation: Release build clean, unit suite 101/101 (one expected AVX2 skip),
 and enhanced renderer unit/parallel/geometry/water gates passed.
 
-## 47. References
+## 47. Refactoring record: sprite validation extraction (2026-11-27)
+
+The stateless sprite ABI validators (asset, target, command, range/overlap, and
+fixed-point format checks) moved from `software_sprite_compositor.cpp` into
+[`sprite_validation.h/.cpp`](../port/engine/core/render/sprite_validation.h).
+The compositor keeps the same unqualified call names through the shared
+`voodka::render` namespace, so all composition paths are behaviorally
+unchanged. `software_sprite_compositor.cpp` dropped from 2,185 to 1,876 lines.
+
+Validation: Release build clean, unit suite 101/101 (one expected AVX2 skip),
+and sprite/enhanced-renderer/layout gates passed.
+
+## 48. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
