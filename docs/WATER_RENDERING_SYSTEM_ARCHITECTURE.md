@@ -2134,7 +2134,21 @@ skip), and the five enhanced-renderer/water gates passed, including the
 perspective verifier and geometry-quality oracle. No visual or numeric behavior
 was changed by this pure extraction.
 
-## 44. References
+## 44. Refactoring record: tile executor extraction (2026-11-27)
+
+The self-contained worker pool (`TileExecutor`) was moved from
+`enhanced_renderer.cpp` into
+[`enhanced_tile_executor.h/.cpp`](../port/platform/enhanced_tile_executor.h).
+Thread creation, generation-based dispatch, atomic index claims, and the
+test-only fail-injection hook are now owned by one 109-line module with no
+renderer dependencies; the renderer keeps a thin alias and delegates to it.
+`enhanced_renderer.cpp` dropped from 8,471 to 8,356 lines.
+
+Validation: Release build clean, unit suite 101/101 (one expected AVX2 skip),
+and enhanced renderer unit/parallel/geometry-quality gates passed, confirming
+worker determinism and fail injection remain intact.
+
+## 45. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

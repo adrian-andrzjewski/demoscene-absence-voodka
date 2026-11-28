@@ -7,6 +7,7 @@
 #include "enhanced_renderer_simd.h"
 #include "software_sprite_compositor.h"
 #include "enhanced_tile_binner.h"
+#include "enhanced_tile_executor.h"
 #include "enhanced_perspective_math.h"
 #include "render_resource_adapter.h"
 #include "scene_geometry_policy.h"
@@ -51,6 +52,8 @@ namespace geometry = voodka::engine::render;
 namespace sceneGeometry = voodka::demo::reference;
 namespace tiles = voodka::enhanced::tiles;
 namespace perspective = voodka::enhanced::perspective;
+
+using tiles::TileExecutor;
 
 using perspective::PerspectiveUv;
 using perspective::MipLodSelection;
@@ -158,7 +161,6 @@ uint8_t linearQ16ToSrgb8(uint16_t value) {
 }
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
-std::atomic<bool> g_failNextWorkerStart{false};
 std::atomic<bool> g_scalarUvOracle{false};
 std::atomic<uint64_t> g_perspectivePairBatchCount{0};
 #endif
@@ -760,132 +762,6 @@ bool isValidCameraProjectionV1(
         std::isfinite(profile->far_depth) &&
         profile->far_depth > profile->near_depth;
 }
-
-class TileExecutor {
-public:
-    ~TileExecutor() { stop(); }
-
-    void start(uint32_t backgroundThreads) {
-        stop();
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            // Workers start with observedGeneration == 0. Reset the dispatch
-            // sequence before releasing them so a first frame cannot race a
-            // late-starting thread that would otherwise skip that dispatch.
-            generation_ = 0;
-        }
-#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
-        if (backgroundThreads != 0 &&
-            g_failNextWorkerStart.exchange(false, std::memory_order_acq_rel))
-            return;
-#endif
-        try {
-            for (uint32_t i = 0; i < backgroundThreads; ++i)
-                threads_.emplace_back([this] { workerLoop(); });
-        } catch (...) {
-            stop();
-        }
-    }
-
-    uint32_t workerCount() const {
-        return 1u + static_cast<uint32_t>(threads_.size());
-    }
-
-#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
-    uint32_t activeTaskCount() const {
-        return activeTasks_.load(std::memory_order_acquire);
-    }
-#endif
-
-    void run(uint32_t count, const std::function<void(uint32_t)>& task,
-             bool parallel) {
-        if (count == 0) return;
-        if (!parallel || threads_.empty()) {
-            for (uint32_t i = 0; i < count; ++i) task(i);
-            return;
-        }
-
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            task_ = task;
-            count_ = count;
-            next_.store(0, std::memory_order_relaxed);
-            remaining_ = static_cast<uint32_t>(threads_.size());
-            ++generation_;
-        }
-        startCv_.notify_all();
-        runClaimedTasks();
-        std::unique_lock<std::mutex> lock(mutex_);
-        doneCv_.wait(lock, [this] { return remaining_ == 0; });
-        task_ = {};
-    }
-
-private:
-    void stop() {
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            stopping_ = true;
-            ++generation_;
-        }
-        startCv_.notify_all();
-        for (auto& thread : threads_) {
-            if (thread.joinable()) thread.join();
-        }
-        threads_.clear();
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            stopping_ = false;
-            task_ = {};
-            count_ = 0;
-            remaining_ = 0;
-        }
-    }
-
-    void runClaimedTasks() {
-        const uint32_t count = count_;
-        while (true) {
-            const uint32_t index = next_.fetch_add(1, std::memory_order_relaxed);
-            if (index >= count) break;
-#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
-            activeTasks_.fetch_add(1, std::memory_order_acq_rel);
-#endif
-            task_(index);
-#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
-            activeTasks_.fetch_sub(1, std::memory_order_acq_rel);
-#endif
-        }
-    }
-
-    void workerLoop() {
-        std::unique_lock<std::mutex> lock(mutex_);
-        uint64_t observedGeneration = 0;
-        while (true) {
-            startCv_.wait(lock, [this, observedGeneration] {
-                return stopping_ || generation_ != observedGeneration;
-            });
-            if (stopping_) return;
-            observedGeneration = generation_;
-            lock.unlock();
-            runClaimedTasks();
-            lock.lock();
-            if (--remaining_ == 0) doneCv_.notify_one();
-        }
-    }
-
-    std::vector<std::thread> threads_;
-    std::mutex mutex_;
-    std::condition_variable startCv_;
-    std::condition_variable doneCv_;
-    std::function<void(uint32_t)> task_;
-    std::atomic<uint32_t> next_{0};
-    uint32_t count_ = 0;
-    uint32_t remaining_ = 0;
-    uint64_t generation_ = 0;
-    bool stopping_ = false;
-#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
-    std::atomic<uint32_t> activeTasks_{0};
-#endif
-};
 
 class EnhancedRenderer {
 public:
@@ -8698,7 +8574,7 @@ extern "C" void vk_enhanced_get_mip_cache_stats(
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 extern "C" void vk_enhanced_test_fail_next_worker_start(void) {
-    g_failNextWorkerStart.store(true, std::memory_order_release);
+    tiles::setFailNextStartForTesting();
 }
 
 extern "C" void vk_enhanced_test_fail_next_aa_allocation(void) {

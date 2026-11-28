@@ -506,6 +506,7 @@ add_executable(enhanced_renderer_selftest
     tools/validate/enhanced_renderer_selftest.cpp
     platform/enhanced_renderer.cpp
     platform/enhanced_perspective_math.cpp
+    platform/enhanced_tile_executor.cpp
     platform/water_renderer.cpp
     engine/core/water/water_sampler.cpp
     engine/core/water/water_shading.cpp
@@ -538,6 +539,7 @@ add_executable(aa_geometry_selftest
     tools/validate/aa_geometry_selftest.cpp
     platform/enhanced_renderer.cpp
     platform/enhanced_perspective_math.cpp
+    platform/enhanced_tile_executor.cpp
     platform/water_renderer.cpp
     engine/core/water/water_sampler.cpp
     engine/core/water/water_shading.cpp
@@ -567,6 +569,7 @@ add_executable(enhanced_renderer_bench
     tools/validate/enhanced_renderer_bench.cpp
     platform/enhanced_renderer.cpp
     platform/enhanced_perspective_math.cpp
+    platform/enhanced_tile_executor.cpp
     platform/water_renderer.cpp
     engine/core/water/water_sampler.cpp
     engine/core/water/water_shading.cpp
@@ -1868,6 +1871,7 @@ add_executable(water_surface_command_selftest
     tools/validate/water_surface_command_selftest.cpp
     platform/enhanced_renderer.cpp
     platform/enhanced_perspective_math.cpp
+    platform/enhanced_tile_executor.cpp
     platform/water_renderer.cpp
     engine/core/water/water_sampler.cpp
     engine/core/water/water_shading.cpp
