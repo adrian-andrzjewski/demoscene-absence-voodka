@@ -1,0 +1,87 @@
+#ifndef VOODKA_LIGHTING_MATH_H
+#define VOODKA_LIGHTING_MATH_H
+
+#include <array>
+#include <cstdint>
+
+namespace voodka::render::lighting {
+
+struct Vec3d {
+    double x;
+    double y;
+    double z;
+};
+
+struct Rgbd {
+    double r;
+    double g;
+    double b;
+};
+
+struct BrdfMaterial {
+    Rgbd base_color_linear;
+    double metallic;
+    double perceptual_roughness;
+    double index_of_refraction;
+};
+
+using Sh9Rgbd = std::array<Rgbd, 9>;
+
+enum class MathResult : uint32_t {
+    Success = 0,
+    NonFinite = 1,
+    OutOfRange = 2,
+    DegenerateDirection = 3,
+};
+
+/* Numeric floors are shared by the scalar oracle and optimized kernels. */
+constexpr double kPi = 3.141592653589793238462643383279502884;
+constexpr double kMinimumGgxAlpha = 1.0e-4;
+constexpr double kMinimumCosine = 1.0e-12;
+
+/* Pure reference kernels. Directions are normalized internally. Output is zero
+ * on failure and for BRDF samples outside the visible hemisphere. */
+MathResult evaluateLambertBrdf(const Rgbd& baseColorLinear, Vec3d normal,
+                               Vec3d lightDirection, Vec3d viewDirection,
+                               Rgbd& output) noexcept;
+MathResult evaluateCookTorranceGgx(const BrdfMaterial& material,
+                                   Vec3d normal, Vec3d lightDirection,
+                                   Vec3d viewDirection,
+                                   Rgbd& output) noexcept;
+
+/* Point/spot geometry term in inverse square meters. Zero range disables the
+ * smooth range window. A nonzero range uses max(1-(d/r)^4,0)^2. */
+MathResult pointSpotAttenuation(double distanceMeters,
+                                double sourceRadiusMeters,
+                                double rangeMeters,
+                                double& output) noexcept;
+MathResult spotConeResponse(double cosineTheta, double innerCosine,
+                            double outerCosine,
+                            double& output) noexcept;
+
+/* Real SH basis order is [Y00, Y1-1, Y10, Y11, Y2-2, Y2-1, Y20, Y21, Y22].
+ * Coefficients contain incident radiance; this function applies the exact
+ * Lambert convolution factors for bands 0, 1, and 2, then clamps negative
+ * truncated-SH ringing to zero irradiance. */
+MathResult evaluateShBasis9(Vec3d direction,
+                            std::array<double, 9>& output) noexcept;
+MathResult evaluateDiffuseIrradianceSh9(const Sh9Rgbd& radianceCoefficients,
+                                        Vec3d normal,
+                                        Rgbd& output) noexcept;
+
+/* Linear metric shadow comparison: unoccupied texels are visible; a receiver
+ * is visible when receiverDepth - bias <= casterDepth. */
+MathResult compareShadowDepth(double receiverDepthMeters,
+                              double casterDepthMeters,
+                              bool casterValid,
+                              double biasMeters,
+                              bool& visible) noexcept;
+
+/* High-precision IEC sRGB transfer references. Production palette/output paths
+ * continue to use the shared Q16 lookup tables in sprite_color_q16. */
+MathResult decodeSrgb8Reference(uint8_t encoded, double& linear) noexcept;
+MathResult encodeSrgb8Reference(double linear, uint8_t& encoded) noexcept;
+
+}  // namespace voodka::render::lighting
+
+#endif

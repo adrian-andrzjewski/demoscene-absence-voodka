@@ -4,12 +4,12 @@
 - **Review date:** 2026-11-29.
 - **Scope:** optional enhanced CPU renderer and future reusable software-rendering core.
 - **Compatibility boundary:** the DOS renderer and shipped exact VOODKA product remain unchanged. New physically based lighting belongs to the enhanced/reference path.
-- **Current milestone:** L0 baselines, L1 scene-capability audit, and L2 enhanced lighting ABI/validation contract completed 2026-11-29. Renderer lighting, PBR, shadows, and indirect lighting are not wired yet.
+- **Current milestone:** L0 baselines, L1 scene-capability audit, L2 enhanced lighting ABI/validation contract, and L3 scalar math/color oracles completed 2026-11-29. Renderer lighting, PBR, shadows, and indirect lighting are not wired yet.
 - **Evidence boundary:** measured results below are host-specific baseline data, not a lighting performance claim. Proposed promotion limits remain design targets.
 
 ## 0. Current implementation status
 
-L0, L1, and L2 are complete. The exact renderer baseline for P1–P8 is retained in
+L0–L3 are complete. The exact renderer baseline for P1–P8 is retained in
 [`reference/captures/renderer-contract-baseline`](../reference/captures/renderer-contract-baseline/README.md).
 Fresh enhanced scene-entry captures and synchronized P2/P5 replay runs were
 made under the ignored `port/build/lighting-baseline-20261129/` directory. The
@@ -19,8 +19,13 @@ full raw runs are intentionally not checked in.
 The enhanced-only V1 lighting contract now fixes coordinate, unit, radiometry,
 material, light, surface-identity, and metric-depth semantics. Its layout and
 invalid-input behavior are checked by `renderer_contract.lighting`; these types
-are not yet consumed by a render pass. No visual or lighting performance claim
-is made for this contract-only milestone.
+are not yet consumed by a render pass. L3 adds double-precision scalar reference
+kernels in `port/engine/core/render/lighting_math.*`, exercised by
+`renderer_lighting.math`. The five focused CTests for L3 and its adjacent
+contracts passed on 2026-11-29, and Release builds of `VOODKA_REFERENCE` and the
+assembly-only `VOODKA` target succeeded. The new kernels are not connected to
+rasterization, so output is unchanged and no visual or frame-time improvement is
+claimed.
 
 The checked-in exact manifest covers entry, middle, transition, and exit
 samples across all eight scenes. The fresh enhanced scene-entry pass exercised
@@ -333,11 +338,12 @@ slope scale at 16.
 The renderer must fit near/far bounds tightly and use a camera/light-relative
 origin when scene coordinates would lose float precision.
 
-L2 has no runtime raster or lighting effect, so there is no meaningful render
-benchmark or visual comparison yet. Its acceptance gate is the ABI/layout test,
-malformed-input test matrix, the existing exact renderer capture-integrity test,
-and Release builds of both `VOODKA` and `VOODKA_REFERENCE`. L3 establishes scalar
-math/color oracles before the P2 geometry adapter consumes these records.
+L2 and L3 have no runtime raster or lighting effect, so there is no meaningful
+render benchmark or visual comparison yet. L2's acceptance gate is the
+ABI/layout test, malformed-input matrix, exact renderer capture-integrity test,
+and Release builds of both targets. L3 establishes scalar math/color oracles
+before the P2 geometry adapter consumes these records; its implementation,
+fixtures, benchmark scope, and limitations are recorded in §4.8.
 
 ## 3. Architecture choice
 
@@ -410,41 +416,52 @@ Composite and accumulate in linear light. Preserve HDR values above display whit
 
 ### 4.3 Direct-light BRDF
 
-For surface position x, outgoing view direction v, normal n, light direction l, incoming radiance Lᵢ, and visibility V, outgoing direct radiance is:
+For surface position x, outgoing view direction v, normal n, light direction l, incoming radiance Li, and visibility V, outgoing direct radiance is:
 
-    Lₒ(x,v) = Lₑ(x) + Σₗ V(x,l) Lᵢ(x,l) max(n·l,0) fᵣ(x,l,v)
+    Lo(x,v) = Le(x) + sum_l V(x,l) Li(x,l) max(n dot l,0) fr(x,l,v)
 
-The BRDF fᵣ is evaluated only when n·l > 0 and n·v > 0.
+The BRDF fr is evaluated only when NoL = n dot l > 0 and NoV = n dot v > 0.
 
 **Lambert diffuse** is:
 
-    f_d = baseColor / π
+    fd = baseColor / pi
 
 This is the first scalar correctness kernel and a useful low-cost mode, but it has no specular response.
 
 **Cook-Torrance GGX** is the target PBR model:
 
-    fᵣ = k_d baseColor / π + D_GGX(h) G_Smith(n,l,v) F(v,h) / (4 max(n·v,ε) max(n·l,ε))
+    fr,c = fd,c + fs,c
+    fd,c = baseColor_c / pi * (1 - Fmix,c(V dot H))
+           * (1 - metallic) * (1 - Fdielectric(NoV)) * (1 - Fdielectric(NoL))
+    fs,c = Fmix,c(V dot H) * D_GGX(NoH) * Gcorr(NoL,NoV)
 
 where:
 
-    h = normalize(l + v)
-    α = max(roughness², α_min)
-    D_GGX = α² / (π [ (n·h)² (α² - 1) + 1 ]²)
-    F_Schlick = F₀ + (1 - F₀)(1 - v·h)^5
-    F₀ = lerp(0.04, baseColor, metallic)
-    k_d = (1 - F)(1 - metallic)
+    H = normalize(l + v)
+    alpha = max(perceptualRoughness^2, minimumGgxAlpha)
+    D_GGX = alpha^2 / (pi * [NoH^2 * (alpha^2 - 1) + 1]^2)
+    FSchlick(F0,c) = F0 + (1 - F0) * (1 - c)^5
+    F0_dielectric = ((IOR - 1) / (IOR + 1))^2
+    F0_mix,c = (1 - metallic) * F0_dielectric + metallic * baseColor_c
+    Fmix,c = FSchlick(F0_mix,c, V dot H)
+    Fdielectric(c) = FSchlick(F0_dielectric, c)
 
-Use a documented Smith-GGX masking-shadowing term and a consistent roughness remap. Clamp only at named numeric limits required to avoid invalid denominators, not as an unexplained artistic fudge. The diffuse term is reduced as Fresnel and metallic reflection claim energy; emissive is added separately. A scalar double/float reference defines the supported finite input domain and tolerance. Optimized kernels must pass the same material and grazing-angle fixtures.
+The scalar oracle uses height-correlated Smith-GGX masking-shadowing. Its direct-light scale is:
 
-A microfacet BRDF is only as physically meaningful as its geometric masking-shadowing and material conventions. The implementation notes should follow a single reviewed derivation rather than mixing unrelated approximations. [Heitz, *Understanding the Masking-Shadowing Function in Microfacet-Based BRDFs*](https://jcgt.org/published/0003/02/03/)
+    Gcorr = G2 / (4 * NoL * NoV)
+          = 1 / (2 * [NoL * sqrt(alpha^2 + (1-alpha^2) * NoV^2)
+                     + NoV * sqrt(alpha^2 + (1-alpha^2) * NoL^2)])
+
+The diffuse Fresnel transmission is applied symmetrically at both interfaces to preserve reciprocity. A white-furnace test caught energy above unity with the simpler one-sided diffuse weighting; the selected approximation passes its documented test grid, but that finite grid is not a proof of global energy conservation. This is a conservative reciprocal diffuse approximation, not an exact multiple-scattering or subsurface transmission solution; visual material calibration remains an integration gate. Emissive is added separately. The double reference defines the supported input domain; optimized kernels must pass the same material and grazing-angle fixtures.
+
+The reference API names its numeric limits: minimum GGX alpha is 1e-4 and the cosine floor is 1e-12. The material domain is linear base color in [0,1], metallic and perceptual roughness in [0,1], and IOR in [1,3]. A microfacet BRDF is only as physically meaningful as its geometric masking-shadowing and material conventions. [Heitz, *Understanding the Masking-Shadowing Function in Microfacet-Based BRDFs*](https://jcgt.org/published/0003/02/03/)
 
 ### 4.4 Point, spot, and area-light evaluation
 
 - Static lights and their environment/probe data are immutable scene state with stable revisions; prepare their transforms, bounds, and shadow views once and reuse them until an input revision changes.
 - Dynamic lights are copied into a frame snapshot before worker dispatch. Update position, direction, intensity, cone, source size, and revisions atomically at the frame boundary; never mutate a light array while raster or shadow workers read it.
 - **Directional:** one light vector and radiance per light; no distance attenuation.
-- **Point:** inverse-square radiance and a finite source radius; optional finite range window.
+- **Point:** inverse-square radiant intensity with the source-radius floor as an explicit near-field regularizer; optional finite range window. This is not a finite-area emitter integral.
 - **Spot:** point-light terms multiplied by a smooth, precomputed cone response.
 - **Rectangle/disk/line area:** integrate radiance over emitter area. The balanced path uses a precomputed LTC fit for the BRDF integral of a polygonal emitter, with separately evaluated visibility. A quality path samples the actual emitter and averages weighted BRDF × visibility contributions. A small fixed stratified sample count is deterministic but approximate; adaptive samples concentrate work near visible penumbrae and glossy variation.
 - **Ambient/environment:** represent diffuse incoming illumination with irradiance rather than adding an arbitrary constant color. A constant/hemisphere fallback may exist for low tier, but is clearly labeled non-physical.
@@ -509,6 +526,31 @@ Order:
 8. present.
 
 Legacy indexed rendering does not go through this PBR pipeline. If enhanced RGB output is disabled, the final linear value can be quantized using the active palette and palette epoch. P3 performs its source-prescribed modulo-256 index combination before material color resolution; the legacy indexed result remains unchanged.
+
+### 4.8 L3 scalar reference kernels and measurements
+
+port/engine/core/render/lighting_math.* provides allocation-free, double-precision correctness oracles for Lambert and Cook-Torrance GGX BRDFs, regularized point/spot attenuation, smooth spot cones, real SH9 basis and diffuse irradiance, linear metric shadow comparison, and IEC sRGB transfer. Directions are normalized at the API boundary; invalid or non-finite inputs return a typed error and zero output.
+
+The point/spot oracle evaluates:
+
+    A(d) = 1 / max(d, sourceRadius)^2
+    W(d) = [max(1 - (d/range)^4, 0)]^2, when range > 0
+    attenuation = A(d) * W(d)
+
+The range window is disabled when range is zero. The source-radius floor is an explicit singularity regularizer for a point source, not a finite-area emitter integration model. SH9 uses real basis order [Y00,Y1-1,Y10,Y11,Y2-2,Y2-1,Y20,Y21,Y22] and Lambert band factors pi, 2*pi/3, and pi/4; negative reconstructed irradiance is clamped to zero to contain truncated-series ringing. The shadow oracle defines empty texels as visible and compares metric depths as receiver - bias <= caster.
+
+renderer_lighting.math passed with these deterministic gates: GGX reciprocity within 1e-12 + 1e-11 relative over its fixture set; white-furnace reflectance no greater than 1.002 over the tested IOR/metal/roughness/view grid; Lambert hemispherical integral error at most 1e-13; doubled-distance attenuation at one quarter within 1e-15; analytic SH constant/linear checks within 1e-13; metric shadow compare cases; all 256 sRGB byte decode/round trips and all 65,536 Q16 output values against the shared palette lookup; and all 64 VGA DAC values against the established 6-bit expansion rule. These are correctness fixtures, not an exhaustive proof for every possible BRDF input.
+
+On the AMD Ryzen 5 3600 / Windows 10 Pro host, MSBuild 18.12.3 Release binaries were measured in three independent executions of lighting_math_bench, each using nine timed samples per kernel. The table reports the median across the three run-level medians and the observed min-max range across runs:
+
+| Scalar kernel | Iterations/run | Median p50 ns/call (run range) | Median reported p95 ns/call (run range) |
+|---|---:|---:|---:|
+| Cook-Torrance GGX | 200,000 | 128.18 (125.68-136.85) | 147.52 (139.25-152.34) |
+| Point/spot attenuation | 1,000,000 | 5.32 (5.27-5.40) | 6.36 (5.69-11.04) |
+| Diffuse SH9 | 500,000 | 47.65 (47.34-49.15) | 61.06 (57.45-64.31) |
+| Reference sRGB decode | 1,000,000 | 31.87 (31.18-32.15) | 34.79 (33.14-35.58) |
+
+Build with cmake --build port/build/Release --config Release --target lighting_math_bench. Run port/build/Release/bin/Release/lighting_math_bench.exe. The benchmark reports the nine-sample median as p50 but labels the largest of those nine samples as p95; that maximum is not a statistically reliable 95th percentile. Results are standalone scalar microbenchmark costs with fixed deterministic inputs. Each ns/call includes the tight loop, result check, and checksum accumulation; it is not cycle-isolated function latency. Rasterization, light-list traversal, threading, and renderer memory traffic are excluded. Checksums matched exactly across runs. They establish a reproducible kernel baseline only and do not demonstrate a renderer or frame-time speedup. The exact renderer does not link these kernels; no new image output exists for visual review at L3.
 
 ## 5. Shadow architecture
 
@@ -823,14 +865,14 @@ Rejected as defaults: full path tracing; full-frame deferred G-buffer; six-face 
 
 ## 11. Incremental migration plan and prioritized checklist
 
-Items are ordered by dependency. L0 and L1 are complete; all unchecked items remain implementation requirements. Mark an item complete only after its listed acceptance gates have evidence.
+Items are ordered by dependency. L0-L3 are complete; all unchecked items remain implementation requirements. Mark an item complete only after its listed acceptance gates have evidence.
 
 | ID | Priority and action | Dependencies | Measurable acceptance criteria |
 |---|---|---|---|
 | L0 | **[x] P0 — Freeze current baselines and workload matrix (2026-11-29).** Capture exact and enhanced outputs, scene timelines, frame-time distributions, storage, and worker counts. | None | Exact P1–P8 representative samples and enhanced scene-entry samples are retained; P2/P5 are replayed at matching VBL/ModPos; missing enhanced routes are listed above. The verified Release scale/worker sweep reports p50/p95/p99 and per-stage medians at scales 1/2/4 and workers 1/2/4/8. |
 | L1 | **[x] P0 — Audit scene geometry and material inputs (2026-11-29).** Identify authoritative world positions, vertex/face normals, winding, transforms, stable IDs, textures, palette operations, alpha, and pass order per scene. | L0 | The scene matrices above name each field's source availability and enhanced-input status; P6/P7 are identified as 2D effects; PHONG/environment lookups and P3 light-map UVs are explicitly not BRDFs. |
 | L2 | **[x] P0 — Define versioned lighting/material/depth contracts (2026-11-29).** Specify units, normal spaces, radiometry, alpha/culling, revisions, depth direction, and fallback semantics. | L1 | Header fixes V1 sizes/versions/reserved fields and the coordinate/radiometry/depth conventions; `renderer_contract.lighting` passes valid-type, layout, NaN/Inf, enum, range, revision, tangent, and array-length cases; both Release targets build; exact capture-integrity test passes. Invalid frames reject before shading. |
-| L3 | **P0 — Establish scalar math and color oracles.** Implement/reference analytic Lambert, GGX, attenuation, SH, and shadow compare fixtures in a future implementation phase. | L2 | BRDF reciprocity and energy/integral checks meet defined numeric tolerances; inverse-square doubles distance to one-quarter irradiance; palette/sRGB encode-decode fixtures match the reference. |
+| L3 | **[x] P0 - Establish scalar math and color oracles (2026-11-29).** Add allocation-free double reference kernels and deterministic fixtures. | L2 | renderer_lighting.math passes; GGX reciprocity error <=1e-12 + 1e-11*max(abs(lhs),abs(rhs)); sampled white-furnace values <=1.002; Lambert integral error <=1e-13; inverse-square doubling error <=1e-15; SH analytic checks <=1e-13; sRGB/Q16/DAC checks cover all documented entries. Both Release targets build and renderer_contract_baseline.integrity passes. No renderer visual/performance gate is claimed before integration. |
 | L4 | **P1 — Add world-space position, normals, and opaque depth to one pilot adapter.** P2 or P5 is the first candidate after source audit; do not change exact mode. | L2, L3 | Analytic plane/sphere images match reference normals and depth; overlapping geometry is order-independent in enhanced mode; exact indexed capture hashes remain identical. |
 | L5 | **P1 — Add linear HDR material resolve and one directional light.** Keep LegacyPaletteShade separately selectable. | L3, L4 | Known color-chart and normal-orientation fixtures pass; one-light output matches scalar oracle within declared tolerance; zero P3 index/palette arithmetic changes; allocations per shaded sample are zero. |
 | L6 | **P1 — Add tile light bounds/list building and forward-plus kernels.** Use existing tile scheduler and bounded preflight. | L5 | Every brute-force visible light reference appears in the binned candidate list; no false-negative culling; overflow selects a correct slower path; fixed worker-count images are deterministic. |
@@ -844,7 +886,7 @@ Items are ordered by dependency. L0 and L1 are complete; all unchecked items rem
 | L14 | **P2 — Add configurable frame-time controller and memory fallback ladder.** | L0, L6–L13 | Under scripted overload, quality changes only at configured windows, respects hysteresis, never allocates after frame preflight, never drops geometry/casters silently, and returns to high tier after the recovery window. |
 | L15 | **P3 — Integrate scene-by-scene and promote enhanced defaults only after review.** | L0–L14 | Each scene has explicit capability profile and exact fallback; full timeline contains no ordering/audio/transition regressions; exact output remains hash-identical; enhanced lighting captures have sign-off and p95/p99 budgets pass on target CPU classes. |
 
-The first real implementation milestone is L0–L6 on one scene, with legacy mode still available. Do not start with point-light cube maps, temporal reservoirs, or general GI before the world/material contracts, scalar oracle, one-light path, and shadow depth convention are accepted.
+The next implementation milestone is L4-L6 on one scene, with legacy mode still available. Do not start with point-light cube maps, temporal reservoirs, or general GI before the world/material contracts, scalar oracle, one-light path, and shadow depth convention are accepted.
 
 ## 12. Benchmark and visual-regression methodology
 
@@ -933,6 +975,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 - Ramamoorthi and Hanrahan, [An Efficient Representation for Irradiance Environment Maps](https://aperture.stanford.edu/papers/envmap/).
 - Fernando, [Percentage-Closer Soft Shadows](https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf).
 - Peters and Klein, [Moment Shadow Mapping](https://cg.cs.uni-bonn.de/backend/v1/files/publications/MomentShadowMapping.pdf).
+- IEC, [61966-2-1 sRGB standard publication](https://webstore.iec.ch/en/publication/6169).
 - McGuire, Mara, and Luebke, [Scalable Ambient Obscurance](https://research.nvidia.com/sites/default/files/pubs/2012-06_Scalable-Ambient-Obscurance/McGuire12SAO.pdf).
 - Bitterli et al., [Spatiotemporal Reservoir Resampling for Real-Time Ray Tracing with Dynamic Direct Lighting](https://research.nvidia.com/publication/2020-07_spatiotemporal-reservoir-resampling-real-time-ray-tracing-dynamic-direct).
 
@@ -950,5 +993,5 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 
 ## 15. Review status
 
-This document records L0–L2 implementation evidence and the remaining target architecture; it does not claim runtime lighting qualification. The next implementation dependency is L3's scalar math and color oracle, followed by the P2 pilot path through L4–L6. Exact/DOS code remains outside scope.
+This document records L0-L3 implementation evidence and the remaining target architecture; it does not claim runtime lighting qualification. The next implementation dependency is the P2 pilot path through L4-L6. Exact/DOS code remains outside scope.
 

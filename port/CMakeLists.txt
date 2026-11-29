@@ -839,6 +839,23 @@ target_include_directories(enhanced_lighting_contract_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/platform")
 add_test(NAME renderer_contract.lighting COMMAND enhanced_lighting_contract_selftest)
 
+# Scalar lighting math is the correctness oracle for later SIMD/render kernels.
+add_executable(lighting_math_selftest
+    tools/validate/lighting_math_selftest.cpp)
+target_include_directories(lighting_math_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(lighting_math_selftest PRIVATE
+    voodka_engine_render_geometry voodka_engine_render)
+add_test(NAME renderer_lighting.math COMMAND lighting_math_selftest)
+
+# Optional reproducible throughput sample for scalar lighting oracle kernels.
+add_executable(lighting_math_bench
+    tools/validate/lighting_math_bench.cpp)
+target_include_directories(lighting_math_bench PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(lighting_math_bench PRIVATE
+    voodka_engine_render_geometry voodka_engine_render)
+
 # Toolset validation: keep Demo arena overlays synchronized across the paired
 # C++ and NASM compatibility contracts.
 add_executable(demo_memory_contract_probe

@@ -1,0 +1,404 @@
+#include "lighting_math.h"
+#include "sprite_color_q16.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <limits>
+
+namespace {
+
+using voodka::render::color::expandDac6;
+using voodka::render::color::linearQ16ToSrgb8V1;
+using voodka::render::color::srgbToLinearQ16V1;
+using namespace voodka::render::lighting;
+
+int failures = 0;
+
+#define CHECK(expression)                                                     \
+    do {                                                                      \
+        if (!(expression)) {                                                  \
+            std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__,    \
+                         #expression);                                        \
+            ++failures;                                                       \
+        }                                                                     \
+    } while (0)
+
+bool close(double a, double b, double absoluteTolerance,
+           double relativeTolerance = 0.0) {
+    return std::abs(a - b) <=
+           absoluteTolerance + relativeTolerance * std::max(std::abs(a),
+                                                             std::abs(b));
+}
+
+bool zero(const Rgbd& value) {
+    return value.r == 0.0 && value.g == 0.0 && value.b == 0.0;
+}
+
+BrdfMaterial material(double metallic, double roughness, double ior,
+                      Rgbd color = {0.8, 0.6, 0.4}) {
+    return {color, metallic, roughness, ior};
+}
+
+void testLambertAndInputs() {
+    Rgbd result{};
+    const Rgbd albedo{0.25, 0.5, 1.0};
+    CHECK(evaluateLambertBrdf(albedo, {0, 0, 1}, {0, 0, 2}, {0, 0, 3},
+                              result) == MathResult::Success);
+    CHECK(close(result.r, 0.25 / kPi, 1.0e-15));
+    CHECK(close(result.g, 0.5 / kPi, 1.0e-15));
+    CHECK(close(result.b, 1.0 / kPi, 1.0e-15));
+
+    CHECK(evaluateLambertBrdf(albedo, {0, 0, 1}, {0, 0, -1}, {0, 0, 1},
+                              result) == MathResult::Success);
+    CHECK(zero(result));
+    CHECK(evaluateLambertBrdf(albedo, {0, 0, 0}, {0, 0, 1}, {0, 0, 1},
+                              result) == MathResult::DegenerateDirection);
+    CHECK(zero(result));
+    CHECK(evaluateLambertBrdf({-0.1, 0.5, 0.5}, {0, 0, 1}, {0, 0, 1},
+                              {0, 0, 1}, result) == MathResult::OutOfRange);
+    CHECK(zero(result));
+    CHECK(evaluateLambertBrdf(
+              {std::numeric_limits<double>::quiet_NaN(), 0.5, 0.5},
+              {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, result) ==
+          MathResult::NonFinite);
+}
+
+void testGgxReciprocity() {
+    const Vec3d normal{0.0, 0.0, 1.0};
+    const std::array<Vec3d, 4> directions = {{
+        {0.0, 0.0, 1.0},
+        {0.6, 0.1, 0.8},
+        {-0.3, 0.4, 0.7},
+        {0.9, -0.05, 0.43},
+    }};
+    for (double metallic : {0.0, 0.35, 1.0}) {
+        for (double roughness : {0.0, 0.08, 0.25, 0.5, 0.9, 1.0}) {
+            const BrdfMaterial pbr = material(metallic, roughness, 1.5);
+            for (const Vec3d& light : directions) {
+                for (const Vec3d& view : directions) {
+                    Rgbd forward{}, reverse{};
+                    CHECK(evaluateCookTorranceGgx(
+                              pbr, normal, light, view, forward) ==
+                          MathResult::Success);
+                    CHECK(evaluateCookTorranceGgx(
+                              pbr, normal, view, light, reverse) ==
+                          MathResult::Success);
+                    CHECK(close(forward.r, reverse.r, 1.0e-12, 1.0e-11));
+                    CHECK(close(forward.g, reverse.g, 1.0e-12, 1.0e-11));
+                    CHECK(close(forward.b, reverse.b, 1.0e-12, 1.0e-11));
+                    CHECK(forward.r >= 0.0 && forward.g >= 0.0 &&
+                          forward.b >= 0.0);
+                }
+            }
+        }
+    }
+
+    Rgbd result{};
+    CHECK(evaluateCookTorranceGgx(material(0.0, 0.5, 1.5), normal,
+                                  {0, 0, 1}, {0, 0, 1}, result) ==
+          MathResult::Success);
+    const double dielectricF0 = std::pow((1.5 - 1.0) / (1.5 + 1.0), 2.0);
+    CHECK(close(dielectricF0, 0.04, 1.0e-15));
+    CHECK(evaluateCookTorranceGgx(material(0.0, 0.5, 0.9), normal,
+                                  {0, 0, 1}, {0, 0, 1}, result) ==
+          MathResult::OutOfRange);
+    CHECK(zero(result));
+    CHECK(evaluateCookTorranceGgx(
+              material(0, 0.5, 1.5,
+                       {std::numeric_limits<double>::infinity(), 0, 0}),
+              normal, {0, 0, 1}, {0, 0, 1}, result) ==
+          MathResult::NonFinite);
+    CHECK(zero(result));
+}
+
+void gaussLegendreUnitInterval(std::array<double, 64>& nodes,
+                               std::array<double, 64>& weights) {
+    constexpr uint32_t kCount = 64;
+    for (uint32_t i = 0; i < kCount / 2; ++i) {
+        double root = std::cos(kPi * (static_cast<double>(i) + 0.75) /
+                              (static_cast<double>(kCount) + 0.5));
+        double derivative = 0.0;
+        for (uint32_t iteration = 0; iteration < 32; ++iteration) {
+            double previous = 1.0;
+            double current = root;
+            for (uint32_t degree = 2; degree <= kCount; ++degree) {
+                const double next =
+                    ((2.0 * degree - 1.0) * root * current -
+                     (degree - 1.0) * previous) /
+                    degree;
+                previous = current;
+                current = next;
+            }
+            derivative = kCount * (root * current - previous) /
+                         (root * root - 1.0);
+            const double nextRoot = root - current / derivative;
+            if (std::abs(nextRoot - root) < 1.0e-15) {
+                root = nextRoot;
+                break;
+            }
+            root = nextRoot;
+        }
+        double previous = 1.0;
+        double current = root;
+        for (uint32_t degree = 2; degree <= kCount; ++degree) {
+            const double next =
+                ((2.0 * degree - 1.0) * root * current -
+                 (degree - 1.0) * previous) /
+                degree;
+            previous = current;
+            current = next;
+        }
+        derivative = kCount * (root * current - previous) /
+                     (root * root - 1.0);
+        const double weight = 1.0 /
+            ((1.0 - root * root) * derivative * derivative);
+        nodes[i] = (1.0 - root) * 0.5;
+        nodes[kCount - 1 - i] = (1.0 + root) * 0.5;
+        weights[i] = weight;
+        weights[kCount - 1 - i] = weight;
+    }
+}
+
+Rgbd integrateWhiteFurnace(const BrdfMaterial& pbr, double viewCosine) {
+    constexpr uint32_t kPhiCount = 128;
+    std::array<double, 64> nodes{};
+    std::array<double, 64> weights{};
+    gaussLegendreUnitInterval(nodes, weights);
+    const Vec3d n{0, 0, 1};
+    const Vec3d v{std::sqrt(1.0 - viewCosine * viewCosine), 0,
+                  viewCosine};
+    Rgbd integral{};
+    const double dPhi = 2.0 * kPi / kPhiCount;
+    for (uint32_t i = 0; i < nodes.size(); ++i) {
+        const double noL = nodes[i];
+        const double sinTheta = std::sqrt(1.0 - noL * noL);
+        for (uint32_t j = 0; j < kPhiCount; ++j) {
+            const double phi = (static_cast<double>(j) + 0.5) * dPhi;
+            const Vec3d l{sinTheta * std::cos(phi),
+                          sinTheta * std::sin(phi), noL};
+            Rgbd brdf{};
+            const MathResult result =
+                evaluateCookTorranceGgx(pbr, n, l, v, brdf);
+            if (result != MathResult::Success) {
+                ++failures;
+                continue;
+            }
+            const double weight = noL * weights[i] * dPhi;
+            integral.r += brdf.r * weight;
+            integral.g += brdf.g * weight;
+            integral.b += brdf.b * weight;
+        }
+    }
+    return integral;
+}
+
+void testBrdfEnergy() {
+    const Rgbd white{1, 1, 1};
+    for (double ior : {1.0, 1.5, 3.0}) {
+        for (double metallic : {0.0, 1.0}) {
+            for (double roughness : {0.25, 0.5, 1.0}) {
+                for (double viewCosine : {1.0, 0.5, 0.2}) {
+                    const Rgbd reflected = integrateWhiteFurnace(
+                        material(metallic, roughness, ior, white), viewCosine);
+                    if (reflected.r > 1.002 || reflected.g > 1.002 ||
+                        reflected.b > 1.002) {
+                        std::fprintf(stderr,
+                                     "white furnace ior=%0.2f m=%0.2f "
+                                     "r=%0.2f nv=%0.2f E=(%.9f, %.9f, "
+                                     "%.9f)\n",
+                                     ior, metallic, roughness, viewCosine,
+                                     reflected.r, reflected.g, reflected.b);
+                    }
+                    CHECK(reflected.r >= 0.0 && reflected.r <= 1.002);
+                    CHECK(reflected.g >= 0.0 && reflected.g <= 1.002);
+                    CHECK(reflected.b >= 0.0 && reflected.b <= 1.002);
+                }
+            }
+        }
+    }
+    const Rgbd lambert{0.2, 0.6, 0.9};
+    std::array<double, 64> nodes{};
+    std::array<double, 64> weights{};
+    gaussLegendreUnitInterval(nodes, weights);
+    for (double channel : {lambert.r, lambert.g, lambert.b}) {
+        double integrated = 0.0;
+        for (uint32_t i = 0; i < nodes.size(); ++i)
+            integrated += (channel / kPi) * nodes[i] * weights[i] *
+                          (2.0 * kPi);
+        CHECK(close(integrated, channel, 1.0e-13));
+    }
+}
+
+void testLocalLightMath() {
+    double attenuation = 0.0;
+    CHECK(pointSpotAttenuation(4.0, 0.1, 0.0, attenuation) ==
+          MathResult::Success);
+    const double first = attenuation;
+    CHECK(pointSpotAttenuation(8.0, 0.1, 0.0, attenuation) ==
+          MathResult::Success);
+    CHECK(close(attenuation, first * 0.25, 1.0e-15));
+    CHECK(pointSpotAttenuation(0.0, 2.0, 0.0, attenuation) ==
+          MathResult::Success);
+    CHECK(close(attenuation, 0.25, 1.0e-15));
+    CHECK(pointSpotAttenuation(2.0, 2.0, 0.0, attenuation) ==
+          MathResult::Success);
+    CHECK(close(attenuation, 0.25, 1.0e-15));
+    CHECK(pointSpotAttenuation(10.0, 0.1, 10.0, attenuation) ==
+          MathResult::Success);
+    CHECK(attenuation == 0.0);
+    CHECK(pointSpotAttenuation(-1.0, 0.1, 0.0, attenuation) ==
+          MathResult::OutOfRange);
+    CHECK(attenuation == 0.0);
+    CHECK(pointSpotAttenuation(
+              0.0, std::numeric_limits<double>::denorm_min(), 0.0,
+              attenuation) == MathResult::OutOfRange);
+
+    double cone = 0.0;
+    CHECK(spotConeResponse(0.7, 0.9, 0.7, cone) == MathResult::Success);
+    CHECK(cone == 0.0);
+    CHECK(spotConeResponse(0.9, 0.9, 0.7, cone) == MathResult::Success);
+    CHECK(cone == 1.0);
+    CHECK(spotConeResponse(0.8, 0.9, 0.7, cone) == MathResult::Success);
+    CHECK(close(cone, 0.5, 1.0e-15));
+    CHECK(spotConeResponse(0.8, 0.8, 0.8, cone) ==
+          MathResult::OutOfRange);
+}
+
+void testSphericalHarmonics() {
+    std::array<double, 9> basis{};
+    CHECK(evaluateShBasis9({0, 0, 2}, basis) == MathResult::Success);
+    CHECK(close(basis[0], 0.28209479177387814347, 1.0e-15));
+    CHECK(close(basis[2], 0.48860251190291992159, 1.0e-15));
+    CHECK(close(basis[6], 0.63078313050504001206, 1.0e-15));
+
+    Sh9Rgbd coefficients{};
+    const double constantRadiance = 2.0;
+    const double linearZRadiance = 0.5;
+    const double sqrtFourPi = std::sqrt(4.0 * kPi);
+    coefficients[0] = {constantRadiance * sqrtFourPi,
+                       constantRadiance * sqrtFourPi,
+                       constantRadiance * sqrtFourPi};
+    const double firstOrderCoefficient =
+        linearZRadiance * std::sqrt(4.0 * kPi / 3.0);
+    coefficients[2] = {firstOrderCoefficient, firstOrderCoefficient,
+                       firstOrderCoefficient};
+    Rgbd irradiance{};
+    CHECK(evaluateDiffuseIrradianceSh9(coefficients, {0, 0, 1},
+                                       irradiance) == MathResult::Success);
+    const double expectedTop = kPi * constantRadiance +
+                               2.0 * kPi / 3.0 * linearZRadiance;
+    CHECK(close(irradiance.r, expectedTop, 1.0e-13));
+    CHECK(close(irradiance.g, expectedTop, 1.0e-13));
+    CHECK(close(irradiance.b, expectedTop, 1.0e-13));
+    CHECK(evaluateDiffuseIrradianceSh9(coefficients, {0, 0, -1},
+                                       irradiance) == MathResult::Success);
+    const double expectedBottom = kPi * constantRadiance -
+                                  2.0 * kPi / 3.0 * linearZRadiance;
+    CHECK(close(irradiance.r, expectedBottom, 1.0e-13));
+    CHECK(evaluateDiffuseIrradianceSh9(coefficients, {0, 0, 0},
+                                       irradiance) ==
+          MathResult::DegenerateDirection);
+    CHECK(zero(irradiance));
+    coefficients[8].r = std::numeric_limits<double>::infinity();
+    CHECK(evaluateDiffuseIrradianceSh9(coefficients, {0, 0, 1},
+                                       irradiance) == MathResult::NonFinite);
+    CHECK(zero(irradiance));
+}
+
+void testShadowCompare() {
+    bool visible = false;
+    CHECK(compareShadowDepth(5.0, 4.999, true, 0.002, visible) ==
+          MathResult::Success);
+    CHECK(visible);
+    CHECK(compareShadowDepth(5.0, 4.999, true, 0.0, visible) ==
+          MathResult::Success);
+    CHECK(!visible);
+    CHECK(compareShadowDepth(5.0, 5.0, true, 0.0, visible) ==
+          MathResult::Success);
+    CHECK(visible);
+    CHECK(compareShadowDepth(5.0,
+                             std::numeric_limits<double>::infinity(), false,
+                             0.0, visible) == MathResult::Success);
+    CHECK(visible);
+    CHECK(compareShadowDepth(std::numeric_limits<double>::quiet_NaN(), 1.0,
+                             true, 0.0, visible) == MathResult::NonFinite);
+    CHECK(visible);
+}
+
+void testColorReferences() {
+    const auto& decodedQ16 = srgbToLinearQ16V1();
+    const auto& encodedQ16 = linearQ16ToSrgb8V1();
+    constexpr double kQ16HalfStep = 0.5 / 65535.0;
+    for (uint32_t value = 0; value <= 255; ++value) {
+        double linear = -1.0;
+        CHECK(decodeSrgb8Reference(static_cast<uint8_t>(value), linear) ==
+              MathResult::Success);
+        CHECK(close(linear, decodedQ16[value] / 65535.0,
+                    kQ16HalfStep + 1.0e-14));
+        uint8_t roundTrip = 0;
+        CHECK(encodeSrgb8Reference(linear, roundTrip) ==
+              MathResult::Success);
+        CHECK(roundTrip == value);
+    }
+
+    for (uint32_t value = 0; value < 65536; ++value) {
+        uint32_t high = 0;
+        uint32_t lowDistance = value >= decodedQ16[0]
+                                   ? value - decodedQ16[0]
+                                   : decodedQ16[0] - value;
+        uint32_t expected = 0;
+        for (uint32_t candidate = 1; candidate < 256; ++candidate) {
+            const uint32_t candidateDistance =
+                value >= decodedQ16[candidate]
+                    ? value - decodedQ16[candidate]
+                    : decodedQ16[candidate] - value;
+            if (candidateDistance < lowDistance) {
+                lowDistance = candidateDistance;
+                expected = candidate;
+            }
+        }
+        high = expected;
+        CHECK(encodedQ16[value] == high);
+    }
+
+    for (uint32_t value = 0; value < 64; ++value) {
+        const uint8_t expectedEncoded = static_cast<uint8_t>(
+            (value * 255u + 31u) / 63u);
+        CHECK(expandDac6(static_cast<uint8_t>(value)) == expectedEncoded);
+        double preciseLinear = 0.0;
+        CHECK(decodeSrgb8Reference(expectedEncoded, preciseLinear) ==
+              MathResult::Success);
+        CHECK(close(preciseLinear,
+                    decodedQ16[expectedEncoded] / 65535.0,
+                    kQ16HalfStep + 1.0e-14));
+    }
+
+    uint8_t encoded = 0;
+    CHECK(encodeSrgb8Reference(-0.01, encoded) == MathResult::OutOfRange);
+    CHECK(encodeSrgb8Reference(
+              std::numeric_limits<double>::infinity(), encoded) ==
+          MathResult::NonFinite);
+    CHECK(encodeSrgb8Reference(0.0, encoded) == MathResult::Success);
+    CHECK(encoded == 0);
+    CHECK(encodeSrgb8Reference(1.0, encoded) == MathResult::Success);
+    CHECK(encoded == 255);
+}
+
+}  // namespace
+
+int main() {
+    testLambertAndInputs();
+    testGgxReciprocity();
+    testBrdfEnergy();
+    testLocalLightMath();
+    testSphericalHarmonics();
+    testShadowCompare();
+    testColorReferences();
+    if (failures != 0)
+        return 1;
+    std::puts("lighting math: scalar, energy, SH, shadow and color checks passed");
+    return 0;
+}

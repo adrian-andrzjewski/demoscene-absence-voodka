@@ -497,23 +497,31 @@ U=255.5 selects texel 255, while bilinear sampling blends the 255/0 texels
 across the U=256 boundary. On 2026-11-20, both renderer unit tests and both P2
 and P5 scene smokes passed in the Release build.
 
-## CPU lighting contract (L2 status)
+## CPU lighting contract (L2-L3 status)
 
-`port/platform/enhanced_lighting_contract.h` now defines the enhanced-only
-V1 frame, material, light, surface, and metric-depth records. The matching
-validator rejects malformed layouts, non-finite and out-of-range fields,
-invalid tangent frames, incomplete arrays, and unstable frame-array IDs. The
-contract is not yet connected to rasterization; the current material/legacy
-shade behavior remains active. The exact renderer target does not link this
-code. See [LIGHTING_AND_SHADOWS_ARCHITECTURE.md](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#25-versioned-enhanced-lighting-contract-l2)
-for the field semantics, numeric limits, and implementation order.
+The enhanced-only V1 frame, material, light, surface, and metric-depth records
+are defined in port/platform/enhanced_lighting_contract.h. Their validator
+rejects malformed layouts, non-finite and out-of-range fields, invalid tangent
+frames, incomplete arrays, and unstable frame-array IDs.
 
-Validate the contract and the unchanged exact capture manifest with:
+L3 adds the allocation-free double scalar reference kernels in
+port/engine/core/render/lighting_math.h and .cpp. The deterministic
+renderer_lighting.math test covers Lambert and GGX BRDFs, attenuation and spot
+response, SH9 irradiance, metric shadow comparison, and palette/sRGB transfer.
+The Release math, contract, baseline-integrity, and sprite-compositor focused
+set passed 5/5 on 2026-11-29. Re-run it with:
+    ctest --test-dir port\build\Release -C Release --output-on-failure -R "^(renderer_lighting\.math|renderer_contract\.lighting|renderer_contract\.layout|renderer_contract_baseline\.integrity|software_sprite_compositor\.unit)$"
 
-```powershell
-ctest --test-dir port\build\Release -C Release --output-on-failure `
-  -R "^(renderer_contract\.lighting|renderer_contract\.layout|renderer_contract_baseline\.integrity)$"
-```
+Three repeated standalone kernel benchmark runs are recorded in
+LIGHTING_AND_SHADOWS_ARCHITECTURE.md. The benchmark's reported p95 is the
+maximum of nine samples and should not be treated as a stable percentile.
+
+Neither the V1 contract nor scalar math is connected to rasterization yet; the
+current material/legacy shade behavior remains active. No new render output or
+frame-time improvement is claimed. The exact renderer does not link these
+lighting components. See
+[LIGHTING_AND_SHADOWS_ARCHITECTURE.md](LIGHTING_AND_SHADOWS_ARCHITECTURE.md)
+for equations, measured kernel costs, and the remaining implementation gates.
 
 ## Versioned texture views and samplers
 

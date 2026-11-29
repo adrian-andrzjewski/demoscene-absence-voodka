@@ -1,0 +1,367 @@
+#include "lighting_math.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace voodka::render::lighting {
+namespace {
+
+constexpr double kSrgbDecodeThreshold = 0.04045;
+constexpr double kSrgbEncodeThreshold = 0.0031308;
+constexpr double kSrgbSlope = 12.92;
+constexpr double kSrgbOffset = 0.055;
+constexpr double kSrgbScale = 1.055;
+constexpr double kSrgbGamma = 2.4;
+
+bool finite(double value) noexcept {
+    return std::isfinite(value);
+}
+
+bool finite(const Vec3d& value) noexcept {
+    return finite(value.x) && finite(value.y) && finite(value.z);
+}
+
+bool finite(const Rgbd& value) noexcept {
+    return finite(value.r) && finite(value.g) && finite(value.b);
+}
+
+bool unitRange(const Rgbd& value) noexcept {
+    return finite(value) && value.r >= 0.0 && value.r <= 1.0 &&
+           value.g >= 0.0 && value.g <= 1.0 && value.b >= 0.0 &&
+           value.b <= 1.0;
+}
+
+MathResult normalize(Vec3d input, Vec3d& output) noexcept {
+    output = {};
+    if (!finite(input))
+        return MathResult::NonFinite;
+    const double length = std::hypot(input.x, input.y, input.z);
+    if (!finite(length))
+        return MathResult::NonFinite;
+    if (!(length > 0.0))
+        return MathResult::DegenerateDirection;
+    output = {input.x / length, input.y / length, input.z / length};
+    return MathResult::Success;
+}
+
+double dot(const Vec3d& a, const Vec3d& b) noexcept {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+double clampUnit(double value) noexcept {
+    return std::max(0.0, std::min(1.0, value));
+}
+
+MathResult normalizeTriplet(Vec3d normal, Vec3d lightDirection,
+                            Vec3d viewDirection, Vec3d& n, Vec3d& l,
+                            Vec3d& v) noexcept {
+    MathResult result = normalize(normal, n);
+    if (result != MathResult::Success)
+        return result;
+    result = normalize(lightDirection, l);
+    if (result != MathResult::Success)
+        return result;
+    return normalize(viewDirection, v);
+}
+
+bool validBrdfMaterial(const BrdfMaterial& material) noexcept {
+    return unitRange(material.base_color_linear) && finite(material.metallic) &&
+           material.metallic >= 0.0 && material.metallic <= 1.0 &&
+           finite(material.perceptual_roughness) &&
+           material.perceptual_roughness >= 0.0 &&
+           material.perceptual_roughness <= 1.0 &&
+           finite(material.index_of_refraction) &&
+           material.index_of_refraction >= 1.0 &&
+           material.index_of_refraction <= 3.0;
+}
+
+double schlickFresnel(double f0, double viewHalfCosine) noexcept {
+    const double oneMinus = 1.0 - clampUnit(viewHalfCosine);
+    const double square = oneMinus * oneMinus;
+    return f0 + (1.0 - f0) * square * square * oneMinus;
+}
+
+double ggxDistribution(double alpha, double normalHalfCosine) noexcept {
+    const double alphaSquared = alpha * alpha;
+    const double cosine = clampUnit(normalHalfCosine);
+    const double denominatorBase =
+        cosine * cosine * (alphaSquared - 1.0) + 1.0;
+    const double denominator = kPi * denominatorBase * denominatorBase;
+    return alphaSquared / denominator;
+}
+
+double correlatedSmithSpecularScale(double alpha, double normalLightCosine,
+                                   double normalViewCosine) noexcept {
+    const double noL = std::max(normalLightCosine, kMinimumCosine);
+    const double noV = std::max(normalViewCosine, kMinimumCosine);
+    const double alphaSquared = alpha * alpha;
+    const double oneMinusAlphaSquared = 1.0 - alphaSquared;
+    const double lightRoot = std::sqrt(
+        alphaSquared + oneMinusAlphaSquared * noL * noL);
+    const double viewRoot = std::sqrt(
+        alphaSquared + oneMinusAlphaSquared * noV * noV);
+    const double denominator = noL * viewRoot + noV * lightRoot;
+    return 1.0 / (2.0 * denominator);
+}
+
+double fresnelChannel(double dielectricF0, double baseColor,
+                      double metallic, double viewHalfCosine) noexcept {
+    const double mixedF0 = dielectricF0 * (1.0 - metallic) +
+                           baseColor * metallic;
+    return schlickFresnel(mixedF0, viewHalfCosine);
+}
+
+}  // namespace
+
+MathResult evaluateLambertBrdf(const Rgbd& baseColorLinear, Vec3d normal,
+                               Vec3d lightDirection, Vec3d viewDirection,
+                               Rgbd& output) noexcept {
+    output = {};
+    if (!unitRange(baseColorLinear))
+        return finite(baseColorLinear) ? MathResult::OutOfRange
+                                       : MathResult::NonFinite;
+    Vec3d n{}, l{}, v{};
+    const MathResult normalizedResult = normalizeTriplet(
+        normal, lightDirection, viewDirection, n, l, v);
+    if (normalizedResult != MathResult::Success)
+        return normalizedResult;
+    if (!(dot(n, l) > 0.0) || !(dot(n, v) > 0.0))
+        return MathResult::Success;
+    output = {baseColorLinear.r / kPi, baseColorLinear.g / kPi,
+              baseColorLinear.b / kPi};
+    return MathResult::Success;
+}
+
+MathResult evaluateCookTorranceGgx(const BrdfMaterial& material,
+                                   Vec3d normal, Vec3d lightDirection,
+                                   Vec3d viewDirection,
+                                   Rgbd& output) noexcept {
+    output = {};
+    if (!validBrdfMaterial(material)) {
+        if (!finite(material.base_color_linear) ||
+            !finite(material.metallic) ||
+            !finite(material.perceptual_roughness) ||
+            !finite(material.index_of_refraction))
+            return MathResult::NonFinite;
+        return MathResult::OutOfRange;
+    }
+
+    Vec3d n{}, l{}, v{};
+    const MathResult normalizedResult = normalizeTriplet(
+        normal, lightDirection, viewDirection, n, l, v);
+    if (normalizedResult != MathResult::Success)
+        return normalizedResult;
+    const double normalLightCosine = dot(n, l);
+    const double normalViewCosine = dot(n, v);
+    if (!(normalLightCosine > 0.0) || !(normalViewCosine > 0.0))
+        return MathResult::Success;
+
+    Vec3d halfVector{};
+    const MathResult halfResult = normalize(
+        {l.x + v.x, l.y + v.y, l.z + v.z}, halfVector);
+    if (halfResult != MathResult::Success)
+        return halfResult;
+
+    const double normalHalfCosine = clampUnit(dot(n, halfVector));
+    const double viewHalfCosine = clampUnit(dot(v, halfVector));
+    const double alpha = std::max(
+        material.perceptual_roughness * material.perceptual_roughness,
+        kMinimumGgxAlpha);
+    const double distribution = ggxDistribution(alpha, normalHalfCosine);
+    const double geometryScale = correlatedSmithSpecularScale(
+        alpha, normalLightCosine, normalViewCosine);
+    const double specularScale = distribution * geometryScale;
+    const double dielectricF0 = std::pow(
+        (material.index_of_refraction - 1.0) /
+            (material.index_of_refraction + 1.0),
+        2.0);
+
+    const double fresnel[3] = {
+        fresnelChannel(dielectricF0, material.base_color_linear.r,
+                       material.metallic, viewHalfCosine),
+        fresnelChannel(dielectricF0, material.base_color_linear.g,
+                       material.metallic, viewHalfCosine),
+        fresnelChannel(dielectricF0, material.base_color_linear.b,
+                       material.metallic, viewHalfCosine),
+    };
+    /* Diffuse energy crosses the dielectric interface in both directions.
+     * This symmetric transmission factor keeps the BRDF reciprocal while
+     * leaving metallic materials without a diffuse lobe. */
+    const double viewTransmission =
+        1.0 - schlickFresnel(dielectricF0, normalViewCosine);
+    const double lightTransmission =
+        1.0 - schlickFresnel(dielectricF0, normalLightCosine);
+    const double diffuseWeight = (1.0 - material.metallic) *
+                                 viewTransmission * lightTransmission;
+    output = {
+        material.base_color_linear.r * (1.0 - fresnel[0]) * diffuseWeight /
+                kPi +
+            fresnel[0] * specularScale,
+        material.base_color_linear.g * (1.0 - fresnel[1]) * diffuseWeight /
+                kPi +
+            fresnel[1] * specularScale,
+        material.base_color_linear.b * (1.0 - fresnel[2]) * diffuseWeight /
+                kPi +
+            fresnel[2] * specularScale,
+    };
+    if (!finite(output)) {
+        output = {};
+        return MathResult::OutOfRange;
+    }
+    return MathResult::Success;
+}
+
+MathResult pointSpotAttenuation(double distanceMeters,
+                                double sourceRadiusMeters,
+                                double rangeMeters,
+                                double& output) noexcept {
+    output = 0.0;
+    if (!finite(distanceMeters) || !finite(sourceRadiusMeters) ||
+        !finite(rangeMeters))
+        return MathResult::NonFinite;
+    if (distanceMeters < 0.0 || !(sourceRadiusMeters > 0.0) ||
+        rangeMeters < 0.0)
+        return MathResult::OutOfRange;
+    if (rangeMeters > 0.0 && distanceMeters >= rangeMeters)
+        return MathResult::Success;
+
+    const double effectiveDistance =
+        std::max(distanceMeters, sourceRadiusMeters);
+    output = 1.0 / effectiveDistance / effectiveDistance;
+    if (rangeMeters > 0.0) {
+        const double normalizedDistance = distanceMeters / rangeMeters;
+        const double square = normalizedDistance * normalizedDistance;
+        const double window = std::max(1.0 - square * square, 0.0);
+        output *= window * window;
+    }
+    if (!finite(output)) {
+        output = 0.0;
+        return MathResult::OutOfRange;
+    }
+    return MathResult::Success;
+}
+
+MathResult spotConeResponse(double cosineTheta, double innerCosine,
+                            double outerCosine,
+                            double& output) noexcept {
+    output = 0.0;
+    if (!finite(cosineTheta) || !finite(innerCosine) ||
+        !finite(outerCosine))
+        return MathResult::NonFinite;
+    if (cosineTheta < -1.0 || cosineTheta > 1.0 ||
+        innerCosine < -1.0 || innerCosine > 1.0 ||
+        outerCosine < -1.0 || outerCosine > 1.0)
+        return MathResult::OutOfRange;
+    if (!(innerCosine > outerCosine))
+        return MathResult::OutOfRange;
+    const double mu = clampUnit((cosineTheta - outerCosine) /
+                                (innerCosine - outerCosine));
+    output = mu * mu * (3.0 - 2.0 * mu);
+    return MathResult::Success;
+}
+
+MathResult evaluateShBasis9(Vec3d direction,
+                            std::array<double, 9>& output) noexcept {
+    output.fill(0.0);
+    Vec3d n{};
+    const MathResult result = normalize(direction, n);
+    if (result != MathResult::Success)
+        return result;
+    constexpr double kL00 = 0.28209479177387814347;
+    constexpr double kL1 = 0.48860251190291992159;
+    constexpr double kL2A = 1.0925484305920790705;
+    constexpr double kL20 = 0.31539156525252000603;
+    constexpr double kL22 = 0.54627421529603953527;
+    output = {
+        kL00,
+        kL1 * n.y,
+        kL1 * n.z,
+        kL1 * n.x,
+        kL2A * n.x * n.y,
+        kL2A * n.y * n.z,
+        kL20 * (3.0 * n.z * n.z - 1.0),
+        kL2A * n.x * n.z,
+        kL22 * (n.x * n.x - n.y * n.y),
+    };
+    return MathResult::Success;
+}
+
+MathResult evaluateDiffuseIrradianceSh9(const Sh9Rgbd& radianceCoefficients,
+                                        Vec3d normal,
+                                        Rgbd& output) noexcept {
+    output = {};
+    for (const Rgbd& coefficient : radianceCoefficients) {
+        if (!finite(coefficient))
+            return MathResult::NonFinite;
+    }
+    std::array<double, 9> basis{};
+    const MathResult basisResult = evaluateShBasis9(normal, basis);
+    if (basisResult != MathResult::Success)
+        return basisResult;
+    constexpr double kBand0Convolution = kPi;
+    constexpr double kBand1Convolution = 2.0 * kPi / 3.0;
+    constexpr double kBand2Convolution = kPi / 4.0;
+    for (uint32_t i = 0; i < basis.size(); ++i) {
+        const double convolution = i == 0 ? kBand0Convolution
+                                  : i <= 3 ? kBand1Convolution
+                                           : kBand2Convolution;
+        output.r += radianceCoefficients[i].r * basis[i] * convolution;
+        output.g += radianceCoefficients[i].g * basis[i] * convolution;
+        output.b += radianceCoefficients[i].b * basis[i] * convolution;
+    }
+    if (!finite(output)) {
+        output = {};
+        return MathResult::OutOfRange;
+    }
+    output.r = std::max(0.0, output.r);
+    output.g = std::max(0.0, output.g);
+    output.b = std::max(0.0, output.b);
+    return MathResult::Success;
+}
+
+MathResult compareShadowDepth(double receiverDepthMeters,
+                              double casterDepthMeters,
+                              bool casterValid,
+                              double biasMeters,
+                              bool& visible) noexcept {
+    visible = true;
+    if (!finite(receiverDepthMeters) || !finite(biasMeters) ||
+        (casterValid && !finite(casterDepthMeters)))
+        return MathResult::NonFinite;
+    if (receiverDepthMeters < 0.0 || biasMeters < 0.0 ||
+        (casterValid && casterDepthMeters < 0.0))
+        return MathResult::OutOfRange;
+    if (casterValid)
+        visible = receiverDepthMeters - biasMeters <= casterDepthMeters;
+    return MathResult::Success;
+}
+
+MathResult decodeSrgb8Reference(uint8_t encoded, double& linear) noexcept {
+    const double value = static_cast<double>(encoded) / 255.0;
+    linear = value <= kSrgbDecodeThreshold
+                 ? value / kSrgbSlope
+                 : std::pow((value + kSrgbOffset) / kSrgbScale,
+                            kSrgbGamma);
+    return finite(linear) ? MathResult::Success : MathResult::OutOfRange;
+}
+
+MathResult encodeSrgb8Reference(double linear, uint8_t& encoded) noexcept {
+    encoded = 0;
+    if (!finite(linear))
+        return MathResult::NonFinite;
+    if (linear < 0.0 || linear > 1.0)
+        return MathResult::OutOfRange;
+    const double value = linear <= kSrgbEncodeThreshold
+                             ? kSrgbSlope * linear
+                             : kSrgbScale *
+                                       std::pow(linear, 1.0 / kSrgbGamma) -
+                                   kSrgbOffset;
+    const double quantized = std::floor(value * 255.0 + 0.5);
+    if (!finite(quantized) || quantized < 0.0 || quantized > 255.0)
+        return MathResult::OutOfRange;
+    encoded = static_cast<uint8_t>(quantized);
+    return MathResult::Success;
+}
+
+}  // namespace voodka::render::lighting
