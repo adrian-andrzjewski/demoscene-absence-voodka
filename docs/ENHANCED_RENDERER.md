@@ -565,6 +565,16 @@ on every changed-palette frame still rebuilds each frame. Caller-provided mip
 metadata suppresses automatic generation and is sampled directly by trilinear,
 anisotropic, or EWA V1 filters.
 
+`enhanced_generated_mip_cache.h/.cpp` owns cached chain storage, key matching,
+frame pinning, LRU eviction, byte accounting, and cache counters. The renderer
+calls `beginFrame()` before preparing frame primitives. Preparation either pins
+an existing chain or inserts a completed chain; worker sampling then reads the
+frame-pinned levels without cache locks. Reservation and insertion receive a
+small storage-budget predicate so eviction still observes the renderer's full
+frame memory cap. Mip layout and texel generation remain in the renderer,
+where they share palette and color-space conversion code; the cache has no
+per-texel callback or sampling-path dispatch.
+
 Run the manual cache benchmark in each working space with:
 
 ```powershell
@@ -581,6 +591,14 @@ costs, and multiple active textures add work. One cached 256x256 chain occupied
 65,535 bytes in compatibility/display or 131,070 bytes in linear light. The build/test target includes
 `enhanced_renderer_bench`; use `--color-space compatibility|display|linear`
 with `--mip-cache` to compare modes.
+
+During the 2026-11-29 cache ownership extraction, the pre-change single-run
+compatibility/display/linear warm p50 values were 2.945/3.333/2.815 ms. Three
+post-change runs per mode ranged from 3.036–3.176/2.802–3.360/3.007–3.387 ms,
+respectively; cold and palette-fade timings varied more. Cache entries, build
+counts, hits, and payload bytes remained unchanged. The host variance and
+single pre-change sample do not support attributing a performance change to
+the extraction.
 
 ## Trilinear sampling
 

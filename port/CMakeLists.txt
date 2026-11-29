@@ -506,6 +506,7 @@ add_executable(enhanced_renderer_selftest
     tools/validate/enhanced_renderer_selftest.cpp
     platform/enhanced_renderer.cpp
     platform/enhanced_palette_quantizer.cpp
+    platform/enhanced_generated_mip_cache.cpp
     platform/enhanced_perspective_math.cpp
     platform/enhanced_contract_validation.cpp
     platform/enhanced_frame_budget.cpp
@@ -543,6 +544,7 @@ add_executable(aa_geometry_selftest
     tools/validate/aa_geometry_selftest.cpp
     platform/enhanced_renderer.cpp
     platform/enhanced_palette_quantizer.cpp
+    platform/enhanced_generated_mip_cache.cpp
     platform/enhanced_perspective_math.cpp
     platform/enhanced_contract_validation.cpp
     platform/enhanced_frame_budget.cpp
@@ -577,6 +579,7 @@ add_executable(enhanced_renderer_bench
     tools/validate/enhanced_renderer_bench.cpp
     platform/enhanced_renderer.cpp
     platform/enhanced_palette_quantizer.cpp
+    platform/enhanced_generated_mip_cache.cpp
     platform/enhanced_perspective_math.cpp
     platform/enhanced_contract_validation.cpp
     platform/enhanced_frame_budget.cpp
@@ -1847,6 +1850,7 @@ add_executable(water_surface_command_selftest
     tools/validate/water_surface_command_selftest.cpp
     platform/enhanced_renderer.cpp
     platform/enhanced_palette_quantizer.cpp
+    platform/enhanced_generated_mip_cache.cpp
     platform/enhanced_perspective_math.cpp
     platform/enhanced_contract_validation.cpp
     platform/enhanced_frame_budget.cpp

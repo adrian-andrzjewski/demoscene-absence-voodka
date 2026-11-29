@@ -78,6 +78,7 @@ set(VOODKA_REFERENCE_SOURCES
     bridge.cpp
     enhanced_renderer.cpp
     enhanced_palette_quantizer.cpp
+    enhanced_generated_mip_cache.cpp
     enhanced_perspective_math.cpp
     enhanced_contract_validation.cpp
     enhanced_frame_budget.cpp

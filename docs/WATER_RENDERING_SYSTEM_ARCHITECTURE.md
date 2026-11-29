@@ -2218,11 +2218,12 @@ Full regression after all commits: `ctest --test-dir port/build/Release
 -C Release --output-on-failure` passed 203/203 with three expected skips
 (`cpu_renderer.crosscheck`, `pal.repro`, `cpu_renderer.performance`).
 
-Remaining high-risk candidates (palette quantizer, generated-mip cache,
-projected sprite rasterizer, scene-input adapters, ABI wrapper section) are
-stateful or hot-path subsystems with many exact-behavior invariants. They are
-not safe incremental moves; they need dedicated interface design and their own
-validation cycles, and are deliberately deferred rather than split blindly.
+The palette quantizer and generated-mip cache have since been extracted with
+their own interfaces and validation cycles. Remaining high-risk candidates
+(projected sprite rasterizer, scene-input adapters, ABI wrapper section) are
+stateful or hot-path subsystems with exact-behavior invariants. They need
+dedicated interface design and their own validation cycles rather than blind
+splitting.
 
 ## 50. Refactoring record: filter dispatch extraction (2026-11-27)
 
@@ -2267,11 +2268,40 @@ performance claim. Ordered-dither, color-space, epoch, exact-grid, and
 cross-worker output checks remain in the renderer regression suite.
 
 The next candidates still requiring separate interface and validation work are
-the generated-mip cache, projected sprite rasterizer, scene-input adapters,
-and the C ABI wrapper region. These remain stateful or tied to rendering
-contracts, so they need their own scoped extraction cycles.
+the projected sprite rasterizer, scene-input adapters, and the C ABI wrapper
+region. These remain stateful or tied to rendering contracts, so they need
+their own scoped extraction cycles.
 
-## 52. References
+## 52. Refactoring record: generated mip cache extraction (2026-11-29)
+
+Generated-mip cache keys, chain ownership, frame pinning, LRU eviction, storage
+and payload accounting, and cache counters moved from
+[`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp) into
+[`enhanced_generated_mip_cache.h/.cpp`](../port/platform/enhanced_generated_mip_cache.h).
+Mip layout and texel generation remain renderer-owned because they use the
+renderer palette and color-space conversion paths. The cache receives a small
+storage-budget predicate at reserve/insert boundaries, preserving whole-frame
+budget enforcement without coupling cache policy to the renderer's buffer
+layout. Cache lookup and use-stamp updates remain inline; cached levels are
+immutable while pinned for worker sampling.
+
+The renderer dropped from 7,905 to 7,769 lines. The 8 MiB payload cap, 128-entry
+cap, per-frame pinning, palette-epoch keying, and cache statistics are
+unchanged. Release targets for the reference renderer, unit/geometry tests,
+benchmark, and water command oracle built. `enhanced_renderer.unit`,
+`enhanced_renderer.parallel`, `enhanced_renderer.geometry_quality`, and
+`water.surface_command` passed; the full Release unit suite passed 104/104 with
+the existing `cpu_renderer.crosscheck` skip.
+
+The cache benchmark retained its entry/build/hit/payload results. Pre-change
+warm p50 was 2.945/3.333/2.815 ms in compatibility/display/linear modes from
+one run; three post-change runs ranged 3.036–3.176/2.802–3.360/3.007–3.387 ms.
+Cold and palette-fade measurements varied substantially, so no performance
+gain or regression is attributed to this ownership change. The extracted cache
+continues to use `std::list` nodes and per-level vectors; no custom allocator
+was introduced.
+
+## 53. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

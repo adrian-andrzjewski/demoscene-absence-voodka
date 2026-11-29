@@ -13,6 +13,7 @@
 #include "enhanced_contract_validation.h"
 #include "enhanced_frame_budget.h"
 #include "enhanced_filter_dispatch.h"
+#include "enhanced_generated_mip_cache.h"
 #include "render_resource_adapter.h"
 #include "scene_geometry_policy.h"
 #include "water_renderer.h"
@@ -27,7 +28,6 @@
 #include <cstdint>
 #include <cstring>
 #include <functional>
-#include <list>
 #include <limits>
 #include <mutex>
 #include <new>
@@ -59,6 +59,12 @@ namespace perspective = voodka::enhanced::perspective;
 namespace contract = voodka::enhanced::contract;
 namespace budget = voodka::enhanced::budget;
 namespace dispatch = voodka::enhanced::dispatch;
+
+using voodka::enhanced::GeneratedMipCache;
+using voodka::enhanced::GeneratedMipCacheKey;
+using voodka::enhanced::GeneratedMipChain;
+using voodka::enhanced::GeneratedMipExtent;
+using voodka::enhanced::GeneratedMipLevel;
 
 using tiles::TileExecutor;
 using dispatch::filterBackendAvailable;
@@ -139,8 +145,6 @@ constexpr size_t kMaximumTileCount =
       kSmallestSupportedTileSize - 1) / kSmallestSupportedTileSize) *
     ((static_cast<size_t>(kLogicalHeight) * VK_ENHANCED_MAX_SCALE +
       kSmallestSupportedTileSize - 1) / kSmallestSupportedTileSize);
-constexpr size_t kGeneratedMipCacheBudgetBytes = 8u * 1024u * 1024u;
-constexpr size_t kMaximumGeneratedMipCacheEntries = 128;
 constexpr size_t kMaximumPendingLegacySprites = 64;
 constexpr uint32_t kSpriteCompositeTileSize = 32;
 constexpr uint32_t kSpriteCompositeTilesX =
@@ -229,55 +233,6 @@ constexpr uint8_t kTextureSamplingFast256Repeat = 0x02;
 constexpr uint8_t kTextureFilterTrilinear = 2;
 constexpr uint8_t kTextureFilterAnisotropic = 3;
 constexpr uint8_t kTextureFilterEwa = 4;
-
-struct GeneratedMipCacheKey {
-    uint64_t byteLength = 0;
-    uint32_t width = 0;
-    uint32_t height = 0;
-    uint32_t rowStride = 0;
-    uint32_t format = 0;
-    uint64_t textureIdentity = 0;
-    uint64_t producerPaletteEpoch = 0;
-    uint64_t rendererPaletteEpoch = 0;
-    int32_t indexOffset = 0;
-    uint32_t transformFlags = 0;
-    uint32_t wrapU = 0;
-    uint32_t wrapV = 0;
-    uint32_t colorSpace = 0;
-
-    bool operator==(const GeneratedMipCacheKey& other) const {
-        return byteLength == other.byteLength && width == other.width &&
-               height == other.height &&
-               rowStride == other.rowStride && format == other.format &&
-               textureIdentity == other.textureIdentity &&
-               producerPaletteEpoch == other.producerPaletteEpoch &&
-               rendererPaletteEpoch == other.rendererPaletteEpoch &&
-               indexOffset == other.indexOffset &&
-               transformFlags == other.transformFlags &&
-               wrapU == other.wrapU && wrapV == other.wrapV &&
-               colorSpace == other.colorSpace;
-    }
-};
-
-struct GeneratedMipExtent {
-    uint32_t width = 0;
-    uint32_t height = 0;
-};
-
-struct GeneratedMipLevel {
-    uint32_t width = 0;
-    uint32_t height = 0;
-    std::vector<uint8_t> rgb8;
-    std::vector<uint16_t> linearQ16;
-};
-
-struct GeneratedMipChain {
-    GeneratedMipCacheKey key{};
-    std::vector<GeneratedMipLevel> levels;
-    size_t payloadBytes = 0;
-    uint64_t lastUsed = 0;
-    bool pinnedThisFrame = false;
-};
 
 struct PreparedPrimitive {
     PrimitiveKind kind = PrimitiveKind::Triangle;
@@ -1566,8 +1521,7 @@ public:
         updatePaletteSnapshot(paletteSnapshot);
         framePaletteRgb6_ = paletteSnapshot;
 
-        for (GeneratedMipChain& chain : generatedMipCache_)
-            chain.pinnedThisFrame = false;
+        mipCache_.beginFrame();
 
         for (uint32_t y = 0; y < height_; ++y) {
             const uint32_t logicalY = y / rasterScale_;
@@ -3169,20 +3123,6 @@ private:
         ArithmeticFailure,
     };
 
-    static bool generatedMipChainStorageBytes(
-        const GeneratedMipChain& chain, size_t& bytes) {
-        bytes = sizeof(GeneratedMipChain);
-        if (!addStorageBytes(bytes, chain.levels.capacity(),
-                             sizeof(GeneratedMipLevel)))
-            return false;
-        for (const GeneratedMipLevel& level : chain.levels)
-            if (!addStorageBytes(bytes, level.rgb8.capacity(), sizeof(uint8_t)) ||
-                !addStorageBytes(bytes, level.linearQ16.capacity(),
-                                 sizeof(uint16_t)))
-                return false;
-        return true;
-    }
-
     FrameStoragePlan currentFrameStoragePlan() const {
         return {
             commands_.capacity(),
@@ -3258,7 +3198,7 @@ private:
                                   size_t additionalBytes = 0) const {
         size_t total = 0;
         return appendFrameStorageBytes(total, plan,
-                                       generatedMipCacheStorageBytes_, true,
+                                       mipCache_.storageBytes(), true,
                                        additionalBytes) &&
                total <= frameMemoryBudgetBytes();
     }
@@ -3267,7 +3207,7 @@ private:
         const FrameStoragePlan plan = currentFrameStoragePlan();
         size_t total = 0;
         return appendFrameStorageBytes(total, plan,
-                                       generatedMipCacheStorageBytes_, false, 0)
+                                       mipCache_.storageBytes(), false, 0)
                    ? static_cast<uint64_t>(total)
                    : 0u;
     }
@@ -3395,50 +3335,14 @@ private:
             width = width / 2 + width % 2;
             height = height / 2 + height % 2;
             const uint64_t texels = static_cast<uint64_t>(width) * height;
-            const size_t remaining = kGeneratedMipCacheBudgetBytes - payloadBytes;
+            const size_t remaining =
+                GeneratedMipCache::kPayloadBudgetBytes - payloadBytes;
             if (texels > remaining / bytesPerTexel) return false;
             const size_t levelBytes = static_cast<size_t>(texels) * bytesPerTexel;
             payloadBytes += levelBytes;
             extents[levelCount++] = {width, height};
         }
         return levelCount != 0;
-    }
-
-    uint64_t nextGeneratedMipUseStamp() {
-        if (generatedMipUseStamp_ == std::numeric_limits<uint64_t>::max()) {
-            for (GeneratedMipChain& chain : generatedMipCache_)
-                chain.lastUsed = 0;
-            generatedMipUseStamp_ = 0;
-        }
-        return ++generatedMipUseStamp_;
-    }
-
-    bool reserveGeneratedMipCacheSpace(size_t bytes,
-                                       size_t projectedAllocationBytes) {
-        if (bytes > kGeneratedMipCacheBudgetBytes) return false;
-        while (generatedMipCacheBytes_ >
-                   kGeneratedMipCacheBudgetBytes - bytes ||
-               generatedMipCache_.size() >= kMaximumGeneratedMipCacheEntries ||
-               !frameStorageWithinBudget(currentFrameStoragePlan(),
-                                         projectedAllocationBytes)) {
-            auto oldest = generatedMipCache_.end();
-            for (auto it = generatedMipCache_.begin();
-                 it != generatedMipCache_.end(); ++it) {
-                if (it->pinnedThisFrame) continue;
-                if (oldest == generatedMipCache_.end() ||
-                    it->lastUsed < oldest->lastUsed)
-                    oldest = it;
-            }
-            if (oldest == generatedMipCache_.end()) return false;
-            size_t allocationBytes = 0;
-            if (!generatedMipChainStorageBytes(*oldest, allocationBytes) ||
-                allocationBytes > generatedMipCacheStorageBytes_)
-                return false;
-            generatedMipCacheStorageBytes_ -= allocationBytes;
-            generatedMipCacheBytes_ -= oldest->payloadBytes;
-            generatedMipCache_.erase(oldest);
-        }
-        return true;
     }
 
     template<typename Component, uint32_t ColorSpace>
@@ -3544,13 +3448,8 @@ private:
             view.palette_epoch, paletteQuantizer_.paletteEpoch(), view.index_offset,
             view.transform_flags, sampler.wrap_u, sampler.wrap_v,
             options_.color_space};
-        for (GeneratedMipChain& chain : generatedMipCache_) {
-            if (!(chain.key == key)) continue;
-            chain.lastUsed = nextGeneratedMipUseStamp();
-            chain.pinnedThisFrame = true;
-            ++generatedMipCacheHits_;
-            return &chain;
-        }
+        const GeneratedMipChain* cached = mipCache_.find(key);
+        if (cached) return cached;
 
         std::array<GeneratedMipExtent, 32> extents{};
         uint32_t levelCount = 0;
@@ -3563,8 +3462,12 @@ private:
                              sizeof(GeneratedMipLevel)) ||
             !addStorageBytes(projectedAllocationBytes, payloadBytes,
                              sizeof(uint8_t)) ||
-            !reserveGeneratedMipCacheSpace(payloadBytes,
-                                           projectedAllocationBytes))
+            !mipCache_.reserveSpace(
+                payloadBytes, projectedAllocationBytes,
+                [this](size_t additionalBytes) {
+                    return frameStorageWithinBudget(
+                        currentFrameStoragePlan(), additionalBytes);
+                }))
             return nullptr;
 
         try {
@@ -3592,22 +3495,11 @@ private:
                 return nullptr;
             }
             if (!built) return nullptr;
-            candidate.lastUsed = nextGeneratedMipUseStamp();
-            candidate.pinnedThisFrame = true;
-            size_t candidateStorageBytes = 0;
-            if (!generatedMipChainStorageBytes(candidate,
-                                               candidateStorageBytes))
-                return nullptr;
-            generatedMipCache_.push_front(std::move(candidate));
-            if (!frameStorageWithinBudget(currentFrameStoragePlan(),
-                                          candidateStorageBytes)) {
-                generatedMipCache_.pop_front();
-                return nullptr;
-            }
-            generatedMipCacheStorageBytes_ += candidateStorageBytes;
-            generatedMipCacheBytes_ += payloadBytes;
-            ++generatedMipCacheBuilds_;
-            return &generatedMipCache_.front();
+            return mipCache_.insert(
+                std::move(candidate), [this](size_t additionalBytes) {
+                    return frameStorageWithinBudget(
+                        currentFrameStoragePlan(), additionalBytes);
+                });
         } catch (...) {
             // Mips are an optional quality resource. Allocation pressure must
             // not force the frame through the exact renderer or lose the base.
@@ -3618,11 +3510,7 @@ private:
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
     void getGeneratedMipCacheStats(VoodkaEnhancedMipCacheStats* stats) const {
-        if (!stats) return;
-        stats->entries = generatedMipCache_.size();
-        stats->bytes = generatedMipCacheBytes_;
-        stats->builds = generatedMipCacheBuilds_;
-        stats->hits = generatedMipCacheHits_;
+        mipCache_.getStats(stats);
     }
 #endif
 
@@ -3633,27 +3521,8 @@ private:
                                       uint32_t* componentBytes,
                                       const void** data,
                                       uint64_t* byteLength) const {
-        if (!width || !height || !componentBytes || !data || !byteLength)
-            return 0;
-        for (const GeneratedMipChain& chain : generatedMipCache_) {
-            if (chain.key.textureIdentity != textureIdentity ||
-                levelIndex >= chain.levels.size())
-                continue;
-            const GeneratedMipLevel& mip = chain.levels[levelIndex];
-            *width = mip.width;
-            *height = mip.height;
-            if (!mip.rgb8.empty()) {
-                *componentBytes = 1;
-                *data = mip.rgb8.data();
-                *byteLength = mip.rgb8.size();
-            } else {
-                *componentBytes = 2;
-                *data = mip.linearQ16.data();
-                *byteLength = mip.linearQ16.size() * sizeof(uint16_t);
-            }
-            return 1;
-        }
-        return 0;
+        return mipCache_.testGetLevel(textureIdentity, levelIndex, width,
+                                      height, componentBytes, data, byteLength);
     }
 #endif
 
@@ -7424,14 +7293,9 @@ private:
     VoodkaEnhancedEwaStatsV1 lastEwaStats_{};
 #endif
     voodka::enhanced::PaletteQuantizer paletteQuantizer_;
+    GeneratedMipCache mipCache_;
     const voodka::EnhancedFilterKernels* filterKernels_ = nullptr;
     voodka::PerspectivePairKernel perspectivePairKernel_ = nullptr;
-    std::list<GeneratedMipChain> generatedMipCache_;
-    size_t generatedMipCacheBytes_ = 0;
-    size_t generatedMipCacheStorageBytes_ = 0;
-    uint64_t generatedMipUseStamp_ = 0;
-    uint64_t generatedMipCacheBuilds_ = 0;
-    uint64_t generatedMipCacheHits_ = 0;
     std::vector<Command> commands_;
     std::vector<VoodkaWaterSurfaceCommandV1> waterCommands_;
     bool waterSubmitted_ = false;
