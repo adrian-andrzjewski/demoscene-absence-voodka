@@ -1,6 +1,7 @@
 // Optional C++ tiled renderer used by VOODKA_REFERENCE when explicitly
 // selected. The shipped VOODKA target keeps the exact assembly renderer.
 #include "enhanced_renderer.h"
+#include "enhanced_palette_quantizer.h"
 #include "demo_compatibility_abi.h"
 #include "aa_post_filter.h"
 #include "geometry_pipeline.h"
@@ -153,9 +154,6 @@ constexpr uint32_t kSpriteCompositeTileCount =
 constexpr uint64_t kSpriteBatchParallelPixelThreshold = 32768;
 constexpr size_t kSpriteBatchParallelCommandThreshold = 8;
 constexpr size_t kMaximumRendererFrameMemoryBytes = 96u * 1024u * 1024u;
-constexpr uint32_t kColorCubeSide = 32;
-constexpr size_t kColorCubeEntries =
-    static_cast<size_t>(kColorCubeSide) * kColorCubeSide * kColorCubeSide;
 constexpr int kPerspectiveBlockSize = 2;
 constexpr uint32_t kMaterialTimingSampleMask = 127;
 constexpr uint32_t kAdaptiveRefinementGrid = 16;
@@ -175,10 +173,6 @@ uint8_t normalizeVga6ToRgb8(uint8_t value) {
 
 const std::array<uint16_t, 256>& srgbToLinearQ16() {
     return voodka::render::srgbToLinearQ16V1();
-}
-
-uint8_t linearQ16ToSrgb8(uint16_t value) {
-    return voodka::render::linearQ16ToSrgb8V1()[value];
 }
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
@@ -362,33 +356,6 @@ public:
 private:
     uint64_t* destination_;
     RendererClock::time_point start_;
-};
-
-struct PaletteSearchNode {
-    uint32_t color[3]{};
-    uint32_t minimum[3]{};
-    uint32_t maximum[3]{};
-    int32_t left = -1;
-    int32_t right = -1;
-    uint16_t paletteIndex = 0;
-    uint8_t axis = 0;
-};
-
-struct PaletteExactColor {
-    uint64_t key = 0;
-    uint8_t paletteIndex = 0;
-};
-
-struct PaletteRedGroup {
-    uint32_t coordinate = 0;
-    uint16_t offset = 0;
-    uint16_t count = 0;
-};
-
-struct PaletteGroupCandidate {
-    uint32_t red = 0;
-    uint64_t greenBlueDistance = 0;
-    uint8_t paletteIndex = 0;
 };
 
 class EnhancedRenderer {
@@ -698,7 +665,7 @@ public:
             identity *= UINT64_C(1099511628211);
         }
         pending.paletteIdentity = identity;
-        pending.paletteEpoch = paletteEpoch_;
+        pending.paletteEpoch = paletteQuantizer_.paletteEpoch();
         ++pendingSpriteCount_;
         if (!activeFrame_ && expectedIndexedReady_ &&
             !pending.generic &&
@@ -856,6 +823,8 @@ public:
             (postFilterMode_ == VK_ENHANCED_POST_FILTER_FXAA &&
              mode != VK_ENHANCED_OUTPUT_RGBA8)) return 0;
         outputMode_ = mode;
+        paletteQuantizer_.setOrderedDitherEnabled(
+            mode == VK_ENHANCED_OUTPUT_ORDERED_DITHER);
         rgbaFrameReady_ = false;
         enhancedFrameReady_ = false;
         if (mode == VK_ENHANCED_OUTPUT_INDEXED) {
@@ -865,7 +834,6 @@ public:
         } else if (mode == VK_ENHANCED_OUTPUT_ORDERED_DITHER) {
             std::vector<uint8_t>().swap(rgbaOutput_);
             std::vector<uint8_t>().swap(expectedIndexedOutput_);
-            if (hasPaletteSnapshot_) rebuildDitherAmplitude();
         }
         return 1;
     }
@@ -1150,7 +1118,7 @@ public:
     }
 #endif
 
-    uint64_t paletteEpoch() const { return paletteEpoch_; }
+    uint64_t paletteEpoch() const { return paletteQuantizer_.paletteEpoch(); }
 
     uint32_t activeWorkerCount() const { return executor_.workerCount(); }
     uint32_t activeFilterBackend() const {
@@ -1187,42 +1155,10 @@ public:
     }
     void testGetPaletteEntry(uint32_t index, uint8_t displayRgb[3],
                              uint16_t linearRgb[3]) const {
-        if (index >= 256 || !displayRgb || !linearRgb) return;
-        std::copy_n(displayPalette_.data() + index * 3, 3, displayRgb);
-        std::copy_n(linearPalette_.data() + index * 3, 3, linearRgb);
+        paletteQuantizer_.testGetPaletteEntry(index, displayRgb, linearRgb);
     }
     uint32_t testVerifyPaletteQuantizer() const {
-        if (options_.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
-            for (uint32_t r = 0; r < 16; ++r)
-                for (uint32_t g = 0; g < 16; ++g)
-                    for (uint32_t b = 0; b < 16; ++b) {
-                        const uint8_t rr = static_cast<uint8_t>(r * 17);
-                        const uint8_t gg = static_cast<uint8_t>(g * 17);
-                        const uint8_t bb = static_cast<uint8_t>(b * 17);
-                        if (colorCube_[(r << 8) | (g << 4) | b] !=
-                            nearestPaletteCompatibilityExact(rr, gg, bb))
-                            return 0;
-                    }
-        } else {
-            const uint32_t maximum = options_.color_space ==
-                    VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT
-                ? 65535u : 255u;
-            for (uint32_t r = 0; r < kColorCubeSide; ++r)
-                for (uint32_t g = 0; g < kColorCubeSide; ++g)
-                    for (uint32_t b = 0; b < kColorCubeSide; ++b) {
-                        const uint32_t rr = (r * maximum + 15u) / 31u;
-                        const uint32_t gg = (g * maximum + 15u) / 31u;
-                        const uint32_t bb = (b * maximum + 15u) / 31u;
-                        const size_t cell = (static_cast<size_t>(r) << 10) |
-                                            (static_cast<size_t>(g) << 5) | b;
-                        const uint8_t expected = options_.color_space ==
-                                VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB
-                            ? nearestPaletteDisplayExact(rr, gg, bb)
-                            : nearestPaletteLinearExact(rr, gg, bb);
-                        if (highColorCube_[cell] != expected) return 0;
-                    }
-        }
-        return 1;
+        return paletteQuantizer_.testVerifyQuantizer();
     }
 #endif
 
@@ -1710,7 +1646,7 @@ public:
         if (command->version != VK_WATER_TYPES_VERSION_1 ||
             command->struct_size != VK_WATER_COMMAND_V1_SIZE ||
             (!worldPatch && !screenRect) ||
-            command->palette_epoch != paletteEpoch_ ||
+            command->palette_epoch != paletteQuantizer_.paletteEpoch() ||
             !command->field || !command->source || !command->target ||
             command->clip_left >= command->clip_right ||
             command->clip_top >= command->clip_bottom ||
@@ -1753,7 +1689,7 @@ public:
             VoodkaRenderTextureViewV1 resourceView{};
             if (!voodka::render::makeLegacyIndexedTextureViewV1(
                     material->texture0, 256u * 256u, 256u, 256u, 256u, 0,
-                    paletteEpoch_, &resourceView) ||
+                    paletteQuantizer_.paletteEpoch(), &resourceView) ||
                 !voodka::render::toEnhancedTextureViewV1(
                     &resourceView, &command.textureView)) {
                 fallbackAll();
@@ -1822,7 +1758,7 @@ public:
             VoodkaRenderTextureViewV1 resourceView{};
             if (!voodka::render::makeLegacyIndexedTextureViewV1(
                     material->texture0, 256u * 256u, 256u, 256u, 256u, 0,
-                    paletteEpoch_, &resourceView) ||
+                    paletteQuantizer_.paletteEpoch(), &resourceView) ||
                 !voodka::render::toEnhancedTextureViewV1(
                     &resourceView, &command.textureView)) {
                 fallbackAll();
@@ -2162,8 +2098,8 @@ public:
                                 waterCommands_.data(),
                                 static_cast<uint32_t>(waterCommands_.size()),
                                 color_.data(), waterWorkingData, width_,
-                                height_, pitch_, rasterScale_, palette_.data(),
-                                paletteEpoch_)) {
+                                height_, pitch_, rasterScale_, paletteQuantizer_.paletteRgb6().data(),
+                                paletteQuantizer_.paletteEpoch())) {
                             waterReady = false;
                             fallbackAll();
                         }
@@ -3173,7 +3109,7 @@ private:
         VoodkaEnhancedTextureViewV1 candidate{};
         if (!voodka::render::makeLegacyIndexedTextureViewV1(
                 pixels, byteLength, width, height, rowStride, 0,
-                paletteEpoch_, &source) ||
+                paletteQuantizer_.paletteEpoch(), &source) ||
             !voodka::render::toEnhancedTextureViewV1(&source, &candidate))
             return false;
         if (indexOffset != 0) {
@@ -3358,9 +3294,9 @@ private:
 
         contract.palette.struct_size = sizeof(contract.palette);
         contract.palette.version = VK_RENDER_PALETTE_VIEW_VERSION_1;
-        contract.palette.entries = palette_.data();
-        contract.palette.byte_length = palette_.size();
-        contract.palette.content_identity = paletteEpoch_;
+        contract.palette.entries = paletteQuantizer_.paletteRgb6().data();
+        contract.palette.byte_length = paletteQuantizer_.paletteRgb6().size();
+        contract.palette.content_identity = paletteQuantizer_.paletteEpoch();
         contract.palette.entry_count = 256;
         contract.palette.format = VK_RENDER_PALETTE_FORMAT_DAC_RGB6;
 
@@ -3388,13 +3324,13 @@ private:
             if (pixels) {
                 resourceViewReady = voodka::render::makeLegacyIndexedTextureViewV1(
                     pixels, 256u * 256u, 256u, 256u, 256u, 0,
-                    paletteEpoch_, &texture);
+                    paletteQuantizer_.paletteEpoch(), &texture);
             } else {
                 texture.struct_size = sizeof(texture);
                 texture.version = VK_RENDER_TEXTURE_VIEW_VERSION_1;
                 texture.format = VK_RENDER_PIXEL_FORMAT_INDEX8;
                 texture.flags = VK_RENDER_VIEW_FLAG_PALETTE_DEPENDENT;
-                texture.palette_epoch = paletteEpoch_;
+                texture.palette_epoch = paletteQuantizer_.paletteEpoch();
             }
 
             VoodkaRenderMaterialViewV1& material = contract.materials[i];
@@ -3420,7 +3356,7 @@ private:
         contract.frame.struct_size = sizeof(contract.frame);
         contract.frame.version = VK_RENDER_FRAME_DESC_VERSION_1;
         contract.frame.frame_id = nextSceneFrameId();
-        contract.frame.palette_epoch = paletteEpoch_;
+        contract.frame.palette_epoch = paletteQuantizer_.paletteEpoch();
         contract.frame.mod_pos = modPos;
         contract.frame.retrace_delta = retraceDelta;
         contract.frame.logical_width = VK_RENDER_WIDTH;
@@ -3605,7 +3541,7 @@ private:
         const GeneratedMipCacheKey key{
             view.byte_length, view.width, view.height,
             view.row_stride, view.format, view.palette_identity,
-            view.palette_epoch, paletteEpoch_, view.index_offset,
+            view.palette_epoch, paletteQuantizer_.paletteEpoch(), view.index_offset,
             view.transform_flags, sampler.wrap_u, sampler.wrap_v,
             options_.color_space};
         for (GeneratedMipChain& chain : generatedMipCache_) {
@@ -3807,403 +3743,20 @@ private:
     }
 
     void updatePaletteSnapshot(const std::array<uint8_t, 768>& incoming) {
-        const bool paletteChanged = !hasPaletteSnapshot_ || incoming != palette_;
-        const bool colorSpaceChanged =
-            paletteTablesColorSpace_ != options_.color_space;
-        if (!paletteChanged && !colorSpaceChanged) return;
-
-        if (paletteChanged) {
-            palette_ = incoming;
-            hasPaletteSnapshot_ = true;
-            if (paletteEpoch_ == std::numeric_limits<uint64_t>::max())
-                paletteEpoch_ = 1;
-            else
-                ++paletteEpoch_;
-            for (size_t i = 0; i < palette_.size(); ++i) {
-                const uint8_t encoded = normalizeVga6ToRgb8(palette_[i]);
-                displayPalette_[i] = encoded;
-                linearPalette_[i] = srgbToLinearQ16()[encoded];
-            }
-        }
-        rebuildPaletteSearchTree();
-
-        if (options_.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
-            for (uint32_t r = 0; r < 16; ++r) {
-                for (uint32_t g = 0; g < 16; ++g) {
-                    for (uint32_t b = 0; b < 16; ++b) {
-                        const uint8_t rr = static_cast<uint8_t>(r * 17);
-                        const uint8_t gg = static_cast<uint8_t>(g * 17);
-                        const uint8_t bb = static_cast<uint8_t>(b * 17);
-                        colorCube_[(r << 8) | (g << 4) | b] =
-                            nearestPaletteCompatibility(rr, gg, bb);
-                    }
-                }
-            }
-        } else {
-            const bool linear = options_.color_space ==
-                VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT;
-            buildHighColorCube(linear);
-        }
-
-        for (uint32_t shade = 0; shade < 16; ++shade) {
-            const double factor = 0.25 + 0.75 * shade / 15.0;
-            for (uint32_t index = 0; index < 256; ++index) {
-                if (options_.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY) {
-                    shadeMap_[shade][index] = nearestPaletteCompatibility(
-                        static_cast<uint8_t>(std::lround(palette_[index * 3 + 0] * factor)),
-                        static_cast<uint8_t>(std::lround(palette_[index * 3 + 1] * factor)),
-                        static_cast<uint8_t>(std::lround(palette_[index * 3 + 2] * factor)));
-                } else if (options_.color_space == VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB) {
-                    shadeMap_[shade][index] = nearestPaletteDisplay(
-                        static_cast<uint32_t>(std::lround(displayPalette_[index * 3 + 0] * factor)),
-                        static_cast<uint32_t>(std::lround(displayPalette_[index * 3 + 1] * factor)),
-                        static_cast<uint32_t>(std::lround(displayPalette_[index * 3 + 2] * factor)));
-                } else {
-                    shadeMap_[shade][index] = nearestPaletteLinear(
-                        static_cast<uint32_t>(std::lround(linearPalette_[index * 3 + 0] * factor)),
-                        static_cast<uint32_t>(std::lround(linearPalette_[index * 3 + 1] * factor)),
-                        static_cast<uint32_t>(std::lround(linearPalette_[index * 3 + 2] * factor)));
-                }
-            }
-        }
-        paletteTablesColorSpace_ = options_.color_space;
-        ditherAmplitudeValid_ = false;
-        if (outputMode_ == VK_ENHANCED_OUTPUT_ORDERED_DITHER)
-            rebuildDitherAmplitude();
+        paletteQuantizer_.updateSnapshot(incoming, options_.color_space);
     }
-
-    uint8_t nearestPaletteCompatibility(uint8_t r, uint8_t g, uint8_t b) const {
-        return nearestPaletteInSearchTree(r, g, b);
-    }
-
-#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
-    uint8_t nearestPaletteCompatibilityExact(uint8_t r, uint8_t g,
-                                            uint8_t b) const {
-        uint32_t bestDistance = std::numeric_limits<uint32_t>::max();
-        uint8_t bestIndex = 0;
-        for (uint32_t i = 0; i < 256; ++i) {
-            const int dr = static_cast<int>(r) - palette_[i * 3 + 0];
-            const int dg = static_cast<int>(g) - palette_[i * 3 + 1];
-            const int db = static_cast<int>(b) - palette_[i * 3 + 2];
-            const uint32_t distance = static_cast<uint32_t>(dr * dr + dg * dg + db * db);
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                bestIndex = static_cast<uint8_t>(i);
-            }
-        }
-        return bestIndex;
-    }
-#endif
-
-    uint32_t paletteSearchCoordinate(uint16_t index, uint32_t channel) const {
-        const size_t offset = static_cast<size_t>(index) * 3 + channel;
-        if (options_.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY)
-            return palette_[offset];
-        if (options_.color_space == VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT)
-            return linearPalette_[offset];
-        return displayPalette_[offset];
-    }
-
-    uint64_t paletteSearchKey(uint16_t index) const {
-        return (static_cast<uint64_t>(paletteSearchCoordinate(index, 0)) << 32) |
-               (static_cast<uint64_t>(paletteSearchCoordinate(index, 1)) << 16) |
-               paletteSearchCoordinate(index, 2);
-    }
-
-    int32_t buildPaletteSearchTree(std::array<uint16_t, 256>& indices,
-                                  size_t begin, size_t end) {
-        if (begin >= end) return -1;
-        uint32_t minimum[3]{
-            std::numeric_limits<uint32_t>::max(),
-            std::numeric_limits<uint32_t>::max(),
-            std::numeric_limits<uint32_t>::max()};
-        uint32_t maximum[3]{};
-        for (size_t i = begin; i < end; ++i) {
-            for (uint32_t channel = 0; channel < 3; ++channel) {
-                const uint32_t value = paletteSearchCoordinate(indices[i], channel);
-                minimum[channel] = std::min(minimum[channel], value);
-                maximum[channel] = std::max(maximum[channel], value);
-            }
-        }
-        uint8_t axis = 0;
-        for (uint8_t channel = 1; channel < 3; ++channel) {
-            if (maximum[channel] - minimum[channel] >
-                maximum[axis] - minimum[axis])
-                axis = channel;
-        }
-        const size_t middle = begin + (end - begin) / 2;
-        std::nth_element(indices.begin() + begin, indices.begin() + middle,
-                         indices.begin() + end,
-            [this, axis](uint16_t left, uint16_t right) {
-                const uint32_t a = paletteSearchCoordinate(left, axis);
-                const uint32_t b = paletteSearchCoordinate(right, axis);
-                return a == b ? left < right : a < b;
-            });
-
-        const int32_t nodeIndex = static_cast<int32_t>(paletteTreeNodeCount_++);
-        PaletteSearchNode& node = paletteTree_[nodeIndex];
-        node.paletteIndex = indices[middle];
-        node.axis = axis;
-        for (uint32_t channel = 0; channel < 3; ++channel) {
-            node.color[channel] = paletteSearchCoordinate(node.paletteIndex, channel);
-            node.minimum[channel] = node.color[channel];
-            node.maximum[channel] = node.color[channel];
-        }
-        const int32_t left = buildPaletteSearchTree(indices, begin, middle);
-        const int32_t right = buildPaletteSearchTree(indices, middle + 1, end);
-        paletteTree_[nodeIndex].left = left;
-        paletteTree_[nodeIndex].right = right;
-        for (uint32_t channel = 0; channel < 3; ++channel) {
-            if (left >= 0) {
-                paletteTree_[nodeIndex].minimum[channel] = std::min(
-                    paletteTree_[nodeIndex].minimum[channel],
-                    paletteTree_[left].minimum[channel]);
-                paletteTree_[nodeIndex].maximum[channel] = std::max(
-                    paletteTree_[nodeIndex].maximum[channel],
-                    paletteTree_[left].maximum[channel]);
-            }
-            if (right >= 0) {
-                paletteTree_[nodeIndex].minimum[channel] = std::min(
-                    paletteTree_[nodeIndex].minimum[channel],
-                    paletteTree_[right].minimum[channel]);
-                paletteTree_[nodeIndex].maximum[channel] = std::max(
-                    paletteTree_[nodeIndex].maximum[channel],
-                    paletteTree_[right].maximum[channel]);
-            }
-        }
-        return nodeIndex;
-    }
-
-    void rebuildPaletteSearchTree() {
-        for (uint32_t i = 0; i < paletteByRed_.size(); ++i) {
-            paletteByRed_[i] = static_cast<uint16_t>(i);
-            paletteExactColors_[i] = {paletteSearchKey(static_cast<uint16_t>(i)),
-                                      static_cast<uint8_t>(i)};
-        }
-        std::sort(paletteExactColors_.begin(), paletteExactColors_.end(),
-            [](const PaletteExactColor& left, const PaletteExactColor& right) {
-                return left.key == right.key
-                    ? left.paletteIndex < right.paletteIndex
-                    : left.key < right.key;
-            });
-        std::sort(paletteByRed_.begin(), paletteByRed_.end(),
-            [this](uint16_t left, uint16_t right) {
-                const uint32_t a = paletteSearchCoordinate(left, 0);
-                const uint32_t b = paletteSearchCoordinate(right, 0);
-                return a == b ? left < right : a < b;
-            });
-        paletteRedGroupCount_ = 0;
-        for (uint32_t begin = 0; begin < paletteByRed_.size();) {
-            uint32_t end = begin + 1;
-            const uint32_t coordinate =
-                paletteSearchCoordinate(paletteByRed_[begin], 0);
-            while (end < paletteByRed_.size() &&
-                   paletteSearchCoordinate(paletteByRed_[end], 0) == coordinate)
-                ++end;
-            PaletteRedGroup& group = paletteRedGroups_[paletteRedGroupCount_++];
-            group.coordinate = coordinate;
-            group.offset = static_cast<uint16_t>(begin);
-            group.count = static_cast<uint16_t>(end - begin);
-            begin = end;
-        }
-
-        std::array<uint16_t, 256> indices = paletteByRed_;
-        paletteTreeNodeCount_ = 0;
-        paletteTreeRoot_ = buildPaletteSearchTree(indices, 0, indices.size());
-    }
-
-    void buildHighColorCube(bool linear) {
-        const uint32_t maximum = linear ? 65535u : 255u;
-        std::array<uint32_t, kColorCubeSide> grid{};
-        for (uint32_t i = 0; i < kColorCubeSide; ++i)
-            grid[i] = (i * maximum + 15u) / 31u;
-
-        std::array<PaletteGroupCandidate, 256> candidates{};
-        for (uint32_t g = 0; g < kColorCubeSide; ++g) {
-            for (uint32_t b = 0; b < kColorCubeSide; ++b) {
-                const uint32_t queryG = grid[g];
-                const uint32_t queryB = grid[b];
-                for (uint32_t groupIndex = 0;
-                     groupIndex < paletteRedGroupCount_; ++groupIndex) {
-                    const PaletteRedGroup& group = paletteRedGroups_[groupIndex];
-                    uint64_t bestGreenBlueDistance =
-                        std::numeric_limits<uint64_t>::max();
-                    uint8_t bestPaletteIndex = 0xff;
-                    for (uint32_t member = 0; member < group.count; ++member) {
-                        const uint16_t paletteIndex =
-                            paletteByRed_[group.offset + member];
-                        const int64_t dg = static_cast<int64_t>(queryG) -
-                            paletteSearchCoordinate(paletteIndex, 1);
-                        const int64_t db = static_cast<int64_t>(queryB) -
-                            paletteSearchCoordinate(paletteIndex, 2);
-                        const uint64_t distance = static_cast<uint64_t>(dg * dg + db * db);
-                        if (distance < bestGreenBlueDistance ||
-                            (distance == bestGreenBlueDistance &&
-                             paletteIndex < bestPaletteIndex)) {
-                            bestGreenBlueDistance = distance;
-                            bestPaletteIndex = static_cast<uint8_t>(paletteIndex);
-                        }
-                    }
-                    candidates[groupIndex] = {
-                        group.coordinate, bestGreenBlueDistance, bestPaletteIndex};
-                }
-
-                for (uint32_t r = 0; r < kColorCubeSide; ++r) {
-                    const uint32_t queryR = grid[r];
-                    uint64_t bestDistance = std::numeric_limits<uint64_t>::max();
-                    uint8_t bestIndex = 0xff;
-                    for (uint32_t groupIndex = 0;
-                         groupIndex < paletteRedGroupCount_; ++groupIndex) {
-                        const PaletteGroupCandidate& candidate = candidates[groupIndex];
-                        const int64_t dr = static_cast<int64_t>(queryR) - candidate.red;
-                        const uint64_t distance = candidate.greenBlueDistance +
-                                                  static_cast<uint64_t>(dr * dr);
-                        if (distance < bestDistance ||
-                            (distance == bestDistance &&
-                             candidate.paletteIndex < bestIndex)) {
-                            bestDistance = distance;
-                            bestIndex = candidate.paletteIndex;
-                        }
-                    }
-                    const size_t cell = (static_cast<size_t>(r) << 10) |
-                                        (static_cast<size_t>(g) << 5) | b;
-                    highColorCube_[cell] = bestIndex;
-                }
-            }
-        }
-    }
-
-    void searchPaletteTree(int32_t nodeIndex, const uint32_t query[3],
-                           uint64_t& bestDistance, uint8_t& bestIndex) const {
-        if (nodeIndex < 0) return;
-        const PaletteSearchNode& node = paletteTree_[nodeIndex];
-        const int64_t dr = static_cast<int64_t>(query[0]) - node.color[0];
-        const int64_t dg = static_cast<int64_t>(query[1]) - node.color[1];
-        const int64_t db = static_cast<int64_t>(query[2]) - node.color[2];
-        const uint64_t distance = static_cast<uint64_t>(dr * dr + dg * dg + db * db);
-        if (distance < bestDistance ||
-            (distance == bestDistance && node.paletteIndex < bestIndex)) {
-            bestDistance = distance;
-            bestIndex = static_cast<uint8_t>(node.paletteIndex);
-        }
-        auto boundsDistance = [this, query](int32_t child) {
-            if (child < 0) return std::numeric_limits<uint64_t>::max();
-            uint64_t bound = 0;
-            const PaletteSearchNode& box = paletteTree_[child];
-            for (uint32_t channel = 0; channel < 3; ++channel) {
-                int64_t delta = 0;
-                if (query[channel] < box.minimum[channel])
-                    delta = static_cast<int64_t>(box.minimum[channel]) - query[channel];
-                else if (query[channel] > box.maximum[channel])
-                    delta = static_cast<int64_t>(query[channel]) - box.maximum[channel];
-                bound += static_cast<uint64_t>(delta * delta);
-            }
-            return bound;
-        };
-        const uint64_t leftBound = boundsDistance(node.left);
-        const uint64_t rightBound = boundsDistance(node.right);
-        const int32_t first = leftBound <= rightBound ? node.left : node.right;
-        const int32_t second = leftBound <= rightBound ? node.right : node.left;
-        const uint64_t firstBound = std::min(leftBound, rightBound);
-        const uint64_t secondBound = std::max(leftBound, rightBound);
-        if (firstBound <= bestDistance)
-            searchPaletteTree(first, query, bestDistance, bestIndex);
-        if (secondBound <= bestDistance)
-            searchPaletteTree(second, query, bestDistance, bestIndex);
-    }
-
-    uint8_t nearestPaletteInSearchTree(uint32_t r, uint32_t g, uint32_t b) const {
-        const uint32_t query[3]{r, g, b};
-        uint64_t bestDistance = std::numeric_limits<uint64_t>::max();
-        uint8_t bestIndex = 0xff;
-        searchPaletteTree(paletteTreeRoot_, query, bestDistance, bestIndex);
-        return bestIndex;
-    }
-
-    bool exactPaletteColor(uint32_t r, uint32_t g, uint32_t b,
-                          uint8_t& paletteIndex) const {
-        const uint64_t key = (static_cast<uint64_t>(r) << 32) |
-                             (static_cast<uint64_t>(g) << 16) | b;
-        const auto found = std::lower_bound(
-            paletteExactColors_.begin(), paletteExactColors_.end(), key,
-            [](const PaletteExactColor& color, uint64_t searchKey) {
-                return color.key < searchKey;
-            });
-        if (found == paletteExactColors_.end() || found->key != key)
-            return false;
-        paletteIndex = found->paletteIndex;
-        return true;
-    }
-
-    uint8_t nearestPaletteDisplay(uint32_t r, uint32_t g, uint32_t b) const {
-        return nearestPaletteInSearchTree(r, g, b);
-    }
-
-    uint8_t nearestPaletteLinear(uint32_t r, uint32_t g, uint32_t b) const {
-        return nearestPaletteInSearchTree(r, g, b);
-    }
-
-#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
-    uint8_t nearestPaletteDisplayExact(uint32_t r, uint32_t g, uint32_t b) const {
-        uint32_t bestDistance = std::numeric_limits<uint32_t>::max();
-        uint8_t bestIndex = 0;
-        for (uint32_t i = 0; i < 256; ++i) {
-            const int64_t dr = static_cast<int64_t>(r) - displayPalette_[i * 3 + 0];
-            const int64_t dg = static_cast<int64_t>(g) - displayPalette_[i * 3 + 1];
-            const int64_t db = static_cast<int64_t>(b) - displayPalette_[i * 3 + 2];
-            const uint32_t distance = static_cast<uint32_t>(dr * dr + dg * dg + db * db);
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                bestIndex = static_cast<uint8_t>(i);
-            }
-        }
-        return bestIndex;
-    }
-
-    uint8_t nearestPaletteLinearExact(uint32_t r, uint32_t g, uint32_t b) const {
-        uint64_t bestDistance = std::numeric_limits<uint64_t>::max();
-        uint8_t bestIndex = 0;
-        for (uint32_t i = 0; i < 256; ++i) {
-            const int64_t dr = static_cast<int64_t>(r) - linearPalette_[i * 3 + 0];
-            const int64_t dg = static_cast<int64_t>(g) - linearPalette_[i * 3 + 1];
-            const int64_t db = static_cast<int64_t>(b) - linearPalette_[i * 3 + 2];
-            const uint64_t distance = static_cast<uint64_t>(dr * dr + dg * dg + db * db);
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                bestIndex = static_cast<uint8_t>(i);
-            }
-        }
-        return bestIndex;
-    }
-#endif
 
     uint8_t colorCubeLookupCompatibility(uint8_t r, uint8_t g, uint8_t b) const {
-        const uint32_t ri = (static_cast<uint32_t>(r) * 15 + 127) / 255;
-        const uint32_t gi = (static_cast<uint32_t>(g) * 15 + 127) / 255;
-        const uint32_t bi = (static_cast<uint32_t>(b) * 15 + 127) / 255;
-        return colorCube_[(ri << 8) | (gi << 4) | bi];
+        return paletteQuantizer_.colorCubeLookupCompatibility(r, g, b);
     }
-
     uint8_t colorCubeLookupDisplay(uint32_t r, uint32_t g, uint32_t b) const {
-        const uint32_t ri = (r * 31u + 127u) / 255u;
-        const uint32_t gi = (g * 31u + 127u) / 255u;
-        const uint32_t bi = (b * 31u + 127u) / 255u;
-        return highColorCube_[(static_cast<size_t>(ri) << 10) |
-                              (static_cast<size_t>(gi) << 5) | bi];
+        return paletteQuantizer_.colorCubeLookupDisplay(r, g, b);
     }
-
     uint8_t colorCubeLookupLinear(uint32_t r, uint32_t g, uint32_t b) const {
-        const uint32_t ri = (r * 31u + 32767u) / 65535u;
-        const uint32_t gi = (g * 31u + 32767u) / 65535u;
-        const uint32_t bi = (b * 31u + 32767u) / 65535u;
-        return highColorCube_[(static_cast<size_t>(ri) << 10) |
-                              (static_cast<size_t>(gi) << 5) | bi];
+        return paletteQuantizer_.colorCubeLookupLinear(r, g, b);
     }
-
     uint8_t quantizeWorkingColor(uint32_t r, uint32_t g, uint32_t b) const {
-        return options_.color_space == VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT
-            ? colorCubeLookupLinear(r, g, b)
-            : colorCubeLookupDisplay(r, g, b);
+        return paletteQuantizer_.quantizeWorkingColor(r, g, b);
     }
 
     template<uint32_t ColorSpace>
@@ -4219,87 +3772,21 @@ private:
         }
     }
 
-    void rebuildDitherAmplitude() {
-        if (ditherAmplitudeValid_) return;
-        std::array<uint64_t, 256> nearestDistances{};
-        size_t distanceCount = 0;
-        for (uint32_t i = 0; i < 256; ++i) {
-            uint64_t nearest = std::numeric_limits<uint64_t>::max();
-            for (uint32_t j = 0; j < 256; ++j) {
-                if (i == j) continue;
-                uint64_t distance = 0;
-                for (uint32_t channel = 0; channel < 3; ++channel) {
-                    const int64_t delta = static_cast<int64_t>(
-                        paletteSearchCoordinate(static_cast<uint16_t>(i), channel)) -
-                        paletteSearchCoordinate(static_cast<uint16_t>(j), channel);
-                    distance += static_cast<uint64_t>(delta * delta);
-                }
-                if (distance != 0) nearest = std::min(nearest, distance);
-            }
-            if (nearest != std::numeric_limits<uint64_t>::max())
-                nearestDistances[distanceCount++] = nearest;
-        }
-        ditherAmplitude_ = 0;
-        if (distanceCount != 0) {
-            auto middle = nearestDistances.begin() + distanceCount / 2;
-            std::nth_element(nearestDistances.begin(), middle,
-                             nearestDistances.begin() + distanceCount);
-            const double perChannelHalfGap =
-                std::sqrt(static_cast<double>(*middle)) / (2.0 * std::sqrt(3.0));
-            const uint32_t maximum = options_.color_space ==
-                    VK_ENHANCED_COLOR_SPACE_COMPATIBILITY ? 63u :
-                options_.color_space == VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB
-                    ? 255u : 65535u;
-            ditherAmplitude_ = static_cast<uint32_t>(std::clamp(
-                std::lround(perChannelHalfGap), 0l,
-                static_cast<long>(maximum / 2u)));
-        }
-        ditherAmplitudeValid_ = true;
-    }
-
     uint8_t orderedDitherPaletteIndex(uint32_t r, uint32_t g, uint32_t b,
                                      uint32_t x, uint32_t y) const {
-        uint8_t exactIndex = 0;
-        if (exactPaletteColor(r, g, b, exactIndex)) return exactIndex;
-
-        const int32_t amplitude = static_cast<int32_t>(ditherAmplitude_);
-        const int32_t rank = kBayer8[((y & 7u) << 3) | (x & 7u)];
-        const int32_t centered = rank * 2 + 1 - 64;
-        const int32_t numerator = centered * amplitude;
-        const int32_t rounding = numerator >= 0 ? 32 : -32;
-        const int32_t offset = (numerator + rounding) / 64;
-        const uint32_t maximum = options_.color_space ==
-                VK_ENHANCED_COLOR_SPACE_COMPATIBILITY ? 63u :
-            options_.color_space == VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB ? 255u : 65535u;
-        const auto dither = [offset, maximum](uint32_t value) {
-            return static_cast<uint32_t>(std::clamp<int64_t>(
-                static_cast<int64_t>(value) + offset, 0, maximum));
-        };
-        const uint32_t ditheredR = dither(r);
-        const uint32_t ditheredG = dither(g);
-        const uint32_t ditheredB = dither(b);
-        if (options_.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY)
-            return nearestPaletteInSearchTree(ditheredR, ditheredG, ditheredB);
-        return quantizeWorkingColor(ditheredR, ditheredG, ditheredB);
+        return paletteQuantizer_.orderedDitherPaletteIndex(r, g, b, x, y);
     }
-
     uint8_t workingComponentToSrgb(uint16_t component) const {
-        if (options_.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY)
-            return normalizeVga6ToRgb8(static_cast<uint8_t>(component));
-        if (options_.color_space == VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT)
-            return linearQ16ToSrgb8(component);
-        return static_cast<uint8_t>(std::min<uint32_t>(component, 255u));
+        return paletteQuantizer_.workingComponentToSrgb(component);
     }
-
     uint32_t paletteWorkingComponent(uint8_t index, uint32_t channel) const {
-        const size_t offset = static_cast<size_t>(index) * 3 + channel;
-        if (options_.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY)
-            return palette_[offset];
-        if (options_.color_space == VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT)
-            return linearPalette_[offset];
-        return displayPalette_[offset];
+        return paletteQuantizer_.paletteWorkingComponent(index, channel);
     }
 
+    template<uint32_t ColorSpace>
+    uint32_t paletteWorkingComponentFor(uint8_t index, uint32_t channel) const {
+        return paletteQuantizer_.paletteWorkingComponent<ColorSpace>(index, channel);
+    }
     uint8_t flatShade(const VoodkaEnhancedTriangleInput& input) const {
         const auto& a = input.vertex[0];
         const auto& b = input.vertex[1];
@@ -5794,7 +5281,7 @@ private:
             const size_t logicalPixel =
                 static_cast<size_t>(groupY / 2) * frame_->width + groupX / 2;
             const Command& command = commands_[p.exactCommand];
-            const uint8_t index = shadeMap_[p.shade][
+            const uint8_t index = paletteQuantizer_.shadeMap()[p.shade][
                 static_cast<uint8_t>(command.pointColor)];
             uint16_t workingSample[3]{};
             if (!workingColor_.empty()) {
@@ -5861,7 +5348,7 @@ private:
         }
         if (stats) ++stats->shadedSamples;
         const Command& command = commands_[p.exactCommand];
-        color_[pixel] = shadeMap_[p.shade][static_cast<uint8_t>(command.pointColor)];
+        color_[pixel] = paletteQuantizer_.shadeMap()[p.shade][static_cast<uint8_t>(command.pointColor)];
         if (!workingColor_.empty()) {
             double rgb[3]{};
             const double factor = 0.25 + 0.75 * p.shade / 15.0;
@@ -5957,11 +5444,11 @@ private:
                 double rgb[3]{};
                 const double factor = 0.25 + 0.75 * shade / 15.0;
                 for (uint32_t channel = 0; channel < 3; ++channel)
-                    rgb[channel] = palette_[index * 3u + channel] * factor;
+                    rgb[channel] = paletteQuantizer_.paletteRgb6()[index * 3u + channel] * factor;
                 storeWorkingSample<VK_ENHANCED_COLOR_SPACE_COMPATIBILITY>(
                     rgb, workingOutput);
             }
-            return shadeMap_[shade][index];
+            return paletteQuantizer_.shadeMap()[shade][index];
         }
 
         const uint32_t x0 = static_cast<uint32_t>(std::floor(u)) & 255u;
@@ -5980,10 +5467,10 @@ private:
         }
         double rgb[3]{};
         for (int c = 0; c < 3; ++c) {
-            const double c00 = palette_[i00 * 3 + c];
-            const double c10 = palette_[i10 * 3 + c];
-            const double c01 = palette_[i01 * 3 + c];
-            const double c11 = palette_[i11 * 3 + c];
+            const double c00 = paletteQuantizer_.paletteRgb6()[i00 * 3 + c];
+            const double c10 = paletteQuantizer_.paletteRgb6()[i10 * 3 + c];
+            const double c01 = paletteQuantizer_.paletteRgb6()[i01 * 3 + c];
+            const double c11 = paletteQuantizer_.paletteRgb6()[i11 * 3 + c];
             const double top = c00 + (c10 - c00) * fx;
             const double bottom = c01 + (c11 - c01) * fx;
             const double factor = 0.25 + 0.75 * shade / 15.0;
@@ -5995,17 +5482,6 @@ private:
             static_cast<uint8_t>(std::clamp(std::lround(rgb[0]), 0l, 255l)),
             static_cast<uint8_t>(std::clamp(std::lround(rgb[1]), 0l, 255l)),
             static_cast<uint8_t>(std::clamp(std::lround(rgb[2]), 0l, 255l)));
-    }
-
-    template<uint32_t ColorSpace>
-    uint32_t paletteWorkingComponentFor(uint8_t index, uint32_t channel) const {
-        const size_t offset = static_cast<size_t>(index) * 3 + channel;
-        if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY)
-            return palette_[offset];
-        else if constexpr (ColorSpace == VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB)
-            return displayPalette_[offset];
-        else
-            return linearPalette_[offset];
     }
 
     template<uint32_t ColorSpace>
@@ -6700,7 +6176,7 @@ private:
                                    factor;
                 storeWorkingSample<ColorSpace>(rgb, workingOutput);
             }
-            return shadeMap_[shade][0];
+            return paletteQuantizer_.shadeMap()[shade][0];
         }
         if (texture.filter == kTextureFilterTrilinear ||
             texture.filter == kTextureFilterAnisotropic ||
@@ -6752,7 +6228,7 @@ private:
                         index, channel) * factor;
                 storeWorkingSample<ColorSpace>(rgb, workingOutput);
             }
-            return shadeMap_[shade][index];
+            return paletteQuantizer_.shadeMap()[shade][index];
         }
 
         const uint32_t x1 = texture.wrapU == VK_ENHANCED_WRAP_REPEAT
@@ -7898,10 +7374,10 @@ private:
     bool enhancedFrameReady_ = false;
     uint32_t outputMode_ = VK_ENHANCED_OUTPUT_INDEXED;
     uint32_t postFilterMode_ = VK_ENHANCED_POST_FILTER_NONE;
-    uint32_t ditherAmplitude_ = 0;
-    bool ditherAmplitudeValid_ = false;
     bool rgbaFrameReady_ = false;
     bool hasPresentPalette_ = false;
+    std::array<uint8_t, 768> presentPaletteRgb6_{};
+    std::array<uint8_t, 768> presentPaletteRgb8_{};
     bool statsEnabled_ = false;
     std::array<uint8_t, 768> framePaletteRgb6_{};
     bool expectedIndexedReady_ = false;
@@ -7947,26 +7423,9 @@ private:
     VoodkaEnhancedEwaStatsV1 frameEwaStats_{};
     VoodkaEnhancedEwaStatsV1 lastEwaStats_{};
 #endif
-    uint64_t paletteEpoch_ = 0;
-    uint32_t paletteTablesColorSpace_ = std::numeric_limits<uint32_t>::max();
-    bool hasPaletteSnapshot_ = false;
-    std::array<uint8_t, 768> palette_{};
-    std::array<uint8_t, 768> displayPalette_{};
-    std::array<uint8_t, 768> presentPaletteRgb6_{};
-    std::array<uint8_t, 768> presentPaletteRgb8_{};
-    std::array<uint16_t, 768> linearPalette_{};
-    std::array<uint8_t, 4096> colorCube_{};
-    std::array<uint8_t, kColorCubeEntries> highColorCube_{};
-    std::array<PaletteSearchNode, 256> paletteTree_{};
-    std::array<PaletteExactColor, 256> paletteExactColors_{};
-    std::array<uint16_t, 256> paletteByRed_{};
-    std::array<PaletteRedGroup, 256> paletteRedGroups_{};
-    uint32_t paletteRedGroupCount_ = 0;
-    uint32_t paletteTreeNodeCount_ = 0;
-    int32_t paletteTreeRoot_ = -1;
+    voodka::enhanced::PaletteQuantizer paletteQuantizer_;
     const voodka::EnhancedFilterKernels* filterKernels_ = nullptr;
     voodka::PerspectivePairKernel perspectivePairKernel_ = nullptr;
-    std::array<std::array<uint8_t, 256>, 16> shadeMap_{};
     std::list<GeneratedMipChain> generatedMipCache_;
     size_t generatedMipCacheBytes_ = 0;
     size_t generatedMipCacheStorageBytes_ = 0;

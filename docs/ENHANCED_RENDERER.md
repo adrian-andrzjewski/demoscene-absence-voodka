@@ -816,6 +816,24 @@ palette; switching color space rebuilds tables but does not advance the epoch.
 The V1 texture view's `palette_epoch` remains producer-owned metadata and is
 not automatically validated against the renderer epoch.
 
+`PaletteQuantizer` in
+[`enhanced_palette_quantizer.h/.cpp`](../port/platform/enhanced_palette_quantizer.h)
+owns the captured DAC palette, normalized display and linear palettes, search
+tree, quantization cubes, shade map, ordered-dither state, and palette epoch.
+The renderer updates it at frame start, before dispatching tile jobs. Its tables
+stay read-only until the next frame boundary. Frequently used component and
+cube lookups remain inline accessors, and the palette state uses fixed-size
+storage; this extraction adds no per-frame allocation or worker-side
+synchronization.
+
+The extraction was validated against the existing exhaustive grid oracle,
+indexed/truecolor and ordered-dither checks, worker determinism, geometry
+quality, and the water command path. On the Ryzen 5 3600 Release host, the
+9-sample palette-rebuild microbenchmark measured 1.885 ms p50 before and
+1.791 ms after the extraction (MAD 0.107 ms and 0.052 ms, respectively). The
+small difference is within the observed run spread and is evidence of no
+material rebuild regression, not a general speedup claim.
+
 The latest direct palette-only run on an AMD Ryzen 5 3600 Release build measured
 p50 begin-frame times of 1.845 ms (compatibility), 2.217 ms (display), and
 1.969 ms (linear) over nine palette changes. A later full benchmark run logged

@@ -2236,7 +2236,42 @@ test/benchmark setters call the module's explicit request functions.
 Validation: Release build clean, unit suite 101/101 (one expected AVX2 skip),
 and enhanced renderer, SIMD candidate, and water command gates passed.
 
-## 51. References
+## 51. Refactoring record: palette quantizer extraction (2026-11-29)
+
+The palette snapshot and its derived state were split from
+[`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp) into
+[`enhanced_palette_quantizer.h/.cpp`](../port/platform/enhanced_palette_quantizer.h).
+The new component owns raw DAC6, display RGB8 and linear Q16 palettes, the
+nearest-color search tree, compatibility and high-resolution quantization
+cubes, shade mapping, ordered-dither amplitude, and the palette epoch. The
+renderer updates it at frame start before worker dispatch; render workers only
+read the resulting fixed-size tables. Frequently used table and component
+lookups remain inline to avoid introducing per-pixel calls across the module
+boundary.
+
+`enhanced_renderer.cpp` decreased from 8,446 to 7,905 lines. The extraction
+kept the palette arithmetic and tie-breaking rules unchanged, replaced DAC
+expansion and transfer-table accesses with the existing shared color
+primitives, and added no dynamic storage or worker synchronization. CMake now
+includes the module in the reference renderer, unit and geometry oracles,
+benchmark, and water-command test.
+
+Validation on Release: `voodka_demo_reference`, `enhanced_renderer_selftest`,
+`aa_geometry_selftest`, `enhanced_renderer_bench`, and
+`water_surface_command_selftest` built. `enhanced_renderer.unit`,
+`enhanced_renderer.parallel`, `enhanced_renderer.geometry_quality`, and
+`water.surface_command` passed 4/4. The existing palette rebuild benchmark
+measured 1.885 ms p50 before and 1.791 ms after (nine samples; MAD 0.107 ms and
+0.052 ms). That is consistent with no material regression; it is not a general
+performance claim. Ordered-dither, color-space, epoch, exact-grid, and
+cross-worker output checks remain in the renderer regression suite.
+
+The next candidates still requiring separate interface and validation work are
+the generated-mip cache, projected sprite rasterizer, scene-input adapters,
+and the C ABI wrapper region. These remain stateful or tied to rendering
+contracts, so they need their own scoped extraction cycles.
+
+## 52. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)
