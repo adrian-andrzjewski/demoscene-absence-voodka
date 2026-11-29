@@ -27,6 +27,10 @@ constexpr uint32_t kMaxTickFrames = 20000;
 constexpr uint32_t kTrackerChannels = 14;
 constexpr uint32_t kPcmChannels = 2;
 constexpr uint32_t kBytesPerPcmFrame = kPcmChannels * sizeof(int16_t);
+// libxmp's frozen capture is ceil(total_time_ms * 44100 / 1000) frames.
+constexpr uint32_t kPcmCaptureTimeMs = 263429;
+constexpr uint32_t kPcmCaptureFrames = static_cast<uint32_t>(
+    (static_cast<uint64_t>(kPcmCaptureTimeMs) * 44100u + 999u) / 1000u);
 
 struct Fnv64 {
     uint64_t value = kFnvOffset;
@@ -56,6 +60,10 @@ struct Metrics {
     uint64_t tickFnv = 0;
     uint32_t pcmFrames = 0;
     uint64_t pcmFnv = 0;
+    uint32_t pcmCaptureTimeMs = 0;
+    uint32_t pcmCaptureFrames = 0;
+    uint32_t pcmTailSilenceFrames = 0;
+    uint64_t pcmCaptureFnv = 0;
     uint64_t pcmFirst1sFnv = 0;
     uint64_t pcmFirst10sFnv = 0;
     uint64_t pcmNonzero = 0;
@@ -149,6 +157,15 @@ bool compute(const std::vector<uint8_t>& module, Metrics& m) {
     Fnv64 pcmHash;
     pcmHash.add(pcm.data(), pcmBytes);
     m.pcmFnv = pcmHash.value;
+    if (mixedFrames > kPcmCaptureFrames) return false;
+    m.pcmCaptureTimeMs = kPcmCaptureTimeMs;
+    m.pcmCaptureFrames = kPcmCaptureFrames;
+    m.pcmTailSilenceFrames = kPcmCaptureFrames - mixedFrames;
+    std::vector<uint8_t> silence(
+        static_cast<size_t>(m.pcmTailSilenceFrames) * kBytesPerPcmFrame, 0);
+    Fnv64 captureHash = pcmHash;
+    captureHash.add(silence.data(), silence.size());
+    m.pcmCaptureFnv = captureHash.value;
     const size_t first1sBytes = std::min<size_t>(pcmBytes, 44100u * kBytesPerPcmFrame);
     const size_t first10sBytes = std::min<size_t>(pcmBytes, 441000u * kBytesPerPcmFrame);
     Fnv64 first1s;
@@ -189,7 +206,7 @@ std::map<std::string, uint64_t> readExpected(const char* path) {
 
 std::map<std::string, uint64_t> asMap(const Metrics& m) {
     return {
-        {"NATIVE_GOLDEN_VERSION", 1},
+        {"NATIVE_GOLDEN_VERSION", 2},
         {"MODULE_BYTES", m.moduleBytes}, {"MODULE_FNV1A64", m.moduleFnv},
         {"SUMMARY_FNV1A64", m.summaryFnv}, {"EVENT_COUNT", m.eventCount},
         {"EVENT_FNV1A64", m.eventFnv}, {"TRACE_ROWS", m.traceRows},
@@ -198,6 +215,10 @@ std::map<std::string, uint64_t> asMap(const Metrics& m) {
         {"TICK_FRAMES", m.tickFrames}, {"TICK_STATES", m.tickStates},
         {"TICK_FNV1A64", m.tickFnv}, {"PCM_DIRECT_FRAMES", m.pcmFrames},
         {"PCM_DIRECT_FNV1A64", m.pcmFnv},
+        {"PCM_CAPTURE_TIME_MS", m.pcmCaptureTimeMs},
+        {"PCM_CAPTURE_FRAMES", m.pcmCaptureFrames},
+        {"PCM_TAIL_SILENCE_FRAMES", m.pcmTailSilenceFrames},
+        {"PCM_CAPTURE_FNV1A64", m.pcmCaptureFnv},
         {"PCM_DIRECT_FIRST_1S_FNV1A64", m.pcmFirst1sFnv},
         {"PCM_DIRECT_FIRST_10S_FNV1A64", m.pcmFirst10sFnv},
         {"PCM_DIRECT_NONZERO_SAMPLES", m.pcmNonzero},
@@ -208,7 +229,8 @@ std::map<std::string, uint64_t> asMap(const Metrics& m) {
 void writeReport(const char* path, const Metrics& m) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     out << "# Captured from the project NASM audio engine after all live libxmp differential gates passed.\n"
-        << "# The independent libxmp xmp_play_buffer baseline is in libxmp_mod_baseline.txt.\n";
+        << "# The libxmp capture horizon and PCM hash are in libxmp_mod_baseline.txt.\n"
+        << "# PCM_CAPTURE_FNV1A64 hashes native PCM plus its measured zero tail.\n";
     for (const auto& [key, value] : asMap(m)) {
         if (key.find("FNV1A64") != std::string::npos)
             out << key << "=0x" << std::uppercase << std::hex << value << std::dec << '\n';
@@ -243,7 +265,11 @@ int main(int argc, char** argv) {
         std::cout << "audio_native_golden_probe: recorded events=" << metrics.eventCount
                   << " trace_rows=" << metrics.traceRows
                   << " tick_frames=" << metrics.tickFrames
-                  << " pcm_frames=" << metrics.pcmFrames << '\n';
+                  << " pcm_frames=" << metrics.pcmFrames
+                  << " capture_frames=" << metrics.pcmCaptureFrames
+                  << " trailing_silence_frames=" << metrics.pcmTailSilenceFrames
+                  << " capture_fnv=0x" << std::hex << std::uppercase
+                  << metrics.pcmCaptureFnv << std::dec << '\n';
         return 0;
     }
 
@@ -276,6 +302,7 @@ int main(int argc, char** argv) {
               << " tick_states=" << metrics.tickStates
               << " pcm_frames=" << metrics.pcmFrames
               << " pcm_fnv=0x" << std::hex << std::uppercase << metrics.pcmFnv
+              << " capture_fnv=0x" << metrics.pcmCaptureFnv
               << std::dec << '\n';
     return 0;
 }

@@ -1,11 +1,12 @@
 # Project Owned Tracker Audio: Implementation Record
 
-**Status (2026-11-28):** Both native products use the same project-owned
+**Status (2026-11-29):** Both native products use the same project-owned
 tracker, mixer, transport ring, and WASAPI service. The vendored libxmp source,
 playback path, and CMake links have been removed. The clean Release build,
 complete 197-test matrix, and beginning-to-end production playback passed on
-the validation host. Historical `xmp_play_buffer` byte parity remains a
-separate, explicitly unfulfilled Reference-host compatibility gate.
+the validation host. Raw PCM comparison confirmed the native active stream is
+byte-identical to the matching prefix of the historical `xmp_play_buffer`
+capture; the capture adds 3,694 trailing zero frames at its duration ceiling.
 
 This report is the as-built authority for the migration. The earlier proposal
 in [AUDIO_ENGINE_ARCHITECTURE.md](AUDIO_ENGINE_ARCHITECTURE.md) recommended a
@@ -79,17 +80,27 @@ presented as the same stream:
 
 | Output contract | Frames | FNV-1a 64 | Meaning |
 | --- | ---: | --- | --- |
-| libxmp `xmp_play_buffer` | 11,617,219 | `1BE9D4F5B3744B32` | Frozen historical reference-host output |
-| Native tracker and mixer | 11,613,525 | `18C7451650A7C772` | Exact product's direct-tick output; passed the libxmp tick-state/mixer differential gate |
+| libxmp `xmp_play_buffer` capture | 11,617,219 | `1BE9D4F5B3744B32` | Frozen 44.1 kHz capture to `ceil(total_time_ms * rate / 1000)` |
+| Native tracker and mixer | 11,613,525 | `18C7451650A7C772` | Active direct-tick PCM; every byte matches the same-length prefix of the libxmp capture |
+| Native PCM duration-aligned to capture | 11,617,219 | `1BE9D4F5B3744B32` | Native PCM followed by 3,694 zero frames; full capture is byte-identical |
 
-The two complete PCM buffers are **not byte-identical**. The native engine
-matches the direct-tick compatibility contract, not libxmp's separate
-`xmp_play_buffer` contract. Switching `VOODKA_REFERENCE` to the shared engine
-therefore changes audio only in that non-shipped reference composition; the
-shipped exact player's audio implementation is unchanged. If byte parity with
-the old reference-only `xmp_play_buffer` output is required, that acceptance
-criterion remains open and must be solved before claiming that specific gate
-passed.
+The initial comparison reported different frame counts because the oracle
+captures through libxmp's rounded `total_time_ms`, while the native direct-tick
+mixer returns exactly the frames described by its final tick states. To
+separate audio content from that capture horizon, I rebuilt the pre-cutover
+oracle in an isolated worktree and dumped both streams. The 46,454,100 bytes of
+native PCM match the first 46,454,100 bytes of the 46,468,876-byte libxmp
+capture exactly. The remaining 14,776 bytes (3,694 stereo frames) are all
+zero. The libxmp capture was also byte-identical with request chunks of 480,
+1,323, 2,646, and 4,096 frames, covering small packets and the old WASAPI
+buffer's half-buffer pattern.
+
+`audio.native_golden` now checks the direct native frame count and hash, then
+computes the duration-aligned hash by appending the measured silence count.
+`audio.golden_manifest` verifies that the aligned frame count and hash agree
+with the frozen libxmp report, and that the tail count equals the difference
+between the capture and active frame counts. The libxmp implementation is not
+needed to build or run these regression gates.
 
 The asset is 381,890 bytes, has 241,030 sample bytes, five forward looped
 samples, and no trailing data. The old 7,046-byte sample and 233,984-byte
@@ -146,7 +157,9 @@ runtime service allocates that much memory.
 | Release configure/build after cutover | **Passed** | `port/build.ps1 -Config Release -Test -TestSuite All` configured and rebuilt the source tree |
 | Fresh isolated Release build | **Passed** | VS2026 / vendored NASM; `D:/Temp/voodka2_audio_clean_20261128_2233`; 197 targets, 563 configured source entries |
 | Focused audio/ABI/payload/XZ tests | **Passed: 18/18** | CTest selection: native golden, manifest, parser conformance, audio module/storage contracts, XZ/VPK1/payload, ABI symbols/layout, reference isolation/startup/host, and audio dispatch/seek/lookup |
-| Full Unit + Integration + performance suite | **Passed: 194/197, 3 skipped** | Clean isolated Release tree; 104 unit and 93 non-unit tests run. Skips: AVX2-only CPU renderer checks (2) and archival OMF repro input absent (1). No failures. |
+| Focused parity, golden, and malformed-input checks | **Passed: 3/3** | `audio.native_golden`, `audio.golden_manifest`, and `audio.native_conformance` passed after adding capture-time, frame-count, aligned-hash, and tail-length checks. |
+| Full Unit + Integration + performance suite | **Passed: 194/197, 3 skipped** | Release build and full run on 2026-11-29; 472.03 s. Skips: CPU-renderer AVX2 checks (hardware AVX2/YMM state unavailable, 2) and `pal.repro` without archival P3/P4/P8 OMF inputs (1). No failures. |
+| Full finite-buffer PCM content parity | **Passed** | Raw libxmp `xmp_play_buffer` capture and native direct-tick PCM compared byte-for-byte in an isolated pre-cutover worktree; native prefix matched exactly and all 3,694 extra capture frames were zero. Repeated libxmp captures at four chunk sizes matched byte-for-byte. The native golden and manifest tests now pin the active and duration-aligned streams. |
 | Complete production playback | **Passed** | Fresh isolated `VOODKA.exe`; 17,585 timeline records, monotone frame/audio clocks, terminal ModPos `0x2803`, audio elapsed `251,220,952 us`, exit 0. Log: 11,079,684 WASAPI device frames, 0 underruns, 12,820 markers. Timeline SHA-256 `2A1B0FEA4B7E7C313DC243B4994812C0502C56C9AED1FD6DCF2CA63ADAD61F10`. |
 | Executable-only package verification | **Passed** | `verify_production.ps1 -Config Release -PackageRun -FullRun -PackageRepeats 3`; three P4 package smokes and full natural playback passed. Verifier reported 17,650 records and terminal ModPos `0x2803`. |
 | Fresh COFF and PE dependency boundary | **Passed** | Regenerated object report shows Reference `audio_native.obj` calling Demo-owned audio backend symbols; both fresh executables have no libxmp/xmp imports. `abi.demo_reference_isolation` passes in both clean and primary build trees. |
@@ -166,7 +179,7 @@ underruns/fill errors, and whether the machine's WASAPI endpoint was available.
 | Internalize the XZ decoder | **Done** | `port/engine/core/assets/xz`; XZ decode, embedded payload, and VPK1 tests passed |
 | Switch reference playback to shared project engine | **Done** | `audio_native.cpp`; selector and duplicate libxmp runtime removed |
 | Remove libxmp source, probes, and residual current build links | **Done** | Vendored source tree and seven obsolete C++ programs deleted; fresh CMake inventory, Reference COFF report, isolation test, and clean Release build show no linked dependency |
-| Preserve full `xmp_play_buffer` byte parity | **Not met / explicitly limited** | Historical reference stream differs from direct-tick production PCM; see table above |
+| Preserve full `xmp_play_buffer` PCM content | **Done** | Exact native active-stream prefix plus verified zero tail reproduces the full frozen capture; native golden and manifest tests pin both contracts |
 | Verify audio endpoint, pause/seek, all scenes, and complete playback | **Passed on this host** | Full matrix includes live WASAPI control/seek/stress/long-run, eight-scene rendering, Reference audio self-checks, and clean full production run with zero underruns |
 | Record final clean build and dependency scan | **Done** | Clean Release build, regenerated target/CTest and COFF reports, PE import scan, and active build/source scan are recorded above |
 
@@ -174,10 +187,10 @@ underruns/fill errors, and whether the machine's WASAPI endpoint was available.
 
 - The existing engine uses O(n) sequential replay for deep seeks; measured
   terminal replay p95 is 20.392 ms, above a 70 Hz frame budget.
-- The old libxmp `xmp_play_buffer` stream is preserved as a reference record,
-  but does not match the native direct-tick PCM stream byte-for-byte. Exact
-  product output is preserved because that product already used the native
-  engine; old reference-host PCM parity is not established.
+- The direct native stream ends at the track's final tick, while the frozen
+  `xmp_play_buffer` capture includes 3,694 trailing zero frames from its
+  `total_time_ms` capture window. Tests compare both the active stream and the
+  duration-aligned finite capture explicitly.
 - Endpoint evidence applies to the validation host and current Windows device;
   it does not qualify other hardware or operating-system configurations.
 - XM and other tracker formats, device-loss recovery, and keyframe seek are

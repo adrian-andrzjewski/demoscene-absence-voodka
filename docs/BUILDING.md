@@ -552,14 +552,18 @@ auto-close. These are per-scene startup/presentation smoke checks; they do not
 replace a full-timeline transition run.
 `audio.native_golden` checks the project-owned parser, event decode, row/tick
 trace, voices, mixer, and full direct-tick S16 stream against the checked-in
-native report: 11,613,525 frames with FNV-1a `18C7451650A7C772`.
-`audio.golden_manifest` verifies the SHA-256 checksums for the native report
-and the frozen historical libxmp report. The historical libxmp
-`xmp_play_buffer` output is 11,617,219 frames with FNV-1a
-`1BE9D4F5B3744B32`; it is a separate API stream and is not byte-identical to
-the native direct-tick output. Before removal, the parser, row, event, voice,
-tick, and direct-tick mixer checks were run live against libxmp and passed.
-Their old libxmp-linked probes are no longer part of the build.
+native report: 11,613,525 frames with FNV-1a `18C7451650A7C772`. It also
+computes a duration-aligned hash by appending the frozen capture's 3,694 zero
+tail frames, then checks that hash against the historical libxmp
+`xmp_play_buffer` report:
+11,617,219 frames with FNV-1a `1BE9D4F5B3744B32`. A raw comparison found the
+native active stream byte-identical to the capture prefix; the remaining
+capture bytes are zero. `audio.golden_manifest` verifies report checksums and
+cross-report frame/hash consistency. Libxmp was also rendered with 480, 1,323,
+2,646, and 4,096-frame requests; all four captures were byte-identical.
+Before removal, the parser, row, event, voice, tick, and direct-tick mixer
+checks were run live against libxmp and passed. Their old libxmp-linked probes
+are no longer part of the build.
 `audio.native_conformance` runs the 2,195-case guarded malformed-input and
 repeat-parse determinism corpus. `engine.audio_module_contract` and
 `engine.audio_storage` cover the supported profile, bounded storage, and
