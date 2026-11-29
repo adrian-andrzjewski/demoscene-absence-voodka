@@ -34,6 +34,9 @@ extern vk_persp
 extern vk_tm_face
 extern vk_enhanced_prepare_mesh_clip_outcodes_v1
 extern vk_enhanced_submit_triangle_v3
+extern vk_enhanced_prepare_p2_world_normals_v1
+extern vk_enhanced_submit_p2_lighting_triangle_v1
+extern vk_enhanced_p2_attribute_failure_v1
 extern vk_enhanced_submit_point
 
 ; Mutable draw state and the current triangle are aliases into the worker.
@@ -134,6 +137,26 @@ pz_common:
         mov     ebx, [r13 + 60]
         lea     rax, [rax + rbx]
         mov     [pz_copy], rax
+
+        ; P2's enhanced input gets true 3D normals derived from the indexed
+        ; mesh. The legacy PHONG vectors only feed environment-map UVs.
+        cmp     dword [rbp + P2D_LIGHTING_ENABLED], 0
+        je      .p2_lighting_ready
+        cmp     dword [r13], 0
+        jne     .prepare_p2_world_normals
+        mov     dword [rbp + P2D_LIGHTING_ENABLED], 0
+        jmp     .p2_lighting_ready
+.prepare_p2_world_normals:
+        mov     rcx, [rbp + P2D_WORKER]
+        mov     rdx, [rbp + P2D_BASE]
+        mov     r8d, r9d
+        call    vk_enhanced_prepare_p2_world_normals_v1
+        test    eax, eax
+        jnz     .p2_lighting_ready
+        mov     rcx, [rbp + P2D_WORKER]
+        call    vk_enhanced_p2_attribute_failure_v1
+        mov     dword [rbp + P2D_LIGHTING_ENABLED], 0
+.p2_lighting_ready:
 
         ; Camera-space positions are shared by the indexed face table. Build
         ; six-plane outcodes once per transformed vertex in worker-local
@@ -276,6 +299,7 @@ pz_walk:
         ; face index from order table
         mov     r15, [pz_order]
         mov     ebx, [r15]              ; = face index
+        mov     [rbp + P2D_CURRENT_FACE], ebx
         add     qword [pz_order], 4
         lea     edx, [rbx + rbx*2]      ; *3
         shl     edx, 2                  ; *12 byte offset into aFaces
@@ -287,14 +311,17 @@ pz_walk:
 
         ; ---- vertex 0 ----
         mov     ebx, [r14 + r12]
+        mov     [rbp + P2D_FACE_VERTEX_INDICES + 0], ebx
         mov     rcx, 0
         call    pz_vertex
         ; ---- vertex 1 ----
         mov     ebx, [r14 + r12 + 4]
+        mov     [rbp + P2D_FACE_VERTEX_INDICES + 4], ebx
         mov     rcx, 1
         call    pz_vertex
         ; ---- vertex 2 ----
         mov     ebx, [r14 + r12 + 8]
+        mov     [rbp + P2D_FACE_VERTEX_INDICES + 8], ebx
         mov     rcx, 2
         call    pz_vertex
 
@@ -378,7 +405,37 @@ pz_walk:
         lea     rdx, [rbp + P2D_TRIANGLE]
         mov     r8, [rbp + P2D_MATERIAL]
         lea     r9, [rbp + P2D_ENHANCED_INPUT]
+        cmp     dword [rbp + P2D_LIGHTING_ENABLED], 0
+        je      .submit_triangle_v3
+        lea     r10, [rbp + P2D_LIGHTING_TRIANGLE]
+        mov     dword [r10 + P2LT_SIZE], P2LT_BYTES
+        mov     dword [r10 + P2LT_VERSION], VK_ENHANCED_P2_LIGHTING_TRIANGLE_VERSION_1
+        mov     eax, [rbp + P2D_FACE_VERTEX_INDICES + 0]
+        mov     [r10 + P2LT_VERTEX_INDEX + 0], eax
+        mov     eax, [rbp + P2D_FACE_VERTEX_INDICES + 4]
+        mov     [r10 + P2LT_VERTEX_INDEX + 4], eax
+        mov     eax, [rbp + P2D_FACE_VERTEX_INDICES + 8]
+        mov     [r10 + P2LT_VERTEX_INDEX + 8], eax
+        mov     dword [r10 + P2LT_RESERVED], 0
+        mov     rax, [rbp + P2D_INSTANCE_ID]
+        mov     [r10 + P2LT_INSTANCE_ID], rax
+        mov     rdx, rax
+        shl     rdx, 32
+        mov     eax, [rbp + P2D_CURRENT_FACE]
+        inc     eax
+        or      rdx, rax
+        mov     [r10 + P2LT_PRIMITIVE_ID], rdx
+        mov     qword [r10 + P2LT_GEOMETRY_REVISION], 1
+        mov     [rsp + 0x20], r10
+        mov     rcx, [rbp + P2D_WORKER]
+        lea     rdx, [rbp + P2D_TRIANGLE]
+        mov     r8, [rbp + P2D_MATERIAL]
+        lea     r9, [rbp + P2D_ENHANCED_INPUT]
+        call    vk_enhanced_submit_p2_lighting_triangle_v1
+        jmp     .submitted
+.submit_triangle_v3:
         call    vk_enhanced_submit_triangle_v3
+.submitted:
         jmp     .next
 .notdrawn:
         mov     rdi, [pz_rec]

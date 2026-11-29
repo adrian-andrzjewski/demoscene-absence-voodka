@@ -31,6 +31,8 @@ enum {
     VK_ENHANCED_TRIANGLE_INPUT_VERSION_2 = 2,
     VK_ENHANCED_TRIANGLE_INPUT_V2_SIZE = 80,
     VK_ENHANCED_TRIANGLE_INPUT_FLAG_CLIP_OUTCODES = 1,
+    VK_ENHANCED_P2_LIGHTING_TRIANGLE_VERSION_1 = 1,
+    VK_ENHANCED_P2_LIGHTING_TRIANGLE_V1_SIZE = 48,
     VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED = 0,
     VK_ENHANCED_SCENE_INPUT_MODE_CAMERA = 1,
     VK_ENHANCED_CAMERA_PROJECTION_VERSION_1 = 1,
@@ -230,6 +232,20 @@ typedef struct VoodkaEnhancedTriangleInputV2 {
     uint32_t vertex_outcodes[3];
     uint32_t reserved;
 } VoodkaEnhancedTriangleInputV2;
+
+/* P2's world adapter pairs the camera-space V2 triangle with the source mesh
+ * indices and stable identity needed to build LightingTriangleV1. The world
+ * positions and smooth normals are read from bounded worker scratch during
+ * this synchronous call; no pointer escapes into the frame command list. */
+typedef struct VoodkaEnhancedP2LightingTriangleV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t vertex_index[3];
+    uint32_t reserved;
+    uint64_t instance_id;
+    uint64_t primitive_id;
+    uint64_t geometry_revision;
+} VoodkaEnhancedP2LightingTriangleV1;
 
 /* Camera-space contract for scenes that currently narrow projected XY to
  * integer screen coordinates before enhanced submission. camera_z remains in
@@ -836,6 +852,32 @@ void vk_enhanced_submit_triangle_v3(
     const VoodkaRenderTriangle* exact_triangle,
     const VoodkaRenderMaterial* material,
     const VoodkaEnhancedTriangleInputV2* input);
+/* Generic camera-space geometry plus validated world-space lighting data.
+ * V1 lighting attributes are copied synchronously and clipped/interpolated
+ * with the camera triangle. */
+void vk_enhanced_submit_lighting_triangle_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exact_triangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedTriangleInputV2* camera_input,
+    const VoodkaEnhancedLightingTriangleV1* lighting_input);
+/* P2 mesh adapter. prepare_p2_world_normals computes area-weighted smooth
+ * normals into worker scratch from the already captured per-vertex world
+ * positions and the object's indexed face table. Vertices used only by
+ * degenerate faces carry a zero sentinel; submit_p2_lighting accepts that
+ * sentinel only when the corresponding camera-space triangle is also
+ * degenerate, then submits geometry without lighting attributes. */
+uint32_t vk_enhanced_prepare_p2_world_normals_v1(
+    VoodkaRenderWorkerContext* worker, const uint8_t* arena_base,
+    uint32_t object_offset);
+void vk_enhanced_submit_p2_lighting_triangle_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exact_triangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedTriangleInputV2* camera_input,
+    const VoodkaEnhancedP2LightingTriangleV1* lighting_input);
+void vk_enhanced_p2_attribute_failure_v1(
+    VoodkaRenderWorkerContext* worker);
 void vk_enhanced_submit_point(VoodkaRenderWorkerContext* worker,
                               const int32_t camera_xyz[3],
                               const int32_t screen_xy[2], uint32_t color);
@@ -844,6 +886,41 @@ void vk_enhanced_end_frame(VoodkaRenderFrameContext* frame,
 
 #ifdef __cplusplus
 }
+
+static_assert(sizeof(VoodkaEnhancedP2LightingTriangleV1) ==
+              VK_ENHANCED_P2_LIGHTING_TRIANGLE_V1_SIZE);
+static_assert(offsetof(VoodkaEnhancedP2LightingTriangleV1, vertex_index) == 8);
+static_assert(offsetof(VoodkaEnhancedP2LightingTriangleV1, instance_id) == 24);
+static_assert(offsetof(VoodkaEnhancedP2LightingTriangleV1, primitive_id) == 32);
+static_assert(offsetof(VoodkaEnhancedP2LightingTriangleV1,
+                       geometry_revision) == 40);
+
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+typedef struct VoodkaEnhancedLightingSampleTestV1 {
+    uint32_t valid;
+    uint32_t reserved;
+    float position_world_m[3];
+    float normal_world[3];
+    float view_depth_m;
+    uint32_t reserved2;
+    uint64_t primitive_id;
+} VoodkaEnhancedLightingSampleTestV1;
+
+extern "C" {
+int vk_enhanced_test_capture_lighting_samples(int enabled);
+uint32_t vk_enhanced_test_get_lighting_sample(
+    uint32_t x, uint32_t y, VoodkaEnhancedLightingSampleTestV1* sample);
+}
+static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
+                       position_world_m) == 8);
+static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
+                       normal_world) == 20);
+static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
+                       view_depth_m) == 32);
+static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
+                       primitive_id) == 40);
+static_assert(sizeof(VoodkaEnhancedLightingSampleTestV1) == 48);
+#endif
 
 static_assert(sizeof(VoodkaEnhancedRendererOptions) == 24);
 static_assert(sizeof(VoodkaWaterRuntimeConfigV1) == VK_WATER_RUNTIME_CONFIG_V1_SIZE);

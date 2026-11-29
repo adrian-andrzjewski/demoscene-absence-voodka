@@ -1,6 +1,7 @@
 #include "enhanced_renderer_test_support.h"
 #include "geometry_pipeline.h"
 #include "scene_geometry_policy.h"
+#include "engine_memory_abi.h"
 #include "demo_render_contract.h"
 #include "demo_compatibility_abi.h"
 
@@ -10,6 +11,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <string>
@@ -1121,13 +1123,733 @@ bool testDepthReorderedSceneMaterials() {
                  "camera input mode was not restored after material tests");
 }
 
+bool testP2LightingAttributeAdapter() {
+    RendererStatsScope statsScope;
+    setGrayPalette();
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    const std::vector<uint8_t> texture(256u * 256u, 73);
+    std::array<uint64_t, VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> textureBases{};
+    textureBases.fill(reinterpret_cast<uintptr_t>(texture.data()));
+    Surface surface(5);
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0 &&
+                   vk_enhanced_configure_aa_v1(&aaConfig) != 0 &&
+                   vk_enhanced_configure(&config) != 0 &&
+                   vk_enhanced_test_capture_lighting_samples(1) != 0,
+               "P2 lighting adapter setup",
+               "renderer or attribute capture configuration failed"))
+        return false;
+    struct CaptureReset {
+        ~CaptureReset() { vk_enhanced_test_capture_lighting_samples(0); }
+    } captureReset;
+    if (!check(vk_enhanced_begin_scene_frame_v1(
+                   &surface.frame, surface.worker.get(), VK_RENDER_SCENE_P2,
+                   0x0400, 1, textureBases.data(),
+                   static_cast<uint32_t>(textureBases.size()),
+                   &vk_vr_world_profile_p2) == 1,
+               "P2 lighting adapter frame",
+               "the P2 scene-frame contract was rejected"))
+        return false;
+
+    constexpr uint32_t kObjectOffset = 0x1000;
+    constexpr uint32_t kFaceOffset = 0x2000;
+    std::vector<uint8_t> arena(ENGINE_MEMORY_ARENA_SIZE_BYTES, 0);
+    constexpr std::array<std::array<int32_t, 3>, 3> positions{{
+        {{-32, -24, 2992}}, {{32, -24, 2992}}, {{0, 24, 2992}}}};
+    constexpr std::array<uint32_t, 6> faces{{0, 1, 2, 0, 2, 1}};
+    constexpr uint32_t vertexCount = 3;
+    constexpr uint32_t faceCount = 2;
+    std::memcpy(arena.data() + kObjectOffset + 4, &vertexCount,
+                sizeof(vertexCount));
+    std::memcpy(arena.data() + kObjectOffset + 8, &faceCount,
+                sizeof(faceCount));
+    std::memcpy(arena.data() + kObjectOffset + 40, &kFaceOffset,
+                sizeof(kFaceOffset));
+    std::memcpy(arena.data() + kFaceOffset, faces.data(), sizeof(faces));
+    auto* worldHeader = surface.worker->scratch + RWS_P2_WORLD_POSITIONS;
+    std::memcpy(worldHeader + P2W_COUNT, &vertexCount, sizeof(vertexCount));
+    const uint32_t worldStatus = 1;
+    std::memcpy(worldHeader + P2W_STATUS, &worldStatus, sizeof(worldStatus));
+    auto* capturedPositions = reinterpret_cast<int32_t*>(
+        worldHeader + P2W_POSITIONS);
+    for (size_t vertex = 0; vertex < positions.size(); ++vertex)
+        std::copy(positions[vertex].begin(), positions[vertex].end(),
+                  capturedPositions + vertex * 3u);
+    if (!check(vk_enhanced_prepare_p2_world_normals_v1(
+                   surface.worker.get(), arena.data(), kObjectOffset) == 1,
+               "P2 indexed mesh normals",
+               "valid indexed world geometry with a cancelling smooth normal did not produce normals"))
+        return false;
+    const auto* worldNormals = reinterpret_cast<const double*>(
+        surface.worker->scratch + RWS_P2_WORLD_NORMALS);
+    for (size_t vertex = 0; vertex < positions.size(); ++vertex) {
+        if (!check(std::abs(worldNormals[vertex * 3u + 0u]) < 1.0e-12 &&
+                       std::abs(worldNormals[vertex * 3u + 1u]) < 1.0e-12 &&
+                       std::abs(worldNormals[vertex * 3u + 2u] - 1.0) <
+                           1.0e-12,
+                   "P2 indexed mesh normals",
+                   "area-weighted face normal or winding differs"))
+            return false;
+    }
+
+    VoodkaEnhancedTriangleInputV2 camera{};
+    camera.struct_size = sizeof(camera);
+    camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+    camera.vertex[0] = {-32, -24, 32, 0};
+    camera.vertex[1] = {32, -24, 32, 0};
+    camera.vertex[2] = {0, 24, 32, 0};
+    VoodkaEnhancedP2LightingTriangleV1 p2Lighting{};
+    p2Lighting.struct_size = sizeof(p2Lighting);
+    p2Lighting.version = VK_ENHANCED_P2_LIGHTING_TRIANGLE_VERSION_1;
+    p2Lighting.vertex_index[0] = 0;
+    p2Lighting.vertex_index[1] = 1;
+    p2Lighting.vertex_index[2] = 2;
+    p2Lighting.instance_id = 7;
+    p2Lighting.primitive_id = (p2Lighting.instance_id << 32) | 1u;
+    p2Lighting.geometry_revision = 1;
+    VoodkaRenderMaterial material{};
+    material.texture0 = texture.data();
+    VoodkaRenderTriangle exactTriangle{};
+    exactTriangle.material_index = 0;
+    exactTriangle.flags = 1;
+    vk_enhanced_submit_p2_lighting_triangle_v1(
+        surface.worker.get(), &exactTriangle, &material, &camera, &p2Lighting);
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+
+    VoodkaEnhancedLightingSampleTestV1 sample{};
+    VoodkaEnhancedRendererStats stats{};
+    VoodkaEnhancedGeometryProfileV1 geometryStats{};
+    VoodkaEnhancedVisibilityStatsV1 visibilityStats{};
+    const bool sampleRead =
+        vk_enhanced_test_get_lighting_sample(160, 100, &sample) != 0;
+    const bool statsRead = vk_enhanced_get_last_stats(&stats) != 0;
+    const bool geometryStatsRead =
+        vk_enhanced_get_last_geometry_profile_v1(&geometryStats) != 0;
+    const bool visibilityStatsRead =
+        vk_enhanced_get_last_visibility_stats_v1(&visibilityStats) != 0;
+    const double expectedWorldX =
+        (160.5 - 160.0) * 2992.0 / 185.0 /
+        VK_ENHANCED_P2_SOURCE_UNITS_PER_METER;
+    const bool valid = sampleRead && sample.valid == 1 &&
+                   sample.primitive_id == p2Lighting.primitive_id &&
+                   std::abs(sample.position_world_m[0] - expectedWorldX) <
+                       6.0e-4 &&
+                   std::abs(sample.position_world_m[2] - 187.0f) < 1.0e-6f &&
+                   std::abs(sample.normal_world[2] - 1.0f) < 1.0e-6f &&
+                   std::abs(sample.view_depth_m - 187.0f) < 1.0e-6f &&
+                   statsRead && stats.primitive_count == 1 &&
+                   stats.fallback == 0 && surface.at(160, 100) != 5 &&
+                   surface.guardsIntact();
+    if (!valid)
+        std::fprintf(stderr,
+            "[enhanced_renderer] P2 sample read=%u valid=%u id=%llu xyz=(%.7f,%.7f,%.7f) normal=(%.7f,%.7f,%.7f) depth=%.7f statsRead=%u primitives=%llu fallback=%llu pixel=%u guards=%u expectedX=%.7f\n",
+            sampleRead ? 1u : 0u, sample.valid,
+            static_cast<unsigned long long>(sample.primitive_id),
+            sample.position_world_m[0], sample.position_world_m[1],
+            sample.position_world_m[2], sample.normal_world[0],
+            sample.normal_world[1], sample.normal_world[2],
+            sample.view_depth_m, statsRead ? 1u : 0u,
+            static_cast<unsigned long long>(stats.primitive_count),
+            static_cast<unsigned long long>(stats.fallback),
+            surface.at(160, 100), surface.guardsIntact() ? 1u : 0u,
+            expectedWorldX);
+    if (!valid)
+        std::fprintf(stderr,
+            "[enhanced_renderer] P2 geometry read=%u input=%llu prepared=%llu clipped=%llu rejected=%llu visibilityRead=%u outcode=%llu trivial=%llu\n",
+            geometryStatsRead ? 1u : 0u,
+            static_cast<unsigned long long>(geometryStats.input_triangles),
+            static_cast<unsigned long long>(geometryStats.prepared_triangles),
+            static_cast<unsigned long long>(geometryStats.clipped_triangles),
+            static_cast<unsigned long long>(geometryStats.rejected_triangles),
+            visibilityStatsRead ? 1u : 0u,
+            static_cast<unsigned long long>(visibilityStats.triangles_instance_rejected),
+            static_cast<unsigned long long>(visibilityStats.triangles_trivially_rejected));
+    if (!check(valid,
+               "P2 perspective lighting attributes",
+               "the indexed P2 adapter changed world units, normal, depth, identity, or coverage"))
+        return false;
+
+    std::puts("[enhanced_renderer] P2 indexed mesh adapter preserves area-weighted +Z normals, 16 source units/meter, perspective position, and 187 m view depth");
+    return true;
+}
+
+bool testP2TorusMeshAttributeAdapter() {
+    RendererStatsScope statsScope;
+    std::ifstream fixture(VOODKA_P2_TORUS_FIXTURE_PATH, std::ios::binary);
+    if (!check(static_cast<bool>(fixture), "P2 torus fixture",
+               "the authored TORUS.V3D source fixture could not be opened"))
+        return false;
+    fixture.seekg(0, std::ios::end);
+    const std::streamoff fixtureBytes = fixture.tellg();
+    constexpr uint32_t kV3dHeaderBytes = 9u * sizeof(uint32_t);
+    if (!check(fixtureBytes >= static_cast<std::streamoff>(kV3dHeaderBytes),
+               "P2 torus fixture", "the authored V3D header is truncated"))
+        return false;
+    std::vector<uint8_t> source(static_cast<size_t>(fixtureBytes));
+    fixture.seekg(0, std::ios::beg);
+    fixture.read(reinterpret_cast<char*>(source.data()),
+                 static_cast<std::streamsize>(source.size()));
+    uint32_t type = 0;
+    uint32_t vertexCount = 0;
+    uint32_t faceCount = 0;
+    std::memcpy(&type, source.data(), sizeof(type));
+    std::memcpy(&vertexCount, source.data() + sizeof(uint32_t),
+                sizeof(vertexCount));
+    std::memcpy(&faceCount, source.data() + 2u * sizeof(uint32_t),
+                sizeof(faceCount));
+    const uint64_t vertexBytes = static_cast<uint64_t>(vertexCount) *
+                                 3u * sizeof(int32_t);
+    const uint64_t faceBytes = static_cast<uint64_t>(faceCount) *
+                               3u * sizeof(uint32_t);
+    const uint64_t sourceFaceOffset = kV3dHeaderBytes + vertexBytes;
+    if (!check(static_cast<bool>(fixture) && type == 2 && vertexCount > 0 &&
+                   vertexCount <= VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY &&
+                   faceCount > 0 &&
+                   sourceFaceOffset <= source.size() &&
+                   faceBytes <= source.size() - sourceFaceOffset,
+               "P2 torus fixture",
+               "the authored PHONG mesh exceeds its declared V3D bounds"))
+        return false;
+
+    constexpr uint32_t kObjectOffset = 0x1000;
+    constexpr uint32_t kFaceOffset = 0x2002;
+    std::vector<uint8_t> arena(ENGINE_MEMORY_ARENA_SIZE_BYTES, 0);
+    const uint32_t objectType = type;
+    std::memcpy(arena.data() + kObjectOffset, &objectType,
+                sizeof(objectType));
+    std::memcpy(arena.data() + kObjectOffset + 4, &vertexCount,
+                sizeof(vertexCount));
+    std::memcpy(arena.data() + kObjectOffset + 8, &faceCount,
+                sizeof(faceCount));
+    std::memcpy(arena.data() + kObjectOffset + 40, &kFaceOffset,
+                sizeof(kFaceOffset));
+    const uint8_t* sourceVertices = source.data() + kV3dHeaderBytes;
+    const uint8_t* sourceFaces = source.data() + sourceFaceOffset;
+    std::memcpy(arena.data() + kFaceOffset, sourceFaces,
+                static_cast<size_t>(faceBytes));
+    Surface surface(5);
+    if (!check(vk_enhanced_configure_aa_v1(&VoodkaEnhancedAAConfigV1{
+                   sizeof(VoodkaEnhancedAAConfigV1),
+                   VK_ENHANCED_AA_CONFIG_VERSION_1,
+                   VK_ENHANCED_AA_NONE,
+                   VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+                       VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+                   0, 0}) != 0,
+               "P2 torus adapter setup", "AA configuration failed"))
+        return false;
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0 &&
+                   vk_enhanced_configure(&config) != 0,
+               "P2 torus adapter setup", "renderer configuration failed"))
+        return false;
+    setGrayPalette();
+    const std::vector<uint8_t> texture(256u * 256u, 73);
+    std::array<uint64_t, VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> textureBases{};
+    textureBases.fill(reinterpret_cast<uintptr_t>(texture.data()));
+    if (!check(vk_enhanced_begin_scene_frame_v1(
+                   &surface.frame, surface.worker.get(), VK_RENDER_SCENE_P2,
+                   0x0400, 1, textureBases.data(),
+                   static_cast<uint32_t>(textureBases.size()),
+                   &vk_vr_world_profile_p2) == 1,
+               "P2 torus frame setup",
+               "the P2 scene frame contract could not be established"))
+        return false;
+    auto* worldHeader = surface.worker->scratch + RWS_P2_WORLD_POSITIONS;
+    std::memcpy(worldHeader + P2W_COUNT, &vertexCount, sizeof(vertexCount));
+    const uint32_t worldStatus = 1;
+    std::memcpy(worldHeader + P2W_STATUS, &worldStatus, sizeof(worldStatus));
+    auto* worldPositions = reinterpret_cast<int32_t*>(
+        worldHeader + P2W_POSITIONS);
+    for (uint32_t vertex = 0; vertex < vertexCount; ++vertex) {
+        for (uint32_t axis = 0; axis < 3; ++axis) {
+            int32_t sourcePosition = 0;
+            std::memcpy(&sourcePosition,
+                sourceVertices +
+                    (static_cast<size_t>(vertex) * 3u + axis) *
+                        sizeof(sourcePosition),
+                sizeof(sourcePosition));
+            const int64_t scaled = static_cast<int64_t>(sourcePosition) *
+                VK_ENHANCED_P2_SOURCE_UNITS_PER_METER;
+            if (!check(scaled >= std::numeric_limits<int32_t>::min() &&
+                           scaled <= std::numeric_limits<int32_t>::max(),
+                       "P2 torus fixture",
+                       "the authored source vertex exceeds the port's fixed-point range"))
+                return false;
+            worldPositions[static_cast<size_t>(vertex) * 3u + axis] =
+                static_cast<int32_t>(scaled);
+        }
+    }
+    const uint8_t* authoredFaces = arena.data() + kFaceOffset;
+    const auto faceIndex = [authoredFaces](uint32_t face, uint32_t corner) {
+        uint32_t index = 0;
+        const size_t byteOffset =
+            (static_cast<size_t>(face) * 3u + corner) * sizeof(index);
+        std::memcpy(&index, authoredFaces + byteOffset, sizeof(index));
+        return index;
+    };
+    std::vector<uint8_t> hasNondegenerateFace(vertexCount, 0);
+    std::vector<uint8_t> referenced(vertexCount, 0);
+    uint32_t invalidIndices = 0;
+    uint32_t degenerateFaceCount = 0;
+    for (uint32_t face = 0; face < faceCount; ++face) {
+        const uint32_t i0 = faceIndex(face, 0);
+        const uint32_t i1 = faceIndex(face, 1);
+        const uint32_t i2 = faceIndex(face, 2);
+        if (i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
+            ++invalidIndices;
+            continue;
+        }
+        referenced[i0] = referenced[i1] = referenced[i2] = 1;
+        const int32_t* p0 = worldPositions + static_cast<size_t>(i0) * 3u;
+        const int32_t* p1 = worldPositions + static_cast<size_t>(i1) * 3u;
+        const int32_t* p2 = worldPositions + static_cast<size_t>(i2) * 3u;
+        const double abx = static_cast<double>(p1[0]) - p0[0];
+        const double aby = static_cast<double>(p1[1]) - p0[1];
+        const double abz = static_cast<double>(p1[2]) - p0[2];
+        const double acx = static_cast<double>(p2[0]) - p0[0];
+        const double acy = static_cast<double>(p2[1]) - p0[1];
+        const double acz = static_cast<double>(p2[2]) - p0[2];
+        const double nx = aby * acz - abz * acy;
+        const double ny = abz * acx - abx * acz;
+        const double nz = abx * acy - aby * acx;
+        if (nx == 0.0 && ny == 0.0 && nz == 0.0) {
+            ++degenerateFaceCount;
+        } else {
+            hasNondegenerateFace[i0] = 1;
+            hasNondegenerateFace[i1] = 1;
+            hasNondegenerateFace[i2] = 1;
+        }
+    }
+    if (!check(invalidIndices == 0, "P2 torus face indices",
+               "the authored mesh contains an index outside its vertex table"))
+        return false;
+    const uint32_t normalResult = vk_enhanced_prepare_p2_world_normals_v1(
+        surface.worker.get(), arena.data(), kObjectOffset);
+    if (!check(normalResult == 1,
+               "P2 torus indexed normals",
+               "the authored TORUS.V3D faces did not build finite normals"))
+        return false;
+
+    const auto* normals = reinterpret_cast<const double*>(
+        surface.worker->scratch + RWS_P2_WORLD_NORMALS);
+    for (uint32_t vertex = 0; vertex < vertexCount; ++vertex) {
+        if (!referenced[vertex]) continue;
+        const size_t offset = static_cast<size_t>(vertex) * 3u;
+        const double length = std::sqrt(
+            normals[offset] * normals[offset] +
+            normals[offset + 1u] * normals[offset + 1u] +
+            normals[offset + 2u] * normals[offset + 2u]);
+        const bool expectedNormal = hasNondegenerateFace[vertex]
+            ? std::isfinite(length) && std::abs(length - 1.0) < 1.0e-12
+            : length == 0.0;
+        if (!check(expectedNormal,
+                   "P2 torus normal table",
+                   "an authored vertex normal disagrees with its nondegenerate incident faces"))
+            return false;
+    }
+
+    VoodkaEnhancedTriangleInputV2 camera{};
+    camera.struct_size = sizeof(camera);
+    camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+    camera.vertex[0] = {-32, -24, 32, 0};
+    camera.vertex[1] = {32, -24, 32, 0};
+    camera.vertex[2] = {0, 24, 32, 0};
+    VoodkaRenderMaterial material{};
+    material.texture0 = texture.data();
+    VoodkaRenderTriangle exactTriangle{};
+    exactTriangle.material_index = 0;
+    exactTriangle.flags = 1;
+    constexpr uint64_t instanceId = 17;
+    for (uint32_t face = 0; face < faceCount; ++face) {
+        VoodkaEnhancedP2LightingTriangleV1 p2Lighting{};
+        p2Lighting.struct_size = sizeof(p2Lighting);
+        p2Lighting.version = VK_ENHANCED_P2_LIGHTING_TRIANGLE_VERSION_1;
+        p2Lighting.vertex_index[0] = faceIndex(face, 0);
+        p2Lighting.vertex_index[1] = faceIndex(face, 1);
+        p2Lighting.vertex_index[2] = faceIndex(face, 2);
+        p2Lighting.instance_id = instanceId;
+        p2Lighting.primitive_id = (instanceId << 32) | (face + 1u);
+        p2Lighting.geometry_revision = 1;
+        const uint32_t i0 = faceIndex(face, 0);
+        const uint32_t i1 = faceIndex(face, 1);
+        const uint32_t i2 = faceIndex(face, 2);
+        const int32_t* p0 = worldPositions + static_cast<size_t>(i0) * 3u;
+        const int32_t* p1 = worldPositions + static_cast<size_t>(i1) * 3u;
+        const int32_t* p2 = worldPositions + static_cast<size_t>(i2) * 3u;
+        const double abx = static_cast<double>(p1[0]) - p0[0];
+        const double aby = static_cast<double>(p1[1]) - p0[1];
+        const double abz = static_cast<double>(p1[2]) - p0[2];
+        const double acx = static_cast<double>(p2[0]) - p0[0];
+        const double acy = static_cast<double>(p2[1]) - p0[1];
+        const double acz = static_cast<double>(p2[2]) - p0[2];
+        const double nx = aby * acz - abz * acy;
+        const double ny = abz * acx - abx * acz;
+        const double nz = abx * acy - aby * acx;
+        VoodkaEnhancedTriangleInputV2 faceCamera = camera;
+        if (nx == 0.0 && ny == 0.0 && nz == 0.0) {
+            faceCamera.vertex[0] = {0, 0, 32, 0};
+            faceCamera.vertex[1] = {0, 0, 64, 0};
+            faceCamera.vertex[2] = {0, 0, 96, 0};
+        }
+        vk_enhanced_submit_p2_lighting_triangle_v1(
+            surface.worker.get(), &exactTriangle, &material, &faceCamera,
+            &p2Lighting);
+    }
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    VoodkaEnhancedRendererStats stats{};
+    VoodkaEnhancedGeometryProfileV1 geometryStats{};
+    const bool statsRead = vk_enhanced_get_last_stats(&stats) != 0;
+    const bool geometryRead =
+        vk_enhanced_get_last_geometry_profile_v1(&geometryStats) != 0;
+    const bool allFacesValid = statsRead && geometryRead &&
+        stats.fallback == 0 &&
+        stats.primitive_count >= faceCount - degenerateFaceCount &&
+        geometryStats.prepared_triangles >= faceCount - degenerateFaceCount &&
+        surface.at(160, 100) != 5 && surface.guardsIntact();
+    if (!allFacesValid)
+        std::fprintf(stderr,
+            "[enhanced_renderer] TORUS submit audit stats=%u geometry=%u fallback=%llu primitives=%llu prepared=%llu rejected=%llu degenerateFaces=%u center=%u guards=%u\n",
+            statsRead ? 1u : 0u, geometryRead ? 1u : 0u,
+            static_cast<unsigned long long>(stats.fallback),
+            static_cast<unsigned long long>(stats.primitive_count),
+            static_cast<unsigned long long>(geometryStats.prepared_triangles),
+            static_cast<unsigned long long>(geometryStats.rejected_triangles),
+            degenerateFaceCount, surface.at(160, 100),
+            surface.guardsIntact() ? 1u : 0u);
+    if (!check(allFacesValid,
+               "P2 torus all-face submission",
+               "an authored TORUS.V3D face rejected lighting attributes or fell back"))
+        return false;
+    std::printf("[enhanced_renderer] authored TORUS.V3D mesh: %u vertices, %u faces (%u degenerate); valid area-weighted normals and zero-area routing preserve enhanced submission without fallback\n",
+                vertexCount, faceCount, degenerateFaceCount);
+    return true;
+}
+
+bool testPerspectiveLightingAttributes() {
+    RendererStatsScope statsScope;
+    setGrayPalette();
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    const VoodkaEnhancedCameraProjectionV1 projection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        VK_RENDER_SCENE_P1, 0,
+        100.0, 100.0, 160.0, 100.0,
+        1.0, 0.0, 1.0, 1000.0};
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0 &&
+                   vk_enhanced_configure_aa_v1(&aaConfig) != 0 &&
+                   vk_enhanced_configure(&config) != 0 &&
+                   vk_enhanced_set_scene_input_mode_v1(
+                       VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) != 0 &&
+                   vk_enhanced_test_capture_lighting_samples(1) != 0,
+               "perspective lighting attributes",
+               "renderer or test capture configuration failed"))
+        return false;
+    struct CaptureReset {
+        ~CaptureReset() { vk_enhanced_test_capture_lighting_samples(0); }
+    } captureReset;
+
+    using Positions = std::array<std::array<int32_t, 3>, 3>;
+    using Normals = std::array<std::array<float, 3>, 3>;
+    struct LightingJob {
+        VoodkaEnhancedTriangleInputV2 camera{};
+        VoodkaEnhancedLightingTriangleV1 lighting{};
+    };
+    const auto makeJob = [&](const Positions& positions,
+                             const Normals& normals,
+                             uint64_t instanceId, uint64_t primitiveId) {
+        LightingJob job{};
+        job.camera.struct_size = sizeof(job.camera);
+        job.camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+        job.lighting.struct_size = sizeof(job.lighting);
+        job.lighting.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+        job.lighting.material_index = 0;
+        job.lighting.instance_id = instanceId;
+        job.lighting.primitive_id = primitiveId;
+        job.lighting.geometry_revision = 1;
+        for (size_t vertex = 0; vertex < 3; ++vertex) {
+            job.camera.vertex[vertex] = {
+                positions[vertex][0], positions[vertex][1],
+                positions[vertex][2], 0};
+            for (size_t axis = 0; axis < 3; ++axis) {
+                job.lighting.vertex[vertex].position_world_m[axis] =
+                    static_cast<float>(positions[vertex][axis]);
+                job.lighting.vertex[vertex].normal_world[axis] =
+                    normals[vertex][axis];
+            }
+        }
+        return job;
+    };
+    const auto renderJob = [&](const LightingJob& job,
+                               const std::vector<uint8_t>& texture,
+                               Surface& target) {
+        if (vk_enhanced_begin_scene_input_frame_v1(
+                &target.frame, target.worker.get(), &projection) != 2)
+            return false;
+        VoodkaRenderMaterial material{};
+        material.texture0 = texture.data();
+        VoodkaRenderTriangle exactTriangle{};
+        exactTriangle.material_index = 0;
+        exactTriangle.flags = 1;
+        vk_enhanced_submit_lighting_triangle_v1(
+            target.worker.get(), &exactTriangle, &material, &job.camera,
+            &job.lighting);
+        vk_enhanced_end_frame(&target.frame, target.worker.get());
+        VoodkaEnhancedRendererStats stats{};
+        const bool statsRead = vk_enhanced_get_last_stats(&stats) != 0;
+        const bool valid = statsRead && stats.fallback == 0 &&
+            stats.primitive_count != 0 && target.guardsIntact();
+        if (!valid)
+            std::fprintf(stderr,
+                "[enhanced_renderer] lighting attribute frame stats read=%u primitives=%llu fallback=%llu guards=%u\n",
+                statsRead ? 1u : 0u,
+                static_cast<unsigned long long>(stats.primitive_count),
+                static_cast<unsigned long long>(stats.fallback),
+                target.guardsIntact() ? 1u : 0u);
+        return valid;
+    };
+    const std::vector<uint8_t> planeTexture(256u * 256u, 73);
+    const Normals planeNormals{{{{0.0f, 0.0f, -1.0f}},
+                                {{0.0f, 0.0f, -1.0f}},
+                                {{0.0f, 0.0f, -1.0f}}}};
+    const Positions planePositions{{{{-32, -24, 128}},
+                                    {{32, -24, 128}},
+                                    {{0, 24, 128}}}};
+    const LightingJob plane = makeJob(planePositions, planeNormals, 11, 101);
+    Surface planeSurface(5);
+    if (!check(renderJob(plane, planeTexture, planeSurface),
+               "perspective plane attributes",
+               "plane lighting triangle failed enhanced preparation"))
+        return false;
+
+    uint32_t planeSamples = 0;
+    for (uint32_t y = 0; y < kHeight; ++y) {
+        for (uint32_t x = 0; x < kWidth; ++x) {
+            VoodkaEnhancedLightingSampleTestV1 sample{};
+            if (!vk_enhanced_test_get_lighting_sample(x, y, &sample))
+                continue;
+            ++planeSamples;
+            const double expectedX =
+                (static_cast<double>(x) + 0.5 - 160.0) * 128.0 / 100.0;
+            const double expectedY =
+                (static_cast<double>(y) + 0.5 - 100.0) * 128.0 / 100.0;
+            if (!check(sample.primitive_id == 101 &&
+                           std::abs(sample.position_world_m[0] - expectedX) <
+                               1.0e-4 &&
+                           std::abs(sample.position_world_m[1] - expectedY) <
+                               1.0e-4 &&
+                           std::abs(sample.position_world_m[2] - 128.0) <
+                               1.0e-4 &&
+                           std::abs(sample.view_depth_m - 128.0f) < 1.0e-4f &&
+                           std::abs(sample.normal_world[0]) < 1.0e-6f &&
+                           std::abs(sample.normal_world[1]) < 1.0e-6f &&
+                           std::abs(sample.normal_world[2] + 1.0f) < 1.0e-6f,
+                       "perspective plane attributes",
+                       "world position, view depth, or constant normal differs from the analytic plane"))
+                return false;
+        }
+    }
+    if (!check(planeSamples > 500,
+               "perspective plane coverage",
+               "the analytic plane produced too few depth-winning samples"))
+        return false;
+
+    const Positions clippedPlanePositions{{{{-240, -24, 128}},
+                                           {{40, -24, 128}},
+                                           {{0, 24, 128}}}};
+    const LightingJob clippedPlane =
+        makeJob(clippedPlanePositions, planeNormals, 12, 102);
+    Surface clippedPlaneSurface(5);
+    if (!check(renderJob(clippedPlane, planeTexture, clippedPlaneSurface),
+               "clipped plane attributes",
+               "the plane crossing the left clip plane failed"))
+        return false;
+    uint32_t clippedPlaneSamples = 0;
+    for (uint32_t y = 0; y < kHeight; ++y) {
+        for (uint32_t x = 0; x < kWidth; ++x) {
+            VoodkaEnhancedLightingSampleTestV1 sample{};
+            if (!vk_enhanced_test_get_lighting_sample(x, y, &sample))
+                continue;
+            ++clippedPlaneSamples;
+            const double expectedX =
+                (static_cast<double>(x) + 0.5 - 160.0) * 128.0 / 100.0;
+            const double expectedY =
+                (static_cast<double>(y) + 0.5 - 100.0) * 128.0 / 100.0;
+            if (!check(sample.primitive_id == 102 &&
+                           std::abs(sample.position_world_m[0] - expectedX) <
+                               1.0e-4 &&
+                           std::abs(sample.position_world_m[1] - expectedY) <
+                               1.0e-4 &&
+                           std::abs(sample.view_depth_m - 128.0f) < 1.0e-4f,
+                       "clipped plane attributes",
+                       "clipped world position or view depth differs from the analytic plane"))
+                return false;
+        }
+    }
+    if (!check(clippedPlaneSamples > 1500,
+               "clipped plane coverage",
+               "the clipped analytic plane produced too few samples"))
+        return false;
+
+    const Positions spherePositions{{{{30, 0, 120}},
+                                     {{18, 24, 120}},
+                                     {{-18, 24, 120}}}};
+    const Normals sphereNormals{{{{0.6f, 0.0f, -0.8f}},
+                                 {{0.36f, 0.48f, -0.8f}},
+                                 {{-0.36f, 0.48f, -0.8f}}}};
+    const LightingJob sphere =
+        makeJob(spherePositions, sphereNormals, 13, 103);
+    Surface sphereSurface(5);
+    if (!check(renderJob(sphere, planeTexture, sphereSurface),
+               "sphere patch attributes",
+               "the sphere patch failed enhanced preparation"))
+        return false;
+    uint32_t sphereSamples = 0;
+    for (uint32_t y = 0; y < kHeight; ++y) {
+        for (uint32_t x = 0; x < kWidth; ++x) {
+            VoodkaEnhancedLightingSampleTestV1 sample{};
+            if (!vk_enhanced_test_get_lighting_sample(x, y, &sample))
+                continue;
+            ++sphereSamples;
+            const double radialX = sample.position_world_m[0];
+            const double radialY = sample.position_world_m[1];
+            const double radialZ = sample.position_world_m[2] - 160.0;
+            const double radialLength = std::sqrt(
+                radialX * radialX + radialY * radialY + radialZ * radialZ);
+            if (!check(sample.primitive_id == 103 && radialLength > 0.0 &&
+                           std::abs(sample.view_depth_m - 120.0f) < 1.0e-4f &&
+                           std::abs(sample.position_world_m[2] - 120.0f) <
+                               1.0e-4f &&
+                           std::abs(sample.normal_world[0] -
+                               radialX / radialLength) < 2.0e-5 &&
+                           std::abs(sample.normal_world[1] -
+                               radialY / radialLength) < 2.0e-5 &&
+                           std::abs(sample.normal_world[2] -
+                               radialZ / radialLength) < 2.0e-5,
+                       "sphere patch attributes",
+                       "perspective-interpolated normal or depth differs from the analytic sphere"))
+                return false;
+        }
+    }
+    if (!check(sphereSamples > 150,
+               "sphere patch coverage",
+               "the analytic sphere patch produced too few depth-winning samples"))
+        return false;
+
+    const Positions nearPositions{{{{-25, -19, 100}},
+                                   {{25, -19, 100}},
+                                   {{0, 19, 100}}}};
+    const Positions farPositions{{{{-50, -38, 200}},
+                                  {{50, -38, 200}},
+                                  {{0, 38, 200}}}};
+    const Normals nearNormals{{{{0.0f, 0.0f, -1.0f}},
+                               {{0.0f, 0.0f, -1.0f}},
+                               {{0.0f, 0.0f, -1.0f}}}};
+    const Normals farNormals{{{{0.0f, 0.0f, 1.0f}},
+                              {{0.0f, 0.0f, 1.0f}},
+                              {{0.0f, 0.0f, 1.0f}}}};
+    const LightingJob nearJob = makeJob(nearPositions, nearNormals, 21, 201);
+    const LightingJob farJob = makeJob(farPositions, farNormals, 22, 202);
+    const std::vector<uint8_t> nearTexture(256u * 256u, 91);
+    const std::vector<uint8_t> farTexture(256u * 256u, 37);
+    Surface overlapNearReference(5);
+    if (!check(renderJob(nearJob, nearTexture, overlapNearReference),
+               "lighting depth reference",
+               "the near-only reference frame failed"))
+        return false;
+    const auto renderOverlap = [&](bool nearFirst, Surface& target) {
+        if (vk_enhanced_begin_scene_input_frame_v1(
+                &target.frame, target.worker.get(), &projection) != 2)
+            return false;
+        VoodkaRenderMaterial nearMaterial{};
+        nearMaterial.texture0 = nearTexture.data();
+        VoodkaRenderMaterial farMaterial{};
+        farMaterial.texture0 = farTexture.data();
+        VoodkaRenderTriangle exactTriangle{};
+        exactTriangle.material_index = 0;
+        exactTriangle.flags = 1;
+        const auto submit = [&](const LightingJob& job,
+                                const VoodkaRenderMaterial& material) {
+            vk_enhanced_submit_lighting_triangle_v1(
+                target.worker.get(), &exactTriangle, &material, &job.camera,
+                &job.lighting);
+        };
+        if (nearFirst) {
+            submit(nearJob, nearMaterial);
+            submit(farJob, farMaterial);
+        } else {
+            submit(farJob, farMaterial);
+            submit(nearJob, nearMaterial);
+        }
+        vk_enhanced_end_frame(&target.frame, target.worker.get());
+        VoodkaEnhancedLightingSampleTestV1 sample{};
+        VoodkaEnhancedRendererStats stats{};
+        const bool sampleRead =
+            vk_enhanced_test_get_lighting_sample(160, 100, &sample) != 0;
+        const bool statsRead = vk_enhanced_get_last_stats(&stats) != 0;
+        const bool valid = sampleRead &&
+               sample.primitive_id == 201 &&
+               std::abs(sample.view_depth_m - 100.0f) < 1.0e-4f &&
+               std::abs(sample.normal_world[2] + 1.0f) < 1.0e-6f &&
+               target.at(160, 100) == overlapNearReference.at(160, 100) &&
+               statsRead &&
+               stats.fallback == 0 && stats.primitive_count == 2 &&
+               target.guardsIntact();
+        if (!valid)
+            std::fprintf(stderr,
+                "[enhanced_renderer] overlap nearFirst=%u sampleRead=%u id=%llu depth=%.6f normalZ=%.6f pixel=%u statsRead=%u primitives=%llu fallback=%llu\n",
+                nearFirst ? 1u : 0u, sampleRead ? 1u : 0u,
+                static_cast<unsigned long long>(sample.primitive_id),
+                sample.view_depth_m, sample.normal_world[2],
+                target.at(160, 100), statsRead ? 1u : 0u,
+                static_cast<unsigned long long>(stats.primitive_count),
+                static_cast<unsigned long long>(stats.fallback));
+        return valid;
+    };
+    Surface overlapNearFirst(5), overlapFarFirst(5);
+    if (!check(renderOverlap(true, overlapNearFirst) &&
+                   renderOverlap(false, overlapFarFirst) &&
+                   overlapNearFirst.logicalPixels() ==
+                       overlapNearReference.logicalPixels() &&
+                   overlapFarFirst.logicalPixels() ==
+                       overlapNearReference.logicalPixels() &&
+                   overlapNearFirst.logicalPixels() ==
+                       overlapFarFirst.logicalPixels(),
+               "lighting depth order independence",
+               "the nearest world attributes or output depended on submission order"))
+        return false;
+
+    std::printf("[enhanced_renderer] perspective lighting maps: plane=%u clipped-plane=%u sphere=%u; overlap winner stable in both orders\n",
+                planeSamples, clippedPlaneSamples, sphereSamples);
+    return true;
+}
+
 // END unchanged scene-depth test bodies
 } // namespace
 
 bool runSceneDepthSelfTests() {
     return testFloatingSceneTransformAndCameraInput() &&
            testDepthProjectionNumericLimits() &&
-           testDepthReorderedSceneMaterials();
+           testDepthReorderedSceneMaterials() &&
+           testP2LightingAttributeAdapter() &&
+           testP2TorusMeshAttributeAdapter() &&
+           testPerspectiveLightingAttributes();
 }
 
 } // namespace voodka::test::enhanced_renderer

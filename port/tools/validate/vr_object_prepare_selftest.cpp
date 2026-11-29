@@ -14,9 +14,12 @@
 #include <cstdlib>
 
 #include "vr_math_compat.h"
+#include "demo_render_contract.h"
 
 extern "C" void vk_prepare_object(uint8_t* base, uint32_t objOff,
-                                  const int32_t* worldXYZ, const int32_t* worldAngles);
+                                  const int32_t* worldXYZ,
+                                  const int32_t* worldAngles,
+                                  int32_t* worldCapture);
 
 static int failures = 0;
 static void ck(const char* what, int32_t got, int32_t want){
@@ -51,6 +54,16 @@ int main(){
         for (int i=0;i<NV*3;i++) src[i]=(int32_t)((rand()%4001)-2000);
         for (int i=0;i<NV*3;i++) wer[i]=(int32_t)((rand()%2001)-1000);
 
+        // Reference the local rotation separately because the P2 attribute
+        // sidecar must retain rotated world positions before camera subtraction.
+        int32_t worldRef[NV*3]; memcpy(worldRef, src, sizeof worldRef);
+        vk_prep_rot_matrix(ang[0],ang[1],ang[2]);
+        vk_mrotate(worldRef, NV);
+        for (int i=0;i<NV*3;i++) {
+            const int32_t w0 = (i%3)==0?wx:((i%3)==1?wy:wz);
+            worldRef[i] += w0;
+        }
+
         // reference: rotate(src) -> ref, world/camera, transform
         int32_t ref[NV*3]; memcpy(ref, src, sizeof ref);
         vk_prep_rot_matrix(ang[0],ang[1],ang[2]);
@@ -62,9 +75,17 @@ int main(){
         }
         vk_transform(ref, NV);
 
-        vk_prepare_object(base, OBJ, worldXYZ, ang);
+        alignas(8) int32_t capturedWorld[2 + NV*3]{};
+        vk_prepare_object(base, OBJ, worldXYZ, ang, capturedWorld);
 
         for (int i=0;i<NV*3;i++) ck("work", work[i], ref[i]);
+        ck("world-capture.count", capturedWorld[P2W_COUNT], NV);
+        ck("world-capture.status",
+           capturedWorld[P2W_STATUS / sizeof(int32_t)], 1);
+        for (int i=0;i<NV*3;i++)
+            ck("world-capture.position",
+               capturedWorld[P2W_POSITIONS / sizeof(int32_t) + i],
+               worldRef[i]);
 
         if (type==2){
             // normals are rotated x,y only (mrotate_normals), like vk_rotate_object

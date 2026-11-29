@@ -16,6 +16,7 @@
 #include "enhanced_generated_mip_cache.h"
 #include "enhanced_generated_mip_builder.h"
 #include "enhanced_scene_frame_contract.h"
+#include "../engine/core/memory/engine_memory_abi.h"
 #include "render_resource_adapter.h"
 #include "scene_geometry_policy.h"
 #include "water_renderer.h"
@@ -192,6 +193,13 @@ enum class PrimitiveKind : uint32_t {
     Point,
 };
 
+constexpr uint32_t kNoLightingInput = std::numeric_limits<uint32_t>::max();
+
+struct LightingCommandInput {
+    VoodkaEnhancedLightingTriangleV1 triangle{};
+    double cameraDepthScaleToMeters = 1.0;
+};
+
 struct Command {
     PrimitiveKind kind = PrimitiveKind::Triangle;
     VoodkaEnhancedTriangleInput input{};
@@ -211,10 +219,22 @@ struct Command {
     VoodkaEnhancedCameraTriangleInputV1 cameraInput{};
     bool cameraDoubleInput = false;
     VoodkaEnhancedCameraTriangleInputV2 cameraInputV2{};
+    uint32_t lightingInputIndex = kNoLightingInput;
     uint32_t materialHint = VK_ENHANCED_MATERIAL_HINT_ORDINARY_COLOR;
     int32_t pointCamera[3]{};
     int32_t pointScreen[2]{};
     uint32_t pointColor = 0;
+};
+
+struct LightingAttributeVertex {
+    double positionOverDepth[3]{};
+    double normalOverDepth[3]{};
+};
+
+struct LightingPrimitiveAttributes {
+    LightingAttributeVertex vertex[3]{};
+    double cameraDepthScaleToMeters = 1.0;
+    uint64_t primitiveId = 0;
 };
 
 struct TextureSamplingState {
@@ -257,6 +277,7 @@ struct PreparedPrimitive {
     uint32_t materialOperation = VK_ENHANCED_PROJECTED_MATERIAL_INDEXED;
     bool depthTest = true;
     uint32_t triangleSetupIndex = std::numeric_limits<uint32_t>::max();
+    uint32_t lightingAttributeIndex = kNoLightingInput;
 };
 
 struct TileRenderStats {
@@ -284,6 +305,7 @@ struct TileRenderStats {
     uint64_t ewaFallbackSamples = 0;
     uint32_t maximumEwaTaps = 0;
 };
+
 
 using RendererClock = std::chrono::steady_clock;
 
@@ -388,6 +410,27 @@ public:
             : static_cast<size_t>(bytes);
         return 1;
     }
+
+    int captureLightingSamplesForTesting(int enabled) {
+        if (activeFrame_ || (enabled != 0 && enabled != 1)) return 0;
+        testCaptureLightingSamples_ = enabled != 0;
+        if (!testCaptureLightingSamples_)
+            std::vector<VoodkaEnhancedLightingSampleTestV1>().swap(
+                testLightingSamples_);
+        return 1;
+    }
+
+    uint32_t getLightingSampleForTesting(
+        uint32_t x, uint32_t y,
+        VoodkaEnhancedLightingSampleTestV1* sample) const {
+        if (!sample || x >= width_ || y >= height_ ||
+            !testCaptureLightingSamples_)
+            return 0;
+        const size_t pixel = static_cast<size_t>(y) * pitch_ + x;
+        if (pixel >= testLightingSamples_.size()) return 0;
+        *sample = testLightingSamples_[pixel];
+        return sample->valid;
+    }
 #endif
 
     int configure(const VoodkaEnhancedRendererOptions& options) {
@@ -425,7 +468,9 @@ public:
         // partial pool and leaves run() to execute tiles on the caller.
         executor_.start(backgroundThreads);
         commands_.clear();
+        lightingInputs_.clear();
         prepared_.clear();
+        lightingAttributes_.clear();
         triangleSetups_.clear();
         try {
             FrameStoragePlan storage = currentFrameStoragePlan();
@@ -1389,6 +1434,11 @@ public:
                         storage.refinementWorkingColor,
                         maxRefinementPixels * kAdaptiveRefinementSamples * 3u);
             }
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+            if (testCaptureLightingSamples_)
+                storage.lightingSampleCapture = std::max(
+                    storage.lightingSampleCapture, pixels);
+#endif
             if (!frameStorageWithinBudget(storage))
                 return VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET;
 
@@ -1402,6 +1452,14 @@ public:
 
             try {
                 color_.resize(pixels);
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+                if (testCaptureLightingSamples_) {
+                    testLightingSamples_.resize(pixels);
+                    std::fill(testLightingSamples_.begin(),
+                              testLightingSamples_.end(),
+                              VoodkaEnhancedLightingSampleTestV1{});
+                }
+#endif
                 if (outputMode_ == VK_ENHANCED_OUTPUT_INDEXED) {
                     workingColor_.clear();
                     rgbaOutput_.clear();
@@ -1445,8 +1503,10 @@ public:
                 else
                     coveragePixelFlags_.clear();
                 prepared_.clear();
+                lightingAttributes_.clear();
                 triangleSetups_.clear();
                 commands_.clear();
+                lightingInputs_.clear();
             } catch (...) {
                 return VK_ENHANCED_AA_FALLBACK_ALLOCATION;
             }
@@ -1650,6 +1710,292 @@ public:
         const VoodkaRenderTriangle* exactTriangle,
         const VoodkaRenderMaterial* material,
         const VoodkaEnhancedTriangleInputV2* input) {
+        submitTriangleV3WithLighting(worker, exactTriangle, material, input,
+                                     nullptr, 1.0);
+    }
+
+    void submitLightingTriangleV1(
+        VoodkaRenderWorkerContext* worker,
+        const VoodkaRenderTriangle* exactTriangle,
+        const VoodkaRenderMaterial* material,
+        const VoodkaEnhancedTriangleInputV2* input,
+        const VoodkaEnhancedLightingTriangleV1* lightingInput) {
+        submitTriangleV3WithLighting(worker, exactTriangle, material, input,
+                                     lightingInput, 1.0);
+    }
+
+    void submitP2LightingTriangleV1(
+        VoodkaRenderWorkerContext* worker,
+        const VoodkaRenderTriangle* exactTriangle,
+        const VoodkaRenderMaterial* material,
+        const VoodkaEnhancedTriangleInputV2* cameraInput,
+        const VoodkaEnhancedP2LightingTriangleV1* p2Input) {
+        if (!activeFrame_ || worker != worker_ || !exactTriangle ||
+            !material || !cameraInput || !p2Input)
+            return;
+        const auto drawExactInput = [&]() {
+            Command exactCommand{};
+            exactCommand.kind = PrimitiveKind::Triangle;
+            exactCommand.exactTriangle = *exactTriangle;
+            exactCommand.material = *material;
+            drawExact(exactCommand);
+        };
+        if (!sceneFrameContractActive_ ||
+            sceneFrameContract_.profile.scene_id != VK_RENDER_SCENE_P2 ||
+            p2Input->struct_size !=
+                sizeof(VoodkaEnhancedP2LightingTriangleV1) ||
+            p2Input->version !=
+                VK_ENHANCED_P2_LIGHTING_TRIANGLE_VERSION_1 ||
+            p2Input->reserved != 0 || p2Input->instance_id == 0 ||
+            p2Input->primitive_id == 0 || p2Input->geometry_revision == 0 ||
+            worker->scratch_bytes < VK_RENDER_WORKER_SCRATCH_BYTES) {
+            fallbackAll();
+            drawExactInput();
+            return;
+        }
+
+        const auto* worldHeader = worker->scratch + RWS_P2_WORLD_POSITIONS;
+        const uint32_t vertexCount =
+            *reinterpret_cast<const uint32_t*>(worldHeader + P2W_COUNT);
+        const uint32_t worldStatus =
+            *reinterpret_cast<const uint32_t*>(worldHeader + P2W_STATUS);
+        if (worldStatus != 1 || vertexCount == 0 ||
+            vertexCount > VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY ||
+            cameraInput->struct_size !=
+                sizeof(VoodkaEnhancedTriangleInputV2) ||
+            cameraInput->version != VK_ENHANCED_TRIANGLE_INPUT_VERSION_2) {
+            fallbackAll();
+            drawExactInput();
+            return;
+        }
+
+        const auto* positions = reinterpret_cast<const int32_t*>(
+            worldHeader + P2W_POSITIONS);
+        const auto* normals = reinterpret_cast<const double*>(
+            worker->scratch + RWS_P2_WORLD_NORMALS);
+        VoodkaEnhancedLightingTriangleV1 lighting{};
+        lighting.struct_size = sizeof(lighting);
+        lighting.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+        lighting.material_index = exactTriangle->material_index;
+        lighting.instance_id = p2Input->instance_id;
+        lighting.primitive_id = p2Input->primitive_id;
+        lighting.geometry_revision = p2Input->geometry_revision;
+        bool hasDegenerateOnlyVertex = false;
+        constexpr double kP2SourceUnitsToMeters =
+            1.0 / static_cast<double>(
+                     VK_ENHANCED_P2_SOURCE_UNITS_PER_METER);
+        for (size_t corner = 0; corner < 3; ++corner) {
+            const uint32_t vertexIndex = p2Input->vertex_index[corner];
+            if (vertexIndex >= vertexCount) {
+                fallbackAll();
+                drawExactInput();
+                return;
+            }
+            VoodkaEnhancedLightingVertexV1& vertex = lighting.vertex[corner];
+            const size_t vectorOffset = static_cast<size_t>(vertexIndex) * 3u;
+            for (size_t axis = 0; axis < 3; ++axis) {
+                const double position =
+                    static_cast<double>(positions[vectorOffset + axis]) *
+                    kP2SourceUnitsToMeters;
+                const double normal = normals[vectorOffset + axis];
+                if (!std::isfinite(position) || !std::isfinite(normal) ||
+                    std::abs(position) >
+                        VK_ENHANCED_LIGHTING_MAX_WORLD_METERS) {
+                    fallbackAll();
+                    drawExactInput();
+                    return;
+                }
+                vertex.position_world_m[axis] = static_cast<float>(position);
+                vertex.normal_world[axis] = static_cast<float>(normal);
+            }
+            const double normalLength = std::sqrt(
+                static_cast<double>(vertex.normal_world[0]) *
+                    vertex.normal_world[0] +
+                static_cast<double>(vertex.normal_world[1]) *
+                    vertex.normal_world[1] +
+                static_cast<double>(vertex.normal_world[2]) *
+                    vertex.normal_world[2]);
+            if (!std::isfinite(normalLength) ||
+                (normalLength != 0.0 &&
+                 std::abs(normalLength - 1.0) >
+                     VK_ENHANCED_LIGHTING_UNIT_VECTOR_TOLERANCE)) {
+                fallbackAll();
+                drawExactInput();
+                return;
+            }
+            hasDegenerateOnlyVertex |= normalLength == 0.0;
+            const uint32_t packed = cameraInput->vertex[corner].uv_8_8;
+            vertex.uv0[0] = static_cast<float>(packed & 0xffffu) / 65536.0f;
+            vertex.uv0[1] = static_cast<float>(packed >> 16) / 65536.0f;
+        }
+        if (hasDegenerateOnlyVertex) {
+            const auto& p0 = cameraInput->vertex[0];
+            const auto& p1 = cameraInput->vertex[1];
+            const auto& p2 = cameraInput->vertex[2];
+            const double abx = static_cast<double>(p1.camera_x) - p0.camera_x;
+            const double aby = static_cast<double>(p1.camera_y) - p0.camera_y;
+            const double abz = static_cast<double>(p1.camera_z) - p0.camera_z;
+            const double acx = static_cast<double>(p2.camera_x) - p0.camera_x;
+            const double acy = static_cast<double>(p2.camera_y) - p0.camera_y;
+            const double acz = static_cast<double>(p2.camera_z) - p0.camera_z;
+            const double nx = aby * acz - abz * acy;
+            const double ny = abz * acx - abx * acz;
+            const double nz = abx * acy - aby * acx;
+            if (nx == 0.0 && ny == 0.0 && nz == 0.0) {
+                submitTriangleV3(worker, exactTriangle, material, cameraInput);
+                return;
+            }
+            fallbackAll();
+            drawExactInput();
+            return;
+        }
+        submitTriangleV3WithLighting(
+            worker, exactTriangle, material, cameraInput, &lighting,
+            kP2SourceUnitsToMeters);
+    }
+
+    uint32_t prepareP2WorldNormalsV1(
+        VoodkaRenderWorkerContext* worker, const uint8_t* arenaBase,
+        uint32_t objectOffset) {
+        constexpr uint64_t kArenaBytes = ENGINE_MEMORY_ARENA_SIZE_BYTES;
+        constexpr uint32_t kObjectVertexCountOffset = 4;
+        constexpr uint32_t kObjectFaceCountOffset = 8;
+        constexpr uint32_t kObjectFaceOffset = 40;
+        if (!activeFrame_ || worker != worker_ || !sceneFrameContractActive_ ||
+            sceneFrameContract_.profile.scene_id != VK_RENDER_SCENE_P2 ||
+            !arenaBase ||
+            worker->scratch_bytes < VK_RENDER_WORKER_SCRATCH_BYTES ||
+            objectOffset > kArenaBytes - 44u)
+            return 0;
+
+        const auto* worldHeader = worker->scratch + RWS_P2_WORLD_POSITIONS;
+        const uint32_t vertexCount =
+            *reinterpret_cast<const uint32_t*>(worldHeader + P2W_COUNT);
+        const uint32_t worldStatus =
+            *reinterpret_cast<const uint32_t*>(worldHeader + P2W_STATUS);
+        const auto* object = arenaBase + objectOffset;
+        uint32_t sourceVertexCount = 0;
+        uint32_t faceCount = 0;
+        uint32_t faceOffset = 0;
+        std::memcpy(&sourceVertexCount,
+                    object + kObjectVertexCountOffset,
+                    sizeof(sourceVertexCount));
+        std::memcpy(&faceCount, object + kObjectFaceCountOffset,
+                    sizeof(faceCount));
+        std::memcpy(&faceOffset, object + kObjectFaceOffset,
+                    sizeof(faceOffset));
+        if (worldStatus != 1 || vertexCount == 0 ||
+            vertexCount > VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY ||
+            sourceVertexCount != vertexCount || faceCount == 0 ||
+            faceOffset > kArenaBytes ||
+            static_cast<uint64_t>(faceCount) >
+                (kArenaBytes - faceOffset) / (3u * sizeof(uint32_t)))
+            return 0;
+
+        const auto* positions = reinterpret_cast<const int32_t*>(
+            worldHeader + P2W_POSITIONS);
+        const auto* faces = arenaBase + faceOffset;
+        auto* normalSums = reinterpret_cast<double*>(
+            worker->scratch + RWS_P2_WORLD_NORMALS);
+        const size_t vectorCount = static_cast<size_t>(vertexCount) * 3u;
+        std::fill_n(normalSums, vectorCount, 0.0);
+        std::array<uint8_t, VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY>
+            referenced{};
+        std::array<uint8_t, VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY>
+            hasFallbackNormal{};
+        std::array<std::array<double, 3>,
+                   VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY> fallbackNormals{};
+        for (uint32_t face = 0; face < faceCount; ++face) {
+            uint32_t indices[3]{};
+            std::memcpy(indices,
+                        faces + static_cast<size_t>(face) *
+                                    3u * sizeof(uint32_t),
+                        sizeof(indices));
+            const uint32_t i0 = indices[0];
+            const uint32_t i1 = indices[1];
+            const uint32_t i2 = indices[2];
+            if (i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount)
+                return 0;
+            referenced[i0] = referenced[i1] = referenced[i2] = 1;
+            const size_t p0 = static_cast<size_t>(i0) * 3u;
+            const size_t p1 = static_cast<size_t>(i1) * 3u;
+            const size_t p2 = static_cast<size_t>(i2) * 3u;
+            const double abx = static_cast<double>(positions[p1 + 0]) -
+                               positions[p0 + 0];
+            const double aby = static_cast<double>(positions[p1 + 1]) -
+                               positions[p0 + 1];
+            const double abz = static_cast<double>(positions[p1 + 2]) -
+                               positions[p0 + 2];
+            const double acx = static_cast<double>(positions[p2 + 0]) -
+                               positions[p0 + 0];
+            const double acy = static_cast<double>(positions[p2 + 1]) -
+                               positions[p0 + 1];
+            const double acz = static_cast<double>(positions[p2 + 2]) -
+                               positions[p0 + 2];
+            const double nx = aby * acz - abz * acy;
+            const double ny = abz * acx - abx * acz;
+            const double nz = abx * acy - aby * acx;
+            if (!std::isfinite(nx) || !std::isfinite(ny) ||
+                !std::isfinite(nz))
+                return 0;
+            const double faceNormalLength = std::sqrt(
+                nx * nx + ny * ny + nz * nz);
+            for (uint32_t index : {i0, i1, i2}) {
+                const size_t normalOffset = static_cast<size_t>(index) * 3u;
+                normalSums[normalOffset + 0u] += nx;
+                normalSums[normalOffset + 1u] += ny;
+                normalSums[normalOffset + 2u] += nz;
+                if (!hasFallbackNormal[index] &&
+                    faceNormalLength > 0.0 &&
+                    std::isfinite(faceNormalLength)) {
+                    fallbackNormals[index][0] = nx / faceNormalLength;
+                    fallbackNormals[index][1] = ny / faceNormalLength;
+                    fallbackNormals[index][2] = nz / faceNormalLength;
+                    hasFallbackNormal[index] = 1;
+                }
+            }
+        }
+        for (uint32_t vertex = 0; vertex < vertexCount; ++vertex) {
+            if (!referenced[vertex]) continue;
+            const size_t offset = static_cast<size_t>(vertex) * 3u;
+            const double x = normalSums[offset + 0u];
+            const double y = normalSums[offset + 1u];
+            const double z = normalSums[offset + 2u];
+            const double length = std::sqrt(x * x + y * y + z * z);
+            if (length > 0.0 && std::isfinite(length)) {
+                normalSums[offset + 0u] = x / length;
+                normalSums[offset + 1u] = y / length;
+                normalSums[offset + 2u] = z / length;
+            } else if (hasFallbackNormal[vertex]) {
+                std::copy(fallbackNormals[vertex].begin(),
+                          fallbackNormals[vertex].end(),
+                          normalSums + offset);
+            } else {
+                // A referenced vertex with no nondegenerate incident face is
+                // used only by zero-area primitives. Keep a zero sentinel;
+                // submitP2LightingTriangleV1 accepts it only when the camera
+                // triangle is also degenerate, then routes through geometry
+                // without inventing a surface normal.
+                normalSums[offset + 0u] = 0.0;
+                normalSums[offset + 1u] = 0.0;
+                normalSums[offset + 2u] = 0.0;
+            }
+        }
+        return 1;
+    }
+
+    void failP2AttributeFrame(VoodkaRenderWorkerContext* worker) {
+        if (!activeFrame_ || worker != worker_) return;
+        fallbackAll();
+    }
+
+    void submitTriangleV3WithLighting(
+        VoodkaRenderWorkerContext* worker,
+        const VoodkaRenderTriangle* exactTriangle,
+        const VoodkaRenderMaterial* material,
+        const VoodkaEnhancedTriangleInputV2* input,
+        const VoodkaEnhancedLightingTriangleV1* lightingInput,
+        double cameraDepthScaleToMeters) {
         if (!activeFrame_ || worker != worker_ || !exactTriangle ||
             !material || !input)
             return;
@@ -1668,6 +2014,26 @@ public:
             fallbackAll();
             drawExact(command);
             return;
+        }
+        LightingCommandInput lightingCommand{};
+        if (lightingInput) {
+            const uint32_t materialCount = sceneFrameContractActive_
+                ? sceneFrameContract_.frame.material_count
+                : std::numeric_limits<uint32_t>::max();
+            if (lightingInput->material_index !=
+                    exactTriangle->material_index ||
+                !std::isfinite(cameraDepthScaleToMeters) ||
+                !(cameraDepthScaleToMeters > 0.0) ||
+                vk_enhanced_lighting_validate_triangle_v1(
+                    lightingInput, materialCount) !=
+                    VK_ENHANCED_LIGHTING_VALID) {
+                fallbackAll();
+                drawExact(command);
+                return;
+            }
+            lightingCommand.triangle = *lightingInput;
+            lightingCommand.cameraDepthScaleToMeters =
+                cameraDepthScaleToMeters;
         }
         if (input->flags & VK_ENHANCED_TRIANGLE_INPUT_FLAG_CLIP_OUTCODES) {
             bool validOutcodes = input->instance_outcode <= 0x3fu;
@@ -1710,6 +2076,15 @@ public:
                 return;
             }
             command.samplerState = defaultSamplerState();
+        }
+        if (lightingInput) {
+            uint32_t lightingIndex = kNoLightingInput;
+            if (!appendLightingCommandInput(lightingCommand, lightingIndex)) {
+                fallbackAll();
+                drawExact(command);
+                return;
+            }
+            command.lightingInputIndex = lightingIndex;
         }
         submit(command);
     }
@@ -2191,7 +2566,9 @@ public:
         backbuffer_ = nullptr;
         projectedSceneProfile_ = nullptr;
         commands_.clear();
+        lightingInputs_.clear();
         prepared_.clear();
+        lightingAttributes_.clear();
         triangleSetups_.clear();
         refs_.clear();
     }
@@ -3082,7 +3459,9 @@ private:
 
     struct FrameStoragePlan {
         size_t commands = 0;
+        size_t lightingInputs = 0;
         size_t prepared = 0;
+        size_t lightingAttributes = 0;
         size_t triangleSetups = 0;
         size_t color = 0;
         size_t workingColor = 0;
@@ -3104,6 +3483,9 @@ private:
         size_t expectedIndexedOutput = 0;
         size_t spriteLinearScratch = 0;
         size_t spriteDepthScratch = 0;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+        size_t lightingSampleCapture = 0;
+#endif
     };
 
     enum class TriangleBoundsResult {
@@ -3116,7 +3498,9 @@ private:
     FrameStoragePlan currentFrameStoragePlan() const {
         return {
             commands_.capacity(),
+            lightingInputs_.capacity(),
             prepared_.capacity(),
+            lightingAttributes_.capacity(),
             triangleSetups_.capacity(),
             color_.capacity(),
             workingColor_.capacity(),
@@ -3138,6 +3522,9 @@ private:
             expectedIndexedOutput_.capacity(),
             spriteLinearScratch_.capacity(),
             spriteDepthScratch_.capacity(),
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+            testLightingSamples_.capacity(),
+#endif
         };
     }
 
@@ -3155,7 +3542,9 @@ private:
                                  size_t additionalBytes) const {
         return sumStorageBytes(total, {
             {plan.commands, sizeof(Command)},
+            {plan.lightingInputs, sizeof(LightingCommandInput)},
             {plan.prepared, sizeof(PreparedPrimitive)},
+            {plan.lightingAttributes, sizeof(LightingPrimitiveAttributes)},
             {plan.triangleSetups, sizeof(TriangleRasterSetup)},
             {plan.color, sizeof(uint8_t)},
             {plan.workingColor, sizeof(uint16_t)},
@@ -3177,6 +3566,10 @@ private:
             {plan.expectedIndexedOutput, sizeof(uint8_t)},
             {plan.spriteLinearScratch, sizeof(VoodkaRgba16LinearPremultiplied)},
             {plan.spriteDepthScratch, sizeof(float)},
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+            {plan.lightingSampleCapture,
+             sizeof(VoodkaEnhancedLightingSampleTestV1)},
+#endif
             {generatedMipCacheBytes, sizeof(uint8_t)},
             {includeTileReserve ? static_cast<size_t>(kMaximumTileCount) : 0u,
              sizeof(uint32_t)},
@@ -3439,6 +3832,7 @@ private:
     // projected-scene conversion both end in bounded prepared primitives.
     bool preparePrimitives() {
         prepared_.clear();
+        lightingAttributes_.clear();
         triangleSetups_.clear();
         if (!ensurePreparedCapacity(commands_.size())) return false;
         for (uint32_t commandIndex = 0; commandIndex < commands_.size(); ++commandIndex) {
@@ -3543,6 +3937,63 @@ private:
                frameStorageWithinBudget(currentFrameStoragePlan());
     }
 
+    bool appendLightingCommandInput(const LightingCommandInput& input,
+                                    uint32_t& index) {
+        if (lightingInputs_.size() >= kMaximumCommandCapacity) return false;
+        if (lightingInputs_.size() == lightingInputs_.capacity()) {
+            const size_t required = lightingInputs_.size() + 1;
+            const size_t doubled = lightingInputs_.capacity() >
+                    kMaximumCommandCapacity / 2
+                ? kMaximumCommandCapacity
+                : lightingInputs_.capacity() * 2;
+            const size_t nextCapacity = std::min(
+                kMaximumCommandCapacity,
+                std::max({required, doubled, size_t{256}}));
+            FrameStoragePlan storage = currentFrameStoragePlan();
+            storage.lightingInputs = nextCapacity;
+            if (!frameStorageWithinBudget(storage)) return false;
+            try {
+                lightingInputs_.reserve(nextCapacity);
+            } catch (...) {
+                return false;
+            }
+            if (lightingInputs_.capacity() > kMaximumCommandCapacity ||
+                !frameStorageWithinBudget(currentFrameStoragePlan()))
+                return false;
+        }
+        index = static_cast<uint32_t>(lightingInputs_.size());
+        try {
+            lightingInputs_.push_back(input);
+        } catch (...) {
+            return false;
+        }
+        return true;
+    }
+
+    bool ensureLightingAttributeCapacity(size_t required) {
+        if (required > kMaximumPreparedPrimitiveCapacity) return false;
+        if (required <= lightingAttributes_.capacity()) return true;
+        const size_t doubled = lightingAttributes_.capacity() >
+                kMaximumPreparedPrimitiveCapacity / 2
+            ? kMaximumPreparedPrimitiveCapacity
+            : lightingAttributes_.capacity() * 2;
+        const size_t nextCapacity = std::min(
+            kMaximumPreparedPrimitiveCapacity,
+            std::max({required, doubled, size_t{256}}));
+        FrameStoragePlan storage = currentFrameStoragePlan();
+        storage.lightingAttributes = nextCapacity;
+        if (!frameStorageWithinBudget(storage)) return false;
+        try {
+            lightingAttributes_.reserve(nextCapacity);
+        } catch (...) {
+            return false;
+        }
+        return lightingAttributes_.capacity() <=
+                   kMaximumPreparedPrimitiveCapacity &&
+               required <= lightingAttributes_.capacity() &&
+               frameStorageWithinBudget(currentFrameStoragePlan());
+    }
+
     bool ensureTriangleSetupCapacity(size_t required) {
         if (required > kMaximumPreparedPrimitiveCapacity) return false;
         if (required <= triangleSetups_.capacity()) return true;
@@ -3572,6 +4023,77 @@ private:
             (prepared_.size() == prepared_.capacity() &&
              !ensurePreparedCapacity(prepared_.size() + 1)))
             return false;
+        prepared_.push_back(primitive);
+        if (statsEnabled_ && primitive.depthTest)
+            ++frameDepthStats_.prepared_depth_test_primitives;
+        return true;
+    }
+
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+    void captureLightingSampleForTesting(
+        const PreparedPrimitive& primitive, size_t pixel,
+        int64_t edge0, int64_t edge1, int64_t edge2,
+        double inverseArea, double reciprocalDepth) {
+        if (!testCaptureLightingSamples_ ||
+            primitive.lightingAttributeIndex == kNoLightingInput ||
+            primitive.lightingAttributeIndex >= lightingAttributes_.size() ||
+            pixel >= testLightingSamples_.size() ||
+            !(reciprocalDepth > 0.0) || !std::isfinite(reciprocalDepth))
+            return;
+
+        const LightingPrimitiveAttributes& attributes =
+            lightingAttributes_[primitive.lightingAttributeIndex];
+        const double weight[3]{edge0 * inverseArea, edge1 * inverseArea,
+                               edge2 * inverseArea};
+        VoodkaEnhancedLightingSampleTestV1 sample{};
+        for (size_t axis = 0; axis < 3; ++axis) {
+            double positionOverDepth = 0.0;
+            double normalOverDepth = 0.0;
+            for (size_t vertex = 0; vertex < 3; ++vertex) {
+                positionOverDepth += weight[vertex] *
+                    attributes.vertex[vertex].positionOverDepth[axis];
+                normalOverDepth += weight[vertex] *
+                    attributes.vertex[vertex].normalOverDepth[axis];
+            }
+            const double position = positionOverDepth / reciprocalDepth;
+            const double normal = normalOverDepth / reciprocalDepth;
+            if (!std::isfinite(position) || !std::isfinite(normal))
+                return;
+            sample.position_world_m[axis] = static_cast<float>(position);
+            sample.normal_world[axis] = static_cast<float>(normal);
+        }
+        const double normalLength = std::sqrt(
+            static_cast<double>(sample.normal_world[0]) *
+                sample.normal_world[0] +
+            static_cast<double>(sample.normal_world[1]) *
+                sample.normal_world[1] +
+            static_cast<double>(sample.normal_world[2]) *
+                sample.normal_world[2]);
+        const double viewDepth =
+            attributes.cameraDepthScaleToMeters / reciprocalDepth;
+        if (!(normalLength > 0.0) || !std::isfinite(normalLength) ||
+            !(viewDepth > 0.0) || !std::isfinite(viewDepth))
+            return;
+        for (float& component : sample.normal_world)
+            component = static_cast<float>(component / normalLength);
+        sample.view_depth_m = static_cast<float>(viewDepth);
+        sample.primitive_id = attributes.primitiveId;
+        sample.valid = 1;
+        testLightingSamples_[pixel] = sample;
+    }
+#endif
+
+    bool appendPreparedWithLighting(
+        PreparedPrimitive primitive,
+        const LightingPrimitiveAttributes& attributes) {
+        if (prepared_.size() >= kMaximumPreparedPrimitiveCapacity ||
+            (prepared_.size() == prepared_.capacity() &&
+             !ensurePreparedCapacity(prepared_.size() + 1)) ||
+            !ensureLightingAttributeCapacity(lightingAttributes_.size() + 1))
+            return false;
+        primitive.lightingAttributeIndex =
+            static_cast<uint32_t>(lightingAttributes_.size());
+        lightingAttributes_.push_back(attributes);
         prepared_.push_back(primitive);
         if (statsEnabled_ && primitive.depthTest)
             ++frameDepthStats_.prepared_depth_test_primitives;
@@ -3686,6 +4208,12 @@ private:
             statsEnabled_, frameGeometryProfile_.clip_projection_wall_ns);
         ClipVertex first[geometry::kClipVertexCapacity]{};
         ClipVertex second[geometry::kClipVertexCapacity]{};
+        const LightingCommandInput* lightingCommand = nullptr;
+        if (command.lightingInputIndex != kNoLightingInput) {
+            if (command.lightingInputIndex >= lightingInputs_.size())
+                return false;
+            lightingCommand = &lightingInputs_[command.lightingInputIndex];
+        }
         size_t count = 3;
         for (size_t i = 0; i < 3; ++i) {
             const auto& source = command.input.vertex[i];
@@ -3700,6 +4228,16 @@ private:
                 static_cast<double>(packed & 0xffffu) / 256.0,
                 static_cast<double>(packed >> 16) / 256.0,
             };
+            if (lightingCommand) {
+                const VoodkaEnhancedLightingVertexV1& lightingVertex =
+                    lightingCommand->triangle.vertex[i];
+                for (size_t axis = 0; axis < 3; ++axis) {
+                    first[i].positionWorld[axis] =
+                        lightingVertex.position_world_m[axis];
+                    first[i].normalWorld[axis] =
+                        lightingVertex.normal_world[axis];
+                }
+            }
         }
         ClipVertex* input = first;
         ClipVertex* output = second;
@@ -3768,10 +4306,20 @@ private:
         if (count < 3) return true;
 
         ScreenVertex polygon[geometry::kClipVertexCapacity]{};
+        LightingAttributeVertex lightingPolygon[
+            geometry::kClipVertexCapacity]{};
         for (size_t i = 0; i < count; ++i) {
             if (!projectClipVertex(input[i], cameraProjection_, rasterScale_,
                                    polygon[i]))
                 return false;
+            if (lightingCommand) {
+                for (size_t axis = 0; axis < 3; ++axis) {
+                    lightingPolygon[i].positionOverDepth[axis] =
+                        input[i].positionWorld[axis] * polygon[i].invDepth;
+                    lightingPolygon[i].normalOverDepth[axis] =
+                        input[i].normalWorld[axis] * polygon[i].invDepth;
+                }
+            }
         }
         clipProjectionTimer.stop();
         OptionalStageTimer setupTimer(
@@ -3828,11 +4376,33 @@ private:
             p.exactCommand = commandIndex;
             p.materialHint = command.materialHint;
             p.shade = shade;
+            LightingPrimitiveAttributes lightingAttributes{};
+            int64_t orientationArea = 0;
+            if (lightingCommand) {
+                const size_t fanIndex[3]{0, i, i + 1};
+                for (size_t vertex = 0; vertex < 3; ++vertex)
+                    lightingAttributes.vertex[vertex] =
+                        lightingPolygon[fanIndex[vertex]];
+                lightingAttributes.cameraDepthScaleToMeters =
+                    lightingCommand->cameraDepthScaleToMeters;
+                lightingAttributes.primitiveId =
+                    lightingCommand->triangle.primitive_id;
+                orientationArea = edgeFunction(
+                    p.vertex[0], p.vertex[1], p.vertex[2].x, p.vertex[2].y);
+            }
             const TriangleBoundsResult bounds = setTriangleBounds(p);
             if (bounds == TriangleBoundsResult::AllocationFailure) return false;
             if (bounds == TriangleBoundsResult::ArithmeticFailure) return false;
             if (bounds == TriangleBoundsResult::Culled) continue;
-            if (!appendPrepared(p)) return false;
+            if (lightingCommand) {
+                if (orientationArea < 0)
+                    std::swap(lightingAttributes.vertex[1],
+                              lightingAttributes.vertex[2]);
+                if (!appendPreparedWithLighting(p, lightingAttributes))
+                    return false;
+            } else if (!appendPrepared(p)) {
+                return false;
+            }
         }
         return true;
     }
@@ -6518,6 +7088,10 @@ private:
                             if (stats) ++stats->shadedSamples;
                             if (p.depthTest && options_.zbuffer)
                                 depth_[pixel] = sampleDepth;
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+                            captureLightingSampleForTesting(
+                                p, pixel, e0, e1, e2, invArea, sampleQ);
+#endif
                             double u = 0.0;
                             double v = 0.0;
                             PerspectiveUv mipFilterFootprint{};
@@ -7055,9 +7629,11 @@ private:
     const voodka::EnhancedFilterKernels* filterKernels_ = nullptr;
     voodka::PerspectivePairKernel perspectivePairKernel_ = nullptr;
     std::vector<Command> commands_;
+    std::vector<LightingCommandInput> lightingInputs_;
     std::vector<VoodkaWaterSurfaceCommandV1> waterCommands_;
     bool waterSubmitted_ = false;
     std::vector<PreparedPrimitive> prepared_;
+    std::vector<LightingPrimitiveAttributes> lightingAttributes_;
     std::vector<TriangleRasterSetup> triangleSetups_;
     std::vector<uint8_t> color_;
     std::vector<uint16_t> workingColor_;
@@ -7086,6 +7662,8 @@ private:
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
     bool testFailNextAAAllocation_ = false;
     bool testFailNextWater_ = false;
+    bool testCaptureLightingSamples_ = false;
+    std::vector<VoodkaEnhancedLightingSampleTestV1> testLightingSamples_;
 #endif
     TileExecutor executor_;
 };
@@ -7330,6 +7908,15 @@ extern "C" int vk_enhanced_test_set_frame_memory_budget(uint64_t bytes) {
     return g_renderer.setFrameMemoryBudgetForTesting(bytes);
 }
 
+extern "C" int vk_enhanced_test_capture_lighting_samples(int enabled) {
+    return g_renderer.captureLightingSamplesForTesting(enabled);
+}
+
+extern "C" uint32_t vk_enhanced_test_get_lighting_sample(
+    uint32_t x, uint32_t y, VoodkaEnhancedLightingSampleTestV1* sample) {
+    return g_renderer.getLightingSampleForTesting(x, y, sample);
+}
+
 extern "C" uint32_t vk_enhanced_test_active_tasks(void) {
     return g_renderer.activeTaskCount();
 }
@@ -7513,6 +8100,38 @@ extern "C" void vk_enhanced_submit_triangle_v3(
     const VoodkaRenderMaterial* material,
     const VoodkaEnhancedTriangleInputV2* input) {
     g_renderer.submitTriangleV3(worker, exactTriangle, material, input);
+}
+
+extern "C" void vk_enhanced_submit_lighting_triangle_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exactTriangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedTriangleInputV2* cameraInput,
+    const VoodkaEnhancedLightingTriangleV1* lightingInput) {
+    g_renderer.submitLightingTriangleV1(
+        worker, exactTriangle, material, cameraInput, lightingInput);
+}
+
+extern "C" uint32_t vk_enhanced_prepare_p2_world_normals_v1(
+    VoodkaRenderWorkerContext* worker, const uint8_t* arenaBase,
+    uint32_t objectOffset) {
+    return g_renderer.prepareP2WorldNormalsV1(
+        worker, arenaBase, objectOffset);
+}
+
+extern "C" void vk_enhanced_submit_p2_lighting_triangle_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exactTriangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedTriangleInputV2* cameraInput,
+    const VoodkaEnhancedP2LightingTriangleV1* lightingInput) {
+    g_renderer.submitP2LightingTriangleV1(
+        worker, exactTriangle, material, cameraInput, lightingInput);
+}
+
+extern "C" void vk_enhanced_p2_attribute_failure_v1(
+    VoodkaRenderWorkerContext* worker) {
+    g_renderer.failP2AttributeFrame(worker);
 }
 
 extern "C" void vk_enhanced_submit_point(

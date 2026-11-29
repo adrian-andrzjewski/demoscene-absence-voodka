@@ -36,7 +36,7 @@ uint32_t clipOutcode(const ClipVertex& vertex,
 
 ClipVertex interpolateClipVertex(const ClipVertex& a, const ClipVertex& b,
                                  double t) {
-    return {
+    ClipVertex result{
         a.x + (b.x - a.x) * t,
         a.y + (b.y - a.y) * t,
         a.depth + (b.depth - a.depth) * t,
@@ -45,6 +45,15 @@ ClipVertex interpolateClipVertex(const ClipVertex& a, const ClipVertex& b,
         a.u1 + (b.u1 - a.u1) * t,
         a.v1 + (b.v1 - a.v1) * t,
     };
+    for (size_t axis = 0; axis < 3; ++axis) {
+        result.positionWorld[axis] =
+            a.positionWorld[axis] +
+            (b.positionWorld[axis] - a.positionWorld[axis]) * t;
+        result.normalWorld[axis] =
+            a.normalWorld[axis] +
+            (b.normalWorld[axis] - a.normalWorld[axis]) * t;
+    }
+    return result;
 }
 
 bool clipPolygonAgainstPlane(const ClipVertex* input, size_t inputCount,

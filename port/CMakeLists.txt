@@ -530,18 +530,22 @@ add_executable(enhanced_renderer_selftest
     platform/aa_post_filter.cpp
     demo/voodka/reference/projected_scene_profile.cpp
     platform/render_resource_adapter.cpp
-    platform/enhanced_renderer_avx2.cpp)
+    platform/enhanced_renderer_avx2.cpp
+    demo/voodka/scenes/shared_vr/world_profile.asm)
 target_compile_definitions(enhanced_renderer_selftest PRIVATE
-    VOODKA_ENHANCED_RENDERER_TESTING)
+    VOODKA_ENHANCED_RENDERER_TESTING
+    "VOODKA_P2_TORUS_FIXTURE_PATH=\"${CMAKE_SOURCE_DIR}/../demoscene-absence-voodka-master/CODE/LINKER/DANE/TORUS.V3D\"")
 target_include_directories(enhanced_renderer_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/platform"
     "${CMAKE_SOURCE_DIR}/demo/voodka/reference"
     "${CMAKE_SOURCE_DIR}/engine/core"
+    "${CMAKE_SOURCE_DIR}/engine/core/memory"
     "${CMAKE_SOURCE_DIR}/engine/core/water"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(enhanced_renderer_selftest PRIVATE
-    voodka_engine_render_geometry voodka_engine_render)
+    voodka_engine_render_geometry voodka_engine_render
+    voodka_enhanced_lighting_contract)
 add_test(NAME enhanced_renderer.unit COMMAND enhanced_renderer_selftest --serial)
 add_test(NAME enhanced_renderer.parallel
     COMMAND enhanced_renderer_selftest --parallel)
@@ -579,7 +583,8 @@ target_include_directories(aa_geometry_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/core/water"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(aa_geometry_selftest PRIVATE
-    voodka_engine_render_geometry voodka_engine_render)
+    voodka_engine_render_geometry voodka_engine_render
+    voodka_enhanced_lighting_contract)
 add_test(NAME enhanced_renderer.geometry_quality COMMAND aa_geometry_selftest)
 
 # Release benchmark for enhanced tiled rasterization; run manually because
@@ -627,7 +632,8 @@ target_link_libraries(aa_post_filter_selftest PRIVATE
     voodka_engine_render_geometry)
 add_test(NAME enhanced_renderer.post_filter COMMAND aa_post_filter_selftest)
 target_link_libraries(enhanced_renderer_bench PRIVATE
-    voodka_engine_render_geometry voodka_engine_render kernel32)
+    voodka_engine_render_geometry voodka_engine_render
+    voodka_enhanced_lighting_contract kernel32)
 
 # Keep AVX2 code in its own object so baseline dispatch and scalar fallbacks
 # cannot acquire AVX instructions through compiler auto-vectorization.
@@ -666,6 +672,8 @@ add_library(demo_vr_object_prepare_test_support STATIC
 target_include_directories(demo_vr_object_prepare_test_support PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
     "${CMAKE_SOURCE_DIR}/engine/core/math"
+    "${CMAKE_SOURCE_DIR}/engine/core/render"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render"
 )
 target_link_libraries(demo_vr_object_prepare_test_support PUBLIC voodka_engine_core)
 add_executable(vr_object_prepare_selftest
@@ -673,6 +681,7 @@ add_executable(vr_object_prepare_selftest
 target_compile_definitions(vr_object_prepare_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(vr_object_prepare_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/shared_vr"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/platform")
 target_link_libraries(vr_object_prepare_selftest PRIVATE
     demo_vr_object_prepare_test_support)
@@ -799,6 +808,7 @@ target_include_directories(demo_vr_world_loop_test_support PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline"
 )
 add_executable(vr_world_loop_selftest tools/validate/p2loop_selftest.cpp)
 target_compile_definitions(vr_world_loop_selftest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -830,13 +840,16 @@ add_test(NAME renderer_contract.layout COMMAND renderer_contract_layout_selftest
 
 # Enhanced lighting ABI validation is reference-only; do not link this contract
 # into the assembly-only shipped platform target.
-add_executable(enhanced_lighting_contract_selftest
-    tools/validate/enhanced_lighting_contract_selftest.cpp
+add_library(voodka_enhanced_lighting_contract STATIC
     platform/enhanced_lighting_contract.cpp)
+target_include_directories(voodka_enhanced_lighting_contract PUBLIC
+    "${CMAKE_SOURCE_DIR}/platform")
+add_executable(enhanced_lighting_contract_selftest
+    tools/validate/enhanced_lighting_contract_selftest.cpp)
 target_compile_definitions(enhanced_lighting_contract_selftest PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN)
-target_include_directories(enhanced_lighting_contract_selftest PRIVATE
-    "${CMAKE_SOURCE_DIR}/platform")
+target_link_libraries(enhanced_lighting_contract_selftest PRIVATE
+    voodka_enhanced_lighting_contract)
 add_test(NAME renderer_contract.lighting COMMAND enhanced_lighting_contract_selftest)
 
 # Scalar lighting math is the correctness oracle for later SIMD/render kernels.
@@ -1920,7 +1933,8 @@ target_include_directories(water_surface_command_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
 target_link_libraries(water_surface_command_selftest PRIVATE
-    voodka_engine_render_geometry voodka_engine_render)
+    voodka_engine_render_geometry voodka_engine_render
+    voodka_enhanced_lighting_contract)
 add_test(NAME water.surface_command COMMAND water_surface_command_selftest)
 set_tests_properties(water.surface_command PROPERTIES TIMEOUT 30)
 add_test(NAME water.enhanced_captures

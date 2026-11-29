@@ -143,6 +143,7 @@ target_link_libraries(voodka_demo_reference PRIVATE
     voodka_engine_asset_views
     voodka_engine_render
     voodka_engine_render_geometry
+    voodka_enhanced_lighting_contract
     voodka_engine_win32
     voodka_engine_diagnostics_win32)
 

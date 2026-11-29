@@ -148,8 +148,15 @@ enum {
 // the TXTR region only while enhanced commands copy the per-vertex masks.
 enum {
     VK_ENHANCED_P2_OUTCODE_CAPACITY = 1024,
+    VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY = 512,
+    VK_ENHANCED_P2_SOURCE_UNITS_PER_METER = 16,
     RWS_P2DRAW = 122880,
     RWS_P2_OUTCODES = 123648,
+    RWS_P2_WORLD_NORMALS = 106496,
+    RWS_P2_WORLD_POSITIONS = 124672,
+    P2W_COUNT = 0,
+    P2W_STATUS = 4,
+    P2W_POSITIONS = 8,
     P2D_BASE = 0,
     P2D_REC = 8,
     P2D_TEX = 16,
@@ -175,7 +182,20 @@ enum {
     P2D_OUTCODES = 408,
     P2D_OUTCODES_READY = 416,
     P2D_INSTANCE_OUTCODE = 420,
-    P2D_STATE_BYTES = 424,
+    P2D_INSTANCE_ID = 424,
+    P2D_LIGHTING_ENABLED = 432,
+    P2D_CURRENT_FACE = 440,
+    P2D_FACE_VERTEX_INDICES = 448,
+    P2D_LIGHTING_TRIANGLE = 464,
+    P2D_STATE_BYTES = 512,
+    P2LT_SIZE = 0,
+    P2LT_VERSION = 4,
+    P2LT_VERTEX_INDEX = 8,
+    P2LT_RESERVED = 20,
+    P2LT_INSTANCE_ID = 24,
+    P2LT_PRIMITIVE_ID = 32,
+    P2LT_GEOMETRY_REVISION = 40,
+    P2LT_BYTES = 48,
 };
 
 /* Static, source-ordered scene pass metadata. These records describe the
@@ -393,6 +413,13 @@ static_assert(offsetof(VoodkaRenderIndexedCompatibilityProfileV1,
 static_assert(RWS_P2DRAW + P2D_STATE_BYTES <= RWS_P2_OUTCODES);
 static_assert(RWS_P2_OUTCODES + VK_ENHANCED_P2_OUTCODE_CAPACITY <=
               VK_RENDER_WORKER_SCRATCH_BYTES);
+static_assert(RWS_P2_WORLD_POSITIONS + 8u +
+                  VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY * 3u * sizeof(int32_t) <=
+              VK_RENDER_WORKER_SCRATCH_BYTES);
+static_assert(RWS_P2_WORLD_NORMALS +
+                  VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY * 3u * sizeof(double) <=
+              RWS_P2DRAW);
+static_assert(VK_ENHANCED_P2_SOURCE_UNITS_PER_METER > 0);
 #endif
 
 #endif

@@ -873,7 +873,7 @@ Items are ordered by dependency. L0-L3 are complete; all unchecked items remain 
 | L1 | **[x] P0 — Audit scene geometry and material inputs (2026-11-29).** Identify authoritative world positions, vertex/face normals, winding, transforms, stable IDs, textures, palette operations, alpha, and pass order per scene. | L0 | The scene matrices above name each field's source availability and enhanced-input status; P6/P7 are identified as 2D effects; PHONG/environment lookups and P3 light-map UVs are explicitly not BRDFs. |
 | L2 | **[x] P0 — Define versioned lighting/material/depth contracts (2026-11-29).** Specify units, normal spaces, radiometry, alpha/culling, revisions, depth direction, and fallback semantics. | L1 | Header fixes V1 sizes/versions/reserved fields and the coordinate/radiometry/depth conventions; `renderer_contract.lighting` passes valid-type, layout, NaN/Inf, enum, range, revision, tangent, and array-length cases; both Release targets build; exact capture-integrity test passes. Invalid frames reject before shading. |
 | L3 | **[x] P0 - Establish scalar math and color oracles (2026-11-29).** Add allocation-free double reference kernels and deterministic fixtures. | L2 | renderer_lighting.math passes; GGX reciprocity error <=1e-12 + 1e-11*max(abs(lhs),abs(rhs)); sampled white-furnace values <=1.002; Lambert integral error <=1e-13; inverse-square doubling error <=1e-15; SH analytic checks <=1e-13; sRGB/Q16/DAC checks cover all documented entries. Both Release targets build and renderer_contract_baseline.integrity passes. No renderer visual/performance gate is claimed before integration. |
-| L4 | **P1 — Add world-space position, normals, and opaque depth to one pilot adapter.** P2 or P5 is the first candidate after source audit; do not change exact mode. | L2, L3 | Analytic plane/sphere images match reference normals and depth; overlapping geometry is order-independent in enhanced mode; exact indexed capture hashes remain identical. |
+| L4 | **[x] P1 — Add world-space position, normals, and opaque depth to the P2 pilot adapter (2026-11-30).** Keep exact mode unchanged. | L2, L3 | Analytic plane/sphere fixtures preserve reference normals and depth; overlapping geometry is order-independent; the authored 346-vertex/688-face torus and production P2 timeline run enhanced without fallback; exact indexed captures match baseline; P2/P5 repeated captures are deterministic. |
 | L5 | **P1 — Add linear HDR material resolve and one directional light.** Keep LegacyPaletteShade separately selectable. | L3, L4 | Known color-chart and normal-orientation fixtures pass; one-light output matches scalar oracle within declared tolerance; zero P3 index/palette arithmetic changes; allocations per shaded sample are zero. |
 | L6 | **P1 — Add tile light bounds/list building and forward-plus kernels.** Use existing tile scheduler and bounded preflight. | L5 | Every brute-force visible light reference appears in the binned candidate list; no false-negative culling; overflow selects a correct slower path; fixed worker-count images are deterministic. |
 | L7 | **P1 — Add depth-tested visibility-buffer mode behind a policy switch.** Share material, BRDF, and shadow code with forward-plus. | L4–L6 | R32 depth + identity + barycentric representation matches full-float oracle within a documented interpolation bound; hidden-fragment material samples fall versus forward when overdraw exists; switch activates only where measured total time improves. |
@@ -886,7 +886,7 @@ Items are ordered by dependency. L0-L3 are complete; all unchecked items remain 
 | L14 | **P2 — Add configurable frame-time controller and memory fallback ladder.** | L0, L6–L13 | Under scripted overload, quality changes only at configured windows, respects hysteresis, never allocates after frame preflight, never drops geometry/casters silently, and returns to high tier after the recovery window. |
 | L15 | **P3 — Integrate scene-by-scene and promote enhanced defaults only after review.** | L0–L14 | Each scene has explicit capability profile and exact fallback; full timeline contains no ordering/audio/transition regressions; exact output remains hash-identical; enhanced lighting captures have sign-off and p95/p99 budgets pass on target CPU classes. |
 
-The next implementation milestone is L4-L6 on one scene, with legacy mode still available. Do not start with point-light cube maps, temporal reservoirs, or general GI before the world/material contracts, scalar oracle, one-light path, and shadow depth convention are accepted.
+The next implementation milestone is L5-L6 on the P2 pilot, with legacy mode still available. Do not start with point-light cube maps, temporal reservoirs, or general GI before the world/material contracts, scalar oracle, one-light path, and shadow depth convention are accepted.
 
 ## 12. Benchmark and visual-regression methodology
 
@@ -993,5 +993,29 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 
 ## 15. Review status
 
-This document records L0-L3 implementation evidence and the remaining target architecture; it does not claim runtime lighting qualification. The next implementation dependency is the P2 pilot path through L4-L6. Exact/DOS code remains outside scope.
+L0-L4 are implemented. L4 transports world positions and area-weighted world normals through the P2 mesh adapter, clips and perspective-interpolates those attributes with camera geometry, and retains opaque depth ordering. The exact renderer remains on its original assembly path. P2 coordinates use the audited x16 source scale as the current unit contract; this does not assert a physically calibrated meter scale.
+
+The normal builder reads face indices with bounded, unaligned-safe `memcpy`; archived world objects can place face tables at offsets such as 697838 (two-byte aligned). It uses area-weighted face cross products, falls back to the first valid incident face normal when a vertex sum cancels, and retains a zero sentinel only for vertices used by zero-area faces. The submit adapter accepts that sentinel only when the camera-space triangle is also degenerate and then routes the triangle without lighting attributes. It does not invent a normal for empty geometry.
+
+L4 validation on 2026-11-30:
+
+- `enhanced_renderer_selftest --serial` passes the analytic plane/clipped-plane/sphere normal and depth fixtures, both submission orders for overlapping geometry, the synthetic P2 adapter, and the authored `TORUS.V3D` (346 vertices, 688 faces, 24 zero-area faces) without fallback.
+- `renderer_contract_baseline.integrity` passes. The final `filter_capture.ps1` run matches the checked-in P2/P5 exact baseline samples and replays 474 P2 and 222 P5 presentations per renderer mode. All six exact/enhanced/coverage4 runs repeat with byte-identical common frames. P2 enhanced frame 0 prepared 1,013 triangles with zero fallback; the enhanced mode remains distinct from exact output where expected.
+- Visual review covered the P2 palette transition and P5 water-motion samples. The P2 enhanced route renders through the palette transition, and P5 water ordering remains intact. `audio.sync` and the full assembly playback tests pass.
+- Release build passes; Unit is 100/104 passed with `cpu_renderer.crosscheck` skipped by its existing ISA/source gate. Integration is 88/88 passed; `pal.repro` remains skipped because archival OMF inputs are absent.
+
+The repeated, one-worker desktop capture measured the following presentation-interval ranges across two runs. These include host/present scheduling and are not renderer-only CPU timings or hardware-class qualification:
+
+| Scene/mode | p50 interval (ms) | p95 interval (ms) |
+|---|---:|---:|
+| P2 exact | 6.942–6.944 | 7.028–7.057 |
+| P2 enhanced | 13.725–14.926 | 17.702–20.437 |
+| P2 coverage4 | 29.847–30.809 | 36.883–41.401 |
+| P5 exact | 6.942 | 7.044–7.057 |
+| P5 enhanced | 6.957–6.964 | 11.556–13.081 |
+| P5 coverage4 | 11.084–11.222 | 24.391–25.003 |
+
+The captures are in the ignored `port/build/lighting-l4-final-20261130/` directory. These measurements do not qualify a 60 Hz preset: P2 enhanced and coverage4 exceed the proposed p95 target on this one-worker host. The light-list, frame-budget, multicore, and named-CPU-class gates remain open for L6, L14, and L15. The P2 source-unit scale and palette output also remain compatibility-oriented until the L5 linear-HDR directional-light path is enabled.
+
+Exact/DOS code remains outside scope. The next implementation dependency is the P2 directional-light material resolve in L5, followed by tile light lists in L6.
 

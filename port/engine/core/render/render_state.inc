@@ -146,6 +146,12 @@
 %define RWS_COMMON_BYTES                    8192
 %define RWS_TXTR                            123648
 %define RWS_P3                              124672
+; P2 enhanced world attributes overlay P8 scratch. P2 and P8 are mutually
+; exclusive scene phases; P2 positions use Demo's fixed source units and
+; normals are double precision accumulators normalized in place.
+%define RWS_P2_WORLD_NORMALS                106496
+%define RWS_P2_WORLD_POSITIONS              124672
+%define VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY 512
 %define RWS_EFFECT                          122880
 %define RWS_EFFECT_BYTES                    8192
 

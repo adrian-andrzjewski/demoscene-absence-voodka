@@ -654,6 +654,7 @@ rysujCiulusa:
         lea     r8, [rbx + 4]
         lea     r9, [rbx + 20]
         mov     rcx, [rel Code32_addr]
+        mov     qword [rsp + 0x20], 0
         call    vk_prepare_object
         mov     eax, [rbx + 16]
         lea     r12, [rel lo_objects]

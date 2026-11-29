@@ -89,6 +89,23 @@ global vk_enhanced_submit_triangle_v3
 vk_enhanced_submit_triangle_v3:
         ret
 
+global vk_enhanced_submit_lighting_triangle_v1
+vk_enhanced_submit_lighting_triangle_v1:
+        ret
+
+global vk_enhanced_prepare_p2_world_normals_v1
+vk_enhanced_prepare_p2_world_normals_v1:
+        xor     eax, eax
+        ret
+
+global vk_enhanced_submit_p2_lighting_triangle_v1
+vk_enhanced_submit_p2_lighting_triangle_v1:
+        ret
+
+global vk_enhanced_p2_attribute_failure_v1
+vk_enhanced_p2_attribute_failure_v1:
+        ret
+
 global vk_enhanced_submit_projected_triangle_v1
 vk_enhanced_submit_projected_triangle_v1:
         ret

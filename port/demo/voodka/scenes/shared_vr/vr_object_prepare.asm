@@ -7,7 +7,8 @@
 ;     void vk_prepare_object(uint8_t* base,               [rcx]
 ;                            uint32_t objOff,             [edx]  object struct off
 ;                            const int32_t* worldXYZ,     [r8]   (x,y,z)
-;                            const int32_t* worldAngles)  [r9]   (ax,ay,az)
+;                            const int32_t* worldAngles,  [r9]   (ax,ay,az)
+;                            int32_t* worldCapture)       [stack] optional P2 scratch
 ;
 ; Steps (matches the original):
 ;   1) copy source vertexes (obj+36)  -> copy vertexes (obj+60)
@@ -21,6 +22,9 @@
 
 BITS 64
 DEFAULT REL
+
+%include "render_state.inc"
+%include "demo_render_contract.inc"
 
 section .bss align=16
 vp_base: resq 1
@@ -43,6 +47,7 @@ vk_prepare_object:
         push    r13
         push    r14
         push    r15
+        sub     rsp, 0x38
         mov     [vp_base], rcx
         mov     r12, rcx
         mov     r13, r8                 ; worldXYZ
@@ -107,7 +112,34 @@ vk_prepare_object:
         mov     edi, [r13 + 0]
         mov     ebx, [r13 + 4]
         mov     ebp, [r13 + 8]
+.capture_world_setup:
+        mov     r11, [rsp + 0xA0]       ; fifth Win64 argument after local frame
+        test    r11, r11
+        jz      .world_capture_disabled
+        mov     dword [r11 + P2W_STATUS], 0
+        cmp     dword [r15 + 4], VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY
+        ja      .world_capture_disabled
+        mov     eax, [r15 + 4]
+        mov     [r11 + P2W_COUNT], eax
+        lea     r11, [r11 + P2W_POSITIONS]
+        jmp     .world_capture_ready
+.world_capture_disabled:
+        xor     r11d, r11d
+.world_capture_ready:
 .ppNext:
+        test    r11, r11
+        jz      .world_position_done
+        mov     eax, [rsi]
+        add     eax, edi
+        mov     [r11 + 0], eax
+        mov     eax, [rsi + 4]
+        add     eax, ebx
+        mov     [r11 + 4], eax
+        mov     eax, [rsi + 8]
+        add     eax, ebp
+        mov     [r11 + 8], eax
+        add     r11, 12
+.world_position_done:
         add     edi, [rsi]
         sub     edi, r8d
         mov     [rsi], edi
@@ -124,6 +156,14 @@ vk_prepare_object:
         dec     ecx
         jnz     .ppNext
 
+        mov     r11, [rsp + 0xA0]
+        test    r11, r11
+        jz      .world_capture_complete
+        cmp     dword [r15 + 4], VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY
+        ja      .world_capture_complete
+        mov     dword [r11 + P2W_STATUS], 1
+.world_capture_complete:
+
         ; ---- 4) camera-space transform ----
         mov     rcx, r12
         mov     eax, [r15 + 60]
@@ -131,6 +171,7 @@ vk_prepare_object:
         mov     edx, [r15 + 4]
         call    vk_transform
 
+        add     rsp, 0x38
         pop     r15
         pop     r14
         pop     r13

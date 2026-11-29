@@ -247,8 +247,13 @@
 ; worker->scratch + RWS_P2DRAW. Outcodes alias RWS_TXTR only while enhanced
 ; command collection copies each vertex mask into the queued commands.
 %define VK_ENHANCED_P2_OUTCODE_CAPACITY      1024
+%define VK_ENHANCED_P2_SOURCE_UNITS_PER_METER 16
 %define RWS_P2DRAW                          122880
 %define RWS_P2_OUTCODES                     123648
+%define P2W_COUNT                            0
+%define P2W_STATUS                           4
+%define P2W_POSITIONS                        8
+%define VK_ENHANCED_P2_LIGHTING_TRIANGLE_VERSION_1 1
 %define P2D_BASE                            0
 %define P2D_REC                             8
 %define P2D_TEX                             16
@@ -274,4 +279,17 @@
 %define P2D_OUTCODES                        408
 %define P2D_OUTCODES_READY                  416
 %define P2D_INSTANCE_OUTCODE                420
-%define P2D_STATE_BYTES                     424
+%define P2D_INSTANCE_ID                     424
+%define P2D_LIGHTING_ENABLED                432
+%define P2D_CURRENT_FACE                    440
+%define P2D_FACE_VERTEX_INDICES              448
+%define P2D_LIGHTING_TRIANGLE                464
+%define P2D_STATE_BYTES                     512
+%define P2LT_SIZE                             0
+%define P2LT_VERSION                          4
+%define P2LT_VERTEX_INDEX                     8
+%define P2LT_RESERVED                        20
+%define P2LT_INSTANCE_ID                     24
+%define P2LT_PRIMITIVE_ID                    32
+%define P2LT_GEOMETRY_REVISION               40
+%define P2LT_BYTES                           48

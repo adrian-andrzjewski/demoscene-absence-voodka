@@ -38,6 +38,8 @@ struct ClipVertex {
     double v = 0.0;
     double u1 = 0.0;
     double v1 = 0.0;
+    double positionWorld[3]{};
+    double normalWorld[3]{};
 };
 
 struct ScreenVertex {

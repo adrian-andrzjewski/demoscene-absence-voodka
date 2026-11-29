@@ -33,6 +33,7 @@ DEFAULT REL
 %include "eos.inc"
 %include "render_state.inc"
 %include "demo_render_contract.inc"
+%include "demo_scene_ids.inc"
 %include "render_profile.inc"
 
 extern vk_calc_visibility
@@ -521,7 +522,8 @@ vk_vr_world_render_frame_profiled_entry:
         mov     [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_MATERIAL_RECORD + RM_TEXTURE0], rax
         mov     eax, [pl_texture_slot]
         mov     [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_TEXTURE_SLOT], eax
-        ; vk_prepare_object(base, object offset, compact position, angles)
+        ; vk_prepare_object(base, object offset, compact position, angles,
+        ;                   optional P2 world-position scratch)
         mov     rdi, [pl_objects]
         mov     ecx, [pl_object_slot]
         mov     eax, [pl_object_stride]
@@ -542,6 +544,25 @@ vk_vr_world_render_frame_profiled_entry:
         mov     eax, [rax + VRWP_ANGLE_OFFSET]
         lea     r9, [r13 + rax]
         mov     rcx, [pl_base]
+        mov     qword [rsp + 0x20], 0
+        mov     rdi, [pl_worker]
+        mov     dword [rdi + RW_SCRATCH + RWS_P2_WORLD_POSITIONS + P2W_COUNT], 0
+        mov     dword [rdi + RW_SCRATCH + RWS_P2_WORLD_POSITIONS + P2W_STATUS], 0
+        mov     qword [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_INSTANCE_ID], 0
+        mov     dword [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_LIGHTING_ENABLED], 0
+        cmp     dword [pl_enhanced_active], 0
+        je      .prepare_object
+        cmp     dword [pl_scene_adapter], 0
+        je      .prepare_object
+        cmp     dword [rbp + 0x68], VK_RENDER_SCENE_P2
+        jne     .prepare_object
+        mov     eax, ebx
+        inc     rax
+        mov     [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_INSTANCE_ID], rax
+        mov     dword [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_LIGHTING_ENABLED], 1
+        lea     rax, [rdi + RW_SCRATCH + RWS_P2_WORLD_POSITIONS]
+        mov     [rsp + 0x20], rax
+.prepare_object:
         VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_TRANSFORM
         call    vk_prepare_object
         VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_TRANSFORM
