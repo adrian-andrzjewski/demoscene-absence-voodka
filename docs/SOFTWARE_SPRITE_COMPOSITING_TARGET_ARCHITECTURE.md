@@ -128,7 +128,8 @@ transparent sprites.
 | Layer | Current source |
 | --- | --- |
 | Versioned records, enums, ABI checks, math API | [software_sprite_compositor.h](../port/engine/core/render/software_sprite_compositor.h) |
-| Scalar validation, transforms, sampling, mip cache, blending, SIMD dispatch and direct palette path | [software_sprite_compositor.cpp](../port/engine/core/render/software_sprite_compositor.cpp) |
+| Scalar validation, transforms, sampling, mip generation, blending, SIMD dispatch and direct palette path | [software_sprite_compositor.cpp](../port/engine/core/render/software_sprite_compositor.cpp) |
+| Sprite mip-chain identities, synchronized shared ownership, and bounded LRU eviction | [software_sprite_mip_cache.h/.cpp](../port/engine/core/render/software_sprite_mip_cache.h) |
 | Exact SSE2 and AVX2 premultiplied source-over spans | [software_sprite_blend_sse2.cpp](../port/engine/core/render/software_sprite_blend_sse2.cpp), [software_sprite_blend_avx2.cpp](../port/engine/core/render/software_sprite_blend_avx2.cpp) |
 | INDEX8 scalar oracle and x64 SIMD kernel | [software_sprite_blit.asm](../port/engine/core/render/software_sprite_blit.asm) |
 | Shared NASM command layout/macros | [software_sprite_compositor.inc](../port/engine/core/render/software_sprite_compositor.inc) |
@@ -174,6 +175,12 @@ MAD was 1.8-8.7%. This fixture measures the affine sprite sampler end to end;
 the geometry sampler's independent stress measurements are in
 [TEXTURE_FILTERING_ARCHITECTURE.md](TEXTURE_FILTERING_ARCHITECTURE.md), and are
 not cross-compared as equivalent workloads.
+
+On 2026-11-29, the sprite mip cache was moved behind its own internal module.
+On the same Release host, warm trilinear affine sampling measured 557.6 us
+before and 561.4 us after; the nearest, bilinear, bicubic, and projective cases
+had mixed variation. All sampler and projective output checksums matched. This
+was an ownership and maintenance refactor, with no performance gain claimed.
 
 The projective-sprite stress benchmark rasterizes a 128x128 premultiplied image
 over most of a 320x200 target. In the latest run on the same host, median time

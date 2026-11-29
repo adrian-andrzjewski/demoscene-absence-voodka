@@ -1,15 +1,14 @@
 #include "software_sprite_compositor.h"
 #include "sprite_validation.h"
 #include "sprite_color_q16.h"
+#include "software_sprite_mip_cache.h"
 #include "geometry_pipeline.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <list>
 #include <limits>
 #include <memory>
-#include <mutex>
 #include <vector>
 
 namespace voodka::render {
@@ -29,7 +28,8 @@ using color::decodeRgb8;
 using color::paletteComponentSrgb8;
 using color::srgbToLinearQ16V1;
 using color::linearQ16ToSrgb8V1;
-constexpr size_t kSpriteMipCacheBudgetBytes = 8u * 1024u * 1024u;
+using detail::SpriteMipChain;
+using detail::SpriteMipLevel;
 constexpr uint64_t kMaximumSpriteMipSourcePixels = 1024u * 1024u;
 constexpr double kMaximumTransformValue = 1.0e9;
 
@@ -46,70 +46,6 @@ struct Bounds {
     int32_t right;
     int32_t bottom;
 };
-
-struct SpriteMipLevel {
-    uint32_t width = 0;
-    uint32_t height = 0;
-    std::vector<VoodkaRgba16LinearPremultiplied> pixels;
-};
-
-struct SpriteMipChain {
-    uint32_t baseWidth = 0;
-    uint32_t baseHeight = 0;
-    size_t byteSize = 0;
-    std::vector<SpriteMipLevel> levels;
-};
-
-struct SpriteMipKey {
-    const uint8_t* pixels = nullptr;
-    const uint8_t* palette = nullptr;
-    uint64_t byteLength = 0;
-    uint64_t contentIdentity = 0;
-    uint64_t paletteByteLength = 0;
-    uint64_t paletteIdentity = 0;
-    uint64_t paletteEpoch = 0;
-    uint32_t width = 0;
-    uint32_t height = 0;
-    uint32_t rowStride = 0;
-    uint32_t pixelFormat = 0;
-    uint32_t alphaMode = 0;
-    uint32_t colorEncoding = 0;
-    uint32_t keyIndex = 0;
-    uint32_t paletteFormat = 0;
-    uint32_t sourceX = 0;
-    uint32_t sourceY = 0;
-    uint32_t sourceWidth = 0;
-    uint32_t sourceHeight = 0;
-    uint32_t indexOperation = 0;
-    int32_t indexOffset = 0;
-
-    bool operator==(const SpriteMipKey& other) const noexcept {
-        return pixels == other.pixels && palette == other.palette &&
-               byteLength == other.byteLength &&
-               contentIdentity == other.contentIdentity &&
-               paletteByteLength == other.paletteByteLength &&
-               paletteIdentity == other.paletteIdentity &&
-               paletteEpoch == other.paletteEpoch && width == other.width &&
-               height == other.height && rowStride == other.rowStride &&
-               pixelFormat == other.pixelFormat && alphaMode == other.alphaMode &&
-               colorEncoding == other.colorEncoding &&
-               keyIndex == other.keyIndex && paletteFormat == other.paletteFormat &&
-               sourceX == other.sourceX && sourceY == other.sourceY &&
-               sourceWidth == other.sourceWidth &&
-               sourceHeight == other.sourceHeight &&
-               indexOperation == other.indexOperation &&
-               indexOffset == other.indexOffset;
-    }
-};
-
-struct SpriteMipCacheEntry {
-    SpriteMipKey key{};
-    std::shared_ptr<const SpriteMipChain> chain;
-};
-
-std::mutex g_spriteMipCacheMutex;
-std::list<SpriteMipCacheEntry> g_spriteMipCache;
-size_t g_spriteMipCacheBytes = 0;
 
 uint8_t pixelIndex(const VoodkaSpriteAssetViewV1& asset, uint32_t x,
                    uint32_t y) noexcept {
@@ -204,18 +140,6 @@ VoodkaRgba16LinearPremultiplied readTexel(
     return result;
 }
 
-SpriteMipKey spriteMipKey(const VoodkaSpriteAssetViewV1& asset,
-                          const VoodkaSpriteCommandV1& command) noexcept {
-    return {asset.pixels, asset.palette, asset.byte_length,
-            asset.content_identity, asset.palette_byte_length,
-            asset.palette_identity, asset.palette_epoch, asset.width,
-            asset.height, asset.row_stride_bytes, asset.pixel_format,
-            asset.alpha_mode, asset.color_encoding, asset.key_index,
-            asset.palette_format, command.source_x, command.source_y,
-            command.source_width, command.source_height,
-            command.index_operation, command.index_offset};
-}
-
 std::shared_ptr<const SpriteMipChain> buildSpriteMipChain(
     const VoodkaSpriteAssetViewV1& asset,
     const VoodkaSpriteCommandV1& command) noexcept {
@@ -296,47 +220,8 @@ std::shared_ptr<const SpriteMipChain> buildSpriteMipChain(
 std::shared_ptr<const SpriteMipChain> spriteMipChain(
     const VoodkaSpriteAssetViewV1& asset,
     const VoodkaSpriteCommandV1& command) noexcept {
-    if (asset.content_identity == 0 ||
-        (asset.pixel_format == VOODKA_SPRITE_PIXEL_INDEX8 &&
-         (asset.palette_identity == 0 || asset.palette_epoch == 0)))
-        return {};
-    const SpriteMipKey key = spriteMipKey(asset, command);
-    {
-        std::lock_guard<std::mutex> lock(g_spriteMipCacheMutex);
-        const auto found = std::find_if(
-            g_spriteMipCache.begin(), g_spriteMipCache.end(),
-            [&](const SpriteMipCacheEntry& entry) {
-                return entry.key == key;
-            });
-        if (found != g_spriteMipCache.end()) {
-            g_spriteMipCache.splice(g_spriteMipCache.begin(),
-                                    g_spriteMipCache, found);
-            return g_spriteMipCache.front().chain;
-        }
-    }
-
-    std::shared_ptr<const SpriteMipChain> candidate =
-        buildSpriteMipChain(asset, command);
-    if (!candidate) return {};
-    std::lock_guard<std::mutex> lock(g_spriteMipCacheMutex);
-    const auto found = std::find_if(
-        g_spriteMipCache.begin(), g_spriteMipCache.end(),
-        [&](const SpriteMipCacheEntry& entry) { return entry.key == key; });
-    if (found != g_spriteMipCache.end()) {
-        g_spriteMipCache.splice(g_spriteMipCache.begin(), g_spriteMipCache,
-                                found);
-        return g_spriteMipCache.front().chain;
-    }
-    if (candidate->byteSize > kSpriteMipCacheBudgetBytes) return candidate;
-    while (!g_spriteMipCache.empty() &&
-           g_spriteMipCacheBytes >
-               kSpriteMipCacheBudgetBytes - candidate->byteSize) {
-        g_spriteMipCacheBytes -= g_spriteMipCache.back().chain->byteSize;
-        g_spriteMipCache.pop_back();
-    }
-    g_spriteMipCacheBytes += candidate->byteSize;
-    g_spriteMipCache.push_front({key, candidate});
-    return candidate;
+    return detail::getOrBuildSpriteMipChain(
+        asset, command, buildSpriteMipChain);
 }
 
 uint16_t blendSampleChannel(const VoodkaRgba16LinearPremultiplied& a,

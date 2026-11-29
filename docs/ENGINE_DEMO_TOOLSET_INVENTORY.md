@@ -1,15 +1,15 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-29 08:26 UTC
+**Snapshot:** 2026-11-29 08:38 UTC
 
 **Configuration:** Release
 
-**CMake:** 4.4.2; generator Visual Studio 18 2026 (x64)
+**CMake:** 4.3.1-msvc1; generator Visual Studio 18 2026 (x64)
 
 **Source root:** <code>&lt;source&gt;</code>
 
 **Build root:** <code>&lt;build&gt;</code>
-**Configured targets:** 197; **target source entries:** 576; **registered tests:** 197
+**Configured targets:** 197; **target source entries:** 577; **registered tests:** 197
 
 This is a generated baseline snapshot of the configured Release graph. It includes CMake utility/internal targets because they are part of the configured graph. Generated CMake rule files listed as target sources are build-system entries, not hand-maintained project source files.
 
@@ -1848,9 +1848,10 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_engine_render_geometry.lib</code>
 - **Direct target dependencies:** <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (6):**
+- **Sources (7):**
   - <code>engine/core/render/geometry_pipeline.cpp</code>
   - <code>engine/core/render/software_sprite_compositor.cpp</code>
+  - <code>engine/core/render/software_sprite_mip_cache.cpp</code>
   - <code>engine/core/render/sprite_validation.cpp</code>
   - <code>engine/core/render/sprite_color_q16.cpp</code>
   - <code>engine/core/render/software_sprite_blend_sse2.cpp</code>

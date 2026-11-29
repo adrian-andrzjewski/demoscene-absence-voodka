@@ -2330,3 +2330,27 @@ organization change only; it makes no renderer or performance claim.
 - Sampling, sprites, AA: [`TEXTURE_FILTERING_ARCHITECTURE.md`](TEXTURE_FILTERING_ARCHITECTURE.md), [`SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md`](SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md), [`SOFTWARE_ANTIALIASING_ARCHITECTURE.md`](SOFTWARE_ANTIALIASING_ARCHITECTURE.md)
 - Asset and platform invariants: [`ASSET_FORMATS.md`](ASSET_FORMATS.md), [`WORLD_ARCHITECTURE.md`](WORLD_ARCHITECTURE.md), [`PORTING_NOTES.md`](PORTING_NOTES.md), [`KNOWN_DIFFERENCES.md`](KNOWN_DIFFERENCES.md)
 - Build and validation: [`BUILDING.md`](BUILDING.md), [`renderer_contract_baseline` fixture](../reference/captures/renderer-contract-baseline/README.md)
+
+## 55. Refactoring record: sprite mip cache extraction (2026-11-29)
+
+Sprite mip-chain keying, shared cache ownership, synchronization, and LRU
+eviction moved from
+[`software_sprite_compositor.cpp`](../port/engine/core/render/software_sprite_compositor.cpp)
+into [`software_sprite_mip_cache.h/.cpp`](../port/engine/core/render/software_sprite_mip_cache.h).
+The compositor retains mip generation because it depends on the compositor's
+source-format texel decoding; cache lookup occurs before each raster loop, and
+sampling retains a local shared reference while rasterizing. The cache still
+uses the same content and palette-epoch key fields and 8 MiB payload budget.
+
+The Release compositor decreased from 1,900 to 1,785 lines. The internal module
+keeps the existing static library and test executable boundaries; no public ABI,
+test ordering, sampling arithmetic, or raster loops changed. The full Release
+build succeeded and all 104 Release unit tests passed, with the existing
+AVX2-only `cpu_renderer.crosscheck` skipped on this host.
+
+The compositor benchmark was run immediately before and after the change on
+the same host. Warm trilinear affine sampling measured 557.6 and 561.4 us/frame
+respectively; output checksums were identical for all sampler and projective
+fixtures. Other timings moved in both directions, so this extraction makes no
+performance claim. It separates lifecycle and synchronization policy from
+source decoding without adding allocations to the per-pixel sampling loop.
