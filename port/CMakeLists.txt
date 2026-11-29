@@ -510,6 +510,7 @@ add_executable(enhanced_renderer_selftest
     tools/validate/enhanced_renderer_test_support.cpp
     tools/validate/enhanced_renderer_sprite_selftest.cpp
     platform/enhanced_renderer.cpp
+    platform/enhanced_scene_frame_contract.cpp
     platform/enhanced_palette_quantizer.cpp
     platform/enhanced_generated_mip_cache.cpp
     platform/enhanced_perspective_math.cpp
@@ -548,6 +549,7 @@ add_test(NAME enhanced_renderer.parallel
 add_executable(aa_geometry_selftest
     tools/validate/aa_geometry_selftest.cpp
     platform/enhanced_renderer.cpp
+    platform/enhanced_scene_frame_contract.cpp
     platform/enhanced_palette_quantizer.cpp
     platform/enhanced_generated_mip_cache.cpp
     platform/enhanced_perspective_math.cpp
@@ -583,6 +585,7 @@ add_test(NAME enhanced_renderer.geometry_quality COMMAND aa_geometry_selftest)
 add_executable(enhanced_renderer_bench
     tools/validate/enhanced_renderer_bench.cpp
     platform/enhanced_renderer.cpp
+    platform/enhanced_scene_frame_contract.cpp
     platform/enhanced_palette_quantizer.cpp
     platform/enhanced_generated_mip_cache.cpp
     platform/enhanced_perspective_math.cpp
@@ -1854,6 +1857,7 @@ set_tests_properties(water.tiers PROPERTIES TIMEOUT 10)
 add_executable(water_surface_command_selftest
     tools/validate/water_surface_command_selftest.cpp
     platform/enhanced_renderer.cpp
+    platform/enhanced_scene_frame_contract.cpp
     platform/enhanced_palette_quantizer.cpp
     platform/enhanced_generated_mip_cache.cpp
     platform/enhanced_perspective_math.cpp

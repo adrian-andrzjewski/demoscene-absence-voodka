@@ -2409,3 +2409,25 @@ normalization. The full Release Unit suite passed 104/104; the existing
 `cpu_renderer.crosscheck` was skipped because the required archival inputs are
 absent.
 
+## 59. Refactoring record: scene frame contract adapter extraction (2026-11-29)
+
+Per-frame descriptor, palette, target, scene-profile, material, and texture-view
+assembly moved from `EnhancedRenderer` into
+[`enhanced_scene_frame_contract.cpp`](../port/platform/enhanced_scene_frame_contract.cpp),
+with its fixed-capacity `ContractStorage` defined in the matching header. The
+renderer still owns the storage instance; this preserves all view pointers for
+their existing frame lifetime. The adapter accepts the already validated
+frame/world data, palette snapshot, output mode, and frame id, and has no
+renderer singleton or rasterizer dependency.
+
+The build call remains once per P2/P5 scene frame and performs no dynamic
+allocation. Material fallback and enhanced-view eligibility bits retain their
+prior rules. Existing scene-adapter integration tests exercise descriptor
+metadata, target and palette lifetimes, texture slot mapping, and fallback
+behavior. `enhanced_renderer.cpp` decreased from 7,769 to 7,656 lines. All four
+focused renderer, parallel, geometry-quality, and water-command gates passed;
+the documented Release build and Unit suite also passed, 104/104, with the
+existing `cpu_renderer.crosscheck` skipped for absent archival inputs. The
+extraction does not change raster or sampling loops, so no rendering performance
+claim is made.
+

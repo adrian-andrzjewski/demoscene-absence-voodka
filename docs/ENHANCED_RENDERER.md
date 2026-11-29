@@ -1148,3 +1148,9 @@ linked only into `VOODKA_REFERENCE`. `object_rasterizer.asm` submits camera-spac
 records through the C ABI. The Demo compatibility source
 `port/demo/voodka/compatibility/enhanced_renderer_stub.asm` keeps the production
 and exact assembly validation link graphs self-contained.
+
+Per-scene render-contract descriptor and resource-view assembly is implemented
+in `port/platform/enhanced_scene_frame_contract.cpp`. The renderer retains one
+fixed-size `ContractStorage` instance so descriptor pointers remain valid for
+the frame; building it performs no heap allocation and occurs once at scene
+frame start.

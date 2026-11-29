@@ -14,6 +14,7 @@
 #include "enhanced_frame_budget.h"
 #include "enhanced_filter_dispatch.h"
 #include "enhanced_generated_mip_cache.h"
+#include "enhanced_scene_frame_contract.h"
 #include "render_resource_adapter.h"
 #include "scene_geometry_policy.h"
 #include "water_renderer.h"
@@ -59,6 +60,7 @@ namespace perspective = voodka::enhanced::perspective;
 namespace contract = voodka::enhanced::contract;
 namespace budget = voodka::enhanced::budget;
 namespace dispatch = voodka::enhanced::dispatch;
+namespace sceneFrame = voodka::enhanced::scene_frame;
 
 using voodka::enhanced::GeneratedMipCache;
 using voodka::enhanced::GeneratedMipCacheKey;
@@ -315,22 +317,6 @@ private:
 
 class EnhancedRenderer {
 public:
-    struct SceneFrameContractStorage {
-        VoodkaRenderFrameDescV1 frame{};
-        VoodkaRenderTargetViewV1 target{};
-        VoodkaRenderPaletteViewV1 palette{};
-        VoodkaRenderSceneProfileV1 profile{};
-        std::array<VoodkaRenderTextureViewV1,
-                   VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> textures{};
-        std::array<VoodkaRenderMaterialViewV1,
-                   VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> materials{};
-        std::array<VoodkaEnhancedTextureViewV1,
-                   VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> enhancedTextures{};
-        std::array<VoodkaEnhancedSamplerStateV1,
-                   VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> enhancedSamplers{};
-        uint32_t enhancedTextureMask = 0;
-    };
-
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
     int setTileSizeForBenchmark(uint32_t tileSize) {
@@ -1268,9 +1254,12 @@ public:
             return 0;
 
         sceneFrameContractActive_ = false;
-        buildSceneFrameContract(sceneId, modPos, retraceDelta, textureBases,
-                                textureCount, *worldProfile, targetAddress,
-                                targetBytes);
+        const auto& paletteRgb6 = paletteQuantizer_.paletteRgb6();
+        sceneFrame::build(
+            sceneFrameContract_, *frame, sceneId, modPos, retraceDelta,
+            textureBases, textureCount, *worldProfile, targetAddress,
+            targetBytes, nextSceneFrameId(), paletteRgb6.data(),
+            paletteRgb6.size(), paletteQuantizer_.paletteEpoch(), outputMode_);
         sceneFrameContractActive_ = true;
         return 1;
     }
@@ -3212,108 +3201,6 @@ private:
                    : 0u;
     }
 
-
-    void buildSceneFrameContract(
-        uint32_t sceneId, uint32_t modPos, uint32_t retraceDelta,
-        const uint64_t* textureBases, uint32_t textureCount,
-        const VoodkaVrWorldProfileV1& worldProfile, uint64_t targetAddress,
-        uint64_t targetBytes) {
-        sceneFrameContract_ = {};
-        SceneFrameContractStorage& contract = sceneFrameContract_;
-
-        contract.target.struct_size = sizeof(contract.target);
-        contract.target.version = VK_RENDER_TARGET_VIEW_VERSION_1;
-        contract.target.pixels = reinterpret_cast<uint8_t*>(
-            static_cast<uintptr_t>(targetAddress));
-        contract.target.byte_length = targetBytes;
-        contract.target.width = frame_->width;
-        contract.target.height = frame_->height;
-        contract.target.row_stride_bytes = frame_->pitch;
-        contract.target.format = VK_RENDER_PIXEL_FORMAT_INDEX8;
-        contract.target.flags = VK_RENDER_TARGET_FLAG_WRITABLE;
-
-        contract.palette.struct_size = sizeof(contract.palette);
-        contract.palette.version = VK_RENDER_PALETTE_VIEW_VERSION_1;
-        contract.palette.entries = paletteQuantizer_.paletteRgb6().data();
-        contract.palette.byte_length = paletteQuantizer_.paletteRgb6().size();
-        contract.palette.content_identity = paletteQuantizer_.paletteEpoch();
-        contract.palette.entry_count = 256;
-        contract.palette.format = VK_RENDER_PALETTE_FORMAT_DAC_RGB6;
-
-        contract.profile.struct_size = sizeof(contract.profile);
-        contract.profile.version = VK_RENDER_SCENE_PROFILE_VERSION_1;
-        contract.profile.scene_id = sceneId;
-        contract.profile.profile_id = 1;
-        contract.profile.backend_capabilities =
-            VK_RENDER_BACKEND_CAP_EXACT |
-            VK_RENDER_BACKEND_CAP_ENHANCED_GEOMETRY;
-        contract.profile.output_capabilities =
-            VK_RENDER_OUTPUT_CAP_INDEXED |
-            VK_RENDER_OUTPUT_CAP_ORDERED_DITHER |
-            VK_RENDER_OUTPUT_CAP_RGBA8_SRGB;
-        contract.profile.sort_depth_shift = worldProfile.sort_depth_shift;
-        contract.profile.sort_direction = worldProfile.sort_direction;
-        contract.profile.clip_right = VK_RENDER_WIDTH;
-        contract.profile.clip_bottom = VK_RENDER_HEIGHT;
-
-        for (uint32_t i = 0; i < textureCount; ++i) {
-            const uint8_t* pixels = reinterpret_cast<const uint8_t*>(
-                static_cast<uintptr_t>(textureBases[i]));
-            VoodkaRenderTextureViewV1& texture = contract.textures[i];
-            bool resourceViewReady = false;
-            if (pixels) {
-                resourceViewReady = voodka::render::makeLegacyIndexedTextureViewV1(
-                    pixels, 256u * 256u, 256u, 256u, 256u, 0,
-                    paletteQuantizer_.paletteEpoch(), &texture);
-            } else {
-                texture.struct_size = sizeof(texture);
-                texture.version = VK_RENDER_TEXTURE_VIEW_VERSION_1;
-                texture.format = VK_RENDER_PIXEL_FORMAT_INDEX8;
-                texture.flags = VK_RENDER_VIEW_FLAG_PALETTE_DEPENDENT;
-                texture.palette_epoch = paletteQuantizer_.paletteEpoch();
-            }
-
-            VoodkaRenderMaterialViewV1& material = contract.materials[i];
-            material.struct_size = sizeof(material);
-            material.version = VK_RENDER_MATERIAL_VIEW_VERSION_1;
-            material.texture0 = &texture;
-            material.palette = &contract.palette;
-            material.shading_operation = VK_RENDER_MATERIAL_OP_SCENE_LEGACY;
-            material.sampler_filter = VK_RENDER_SAMPLER_FILTER_INHERIT;
-            material.wrap_u = VK_RENDER_WRAP_REPEAT;
-            material.wrap_v = VK_RENDER_WRAP_REPEAT;
-            const bool textureViewReady = resourceViewReady &&
-                voodka::render::toEnhancedTextureViewV1(
-                    &texture, &contract.enhancedTextures[i]);
-            const bool samplerReady =
-                voodka::render::toEnhancedSamplerStateV1(
-                    material.sampler_filter, material.wrap_u, material.wrap_v,
-                    &contract.enhancedSamplers[i]);
-            if (textureViewReady && samplerReady)
-                contract.enhancedTextureMask |= 1u << i;
-        }
-
-        contract.frame.struct_size = sizeof(contract.frame);
-        contract.frame.version = VK_RENDER_FRAME_DESC_VERSION_1;
-        contract.frame.frame_id = nextSceneFrameId();
-        contract.frame.palette_epoch = paletteQuantizer_.paletteEpoch();
-        contract.frame.mod_pos = modPos;
-        contract.frame.retrace_delta = retraceDelta;
-        contract.frame.logical_width = VK_RENDER_WIDTH;
-        contract.frame.logical_height = VK_RENDER_HEIGHT;
-        contract.frame.logical_pitch_bytes = VK_RENDER_PITCH;
-        contract.frame.backend = VK_RENDER_BACKEND_ENHANCED_GEOMETRY;
-        contract.frame.output_mode = outputMode_ == VK_ENHANCED_OUTPUT_INDEXED
-            ? VK_RENDER_OUTPUT_INDEXED
-            : outputMode_ == VK_ENHANCED_OUTPUT_ORDERED_DITHER
-                ? VK_RENDER_OUTPUT_ORDERED_DITHER
-                : VK_RENDER_OUTPUT_RGBA8_SRGB;
-        contract.frame.target = &contract.target;
-        contract.frame.palette = &contract.palette;
-        contract.frame.profile = &contract.profile;
-        contract.frame.materials = contract.materials.data();
-        contract.frame.material_count = textureCount;
-    }
 
     uint64_t nextSceneFrameId() {
         if (sceneFrameId_ == std::numeric_limits<uint64_t>::max())
@@ -7205,7 +7092,7 @@ private:
     uint32_t activeAAMode_ = VK_ENHANCED_AA_NONE;
     uint32_t rasterScale_ = 1;
     uint32_t aaFallbackReason_ = VK_ENHANCED_AA_FALLBACK_NONE;
-    SceneFrameContractStorage sceneFrameContract_{};
+    sceneFrame::ContractStorage sceneFrameContract_{};
     bool sceneFrameContractActive_ = false;
     const VoodkaEnhancedProjectedSceneProfileV1* projectedSceneProfile_ = nullptr;
     uint32_t sceneInputMode_ = VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED;
