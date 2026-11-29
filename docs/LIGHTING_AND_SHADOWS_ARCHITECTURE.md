@@ -4,12 +4,12 @@
 - **Review date:** 2026-11-29.
 - **Scope:** optional enhanced CPU renderer and future reusable software-rendering core.
 - **Compatibility boundary:** the DOS renderer and shipped exact VOODKA product remain unchanged. New physically based lighting belongs to the enhanced/reference path.
-- **Current milestone:** L0 baseline capture and measurement instrumentation completed 2026-11-29. Lighting, PBR, shadow, and indirect-lighting implementation has not started.
+- **Current milestone:** L0 baseline capture and L1 scene-capability audit completed 2026-11-29. Lighting, PBR, shadow, and indirect-lighting implementation has not started.
 - **Evidence boundary:** measured results below are host-specific baseline data, not a lighting performance claim. Proposed promotion limits remain design targets.
 
 ## 0. Current implementation status
 
-L0 is complete. The exact renderer baseline for P1–P8 is retained in
+L0 and L1 are complete. The exact renderer baseline for P1–P8 is retained in
 [`reference/captures/renderer-contract-baseline`](../reference/captures/renderer-contract-baseline/README.md).
 Fresh enhanced scene-entry captures and synchronized P2/P5 replay runs were
 made under the ignored `port/build/lighting-baseline-20261129/` directory. The
@@ -137,7 +137,7 @@ Do not enable the new material mode for a scene until its world-space position, 
 | DOS and shipped exact product | Assembly-oriented indexed-color scene kernels, palette animation, ordered faces, and scene-specific effects. | This remains the authenticity contract. Do not add PBR, shadows, or new palette math to this route. |
 | VOODKA_REFERENCE enhanced renderer | Shared tiled C++ triangle preparation and rasterization, bounded frame storage, palette-aware output, configurable filtering/AA, and worker scheduling. | This is the integration point for the new system. Reuse its frame and tile orchestration rather than introducing a second renderer or a general-purpose scene graph. |
 | P1/P3/P4/P8 enhanced camera adapters | Camera-space triangles use common clipping/projection and perspective-correct texture coordinates. Their scene paths still use painter order for current visibility and do not provide a complete reusable world-space caster contract. | To receive/cast general shadows or use an opaque visibility buffer, these adapters need authoritative world positions, stable object/primitive identity, and a depth policy. Camera-space-only data is insufficient for correct light-space shadowing. |
-| P2/P5 enhanced world adapters | Q15 world transforms and enhanced depth-tested geometry coexist with ordered water, mirror, palette, and scene-effect passes. | These are the best first geometry pilots, after a normal-space and material contract is audited. Keep water and scene passes at their declared schedule positions. |
+| P2/P5 enhanced world adapters | Q15 world transforms and enhanced depth-tested geometry coexist with ordered water, mirror, palette, and scene-effect passes. | P2's opaque main-world pass is the first pilot after its attribute ABI is extended. P5 follows because morphing and the mirror painter pass add state/visibility work. Keep water and scene passes at their declared schedule positions. |
 | P6/P7 | Indexed 2D bump/environment lookup and ripple/effect kernels; no general 3D mesh-lighting inputs. | Keep these on their existing indexed paths. Their names or effects do not imply mesh normals, material BRDFs, or 3D shadow receivers. |
 | Water subsystem | Specialized reflection, refraction, absorption, scatter, caustic, foam, and specular behavior with scene profiles. | Preserve its domain and scheduling. Share color-space helpers or environment inputs only through a tested contract; do not replace water with a generic mesh material. |
 
@@ -153,7 +153,77 @@ Useful source anchors:
 - [Enhanced renderer scene matrix](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities) records current per-scene data and fallback rules.
 - [Renderer architecture](RENDERER_ARCHITECTURE.md), [geometry processing](GEOMETRY_PROCESSING_ARCHITECTURE.md), [depth ordering](DEPTH_ORDERING_ARCHITECTURE.md), and [water system](WATER_RENDERING_SYSTEM_ARCHITECTURE.md) define adjacent ownership boundaries.
 
-### 2.2 Current enhanced lighting and material limits
+### 2.2 Source-backed scene capability audit
+
+The audit follows the actual scene submit records and pass plans, not asset
+filenames or legacy feature names. The important boundary is that source scene
+data can contain useful attributes while the current enhanced triangle ABI
+still omits them.
+
+| Scene | Authoritative position and enhanced input | Normal and tangent data | Winding and visibility | Identity available to the renderer |
+|---|---|---|---|---|
+| P1 | Source mesh vertices and scene transforms feed retained camera-space XYZ; enhanced V2 receives camera-space doubles and two UV lanes, not world position. | Rotated normals contribute to legacy UV generation; no normal is interpolated as a shading attribute and no tangent frame is submitted. | Exact path uses the scene's signed 16-bit screen-space backface test and painter order. Camera adapter uses shared clipping/depth; exact replay preserves the source cull decision. | Source face order and per-frame `draw_sequence` are deterministic ordering aids, not persistent primitive IDs. |
+| P2 | 48-byte world records supply instance position/angles and object/texture slots; V3D source geometry supplies local vertices. Enhanced triangle input is transformed camera XYZ plus packed UVs. | V3D PHONG objects carry vertex and face normals for the legacy normal-to-environment-UV lookup. The enhanced triangle input has no normal or tangent. | Shared VR walk applies the legacy visibility test and far-to-near world/face order. Enhanced opaque depth resolves overlap after submission. | World-record index, object slot, and face index are stable within the authored frame data, but no instance/primitive ID is submitted with a triangle. |
+| P3 | Mesh/camera transforms retain source geometry until submission; enhanced V2 receives camera-space double XYZ and two UV lanes, not world position. | Normal-derived coordinates feed the `lgmap` lane; these are texture coordinates, not a BRDF normal. No tangent frame is submitted. | Exact scene face loop applies its signed 16-bit backface test and painter order. The camera adapter uses shared clipping/depth. | Face order and `draw_sequence` provide frame-local order only; there is no persistent face or object ID in the triangle input. |
+| P4 | Composite mesh groups and scene transforms feed retained camera-space XYZ; enhanced V2 receives camera-space doubles. | Chrome/PHONG groups use rotated source normals to derive environment UVs. No shading normal or tangent frame reaches the enhanced material. | Face bounds and per-face visibility flags control legacy submission; flagged faces use the source cross-product rule, while explicit exceptions draw. Enhanced depth is per pixel. | The mesh plan exposes static `group_id`, transform group, and face/vertex ranges. These group descriptors are not per-frame instance or primitive IDs on submitted triangles. |
+| P5 | 48-byte world records plus V3D geometry define instance/world positions; the torus mesh is morphed before the world pass. Enhanced triangle input is transformed camera XYZ and packed UVs only. | PHONG mesh normals are used for the normal-to-environment-UV lookup; no normal/tangent attribute is submitted. | Shared VR visibility and painter order remain the exact submission policy; enhanced depth resolves the submitted main-world opaque geometry. The torus mirror render is a separate legacy painter pass outside the enhanced frame. | World-record/object/face indices can identify the current draw deterministically, but the API has no persistent instance/primitive identity or deformation revision. |
+| P6 | No 3D position input; the scene is a bounded screen-space bump-map traversal. | Bump gradients are pixel offsets into an indexed lookup, not surface normals or a tangent-space normal map. | No triangle winding, face culling, or depth test. | No mesh, instance, or primitive identity; phase and pixel coordinates belong to the effect state. |
+| P7 | No 3D position input; a 160x100 indexed source image and two signed ripple pages feed a 320x200 output. | Ripple gradients alter image lookup; no geometric normal or tangent frame exists. | No triangle winding or depth test; the current page is drawn before the next page is updated. | No mesh identity; phase, page index, and pixel location are effect-local state. |
+| P8 | Composite mesh vertices and scene transforms feed camera-space arrays; enhanced V2 receives camera-space double XYZ and UV lanes, not world position. | Metal/PHONG groups derive environment UVs from rotated normals; this is not a BRDF normal input. No tangent frame is submitted. | Per-face center bounds and scene visibility flags control legacy submission; unflagged ring faces preserve their two-sided exception. Enhanced depth is per pixel. | Static mesh group/face indices and `draw_sequence` exist for ordering, but no persistent per-instance/per-primitive identity reaches the renderer. |
+
+| Scene | Current material, texture, palette, and alpha behavior | Ordered pass contract |
+|---|---|---|
+| P1 | INDEX8 256x200 head texture; palette-ramp shade offsets and DAC palette events are scene operations. Triangle texels are opaque. Logo sprites use their separate zero-index key. | Present the completed mesh frame, then process the next transform/draw; logo and palette/dissolve operations stay at the authored ModPos boundaries. |
+| P2 | Indexed world textures with color/illumination baked into source palette ranges. The world texture slot is separate from sun, water-picture, and palette data. No geometry alpha. | World draw, sun and palette operations, then the separately ordered transition/water stages. The descriptive pass plan does not schedule these operations. |
+| P3 | Two INDEX8 lanes (`map`, `lgmap`) whose samples are added modulo 256; palette ramps occupy the jup and tunnel ranges. No geometry alpha. | Tunnel/screen and sun presentation, dual-map mesh preparation/draw, screen-roll and palette events retain source order. |
+| P4 | Indexed `sw`, `v_txr1`, `proc`, and metal/environment groups with face index offsets and scene palette ramps. Triangle texels are opaque; logo zero-keying is separate. | Geometry, logo, and presentation remain ordered; palette and outro image stages execute at their source boundaries. |
+| P5 | Indexed world texture slots and palette-baked surface colors; slot 0 is the live water target. No geometry alpha. | Torus draw and mirror bake precede the main world draw; water composite/update, sun, palette, and present remain ordered. Reflection is outside the enhanced main-world frame. |
+| P6 | Indexed bump table and mask select palette indices/banks; the mask controls lookup selection, not mesh opacity. | Fade palette, bump effect, present, and ModPos exit checks follow the authored loop. |
+| P7 | Indexed phase images and ripple result; phase mixing selects nonzero image indices rather than alpha blending. | Load/mix phase, draw current ripple page, update the other page, present, then perform flash/fade events. |
+| P8 | Indexed `sw` and metal/environment groups with palette offsets and separate palette ramps. Triangle texels are opaque; sun/logo keying remains a separate 2D operation. | Geometry, sun and scene control remain in their authored order; outro image and palette operations are explicit presentation passes. |
+
+Cross-scene interface facts verified in
+[`enhanced_renderer.h`](../port/platform/enhanced_renderer.h),
+[`render_state.h`](../port/engine/core/render/render_state.h), and
+[`demo_render_contract.h`](../port/demo/voodka/render/demo_render_contract.h):
+
+- `VoodkaEnhancedCameraTriangleInputV2` carries camera-space XYZ and two UV
+  lanes, but no world position, normal, tangent, material identity, or object
+  identity. P2/P5's V2 triangle input is likewise camera-space XYZ plus UVs.
+- `VoodkaRenderTriangle` carries screen XY, two attribute lanes,
+  `material_index`, `raster_kind`, `draw_sequence`, and flags. It has no
+  primitive or instance ID. `draw_sequence` is an ordering key, not a temporal
+  identity.
+- P4/P8 mesh plans expose group and transform-group IDs with face/vertex
+  ranges. P2/P5 world records expose per-instance transforms and slots. Neither
+  structure currently propagates a stable per-frame instance/primitive ID into
+  the shared raster input.
+- `VoodkaRenderMaterialViewV1` has indexed/RGB texture views, palette, lookup,
+  sampler, wrap, and legacy index-offset operations. Material flags are
+  reserved; it has no opacity, cutout, emissive, roughness, metallic, or
+  tangent-space normal-map fields. Current scene geometry is opaque. Index-zero
+  transparency is implemented by separate sprite/composite operations.
+- `scene_pass_plan.cpp` describes immutable pass metadata but explicitly does
+  not schedule work. NASM scene loops remain the execution authority; new
+  lighting must attach to declared opaque geometry steps and leave water,
+  palette, sprite, and presentation ordering in place.
+
+Historical PHONG/type-2 flags in P2/P5 and PHONG groups in P4/P8 select
+normal-derived environment-map UVs. P3's `lgmap` lane is an indexed light-map
+lookup. None of these operations evaluates a diffuse/specular BRDF or supplies
+general light visibility. Keep them classified as legacy texture operations.
+
+Source files reviewed for this matrix include the scene loops for [P1](../port/demo/voodka/scenes/p1/eye_glass_scene.asm), [P2](../port/demo/voodka/scenes/p2/temple_city_scene.asm), [P3](../port/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm), [P4](../port/demo/voodka/scenes/p4/processor_showcase_scene.asm), [P5](../port/demo/voodka/scenes/p5/torus_village_scene.asm), [P6](../port/demo/voodka/scenes/p6/bump_mapped_face_scene.asm), [P7](../port/demo/voodka/scenes/p7/water_ripple_scene.asm), and [P8](../port/demo/voodka/scenes/p8/red_lamp_scene.asm), plus the shared [VR world walker](../port/demo/voodka/scenes/shared_vr/vr_world_render_loop.asm), [object rasterizer](../port/demo/voodka/scenes/shared_vr/object_rasterizer.asm), [P2/P5 profiles](../port/demo/voodka/scenes/shared_vr/world_profile.asm), [projected material profiles](../port/demo/voodka/reference/projected_scene_profile.cpp), and [scene pass metadata](../port/demo/voodka/reference/scene_pass_plan.cpp). The existing [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`WORLD_ARCHITECTURE.md`](WORLD_ARCHITECTURE.md), [`P4_P8_SCENES.md`](P4_P8_SCENES.md), and [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md) record the source-level coordinate, normal, palette, culling, and ordering details.
+
+**Pilot decision:** P2's main opaque world draw is the first lighting pilot.
+It has source-authored instance transforms and reusable V3D geometry, avoids
+P5's deformed torus/mirror path, and allows the water-picture/transition passes
+to remain outside the experiment. The P2 adapter must still preserve world
+positions and provide a new normal/identity contract before lighting begins.
+P5 follows only after the P2 attribute, material, and pass contracts have
+passed their fixture gates.
+
+### 2.3 Current enhanced lighting and material limits
 
 The current enhanced face-shading path forms a face normal from camera-space triangle edges, normalizes it, dots it against a fixed camera-relative direction, takes the absolute value, applies a 25-percent brightness floor, and quantizes to 16 levels. A degenerate/very small face is assigned full brightness. The shade is folded into indexed texture sampling and then palette resolution.
 
@@ -166,13 +236,13 @@ This is a cheap compatibility effect, but it is not a scene-lighting system:
 - no general albedo/emissive/roughness/metallic/opacity/normal-map material contract exists;
 - no general shadow-caster, receiver, or light-space depth contract exists;
 - scene adapters do not all expose stable world position, normals, object identity, and depth;
-- there are no lighting-specific quality counters or benchmark baselines.
+- there are no lighting-specific quality counters or lighting-output quality fixtures. L0 supplies existing renderer route/stage baselines, not a new lighting workload.
 
 Keep the current shade path as a named **LegacyPaletteShade** operation. Do not rename or reinterpret historical “Phong” lookup modes as a modern Phong or GGX BRDF. Preserve P3 dual-index modulo-256 texture combination and P4/P8 palette offsets before any optional RGB material resolve.
 
-### 2.3 Existing assets and evidence limits
+### 2.4 Existing assets and evidence limits
 
-The current scene data is palette-oriented and effect-specific. Source presence does not establish that assets contain smooth vertex normals, tangent frames, linear albedo, roughness, metallic, emissive, alpha-cutout, world-space transforms, or closed caster meshes. Every scene/material migration needs an asset and adapter audit.
+The audit confirms that current scene data is palette-oriented and effect-specific. P2/P5 world records and V3D objects provide authoritative transforms and some normal data, but current submissions reduce those to camera XYZ and UV. P1/P3/P4/P8 provide camera-space geometry and legacy normal-derived UVs, not a shared world-space shading frame. No scene authors tangent frames or PBR parameter textures, and there is no general alpha-cutout or persistent caster identity contract. Closed caster topology must be verified per candidate mesh before shadows use it.
 
 Existing multiworker, geometry, AA, and water documents provide useful baselines for the current renderer, but they are not measurements of new lighting or shadows. Performance claims in this document are therefore hypotheses and acceptance targets, not validated outcomes.
 
@@ -659,12 +729,12 @@ Rejected as defaults: full path tracing; full-frame deferred G-buffer; six-face 
 
 ## 11. Incremental migration plan and prioritized checklist
 
-Items are ordered by dependency. L0 is complete; all unchecked items remain implementation requirements. Mark an item complete only after its listed acceptance gates have evidence.
+Items are ordered by dependency. L0 and L1 are complete; all unchecked items remain implementation requirements. Mark an item complete only after its listed acceptance gates have evidence.
 
 | ID | Priority and action | Dependencies | Measurable acceptance criteria |
 |---|---|---|---|
 | L0 | **[x] P0 — Freeze current baselines and workload matrix (2026-11-29).** Capture exact and enhanced outputs, scene timelines, frame-time distributions, storage, and worker counts. | None | Exact P1–P8 representative samples and enhanced scene-entry samples are retained; P2/P5 are replayed at matching VBL/ModPos; missing enhanced routes are listed above. The verified Release scale/worker sweep reports p50/p95/p99 and per-stage medians at scales 1/2/4 and workers 1/2/4/8. |
-| L1 | **P0 — Audit scene geometry and material inputs.** Identify authoritative world positions, vertex/face normals, winding, transforms, stable IDs, textures, palette operations, alpha, and pass order per scene. | L0 | A scene capability matrix names every available/missing field and source contract; no “Phong” lookup mode is classified as BRDF without evidence. |
+| L1 | **[x] P0 — Audit scene geometry and material inputs (2026-11-29).** Identify authoritative world positions, vertex/face normals, winding, transforms, stable IDs, textures, palette operations, alpha, and pass order per scene. | L0 | The scene matrices above name each field's source availability and enhanced-input status; P6/P7 are identified as 2D effects; PHONG/environment lookups and P3 light-map UVs are explicitly not BRDFs. |
 | L2 | **P0 — Define versioned lighting/material/depth contracts.** Specify units, normal spaces, radiometry, alpha/culling, revisions, depth direction, and fallback semantics. | L1 | ABI/layout review lists size, version, reserved fields, validation and invalid-input behavior; exact assembly entry points and exact indexed output are unchanged. All NaN/Inf/out-of-range inputs reject or map to an explicit safe fallback. |
 | L3 | **P0 — Establish scalar math and color oracles.** Implement/reference analytic Lambert, GGX, attenuation, SH, and shadow compare fixtures in a future implementation phase. | L2 | BRDF reciprocity and energy/integral checks meet defined numeric tolerances; inverse-square doubles distance to one-quarter irradiance; palette/sRGB encode-decode fixtures match the reference. |
 | L4 | **P1 — Add world-space position, normals, and opaque depth to one pilot adapter.** P2 or P5 is the first candidate after source audit; do not change exact mode. | L2, L3 | Analytic plane/sphere images match reference normals and depth; overlapping geometry is order-independent in enhanced mode; exact indexed capture hashes remain identical. |
