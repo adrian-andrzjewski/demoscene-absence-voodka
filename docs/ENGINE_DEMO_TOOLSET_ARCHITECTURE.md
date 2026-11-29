@@ -8,12 +8,13 @@ verified. Current external qualification limits remain documented below.
 
 ## Current implementation addendum (2026-11-26)
 
-The native startup settings dialog is product-owned policy in
-`port/platform/startup_config_win32.*`. It runs before the exact/reference host
-initializes rendering or playback, then passes a versioned settings structure
-to Engine.Win32 through `engine_platform_settings_win32.*`. Engine applies the
-chosen monitor, display mode, output size, scale/filter/pixel aspect, preferred
-DXGI adapter and WASAPI endpoint; Demo retains its 320x200 indexed frame,
+The native startup settings dialog and persistence policy are product-owned in
+`port/platform/startup_config_win32.cpp` and
+`port/platform/startup_settings_win32.cpp`. They run before the exact/reference
+host initializes rendering or playback, then pass a versioned settings
+structure to Engine.Win32 through `engine_platform_settings_win32.*`. Engine
+applies the chosen monitor, display mode, output size, scale/filter/pixel
+aspect, preferred DXGI adapter, and WASAPI endpoint; Demo retains its 320x200 indexed frame,
 scene logic, timing, and audio content. The shared settings contract does not
 introduce a Demo-to-UI or Engine-to-Demo dependency. See
 [`STARTUP_CONFIGURATION.md`](STARTUP_CONFIGURATION.md) for the option behavior

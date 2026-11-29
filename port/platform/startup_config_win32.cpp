@@ -1,6 +1,7 @@
 #include "startup_config_win32.h"
 #include "startup_config_resource.h"
 #include "startup_config_command_line.h"
+#include "startup_settings_win32.h"
 #include "../engine/platform/win32/engine_window_resource.h"
 
 #include <windows.h>
@@ -12,13 +13,13 @@
 
 namespace {
 
+using voodka::platform::startup::kDefaultWindowHeight;
+using voodka::platform::startup::kDefaultWindowWidth;
+
 constexpr uint32_t kMaximumMonitors = 16;
 constexpr uint32_t kMaximumAdapters = 32;
 constexpr uint32_t kMaximumAudioDevices = 32;
 constexpr uint32_t kMaximumModes = 96;
-constexpr uint32_t kDefaultWindowWidth = 1280;
-constexpr uint32_t kDefaultWindowHeight = 800;
-constexpr wchar_t kSettingsSection[] = L"Startup";
 constexpr wchar_t kConfiguredLaunchToken[] = L"--startup-configured";
 constexpr wchar_t kConfigureToken[] = L"--configure";
 constexpr wchar_t kNoDialogToken[] = L"--no-startup-dialog";
@@ -76,13 +77,6 @@ VoodkaStartupConfigV1 g_config = {
 };
 
 DialogState g_dialog_state{};
-WCHAR g_settings_path[1200];
-
-void zero_bytes(void* destination, size_t count) {
-    volatile unsigned char* out =
-        static_cast<volatile unsigned char*>(destination);
-    for (size_t i = 0; i < count; ++i) out[i] = 0;
-}
 
 void copy_wide(WCHAR* destination, size_t capacity, const WCHAR* source) {
     if (!destination || capacity == 0) return;
@@ -102,15 +96,6 @@ void copy_bytes(void* destination, const void* source, size_t count) {
     const volatile unsigned char* in =
         static_cast<const volatile unsigned char*>(source);
     for (size_t i = 0; i < count; ++i) out[i] = in[i];
-}
-
-bool append_wide(WCHAR* destination, size_t capacity, const WCHAR* suffix) {
-    if (!destination || !suffix || capacity == 0) return false;
-    const size_t used = lstrlenW(destination);
-    const size_t add = lstrlenW(suffix);
-    if (used + add + 1 > capacity) return false;
-    for (size_t i = 0; i <= add; ++i) destination[used + i] = suffix[i];
-    return true;
 }
 
 bool contains_token(const WCHAR* text, const WCHAR* token) {
@@ -156,111 +141,6 @@ void append_status(DialogState* state, const WCHAR* message) {
                   sizeof(state->status) / sizeof(state->status[0]) - offset,
                   message);
     state->show_status = TRUE;
-}
-
-void default_config(DialogState* state) {
-    if (!state) return;
-    zero_bytes(&state->config, sizeof(state->config));
-    state->config.struct_size = sizeof(state->config);
-    state->config.abi_version = VOODKA_STARTUP_CONFIG_ABI_VERSION_1;
-    state->config.renderer = state->target_kind ==
-                                     VOODKA_STARTUP_TARGET_REFERENCE_EXE_V1
-                                 ? VOODKA_STARTUP_RENDERER_ENHANCED_V1
-                                 : VOODKA_STARTUP_RENDERER_CLASSIC_V1;
-    EngineWin32PlatformSettingsV1& platform = state->config.platform;
-    platform.struct_size = sizeof(platform);
-    platform.abi_version = ENGINE_WIN32_PLATFORM_SETTINGS_ABI_VERSION_1;
-    platform.flags = ENGINE_WIN32_SETTINGS_APPLY_WINDOW_V1;
-    platform.scale_mode = ENGINE_WIN32_SCALE_INTEGER_V1;
-    platform.filter = ENGINE_WIN32_FILTER_NEAREST_V1;
-    platform.pixel_aspect = ENGINE_WIN32_PIXEL_ASPECT_SQUARE_V1;
-    platform.display_mode = ENGINE_WIN32_DISPLAY_WINDOWED_V1;
-    platform.display_width = kDefaultWindowWidth;
-    platform.display_height = kDefaultWindowHeight;
-}
-
-bool settings_path() {
-    const size_t capacity = sizeof(g_settings_path) / sizeof(g_settings_path[0]);
-    g_settings_path[0] = L'\0';
-    const DWORD length = GetEnvironmentVariableW(
-        L"LOCALAPPDATA", g_settings_path, static_cast<DWORD>(capacity));
-    if (length == 0 || length >= capacity) return false;
-    if (!append_wide(g_settings_path, capacity, L"\\Absence")) return false;
-    CreateDirectoryW(g_settings_path, nullptr);
-    if (!append_wide(g_settings_path, capacity, L"\\VOODKA")) return false;
-    CreateDirectoryW(g_settings_path, nullptr);
-    return append_wide(g_settings_path, capacity, L"\\settings.ini");
-}
-
-void load_settings(DialogState* state) {
-    if (!settings_path()) return;
-    const WCHAR* path = g_settings_path;
-    EngineWin32PlatformSettingsV1& p = state->config.platform;
-    state->config.renderer = GetPrivateProfileIntW(
-        kSettingsSection, L"Renderer", state->config.renderer, path);
-    p.display_mode = GetPrivateProfileIntW(
-        kSettingsSection, L"DisplayMode", p.display_mode, path);
-    p.scale_mode = GetPrivateProfileIntW(
-        kSettingsSection, L"ScaleMode", p.scale_mode, path);
-    p.filter = GetPrivateProfileIntW(
-        kSettingsSection, L"Filter", p.filter, path);
-    p.pixel_aspect = GetPrivateProfileIntW(
-        kSettingsSection, L"PixelAspect", p.pixel_aspect, path);
-    p.display_width = GetPrivateProfileIntW(
-        kSettingsSection, L"Width", p.display_width, path);
-    p.display_height = GetPrivateProfileIntW(
-        kSettingsSection, L"Height", p.display_height, path);
-    p.adapter_luid_low = GetPrivateProfileIntW(
-        kSettingsSection, L"AdapterLuidLow", p.adapter_luid_low, path);
-    p.adapter_luid_high = static_cast<int32_t>(GetPrivateProfileIntW(
-        kSettingsSection, L"AdapterLuidHigh",
-        static_cast<uint32_t>(p.adapter_luid_high), path));
-    GetPrivateProfileStringW(kSettingsSection, L"Monitor", L"",
-                             p.monitor_device_name, 32, path);
-    GetPrivateProfileStringW(kSettingsSection, L"AudioEndpoint", L"",
-                             p.audio_endpoint_id, 512, path);
-    p.flags = ENGINE_WIN32_SETTINGS_APPLY_WINDOW_V1;
-    if (state->config.renderer > VOODKA_STARTUP_RENDERER_ENHANCED_V1)
-        state->config.renderer = state->target_kind ==
-                                         VOODKA_STARTUP_TARGET_REFERENCE_EXE_V1
-                                     ? VOODKA_STARTUP_RENDERER_ENHANCED_V1
-                                     : VOODKA_STARTUP_RENDERER_CLASSIC_V1;
-    if (p.display_mode > ENGINE_WIN32_DISPLAY_FULLSCREEN_V1)
-        p.display_mode = ENGINE_WIN32_DISPLAY_WINDOWED_V1;
-    if (p.scale_mode > ENGINE_WIN32_SCALE_STRETCH_V1)
-        p.scale_mode = ENGINE_WIN32_SCALE_INTEGER_V1;
-    if (p.filter > ENGINE_WIN32_FILTER_BILINEAR_V1)
-        p.filter = ENGINE_WIN32_FILTER_NEAREST_V1;
-    if (p.pixel_aspect > ENGINE_WIN32_PIXEL_ASPECT_DOS_VGA_V1)
-        p.pixel_aspect = ENGINE_WIN32_PIXEL_ASPECT_SQUARE_V1;
-    if (p.display_width < 320 || p.display_width > 16384)
-        p.display_width = kDefaultWindowWidth;
-    if (p.display_height < 200 || p.display_height > 16384)
-        p.display_height = kDefaultWindowHeight;
-}
-
-void save_settings(const VoodkaStartupConfigV1* config) {
-    if (!config || !settings_path()) return;
-    const WCHAR* path = g_settings_path;
-    WCHAR number[32];
-    const EngineWin32PlatformSettingsV1& p = config->platform;
-#define WRITE_NUMBER(key, value) \
-    wsprintfW(number, L"%u", static_cast<unsigned>(value)); \
-    WritePrivateProfileStringW(kSettingsSection, key, number, path)
-    WRITE_NUMBER(L"Renderer", config->renderer);
-    WRITE_NUMBER(L"DisplayMode", p.display_mode);
-    WRITE_NUMBER(L"ScaleMode", p.scale_mode);
-    WRITE_NUMBER(L"Filter", p.filter);
-    WRITE_NUMBER(L"PixelAspect", p.pixel_aspect);
-    WRITE_NUMBER(L"Width", p.display_width);
-    WRITE_NUMBER(L"Height", p.display_height);
-    WRITE_NUMBER(L"AdapterLuidLow", p.adapter_luid_low);
-    WRITE_NUMBER(L"AdapterLuidHigh", static_cast<uint32_t>(p.adapter_luid_high));
-#undef WRITE_NUMBER
-    WritePrivateProfileStringW(kSettingsSection, L"Monitor",
-                               p.monitor_device_name, path);
-    WritePrivateProfileStringW(kSettingsSection, L"AudioEndpoint",
-                               p.audio_endpoint_id, path);
 }
 
 BOOL CALLBACK collect_monitor(HMONITOR monitor, HDC, LPRECT, LPARAM context) {
@@ -359,7 +239,7 @@ void append_audio_device(DialogState* state, IMMDevice* device) {
             {0xa45c254e, 0xdf1c, 0x4efd,
              {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 14};
         PROPVARIANT value;
-        zero_bytes(&value, sizeof(value));
+        voodka::platform::startup::zeroBytes(&value, sizeof(value));
         if (SUCCEEDED(properties->GetValue(friendly_name_key, &value)) &&
             value.vt == VT_LPWSTR && value.pwszVal) {
             copy_wide(item.label,
@@ -758,7 +638,8 @@ INT_PTR CALLBACK startup_dialog_proc(HWND dialog, UINT message,
             }
             return TRUE;
         case IDC_RESET_DEFAULTS:
-            default_config(state);
+            voodka::platform::startup::initializeConfig(
+                &state->config, state->target_kind);
             fill_controls(dialog, state);
             return TRUE;
         case IDOK:
@@ -776,7 +657,7 @@ INT_PTR CALLBACK startup_dialog_proc(HWND dialog, UINT message,
                             L"VOODKA settings", MB_OK | MB_ICONERROR);
                 return TRUE;
             }
-            save_settings(&state->config);
+            voodka::platform::startup::saveSettings(&state->config);
             copy_bytes(&g_config, &state->config, sizeof(g_config));
             EndDialog(dialog, IDOK);
             return TRUE;
@@ -857,10 +738,10 @@ bool launch_reference(HINSTANCE instance) {
         return false;
     }
     STARTUPINFOW startup;
-    zero_bytes(&startup, sizeof(startup));
+    voodka::platform::startup::zeroBytes(&startup, sizeof(startup));
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process;
-    zero_bytes(&process, sizeof(process));
+    voodka::platform::startup::zeroBytes(&process, sizeof(process));
     const BOOL created = CreateProcessW(
         application, command_line, nullptr, nullptr, FALSE, 0, nullptr, nullptr,
         &startup, &process);
@@ -975,12 +856,13 @@ extern "C" int32_t vk_voodka_startup_configure_v1(
         return VOODKA_STARTUP_RESULT_ERROR_V1;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     DialogState* state = &g_dialog_state;
-    zero_bytes(state, sizeof(*state));
+    voodka::platform::startup::zeroBytes(state, sizeof(*state));
     state->instance = static_cast<HINSTANCE>(instance);
     state->target_kind = target_kind;
     state->enhanced_available =
         target_kind == VOODKA_STARTUP_TARGET_REFERENCE_EXE_V1;
-    default_config(state);
+    voodka::platform::startup::initializeConfig(
+        &state->config, state->target_kind);
 
     WCHAR reference_path[MAX_PATH];
     reference_path[0] = L'\0';
@@ -997,7 +879,8 @@ extern "C" int32_t vk_voodka_startup_configure_v1(
         (!no_dialog && !configured_child && !command_has_arguments(command_line));
 
     if (configured_child || show_dialog) {
-        load_settings(state);
+        voodka::platform::startup::loadSettings(
+            &state->config, state->target_kind);
         enumerate_devices(state);
         validate_saved_devices(state);
         if (!state->enhanced_available &&

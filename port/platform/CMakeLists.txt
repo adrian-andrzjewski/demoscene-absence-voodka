@@ -32,7 +32,9 @@ set_source_files_properties("${VOODKA_APP_ICON_RESOURCE}" PROPERTIES
 
 # Native pre-launch configuration dialog and user settings. This provider is
 # freestanding too, preserving the classic executable's no-CRT contract.
-add_library(voodka_startup_config_win32 STATIC startup_config_win32.cpp)
+add_library(voodka_startup_config_win32 STATIC
+    startup_config_win32.cpp
+    startup_settings_win32.cpp)
 target_include_directories(voodka_startup_config_win32 PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/engine/platform/win32")

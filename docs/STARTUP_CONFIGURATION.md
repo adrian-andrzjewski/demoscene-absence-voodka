@@ -50,9 +50,12 @@ explicit command-line override.
 
 ## Ownership and data flow
 
-- `port/platform/startup_config_win32.*` owns the native dialog, device
-  discovery, settings persistence, and renderer handoff. It is product startup
-  policy, not part of the reusable renderer.
+- `port/platform/startup_config_win32.cpp` owns the native dialog, device
+  discovery, display choices, and renderer handoff.
+- `port/platform/startup_settings_win32.cpp` owns versioned defaults and
+  `%LOCALAPPDATA%` INI persistence. It accepts the configuration record and
+  target kind directly, without depending on dialog controls or state.
+- Both modules are product startup policy, not part of the reusable renderer.
 - `port/engine/platform/win32/engine_platform_settings_win32.*` owns a
   versioned settings ABI and exposes the selected adapter, audio endpoint,
   presentation filter, and computed viewport to Engine services.
@@ -120,3 +123,14 @@ exercised because it would change the active desktop display mode. The
 `win32.startup_dialog` probe uses the actual native dialog and a hidden Engine
 window; a separate manual appearance review under alternate DPI and Windows
 light/dark themes remains open.
+
+On 2026-11-29, defaults and INI persistence moved to
+`port/platform/startup_settings_win32.cpp`; the dialog source retains UI,
+device discovery, display selection, and renderer handoff. The settings module
+accepts only the versioned config record and target kind, and the public ABI
+layout is unchanged. Release exact/reference products and the dialog probe
+built; `win32.startup_dialog`, `win32.app_startup`, and
+`engine.platform_settings` passed 3/3. `verify_production.ps1 -RunTests
+-TestSuite Unit -SkipHardwareRuns` passed, including all 104 unit-labeled tests
+(one existing `cpu_renderer.crosscheck` skip), embedded-payload checks, and the
+no-CRT PE/import audit. That command skipped full D3D11/WASAPI playback.
