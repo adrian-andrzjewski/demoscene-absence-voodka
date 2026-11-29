@@ -1154,3 +1154,9 @@ in `port/platform/enhanced_scene_frame_contract.cpp`. The renderer retains one
 fixed-size `ContractStorage` instance so descriptor pointers remain valid for
 the frame; building it performs no heap allocation and occurs once at scene
 frame start.
+
+Generated mip layout and chain construction are implemented in
+`port/platform/enhanced_generated_mip_builder.cpp`. The builder reads the
+renderer-owned palette snapshot through an explicit `PaletteQuantizer` input;
+the renderer retains cache-key policy, frame-budget reservation, and cache
+insertion.

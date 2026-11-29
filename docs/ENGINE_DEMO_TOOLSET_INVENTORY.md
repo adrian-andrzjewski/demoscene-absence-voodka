@@ -1,6 +1,6 @@
 # Configured CMake and CTest Inventory
 
-**Snapshot:** 2026-11-29 09:20 UTC
+**Snapshot:** 2026-11-29 09:30 UTC
 
 **Configuration:** Release
 
@@ -9,7 +9,7 @@
 **Source root:** <code>&lt;source&gt;</code>
 
 **Build root:** <code>&lt;build&gt;</code>
-**Configured targets:** 197; **target source entries:** 585; **registered tests:** 197
+**Configured targets:** 197; **target source entries:** 590; **registered tests:** 197
 
 This is a generated baseline snapshot of the configured Release graph. It includes CMake utility/internal targets because they are part of the configured graph. Generated CMake rule files listed as target sources are build-system entries, not hand-maintained project source files.
 
@@ -30,9 +30,10 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/aa_geometry_selftest.exe</code>, <code>bin/Release/aa_geometry_selftest.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (21):**
+- **Sources (22):**
   - <code>tools/validate/aa_geometry_selftest.cpp</code>
   - <code>platform/enhanced_renderer.cpp</code>
+  - <code>platform/enhanced_generated_mip_builder.cpp</code>
   - <code>platform/enhanced_scene_frame_contract.cpp</code>
   - <code>platform/enhanced_palette_quantizer.cpp</code>
   - <code>platform/enhanced_generated_mip_cache.cpp</code>
@@ -921,9 +922,10 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/enhanced_renderer_bench.exe</code>, <code>bin/Release/enhanced_renderer_bench.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (20):**
+- **Sources (21):**
   - <code>tools/validate/enhanced_renderer_bench.cpp</code>
   - <code>platform/enhanced_renderer.cpp</code>
+  - <code>platform/enhanced_generated_mip_builder.cpp</code>
   - <code>platform/enhanced_scene_frame_contract.cpp</code>
   - <code>platform/enhanced_palette_quantizer.cpp</code>
   - <code>platform/enhanced_generated_mip_cache.cpp</code>
@@ -952,7 +954,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/enhanced_renderer_selftest.exe</code>, <code>bin/Release/enhanced_renderer_selftest.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (27):**
+- **Sources (28):**
   - <code>tools/validate/enhanced_renderer_selftest.cpp</code>
   - <code>tools/validate/enhanced_renderer_scene_depth_selftest.cpp</code>
   - <code>tools/validate/enhanced_renderer_scene_adapter_selftest.cpp</code>
@@ -960,6 +962,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>tools/validate/enhanced_renderer_test_support.cpp</code>
   - <code>tools/validate/enhanced_renderer_sprite_selftest.cpp</code>
   - <code>platform/enhanced_renderer.cpp</code>
+  - <code>platform/enhanced_generated_mip_builder.cpp</code>
   - <code>platform/enhanced_scene_frame_contract.cpp</code>
   - <code>platform/enhanced_palette_quantizer.cpp</code>
   - <code>platform/enhanced_generated_mip_cache.cpp</code>
@@ -1562,7 +1565,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>STATIC_LIBRARY</code>
 - **Artifacts:** <code>bin/Release/voodka_demo_reference.lib</code>
 - **Direct target dependencies:** <code>voodka_engine_asset_views [voodka_engine_asset_views::@4088515cb4035b412499]</code>, <code>voodka_engine_core [voodka_engine_core::@4088515cb4035b412499]</code>, <code>voodka_engine_diagnostics_win32 [voodka_engine_diagnostics_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_file_writer_win32 [voodka_engine_file_writer_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_input_win32 [voodka_engine_input_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_platform_settings_win32 [voodka_engine_platform_settings_win32::@b453ac6ace2302756c41]</code>, <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@4088515cb4035b412499]</code>, <code>voodka_engine_win32 [voodka_engine_win32::@4088515cb4035b412499]</code>, <code>voodka_engine_window_win32 [voodka_engine_window_win32::@b453ac6ace2302756c41]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (40):**
+- **Sources (41):**
   - <code>platform/log.cpp</code>
   - <code>demo/voodka/compatibility/demo_logging_reference.cpp</code>
   - <code>demo/voodka/compatibility/demo_crash_report_reference.cpp</code>
@@ -1577,6 +1580,7 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
   - <code>demo/voodka/compatibility/demo_compatibility_reference.cpp</code>
   - <code>platform/bridge.cpp</code>
   - <code>platform/enhanced_renderer.cpp</code>
+  - <code>platform/enhanced_generated_mip_builder.cpp</code>
   - <code>platform/enhanced_scene_frame_contract.cpp</code>
   - <code>platform/enhanced_palette_quantizer.cpp</code>
   - <code>platform/enhanced_generated_mip_cache.cpp</code>
@@ -2330,9 +2334,10 @@ Paths under the CMake source/build roots are rendered as <code>&lt;source&gt;</c
 - **Type:** <code>EXECUTABLE</code>
 - **Artifacts:** <code>bin/Release/water_surface_command_selftest.exe</code>, <code>bin/Release/water_surface_command_selftest.pdb</code>
 - **Direct target dependencies:** <code>voodka_engine_render [voodka_engine_render::@4088515cb4035b412499]</code>, <code>voodka_engine_render_geometry [voodka_engine_render_geometry::@4088515cb4035b412499]</code>, <code>ZERO_CHECK [ZERO_CHECK::@6890427a1f51a3e7e1df]</code>
-- **Sources (23):**
+- **Sources (24):**
   - <code>tools/validate/water_surface_command_selftest.cpp</code>
   - <code>platform/enhanced_renderer.cpp</code>
+  - <code>platform/enhanced_generated_mip_builder.cpp</code>
   - <code>platform/enhanced_scene_frame_contract.cpp</code>
   - <code>platform/enhanced_palette_quantizer.cpp</code>
   - <code>platform/enhanced_generated_mip_cache.cpp</code>

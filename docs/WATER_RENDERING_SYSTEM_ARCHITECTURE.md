@@ -2405,9 +2405,9 @@ The main test source decreased from 4,943 to 3,838 lines; the scene/depth module
 is 1,133 lines including its wrapper and includes. Release compilation of the
 existing selftest target succeeded. This is a test-organization change only;
 the 1,103-line extracted body matched the prior committed source after newline
-normalization. The full Release Unit suite passed 104/104; the existing
-`cpu_renderer.crosscheck` was skipped because the required archival inputs are
-absent.
+normalization. The full Release Unit suite passed 104/104; scalar/oracle checks
+in `cpu_renderer.crosscheck` passed and its AVX2 checks were skipped because
+AVX2 is unavailable on this host.
 
 ## 59. Refactoring record: scene frame contract adapter extraction (2026-11-29)
 
@@ -2426,8 +2426,36 @@ prior rules. Existing scene-adapter integration tests exercise descriptor
 metadata, target and palette lifetimes, texture slot mapping, and fallback
 behavior. `enhanced_renderer.cpp` decreased from 7,769 to 7,656 lines. All four
 focused renderer, parallel, geometry-quality, and water-command gates passed;
-the documented Release build and Unit suite also passed, 104/104, with the
-existing `cpu_renderer.crosscheck` skipped for absent archival inputs. The
-extraction does not change raster or sampling loops, so no rendering performance
-claim is made.
+the documented Release build and Unit suite also passed, 104/104. Scalar/oracle
+checks in `cpu_renderer.crosscheck` passed; its AVX2 checks were skipped because
+AVX2 is unavailable on this host. The extraction does not change raster or
+sampling loops, so no rendering performance claim is made.
+
+## 60. Refactoring record: generated mip builder extraction (2026-11-29)
+
+Mip-chain layout calculation and texel generation moved from
+[`enhanced_renderer.cpp`](../port/platform/enhanced_renderer.cpp) into
+[`enhanced_generated_mip_builder.cpp`](../port/platform/enhanced_generated_mip_builder.cpp).
+The builder owns wrap-aware 2x2 reduction and the compatibility, display-RGB,
+and linear-light component specializations. It receives the renderer's
+`PaletteQuantizer` as an explicit read-only input. Cache identity, lookup,
+pinning, eviction, whole-frame budget checks, and insertion remain in the
+renderer and `GeneratedMipCache`.
+
+The operation remains on cache misses only; no per-sample raster path or cache
+lifetime changed. `enhanced_renderer.cpp` decreased from 7,656 to 7,527 lines.
+The full Release Unit suite passed 104/104; scalar/oracle checks in
+`cpu_renderer.crosscheck` passed and its AVX2 checks were skipped because AVX2
+is unavailable on this host. The focused renderer, parallel, geometry-quality,
+and water-command gates passed 4/4. The Release mip-cache benchmark completed
+in all three color spaces with the expected 10 builds and 9 hits per mode:
+
+| Color space | Payload | Cold frame | Warm p50 (MAD) | Palette-fade p50 (MAD) |
+| --- | ---: | ---: | ---: | ---: |
+| Compatibility | 655,350 B | 4.8245 ms | 2.9199 ms (0.0302 ms) | 4.5074 ms (0.1492 ms) |
+| Display RGB | 655,350 B | 6.1154 ms | 3.7431 ms (0.1167 ms) | 5.5729 ms (0.3982 ms) |
+| Linear light | 1,310,700 B | 4.7190 ms | 3.6496 ms (0.3771 ms) | 4.7980 ms (0.3733 ms) |
+
+These are post-extraction measurements from this host, not a before/after
+comparison, so they make no speedup claim.
 

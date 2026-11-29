@@ -79,6 +79,7 @@ set(VOODKA_REFERENCE_SOURCES
     ../demo/voodka/compatibility/demo_compatibility_reference.cpp
     bridge.cpp
     enhanced_renderer.cpp
+    enhanced_generated_mip_builder.cpp
     enhanced_scene_frame_contract.cpp
     enhanced_palette_quantizer.cpp
     enhanced_generated_mip_cache.cpp
