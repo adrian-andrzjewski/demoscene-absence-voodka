@@ -1,277 +1,790 @@
 # CPU Lighting and Shadow Architecture
 
-- **Document type:** source assessment and implementation architecture; no implementation changes made.
+- **Document type:** target architecture and staged implementation record.
 - **Review date:** 2026-11-29.
-- **Scope:** original DOS rendering, the native exact port, the enhanced CPU renderer, and the scene-specific water effects.
-- **Decision boundary:** new general lighting and shadow work belongs in the optional enhanced renderer. The shipped exact renderer remains an authentic indexed-color path.
+- **Scope:** optional enhanced CPU renderer and future reusable software-rendering core.
+- **Compatibility boundary:** the DOS renderer and shipped exact VOODKA product remain unchanged. New physically based lighting belongs to the enhanced/reference path.
+- **Current milestone:** L0 baseline capture and measurement instrumentation completed 2026-11-29. Lighting, PBR, shadow, and indirect-lighting implementation has not started.
+- **Evidence boundary:** measured results below are host-specific baseline data, not a lighting performance claim. Proposed promotion limits remain design targets.
 
-## 1. Executive decision
+## 0. Current implementation status
 
-VOODKA has several authored shading effects, but it does not have a reusable mesh-lighting or shadow system. The classic scenes use palette ramps, normal-derived texture coordinates, lookup maps, and indexed screen effects. The enhanced renderer adds a simple face-lighting pass, a tiled worker pipeline, inverse-depth testing, and palette-aware color conversion. A separate water subsystem has its own reflection, refraction, absorption, foam, and specular model.
+L0 is complete. The exact renderer baseline for P1–P8 is retained in
+[`reference/captures/renderer-contract-baseline`](../reference/captures/renderer-contract-baseline/README.md).
+Fresh enhanced scene-entry captures and synchronized P2/P5 replay runs were
+made under the ignored `port/build/lighting-baseline-20261129/` directory. The
+capture commands are reproducible with the existing validation scripts; the
+full raw runs are intentionally not checked in.
 
-The recommended target is a small, scene-driven lighting subsystem inside the enhanced renderer:
+The checked-in exact manifest covers entry, middle, transition, and exit
+samples across all eight scenes. The fresh enhanced scene-entry pass exercised
+geometry in P1/P2/P3/P4/P5/P8 and the intended indexed-effect handoff in P6/P7.
+For timeline-sensitive comparisons, the existing P2/P5 trace harness captured
+exact, enhanced, and coverage4 output at matching VBL and ModPos values. Each
+mode repeated deterministically, and all enhanced frames retained the exact
+scene palette. P2 indexed pixels differed from exact on all 474 frames; P5
+differed on 219 of 222 frames. These differences describe existing renderer
+behavior and are not evidence of a lighting change.
 
-1. Preserve the DOS and native exact paths, indexed arithmetic, scene ordering, palette changes, and timeline behavior.
-2. Keep the existing enhanced flat palette shading as an explicit compatibility material mode.
-3. Add versioned light and material contracts, a defined normal-space contract, linear-light material evaluation, and a scalar correctness path.
-4. Build on the current enhanced geometry preparation, depth buffer, tile bins, worker executor, SIMD dispatch, and palette resolver. Do not create a second renderer or a general-purpose scene graph.
-5. Add one directional light and per-pixel Lambert diffuse first. Add specular response, point and spot lights, and shadow maps only as measured, opt-in quality features.
-6. Use a single light-space depth map for directional or spot shadows as the first general shadow technique. Keep planar shadows for explicit planar effects. Do not start with shadow volumes, cascades, or screen-space AO.
-7. Preserve water as a separate effect domain. Share low-level color conversion or lighting math only after a demonstrated benefit and without changing its scene profile semantics.
+| Scene | Fresh enhanced capture | Geometry frames | Coverage and gap |
+|---|---|---:|---|
+| P1 | Entry window | 122 | Geometry entry sampled; natural transition and exit still need enhanced captures. |
+| P2 | Synchronized `0x0400..0x0502` | 474 | Entry and water-transition replay; full-scene enhanced checkpoints remain open. |
+| P3 | Entry window | 264 | Geometry entry sampled; natural transition and exit still need enhanced captures. |
+| P4 | Entry window | 253 of 254 | Geometry entry sampled; later object and exit checkpoints remain open. |
+| P5 | Synchronized `0x1600..0x1620` | 219 of 222 | Main-world entry and water motion replay; mirror and exit checkpoints remain open. |
+| P6 | Entry window | 0 | Indexed 2D effect, as designed; later phase coverage remains open. |
+| P7 | Entry window | 0 | Indexed 2D effect, as designed; later phase coverage remains open. |
+| P8 | Entry window | 283 of 284 | Geometry entry sampled; natural transition and exit still need enhanced captures. |
 
-This architecture does not claim that new lighting is implemented or benchmarked. A per-scene baseline, fixtures, and acceptance gates are part of the first implementation phase below.
+The Release tile-sweep benchmark now reports total-frame p50/p95/p99 and median
+setup, raster, material-worker, resolve, and post-filter timings. Its fixed
+synthetic workload validates byte-identical pixels and work counts across
+tile sizes and worker counts. The table below records 16x16 tile results on an
+AMD Ryzen 5 3600 (6 cores, 12 logical processors), Release build, linear output,
+audio disabled, four warmup frames, and five alternating QPC pairs. `Samples`
+is the measured per-frame population used for total percentiles. Stage medians
+come from one instrumented diagnostic frame per pair. Material-worker time is
+the sum of worker CPU times, not a wall-clock stage, and is not added to the
+other columns. Post-filter time is zero because this workload does not enable a
+post-filter.
+
+| Scale | Workers | Samples | Total p50 / p95 / p99 (ms) | Setup / raster / material-worker / resolve p50 (ms) |
+|---:|---:|---:|---:|---:|
+| 1 | 1 | 35 | 11.3576 / 14.0824 / 14.1199 | 0.1248 / 10.5074 / 8.2663 / 0.0069 |
+| 1 | 2 | 65 | 5.8554 / 6.7318 / 6.9915 | 0.1151 / 5.3723 / 8.2205 / 0.0060 |
+| 1 | 4 | 102 | 3.7612 / 4.1114 / 4.2084 | 0.1303 / 3.3655 / 9.9453 / 0.0058 |
+| 1 | 8 | 151 | 2.4370 / 2.9659 / 3.5017 | 0.1157 / 1.9769 / 10.2719 / 0.0032 |
+| 2 | 1 | 15 | 50.4664 / 93.6454 / 93.6454 | 0.2315 / 45.7964 / 36.4459 / 2.2227 |
+| 2 | 2 | 20 | 22.4200 / 24.8327 / 25.8178 | 0.1659 / 19.2966 / 32.3550 / 0.9608 |
+| 2 | 4 | 30 | 13.1318 / 14.8071 / 14.9473 | 0.1714 / 11.5045 / 36.6110 / 0.6181 |
+| 2 | 8 | 44 | 9.0447 / 9.9361 / 10.4615 | 0.1778 / 7.1342 / 41.9638 / 0.3965 |
+| 4 | 1 | 15 | 310.5860 / 372.5002 / 372.5002 | 0.4988 / 279.7347 / 215.6714 / 6.0476 |
+| 4 | 2 | 15 | 107.5589 / 180.6026 / 180.6026 | 0.4629 / 99.0394 / 167.5152 / 3.0685 |
+| 4 | 4 | 15 | 57.5525 / 61.6492 / 61.6492 | 0.4272 / 47.9314 / 153.3694 / 1.3909 |
+| 4 | 8 | 15 | 35.9156 / 40.2173 / 40.2173 | 0.3984 / 28.3775 / 171.0221 / 1.0534 |
+
+All 45 tile/scale/worker rows completed with a stable per-scale checksum:
+`b7db3d7add33ae80` at scale 1, `c0e552d086dc011d` at scale 2, and
+`25b1434e1b96d166` at scale 4. The scale-4 p99 equals p95 for several rows
+because only 15 frames were sampled; treat these as baseline estimates, not a
+tail-latency qualification. At scale 4, even the eight-worker p50 is 35.92 ms,
+above a 30 Hz frame period; this synthetic workload does not meet a 30 Hz budget
+at that scale on this CPU. It does not model new lighting or shadows.
+
+Per-scene enhanced geometry timing was collected at scale 1. P1/P3/P4/P8 use
+the scene-entry run's automatic eight workers; P2/P5 use the synchronized
+capture harness at one worker. `Core` is the per-frame sum of setup, raster,
+and resolve wall time. It excludes scene construction, presentation waits,
+audio, and D3D work.
+
+| Scene | Geometry frames | Core p50 / p95 / p99 (ms) | Raster p50 / p95 / p99 (ms) |
+|---|---:|---:|---:|
+| P1 | 122 | 1.5694 / 1.8592 / 2.0903 | 1.1987 / 1.4553 / 1.7089 |
+| P2 | 474 | 18.7031 / 38.4047 / 46.6305 | 18.0163 / 36.8819 / 45.9768 |
+| P3 | 264 | 1.4751 / 3.5539 / 6.0075 | 1.2490 / 3.2350 / 5.8595 |
+| P4 | 253 | 3.1201 / 4.1918 / 4.9834 | 2.7464 / 3.8413 / 4.6286 |
+| P5 | 219 | 5.9499 / 13.6356 / 20.9783 | 5.8771 / 13.4249 / 20.7903 |
+| P8 | 283 | 1.8856 / 2.4656 / 3.2780 | 1.6505 / 2.2143 / 2.9733 |
+
+Reproduce the baseline with `aa_scene_capture.ps1` for scene entries,
+`filter_capture.ps1` for synchronized P2/P5 cases, and
+`enhanced_renderer_bench.exe --tile-sweep --color-space linear` for the scale
+and worker matrix. P1/P3/P4/P8 natural mid-scene, transition, and exit captures,
+plus P6/P7 phase captures, remain explicitly unqualified and are required
+before those enhanced scene profiles can be promoted. The Release benchmark
+target rebuilt without warnings, the 45-row tile sweep completed with checksum
+and work equality, and CTest `enhanced_renderer.performance` passed in 142.44 s.
+
+## 1. Executive summary
+
+The target is a **linear-light, per-pixel material system scheduled by screen tiles**, with two opaque execution paths sharing one geometry, material, BRDF, shadow, and output contract:
+
+1. **Tiled forward-plus is the default.** It keeps material evaluation fused with the existing raster pass, bins conservative light lists once per screen tile, avoids a full-frame material G-buffer, and supports arbitrary materials, transparency, and legacy-compatible kernels.
+2. **A compact visibility-buffer path is an opt-in dense-light/overdraw path.** It records depth, primitive/material identity, and barycentrics; material and lighting work runs only for final visible samples. It avoids the bandwidth of a wide G-buffer and is selected only when measured light count, overdraw, or material cost repays the extra visibility pass.
+3. **Clustered light lists are an extension of tiled lists, not a separate renderer.** Add depth slices only when tile lists are demonstrably too broad for scenes with many lights at different depths.
+4. **GGX microfacet PBR is the high-quality material model.** A scalar reference implementation defines correctness. Specialized scalar, SSE2, AVX2, and, only if benchmarked, AVX-512 kernels implement the same model.
+5. **Shadow maps are the stable general solution.** Use stable directional cascades where one map cannot cover the receiver frustum, perspective maps for spots, and opt-in cube maps or BVH queries for point and area lights. Hard compare and small PCF are the balanced path; PCSS or sparse BVH visibility samples provide soft penumbrae at higher tiers.
+6. **Use BVH ray queries selectively, not as the sole raster replacement.** They provide accurate contact visibility, area-light samples, and incremental indirect-light samples without shadow-map projection artifacts. Adaptive sampling and temporal reuse are optional and require surface identity, motion, disocclusion, and history-reset contracts.
+7. **Approximate indirect light with authored lightmaps/probes first, then low-order spherical harmonics and a bounded dynamic probe cache.** Full path tracing, full-resolution screen-space GI, and per-frame voxel propagation are not the default CPU budget.
+8. **Keep lighting in scene-linear HDR until compositing and post-processing are complete.** Palette lookup/index arithmetic remains a separate legacy material operation; palette resolve happens once at the end when indexed output is requested.
+
+This is an adaptive hybrid architecture, not a requirement to run every advanced feature at once. It provides a high-quality path when content and CPU budget allow, and deterministic fallbacks when they do not. Every expensive feature is independently enabled, measured, and quality-managed.
+
+### Recommended default direction
+
+For a general enhanced software renderer, begin with:
+
+- per-pixel perspective-correct surface attributes;
+- tiled forward-plus with depth-tested opaque geometry;
+- Cook-Torrance GGX for new PBR materials and a named legacy palette-shade material for existing scene art;
+- linear RGB lighting with a compact HDR accumulation target;
+- diffuse SH or irradiance probes and prefiltered environment reflections;
+- one shadow-casting directional or spot light per initial scene, with a stable depth map and optional small PCF;
+- baked AO or no AO initially; half-resolution GTAO only after depth and normal buffers are dependable;
+- a CPU BVH used for opt-in contact and area-light samples;
+- no temporal accumulation unless stable motion and surface identities exist;
+- CPU-only execution with a scalar correctness path and runtime-dispatched SIMD.
+
+Do not enable the new material mode for a scene until its world-space position, normal, depth, material, and pass-order contracts are explicit. Preserve exact rendering as the fidelity and recovery path.
 
 ## 2. Existing implementation assessment
 
-### 2.1 Renderer and scene paths
+### 2.1 Product and scene boundaries
 
-| Path or scene | Current shading-related behavior | What it is and is not |
+| Path | Current behavior | Architectural consequence |
 |---|---|---|
-| DOS and native exact renderer | Scene-authored indexed textures and palettes, per-face ordering, palette animation, and specialized raster/effect kernels. | This is the fidelity contract. It has no general light list, material BRDF, light visibility buffer, or shadow-caster pass. |
-| [P1, oko + szklo](../port/demo/voodka/scenes/p1/eye_glass_scene.asm) | Mesh normals are rotated and can supply normal-derived UVs to the enhanced camera-triangle adapter. | Normal lookup/texturing is not a general diffuse or specular material. |
-| [P2, swiatynia city](../port/demo/voodka/scenes/p2/temple_city_scene.asm) | Shared VR-world geometry and object rendering; screen-space water/picture and palette passes remain ordered scene effects. Some legacy object modes derive texture coordinates from normals. | Indexed or normal-driven surface appearance, not a shared scene-light system. |
-| [P3, tunel + wygibasy](../port/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm) | Dual indexed texture channels are sampled and combined with exact modulo-256 index arithmetic; selected geometry also supplies normal-derived UVs. | The two-texture index operation is a material contract that must remain intact. It must not be reinterpreted as RGB lighting before the index result is formed. |
-| [P4, processorek Nevosolek](../port/demo/voodka/scenes/p4/processor_showcase_scene.asm) | Per-face records select planar texture coordinates, normal-derived lookup coordinates, or source position/ramp values; face palette offsets select authored ramps. | The source calls one mode “phong”, but it is a normal-driven texture/lookup mapping, not a per-pixel Phong BRDF. |
-| [P5, torus ustep village](../port/demo/voodka/scenes/p5/torus_village_scene.asm) | Shared VR-world objects plus mirror-bake, water polygon, ripple, and palette passes. | The main geometry and water/effect paths have different material and depth semantics. |
-| [P6, gratki](../port/demo/voodka/scenes/p6/bump_mapped_face_scene.asm) | An indexed 2D bump/environment lookup uses image-neighbor differences and a scene-owned lookup table. | It has no 3D normal field or shadow receiver geometry. This effect should remain on its own indexed path. |
-| [P7, gratki + woda](../port/demo/voodka/scenes/p7/water_ripple_scene.asm) | Indexed phase mixing and ripple rendering over 2D pages. | It has no 3D mesh-lighting inputs. |
-| [P8, nad czerwonym lampa](../port/demo/voodka/scenes/p8/red_lamp_scene.asm) | Per-face material records select authored/planar or normal-derived UVs, with palette offsets and ordered sun/flash/outro effects. | The legacy “phong” route is a lookup-texture mode; sun sprites and palette flashes are authored effects, not dynamic light sources. |
+| DOS and shipped exact product | Assembly-oriented indexed-color scene kernels, palette animation, ordered faces, and scene-specific effects. | This remains the authenticity contract. Do not add PBR, shadows, or new palette math to this route. |
+| VOODKA_REFERENCE enhanced renderer | Shared tiled C++ triangle preparation and rasterization, bounded frame storage, palette-aware output, configurable filtering/AA, and worker scheduling. | This is the integration point for the new system. Reuse its frame and tile orchestration rather than introducing a second renderer or a general-purpose scene graph. |
+| P1/P3/P4/P8 enhanced camera adapters | Camera-space triangles use common clipping/projection and perspective-correct texture coordinates. Their scene paths still use painter order for current visibility and do not provide a complete reusable world-space caster contract. | To receive/cast general shadows or use an opaque visibility buffer, these adapters need authoritative world positions, stable object/primitive identity, and a depth policy. Camera-space-only data is insufficient for correct light-space shadowing. |
+| P2/P5 enhanced world adapters | Q15 world transforms and enhanced depth-tested geometry coexist with ordered water, mirror, palette, and scene-effect passes. | These are the best first geometry pilots, after a normal-space and material contract is audited. Keep water and scene passes at their declared schedule positions. |
+| P6/P7 | Indexed 2D bump/environment lookup and ripple/effect kernels; no general 3D mesh-lighting inputs. | Keep these on their existing indexed paths. Their names or effects do not imply mesh normals, material BRDFs, or 3D shadow receivers. |
+| Water subsystem | Specialized reflection, refraction, absorption, scatter, caustic, foam, and specular behavior with scene profiles. | Preserve its domain and scheduling. Share color-space helpers or environment inputs only through a tested contract; do not replace water with a generic mesh material. |
 
-The source-side scene details are in [ENHANCED_RENDERER.md](ENHANCED_RENDERER.md), [RENDERER_ARCHITECTURE.md](RENDERER_ARCHITECTURE.md), and the scene modules under [port/demo/voodka/scenes](../port/demo/voodka/scenes). The original P4/P8 per-face flags and the shared VR object rasterizer explain why the historical “Phong” label cannot be used as evidence of a conventional BRDF.
+The enhanced renderer currently defaults to tiled rendering in VOODKA_REFERENCE, supports scale 1–4, caps workers at eight, uses 16-pixel raster tiles, and bounds owned frame storage at 96 MiB. Current SIMD dispatch includes scalar, SSE2, and AVX2 paths; AVX2 work is presently concentrated in texture/filter kernels. These are useful constraints and existing policies, not proof that a new PBR or shadow workload meets a frame budget.
 
-### 2.2 Enhanced geometry lighting today
+Useful source anchors:
 
-The enhanced C++ renderer computes one shade value while preparing each triangle. It forms the face normal from the cross product of the camera-space triangle edges, normalizes it, and evaluates a fixed camera-space direction approximately equal to (-0.20, 0.30, -0.93). It takes the absolute dot product, making the calculation two-sided, then maps the result to 16 levels with a floor of 0.25 and a maximum of 1.0. Degenerate or very small normals return level 15, which is full brightness.
+- [Enhanced renderer implementation](../port/platform/enhanced_renderer.cpp#L129) contains tile, storage, primitive, and depth policy.
+- [Current face-shade calculation](../port/platform/enhanced_renderer.cpp#L3424) computes a camera-relative, two-sided, quantized shade.
+- [Palette shade table](../port/platform/enhanced_palette_quantizer.cpp#L52) maps 16 shade levels over the 256-entry palette.
+- [SIMD dispatch](../port/platform/enhanced_filter_dispatch.cpp#L136) shows the existing scalar/SSE2/AVX2 dispatch boundary.
+- [Enhanced renderer contract](../port/platform/enhanced_renderer.h) defines versioned camera, geometry, quality, depth, timing, and fallback interfaces.
+- [Enhanced renderer scene matrix](ENHANCED_RENDERER.md#per-scene-backend-and-fallback-capabilities) records current per-scene data and fallback rules.
+- [Renderer architecture](RENDERER_ARCHITECTURE.md), [geometry processing](GEOMETRY_PROCESSING_ARCHITECTURE.md), [depth ordering](DEPTH_ORDERING_ARCHITECTURE.md), and [water system](WATER_RENDERING_SYSTEM_ARCHITECTURE.md) define adjacent ownership boundaries.
 
-The triangle shade value is carried to texture sampling. The palette quantizer builds a 16-by-256 shade map, so a sampled palette index can be shaded and resolved through the active palette. This avoids evaluating a lighting equation for every covered sample, but it also means:
+### 2.2 Current enhanced lighting and material limits
 
-- Lighting is fixed relative to the camera, not defined by the scene.
-- Every face is flat shaded; vertex normals are not interpolated for mesh lighting.
-- The absolute dot product lights both face orientations instead of applying a one-sided diffuse term or a material double-sided policy.
-- The constant 25-percent floor acts as ambient fill without a separately configurable ambient model.
-- Specular response, emissive materials, point/spot lights, cast shadows, normal maps, and occlusion are absent.
-- A degenerate face becomes brightest instead of using an explicit unlit, invalid-normal, or neighboring-normal policy.
-- The factor and direction are embedded in the renderer, and the lighting result is reduced to a 4-bit shade level before palette lookup.
+The current enhanced face-shading path forms a face normal from camera-space triangle edges, normalizes it, dots it against a fixed camera-relative direction, takes the absolute value, applies a 25-percent brightness floor, and quantizes to 16 levels. A degenerate/very small face is assigned full brightness. The shade is folded into indexed texture sampling and then palette resolution.
 
-This is a reasonable low-cost compatibility effect for the enhanced reference path, but it is not a foundation for physically meaningful multi-light rendering without a distinct material mode.
+This is a cheap compatibility effect, but it is not a scene-lighting system:
 
-### 2.3 Existing infrastructure that should be reused
+- there is no general light list, radiometric units, light culling, or light visibility;
+- lighting is fixed to camera space and is flat per triangle;
+- absolute dot shading lights both sides without an explicit material policy;
+- color is reduced to a palette shade before final resolve;
+- no general albedo/emissive/roughness/metallic/opacity/normal-map material contract exists;
+- no general shadow-caster, receiver, or light-space depth contract exists;
+- scene adapters do not all expose stable world position, normals, object identity, and depth;
+- there are no lighting-specific quality counters or benchmark baselines.
 
-The enhanced renderer already provides the most important substrate: shared geometry clipping and triangle setup, tiled rasterization, a worker executor, inverse-depth testing for enhanced opaque geometry, frame storage budgeting, and palette-aware output modes. P1/P3/P4/P8 submit camera-space triangles through shared preparation; P2/P5 submit VR-world geometry through their scene adapters. The exact path and enhanced path are intentionally distinct; see [DEPTH_ORDERING_ARCHITECTURE.md](DEPTH_ORDERING_ARCHITECTURE.md).
+Keep the current shade path as a named **LegacyPaletteShade** operation. Do not rename or reinterpret historical “Phong” lookup modes as a modern Phong or GGX BRDF. Preserve P3 dual-index modulo-256 texture combination and P4/P8 palette offsets before any optional RGB material resolve.
 
-Color handling already supports compatibility, display RGB, and linear-light modes. Palette conversion has decoded linear palette data and indexed/high-color lookup structures. The current shade-map builder scales palette values directly in compatibility or display-encoded space unless linear-light mode is selected; display-space multiplication is not physically linear. New material lighting must decode to linear before evaluating light and encode or quantize only at resolve. The display-encoded and compatibility modes remain necessary for existing enhanced captures and should not silently change.
+### 2.3 Existing assets and evidence limits
 
-### 2.4 Separate water shading
+The current scene data is palette-oriented and effect-specific. Source presence does not establish that assets contain smooth vertex normals, tangent frames, linear albedo, roughness, metallic, emissive, alpha-cutout, world-space transforms, or closed caster meshes. Every scene/material migration needs an asset and adapter audit.
 
-The water code is a specialized CPU shading path, not a general mesh-lighting subsystem. Its enhanced water renderer uses a water-specific profile and input model. The shading kernel normalizes a surface normal and view vector, evaluates Schlick Fresnel and a total-internal-reflection check, samples prebuilt per-channel Beer-Lambert absorption tables, adds scatter and caustic gain, and computes a fixed-direction Blinn-style specular term. Foam is derived from water-field Jacobian and slope inputs. The P2/P5/P7 scene profiles declare an exact-index tier and distinguish screen-water from world-patch domains; the enhanced water renderer also has its own configured color-shading path.
+Existing multiworker, geometry, AA, and water documents provide useful baselines for the current renderer, but they are not measurements of new lighting or shadows. Performance claims in this document are therefore hypotheses and acceptance targets, not validated outcomes.
 
-The water renderer currently supplies a display-RGB shading configuration to this specialized path. This is useful evidence that project-owned CPU material math can be expressed with explicit inputs and configuration, but also means its color-space choice needs its own review. It should not be treated as proof that mesh lighting, shadows, or arbitrary transparent water have already been solved. The dedicated assessment is [WATER_RENDERING_SYSTEM_ARCHITECTURE.md](WATER_RENDERING_SYSTEM_ARCHITECTURE.md).
+## 3. Architecture choice
 
-### 2.5 Main architectural gaps
+### 3.1 Candidate opaque architectures
 
-| Priority | Gap | Consequence |
-|---|---|---|
-| P0 | No general light, material, shadow-caster, or shadow-map contract. | Scene code cannot declare reusable lighting without adding another scene-specific path. |
-| P0 | “Shade” is folded into indexed texture sampling and palette resolution. | A future RGB material evaluator needs a clear boundary so indexed operations and dynamic palette epochs remain correct. |
-| P1 | No shared normal-space and normal-transform contract across the double camera path and Q15 VR-world path. | Interpolated lighting can flip, scale incorrectly, or vary between scene adapters. |
-| P1 | No direct-light visibility test or shadow pass. | Depth testing of the camera view alone cannot determine whether another surface occludes a light. |
-| P1 | Material inputs are largely texture selectors, UV lanes, palette offsets, and quality hints. | Albedo, emissive, roughness, metallic, opacity, alpha cutoff, and double-sided policy are not represented consistently. |
-| P1 | Existing lighting is quantized face shading. | Smooth highlights and shadow edges are impossible without a separate evaluation path. |
-| P2 | No lighting-specific counters or cross-scene benchmark matrix. | There is no evidence for selecting per-pixel versus per-vertex shading, shadow-map resolution, or filter cost. |
-| P2 | “Phong” is used by legacy data paths for lookup mapping. | Reusing those names for new BRDF modes would blur compatibility behavior and new material semantics. |
+| Architecture | CPU work and bandwidth | Strengths | Main risks | Decision |
+|---|---|---|---|---|
+| Forward shading | Evaluate every light for every visible or overdrawn fragment. Cost is approximately O(F × L), where F is shaded fragments and L is lights. | Small memory footprint, simple materials, transparency is natural, one pass. | Hidden fragments may sample textures and evaluate BRDFs; large light counts scale poorly. | Keep for compatibility, unlit effects, and very small fixed light counts. |
+| Full deferred G-buffer | Rasterize material attributes and depth, then shade visible pixels. Cost is O(F + P × L), with G-buffer traffic proportional to P. | Avoids shading hidden surfaces; efficient for many lights; lighting is decoupled from material pass. | Wide buffers consume memory bandwidth; material flexibility and transparency require separate paths; large buffers scale as resolution squared. | Candidate for genuinely dense light/overdraw workloads, but not the default. |
+| Tiled forward-plus | Build per-tile light lists, then shade rasterized fragments against only relevant lights. | Reuses tile ownership, keeps materials flexible, avoids full G-buffer, supports transparency, and bounds light work spatially. | Overdraw repeats shading; tile lists can contain depth-disjoint lights; bins need safe overflow behavior. | **Default opaque and transparent path.** |
+| Clustered forward-plus | Subdivide screen tiles by depth and build local light lists per tile/depth cell. | Reduces false-positive lights for many depth-separated local lights. | Cluster construction, depth bounds, and list storage add overhead; low-resolution scenes may not amortize it. | Add only when measured tile-list length justifies it. |
+| Visibility buffer | Store primitive/instance ID, barycentrics, and depth, then recover material attributes and shade visible samples. | Small visibility record; avoids texture and material work on hidden fragments; supports complex materials. | Requires stable primitive data, extra pass, indirection, material replay, and a correct transparency path. | Opt-in high-light/high-overdraw path sharing the same material and BRDF code. |
+| Tile-local deferred | Keep a tile-sized compact G-buffer in worker scratch and shade it before releasing the tile. | Limits G-buffer working set to cache-sized storage; can avoid a full-frame attribute target. | A tile must see all relevant opaque geometry before lighting; scheduling and later transparency need explicit phases. | Useful implementation of the visibility/deferred mode when full-frame memory is the bottleneck. |
 
-## 3. Algorithm choices for a CPU renderer
+The visibility-buffer approach was proposed specifically to reduce the size and material work of a conventional G-buffer; it stores visibility identity and reconstructs attributes later. This is a good fit for a CPU renderer when the extra pass wins against triangle and material costs. [Burns and Hunt, *The Visibility Buffer*](https://jcgt.org/published/0002/02/04/)
 
-### 3.1 Lighting
+Forward-plus established the core pattern of building local light lists before material shading and retaining forward material flexibility. Its GPU execution model is not copied directly; the CPU version uses the existing tile-job system and cache-local lists. [Harada, McKee, and Yang, *Forward+: Bringing Deferred Lighting to the Next Level*](https://doi.org/10.2312/conf/EG2012/short/005-008)
 
-| Technique | CPU cost and strengths | Limitations | Recommendation |
+### 3.2 Workload-driven hybrid policy
+
+Use one render graph with per-frame opaque-mode selection:
+
+- **Legacy/indexed scene or one cheap light:** direct tiled forward path.
+- **Moderate local lights:** tiled forward-plus with one compact list per screen tile.
+- **Many lights across depth:** clustered forward-plus only if average and high-percentile tile list lengths exceed a configured threshold and the build cost is repaid.
+- **High overdraw plus expensive materials/shadows:** visibility buffer or tile-local deferred shading, selected from measured opaque overdraw and light/material work.
+- **Transparent primitives:** forward-plus, because they do not have a single final opaque visibility record.
+- **Fallback:** if a mode exceeds its preflighted storage or primitive limits, switch the whole enhanced frame to a documented lower tier or exact callback before publishing partial output. Never drop lights or shadow casters silently.
+
+The selector must be deterministic for fixed scene inputs and quality settings. Start with an explicit user/scene quality choice. Promote an automatic selector only after reproducible paired benchmarks establish its cost thresholds.
+
+### 3.3 Why this balance is appropriate
+
+A full G-buffer can spend more time moving attributes than evaluating the small number of lights expected in the initial scenes. Pure forward rendering wastes work as soon as overdraw and light count rise. Tiled forward-plus obtains the main spatial culling benefit with much lower memory traffic and reuses existing per-tile ownership. A compact visibility path covers the workload where material and lighting cost dominate, without forcing every scene to pay deferred bandwidth. The same surface evaluator, shadow query, and color resolve are shared across all paths.
+
+## 4. Mathematical and color foundations
+
+### 4.1 Coordinates and perspective-correct attributes
+
+Define right-handed or left-handed coordinates once for the enhanced scene contract and document the sign of forward depth. Use world space for light positions, directions, shadow maps, BVHs, and probe lookup; use view space only for camera projection and screen-space effects.
+
+For projected triangle vertices with reciprocal clip-space W values qᵢ = 1 / wᵢ and screen barycentrics λᵢ, perspective-correct attribute a is:
+
+    a = (Σ λᵢ aᵢ qᵢ) / (Σ λᵢ qᵢ)
+
+Interpolate world position, normal, tangent, UV, and other perspective attributes with the same rule. Interpolate normal components, then normalize at the shading sample. The current camera-input path already has reciprocal-depth and UV-over-depth machinery, but the new material path must carry every needed attribute with a single documented convention.
+
+Transform normals by the inverse transpose of the object-to-world linear transform when non-uniform scale is possible. Transform tangent vectors by the ordinary linear transform, orthogonalize against the normal, preserve tangent handedness, and reconstruct the bitangent. A degenerate tangent frame falls back to the geometric normal and disables the normal map for that sample; it must not read invalid memory or emit NaNs.
+
+Normal maps provide a sampled tangent-space direction. Bump maps perturb the tangent-space normal from a height gradient; with height h(u,v), tangent basis T/B, and scale s, use a documented sign convention such as:
+
+    n_ts = normalize(-s ∂h/∂u, -s ∂h/∂v, 1)
+    n_world = normalize(T n_ts.x + B n_ts.y + N n_ts.z)
+
+Estimate height gradients from the texture footprint or a bounded finite difference, not an arbitrary screen-space pixel step. Normal and height textures are linear data. Keep the historical P6 indexed environment/bump lookup as a separate legacy operation; it does not become a mesh height map.
+
+Back-face policy is material data: one-sided materials use consistent winding and normal orientation; explicitly two-sided materials may flip the shading normal toward the view. Never use absolute dot products as a hidden two-sided policy.
+
+### 4.2 Linear color and radiometry
+
+Albedo, emissive, environment radiance, and light color are linear RGB. Decode sRGB or VGA display values before BRDF evaluation. Normal, roughness, metallic, masks, depth, and palette indices are data, not gamma-encoded colors.
+
+Represent light intensity in a documented scale. For physically meaningful values, use radiance or radiant intensity with explicit emitter size and consistent world units. A point source follows inverse-square falloff:
+
+    E(d) = I / d²
+
+Avoid a singularity at zero by modeling a finite-radius source or using a named minimum-distance regularizer. If a finite range is used for performance, define it as an explicit smooth cutoff window and treat that window as an artist/rendering policy rather than “physical attenuation.” Directional lights have constant incident direction and radiance over the scene. Spot lights multiply point falloff by a smooth angular profile between outer and inner cone cosines.
+
+Composite and accumulate in linear light. Preserve HDR values above display white until post-processing and exposure. Convert to sRGB or quantize to the active palette only once at final output. Fixed exposure is the deterministic default. Optional auto exposure uses a frame histogram and a bounded, separately controlled temporal adaptation; it must be disabled or fixed in benchmark/replay captures.
+
+### 4.3 Direct-light BRDF
+
+For surface position x, outgoing view direction v, normal n, light direction l, incoming radiance Lᵢ, and visibility V, outgoing direct radiance is:
+
+    Lₒ(x,v) = Lₑ(x) + Σₗ V(x,l) Lᵢ(x,l) max(n·l,0) fᵣ(x,l,v)
+
+The BRDF fᵣ is evaluated only when n·l > 0 and n·v > 0.
+
+**Lambert diffuse** is:
+
+    f_d = baseColor / π
+
+This is the first scalar correctness kernel and a useful low-cost mode, but it has no specular response.
+
+**Cook-Torrance GGX** is the target PBR model:
+
+    fᵣ = k_d baseColor / π + D_GGX(h) G_Smith(n,l,v) F(v,h) / (4 max(n·v,ε) max(n·l,ε))
+
+where:
+
+    h = normalize(l + v)
+    α = max(roughness², α_min)
+    D_GGX = α² / (π [ (n·h)² (α² - 1) + 1 ]²)
+    F_Schlick = F₀ + (1 - F₀)(1 - v·h)^5
+    F₀ = lerp(0.04, baseColor, metallic)
+    k_d = (1 - F)(1 - metallic)
+
+Use a documented Smith-GGX masking-shadowing term and a consistent roughness remap. Clamp only at named numeric limits required to avoid invalid denominators, not as an unexplained artistic fudge. The diffuse term is reduced as Fresnel and metallic reflection claim energy; emissive is added separately. A scalar double/float reference defines the supported finite input domain and tolerance. Optimized kernels must pass the same material and grazing-angle fixtures.
+
+A microfacet BRDF is only as physically meaningful as its geometric masking-shadowing and material conventions. The implementation notes should follow a single reviewed derivation rather than mixing unrelated approximations. [Heitz, *Understanding the Masking-Shadowing Function in Microfacet-Based BRDFs*](https://jcgt.org/published/0003/02/03/)
+
+### 4.4 Point, spot, and area-light evaluation
+
+- Static lights and their environment/probe data are immutable scene state with stable revisions; prepare their transforms, bounds, and shadow views once and reuse them until an input revision changes.
+- Dynamic lights are copied into a frame snapshot before worker dispatch. Update position, direction, intensity, cone, source size, and revisions atomically at the frame boundary; never mutate a light array while raster or shadow workers read it.
+- **Directional:** one light vector and radiance per light; no distance attenuation.
+- **Point:** inverse-square radiance and a finite source radius; optional finite range window.
+- **Spot:** point-light terms multiplied by a smooth, precomputed cone response.
+- **Rectangle/disk/line area:** integrate radiance over emitter area. The balanced path uses a precomputed LTC fit for the BRDF integral of a polygonal emitter, with separately evaluated visibility. A quality path samples the actual emitter and averages weighted BRDF × visibility contributions. A small fixed stratified sample count is deterministic but approximate; adaptive samples concentrate work near visible penumbrae and glossy variation.
+- **Ambient/environment:** represent diffuse incoming illumination with irradiance rather than adding an arbitrary constant color. A constant/hemisphere fallback may exist for low tier, but is clearly labeled non-physical.
+
+Linearly Transformed Cosines are a useful CPU adaptation for a small number of polygonal area lights because they replace many integration samples with table lookup and polygon integration; they still need an explicit visibility approximation. [Heitz et al., *Real-Time Polygonal-Light Shading with Linearly Transformed Cosines*](https://www.jcgt.org/published/0011/01/01/)
+
+### 4.5 Image-based lighting and indirect light
+
+**Diffuse IBL:** prefilter an environment into nine real spherical-harmonic coefficients per color channel (or a measured higher order if the environment contains important high-frequency lighting). Evaluate irradiance as a low-cost polynomial of the normal, then multiply by the diffuse BRDF. Nine coefficients provide an efficient low-frequency irradiance representation, not sharp reflections. [Ramamoorthi and Hanrahan, *An Efficient Representation for Irradiance Environment Maps*](https://aperture.stanford.edu/papers/envmap/)
+
+**Specular IBL:** keep a prefiltered environment pyramid indexed by roughness and view reflection direction. A compact split-sum BRDF lookup is acceptable when its fit error and color space are tested. At high quality, use CPU importance sampling offline to build environment lobes. Combine screen-space reflection only as a confidence-weighted supplement; off-screen, disoccluded, or invalid screen hits fall back to the environment.
+
+**Static indirect:** prefer baked lightmaps, vertex irradiance, or irradiance probes when the content pipeline supports them. These provide predictable cost and stable results.
+
+**Dynamic indirect:** add a sparse world-space probe/radiance cache only after direct lighting, materials, and motion contracts are stable. Update a bounded number of probes per frame with BVH rays or screen-space samples, store low-order SH irradiance plus validity/confidence, and invalidate by geometry/light revision and scene region. This amortizes work while keeping memory proportional to cache cells rather than pixels.
+
+#### Indirect-light candidate evaluation
+
+| Technique | CPU cost/quality | Limitations | Decision |
 |---|---|---|---|
-| Constant ambient | Almost free and stable. | Flattens geometry and cannot represent direction. | Keep as a small baseline term; do not use it as the only “modern” lighting model. |
-| Hemispherical ambient | A normal dot and lerp per vertex or pixel; gives a simple ground/sky gradient. | Still not visibility-aware; scene-tuned. | Optional replacement for constant ambient when a scene benefits. |
-| Lambert diffuse | One normalized dot and clamp per light. | No view-dependent highlight or roughness. | First real mesh-lighting model and scalar reference implementation. |
-| Gouraud diffuse/specular | Evaluates at vertices and interpolates; low raster cost. | Small highlights can vanish and interpolation is less accurate on large triangles. | Performance tier or fallback for high overdraw/low-resolution scenes. |
-| Per-pixel Phong/Blinn-Phong | Adds view-dependent highlights; Blinn uses a half-vector and supports cheap specialization. | Specular exponent and normalization cost more; non-energy-conserving and artist-authored. | Balanced enhanced mode, opt-in per material. Prefer Blinn-Phong as the inexpensive specular option. |
-| Cook-Torrance GGX | Better roughness and energy behavior with metallic response. | More math and data, especially geometry terms and normalization. | High-quality experimental tier only after per-scene benchmarks show a useful visual gain. |
-| Normal mapping | Adds detail without extra triangles. | Requires normal-map assets, tangents, tangent handedness, correct transforms, and an agreed color/data format. | Later capability; do not infer normal maps from current normal-derived UVs. |
-| Screen-space AO | Reuses depth and can add contact darkening. | Radius, edge, and temporal artifacts; consumes bandwidth and scales with resolution. | Defer. Prefer authored/baked vertex AO where assets support it. Add short-radius AO only as an optional high tier after shadow and depth validation. |
+| Baked lightmaps and AO | Lowest runtime cost; stable high-frequency static indirect detail. | Requires UVs/bake data; dynamic lights and geometry need a separate path. | Preferred for static content when authored data exists. |
+| Vertex irradiance or SH probes | A few coefficient multiplies at each pixel or vertex; low memory and stable diffuse color bleed. | Low-frequency only; interpolation can leak across walls without visibility-aware placement. | First reusable dynamic/ambient approximation. |
+| Screen-space GI | Reuses depth/material buffers for near-field bounce. | View-dependent, misses off-screen surfaces, noisy at low samples, requires temporal history for stability. | Optional short-range enhancement, never the only indirect source. |
+| Reflective shadow maps / light propagation volumes | Injects approximate first-bounce energy into a coarse grid and propagates it with neighborhood operations. | Grid memory and update bandwidth; light leaks, directional smearing, and coarse spatial resolution. | Research candidate only if scenes have broad diffuse bounce needs and a CPU grid benchmark justifies it. |
+| Voxel cone tracing | Mipmapped voxel radiance supports diffuse and rough reflection queries. | Voxelization, mip construction, update cost, memory, and thin-geometry leakage are substantial on CPU. | Not a default; consider only for mostly static, voxel-friendly scenes. |
+| Sparse irradiance-probe cache | Amortizes selected rays over time; spatially reusable, compact SH storage. | Requires placement, visibility/confidence, update scheduling, and transition invalidation. | Recommended dynamic GI phase after stable motion and BVH contracts. |
+| BVH one-bounce/path tracing | Most direct geometric visibility and physically grounded reference. | Rays, BVH maintenance, sample noise, and denoising; full-resolution multi-bounce work is expensive. | Use as a sparse probe updater, quality reference, or offline bake source. |
+| Reservoir-based spatiotemporal reuse | Reuses selected direct/indirect samples and can reduce fresh visibility queries. | Complex weighting, spatial/temporal bias control, history, and denoising; published throughput is GPU-specific. | Advanced experiment after identity/motion prerequisites, not a core dependency. |
 
-Use a linear-light diffuse/specular evaluation. For each surface, N is a unit normal, V points from the surface to the eye, and L points from the surface to a light. A compact model is:
+Light-propagation methods are useful when the scene is mostly diffuse and static enough to amortize a coarse 3D representation. They are not automatically cheaper than sparse probes on CPU: the propagation grid must be cleared/updated and traversed, and its memory traffic competes with cache-resident raster work. Compare probes, LPV/RSM-style grids, and sparse BVH-updated probes on the same scenes and report leakage as well as time.
 
-    Lo = emissive + albedo * ambient_irradiance
-         + sum(light_visibility * attenuation *
-           (albedo * diffuse_weight * max(dot(N, L), 0) + specular))
+**Advanced experiment:** reservoir-based spatiotemporal resampling can reuse light samples to reduce the number of new visibility queries. It is a later high tier because reuse requires stable motion vectors, surface IDs, disocclusion handling, unbiased/controlled weighting, history reset rules, and denoising. Its published real-time results rely on GPU execution; they do not establish CPU performance. Treat it as an algorithm to measure, not a promised win. [Bitterli et al., *Spatiotemporal Reservoir Resampling for Real-Time Ray Tracing*](https://research.nvidia.com/publication/2020-07_spatiotemporal-reservoir-resampling-real-time-ray-tracing-dynamic-direct)
 
-Directional lights have constant L and no distance attenuation. A point light uses a bounded inverse-square term, for example:
+Avoid full per-pixel path tracing or full-resolution voxel-cone tracing as the baseline. Both can be valuable offline or in a high-end experiment, but their sampling, structure build/update, bandwidth, and denoising costs compete directly with the frame-time stability requirement.
 
-    attenuation(d) = range_fade(d) / max(d*d, minimum_distance*minimum_distance)
+### 4.6 Ambient occlusion and contact detail
 
-The range fade reaches zero smoothly at the configured light radius. A spot light multiplies this by a smooth cone factor based on dot(-L, spot_direction) between its inner and outer cone cosines. Validate and normalize light direction once at submission, not for every pixel.
+Ambient occlusion approximates missing local indirect visibility, not direct-light visibility. Apply it only to diffuse indirect illumination (or a separately defined ambient term); do not multiply all direct light by SSAO.
 
-For Blinn-Phong, H = normalize(L + V), and specular is material specular color multiplied by max(dot(N, H), 0) raised to the material exponent. For a later GGX tier, use a documented Cook-Torrance implementation with GGX normal distribution, Smith masking-shadowing, and Schlick Fresnel; keep its scalar reference path and test finite inputs and grazing angles. Emissive color is added independently of direct-light visibility.
+Candidate order:
 
-Avoid evaluating square roots, trigonometric functions, or general-purpose powers per pixel in the baseline model. Precompute light terms and use specialized material kernels. Approximation tables or reciprocal-square-root approximations require error tests against the scalar reference.
+1. authored/baked AO or probe visibility;
+2. optional half-resolution screen-space horizon AO from a sampleable depth and normal buffer, with depth-aware bilateral upsample;
+3. short-range screen-space contact shadows as a small supplement to shadow maps;
+4. BVH visibility for high-confidence contact or selected area-light samples.
 
-### 3.2 Shadows
+Scalable ambient obscurance demonstrates that screen-space AO can reconstruct and evaluate obscurance from depth with bounded sample work; it remains view-dependent and cannot see off-screen occluders. [McGuire, Mara, and Luebke, *Scalable Ambient Obscurance*](https://research.nvidia.com/sites/default/files/pubs/2012-06_Scalable-Ambient-Obscurance/McGuire12SAO.pdf)
 
-| Technique | Suitability | Recommendation |
-|---|---|---|
-| Shadow mapping | General for moving triangle geometry; a depth-only pass and texture lookup fit a software rasterizer. Resolution and bias are visible limitations. | First general solution. Start with one directional or spot map per selected scene/light and reuse shared clipping, triangle setup, tile scheduling, and depth conventions where possible. |
-| Planar projection | Very cheap for a known plane and a small caster set. | Keep for authored planar effects such as a ground-plane shadow when the scene contract is explicitly planar. It is not the general mesh shadow system. |
-| Shadow volumes | Requires robust closed silhouettes, stencil/counting or equivalent per-pixel work, and additional geometry processing. | Do not start here. It is poorly matched to the current indexed software pipeline and scene asset guarantees. |
-| Screen-space contact shadows | Reuses camera depth and can add local contact detail. | Optional later adjunct only. It misses off-screen casters and inherits depth discontinuity artifacts. |
-| Baked shadow/light maps | Very cheap at runtime and stable. | Strong option for static authored scenes if a compatible asset pipeline exists; no evidence currently establishes those assets or formats. |
+### 4.7 HDR, exposure, tone map, and output
 
-For a shadow map, transform caster triangles into light space and store the nearest normalized light depth. Start with 32-bit depth and a documented linear mapping for directional lights; choose and test the mapping for spot lights before narrowing precision. At a shaded sample, project into that map and compare receiver depth against the stored depth with a small constant plus slope-scaled bias. A normal offset may be added when validated against grazing-angle acne and detached-contact tests. Keep out-of-frustum behavior explicit; do not sample undefined memory or treat map borders inconsistently.
+The new enhanced material path owns a linear HDR working value per shaded sample. Prefer worker-local float32 accumulation while evaluating the small light list. If later passes require a full-frame HDR target, use a documented compact format such as RGBA16F or a tested RGBE/R11G11B10-style encoding; retain RGBA32F as the correctness oracle. Choose based on measured conversion cost, bandwidth, and error.
 
-Hard shadows use one comparison. Percentage-closer filtering averages a small, fixed set of comparisons; it does not blur the depth map. Begin with hard shadows and measure a 2×2 or 3×3 PCF variant. Larger kernels multiply memory reads and soften contact edges. Avoid cascades until one stable light-space map demonstrably lacks coverage or resolution in a real scene. Avoid cubemap point-light shadows in the first version because six caster passes and six map faces are expensive.
+Order:
 
-Use a stable light projection fitted to scene bounds and snap its origin to shadow texels where practical. Start with one map resolution tier and benchmark 256², 512², and 1024² before fixing defaults. Bias is for numeric precision and surface slope, not a substitute for resolution; too much bias detaches contact shadows. Conventional depth comparison with PCF avoids variance-map light-bleed behavior, but it does not repair missing caster coverage or projection gaps. Cache only when both geometry and light-transform revisions are unchanged. The animated camera, geometry, palette, and ModPos state make unconditional per-scene caching unsafe.
+1. evaluate scene-linear direct and indirect light;
+2. add emissive;
+3. composite transparent color in linear light;
+4. run linear-light bloom/atmosphere and other HDR effects;
+5. apply fixed or explicitly configured exposure;
+6. apply a named tone curve/output transform;
+7. encode to display RGB or quantize to the active palette;
+8. present.
 
-Opaque geometry casts and receives shadows. Alpha-cutout geometry may cast when the caster pass uses the same texture and cutoff as the color pass. Blended sprites and water do not cast by default; any translucent-shadow approximation needs an explicit material policy and separate validation.
+Legacy indexed rendering does not go through this PBR pipeline. If enhanced RGB output is disabled, the final linear value can be quantized using the active palette and palette epoch. P3 performs its source-prescribed modulo-256 index combination before material color resolution; the legacy indexed result remains unchanged.
 
-### 3.3 Color and materials
+## 5. Shadow architecture
 
-Decode palette and texture albedo into linear RGB before lighting. Keep texture/index operations that are part of scene semantics intact, then evaluate lighting on the resolved material color. This is especially important for P3's modulo-256 dual-index combination. Keep palette changes ordered and attach the correct palette epoch to any cached material conversion.
+### 5.1 Candidate comparison
 
-Accumulate the small number of light contributions in float32 linear color. This supports values above display white without adding a full-resolution HDR target if the renderer accumulates a sample in registers and stores only the format required by later compositing. Define a bounded exposure/tone-map step only when output values exceed display range; otherwise avoid tone mapping. Convert to display-encoded RGB or quantize to the active palette at the final resolve. Palette quantization and optional dithering happen after lighting and compositing, not once per light.
+| Technique | Cost shape and benefits | Failure modes / limits | Target role |
+|---|---|---|---|
+| Hard shadow map | One depth raster pass per view, then one compare per receiver. Cache-friendly; general for rasterized casters. | Resolution aliasing, bias, projection coverage. | Default first implementation for directional and spot key lights. |
+| Cascaded directional maps | N light-space maps over camera-frustum depth ranges; improves near-camera texel density. | Multiple caster passes, split seams, shimmer, far-cascade waste. | Balanced/high tier when one stable map cannot cover the receiver frustum. |
+| Spot map | One perspective light frustum and depth target. | FOV/depth precision trade-off; requires light bounds. | Local spot lights. |
+| Cube omnidirectional map | Six projections and six map faces per point light. | High raster/caster cost and seam/filtering complexity. | Limited shadow-casting point lights only. |
+| Dual-paraboloid/octahedral map | One or two warped projections reduce face count. | Warp distortion, folds/seams, clipping and filtering complexity. | Benchmark alternative; not the first correctness path. |
+| PCF | Average binary depth tests over a small kernel; robust and simple. | N dependent reads; larger fixed kernels cost more and do not model emitter geometry. | Small fixed filter for balanced shadows. |
+| PCSS | Blocker search, penumbra estimate, variable PCF radius; plausible area-light soft edges. | Variable sample cost and noisy blocker estimates; still a map approximation. | High tier for large directional/spot source radii. |
+| VSM/EVSM | Filterable depth moments permit broad separable/mip filtering. | Light bleeding, precision/exponent issues, moment buffers and filtering passes. | Candidate for large soft kernels only if measured faster than PCF/PCSS at acceptable bleed. |
+| Moment shadow maps | More moments can tighten probability bounds and reduce some leaks. | Larger storage and numerical reconstruction; not free CPU work. | High-quality filtering experiment, not default. |
+| Shadow volumes | Geometry silhouettes and per-pixel count/stencil-style work; can produce hard geometric boundaries. | Closed-manifold/topology requirement, near-plane caps, z-fail complexity, screen fill and robustness. | Reject as general default; possible specialized exact hard-shadow mode for controlled meshes. |
+| Screen-space/contact shadows | Short depth march over camera depth; adds fine contact detail cheaply at low resolution. | Cannot see off-screen or hidden camera geometry; depth leaks and temporal noise. | Optional short-range supplement only. |
+| Distance-field shadows | Sphere tracing over signed distance fields; efficient for coarse/procedural shapes. | Requires high-quality fields, memory/update work, thin features and sign errors. | Specialized procedural/voxel content path, not arbitrary triangles. |
+| CPU BVH ray shadows | Ray visibility over scene geometry; exact point visibility for supported triangles and no shadow-map texel aliasing. | BVH build/refit and incoherent rays; soft area lights need multiple samples; alpha/transmission policies matter. | High-tier contact and area-light sampling, plus oracle for shadow-map fixtures. |
+| Baked maps/probes | Near-zero runtime visibility cost. | Static lighting/content pipeline, bake invalidation, limited dynamic response. | First choice for static indirect and AO; retain as a scalable tier. |
 
-The first material contract should support albedo, emissive, opacity/alpha cutoff, shading model, normal source, and explicit two-sided state. Add roughness/metallic only with the GGX tier. Preserve palette index offsets and legacy lookup modes as separate material operations. A texture used as a normal map is data, not sRGB color.
+PCSS estimates a blocker distance, derives a penumbra width, then filters depth comparisons. The original method is an approximation based on area-light geometry, not a physically exact visibility integral. [Fernando, *Percentage-Closer Soft Shadows*](https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf)
 
-## 4. Target architecture
+VSM and moment methods trade additional map channels/filter work for broad prefilterable visibility bounds; their characteristic light-bleeding and precision issues must be measured against PCF. [GPU Gems 3, *Summed-Area Variance Shadow Maps*](https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-8-summed-area-variance-shadow-maps), [Peters and Klein, *Moment Shadow Mapping*](https://cg.cs.uni-bonn.de/backend/v1/files/publications/MomentShadowMapping.pdf)
 
-### 4.1 Frame pipeline
+### 5.2 Selected shadow combination
+
+Use a **hybrid of cached rasterized depth maps and selective BVH rays**:
+
+- Directional lights: one stable orthographic map in low tier; configurable cascades in balanced/high tiers. Fit to visible receivers plus a conservative caster margin, use practical split distribution, and snap light-space bounds to texels.
+- Spot lights: one perspective depth map, clipped to explicit near/far and cone bounds.
+- Point lights: no map by default on low-tier CPUs. Balanced/high may use one selected cube map or BVH visibility samples for a small number of lights. Select cube projection first for correctness; consider dual-paraboloid only if measured savings exceed seam/debug costs.
+- Area lights: LTC for the unoccluded BRDF integral plus low-sample BVH visibility in high tier; PCSS is an alternate approximation when map reuse is materially faster.
+- Static geometry/light pairs: cache shadow maps with explicit revision keys.
+- Dynamic geometry/lights: update only affected maps/tiles if the renderer can prove spatial invalidation; otherwise rebuild the bounded map. Never reuse a stale map to meet the frame budget.
+- Contact: short screen-space ray march at reduced resolution as an optional refinement. Use BVH rays when off-screen correctness matters and the cost fits.
+- Fallback: drop filter radius, reduce shadow-map resolution, disable secondary shadow lights, then disable optional shadows. Keep the key shadow stable; do not silently drop casters.
+
+### 5.3 CSM, filtering, and stability
+
+For near distance n, far distance f, cascade count N, cascade i split can blend logarithmic and uniform placement:
+
+    sᵢ = λ n (f/n)^(i/N) + (1 - λ) [n + (f - n)i/N]
+
+The blend λ is a quality/profile setting. Each cascade fits the camera-frustum slice in light space, expands for caster bounds, and snaps its light-space origin to the shadow texel grid. Blend only across a narrow configured overlap, and keep the same split/fitting policy between frames to avoid shimmering.
+
+Start with D32F or another explicitly tested linear/monotonic light-depth representation. Keep light-depth comparison independent of camera inverse-depth. With conventional zero-near/one-far light depth:
+
+    shadowed = receiverDepth > storedDepth + bias
+    visible = 1 - shadowed
+
+PCF visibility is:
+
+    V = (1/K) Σⱼ step(receiverDepth - bias <= depthMap(uv + offsetⱼ))
+
+Use a fixed deterministic sample pattern per pixel/frame seed. Do not average depth values and compare once; PCF averages comparison results.
+
+PCSS estimates blocker depth d_b and receiver depth d_r; for a finite emitter, penumbra radius grows approximately with emitter radius times (d_r - d_b) / d_b for a perspective light. Clamp the search and filter radii to the map's valid footprint. Treat PCSS as an approximation and validate against multiple actual emitter samples.
+
+Bias addresses numeric self-intersection, not insufficient resolution. Combine a small constant depth bias with a slope-scaled term derived from receiver depth gradients and light angle. A world-space normal offset can be added only after validating contact detachment. Test front-facing, grazing, thin, coplanar, and near-contact geometry. Define out-of-map and invalid-depth samples as lit or outside-frustum according to an explicit policy; never read uninitialized borders.
+
+Choose map resolution per light from projected receiver demand, not one global constant. Estimate screen pixels per shadow texel for visible receivers; raise resolution for the key-light near field, lower it for low-coverage/distant views, and apply hysteresis so camera motion does not churn allocations. Keep resolution, cascade count, and filter footprint as independent settings. An atlas allocation must include filter guard texels and must not let one light sample its neighbor.
+
+### 5.4 Acne, peter-panning, aliasing, and precision
+
+- **Self-shadowing/acne:** verify correct depth convention, clip planes, polygon offset equivalent, slope bias, and optionally conservative normal offset. Compare receiver and caster depth in the same space and precision.
+- **Peter Panning:** cap bias from both world-space and depth-space bounds; contact fixtures measure receiver separation in pixels/world units.
+- **Spatial aliasing:** improve light projection fit and texel density before enlarging blur kernels. Use cascades where needed and small deterministic PCF.
+- **Temporal shimmer:** stable light-space fitting, texel snapping, fixed split boundaries, and no per-frame random filter rotation unless temporal history is validated.
+- **Light bleeding:** do not use moment maps by default; use bleed reduction only with a measured error report and reference fixtures.
+- **Depth precision:** near/far fit tightly; use float depth for initial validation; compare 16/24-bit or packed variants only against grazing/long-range tests.
+- **Silhouette quality:** use scene AA/coverage samples at edges where affordable. A softer filter must not hide a wrongly rasterized caster silhouette.
+
+### 5.5 Shadow cache and invalidation
+
+Every shadow-map cache key must contain stable revisions for:
+
+- light type, transform, source size, radiometric settings that alter filtering, projection, near/far, cascade splits, and resolution;
+- caster membership and transforms, mesh/deformation pose, two-sided/cull policy, alpha cutoff, and alpha texture content revision;
+- receiver/camera bounds used to fit a directional map;
+- world-scale/origin and shadow-depth convention;
+- selected filter and bias configuration where those affect stored data.
+
+Palette RGB changes do not alter opaque depth. Alpha-cutout eligibility only depends on palette state if the source alpha/cutout policy explicitly derives coverage from palette values; otherwise key the texture/index revision and cutoff. A cache hit requires all key fields to match. Pointer identity alone is not a revision. Count hits, invalidations by reason, map renders, and stale-key rejects.
+
+Dynamic update frequency is a separate quality policy from caching. Update a key light whenever its transform or a relevant caster changes. A lower-priority distant light may reuse a previous map for a bounded age only while a conservative projected-motion bound stays below its configured shadow-error threshold; otherwise refresh immediately. Track map age and maximum projected movement. Do not label an old map current or allow unlimited staleness. Deterministic playback uses fixed update rules and records every delayed update.
+
+Static geometry can share object-space acceleration and raster preparation across frames. Dynamic geometry should use object BLAS plus a top-level instance structure or refitted world BVH. Rebuild when measured traversal degradation crosses a configured threshold; avoid rebuilding all static leaves because one object moved.
+
+## 6. End-to-end rendering pipeline
+
+### 6.1 Stage diagram
 
 ~~~mermaid
 flowchart TD
-    A[Scene adapters submit geometry, materials, and lights] --> B[Transform and clip geometry; prepare world/camera positions and normals]
-    B --> C[Build shadow maps for enabled shadow-casting lights]
-    C --> D[Build screen tiles and compact per-tile light lists]
-    D --> E[Rasterize opaque samples with depth, material sampling, lighting, and shadow visibility]
-    E --> F[Composite ordered transparent sprites and authored scene effects]
-    F --> G[Post-process in linear color where enabled]
-    G --> H[Resolve to RGBA or active palette; present]
+    A[Scene adapter: immutable frame snapshot] --> B[Validate lights, materials, revisions and quality budget]
+    B --> C[Update transforms, world bounds, normals and temporal identities]
+    C --> D[Frustum and hierarchy culling; prepare clipped primitives]
+    C --> E[Invalidate or reuse static BVH and shadow cache]
+    D --> F[Build per-light caster lists and light-space depth maps]
+    E --> G[Build tile bins and optional depth clusters]
+    F --> G
+    G --> H{Opaque execution mode}
+    H --> I[Tiled forward plus: depth test, material sample, PBR and visibility]
+    H --> J[Visibility buffer: primitive ID, barycentrics, depth]
+    J --> K[Visible-only material and PBR shading]
+    I --> L[Linear HDR opaque target]
+    K --> L
+    L --> M[Indirect light, AO and optional reflection refinement]
+    M --> N[Sorted transparency and explicit water/effect schedule]
+    N --> O[Linear post: bloom, atmosphere, exposure]
+    O --> P[HDR resolve and AA, tone map, display encode or palette resolve]
+    P --> Q[CPU presentation handoff]
 ~~~
 
-This is the enhanced-renderer path only. Exact indexed commands continue through their existing ordered rasterizers and palette operations. Existing scene-specific water and other authored effects keep their declared order and domain.
+Shadow pass scheduling can overlap independent light-space maps or tile regions only when it does not oversubscribe the shared worker pool. Use one job scheduler across stages; establish a stage fence before a consumer reads its output. Do not run nested per-light and per-tile pools.
 
-### 4.2 Components and ownership
+### 6.2 Frame-stage contract and synchronization
 
-| Component | Responsibility | Ownership boundary |
-|---|---|---|
-| Scene light/material adapter | Declares immutable lights and maps existing face/object material records to explicit material IDs. | Scene code supplies values and IDs; it does not run pixel lighting or allocate frame buffers. |
-| Lighting contracts | Versioned light, material, normal, and quality structures with finite/range validation. | C-compatible where NASM submits data; append-only version/size rules protect assembly callers. |
-| Geometry lighting preparation | Produces camera/world positions and normalized normals; applies the correct normal matrix and handedness policy. | Reuses existing geometry transforms and clipping. Static source data may be cached; animated transforms are frame state. |
-| Light tiler | Bins conservative light screen bounds into existing raster tiles. Stores compact contiguous indices. | Frame-owned, preflighted against the renderer budget, stable order, no per-pixel locks or allocation. |
-| Shadow renderer | Builds light-space depth for eligible casters and exposes shadow visibility samples. | Reuses triangle coverage rules and worker scheduling; owns bounded depth-map storage and cache keys. |
-| Lighting evaluator | Scalar reference and specialized SIMD kernels for ambient, Lambert, optional Blinn, and later GGX. | Called by raster kernels with already validated material/light state; no virtual dispatch per sample. |
-| Palette/color resolver | Converts indexed albedo and final linear color using the active palette epoch. | Extends/reuses the current quantizer; legacy palette modes retain their existing lookup behavior. |
-| EnhancedRenderer | Owns stage ordering, tile execution, frame budgets, fallback, and presentation state. | Remains the single frame orchestrator; no second renderer or scene graph. |
-
-Suggested internal data is compact and immutable for the duration of a frame:
-
-- Light array: type, flags, world position/direction, linear color and intensity, range/cone terms, shadow-map index, and stable ID.
-- Material table: texture/index bindings, albedo/emissive factors, alpha policy, normal source, shading-model ID, and optional roughness/metallic.
-- Per-vertex prepared data: position, transformed normal, and perspective-correct interpolation terms required by the current rasterizer.
-- Per-tile light ranges: offset/count into a contiguous light-index array, with a defined overflow path.
-- Shadow-map record: dimensions, light view-projection, depth storage, bias parameters, filter mode, and geometry/light revision key.
-
-Do not persist raw asset pointers in a cache beyond their owner lifetime. Use existing frame budgeting and preallocation patterns. If a tile exceeds its light-list capacity, use a correct slower fallback or reject the configured light set before rendering; never silently drop lights or allocate from the pixel loop.
-
-### 4.3 Normal, depth, and order contracts
-
-Define normal spaces explicitly: asset/object, world, camera, and tangent. Transform normals with the inverse-transpose of the position transform when non-uniform scaling exists; orthonormal rotation may use its rotation matrix. Normalize after transformation and after interpolation. Define whether imported face winding is front-facing and represent two-sided materials explicitly. A zero-length or non-finite normal gets a documented fallback, never an implicit full-bright response.
-
-Reuse the enhanced camera depth test for visible opaque samples. Shadow depth is in light space and has an independent format, projection, quantization, and bias contract. Document conversion and comparison direction so camera inverse-depth values are never accidentally compared with light depth. Respect the existing equal-depth tie and ordered-overlay rules.
-
-## 5. Performance design
-
-- Keep the current tile executor as the work scheduler. Render independent tiles in parallel; each output pixel and shadow-map tile has one writer.
-- Build conservative light bounds once per frame. Use compact tile-local lists so each pixel evaluates only relevant lights. Keep list construction deterministic and bounded.
-- Prepare normalized directional vectors, cone cosines, attenuation coefficients, material constants, palette-decoded colors, and shadow transforms once per frame or material revision.
-- Fuse material sampling, depth test, and lighting in the existing raster loop to avoid full-frame intermediate light buffers. Keep a scalar kernel as the reference and add SIMD after the data contract stabilizes.
-- Specialize common paths: unlit indexed, legacy shade-map, one directional Lambert, and directional Lambert plus specular. Avoid per-pixel branches on unrelated material features.
-- Use existing CPU dispatch conventions for SSE2/AVX2. Keep pixels within a tile owned by one worker; use worker-local counters and scratch to avoid atomics and false sharing.
-- Preflight all per-frame light lists and shadow storage against the existing renderer memory budget. Shadow storage grows with map resolution and light count; expose this as a quality budget.
-- Cache static transforms, palette decodes, and shadow maps only with explicit revision keys. Dynamic scene state is driven by the demo timeline, so cache invalidation must include geometry, object transform, light transform, and relevant material/palette revisions.
-- Make quality choices explicit: unlit/legacy compatibility, one-light core, multi-light balanced, and optional shadow/specular high quality. Quality fallback must be deterministic and visible in profiling counters.
-- Do not enable lighting on P6/P7 indexed 2D effects or the exact renderer. P2/P5 water remains in its water-specific pipeline unless a separate compatibility-preserving integration is designed.
-
-## 6. Validation and benchmark strategy
-
-No lighting-specific baseline, benchmark, or visual comparison was run for this architecture-only review. Establish one before implementation and record machine, compiler, build configuration, renderer mode, scale, worker count, and scene/ModPos for every result.
-
-### Correctness fixtures
-
-Create deterministic CPU fixtures for:
-
-- A diffuse plane at front, back, and grazing orientations; non-uniform transforms; degenerate and non-finite normals.
-- Directional, point, and spot lights at known distances, range boundaries, and cone boundaries.
-- Shadowed and unshadowed receivers, thin/overlapping casters, contact edges, grazing angles, map borders, bias extremes, and moving light projections.
-- Hard shadow and PCF footprints, including comparison against a slow scalar implementation.
-- Linear-light palette decoding, palette-epoch changes, bright values above display white, final tone mapping/quantization, and colored emissive materials.
-- Alpha-cutout caster agreement and blended-material no-cast defaults.
-- P3 dual-index arithmetic, P4/P8 palette offsets, and legacy shade-map operation remaining byte-for-byte unchanged.
-
-### Scene and full-demo validation
-
-- Capture the exact renderer and compare indexed pixels plus palette state at representative and transition ModPos values for all eight scenes. Exact output must remain identical.
-- Capture the current enhanced renderer as the pre-lighting baseline, then compare each opt-in material mode for P1-P5 and P8. P6/P7 remain exact indexed effects.
-- Add known-light reference captures for each migrated scene. Report mean, 95th-percentile, and maximum pixel error only for modes intended to preserve a known image; new lighting requires reviewed reference images rather than pretending it is pixel-identical to the old art.
-- Exercise water, mirror, sun, flash, logo, sprite, and outro passes around their ordering boundaries.
-- Run a complete demo playback with audio and verify that ModPos/timeline progression, scene transitions, and shutdown are unchanged. Separate visual/audio acceptance from unit math tests.
-- Repeat captures with 1, 2, 4, and 8 workers. Image output must be deterministic for a fixed build/configuration, and there must be no flicker or stale shadow cache across scene changes.
-
-### Performance matrix and gates
-
-Benchmark every scene and full playback at internal scales 1, 2, and 4 and worker counts 1, 2, 4, and 8. For mesh scenes, compare lighting off, one directional light, multiple lights, hard shadows, and filtered shadows; for P6/P7, verify that the new mesh features are bypassed and indexed output stays unchanged. Record median, p95, and p99 frame time, FPS, CPU utilization, per-stage time, tile-work distribution, shaded samples, light evaluations, shadow-map samples, allocations per frame, and peak frame storage. Collect cycles, instructions, cache misses, and memory-bandwidth counters where the target profiler supports them.
-
-Use a repeatable Release build, warm-up frames, alternating baseline/variant runs, identical ModPos inputs, and enough paired runs for confidence intervals. Include 256², 512², and 1024² shadow-map experiments before selecting a default. Report whole-frame and stage costs separately.
-
-Proposed go/no-go gates for implementation review:
-
-- Zero dynamic allocations in the raster, light-evaluation, and shadow-sampling loops after frame setup.
-- No exact-path indexed pixel or palette differences.
-- One directional light adds no more than 15% to p95 frame time in scenes where lighting covers most visible geometry; revise this threshold only with measured baseline evidence.
-- One hard-shadow directional map adds no more than 30% to p95 frame time in the selected pilot scene; PCF cost is reported separately and remains opt-in unless its visual benefit justifies it.
-- No worker-count-dependent output changes, deadlocks, stale map reuse, or audio/timeline drift.
-- Any memory-budget failure selects a documented fallback before committing partial enhanced output.
-
-These are proposed acceptance thresholds, not benchmark results.
-
-## 7. Migration plan and actionable checklist
-
-| ID | Priority and action | Dependencies | Acceptance criteria |
+| Stage | Reads | Writes | Synchronization / owner |
 |---|---|---|---|
-| L0 | **P0 — Baseline and fixture set.** Record current exact/enhanced captures, per-scene frame-time profiles, memory budget, worker configuration, and full-playback timeline. Add scalar math fixtures before any optimized kernel. | None | Reproducible commands and machine metadata; all scenes represented; exact indexed captures include palette state; no implementation performance claim without paired results. |
-| L1 | **P0 — Lighting/material and color contracts.** Specify versioned light/material structures, normal-space convention, double-sided and alpha policies, palette epoch, and overflow behavior. Separate legacy shade-map mode from new lighting mode. | L0 | ABI layout and validation are documented; scene adapters can submit immutable state without modifying exact rendering; invalid/non-finite input fails safely. |
-| L2 | **P1 — Normal preparation.** Reuse geometry transforms, add correct normal transforms and deterministic normalization/fallbacks, and define camera/world/tangent inputs for P1-P5/P8. | L1 | Fixture normals agree with scalar reference within fixed tolerance; front/back and non-uniform-scale cases are correct; thread-count images match. |
-| L3 | **P1 — Linear material path and one-light diffuse.** Decode palette albedo to linear, add ambient plus directional Lambert, then quantize/output once. Keep current legacy shade path selectable. | L1, L2 | Color-chart and plane tests pass; P3 index combination and P4/P8 palette offsets remain exact in legacy mode; proposed p95 budget is met or the feature remains opt-in. |
-| L4 | **P1 — Per-vertex and per-pixel quality kernels.** Add Gouraud as a low-cost mode and per-pixel Lambert/Blinn as the balanced mode, with shared material evaluation and a scalar oracle. | L3 | Highlight/grazing fixtures pass; image results are deterministic; both modes have measured frame-time and quality comparison on each applicable scene. |
-| L5 | **P1 — Tile light lists and SIMD.** Bin point/spot bounds to existing tiles, add bounded compact storage, and vectorize only after scalar correctness is stable. | L3 | Light-list overflow is correct and bounded; scalar/SIMD outputs satisfy documented tolerances; 1/2/4/8-worker scaling and cache behavior are recorded. |
-| L6 | **P1 — Shadow-map core.** Add one directional/spot light-space depth map and reuse clipping, triangle setup, coverage rules, and worker scheduling. Begin with hard compare and opaque casters. | L0, L1, L2, L3, L5 | Occluder/receiver and bias fixtures pass; no camera-depth/light-depth confusion; map storage is preflighted; selected pilot scene shows no leaks, acne, or detached shadows at approved capture points. |
-| L7 | **P2 — Bias, filtering, stability, and cache.** Add slope/normal bias, optional small PCF, stable projection/texel snapping, and revision-keyed static map reuse. | L6 | Grazing-angle and temporal motion captures pass; cache invalidation tests cover ModPos, transform, material, and palette state; PCF cost and visual benefit are measured separately. |
-| L8 | **P2 — Scene migration.** Bind explicit material IDs and lighting profiles incrementally for mesh scenes. Keep water and indexed 2D effects under their existing contracts. | L3-L7 | All scenes and full demo pass; no scene-order/timeline regressions; fallback remains available per scene; exact renderer remains unchanged. |
-| L9 | **P3 — Optional advanced features.** Evaluate point/spot shadows, normal maps, emissive/roughness/metallic materials, GGX, baked AO, and short-radius screen-space AO one at a time. | L4-L8 | Each feature has an asset contract, scalar test, visual capture, measured CPU/memory cost, and an explicit enable/default decision. Remove any feature that has no measurable visual value or exceeds its budget. |
+| Scene snapshot | Scene timeline, immutable asset views, prior revisions | Frame-owned light/material/instance views | Scene adapter owns input creation; freeze before workers begin. |
+| Transform/cull | Mesh inputs, camera, previous transforms where supported | Prepared geometry, world bounds, normal/tangent data, motion/surface IDs | Preparation jobs own disjoint instance/primitive ranges; join before binning. |
+| BVH/shadow update | Caster bounds, light transforms, cache keys | BVH revisions, shadow-map depth/moment tiles | One writer per BVH/map region; cache publication after complete build. |
+| Tile/light binning | Prepared primitive and conservative light bounds | Primitive ranges, per-tile/cluster light ranges | Prefix-sum or equivalent bounded preflight; stable IDs/order. |
+| Opaque visibility/material | Primitive bins, light bins, shadow maps, textures | Depth and linear HDR or compact visibility records | One worker owns each camera tile; no per-pixel locks. |
+| AO/reflection | Depth, normal, material ID, motion/surface data | AO/SSR result and confidence | Separate job phase; edge-aware reads; scratch owned by output tile. |
+| Transparency/effects | Opaque color/depth, sorted transparent commands, water and scene schedule | Composite HDR color/depth as specified | Explicit ordered pass barriers; legacy scene effects remain at their declared points. |
+| Post/resolve | HDR, palette epoch, exposure/AA settings | Display or indexed backbuffer | Deterministic reductions; final write owner is tile or row. |
+| Present | Completed output surface | Host presentation | Main/host thread only; CPU rendering is complete before presentation API use. |
 
-Do not move the new mode to the enhanced default until the per-scene and full-demo gates pass. Do not remove or repurpose legacy shade-map, normal-derived UV, palette-ramp, or indexed bump behavior as part of this migration.
+### 6.3 Transparency, water, sprites, and post-processing
 
-## 8. Known limitations and open questions
+- Opaque geometry writes the authoritative depth and material identity.
+- Alpha-cutout materials write depth and may cast shadows using the same texture and cutoff in both passes.
+- Alpha-blended geometry is forward-plus and depth-tests against opaque depth; composite in scene order or a documented back-to-front order.
+- Weighted blended order-independent transparency is an optional approximation for many transparent layers, requiring separate accumulation/revealage targets and linear HDR blending. It must not replace authored ordered overlays or water composition.
+- Water remains a separate scheduled renderer with its own optical inputs and profile semantics. It may consume the same environment radiance and common shadow query only after an explicit adapter preserves current water output modes.
+- Sprites and particles default to unlit/emissive, can optionally receive a low-cost tile light list, and do not cast shadows unless their material declares cutout/volume policy.
+- Resolve multisamples and perform radiance-averaging antialiasing before final tone mapping and quantization. Post-AA on encoded output remains an explicitly different filter.
+- Bloom, fog, and color grading consume linear HDR values. Palette conversion, dithering, and display encoding occur after all radiometric composition.
 
-- Source normals and material semantics are not uniform across the camera-space and VR-world scene adapters. Each migration needs a source-grounded normal and material audit.
-- Current historical “Phong” records often select normal-driven texture coordinates. They cannot be converted to a specular model without preserving the existing lookup mode separately.
-- No reusable shadow-caster topology or static baked-light asset format was established in this review.
-- Point-light shadowing, transparent shadows, cascades, temporal filtering, and general SSAO are intentionally outside the first implementation.
-- The enhanced pipeline is palette-oriented. True RGB materials need a measured memory and quantization policy, particularly at 4× scale and under animated palette changes.
-- Existing water shading is a specialized model with its own configuration and domain rules; merging it into mesh lighting could change P2/P5/P7 behavior.
-- This review did not run builds, tests, benchmarks, or full playback because the requested task is architecture-only. Those remain L0 validation work, not completed acceptance criteria.
+## 7. Components, responsibilities, and interfaces
 
-## 9. Source and related architecture references
+These are architectural interfaces, not proposed source edits or frozen ABI layouts. External scene submission remains versioned and append-only where assembly callers are involved. Internal renderer data can use private C++ types.
 
-- [Enhanced renderer](../port/platform/enhanced_renderer.cpp), [palette quantizer](../port/platform/enhanced_palette_quantizer.cpp), [tile binner](../port/platform/enhanced_tile_binner.h), and [tile executor](../port/platform/enhanced_tile_executor.h)
-- [Water shading and water renderer](../port/engine/core/water/water_shading.cpp) and [water profiles](../port/demo/voodka/reference/water_scene_profiles.cpp)
-- [Shared VR object rasterizer](../port/demo/voodka/scenes/shared_vr/object_rasterizer.asm) and [object preparation](../port/demo/voodka/scenes/shared_vr/vr_object_prepare.asm)
-- [Scene capability matrix](ENHANCED_RENDERER.md)
-- [Depth ordering and visibility](DEPTH_ORDERING_ARCHITECTURE.md)
-- [Geometry numeric contracts](GEOMETRY_NUMERIC_CONTRACTS.md)
-- [Water system architecture](WATER_RENDERING_SYSTEM_ARCHITECTURE.md)
-- [Original P4 and P8 source](../demoscene-absence-voodka-master/CODE/P4/P4.ASM), [P8.ASM](../demoscene-absence-voodka-master/CODE/P8/P8.ASM)
+| Component | Responsibility | Interface/output |
+|---|---|---|
+| Scene lighting adapter | Converts scene-authored records into stable instances, materials, lights, and ordered passes. | Immutable SceneFrameSnapshot; stable IDs and revision counters; no per-pixel work. |
+| Geometry preparation | Transform, clip, cull, prepare normal/tangent frames and perspective interpolation planes. | PreparedPrimitive records with world/view data and material ID. |
+| Material table | Defines shading model, linear factors, texture bindings, normal source, alpha/culling, and legacy operation. | Frame-stable material IDs; decoded constants and validated texture views. |
+| Light preparation | Validates units/directions/range, projects bounds, groups shadow resources. | Compact sorted light arrays and conservative screen/tile bounds. |
+| Tile/cluster builder | Builds contiguous primitive and light references with bounded memory. | TileRange and optional ClusterRange into immutable index arrays. |
+| Shadow manager | Selects map projection/resolution, prepares caster lists, applies cache keys, builds maps, exposes query functions. | ShadowView metadata and typed depth/moment storage. |
+| BVH manager | Maintains static object-space trees and dynamic top-level/refit tree. | Coherent/packet and scalar ray query interfaces; explicit revision lifetime. |
+| Visibility pass | Chooses forward-plus or compact visibility/deferred mode and writes final opaque visibility. | Depth/material/linear HDR or compact primitive+barycentric+depth record. |
+| BRDF/material evaluator | Scalar reference plus specialized per-material/per-light kernels. | evaluate(surface, material, light, visibility) in linear RGB. |
+| IBL/AO/indirect manager | Supplies SH/probe irradiance, prefiltered environment, baked AO, optional screen AO and cache updates. | Confidence-tagged indirect radiance and bent-normal/AO data. |
+| Transparency/effect scheduler | Preserves pass order, depth behavior, and domain-specific water/sprite policy. | Ordered pass records and explicit blend modes. |
+| Frame quality controller | Enforces memory, worker, and time budgets with hysteresis and fallbacks. | Resolved per-frame quality profile; deterministic fixed profile for tests. |
+| Output resolver | Applies exposure/tone transform, AA, palette quantization or display encoding. | Final indexed or RGB surface with palette epoch. |
+
+### 7.1 Data layouts
+
+Use immutable SoA/AoSoA for hot light and shading data. Avoid virtual calls and pointer chasing inside a sample loop.
+
+**LightSoA** groups fields by component: position xyz, direction xyz, color/intensity rgb, range and inverse-range terms, cone cosines, source size, type/flags, shadow view ID, stable light ID. Directional and point/spot groups may be separated to avoid per-lane type branches.
+
+**MaterialAoSoA** groups one material property across a small SIMD packet: albedo factors, emissive, roughness, metallic, alpha cutoff, texture IDs, normal-map ID, shading model, and flags. Keep cold asset pointers/metadata outside hot arrays. Palette/legacy materials use a separate operation tag.
+
+**PreparedVertex / PreparedPrimitive** carry screen position, reciprocal clip depth, UV-over-depth, world position-over-depth, normal-over-depth, tangent/handedness-over-depth, vertex color-over-depth, material ID, bounds, and stable primitive ID. Store only attributes used by the frame's enabled features; a per-frame layout mask prevents carrying unused tangent or motion values.
+
+**TileHeader** is offset/count into contiguous primitive and light index arrays. A tile may additionally hold conservative depth bounds and opaque coverage count for hierarchy/cluster decisions. Overflow is a setup failure or slower exact list fallback, never truncation.
+
+**VisibilitySample** contains depth, primitive/instance identity, and two barycentric coordinates. An example compact layout is R32F depth + R32U identity + two 16-bit barycentrics = 12 bytes/sample. Barycentric precision must be tested at thin/large triangles; full float barycentrics are a correctness/debug alternative.
+
+**ShadowMapRecord** contains projection type/matrix, normalized depth convention, map dimensions/format, texel/world scale, bias parameters, filter configuration, light ID, cache revisions, and valid bounds. Atlas tiles require padded borders matching their maximum filter footprint.
+
+**TemporalSurfaceRecord** is optional: stable instance/primitive ID, linear depth, normal, motion vector, material/lighting revision, confidence, and history age. Do not allocate or enable it until temporal features have a valid reprojection source.
+
+All scratch storage is allocated/preflighted at frame or scene setup and reused. Per-pixel/per-light loops perform no heap allocation.
+
+## 8. CPU execution, SIMD, and memory behavior
+
+### 8.1 Tile jobs and thread ownership
+
+- Retain one bounded worker pool and tile ownership model. A worker owns every color/depth/visibility sample in its output tile for a pass.
+- Use stable tile and light ordering, contiguous bin lists, and worker-local counters/scratch. Reduce counters at stage boundaries; avoid hot atomics.
+- Dynamic work stealing may distribute tiles according to estimated cost, but output must not depend on assignment. Use cost estimates from tile primitive count, expected covered samples, material class, and light-list length.
+- Shadow passes use the same scheduler. Independent maps may execute concurrently, but the global CPU budget is shared; do not oversubscribe each light with a private pool.
+- Keep pass fences at actual producer/consumer boundaries: prepared geometry → bins → shadow maps and opaque lighting → AO/SSR → transparency/effects → post/resolve.
+- Partition output and scratch to reduce cache-line false sharing. Align hot arrays and per-worker counters.
+- Explore NUMA or hybrid-core affinity only after measurements show migration/topology costs. Do not pin threads by default.
+
+### 8.2 SIMD strategy
+
+The scalar implementation is the oracle. Dispatch once at startup based on CPU and OS state; keep ISA-specific code isolated. SSE2 is the broad x64 baseline for simple vector kernels; AVX2 is the first useful wide path. AVX-512 is optional because support is uneven, masks/gathers vary, and wide execution can reduce frequency on some CPUs.
+
+Vectorize across adjacent pixels/samples or material-compatible packets:
+
+- perspective attribute plane evaluation and normal normalization;
+- dot products, clamps, Fresnel, GGX distribution/geometry and light accumulation;
+- point/spot attenuation and cone terms;
+- shadow depth compare batches where map accesses are coherent;
+- fixed small PCF comparison kernels and color resolve.
+
+Use AoSoA lane blocks sized by selected kernel width, scalar tails, and explicit validity masks. Avoid complex gather-heavy kernels until measured. Bin or packet-sort compatible work only when the additional setup is cheaper than branch divergence. Keep texture gather, random BVH traversal, and arbitrary material indirection as separate measured costs.
+
+Test reciprocal-square-root and approximate power/Fresnel implementations against the scalar oracle over the full supported domain, especially low roughness and grazing angles. Control fused multiply-add and rounding behavior for reproducible captures; use tolerances for optimized float paths, but require deterministic integer/index output.
+
+### 8.3 BVH and hierarchical rejection
+
+Use a two-level acceleration structure where there are reusable meshes:
+
+- object-space BLAS for static mesh triangles;
+- TLAS over transformed instance bounds;
+- refit dynamic instance bounds each frame;
+- rebuild static BLAS only on geometry revision;
+- use a wide, cache-conscious node layout (BVH4/BVH8 is a benchmark candidate) and compact leaf triangle data;
+- use a scalar watertight triangle query as the oracle, then packet/SIMD traversal for coherent rays.
+
+A custom BVH avoids adding a mandatory dependency and supports triangle, alpha-cutout, and scene revision semantics. A library such as Embree can be used as an optional development oracle/benchmark, not a runtime requirement.
+
+For raster visibility, build a conservative hierarchical depth structure only after a complete opaque depth pass exists. Use it to reject object/tile bounds that are provably occluded; never reject on approximate depth. Current enhanced camera adapters without depth testing cannot use this path until their scene contract changes.
+
+### 8.4 Frame-time and memory budgeting
+
+Let W×H be the requested internal pixel extent and P = W×H. Every full-resolution target scales as O(P), and supersampling scale s multiplies P by s².
+
+Illustrative storage for the current 320×200 logical frame:
+
+| Per-sample target | Bytes/sample | Scale 1 | Scale 2 | Scale 4 |
+|---|---:|---:|---:|---:|
+| D32 depth | 4 | 0.24 MiB | 0.98 MiB | 3.91 MiB |
+| RGBA16F HDR | 8 | 0.49 MiB | 1.95 MiB | 7.81 MiB |
+| RGBA32F HDR oracle | 16 | 0.98 MiB | 3.91 MiB | 15.63 MiB |
+| Example visibility record | 12 | 0.73 MiB | 2.93 MiB | 11.72 MiB |
+| Example compact G-buffer | 24 | 1.46 MiB | 5.86 MiB | 23.44 MiB |
+
+These are single-target estimates, excluding pitch padding, alignment, tile bins, textures, worker scratch, shadow maps, AO, temporal history, and presentation buffers. D32 512² and 1024² maps occupy about 1 MiB and 4 MiB per view; three 1024² cascades occupy about 12 MiB before atlas padding. A four-moment 32-bit shadow target costs 16 bytes per texel, four times D32 storage, plus filter scratch.
+
+Budget every target by formula before allocation. The existing 96 MiB renderer cap is a current policy, not an available lighting budget. New targets must be charged to one explicit frame budget and scale/resolution selection. On a budget miss, reduce quality in a documented order before frame commit.
+
+### 8.5 Complexity model
+
+Let P be shaded samples, F be submitted fragments, T be tile count, Lₜ be average lights in a tile, C be shadow casters, M be shadow-map texels, Q be ray queries, and V be average BVH node visits per ray.
+
+| Work | Approximate cost driver |
+|---|---|
+| Triangle preparation | O(triangles + clipping output) |
+| Tile/primitive binning | O(primitives × overlapped tiles) plus reference storage |
+| Tile forward-plus shading | O(F × Lₜ × BRDFCost), reduced by depth/opaque rejection |
+| Full deferred shading | O(F + P × Lₜ × BRDFCost) plus O(P × GBufferBytes) traffic |
+| Visibility-buffer shading | O(F + P × MaterialReplay + P × Lₜ × BRDFCost) plus compact visibility traffic |
+| Shadow-map build | O(caster fragments per view + M clear/write) per invalidated view |
+| PCF | O(Pshadow × K) depth comparisons |
+| PCSS | O(Pshadow × (Kblocker + Kfilter)) comparisons, variable footprint |
+| BVH hard shadows | O(Q × (V + triangle tests)) |
+| Area-light BVH shadows | O(Psample × emitter samples × BVH query) |
+| Screen AO/contact march | O(Pfeature × march steps) and depth/normal reads |
+| SH diffuse IBL | O(P × coefficient count) with small fixed count |
+| Tone map/resolve | O(P) |
+
+No table entry is a benchmark result. Work counters must validate the cost model before choosing defaults.
+
+## 9. Quality tiers and adaptive control
+
+Quality is a product of independent settings, not one all-or-nothing preset: material BRDF, per-pixel/per-vertex rate, light-list mode, shadow views/resolution/filter, AO, environment, indirect cache, internal scale, and transparency policy.
+
+Keep output extent, geometry/render extent, lighting/shading extent, AO extent, and each shadow-view extent independent. Resolve lower-resolution diffuse/AO work with depth/normal/material-aware upsampling; keep glossy highlights, material boundaries, and shadow silhouettes at full sample rate unless a measured adaptive-rate classifier proves the region is low frequency. Dynamic resolution changes only internal work and preserves output dimensions and projection conventions.
+
+| Tier | Lighting | Shadows | Indirect/AO | Use |
+|---|---|---|---|---|
+| Compatibility | Existing indexed operations and legacy palette shade only. | Existing scene-authored effects. | Existing scene-specific output. | Exact fidelity and fallback. |
+| CPU Low | Per-pixel Lambert or rough GGX direct key light; tile forward-plus; compact palette/RGB resolve. | One key-light map or baked shadow; hard compare or smallest filter. | SH diffuse or baked probes; no dynamic AO. | Slow/older CPU. |
+| Balanced | Per-pixel GGX; tile/cluster lists based on measured occupancy; IBL diffuse and rough specular. | Stable cascades or spot map; small PCF; optional contact refinement. | Half-resolution horizon AO; static probes/lightmaps. | General enhanced rendering. |
+| High | GGX, area lights via LTC, dense light lists, optional visibility-buffer mode. | Adaptive-resolution cascades, PCSS for large sources, BVH area/contact samples. | Probe-cache updates, confidence-weighted SSR/indirect, temporal denoise if contracts exist. | Modern multi-core CPU with measured headroom. |
+| Reference/diagnostic | Full float scalar or selected high-precision kernels and visualizations. | CPU BVH ray oracle, map/depth/bias overlays. | Debug irradiance/AO views. | Correctness and offline comparison, not frame-rate target. |
+
+No preset should ship as “60 FPS” until it passes p95/p99 gates on named low, mid, and high CPU classes. “Adaptive” must not mean changing quality every frame. Use a smoothed cost window and discrete thresholds with hysteresis; when over budget, degrade in this order:
+
+1. remove optional secondary shadow lights;
+2. lower PCSS/PCF sample count or switch to hard compare;
+3. lower distant cascade/map resolution or update frequency if the cached result remains valid;
+4. reduce AO/SSR/probe update work;
+5. choose forward-plus over visibility replay if deferred overhead is higher, or vice versa based on prior measured selector results;
+6. lower internal lighting/shading resolution while preserving final output size;
+7. lower general scene render scale only as a final step.
+
+Do not lower geometry correctness, drop local lights silently, reuse invalid shadows, or alter deterministic benchmark settings. Quality recovery uses a slower cadence and hysteresis.
+
+## 10. Architectural decisions and rejected alternatives
+
+| Decision | Reason |
+|---|---|
+| Keep exact renderer unchanged and isolate new work in enhanced mode. | Preserves the indexed authenticity path and makes visual differences attributable. |
+| One material/BRDF evaluator shared by forward, visibility, transparency, and scalar/SIMD implementations. | Prevents duplicated lighting semantics and optimization drift. |
+| Tiled forward-plus is default; compact visibility is selected by evidence. | Balances current low resolution and cache limits against scaling to many lights and expensive materials. |
+| Use per-pixel shading for normal maps, glossy response, shadows, and discontinuities; allow per-vertex/coarse diffuse only as an explicit lower tier. | Small specular lobes and shadow edges cannot be safely interpolated from vertices. |
+| Use GGX for PBR and preserve legacy palette shade under a separate operation ID. | Provides energy-aware roughness/metallic behavior without changing existing indexed material semantics. |
+| Use shadow maps for stable broad coverage and BVH rays for selected samples. | Shadow maps amortize visibility for coherent raster shading; BVH rays avoid map aliasing for contact/area-light refinement. |
+| Use baked/probe indirect first and sparse dynamic radiance cache later. | Stable performance and lower data requirements than full dynamic path tracing. |
+| Keep AO off direct lighting; keep screen-space techniques supplemental. | Preserves their intended approximation and avoids darkening direct light indiscriminately. |
+| No mandatory third-party rendering library. | Keeps release builds reproducible and portable; external ray libraries may be optional validation tools. |
+| No runtime GPU compute or GPU shading dependency. | All material, visibility, shadow, and post work runs on CPU; host presentation remains a separate boundary. |
+| No full-resolution wide G-buffer by default. | Avoids unnecessary memory traffic at higher internal scales. |
+| No ReSTIR/temporal history until motion identity and reset contracts exist. | Prevents stale history, disocclusion leaks, and nondeterministic quality behavior. |
+
+Rejected as defaults: full path tracing; full-frame deferred G-buffer; six-face point shadow maps for every point light; VSM/MSM before PCF cost/quality comparison; shadow volumes for arbitrary scene topology; screen-space shadows as the only visibility source; and unbounded per-pixel light/ray loops.
+
+## 11. Incremental migration plan and prioritized checklist
+
+Items are ordered by dependency. L0 is complete; all unchecked items remain implementation requirements. Mark an item complete only after its listed acceptance gates have evidence.
+
+| ID | Priority and action | Dependencies | Measurable acceptance criteria |
+|---|---|---|---|
+| L0 | **[x] P0 — Freeze current baselines and workload matrix (2026-11-29).** Capture exact and enhanced outputs, scene timelines, frame-time distributions, storage, and worker counts. | None | Exact P1–P8 representative samples and enhanced scene-entry samples are retained; P2/P5 are replayed at matching VBL/ModPos; missing enhanced routes are listed above. The verified Release scale/worker sweep reports p50/p95/p99 and per-stage medians at scales 1/2/4 and workers 1/2/4/8. |
+| L1 | **P0 — Audit scene geometry and material inputs.** Identify authoritative world positions, vertex/face normals, winding, transforms, stable IDs, textures, palette operations, alpha, and pass order per scene. | L0 | A scene capability matrix names every available/missing field and source contract; no “Phong” lookup mode is classified as BRDF without evidence. |
+| L2 | **P0 — Define versioned lighting/material/depth contracts.** Specify units, normal spaces, radiometry, alpha/culling, revisions, depth direction, and fallback semantics. | L1 | ABI/layout review lists size, version, reserved fields, validation and invalid-input behavior; exact assembly entry points and exact indexed output are unchanged. All NaN/Inf/out-of-range inputs reject or map to an explicit safe fallback. |
+| L3 | **P0 — Establish scalar math and color oracles.** Implement/reference analytic Lambert, GGX, attenuation, SH, and shadow compare fixtures in a future implementation phase. | L2 | BRDF reciprocity and energy/integral checks meet defined numeric tolerances; inverse-square doubles distance to one-quarter irradiance; palette/sRGB encode-decode fixtures match the reference. |
+| L4 | **P1 — Add world-space position, normals, and opaque depth to one pilot adapter.** P2 or P5 is the first candidate after source audit; do not change exact mode. | L2, L3 | Analytic plane/sphere images match reference normals and depth; overlapping geometry is order-independent in enhanced mode; exact indexed capture hashes remain identical. |
+| L5 | **P1 — Add linear HDR material resolve and one directional light.** Keep LegacyPaletteShade separately selectable. | L3, L4 | Known color-chart and normal-orientation fixtures pass; one-light output matches scalar oracle within declared tolerance; zero P3 index/palette arithmetic changes; allocations per shaded sample are zero. |
+| L6 | **P1 — Add tile light bounds/list building and forward-plus kernels.** Use existing tile scheduler and bounded preflight. | L5 | Every brute-force visible light reference appears in the binned candidate list; no false-negative culling; overflow selects a correct slower path; fixed worker-count images are deterministic. |
+| L7 | **P1 — Add depth-tested visibility-buffer mode behind a policy switch.** Share material, BRDF, and shadow code with forward-plus. | L4–L6 | R32 depth + identity + barycentric representation matches full-float oracle within a documented interpolation bound; hidden-fragment material samples fall versus forward when overdraw exists; switch activates only where measured total time improves. |
+| L8 | **P1 — Add one stable directional/spot D32 shadow map.** Begin hard compare, opaque casters, no temporal filtering. | L2–L6 | Caster/receiver fixtures pass front, grazing, thin, coplanar, border, near/far, and moving-light cases; no stale map; cache keys and storage are preflighted; one pilot capture has reviewed acne/detachment thresholds. |
+| L9 | **P1 — Add texel-stable cascades, bias policy, and small PCF.** | L8 | Camera pans below one shadow texel do not cause unbounded map movement; split seams are within a defined image tolerance; bias does not detach the receiver beyond the fixture limit; PCF comparison matches scalar results. |
+| L10 | **P2 — Add point/spot/area-light profiles, normal mapping, and LTC area lights.** Add one feature at a time. | L5–L9 | Point attenuation/cone/finite-source tests match analytic reference; tangent-frame and mirrored-UV fixtures pass; LTC error is measured against multi-sample reference over roughness/view angles and stays within a stated visual/numeric bound. |
+| L11 | **P2 — Add BVH oracle and adaptive ray-shadow refinement.** Keep it optional and bounded. | L1, L2, L8 | BVH and brute-force triangle visibility agree on deterministic ray corpus; static geometry rebuild count is zero across unchanged frames; dynamic refit validity is tested; ray/sample budgets are counted per tile. |
+| L12 | **P2 — Add diffuse/specular IBL, baked/probe AO, then optional half-resolution GTAO.** | L3–L5 | SH irradiance agrees with high-sample environment convolution within a documented error; roughness mip selection is monotonic; AO does not attenuate direct light; edge-aware upsample stays within reviewed depth/normal discontinuity fixtures. |
+| L13 | **P2 — Add stable motion/surface identity, then temporal shadow/indirect reuse.** | L4, L8, L11, L12 | Reprojection tests cover camera/object motion, disocclusion, scene transitions, palette/material/light changes, and reset; a moving checker scene has no history ghost beyond a specified frame count; deterministic fixed-seed capture reproduces. |
+| L14 | **P2 — Add configurable frame-time controller and memory fallback ladder.** | L0, L6–L13 | Under scripted overload, quality changes only at configured windows, respects hysteresis, never allocates after frame preflight, never drops geometry/casters silently, and returns to high tier after the recovery window. |
+| L15 | **P3 — Integrate scene-by-scene and promote enhanced defaults only after review.** | L0–L14 | Each scene has explicit capability profile and exact fallback; full timeline contains no ordering/audio/transition regressions; exact output remains hash-identical; enhanced lighting captures have sign-off and p95/p99 budgets pass on target CPU classes. |
+
+The first real implementation milestone is L0–L6 on one scene, with legacy mode still available. Do not start with point-light cube maps, temporal reservoirs, or general GI before the world/material contracts, scalar oracle, one-light path, and shadow depth convention are accepted.
+
+## 12. Benchmark and visual-regression methodology
+
+### 12.1 Deterministic benchmark inputs
+
+- Use saved scene inputs and frame/timeline traces; match both ModPos and presentation/VBL phase where overlays or palette transitions depend on it.
+- Record source revision, binary hash, compiler/version/flags, CPU model and microcode, OS, selected ISA, core count, worker count, memory configuration, internal/output resolution, renderer mode, filter/AA, scene and frame IDs.
+- Use Release builds, warm caches, alternate baseline/variant order, and enough paired runs to report confidence intervals. Separate instrumented profiles from clean timing.
+- Report wall time and summed worker CPU time separately. Never call total process time “FPS.”
+- Capture p50/p95/p99 frame time and each stage: scene/geometry prep, culling/binning, shadow build, opaque visibility, material/BRDF, AO/SSR, transparency/effects, tone-map/resolve, present handoff.
+- Record work counters: submitted/prepared/clipped triangles, tile references, light-list lengths, shaded samples, material texture samples, shadow-map texels rendered, PCF/PCSS comparisons, BVH rays/nodes/triangles, cache hits/misses, allocations, and peak bytes.
+- On supported systems record cycles, instructions, branch misses, LLC misses, bandwidth, and per-core frequency; mark unavailable counters rather than estimating them.
+
+### 12.2 Test scenes and sweeps
+
+Use both scene captures and synthetic deterministic workloads:
+
+- low/medium/high triangle count and overdraw;
+- one directional, many point/spot lights, depth-separated lights, and overlapping light bounds;
+- static/dynamic casters, alpha-cutout, thin geometry, near/far depth, light motion and camera motion;
+- flat diffuse, rough dielectric, sharp dielectric, metal, emissive, normal-mapped, area-lit and transparent materials;
+- map sizes and cascade counts as explicit profile sweeps, not hidden constants;
+- PCF kernel, PCSS blocker/filter sample count, and BVH sample count;
+- internal resolution scale, AO scale, worker count, SIMD path and render architecture mode.
+
+Report crossover points: at what light-list size, overdraw, material cost, and resolution does forward-plus lose to visibility shading? At what shadow footprint does moment filtering beat PCF? At what ray coherence/sample budget does BVH visibility beat shadow maps? Do not hard-code a mode selector until these curves are stable on low-, mid-, and high-core CPUs.
+
+### 12.3 Correctness and visual review
+
+**Numeric fixtures:** BRDF finite values and reciprocity, energy checks, point/spot falloff, emitter integration, SH convolution, perspective attribute interpolation, normal/tangent transforms, and depth comparisons.
+
+**Shadow fixtures:** acne, peter-panning, contact, thin/alpha-cutout casters, map borders, cascade splits, light bleeding, PCSS blocker search, PCF kernel, cache invalidation, and BVH-vs-raster visibility.
+
+**Determinism fixtures:** scalar versus SIMD tolerance; one/two/four/eight workers; stable light ordering; repeated fixed seed; fixed exposure; identical indexed index and palette hashes in compatibility modes.
+
+**Visual regression:**
+
+- Keep exact indexed color and palette-state captures as byte-level invariants.
+- Keep pre-lighting enhanced captures as a compatibility baseline; do not demand new PBR output to match an intentionally flat/legacy image.
+- For new lighting, compare linear HDR reference buffers and final display images; record mean, RMS, 95th percentile, and maximum error for oracle scenes.
+- Include diagnostic views for world normals, linear albedo, roughness/metallic, depth, material ID, light tile occupancy, shadow depth/cascade, shadow bias, visibility, AO, SH irradiance, and temporal confidence.
+- Review representative native-resolution and high-resolution captures for contact, silhouettes, highlight stability, shadow softness, palette transitions, and water/overlay order.
+- Validate full playback and scene changes separately from isolated math fixtures. Preserve audio/timeline alignment; a capture hash alone does not qualify playback, and a successful build does not qualify visual quality.
+
+### 12.4 Proposed performance gates
+
+The first capture set establishes baseline; these are proposed promotion gates, not measurements:
+
+- For configured target rate R, define frame period T = 1000/R milliseconds. Reserve 20 percent for host/audio/scheduling variation; target renderer p95 at or below 0.8T and p99 at or below T. At 60 Hz this is a 13.33 ms renderer p95 budget and 16.67 ms p99 ceiling; at 30 Hz it is 26.67 ms and 33.33 ms. The application selects R; these examples are budget arithmetic, not qualified hardware claims.
+- Initially allocate the renderer p95 allowance as geometry/cull/prepare 20 percent, shadow-map build/update 15 percent, opaque visibility/material/lighting 40 percent, AO/reflection/transparency/effects 15 percent, and post/resolve/present 10 percent. Rebalance from measured stage costs; do not borrow budget without reporting it.
+
+- No per-sample heap allocation, global synchronization, or unbounded list growth.
+- New one-directional PBR path: target no more than 15% p95 frame-time increase over the enhanced baseline in its pilot scene at the same scale and worker count; otherwise make the quality mode opt-in and investigate stage cost.
+- One hard-shadow key light: target no more than 25% p95 increase over the same one-light path in the pilot scene. PCF/PCSS/ray refinement must publish separate incremental costs.
+- At least 1.5× speedup from one worker to the selected multiworker tier on a compute-heavy stress scene, without worse p95/p99 or starvation. This is a promotion target, not a universal scaling claim.
+- One/four/eight worker outputs are identical for integer/index operations and within declared floating tolerance for RGB paths.
+- Memory is below the preflight cap at every supported resolution; the failure path chooses a lower tier before partial output is visible.
+- Quality-mode crossover selectors beat the simpler mode by at least 10% p95 over repeated paired runs before becoming automatic defaults.
+- No default temporal feature until motion/disocclusion tests pass with reviewed image quality and fixed-seed reproducibility.
+
+If the selected CPU class cannot meet a target, adjust quality presets and disclose the supported workload. Do not disguise misses through frame generation, host/GPU work, or timing only the raster stage.
+
+## 13. Risks and open dependencies
+
+| Risk or dependency | Required response |
+|---|---|
+| No universal world-space position/normal/material source across current scene adapters. | Audit and extend enhanced adapters per scene; keep unsupported scenes on current material path. |
+| Existing camera-input geometry uses painter order and may not have opaque depth enabled. | Add depth and stable surface identity only in enhanced mode; run depth-order/parity fixtures before enabling shadows. |
+| Palette assets are not automatically linear albedo. | Treat indexed palette resolution as a legacy material; only author or convert new PBR data with documented color interpretation. |
+| No proven texture/asset contract for normal, roughness, metallic, emissive, or alpha maps. | Define formats and color/data flags before adding shader features. |
+| Shadow-map update can exceed CPU frame budget for animated casters. | Cull per light, measure cached versus rebuilt views, set per-light update policy, and degrade filter/resolution before dropping casters. |
+| Temporal reuse can ghost through timeline transitions or palette/material animation. | Require stable IDs, motion, revision invalidation, disocclusion and reset tests before enabling. |
+| High worker counts may contend with host/audio threads or make small workloads slower. | Benchmark total wall time and audio/timeline stability across worker counts; use one shared pool and minimum work thresholds. |
+| AVX-512 may not improve throughput on all CPUs. | Isolate dispatch and accept only measured p95 benefit without thermal/frequency regression. |
+| Screen-space techniques miss off-screen geometry. | Keep them supplemental and retain environment/BVH/map fallbacks. |
+| Full quality target is broader than current scene content. | Separate architecture capability from content qualification; do not claim PBR/soft shadows on scenes without suitable data. |
+
+## 14. Primary references and project sources
+
+### Research and algorithm references
+
+- Burns and Hunt, [The Visibility Buffer: A Cache-Friendly Approach to Deferred Shading](https://jcgt.org/published/0002/02/04/).
+- Harada, McKee, and Yang, [Forward+: Bringing Deferred Lighting to the Next Level](https://doi.org/10.2312/conf/EG2012/short/005-008).
+- Heitz, [Understanding the Masking-Shadowing Function in Microfacet-Based BRDFs](https://jcgt.org/published/0003/02/03/).
+- Heitz et al., [Real-Time Polygonal-Light Shading with Linearly Transformed Cosines](https://www.jcgt.org/published/0011/01/01/).
+- Ramamoorthi and Hanrahan, [An Efficient Representation for Irradiance Environment Maps](https://aperture.stanford.edu/papers/envmap/).
+- Fernando, [Percentage-Closer Soft Shadows](https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf).
+- Peters and Klein, [Moment Shadow Mapping](https://cg.cs.uni-bonn.de/backend/v1/files/publications/MomentShadowMapping.pdf).
+- McGuire, Mara, and Luebke, [Scalable Ambient Obscurance](https://research.nvidia.com/sites/default/files/pubs/2012-06_Scalable-Ambient-Obscurance/McGuire12SAO.pdf).
+- Bitterli et al., [Spatiotemporal Reservoir Resampling for Real-Time Ray Tracing with Dynamic Direct Lighting](https://research.nvidia.com/publication/2020-07_spatiotemporal-reservoir-resampling-real-time-ray-tracing-dynamic-direct).
+
+### VOODKA sources and architecture
+
+- [Enhanced renderer implementation](../port/platform/enhanced_renderer.cpp), [public renderer contract](../port/platform/enhanced_renderer.h), [palette quantizer](../port/platform/enhanced_palette_quantizer.cpp), [filter dispatch](../port/platform/enhanced_filter_dispatch.cpp), [tile executor](../port/platform/enhanced_tile_executor.cpp), and [tile binner](../port/platform/enhanced_tile_binner.h).
+- [Enhanced renderer scene matrix](ENHANCED_RENDERER.md).
+- [Renderer architecture](RENDERER_ARCHITECTURE.md).
+- [Geometry processing architecture](GEOMETRY_PROCESSING_ARCHITECTURE.md) and [numeric contracts](GEOMETRY_NUMERIC_CONTRACTS.md).
+- [Depth ordering architecture](DEPTH_ORDERING_ARCHITECTURE.md).
+- [Multithreading performance](MULTITHREADING_PERFORMANCE.md).
+- [Software antialiasing architecture](SOFTWARE_ANTIALIASING_ARCHITECTURE.md).
+- [Water rendering system architecture](WATER_RENDERING_SYSTEM_ARCHITECTURE.md).
+- Scene sources under [port/demo/voodka/scenes](../port/demo/voodka/scenes/).
+
+## 15. Review status
+
+This document recommends a target architecture; it does not claim implementation, acceptance, or runtime qualification. The first implementation review should begin at L0 and L1, establish the data contract, and then pilot L2–L6 on one enhanced scene. Exact/DOS code remains outside scope.
+

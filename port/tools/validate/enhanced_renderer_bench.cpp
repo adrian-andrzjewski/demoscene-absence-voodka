@@ -964,6 +964,11 @@ bool runTileScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
         std::vector<double> frameTimes;
         std::vector<double> pairedSpeedups;
         std::vector<double> configureTimes;
+        std::vector<double> setupTimes;
+        std::vector<double> rasterTimes;
+        std::vector<double> shadingTimes;
+        std::vector<double> resolveTimes;
+        std::vector<double> postFilterTimes;
         VoodkaEnhancedRendererStats stats{};
     };
     std::array<std::array<CandidateSummary, kWorkerCounts.size()>,
@@ -985,6 +990,11 @@ bool runTileScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
             summary.frameTimes.reserve(kTileSweepPairs * 24u);
             summary.pairedSpeedups.reserve(kTileSweepPairs);
             summary.configureTimes.reserve(kTileSweepPairs);
+            summary.setupTimes.reserve(kTileSweepPairs);
+            summary.rasterTimes.reserve(kTileSweepPairs);
+            summary.shadingTimes.reserve(kTileSweepPairs);
+            summary.resolveTimes.reserve(kTileSweepPairs);
+            summary.postFilterTimes.reserve(kTileSweepPairs);
 
             for (uint32_t pair = 0; pair < kTileSweepPairs; ++pair) {
                 Surface serialSurface;
@@ -1056,6 +1066,17 @@ bool runTileScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
                     candidateResult.frameMilliseconds.end());
                 summary.configureTimes.push_back(
                     candidateResult.configureMilliseconds);
+                summary.setupTimes.push_back(
+                    candidateResult.timingStats.setup_wall_ns / 1.0e6);
+                summary.rasterTimes.push_back(
+                    candidateResult.timingStats.raster_wall_ns / 1.0e6);
+                summary.shadingTimes.push_back(
+                    candidateResult.timingStats.material_shading_worker_ns /
+                    1.0e6);
+                summary.resolveTimes.push_back(
+                    candidateResult.timingStats.resolve_wall_ns / 1.0e6);
+                summary.postFilterTimes.push_back(
+                    candidateResult.timingStats.post_filter_wall_ns / 1.0e6);
                 summary.pairedSpeedups.push_back(
                     requestedWorkers == 1 ? 1.0
                         : serialResult.nanosecondsPerFrame /
@@ -1073,7 +1094,7 @@ bool runTileScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
             const CandidateSummary& summary = summaries[tileIndex][workerIndex];
             const std::string batchName = g_tileBatch == 0 ? "auto-4or8"
                 : std::to_string(g_tileBatch);
-            std::printf("%u,%u,%u,%u,%s,%u,%u,%llu,%.4f,%.4f,%.4f,%.4f,%.4f,%016llx,%llu,%llu,%llu,%llu,%llu\n",
+            std::printf("%u,%u,%u,%u,%s,%u,%u,%llu,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%016llx,%llu,%llu,%llu,%llu,%llu\n",
                 kTileSizes[tileIndex], scale, kWidth * scale,
                 kHeight * scale, batchName.c_str(),
                 kWorkerCounts[workerIndex],
@@ -1081,10 +1102,16 @@ bool runTileScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
                 static_cast<unsigned long long>(summary.frames),
                 median(summary.frameTimes),
                 percentile(summary.frameTimes, 0.95),
+                percentile(summary.frameTimes, 0.99),
                 median(summary.pairedSpeedups),
                 medianAbsoluteDeviation(summary.pairedSpeedups,
                                         median(summary.pairedSpeedups)),
                 median(summary.configureTimes),
+                median(summary.setupTimes),
+                median(summary.rasterTimes),
+                median(summary.shadingTimes),
+                median(summary.resolveTimes),
+                median(summary.postFilterTimes),
                 static_cast<unsigned long long>(summary.checksum),
                 static_cast<unsigned long long>(summary.stats.primitive_count),
                 static_cast<unsigned long long>(summary.stats.tile_count),
@@ -1113,7 +1140,7 @@ bool runTileScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
 
 bool measureTileSweep(const char* cpu, uint32_t logicalProcessors,
                       const Workload& workload) {
-    std::puts("tile_size,scale,width,height,tile_batch,requested_workers,effective_workers,frames,p50_ms,p95_ms,paired_speedup_p50,paired_speedup_mad,configure_p50_ms,checksum,primitive_count,tile_count,covered_samples,shaded_samples,indexed_texel_reads");
+    std::puts("tile_size,scale,width,height,tile_batch,requested_workers,effective_workers,frames,p50_ms,p95_ms,p99_ms,paired_speedup_p50,paired_speedup_mad,configure_p50_ms,setup_p50_ms,raster_p50_ms,material_shading_p50_ms,resolve_p50_ms,post_filter_p50_ms,checksum,primitive_count,tile_count,covered_samples,shaded_samples,indexed_texel_reads");
     bool ok = true;
     if (g_tileSweepScale != 0) {
         ok = runTileScale(cpu, logicalProcessors, g_tileSweepScale,

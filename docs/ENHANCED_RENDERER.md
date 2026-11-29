@@ -438,12 +438,17 @@ Run the tile-size comparison with `--tile-sweep`:
   > tile-sweep.csv
 ```
 
-The sweep measures 8x8, 16x16, and 32x32 tiles at scales 1/2/4 with 1/2/4/8
-workers. Five alternating QPC pairs per configuration report per-frame p50/p95,
-paired speedup, setup time, checksums, tile counts, coverage, shading, and texel
-reads. It requires byte-identical indexed framebuffers and equal raster-work
-counters across tile sizes and worker counts. The tile override API is compiled
-only into test and benchmark builds.
+The sweep measures 8x8, 16x16, and 32x32 tiles at scales 1/2/4 with 1/2/4/6/8
+workers. Five alternating QPC pairs per configuration report measured frame
+count, per-frame p50/p95/p99, paired speedup, configuration time, and median
+setup/raster/material-worker/resolve/post-filter timings. Stage medians use one
+instrumented diagnostic frame per pair; material-worker time sums worker CPU
+time and is not wall time. The sweep also reports checksums, tile counts,
+coverage, shading, and texel reads. It requires byte-identical indexed
+framebuffers and equal raster-work counters across tile sizes and worker
+counts. The tile override API is compiled only into test and benchmark builds.
+The 2026-11-29 CPU lighting baseline and its sample-count limitations are
+recorded in [LIGHTING_AND_SHADOWS_ARCHITECTURE.md](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#0-current-implementation-status).
 
 Three Release runs on an AMD Ryzen 5 3600 (12 logical processors) showed the
 strongest and most repeatable gain at 1280x800 with eight workers:
