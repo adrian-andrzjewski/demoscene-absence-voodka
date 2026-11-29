@@ -158,6 +158,14 @@ implemented in `enhanced_renderer_sprite_selftest.cpp`; they share the same
 test executable and `enhanced_renderer.unit` ordering. Common guarded surfaces,
 palette fixtures, and triangle setup live in
 `enhanced_renderer_test_support.h/.cpp`.
+The mip-generation, trilinear, anisotropic, EWA, and quality-budget cases live in
+`enhanced_renderer_sampling_selftest.cpp`; the ordered runner invokes them as
+one group without changing their internal order. Shared rendering harnesses,
+sampler/view constructors, fallback state, and scoped statistics/oracle controls
+are owned by the test-support module.
+Resource, frame-contract, presentation, and projected-scene adapter cases are
+grouped in `enhanced_renderer_scene_adapter_selftest.cpp`, using the shared
+fallback recorder from test support.
 After the matrix-sign correction, Release rebuilt successfully and
 `enhanced_renderer.unit` plus the default P1/P3/P4/P8 scene smokes passed 5/5.
 An earlier 6/6 run also passed `render.exact_opt_out`; direct

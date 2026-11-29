@@ -2354,3 +2354,39 @@ respectively; output checksums were identical for all sampler and projective
 fixtures. Other timings moved in both directions, so this extraction makes no
 performance claim. It separates lifecycle and synchronization policy from
 source decoding without adding allocations to the per-pixel sampling loop.
+
+## 56. Refactoring record: enhanced sampling test extraction (2026-11-29)
+
+The five contiguous mip and filter cases—palette-aware generation, trilinear,
+anisotropic, EWA, and anisotropic quality budgets—moved unchanged from the
+7,418-line `enhanced_renderer_selftest.cpp` into
+[`enhanced_renderer_sampling_selftest.cpp`](../port/tools/validate/enhanced_renderer_sampling_selftest.cpp).
+The existing runner calls one group entry point at the same position and keeps
+the five case order unchanged. The main test source is now 5,740 lines; the
+sampling module is 1,566 lines, including its group wrapper and includes.
+
+Shared test-support ownership now also includes the render helpers and sampler
+and texture-view builders used by multiple cases, the RAII statistics and scalar
+oracle scopes, and render-stat comparison. No production source or test behavior
+changed. Release renderer test group passed 5/5, including the serial performance
+gate (157.9 seconds); the full Release Unit suite passed 104/104 with the
+existing `cpu_renderer.crosscheck` skip. The extracted 1,535-line block was
+compared against the prior committed file and matched exactly after newline
+normalization.
+
+## 57. Refactoring record: scene adapter test extraction (2026-11-29)
+
+The resource, scene-frame contract, full-scene presentation, and projected-scene
+adapter cases moved unchanged from the enhanced renderer selftest into
+[`enhanced_renderer_scene_adapter_selftest.cpp`](../port/tools/validate/enhanced_renderer_scene_adapter_selftest.cpp).
+The existing runner invokes the group at the same position and preserves the
+four test order. Fallback counters and the target capture record moved into the
+shared test-support module, which also owns the renderer harness.
+
+The main test source decreased from 5,740 to 4,943 lines; the adapter module is
+825 lines including its required renderer-contract headers. Release compilation
+of the existing selftest target succeeded. These are test-organization changes
+only; production renderer code and scene behavior are unchanged. The full Release
+Unit suite passed 104/104, with the existing `cpu_renderer.crosscheck` skipped.
+The 788-line extracted block matched the prior committed source after newline
+normalization.
