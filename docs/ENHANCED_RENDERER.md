@@ -153,6 +153,11 @@ UV setup, the floating scene transform and fractional output, the source matrix
 sign across P1/P3/P4/P8, double camera V2 submission, P3's dual-map index
 addition, per-scene exact fallback callbacks, coverage, filtering, palette
 output, bounded storage, and worker consistency.
+Legacy, affine, depth-tested, and projective sprite integration cases are
+implemented in `enhanced_renderer_sprite_selftest.cpp`; they share the same
+test executable and `enhanced_renderer.unit` ordering. Common guarded surfaces,
+palette fixtures, and triangle setup live in
+`enhanced_renderer_test_support.h/.cpp`.
 After the matrix-sign correction, Release rebuilt successfully and
 `enhanced_renderer.unit` plus the default P1/P3/P4/P8 scene smokes passed 5/5.
 An earlier 6/6 run also passed `render.exact_opt_out`; direct

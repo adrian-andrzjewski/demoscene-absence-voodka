@@ -136,7 +136,7 @@ transparent sprites.
 | Generic affine and projective sprite submission ABI, camera-quad adapter, with exact-mode unsupported stubs | [enhanced_renderer.h](../port/platform/enhanced_renderer.h), [demo_compatibility_abi.h](../port/demo/voodka/compatibility/demo_compatibility_abi.h), [enhanced_renderer_stub.asm](../port/demo/voodka/compatibility/enhanced_renderer_stub.asm) |
 | Post-filter handoff | [aa_post_filter.cpp](../port/platform/aa_post_filter.cpp) |
 | Scalar, SIMD, color, transform and edge tests | [software_sprite_compositor_selftest.cpp](../port/tools/validate/software_sprite_compositor_selftest.cpp) |
-| Enhanced integration, batch determinism and crossover tests | [enhanced_renderer_selftest.cpp](../port/tools/validate/enhanced_renderer_selftest.cpp) |
+| Enhanced integration, batch determinism and crossover tests | [enhanced_renderer_sprite_selftest.cpp](../port/tools/validate/enhanced_renderer_sprite_selftest.cpp), [enhanced_renderer_test_support.h/.cpp](../port/tools/validate/enhanced_renderer_test_support.h) |
 | C ABI ownership and exact/reference sprite provider checks | [check_asm_abi.py](../port/tools/validate/check_asm_abi.py), [check_demo_compatibility_providers.py](../port/tools/validate/check_demo_compatibility_providers.py) |
 
 ### Measured evidence and open gates

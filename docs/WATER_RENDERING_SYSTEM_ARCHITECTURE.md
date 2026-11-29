@@ -2205,25 +2205,26 @@ Completed incremental extractions:
 
 | Original hotspot | Before | After | Extracted modules |
 |---|---:|---:|---|
-| `port/platform/enhanced_renderer.cpp` | 9,259 | 7,970 | perspective math, tile executor, contract validation, frame budget, filter dispatch |
+| `port/platform/enhanced_renderer.cpp` | 9,259 | 7,769 | perspective math, tile executor, contract validation, frame budget, filter dispatch, palette quantizer, generated-mip cache |
 | `port/engine/core/render/software_sprite_compositor.cpp` | 2,185 | 1,800 | validation, shared color/fixed-point primitives |
 
-All extracted modules are cohesive, stateless or singly-owned, and compile in
-the same build graph; call sites were preserved through namespace aliases or
-stable qualified names. Generated data tables and large selftests were
-reviewed and left intact — splitting them would create artificial files without
-improving ownership or dependencies.
+Extracted production modules have cohesive ownership and compile in the same
+build graph; call sites were preserved through namespace aliases or stable
+qualified names. Generated data tables remain intact. The enhanced renderer
+selftest was initially kept together, but the follow-up audit identified a
+cohesive sprite integration group and reusable guarded-surface fixtures. Those
+tests now live in a separate source module within the same test executable.
 
 Full regression after all commits: `ctest --test-dir port/build/Release
 -C Release --output-on-failure` passed 203/203 with three expected skips
 (`cpu_renderer.crosscheck`, `pal.repro`, `cpu_renderer.performance`).
 
 The palette quantizer and generated-mip cache have since been extracted with
-their own interfaces and validation cycles. Remaining high-risk candidates
-(projected sprite rasterizer, scene-input adapters, ABI wrapper section) are
-stateful or hot-path subsystems with exact-behavior invariants. They need
-dedicated interface design and their own validation cycles rather than blind
-splitting.
+their own interfaces and validation cycles. The sprite rasterizer already lives
+in the shared compositor; the renderer contains submission and integration
+glue, not another rasterizer to extract. Scene-input adapters and the C ABI
+wrapper region remain coupled to renderer state and need dedicated interface
+design before any further split.
 
 ## 50. Refactoring record: filter dispatch extraction (2026-11-27)
 
@@ -2267,10 +2268,9 @@ measured 1.885 ms p50 before and 1.791 ms after (nine samples; MAD 0.107 ms and
 performance claim. Ordered-dither, color-space, epoch, exact-grid, and
 cross-worker output checks remain in the renderer regression suite.
 
-The next candidates still requiring separate interface and validation work are
-the projected sprite rasterizer, scene-input adapters, and the C ABI wrapper
-region. These remain stateful or tied to rendering contracts, so they need
-their own scoped extraction cycles.
+The scene-input adapters and C ABI wrapper region still require separate
+interface and validation work. Both remain tied to renderer state and
+rendering contracts, so they need scoped extraction cycles.
 
 ## 52. Refactoring record: generated mip cache extraction (2026-11-29)
 
@@ -2301,7 +2301,29 @@ gain or regression is attributed to this ownership change. The extracted cache
 continues to use `std::list` nodes and per-level vectors; no custom allocator
 was introduced.
 
-## 53. References
+## 53. Refactoring record: sprite integration test extraction (2026-11-29)
+
+The four legacy, affine, depth-tested, and projective sprite integration tests
+moved from the 8,486-line
+[`enhanced_renderer_selftest.cpp`](../port/tools/validate/enhanced_renderer_selftest.cpp)
+to [`enhanced_renderer_sprite_selftest.cpp`](../port/tools/validate/enhanced_renderer_sprite_selftest.cpp).
+Their test bodies match the previous source byte-for-byte after newline
+normalization. The existing ordered unit runner calls one sprite-test group
+entry point, so test order and CTest behavior remain unchanged.
+
+Shared guarded surfaces, palette fixtures, options, and triangle setup moved to
+[`enhanced_renderer_test_support.h/.cpp`](../port/tools/validate/enhanced_renderer_test_support.h).
+The main test source decreased to 7,418 lines; sprite cases occupy a focused
+939-line source file. The new sources are compiled into the existing
+`enhanced_renderer_selftest` target; no duplicate renderer or new test binary
+was introduced.
+
+The Release selftest target rebuilt. `enhanced_renderer.unit` and
+`enhanced_renderer.parallel` passed 2/2, and the full Release unit label passed
+104/104 with the existing `cpu_renderer.crosscheck` skip. This is a test
+organization change only; it makes no renderer or performance claim.
+
+## 54. References
 
 - Existing water assessment: [`WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md`](WATER_RENDERING_ARCHITECTURE_ASSESSMENT.md)
 - Renderer contracts and scene policies: [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md), [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md), [`DEPTH_ORDERING_ARCHITECTURE.md`](DEPTH_ORDERING_ARCHITECTURE.md)

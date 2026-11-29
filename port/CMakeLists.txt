@@ -504,6 +504,8 @@ target_link_libraries(software_sprite_compositor_bench PRIVATE
 
 add_executable(enhanced_renderer_selftest
     tools/validate/enhanced_renderer_selftest.cpp
+    tools/validate/enhanced_renderer_test_support.cpp
+    tools/validate/enhanced_renderer_sprite_selftest.cpp
     platform/enhanced_renderer.cpp
     platform/enhanced_palette_quantizer.cpp
     platform/enhanced_generated_mip_cache.cpp
