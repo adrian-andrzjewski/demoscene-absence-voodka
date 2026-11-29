@@ -129,6 +129,7 @@ VoodkaEnhancedTriangleInput simpleTriangle(int depth, double u = 0.0,
 bool runSpriteSelfTests();
 bool runMipSamplingSelfTests(const std::string& reportDirectory);
 bool runSceneAdapterSelfTests();
+bool runSceneDepthSelfTests();
 
 } // namespace enhanced_renderer
 } // namespace test

@@ -504,6 +504,7 @@ target_link_libraries(software_sprite_compositor_bench PRIVATE
 
 add_executable(enhanced_renderer_selftest
     tools/validate/enhanced_renderer_selftest.cpp
+    tools/validate/enhanced_renderer_scene_depth_selftest.cpp
     tools/validate/enhanced_renderer_scene_adapter_selftest.cpp
     tools/validate/enhanced_renderer_sampling_selftest.cpp
     tools/validate/enhanced_renderer_test_support.cpp

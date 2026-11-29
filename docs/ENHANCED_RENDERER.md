@@ -166,6 +166,8 @@ are owned by the test-support module.
 Resource, frame-contract, presentation, and projected-scene adapter cases are
 grouped in `enhanced_renderer_scene_adapter_selftest.cpp`, using the shared
 fallback recorder from test support.
+Floating camera transforms, numeric clipping limits, and reordered depth
+materials are grouped in `enhanced_renderer_scene_depth_selftest.cpp`.
 After the matrix-sign correction, Release rebuilt successfully and
 `enhanced_renderer.unit` plus the default P1/P3/P4/P8 scene smokes passed 5/5.
 An earlier 6/6 run also passed `render.exact_opt_out`; direct

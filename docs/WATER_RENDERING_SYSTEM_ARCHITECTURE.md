@@ -2390,3 +2390,22 @@ only; production renderer code and scene behavior are unchanged. The full Releas
 Unit suite passed 104/104, with the existing `cpu_renderer.crosscheck` skipped.
 The 788-line extracted block matched the prior committed source after newline
 normalization.
+
+## 58. Refactoring record: scene transform and depth test extraction (2026-11-29)
+
+The floating scene-transform/camera-input, depth projection numeric-limit, and
+depth-reordered scene-material tests moved unchanged from the main enhanced
+renderer test source into
+[`enhanced_renderer_scene_depth_selftest.cpp`](../port/tools/validate/enhanced_renderer_scene_depth_selftest.cpp).
+The original runner position and the three-case order are preserved. Their
+shared renderer harness, fallback state, and guarded surfaces remain in the
+existing test-support component.
+
+The main test source decreased from 4,943 to 3,838 lines; the scene/depth module
+is 1,133 lines including its wrapper and includes. Release compilation of the
+existing selftest target succeeded. This is a test-organization change only;
+the 1,103-line extracted body matched the prior committed source after newline
+normalization. The full Release Unit suite passed 104/104; the existing
+`cpu_renderer.crosscheck` was skipped because the required archival inputs are
+absent.
+
