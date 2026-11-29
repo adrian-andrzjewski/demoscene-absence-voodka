@@ -828,6 +828,17 @@ target_include_directories(renderer_contract_layout_selftest PRIVATE
 )
 add_test(NAME renderer_contract.layout COMMAND renderer_contract_layout_selftest)
 
+# Enhanced lighting ABI validation is reference-only; do not link this contract
+# into the assembly-only shipped platform target.
+add_executable(enhanced_lighting_contract_selftest
+    tools/validate/enhanced_lighting_contract_selftest.cpp
+    platform/enhanced_lighting_contract.cpp)
+target_compile_definitions(enhanced_lighting_contract_selftest PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(enhanced_lighting_contract_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/platform")
+add_test(NAME renderer_contract.lighting COMMAND enhanced_lighting_contract_selftest)
+
 # Toolset validation: keep Demo arena overlays synchronized across the paired
 # C++ and NASM compatibility contracts.
 add_executable(demo_memory_contract_probe

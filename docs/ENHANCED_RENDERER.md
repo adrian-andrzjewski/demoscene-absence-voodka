@@ -497,6 +497,24 @@ U=255.5 selects texel 255, while bilinear sampling blends the 255/0 texels
 across the U=256 boundary. On 2026-11-20, both renderer unit tests and both P2
 and P5 scene smokes passed in the Release build.
 
+## CPU lighting contract (L2 status)
+
+`port/platform/enhanced_lighting_contract.h` now defines the enhanced-only
+V1 frame, material, light, surface, and metric-depth records. The matching
+validator rejects malformed layouts, non-finite and out-of-range fields,
+invalid tangent frames, incomplete arrays, and unstable frame-array IDs. The
+contract is not yet connected to rasterization; the current material/legacy
+shade behavior remains active. The exact renderer target does not link this
+code. See [LIGHTING_AND_SHADOWS_ARCHITECTURE.md](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#25-versioned-enhanced-lighting-contract-l2)
+for the field semantics, numeric limits, and implementation order.
+
+Validate the contract and the unchanged exact capture manifest with:
+
+```powershell
+ctest --test-dir port\build\Release -C Release --output-on-failure `
+  -R "^(renderer_contract\.lighting|renderer_contract\.layout|renderer_contract_baseline\.integrity)$"
+```
+
 ## Versioned texture views and samplers
 
 `port/platform/enhanced_renderer.h` defines `VoodkaEnhancedTextureViewV1`,

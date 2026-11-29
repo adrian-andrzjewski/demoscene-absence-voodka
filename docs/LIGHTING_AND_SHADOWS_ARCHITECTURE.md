@@ -4,17 +4,23 @@
 - **Review date:** 2026-11-29.
 - **Scope:** optional enhanced CPU renderer and future reusable software-rendering core.
 - **Compatibility boundary:** the DOS renderer and shipped exact VOODKA product remain unchanged. New physically based lighting belongs to the enhanced/reference path.
-- **Current milestone:** L0 baseline capture and L1 scene-capability audit completed 2026-11-29. Lighting, PBR, shadow, and indirect-lighting implementation has not started.
+- **Current milestone:** L0 baselines, L1 scene-capability audit, and L2 enhanced lighting ABI/validation contract completed 2026-11-29. Renderer lighting, PBR, shadows, and indirect lighting are not wired yet.
 - **Evidence boundary:** measured results below are host-specific baseline data, not a lighting performance claim. Proposed promotion limits remain design targets.
 
 ## 0. Current implementation status
 
-L0 and L1 are complete. The exact renderer baseline for P1–P8 is retained in
+L0, L1, and L2 are complete. The exact renderer baseline for P1–P8 is retained in
 [`reference/captures/renderer-contract-baseline`](../reference/captures/renderer-contract-baseline/README.md).
 Fresh enhanced scene-entry captures and synchronized P2/P5 replay runs were
 made under the ignored `port/build/lighting-baseline-20261129/` directory. The
 capture commands are reproducible with the existing validation scripts; the
 full raw runs are intentionally not checked in.
+
+The enhanced-only V1 lighting contract now fixes coordinate, unit, radiometry,
+material, light, surface-identity, and metric-depth semantics. Its layout and
+invalid-input behavior are checked by `renderer_contract.lighting`; these types
+are not yet consumed by a render pass. No visual or lighting performance claim
+is made for this contract-only milestone.
 
 The checked-in exact manifest covers entry, middle, transition, and exit
 samples across all eight scenes. The fresh enhanced scene-entry pass exercised
@@ -245,6 +251,93 @@ Keep the current shade path as a named **LegacyPaletteShade** operation. Do not 
 The audit confirms that current scene data is palette-oriented and effect-specific. P2/P5 world records and V3D objects provide authoritative transforms and some normal data, but current submissions reduce those to camera XYZ and UV. P1/P3/P4/P8 provide camera-space geometry and legacy normal-derived UVs, not a shared world-space shading frame. No scene authors tangent frames or PBR parameter textures, and there is no general alpha-cutout or persistent caster identity contract. Closed caster topology must be verified per candidate mesh before shadows use it.
 
 Existing multiworker, geometry, AA, and water documents provide useful baselines for the current renderer, but they are not measurements of new lighting or shadows. Performance claims in this document are therefore hypotheses and acceptance targets, not validated outcomes.
+
+### 2.5 Versioned enhanced lighting contract (L2)
+
+[`enhanced_lighting_contract.h`](../port/platform/enhanced_lighting_contract.h)
+defines a separate V1 ABI for the enhanced renderer. V1 structures require an
+exact `struct_size` and version. Reserved fields and flags are zero; a future
+layout uses a new versioned record rather than silently extending V1. The
+contract is included by [`enhanced_renderer.h`](../port/platform/enhanced_renderer.h)
+and its validator is compiled only into the reference renderer and its
+validation executable. The assembly-only `VOODKA.exe` platform target does not
+include these objects or modify any exact entry point.
+
+| Contract | Layout | Fixed meaning |
+|---|---:|---|
+| `VoodkaEnhancedLightingFrameV1` | 144 bytes | Immutable frame snapshot; frame, scene, and lighting revisions; read-only material/light arrays with byte lengths; embedded depth policy. |
+| `VoodkaEnhancedLightingDepthV1` | 48 bytes | Camera-view or light-view distance in meters; positive forward depth; smaller wins, lower stable primitive ID wins ties; unoccupied samples are separate from finite depth. |
+| `VoodkaEnhancedLightingMaterialV1` | 104 bytes | Linear RGBA base factor, linear emissive RGB, metallic/roughness, IOR, alpha mode/cutoff, cull mode, stable ID and revision. |
+| `VoodkaEnhancedLightingLightV1` | 144 bytes | Ambient, directional, point, spot, or rectangular emitter; static/dynamic mobility; shadow intent; stable ID and revision; typed radiometric value. |
+| `VoodkaEnhancedLightingVertexV1` | 56 bytes | World position in meters, unit world normal, optional orthonormal tangent/handedness, and two normalized unwrapped UV lanes. |
+| `VoodkaEnhancedLightingTriangleV1` | 224 bytes | Three V1 vertices, material-array index, stable instance/primitive identity, and geometry/deformation revision. |
+
+V1 fixes a right-handed world frame with +Y up and +Z forward, meters for all
+positions/distances, SI radiometric quantities, and linear RGB for light/material
+color. Scene adapters must convert source coordinates into this frame; source
+camera-space coordinates are not accepted as world positions. Material base
+color and light chromaticity components are bounded to [0,1]; metallic,
+perceptual roughness, alpha, and alpha cutoff are [0,1]; IOR is [1,3]. Emissive
+factor is bounded to 1,000,000 and typed radiometric values to 1,000,000,000.
+World positions/ranges and absolute UV values are capped by named ABI constants
+at 10,000,000 meters and 1,048,576 UV units. Unit vectors must be within 0.001
+length error. These are explicit input safety limits, not hidden shader clamps.
+
+Directional and spot direction points along emitted light travel. A rectangle's
+normal is `cross(axis_u, axis_v)` and its axes must be unit and orthogonal. Point
+and spot sources require a positive source radius. V1 uses it as the named
+minimum-distance regularizer: point/spot attenuation is
+`1 / max(d^2, source_radius^2)`, and the same radius supplies source size for
+shadow penumbra estimation. A nonzero finite range uses the smooth window
+`w = max(1 - (d / range)^4, 0)^2`, multiplied into attenuation; zero range
+means no finite cutoff. The window is an explicit renderer policy, not physical
+attenuation. Radiometric values are W/m^2 for ambient irradiance, W/(m^2 sr)
+for directional/area radiance, and W/sr for point/spot radiant intensity.
+Spot response uses `mu = clamp((cos_theta - outer_cos) /
+(inner_cos - outer_cos), 0, 1)` and `mu^2 (3 - 2 mu)`, where `cos_theta` is the
+dot product of emission direction and source-to-receiver direction. Rectangle
+sizes are full side lengths, and `cross(axis_u, axis_v)` defines the emitting
+front side.
+
+Surface normals are unit world-space vectors. A zero tangent vec4 at all three
+vertices means the triangle frame is unavailable; otherwise every vertex has a
+unit tangent xyz perpendicular to its normal, with handedness exactly -1 or +1.
+A missing frame disables normal mapping for that triangle. Material alpha modes
+are opaque, mask, or blend;
+opaque requires alpha one and no cutoff. The P2 pilot initially uses opaque
+materials. Stable material/light IDs are strictly increasing within each frame
+array, giving uniqueness and deterministic order; revisions are nonzero and
+change when corresponding content changes. Instance and primitive IDs are
+nonzero and stable across frames, while geometry revision changes with
+deformation/topology. Arrays stay immutable through frame completion and each
+declared byte length must cover its element count.
+
+Validation rejects null, mismatched, or misaligned storage, unknown
+versions/enums, nonzero reserved data, non-finite values, out-of-range numeric
+inputs, invalid tangent frames, inconsistent type-specific light fields,
+unsorted/duplicate frame IDs, and incomplete array storage. A rejected lighting
+frame must take the explicit enhanced fallback before any lighting output is
+written; it is never partially shaded. The validator cannot prove that a caller-owned pointer is mapped or
+alive, so pointer validity and frame lifetime remain caller obligations. Its
+test fixes sizes and offsets and covers valid ambient/directional/point/spot/
+rectangle lights, alpha/material ranges, depth, surface data, revisions, array
+lengths, and NaN/Inf rejection. The contract performs no heap allocation.
+
+Depth is a finite positive linear distance measured along the +Z view axis in
+camera or light space. The nearest smaller distance wins; equal depths choose
+the lower stable primitive ID to make visibility independent of draw arrival
+order. Empty coverage is carried by a separate invalid identity, rather than
+by a numeric depth sentinel that could collide with valid geometry. Shadow
+bias values are in meters and capped by the profile's `max_bias_m`; V1 caps
+slope scale at 16.
+The renderer must fit near/far bounds tightly and use a camera/light-relative
+origin when scene coordinates would lose float precision.
+
+L2 has no runtime raster or lighting effect, so there is no meaningful render
+benchmark or visual comparison yet. Its acceptance gate is the ABI/layout test,
+malformed-input test matrix, the existing exact renderer capture-integrity test,
+and Release builds of both `VOODKA` and `VOODKA_REFERENCE`. L3 establishes scalar
+math/color oracles before the P2 geometry adapter consumes these records.
 
 ## 3. Architecture choice
 
@@ -724,6 +817,7 @@ Do not lower geometry correctness, drop local lights silently, reuse invalid sha
 | No runtime GPU compute or GPU shading dependency. | All material, visibility, shadow, and post work runs on CPU; host presentation remains a separate boundary. |
 | No full-resolution wide G-buffer by default. | Avoids unnecessary memory traffic at higher internal scales. |
 | No ReSTIR/temporal history until motion identity and reset contracts exist. | Prevents stale history, disocclusion leaks, and nondeterministic quality behavior. |
+| Version and validate a separate enhanced lighting frame snapshot. | Fixes world units, radiometry, IDs/revisions, alpha/culling, and depth semantics before scene adapters or worker jobs consume them. |
 
 Rejected as defaults: full path tracing; full-frame deferred G-buffer; six-face point shadow maps for every point light; VSM/MSM before PCF cost/quality comparison; shadow volumes for arbitrary scene topology; screen-space shadows as the only visibility source; and unbounded per-pixel light/ray loops.
 
@@ -735,7 +829,7 @@ Items are ordered by dependency. L0 and L1 are complete; all unchecked items rem
 |---|---|---|---|
 | L0 | **[x] P0 — Freeze current baselines and workload matrix (2026-11-29).** Capture exact and enhanced outputs, scene timelines, frame-time distributions, storage, and worker counts. | None | Exact P1–P8 representative samples and enhanced scene-entry samples are retained; P2/P5 are replayed at matching VBL/ModPos; missing enhanced routes are listed above. The verified Release scale/worker sweep reports p50/p95/p99 and per-stage medians at scales 1/2/4 and workers 1/2/4/8. |
 | L1 | **[x] P0 — Audit scene geometry and material inputs (2026-11-29).** Identify authoritative world positions, vertex/face normals, winding, transforms, stable IDs, textures, palette operations, alpha, and pass order per scene. | L0 | The scene matrices above name each field's source availability and enhanced-input status; P6/P7 are identified as 2D effects; PHONG/environment lookups and P3 light-map UVs are explicitly not BRDFs. |
-| L2 | **P0 — Define versioned lighting/material/depth contracts.** Specify units, normal spaces, radiometry, alpha/culling, revisions, depth direction, and fallback semantics. | L1 | ABI/layout review lists size, version, reserved fields, validation and invalid-input behavior; exact assembly entry points and exact indexed output are unchanged. All NaN/Inf/out-of-range inputs reject or map to an explicit safe fallback. |
+| L2 | **[x] P0 — Define versioned lighting/material/depth contracts (2026-11-29).** Specify units, normal spaces, radiometry, alpha/culling, revisions, depth direction, and fallback semantics. | L1 | Header fixes V1 sizes/versions/reserved fields and the coordinate/radiometry/depth conventions; `renderer_contract.lighting` passes valid-type, layout, NaN/Inf, enum, range, revision, tangent, and array-length cases; both Release targets build; exact capture-integrity test passes. Invalid frames reject before shading. |
 | L3 | **P0 — Establish scalar math and color oracles.** Implement/reference analytic Lambert, GGX, attenuation, SH, and shadow compare fixtures in a future implementation phase. | L2 | BRDF reciprocity and energy/integral checks meet defined numeric tolerances; inverse-square doubles distance to one-quarter irradiance; palette/sRGB encode-decode fixtures match the reference. |
 | L4 | **P1 — Add world-space position, normals, and opaque depth to one pilot adapter.** P2 or P5 is the first candidate after source audit; do not change exact mode. | L2, L3 | Analytic plane/sphere images match reference normals and depth; overlapping geometry is order-independent in enhanced mode; exact indexed capture hashes remain identical. |
 | L5 | **P1 — Add linear HDR material resolve and one directional light.** Keep LegacyPaletteShade separately selectable. | L3, L4 | Known color-chart and normal-orientation fixtures pass; one-light output matches scalar oracle within declared tolerance; zero P3 index/palette arithmetic changes; allocations per shaded sample are zero. |
@@ -856,5 +950,5 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 
 ## 15. Review status
 
-This document recommends a target architecture; it does not claim implementation, acceptance, or runtime qualification. The first implementation review should begin at L0 and L1, establish the data contract, and then pilot L2–L6 on one enhanced scene. Exact/DOS code remains outside scope.
+This document records L0–L2 implementation evidence and the remaining target architecture; it does not claim runtime lighting qualification. The next implementation dependency is L3's scalar math and color oracle, followed by the P2 pilot path through L4–L6. Exact/DOS code remains outside scope.
 

@@ -1,0 +1,412 @@
+#include "enhanced_lighting_contract.h"
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+
+namespace {
+
+constexpr double kMetersLimit =
+    static_cast<double>(VK_ENHANCED_LIGHTING_MAX_WORLD_METERS);
+constexpr double kRadiometricLimit =
+    static_cast<double>(VK_ENHANCED_LIGHTING_MAX_RADIOMETRIC_VALUE);
+constexpr double kEmissiveLimit =
+    static_cast<double>(VK_ENHANCED_LIGHTING_MAX_EMISSIVE_FACTOR);
+constexpr double kUvLimit =
+    static_cast<double>(VK_ENHANCED_LIGHTING_MAX_ABS_UV);
+constexpr double kUnitTolerance =
+    static_cast<double>(VK_ENHANCED_LIGHTING_UNIT_VECTOR_TOLERANCE);
+constexpr double kSlopeBiasLimit =
+    static_cast<double>(VK_ENHANCED_LIGHTING_MAX_SLOPE_BIAS_SCALE);
+
+bool finite(float value) {
+    return std::isfinite(value);
+}
+
+template <std::size_t N>
+bool finiteArray(const float (&values)[N]) {
+    for (float value : values) {
+        if (!finite(value))
+            return false;
+    }
+    return true;
+}
+
+template <std::size_t N>
+bool zeroArray(const float (&values)[N]) {
+    for (float value : values) {
+        if (value != 0.0f)
+            return false;
+    }
+    return true;
+}
+
+template <std::size_t N>
+bool zeroArray(const uint32_t (&values)[N]) {
+    for (uint32_t value : values) {
+        if (value != 0)
+            return false;
+    }
+    return true;
+}
+
+bool within(float value, double minimum, double maximum) {
+    return finite(value) && static_cast<double>(value) >= minimum &&
+           static_cast<double>(value) <= maximum;
+}
+
+bool zeroVector(const float (&value)[3]) {
+    return value[0] == 0.0f && value[1] == 0.0f && value[2] == 0.0f;
+}
+
+bool boundedPosition(const float (&position)[3]) {
+    return finiteArray(position) && within(position[0], -kMetersLimit,
+                                            kMetersLimit) &&
+           within(position[1], -kMetersLimit, kMetersLimit) &&
+           within(position[2], -kMetersLimit, kMetersLimit);
+}
+
+double dot3(const float (&a)[3], const float (&b)[3]) {
+    return static_cast<double>(a[0]) * b[0] +
+           static_cast<double>(a[1]) * b[1] +
+           static_cast<double>(a[2]) * b[2];
+}
+
+bool unitVector(const float (&value)[3]) {
+    if (!finiteArray(value))
+        return false;
+    const double lengthSquared = dot3(value, value);
+    if (!(lengthSquared > 0.0) || !std::isfinite(lengthSquared))
+        return false;
+    return std::abs(std::sqrt(lengthSquared) - 1.0) <= kUnitTolerance;
+}
+
+bool byteRangeValid(const void* pointer, uint64_t requiredBytes,
+                    uint32_t alignment) {
+    if (!pointer || alignment == 0)
+        return false;
+    const uintptr_t address = reinterpret_cast<uintptr_t>(pointer);
+    const uintptr_t maxAddress = std::numeric_limits<uintptr_t>::max();
+    return address % alignment == 0 && requiredBytes <= maxAddress - address;
+}
+
+uint32_t validateArray(const void* pointer, uint64_t byteLength,
+                       uint32_t count, uint32_t elementSize,
+                       uint32_t alignment) {
+    if (count == 0) {
+        return pointer == nullptr && byteLength == 0
+                   ? VK_ENHANCED_LIGHTING_VALID
+                   : VK_ENHANCED_LIGHTING_INCONSISTENT;
+    }
+    if (!pointer)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    const uint64_t requiredBytes =
+        static_cast<uint64_t>(count) * elementSize;
+    if (byteLength < requiredBytes)
+        return VK_ENHANCED_LIGHTING_BUFFER_TOO_SMALL;
+    if (!byteRangeValid(pointer, requiredBytes, alignment))
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
+}  // namespace
+
+extern "C" uint32_t vk_enhanced_lighting_validate_depth_v1(
+    const VoodkaEnhancedLightingDepthV1* depth) {
+    if (!depth)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (depth->struct_size != sizeof(*depth))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (depth->version != VK_ENHANCED_LIGHTING_DEPTH_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (depth->flags != 0 || !zeroArray(depth->reserved))
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if ((depth->space != VK_ENHANCED_LIGHTING_DEPTH_CAMERA_VIEW_METERS &&
+         depth->space != VK_ENHANCED_LIGHTING_DEPTH_LIGHT_VIEW_METERS) ||
+        depth->compare !=
+            VK_ENHANCED_LIGHTING_DEPTH_COMPARE_LESS_STABLE_ID)
+        return VK_ENHANCED_LIGHTING_INVALID_ENUM;
+    if (!finite(depth->near_m) || !finite(depth->far_m) ||
+        !finite(depth->constant_bias_m) ||
+        !finite(depth->slope_bias_scale) || !finite(depth->max_bias_m))
+        return VK_ENHANCED_LIGHTING_NON_FINITE;
+    if (!(depth->near_m > 0.0f) ||
+        depth->far_m > VK_ENHANCED_LIGHTING_MAX_WORLD_METERS ||
+        depth->near_m > VK_ENHANCED_LIGHTING_MAX_WORLD_METERS ||
+        !(depth->far_m > depth->near_m) ||
+        depth->constant_bias_m < 0.0f || depth->max_bias_m < 0.0f ||
+        depth->max_bias_m > VK_ENHANCED_LIGHTING_MAX_WORLD_METERS ||
+        depth->constant_bias_m > depth->max_bias_m ||
+        depth->slope_bias_scale < 0.0f ||
+        depth->slope_bias_scale > VK_ENHANCED_LIGHTING_MAX_SLOPE_BIAS_SCALE)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
+extern "C" uint32_t vk_enhanced_lighting_validate_material_v1(
+    const VoodkaEnhancedLightingMaterialV1* material) {
+    if (!material)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (material->struct_size != sizeof(*material))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (material->version != VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (material->flags != 0 || material->reserved0 != 0 ||
+        material->reserved1 != 0 || !zeroArray(material->reserved))
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if ((material->shading_model !=
+             VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS &&
+         material->shading_model != VK_ENHANCED_LIGHTING_MODEL_UNLIT) ||
+        material->alpha_mode < VK_ENHANCED_LIGHTING_ALPHA_OPAQUE ||
+        material->alpha_mode > VK_ENHANCED_LIGHTING_ALPHA_BLEND ||
+        material->cull_mode > VK_ENHANCED_LIGHTING_CULL_FRONT)
+        return VK_ENHANCED_LIGHTING_INVALID_ENUM;
+    if (material->stable_id == 0 || material->revision == 0)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    if (!finiteArray(material->base_color_linear_rgba) ||
+        !finiteArray(material->emissive_linear_rgb) ||
+        !finite(material->metallic_factor) ||
+        !finite(material->roughness_factor) ||
+        !finite(material->index_of_refraction) ||
+        !finite(material->alpha_cutoff))
+        return VK_ENHANCED_LIGHTING_NON_FINITE;
+    for (float component : material->base_color_linear_rgba) {
+        if (!within(component, 0.0, 1.0))
+            return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    }
+    for (float component : material->emissive_linear_rgb) {
+        if (!within(component, 0.0, kEmissiveLimit))
+            return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    }
+    if (!within(material->metallic_factor, 0.0, 1.0) ||
+        !within(material->roughness_factor, 0.0, 1.0) ||
+        !within(material->index_of_refraction,
+                VK_ENHANCED_LIGHTING_MIN_IOR,
+                VK_ENHANCED_LIGHTING_MAX_IOR) ||
+        !within(material->alpha_cutoff, 0.0, 1.0))
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    if ((material->alpha_mode == VK_ENHANCED_LIGHTING_ALPHA_OPAQUE &&
+         (material->base_color_linear_rgba[3] != 1.0f ||
+          material->alpha_cutoff != 0.0f)) ||
+        (material->alpha_mode != VK_ENHANCED_LIGHTING_ALPHA_MASK &&
+         material->alpha_cutoff != 0.0f))
+        return VK_ENHANCED_LIGHTING_INCONSISTENT;
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
+extern "C" uint32_t vk_enhanced_lighting_validate_light_v1(
+    const VoodkaEnhancedLightingLightV1* light) {
+    if (!light)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (light->struct_size != sizeof(*light))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (light->version != VK_ENHANCED_LIGHTING_LIGHT_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (light->flags != 0 || light->reserved0 != 0 || light->reserved1 != 0 ||
+        !zeroArray(light->reserved))
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if (light->type < VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE ||
+        light->type > VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE ||
+        (light->mobility != VK_ENHANCED_LIGHTING_MOBILITY_STATIC &&
+         light->mobility != VK_ENHANCED_LIGHTING_MOBILITY_DYNAMIC) ||
+        light->casts_shadow > 1)
+        return VK_ENHANCED_LIGHTING_INVALID_ENUM;
+    if (light->stable_id == 0 || light->revision == 0)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    if (!finiteArray(light->position_world_m) ||
+        !finiteArray(light->direction_world) ||
+        !finiteArray(light->color_linear_rgb) ||
+        !finite(light->radiometric_value) || !finite(light->range_m) ||
+        !finite(light->source_radius_m) || !finite(light->inner_cone_cos) ||
+        !finite(light->outer_cone_cos) || !finiteArray(light->axis_u_world) ||
+        !finiteArray(light->axis_v_world) || !finiteArray(light->area_size_m))
+        return VK_ENHANCED_LIGHTING_NON_FINITE;
+    if (!boundedPosition(light->position_world_m))
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    for (float component : light->color_linear_rgb) {
+        if (!within(component, 0.0, 1.0))
+            return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    }
+    if (!within(light->radiometric_value, 0.0, kRadiometricLimit) ||
+        !within(light->range_m, 0.0, kMetersLimit) ||
+        !within(light->source_radius_m, 0.0, kMetersLimit))
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+
+    const bool noArea = zeroArray(light->axis_u_world) &&
+                        zeroArray(light->axis_v_world) &&
+                        zeroArray(light->area_size_m);
+    const bool noCone = light->inner_cone_cos == 0.0f &&
+                        light->outer_cone_cos == 0.0f;
+    switch (light->type) {
+        case VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE:
+            if (!zeroVector(light->position_world_m) ||
+                !zeroVector(light->direction_world) || light->casts_shadow ||
+                light->range_m != 0.0f || light->source_radius_m != 0.0f ||
+                !noCone || !noArea)
+                return VK_ENHANCED_LIGHTING_INCONSISTENT;
+            break;
+        case VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL:
+            if (!zeroVector(light->position_world_m) ||
+                !unitVector(light->direction_world) || light->range_m != 0.0f ||
+                light->source_radius_m != 0.0f || !noCone || !noArea)
+                return VK_ENHANCED_LIGHTING_INCONSISTENT;
+            break;
+        case VK_ENHANCED_LIGHTING_LIGHT_POINT:
+            if (!zeroVector(light->direction_world) ||
+                !(light->source_radius_m > 0.0f) || !noCone || !noArea)
+                return VK_ENHANCED_LIGHTING_INCONSISTENT;
+            break;
+        case VK_ENHANCED_LIGHTING_LIGHT_SPOT:
+            if (!unitVector(light->direction_world) ||
+                !(light->source_radius_m > 0.0f) ||
+                !noArea)
+                return VK_ENHANCED_LIGHTING_INCONSISTENT;
+            if (!within(light->inner_cone_cos, -1.0, 1.0) ||
+                !within(light->outer_cone_cos, -1.0, 1.0))
+                return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+            if (!(light->inner_cone_cos > light->outer_cone_cos))
+                return VK_ENHANCED_LIGHTING_INCONSISTENT;
+            break;
+        case VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE:
+            if (!zeroVector(light->direction_world) ||
+                light->range_m != 0.0f || light->source_radius_m != 0.0f ||
+                !noCone || !unitVector(light->axis_u_world) ||
+                !unitVector(light->axis_v_world) ||
+                std::abs(dot3(light->axis_u_world, light->axis_v_world)) >
+                    kUnitTolerance)
+                return VK_ENHANCED_LIGHTING_INCONSISTENT;
+            if (!within(light->area_size_m[0], 0.0, kMetersLimit) ||
+                !within(light->area_size_m[1], 0.0, kMetersLimit) ||
+                !(light->area_size_m[0] > 0.0f) ||
+                !(light->area_size_m[1] > 0.0f))
+                return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+            break;
+        default:
+            return VK_ENHANCED_LIGHTING_INVALID_ENUM;
+    }
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
+extern "C" uint32_t vk_enhanced_lighting_validate_vertex_v1(
+    const VoodkaEnhancedLightingVertexV1* vertex) {
+    if (!vertex)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (!finiteArray(vertex->position_world_m) ||
+        !finiteArray(vertex->normal_world) ||
+        !finiteArray(vertex->tangent_world_handedness) ||
+        !finiteArray(vertex->uv0) || !finiteArray(vertex->uv1))
+        return VK_ENHANCED_LIGHTING_NON_FINITE;
+    if (!boundedPosition(vertex->position_world_m))
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    if (!unitVector(vertex->normal_world))
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    for (float value : vertex->uv0) {
+        if (!within(value, -kUvLimit, kUvLimit))
+            return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    }
+    for (float value : vertex->uv1) {
+        if (!within(value, -kUvLimit, kUvLimit))
+            return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    }
+    const float (&tangent)[4] = vertex->tangent_world_handedness;
+    const bool missingTangent = tangent[0] == 0.0f && tangent[1] == 0.0f &&
+                                tangent[2] == 0.0f && tangent[3] == 0.0f;
+    if (missingTangent)
+        return VK_ENHANCED_LIGHTING_VALID;
+    if (tangent[3] != -1.0f && tangent[3] != 1.0f)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    const float tangentDirection[3] = {tangent[0], tangent[1], tangent[2]};
+    if (!unitVector(tangentDirection) ||
+        std::abs(dot3(vertex->normal_world, tangentDirection)) >
+            kUnitTolerance)
+        return VK_ENHANCED_LIGHTING_INCONSISTENT;
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
+extern "C" uint32_t vk_enhanced_lighting_validate_triangle_v1(
+    const VoodkaEnhancedLightingTriangleV1* triangle,
+    uint32_t materialCount) {
+    if (!triangle)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (triangle->struct_size != sizeof(*triangle))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (triangle->version != VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (triangle->flags != 0 || !zeroArray(triangle->reserved))
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if (materialCount == 0 || triangle->material_index >= materialCount ||
+        triangle->instance_id == 0 || triangle->primitive_id == 0 ||
+        triangle->geometry_revision == 0)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    for (const VoodkaEnhancedLightingVertexV1& vertex : triangle->vertex) {
+        const uint32_t result = vk_enhanced_lighting_validate_vertex_v1(&vertex);
+        if (result != VK_ENHANCED_LIGHTING_VALID)
+            return result;
+    }
+    const bool hasTangent =
+        triangle->vertex[0].tangent_world_handedness[3] != 0.0f;
+    for (uint32_t i = 1; i < 3; ++i) {
+        const bool vertexHasTangent =
+            triangle->vertex[i].tangent_world_handedness[3] != 0.0f;
+        if (hasTangent != vertexHasTangent)
+            return VK_ENHANCED_LIGHTING_INCONSISTENT;
+    }
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
+extern "C" uint32_t vk_enhanced_lighting_validate_frame_v1(
+    const VoodkaEnhancedLightingFrameV1* frame) {
+    if (!frame)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (frame->struct_size != sizeof(*frame))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (frame->version != VK_ENHANCED_LIGHTING_FRAME_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (frame->coordinate_system !=
+            VK_ENHANCED_LIGHTING_COORD_RH_Y_UP_POSITIVE_Z_FORWARD ||
+        frame->world_unit != VK_ENHANCED_LIGHTING_WORLD_UNIT_METER ||
+        frame->radiometry != VK_ENHANCED_LIGHTING_RADIOMETRY_SI)
+        return VK_ENHANCED_LIGHTING_INVALID_ENUM;
+    if (frame->flags != 0 || frame->reserved0 != 0 || frame->reserved1 != 0)
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if (frame->frame_id == 0 || frame->scene_revision == 0 ||
+        frame->lighting_revision == 0)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+
+    uint32_t result = validateArray(
+        frame->materials, frame->materials_byte_length, frame->material_count,
+        VK_ENHANCED_LIGHTING_MATERIAL_V1_SIZE,
+        static_cast<uint32_t>(alignof(VoodkaEnhancedLightingMaterialV1)));
+    if (result != VK_ENHANCED_LIGHTING_VALID)
+        return result;
+    result = validateArray(frame->lights, frame->lights_byte_length,
+                           frame->light_count,
+                           VK_ENHANCED_LIGHTING_LIGHT_V1_SIZE,
+                           static_cast<uint32_t>(
+                               alignof(VoodkaEnhancedLightingLightV1)));
+    if (result != VK_ENHANCED_LIGHTING_VALID)
+        return result;
+
+    result = vk_enhanced_lighting_validate_depth_v1(&frame->depth);
+    if (result != VK_ENHANCED_LIGHTING_VALID)
+        return result;
+    for (uint32_t i = 0; i < frame->material_count; ++i) {
+        result = vk_enhanced_lighting_validate_material_v1(
+            frame->materials + i);
+        if (result != VK_ENHANCED_LIGHTING_VALID)
+            return result;
+        if (i != 0 && frame->materials[i - 1].stable_id >=
+                          frame->materials[i].stable_id)
+            return VK_ENHANCED_LIGHTING_INCONSISTENT;
+    }
+    for (uint32_t i = 0; i < frame->light_count; ++i) {
+        result = vk_enhanced_lighting_validate_light_v1(frame->lights + i);
+        if (result != VK_ENHANCED_LIGHTING_VALID)
+            return result;
+        if (i != 0 && frame->lights[i - 1].stable_id >=
+                          frame->lights[i].stable_id)
+            return VK_ENHANCED_LIGHTING_INCONSISTENT;
+    }
+    return VK_ENHANCED_LIGHTING_VALID;
+}

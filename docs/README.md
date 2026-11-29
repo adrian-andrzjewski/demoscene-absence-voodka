@@ -16,7 +16,7 @@ holds the reconstruction and validation notes for the active port.
 | [ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md](ENGINE_DEMO_TOOLSET_RUNTIME_BASELINE.md) | supervised eight-scene playback, per-scene frame/palette reconciliation, timing, and open runtime gates |
 | [UNIFIED_PERSPECTIVE_PROJECTION_ARCHITECTURE.md](UNIFIED_PERSPECTIVE_PROJECTION_ARCHITECTURE.md) | source audit and staged plan for floating-point projection across all 3D scenes |
 | [DEPTH_ORDERING_ARCHITECTURE.md](DEPTH_ORDERING_ARCHITECTURE.md) | source audit of painter sorting, per-pixel depth, scene coverage, and a prioritized migration plan |
-| [LIGHTING_AND_SHADOWS_ARCHITECTURE.md](LIGHTING_AND_SHADOWS_ARCHITECTURE.md) | source assessment and implementation plan for enhanced CPU lighting and shadows |
+| [LIGHTING_AND_SHADOWS_ARCHITECTURE.md](LIGHTING_AND_SHADOWS_ARCHITECTURE.md) | enhanced CPU lighting and shadow architecture, source audit, versioned input contract, implementation status, and remaining prioritized work |
 | [ORIGINAL_VS_ENHANCED_RENDERER.md](ORIGINAL_VS_ENHANCED_RENDERER.md) | source-grounded side-by-side comparison of the DOS/exact and enhanced renderers |
 | [`RENDERER_ARCHITECTURE.md`](RENDERER_ARCHITECTURE.md) | all-scene renderer assessment, current enhanced geometry routes, and migration record |
 | [SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md](SPRITE_RENDERING_COMPOSITING_ARCHITECTURE.md) | pre-integration source audit plus the as-built sprite kernel, legacy scene routing, and enhanced composition pipeline |

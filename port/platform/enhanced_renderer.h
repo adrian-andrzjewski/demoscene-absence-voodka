@@ -8,6 +8,7 @@
 #include "../demo/voodka/render/demo_render_contract.h"
 #include "../demo/voodka/render/demo_scene_ids.h"
 #include "../engine/core/water/water_types.h"
+#include "enhanced_lighting_contract.h"
 
 #ifdef __cplusplus
 extern "C" {
