@@ -31,6 +31,17 @@ enum {
     VK_ENHANCED_LIGHTING_OCCLUSION_MAP_V1_SIZE = 96,
     VK_ENHANCED_LIGHTING_GTAO_SETTINGS_VERSION_1 = 1,
     VK_ENHANCED_LIGHTING_GTAO_SETTINGS_V1_SIZE = 48,
+    VK_ENHANCED_TEMPORAL_LIGHTING_SETTINGS_VERSION_1 = 1,
+    VK_ENHANCED_TEMPORAL_LIGHTING_SETTINGS_V1_SIZE = 40,
+    VK_ENHANCED_TEMPORAL_MOTION_VERSION_1 = 1,
+    VK_ENHANCED_TEMPORAL_MOTION_V1_SIZE = 8,
+    VK_ENHANCED_TEMPORAL_MOTION_MAP_VERSION_1 = 1,
+    VK_ENHANCED_TEMPORAL_MOTION_MAP_V1_SIZE = 56,
+    VK_ENHANCED_TEMPORAL_LIGHTING_STATS_VERSION_1 = 1,
+    VK_ENHANCED_TEMPORAL_LIGHTING_STATS_V1_SIZE = 96,
+    VK_ENHANCED_TEMPORAL_HISTORY_PAIR_BYTES_PER_PIXEL = 128,
+    VK_ENHANCED_TEMPORAL_MAX_HISTORY_LENGTH = 64,
+    VK_ENHANCED_TEMPORAL_MAX_MOTION_PIXELS = 4096,
     VK_ENHANCED_DATA_TEXTURE_VERSION_1 = 1,
     VK_ENHANCED_DATA_TEXTURE_V1_SIZE = 64,
     VK_ENHANCED_SURFACE_MAPS_VERSION_1 = 1,
@@ -290,6 +301,58 @@ typedef struct VoodkaEnhancedLightingGtaoSettingsV1 {
     uint32_t reserved[3];
 } VoodkaEnhancedLightingGtaoSettingsV1;
 
+/* Temporal history is optional and applies only to linear lighting output
+ * from a depth-tested visibility frame. The maximum history weight remains
+ * strictly below one, so a valid current sample always contributes. */
+typedef struct VoodkaEnhancedTemporalLightingSettingsV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t enabled;
+    uint32_t maximum_history_length;
+    float maximum_history_weight;
+    float absolute_depth_tolerance_m;
+    float relative_depth_tolerance;
+    float minimum_normal_dot;
+    float maximum_motion_pixels;
+    uint32_t reserved;
+} VoodkaEnhancedTemporalLightingSettingsV1;
+
+/* Motion points from a current output-pixel center to the matching previous
+ * frame pixel center. The caller keeps this immutable through frame end. */
+typedef struct VoodkaEnhancedTemporalMotionV1 {
+    float motion_to_previous_pixels[2];
+} VoodkaEnhancedTemporalMotionV1;
+
+typedef struct VoodkaEnhancedTemporalMotionMapV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t width;
+    uint32_t height;
+    uint32_t row_stride_bytes;
+    uint32_t reserved;
+    const VoodkaEnhancedTemporalMotionV1* pixels;
+    uint64_t byte_length;
+    uint64_t environment_revision;
+    uint64_t caller_epoch;
+} VoodkaEnhancedTemporalMotionMapV1;
+
+typedef struct VoodkaEnhancedTemporalLightingStatsV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t enabled;
+    uint32_t history_valid;
+    uint64_t samples;
+    uint64_t reused;
+    uint64_t invalid_current;
+    uint64_t frame_key_reset;
+    uint64_t motion_rejected;
+    uint64_t out_of_bounds;
+    uint64_t identity_rejected;
+    uint64_t depth_rejected;
+    uint64_t normal_rejected;
+    uint64_t history_bytes;
+} VoodkaEnhancedTemporalLightingStatsV1;
+
 /* Light color is linear RGB chromaticity. direction_world points along emitted
  * light travel (surface-to-light is its negative). A rectangle's normal is
  * cross(axis_u_world, axis_v_world); its axes are unit/orthogonal, and
@@ -400,6 +463,10 @@ uint32_t vk_enhanced_lighting_validate_occlusion_map_v1(
     const VoodkaEnhancedLightingOcclusionMapV1* map);
 uint32_t vk_enhanced_lighting_validate_gtao_settings_v1(
     const VoodkaEnhancedLightingGtaoSettingsV1* settings);
+uint32_t vk_enhanced_lighting_validate_temporal_settings_v1(
+    const VoodkaEnhancedTemporalLightingSettingsV1* settings);
+uint32_t vk_enhanced_lighting_validate_temporal_motion_map_v1(
+    const VoodkaEnhancedTemporalMotionMapV1* motion_map);
 uint32_t vk_enhanced_lighting_validate_data_texture_v1(
     const VoodkaEnhancedDataTextureViewV1* texture,
     uint32_t expected_format);
@@ -438,6 +505,14 @@ static_assert(sizeof(VoodkaEnhancedLightingOcclusionMapV1) ==
               VK_ENHANCED_LIGHTING_OCCLUSION_MAP_V1_SIZE);
 static_assert(sizeof(VoodkaEnhancedLightingGtaoSettingsV1) ==
               VK_ENHANCED_LIGHTING_GTAO_SETTINGS_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedTemporalLightingSettingsV1) ==
+              VK_ENHANCED_TEMPORAL_LIGHTING_SETTINGS_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedTemporalMotionV1) ==
+              VK_ENHANCED_TEMPORAL_MOTION_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedTemporalMotionMapV1) ==
+              VK_ENHANCED_TEMPORAL_MOTION_MAP_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedTemporalLightingStatsV1) ==
+              VK_ENHANCED_TEMPORAL_LIGHTING_STATS_V1_SIZE);
 static_assert(offsetof(VoodkaEnhancedLightingResolveV1,
                        camera_position_world_m) == 16);
 static_assert(offsetof(VoodkaEnhancedLightingResolveV1,

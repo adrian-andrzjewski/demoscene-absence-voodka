@@ -4523,6 +4523,14 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
         VK_ENHANCED_LIGHTING_GTAO_SETTINGS_VERSION_1,
         1, VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_32,
         3.0f, 2.0f, 0.02f, 0.1f, 8.0f, {0, 0, 0}};
+    const VoodkaEnhancedTemporalLightingSettingsV1 temporalDisabled{
+        sizeof(VoodkaEnhancedTemporalLightingSettingsV1),
+        VK_ENHANCED_TEMPORAL_LIGHTING_SETTINGS_VERSION_1,
+        0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0};
+    const VoodkaEnhancedTemporalLightingSettingsV1 temporalEnabled{
+        sizeof(VoodkaEnhancedTemporalLightingSettingsV1),
+        VK_ENHANCED_TEMPORAL_LIGHTING_SETTINGS_VERSION_1,
+        1, 8, 0.875f, 0.01f, 0.01f, 0.85f, 64.0f, 0};
     struct StateReset {
         ~StateReset() {
             const VoodkaEnhancedLightingGtaoSettingsV1 disabled{
@@ -4530,6 +4538,11 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
                 VK_ENHANCED_LIGHTING_GTAO_SETTINGS_VERSION_1,
                 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {0, 0, 0}};
             vk_enhanced_configure_lighting_gtao_v1(&disabled);
+            const VoodkaEnhancedTemporalLightingSettingsV1 temporalOff{
+                sizeof(VoodkaEnhancedTemporalLightingSettingsV1),
+                VK_ENHANCED_TEMPORAL_LIGHTING_SETTINGS_VERSION_1,
+                0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0};
+            vk_enhanced_configure_temporal_lighting_v1(&temporalOff);
             vk_enhanced_test_capture_lighting_samples(0);
             vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
         }
@@ -4543,17 +4556,20 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
     const int captureReady = vk_enhanced_test_capture_lighting_samples(1);
     const uint32_t gtaoReady =
         vk_enhanced_configure_lighting_gtao_v1(&gtaoDisabled);
+    const uint32_t temporalReady =
+        vk_enhanced_configure_temporal_lighting_v1(&temporalDisabled);
     const uint32_t environmentTablesReady =
         vk_enhanced_preload_lighting_environment_tables_v1();
     if (!(outputModeReady && aaReady && rendererReady && sceneModeReady &&
-          captureReady && gtaoReady && environmentTablesReady) &&
+          captureReady && gtaoReady && temporalReady &&
+          environmentTablesReady) &&
         !check(false,
                "L12 environment/AO setup",
                "renderer, capture, or GTAO profile configuration failed")) {
         std::fprintf(stderr,
-            "L12 setup values output=%d aa=%d renderer=%d scene=%d capture=%d gtao=%u env=%u\n",
+            "L12/L13 setup values output=%d aa=%d renderer=%d scene=%d capture=%d gtao=%u temporal=%u env=%u\n",
             outputModeReady, aaReady, rendererReady, sceneModeReady,
-            captureReady, gtaoReady, environmentTablesReady);
+            captureReady, gtaoReady, temporalReady, environmentTablesReady);
         return false;
     }
 
@@ -4730,18 +4746,26 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
                             bool applyBlackAo, uint32_t gtaoSampleCount,
                             bool capture,
                             lighting::Rgbd& outputRadiance,
-                            uint64_t* rasterWallNanoseconds) {
+                            uint64_t* rasterWallNanoseconds,
+                            const VoodkaEnhancedTemporalMotionMapV1*
+                                temporalMotionMap = nullptr,
+                            double projectionShiftX = 0.0,
+                            const char* temporalCaptureEnvironment = nullptr,
+                            uint64_t* resolveWallNanoseconds = nullptr) {
         outputRadiance = {};
         if (rasterWallNanoseconds) *rasterWallNanoseconds = 0;
+        if (resolveWallNanoseconds) *resolveWallNanoseconds = 0;
         const VoodkaEnhancedLightingGtaoSettingsV1* profile =
             gtaoSampleCount == VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_16
                 ? &gtaoEnabled
                 : gtaoSampleCount ==
                           VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_32
                       ? &gtaoEnabled32 : &gtaoDisabled;
+        VoodkaEnhancedCameraProjectionV1 frameProjection = projection;
+        frameProjection.center_x += projectionShiftX;
         if (!vk_enhanced_configure_lighting_gtao_v1(profile) ||
             vk_enhanced_begin_scene_input_frame_v1(
-                &surface.frame, surface.worker.get(), &projection) != 2 ||
+                &surface.frame, surface.worker.get(), &frameProjection) != 2 ||
             !vk_enhanced_set_lighting_opaque_mode_v1(
                 surface.worker.get(),
                 VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER))
@@ -4756,6 +4780,9 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
             return false;
         if (applyBlackAo && !vk_enhanced_set_lighting_occlusion_maps_v1(
                                 surface.worker.get(), &blackAoMap, 1))
+            return false;
+        if (temporalMotionMap && !vk_enhanced_set_temporal_motion_map_v1(
+                                     surface.worker.get(), temporalMotionMap))
             return false;
         for (const FixtureTriangle& triangle : scene)
             vk_enhanced_submit_lighting_triangle_v1(
@@ -4783,11 +4810,19 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
             if (!vk_enhanced_get_last_timing_stats_v1(&timing)) return false;
             *rasterWallNanoseconds = timing.raster_wall_ns;
         }
+        if (resolveWallNanoseconds) {
+            VoodkaEnhancedTimingStatsV1 timing{};
+            if (!vk_enhanced_get_last_timing_stats_v1(&timing)) return false;
+            *resolveWallNanoseconds = timing.resolve_wall_ns;
+        }
         outputRadiance = {sample.radiance_linear_rgb[0],
                           sample.radiance_linear_rgb[1],
                           sample.radiance_linear_rgb[2]};
         if (capture && !writeLightingChartCapture(
                            rgba, "VOODKA_LIGHTING_L12_CAPTURE_PATH"))
+            return false;
+        if (temporalCaptureEnvironment &&
+            !writeLightingChartCapture(rgba, temporalCaptureEnvironment))
             return false;
         return true;
     };
@@ -4881,6 +4916,229 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
         gtaoRasterNanoseconds.back() / 1.0e6,
         gtao32RasterNanoseconds[gtao32RasterNanoseconds.size() / 2u] / 1.0e6,
         gtao32RasterNanoseconds.back() / 1.0e6);
+
+    std::array<uint64_t, 5> nonTemporalResolveNanoseconds{};
+    for (uint32_t trial = 0; trial < nonTemporalResolveNanoseconds.size();
+         ++trial) {
+        lighting::Rgbd repeated{};
+        if (!render(30u + trial, true, nullptr, false, 0, false, repeated,
+                    nullptr, nullptr, 0.0, nullptr,
+                    &nonTemporalResolveNanoseconds[trial]) ||
+            !nearRgb(repeated, directAmbient, 1.0e-6))
+            return false;
+    }
+    std::sort(nonTemporalResolveNanoseconds.begin(),
+              nonTemporalResolveNanoseconds.end());
+
+    if (!check(vk_enhanced_configure_temporal_lighting_v1(&temporalEnabled),
+               "L13 renderer configuration",
+               "valid temporal lighting settings were rejected"))
+        return false;
+    std::vector<VoodkaEnhancedTemporalMotionV1> zeroMotion(
+        static_cast<size_t>(VK_RENDER_WIDTH) * VK_RENDER_HEIGHT);
+    std::vector<VoodkaEnhancedTemporalMotionV1> cameraPanMotion(
+        zeroMotion.size());
+    for (VoodkaEnhancedTemporalMotionV1& motion : cameraPanMotion)
+        motion.motion_to_previous_pixels[0] = -10.0f;
+    VoodkaEnhancedTemporalMotionMapV1 motionMap{};
+    motionMap.struct_size = sizeof(motionMap);
+    motionMap.version = VK_ENHANCED_TEMPORAL_MOTION_MAP_VERSION_1;
+    motionMap.width = VK_RENDER_WIDTH;
+    motionMap.height = VK_RENDER_HEIGHT;
+    motionMap.row_stride_bytes = static_cast<uint32_t>(
+        VK_RENDER_WIDTH * sizeof(VoodkaEnhancedTemporalMotionV1));
+    motionMap.pixels = zeroMotion.data();
+    motionMap.byte_length = zeroMotion.size() *
+        sizeof(VoodkaEnhancedTemporalMotionV1);
+    motionMap.environment_revision = 7;
+    motionMap.caller_epoch = 11;
+    const auto getTemporalStats = [](VoodkaEnhancedTemporalLightingStatsV1& out) {
+        return vk_enhanced_get_last_temporal_lighting_stats_v1(&out) != 0 &&
+               out.struct_size == sizeof(out) &&
+               out.version == VK_ENHANCED_TEMPORAL_LIGHTING_STATS_VERSION_1;
+    };
+    lighting::Rgbd temporalFirst{};
+    lighting::Rgbd temporalSecond{};
+    if (!render(40, true, nullptr, false, 0, false, temporalFirst, nullptr,
+                &motionMap))
+        return false;
+    VoodkaEnhancedTemporalLightingStatsV1 temporalStats{};
+    if (!check(getTemporalStats(temporalStats) &&
+                   temporalStats.enabled == 1 &&
+                   temporalStats.history_valid == 1 &&
+                   temporalStats.samples ==
+                       static_cast<uint64_t>(VK_RENDER_WIDTH) *
+                           VK_RENDER_HEIGHT &&
+                   temporalStats.history_bytes ==
+                       static_cast<uint64_t>(VK_RENDER_WIDTH) *
+                           VK_RENDER_HEIGHT *
+                           VK_ENHANCED_TEMPORAL_HISTORY_PAIR_BYTES_PER_PIXEL &&
+                   temporalStats.reused == 0,
+               "L13 first renderer history frame",
+               "history initialization did not produce one current sample per output pixel"))
+        return false;
+    if (!vk_enhanced_configure_temporal_lighting_v1(&temporalEnabled) ||
+        !render(41, true, nullptr, false, 0, false, temporalSecond, nullptr,
+                &motionMap, 0.0,
+                "VOODKA_LIGHTING_L13_RENDERER_CAPTURE_PATH"))
+        return false;
+    if (!check(getTemporalStats(temporalStats) &&
+                   temporalStats.history_valid == 1 &&
+                   temporalStats.reused > 30000 &&
+                   nearRgb(temporalFirst, temporalSecond, 1.0e-6),
+               "L13 stable renderer reprojection",
+               "a static visibility frame failed to reuse stable HDR history"))
+        return false;
+
+    std::array<uint64_t, 5> temporalResolveNanoseconds{};
+    for (uint32_t trial = 0; trial < temporalResolveNanoseconds.size();
+         ++trial) {
+        lighting::Rgbd repeated{};
+        if (!render(42u + trial, true, nullptr, false, 0, false, repeated,
+                    nullptr, &motionMap, 0.0, nullptr,
+                    &temporalResolveNanoseconds[trial]) ||
+            !nearRgb(repeated, temporalSecond, 1.0e-6) ||
+            !getTemporalStats(temporalStats) || temporalStats.reused < 30000)
+            return false;
+    }
+    std::sort(temporalResolveNanoseconds.begin(),
+              temporalResolveNanoseconds.end());
+    const uint64_t staticReused = temporalStats.reused;
+    const uint64_t temporalHistoryBytes = temporalStats.history_bytes;
+
+    VoodkaEnhancedRendererOptions singleWorkerConfig = config;
+    singleWorkerConfig.workers = 1;
+    lighting::Rgbd singleWorkerRadiance{};
+    if (!vk_enhanced_configure(&singleWorkerConfig) ||
+        !render(49, true, nullptr, false, 0, false,
+                singleWorkerRadiance, nullptr, &motionMap) ||
+        !check(nearRgb(singleWorkerRadiance, temporalSecond, 1.0e-6) &&
+                   getTemporalStats(temporalStats) &&
+                   temporalStats.reused > 30000,
+               "L13 single/four-worker history parity",
+               "temporal resolve changed with worker count") ||
+        !vk_enhanced_configure(&config))
+        return false;
+
+    motionMap.pixels = cameraPanMotion.data();
+    lighting::Rgbd cameraPanned{};
+    if (!render(50, true, nullptr, false, 0, false, cameraPanned, nullptr,
+                &motionMap, 10.0) ||
+        !check(getTemporalStats(temporalStats) &&
+                   temporalStats.reused > 10000 &&
+                   temporalStats.samples ==
+                       static_cast<uint64_t>(VK_RENDER_WIDTH) *
+                           VK_RENDER_HEIGHT,
+               "L13 camera motion reprojection",
+               "motion vectors did not reproject stable surfaces"))
+        return false;
+    const uint64_t cameraReused = temporalStats.reused;
+
+    const auto resetKeyPasses = [&](uint64_t frameId) {
+        lighting::Rgbd output{};
+        VoodkaEnhancedTemporalLightingStatsV1 stats{};
+        return render(frameId, true, nullptr, false, 0, false, output,
+                      nullptr, &motionMap) &&
+               getTemporalStats(stats) && stats.history_valid == 1 &&
+               stats.reused == 0 && stats.frame_key_reset > 0;
+    };
+    motionMap.pixels = zeroMotion.data();
+    ++lightingFrame.scene_revision;
+    if (!check(resetKeyPasses(51),
+               "L13 scene revision reset",
+               "scene revision did not reject prior history"))
+        return false;
+    ++material.revision;
+    if (!check(resetKeyPasses(52),
+               "L13 material revision reset",
+               "material revision did not reject prior history"))
+        return false;
+    ++direct.revision;
+    ++lightingFrame.lighting_revision;
+    if (!check(resetKeyPasses(53),
+               "L13 light revision reset",
+               "light revision did not reject prior history"))
+        return false;
+    ++motionMap.environment_revision;
+    if (!check(resetKeyPasses(54),
+               "L13 environment revision reset",
+               "environment revision did not reject prior history"))
+        return false;
+    ++motionMap.caller_epoch;
+    if (!check(resetKeyPasses(55),
+               "L13 caller epoch reset",
+               "caller epoch did not reject prior history"))
+        return false;
+
+    setVgaPalette();
+    if (!check(resetKeyPasses(56),
+               "L13 palette epoch reset",
+               "palette epoch did not reject prior history"))
+        return false;
+    setGrayPalette();
+    if (!check(resetKeyPasses(57),
+               "L13 restored palette epoch reset",
+               "restored palette epoch did not reject prior history"))
+        return false;
+
+    VoodkaEnhancedTemporalLightingSettingsV1 changedTemporalSettings =
+        temporalEnabled;
+    changedTemporalSettings.maximum_history_weight = 0.75f;
+    if (!vk_enhanced_configure_temporal_lighting_v1(
+            &changedTemporalSettings))
+        return false;
+    lighting::Rgbd changedSettingsRadiance{};
+    if (!render(58, true, nullptr, false, 0, false,
+                changedSettingsRadiance, nullptr, &motionMap) ||
+        !check(getTemporalStats(temporalStats) &&
+                   temporalStats.reused == 0 &&
+                   temporalStats.history_valid == 1,
+               "L13 settings change invalidates history",
+               "changing the temporal profile reused incompatible history"))
+        return false;
+
+    if (!vk_enhanced_reset_temporal_lighting_v1()) return false;
+    lighting::Rgbd resetRadiance{};
+    if (!render(59, true, nullptr, false, 0, false, resetRadiance, nullptr,
+                &motionMap) ||
+        !check(getTemporalStats(temporalStats) &&
+                   temporalStats.history_valid == 1 &&
+                   temporalStats.reused == 0,
+               "L13 explicit history reset",
+               "explicit reset allowed prior history to contribute"))
+        return false;
+
+    lighting::Rgbd noMotionMapRadiance{};
+    if (!render(60, true, nullptr, false, 0, false,
+                noMotionMapRadiance, nullptr) ||
+        !check(getTemporalStats(temporalStats) &&
+                   temporalStats.history_valid == 0 &&
+                   temporalStats.samples == 0,
+               "L13 missing motion map reset",
+               "a frame without motion data retained temporal history"))
+        return false;
+    lighting::Rgbd afterMissingMap{};
+    if (!render(61, true, nullptr, false, 0, false,
+                afterMissingMap, nullptr, &motionMap) ||
+        !check(getTemporalStats(temporalStats) &&
+                   temporalStats.reused == 0 &&
+                   nearRgb(noMotionMapRadiance, afterMissingMap, 1.0e-6),
+               "L13 no-history recovery",
+               "history contributed after a missing motion-map frame"))
+        return false;
+    std::printf(
+        "[enhanced_renderer] L13 temporal: static reused=%llu/%llu "
+        "resolve disabled/enabled p50=%.3f/%.3f ms enabled max=%.3f ms "
+        "history=%llu bytes camera-reuse=%llu\n",
+        static_cast<unsigned long long>(staticReused),
+        static_cast<unsigned long long>(VK_RENDER_WIDTH) * VK_RENDER_HEIGHT,
+        nonTemporalResolveNanoseconds[
+            nonTemporalResolveNanoseconds.size() / 2u] / 1.0e6,
+        temporalResolveNanoseconds[temporalResolveNanoseconds.size() / 2u] /
+            1.0e6,
+        temporalResolveNanoseconds.back() / 1.0e6,
+        static_cast<unsigned long long>(temporalHistoryBytes),
+        static_cast<unsigned long long>(cameraReused));
     return true;
 }
 

@@ -24,6 +24,7 @@
 #include "../engine/core/render/environment_lighting.h"
 #include "../engine/core/render/lighting_math.h"
 #include "../engine/core/render/surface_mapping_math.h"
+#include "../engine/core/render/temporal_lighting.h"
 #include "../engine/core/render/triangle_bvh.h"
 #include "render_resource_adapter.h"
 #include "scene_geometry_policy.h"
@@ -78,6 +79,8 @@ namespace lightingMath = voodka::render::lighting;
 namespace environmentLighting = voodka::render::lighting;
 namespace ambientOcclusion = voodka::render::lighting;
 namespace rayShadows = voodka::render::shadows;
+namespace temporalLighting =
+    voodka::engine::render::temporal_lighting;
 static_assert(sizeof(lightingMath::SurfaceMapBinding) == 112);
 
 using voodka::enhanced::GeneratedMipCache;
@@ -195,6 +198,8 @@ constexpr double kAreaRaySampleCoordinates[16][2] = {
 constexpr uint64_t kSpriteBatchParallelPixelThreshold = 32768;
 constexpr size_t kSpriteBatchParallelCommandThreshold = 8;
 constexpr size_t kMaximumRendererFrameMemoryBytes = 96u * 1024u * 1024u;
+constexpr uint64_t kFnv1a64OffsetBasis = 14695981039346656037ull;
+constexpr uint64_t kFnv1a64Prime = 1099511628211ull;
 constexpr int kPerspectiveBlockSize = 2;
 constexpr uint32_t kMaterialTimingSampleMask = 127;
 constexpr uint32_t kAdaptiveRefinementGrid = 16;
@@ -213,6 +218,20 @@ uint64_t mixRaySampleSeed(uint64_t value) noexcept {
     value ^= value >> 27;
     value *= 0x94d049bb133111ebull;
     return value ^ (value >> 31);
+}
+
+uint64_t hashRevisionWord(uint64_t hash, uint64_t value) noexcept {
+    for (uint32_t byte = 0; byte < sizeof(value); ++byte) {
+        hash ^= static_cast<uint8_t>(value >> (byte * 8u));
+        hash *= kFnv1a64Prime;
+    }
+    return hash;
+}
+
+uint64_t hashRevisionFloat(uint64_t hash, float value) noexcept {
+    uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    return hashRevisionWord(hash, bits);
 }
 
 double raySampleOffset(uint64_t seed) noexcept {
@@ -345,7 +364,9 @@ struct LightingPrimitiveAttributes {
     LightingAttributeVertex vertex[3]{};
     double cameraDepthScaleToMeters = 1.0;
     uint32_t materialIndex = 0;
+    uint64_t instanceId = 0;
     uint64_t primitiveId = 0;
+    uint64_t geometryRevision = 0;
 };
 
 struct PreparedLightingLight {
@@ -1290,6 +1311,13 @@ public:
         return hasLastStats_ ? 1u : 0u;
     }
 
+    uint32_t getLastTemporalLightingStats(
+        VoodkaEnhancedTemporalLightingStatsV1* stats) const {
+        if (!stats || !hasLastTemporalLightingStats_) return 0;
+        *stats = lastTemporalLightingStats_;
+        return 1;
+    }
+
     uint32_t getLastDepthStats(VoodkaEnhancedDepthStatsV1* stats) const {
         if (!stats || !hasLastDepthStats_) return 0;
         *stats = lastDepthStats_;
@@ -1671,6 +1699,10 @@ public:
         discardPendingLegacySprites();
         sceneFrameContractActive_ = false;
         lightingFrameActive_ = false;
+        temporalMotionMapBound_ = false;
+        temporalFrameProcessed_ = false;
+        temporalFrameStats_ = {};
+        temporalRowStats_.fill(temporalLighting::Stats{});
         shadowLightIndex_ = kNoLightingInput;
         shadowMapActive_ = false;
         rayShadowLightActive_ = false;
@@ -2270,6 +2302,21 @@ public:
         if (width_ == 0 || height_ == 0 ||
             sampleCount / width_ != height_)
             return 0;
+        const bool visibilityRasterSupported =
+            visibilityBufferRasterConfigurationSupported();
+        const bool temporalHistoryRequired =
+            temporalLightingSettings_.enabled != 0 &&
+            requestedLightingOpaqueMode_ ==
+                VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER &&
+            visibilityRasterSupported &&
+            activeAAMode_ == VK_ENHANCED_AA_NONE && rasterScale_ == 1 &&
+            width_ == frame_->width && height_ == frame_->height;
+        size_t temporalHistorySampleCount = 0;
+        if (temporalHistoryRequired) {
+            if (sampleCount > std::numeric_limits<size_t>::max() / 2u)
+                return 0;
+            temporalHistorySampleCount = sampleCount * 2u;
+        }
         size_t refinementCount = 0;
         if (activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
             const size_t logicalPixels =
@@ -2296,6 +2343,8 @@ public:
             storage.lightingPreparedLights, frame->light_count);
         storage.lightingHdrSamples = std::max(
             storage.lightingHdrSamples, sampleCount);
+        storage.temporalHistorySamples = std::max(
+            storage.temporalHistorySamples, temporalHistorySampleCount);
         size_t shadowSampleCount = 0;
         uint32_t shadowMapCount = 0;
         if (selectedShadowLight != kNoLightingInput &&
@@ -2322,8 +2371,6 @@ public:
         }
         storage.refinementHdrSamples = std::max(
             storage.refinementHdrSamples, refinementCount);
-        const bool visibilityRasterSupported =
-            visibilityBufferRasterConfigurationSupported();
         if (requestedLightingOpaqueMode_ ==
                 VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER &&
             visibilityRasterSupported)
@@ -2418,6 +2465,10 @@ public:
                 lightingMath::prewarmGgxLtcTable();
             lightingHdrSamples_.resize(sampleCount);
             refinementHdrSamples_.resize(refinementCount);
+            if (temporalHistoryRequired) {
+                temporalHistory_[0].resize(sampleCount);
+                temporalHistory_[1].resize(sampleCount);
+            }
             if (requestedLightingOpaqueMode_ ==
                     VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER &&
                 visibilityRasterSupported)
@@ -2439,6 +2490,11 @@ public:
             lightingPreparedLights_.clear();
             lightingHdrSamples_.clear();
             refinementHdrSamples_.clear();
+            if (temporalHistoryRequired) {
+                for (auto& buffer : temporalHistory_)
+                    std::vector<temporalLighting::HistoryPixel>().swap(buffer);
+                invalidateTemporalHistory();
+            }
             return 0;
         }
         if (!frameStorageWithinBudget(currentFrameStoragePlan())) {
@@ -2449,6 +2505,11 @@ public:
             lightingPreparedLights_.clear();
             lightingHdrSamples_.clear();
             refinementHdrSamples_.clear();
+            if (temporalHistoryRequired) {
+                for (auto& buffer : temporalHistory_)
+                    std::vector<temporalLighting::HistoryPixel>().swap(buffer);
+                invalidateTemporalHistory();
+            }
             return 0;
         }
 
@@ -2627,6 +2688,125 @@ public:
             return 0;
         lightingGtaoSettings_ = *settings;
         return 1;
+    }
+
+    uint32_t configureTemporalLightingV1(
+        const VoodkaEnhancedTemporalLightingSettingsV1* settings) {
+        if (activeFrame_ || !settings ||
+            vk_enhanced_lighting_validate_temporal_settings_v1(settings) !=
+                VK_ENHANCED_LIGHTING_VALID)
+            return 0;
+        const bool unchanged =
+            temporalLightingSettings_.enabled == settings->enabled &&
+            temporalLightingSettings_.maximum_history_length ==
+                settings->maximum_history_length &&
+            temporalLightingSettings_.maximum_history_weight ==
+                settings->maximum_history_weight &&
+            temporalLightingSettings_.absolute_depth_tolerance_m ==
+                settings->absolute_depth_tolerance_m &&
+            temporalLightingSettings_.relative_depth_tolerance ==
+                settings->relative_depth_tolerance &&
+            temporalLightingSettings_.minimum_normal_dot ==
+                settings->minimum_normal_dot &&
+            temporalLightingSettings_.maximum_motion_pixels ==
+                settings->maximum_motion_pixels;
+        if (unchanged) return 1;
+        temporalLightingSettings_ = *settings;
+        temporalMotionMapBound_ = false;
+        temporalMotionMap_ = {};
+        invalidateTemporalHistory();
+        if (settings->enabled == 0) {
+            for (auto& buffer : temporalHistory_)
+                std::vector<temporalLighting::HistoryPixel>().swap(buffer);
+            temporalHistoryMetadata_ = {};
+            temporalHistoryReadIndex_ = 0;
+            lastTemporalLightingStats_ = {};
+            lastTemporalLightingStats_.struct_size =
+                sizeof(lastTemporalLightingStats_);
+            lastTemporalLightingStats_.version =
+                VK_ENHANCED_TEMPORAL_LIGHTING_STATS_VERSION_1;
+            hasLastTemporalLightingStats_ = false;
+        }
+        return 1;
+    }
+
+    uint32_t setTemporalMotionMapV1(
+        VoodkaRenderWorkerContext* worker,
+        const VoodkaEnhancedTemporalMotionMapV1* motionMap) {
+        if (!activeFrame_ || worker != worker_ || !lightingFrameActive_ ||
+            temporalLightingSettings_.enabled == 0 || !motionMap ||
+            !commands_.empty() || !lightingInputs_.empty() ||
+            requestedLightingOpaqueMode_ !=
+                VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER ||
+            !visibilityBufferRasterConfigurationSupported() ||
+            activeAAMode_ != VK_ENHANCED_AA_NONE || rasterScale_ != 1 ||
+            !frame_ || width_ != frame_->width || height_ != frame_->height ||
+            motionMap->width != frame_->width ||
+            motionMap->height != frame_->height ||
+            vk_enhanced_lighting_validate_temporal_motion_map_v1(motionMap) !=
+                VK_ENHANCED_LIGHTING_VALID)
+            return 0;
+        temporalMotionMap_ = *motionMap;
+        temporalMotionMapBound_ = true;
+        return 1;
+    }
+
+    uint32_t resetTemporalLighting() {
+        if (activeFrame_) return 0;
+        invalidateTemporalHistory();
+        temporalFrameStats_ = {};
+        publishTemporalLightingStats(false);
+        return 1;
+    }
+
+    void invalidateTemporalHistory() noexcept {
+        for (temporalLighting::HistoryMetadata& metadata :
+             temporalHistoryMetadata_)
+            metadata.valid = 0;
+    }
+
+    uint64_t temporalHistoryAllocatedBytes() const noexcept {
+        const size_t first = temporalHistory_[0].capacity();
+        const size_t second = temporalHistory_[1].capacity();
+        if (first > std::numeric_limits<size_t>::max() - second)
+            return std::numeric_limits<uint64_t>::max();
+        const size_t samples = first + second;
+        if (samples > std::numeric_limits<uint64_t>::max() /
+                          sizeof(temporalLighting::HistoryPixel))
+            return std::numeric_limits<uint64_t>::max();
+        return static_cast<uint64_t>(samples) *
+               sizeof(temporalLighting::HistoryPixel);
+    }
+
+    void publishTemporalLightingStats(bool historyValid) noexcept {
+        lastTemporalLightingStats_ = {};
+        lastTemporalLightingStats_.struct_size =
+            sizeof(lastTemporalLightingStats_);
+        lastTemporalLightingStats_.version =
+            VK_ENHANCED_TEMPORAL_LIGHTING_STATS_VERSION_1;
+        lastTemporalLightingStats_.enabled =
+            temporalLightingSettings_.enabled;
+        lastTemporalLightingStats_.history_valid = historyValid ? 1u : 0u;
+        lastTemporalLightingStats_.samples = temporalFrameStats_.samples;
+        lastTemporalLightingStats_.reused = temporalFrameStats_.reused;
+        lastTemporalLightingStats_.invalid_current =
+            temporalFrameStats_.invalid_current;
+        lastTemporalLightingStats_.frame_key_reset =
+            temporalFrameStats_.frame_key_reset;
+        lastTemporalLightingStats_.motion_rejected =
+            temporalFrameStats_.motion_rejected;
+        lastTemporalLightingStats_.out_of_bounds =
+            temporalFrameStats_.out_of_bounds;
+        lastTemporalLightingStats_.identity_rejected =
+            temporalFrameStats_.identity_rejected;
+        lastTemporalLightingStats_.depth_rejected =
+            temporalFrameStats_.depth_rejected;
+        lastTemporalLightingStats_.normal_rejected =
+            temporalFrameStats_.normal_rejected;
+        lastTemporalLightingStats_.history_bytes =
+            temporalHistoryAllocatedBytes();
+        hasLastTemporalLightingStats_ =
+            temporalLightingSettings_.enabled != 0;
     }
 
     uint32_t preloadLightingEnvironmentTablesV1() {
@@ -3418,6 +3598,9 @@ public:
                                 ? RendererClock::now()
                                 : RendererClock::time_point{};
                             resolveToLogicalFramebuffer();
+                            if (lightingFailure_.load(
+                                    std::memory_order_relaxed))
+                                fallbackAll();
                             if (statsEnabled_)
                                 frameTimingStats_.resolve_wall_ns =
                                     elapsedNanoseconds(resolveStart,
@@ -3428,6 +3611,16 @@ public:
             } catch (...) {
                 fallbackAll();
             }
+        }
+        if (temporalLightingSettings_.enabled != 0) {
+            if (!temporalFrameProcessed_) {
+                invalidateTemporalHistory();
+                temporalFrameStats_ = {};
+                temporalFrameProcessed_ = true;
+            }
+            publishTemporalLightingStats(
+                temporalHistoryMetadata_[temporalHistoryReadIndex_].valid ==
+                1);
         }
         finalizeRayShadowStats();
         expectedIndexedReady_ = false;
@@ -3567,6 +3760,8 @@ public:
         sceneFrameContractActive_ = false;
         lightingFrameActive_ = false;
         visibilityBufferActive_ = false;
+        temporalMotionMapBound_ = false;
+        temporalMotionMap_ = {};
         frame_ = nullptr;
         worker_ = nullptr;
         backbuffer_ = nullptr;
@@ -4943,6 +5138,7 @@ private:
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
         size_t lightingSampleCapture = 0;
 #endif
+        size_t temporalHistorySamples = 0;
     };
 
     enum class TriangleBoundsResult {
@@ -4999,7 +5195,15 @@ private:
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
             testLightingSamples_.capacity(),
 #endif
+            temporalHistoryCapacitySamples(),
         };
+    }
+
+    size_t temporalHistoryCapacitySamples() const noexcept {
+        const size_t first = temporalHistory_[0].capacity();
+        const size_t second = temporalHistory_[1].capacity();
+        return first > std::numeric_limits<size_t>::max() - second
+            ? std::numeric_limits<size_t>::max() : first + second;
     }
 
     size_t frameMemoryBudgetBytes() const {
@@ -5066,6 +5270,8 @@ private:
             {plan.lightingSampleCapture,
              sizeof(VoodkaEnhancedLightingSampleTestV1)},
 #endif
+            {plan.temporalHistorySamples,
+             sizeof(temporalLighting::HistoryPixel)},
             {generatedMipCacheBytes, sizeof(uint8_t)},
             {rayShadowBvh_.storageBytes(), sizeof(uint8_t)},
             {includeTileReserve ? static_cast<size_t>(kMaximumTileCount) : 0u,
@@ -6733,8 +6939,12 @@ private:
                     lightingCommand->cameraDepthScaleToMeters;
                 lightingAttributes.materialIndex =
                     lightingCommand->triangle.material_index;
+                lightingAttributes.instanceId =
+                    lightingCommand->triangle.instance_id;
                 lightingAttributes.primitiveId =
                     lightingCommand->triangle.primitive_id;
+                lightingAttributes.geometryRevision =
+                    lightingCommand->triangle.geometry_revision;
                 orientationArea = edgeFunction(
                     p.vertex[0], p.vertex[1], p.vertex[2].x, p.vertex[2].y);
             }
@@ -10625,9 +10835,131 @@ private:
             }, true);
     }
 
+    temporalLighting::FrameKey makeTemporalLightingFrameKey() const noexcept {
+        uint64_t materialRevision = hashRevisionWord(
+            kFnv1a64OffsetBasis, lightingMaterials_.size());
+        for (const VoodkaEnhancedLightingMaterialV1& material :
+             lightingMaterials_) {
+            materialRevision = hashRevisionWord(materialRevision,
+                                                material.stable_id);
+            materialRevision = hashRevisionWord(materialRevision,
+                                                material.revision);
+        }
+        uint64_t lightingRevision = hashRevisionWord(
+            kFnv1a64OffsetBasis, lightingFrame_.lighting_revision);
+        lightingRevision = hashRevisionWord(lightingRevision,
+                                            lightingLights_.size());
+        for (const VoodkaEnhancedLightingLightV1& light : lightingLights_) {
+            lightingRevision = hashRevisionWord(lightingRevision,
+                                                light.stable_id);
+            lightingRevision = hashRevisionWord(lightingRevision,
+                                                light.revision);
+        }
+        lightingRevision = hashRevisionWord(
+            lightingRevision, lightingFrame_.depth.space);
+        lightingRevision = hashRevisionWord(
+            lightingRevision, lightingFrame_.depth.compare);
+        lightingRevision = hashRevisionFloat(
+            lightingRevision, lightingFrame_.depth.near_m);
+        lightingRevision = hashRevisionFloat(
+            lightingRevision, lightingFrame_.depth.far_m);
+        lightingRevision = hashRevisionFloat(
+            lightingRevision, lightingFrame_.depth.constant_bias_m);
+        lightingRevision = hashRevisionFloat(
+            lightingRevision, lightingFrame_.depth.slope_bias_scale);
+        lightingRevision = hashRevisionFloat(
+            lightingRevision, lightingFrame_.depth.max_bias_m);
+        lightingRevision = hashRevisionWord(
+            lightingRevision, lightingGtaoSettings_.enabled);
+        lightingRevision = hashRevisionWord(
+            lightingRevision, lightingGtaoSettings_.sample_count);
+        lightingRevision = hashRevisionFloat(
+            lightingRevision, lightingGtaoSettings_.radius_m);
+        lightingRevision = hashRevisionFloat(
+            lightingRevision, lightingGtaoSettings_.intensity);
+        lightingRevision = hashRevisionFloat(
+            lightingRevision, lightingGtaoSettings_.bias_m);
+        lightingRevision = hashRevisionFloat(
+            lightingRevision, lightingGtaoSettings_.depth_sigma_m);
+        lightingRevision = hashRevisionFloat(
+            lightingRevision, lightingGtaoSettings_.normal_power);
+        lightingRevision = hashRevisionWord(
+            lightingRevision, shadowSettings_.map_width);
+        lightingRevision = hashRevisionWord(
+            lightingRevision, shadowSettings_.map_height);
+        lightingRevision = hashRevisionWord(
+            lightingRevision, shadowUseDirectionalCascades_ ? 1u : 0u);
+        lightingRevision = hashRevisionWord(
+            lightingRevision, shadowSettings_.directional_cascade_count);
+        lightingRevision = hashRevisionWord(
+            lightingRevision, shadowSettings_.pcf_radius_texels);
+        lightingRevision = hashRevisionFloat(
+            lightingRevision, shadowSettings_.cascade_split_lambda);
+        lightingRevision = hashRevisionFloat(
+            lightingRevision, shadowSettings_.cascade_overlap_fraction);
+        lightingRevision = hashRevisionFloat(
+            lightingRevision, shadowSettings_.directional_padding_m);
+        lightingRevision = hashRevisionFloat(
+            lightingRevision, shadowSettings_.spot_near_m);
+        lightingRevision = hashRevisionWord(
+            lightingRevision, rayShadowSettings_.enabled);
+        lightingRevision = hashRevisionWord(
+            lightingRevision, rayShadowSettings_.maximum_area_samples);
+        lightingRevision = hashRevisionWord(
+            lightingRevision, rayShadowSettings_.maximum_rays_per_tile);
+        return {frame_->width,
+                frame_->height,
+                lightingFrame_.scene_revision,
+                materialRevision,
+                lightingRevision,
+                paletteQuantizer_.paletteEpoch(),
+                temporalMotionMap_.environment_revision,
+                temporalMotionMap_.caller_epoch};
+    }
+
+    temporalLighting::Settings currentTemporalLightingSettings() const noexcept {
+        return {temporalLightingSettings_.maximum_history_length,
+                temporalLightingSettings_.maximum_history_weight,
+                temporalLightingSettings_.absolute_depth_tolerance_m,
+                temporalLightingSettings_.relative_depth_tolerance,
+                temporalLightingSettings_.minimum_normal_dot,
+                temporalLightingSettings_.maximum_motion_pixels};
+    }
+
     void resolveLightingToLogicalFramebuffer() {
         const auto& linearPalette = paletteQuantizer_.linearPaletteQ16();
-        forEachLogicalResolveRow([this, &linearPalette](uint32_t y) {
+        bool temporalActive =
+            temporalLightingSettings_.enabled != 0 &&
+            temporalMotionMapBound_ && visibilityBufferActive_ &&
+            activeAAMode_ == VK_ENHANCED_AA_NONE && rasterScale_ == 1 &&
+            width_ == frame_->width && height_ == frame_->height &&
+            temporalHistory_[0].size() >=
+                static_cast<size_t>(frame_->width) * frame_->height &&
+            temporalHistory_[1].size() >=
+                static_cast<size_t>(frame_->width) * frame_->height;
+        temporalLighting::FrameKey temporalKey{};
+        temporalLighting::FrameContext temporalContext{};
+        uint32_t temporalWriteIndex = 0;
+        if (temporalActive) {
+            temporalKey = makeTemporalLightingFrameKey();
+            temporalWriteIndex = 1u - temporalHistoryReadIndex_;
+            temporalActive = temporalLighting::prepareFrame(
+                temporalHistory_[temporalHistoryReadIndex_].data(),
+                temporalHistory_[temporalHistoryReadIndex_].size(),
+                &temporalHistoryMetadata_[temporalHistoryReadIndex_],
+                temporalKey, currentTemporalLightingSettings(),
+                temporalContext);
+        }
+        temporalFrameStats_ = {};
+        temporalRowStats_.fill(temporalLighting::Stats{});
+        if (!temporalActive && temporalLightingSettings_.enabled != 0)
+            invalidateTemporalHistory();
+
+        forEachLogicalResolveRow([this, &linearPalette, temporalActive,
+                                  &temporalContext,
+                                  temporalWriteIndex](uint32_t y) {
+            temporalLighting::Stats& rowTemporalStats =
+                temporalRowStats_[y];
             for (uint32_t x = 0; x < frame_->width; ++x) {
                 const size_t logicalPixel =
                     static_cast<size_t>(y) * frame_->width + x;
@@ -10673,6 +11005,71 @@ private:
                     }
                 }
 
+                if (temporalActive) {
+                    temporalLighting::CurrentPixel current{};
+                    const size_t pixel =
+                        static_cast<size_t>(y) * pitch_ + x;
+                    ambientOcclusion::GtaoSurfacePoint surface{};
+                    double inverseDepth = 0.0;
+                    if (makeGtaoSurfaceFromVisibility(
+                            pixel, surface, inverseDepth) &&
+                        surface.valid != 0 &&
+                        pixel < visibilitySamples_.size()) {
+                        const VisibilitySample& visibility =
+                            visibilitySamples_[pixel];
+                        if (visibility.preparedPrimitiveIndex <
+                            prepared_.size()) {
+                            const PreparedPrimitive& primitive =
+                                prepared_[visibility.preparedPrimitiveIndex];
+                            if (primitive.lightingAttributeIndex <
+                                lightingAttributes_.size()) {
+                                const LightingPrimitiveAttributes& attributes =
+                                    lightingAttributes_[
+                                        primitive.lightingAttributeIndex];
+                                current.valid = 1;
+                                current.instance_id = attributes.instanceId;
+                                current.primitive_id = attributes.primitiveId;
+                                current.geometry_revision =
+                                    attributes.geometryRevision;
+                                current.view_depth_m = surface.view_depth_m;
+                                std::copy_n(surface.normal_world, 3,
+                                            current.normal_world);
+                            }
+                        }
+                    }
+                    const uint8_t* motionRow =
+                        reinterpret_cast<const uint8_t*>(
+                            temporalMotionMap_.pixels) +
+                        static_cast<size_t>(y) *
+                            temporalMotionMap_.row_stride_bytes;
+                    VoodkaEnhancedTemporalMotionV1 motion{};
+                    std::memcpy(&motion,
+                                motionRow + static_cast<size_t>(x) *
+                                    sizeof(motion),
+                                sizeof(motion));
+                    std::copy_n(motion.motion_to_previous_pixels, 2,
+                                current.motion_to_previous_pixels);
+                    for (uint32_t channel = 0; channel < 3; ++channel)
+                        current.radiance_linear_rgb[channel] =
+                            static_cast<float>(radianceSum[channel] /
+                                               sampleCount);
+                    temporalLighting::ResolvedPixel temporalResolved{};
+                    temporalLighting::HistoryPixel& nextHistory =
+                        temporalHistory_[temporalWriteIndex][logicalPixel];
+                    if (temporalLighting::processPixelAccumulate(
+                            temporalContext, current, x, y, temporalResolved,
+                            nextHistory, rowTemporalStats) !=
+                        temporalLighting::Result::Success) {
+                        lightingFailure_.store(true,
+                                               std::memory_order_relaxed);
+                    } else {
+                        for (uint32_t channel = 0; channel < 3; ++channel)
+                            radianceSum[channel] =
+                                temporalResolved.radiance_linear_rgb[channel] *
+                                sampleCount;
+                    }
+                }
+
                 uint32_t mappedLinearQ16[3]{};
                 for (uint32_t channel = 0; channel < 3; ++channel) {
                     const double average = radianceSum[channel] / sampleCount;
@@ -10700,6 +11097,29 @@ private:
                 }
             }
         });
+        if (temporalLightingSettings_.enabled != 0) {
+            temporalFrameProcessed_ = true;
+            if (temporalActive &&
+                !lightingFailure_.load(std::memory_order_relaxed)) {
+                temporalHistoryMetadata_[temporalWriteIndex].key = temporalKey;
+                temporalHistoryMetadata_[temporalWriteIndex].valid = 1;
+                temporalHistoryReadIndex_ = temporalWriteIndex;
+            } else {
+                invalidateTemporalHistory();
+            }
+            for (uint32_t y = 0; y < frame_->height; ++y) {
+                const temporalLighting::Stats& row = temporalRowStats_[y];
+                temporalFrameStats_.samples += row.samples;
+                temporalFrameStats_.reused += row.reused;
+                temporalFrameStats_.invalid_current += row.invalid_current;
+                temporalFrameStats_.frame_key_reset += row.frame_key_reset;
+                temporalFrameStats_.motion_rejected += row.motion_rejected;
+                temporalFrameStats_.out_of_bounds += row.out_of_bounds;
+                temporalFrameStats_.identity_rejected += row.identity_rejected;
+                temporalFrameStats_.depth_rejected += row.depth_rejected;
+                temporalFrameStats_.normal_rejected += row.normal_rejected;
+            }
+        }
     }
 
     // Resolve boundary: indexed/RGBA output and AA resolve consume the private
@@ -11036,6 +11456,21 @@ private:
         sizeof(VoodkaEnhancedLightingGtaoSettingsV1),
         VK_ENHANCED_LIGHTING_GTAO_SETTINGS_VERSION_1,
         0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {0, 0, 0}};
+    VoodkaEnhancedTemporalLightingSettingsV1 temporalLightingSettings_{
+        sizeof(VoodkaEnhancedTemporalLightingSettingsV1),
+        VK_ENHANCED_TEMPORAL_LIGHTING_SETTINGS_VERSION_1,
+        0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0};
+    VoodkaEnhancedTemporalMotionMapV1 temporalMotionMap_{};
+    bool temporalMotionMapBound_ = false;
+    bool temporalFrameProcessed_ = false;
+    std::array<temporalLighting::HistoryMetadata, 2>
+        temporalHistoryMetadata_{};
+    uint32_t temporalHistoryReadIndex_ = 0;
+    temporalLighting::Stats temporalFrameStats_{};
+    std::array<temporalLighting::Stats, kLogicalHeight>
+        temporalRowStats_{};
+    VoodkaEnhancedTemporalLightingStatsV1 lastTemporalLightingStats_{};
+    bool hasLastTemporalLightingStats_ = false;
     ambientOcclusion::GtaoSettings gtaoSettings_{};
     VoodkaEnhancedShadowSettingsV2 shadowSettings_{
         sizeof(VoodkaEnhancedShadowSettingsV2),
@@ -11142,6 +11577,8 @@ private:
     std::vector<uint16_t> refinementWorkingColor_;
     std::vector<LightingHdrSample> lightingHdrSamples_;
     std::vector<LightingHdrSample> refinementHdrSamples_;
+    std::array<std::vector<temporalLighting::HistoryPixel>, 2>
+        temporalHistory_{};
     std::vector<float> refinementDepth_;
     std::vector<uint32_t> tileCounts_;
     std::vector<uint32_t> tileOffsets_;
@@ -11725,6 +12162,26 @@ extern "C" uint32_t vk_enhanced_set_lighting_occlusion_maps_v1(
 extern "C" uint32_t vk_enhanced_configure_lighting_gtao_v1(
     const VoodkaEnhancedLightingGtaoSettingsV1* settings) {
     return g_renderer.configureLightingGtaoV1(settings);
+}
+
+extern "C" uint32_t vk_enhanced_configure_temporal_lighting_v1(
+    const VoodkaEnhancedTemporalLightingSettingsV1* settings) {
+    return g_renderer.configureTemporalLightingV1(settings);
+}
+
+extern "C" uint32_t vk_enhanced_set_temporal_motion_map_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaEnhancedTemporalMotionMapV1* motion_map) {
+    return g_renderer.setTemporalMotionMapV1(worker, motion_map);
+}
+
+extern "C" uint32_t vk_enhanced_reset_temporal_lighting_v1(void) {
+    return g_renderer.resetTemporalLighting();
+}
+
+extern "C" uint32_t vk_enhanced_get_last_temporal_lighting_stats_v1(
+    VoodkaEnhancedTemporalLightingStatsV1* stats) {
+    return g_renderer.getLastTemporalLightingStats(stats);
 }
 
 extern "C" uint32_t vk_enhanced_preload_lighting_environment_tables_v1(void) {

@@ -901,6 +901,22 @@ target_link_libraries(ambient_occlusion_selftest PRIVATE
     voodka_engine_render_geometry voodka_engine_render)
 add_test(NAME renderer_lighting.ao COMMAND ambient_occlusion_selftest)
 
+# Temporal shadow/indirect reuse validates motion reprojection, stable
+# primitive identity, disocclusion rejection, revision resets and range parity.
+add_executable(temporal_lighting_selftest
+    tools/validate/temporal_lighting_selftest.cpp)
+target_include_directories(temporal_lighting_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(temporal_lighting_selftest PRIVATE
+    voodka_engine_render_geometry voodka_engine_render)
+add_test(NAME renderer_lighting.temporal COMMAND temporal_lighting_selftest)
+add_executable(temporal_lighting_bench
+    tools/validate/temporal_lighting_bench.cpp)
+target_include_directories(temporal_lighting_bench PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(temporal_lighting_bench PRIVATE
+    voodka_engine_render_geometry voodka_engine_render)
+
 # CPU triangle visibility acceleration is validated against its scalar
 # brute-force oracle, including static reuse and dynamic refit transitions.
 add_executable(triangle_bvh_selftest

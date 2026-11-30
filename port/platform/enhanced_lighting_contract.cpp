@@ -445,6 +445,82 @@ extern "C" uint32_t vk_enhanced_lighting_validate_gtao_settings_v1(
     return VK_ENHANCED_LIGHTING_VALID;
 }
 
+extern "C" uint32_t vk_enhanced_lighting_validate_temporal_settings_v1(
+    const VoodkaEnhancedTemporalLightingSettingsV1* settings) {
+    if (!settings)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (settings->struct_size != sizeof(*settings))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (settings->version != VK_ENHANCED_TEMPORAL_LIGHTING_SETTINGS_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (settings->reserved != 0)
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if (settings->enabled > 1)
+        return VK_ENHANCED_LIGHTING_INVALID_ENUM;
+    if (settings->enabled == 0) {
+        return settings->maximum_history_length == 0 &&
+                       settings->maximum_history_weight == 0.0f &&
+                       settings->absolute_depth_tolerance_m == 0.0f &&
+                       settings->relative_depth_tolerance == 0.0f &&
+                       settings->minimum_normal_dot == 0.0f &&
+                       settings->maximum_motion_pixels == 0.0f
+                   ? VK_ENHANCED_LIGHTING_VALID
+                   : VK_ENHANCED_LIGHTING_INCONSISTENT;
+    }
+    if (!finite(settings->maximum_history_weight) ||
+        !finite(settings->absolute_depth_tolerance_m) ||
+        !finite(settings->relative_depth_tolerance) ||
+        !finite(settings->minimum_normal_dot) ||
+        !finite(settings->maximum_motion_pixels))
+        return VK_ENHANCED_LIGHTING_NON_FINITE;
+    if (settings->maximum_history_length == 0 ||
+        settings->maximum_history_length >
+            VK_ENHANCED_TEMPORAL_MAX_HISTORY_LENGTH ||
+        !within(settings->maximum_history_weight, 0.0, 1.0) ||
+        settings->maximum_history_weight >= 1.0f ||
+        !within(settings->absolute_depth_tolerance_m, 0.0,
+                VK_ENHANCED_LIGHTING_MAX_WORLD_METERS) ||
+        !within(settings->relative_depth_tolerance, 0.0, 1.0) ||
+        settings->relative_depth_tolerance >= 1.0f ||
+        !within(settings->minimum_normal_dot, -1.0, 1.0) ||
+        !within(settings->maximum_motion_pixels, 0.001,
+                VK_ENHANCED_TEMPORAL_MAX_MOTION_PIXELS))
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
+extern "C" uint32_t vk_enhanced_lighting_validate_temporal_motion_map_v1(
+    const VoodkaEnhancedTemporalMotionMapV1* motionMap) {
+    if (!motionMap)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (motionMap->struct_size != sizeof(*motionMap))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (motionMap->version != VK_ENHANCED_TEMPORAL_MOTION_MAP_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (motionMap->reserved != 0)
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if (!motionMap->pixels || motionMap->width == 0 ||
+        motionMap->height == 0 ||
+        motionMap->width > VK_ENHANCED_DATA_TEXTURE_MAX_DIMENSION ||
+        motionMap->height > VK_ENHANCED_DATA_TEXTURE_MAX_DIMENSION)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    const uint64_t minimumStride =
+        static_cast<uint64_t>(motionMap->width) *
+        sizeof(VoodkaEnhancedTemporalMotionV1);
+    if (motionMap->row_stride_bytes < minimumStride ||
+        (motionMap->row_stride_bytes % alignof(float)) != 0)
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (motionMap->row_stride_bytes >
+        std::numeric_limits<uint64_t>::max() / motionMap->height)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    const uint64_t requiredBytes =
+        static_cast<uint64_t>(motionMap->row_stride_bytes) *
+        motionMap->height;
+    if (motionMap->byte_length < requiredBytes)
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
 extern "C" uint32_t vk_enhanced_lighting_validate_data_texture_v1(
     const VoodkaEnhancedDataTextureViewV1* texture,
     uint32_t expectedFormat) {

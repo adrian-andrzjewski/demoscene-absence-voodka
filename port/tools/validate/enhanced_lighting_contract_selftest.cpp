@@ -82,6 +82,14 @@ static_assert(sizeof(VoodkaEnhancedLightingOcclusionMapV1) ==
 static_assert(offsetof(VoodkaEnhancedLightingOcclusionMapV1, texture) == 32);
 static_assert(sizeof(VoodkaEnhancedLightingGtaoSettingsV1) ==
               VK_ENHANCED_LIGHTING_GTAO_SETTINGS_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedTemporalLightingSettingsV1) ==
+              VK_ENHANCED_TEMPORAL_LIGHTING_SETTINGS_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedTemporalMotionV1) ==
+              VK_ENHANCED_TEMPORAL_MOTION_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedTemporalMotionMapV1) ==
+              VK_ENHANCED_TEMPORAL_MOTION_MAP_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedTemporalLightingStatsV1) ==
+              VK_ENHANCED_TEMPORAL_LIGHTING_STATS_V1_SIZE);
 
 namespace {
 
@@ -394,6 +402,44 @@ void testOcclusionAndGtaoValidation() {
     malformedSettings.bias_m = malformedSettings.radius_m;
     CHECK(vk_enhanced_lighting_validate_gtao_settings_v1(
               &malformedSettings) == VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+
+    VoodkaEnhancedTemporalLightingSettingsV1 temporalSettings{};
+    temporalSettings.struct_size = sizeof(temporalSettings);
+    temporalSettings.version =
+        VK_ENHANCED_TEMPORAL_LIGHTING_SETTINGS_VERSION_1;
+    CHECK(vk_enhanced_lighting_validate_temporal_settings_v1(
+              &temporalSettings) == VK_ENHANCED_LIGHTING_VALID);
+    temporalSettings.enabled = 1;
+    temporalSettings.maximum_history_length = 8;
+    temporalSettings.maximum_history_weight = 0.875f;
+    temporalSettings.absolute_depth_tolerance_m = 0.01f;
+    temporalSettings.relative_depth_tolerance = 0.01f;
+    temporalSettings.minimum_normal_dot = 0.85f;
+    temporalSettings.maximum_motion_pixels = 64.0f;
+    CHECK(vk_enhanced_lighting_validate_temporal_settings_v1(
+              &temporalSettings) == VK_ENHANCED_LIGHTING_VALID);
+    VoodkaEnhancedTemporalLightingSettingsV1 badTemporalSettings =
+        temporalSettings;
+    badTemporalSettings.maximum_history_weight = 1.0f;
+    CHECK(vk_enhanced_lighting_validate_temporal_settings_v1(
+              &badTemporalSettings) == VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+
+    VoodkaEnhancedTemporalMotionV1 motion[4]{};
+    VoodkaEnhancedTemporalMotionMapV1 motionMap{};
+    motionMap.struct_size = sizeof(motionMap);
+    motionMap.version = VK_ENHANCED_TEMPORAL_MOTION_MAP_VERSION_1;
+    motionMap.width = 2;
+    motionMap.height = 2;
+    motionMap.row_stride_bytes = 2 * sizeof(motion[0]);
+    motionMap.pixels = motion;
+    motionMap.byte_length = sizeof(motion);
+    motionMap.environment_revision = 3;
+    motionMap.caller_epoch = 7;
+    CHECK(vk_enhanced_lighting_validate_temporal_motion_map_v1(
+              &motionMap) == VK_ENHANCED_LIGHTING_VALID);
+    motionMap.row_stride_bytes = sizeof(motion[0]);
+    CHECK(vk_enhanced_lighting_validate_temporal_motion_map_v1(
+              &motionMap) == VK_ENHANCED_LIGHTING_INVALID_SIZE);
 }
 
 void testDepthValidation() {

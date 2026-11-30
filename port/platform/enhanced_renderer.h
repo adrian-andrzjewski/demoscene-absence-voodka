@@ -906,6 +906,17 @@ uint32_t vk_enhanced_set_lighting_occlusion_maps_v1(
  * depth-tested visibility-buffer mode for the current frame. */
 uint32_t vk_enhanced_configure_lighting_gtao_v1(
     const VoodkaEnhancedLightingGtaoSettingsV1* settings);
+/* Temporal history is opt-in. It adds two preflighted history buffers and
+ * requires a visibility frame plus a caller-owned motion map. Settings change
+ * only outside an active frame; disabling or explicit reset drops history. */
+uint32_t vk_enhanced_configure_temporal_lighting_v1(
+    const VoodkaEnhancedTemporalLightingSettingsV1* settings);
+uint32_t vk_enhanced_set_temporal_motion_map_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaEnhancedTemporalMotionMapV1* motion_map);
+uint32_t vk_enhanced_reset_temporal_lighting_v1(void);
+uint32_t vk_enhanced_get_last_temporal_lighting_stats_v1(
+    VoodkaEnhancedTemporalLightingStatsV1* stats);
 /* Opt-in linear HDR material resolve. The renderer validates and copies the
  * frame arrays and resolve controls before any geometry is submitted. Opaque
  * frames support one directional or spot shadow map. */
