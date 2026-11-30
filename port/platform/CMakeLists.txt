@@ -80,6 +80,7 @@ set(VOODKA_REFERENCE_SOURCES
     bridge.cpp
     enhanced_renderer.cpp
     enhanced_lighting_contract.cpp
+    enhanced_shadow_map.cpp
     enhanced_generated_mip_builder.cpp
     enhanced_scene_frame_contract.cpp
     enhanced_palette_quantizer.cpp

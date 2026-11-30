@@ -873,9 +873,13 @@ enum {
  * lighting triangles; unsupported frames safely use forward-plus. */
 uint32_t vk_enhanced_set_lighting_opaque_mode_v1(
     VoodkaRenderWorkerContext* worker, uint32_t mode);
+/* Configure the opt-in one-map directional/spot shadow path. Settings persist
+ * across frames and must be changed outside an active frame. */
+uint32_t vk_enhanced_configure_lighting_shadows_v1(
+    const VoodkaEnhancedShadowSettingsV1* settings);
 /* Opt-in linear HDR material resolve. The renderer validates and copies the
- * frame arrays and resolve controls before any geometry is submitted. L5
- * supports opaque materials and one unshadowed directional light. */
+ * frame arrays and resolve controls before any geometry is submitted. Opaque
+ * frames support one directional or spot shadow map. */
 uint32_t vk_enhanced_set_lighting_frame_v1(
     VoodkaRenderWorkerContext* worker,
     const VoodkaEnhancedLightingFrameV1* frame,
@@ -951,12 +955,39 @@ typedef struct VoodkaEnhancedVisibilityBufferStatsTestV1 {
     uint64_t visible_fragments;
     uint64_t visibility_bytes;
 } VoodkaEnhancedVisibilityBufferStatsTestV1;
+enum {
+    VK_ENHANCED_SHADOW_MAP_STATS_TEST_VERSION_1 = 1,
+    VK_ENHANCED_SHADOW_CACHE_INVALID_TEST = 1,
+    VK_ENHANCED_SHADOW_CACHE_LIGHT_TEST = 2,
+    VK_ENHANCED_SHADOW_CACHE_SCENE_TEST = 3,
+    VK_ENHANCED_SHADOW_CACHE_CASTER_TEST = 4,
+    VK_ENHANCED_SHADOW_CACHE_SETTINGS_TEST = 5,
+    VK_ENHANCED_SHADOW_CACHE_DYNAMIC_TEST = 6,
+};
+typedef struct VoodkaEnhancedShadowMapStatsTestV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t map_width;
+    uint32_t map_height;
+    uint32_t shadow_enabled;
+    uint32_t cache_hit;
+    uint32_t invalidation_reason;
+    uint32_t reserved;
+    uint64_t source_triangles;
+    uint64_t clipped_triangles;
+    uint64_t rasterized_triangles;
+    uint64_t depth_writes;
+    uint64_t map_bytes;
+    uint64_t build_wall_ns;
+} VoodkaEnhancedShadowMapStatsTestV1;
 #if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 extern "C" {
 uint32_t vk_enhanced_benchmark_get_lighting_tile_list_stats(
     VoodkaEnhancedLightingTileListStatsTestV1* stats);
 uint32_t vk_enhanced_benchmark_get_visibility_buffer_stats(
     VoodkaEnhancedVisibilityBufferStatsTestV1* stats);
+uint32_t vk_enhanced_benchmark_get_shadow_map_stats(
+    VoodkaEnhancedShadowMapStatsTestV1* stats);
 int vk_enhanced_set_lighting_brute_force_for_benchmark(int enabled);
 }
 #endif
@@ -985,6 +1016,8 @@ uint32_t vk_enhanced_test_get_lighting_tile_list_stats(
     VoodkaEnhancedLightingTileListStatsTestV1* stats);
 uint32_t vk_enhanced_test_get_visibility_buffer_stats(
     VoodkaEnhancedVisibilityBufferStatsTestV1* stats);
+uint32_t vk_enhanced_test_get_shadow_map_stats(
+    VoodkaEnhancedShadowMapStatsTestV1* stats);
 uint32_t vk_enhanced_test_get_lighting_tile_list_for_pixel(
     uint32_t x, uint32_t y, uint32_t* light_indices,
     uint32_t light_index_capacity, uint32_t* light_count);
@@ -998,6 +1031,7 @@ static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
                        position_world_m) == 8);
 static_assert(sizeof(VoodkaEnhancedLightingTileListStatsTestV1) == 48);
 static_assert(sizeof(VoodkaEnhancedVisibilityBufferStatsTestV1) == 48);
+static_assert(sizeof(VoodkaEnhancedShadowMapStatsTestV1) == 80);
 static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
                        normal_world) == 20);
 static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,

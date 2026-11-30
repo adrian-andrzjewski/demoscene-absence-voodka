@@ -5,6 +5,7 @@
 #include "demo_render_contract.h"
 #include "demo_compatibility_abi.h"
 #include "lighting_math.h"
+#include "enhanced_shadow_map.h"
 
 #include <algorithm>
 #include <array>
@@ -1971,8 +1972,10 @@ bool testPerspectiveLightingAttributes() {
     return true;
 }
 
-bool writeLightingChartCapture(const VoodkaEnhancedRgbaFrameV1& rgba) {
-    const char* path = std::getenv("VOODKA_LIGHTING_CAPTURE_PATH");
+bool writeLightingChartCapture(
+    const VoodkaEnhancedRgbaFrameV1& rgba,
+    const char* environmentVariable = "VOODKA_LIGHTING_CAPTURE_PATH") {
+    const char* path = std::getenv(environmentVariable);
     if (!path || !*path) return true;
     constexpr uint32_t kBitmapHeaderBytes = 54;
     constexpr uint32_t kBitmapDibHeaderBytes = 40;
@@ -2281,6 +2284,490 @@ bool testLinearHdrDirectionalLighting() {
         return false;
     std::printf("[enhanced_renderer] L5 HDR color chart: %llu primitives, %u samples, directional GGX oracle and sRGB resolve passed\n",
                 static_cast<unsigned long long>(stats.primitive_count), 3u);
+    return true;
+}
+
+bool testShadowMapMathFixtures() {
+    using voodka::enhanced::shadows::BuildStats;
+    using voodka::enhanced::shadows::View;
+    const VoodkaEnhancedShadowSettingsV1 settings{
+        sizeof(VoodkaEnhancedShadowSettingsV1),
+        VK_ENHANCED_SHADOW_SETTINGS_VERSION_1,
+        256, 256, 1.0f, 1.0f, {0, 0}};
+    const auto makeTriangle = [](const std::array<std::array<float, 3>, 3>& p,
+                                 uint64_t id) {
+        VoodkaEnhancedLightingTriangleV1 triangle{};
+        triangle.struct_size = sizeof(triangle);
+        triangle.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+        triangle.instance_id = 1;
+        triangle.primitive_id = id;
+        triangle.geometry_revision = 1;
+        for (size_t vertex = 0; vertex < 3; ++vertex)
+            for (size_t axis = 0; axis < 3; ++axis)
+                triangle.vertex[vertex].position_world_m[axis] =
+                    p[vertex][axis];
+        return triangle;
+    };
+    const std::array<std::array<float, 3>, 4> receiver{{
+        {{-10.0f, -10.0f, 0.0f}}, {{10.0f, -10.0f, 0.0f}},
+        {{10.0f, 10.0f, 0.0f}}, {{-10.0f, 10.0f, 0.0f}},
+    }};
+    std::vector<VoodkaEnhancedLightingTriangleV1> triangles{
+        makeTriangle({receiver[0], receiver[1], receiver[2]}, 1),
+        makeTriangle({receiver[0], receiver[2], receiver[3]}, 2),
+        makeTriangle({{{-0.5f, -2.0f, 10.0f},
+                       {0.5f, -2.0f, 10.0f},
+                       {0.0f, 2.0f, 10.0f}}}, 3)};
+    VoodkaEnhancedLightingLightV1 directional{};
+    directional.type = VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL;
+    directional.direction_world[2] = -1.0f;
+    std::vector<float> depth(
+        static_cast<size_t>(settings.map_width) * settings.map_height);
+    View view{};
+    BuildStats stats{};
+    if (!check(voodka::enhanced::shadows::buildMap(
+                   triangles.data(), sizeof(triangles[0]), triangles.size(),
+                   directional, settings, depth.data(), depth.size(), view,
+                   stats) && view.valid && stats.depth_writes > 0,
+               "directional shadow raster setup",
+               "the clipped D32 map failed to fit or rasterize its thin caster"))
+        return false;
+    bool visible = true;
+    const double receiverNormal[3]{0.0, 0.0, 1.0};
+    const auto sampleAt = [&](const double position[3], double biasMeters) {
+        return voodka::enhanced::shadows::sampleVisible(
+            view, depth.data(), depth.size(), position, receiverNormal,
+            biasMeters, 0.0, biasMeters, visible);
+    };
+    const double receiverCenter[3]{0.0, 0.0, 0.0};
+    const double outsideThinCaster[3]{0.45, 0.0, 0.0};
+    const double outsideReceiver[3]{13.0, 0.0, 0.0};
+    if (!check(sampleAt(receiverCenter, 0.0) && !visible,
+               "thin directional caster",
+               "the sub-meter caster did not block the center receiver sample") ||
+        !check(sampleAt(outsideThinCaster, 0.0) && visible,
+               "grazing edge receiver",
+               "a sample outside the thin caster footprint was incorrectly shadowed") ||
+        !check(sampleAt(outsideReceiver, 0.0) && visible,
+               "shadow map border receiver",
+               "an out-of-map receiver was not treated as lit"))
+        return false;
+
+    std::vector<VoodkaEnhancedLightingTriangleV1> coplanar{
+        makeTriangle({receiver[0], receiver[1], receiver[2]}, 4),
+        makeTriangle({receiver[0], receiver[2], receiver[3]}, 5)};
+    if (!check(voodka::enhanced::shadows::buildMap(
+                   coplanar.data(), sizeof(coplanar[0]), coplanar.size(),
+                   directional, settings, depth.data(), depth.size(), view,
+                   stats) &&
+                   sampleAt(receiverCenter, 0.0) && visible,
+               "coplanar D32 comparison",
+               "equal metric depths did not resolve as visible"))
+        return false;
+
+    const std::array<std::array<float, 3>, 4> largeReceiver{{
+        {{-400.0f, -240.0f, 0.0f}}, {{400.0f, -240.0f, 0.0f}},
+        {{400.0f, 240.0f, 0.0f}}, {{-400.0f, 240.0f, 0.0f}},
+    }};
+    std::vector<VoodkaEnhancedLightingTriangleV1> obliquePlane{
+        makeTriangle({largeReceiver[0], largeReceiver[1], largeReceiver[2]}, 9),
+        makeTriangle({largeReceiver[0], largeReceiver[2], largeReceiver[3]}, 10)};
+    VoodkaEnhancedLightingLightV1 obliqueLight = directional;
+    obliqueLight.direction_world[0] = 0.3f;
+    obliqueLight.direction_world[2] = -0.9539392f;
+    if (!check(voodka::enhanced::shadows::buildMap(
+                   obliquePlane.data(), sizeof(obliquePlane[0]),
+                   obliquePlane.size(), obliqueLight, settings, depth.data(),
+                   depth.size(), view, stats),
+               "oblique receiver shadow map",
+               "the receiver plane failed to build its oblique depth map"))
+        return false;
+    uint64_t unbiasedAcneSamples = 0;
+    uint64_t slopeCorrectedSamples = 0;
+    const uint32_t receiverGridWidth = 401;
+    const uint32_t receiverGridHeight = 241;
+    for (uint32_t y = 0; y < receiverGridHeight; ++y) {
+        for (uint32_t x = 0; x < receiverGridWidth; ++x) {
+            const double point[3]{
+                -398.0 + 1.99 * x, -238.0 + 1.98 * y, 0.0};
+            bool noBiasVisible = true;
+            if (!voodka::enhanced::shadows::sampleVisible(
+                    view, depth.data(), depth.size(), point, receiverNormal,
+                    0.0, 0.0, 0.75, noBiasVisible))
+                return false;
+            if (!noBiasVisible) ++unbiasedAcneSamples;
+            if (!voodka::enhanced::shadows::sampleVisible(
+                    view, depth.data(), depth.size(), point, receiverNormal,
+                    0.02, 1.0, 0.75, visible) || !visible)
+                return false;
+            ++slopeCorrectedSamples;
+        }
+    }
+    if (!check(unbiasedAcneSamples > 0 &&
+                   slopeCorrectedSamples ==
+                       static_cast<uint64_t>(receiverGridWidth) *
+                           receiverGridHeight,
+               "slope-scaled shadow bias",
+               "the texel-footprint bias failed to remove the oblique receiver's self-shadowing"))
+        return false;
+    std::printf("[enhanced_renderer] L8 texel-footprint bias: self-shadowed without slope=%llu/%llu; visible with capped slope=%llu/%llu (max bias 0.75 m)\n",
+                static_cast<unsigned long long>(unbiasedAcneSamples),
+                static_cast<unsigned long long>(receiverGridWidth) *
+                    receiverGridHeight,
+                static_cast<unsigned long long>(slopeCorrectedSamples),
+                static_cast<unsigned long long>(receiverGridWidth) *
+                    receiverGridHeight);
+
+    std::vector<VoodkaEnhancedLightingTriangleV1> spotTriangles{
+        makeTriangle({{{-10.0f, -10.0f, 10.0f},
+                       {10.0f, -10.0f, 10.0f},
+                       {10.0f, 10.0f, 10.0f}}}, 6),
+        makeTriangle({{{-10.0f, -10.0f, 10.0f},
+                       {10.0f, 10.0f, 10.0f},
+                       {-10.0f, 10.0f, 10.0f}}}, 7),
+        makeTriangle({{{-0.5f, -0.5f, 15.0f},
+                       {0.5f, -0.5f, 15.0f},
+                       {0.0f, 0.5f, 15.0f}}}, 8)};
+    VoodkaEnhancedLightingLightV1 spot{};
+    spot.type = VK_ENHANCED_LIGHTING_LIGHT_SPOT;
+    spot.position_world_m[2] = 20.0f;
+    spot.direction_world[2] = -1.0f;
+    spot.range_m = 12.0f;
+    spot.source_radius_m = 0.1f;
+    spot.inner_cone_cos = 0.95f;
+    spot.outer_cone_cos = 0.8f;
+    if (!check(voodka::enhanced::shadows::buildMap(
+                   spotTriangles.data(), sizeof(spotTriangles[0]),
+                   spotTriangles.size(), spot, settings, depth.data(),
+                   depth.size(), view, stats) && view.valid,
+               "spot frustum clipping",
+               "the spot map failed near/far or side-plane clipping"))
+        return false;
+    const double spotReceiver[3]{0.0, 0.0, 10.0};
+    const double beforeNear[3]{0.0, 0.0, 19.5};
+    const double beyondFar[3]{0.0, 0.0, 5.0};
+    const double spotBorder[3]{7.5, 0.0, 10.0};
+    if (!check(sampleAt(spotReceiver, 0.0) && !visible,
+               "spot perspective caster receiver",
+               "the near/far-clipped spot caster did not shadow the receiver") ||
+        !check(sampleAt(beforeNear, 0.0) && visible,
+               "spot near plane",
+               "a receiver before the configured spot near plane was sampled") ||
+        !check(sampleAt(beyondFar, 0.0) && visible,
+               "spot far plane",
+               "a receiver beyond the light range was sampled") ||
+        !check(sampleAt(spotBorder, 0.0) && visible,
+               "spot map border",
+               "a receiver at the spot-frustum border was not treated as lit"))
+        return false;
+
+    std::printf("[enhanced_renderer] L8 shadow-map oracle: thin/grazing/coplanar/border and spot near/far fixtures passed\n");
+    return true;
+}
+
+bool testHardShadowMaps() {
+    if (!testShadowMapMathFixtures()) return false;
+    RendererStatsScope statsScope;
+    setGrayPalette();
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    const VoodkaEnhancedCameraProjectionV1 projection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        VK_RENDER_SCENE_P1, 0,
+        100.0, 100.0, 160.0, 100.0,
+        1.0, 0.0, 1.0, 1000.0};
+    const VoodkaEnhancedShadowSettingsV1 defaultShadowSettings{
+        sizeof(VoodkaEnhancedShadowSettingsV1),
+        VK_ENHANCED_SHADOW_SETTINGS_VERSION_1,
+        512, 512, 5.0f, 0.1f, {0, 0}};
+    const VoodkaEnhancedShadowSettingsV1 testShadowSettings{
+        sizeof(VoodkaEnhancedShadowSettingsV1),
+        VK_ENHANCED_SHADOW_SETTINGS_VERSION_1,
+        256, 256, 5.0f, 0.1f, {0, 0}};
+    struct StateReset {
+        const VoodkaEnhancedShadowSettingsV1& settings;
+        ~StateReset() {
+            vk_enhanced_test_capture_lighting_samples(0);
+            vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
+            vk_enhanced_configure_lighting_shadows_v1(&settings);
+        }
+    } stateReset{defaultShadowSettings};
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0 &&
+                   vk_enhanced_configure_aa_v1(&aaConfig) != 0 &&
+                   vk_enhanced_configure(&config) != 0 &&
+                   vk_enhanced_set_scene_input_mode_v1(
+                       VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) != 0 &&
+                   vk_enhanced_configure_lighting_shadows_v1(
+                       &testShadowSettings) != 0 &&
+                   vk_enhanced_test_capture_lighting_samples(1) != 0,
+               "hard shadow map setup",
+               "renderer, shadow settings, or sample capture configuration failed"))
+        return false;
+
+    constexpr uint8_t kTextureIndex = 30;
+    const std::vector<uint8_t> texture(256u * 256u, kTextureIndex);
+    VoodkaEnhancedLightingMaterialV1 material{};
+    material.struct_size = sizeof(material);
+    material.version = VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1;
+    material.shading_model = VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS;
+    material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
+    material.cull_mode = VK_ENHANCED_LIGHTING_CULL_BACK;
+    material.stable_id = 1;
+    material.revision = 1;
+    material.base_color_linear_rgba[0] = 1.0f;
+    material.base_color_linear_rgba[1] = 1.0f;
+    material.base_color_linear_rgba[2] = 1.0f;
+    material.base_color_linear_rgba[3] = 1.0f;
+    material.roughness_factor = 0.55f;
+    material.index_of_refraction = 1.5f;
+    const std::array<std::array<int32_t, 3>, 8> vertices{{
+        {{-400, -240, 400}}, {{400, -240, 400}},
+        {{400, 240, 400}}, {{-400, 240, 400}},
+        {{-30, -30, 600}}, {{30, -30, 600}},
+        {{30, 30, 600}}, {{-30, 30, 600}},
+    }};
+    constexpr uint32_t triangleIndices[4][3]{
+        {0, 1, 2}, {0, 2, 3}, {4, 5, 6}, {4, 6, 7}};
+    std::array<VoodkaEnhancedLightingMaterialV1, 1> materials{material};
+    VoodkaEnhancedLightingLightV1 light{};
+    light.struct_size = sizeof(light);
+    light.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+    light.type = VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL;
+    light.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+    light.casts_shadow = 1;
+    light.stable_id = 1;
+    light.revision = 1;
+    light.direction_world[2] = -1.0f;
+    light.color_linear_rgb[0] = 1.0f;
+    light.color_linear_rgb[1] = 1.0f;
+    light.color_linear_rgb[2] = 1.0f;
+    light.radiometric_value = 3.0f;
+    VoodkaEnhancedLightingFrameV1 frame{};
+    frame.struct_size = sizeof(frame);
+    frame.version = VK_ENHANCED_LIGHTING_FRAME_VERSION_1;
+    frame.coordinate_system =
+        VK_ENHANCED_LIGHTING_COORD_RH_Y_UP_POSITIVE_Z_FORWARD;
+    frame.world_unit = VK_ENHANCED_LIGHTING_WORLD_UNIT_METER;
+    frame.radiometry = VK_ENHANCED_LIGHTING_RADIOMETRY_SI;
+    frame.material_count = 1;
+    frame.light_count = 1;
+    frame.scene_revision = 1;
+    frame.lighting_revision = 1;
+    frame.materials = materials.data();
+    frame.materials_byte_length = sizeof(materials);
+    frame.lights = &light;
+    frame.lights_byte_length = sizeof(light);
+    frame.depth.struct_size = sizeof(frame.depth);
+    frame.depth.version = VK_ENHANCED_LIGHTING_DEPTH_VERSION_1;
+    frame.depth.space = VK_ENHANCED_LIGHTING_DEPTH_CAMERA_VIEW_METERS;
+    frame.depth.compare = VK_ENHANCED_LIGHTING_DEPTH_COMPARE_LESS_STABLE_ID;
+    frame.depth.near_m = 0.1f;
+    frame.depth.far_m = 1000.0f;
+    frame.depth.constant_bias_m = 0.02f;
+    frame.depth.slope_bias_scale = 1.0f;
+    frame.depth.max_bias_m = 0.75f;
+    VoodkaEnhancedLightingResolveV1 resolve{};
+    resolve.struct_size = sizeof(resolve);
+    resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    resolve.camera_position_world_m[2] = 1000.0f;
+    resolve.exposure_scale = 1.0f;
+    Surface surface(0);
+
+    const auto renderFrame = [&](uint64_t frameId,
+                                 const VoodkaEnhancedLightingLightV1& frameLight,
+                                 uint64_t lightingRevision,
+                                 int32_t casterOffsetX,
+                                 std::vector<uint8_t>& output,
+                                 VoodkaEnhancedShadowMapStatsTestV1& shadowStats,
+                                 VoodkaEnhancedLightingRadianceTestV1& center,
+                                 VoodkaEnhancedLightingRadianceTestV1& shifted,
+                                 bool capture) {
+        frame.frame_id = frameId;
+        frame.lighting_revision = lightingRevision;
+        frame.lights = &frameLight;
+        if (vk_enhanced_begin_scene_input_frame_v1(
+                &surface.frame, surface.worker.get(), &projection) != 2 ||
+            !vk_enhanced_set_lighting_frame_v1(
+                surface.worker.get(), &frame, &resolve))
+            return false;
+        for (uint32_t triangleIndex = 0; triangleIndex < 4;
+             ++triangleIndex) {
+            VoodkaEnhancedTriangleInputV2 camera{};
+            camera.struct_size = sizeof(camera);
+            camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+            VoodkaEnhancedLightingTriangleV1 lighting{};
+            lighting.struct_size = sizeof(lighting);
+            lighting.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+            lighting.material_index = 0;
+            lighting.instance_id = triangleIndex < 2 ? 1u : 2u;
+            lighting.primitive_id = triangleIndex + 1u;
+            lighting.geometry_revision = 1;
+            for (uint32_t corner = 0; corner < 3; ++corner) {
+                const uint32_t vertexIndex =
+                    triangleIndices[triangleIndex][corner];
+                const int32_t x = vertices[vertexIndex][0] +
+                    (vertexIndex >= 4 ? casterOffsetX : 0);
+                const int32_t y = vertices[vertexIndex][1];
+                const int32_t z = vertices[vertexIndex][2];
+                camera.vertex[corner] = {x, y, z, 0};
+                lighting.vertex[corner].position_world_m[0] =
+                    static_cast<float>(x);
+                lighting.vertex[corner].position_world_m[1] =
+                    static_cast<float>(y);
+                lighting.vertex[corner].position_world_m[2] =
+                    static_cast<float>(z);
+                lighting.vertex[corner].normal_world[2] = 1.0f;
+            }
+            VoodkaRenderMaterial renderMaterial{};
+            renderMaterial.texture0 = texture.data();
+            VoodkaRenderTriangle exactTriangle{};
+            exactTriangle.material_index = 0;
+            exactTriangle.flags = 1;
+            vk_enhanced_submit_lighting_triangle_v1(
+                surface.worker.get(), &exactTriangle, &renderMaterial,
+                &camera, &lighting);
+        }
+        vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+        VoodkaEnhancedRgbaFrameV1 rgba{};
+        if (!vk_enhanced_test_get_shadow_map_stats(&shadowStats) ||
+            !vk_enhanced_test_get_lighting_radiance(160, 100, &center) ||
+            !vk_enhanced_test_get_lighting_radiance(200, 100, &shifted) ||
+            !vk_enhanced_take_rgba_frame(&rgba) || !rgba.pixels ||
+            rgba.width != kWidth || rgba.height != kHeight ||
+            !surface.guardsIntact())
+            return false;
+        output.assign(rgba.pixels, rgba.pixels +
+            static_cast<size_t>(rgba.row_stride) * rgba.height);
+        return !capture || writeLightingChartCapture(
+            rgba, "VOODKA_SHADOW_CAPTURE_PATH");
+    };
+
+    std::vector<uint8_t> firstOutput;
+    std::vector<uint8_t> cachedOutput;
+    std::vector<uint8_t> angledOutput;
+    std::vector<uint8_t> movedCasterOutput;
+    std::vector<uint8_t> spotOutput;
+    std::vector<uint8_t> movedSpotOutput;
+    VoodkaEnhancedShadowMapStatsTestV1 firstStats{};
+    VoodkaEnhancedShadowMapStatsTestV1 cachedStats{};
+    VoodkaEnhancedShadowMapStatsTestV1 angledStats{};
+    VoodkaEnhancedShadowMapStatsTestV1 casterStats{};
+    VoodkaEnhancedShadowMapStatsTestV1 spotStats{};
+    VoodkaEnhancedShadowMapStatsTestV1 movedSpotStats{};
+    VoodkaEnhancedLightingRadianceTestV1 center{};
+    VoodkaEnhancedLightingRadianceTestV1 shifted{};
+    if (!renderFrame(1, light, 1, 0, firstOutput, firstStats,
+                     center, shifted, false) ||
+        !check(firstStats.shadow_enabled == 1 && firstStats.cache_hit == 0 &&
+                   firstStats.source_triangles == 4 &&
+                   firstStats.depth_writes > 0 &&
+                   firstStats.map_bytes == 256u * 256u * sizeof(float) &&
+                   center.valid != 0 && shifted.valid != 0 &&
+                   center.radiance_linear_rgb[0] <
+                       shifted.radiance_linear_rgb[0],
+               "directional hard shadow",
+               "the caster did not occlude the receiver or map preflight/statistics were invalid"))
+        return false;
+    if (!renderFrame(2, light, 1, 0, cachedOutput, cachedStats,
+                     center, shifted, false) ||
+        !check(cachedStats.cache_hit == 1 &&
+                   cachedStats.build_wall_ns == 0 &&
+                   firstOutput == cachedOutput,
+               "static shadow cache reuse",
+               "an unchanged static light and caster set did not reuse the identical map"))
+        return false;
+
+    VoodkaEnhancedLightingLightV1 angledLight = light;
+    angledLight.revision = 2;
+    angledLight.direction_world[0] = 0.3f;
+    angledLight.direction_world[2] = -0.9539392f;
+    if (!renderFrame(3, angledLight, 2, 0, angledOutput, angledStats,
+                     center, shifted, true))
+        return false;
+    if (!vk_enhanced_test_get_lighting_radiance(155, 100, &center) ||
+        !vk_enhanced_test_get_lighting_radiance(170, 100, &shifted))
+        return false;
+    if (
+        !check(angledStats.cache_hit == 0 &&
+                   angledStats.invalidation_reason ==
+                       VK_ENHANCED_SHADOW_CACHE_LIGHT_TEST &&
+                   center.radiance_linear_rgb[0] >
+                       shifted.radiance_linear_rgb[0],
+               "directional light movement invalidates shadow map",
+               "a moved light reused stale depth or failed to move the penumbra-free shadow"))
+        return false;
+
+    VoodkaEnhancedLightingLightV1 verticalLight = light;
+    verticalLight.revision = 3;
+    std::vector<uint8_t> verticalOutput;
+    VoodkaEnhancedShadowMapStatsTestV1 verticalStats{};
+    if (!renderFrame(4, verticalLight, 3, 0, verticalOutput,
+                     verticalStats, center, shifted, false))
+        return false;
+    if (!renderFrame(5, verticalLight, 3, 220, movedCasterOutput,
+                     casterStats, center, shifted, false) ||
+        !check(casterStats.cache_hit == 0 &&
+                   casterStats.invalidation_reason ==
+                       VK_ENHANCED_SHADOW_CACHE_CASTER_TEST &&
+                   center.radiance_linear_rgb[0] > 0.0f,
+               "caster movement invalidates shadow map",
+               "the exact world-geometry cache key failed to replace stale caster depth"))
+        return false;
+
+    VoodkaEnhancedLightingLightV1 spotLight{};
+    spotLight.struct_size = sizeof(spotLight);
+    spotLight.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+    spotLight.type = VK_ENHANCED_LIGHTING_LIGHT_SPOT;
+    spotLight.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+    spotLight.casts_shadow = 1;
+    spotLight.stable_id = 2;
+    spotLight.revision = 1;
+    spotLight.position_world_m[2] = 700.0f;
+    spotLight.direction_world[2] = -1.0f;
+    spotLight.color_linear_rgb[0] = 1.0f;
+    spotLight.color_linear_rgb[1] = 1.0f;
+    spotLight.color_linear_rgb[2] = 1.0f;
+    spotLight.radiometric_value = 1000000.0f;
+    spotLight.range_m = 900.0f;
+    spotLight.source_radius_m = 0.1f;
+    spotLight.inner_cone_cos = 0.95f;
+    spotLight.outer_cone_cos = 0.8f;
+    std::vector<uint8_t> spotReferenceOutput;
+    VoodkaEnhancedShadowMapStatsTestV1 spotReferenceStats{};
+    if (!renderFrame(6, spotLight, 4, 0, spotReferenceOutput,
+                     spotReferenceStats, center, shifted, false))
+        return false;
+    if (
+        !check(spotReferenceStats.shadow_enabled == 1 &&
+                   center.radiance_linear_rgb[0] <
+                       shifted.radiance_linear_rgb[0],
+               "spot perspective hard shadow",
+               "the spot projection failed to occlude its receiver"))
+        return false;
+    VoodkaEnhancedLightingLightV1 movedSpot = spotLight;
+    movedSpot.position_world_m[0] = 100.0f;
+    movedSpot.revision = 2;
+    if (!renderFrame(7, movedSpot, 5, 0, movedSpotOutput,
+                     movedSpotStats, center, shifted, false) ||
+        !check(movedSpotStats.cache_hit == 0 &&
+                   movedSpotStats.invalidation_reason ==
+                       VK_ENHANCED_SHADOW_CACHE_LIGHT_TEST &&
+                   center.radiance_linear_rgb[0] > 0.0f,
+               "spot light movement invalidates shadow map",
+               "a moved spot light reused stale depth or the receiver remained occluded"))
+        return false;
+
+    std::printf("[enhanced_renderer] L8 hard shadows: directional/spot compare, static cache hit, and light/caster invalidation passed; map=%llu bytes\n",
+                static_cast<unsigned long long>(firstStats.map_bytes));
     return true;
 }
 
@@ -3301,7 +3788,8 @@ bool runSceneDepthSelfTests() {
            testPerspectiveLightingAttributes() &&
            testLinearHdrDirectionalLighting() &&
            testForwardPlusPointAndSpotLighting() &&
-           testVisibilityBufferLighting();
+           testVisibilityBufferLighting() &&
+           testHardShadowMaps();
 }
 
 bool runLightingAaSelfTests() {

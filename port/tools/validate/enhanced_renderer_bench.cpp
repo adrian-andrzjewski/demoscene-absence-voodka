@@ -545,6 +545,286 @@ bool renderLightingFrame(
     return true;
 }
 
+bool renderShadowBenchmarkFrame(
+    Surface& surface, uint64_t frameId,
+    const VoodkaEnhancedLightingLightV1& light,
+    uint64_t& rgbaChecksum,
+    VoodkaEnhancedShadowMapStatsTestV1& shadowStats,
+    double* elapsedMilliseconds) {
+    const VoodkaEnhancedCameraProjectionV1 projection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        VK_RENDER_SCENE_P1, 0,
+        100.0, 100.0, 160.0, 100.0,
+        1.0, 0.0, 1.0, 1000.0};
+    LARGE_INTEGER start{}, stop{};
+    if (elapsedMilliseconds) QueryPerformanceCounter(&start);
+    if (vk_enhanced_begin_scene_input_frame_v1(
+            &surface.frame, surface.worker.get(), &projection) != 2)
+        return false;
+
+    VoodkaEnhancedLightingMaterialV1 material{};
+    material.struct_size = sizeof(material);
+    material.version = VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1;
+    material.shading_model = VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS;
+    material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
+    material.cull_mode = VK_ENHANCED_LIGHTING_CULL_BACK;
+    material.stable_id = 1;
+    material.revision = 1;
+    material.base_color_linear_rgba[0] = 0.8f;
+    material.base_color_linear_rgba[1] = 0.75f;
+    material.base_color_linear_rgba[2] = 0.65f;
+    material.base_color_linear_rgba[3] = 1.0f;
+    material.roughness_factor = 0.45f;
+    material.index_of_refraction = 1.5f;
+    VoodkaEnhancedLightingFrameV1 lightingFrame{};
+    lightingFrame.struct_size = sizeof(lightingFrame);
+    lightingFrame.version = VK_ENHANCED_LIGHTING_FRAME_VERSION_1;
+    lightingFrame.coordinate_system =
+        VK_ENHANCED_LIGHTING_COORD_RH_Y_UP_POSITIVE_Z_FORWARD;
+    lightingFrame.world_unit = VK_ENHANCED_LIGHTING_WORLD_UNIT_METER;
+    lightingFrame.radiometry = VK_ENHANCED_LIGHTING_RADIOMETRY_SI;
+    lightingFrame.material_count = 1;
+    lightingFrame.light_count = 1;
+    lightingFrame.frame_id = frameId;
+    lightingFrame.scene_revision = 1;
+    lightingFrame.lighting_revision = 1;
+    lightingFrame.materials = &material;
+    lightingFrame.materials_byte_length = sizeof(material);
+    lightingFrame.lights = &light;
+    lightingFrame.lights_byte_length = sizeof(light);
+    lightingFrame.depth.struct_size = sizeof(lightingFrame.depth);
+    lightingFrame.depth.version = VK_ENHANCED_LIGHTING_DEPTH_VERSION_1;
+    lightingFrame.depth.space = VK_ENHANCED_LIGHTING_DEPTH_CAMERA_VIEW_METERS;
+    lightingFrame.depth.compare =
+        VK_ENHANCED_LIGHTING_DEPTH_COMPARE_LESS_STABLE_ID;
+    lightingFrame.depth.near_m = 0.1f;
+    lightingFrame.depth.far_m = 1000.0f;
+    lightingFrame.depth.constant_bias_m = 0.02f;
+    lightingFrame.depth.slope_bias_scale = 1.0f;
+    lightingFrame.depth.max_bias_m = 0.1f;
+    VoodkaEnhancedLightingResolveV1 resolve{};
+    resolve.struct_size = sizeof(resolve);
+    resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    resolve.camera_position_world_m[2] = 1000.0f;
+    resolve.exposure_scale = 1.0f;
+    if (!vk_enhanced_set_lighting_frame_v1(
+            surface.worker.get(), &lightingFrame, &resolve))
+        return false;
+
+    constexpr std::array<std::array<int32_t, 3>, 8> vertices{{
+        {{-400, -240, 400}}, {{400, -240, 400}},
+        {{400, 240, 400}}, {{-400, 240, 400}},
+        {{-30, -30, 600}}, {{30, -30, 600}},
+        {{30, 30, 600}}, {{-30, 30, 600}},
+    }};
+    constexpr uint32_t triangleIndices[4][3]{
+        {0, 1, 2}, {0, 2, 3}, {4, 5, 6}, {4, 6, 7}};
+    constexpr uint8_t kTextureIndex = 30;
+    std::array<uint8_t, 256u * 256u> texture{};
+    texture.fill(kTextureIndex);
+    VoodkaRenderMaterial renderMaterial{};
+    renderMaterial.texture0 = texture.data();
+    VoodkaRenderTriangle exact{};
+    exact.material_index = 0;
+    exact.flags = 1;
+    for (uint32_t triangleIndex = 0; triangleIndex < 4; ++triangleIndex) {
+        VoodkaEnhancedTriangleInputV2 camera{};
+        camera.struct_size = sizeof(camera);
+        camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+        VoodkaEnhancedLightingTriangleV1 lighting{};
+        lighting.struct_size = sizeof(lighting);
+        lighting.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+        lighting.material_index = 0;
+        lighting.instance_id = triangleIndex < 2 ? 1u : 2u;
+        lighting.primitive_id = triangleIndex + 1u;
+        lighting.geometry_revision = 1;
+        for (uint32_t corner = 0; corner < 3; ++corner) {
+            const auto& position = vertices[triangleIndices[triangleIndex][corner]];
+            camera.vertex[corner] = {
+                position[0], position[1], position[2], 0};
+            lighting.vertex[corner].position_world_m[0] =
+                static_cast<float>(position[0]);
+            lighting.vertex[corner].position_world_m[1] =
+                static_cast<float>(position[1]);
+            lighting.vertex[corner].position_world_m[2] =
+                static_cast<float>(position[2]);
+            lighting.vertex[corner].normal_world[2] = 1.0f;
+        }
+        vk_enhanced_submit_lighting_triangle_v1(
+            surface.worker.get(), &exact, &renderMaterial, &camera, &lighting);
+    }
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    if (elapsedMilliseconds) {
+        QueryPerformanceCounter(&stop);
+        *elapsedMilliseconds = static_cast<double>(stop.QuadPart - start.QuadPart) *
+            1000.0 / static_cast<double>(g_qpcFrequency.QuadPart);
+    }
+    VoodkaEnhancedRgbaFrameV1 rgba{};
+    if (!vk_enhanced_take_rgba_frame(&rgba) || !rgba.pixels ||
+        rgba.width != kWidth || rgba.height != kHeight ||
+        rgba.format != VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB ||
+        !vk_enhanced_benchmark_get_shadow_map_stats(&shadowStats) ||
+        shadowStats.shadow_enabled == 0 || shadowStats.map_bytes == 0)
+        return false;
+    rgbaChecksum = checksum(
+        rgba.pixels, static_cast<size_t>(rgba.row_stride) * rgba.height);
+    return true;
+}
+
+bool measureShadowCache(const char* cpu, uint32_t logicalProcessors) {
+    constexpr uint32_t kWarmupPairs = 3;
+    constexpr uint32_t kMeasuredPairs = 15;
+    constexpr std::array<uint32_t, 2> kWorkerCounts{1, 4};
+    const VoodkaEnhancedShadowSettingsV1 defaults{
+        sizeof(VoodkaEnhancedShadowSettingsV1),
+        VK_ENHANCED_SHADOW_SETTINGS_VERSION_1,
+        512, 512, 5.0f, 0.1f, {0, 0}};
+    const VoodkaEnhancedShadowSettingsV1 settings{
+        sizeof(VoodkaEnhancedShadowSettingsV1),
+        VK_ENHANCED_SHADOW_SETTINGS_VERSION_1,
+        256, 256, 5.0f, 0.1f, {0, 0}};
+    struct StateReset {
+        const VoodkaEnhancedShadowSettingsV1& settings;
+        ~StateReset() {
+            (void)vk_enhanced_configure_lighting_shadows_v1(&settings);
+            (void)vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
+        }
+    } stateReset{defaults};
+    g_colorSpace = VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT;
+    makePalette();
+    if (!vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) ||
+        !vk_enhanced_set_scene_input_mode_v1(
+            VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) ||
+        !vk_enhanced_configure_lighting_shadows_v1(&settings))
+        return false;
+
+    VoodkaEnhancedLightingLightV1 staticLight{};
+    staticLight.struct_size = sizeof(staticLight);
+    staticLight.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+    staticLight.type = VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL;
+    staticLight.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+    staticLight.casts_shadow = 1;
+    staticLight.stable_id = 1;
+    staticLight.revision = 1;
+    staticLight.direction_world[2] = -1.0f;
+    staticLight.color_linear_rgb[0] = 1.0f;
+    staticLight.color_linear_rgb[1] = 0.95f;
+    staticLight.color_linear_rgb[2] = 0.9f;
+    staticLight.radiometric_value = 3.0f;
+    VoodkaEnhancedLightingLightV1 dynamicLight = staticLight;
+    dynamicLight.mobility = VK_ENHANCED_LIGHTING_MOBILITY_DYNAMIC;
+    std::puts("cpu,logical_processors,workers,warmup_pairs,measured_pairs,map_width,map_height,map_bytes,source_triangles,depth_writes,static_hit_p50_ms,static_hit_p95_ms,dynamic_rebuild_p50_ms,dynamic_rebuild_p95_ms,dynamic_shadow_build_p50_ms,static_checksum,dynamic_checksum");
+
+    for (const uint32_t requestedWorkers : kWorkerCounts) {
+        double setupMilliseconds = 0.0;
+        uint32_t effectiveWorkers = 0;
+        if (!configure(1, requestedWorkers, setupMilliseconds, effectiveWorkers,
+                       VK_ENHANCED_AA_NONE, 0))
+            return false;
+        Surface surface;
+        uint64_t frameId = 1;
+        std::vector<double> staticTimes;
+        std::vector<double> dynamicTimes;
+        std::vector<double> buildTimes;
+        staticTimes.reserve(kMeasuredPairs);
+        dynamicTimes.reserve(kMeasuredPairs);
+        buildTimes.reserve(kMeasuredPairs);
+        uint64_t expectedStaticChecksum = 0;
+        uint64_t expectedDynamicChecksum = 0;
+        uint64_t measuredDepthWrites = 0;
+        bool haveStaticChecksum = false;
+        bool haveDynamicChecksum = false;
+        const auto runSample = [&](bool dynamic, double* elapsed,
+                                   uint64_t& outputChecksum,
+                                   VoodkaEnhancedShadowMapStatsTestV1& stats) {
+            if (!dynamic) {
+                // A preceding dynamic frame invalidates the cache. Prime it
+                // outside the timed interval so this sample measures a hit.
+                double ignored = 0.0;
+                uint64_t ignoredChecksum = 0;
+                VoodkaEnhancedShadowMapStatsTestV1 ignoredStats{};
+                if (!renderShadowBenchmarkFrame(
+                        surface, frameId++, staticLight, ignoredChecksum,
+                        ignoredStats, nullptr))
+                    return false;
+            }
+            return renderShadowBenchmarkFrame(
+                surface, frameId++, dynamic ? dynamicLight : staticLight,
+                outputChecksum, stats, elapsed);
+        };
+        for (uint32_t pair = 0; pair < kWarmupPairs + kMeasuredPairs; ++pair) {
+            const bool dynamicFirst = (pair & 1u) != 0;
+            for (uint32_t order = 0; order < 2; ++order) {
+                const bool dynamic = order == 0 ? dynamicFirst : !dynamicFirst;
+                double elapsed = 0.0;
+                uint64_t outputChecksum = 0;
+                VoodkaEnhancedShadowMapStatsTestV1 stats{};
+                if (!runSample(dynamic, &elapsed, outputChecksum, stats)) {
+                    std::fprintf(stderr,
+                        "shadow benchmark render failed: workers=%u pair=%u dynamic=%u\n",
+                        requestedWorkers, pair, dynamic);
+                    return false;
+                }
+                if (dynamic) {
+                    if (stats.cache_hit != 0 || stats.build_wall_ns == 0 ||
+                        stats.source_triangles != 4)
+                        return false;
+                    if (pair >= kWarmupPairs) {
+                        dynamicTimes.push_back(elapsed);
+                        buildTimes.push_back(
+                            static_cast<double>(stats.build_wall_ns) / 1.0e6);
+                        measuredDepthWrites = stats.depth_writes;
+                        if (haveDynamicChecksum &&
+                            outputChecksum != expectedDynamicChecksum)
+                            return false;
+                        expectedDynamicChecksum = outputChecksum;
+                        haveDynamicChecksum = true;
+                    }
+                } else {
+                    if (stats.cache_hit == 0 || stats.build_wall_ns != 0 ||
+                        stats.map_width != settings.map_width ||
+                        stats.map_height != settings.map_height)
+                        return false;
+                    if (pair >= kWarmupPairs) {
+                        staticTimes.push_back(elapsed);
+                        if (haveStaticChecksum &&
+                            outputChecksum != expectedStaticChecksum)
+                            return false;
+                        expectedStaticChecksum = outputChecksum;
+                        haveStaticChecksum = true;
+                    }
+                }
+            }
+            if (pair >= kWarmupPairs && haveStaticChecksum &&
+                haveDynamicChecksum &&
+                expectedStaticChecksum != expectedDynamicChecksum) {
+                std::fprintf(stderr,
+                    "static-cache and dynamic-rebuild output checksums differ\n");
+                return false;
+            }
+        }
+        if (staticTimes.size() != kMeasuredPairs ||
+            dynamicTimes.size() != kMeasuredPairs ||
+            buildTimes.size() != kMeasuredPairs)
+            return false;
+        const double staticMedian = median(staticTimes);
+        const double dynamicMedian = median(dynamicTimes);
+        std::printf("\"%s\",%u,%u,%u,%u,%u,%u,%llu,4,%llu,%.4f,%.4f,%.4f,%.4f,%.4f,%016llx,%016llx\n",
+            cpu, logicalProcessors, requestedWorkers, kWarmupPairs,
+            kMeasuredPairs, settings.map_width, settings.map_height,
+            static_cast<uint64_t>(settings.map_width) * settings.map_height *
+                sizeof(float),
+            static_cast<unsigned long long>(measuredDepthWrites),
+            staticMedian, percentile(staticTimes, 0.95), dynamicMedian,
+            percentile(dynamicTimes, 0.95), median(buildTimes),
+            static_cast<unsigned long long>(expectedStaticChecksum),
+            static_cast<unsigned long long>(expectedDynamicChecksum));
+    }
+    return true;
+}
+
 bool measureLightingRenderer(const char* cpu, uint32_t logicalProcessors) {
     constexpr uint32_t kWarmupFrames = 5;
     constexpr uint32_t kMeasuredFrames = 31;
@@ -2803,6 +3083,7 @@ int main(int argc, char** argv) {
     bool aaBenchmark = false;
     bool lightingOnly = false;
     bool visibilityOnly = false;
+    bool shadowsOnly = false;
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
         if (argument == "--palette-only") {
@@ -2855,6 +3136,8 @@ int main(int argc, char** argv) {
             lightingOnly = true;
         } else if (argument == "--visibility") {
             visibilityOnly = true;
+        } else if (argument == "--shadows") {
+            shadowsOnly = true;
         } else if (argument == "--color-space" && i + 1 < argc) {
             const std::string value = argv[++i];
             if (value == "compatibility")
@@ -2869,7 +3152,7 @@ int main(int argc, char** argv) {
             }
         } else {
             std::fprintf(stderr,
-                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--tile-batch 1|2|4|8] [--palette-only|--mip-cache|--trilinear|--anisotropic|--ewa|--simd|--perspective|--tile-sweep|--output-modes|--aa|--lighting|--visibility]\n");
+                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--tile-batch 1|2|4|8] [--palette-only|--mip-cache|--trilinear|--anisotropic|--ewa|--simd|--perspective|--tile-sweep|--output-modes|--aa|--lighting|--visibility|--shadows]\n");
             return 2;
         }
     }
@@ -2911,6 +3194,20 @@ int main(int argc, char** argv) {
             cpu, systemInfo.dwNumberOfProcessors, buildConfigurationName());
         return measureVisibilityCrossover(
             cpu, systemInfo.dwNumberOfProcessors) ? 0 : 1;
+    }
+    if (shadowsOnly) {
+        SYSTEM_INFO systemInfo{};
+        GetSystemInfo(&systemInfo);
+        char cpu[128]{};
+        cpuBrand(cpu, sizeof(cpu));
+        std::fprintf(stderr,
+            "Enhanced renderer shadow-cache benchmark: CPU=%s logical=%u build=%s "
+            "renderer=enhanced-reference lighting=linear output=RGBA8-sRGB "
+            "audio=disabled warmup_pairs=3 measured_pairs=15 workers=1,4 "
+            "fixture=4 opaque triangles map=256x256 order=alternating "
+            "timing=QPC checksums=static-dynamic-byte-exact\n",
+            cpu, systemInfo.dwNumberOfProcessors, buildConfigurationName());
+        return measureShadowCache(cpu, systemInfo.dwNumberOfProcessors) ? 0 : 1;
     }
     if (paletteOnly) return measurePaletteRebuild() ? 0 : 1;
     if (mipCacheOnly) return measureGeneratedMipCache() ? 0 : 1;

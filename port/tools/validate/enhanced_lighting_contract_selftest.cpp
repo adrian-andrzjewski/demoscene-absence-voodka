@@ -11,6 +11,11 @@ static_assert(sizeof(VoodkaEnhancedLightingDepthV1) ==
               VK_ENHANCED_LIGHTING_DEPTH_V1_SIZE);
 static_assert(offsetof(VoodkaEnhancedLightingDepthV1, near_m) == 16);
 static_assert(offsetof(VoodkaEnhancedLightingDepthV1, reserved) == 40);
+static_assert(sizeof(VoodkaEnhancedShadowSettingsV1) ==
+              VK_ENHANCED_SHADOW_SETTINGS_V1_SIZE);
+static_assert(offsetof(VoodkaEnhancedShadowSettingsV1,
+                       directional_padding_m) == 16);
+static_assert(offsetof(VoodkaEnhancedShadowSettingsV1, reserved) == 24);
 static_assert(sizeof(VoodkaEnhancedLightingMaterialV1) ==
               VK_ENHANCED_LIGHTING_MATERIAL_V1_SIZE);
 static_assert(offsetof(VoodkaEnhancedLightingMaterialV1, stable_id) == 32);
@@ -190,6 +195,36 @@ void testDepthValidation() {
         CHECK(vk_enhanced_lighting_validate_depth_v1(&value) ==
               VK_ENHANCED_LIGHTING_NON_FINITE);
     }
+}
+
+void testShadowSettingsValidation() {
+    VoodkaEnhancedShadowSettingsV1 settings{};
+    settings.struct_size = sizeof(settings);
+    settings.version = VK_ENHANCED_SHADOW_SETTINGS_VERSION_1;
+    settings.map_width = 512;
+    settings.map_height = 256;
+    settings.directional_padding_m = 5.0f;
+    settings.spot_near_m = 0.1f;
+    CHECK(vk_enhanced_lighting_validate_shadow_settings_v1(&settings) ==
+          VK_ENHANCED_LIGHTING_VALID);
+    settings.map_width = VK_ENHANCED_SHADOW_MIN_MAP_DIMENSION - 1u;
+    CHECK(vk_enhanced_lighting_validate_shadow_settings_v1(&settings) ==
+          VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+    settings.map_width = VK_ENHANCED_SHADOW_MAX_MAP_DIMENSION + 1u;
+    CHECK(vk_enhanced_lighting_validate_shadow_settings_v1(&settings) ==
+          VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+    settings.map_width = 512;
+    settings.directional_padding_m = 0.0f;
+    CHECK(vk_enhanced_lighting_validate_shadow_settings_v1(&settings) ==
+          VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+    settings.directional_padding_m = 5.0f;
+    settings.spot_near_m = std::numeric_limits<float>::quiet_NaN();
+    CHECK(vk_enhanced_lighting_validate_shadow_settings_v1(&settings) ==
+          VK_ENHANCED_LIGHTING_NON_FINITE);
+    settings.spot_near_m = 0.1f;
+    settings.reserved[1] = 1;
+    CHECK(vk_enhanced_lighting_validate_shadow_settings_v1(&settings) ==
+          VK_ENHANCED_LIGHTING_RESERVED_NONZERO);
 }
 
 void testMaterialValidation() {
@@ -648,6 +683,7 @@ void testTileLightListBuilder() {
 
 int main() {
     testDepthValidation();
+    testShadowSettingsValidation();
     testMaterialValidation();
     testLightValidation();
     testGeometryValidation();

@@ -9,6 +9,7 @@
 #include "software_sprite_compositor.h"
 #include "enhanced_tile_binner.h"
 #include "enhanced_light_tile_binner.h"
+#include "enhanced_shadow_map.h"
 #include "enhanced_tile_executor.h"
 #include "enhanced_perspective_math.h"
 #include "enhanced_contract_validation.h"
@@ -61,6 +62,7 @@ namespace geometry = voodka::engine::render;
 namespace sceneGeometry = voodka::demo::reference;
 namespace tiles = voodka::enhanced::tiles;
 namespace lightTiles = voodka::enhanced::lights;
+namespace shadowMaps = voodka::enhanced::shadows;
 namespace perspective = voodka::enhanced::perspective;
 namespace contract = voodka::enhanced::contract;
 namespace budget = voodka::enhanced::budget;
@@ -152,6 +154,10 @@ constexpr uint32_t kVisibilityFallbackNone = 0;
 constexpr uint32_t kVisibilityFallbackUnsupported = 1;
 constexpr uint32_t kVisibilityFallbackStorage = 2;
 constexpr int64_t kVisibilityRasterSubpixelScale = 256;
+constexpr uint32_t kDefaultShadowMapWidth = 512;
+constexpr uint32_t kDefaultShadowMapHeight = 512;
+constexpr float kDefaultDirectionalShadowPaddingMeters = 5.0f;
+constexpr float kDefaultSpotShadowNearMeters = 0.1f;
 constexpr uint32_t kSmallestSupportedTileSize = 8;
 constexpr size_t kMaximumTileCount =
     ((static_cast<size_t>(kLogicalWidth) * VK_ENHANCED_MAX_SCALE +
@@ -207,6 +213,28 @@ constexpr uint32_t kNoLightingInput = std::numeric_limits<uint32_t>::max();
 struct LightingCommandInput {
     VoodkaEnhancedLightingTriangleV1 triangle{};
     double cameraDepthScaleToMeters = 1.0;
+};
+
+struct ShadowCasterKey {
+    uint64_t instanceId = 0;
+    uint64_t primitiveId = 0;
+    uint64_t geometryRevision = 0;
+    uint64_t materialId = 0;
+    uint64_t materialRevision = 0;
+    float position[9]{};
+    uint32_t materialCullMode = 0;
+};
+static_assert(sizeof(ShadowCasterKey) == 80);
+
+struct ShadowMapFrameStats {
+    uint32_t mapWidth = 0;
+    uint32_t mapHeight = 0;
+    uint32_t shadowEnabled = 0;
+    uint32_t cacheHit = 0;
+    uint32_t invalidationReason = 0;
+    shadowMaps::BuildStats build{};
+    uint64_t mapBytes = 0;
+    uint64_t buildWallNanoseconds = 0;
 };
 
 struct Command {
@@ -1214,6 +1242,31 @@ public:
         return 1;
     }
 
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+    uint32_t getShadowMapStats(
+        VoodkaEnhancedShadowMapStatsTestV1* stats) const {
+        if (!stats || !hasLastShadowMapStats_) return 0;
+        *stats = {};
+        stats->struct_size = sizeof(*stats);
+        stats->version = VK_ENHANCED_SHADOW_MAP_STATS_TEST_VERSION_1;
+        stats->map_width = lastShadowMapStats_.mapWidth;
+        stats->map_height = lastShadowMapStats_.mapHeight;
+        stats->shadow_enabled = lastShadowMapStats_.shadowEnabled;
+        stats->cache_hit = lastShadowMapStats_.cacheHit;
+        stats->invalidation_reason =
+            lastShadowMapStats_.invalidationReason;
+        stats->source_triangles = lastShadowMapStats_.build.source_triangles;
+        stats->clipped_triangles = lastShadowMapStats_.build.clipped_triangles;
+        stats->rasterized_triangles =
+            lastShadowMapStats_.build.rasterized_triangles;
+        stats->depth_writes = lastShadowMapStats_.build.depth_writes;
+        stats->map_bytes = lastShadowMapStats_.mapBytes;
+        stats->build_wall_ns = lastShadowMapStats_.buildWallNanoseconds;
+        return 1;
+    }
+#endif
+
 #if defined(VOODKA_REFERENCE_BUILD) || \
     defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
@@ -1511,6 +1564,10 @@ public:
         discardPendingLegacySprites();
         sceneFrameContractActive_ = false;
         lightingFrameActive_ = false;
+        shadowLightIndex_ = kNoLightingInput;
+        shadowMapActive_ = false;
+        frameShadowMapStats_ = {};
+        hasLastShadowMapStats_ = false;
         requestedLightingOpaqueMode_ =
             VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS;
         visibilityBufferActive_ = false;
@@ -1942,6 +1999,16 @@ public:
         return 1;
     }
 
+    uint32_t configureLightingShadowsV1(
+        const VoodkaEnhancedShadowSettingsV1* settings) {
+        if (activeFrame_ || !settings ||
+            vk_enhanced_lighting_validate_shadow_settings_v1(settings) !=
+                VK_ENHANCED_LIGHTING_VALID)
+            return 0;
+        shadowSettings_ = *settings;
+        return 1;
+    }
+
     uint32_t setLightingFrameV1(
         VoodkaRenderWorkerContext* worker,
         const VoodkaEnhancedLightingFrameV1* frame,
@@ -1961,10 +2028,24 @@ public:
                 VK_ENHANCED_LIGHTING_ALPHA_OPAQUE)
                 return 0;
         }
+        uint32_t selectedShadowLight = kNoLightingInput;
         for (uint32_t light = 0; light < frame->light_count; ++light) {
             const uint32_t type = frame->lights[light].type;
-            if (frame->lights[light].casts_shadow != 0 ||
-                (type != VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE &&
+            if (frame->lights[light].casts_shadow != 0) {
+                if (selectedShadowLight != kNoLightingInput ||
+                    (type != VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL &&
+                     type != VK_ENHANCED_LIGHTING_LIGHT_SPOT))
+                    return 0;
+                if (type == VK_ENHANCED_LIGHTING_LIGHT_SPOT &&
+                    (!(frame->lights[light].outer_cone_cos > 0.0f) ||
+                     !(frame->lights[light].outer_cone_cos < 1.0f) ||
+                     (frame->lights[light].range_m > 0.0f &&
+                      !(frame->lights[light].range_m >
+                        shadowSettings_.spot_near_m))))
+                    return 0;
+                selectedShadowLight = light;
+            }
+            if ((type != VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE &&
                  type != VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL &&
                  type != VK_ENHANCED_LIGHTING_LIGHT_POINT &&
                  type != VK_ENHANCED_LIGHTING_LIGHT_SPOT))
@@ -1997,6 +2078,17 @@ public:
             storage.lightingPreparedLights, frame->light_count);
         storage.lightingHdrSamples = std::max(
             storage.lightingHdrSamples, sampleCount);
+        size_t shadowSampleCount = 0;
+        if (selectedShadowLight != kNoLightingInput) {
+            const size_t mapWidth = shadowSettings_.map_width;
+            const size_t mapHeight = shadowSettings_.map_height;
+            if (mapWidth == 0 || mapHeight == 0 ||
+                mapWidth > std::numeric_limits<size_t>::max() / mapHeight)
+                return 0;
+            shadowSampleCount = mapWidth * mapHeight;
+            storage.shadowDepthSamples = std::max(
+                storage.shadowDepthSamples, shadowSampleCount);
+        }
         storage.refinementHdrSamples = std::max(
             storage.refinementHdrSamples, refinementCount);
         const bool visibilityRasterSupported =
@@ -2060,6 +2152,8 @@ public:
                     VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER &&
                 visibilityRasterSupported)
                 visibilitySamples_.resize(sampleCount);
+            if (shadowSampleCount != 0)
+                shadowDepth_.resize(shadowSampleCount);
         } catch (...) {
             lightingMaterials_.clear();
             lightingPreparedMaterials_.clear();
@@ -2094,6 +2188,16 @@ public:
         lightingFrame_.lights_byte_length =
             lightingLights_.size() * sizeof(lightingLights_[0]);
         lightingResolve_ = *resolve;
+        shadowLightIndex_ = selectedShadowLight;
+        shadowMapActive_ = false;
+        frameShadowMapStats_ = {};
+        if (selectedShadowLight != kNoLightingInput) {
+            frameShadowMapStats_.mapWidth = shadowSettings_.map_width;
+            frameShadowMapStats_.mapHeight = shadowSettings_.map_height;
+            frameShadowMapStats_.shadowEnabled = 1;
+            frameShadowMapStats_.mapBytes =
+                static_cast<uint64_t>(shadowSampleCount) * sizeof(float);
+        }
         lightingFailure_.store(false, std::memory_order_relaxed);
         lightingFrameActive_ = true;
         return 1;
@@ -2755,7 +2859,8 @@ public:
             try {
                 const auto setupStart = statsEnabled_
                     ? RendererClock::now() : RendererClock::time_point{};
-                if (!preparePrimitives() || !prepareDepthSurface()) {
+                if (!preparePrimitives() || !prepareDepthSurface() ||
+                    !buildLightingShadowMap()) {
                     fallbackAll();
                 } else {
                     activateVisibilityBufferMode();
@@ -2950,6 +3055,8 @@ public:
             lightingTileListStats_.mode != kLightingTileListModeNone;
         lastVisibilityBufferStats_ = frameVisibilityBufferStats_;
         hasLastVisibilityBufferStats_ = lightingFrameActive_;
+        lastShadowMapStats_ = frameShadowMapStats_;
+        hasLastShadowMapStats_ = lightingFrameActive_;
         activeFrame_ = false;
         sceneFrameContractActive_ = false;
         lightingFrameActive_ = false;
@@ -2987,6 +3094,170 @@ private:
         return 1;
     }
 #endif
+
+    static bool sameShadowSettings(
+        const VoodkaEnhancedShadowSettingsV1& a,
+        const VoodkaEnhancedShadowSettingsV1& b) {
+        return a.map_width == b.map_width &&
+               a.map_height == b.map_height &&
+               a.directional_padding_m == b.directional_padding_m &&
+               a.spot_near_m == b.spot_near_m;
+    }
+
+    static bool sameShadowLight(
+        const VoodkaEnhancedLightingLightV1& a,
+        const VoodkaEnhancedLightingLightV1& b) {
+        if (a.type != b.type || a.mobility != b.mobility ||
+            a.casts_shadow != b.casts_shadow || a.stable_id != b.stable_id ||
+            a.revision != b.revision ||
+            a.radiometric_value != b.radiometric_value ||
+            a.range_m != b.range_m || a.source_radius_m != b.source_radius_m ||
+            a.inner_cone_cos != b.inner_cone_cos ||
+            a.outer_cone_cos != b.outer_cone_cos)
+            return false;
+        for (size_t axis = 0; axis < 3; ++axis) {
+            if (a.position_world_m[axis] != b.position_world_m[axis] ||
+                a.direction_world[axis] != b.direction_world[axis] ||
+                a.color_linear_rgb[axis] != b.color_linear_rgb[axis] ||
+                a.axis_u_world[axis] != b.axis_u_world[axis] ||
+                a.axis_v_world[axis] != b.axis_v_world[axis])
+                return false;
+        }
+        return a.area_size_m[0] == b.area_size_m[0] &&
+               a.area_size_m[1] == b.area_size_m[1];
+    }
+
+    ShadowCasterKey makeShadowCasterKey(
+        const LightingCommandInput& input) const {
+        ShadowCasterKey key{};
+        key.instanceId = input.triangle.instance_id;
+        key.primitiveId = input.triangle.primitive_id;
+        key.geometryRevision = input.triangle.geometry_revision;
+        const uint32_t materialIndex = input.triangle.material_index;
+        if (materialIndex < lightingMaterials_.size()) {
+            const VoodkaEnhancedLightingMaterialV1& material =
+                lightingMaterials_[materialIndex];
+            key.materialId = material.stable_id;
+            key.materialRevision = material.revision;
+            key.materialCullMode = material.cull_mode;
+        }
+        for (size_t vertex = 0; vertex < 3; ++vertex)
+            for (size_t axis = 0; axis < 3; ++axis)
+                key.position[vertex * 3u + axis] =
+                    input.triangle.vertex[vertex].position_world_m[axis];
+        return key;
+    }
+
+    bool shadowCasterCacheMatches() const {
+        if (shadowCasterKeys_.size() != lightingInputs_.size()) return false;
+        for (size_t index = 0; index < lightingInputs_.size(); ++index) {
+            const ShadowCasterKey current =
+                makeShadowCasterKey(lightingInputs_[index]);
+            const ShadowCasterKey& cached = shadowCasterKeys_[index];
+            if (current.instanceId != cached.instanceId ||
+                current.primitiveId != cached.primitiveId ||
+                current.geometryRevision != cached.geometryRevision ||
+                current.materialId != cached.materialId ||
+                current.materialRevision != cached.materialRevision ||
+                current.materialCullMode != cached.materialCullMode)
+                return false;
+            for (size_t component = 0; component < 9; ++component)
+                if (current.position[component] !=
+                    cached.position[component])
+                    return false;
+        }
+        return true;
+    }
+
+    uint32_t shadowCacheInvalidationReason() const {
+        if (!shadowCacheValid_) return VK_ENHANCED_SHADOW_CACHE_INVALID_TEST;
+        if (!sameShadowSettings(shadowSettings_, shadowCachedSettings_))
+            return VK_ENHANCED_SHADOW_CACHE_SETTINGS_TEST;
+        if (lightingFrame_.depth.constant_bias_m !=
+                shadowCachedConstantBiasMeters_ ||
+            lightingFrame_.depth.max_bias_m !=
+                shadowCachedMaximumBiasMeters_ ||
+            lightingFrame_.depth.slope_bias_scale !=
+                shadowCachedSlopeBiasScale_)
+            return VK_ENHANCED_SHADOW_CACHE_SETTINGS_TEST;
+        if (shadowLightIndex_ >= lightingLights_.size() ||
+            !sameShadowLight(lightingLights_[shadowLightIndex_],
+                             shadowCachedLight_))
+            return VK_ENHANCED_SHADOW_CACHE_LIGHT_TEST;
+        if (lightingFrame_.scene_revision != shadowCachedSceneRevision_ ||
+            lightingFrame_.lighting_revision !=
+                shadowCachedLightingRevision_)
+            return VK_ENHANCED_SHADOW_CACHE_SCENE_TEST;
+        return shadowCasterCacheMatches()
+            ? 0u : VK_ENHANCED_SHADOW_CACHE_CASTER_TEST;
+    }
+
+    bool buildLightingShadowMap() {
+        shadowMapActive_ = false;
+        if (!lightingFrameActive_ || shadowLightIndex_ == kNoLightingInput)
+            return true;
+        if (shadowLightIndex_ >= lightingLights_.size()) return false;
+        const VoodkaEnhancedLightingLightV1& light =
+            lightingLights_[shadowLightIndex_];
+        frameShadowMapStats_.shadowEnabled = 1;
+        uint32_t invalidationReason =
+            shadowCacheInvalidationReason();
+        if (light.mobility == VK_ENHANCED_LIGHTING_MOBILITY_DYNAMIC)
+            invalidationReason = VK_ENHANCED_SHADOW_CACHE_DYNAMIC_TEST;
+        if (light.mobility == VK_ENHANCED_LIGHTING_MOBILITY_STATIC &&
+            invalidationReason == 0) {
+            frameShadowMapStats_.cacheHit = 1;
+            frameShadowMapStats_.build = shadowCachedBuildStats_;
+            frameShadowMapStats_.mapWidth = shadowView_.width;
+            frameShadowMapStats_.mapHeight = shadowView_.height;
+            shadowMapActive_ = true;
+            return true;
+        }
+
+        frameShadowMapStats_.invalidationReason = invalidationReason;
+        shadowCacheValid_ = false;
+        const size_t requiredSamples =
+            static_cast<size_t>(shadowSettings_.map_width) *
+            shadowSettings_.map_height;
+        if (requiredSamples == 0 || shadowDepth_.size() < requiredSamples)
+            return false;
+        shadowMaps::BuildStats buildStats{};
+        shadowMaps::View view{};
+        const auto buildStart = RendererClock::now();
+        const void* triangleData = lightingInputs_.empty()
+            ? nullptr : static_cast<const void*>(&lightingInputs_[0].triangle);
+        if (!shadowMaps::buildMap(
+                triangleData, sizeof(LightingCommandInput),
+                lightingInputs_.size(), light, shadowSettings_,
+                shadowDepth_.data(), shadowDepth_.size(), view, buildStats))
+            return false;
+        frameShadowMapStats_.buildWallNanoseconds =
+            elapsedNanoseconds(buildStart, RendererClock::now());
+        frameShadowMapStats_.mapWidth = view.width;
+        frameShadowMapStats_.mapHeight = view.height;
+        frameShadowMapStats_.build = buildStats;
+        shadowView_ = view;
+        shadowMapActive_ = true;
+        if (light.mobility == VK_ENHANCED_LIGHTING_MOBILITY_STATIC) {
+            shadowCasterKeys_.clear();
+            for (const LightingCommandInput& input : lightingInputs_)
+                shadowCasterKeys_.push_back(makeShadowCasterKey(input));
+            shadowCachedSceneRevision_ = lightingFrame_.scene_revision;
+            shadowCachedLightingRevision_ =
+                lightingFrame_.lighting_revision;
+            shadowCachedLight_ = light;
+            shadowCachedSettings_ = shadowSettings_;
+            shadowCachedConstantBiasMeters_ =
+                lightingFrame_.depth.constant_bias_m;
+            shadowCachedMaximumBiasMeters_ =
+                lightingFrame_.depth.max_bias_m;
+            shadowCachedSlopeBiasScale_ =
+                lightingFrame_.depth.slope_bias_scale;
+            shadowCachedBuildStats_ = buildStats;
+            shadowCacheValid_ = true;
+        }
+        return true;
+    }
 
     struct PendingLegacySprite {
         bool generic = false;
@@ -3889,6 +4160,8 @@ private:
         size_t rgbaOutput = 0;
         size_t rgbaPostFilterScratch = 0;
         size_t depth = 0;
+        size_t shadowDepthSamples = 0;
+        size_t shadowCasterKeys = 0;
         size_t visibilitySamples = 0;
         size_t coveragePixelFlags = 0;
         size_t adaptiveCandidateFlags = 0;
@@ -3938,6 +4211,8 @@ private:
             rgbaOutput_.capacity(),
             rgbaPostFilterScratch_.capacity(),
             depth_.capacity(),
+            shadowDepth_.capacity(),
+            shadowCasterKeys_.capacity(),
             visibilitySamples_.capacity(),
             coveragePixelFlags_.capacity(),
             adaptiveCandidateFlags_.capacity(),
@@ -3994,6 +4269,8 @@ private:
             {plan.rgbaOutput, sizeof(uint8_t)},
             {plan.rgbaPostFilterScratch, sizeof(uint8_t)},
             {plan.depth, sizeof(float)},
+            {plan.shadowDepthSamples, sizeof(float)},
+            {plan.shadowCasterKeys, sizeof(ShadowCasterKey)},
             {plan.visibilitySamples, sizeof(VisibilitySample)},
             {plan.coveragePixelFlags, sizeof(uint8_t)},
             {plan.adaptiveCandidateFlags, sizeof(uint8_t)},
@@ -4412,6 +4689,26 @@ private:
                 const double radiometricScale =
                     static_cast<double>(light.radiometric_value) *
                     attenuation * spotResponse * normalLightCosine;
+                if (!(radiometricScale > 0.0)) continue;
+                if (light.casts_shadow != 0) {
+                    if (!shadowMapActive_ ||
+                        lightIndex != shadowLightIndex_)
+                        return false;
+                    const double worldPosition[3]{
+                        position.x, position.y, position.z};
+                    const double receiverNormal[3]{
+                        normal.x, normal.y, normal.z};
+                    bool visible = true;
+                    if (!shadowMaps::sampleVisible(
+                            shadowView_, shadowDepth_.data(),
+                            shadowDepth_.size(), worldPosition,
+                            receiverNormal,
+                            lightingFrame_.depth.constant_bias_m,
+                            lightingFrame_.depth.slope_bias_scale,
+                            lightingFrame_.depth.max_bias_m, visible))
+                        return false;
+                    if (!visible) continue;
+                }
                 radiance.r += brdf.r * light.color_linear_rgb[0] *
                               radiometricScale;
                 radiance.g += brdf.g * light.color_linear_rgb[1] *
@@ -4655,20 +4952,41 @@ private:
     bool appendLightingCommandInput(const LightingCommandInput& input,
                                     uint32_t& index) {
         if (lightingInputs_.size() >= kMaximumCommandCapacity) return false;
+        size_t targetInputCapacity = lightingInputs_.capacity();
         if (lightingInputs_.size() == lightingInputs_.capacity()) {
             const size_t required = lightingInputs_.size() + 1;
             const size_t doubled = lightingInputs_.capacity() >
                     kMaximumCommandCapacity / 2
                 ? kMaximumCommandCapacity
                 : lightingInputs_.capacity() * 2;
-            const size_t nextCapacity = std::min(
+            targetInputCapacity = std::min(
                 kMaximumCommandCapacity,
                 std::max({required, doubled, size_t{256}}));
+        }
+        const bool cacheStaticShadow =
+            shadowLightIndex_ != kNoLightingInput &&
+            shadowLightIndex_ < lightingLights_.size() &&
+            lightingLights_[shadowLightIndex_].mobility ==
+                VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+        const size_t targetKeyCapacity = cacheStaticShadow
+            ? std::max(shadowCasterKeys_.capacity(), targetInputCapacity)
+            : shadowCasterKeys_.capacity();
+        const bool growInput =
+            targetInputCapacity > lightingInputs_.capacity();
+        const bool growKeys =
+            targetKeyCapacity > shadowCasterKeys_.capacity();
+        if (growInput || growKeys) {
             FrameStoragePlan storage = currentFrameStoragePlan();
-            storage.lightingInputs = nextCapacity;
+            storage.lightingInputs = std::max(
+                storage.lightingInputs, targetInputCapacity);
+            storage.shadowCasterKeys = std::max(
+                storage.shadowCasterKeys, targetKeyCapacity);
             if (!frameStorageWithinBudget(storage)) return false;
             try {
-                lightingInputs_.reserve(nextCapacity);
+                if (growInput)
+                lightingInputs_.reserve(targetInputCapacity);
+                if (growKeys)
+                    shadowCasterKeys_.reserve(targetKeyCapacity);
             } catch (...) {
                 return false;
             }
@@ -9219,12 +9537,37 @@ private:
     VoodkaEnhancedLightingFrameV1 lightingFrame_{};
     VoodkaEnhancedLightingResolveV1 lightingResolve_{};
     bool lightingFrameActive_ = false;
+    VoodkaEnhancedShadowSettingsV1 shadowSettings_{
+        sizeof(VoodkaEnhancedShadowSettingsV1),
+        VK_ENHANCED_SHADOW_SETTINGS_VERSION_1,
+        kDefaultShadowMapWidth,
+        kDefaultShadowMapHeight,
+        kDefaultDirectionalShadowPaddingMeters,
+        kDefaultSpotShadowNearMeters,
+        {0, 0}};
+    uint32_t shadowLightIndex_ = kNoLightingInput;
+    bool shadowMapActive_ = false;
+    bool shadowCacheValid_ = false;
+    uint64_t shadowCachedSceneRevision_ = 0;
+    uint64_t shadowCachedLightingRevision_ = 0;
+    VoodkaEnhancedLightingLightV1 shadowCachedLight_{};
+    VoodkaEnhancedShadowSettingsV1 shadowCachedSettings_{};
+    float shadowCachedConstantBiasMeters_ = 0.0f;
+    float shadowCachedMaximumBiasMeters_ = 0.0f;
+    float shadowCachedSlopeBiasScale_ = 0.0f;
+    shadowMaps::View shadowView_{};
+    shadowMaps::BuildStats shadowCachedBuildStats_{};
+    ShadowMapFrameStats frameShadowMapStats_{};
+    ShadowMapFrameStats lastShadowMapStats_{};
+    bool hasLastShadowMapStats_ = false;
     uint32_t lightingSampleGeneration_ = 0;
     std::atomic<bool> lightingFailure_{false};
     const voodka::EnhancedFilterKernels* filterKernels_ = nullptr;
     voodka::PerspectivePairKernel perspectivePairKernel_ = nullptr;
     std::vector<Command> commands_;
     std::vector<LightingCommandInput> lightingInputs_;
+    std::vector<ShadowCasterKey> shadowCasterKeys_;
+    std::vector<float> shadowDepth_;
     std::vector<VoodkaEnhancedLightingMaterialV1> lightingMaterials_;
     std::vector<lightingMath::PreparedGgxMaterial>
         lightingPreparedMaterials_;
@@ -9476,6 +9819,11 @@ extern "C" uint32_t vk_enhanced_benchmark_get_visibility_buffer_stats(
     return g_renderer.getVisibilityBufferStatsForBenchmark(stats);
 }
 
+extern "C" uint32_t vk_enhanced_benchmark_get_shadow_map_stats(
+    VoodkaEnhancedShadowMapStatsTestV1* stats) {
+    return g_renderer.getShadowMapStats(stats);
+}
+
 extern "C" int vk_enhanced_set_lighting_brute_force_for_benchmark(
     int enabled) {
     return g_renderer.setLightingBruteForceForBenchmark(enabled);
@@ -9557,6 +9905,11 @@ extern "C" uint32_t vk_enhanced_test_get_lighting_tile_list_stats(
 extern "C" uint32_t vk_enhanced_test_get_visibility_buffer_stats(
     VoodkaEnhancedVisibilityBufferStatsTestV1* stats) {
     return g_renderer.getVisibilityBufferStatsForTesting(stats);
+}
+
+extern "C" uint32_t vk_enhanced_test_get_shadow_map_stats(
+    VoodkaEnhancedShadowMapStatsTestV1* stats) {
+    return g_renderer.getShadowMapStats(stats);
 }
 
 extern "C" uint32_t vk_enhanced_test_get_lighting_tile_list_for_pixel(
@@ -9782,6 +10135,11 @@ extern "C" uint32_t vk_enhanced_set_lighting_frame_v1(
 extern "C" uint32_t vk_enhanced_set_lighting_opaque_mode_v1(
     VoodkaRenderWorkerContext* worker, uint32_t mode) {
     return g_renderer.setLightingOpaqueModeV1(worker, mode);
+}
+
+extern "C" uint32_t vk_enhanced_configure_lighting_shadows_v1(
+    const VoodkaEnhancedShadowSettingsV1* settings) {
+    return g_renderer.configureLightingShadowsV1(settings);
 }
 
 extern "C" uint32_t vk_enhanced_prepare_p2_world_normals_v1(

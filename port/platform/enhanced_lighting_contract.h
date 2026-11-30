@@ -16,6 +16,8 @@ enum {
     VK_ENHANCED_LIGHTING_RESOLVE_V1_SIZE = 40,
     VK_ENHANCED_LIGHTING_DEPTH_VERSION_1 = 1,
     VK_ENHANCED_LIGHTING_DEPTH_V1_SIZE = 48,
+    VK_ENHANCED_SHADOW_SETTINGS_VERSION_1 = 1,
+    VK_ENHANCED_SHADOW_SETTINGS_V1_SIZE = 32,
     VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1 = 1,
     VK_ENHANCED_LIGHTING_MATERIAL_V1_SIZE = 104,
     VK_ENHANCED_LIGHTING_LIGHT_VERSION_1 = 1,
@@ -77,6 +79,8 @@ enum {
 #define VK_ENHANCED_LIGHTING_MAX_IOR 3.0f
 #define VK_ENHANCED_LIGHTING_MIN_EXPOSURE_SCALE 0.000001f
 #define VK_ENHANCED_LIGHTING_MAX_EXPOSURE_SCALE 1000000.0f
+#define VK_ENHANCED_SHADOW_MIN_MAP_DIMENSION 64u
+#define VK_ENHANCED_SHADOW_MAX_MAP_DIMENSION 2048u
 
 typedef struct VoodkaEnhancedLightingDepthV1 {
     uint32_t struct_size;
@@ -91,6 +95,18 @@ typedef struct VoodkaEnhancedLightingDepthV1 {
     uint32_t flags;
     uint32_t reserved[2];
 } VoodkaEnhancedLightingDepthV1;
+
+/* Enhanced shadow-map allocation and fitting controls. The directional
+ * padding also extends the derived far plane for unbounded spot lights. */
+typedef struct VoodkaEnhancedShadowSettingsV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t map_width;
+    uint32_t map_height;
+    float directional_padding_m;
+    float spot_near_m;
+    uint32_t reserved[2];
+} VoodkaEnhancedShadowSettingsV1;
 
 /* Factors are linear. emissive_factor is expressed in the renderer's declared
  * SI radiometric scale. A triangle has either a tangent frame at all vertices
@@ -213,6 +229,8 @@ typedef struct VoodkaEnhancedLightingResolveV1 {
 
 uint32_t vk_enhanced_lighting_validate_depth_v1(
     const VoodkaEnhancedLightingDepthV1* depth);
+uint32_t vk_enhanced_lighting_validate_shadow_settings_v1(
+    const VoodkaEnhancedShadowSettingsV1* settings);
 uint32_t vk_enhanced_lighting_validate_material_v1(
     const VoodkaEnhancedLightingMaterialV1* material);
 uint32_t vk_enhanced_lighting_validate_light_v1(

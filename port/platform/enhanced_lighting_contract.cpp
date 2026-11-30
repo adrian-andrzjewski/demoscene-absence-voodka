@@ -144,6 +144,31 @@ extern "C" uint32_t vk_enhanced_lighting_validate_depth_v1(
     return VK_ENHANCED_LIGHTING_VALID;
 }
 
+extern "C" uint32_t vk_enhanced_lighting_validate_shadow_settings_v1(
+    const VoodkaEnhancedShadowSettingsV1* settings) {
+    if (!settings)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (settings->struct_size != sizeof(*settings))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (settings->version != VK_ENHANCED_SHADOW_SETTINGS_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (!zeroArray(settings->reserved))
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if (!within(settings->directional_padding_m, 0.000001,
+                kMetersLimit) ||
+        !within(settings->spot_near_m, 0.000001, kMetersLimit))
+        return finite(settings->directional_padding_m) &&
+                       finite(settings->spot_near_m)
+                   ? VK_ENHANCED_LIGHTING_OUT_OF_RANGE
+                   : VK_ENHANCED_LIGHTING_NON_FINITE;
+    if (settings->map_width < VK_ENHANCED_SHADOW_MIN_MAP_DIMENSION ||
+        settings->map_width > VK_ENHANCED_SHADOW_MAX_MAP_DIMENSION ||
+        settings->map_height < VK_ENHANCED_SHADOW_MIN_MAP_DIMENSION ||
+        settings->map_height > VK_ENHANCED_SHADOW_MAX_MAP_DIMENSION)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
 extern "C" uint32_t vk_enhanced_lighting_validate_material_v1(
     const VoodkaEnhancedLightingMaterialV1* material) {
     if (!material)
