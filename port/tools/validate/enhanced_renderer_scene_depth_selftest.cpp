@@ -1169,6 +1169,11 @@ bool testP2LightingAttributeAdapter() {
                "P2 lighting adapter frame",
                "the P2 scene-frame contract was rejected"))
         return false;
+    if (!check(vk_enhanced_lighting_frame_active_v1(
+                   surface.worker.get()) == 0,
+               "P2 lighting-frame state",
+               "an unlit scene frame reported active lighting"))
+        return false;
 
     VoodkaEnhancedLightingMaterialV1 p2Material{};
     p2Material.struct_size = sizeof(p2Material);
@@ -1230,6 +1235,11 @@ bool testP2LightingAttributeAdapter() {
                    surface.worker.get(), &p2LightingFrame, &p2Resolve) != 0,
                "P2 linear HDR frame",
                "the P2 adapter rejected the valid directional lighting snapshot"))
+        return false;
+    if (!check(vk_enhanced_lighting_frame_active_v1(
+                   surface.worker.get()) == 1,
+               "P2 lighting-frame state",
+               "a valid lighting snapshot was not visible to the scene adapter"))
         return false;
 
     constexpr uint32_t kObjectOffset = 0x1000;
@@ -1296,6 +1306,11 @@ bool testP2LightingAttributeAdapter() {
     vk_enhanced_submit_p2_lighting_triangle_v1(
         surface.worker.get(), &exactTriangle, &material, &camera, &p2Lighting);
     vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    if (!check(vk_enhanced_lighting_frame_active_v1(
+                   surface.worker.get()) == 0,
+               "P2 lighting-frame state",
+               "lighting remained active after frame completion"))
+        return false;
 
     VoodkaEnhancedLightingSampleTestV1 sample{};
     VoodkaEnhancedRendererStats stats{};

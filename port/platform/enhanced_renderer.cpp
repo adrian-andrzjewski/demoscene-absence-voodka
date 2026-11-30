@@ -2422,6 +2422,12 @@ public:
         return 1;
     }
 
+    uint32_t lightingFrameActiveV1(
+        VoodkaRenderWorkerContext* worker) const {
+        return activeFrame_ && worker == worker_ && lightingFrameActive_
+            ? 1u : 0u;
+    }
+
     uint32_t setLightingFrameV1(
         VoodkaRenderWorkerContext* worker,
         const VoodkaEnhancedLightingFrameV1* frame,
@@ -12510,6 +12516,11 @@ extern "C" uint32_t vk_enhanced_set_lighting_frame_v1(
     const VoodkaEnhancedLightingFrameV1* frame,
     const VoodkaEnhancedLightingResolveV1* resolve) {
     return g_renderer.setLightingFrameV1(worker, frame, resolve);
+}
+
+extern "C" uint32_t vk_enhanced_lighting_frame_active_v1(
+    VoodkaRenderWorkerContext* worker) {
+    return g_renderer.lightingFrameActiveV1(worker);
 }
 
 extern "C" uint32_t vk_enhanced_set_lighting_surface_maps_v1(

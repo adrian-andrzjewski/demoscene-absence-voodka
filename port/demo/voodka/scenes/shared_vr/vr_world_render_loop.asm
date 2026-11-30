@@ -42,6 +42,7 @@ extern vk_prepare_object
 extern vk_draw_object
 extern vk_enhanced_begin_frame
 extern vk_enhanced_begin_scene_frame_v1
+extern vk_enhanced_lighting_frame_active_v1
 extern vk_enhanced_end_frame
 extern sel_base_table
 extern virsort_shift
@@ -82,6 +83,7 @@ extern vk_vr_world_profile_p2
 %define pl_texture_slot r12 + PLS_TEXTURE_SLOT
 %define pl_object_value r12 + PLS_OBJECT_VALUE
 %define pl_scene_adapter r12 + PLS_SCENE_ADAPTER
+%define pl_lighting_active r12 + PLS_LIGHTING_ACTIVE
 %define pl_xyz        r12 + RWLS_XYZ - RWLS_STATE
 %define pl_vis        r12 + RWLS_VIS - RWLS_STATE
 
@@ -271,6 +273,7 @@ vk_vr_world_render_frame_profiled_entry:
         add     r12, RW_SCRATCH + RWS_WORLD_STATE + RWLS_STATE
         mov     [r12 + PLS_SCENE_ADAPTER], r15d
         mov     dword [r12 + PLS_TEXTURE_BASES_READY], 0
+        mov     dword [pl_lighting_active], 0
         mov     [pl_worker], rax
         mov     [pl_base], rcx
         mov     [pl_world], rdx
@@ -377,6 +380,9 @@ vk_vr_world_render_frame_profiled_entry:
         mov     dword [pl_enhanced_active], 1
         mov     rax, [pl_frame]
         or      dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+        mov     rcx, [pl_worker]
+        call    vk_enhanced_lighting_frame_active_v1
+        mov     [pl_lighting_active], eax
 .no_enhanced_frame:
 
         ; ---- pack profile-selected World positions -> contiguous xyz ----
@@ -556,6 +562,8 @@ vk_vr_world_render_frame_profiled_entry:
         je      .prepare_object
         cmp     dword [rbp + 0x68], VK_RENDER_SCENE_P2
         jne     .prepare_object
+        cmp     dword [pl_lighting_active], 0
+        je      .prepare_object
         mov     eax, ebx
         inc     rax
         mov     [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_INSTANCE_ID], rax

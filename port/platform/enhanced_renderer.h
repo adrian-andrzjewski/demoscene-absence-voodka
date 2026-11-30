@@ -988,6 +988,10 @@ uint32_t vk_enhanced_get_last_temporal_lighting_stats_v1(
 /* Opt-in linear HDR material resolve. The renderer validates and copies the
  * frame arrays and resolve controls before any geometry is submitted. Opaque
  * frames support one directional or spot shadow map. */
+/* Query on the frame owner before geometry submission. Scene adapters use this
+ * to avoid preparing lighting-only world attributes when lighting is off. */
+uint32_t vk_enhanced_lighting_frame_active_v1(
+    VoodkaRenderWorkerContext* worker);
 uint32_t vk_enhanced_set_lighting_frame_v1(
     VoodkaRenderWorkerContext* worker,
     const VoodkaEnhancedLightingFrameV1* frame,

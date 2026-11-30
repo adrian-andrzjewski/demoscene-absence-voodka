@@ -135,6 +135,7 @@
 %define PLS_SCENE_ADAPTER                     184
 %define PLS_TEXTURE_BASES_READY               188
 %define PLS_TEXTURE_BASES                     192
+%define PLS_LIGHTING_ACTIVE                   272
 %define RWS_SORT_ADDRS                      16384
 %define RWS_SORT_BUCKETS                    16512
 %define RWS_SORT_BUCKET_BYTES               4800
