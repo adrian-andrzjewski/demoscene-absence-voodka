@@ -109,6 +109,7 @@ typedef struct VoodkaRenderFrameContext {
     uint32_t width;
     uint32_t height;
     uint32_t pitch;
+    /* Scene camera in the active adapter's integer source world units. */
     int32_t camera_position[3];
     uint32_t flags;
     int32_t camera_matrix[16];

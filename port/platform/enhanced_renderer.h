@@ -992,6 +992,10 @@ uint32_t vk_enhanced_get_last_temporal_lighting_stats_v1(
  * to avoid preparing lighting-only world attributes when lighting is off. */
 uint32_t vk_enhanced_lighting_frame_active_v1(
     VoodkaRenderWorkerContext* worker);
+/* Read the P2 scene camera from its source-unit frame context as meters.
+ * Requires the active P2 scene frame and does not modify output on failure. */
+uint32_t vk_enhanced_get_p2_camera_position_world_m_v1(
+    VoodkaRenderWorkerContext* worker, float world_position_m[3]);
 uint32_t vk_enhanced_set_lighting_frame_v1(
     VoodkaRenderWorkerContext* worker,
     const VoodkaEnhancedLightingFrameV1* frame,

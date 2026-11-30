@@ -18,6 +18,7 @@
 #include <Windows.h>
 #include "../../engine/core/render/render_state.h"
 #include "../../demo/voodka/render/demo_render_contract.h"
+#include "../../demo/voodka/render/demo_scene_ids.h"
 #include "../../demo/voodka/scenes/shared_vr/vr_math_compat.h"
 
 extern "C" int32_t vk_swiatynia_city_worldsobjects;
@@ -117,6 +118,40 @@ static void run_profile_case(const char* label,
     for (size_t i = 0; i < got.size(); ++i)
         ck(label, got[i], expected[i]);
     std::free(base);
+}
+
+static void check_scene_camera_context() {
+    const auto run_scene = [](const char* label,
+                              const VoodkaVrWorldProfileV1& profile,
+                              uint32_t sceneId) {
+        init_worker();
+        vk_make_camera_matrix(0, 0, 0);
+        cam_cameraX = -1234;
+        cam_cameraY = 271;
+        cam_cameraZ = 9876;
+        testFrame.camera_position[0] = 17;
+        testFrame.camera_position[1] = 18;
+        testFrame.camera_position[2] = 19;
+        int32_t world[12]{};
+        world[0] = 1;
+        world[3] = 1000;
+        int32_t zet[1]{};
+        int32_t order[1]{};
+        int32_t trace[3]{};
+        uint32_t objects[4]{};
+        uint16_t textures[10]{};
+        const int32_t result = vk_vr_world_render_frame_scene_v1(
+            nullptr, world, 1, zet, order, objects, textures, trace,
+            &testFrame, &testWorker, &profile, sceneId, 0x0400, 1);
+        ck(label, result, 1);
+        ck(label, testFrame.camera_position[0], cam_cameraX);
+        ck(label, testFrame.camera_position[1], cam_cameraY);
+        ck(label, testFrame.camera_position[2], cam_cameraZ);
+    };
+    run_scene("scene.camera.p2", vk_vr_world_profile_p2,
+              VK_RENDER_SCENE_P2);
+    run_scene("scene.camera.p5", vk_vr_world_profile_p5,
+              VK_RENDER_SCENE_P5);
 }
 
 static void check_profile_rejections() {
@@ -418,6 +453,7 @@ int main(int argc, char** argv){
                      vk_vr_world_profile_p5,
                      torus_ustep_village_world,
                      torus_ustep_village_worldsobjects);
+    check_scene_camera_context();
 
     // Exercise non-default record offsets/stride, a non-default visibility
     // threshold, ascending order, shifted keys, and bounded slot remapping.

@@ -46,6 +46,9 @@ extern vk_enhanced_lighting_frame_active_v1
 extern vk_enhanced_end_frame
 extern sel_base_table
 extern virsort_shift
+extern cam_cameraX
+extern cam_cameraY
+extern cam_cameraZ
 extern vk_vr_world_profile_p2
 
 %define pl_base       r12 + PLS_BASE
@@ -289,6 +292,27 @@ vk_vr_world_render_frame_profiled_entry:
         mov     [pl_trace], rax
         mov     rax, [rbp + 0x50]      ; frame
         mov     [pl_frame], rax
+        cmp     dword [pl_scene_adapter], 0
+        je      .scene_camera_ready
+        ; Clear stale camera metadata for unsupported scene adapters, then
+        ; publish the P2/P5 camera in that scene's integer world units.
+        mov     r11, rax
+        mov     dword [r11 + RF_CAMERA_POSITION + 0], 0
+        mov     dword [r11 + RF_CAMERA_POSITION + 4], 0
+        mov     dword [r11 + RF_CAMERA_POSITION + 8], 0
+        mov     ecx, [rbp + 0x68]      ; scene ID (12th argument)
+        cmp     ecx, VK_RENDER_SCENE_P2
+        je      .store_scene_camera
+        cmp     ecx, VK_RENDER_SCENE_P5
+        jne     .scene_camera_ready
+.store_scene_camera:
+        mov     eax, [rel cam_cameraX]
+        mov     [r11 + RF_CAMERA_POSITION + 0], eax
+        mov     eax, [rel cam_cameraY]
+        mov     [r11 + RF_CAMERA_POSITION + 4], eax
+        mov     eax, [rel cam_cameraZ]
+        mov     [r11 + RF_CAMERA_POSITION + 8], eax
+.scene_camera_ready:
         mov     [pl_profile], r10
         mov     eax, [r10 + VRWP_WORLD_STRIDE]
         mov     [pl_world_stride], eax

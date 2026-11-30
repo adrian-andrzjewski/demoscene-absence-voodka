@@ -2428,6 +2428,29 @@ public:
             ? 1u : 0u;
     }
 
+    uint32_t getP2CameraPositionWorldMetersV1(
+        VoodkaRenderWorkerContext* worker, float worldPositionMeters[3]) const {
+        if (!worldPositionMeters || !activeFrame_ || worker != worker_ ||
+            !worker->frame || worker->frame != frame_ ||
+            !sceneFrameContractActive_ ||
+            sceneFrameContract_.profile.scene_id != VK_RENDER_SCENE_P2)
+            return 0;
+        std::array<float, 3> converted{};
+        const double unitsPerMeter =
+            static_cast<double>(VK_ENHANCED_P2_SOURCE_UNITS_PER_METER);
+        for (size_t axis = 0; axis < converted.size(); ++axis) {
+            const double meters =
+                static_cast<double>(worker->frame->camera_position[axis]) /
+                unitsPerMeter;
+            if (!std::isfinite(meters) ||
+                std::abs(meters) > std::numeric_limits<float>::max())
+                return 0;
+            converted[axis] = static_cast<float>(meters);
+        }
+        std::copy(converted.begin(), converted.end(), worldPositionMeters);
+        return 1;
+    }
+
     uint32_t setLightingFrameV1(
         VoodkaRenderWorkerContext* worker,
         const VoodkaEnhancedLightingFrameV1* frame,
@@ -12521,6 +12544,12 @@ extern "C" uint32_t vk_enhanced_set_lighting_frame_v1(
 extern "C" uint32_t vk_enhanced_lighting_frame_active_v1(
     VoodkaRenderWorkerContext* worker) {
     return g_renderer.lightingFrameActiveV1(worker);
+}
+
+extern "C" uint32_t vk_enhanced_get_p2_camera_position_world_m_v1(
+    VoodkaRenderWorkerContext* worker, float world_position_m[3]) {
+    return g_renderer.getP2CameraPositionWorldMetersV1(
+        worker, world_position_m);
 }
 
 extern "C" uint32_t vk_enhanced_set_lighting_surface_maps_v1(

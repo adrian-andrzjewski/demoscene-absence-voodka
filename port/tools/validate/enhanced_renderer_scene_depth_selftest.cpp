@@ -1146,6 +1146,9 @@ bool testP2LightingAttributeAdapter() {
     std::array<uint64_t, VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> textureBases{};
     textureBases.fill(reinterpret_cast<uintptr_t>(texture.data()));
     Surface surface(5);
+    surface.frame.camera_position[0] = -160;
+    surface.frame.camera_position[1] = 32;
+    surface.frame.camera_position[2] = 480;
     struct OutputModeReset {
         ~OutputModeReset() {
             vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
@@ -1168,6 +1171,15 @@ bool testP2LightingAttributeAdapter() {
                    &vk_vr_world_profile_p2) == 1,
                "P2 lighting adapter frame",
                "the P2 scene-frame contract was rejected"))
+        return false;
+    float cameraPositionMeters[3]{-99.0f, -99.0f, -99.0f};
+    if (!check(vk_enhanced_get_p2_camera_position_world_m_v1(
+                   surface.worker.get(), cameraPositionMeters) == 1 &&
+                   cameraPositionMeters[0] == -10.0f &&
+                   cameraPositionMeters[1] == 2.0f &&
+                   cameraPositionMeters[2] == 30.0f,
+               "P2 lighting camera",
+               "source-unit scene camera was not converted to meters"))
         return false;
     if (!check(vk_enhanced_lighting_frame_active_v1(
                    surface.worker.get()) == 0,
@@ -1306,6 +1318,13 @@ bool testP2LightingAttributeAdapter() {
     vk_enhanced_submit_p2_lighting_triangle_v1(
         surface.worker.get(), &exactTriangle, &material, &camera, &p2Lighting);
     vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    float inactiveCameraPosition[3]{-99.0f, -99.0f, -99.0f};
+    if (!check(vk_enhanced_get_p2_camera_position_world_m_v1(
+                   surface.worker.get(), inactiveCameraPosition) == 0 &&
+                   inactiveCameraPosition[0] == -99.0f,
+               "P2 lighting camera",
+               "camera query succeeded or changed output after frame end"))
+        return false;
     if (!check(vk_enhanced_lighting_frame_active_v1(
                    surface.worker.get()) == 0,
                "P2 lighting-frame state",
