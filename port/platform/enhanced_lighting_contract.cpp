@@ -373,6 +373,8 @@ extern "C" uint32_t vk_enhanced_lighting_validate_frame_v1(
     if (frame->frame_id == 0 || frame->scene_revision == 0 ||
         frame->lighting_revision == 0)
         return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    if (frame->light_count > VK_ENHANCED_LIGHTING_MAX_FRAME_LIGHTS)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
 
     uint32_t result = validateArray(
         frame->materials, frame->materials_byte_length, frame->material_count,

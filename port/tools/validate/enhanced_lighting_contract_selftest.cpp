@@ -1,4 +1,5 @@
 #include "../../platform/enhanced_lighting_contract.h"
+#include "../../platform/enhanced_light_tile_binner.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -442,6 +443,11 @@ void testFrameValidation() {
     CHECK(vk_enhanced_lighting_validate_frame_v1(&frame) ==
           VK_ENHANCED_LIGHTING_VALID);
 
+    frame.light_count = VK_ENHANCED_LIGHTING_MAX_FRAME_LIGHTS + 1u;
+    CHECK(vk_enhanced_lighting_validate_frame_v1(&frame) ==
+          VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+    frame.light_count = 2;
+
     frame.materials_byte_length = sizeof(material) - 1;
     CHECK(vk_enhanced_lighting_validate_frame_v1(&frame) ==
           VK_ENHANCED_LIGHTING_BUFFER_TOO_SMALL);
@@ -519,6 +525,125 @@ void testResolveValidation() {
           VK_ENHANCED_LIGHTING_RESERVED_NONZERO);
 }
 
+void testTileLightListBuilder() {
+    using namespace voodka::enhanced::lights;
+    constexpr uint32_t tilePrimitiveOffsets[4] = {0, 2, 3, 3};
+    constexpr uint32_t tilePrimitiveReferences[3] = {0, 1, 2};
+    const WorldAabb primitiveBounds[3] = {
+        {{-2.0, -1.0, 9.0}, {2.0, 1.0, 11.0}},
+        {{18.0, -1.0, 9.0}, {22.0, 1.0, 11.0}},
+        {{48.0, -1.0, 9.0}, {52.0, 1.0, 11.0}},
+    };
+    const InfluenceSphere lightSpheres[4] = {
+        {{0.0, 0.0, 0.0}, 1.0},
+        {{0.0, 0.0, 10.0}, 3.0},
+        {{50.0, 0.0, 10.0}, 3.0},
+        {{0.0, 0.0, 0.0}, 1.0},
+    };
+    const auto boundsAt = [&primitiveBounds](uint32_t primitive,
+                                              WorldAabb& output) {
+        if (primitive >= 3) return PrimitiveBoundsResult::Invalid;
+        output = primitiveBounds[primitive];
+        return PrimitiveBoundsResult::Valid;
+    };
+    const auto isGlobalAt = [](size_t light) {
+        return light == 0 || light == 3;
+    };
+    const auto sphereAt = [&lightSpheres](size_t light) {
+        return lightSpheres[light];
+    };
+
+    uint32_t counts[3]{};
+    uint64_t referenceCount = 0;
+    uint64_t intersectionTests = 0;
+    CHECK(countReferences(
+              3, tilePrimitiveOffsets, 4, tilePrimitiveReferences, 3, 4,
+              100, 32, boundsAt, isGlobalAt, sphereAt,
+              counts, 3, referenceCount, intersectionTests) ==
+          ListBuildResult::Ready);
+    CHECK(counts[0] == 3 && counts[1] == 3 && counts[2] == 0);
+    CHECK(referenceCount == 6 && intersectionTests == 5);
+
+    uint32_t lightOffsets[4]{};
+    uint32_t lightReferences[6]{};
+    CHECK(buildOffsets(counts, 3, lightOffsets, 4, referenceCount));
+    CHECK(scatterReferences(
+        3, tilePrimitiveOffsets, 4, tilePrimitiveReferences, 3, 4,
+        lightOffsets, 4, lightReferences, 6,
+        boundsAt, isGlobalAt, sphereAt));
+    CHECK(lightOffsets[0] == 0 && lightOffsets[1] == 3 &&
+          lightOffsets[2] == 6 && lightOffsets[3] == 6);
+    CHECK(lightReferences[0] == 0 && lightReferences[1] == 1 &&
+          lightReferences[2] == 3 && lightReferences[3] == 0 &&
+          lightReferences[4] == 2 && lightReferences[5] == 3);
+
+    for (size_t tile = 0; tile < 3; ++tile) {
+        bool listed[4]{};
+        for (uint32_t i = lightOffsets[tile]; i < lightOffsets[tile + 1]; ++i)
+            listed[lightReferences[i]] = true;
+        for (size_t light = 0; light < 4; ++light) {
+            bool bruteForceHit = false;
+            if (isGlobalAt(light)) {
+                bruteForceHit = tilePrimitiveOffsets[tile] !=
+                                tilePrimitiveOffsets[tile + 1];
+            } else {
+                for (uint32_t reference = tilePrimitiveOffsets[tile];
+                     reference < tilePrimitiveOffsets[tile + 1]; ++reference)
+                    bruteForceHit |= intersects(
+                        primitiveBounds[tilePrimitiveReferences[reference]],
+                        lightSpheres[light]);
+            }
+            CHECK(!bruteForceHit || listed[light]);
+        }
+    }
+
+    CHECK(countReferences(
+              3, tilePrimitiveOffsets, 4, tilePrimitiveReferences, 3, 4,
+              100, 2, boundsAt, isGlobalAt, sphereAt,
+              counts, 3, referenceCount, intersectionTests) ==
+          ListBuildResult::ReferenceBudgetExceeded);
+    CHECK(countReferences(
+              3, tilePrimitiveOffsets, 4, tilePrimitiveReferences, 3, 4,
+              0, 32, boundsAt, isGlobalAt, sphereAt,
+              counts, 3, referenceCount, intersectionTests) ==
+          ListBuildResult::WorkBudgetExceeded);
+    const auto invalidSphereAt = [](size_t) {
+        return InfluenceSphere{{0.0, 0.0, 0.0}, -1.0};
+    };
+    CHECK(countReferences(
+              3, tilePrimitiveOffsets, 4, tilePrimitiveReferences, 3, 4,
+              100, 32, boundsAt, isGlobalAt, invalidSphereAt,
+              counts, 3, referenceCount, intersectionTests) ==
+          ListBuildResult::InvalidInput);
+
+    const TileReceiverBounds receiverBounds[3] = {
+        {primitiveBounds[0], true},
+        {primitiveBounds[2], true},
+        {{}, false},
+    };
+    CHECK(countTileBounds(
+              receiverBounds, 3, 4, 16, 32, isGlobalAt, sphereAt,
+              counts, 3, referenceCount, intersectionTests) ==
+          ListBuildResult::Ready);
+    CHECK(counts[0] == 3 && counts[1] == 3 && counts[2] == 0);
+    CHECK(referenceCount == 6 && intersectionTests == 4);
+    CHECK(buildOffsets(counts, 3, lightOffsets, 4, referenceCount));
+    CHECK(scatterTileBounds(
+        receiverBounds, 3, 4, lightOffsets, 4, lightReferences, 6,
+        isGlobalAt, sphereAt));
+    CHECK(lightReferences[0] == 0 && lightReferences[1] == 1 &&
+          lightReferences[2] == 3 && lightReferences[3] == 0 &&
+          lightReferences[4] == 2 && lightReferences[5] == 3);
+    CHECK(countTileBounds(
+              receiverBounds, 3, 4, 16, 2, isGlobalAt, sphereAt,
+              counts, 3, referenceCount, intersectionTests) ==
+          ListBuildResult::ReferenceBudgetExceeded);
+    CHECK(countTileBounds(
+              receiverBounds, 3, 4, 0, 32, isGlobalAt, sphereAt,
+              counts, 3, referenceCount, intersectionTests) ==
+          ListBuildResult::WorkBudgetExceeded);
+}
+
 }  // namespace
 
 int main() {
@@ -528,6 +653,7 @@ int main() {
     testGeometryValidation();
     testFrameValidation();
     testResolveValidation();
+    testTileLightListBuilder();
     if (failures != 0)
         return 1;
     std::puts("enhanced lighting contract: validation and ABI checks passed");

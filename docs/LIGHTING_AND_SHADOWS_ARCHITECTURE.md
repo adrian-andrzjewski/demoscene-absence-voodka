@@ -340,12 +340,13 @@ The renderer must fit near/far bounds tightly and use a camera/light-relative
 origin when scene coordinates would lose float precision.
 
 L2 and L3 have no runtime raster or lighting effect. L5 adds the first opt-in
-runtime consumer through `vk_enhanced_set_lighting_frame_v1`; it accepts opaque
-materials and exactly one unshadowed directional light, and requires the
-enhanced renderer's linear-light color-space mode. P2 world geometry can reach
-that evaluator through `vk_enhanced_submit_p2_lighting_triangle_v1`, but the
-production P2 timeline has not opted in. `LegacyPaletteShade` remains its
-active operation. The completed L5 scope and limits are recorded in §15.
+runtime consumer through `vk_enhanced_set_lighting_frame_v1`; L6 expands its
+opaque forward path to ambient, directional, point, and spot lights. Both
+require the enhanced renderer's linear-light color-space mode. P2 world
+geometry can reach the evaluator through
+`vk_enhanced_submit_p2_lighting_triangle_v1`, but the production P2 timeline
+has not opted in. `LegacyPaletteShade` remains its active operation. The
+completed L5 and L6 scopes and limits are recorded in §15.
 
 ### 2.6 L5 linear-HDR directional-light pilot
 
@@ -367,6 +368,55 @@ explicit sample budget times 16 bytes. The frame-storage preflight includes
 these arrays; the shading kernel itself does not allocate. Material and light
 arrays, prepared GGX records, and shadow-free frame state are copied/prepared
 before the first triangle.
+
+### 2.7 L6 tile-bounded forward-plus and local-light pilot
+
+The same opt-in frame accepts up to 4,096 unshadowed ambient-irradiance,
+directional, point, and spot lights. It still requires opaque materials.
+Material GGX constants and directional incoming vectors are prepared once;
+the sample kernel applies ambient Lambert irradiance, directional GGX,
+regularized inverse-square point/spot attenuation, a smooth finite-range
+window, and smooth spot-cone falloff. Emission is accumulated before direct
+lighting. Rectangle/area emitters, shadow queries, normal maps, transparency,
+and scene-wide promotion remain later milestones.
+
+After geometry is prepared and screen-tile primitive bins are built, each tile
+clips lighting-capable triangle footprints against its fixed-point screen
+rectangle. Sutherland-Hodgman clipping produces the tile's receiver polygon;
+the renderer evaluates perspective-correct world position at its clipped
+vertices and unions those points into one outward-expanded world AABB per
+tile. Local point/spot influence spheres are tested against these tile bounds.
+Ambient, directional, and unbounded-range local lights are global candidates
+for every tile containing a lit receiver. This union is conservative for all
+visible receivers in the tile; depth-separated triangles may add false
+positives, but no finite-range light affecting a receiver may be removed.
+
+Candidate lists use a count/prefix/scatter build, stable frame-array order,
+32-bit offsets and indices, and the existing disjoint tile worker ownership.
+Count and scatter share the same candidate predicate. The total pairwise
+intersection work is capped at 8 Mi tests, references at 8 Mi entries, and
+all arrays participate in the renderer's 96 MiB frame-storage preflight. If
+work, references, memory, or list allocation exceed those bounds, the frame
+uses the all-lights-per-covered-sample path; it never truncates a list or drops
+a source. The public frame contract caps the source array at 4,096 lights.
+Lighting output remains private until rasterization succeeds, matching the
+existing enhanced-frame fallback semantics.
+
+The tile receiver bound occupies `sizeof(TileReceiverBounds)` bytes and is
+reused across frames. At the default 16-pixel tile size, 320x200 uses 260
+bounds (about 14.2 KiB); at 1280x800 it uses 4,000 (about 219 KiB). The
+maximum supported 8-pixel tile grid at 4x scale uses 16,000 bounds (about
+875 KiB). Light-list storage adds 4 bytes per offset/reference, bounded by the
+8 Mi reference cap (32 MiB) plus at most 16,001 offsets. Persistent vector
+capacity, not only current vector size, is included in memory accounting.
+
+The unit and integration fixtures verify deterministic order, no false
+negatives for every captured receiver and finite-range test light, analytic
+point attenuation and spot cone response against the double-precision oracle,
+and byte-identical binned/brute-force output after forced reference overflow.
+The Release `--lighting` benchmark alternates binned and brute-force runs of
+the same point-light workload and verifies identical RGBA checksums at one and
+four workers. Results and remaining time-budget limits are in §15.
 
 ## 3. Architecture choice
 
@@ -888,7 +938,7 @@ Rejected as defaults: full path tracing; full-frame deferred G-buffer; six-face 
 
 ## 11. Incremental migration plan and prioritized checklist
 
-Items are ordered by dependency. L0-L5 are complete; all unchecked items remain implementation requirements. Mark an item complete only after its listed acceptance gates have evidence.
+Items are ordered by dependency. L0-L6 are complete; all unchecked items remain implementation requirements. Mark an item complete only after its listed acceptance gates have evidence.
 
 | ID | Priority and action | Dependencies | Measurable acceptance criteria |
 |---|---|---|---|
@@ -898,7 +948,7 @@ Items are ordered by dependency. L0-L5 are complete; all unchecked items remain 
 | L3 | **[x] P0 - Establish scalar math and color oracles (2026-11-29).** Add allocation-free double reference kernels and deterministic fixtures. | L2 | renderer_lighting.math passes; GGX reciprocity error <=1e-12 + 1e-11*max(abs(lhs),abs(rhs)); sampled white-furnace values <=1.002; Lambert integral error <=1e-13; inverse-square doubling error <=1e-15; SH analytic checks <=1e-13; sRGB/Q16/DAC checks cover all documented entries. Both Release targets build and renderer_contract_baseline.integrity passes. No renderer visual/performance gate is claimed before integration. |
 | L4 | **[x] P1 — Add world-space position, normals, and opaque depth to the P2 pilot adapter (2026-11-30).** Keep exact mode unchanged. | L2, L3 | Analytic plane/sphere fixtures preserve reference normals and depth; overlapping geometry is order-independent; the authored 346-vertex/688-face torus and production P2 timeline run enhanced without fallback; exact indexed captures match baseline; P2/P5 repeated captures are deterministic. |
 | L5 | **[x] P1 — Add opt-in linear HDR material resolve and one directional light (2026-11-30).** Keep LegacyPaletteShade separately selectable. | L3, L4 | Release `renderer_lighting.math`, `renderer_contract.lighting`, and `enhanced_renderer.unit` pass. Prepared GGX differs from the double oracle by at most 4.91e-7 absolute/scaled over 2,592 cases (limit 1e-6); P1 color-chart and P2 adapter samples match the scalar oracle within 2e-5·max(1, expected), ACES/sRGB chart output is within one byte, and coverage4/adaptive fixtures pass without fallback (adaptive work ≤262,144 samples). P3 modulo-256/palette code is untouched and its existing scene test passes. `evaluateLightingRadiance`/`storeLightingSample` allocate nothing per sample; all lighting vectors are sized and frame-budget checked before rasterization. |
-| L6 | **P1 — Add tile light bounds/list building and forward-plus kernels.** Use existing tile scheduler and bounded preflight. | L5 | Every brute-force visible light reference appears in the binned candidate list; no false-negative culling; overflow selects a correct slower path; fixed worker-count images are deterministic. |
+| L6 | **[x] P1 — Add tile light bounds/list building and forward-plus kernels (2026-11-30).** Use existing tile scheduler and bounded preflight. | L5 | Release `renderer_contract.lighting` and `enhanced_renderer.unit` pass. Every captured receiver/light pair with nonzero finite-range influence is present; the three-tile point/spot fixture has stable sorted lists; analytic directional/point/spot/ambient radiance matches the double oracle within `2e-5 * max(1, expected)`. Forced reference overflow takes all-lights fallback, retains every light, and matches the binned RGBA frame byte for byte. Benchmark checks binned/brute-force checksum equality at workers 1 and 4 for 8/32/64 local lights. Paired p50 binned/brute ratios are 0.891/0.870, 0.738/0.706, and 0.648/0.684 respectively; all p95 values remain above 16.67 ms and are not a real-time qualification. |
 | L7 | **P1 — Add depth-tested visibility-buffer mode behind a policy switch.** Share material, BRDF, and shadow code with forward-plus. | L4–L6 | R32 depth + identity + barycentric representation matches full-float oracle within a documented interpolation bound; hidden-fragment material samples fall versus forward when overdraw exists; switch activates only where measured total time improves. |
 | L8 | **P1 — Add one stable directional/spot D32 shadow map.** Begin hard compare, opaque casters, no temporal filtering. | L2–L6 | Caster/receiver fixtures pass front, grazing, thin, coplanar, border, near/far, and moving-light cases; no stale map; cache keys and storage are preflighted; one pilot capture has reviewed acne/detachment thresholds. |
 | L9 | **P1 — Add texel-stable cascades, bias policy, and small PCF.** | L8 | Camera pans below one shadow texel do not cause unbounded map movement; split seams are within a defined image tolerance; bias does not detach the receiver beyond the fixture limit; PCF comparison matches scalar results. |
@@ -909,7 +959,7 @@ Items are ordered by dependency. L0-L5 are complete; all unchecked items remain 
 | L14 | **P2 — Add configurable frame-time controller and memory fallback ladder.** | L0, L6–L13 | Under scripted overload, quality changes only at configured windows, respects hysteresis, never allocates after frame preflight, never drops geometry/casters silently, and returns to high tier after the recovery window. |
 | L15 | **P3 — Integrate scene-by-scene and promote enhanced defaults only after review.** | L0–L14 | Each scene has explicit capability profile and exact fallback; full timeline contains no ordering/audio/transition regressions; exact output remains hash-identical; enhanced lighting captures have sign-off and p95/p99 budgets pass on target CPU classes. |
 
-The next implementation milestone is L6 tile light bounds and forward-plus on the P2 pilot, with lighting still opt-in and the legacy mode still active in production scenes. Do not start with point-light cube maps, temporal reservoirs, or general GI before light-list correctness, one-map shadow depth conventions, and measured budgets are accepted.
+The next implementation milestone is L7 visibility-buffer evaluation behind a measured policy switch. L6 is a synthetic opt-in renderer pilot; P2 and other production scenes remain on their existing palette operations. Do not start with point-light cube maps, temporal reservoirs, or general GI before one-map shadow depth conventions and measured budgets are accepted.
 
 ## 12. Benchmark and visual-regression methodology
 
@@ -1016,7 +1066,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 
 ## 15. Review status
 
-L0-L5 are implemented. L4 transports world positions and area-weighted world normals through the P2 mesh adapter, clips and perspective-interpolates those attributes with camera geometry, and retains opaque depth ordering. L5 adds an opt-in linear-HDR GGX resolve for one unshadowed directional light. The exact renderer remains on its original assembly path. P2 coordinates use the audited x16 source scale as the current unit contract; this does not assert a physically calibrated meter scale.
+L0-L6 are implemented. L4 transports world positions and area-weighted world normals through the P2 mesh adapter, clips and perspective-interpolates those attributes with camera geometry, and retains opaque depth ordering. L5 adds the opt-in linear-HDR GGX resolve; L6 adds conservative tile-bounded forward-plus candidates for unshadowed ambient, directional, point, and spot lights. The exact renderer remains on its original assembly path. P2 coordinates use the audited x16 source scale as the current unit contract; this does not assert a physically calibrated meter scale.
 
 The normal builder reads face indices with bounded, unaligned-safe `memcpy`; archived world objects can place face tables at offsets such as 697838 (two-byte aligned). It uses area-weighted face cross products, falls back to the first valid incident face normal when a vertex sum cancels, and retains a zero sentinel only for vertices used by zero-area faces. The submit adapter accepts that sentinel only when the camera-space triangle is also degenerate and then routes the triangle without lighting attributes. It does not invent a normal for empty geometry.
 
@@ -1044,7 +1094,27 @@ The L5 lighting benchmark uses the Release MSVC 18.12.3 binary on an AMD Ryzen 5
 | 2 | 18.4566 | 19.4415 | 13.6064 | 3.7679 |
 | 4 | 16.9245 | 17.8535 | 13.8368 | 2.0960 |
 
-The four-worker p95 exceeds the proposed 16.67 ms 60 Hz budget. This workload does not qualify full-resolution 60 Hz, and no speedup percentage is claimed because a paired alternating baseline run was not performed. Keep L5 opt-in pending L6 light-list work and target-class frame-time measurements.
+The four-worker p95 exceeds the proposed 16.67 ms 60 Hz budget. This workload does not qualify full-resolution 60 Hz. Keep the lighting path opt-in pending scene integration and target-class frame-time measurements.
+
+L6 validation on 2026-11-30:
+
+- Release `enhanced_lighting_contract_selftest.exe` passes both the primitive-list and tile-bound count/prefix/scatter contracts, including deterministic light order, conservative sphere/AABB intersection, work overflow, reference overflow, and invalid influence bounds.
+- Release `enhanced_renderer_selftest.exe` passes the L5 directional chart and P2 adapter tests plus the L6 three-material-region forward-plus fixture. Point and spot radiance, range attenuation, spot-cone response, and ambient Lambert irradiance match the double-precision GGX/attenuation/cone oracle. The test walks every captured receiver and verifies that each finite-range light with nonzero attenuation is in its tile list.
+- The fixture reports 52 light references, 120 count-plus-scatter candidate tests, and at most 3 lights in any tile. Forcing the reference budget to zero selects brute force, exposes all five frame lights, and produces the same byte-exact RGBA output as the binned frame. The capture is `port/build/lighting-l6/forward-plus.bmp` (ignored build output); visual review found three clean receiver regions against black, with the local point and spot contributions confined to their regions.
+- Release `enhanced_renderer_bench.exe --lighting` alternates 3 warmup pairs and 15 measured pairs for each workload; the timed call includes setup, screen geometry bins, tile receiver bounds and light lists, raster lighting, resolve, and output checksum. It reports matching binned/brute checksums and matching checksums across one and four workers for each fixed light set. Results are synthetic renderer measurements on the Release MSVC 18.12.3 build and an AMD Ryzen 5 3600 (12 logical processors):
+
+| Local lights (plus one directional) | Workers | Binned p50 / p95 (ms) | Brute-force p50 / p95 (ms) | Median ratio | Average / max lights per tile | Checksum |
+|---:|---:|---:|---:|---:|---:|---|
+| 8 | 1 | 28.696 / 32.550 | 32.216 / 34.428 | 0.891 | 1.385 / 4 | `aeb5d1a3436caabb` |
+| 8 | 4 | 24.845 / 27.201 | 28.563 / 30.943 | 0.870 | 1.385 / 4 | `aeb5d1a3436caabb` |
+| 32 | 1 | 42.766 / 45.849 | 57.924 / 65.005 | 0.738 | 3.969 / 9 | `57f7715bbf9641ef` |
+| 32 | 4 | 39.647 / 49.001 | 56.195 / 62.091 | 0.706 | 3.969 / 9 | `57f7715bbf9641ef` |
+| 64 | 1 | 63.876 / 73.773 | 98.606 / 121.023 | 0.648 | 7.085 / 9 | `c31fdad20ecfa693` |
+| 64 | 4 | 62.384 / 72.633 | 91.221 / 137.919 | 0.684 | 7.085 / 9 | `c31fdad20ecfa693` |
+
+The ratios compare binned with brute force on the same synthetic frame and are not a whole-scene speedup claim. The binned path reduced p50 as light count rose, but every p95 still exceeds 16.67 ms. This validates candidate culling and its relative cost on this machine; it does not qualify 60 Hz rendering. AVX2/AVX-512 light evaluation, clustered depth slices, shadows, IBL, and scene adoption remain unimplemented.
+
+- Full Release Unit: 103 passed, one existing `cpu_renderer.crosscheck` skip, zero failed. Full Release Integration: 87 passed, one `pal.repro` skip because the archived OMF inputs are absent, zero failed. This includes `audio.sync`, assembly P2/P4/P5 playback, enhanced P1–P8 playback, exact opt-out, and the enhanced renderer's parallel test. Lighting remains disabled in production timelines, so these checks establish compatibility and playback safety, not scene-wide lighting quality.
 
 The repeated, one-worker desktop capture measured the following presentation-interval ranges across two runs. These include host/present scheduling and are not renderer-only CPU timings or hardware-class qualification:
 
@@ -1057,7 +1127,7 @@ The repeated, one-worker desktop capture measured the following presentation-int
 | P5 enhanced | 6.957–6.964 | 11.556–13.081 |
 | P5 coverage4 | 11.084–11.222 | 24.391–25.003 |
 
-The L4 captures are in the ignored `port/build/lighting-l4-final-20261130/` directory. Those presentation intervals include host/present scheduling and remain separate from the L5 synthetic renderer timings above. They do not qualify a 60 Hz preset: P2 enhanced and coverage4 exceed the proposed p95 target on this one-worker host. The light-list, frame-budget, multicore, and named-CPU-class gates remain open for L6, L14, and L15. P2 production output remains on the compatibility palette path until a scene owner explicitly opts into the L5 frame.
+The L4 captures are in the ignored `port/build/lighting-l4-final-20261130/` directory. Those presentation intervals include host/present scheduling and remain separate from the synthetic renderer timings above. They do not qualify a 60 Hz preset: P2 enhanced and coverage4 exceed the proposed p95 target on this one-worker host. Frame-budget control, target-class multicore qualification, and production-scene promotion remain open for L14 and L15. P2 production output remains on the compatibility palette path until a scene owner explicitly opts into the lighting frame.
 
-Exact/DOS code remains outside scope. The next implementation dependency is L6 tile light bounds and forward-plus candidate lists; L5 provides the shared one-light material evaluator and remains unpromoted in production scenes.
+Exact/DOS code remains outside scope. The next implementation dependency is L7's measured visibility-buffer path; the L5/L6 evaluator and tile lists remain opt-in and unpromoted in production scenes.
 

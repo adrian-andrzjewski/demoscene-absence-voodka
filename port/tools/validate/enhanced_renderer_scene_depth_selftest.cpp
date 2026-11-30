@@ -2284,6 +2284,408 @@ bool testLinearHdrDirectionalLighting() {
     return true;
 }
 
+bool testForwardPlusPointAndSpotLighting() {
+    RendererStatsScope statsScope;
+    setGrayPalette();
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    const VoodkaEnhancedCameraProjectionV1 projection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        VK_RENDER_SCENE_P1, 0,
+        100.0, 100.0, 160.0, 100.0,
+        1.0, 0.0, 1.0, 1000.0};
+    struct StateReset {
+        ~StateReset() {
+            vk_enhanced_test_set_lighting_tile_list_budgets(0, 0);
+            vk_enhanced_test_capture_lighting_samples(0);
+            vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
+        }
+    } stateReset;
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0 &&
+                   vk_enhanced_configure_aa_v1(&aaConfig) != 0 &&
+                   vk_enhanced_configure(&config) != 0 &&
+                   vk_enhanced_set_scene_input_mode_v1(
+                       VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) != 0 &&
+                   vk_enhanced_test_capture_lighting_samples(1) != 0 &&
+                   vk_enhanced_test_set_lighting_tile_list_budgets(0, 0) != 0,
+               "forward-plus lighting",
+               "renderer, output, or sample capture configuration failed"))
+        return false;
+
+    constexpr uint8_t kTextureIndex = 30;
+    const std::vector<uint8_t> texture(256u * 256u, kTextureIndex);
+    VoodkaEnhancedLightingMaterialV1 material{};
+    material.struct_size = sizeof(material);
+    material.version = VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1;
+    material.shading_model = VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS;
+    material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
+    material.cull_mode = VK_ENHANCED_LIGHTING_CULL_BACK;
+    material.stable_id = 1;
+    material.revision = 1;
+    material.base_color_linear_rgba[0] = 0.8f;
+    material.base_color_linear_rgba[1] = 0.7f;
+    material.base_color_linear_rgba[2] = 0.6f;
+    material.base_color_linear_rgba[3] = 1.0f;
+    material.metallic_factor = 0.2f;
+    material.roughness_factor = 0.45f;
+    material.index_of_refraction = 1.5f;
+
+    std::array<VoodkaEnhancedLightingLightV1, 5> lights{};
+    const auto initializeLight = [](VoodkaEnhancedLightingLightV1& light,
+                                   uint32_t type, uint64_t stableId,
+                                   float radiometricValue) {
+        light.struct_size = sizeof(light);
+        light.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+        light.type = type;
+        light.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+        light.stable_id = stableId;
+        light.revision = 1;
+        light.color_linear_rgb[0] = 1.0f;
+        light.color_linear_rgb[1] = 1.0f;
+        light.color_linear_rgb[2] = 1.0f;
+        light.radiometric_value = radiometricValue;
+    };
+    initializeLight(lights[0], VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL, 1, 2.0f);
+    lights[0].direction_world[2] = 1.0f;
+    initializeLight(lights[1], VK_ENHANCED_LIGHTING_LIGHT_POINT, 2, 160.0f);
+    lights[1].position_world_m[0] = -50.0f;
+    lights[1].position_world_m[2] = 120.0f;
+    lights[1].range_m = 15.0f;
+    lights[1].source_radius_m = 0.2f;
+    initializeLight(lights[2], VK_ENHANCED_LIGHTING_LIGHT_SPOT, 3, 160.0f);
+    lights[2].position_world_m[0] = 50.0f;
+    lights[2].position_world_m[2] = 120.0f;
+    lights[2].direction_world[2] = 1.0f;
+    lights[2].range_m = 15.0f;
+    lights[2].source_radius_m = 0.2f;
+    lights[2].inner_cone_cos = 0.95f;
+    lights[2].outer_cone_cos = 0.7f;
+    initializeLight(lights[3], VK_ENHANCED_LIGHTING_LIGHT_POINT, 4, 400.0f);
+    lights[3].position_world_m[0] = -150.0f;
+    lights[3].position_world_m[2] = 128.0f;
+    lights[3].range_m = 10.0f;
+    lights[3].source_radius_m = 0.2f;
+    initializeLight(
+        lights[4], VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE, 5, 0.2f);
+
+    VoodkaEnhancedLightingFrameV1 frame{};
+    frame.struct_size = sizeof(frame);
+    frame.version = VK_ENHANCED_LIGHTING_FRAME_VERSION_1;
+    frame.coordinate_system =
+        VK_ENHANCED_LIGHTING_COORD_RH_Y_UP_POSITIVE_Z_FORWARD;
+    frame.world_unit = VK_ENHANCED_LIGHTING_WORLD_UNIT_METER;
+    frame.radiometry = VK_ENHANCED_LIGHTING_RADIOMETRY_SI;
+    frame.material_count = 1;
+    frame.light_count = static_cast<uint32_t>(lights.size());
+    frame.scene_revision = 1;
+    frame.lighting_revision = 1;
+    frame.materials = &material;
+    frame.materials_byte_length = sizeof(material);
+    frame.lights = lights.data();
+    frame.lights_byte_length = sizeof(lights);
+    frame.depth.struct_size = sizeof(frame.depth);
+    frame.depth.version = VK_ENHANCED_LIGHTING_DEPTH_VERSION_1;
+    frame.depth.space = VK_ENHANCED_LIGHTING_DEPTH_CAMERA_VIEW_METERS;
+    frame.depth.compare = VK_ENHANCED_LIGHTING_DEPTH_COMPARE_LESS_STABLE_ID;
+    frame.depth.near_m = 0.1f;
+    frame.depth.far_m = 1000.0f;
+    VoodkaEnhancedLightingResolveV1 resolve{};
+    resolve.struct_size = sizeof(resolve);
+    resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    resolve.exposure_scale = 1.0f;
+
+    using Position = std::array<std::array<int32_t, 3>, 3>;
+    const Position positions[3] = {
+        {{{-70, -20, 128}, {-30, -20, 128}, {-50, 20, 128}}},
+        {{{-20, -20, 128}, {20, -20, 128}, {0, 20, 128}}},
+        {{{30, -20, 128}, {70, -20, 128}, {50, 20, 128}}},
+    };
+    constexpr uint32_t sampleX[3] = {120, 160, 199};
+    constexpr uint32_t sampleY = 95;
+    Surface surface(0);
+    std::vector<uint8_t> binnedOutput;
+    std::array<std::array<double, 3>, 3> binnedRadiance{};
+    const auto render = [&](uint64_t frameId) {
+        if (vk_enhanced_begin_scene_input_frame_v1(
+                &surface.frame, surface.worker.get(), &projection) != 2)
+            return false;
+        frame.frame_id = frameId;
+        if (!vk_enhanced_set_lighting_frame_v1(
+                surface.worker.get(), &frame, &resolve))
+            return false;
+        VoodkaRenderMaterial renderMaterial{};
+        renderMaterial.texture0 = texture.data();
+        for (uint32_t index = 0; index < 3; ++index) {
+            VoodkaEnhancedTriangleInputV2 camera{};
+            camera.struct_size = sizeof(camera);
+            camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+            VoodkaEnhancedLightingTriangleV1 lighting{};
+            lighting.struct_size = sizeof(lighting);
+            lighting.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+            lighting.material_index = 0;
+            lighting.instance_id = index + 1u;
+            lighting.primitive_id = index + 100u;
+            lighting.geometry_revision = 1;
+            for (uint32_t vertex = 0; vertex < 3; ++vertex) {
+                for (uint32_t axis = 0; axis < 3; ++axis) {
+                    const int32_t value = positions[index][vertex][axis];
+                    if (axis == 0) camera.vertex[vertex].camera_x = value;
+                    else if (axis == 1) camera.vertex[vertex].camera_y = value;
+                    else camera.vertex[vertex].camera_z = value;
+                    lighting.vertex[vertex].position_world_m[axis] =
+                        static_cast<float>(value);
+                }
+                lighting.vertex[vertex].normal_world[2] = -1.0f;
+            }
+            VoodkaRenderTriangle exact{};
+            exact.material_index = 0;
+            exact.flags = 1;
+            vk_enhanced_submit_lighting_triangle_v1(
+                surface.worker.get(), &exact, &renderMaterial, &camera,
+                &lighting);
+        }
+        vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+        VoodkaEnhancedRendererStats rendererStats{};
+        VoodkaEnhancedRgbaFrameV1 rgba{};
+        if (!vk_enhanced_get_last_stats(&rendererStats) ||
+            rendererStats.fallback != 0 || rendererStats.primitive_count != 3 ||
+            !surface.guardsIntact() ||
+            !vk_enhanced_take_rgba_frame(&rgba) || !rgba.pixels)
+            return false;
+        if (frameId == 1) {
+            binnedOutput.assign(
+                rgba.pixels, rgba.pixels +
+                    static_cast<size_t>(rgba.row_stride) * rgba.height);
+            if (!writeLightingChartCapture(rgba)) return false;
+            for (uint32_t index = 0; index < 3; ++index) {
+                VoodkaEnhancedLightingRadianceTestV1 sample{};
+                if (!vk_enhanced_test_get_lighting_radiance(
+                        sampleX[index], sampleY, &sample))
+                    return false;
+                std::copy_n(sample.radiance_linear_rgb, 3,
+                            binnedRadiance[index].begin());
+            }
+        } else if (rgba.row_stride * rgba.height != binnedOutput.size() ||
+                   !std::equal(binnedOutput.begin(), binnedOutput.end(),
+                               rgba.pixels)) {
+            return false;
+        }
+        return true;
+    };
+
+    if (!check(render(1), "forward-plus lighting",
+               "the binned point/spot lighting frame failed"))
+        return false;
+    VoodkaEnhancedLightingTileListStatsTestV1 listStats{};
+    if (!check(vk_enhanced_test_get_lighting_tile_list_stats(&listStats) &&
+                   listStats.mode == 1 && listStats.light_references > 0 &&
+                   listStats.candidate_intersection_tests > 0 &&
+                   listStats.maximum_lights_per_tile >= 3,
+               "forward-plus tile lists",
+               "the frame did not produce bounded deterministic tile lists"))
+        return false;
+    const VoodkaEnhancedLightingTileListStatsTestV1 binnedStats = listStats;
+    const std::array<std::array<uint32_t, 4>, 3> expectedLists{{
+        {{0, 1, 4, 0}}, {{0, 4, 0, 0}}, {{0, 2, 4, 0}},
+    }};
+    const std::array<uint32_t, 3> expectedCounts{3, 2, 3};
+    for (uint32_t sample = 0; sample < 3; ++sample) {
+        uint32_t indices[5]{};
+        uint32_t count = 0;
+        if (!check(vk_enhanced_test_get_lighting_tile_list_for_pixel(
+                       sampleX[sample], sampleY, indices, 5, &count) &&
+                       count == expectedCounts[sample] &&
+                       std::equal(indices, indices + count,
+                                  expectedLists[sample].begin()),
+                   "forward-plus light culling",
+                   "tile membership lost, duplicated, or reordered a light"))
+            return false;
+    }
+    uint64_t checkedVisibleSamples = 0;
+    for (uint32_t y = 0; y < kHeight; ++y) {
+        for (uint32_t x = 0; x < kWidth; ++x) {
+            VoodkaEnhancedLightingSampleTestV1 receiver{};
+            if (!vk_enhanced_test_get_lighting_sample(x, y, &receiver))
+                continue;
+            ++checkedVisibleSamples;
+            uint32_t indices[5]{};
+            uint32_t count = 0;
+            if (!vk_enhanced_test_get_lighting_tile_list_for_pixel(
+                    x, y, indices, 5, &count))
+                return false;
+            for (uint32_t lightIndex = 1; lightIndex <= 3; ++lightIndex) {
+                const auto& light = lights[lightIndex];
+                const double dx = light.position_world_m[0] -
+                                  receiver.position_world_m[0];
+                const double dy = light.position_world_m[1] -
+                                  receiver.position_world_m[1];
+                const double dz = light.position_world_m[2] -
+                                  receiver.position_world_m[2];
+                const double distanceSquared = dx * dx + dy * dy + dz * dz;
+                if (distanceSquared >=
+                    static_cast<double>(light.range_m) * light.range_m)
+                    continue;
+                if (!check(std::find(indices, indices + count, lightIndex) !=
+                               indices + count,
+                           "forward-plus no-false-negative coverage",
+                           "a finite-range light affecting a visible receiver was culled"))
+                    return false;
+            }
+        }
+    }
+    if (!check(checkedVisibleSamples > 0,
+               "forward-plus conservative coverage",
+               "the receiver coverage oracle found no visible samples"))
+        return false;
+
+    uint8_t displayRgb[3]{};
+    uint16_t textureLinearQ16[3]{};
+    vk_enhanced_test_get_palette_entry(kTextureIndex, displayRgb,
+                                       textureLinearQ16);
+    for (uint32_t sampleIndex : {0u, 2u}) {
+        VoodkaEnhancedLightingSampleTestV1 sample{};
+        VoodkaEnhancedLightingRadianceTestV1 actual{};
+        if (!check(vk_enhanced_test_get_lighting_sample(
+                       sampleX[sampleIndex], sampleY, &sample) &&
+                       vk_enhanced_test_get_lighting_radiance(
+                           sampleX[sampleIndex], sampleY, &actual),
+                   "forward-plus light oracle",
+                   "a local-light chart sample was not captured"))
+            return false;
+        const voodka::render::lighting::Vec3d position{
+            sample.position_world_m[0], sample.position_world_m[1],
+            sample.position_world_m[2]};
+        const voodka::render::lighting::Vec3d normal{
+            sample.normal_world[0], sample.normal_world[1],
+            sample.normal_world[2]};
+        const voodka::render::lighting::Vec3d view{
+            resolve.camera_position_world_m[0] - position.x,
+            resolve.camera_position_world_m[1] - position.y,
+            resolve.camera_position_world_m[2] - position.z};
+        const voodka::render::lighting::Rgbd baseColor{
+            textureLinearQ16[0] / 65535.0 * material.base_color_linear_rgba[0],
+            textureLinearQ16[1] / 65535.0 * material.base_color_linear_rgba[1],
+            textureLinearQ16[2] / 65535.0 * material.base_color_linear_rgba[2]};
+        const voodka::render::lighting::BrdfMaterial brdfMaterial{
+            baseColor, material.metallic_factor, material.roughness_factor,
+            material.index_of_refraction};
+        double expected[3]{
+            baseColor.r * (1.0 - material.metallic_factor) *
+                lights[4].radiometric_value /
+                voodka::render::lighting::kPi * lights[4].color_linear_rgb[0],
+            baseColor.g * (1.0 - material.metallic_factor) *
+                lights[4].radiometric_value /
+                voodka::render::lighting::kPi * lights[4].color_linear_rgb[1],
+            baseColor.b * (1.0 - material.metallic_factor) *
+                lights[4].radiometric_value /
+                voodka::render::lighting::kPi * lights[4].color_linear_rgb[2]};
+        const auto addOracleLight = [&](uint32_t lightIndex) {
+            const auto& light = lights[lightIndex];
+            voodka::render::lighting::Vec3d incoming{
+                light.type == VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL
+                    ? -light.direction_world[0]
+                    : light.position_world_m[0] - position.x,
+                light.type == VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL
+                    ? -light.direction_world[1]
+                    : light.position_world_m[1] - position.y,
+                light.type == VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL
+                    ? -light.direction_world[2]
+                    : light.position_world_m[2] - position.z};
+            double attenuation = 1.0;
+            double spot = 1.0;
+            if (light.type != VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL) {
+                const double distance = std::sqrt(
+                    incoming.x * incoming.x + incoming.y * incoming.y +
+                    incoming.z * incoming.z);
+                if (voodka::render::lighting::pointSpotAttenuation(
+                        distance, light.source_radius_m, light.range_m,
+                        attenuation) !=
+                    voodka::render::lighting::MathResult::Success)
+                    return false;
+                incoming.x /= distance;
+                incoming.y /= distance;
+                incoming.z /= distance;
+                if (light.type == VK_ENHANCED_LIGHTING_LIGHT_SPOT) {
+                    const double cosineTheta =
+                        -(light.direction_world[0] * incoming.x +
+                          light.direction_world[1] * incoming.y +
+                          light.direction_world[2] * incoming.z);
+                    if (voodka::render::lighting::spotConeResponse(
+                            cosineTheta, light.inner_cone_cos,
+                            light.outer_cone_cos, spot) !=
+                        voodka::render::lighting::MathResult::Success)
+                        return false;
+                }
+            }
+            voodka::render::lighting::Rgbd brdf{};
+            if (voodka::render::lighting::evaluateCookTorranceGgx(
+                    brdfMaterial, normal, incoming, view, brdf) !=
+                voodka::render::lighting::MathResult::Success)
+                return false;
+            const double normalLight = std::max(
+                normal.x * incoming.x + normal.y * incoming.y +
+                    normal.z * incoming.z,
+                0.0);
+            const double scale = light.radiometric_value * attenuation *
+                                 spot * normalLight;
+            expected[0] += brdf.r * light.color_linear_rgb[0] * scale;
+            expected[1] += brdf.g * light.color_linear_rgb[1] * scale;
+            expected[2] += brdf.b * light.color_linear_rgb[2] * scale;
+            return true;
+        };
+        if (!addOracleLight(0) || !addOracleLight(sampleIndex == 0 ? 1u : 2u))
+            return false;
+        for (uint32_t channel = 0; channel < 3; ++channel) {
+            if (!check(std::abs(actual.radiance_linear_rgb[channel] -
+                                expected[channel]) <=
+                               2.0e-5 * std::max(1.0, expected[channel]) &&
+                           std::abs(actual.radiance_linear_rgb[channel] -
+                                    binnedRadiance[sampleIndex][channel]) <
+                               1.0e-7,
+                       "forward-plus physical lighting",
+                       "point/spot attenuation, cone, or BRDF differs from oracle"))
+                return false;
+        }
+    }
+
+    if (!check(vk_enhanced_test_set_lighting_tile_list_budgets(
+                   8u * 1024u * 1024u, 0) != 0 && render(2),
+               "forward-plus brute-force fallback",
+               "reference overflow did not render through the all-lights path"))
+        return false;
+    if (!check(vk_enhanced_test_get_lighting_tile_list_stats(&listStats) &&
+                   listStats.mode == 2 && listStats.light_references == 0,
+               "forward-plus brute-force fallback",
+               "overflow was not recorded as the conservative brute-force mode"))
+        return false;
+    uint32_t fallbackIndices[5]{};
+    uint32_t fallbackCount = 0;
+    constexpr std::array<uint32_t, 5> expectedFallbackIndices{0, 1, 2, 3, 4};
+    if (!check(vk_enhanced_test_get_lighting_tile_list_for_pixel(
+                   sampleX[1], sampleY, fallbackIndices, 5, &fallbackCount) &&
+                   fallbackCount == lights.size() &&
+                   std::equal(fallbackIndices,
+                              fallbackIndices + fallbackCount,
+                              expectedFallbackIndices.begin()),
+               "forward-plus brute-force list",
+               "the fallback did not retain every submitted light"))
+        return false;
+    std::printf("[enhanced_renderer] L6 forward-plus: refs=%llu, tests=%llu, max-lights/tile=%u, binned/brute-force images match\n",
+                static_cast<unsigned long long>(binnedStats.light_references),
+                static_cast<unsigned long long>(binnedStats.candidate_intersection_tests),
+                binnedStats.maximum_lights_per_tile);
+    return true;
+}
+
 bool testLinearHdrDirectionalAaMode(uint32_t mode) {
     RendererStatsScope statsScope;
     setGrayPalette();
@@ -2495,7 +2897,8 @@ bool runSceneDepthSelfTests() {
            testP2LightingAttributeAdapter() &&
            testP2TorusMeshAttributeAdapter() &&
            testPerspectiveLightingAttributes() &&
-           testLinearHdrDirectionalLighting();
+           testLinearHdrDirectionalLighting() &&
+           testForwardPlusPointAndSpotLighting();
 }
 
 bool runLightingAaSelfTests() {

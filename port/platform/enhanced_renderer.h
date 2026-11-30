@@ -745,6 +745,8 @@ void vk_enhanced_test_fail_next_water_v1(void);
 /* Test-only override for the renderer-owned dynamic frame-storage limit.
  * Zero restores the production limit. Must be set between frames. */
 int vk_enhanced_test_set_frame_memory_budget(uint64_t bytes);
+int vk_enhanced_test_set_lighting_tile_list_budgets(
+    uint64_t maximum_work, uint64_t maximum_references);
 uint32_t vk_enhanced_test_active_tasks(void);
 void vk_enhanced_test_set_scalar_uv_oracle(int enabled);
 uint64_t vk_enhanced_test_perspective_pair_batches(void);
@@ -902,6 +904,35 @@ static_assert(offsetof(VoodkaEnhancedP2LightingTriangleV1, primitive_id) == 32);
 static_assert(offsetof(VoodkaEnhancedP2LightingTriangleV1,
                        geometry_revision) == 40);
 
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+enum {
+    VK_ENHANCED_LIGHTING_TILE_LIST_STATS_TEST_VERSION_1 = 1,
+    VK_ENHANCED_LIGHTING_TILE_LIST_MODE_BINNED_TEST = 1,
+    VK_ENHANCED_LIGHTING_TILE_LIST_MODE_BRUTE_FORCE_TEST = 2,
+};
+
+typedef struct VoodkaEnhancedLightingTileListStatsTestV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t tile_size;
+    uint32_t tiles_x;
+    uint32_t tiles_y;
+    uint32_t mode;
+    uint64_t light_references;
+    uint64_t candidate_intersection_tests;
+    uint32_t maximum_lights_per_tile;
+    uint32_t reserved;
+} VoodkaEnhancedLightingTileListStatsTestV1;
+#if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+extern "C" {
+uint32_t vk_enhanced_benchmark_get_lighting_tile_list_stats(
+    VoodkaEnhancedLightingTileListStatsTestV1* stats);
+int vk_enhanced_set_lighting_brute_force_for_benchmark(int enabled);
+}
+#endif
+#endif
+
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 typedef struct VoodkaEnhancedLightingSampleTestV1 {
     uint32_t valid;
@@ -921,6 +952,11 @@ typedef struct VoodkaEnhancedLightingRadianceTestV1 {
 
 extern "C" {
 int vk_enhanced_test_capture_lighting_samples(int enabled);
+uint32_t vk_enhanced_test_get_lighting_tile_list_stats(
+    VoodkaEnhancedLightingTileListStatsTestV1* stats);
+uint32_t vk_enhanced_test_get_lighting_tile_list_for_pixel(
+    uint32_t x, uint32_t y, uint32_t* light_indices,
+    uint32_t light_index_capacity, uint32_t* light_count);
 uint32_t vk_enhanced_test_get_lighting_sample(
     uint32_t x, uint32_t y, VoodkaEnhancedLightingSampleTestV1* sample);
 uint32_t vk_enhanced_test_get_lighting_radiance(
@@ -929,6 +965,7 @@ uint32_t vk_enhanced_test_get_lighting_radiance(
 }
 static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
                        position_world_m) == 8);
+static_assert(sizeof(VoodkaEnhancedLightingTileListStatsTestV1) == 48);
 static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
                        normal_world) == 20);
 static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,

@@ -387,9 +387,11 @@ bool renderFrame(Surface& surface, const Workload& workload) {
 bool renderLightingFrame(
     Surface& surface, const uint8_t* texture, uint64_t frameId,
     const VoodkaEnhancedLightingMaterialV1& material,
-    const VoodkaEnhancedLightingLightV1& light,
+    const std::vector<VoodkaEnhancedLightingLightV1>& lights,
     const VoodkaEnhancedLightingResolveV1& resolve,
-    const std::array<std::array<int32_t, 3>, 4>& positions) {
+    const std::array<std::array<int32_t, 3>, 4>& positions,
+    VoodkaEnhancedLightingTileListStatsTestV1* tileListStats = nullptr) {
+    if (lights.empty()) return false;
     const VoodkaEnhancedCameraProjectionV1 projection{
         sizeof(VoodkaEnhancedCameraProjectionV1),
         VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
@@ -412,14 +414,15 @@ bool renderLightingFrame(
     frame.world_unit = VK_ENHANCED_LIGHTING_WORLD_UNIT_METER;
     frame.radiometry = VK_ENHANCED_LIGHTING_RADIOMETRY_SI;
     frame.material_count = 1;
-    frame.light_count = 1;
+    frame.light_count = static_cast<uint32_t>(lights.size());
     frame.frame_id = frameId;
     frame.scene_revision = 1;
     frame.lighting_revision = 1;
     frame.materials = &material;
     frame.materials_byte_length = sizeof(material);
-    frame.lights = &light;
-    frame.lights_byte_length = sizeof(light);
+    frame.lights = lights.data();
+    frame.lights_byte_length =
+        lights.size() * sizeof(VoodkaEnhancedLightingLightV1);
     frame.depth.struct_size = sizeof(frame.depth);
     frame.depth.version = VK_ENHANCED_LIGHTING_DEPTH_VERSION_1;
     frame.depth.space = VK_ENHANCED_LIGHTING_DEPTH_CAMERA_VIEW_METERS;
@@ -486,6 +489,9 @@ bool renderLightingFrame(
     }
     surface.rgbaChecksum = checksum(
         rgba.pixels, static_cast<size_t>(rgba.row_stride) * rgba.height);
+    if (tileListStats &&
+        !vk_enhanced_benchmark_get_lighting_tile_list_stats(tileListStats))
+        return false;
     return true;
 }
 
@@ -527,6 +533,7 @@ bool measureLightingRenderer(const char* cpu, uint32_t logicalProcessors) {
     light.color_linear_rgb[1] = 0.95f;
     light.color_linear_rgb[2] = 0.9f;
     light.radiometric_value = 3.0f;
+    const std::vector<VoodkaEnhancedLightingLightV1> lights{light};
     VoodkaEnhancedLightingResolveV1 resolve{};
     resolve.struct_size = sizeof(resolve);
     resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
@@ -554,7 +561,7 @@ bool measureLightingRenderer(const char* cpu, uint32_t logicalProcessors) {
             LARGE_INTEGER start{}, stop{};
             if (elapsedMs) QueryPerformanceCounter(&start);
             if (!renderLightingFrame(surface, texture.data(), frameId++,
-                                     material, light, resolve, positions))
+                                     material, lights, resolve, positions))
                 return false;
             if (elapsedMs) {
                 QueryPerformanceCounter(&stop);
@@ -627,6 +634,225 @@ bool measureLightingRenderer(const char* cpu, uint32_t logicalProcessors) {
     }
     vk_enhanced_set_stats_enabled(0);
     return vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0;
+}
+
+bool measureForwardPlusCrossover(const char* cpu,
+                                 uint32_t logicalProcessors) {
+    constexpr uint32_t kWarmupPairs = 3;
+    constexpr uint32_t kMeasuredPairs = 15;
+    constexpr std::array<uint32_t, 3> kLocalLightCounts{8, 32, 64};
+    constexpr std::array<uint32_t, 2> kWorkerCounts{1, 4};
+    g_colorSpace = VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT;
+    makePalette();
+    if (!vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) ||
+        !vk_enhanced_set_scene_input_mode_v1(
+            VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) ||
+        !vk_enhanced_set_lighting_brute_force_for_benchmark(0))
+        return false;
+    struct StateReset {
+        ~StateReset() {
+            vk_enhanced_set_lighting_brute_force_for_benchmark(0);
+            vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
+        }
+    } stateReset;
+
+    std::vector<uint8_t> texture(256u * 256u, 100);
+    VoodkaEnhancedLightingMaterialV1 material{};
+    material.struct_size = sizeof(material);
+    material.version = VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1;
+    material.shading_model = VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS;
+    material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
+    material.cull_mode = VK_ENHANCED_LIGHTING_CULL_BACK;
+    material.stable_id = 1;
+    material.revision = 1;
+    material.base_color_linear_rgba[0] = 0.8f;
+    material.base_color_linear_rgba[1] = 0.75f;
+    material.base_color_linear_rgba[2] = 0.65f;
+    material.base_color_linear_rgba[3] = 1.0f;
+    material.roughness_factor = 0.45f;
+    material.index_of_refraction = 1.5f;
+    VoodkaEnhancedLightingLightV1 directional{};
+    directional.struct_size = sizeof(directional);
+    directional.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+    directional.type = VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL;
+    directional.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+    directional.stable_id = 1;
+    directional.revision = 1;
+    directional.direction_world[2] = 1.0f;
+    directional.color_linear_rgb[0] = 1.0f;
+    directional.color_linear_rgb[1] = 0.95f;
+    directional.color_linear_rgb[2] = 0.9f;
+    directional.radiometric_value = 3.0f;
+    VoodkaEnhancedLightingResolveV1 resolve{};
+    resolve.struct_size = sizeof(resolve);
+    resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    resolve.exposure_scale = 1.0f;
+    const std::array<std::array<int32_t, 3>, 4> positions{{
+        {{-240, -160, 128}}, {{240, -160, 128}},
+        {{240, 160, 128}}, {{-240, 160, 128}},
+    }};
+
+    std::puts("cpu,local_lights,total_lights,requested_workers,effective_workers,mode,frames,p50_ms,p95_ms,mad_ms,avg_lights_per_tile,max_lights_per_tile,intersection_tests,checksum");
+    for (const uint32_t localLightCount : kLocalLightCounts) {
+        std::vector<VoodkaEnhancedLightingLightV1> lights;
+        lights.reserve(static_cast<size_t>(localLightCount) + 1u);
+        lights.push_back(directional);
+        constexpr uint32_t kGridColumns = 8;
+        for (uint32_t index = 0; index < localLightCount; ++index) {
+            VoodkaEnhancedLightingLightV1 point{};
+            point.struct_size = sizeof(point);
+            point.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+            point.type = VK_ENHANCED_LIGHTING_LIGHT_POINT;
+            point.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+            point.stable_id = static_cast<uint64_t>(index) + 2u;
+            point.revision = 1;
+            point.position_world_m[0] =
+                -210.0f + static_cast<float>(index % kGridColumns) * 60.0f;
+            point.position_world_m[1] =
+                -140.0f + static_cast<float>(index / kGridColumns) * 40.0f;
+            point.position_world_m[2] = 96.0f;
+            point.color_linear_rgb[0] = 1.0f;
+            point.color_linear_rgb[1] = 0.9f;
+            point.color_linear_rgb[2] = 0.8f;
+            point.radiometric_value = 2400.0f;
+            point.range_m = 64.0f;
+            point.source_radius_m = 0.25f;
+            lights.push_back(point);
+        }
+
+        uint64_t workerInvariantChecksum = 0;
+        bool hasWorkerInvariantChecksum = false;
+        for (const uint32_t requestedWorkers : kWorkerCounts) {
+            double configureMilliseconds = 0.0;
+            uint32_t effectiveWorkers = 0;
+            if (!configure(1, requestedWorkers, configureMilliseconds,
+                           effectiveWorkers, VK_ENHANCED_AA_NONE, 0))
+                return false;
+            Surface surface;
+            uint64_t frameId = 1;
+            const auto renderOne = [&](bool bruteForce, double* elapsedMs,
+                                       uint64_t& outputChecksum) {
+                if (!vk_enhanced_set_lighting_brute_force_for_benchmark(
+                        bruteForce ? 1 : 0))
+                    return false;
+                surface.reset();
+                LARGE_INTEGER start{}, stop{};
+                if (elapsedMs) QueryPerformanceCounter(&start);
+                const bool rendered = renderLightingFrame(
+                    surface, texture.data(), frameId++, material, lights,
+                    resolve, positions);
+                if (elapsedMs) {
+                    QueryPerformanceCounter(&stop);
+                    *elapsedMs = static_cast<double>(stop.QuadPart -
+                        start.QuadPart) * 1000.0 /
+                        static_cast<double>(g_qpcFrequency.QuadPart);
+                }
+                outputChecksum = surface.rgbaChecksum;
+                return rendered;
+            };
+            bool warmupPassed = true;
+            for (uint32_t warmup = 0; warmup < kWarmupPairs; ++warmup) {
+                uint64_t ignored = 0;
+                warmupPassed &= renderOne(false, nullptr, ignored);
+                warmupPassed &= renderOne(true, nullptr, ignored);
+            }
+            if (!warmupPassed) return false;
+
+            std::array<std::vector<double>, 2> times;
+            times[0].reserve(kMeasuredPairs);
+            times[1].reserve(kMeasuredPairs);
+            std::array<VoodkaEnhancedLightingTileListStatsTestV1, 2>
+                latestListStats{};
+            uint64_t expectedChecksum = 0;
+            for (uint32_t sample = 0; sample < kMeasuredPairs; ++sample) {
+                std::array<uint64_t, 2> pairChecksums{};
+                for (uint32_t order = 0; order < 2; ++order) {
+                    const uint32_t mode = (sample & 1u) == 0
+                        ? order : 1u - order;
+                    double elapsed = 0.0;
+                    if (!renderOne(mode == 1u, &elapsed,
+                                   pairChecksums[mode]))
+                        return false;
+                    times[mode].push_back(elapsed);
+                    if (sample == 0 && order == 0) {
+                        expectedChecksum = pairChecksums[mode];
+                    }
+                    if (pairChecksums[mode] != expectedChecksum)
+                        return false;
+                    if (sample + 1u == kMeasuredPairs) {
+                        vk_enhanced_set_stats_enabled(1);
+                        const bool listRendered =
+                            vk_enhanced_set_lighting_brute_force_for_benchmark(
+                                mode == 1u ? 1 : 0) &&
+                            renderLightingFrame(
+                                surface, texture.data(), frameId++, material,
+                                lights, resolve, positions,
+                                &latestListStats[mode]);
+                        VoodkaEnhancedRendererStats rendererStats{};
+                        const bool rendererValid = listRendered &&
+                            vk_enhanced_get_last_stats(&rendererStats) &&
+                            rendererStats.fallback == 0;
+                        vk_enhanced_set_stats_enabled(0);
+                        if (!rendererValid)
+                            return false;
+                    }
+                }
+                if (pairChecksums[0] != pairChecksums[1]) {
+                    std::fprintf(stderr,
+                        "forward-plus mismatch for %u local lights, pair %u\n",
+                        localLightCount, sample);
+                    return false;
+                }
+            }
+
+            if (latestListStats[0].mode !=
+                    VK_ENHANCED_LIGHTING_TILE_LIST_MODE_BINNED_TEST ||
+                latestListStats[1].mode !=
+                    VK_ENHANCED_LIGHTING_TILE_LIST_MODE_BRUTE_FORCE_TEST ||
+                latestListStats[0].light_references == 0 ||
+                latestListStats[0].light_references >=
+                    static_cast<uint64_t>(latestListStats[0].tiles_x) *
+                    latestListStats[0].tiles_y * lights.size())
+                return false;
+            if (hasWorkerInvariantChecksum &&
+                expectedChecksum != workerInvariantChecksum)
+                return false;
+            workerInvariantChecksum = expectedChecksum;
+            hasWorkerInvariantChecksum = true;
+
+            const double binnedMedian = median(times[0]);
+            const double bruteMedian = median(times[1]);
+            for (uint32_t mode = 0; mode < 2; ++mode) {
+                const VoodkaEnhancedLightingTileListStatsTestV1& listStats =
+                    latestListStats[mode];
+                const double averageLightsPerTile =
+                    listStats.tiles_x != 0 && listStats.tiles_y != 0
+                        ? static_cast<double>(listStats.light_references) /
+                            (static_cast<double>(listStats.tiles_x) *
+                             listStats.tiles_y)
+                        : 0.0;
+                std::printf("\"%s\",%u,%u,%u,%u,%s,%u,%.4f,%.4f,%.4f,%.3f,%u,%llu,%016llx\n",
+                    cpu, localLightCount, static_cast<uint32_t>(lights.size()),
+                    requestedWorkers, effectiveWorkers,
+                    mode == 0 ? "binned" : "brute-force", kMeasuredPairs,
+                    median(times[mode]), percentile(times[mode], 0.95),
+                    medianAbsoluteDeviation(times[mode], median(times[mode])),
+                    averageLightsPerTile,
+                    listStats.maximum_lights_per_tile,
+                    static_cast<unsigned long long>(
+                        listStats.candidate_intersection_tests),
+                    static_cast<unsigned long long>(expectedChecksum));
+            }
+            std::fprintf(stderr,
+                "L6 crossover local=%u workers=%u median binned/brute=%.3f/%.3f ms ratio=%.3f\n",
+                localLightCount, requestedWorkers, binnedMedian, bruteMedian,
+                bruteMedian > 0.0 ? binnedMedian / bruteMedian : 0.0);
+        }
+    }
+    vk_enhanced_set_stats_enabled(0);
+    return vk_enhanced_set_lighting_brute_force_for_benchmark(0) != 0 &&
+           vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0;
 }
 
 bool configure(uint32_t scale, uint32_t workers, double& setupMilliseconds,
@@ -2369,11 +2595,14 @@ int main(int argc, char** argv) {
         cpuBrand(cpu, sizeof(cpu));
         std::fprintf(stderr,
             "Enhanced renderer lighting benchmark: CPU=%s logical=%u build=%s "
-            "lighting=one-directional-GGX output=RGBA8-sRGB audio=disabled "
-            "warmup_frames=5 measured_frames=31 workers=1,2,4 "
+            "lighting=GGX-forward-plus-and-brute-force output=RGBA8-sRGB audio=disabled "
+            "single_light_warmup=5 single_light_frames=31 "
+            "crossover_warmup_pairs=3 crossover_pairs=15 workers=1,2,4 "
             "timing=QPC checksum=byte-exact-RGBA\n",
             cpu, systemInfo.dwNumberOfProcessors, buildConfigurationName());
-        return measureLightingRenderer(cpu, systemInfo.dwNumberOfProcessors)
+        return measureLightingRenderer(cpu, systemInfo.dwNumberOfProcessors) &&
+               measureForwardPlusCrossover(
+                   cpu, systemInfo.dwNumberOfProcessors)
             ? 0 : 1;
     }
     if (paletteOnly) return measurePaletteRebuild() ? 0 : 1;

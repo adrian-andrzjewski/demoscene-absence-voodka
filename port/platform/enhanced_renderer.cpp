@@ -8,6 +8,7 @@
 #include "enhanced_renderer_simd.h"
 #include "software_sprite_compositor.h"
 #include "enhanced_tile_binner.h"
+#include "enhanced_light_tile_binner.h"
 #include "enhanced_tile_executor.h"
 #include "enhanced_perspective_math.h"
 #include "enhanced_contract_validation.h"
@@ -59,6 +60,7 @@ namespace {
 namespace geometry = voodka::engine::render;
 namespace sceneGeometry = voodka::demo::reference;
 namespace tiles = voodka::enhanced::tiles;
+namespace lightTiles = voodka::enhanced::lights;
 namespace perspective = voodka::enhanced::perspective;
 namespace contract = voodka::enhanced::contract;
 namespace budget = voodka::enhanced::budget;
@@ -145,6 +147,7 @@ constexpr uint32_t kMaximumClipOutcodeVertices =
 constexpr int32_t kMaximumSafeTriangleCoordinate =
     geometry::kMaximumSafeTriangleCoordinate;
 constexpr size_t kMaximumTileReferences = 8u * 1024u * 1024u;
+constexpr uint64_t kMaximumLightTileIntersectionTests = 8u * 1024u * 1024u;
 constexpr uint32_t kSmallestSupportedTileSize = 8;
 constexpr size_t kMaximumTileCount =
     ((static_cast<size_t>(kLogicalWidth) * VK_ENHANCED_MAX_SCALE +
@@ -239,6 +242,25 @@ struct LightingPrimitiveAttributes {
     uint32_t materialIndex = 0;
     uint64_t primitiveId = 0;
 };
+
+struct PreparedLightingLight {
+    lightingMath::UnitVec3d incomingDirection{};
+};
+
+struct LightingTileListStats {
+    uint32_t tileSize = 0;
+    uint32_t tilesX = 0;
+    uint32_t tilesY = 0;
+    uint32_t mode = 0;
+    uint32_t maximumLightsPerTile = 0;
+    uint32_t reserved = 0;
+    uint64_t lightReferences = 0;
+    uint64_t candidateIntersectionTests = 0;
+};
+
+constexpr uint32_t kLightingTileListModeNone = 0;
+constexpr uint32_t kLightingTileListModeBinned = 1;
+constexpr uint32_t kLightingTileListModeBruteForce = 2;
 
 struct LightingHdrSample {
     float radiance[3]{};
@@ -374,6 +396,31 @@ public:
 #endif
 
 #if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+    int setLightingBruteForceForBenchmark(int enabled) {
+        if (activeFrame_ || (enabled != 0 && enabled != 1)) return 0;
+        benchmarkForceLightingBruteForce_ = enabled != 0;
+        return 1;
+    }
+
+    uint32_t getLightingTileListStatsForBenchmark(
+        VoodkaEnhancedLightingTileListStatsTestV1* stats) const {
+        if (!stats || !hasLastLightingTileListStats_) return 0;
+        *stats = {};
+        stats->struct_size = sizeof(*stats);
+        stats->version = VK_ENHANCED_LIGHTING_TILE_LIST_STATS_TEST_VERSION_1;
+        stats->tile_size = lastLightingTileListStats_.tileSize;
+        stats->tiles_x = lastLightingTileListStats_.tilesX;
+        stats->tiles_y = lastLightingTileListStats_.tilesY;
+        stats->mode = lastLightingTileListStats_.mode;
+        stats->light_references =
+            lastLightingTileListStats_.lightReferences;
+        stats->candidate_intersection_tests =
+            lastLightingTileListStats_.candidateIntersectionTests;
+        stats->maximum_lights_per_tile =
+            lastLightingTileListStats_.maximumLightsPerTile;
+        return 1;
+    }
+
     int setTileBatchForBenchmark(uint32_t batchSize) {
         if (activeFrame_) return 0;
         return executor_.setBatchSizeForBenchmark(batchSize) ? 1 : 0;
@@ -420,6 +467,18 @@ public:
         return 1;
     }
 
+    int setLightingTileListBudgetsForTesting(uint64_t maximumWork,
+                                              uint64_t maximumReferences) {
+        if (activeFrame_) return 0;
+        testMaximumLightTileIntersectionTests_ =
+            maximumWork == 0 && maximumReferences == 0
+                ? kMaximumLightTileIntersectionTests : maximumWork;
+        testMaximumLightTileReferences_ =
+            maximumWork == 0 && maximumReferences == 0
+                ? kMaximumTileReferences : maximumReferences;
+        return 1;
+    }
+
     int captureLightingSamplesForTesting(int enabled) {
         if (activeFrame_ || (enabled != 0 && enabled != 1)) return 0;
         testCaptureLightingSamples_ = enabled != 0;
@@ -454,6 +513,72 @@ public:
         radiance->valid = 1;
         radiance->reserved = 0;
         std::copy_n(sample.radiance, 3, radiance->radiance_linear_rgb);
+        return 1;
+    }
+
+    uint32_t getLightingTileListStatsForTesting(
+        VoodkaEnhancedLightingTileListStatsTestV1* stats) const {
+        if (!stats || !hasLastLightingTileListStats_) return 0;
+        *stats = {};
+        stats->struct_size = sizeof(*stats);
+        stats->version =
+            VK_ENHANCED_LIGHTING_TILE_LIST_STATS_TEST_VERSION_1;
+        stats->tile_size = lastLightingTileListStats_.tileSize;
+        stats->tiles_x = lastLightingTileListStats_.tilesX;
+        stats->tiles_y = lastLightingTileListStats_.tilesY;
+        stats->mode = lastLightingTileListStats_.mode;
+        stats->light_references =
+            lastLightingTileListStats_.lightReferences;
+        stats->candidate_intersection_tests =
+            lastLightingTileListStats_.candidateIntersectionTests;
+        stats->maximum_lights_per_tile =
+            lastLightingTileListStats_.maximumLightsPerTile;
+        return 1;
+    }
+
+    uint32_t getLightingTileListForPixelForTesting(
+        uint32_t x, uint32_t y, uint32_t* lightIndices,
+        uint32_t lightIndexCapacity, uint32_t* lightCount) const {
+        if (!lightCount || !hasLastLightingTileListStats_ ||
+            x >= kLogicalWidth || y >= kLogicalHeight ||
+            lastLightingTileListStats_.tileSize == 0)
+            return 0;
+        const uint32_t internalX = x * rasterScale_;
+        const uint32_t internalY = y * rasterScale_;
+        const uint32_t tileX =
+            internalX / lastLightingTileListStats_.tileSize;
+        const uint32_t tileY =
+            internalY / lastLightingTileListStats_.tileSize;
+        if (tileX >= lastLightingTileListStats_.tilesX ||
+            tileY >= lastLightingTileListStats_.tilesY)
+            return 0;
+        const uint32_t tile = tileY * lastLightingTileListStats_.tilesX + tileX;
+        uint32_t begin = 0;
+        uint32_t end = 0;
+        if (lastLightingTileListStats_.mode ==
+            kLightingTileListModeBruteForce) {
+            end = static_cast<uint32_t>(lightingLights_.size());
+        } else if (lastLightingTileListStats_.mode ==
+                   kLightingTileListModeBinned) {
+            if (tile + 1u >= lightingTileOffsets_.size()) return 0;
+            begin = lightingTileOffsets_[tile];
+            end = lightingTileOffsets_[tile + 1u];
+        } else {
+            return 0;
+        }
+        const uint32_t required = end - begin;
+        *lightCount = required;
+        if (required > lightIndexCapacity ||
+            (required != 0 && !lightIndices))
+            return 0;
+        if (lastLightingTileListStats_.mode ==
+            kLightingTileListModeBruteForce) {
+            for (uint32_t light = 0; light < required; ++light)
+                lightIndices[light] = light;
+        } else {
+            std::copy_n(lightingTileReferences_.data() + begin, required,
+                        lightIndices);
+        }
         return 1;
     }
 #endif
@@ -1353,6 +1478,13 @@ public:
         lightingMaterials_.clear();
         lightingPreparedMaterials_.clear();
         lightingLights_.clear();
+        lightingPreparedLights_.clear();
+        lightingTileWorldBounds_.clear();
+        lightingTileOffsets_.clear();
+        lightingTileReferences_.clear();
+        lightingTileListsBruteForce_ = true;
+        lightingTileListStats_ = {};
+        hasLastLightingTileListStats_ = false;
         lightingHdrSamples_.clear();
         refinementHdrSamples_.clear();
         waterCommands_.clear();
@@ -1766,14 +1898,21 @@ public:
             vk_enhanced_lighting_validate_resolve_v1(resolve) !=
                 VK_ENHANCED_LIGHTING_VALID ||
             options_.color_space != VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT ||
-            frame->material_count == 0 || frame->light_count != 1 ||
-            frame->lights[0].type != VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL ||
-            frame->lights[0].casts_shadow != 0)
+            frame->material_count == 0 || frame->light_count == 0)
             return 0;
         for (uint32_t material = 0; material < frame->material_count;
              ++material) {
             if (frame->materials[material].alpha_mode !=
                 VK_ENHANCED_LIGHTING_ALPHA_OPAQUE)
+                return 0;
+        }
+        for (uint32_t light = 0; light < frame->light_count; ++light) {
+            const uint32_t type = frame->lights[light].type;
+            if (frame->lights[light].casts_shadow != 0 ||
+                (type != VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE &&
+                 type != VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL &&
+                 type != VK_ENHANCED_LIGHTING_LIGHT_POINT &&
+                 type != VK_ENHANCED_LIGHTING_LIGHT_SPOT))
                 return 0;
         }
 
@@ -1799,6 +1938,8 @@ public:
             storage.lightingPreparedMaterials, frame->material_count);
         storage.lightingLights = std::max<size_t>(
             storage.lightingLights, frame->light_count);
+        storage.lightingPreparedLights = std::max<size_t>(
+            storage.lightingPreparedLights, frame->light_count);
         storage.lightingHdrSamples = std::max(
             storage.lightingHdrSamples, sampleCount);
         storage.refinementHdrSamples = std::max(
@@ -1831,12 +1972,33 @@ public:
             }
             lightingLights_.assign(frame->lights,
                                    frame->lights + frame->light_count);
+            lightingPreparedLights_.resize(frame->light_count);
+            for (uint32_t lightIndex = 0;
+                 lightIndex < frame->light_count; ++lightIndex) {
+                const VoodkaEnhancedLightingLightV1& source =
+                    lightingLights_[lightIndex];
+                if (source.type != VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL)
+                    continue;
+                if (lightingMath::makeUnitDirection(
+                        {-source.direction_world[0],
+                         -source.direction_world[1],
+                         -source.direction_world[2]},
+                        lightingPreparedLights_[lightIndex].incomingDirection) !=
+                    lightingMath::MathResult::Success) {
+                    lightingPreparedLights_.clear();
+                    lightingMaterials_.clear();
+                    lightingPreparedMaterials_.clear();
+                    lightingLights_.clear();
+                    return 0;
+                }
+            }
             lightingHdrSamples_.resize(sampleCount);
             refinementHdrSamples_.resize(refinementCount);
         } catch (...) {
             lightingMaterials_.clear();
             lightingPreparedMaterials_.clear();
             lightingLights_.clear();
+            lightingPreparedLights_.clear();
             lightingHdrSamples_.clear();
             refinementHdrSamples_.clear();
             return 0;
@@ -1845,22 +2007,7 @@ public:
             lightingMaterials_.clear();
             lightingPreparedMaterials_.clear();
             lightingLights_.clear();
-            lightingHdrSamples_.clear();
-            refinementHdrSamples_.clear();
-            return 0;
-        }
-
-        const VoodkaEnhancedLightingLightV1& directionalLight =
-            lightingLights_[0];
-        lightingMath::UnitVec3d incomingDirection{};
-        if (lightingMath::makeUnitDirection(
-                {-directionalLight.direction_world[0],
-                 -directionalLight.direction_world[1],
-                 -directionalLight.direction_world[2]},
-                incomingDirection) != lightingMath::MathResult::Success) {
-            lightingMaterials_.clear();
-            lightingPreparedMaterials_.clear();
-            lightingLights_.clear();
+            lightingPreparedLights_.clear();
             lightingHdrSamples_.clear();
             refinementHdrSamples_.clear();
             return 0;
@@ -1881,7 +2028,6 @@ public:
         lightingFrame_.lights_byte_length =
             lightingLights_.size() * sizeof(lightingLights_[0]);
         lightingResolve_ = *resolve;
-        lightingIncidentDirection_ = incomingDirection;
         lightingFailure_.store(false, std::memory_order_relaxed);
         lightingFrameActive_ = true;
         return 1;
@@ -2551,6 +2697,8 @@ public:
                     const auto binStart = statsEnabled_
                         ? RendererClock::now() : RendererClock::time_point{};
                     const bool binsReady = buildTileBins();
+                    const bool lightingListsReady =
+                        binsReady && buildLightingTileLists();
                     if (statsEnabled_)
                         frameGeometryProfile_.binning_wall_ns +=
                             elapsedNanoseconds(binStart, RendererClock::now());
@@ -2559,7 +2707,7 @@ public:
                             setupStart, RendererClock::now());
                     const auto rasterStart = statsEnabled_
                         ? RendererClock::now() : RendererClock::time_point{};
-                    bool rasterReady = binsReady && rasterizeTiles();
+                    bool rasterReady = lightingListsReady && rasterizeTiles();
                     if (rasterReady &&
                         activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE)
                         rasterReady = selectAdaptiveRefinements() &&
@@ -2727,6 +2875,10 @@ public:
             lastEwaStats_ = {};
 #endif
         }
+        lastLightingTileListStats_ = lightingTileListStats_;
+        hasLastLightingTileListStats_ =
+            lightingFrameActive_ &&
+            lightingTileListStats_.mode != kLightingTileListModeNone;
         activeFrame_ = false;
         sceneFrameContractActive_ = false;
         lightingFrameActive_ = false;
@@ -3632,6 +3784,10 @@ private:
         size_t lightingMaterials = 0;
         size_t lightingPreparedMaterials = 0;
         size_t lightingLights = 0;
+        size_t lightingPreparedLights = 0;
+        size_t lightingTileWorldBounds = 0;
+        size_t lightingTileOffsets = 0;
+        size_t lightingTileReferences = 0;
         size_t prepared = 0;
         size_t lightingAttributes = 0;
         size_t triangleSetups = 0;
@@ -3676,6 +3832,10 @@ private:
             lightingMaterials_.capacity(),
             lightingPreparedMaterials_.capacity(),
             lightingLights_.capacity(),
+            lightingPreparedLights_.capacity(),
+            lightingTileWorldBounds_.capacity(),
+            lightingTileOffsets_.capacity(),
+            lightingTileReferences_.capacity(),
             prepared_.capacity(),
             lightingAttributes_.capacity(),
             triangleSetups_.capacity(),
@@ -3726,6 +3886,11 @@ private:
             {plan.lightingPreparedMaterials,
              sizeof(lightingMath::PreparedGgxMaterial)},
             {plan.lightingLights, sizeof(VoodkaEnhancedLightingLightV1)},
+            {plan.lightingPreparedLights, sizeof(PreparedLightingLight)},
+            {plan.lightingTileWorldBounds,
+             sizeof(lightTiles::TileReceiverBounds)},
+            {plan.lightingTileOffsets, sizeof(uint32_t)},
+            {plan.lightingTileReferences, sizeof(uint32_t)},
             {plan.prepared, sizeof(PreparedPrimitive)},
             {plan.lightingAttributes, sizeof(LightingPrimitiveAttributes)},
             {plan.triangleSetups, sizeof(TriangleRasterSetup)},
@@ -3977,8 +4142,19 @@ private:
         }
     }
 
+    uint32_t lightingTileForInternalPixel(size_t pixel) const {
+        if (pitch_ == 0 || frameTileSize_ == 0) return 0;
+        const uint32_t x = static_cast<uint32_t>(pixel % pitch_);
+        const uint32_t y = static_cast<uint32_t>(pixel / pitch_);
+        if (x >= width_ || y >= height_) return 0;
+        const uint32_t tileX = x / frameTileSize_;
+        const uint32_t tileY = y / frameTileSize_;
+        if (tileX >= tilesX_ || tileY >= tilesY_) return 0;
+        return tileY * tilesX_ + tileX;
+    }
+
     bool evaluateLightingRadiance(
-        const PreparedPrimitive& primitive, double q,
+        const PreparedPrimitive& primitive, uint32_t tileIndex, double q,
         int64_t edge0, int64_t edge1, int64_t edge2,
         double inverseArea, const uint16_t textureLinearQ16[3],
         LightingHdrSample& output) const {
@@ -3992,11 +4168,10 @@ private:
             lightingAttributes_[primitive.lightingAttributeIndex];
         if (attributes.materialIndex >= lightingMaterials_.size() ||
             attributes.materialIndex >= lightingPreparedMaterials_.size() ||
-            lightingLights_.size() != 1)
+            lightingLights_.empty())
             return false;
         const VoodkaEnhancedLightingMaterialV1& material =
             lightingMaterials_[attributes.materialIndex];
-        const VoodkaEnhancedLightingLightV1& light = lightingLights_[0];
         const double weights[3]{edge0 * inverseArea,
                                 edge1 * inverseArea,
                                 edge2 * inverseArea};
@@ -4039,20 +4214,112 @@ private:
                 lightingResolve_.camera_position_world_m[0] - position.x,
                 lightingResolve_.camera_position_world_m[1] - position.y,
                 lightingResolve_.camera_position_world_m[2] - position.z};
-            lightingMath::Rgbd brdf{};
-            double normalLightCosine = 0.0;
-            const lightingMath::MathResult result =
-                lightingMath::evaluateCookTorranceGgxPrepared(
-                    lightingPreparedMaterials_[attributes.materialIndex],
-                    baseColor, normal, lightingIncidentDirection_,
-                    viewDirection, brdf, &normalLightCosine);
-            if (result != lightingMath::MathResult::Success &&
-                result != lightingMath::MathResult::DegenerateDirection)
-                return false;
-            if (result == lightingMath::MathResult::Success) {
+            uint32_t lightBegin = 0;
+            uint32_t lightEnd = static_cast<uint32_t>(lightingLights_.size());
+            if (!lightingTileListsBruteForce_) {
+                if (tileIndex + 1u >= lightingTileOffsets_.size())
+                    return false;
+                lightBegin = lightingTileOffsets_[tileIndex];
+                lightEnd = lightingTileOffsets_[tileIndex + 1u];
+                if (lightBegin > lightEnd ||
+                    lightEnd > lightingTileReferences_.size())
+                    return false;
+            }
+            for (uint32_t reference = lightBegin; reference < lightEnd;
+                 ++reference) {
+                const uint32_t lightIndex = lightingTileListsBruteForce_
+                    ? reference : lightingTileReferences_[reference];
+                if (lightIndex >= lightingLights_.size() ||
+                    lightIndex >= lightingPreparedLights_.size())
+                    return false;
+                const VoodkaEnhancedLightingLightV1& light =
+                    lightingLights_[lightIndex];
+                if (light.type ==
+                    VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE) {
+                    const double diffuseScale =
+                        (1.0 - lightingPreparedMaterials_[
+                            attributes.materialIndex].metallic) *
+                        static_cast<double>(light.radiometric_value) /
+                        lightingMath::kPi;
+                    radiance.r += baseColor.r * light.color_linear_rgb[0] *
+                                  diffuseScale;
+                    radiance.g += baseColor.g * light.color_linear_rgb[1] *
+                                  diffuseScale;
+                    radiance.b += baseColor.b * light.color_linear_rgb[2] *
+                                  diffuseScale;
+                    continue;
+                }
+
+                lightingMath::UnitVec3d incomingDirection{};
+                double attenuation = 1.0;
+                double spotResponse = 1.0;
+                if (light.type == VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL) {
+                    incomingDirection =
+                        lightingPreparedLights_[lightIndex].incomingDirection;
+                } else if (light.type == VK_ENHANCED_LIGHTING_LIGHT_POINT ||
+                           light.type == VK_ENHANCED_LIGHTING_LIGHT_SPOT) {
+                    const double delta[3]{
+                        static_cast<double>(light.position_world_m[0]) -
+                            position.x,
+                        static_cast<double>(light.position_world_m[1]) -
+                            position.y,
+                        static_cast<double>(light.position_world_m[2]) -
+                            position.z};
+                    const double distance = std::sqrt(
+                        delta[0] * delta[0] + delta[1] * delta[1] +
+                        delta[2] * delta[2]);
+                    const lightingMath::MathResult attenuationResult =
+                        lightingMath::pointSpotAttenuation(
+                            distance, light.source_radius_m, light.range_m,
+                            attenuation);
+                    if (attenuationResult !=
+                        lightingMath::MathResult::Success)
+                        return false;
+                    if (attenuation == 0.0) continue;
+                    const lightingMath::MathResult directionResult =
+                        lightingMath::makeUnitDirection(
+                            {delta[0], delta[1], delta[2]},
+                            incomingDirection);
+                    if (directionResult ==
+                        lightingMath::MathResult::DegenerateDirection)
+                        continue;
+                    if (directionResult !=
+                        lightingMath::MathResult::Success)
+                        return false;
+                    if (light.type == VK_ENHANCED_LIGHTING_LIGHT_SPOT) {
+                        const double cosineTheta =
+                            -static_cast<double>(light.direction_world[0]) *
+                                incomingDirection.value.x -
+                            static_cast<double>(light.direction_world[1]) *
+                                incomingDirection.value.y -
+                            static_cast<double>(light.direction_world[2]) *
+                                incomingDirection.value.z;
+                        const lightingMath::MathResult coneResult =
+                            lightingMath::spotConeResponse(
+                                cosineTheta, light.inner_cone_cos,
+                                light.outer_cone_cos, spotResponse);
+                        if (coneResult != lightingMath::MathResult::Success)
+                            return false;
+                        if (spotResponse == 0.0) continue;
+                    }
+                } else {
+                    return false;
+                }
+
+                lightingMath::Rgbd brdf{};
+                double normalLightCosine = 0.0;
+                const lightingMath::MathResult result =
+                    lightingMath::evaluateCookTorranceGgxPrepared(
+                        lightingPreparedMaterials_[attributes.materialIndex],
+                        baseColor, normal, incomingDirection, viewDirection,
+                        brdf, &normalLightCosine);
+                if (result ==
+                    lightingMath::MathResult::DegenerateDirection)
+                    continue;
+                if (result != lightingMath::MathResult::Success) return false;
                 const double radiometricScale =
                     static_cast<double>(light.radiometric_value) *
-                    normalLightCosine;
+                    attenuation * spotResponse * normalLightCosine;
                 radiance.r += brdf.r * light.color_linear_rgb[0] *
                               radiometricScale;
                 radiance.g += brdf.g * light.color_linear_rgb[1] *
@@ -4108,11 +4375,12 @@ private:
     }
 
     uint8_t storeLightingSample(
-        const PreparedPrimitive& primitive, double q,
+        const PreparedPrimitive& primitive, uint32_t tileIndex, double q,
         int64_t edge0, int64_t edge1, int64_t edge2,
         double inverseArea, const uint16_t textureLinearQ16[3],
         LightingHdrSample& hdrOutput, uint16_t* workingOutput) {
-        if (!evaluateLightingRadiance(primitive, q, edge0, edge1, edge2,
+        if (!evaluateLightingRadiance(primitive, tileIndex, q,
+                                      edge0, edge1, edge2,
                                       inverseArea, textureLinearQ16,
                                       hdrOutput)) {
             lightingFailure_.store(true, std::memory_order_relaxed);
@@ -5215,6 +5483,327 @@ private:
         return true;
     }
 
+    bool buildLightingTileLists() {
+        lightingTileListsBruteForce_ = true;
+        lightingTileListStats_ = {};
+        if (!lightingFrameActive_) return true;
+        const uint32_t tileCount = tilesX_ * tilesY_;
+        if (tileCount > kMaximumTileCount ||
+            lightingLights_.empty() ||
+            lightingLights_.size() > VK_ENHANCED_LIGHTING_MAX_FRAME_LIGHTS)
+            return false;
+
+        lightingTileListStats_.tileSize = frameTileSize_;
+        lightingTileListStats_.tilesX = tilesX_;
+        lightingTileListStats_.tilesY = tilesY_;
+#if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+        if (benchmarkForceLightingBruteForce_) {
+            lightingTileListStats_.mode = kLightingTileListModeBruteForce;
+            return true;
+        }
+#endif
+        const size_t tileBoundsCapacity = tileCount;
+        FrameStoragePlan tileBoundsPlan = currentFrameStoragePlan();
+        tileBoundsPlan.lightingTileWorldBounds = std::max(
+            tileBoundsPlan.lightingTileWorldBounds, tileBoundsCapacity);
+        if (!frameStorageWithinBudget(tileBoundsPlan)) {
+            lightingTileListStats_.mode = kLightingTileListModeBruteForce;
+            return true;
+        }
+        try {
+            lightingTileWorldBounds_.reserve(tileBoundsCapacity);
+            lightingTileWorldBounds_.resize(tileBoundsCapacity);
+        } catch (...) {
+            std::vector<lightTiles::TileReceiverBounds>().swap(
+                lightingTileWorldBounds_);
+            lightingTileListStats_.mode = kLightingTileListModeBruteForce;
+            return true;
+        }
+        if (!frameStorageWithinBudget(currentFrameStoragePlan())) {
+            std::vector<lightTiles::TileReceiverBounds>().swap(
+                lightingTileWorldBounds_);
+            lightingTileListStats_.mode = kLightingTileListModeBruteForce;
+            return true;
+        }
+
+        struct ScreenPoint {
+            double x = 0.0;
+            double y = 0.0;
+            double reciprocalDepth = 0.0;
+            double positionOverDepth[3]{};
+        };
+        const auto boundsAtTile = [this](uint32_t primitiveIndex,
+                                         uint32_t tileIndex,
+                                         lightTiles::WorldAabb& bounds) {
+            if (primitiveIndex >= prepared_.size())
+                return lightTiles::PrimitiveBoundsResult::Invalid;
+            const PreparedPrimitive& primitive = prepared_[primitiveIndex];
+            if (primitive.kind != PrimitiveKind::Triangle ||
+                primitive.lightingAttributeIndex == kNoLightingInput)
+                return lightTiles::PrimitiveBoundsResult::NoLightingAttributes;
+            if (primitive.lightingAttributeIndex >= lightingAttributes_.size())
+                return lightTiles::PrimitiveBoundsResult::Invalid;
+            const LightingPrimitiveAttributes& attributes =
+                lightingAttributes_[primitive.lightingAttributeIndex];
+            if (tileIndex >= static_cast<uint64_t>(tilesX_) * tilesY_ ||
+                tilesX_ == 0 || frameTileSize_ == 0)
+                return lightTiles::PrimitiveBoundsResult::Invalid;
+
+            const uint32_t tileX = tileIndex % tilesX_;
+            const uint32_t tileY = tileIndex / tilesX_;
+            const double minimumX =
+                static_cast<double>(tileX * frameTileSize_) * 256.0;
+            const double minimumY =
+                static_cast<double>(tileY * frameTileSize_) * 256.0;
+            const double maximumX = static_cast<double>(std::min(
+                (tileX + 1u) * frameTileSize_, width_)) * 256.0;
+            const double maximumY = static_cast<double>(std::min(
+                (tileY + 1u) * frameTileSize_, height_)) * 256.0;
+            std::array<ScreenPoint, 12> polygon{};
+            std::array<ScreenPoint, 12> clipped{};
+            size_t polygonCount = 3;
+            for (size_t vertex = 0; vertex < 3; ++vertex) {
+                polygon[vertex].x = primitive.vertex[vertex].x;
+                polygon[vertex].y = primitive.vertex[vertex].y;
+                polygon[vertex].reciprocalDepth =
+                    primitive.vertex[vertex].invDepth;
+                std::copy_n(
+                    attributes.vertex[vertex].positionOverDepth, 3,
+                    polygon[vertex].positionOverDepth);
+            }
+            const auto clip = [&polygon, &clipped, &polygonCount](
+                                  uint32_t axis, double boundary,
+                                  bool keepGreater) {
+                if (polygonCount == 0) return true;
+                size_t clippedCount = 0;
+                const auto coordinate = [axis](const ScreenPoint& point) {
+                    return axis == 0 ? point.x : point.y;
+                };
+                const auto inside = [boundary, keepGreater](double value) {
+                    return keepGreater ? value >= boundary : value <= boundary;
+                };
+                ScreenPoint previous = polygon[polygonCount - 1u];
+                double previousCoordinate = coordinate(previous);
+                bool previousInside = inside(previousCoordinate);
+                for (size_t index = 0; index < polygonCount; ++index) {
+                    const ScreenPoint current = polygon[index];
+                    const double currentCoordinate = coordinate(current);
+                    const bool currentInside = inside(currentCoordinate);
+                    if (currentInside != previousInside) {
+                        const double denominator =
+                            currentCoordinate - previousCoordinate;
+                        if (denominator == 0.0 || clippedCount >= clipped.size())
+                            return false;
+                        const double t =
+                            (boundary - previousCoordinate) / denominator;
+                        ScreenPoint intersection{};
+                        intersection.x =
+                            previous.x + (current.x - previous.x) * t;
+                        intersection.y =
+                            previous.y + (current.y - previous.y) * t;
+                        intersection.reciprocalDepth =
+                            previous.reciprocalDepth +
+                            (current.reciprocalDepth -
+                             previous.reciprocalDepth) * t;
+                        for (size_t axisIndex = 0; axisIndex < 3;
+                             ++axisIndex)
+                            intersection.positionOverDepth[axisIndex] =
+                                previous.positionOverDepth[axisIndex] +
+                                (current.positionOverDepth[axisIndex] -
+                                 previous.positionOverDepth[axisIndex]) * t;
+                        if (axis == 0) intersection.x = boundary;
+                        else intersection.y = boundary;
+                        clipped[clippedCount++] = intersection;
+                    }
+                    if (currentInside) {
+                        if (clippedCount >= clipped.size()) return false;
+                        clipped[clippedCount++] = current;
+                    }
+                    previous = current;
+                    previousCoordinate = currentCoordinate;
+                    previousInside = currentInside;
+                }
+                polygonCount = clippedCount;
+                std::copy_n(clipped.begin(), clippedCount, polygon.begin());
+                return true;
+            };
+            if (!clip(0, minimumX, true) || !clip(0, maximumX, false) ||
+                !clip(1, minimumY, true) || !clip(1, maximumY, false))
+                return lightTiles::PrimitiveBoundsResult::Invalid;
+            if (polygonCount == 0)
+                return lightTiles::PrimitiveBoundsResult::NoLightingAttributes;
+
+            for (size_t axis = 0; axis < 3; ++axis) {
+                bounds.minimum[axis] =
+                    std::numeric_limits<double>::infinity();
+                bounds.maximum[axis] =
+                    -std::numeric_limits<double>::infinity();
+            }
+            for (size_t pointIndex = 0; pointIndex < polygonCount;
+                 ++pointIndex) {
+                const ScreenPoint point = polygon[pointIndex];
+                const double reciprocalDepth = point.reciprocalDepth;
+                if (!(reciprocalDepth > 0.0) ||
+                    !std::isfinite(reciprocalDepth))
+                    return lightTiles::PrimitiveBoundsResult::Invalid;
+                for (size_t axis = 0; axis < 3; ++axis) {
+                    const double position =
+                        point.positionOverDepth[axis] / reciprocalDepth;
+                    if (!std::isfinite(position))
+                        return lightTiles::PrimitiveBoundsResult::Invalid;
+                    bounds.minimum[axis] =
+                        std::min(bounds.minimum[axis], position);
+                    bounds.maximum[axis] =
+                        std::max(bounds.maximum[axis], position);
+                }
+            }
+            for (size_t axis = 0; axis < 3; ++axis) {
+                const double magnitude = std::max(
+                    1.0, std::max(std::abs(bounds.minimum[axis]),
+                                  std::abs(bounds.maximum[axis])));
+                const double roundingMargin =
+                    64.0 * std::numeric_limits<double>::epsilon() * magnitude;
+                bounds.minimum[axis] = std::nextafter(
+                    bounds.minimum[axis] - roundingMargin,
+                    -std::numeric_limits<double>::infinity());
+                bounds.maximum[axis] = std::nextafter(
+                    bounds.maximum[axis] + roundingMargin,
+                    std::numeric_limits<double>::infinity());
+            }
+            return lightTiles::PrimitiveBoundsResult::Valid;
+        };
+
+        for (uint32_t tile = 0; tile < tileCount; ++tile) {
+            lightTiles::TileReceiverBounds& tileBounds =
+                lightingTileWorldBounds_[tile];
+            for (uint32_t reference = tileOffsets_[tile];
+                 reference < tileOffsets_[tile + 1u]; ++reference) {
+                lightTiles::WorldAabb primitiveBounds{};
+                const auto result = boundsAtTile(
+                    refs_[reference], tile, primitiveBounds);
+                if (result == lightTiles::PrimitiveBoundsResult::Invalid)
+                    return false;
+                if (result != lightTiles::PrimitiveBoundsResult::Valid)
+                    continue;
+                if (!tileBounds.valid) {
+                    tileBounds.world = primitiveBounds;
+                    tileBounds.valid = true;
+                } else {
+                    for (size_t axis = 0; axis < 3; ++axis) {
+                        tileBounds.world.minimum[axis] = std::min(
+                            tileBounds.world.minimum[axis],
+                            primitiveBounds.minimum[axis]);
+                        tileBounds.world.maximum[axis] = std::max(
+                            tileBounds.world.maximum[axis],
+                            primitiveBounds.maximum[axis]);
+                    }
+                }
+            }
+        }
+
+        const auto isGlobalAt = [this](size_t lightIndex) {
+            const VoodkaEnhancedLightingLightV1& light =
+                lightingLights_[lightIndex];
+            return light.type == VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE ||
+                   light.type == VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL ||
+                   light.range_m == 0.0f;
+        };
+        const auto sphereAt = [this](size_t lightIndex) {
+            const VoodkaEnhancedLightingLightV1& light =
+                lightingLights_[lightIndex];
+            return lightTiles::InfluenceSphere{
+                {light.position_world_m[0], light.position_world_m[1],
+                 light.position_world_m[2]},
+                light.range_m};
+        };
+
+        std::array<uint32_t, kMaximumTileCount> lightCounts{};
+        uint64_t referenceCount = 0;
+        uint64_t intersectionTests = 0;
+        const uint64_t maximumIntersectionTests =
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+            testMaximumLightTileIntersectionTests_;
+#else
+            kMaximumLightTileIntersectionTests;
+#endif
+        const uint64_t maximumReferences =
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+            testMaximumLightTileReferences_;
+#else
+            kMaximumTileReferences;
+#endif
+        const lightTiles::ListBuildResult countResult =
+            lightTiles::countTileBounds(
+                lightingTileWorldBounds_.data(), tileCount,
+                lightingLights_.size(),
+                maximumIntersectionTests / 2u, maximumReferences,
+                isGlobalAt, sphereAt,
+                lightCounts.data(), lightCounts.size(),
+                referenceCount, intersectionTests);
+        lightingTileListStats_.candidateIntersectionTests =
+            intersectionTests <=
+                    std::numeric_limits<uint64_t>::max() / 2u
+                ? intersectionTests * 2u :
+                    std::numeric_limits<uint64_t>::max();
+        if (countResult == lightTiles::ListBuildResult::WorkBudgetExceeded ||
+            countResult ==
+                lightTiles::ListBuildResult::ReferenceBudgetExceeded) {
+            lightingTileListStats_.mode = kLightingTileListModeBruteForce;
+            return true;
+        }
+        if (countResult != lightTiles::ListBuildResult::Ready) return false;
+
+        const size_t offsetCount = static_cast<size_t>(tileCount) + 1u;
+        FrameStoragePlan storage = currentFrameStoragePlan();
+        storage.lightingTileOffsets = std::max(
+            storage.lightingTileOffsets, offsetCount);
+        storage.lightingTileReferences = std::max(
+            storage.lightingTileReferences,
+            static_cast<size_t>(referenceCount));
+        if (!frameStorageWithinBudget(storage)) {
+            lightingTileListStats_.mode = kLightingTileListModeBruteForce;
+            return true;
+        }
+        try {
+            lightingTileOffsets_.reserve(offsetCount);
+            lightingTileReferences_.reserve(
+                static_cast<size_t>(referenceCount));
+            if (!frameStorageWithinBudget(currentFrameStoragePlan())) {
+                std::vector<uint32_t>().swap(lightingTileOffsets_);
+                std::vector<uint32_t>().swap(lightingTileReferences_);
+                lightingTileListStats_.mode = kLightingTileListModeBruteForce;
+                return true;
+            }
+            lightingTileOffsets_.resize(offsetCount);
+            lightingTileReferences_.resize(
+                static_cast<size_t>(referenceCount));
+        } catch (...) {
+            std::vector<uint32_t>().swap(lightingTileOffsets_);
+            std::vector<uint32_t>().swap(lightingTileReferences_);
+            lightingTileListStats_.mode = kLightingTileListModeBruteForce;
+            return true;
+        }
+        if (!lightTiles::buildOffsets(
+                lightCounts.data(), tileCount, lightingTileOffsets_.data(),
+                lightingTileOffsets_.size(), referenceCount) ||
+            !lightTiles::scatterTileBounds(
+                lightingTileWorldBounds_.data(), tileCount,
+                lightingLights_.size(),
+                lightingTileOffsets_.data(), lightingTileOffsets_.size(),
+                lightingTileReferences_.data(),
+                lightingTileReferences_.size(), isGlobalAt, sphereAt))
+            return false;
+
+        lightingTileListsBruteForce_ = false;
+        lightingTileListStats_.mode = kLightingTileListModeBinned;
+        lightingTileListStats_.lightReferences = referenceCount;
+        for (uint32_t tile = 0; tile < tileCount; ++tile)
+            lightingTileListStats_.maximumLightsPerTile = std::max(
+                lightingTileListStats_.maximumLightsPerTile,
+                lightCounts[tile]);
+        return true;
+    }
+
     bool rasterizeTiles() {
         const uint32_t tileCount = tilesX_ * tilesY_;
         const bool parallel = shouldParallelizeTiles(tileCount);
@@ -5642,6 +6231,10 @@ private:
         const int minY = std::max(tileMinY, p.minY / 2);
         const int maxY = std::min(tileMaxY, p.maxY / 2);
         if (minX > maxX || minY > maxY) return;
+        const uint32_t lightingTileIndex =
+            (static_cast<uint32_t>(tileMinY) * 2u / frameTileSize_) *
+                tilesX_ +
+            static_cast<uint32_t>(tileMinX) * 2u / frameTileSize_;
         if (setup.area <= 0) return;
         const double inverseArea = setup.inverseArea;
         const auto covered = [topLeftMask = setup.topLeftMask](
@@ -5696,7 +6289,7 @@ private:
                     p.authoredMipCount, hasFootprint ? &footprint : nullptr,
                     nullptr, nullptr, textureLinearQ16);
                 return storeLightingSample(
-                    p, q, edge0, edge1, edge2, inverseArea,
+                    p, lightingTileIndex, q, edge0, edge1, edge2, inverseArea,
                     textureLinearQ16, refinementHdrSamples_[hdrSample],
                     workingOutput);
             }
@@ -6971,7 +7564,8 @@ private:
                     p.authoredMipCount, hasFootprint ? &footprint : nullptr,
                     nullptr, nullptr, textureLinearQ16);
                 return storeLightingSample(
-                    p, q, edge0, edge1, edge2, inverseArea,
+                    p, lightingTileForInternalPixel(pixel), q,
+                    edge0, edge1, edge2, inverseArea,
                     textureLinearQ16, lightingHdrSamples_[pixel],
                     workingOutput);
             }
@@ -7599,7 +8193,8 @@ private:
                                             ? &mipFilterFootprint : nullptr,
                                         nullptr, nullptr, textureLinearQ16);
                                 color_[pixel] = storeLightingSample(
-                                    p, sampleQ, e0, e1, e2, invArea,
+                                    p, lightingTileForInternalPixel(pixel),
+                                    sampleQ, e0, e1, e2, invArea,
                                     textureLinearQ16,
                                     lightingHdrSamples_[pixel], workingOutput);
                             } else {
@@ -8063,6 +8658,9 @@ private:
     uint32_t frameTileSize_ = kTileSize;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
     size_t testFrameMemoryBudgetBytes_ = kMaximumRendererFrameMemoryBytes;
+    uint64_t testMaximumLightTileIntersectionTests_ =
+        kMaximumLightTileIntersectionTests;
+    uint64_t testMaximumLightTileReferences_ = kMaximumTileReferences;
 #endif
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
@@ -8070,6 +8668,9 @@ private:
     bool coarseTileRejectionForBenchmark_ = false;
     bool coarseTileRejectionOverrideSet_ = false;
     bool tileWorkProfileForBenchmark_ = false;
+#endif
+#if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+    bool benchmarkForceLightingBruteForce_ = false;
 #endif
     bool activeFrame_ = false;
     bool fallback_ = false;
@@ -8131,7 +8732,6 @@ private:
     VoodkaEnhancedLightingResolveV1 lightingResolve_{};
     bool lightingFrameActive_ = false;
     uint32_t lightingSampleGeneration_ = 0;
-    lightingMath::UnitVec3d lightingIncidentDirection_{};
     std::atomic<bool> lightingFailure_{false};
     const voodka::EnhancedFilterKernels* filterKernels_ = nullptr;
     voodka::PerspectivePairKernel perspectivePairKernel_ = nullptr;
@@ -8141,6 +8741,14 @@ private:
     std::vector<lightingMath::PreparedGgxMaterial>
         lightingPreparedMaterials_;
     std::vector<VoodkaEnhancedLightingLightV1> lightingLights_;
+    std::vector<PreparedLightingLight> lightingPreparedLights_;
+    std::vector<lightTiles::TileReceiverBounds> lightingTileWorldBounds_;
+    std::vector<uint32_t> lightingTileOffsets_;
+    std::vector<uint32_t> lightingTileReferences_;
+    bool lightingTileListsBruteForce_ = true;
+    LightingTileListStats lightingTileListStats_{};
+    LightingTileListStats lastLightingTileListStats_{};
+    bool hasLastLightingTileListStats_ = false;
     std::vector<VoodkaWaterSurfaceCommandV1> waterCommands_;
     bool waterSubmitted_ = false;
     std::vector<PreparedPrimitive> prepared_;
@@ -8362,6 +8970,16 @@ extern "C" uint32_t vk_enhanced_get_worker_diagnostics_for_benchmark(
     return g_renderer.getWorkerDiagnosticsForBenchmark(
         taskCounts, cpuTime100ns, capacity);
 }
+
+extern "C" uint32_t vk_enhanced_benchmark_get_lighting_tile_list_stats(
+    VoodkaEnhancedLightingTileListStatsTestV1* stats) {
+    return g_renderer.getLightingTileListStatsForBenchmark(stats);
+}
+
+extern "C" int vk_enhanced_set_lighting_brute_force_for_benchmark(
+    int enabled) {
+    return g_renderer.setLightingBruteForceForBenchmark(enabled);
+}
 #endif
 
 extern "C" int vk_enhanced_set_tile_size_for_benchmark(uint32_t tileSize) {
@@ -8421,8 +9039,26 @@ extern "C" int vk_enhanced_test_set_frame_memory_budget(uint64_t bytes) {
     return g_renderer.setFrameMemoryBudgetForTesting(bytes);
 }
 
+extern "C" int vk_enhanced_test_set_lighting_tile_list_budgets(
+    uint64_t maximumWork, uint64_t maximumReferences) {
+    return g_renderer.setLightingTileListBudgetsForTesting(
+        maximumWork, maximumReferences);
+}
+
 extern "C" int vk_enhanced_test_capture_lighting_samples(int enabled) {
     return g_renderer.captureLightingSamplesForTesting(enabled);
+}
+
+extern "C" uint32_t vk_enhanced_test_get_lighting_tile_list_stats(
+    VoodkaEnhancedLightingTileListStatsTestV1* stats) {
+    return g_renderer.getLightingTileListStatsForTesting(stats);
+}
+
+extern "C" uint32_t vk_enhanced_test_get_lighting_tile_list_for_pixel(
+    uint32_t x, uint32_t y, uint32_t* lightIndices,
+    uint32_t lightIndexCapacity, uint32_t* lightCount) {
+    return g_renderer.getLightingTileListForPixelForTesting(
+        x, y, lightIndices, lightIndexCapacity, lightCount);
 }
 
 extern "C" uint32_t vk_enhanced_test_get_lighting_sample(
