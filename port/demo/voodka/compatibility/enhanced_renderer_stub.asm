@@ -104,6 +104,11 @@ vk_enhanced_get_p2_camera_position_world_m_v1:
         xor     eax, eax
         ret
 
+global vk_enhanced_get_vr_world_camera_position_world_m_v1
+vk_enhanced_get_vr_world_camera_position_world_m_v1:
+        xor     eax, eax
+        ret
+
 global vk_enhanced_prepare_p2_world_normals_v1
 vk_enhanced_prepare_p2_world_normals_v1:
         xor     eax, eax

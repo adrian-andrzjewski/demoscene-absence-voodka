@@ -2430,14 +2430,25 @@ public:
 
     uint32_t getP2CameraPositionWorldMetersV1(
         VoodkaRenderWorkerContext* worker, float worldPositionMeters[3]) const {
+        if (!sceneFrameContractActive_ ||
+            sceneFrameContract_.profile.scene_id != VK_RENDER_SCENE_P2)
+            return 0;
+        return getVrWorldCameraPositionWorldMetersV1(
+            worker, worldPositionMeters);
+    }
+
+    uint32_t getVrWorldCameraPositionWorldMetersV1(
+        VoodkaRenderWorkerContext* worker, float worldPositionMeters[3]) const {
         if (!worldPositionMeters || !activeFrame_ || worker != worker_ ||
             !worker->frame || worker->frame != frame_ ||
             !sceneFrameContractActive_ ||
-            sceneFrameContract_.profile.scene_id != VK_RENDER_SCENE_P2)
+            (sceneFrameContract_.profile.scene_id != VK_RENDER_SCENE_P2 &&
+             sceneFrameContract_.profile.scene_id != VK_RENDER_SCENE_P5))
             return 0;
         std::array<float, 3> converted{};
         const double unitsPerMeter =
-            static_cast<double>(VK_ENHANCED_P2_SOURCE_UNITS_PER_METER);
+            static_cast<double>(
+                VK_ENHANCED_VR_WORLD_SOURCE_UNITS_PER_METER);
         for (size_t axis = 0; axis < converted.size(); ++axis) {
             const double meters =
                 static_cast<double>(worker->frame->camera_position[axis]) /
@@ -12549,6 +12560,12 @@ extern "C" uint32_t vk_enhanced_lighting_frame_active_v1(
 extern "C" uint32_t vk_enhanced_get_p2_camera_position_world_m_v1(
     VoodkaRenderWorkerContext* worker, float world_position_m[3]) {
     return g_renderer.getP2CameraPositionWorldMetersV1(
+        worker, world_position_m);
+}
+
+extern "C" uint32_t vk_enhanced_get_vr_world_camera_position_world_m_v1(
+    VoodkaRenderWorkerContext* worker, float world_position_m[3]) {
+    return g_renderer.getVrWorldCameraPositionWorldMetersV1(
         worker, world_position_m);
 }
 

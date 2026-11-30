@@ -1446,6 +1446,36 @@ bool testP2LightingAttributeAdapter() {
                "the P2 adapter did not resolve an opaque linear-HDR frame"))
         return false;
 
+    if (!check(vk_enhanced_begin_scene_frame_v1(
+                   &surface.frame, surface.worker.get(), VK_RENDER_SCENE_P5,
+                   0x1600, 1, textureBases.data(),
+                   static_cast<uint32_t>(textureBases.size()),
+                   &vk_vr_world_profile_p5) == 1,
+               "P5 world-camera frame",
+               "the P5 scene-frame contract was rejected"))
+        return false;
+    float p5CameraPositionMeters[3]{-99.0f, -99.0f, -99.0f};
+    float p2OnlyCameraPosition[3]{-99.0f, -99.0f, -99.0f};
+    if (!check(vk_enhanced_get_vr_world_camera_position_world_m_v1(
+                   surface.worker.get(), p5CameraPositionMeters) == 1 &&
+                   p5CameraPositionMeters[0] == -10.0f &&
+                   p5CameraPositionMeters[1] == 2.0f &&
+                   p5CameraPositionMeters[2] == 30.0f &&
+                   vk_enhanced_get_p2_camera_position_world_m_v1(
+                       surface.worker.get(), p2OnlyCameraPosition) == 0 &&
+                   p2OnlyCameraPosition[0] == -99.0f,
+               "P5 world camera",
+               "the shared query failed conversion or the P2-only query accepted P5"))
+        return false;
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+    float inactiveWorldCamera[3]{-99.0f, -99.0f, -99.0f};
+    if (!check(vk_enhanced_get_vr_world_camera_position_world_m_v1(
+                   surface.worker.get(), inactiveWorldCamera) == 0 &&
+                   inactiveWorldCamera[0] == -99.0f,
+               "inactive VR world camera",
+               "the shared camera query succeeded or wrote output after frame end"))
+        return false;
+
     std::puts("[enhanced_renderer] P2 indexed mesh adapter preserves world attributes and matches its opt-in linear HDR directional result to the GGX oracle");
     return true;
 }

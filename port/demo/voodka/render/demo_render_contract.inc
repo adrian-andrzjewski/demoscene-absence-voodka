@@ -247,7 +247,8 @@
 ; worker->scratch + RWS_P2DRAW. Outcodes alias RWS_TXTR only while enhanced
 ; command collection copies each vertex mask into the queued commands.
 %define VK_ENHANCED_P2_OUTCODE_CAPACITY      1024
-%define VK_ENHANCED_P2_SOURCE_UNITS_PER_METER 16
+%define VK_ENHANCED_VR_WORLD_SOURCE_UNITS_PER_METER 16
+%define VK_ENHANCED_P2_SOURCE_UNITS_PER_METER VK_ENHANCED_VR_WORLD_SOURCE_UNITS_PER_METER
 %define RWS_P2DRAW                          122880
 %define RWS_P2_OUTCODES                     123648
 %define P2W_COUNT                            0

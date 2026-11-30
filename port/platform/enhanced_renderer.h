@@ -996,6 +996,10 @@ uint32_t vk_enhanced_lighting_frame_active_v1(
  * Requires the active P2 scene frame and does not modify output on failure. */
 uint32_t vk_enhanced_get_p2_camera_position_world_m_v1(
     VoodkaRenderWorkerContext* worker, float world_position_m[3]);
+/* Read the shared P2/P5 world-adapter camera in source-unit meters. Requires
+ * an active P2 or P5 scene frame and preserves output on failure. */
+uint32_t vk_enhanced_get_vr_world_camera_position_world_m_v1(
+    VoodkaRenderWorkerContext* worker, float world_position_m[3]);
 uint32_t vk_enhanced_set_lighting_frame_v1(
     VoodkaRenderWorkerContext* worker,
     const VoodkaEnhancedLightingFrameV1* frame,
