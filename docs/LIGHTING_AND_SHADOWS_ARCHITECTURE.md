@@ -1527,3 +1527,12 @@ P2 visual approval. P5 and other scene profiles, full lighting review for each
 such profile, deterministic whole-demo exact comparisons, and multi-CPU p95/p99
 qualification also remain open.
 
+For coverage across the live P2 route, the indexed recording was also converted
+to PNG at the frames nearest ModPos `0x0500`, `0x0600`, `0x0700`, `0x0800`,
+`0x0900`, `0x0A00`, and `0x0B3F`. The saved samples are in the ignored
+`port/build/Release/p2-lighting-live-tuned-20261130/visual-samples/` directory.
+They show the camera-following warm response across the animated geometry
+phases and the P2 transition, with substantial black recesses and layers that
+remain on legacy/unlit paths. This extends visual inspection across the P2
+timeline but does not close the art-review gate.
+
