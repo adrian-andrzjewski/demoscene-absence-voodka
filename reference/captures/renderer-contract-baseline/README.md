@@ -36,6 +36,13 @@ waits with no presentation. Replaying these traces keeps animated exact-mode
 baseline samples aligned; the sidecars alone are too sparse to reproduce the
 same scene state.
 
+[`metadata/exact-timeline-hashes.csv`](metadata/exact-timeline-hashes.csv)
+pins the complete exact `frames.raw` stream for each checked-in P2/P5 replay
+window, including the input trace hash, frame count, byte count, and output
+SHA-256. `filter_capture.ps1` checks every exact repeat against these values.
+These window hashes do not replace the full-scene stream hashes in
+`capture_runs.csv`.
+
 ## Samples
 
 `manifest.csv` has one row per retained image and declares why and how it was

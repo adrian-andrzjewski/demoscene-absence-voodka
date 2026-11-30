@@ -391,8 +391,9 @@ The production `frames.meta` sidecar begins with the 8-byte `VPMD` version-2
 header and has one 12-byte little-endian record per raw frame: `uint64` VBL
 frame number followed by `uint32` last scene-requested ModPos.
 `port\tools\validate\filter_capture.ps1` replays the complete checked-in P2/P5
-VBL traces, captures exact and enhanced outputs, verifies the exact baseline
-anchors, and compares repeated frame, palette, VBL, and ModPos checksums. Its
+VBL traces, captures exact, enhanced, and coverage4 outputs, verifies the exact
+baseline anchors and full exact raw-stream hashes, and compares repeated frame,
+palette, VBL, and ModPos checksums. Its
 output directory must be new or empty; see
 [ENHANCED_RENDERER.md](ENHANCED_RENDERER.md#deterministic-p2p5-capture-oracle)
 for the command and CSV field meanings. These replay and filtered-record options

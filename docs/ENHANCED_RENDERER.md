@@ -1066,8 +1066,8 @@ The harness replays the complete checked-in VBL traces
 [`p2.timeline.txt`](../reference/captures/renderer-contract-baseline/metadata/p2.timeline.txt)
 and
 [`p5.timeline.txt`](../reference/captures/renderer-contract-baseline/metadata/p5.timeline.txt)
-for two exact and two enhanced runs per scene. These inputs retain every VBL
-wait, even when the scene did not present a frame. The per-present `p2.frames.csv`
+for two exact, enhanced, and coverage4 runs per scene by default. These inputs
+retain every VBL wait, even when the scene did not present a frame. The per-present `p2.frames.csv`
 and `p5.frames.csv` sidecars are not complete replay inputs: rebuilding a trace
 from them skips waits and can shift animated water state. The harness does not
 need an audio device. It captures P2 at `0x0400..0x0502` (the module skips from
@@ -1076,8 +1076,12 @@ need an audio device. It captures P2 at `0x0400..0x0502` (the module skips from
 
 Exact runs are checked against the retained P2 `0x0400` and P5 live-water
 `0x1600` baseline samples by indexed pixels, palette, and complete raw-record
-hash. Exact and enhanced runs must have aligned presentation indices, VBL, and
-ModPos; every enhanced frame must retain the exact scene palette. Repeat runs
+hash. In addition, every exact run must match its complete `frames.raw` stream
+hash, byte count, and frame count in
+[`exact-timeline-hashes.csv`](../reference/captures/renderer-contract-baseline/metadata/exact-timeline-hashes.csv);
+the harness also verifies the input timeline hash. Exact and enhanced runs must
+have aligned presentation indices, VBL, and ModPos; every enhanced frame must
+retain the exact scene palette. Repeat runs
 must match in indexed pixels, palette, and timeline. `adapter-comparisons.csv`
 reports enhanced indexed equality, palette equality, baseline-match flags, and
 p50/p95 present intervals. `repeat-checks.csv`, `runs.csv`, `samples.csv`, and

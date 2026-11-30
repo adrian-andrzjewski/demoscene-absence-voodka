@@ -51,6 +51,13 @@ public static class VoodkaFilterCaptureHash
         return BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
     }
 
+    public static string HashFile(string path)
+    {
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (var sha = SHA256.Create())
+            return Hex(sha.ComputeHash(stream));
+    }
+
     public static List<string[]> ReadFrames(string path)
     {
         var result = new List<string[]>();
@@ -149,6 +156,15 @@ $rendererModes = @(
         "--enhanced-workers=1", "--enhanced-color-space=$EnhancedColorSpace",
         "--enhanced-output=indexed") }
 )
+$sequenceBaselinePath = Join-Path $repoRoot `
+    "reference\captures\renderer-contract-baseline\metadata\exact-timeline-hashes.csv"
+if (-not (Test-Path -LiteralPath $sequenceBaselinePath -PathType Leaf)) {
+    throw "Exact timeline sequence baseline is missing: $sequenceBaselinePath"
+}
+$sequenceBaselines = @(Import-Csv -LiteralPath $sequenceBaselinePath)
+if ($sequenceBaselines.Count -ne $scenarios.Count) {
+    throw "Exact timeline sequence baseline must contain one row per scenario"
+}
 
 $allFrames = [System.Collections.Generic.List[object]]::new()
 $allSamples = [System.Collections.Generic.List[object]]::new()
@@ -192,6 +208,14 @@ try {
         if ($seedModPos.Count -eq 0 -or
             ($seedModPos | Measure-Object -Maximum).Maximum -lt $scenario.RecordThrough) {
             throw "$($scenario.Key) timeline fixture does not reach capture ModPos 0x$('{0:X4}' -f $scenario.RecordThrough)"
+        }
+        $fixtureSha256 = [VoodkaFilterCaptureHash]::HashFile($seedTimeline)
+        $scenarioSequenceBaseline = @($sequenceBaselines | Where-Object {
+            $_.scene -eq $scenario.Key -and $_.fixture -eq $scenario.TimelineFixture
+        })
+        if ($scenarioSequenceBaseline.Count -ne 1 -or
+            $scenarioSequenceBaseline[0].fixture_sha256 -ne $fixtureSha256) {
+            throw "$($scenario.Key) timeline fixture does not match its checked-in exact sequence baseline"
         }
         $seedFirst = [uint32](($seedModPos | Measure-Object -Minimum).Minimum)
         $seedLast = [uint32](($seedModPos | Measure-Object -Maximum).Maximum)
@@ -242,6 +266,18 @@ try {
                 $metadata = @(Import-Csv -LiteralPath $metadataPath)
                 if ($metadata.Count -ne $frameCount) {
                     throw "$runKey has $frameCount raw frames but $($metadata.Count) metadata rows"
+                }
+                $rawSha256 = [VoodkaFilterCaptureHash]::HashFile($rawPath)
+                $exactSequenceBaselineMatch = $null
+                if ($mode.Name -eq "exact") {
+                    $expected = $scenarioSequenceBaseline[0]
+                    $exactSequenceBaselineMatch =
+                        $frameCount -eq [int]$expected.frames -and
+                        $rawLength -eq [int64]$expected.raw_bytes -and
+                        $rawSha256 -eq $expected.raw_sha256
+                    if (-not $exactSequenceBaselineMatch) {
+                        throw "$runKey full raw sequence hash differs from the checked-in exact baseline"
+                    }
                 }
                 $hashes = [VoodkaFilterCaptureHash]::ReadFrames($rawPath)
                 if ($hashes.Count -ne $frameCount -or $frameCount -lt 2) {
@@ -337,6 +373,10 @@ try {
                     TimelineRows = $seedModPos.Count
                     ProcessMs = $stopwatch.ElapsedMilliseconds
                     Frames = $frameCount
+                    FrameStreamBytes = $rawLength
+                    FrameStreamSha256 = $rawSha256
+                    InputTimelineSha256 = $fixtureSha256
+                    ExactSequenceBaselineMatch = $exactSequenceBaselineMatch
                     FirstModPos = $minModPos
                     LastModPos = $maxModPos
                     P50PresentIntervalUs = [Math]::Round((Get-Percentile $deltas.ToArray() 0.50), 2)
