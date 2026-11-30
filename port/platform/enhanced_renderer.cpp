@@ -232,9 +232,13 @@ struct ShadowMapFrameStats {
     uint32_t shadowEnabled = 0;
     uint32_t cacheHit = 0;
     uint32_t invalidationReason = 0;
+    uint32_t cascadeCount = 0;
+    uint32_t pcfRadiusTexels = 0;
     shadowMaps::BuildStats build{};
     uint64_t mapBytes = 0;
     uint64_t buildWallNanoseconds = 0;
+    uint64_t pcfTaps = 0;
+    uint64_t cascadeBlends = 0;
 };
 
 struct Command {
@@ -1265,6 +1269,32 @@ public:
         stats->build_wall_ns = lastShadowMapStats_.buildWallNanoseconds;
         return 1;
     }
+
+    uint32_t getShadowMapStatsV2(
+        VoodkaEnhancedShadowMapStatsTestV2* stats) const {
+        if (!stats || !hasLastShadowMapStats_) return 0;
+        *stats = {};
+        stats->struct_size = sizeof(*stats);
+        stats->version = VK_ENHANCED_SHADOW_MAP_STATS_TEST_VERSION_2;
+        stats->map_width = lastShadowMapStats_.mapWidth;
+        stats->map_height = lastShadowMapStats_.mapHeight;
+        stats->shadow_enabled = lastShadowMapStats_.shadowEnabled;
+        stats->cache_hit = lastShadowMapStats_.cacheHit;
+        stats->invalidation_reason =
+            lastShadowMapStats_.invalidationReason;
+        stats->cascade_count = lastShadowMapStats_.cascadeCount;
+        stats->pcf_radius_texels = lastShadowMapStats_.pcfRadiusTexels;
+        stats->source_triangles = lastShadowMapStats_.build.source_triangles;
+        stats->clipped_triangles = lastShadowMapStats_.build.clipped_triangles;
+        stats->rasterized_triangles =
+            lastShadowMapStats_.build.rasterized_triangles;
+        stats->depth_writes = lastShadowMapStats_.build.depth_writes;
+        stats->map_bytes = lastShadowMapStats_.mapBytes;
+        stats->build_wall_ns = lastShadowMapStats_.buildWallNanoseconds;
+        stats->pcf_taps = lastShadowMapStats_.pcfTaps;
+        stats->cascade_blends = lastShadowMapStats_.cascadeBlends;
+        return 1;
+    }
 #endif
 
 #if defined(VOODKA_REFERENCE_BUILD) || \
@@ -1999,13 +2029,75 @@ public:
         return 1;
     }
 
+    void discardShadowMapsForConfigurationChange() {
+        shadowCacheValid_ = false;
+        shadowMapActive_ = false;
+        shadowViewCount_ = 0;
+        shadowViews_ = {};
+        shadowCasterKeys_.clear();
+        std::vector<ShadowCasterKey>().swap(shadowCasterKeys_);
+        std::vector<float>().swap(shadowDepth_);
+    }
+
     uint32_t configureLightingShadowsV1(
         const VoodkaEnhancedShadowSettingsV1* settings) {
         if (activeFrame_ || !settings ||
             vk_enhanced_lighting_validate_shadow_settings_v1(settings) !=
                 VK_ENHANCED_LIGHTING_VALID)
             return 0;
+        VoodkaEnhancedShadowSettingsV2 settingsV2{};
+        settingsV2.struct_size = sizeof(settingsV2);
+        settingsV2.version = VK_ENHANCED_SHADOW_SETTINGS_VERSION_2;
+        settingsV2.map_width = settings->map_width;
+        settingsV2.map_height = settings->map_height;
+        settingsV2.directional_cascade_count = 1;
+        settingsV2.pcf_radius_texels = 0;
+        settingsV2.cascade_split_lambda = 0.5f;
+        settingsV2.cascade_overlap_fraction = 0.1f;
+        settingsV2.directional_padding_m =
+            settings->directional_padding_m;
+        settingsV2.spot_near_m = settings->spot_near_m;
+        const bool unchanged = !shadowUseDirectionalCascades_ &&
+            shadowSettings_.map_width == settingsV2.map_width &&
+            shadowSettings_.map_height == settingsV2.map_height &&
+            shadowSettings_.directional_cascade_count == 1 &&
+            shadowSettings_.pcf_radius_texels == 0 &&
+            shadowSettings_.cascade_split_lambda ==
+                settingsV2.cascade_split_lambda &&
+            shadowSettings_.cascade_overlap_fraction ==
+                settingsV2.cascade_overlap_fraction &&
+            shadowSettings_.directional_padding_m ==
+                settingsV2.directional_padding_m &&
+            shadowSettings_.spot_near_m == settingsV2.spot_near_m;
+        if (!unchanged) discardShadowMapsForConfigurationChange();
+        shadowSettings_ = settingsV2;
+        shadowUseDirectionalCascades_ = false;
+        return 1;
+    }
+
+    uint32_t configureLightingShadowsV2(
+        const VoodkaEnhancedShadowSettingsV2* settings) {
+        if (activeFrame_ || !settings ||
+            vk_enhanced_lighting_validate_shadow_settings_v2(settings) !=
+                VK_ENHANCED_LIGHTING_VALID)
+            return 0;
+        if (!shadowUseDirectionalCascades_ ||
+            shadowSettings_.map_width != settings->map_width ||
+            shadowSettings_.map_height != settings->map_height ||
+            shadowSettings_.directional_cascade_count !=
+                settings->directional_cascade_count ||
+            shadowSettings_.pcf_radius_texels !=
+                settings->pcf_radius_texels ||
+            shadowSettings_.cascade_split_lambda !=
+                settings->cascade_split_lambda ||
+            shadowSettings_.cascade_overlap_fraction !=
+                settings->cascade_overlap_fraction ||
+            shadowSettings_.directional_padding_m !=
+                settings->directional_padding_m ||
+            shadowSettings_.spot_near_m != settings->spot_near_m)
+            discardShadowMapsForConfigurationChange();
         shadowSettings_ = *settings;
+        shadowUseDirectionalCascades_ = true;
         return 1;
     }
 
@@ -2079,13 +2171,25 @@ public:
         storage.lightingHdrSamples = std::max(
             storage.lightingHdrSamples, sampleCount);
         size_t shadowSampleCount = 0;
+        uint32_t shadowMapCount = 0;
         if (selectedShadowLight != kNoLightingInput) {
             const size_t mapWidth = shadowSettings_.map_width;
             const size_t mapHeight = shadowSettings_.map_height;
             if (mapWidth == 0 || mapHeight == 0 ||
                 mapWidth > std::numeric_limits<size_t>::max() / mapHeight)
                 return 0;
-            shadowSampleCount = mapWidth * mapHeight;
+            shadowMapCount =
+                shadowUseDirectionalCascades_ &&
+                        frame->lights[selectedShadowLight].type ==
+                            VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL
+                    ? shadowSettings_.directional_cascade_count
+                    : 1u;
+            const size_t samplesPerMap = mapWidth * mapHeight;
+            if (shadowMapCount == 0 ||
+                samplesPerMap > std::numeric_limits<size_t>::max() /
+                                    shadowMapCount)
+                return 0;
+            shadowSampleCount = samplesPerMap * shadowMapCount;
             storage.shadowDepthSamples = std::max(
                 storage.shadowDepthSamples, shadowSampleCount);
         }
@@ -2195,9 +2299,14 @@ public:
             frameShadowMapStats_.mapWidth = shadowSettings_.map_width;
             frameShadowMapStats_.mapHeight = shadowSettings_.map_height;
             frameShadowMapStats_.shadowEnabled = 1;
+            frameShadowMapStats_.cascadeCount = shadowMapCount;
+            frameShadowMapStats_.pcfRadiusTexels =
+                shadowSettings_.pcf_radius_texels;
             frameShadowMapStats_.mapBytes =
                 static_cast<uint64_t>(shadowSampleCount) * sizeof(float);
         }
+        shadowPcfTapCount_.store(0, std::memory_order_relaxed);
+        shadowCascadeBlendCount_.store(0, std::memory_order_relaxed);
         lightingFailure_.store(false, std::memory_order_relaxed);
         lightingFrameActive_ = true;
         return 1;
@@ -3055,6 +3164,10 @@ public:
             lightingTileListStats_.mode != kLightingTileListModeNone;
         lastVisibilityBufferStats_ = frameVisibilityBufferStats_;
         hasLastVisibilityBufferStats_ = lightingFrameActive_;
+        frameShadowMapStats_.pcfTaps = shadowPcfTapCount_.load(
+            std::memory_order_relaxed);
+        frameShadowMapStats_.cascadeBlends = shadowCascadeBlendCount_.load(
+            std::memory_order_relaxed);
         lastShadowMapStats_ = frameShadowMapStats_;
         hasLastShadowMapStats_ = lightingFrameActive_;
         activeFrame_ = false;
@@ -3096,12 +3209,70 @@ private:
 #endif
 
     static bool sameShadowSettings(
-        const VoodkaEnhancedShadowSettingsV1& a,
-        const VoodkaEnhancedShadowSettingsV1& b) {
+        const VoodkaEnhancedShadowSettingsV2& a,
+        const VoodkaEnhancedShadowSettingsV2& b) {
         return a.map_width == b.map_width &&
                a.map_height == b.map_height &&
+               a.directional_cascade_count ==
+                   b.directional_cascade_count &&
+               a.pcf_radius_texels == b.pcf_radius_texels &&
+               a.cascade_split_lambda == b.cascade_split_lambda &&
+               a.cascade_overlap_fraction == b.cascade_overlap_fraction &&
                a.directional_padding_m == b.directional_padding_m &&
                a.spot_near_m == b.spot_near_m;
+    }
+
+    bool sameDirectionalCascadeCamera() const {
+        if (!shadowUseDirectionalCascades_)
+            return !shadowCachedDirectionalCascades_;
+        if (!shadowCachedDirectionalCascades_ ||
+            shadowLightIndex_ >= lightingLights_.size() ||
+            shadowViewCount_ != shadowSettings_.directional_cascade_count ||
+            cameraProjection_.focalX <= 0.0 ||
+            cameraProjection_.focalY <= 0.0)
+            return false;
+        const double tangentHalfHorizontalFov = std::max(
+            cameraProjection_.centerX,
+            cameraProjection_.viewportWidth - cameraProjection_.centerX) /
+            cameraProjection_.focalX;
+        const double tangentHalfVerticalFov = std::max(
+            cameraProjection_.centerY,
+            cameraProjection_.viewportHeight - cameraProjection_.centerY) /
+            cameraProjection_.focalY;
+        if (!std::isfinite(tangentHalfHorizontalFov) ||
+            !std::isfinite(tangentHalfVerticalFov))
+            return false;
+        const double nearDepth = lightingFrame_.depth.near_m;
+        const double farDepth = lightingFrame_.depth.far_m;
+        const auto& light = lightingLights_[shadowLightIndex_];
+        for (uint32_t cascade = 0;
+             cascade < shadowSettings_.directional_cascade_count; ++cascade) {
+            const double normalizedNear =
+                static_cast<double>(cascade) /
+                shadowSettings_.directional_cascade_count;
+            const double normalizedFar =
+                static_cast<double>(cascade + 1u) /
+                shadowSettings_.directional_cascade_count;
+            shadowMaps::DirectionalCascadeFit fit{};
+            for (size_t axis = 0; axis < 3; ++axis)
+                fit.camera_position_world_m[axis] =
+                    lightingResolve_.camera_position_world_m[axis];
+            fit.tangent_half_horizontal_fov =
+                tangentHalfHorizontalFov;
+            fit.tangent_half_vertical_fov = tangentHalfVerticalFov;
+            fit.receiver_near_depth_m = cascade == 0
+                ? nearDepth
+                : shadowMaps::practicalCascadeSplit(
+                      nearDepth, farDepth, normalizedNear,
+                      shadowSettings_.cascade_split_lambda);
+            fit.receiver_far_depth_m = shadowMaps::practicalCascadeSplit(
+                nearDepth, farDepth, normalizedFar,
+                shadowSettings_.cascade_split_lambda);
+            if (!shadowMaps::directionalCascadeFitMatches(
+                    shadowViews_[cascade], light, shadowSettings_, fit))
+                return false;
+        }
+        return true;
     }
 
     static bool sameShadowLight(
@@ -3171,7 +3342,9 @@ private:
 
     uint32_t shadowCacheInvalidationReason() const {
         if (!shadowCacheValid_) return VK_ENHANCED_SHADOW_CACHE_INVALID_TEST;
-        if (!sameShadowSettings(shadowSettings_, shadowCachedSettings_))
+        if (!sameShadowSettings(shadowSettings_, shadowCachedSettings_) ||
+            shadowUseDirectionalCascades_ !=
+                shadowCachedDirectionalCascades_)
             return VK_ENHANCED_SHADOW_CACHE_SETTINGS_TEST;
         if (lightingFrame_.depth.constant_bias_m !=
                 shadowCachedConstantBiasMeters_ ||
@@ -3188,6 +3361,12 @@ private:
             lightingFrame_.lighting_revision !=
                 shadowCachedLightingRevision_)
             return VK_ENHANCED_SHADOW_CACHE_SCENE_TEST;
+        if (shadowLightIndex_ < lightingLights_.size() &&
+            lightingLights_[shadowLightIndex_].type ==
+                VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL &&
+            shadowUseDirectionalCascades_ &&
+            !sameDirectionalCascadeCamera())
+            return VK_ENHANCED_SHADOW_CACHE_CAMERA_TEST;
         return shadowCasterCacheMatches()
             ? 0u : VK_ENHANCED_SHADOW_CACHE_CASTER_TEST;
     }
@@ -3208,35 +3387,119 @@ private:
             invalidationReason == 0) {
             frameShadowMapStats_.cacheHit = 1;
             frameShadowMapStats_.build = shadowCachedBuildStats_;
-            frameShadowMapStats_.mapWidth = shadowView_.width;
-            frameShadowMapStats_.mapHeight = shadowView_.height;
+            frameShadowMapStats_.mapWidth = shadowViews_[0].width;
+            frameShadowMapStats_.mapHeight = shadowViews_[0].height;
+            frameShadowMapStats_.cascadeCount = shadowViewCount_;
             shadowMapActive_ = true;
             return true;
         }
 
         frameShadowMapStats_.invalidationReason = invalidationReason;
         shadowCacheValid_ = false;
-        const size_t requiredSamples =
+        const size_t mapSamples =
             static_cast<size_t>(shadowSettings_.map_width) *
             shadowSettings_.map_height;
-        if (requiredSamples == 0 || shadowDepth_.size() < requiredSamples)
+        const bool directionalCascades =
+            shadowUseDirectionalCascades_ &&
+            light.type == VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL;
+        const uint32_t mapCount = directionalCascades
+            ? shadowSettings_.directional_cascade_count : 1u;
+        if (mapSamples == 0 || mapCount == 0 ||
+            mapSamples > std::numeric_limits<size_t>::max() / mapCount ||
+            shadowDepth_.size() < mapSamples * mapCount)
             return false;
         shadowMaps::BuildStats buildStats{};
-        shadowMaps::View view{};
         const auto buildStart = RendererClock::now();
         const void* triangleData = lightingInputs_.empty()
             ? nullptr : static_cast<const void*>(&lightingInputs_[0].triangle);
-        if (!shadowMaps::buildMap(
-                triangleData, sizeof(LightingCommandInput),
-                lightingInputs_.size(), light, shadowSettings_,
-                shadowDepth_.data(), shadowDepth_.size(), view, buildStats))
-            return false;
+        shadowViewCount_ = 0;
+        if (directionalCascades) {
+            const double tangentHalfHorizontalFov = std::max(
+                cameraProjection_.centerX,
+                cameraProjection_.viewportWidth - cameraProjection_.centerX) /
+                cameraProjection_.focalX;
+            const double tangentHalfVerticalFov = std::max(
+                cameraProjection_.centerY,
+                cameraProjection_.viewportHeight - cameraProjection_.centerY) /
+                cameraProjection_.focalY;
+            if (!std::isfinite(tangentHalfHorizontalFov) ||
+                !std::isfinite(tangentHalfVerticalFov) ||
+                !(cameraProjection_.focalX > 0.0) ||
+                !(cameraProjection_.focalY > 0.0) ||
+                !(tangentHalfHorizontalFov > 0.0) ||
+                !(tangentHalfVerticalFov > 0.0))
+                return false;
+            for (size_t axis = 0; axis < 3; ++axis)
+                if (!std::isfinite(
+                        lightingResolve_.camera_position_world_m[axis]))
+                    return false;
+            const double nearDepth = lightingFrame_.depth.near_m;
+            const double farDepth = lightingFrame_.depth.far_m;
+            shadowMaps::BuildStats aggregateStats{};
+            for (uint32_t cascade = 0; cascade < mapCount; ++cascade) {
+                const double normalizedNear =
+                    static_cast<double>(cascade) / mapCount;
+                const double normalizedFar =
+                    static_cast<double>(cascade + 1u) / mapCount;
+                const double splitNear = cascade == 0
+                    ? nearDepth
+                    : shadowMaps::practicalCascadeSplit(
+                          nearDepth, farDepth, normalizedNear,
+                          shadowSettings_.cascade_split_lambda);
+                const double splitFar = shadowMaps::practicalCascadeSplit(
+                    nearDepth, farDepth, normalizedFar,
+                    shadowSettings_.cascade_split_lambda);
+                shadowMaps::DirectionalCascadeFit fit{};
+                for (size_t axis = 0; axis < 3; ++axis)
+                    fit.camera_position_world_m[axis] =
+                        lightingResolve_.camera_position_world_m[axis];
+                fit.tangent_half_horizontal_fov =
+                    tangentHalfHorizontalFov;
+                fit.tangent_half_vertical_fov = tangentHalfVerticalFov;
+                fit.receiver_near_depth_m = splitNear;
+                fit.receiver_far_depth_m = splitFar;
+                shadowMaps::BuildStats cascadeStats{};
+                if (!std::isfinite(splitNear) || !std::isfinite(splitFar) ||
+                    !shadowMaps::buildDirectionalCascadeMap(
+                        triangleData, sizeof(LightingCommandInput),
+                        lightingInputs_.size(), light, shadowSettings_, fit,
+                        shadowDepth_.data() +
+                            static_cast<size_t>(cascade) * mapSamples,
+                        mapSamples, shadowViews_[cascade], cascadeStats))
+                    return false;
+                aggregateStats.source_triangles +=
+                    cascadeStats.source_triangles;
+                aggregateStats.clipped_triangles +=
+                    cascadeStats.clipped_triangles;
+                aggregateStats.rasterized_triangles +=
+                    cascadeStats.rasterized_triangles;
+                aggregateStats.depth_writes += cascadeStats.depth_writes;
+            }
+            buildStats = aggregateStats;
+            shadowViewCount_ = mapCount;
+        } else {
+            VoodkaEnhancedShadowSettingsV1 settingsV1{};
+            settingsV1.struct_size = sizeof(settingsV1);
+            settingsV1.version = VK_ENHANCED_SHADOW_SETTINGS_VERSION_1;
+            settingsV1.map_width = shadowSettings_.map_width;
+            settingsV1.map_height = shadowSettings_.map_height;
+            settingsV1.directional_padding_m =
+                shadowSettings_.directional_padding_m;
+            settingsV1.spot_near_m = shadowSettings_.spot_near_m;
+            if (!shadowMaps::buildMap(
+                    triangleData, sizeof(LightingCommandInput),
+                    lightingInputs_.size(), light, settingsV1,
+                    shadowDepth_.data(), mapSamples, shadowViews_[0],
+                    buildStats))
+                return false;
+            shadowViewCount_ = 1;
+        }
         frameShadowMapStats_.buildWallNanoseconds =
             elapsedNanoseconds(buildStart, RendererClock::now());
-        frameShadowMapStats_.mapWidth = view.width;
-        frameShadowMapStats_.mapHeight = view.height;
+        frameShadowMapStats_.mapWidth = shadowViews_[0].width;
+        frameShadowMapStats_.mapHeight = shadowViews_[0].height;
+        frameShadowMapStats_.cascadeCount = shadowViewCount_;
         frameShadowMapStats_.build = buildStats;
-        shadowView_ = view;
         shadowMapActive_ = true;
         if (light.mobility == VK_ENHANCED_LIGHTING_MOBILITY_STATIC) {
             shadowCasterKeys_.clear();
@@ -3247,6 +3510,8 @@ private:
                 lightingFrame_.lighting_revision;
             shadowCachedLight_ = light;
             shadowCachedSettings_ = shadowSettings_;
+            shadowCachedDirectionalCascades_ =
+                shadowUseDirectionalCascades_;
             shadowCachedConstantBiasMeters_ =
                 lightingFrame_.depth.constant_bias_m;
             shadowCachedMaximumBiasMeters_ =
@@ -4690,31 +4955,47 @@ private:
                     static_cast<double>(light.radiometric_value) *
                     attenuation * spotResponse * normalLightCosine;
                 if (!(radiometricScale > 0.0)) continue;
+                double shadowVisibility = 1.0;
                 if (light.casts_shadow != 0) {
-                    if (!shadowMapActive_ ||
+                    if (!shadowMapActive_ || shadowViewCount_ == 0 ||
                         lightIndex != shadowLightIndex_)
                         return false;
                     const double worldPosition[3]{
                         position.x, position.y, position.z};
                     const double receiverNormal[3]{
                         normal.x, normal.y, normal.z};
-                    bool visible = true;
-                    if (!shadowMaps::sampleVisible(
-                            shadowView_, shadowDepth_.data(),
-                            shadowDepth_.size(), worldPosition,
-                            receiverNormal,
+                    shadowMaps::QueryStats queryStats{};
+                    const double receiverViewDepth =
+                        attributes.cameraDepthScaleToMeters / q;
+                    if (!shadowMaps::sampleVisibility(
+                            shadowViews_.data(), shadowViewCount_,
+                            shadowDepth_.data(), shadowDepth_.size(),
+                            worldPosition, receiverNormal, receiverViewDepth,
                             lightingFrame_.depth.constant_bias_m,
                             lightingFrame_.depth.slope_bias_scale,
-                            lightingFrame_.depth.max_bias_m, visible))
+                            lightingFrame_.depth.max_bias_m,
+                            shadowSettings_.pcf_radius_texels,
+                            shadowSettings_.cascade_overlap_fraction,
+                            shadowVisibility, &queryStats))
                         return false;
-                    if (!visible) continue;
+                    if (statsEnabled_) {
+                        shadowPcfTapCount_.fetch_add(
+                            queryStats.pcf_taps,
+                            std::memory_order_relaxed);
+                        shadowCascadeBlendCount_.fetch_add(
+                            queryStats.cascade_blends,
+                            std::memory_order_relaxed);
+                    }
+                    if (!(shadowVisibility > 0.0)) continue;
                 }
+                const double visibilityScale =
+                    radiometricScale * shadowVisibility;
                 radiance.r += brdf.r * light.color_linear_rgb[0] *
-                              radiometricScale;
+                              visibilityScale;
                 radiance.g += brdf.g * light.color_linear_rgb[1] *
-                              radiometricScale;
+                              visibilityScale;
                 radiance.b += brdf.b * light.color_linear_rgb[2] *
-                              radiometricScale;
+                              visibilityScale;
             }
         } else {
             radiance.r += baseColor.r;
@@ -9537,29 +9818,38 @@ private:
     VoodkaEnhancedLightingFrameV1 lightingFrame_{};
     VoodkaEnhancedLightingResolveV1 lightingResolve_{};
     bool lightingFrameActive_ = false;
-    VoodkaEnhancedShadowSettingsV1 shadowSettings_{
-        sizeof(VoodkaEnhancedShadowSettingsV1),
-        VK_ENHANCED_SHADOW_SETTINGS_VERSION_1,
+    VoodkaEnhancedShadowSettingsV2 shadowSettings_{
+        sizeof(VoodkaEnhancedShadowSettingsV2),
+        VK_ENHANCED_SHADOW_SETTINGS_VERSION_2,
         kDefaultShadowMapWidth,
         kDefaultShadowMapHeight,
+        1,
+        0,
+        0.5f,
+        0.1f,
         kDefaultDirectionalShadowPaddingMeters,
         kDefaultSpotShadowNearMeters,
         {0, 0}};
+    bool shadowUseDirectionalCascades_ = false;
     uint32_t shadowLightIndex_ = kNoLightingInput;
     bool shadowMapActive_ = false;
     bool shadowCacheValid_ = false;
     uint64_t shadowCachedSceneRevision_ = 0;
     uint64_t shadowCachedLightingRevision_ = 0;
     VoodkaEnhancedLightingLightV1 shadowCachedLight_{};
-    VoodkaEnhancedShadowSettingsV1 shadowCachedSettings_{};
+    VoodkaEnhancedShadowSettingsV2 shadowCachedSettings_{};
+    bool shadowCachedDirectionalCascades_ = false;
     float shadowCachedConstantBiasMeters_ = 0.0f;
     float shadowCachedMaximumBiasMeters_ = 0.0f;
     float shadowCachedSlopeBiasScale_ = 0.0f;
-    shadowMaps::View shadowView_{};
+    std::array<shadowMaps::View, 4> shadowViews_{};
+    uint32_t shadowViewCount_ = 0;
     shadowMaps::BuildStats shadowCachedBuildStats_{};
     ShadowMapFrameStats frameShadowMapStats_{};
     ShadowMapFrameStats lastShadowMapStats_{};
     bool hasLastShadowMapStats_ = false;
+    mutable std::atomic<uint64_t> shadowPcfTapCount_{0};
+    mutable std::atomic<uint64_t> shadowCascadeBlendCount_{0};
     uint32_t lightingSampleGeneration_ = 0;
     std::atomic<bool> lightingFailure_{false};
     const voodka::EnhancedFilterKernels* filterKernels_ = nullptr;
@@ -9824,6 +10114,11 @@ extern "C" uint32_t vk_enhanced_benchmark_get_shadow_map_stats(
     return g_renderer.getShadowMapStats(stats);
 }
 
+extern "C" uint32_t vk_enhanced_benchmark_get_shadow_map_stats_v2(
+    VoodkaEnhancedShadowMapStatsTestV2* stats) {
+    return g_renderer.getShadowMapStatsV2(stats);
+}
+
 extern "C" int vk_enhanced_set_lighting_brute_force_for_benchmark(
     int enabled) {
     return g_renderer.setLightingBruteForceForBenchmark(enabled);
@@ -9910,6 +10205,11 @@ extern "C" uint32_t vk_enhanced_test_get_visibility_buffer_stats(
 extern "C" uint32_t vk_enhanced_test_get_shadow_map_stats(
     VoodkaEnhancedShadowMapStatsTestV1* stats) {
     return g_renderer.getShadowMapStats(stats);
+}
+
+extern "C" uint32_t vk_enhanced_test_get_shadow_map_stats_v2(
+    VoodkaEnhancedShadowMapStatsTestV2* stats) {
+    return g_renderer.getShadowMapStatsV2(stats);
 }
 
 extern "C" uint32_t vk_enhanced_test_get_lighting_tile_list_for_pixel(
@@ -10140,6 +10440,11 @@ extern "C" uint32_t vk_enhanced_set_lighting_opaque_mode_v1(
 extern "C" uint32_t vk_enhanced_configure_lighting_shadows_v1(
     const VoodkaEnhancedShadowSettingsV1* settings) {
     return g_renderer.configureLightingShadowsV1(settings);
+}
+
+extern "C" uint32_t vk_enhanced_configure_lighting_shadows_v2(
+    const VoodkaEnhancedShadowSettingsV2* settings) {
+    return g_renderer.configureLightingShadowsV2(settings);
 }
 
 extern "C" uint32_t vk_enhanced_prepare_p2_world_normals_v1(

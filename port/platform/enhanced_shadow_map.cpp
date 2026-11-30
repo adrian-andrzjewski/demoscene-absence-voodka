@@ -482,41 +482,104 @@ bool rasterizeTriangle(const ProjectedVertex input[3],
     return true;
 }
 
-}  // namespace
-
-namespace voodka::enhanced::shadows {
-
-bool buildMap(const void* triangleData, size_t triangleStride,
-              size_t triangleCount,
-              const VoodkaEnhancedLightingLightV1& light,
-              const VoodkaEnhancedShadowSettingsV1& settings,
-              float* depth, size_t depthCount, View& view,
-              BuildStats& stats) noexcept {
-    stats = {};
+bool initializeDirectionalCascadeView(
+    const VoodkaEnhancedLightingLightV1& light,
+    const VoodkaEnhancedShadowSettingsV2& settings,
+    const voodka::enhanced::shadows::DirectionalCascadeFit& fit,
+    voodka::enhanced::shadows::View& view) {
+    using voodka::enhanced::shadows::View;
     view = {};
-    if ((!triangleData && triangleCount != 0) ||
-        (triangleCount != 0 && triangleStride < sizeof(LightingTriangle)) ||
-        !depth ||
-        settings.map_width == 0 || settings.map_height == 0 ||
-        static_cast<size_t>(settings.map_width) >
-            std::numeric_limits<size_t>::max() / settings.map_height ||
-        depthCount < static_cast<size_t>(settings.map_width) *
-                         settings.map_height)
+    if (light.type != VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL ||
+        !std::isfinite(fit.tangent_half_horizontal_fov) ||
+        !std::isfinite(fit.tangent_half_vertical_fov) ||
+        !std::isfinite(fit.receiver_near_depth_m) ||
+        !std::isfinite(fit.receiver_far_depth_m) ||
+        !(fit.tangent_half_horizontal_fov > 0.0) ||
+        !(fit.tangent_half_vertical_fov > 0.0) ||
+        !(fit.receiver_near_depth_m > 0.0) ||
+        !(fit.receiver_far_depth_m > fit.receiver_near_depth_m))
         return false;
-    const size_t mapSamples = static_cast<size_t>(settings.map_width) *
-                              settings.map_height;
-    std::fill(depth, depth + mapSamples,
-              std::numeric_limits<float>::infinity());
-    stats.source_triangles = triangleCount;
+    view.projection_type = light.type;
     view.width = settings.map_width;
     view.height = settings.map_height;
-    view.projection_type = light.type;
-    if (!prepareView(triangleData, triangleStride, triangleCount, light,
-                     settings, view))
+    view.aspect = static_cast<double>(settings.map_width) /
+                  static_cast<double>(settings.map_height);
+    view.receiver_near_depth = fit.receiver_near_depth_m;
+    view.receiver_far_depth = fit.receiver_far_depth_m;
+    if (!makeBasis(light, view)) return false;
+
+    const Vec3 cameraPosition{
+        fit.camera_position_world_m[0], fit.camera_position_world_m[1],
+        fit.camera_position_world_m[2]};
+    if (!std::isfinite(cameraPosition.x) ||
+        !std::isfinite(cameraPosition.y) ||
+        !std::isfinite(cameraPosition.z))
+        return false;
+    const double tangentRadius = std::sqrt(
+        1.0 + fit.tangent_half_horizontal_fov *
+                  fit.tangent_half_horizontal_fov +
+              fit.tangent_half_vertical_fov *
+                  fit.tangent_half_vertical_fov);
+    const double halfExtent = fit.receiver_far_depth_m * tangentRadius +
+                              settings.directional_padding_m;
+    if (!(halfExtent > 0.0) || !std::isfinite(halfExtent)) return false;
+    const double texelWidth = 2.0 * halfExtent / view.width;
+    const double texelHeight = 2.0 * halfExtent / view.height;
+    const Vec3 rightAxis = right(view);
+    const Vec3 upAxis = up(view);
+    const double centerX = dot(cameraPosition, rightAxis);
+    const double centerY = dot(cameraPosition, upAxis);
+    const double snappedCenterX = std::round(centerX / texelWidth) * texelWidth;
+    const double snappedCenterY = std::round(centerY / texelHeight) * texelHeight;
+    view.minimum_x = snappedCenterX - halfExtent;
+    view.maximum_x = snappedCenterX + halfExtent;
+    view.minimum_y = snappedCenterY - halfExtent;
+    view.maximum_y = snappedCenterY + halfExtent;
+    view.texel_width_scale = texelWidth;
+    view.texel_height_scale = texelHeight;
+    return std::isfinite(view.minimum_x) &&
+        std::isfinite(view.maximum_x) && std::isfinite(view.minimum_y) &&
+        std::isfinite(view.maximum_y);
+}
+
+bool prepareDirectionalCascadeView(
+    const void* triangleData, size_t triangleStride, size_t triangleCount,
+    const VoodkaEnhancedLightingLightV1& light,
+    const VoodkaEnhancedShadowSettingsV2& settings,
+    const voodka::enhanced::shadows::DirectionalCascadeFit& fit,
+    voodka::enhanced::shadows::View& view) {
+    if (!initializeDirectionalCascadeView(light, settings, fit, view))
         return false;
     if (triangleCount == 0) return true;
-    if (!view.valid) return true;
+    double minimumDepth = std::numeric_limits<double>::infinity();
+    double maximumDepth = -std::numeric_limits<double>::infinity();
+    const Vec3 forwardAxis = forward(view);
+    for (size_t triangle = 0; triangle < triangleCount; ++triangle) {
+        for (const auto& vertex :
+             triangleAt(triangleData, triangleStride, triangle).vertex) {
+            const double depth = dot(readPosition(vertex), forwardAxis);
+            minimumDepth = std::min(minimumDepth, depth);
+            maximumDepth = std::max(maximumDepth, depth);
+        }
+    }
+    const double padding = settings.directional_padding_m;
+    view.near_depth = minimumDepth - padding;
+    view.far_depth = maximumDepth + padding;
+    view.valid = std::isfinite(view.minimum_x) &&
+        std::isfinite(view.maximum_x) && std::isfinite(view.minimum_y) &&
+        std::isfinite(view.maximum_y) && std::isfinite(view.near_depth) &&
+        std::isfinite(view.far_depth) && view.maximum_x > view.minimum_x &&
+        view.maximum_y > view.minimum_y && view.far_depth > view.near_depth;
+    return view.valid;
+}
 
+bool rasterizeMap(const void* triangleData, size_t triangleStride,
+                  size_t triangleCount,
+                  const voodka::enhanced::shadows::View& view,
+                  float* depth,
+                  voodka::enhanced::shadows::BuildStats& stats) {
+    stats.source_triangles = triangleCount;
+    if (triangleCount == 0 || !view.valid) return true;
     for (size_t triangleIndex = 0; triangleIndex < triangleCount;
          ++triangleIndex) {
         std::array<ClipVertex, kClipVertexCapacity> first{};
@@ -539,34 +602,28 @@ bool buildMap(const void* triangleData, size_t triangleStride,
         for (size_t fan = 1; fan + 1 < polygonCount; ++fan) {
             const ProjectedVertex triangle[3]{
                 projected[0], projected[fan], projected[fan + 1u]};
-            if (!rasterizeTriangle(triangle, view, depth, stats))
+            if (!rasterizeTriangle(
+                    triangle, view, depth, stats))
                 return false;
         }
     }
     return true;
 }
 
-bool sampleVisible(const View& view, const float* depth, size_t depthCount,
-                   const double worldPosition[3],
-                   const double receiverNormal[3],
-                   double constantBiasMeters, double slopeBiasScale,
-                   double maximumBiasMeters, bool& visible) noexcept {
-    visible = true;
-    if (!worldPosition || !std::isfinite(worldPosition[0]) ||
-        !std::isfinite(worldPosition[1]) ||
-        !std::isfinite(worldPosition[2]) ||
-        !receiverNormal || !std::isfinite(receiverNormal[0]) ||
-        !std::isfinite(receiverNormal[1]) ||
-        !std::isfinite(receiverNormal[2]) ||
-        !std::isfinite(constantBiasMeters) ||
-        !std::isfinite(slopeBiasScale) ||
-        !std::isfinite(maximumBiasMeters) || constantBiasMeters < 0.0 ||
-        slopeBiasScale < 0.0 || maximumBiasMeters < constantBiasMeters)
-        return false;
+bool sampleViewVisibility(
+    const voodka::enhanced::shadows::View& view, const float* depth,
+    size_t depthCount, const double worldPosition[3],
+    const double receiverNormal[3], double constantBiasMeters,
+    double slopeBiasScale, double maximumBiasMeters,
+    uint32_t pcfRadiusTexels, double& visibility,
+    voodka::enhanced::shadows::QueryStats* queryStats) noexcept {
+    using voodka::enhanced::shadows::QueryStats;
+    visibility = 1.0;
     if (!view.valid) return true;
     const size_t required = static_cast<size_t>(view.width) * view.height;
     if (!depth || view.width == 0 || view.height == 0 ||
-        required / view.width != view.height || depthCount < required)
+        required / view.width != view.height || depthCount < required ||
+        pcfRadiusTexels > 1)
         return false;
 
     const Vec3 world{worldPosition[0], worldPosition[1], worldPosition[2]};
@@ -609,11 +666,7 @@ bool sampleVisible(const View& view, const float* depth, size_t depthCount,
         !std::isfinite(receiverDepth) || x < 0.0 || y < 0.0 ||
         x >= view.width || y >= view.height)
         return true;
-    const uint32_t sampleX = static_cast<uint32_t>(std::floor(x));
-    const uint32_t sampleY = static_cast<uint32_t>(std::floor(y));
-    const float casterDepth = depth[
-        static_cast<size_t>(sampleY) * view.width + sampleX];
-    const bool casterValid = std::isfinite(casterDepth);
+
     const Vec3 normal{receiverNormal[0], receiverNormal[1],
                       receiverNormal[2]};
     const Vec3 rightAxis = right(view);
@@ -639,10 +692,13 @@ bool sampleVisible(const View& view, const float* depth, size_t depthCount,
             std::abs(dot(normal, rightAxis) / depthGradientDenominator);
         const double depthPerLightY =
             std::abs(dot(normal, upAxis) / depthGradientDenominator);
-        const double halfTexelDepthError = 0.5 *
+        const double receiverFootprintTexels =
+            0.5 + static_cast<double>(pcfRadiusTexels);
+        const double filterFootprintDepthError = receiverFootprintTexels *
             (depthPerLightX * texelWidthMeters +
              depthPerLightY * texelHeightMeters);
-        const double scaledSlopeBias = slopeBiasScale * halfTexelDepthError;
+        const double scaledSlopeBias =
+            slopeBiasScale * filterFootprintDepthError;
         if (!std::isfinite(scaledSlopeBias))
             slopeBiasMeters = maximumBiasMeters;
         else
@@ -650,10 +706,274 @@ bool sampleVisible(const View& view, const float* depth, size_t depthCount,
     }
     const double biasMeters = std::min(
         maximumBiasMeters, constantBiasMeters + slopeBiasMeters);
-    return lighting::compareShadowDepth(receiverDepth, casterDepth,
-                                        casterValid, biasMeters,
-                                        visible) ==
-           lighting::MathResult::Success;
+    const int sampleX = static_cast<int>(std::floor(x));
+    const int sampleY = static_cast<int>(std::floor(y));
+    const int radius = static_cast<int>(pcfRadiusTexels);
+    const uint32_t diameter = pcfRadiusTexels * 2u + 1u;
+    const uint64_t tapCount = static_cast<uint64_t>(diameter) * diameter;
+    uint64_t visibleTaps = 0;
+    for (int offsetY = -radius; offsetY <= radius; ++offsetY) {
+        for (int offsetX = -radius; offsetX <= radius; ++offsetX) {
+            const int tapX = sampleX + offsetX;
+            const int tapY = sampleY + offsetY;
+            bool casterValid = false;
+            float casterDepth = std::numeric_limits<float>::infinity();
+            if (tapX >= 0 && tapY >= 0 &&
+                tapX < static_cast<int>(view.width) &&
+                tapY < static_cast<int>(view.height)) {
+                casterDepth = depth[static_cast<size_t>(tapY) * view.width +
+                                    static_cast<uint32_t>(tapX)];
+                casterValid = std::isfinite(casterDepth);
+            }
+            bool tapVisible = true;
+            if (lighting::compareShadowDepth(
+                    receiverDepth, casterDepth, casterValid, biasMeters,
+                    tapVisible) != lighting::MathResult::Success)
+                return false;
+            visibleTaps += tapVisible ? 1u : 0u;
+        }
+    }
+    visibility = static_cast<double>(visibleTaps) /
+                 static_cast<double>(tapCount);
+    if (queryStats) queryStats->pcf_taps += tapCount;
+    return std::isfinite(visibility);
+}
+
+}  // namespace
+
+namespace voodka::enhanced::shadows {
+
+bool buildMap(const void* triangleData, size_t triangleStride,
+              size_t triangleCount,
+              const VoodkaEnhancedLightingLightV1& light,
+              const VoodkaEnhancedShadowSettingsV1& settings,
+              float* depth, size_t depthCount, View& view,
+              BuildStats& stats) noexcept {
+    stats = {};
+    view = {};
+    if ((!triangleData && triangleCount != 0) ||
+        (triangleCount != 0 && triangleStride < sizeof(LightingTriangle)) ||
+        !depth ||
+        settings.map_width == 0 || settings.map_height == 0 ||
+        static_cast<size_t>(settings.map_width) >
+            std::numeric_limits<size_t>::max() / settings.map_height ||
+        depthCount < static_cast<size_t>(settings.map_width) *
+                         settings.map_height)
+        return false;
+    const size_t mapSamples = static_cast<size_t>(settings.map_width) *
+                              settings.map_height;
+    std::fill(depth, depth + mapSamples,
+              std::numeric_limits<float>::infinity());
+    stats.source_triangles = triangleCount;
+    view.width = settings.map_width;
+    view.height = settings.map_height;
+    view.projection_type = light.type;
+    if (!prepareView(triangleData, triangleStride, triangleCount, light,
+                     settings, view))
+        return false;
+    return rasterizeMap(triangleData, triangleStride, triangleCount, view,
+                        depth, stats);
+}
+
+double practicalCascadeSplit(double nearDepth, double farDepth,
+                             double normalizedIndex,
+                             double lambda) noexcept {
+    if (!std::isfinite(nearDepth) || !std::isfinite(farDepth) ||
+        !std::isfinite(normalizedIndex) || !std::isfinite(lambda) ||
+        !(nearDepth > 0.0) || !(farDepth > nearDepth) ||
+        normalizedIndex < 0.0 || normalizedIndex > 1.0 ||
+        lambda < 0.0 || lambda > 1.0)
+        return std::numeric_limits<double>::quiet_NaN();
+    const double logarithmic = nearDepth * std::pow(
+        farDepth / nearDepth, normalizedIndex);
+    const double uniform = nearDepth + (farDepth - nearDepth) *
+                                         normalizedIndex;
+    return lambda * logarithmic + (1.0 - lambda) * uniform;
+}
+
+bool directionalCascadeFitMatches(
+    const View& cachedView,
+    const VoodkaEnhancedLightingLightV1& light,
+    const VoodkaEnhancedShadowSettingsV2& settings,
+    const DirectionalCascadeFit& fit) noexcept {
+    View candidate{};
+    if (!initializeDirectionalCascadeView(light, settings, fit, candidate))
+        return false;
+    return cachedView.width == candidate.width &&
+           cachedView.height == candidate.height &&
+           cachedView.minimum_x == candidate.minimum_x &&
+           cachedView.maximum_x == candidate.maximum_x &&
+           cachedView.minimum_y == candidate.minimum_y &&
+           cachedView.maximum_y == candidate.maximum_y &&
+           cachedView.texel_width_scale == candidate.texel_width_scale &&
+           cachedView.texel_height_scale == candidate.texel_height_scale &&
+           cachedView.receiver_near_depth ==
+               candidate.receiver_near_depth &&
+           cachedView.receiver_far_depth == candidate.receiver_far_depth;
+}
+
+bool buildDirectionalCascadeMap(
+    const void* triangleData, size_t triangleStride, size_t triangleCount,
+    const VoodkaEnhancedLightingLightV1& light,
+    const VoodkaEnhancedShadowSettingsV2& settings,
+    const DirectionalCascadeFit& fit, float* depth, size_t depthCount,
+    View& view, BuildStats& stats) noexcept {
+    stats = {};
+    view = {};
+    if ((!triangleData && triangleCount != 0) ||
+        (triangleCount != 0 && triangleStride < sizeof(LightingTriangle)) ||
+        vk_enhanced_lighting_validate_shadow_settings_v2(&settings) !=
+            VK_ENHANCED_LIGHTING_VALID ||
+        !depth || settings.map_width == 0 || settings.map_height == 0 ||
+        static_cast<size_t>(settings.map_width) >
+            std::numeric_limits<size_t>::max() / settings.map_height)
+        return false;
+    const size_t mapSamples = static_cast<size_t>(settings.map_width) *
+                              settings.map_height;
+    if (depthCount < mapSamples) return false;
+    std::fill(depth, depth + mapSamples,
+              std::numeric_limits<float>::infinity());
+    if (!prepareDirectionalCascadeView(
+            triangleData, triangleStride, triangleCount, light, settings,
+            fit, view))
+        return false;
+    return rasterizeMap(triangleData, triangleStride, triangleCount, view,
+                        depth, stats);
+}
+
+bool sampleVisible(const View& view, const float* depth, size_t depthCount,
+                   const double worldPosition[3],
+                   const double receiverNormal[3],
+                   double constantBiasMeters, double slopeBiasScale,
+                   double maximumBiasMeters, bool& visible) noexcept {
+    visible = true;
+    if (!worldPosition || !std::isfinite(worldPosition[0]) ||
+        !std::isfinite(worldPosition[1]) ||
+        !std::isfinite(worldPosition[2]) ||
+        !receiverNormal || !std::isfinite(receiverNormal[0]) ||
+        !std::isfinite(receiverNormal[1]) ||
+        !std::isfinite(receiverNormal[2]) ||
+        !std::isfinite(constantBiasMeters) ||
+        !std::isfinite(slopeBiasScale) ||
+        !std::isfinite(maximumBiasMeters) || constantBiasMeters < 0.0 ||
+        slopeBiasScale < 0.0 || maximumBiasMeters < constantBiasMeters)
+        return false;
+    double visibility = 1.0;
+    if (!sampleViewVisibility(view, depth, depthCount, worldPosition,
+                              receiverNormal, constantBiasMeters,
+                              slopeBiasScale, maximumBiasMeters, 0,
+                              visibility, nullptr))
+        return false;
+    visible = visibility >= 1.0;
+    return true;
+}
+
+bool sampleVisibility(const View* views, size_t viewCount,
+                      const float* depth, size_t depthCount,
+                      const double worldPosition[3],
+                      const double receiverNormal[3],
+                      double receiverViewDepthMeters,
+                      double constantBiasMeters, double slopeBiasScale,
+                      double maximumBiasMeters, uint32_t pcfRadiusTexels,
+                      double cascadeOverlapFraction, double& visibility,
+                      QueryStats* queryStats) noexcept {
+    visibility = 1.0;
+    if (queryStats) *queryStats = {};
+    if (!views || viewCount == 0 || viewCount > 4 || !depth ||
+        !worldPosition || !receiverNormal ||
+        !std::isfinite(worldPosition[0]) ||
+        !std::isfinite(worldPosition[1]) ||
+        !std::isfinite(worldPosition[2]) ||
+        !std::isfinite(receiverNormal[0]) ||
+        !std::isfinite(receiverNormal[1]) ||
+        !std::isfinite(receiverNormal[2]) ||
+        !std::isfinite(receiverViewDepthMeters) ||
+        !std::isfinite(constantBiasMeters) ||
+        !std::isfinite(slopeBiasScale) ||
+        !std::isfinite(maximumBiasMeters) ||
+        !std::isfinite(cascadeOverlapFraction) ||
+        constantBiasMeters < 0.0 || slopeBiasScale < 0.0 ||
+        maximumBiasMeters < constantBiasMeters || pcfRadiusTexels > 1 ||
+        cascadeOverlapFraction < 0.0 || cascadeOverlapFraction > 0.25)
+        return false;
+    const size_t width = views[0].width;
+    const size_t height = views[0].height;
+    if (width == 0 || height == 0 ||
+        width > std::numeric_limits<size_t>::max() / height)
+        return false;
+    const size_t mapSamples = width * height;
+    if (viewCount > std::numeric_limits<size_t>::max() / mapSamples ||
+        depthCount < mapSamples * viewCount)
+        return false;
+    for (size_t index = 0; index < viewCount; ++index)
+        if (views[index].width != width || views[index].height != height)
+            return false;
+
+    if (viewCount == 1) {
+        return sampleViewVisibility(
+            views[0], depth, depthCount, worldPosition, receiverNormal,
+            constantBiasMeters, slopeBiasScale, maximumBiasMeters,
+            pcfRadiusTexels, visibility, queryStats);
+    }
+    if (receiverViewDepthMeters < views[0].receiver_near_depth ||
+        receiverViewDepthMeters > views[viewCount - 1].receiver_far_depth)
+        return true;
+
+    for (size_t boundaryIndex = 0; boundaryIndex + 1 < viewCount;
+         ++boundaryIndex) {
+        const double boundary = views[boundaryIndex].receiver_far_depth;
+        const double previousWidth = boundary -
+            views[boundaryIndex].receiver_near_depth;
+        const double nextWidth = views[boundaryIndex + 1].receiver_far_depth -
+            views[boundaryIndex + 1].receiver_near_depth;
+        const double blendWidth = cascadeOverlapFraction *
+                                  std::min(previousWidth, nextWidth);
+        if (!(blendWidth > 0.0)) continue;
+        const double blendStart = boundary - 0.5 * blendWidth;
+        const double blendEnd = boundary + 0.5 * blendWidth;
+        if (receiverViewDepthMeters < blendStart ||
+            receiverViewDepthMeters > blendEnd)
+            continue;
+        const size_t nextMapOffset = (boundaryIndex + 1) * mapSamples;
+        double firstVisibility = 1.0;
+        double nextVisibility = 1.0;
+        QueryStats firstStats{};
+        QueryStats nextStats{};
+        if (!sampleViewVisibility(
+                views[boundaryIndex], depth + boundaryIndex * mapSamples,
+                depthCount - boundaryIndex * mapSamples, worldPosition,
+                receiverNormal, constantBiasMeters, slopeBiasScale,
+                maximumBiasMeters, pcfRadiusTexels, firstVisibility,
+                &firstStats) ||
+            !sampleViewVisibility(
+                views[boundaryIndex + 1], depth + nextMapOffset,
+                depthCount - nextMapOffset, worldPosition, receiverNormal,
+                constantBiasMeters, slopeBiasScale, maximumBiasMeters,
+                pcfRadiusTexels, nextVisibility, &nextStats))
+            return false;
+        const double blend = std::clamp(
+            (receiverViewDepthMeters - blendStart) / blendWidth, 0.0, 1.0);
+        visibility = firstVisibility * (1.0 - blend) +
+                     nextVisibility * blend;
+        if (queryStats) {
+            queryStats->pcf_taps = firstStats.pcf_taps + nextStats.pcf_taps;
+            queryStats->cascade_blends = 1;
+        }
+        return true;
+    }
+
+    size_t selected = viewCount - 1;
+    for (size_t index = 0; index < viewCount; ++index) {
+        if (receiverViewDepthMeters <= views[index].receiver_far_depth) {
+            selected = index;
+            break;
+        }
+    }
+    const size_t mapOffset = selected * mapSamples;
+    return sampleViewVisibility(
+        views[selected], depth + mapOffset, depthCount - mapOffset,
+        worldPosition, receiverNormal, constantBiasMeters, slopeBiasScale,
+        maximumBiasMeters, pcfRadiusTexels, visibility, queryStats);
 }
 
 }  // namespace voodka::enhanced::shadows

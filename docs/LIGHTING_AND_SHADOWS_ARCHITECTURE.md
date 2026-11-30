@@ -1,15 +1,15 @@
 # CPU Lighting and Shadow Architecture
 
 - **Document type:** target architecture and staged implementation record.
-- **Review date:** 2026-11-29.
+- **Review date:** 2026-11-30.
 - **Scope:** optional enhanced CPU renderer and future reusable software-rendering core.
 - **Compatibility boundary:** the DOS renderer and shipped exact VOODKA product remain unchanged. New physically based lighting belongs to the enhanced/reference path.
-- **Current milestone:** L0 baselines, L1 scene-capability audit, L2 enhanced lighting ABI/validation contract, and L3 scalar math/color oracles completed 2026-11-29. Renderer lighting, PBR, shadows, and indirect lighting are not wired yet.
-- **Evidence boundary:** measured results below are host-specific baseline data, not a lighting performance claim. Proposed promotion limits remain design targets.
+- **Current milestone:** L0-L9 are implemented in the opt-in enhanced/reference renderer. L9 adds stable directional cascades and deterministic hard/3x3 PCF; point-light shadows, indirect lighting, adaptive quality, and production scene adoption remain open.
+- **Evidence boundary:** measurements below are synthetic and host-specific. They establish implementation costs and fixture behavior, not production-scene frame-rate qualification.
 
 ## 0. Current implementation status
 
-L0–L3 are complete. The exact renderer baseline for P1–P8 is retained in
+L0–L9 are complete. The exact renderer baseline for P1–P8 is retained in
 [`reference/captures/renderer-contract-baseline`](../reference/captures/renderer-contract-baseline/README.md).
 Fresh enhanced scene-entry captures and synchronized P2/P5 replay runs were
 made under the ignored `port/build/lighting-baseline-20261129/` directory. The
@@ -19,13 +19,13 @@ full raw runs are intentionally not checked in.
 The enhanced-only V1 lighting contract now fixes coordinate, unit, radiometry,
 material, light, surface-identity, and metric-depth semantics. Its layout and
 invalid-input behavior are checked by `renderer_contract.lighting`; these types
-are not yet consumed by a render pass. L3 adds double-precision scalar reference
-kernels in `port/engine/core/render/lighting_math.*`, exercised by
-`renderer_lighting.math`. The five focused CTests for L3 and its adjacent
-contracts passed on 2026-11-29, and Release builds of `VOODKA_REFERENCE` and the
-assembly-only `VOODKA` target succeeded. The new kernels are not connected to
-rasterization, so output is unchanged and no visual or frame-time improvement is
-claimed.
+are consumed by the enhanced render pass. L3 adds double-precision scalar
+reference kernels in `port/engine/core/render/lighting_math.*`, exercised by
+`renderer_lighting.math`. L4-L9 now connect opaque P2 lighting geometry to the
+opt-in HDR evaluator, forward-plus, visibility, cached hard shadows, cascades,
+and PCF. The implementation and remaining validation limits are recorded under
+Review status and the L4-L9 sections below. The assembly-only exact renderer
+remains on the original path.
 
 The checked-in exact manifest covers entry, middle, transition, and exit
 samples across all eight scenes. The fresh enhanced scene-entry pass exercised
@@ -938,7 +938,7 @@ Rejected as defaults: full path tracing; full-frame deferred G-buffer; six-face 
 
 ## 11. Incremental migration plan and prioritized checklist
 
-Items are ordered by dependency. L0-L8 are complete; all unchecked items remain implementation requirements. Mark an item complete only after its listed acceptance gates have evidence.
+Items are ordered by dependency. L0-L9 are complete; all unchecked items remain implementation requirements. Mark an item complete only after its listed acceptance gates have evidence.
 
 | ID | Priority and action | Dependencies | Measurable acceptance criteria |
 |---|---|---|---|
@@ -951,7 +951,7 @@ Items are ordered by dependency. L0-L8 are complete; all unchecked items remain 
 | L6 | **[x] P1 — Add tile light bounds/list building and forward-plus kernels (2026-11-30).** Use existing tile scheduler and bounded preflight. | L5 | Release `renderer_contract.lighting` and `enhanced_renderer.unit` pass. Every captured receiver/light pair with nonzero finite-range influence is present; the three-tile point/spot fixture has stable sorted lists; analytic directional/point/spot/ambient radiance matches the double oracle within `2e-5 * max(1, expected)`. Forced reference overflow takes all-lights fallback, retains every light, and matches the binned RGBA frame byte for byte. Benchmark checks binned/brute-force checksum equality at workers 1 and 4 for 8/32/64 local lights. Paired p50 binned/brute ratios are 0.891/0.870, 0.738/0.706, and 0.648/0.684 respectively; all p95 values remain above 16.67 ms and are not a real-time qualification. |
 | L7 | **[x] P1 — Add opt-in depth-tested visibility-buffer mode (2026-11-30).** Share material and BRDF code with forward-plus; keep the frame selector explicit. | L4–L6 | R32 inverse depth plus 32-bit prepared-primitive identity and two UNORM16 barycentrics (12 bytes/sample including depth) stay within the full-float position interpolation bound; equal-depth `LESS_STABLE_ID` results match across raster modes and submit orders; unsupported mixed primitives fall back to forward-plus; 8-layer hidden-fragment fixture drops shaded samples from 134,400 to 16,800 and indexed texel reads by 117,600; 4/8/16-layer paired Release benchmarks on Ryzen 5 3600 show lower p50 and p95 at workers 1/4; maximum RGB output delta is 1 sRGB byte. The mode remains explicit and off by default. |
 | L8 | **[x] P1 — Add one cached directional/spot D32 map and bounded texel-footprint bias (2026-11-30).** Hard compare, opaque casters, no temporal filtering; exact/DOS path unchanged. | L2–L6 | Directional/spot front, grazing, thin, coplanar, border, near/far, and moving-light fixtures pass; static map reuse is byte-identical and light/caster changes invalidate; map and cache storage are preflighted; a 96,641-sample oblique receiver scan drops self-shadow from 48,441 samples to zero with bounded bias; the pilot image's 15 px shadow offset differs from the 15.7 px geometric prediction by <1 px. The repeated Release benchmark reports map-build cost separately and matching hard-shadow output checksums. |
-| L9 | **P1 — Add texel-stable directional cascades and small deterministic PCF.** Retain the L8 bias policy and hard-compare fallback. | L8 | Camera pans below one shadow texel do not cause unbounded map movement; split seams stay within a documented image tolerance; bias does not detach the receiver beyond the fixture limit; PCF visibility matches scalar comparisons and counts exactly. |
+| L9 | **[x] P1 — Add texel-stable directional cascades and small deterministic PCF (2026-11-30).** V2 API, 1–4 practical splits, snapped directional fit, 0/1 radius PCF, overlap blend; V1 retains its hard-compare behavior. | L8 | Practical split endpoints and uniform/log blend match scalar equations within 1e-14; half-texel camera pan preserves snapped XY bounds and a 0.75-texel pan moves by at most one texel; synthetic 6/9 comparisons produce exactly 2/3 visibility and 9 taps, radius 0 produces one hard compare, and split midpoint blends to 0.5; 1/4-worker frames are byte-identical; oblique capture centroid is 15.29 px versus 15.72 px predicted (0.43 px delta, <2 px limit); bias produces no receiver striping or >2 px detachment in the fixture; cache hit and invalidation are verified; three-run Release paired benchmark reports checksums, work counts, frame distributions, and map-build time separately. |
 | L10 | **P2 — Add point/spot/area-light profiles, normal mapping, and LTC area lights.** Add one feature at a time. | L5–L9 | Point attenuation/cone/finite-source tests match analytic reference; tangent-frame and mirrored-UV fixtures pass; LTC error is measured against multi-sample reference over roughness/view angles and stays within a stated visual/numeric bound. |
 | L11 | **P2 — Add BVH oracle and adaptive ray-shadow refinement.** Keep it optional and bounded. | L1, L2, L8 | BVH and brute-force triangle visibility agree on deterministic ray corpus; static geometry rebuild count is zero across unchanged frames; dynamic refit validity is tested; ray/sample budgets are counted per tile. |
 | L12 | **P2 — Add diffuse/specular IBL, baked/probe AO, then optional half-resolution GTAO.** | L3–L5 | SH irradiance agrees with high-sample environment convolution within a documented error; roughness mip selection is monotonic; AO does not attenuate direct light; edge-aware upsample stays within reviewed depth/normal discontinuity fixtures. |
@@ -959,7 +959,7 @@ Items are ordered by dependency. L0-L8 are complete; all unchecked items remain 
 | L14 | **P2 — Add configurable frame-time controller and memory fallback ladder.** | L0, L6–L13 | Under scripted overload, quality changes only at configured windows, respects hysteresis, never allocates after frame preflight, never drops geometry/casters silently, and returns to high tier after the recovery window. |
 | L15 | **P3 — Integrate scene-by-scene and promote enhanced defaults only after review.** | L0–L14 | Each scene has explicit capability profile and exact fallback; full timeline contains no ordering/audio/transition regressions; exact output remains hash-identical; enhanced lighting captures have sign-off and p95/p99 budgets pass on target CPU classes. |
 
-The next implementation milestone is L9's texel-stable cascades and deterministic PCF. L6–L8 are synthetic opt-in renderer pilots; P2 and other production scenes remain on their existing palette operations. L7 and L8 timings cover synthetic fixtures on one CPU class and do not establish production-scene thresholds or a 60 Hz budget. Do not start with point-light cube maps, temporal reservoirs, or general GI before the cascade/filter path has deterministic fixtures and measured costs.
+The next implementation milestone is L10's point/spot/area-light profiles and normal mapping. L6-L9 are synthetic opt-in renderer pilots; P2 and other production scenes remain on their existing palette operations. L7-L9 timings cover synthetic fixtures on one CPU class and do not establish production-scene thresholds or a 60 Hz budget. Point-light cube maps, temporal reservoirs, general GI, adaptive control, and production promotion remain gated by their listed dependencies and acceptance criteria.
 
 ## 12. Benchmark and visual-regression methodology
 
@@ -1066,7 +1066,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 
 ## 15. Review status
 
-L0-L8 are implemented. L4 transports world positions and area-weighted world normals through the P2 mesh adapter, clips and perspective-interpolates those attributes with camera geometry, and retains opaque depth ordering. L5 adds the opt-in linear-HDR GGX resolve; L6 adds conservative tile-bounded forward-plus candidates for unshadowed ambient, directional, point, and spot lights; L7 adds an opt-in depth-tested visibility buffer for opaque, single-sample, indexed-material triangles; L8 adds one cached hard D32 directional/spot map and a texel-footprint slope-bias policy. Forward-plus remains the default, shadows are not enabled in production scene profiles, and no production scene is promoted. The exact renderer remains on its original assembly path. P2 coordinates use the audited x16 source scale as the current unit contract; this does not assert a physically calibrated meter scale.
+L0-L9 are implemented. L4 transports world positions and area-weighted world normals through the P2 mesh adapter, clips and perspective-interpolates those attributes with camera geometry, and retains opaque depth ordering. L5 adds the opt-in linear-HDR GGX resolve; L6 adds conservative tile-bounded forward-plus candidates for unshadowed ambient, directional, point, and spot lights; L7 adds an opt-in depth-tested visibility buffer for opaque, single-sample, indexed-material triangles; L8 adds one cached D32 directional/spot map and bounded slope bias; L9 adds stable directional cascades and hard/3×3 PCF. Forward-plus remains the default, shadows are not enabled in production scene profiles, and no production scene is promoted. The exact renderer remains on its original assembly path. P2 coordinates use the audited x16 source scale as the current unit contract; this does not assert a physically calibrated meter scale.
 
 The normal builder reads face indices with bounded, unaligned-safe `memcpy`; archived world objects can place face tables at offsets such as 697838 (two-byte aligned). It uses area-weighted face cross products, falls back to the first valid incident face normal when a vertex sum cancels, and retains a zero sentinel only for vertices used by zero-area faces. The submit adapter accepts that sentinel only when the camera-space triangle is also degenerate and then routes the triangle without lighting attributes. It does not invent a normal for empty geometry.
 
@@ -1155,10 +1155,10 @@ The initial oblique capture revealed self-shadowing on roughly half the receiver
 ```text
 g_r = |(n · r) / (n · f)|
 g_u = |(n · u) / (n · f)|
-b   = min(b_max, b_constant + s × 0.5 × (g_r × Δr + g_u × Δu))
+    b   = min(b_max, b_constant + s × (0.5 + r) × (g_r × Δr + g_u × Δu))
 ```
 
-`Δr` and `Δu` are world units per texel for directional maps and depth-scaled texel widths for spot maps. A light-tangent receiver uses the configured maximum as the conservative slope bound. Bias stays in metric light-view depth and does not change stored map depth. The deterministic fixture uses a 0.02 m constant, slope scale 1.0, and 0.75 m cap. On the 96,641-point oblique plane scan, zero bias self-shadowed 48,441 samples; the capped slope bias left all 96,641 samples visible. The integration test still finds the expected caster shadow, while a sample immediately outside it remains lit.
+`r` is the integer PCF radius in texels (0 for hard compare, 1 for 3×3); L8 used `r=0`, so its half-texel footprint is unchanged. `Δr` and `Δu` are world units per texel for directional maps and depth-scaled texel widths for spot maps. A light-tangent receiver uses the configured maximum as the conservative slope bound. Bias stays in metric light-view depth and does not change stored map depth. The deterministic L8 fixture uses a 0.02 m constant, slope scale 1.0, and 0.75 m cap. On the 96,641-point oblique plane scan, zero bias self-shadowed 48,441 samples; the capped slope bias left all 96,641 samples visible. L9 extends the bound over the full PCF footprint to prevent neighbor taps from self-shadowing the same sloped receiver.
 
 The reviewed 320×200 pilot capture shows one hard square shadow on the receiver, without the prior receiver striping. Its measured center is 15 pixels from the caster projection; the light ray and 200 m caster/receiver separation predict 15.7 pixels, under one output pixel of displacement. This validates the fixture bias cap against visible detachment, not every mesh scale or grazing angle. The remaining hard silhouette aliasing is expected until L9 adds PCF.
 
@@ -1177,7 +1177,36 @@ The Release `enhanced_renderer_bench.exe --shadows` run used MSVC 18.12.3 on an 
 
 The isolated build timer is zero on a cache hit and about 0.29–0.39 ms for this small map fixture. Whole-frame timings are noisy and do not show a repeatable static-cache speedup at this workload; the cache's validated result is avoided map construction, not a claimed frame-rate gain. The 4-worker timing does not qualify production 60 Hz because the workload is synthetic and excludes scene-specific geometry and host scheduling.
 
-Limitations at L8: there is one active shadow light/map; point and rectangle lights cannot cast shadows; casters are opaque and must be submitted to the lighting frame; there is no PCF, cascades, temporal reuse, alpha-cutout shadowing, or production scene adapter. The exact/DOS renderer and production scene defaults remain unchanged. L9 is the next implementation dependency for texel-stable directional cascades and fixed deterministic PCF.
+Limitations at L8: point and rectangle lights cannot cast shadows; casters are opaque and must be submitted to the lighting frame; L8 itself had one hard-comparison map and no temporal reuse, alpha-cutout shadowing, or production scene adapter. L9 adds multiple maps only for directional cascades; spot lights still use one perspective map. The exact/DOS renderer and production scene defaults remain unchanged.
 
-Exact/DOS code remains outside scope. The L5-L8 evaluator, tile lists, visibility mode, and hard-shadow pilot remain opt-in and unpromoted in production scenes.
+### 12.6 L9 stable directional cascades and PCF (2026-11-30)
+
+`VoodkaEnhancedShadowSettingsV2` is a 48-byte versioned enhanced-only contract. It retains the V1 extent, padding, and spot near-depth fields, and adds directional cascade count (1–4), PCF radius (0 or 1), practical split lambda (0–1), and overlap fraction (0–0.25). `vk_enhanced_configure_lighting_shadows_v2` is valid only between frames. The V1 configuration entry point still maps to one hard-comparison map; existing callers keep their L8 semantics.
+
+For normalized cascade index `p=i/N`, near/far bounds `n/f`, and split lambda `λ`, the split is `s(p)=λ n(f/n)^p + (1−λ)(n+(f−n)p)`. Each cascade retains its interval for receiver selection. At boundaries, a symmetric overlap of `overlap_fraction × min(adjacent_slice_widths)` evaluates both maps and linearly blends visibility. A 0.1 default overlap creates no gap; zero overlap avoids the second visibility evaluation. Spot lights continue to use one perspective map.
+
+The camera projection contract has position and focal values but no orientation basis. To keep the implementation compatible with that ABI, directional cascade XY bounds use a conservative sphere enclosing the perspective-frustum slice: `radius = far_depth × sqrt(1 + tan²(fov_x/2) + tan²(fov_y/2)) + padding`. Its center is projected to light-space right/up, then rounded to the nearest map texel before bounds are formed. This bounds the slice without depending on camera orientation and makes XY fit stable under sub-texel camera motion. The cost is a looser fit than a true oriented frustum slice, particularly at wide FOV; higher cascade counts and map resolution trade memory/build cost for density. Light-space depth bounds include the submitted caster vertices plus configured directional padding. Static-map cache matching includes the snapped fit and receiver interval as well as the L8 light, caster, scene, settings, and bias keys.
+
+Radius zero performs one hard depth comparison. Radius one evaluates the fixed centered 3×3 square; PCF averages binary visible comparisons (out-of-map and invalid-depth taps are lit), never averaged depths. An overlap query can use both maps and therefore costs 18 depth comparisons at radius one. The L9 bias extends the L8 slope bound over the half-texel center footprint plus filter radius: `(0.5+r) × (|n·right/n·forward|×Δx + |n·up/n·forward|×Δy)`, multiplied by slope scale, added to constant bias, and clamped to the configured maximum. Radius zero exactly retains the previous half-texel term. This is conservative over the square filter footprint; it does not model the source emitter or produce physically varying penumbrae.
+
+The L9 deterministic fixtures cover the split equation, sub-texel snapping, one-texel transitions, 3×3 visibility oracle and exact tap counts, hard-compare fallback, overlap endpoints/midpoint, cache invalidation, and byte-identical one/four-worker output. The reviewed oblique 2048², three-cascade capture uses 50,331,648 bytes of map depth and shows a 15.29 px shadow-center offset versus 15.72 px from the geometric prediction (0.43 px difference). The filter-footprint bias removes the earlier receiver striping; the current fixture limits visible shadow detachment to two output pixels. This is a bounded synthetic fixture, not a claim about arbitrary world scales, grazing angles, or scene silhouettes.
+
+![Oblique receiver with three stable directional cascades and deterministic 3×3 PCF](lighting-shadow-captures/l9-oblique-directional-cascades-pcf.png)
+
+The stale first-pass `l9-directional-cascades-pcf.png` capture showed self-shadow striping at the smaller map resolution and is not the accepted result. It was removed; the image above is the post-bias capture used for review.
+
+The Release `enhanced_renderer_bench.exe --shadows` comparison uses MSVC 18.12.3 on an AMD Ryzen 5 3600 (12 logical processors), four fixed opaque triangles, 256² maps, three warmup pairs, and 15 alternating measured pairs per independent process. Three process runs were collected. Timed frames include geometry submission, renderer work, and RGBA resolve; the separate map-build timer excludes cached static hits. The values below are medians of the three run-level medians; brackets show the run-level min–max. Static/dynamic checksums match per profile and all processes: L8 `7e7ddee6f208a712`, L9 `0d46c03bf88bcc82`.
+
+| Profile | Workers | Static hit p50 ms | Static hit p95 ms | Dynamic rebuild p50 ms | Dynamic rebuild p95 ms | Map build p50 ms | Map bytes | PCF taps/frame |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| L8 hard, 1 map | 1 | 14.393 [14.125–14.767] | 17.128 [16.276–19.963] | 14.649 [14.497–15.146] | 16.866 [15.720–17.370] | 0.301 [0.299–0.307] | 262,144 | 24,000 |
+| L8 hard, 1 map | 4 | 9.584 [9.401–9.828] | 10.562 [10.228–10.746] | 9.923 [9.649–10.070] | 10.788 [9.987–13.928] | 0.301 [0.297–0.302] | 262,144 | 24,000 |
+| L9 3 cascades, 3×3 PCF | 1 | 15.059 [15.020–16.654] | 18.116 [16.105–20.937] | 15.448 [15.330–15.749] | 16.329 [16.186–19.551] | 0.206 [0.203–0.210] | 786,432 | 216,000 |
+| L9 3 cascades, 3×3 PCF | 4 | 10.566 [10.554–10.862] | 11.031 [10.943–11.577] | 10.838 [10.812–11.065] | 11.669 [11.470–12.669] | 0.205 [0.204–0.206] | 786,432 | 216,000 |
+
+This fixture measures about 4.6–10.2% higher static-hit p50 and 5.5–9.2% higher dynamic-rebuild p50 for L9, depending on worker count. The isolated build timer is lower in these samples despite three maps; L9 wrote fewer depth samples on this particular fixture, and the difference is too small and host-sensitive to attribute to a general build advantage. L9 stores three times as much map depth and performs nine times the measured PCF comparisons. Cross-process p95 variation is substantial, so these figures are descriptive, not a production speedup claim or a 60 Hz qualification. The 2048² visual fixture's 50.3 MB maps also show why cascade count and resolution require explicit memory budgeting. One CPU, a fixed triangle fixture, and no production scene cannot establish scalability across processor tiers.
+
+The final Release `build.ps1 -Config Release -Test -TestSuite All` rebuilt both `VOODKA.exe` and `VOODKA_REFERENCE.exe` and ran 199 CTest cases: 196 passed, 3 skipped, and 0 failed. The skips were `cpu_renderer.crosscheck` and `cpu_renderer.performance` at their existing CPU/source gate and `pal.repro` because the archival OMF inputs are absent. All 88 Integration-labeled tests passed, including `audio.sync`, exact opt-out, exact and enhanced P1-P8 playback, D3D11 presentation, and WASAPI. This confirms compatibility with the opt-in lighting profile unused by production scenes; it does not validate shadow-enabled full timeline playback.
+
+L9 status: the implementation and listed L9 gates are complete for the synthetic enhanced renderer. Point-light shadowing, soft emitter penumbrae, temporal reuse, alpha-cutout casters, reduced-resolution contacts, dynamic quality control, and scene adapters remain unimplemented and are tracked by L10-L15. Exact/DOS code remains outside scope. The L5-L9 evaluator, tile lists, visibility mode, and shadow pilot remain opt-in and unpromoted in production scenes.
 

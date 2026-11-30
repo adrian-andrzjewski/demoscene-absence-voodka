@@ -16,6 +16,13 @@ static_assert(sizeof(VoodkaEnhancedShadowSettingsV1) ==
 static_assert(offsetof(VoodkaEnhancedShadowSettingsV1,
                        directional_padding_m) == 16);
 static_assert(offsetof(VoodkaEnhancedShadowSettingsV1, reserved) == 24);
+static_assert(sizeof(VoodkaEnhancedShadowSettingsV2) ==
+              VK_ENHANCED_SHADOW_SETTINGS_V2_SIZE);
+static_assert(offsetof(VoodkaEnhancedShadowSettingsV2,
+                       directional_cascade_count) == 16);
+static_assert(offsetof(VoodkaEnhancedShadowSettingsV2,
+                       cascade_split_lambda) == 24);
+static_assert(offsetof(VoodkaEnhancedShadowSettingsV2, reserved) == 40);
 static_assert(sizeof(VoodkaEnhancedLightingMaterialV1) ==
               VK_ENHANCED_LIGHTING_MATERIAL_V1_SIZE);
 static_assert(offsetof(VoodkaEnhancedLightingMaterialV1, stable_id) == 32);
@@ -224,6 +231,43 @@ void testShadowSettingsValidation() {
     settings.spot_near_m = 0.1f;
     settings.reserved[1] = 1;
     CHECK(vk_enhanced_lighting_validate_shadow_settings_v1(&settings) ==
+          VK_ENHANCED_LIGHTING_RESERVED_NONZERO);
+
+    VoodkaEnhancedShadowSettingsV2 settingsV2{};
+    settingsV2.struct_size = sizeof(settingsV2);
+    settingsV2.version = VK_ENHANCED_SHADOW_SETTINGS_VERSION_2;
+    settingsV2.map_width = 512;
+    settingsV2.map_height = 256;
+    settingsV2.directional_cascade_count = 3;
+    settingsV2.pcf_radius_texels = 1;
+    settingsV2.cascade_split_lambda = 0.65f;
+    settingsV2.cascade_overlap_fraction = 0.1f;
+    settingsV2.directional_padding_m = 5.0f;
+    settingsV2.spot_near_m = 0.1f;
+    CHECK(vk_enhanced_lighting_validate_shadow_settings_v2(&settingsV2) ==
+          VK_ENHANCED_LIGHTING_VALID);
+    settingsV2.directional_cascade_count = 0;
+    CHECK(vk_enhanced_lighting_validate_shadow_settings_v2(&settingsV2) ==
+          VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+    settingsV2.directional_cascade_count = 5;
+    CHECK(vk_enhanced_lighting_validate_shadow_settings_v2(&settingsV2) ==
+          VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+    settingsV2.directional_cascade_count = 3;
+    settingsV2.pcf_radius_texels = 2;
+    CHECK(vk_enhanced_lighting_validate_shadow_settings_v2(&settingsV2) ==
+          VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+    settingsV2.pcf_radius_texels = 1;
+    settingsV2.cascade_overlap_fraction = 0.3f;
+    CHECK(vk_enhanced_lighting_validate_shadow_settings_v2(&settingsV2) ==
+          VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+    settingsV2.cascade_overlap_fraction = 0.1f;
+    settingsV2.cascade_split_lambda =
+        std::numeric_limits<float>::quiet_NaN();
+    CHECK(vk_enhanced_lighting_validate_shadow_settings_v2(&settingsV2) ==
+          VK_ENHANCED_LIGHTING_NON_FINITE);
+    settingsV2.cascade_split_lambda = 0.65f;
+    settingsV2.reserved[0] = 1;
+    CHECK(vk_enhanced_lighting_validate_shadow_settings_v2(&settingsV2) ==
           VK_ENHANCED_LIGHTING_RESERVED_NONZERO);
 }
 

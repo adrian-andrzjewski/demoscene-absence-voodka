@@ -2465,8 +2465,190 @@ bool testShadowMapMathFixtures() {
     return true;
 }
 
+bool testDirectionalCascadesAndPcf() {
+    using voodka::enhanced::shadows::BuildStats;
+    using voodka::enhanced::shadows::DirectionalCascadeFit;
+    using voodka::enhanced::shadows::QueryStats;
+    using voodka::enhanced::shadows::View;
+    const double uniformSplit =
+        voodka::enhanced::shadows::practicalCascadeSplit(
+            1.0, 101.0, 0.25, 0.0);
+    const double logarithmicSplit =
+        voodka::enhanced::shadows::practicalCascadeSplit(
+            1.0, 101.0, 0.25, 1.0);
+    if (!check(std::abs(uniformSplit - 26.0) < 1.0e-12 &&
+                   std::abs(logarithmicSplit - std::pow(101.0, 0.25)) <
+                       1.0e-12 &&
+                   voodka::enhanced::shadows::practicalCascadeSplit(
+                       1.0, 101.0, 0.0, 0.5) == 1.0 &&
+                   voodka::enhanced::shadows::practicalCascadeSplit(
+                       1.0, 101.0, 1.0, 0.5) == 101.0,
+               "practical cascade split",
+               "uniform/logarithmic split endpoints or interpolation were incorrect"))
+        return false;
+
+    VoodkaEnhancedShadowSettingsV2 settings{};
+    settings.struct_size = sizeof(settings);
+    settings.version = VK_ENHANCED_SHADOW_SETTINGS_VERSION_2;
+    settings.map_width = 128;
+    settings.map_height = 128;
+    settings.directional_cascade_count = 2;
+    settings.cascade_split_lambda = 0.5f;
+    settings.cascade_overlap_fraction = 0.1f;
+    settings.directional_padding_m = 1.0f;
+    settings.spot_near_m = 0.1f;
+    VoodkaEnhancedLightingLightV1 light{};
+    light.type = VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL;
+    light.direction_world[2] = -1.0f;
+    VoodkaEnhancedLightingTriangleV1 caster{};
+    caster.struct_size = sizeof(caster);
+    caster.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+    caster.instance_id = 1;
+    caster.primitive_id = 1;
+    caster.geometry_revision = 1;
+    const float casterPositions[3][3]{{-50.0f, -50.0f, 10.0f},
+                                      {50.0f, -50.0f, 10.0f},
+                                      {0.0f, 50.0f, 10.0f}};
+    for (size_t vertex = 0; vertex < 3; ++vertex)
+        for (size_t axis = 0; axis < 3; ++axis)
+            caster.vertex[vertex].position_world_m[axis] =
+                casterPositions[vertex][axis];
+    DirectionalCascadeFit fit{};
+    fit.tangent_half_horizontal_fov = 0.5;
+    fit.tangent_half_vertical_fov = 0.5;
+    fit.receiver_near_depth_m = 1.0;
+    fit.receiver_far_depth_m = 20.0;
+    std::vector<float> cascadeDepth(
+        static_cast<size_t>(settings.map_width) * settings.map_height);
+    View firstView{};
+    BuildStats buildStats{};
+    if (!check(voodka::enhanced::shadows::buildDirectionalCascadeMap(
+                   &caster, sizeof(caster), 1, light, settings, fit,
+                   cascadeDepth.data(), cascadeDepth.size(), firstView,
+                   buildStats) &&
+                   firstView.valid && buildStats.depth_writes > 0,
+               "directional cascade fit",
+               "a directional camera slice did not build its depth map"))
+        return false;
+    const double texelWidth = firstView.texel_width_scale;
+    DirectionalCascadeFit subTexelFit = fit;
+    for (size_t axis = 0; axis < 3; ++axis)
+        subTexelFit.camera_position_world_m[axis] +=
+            firstView.right[axis] * texelWidth * 0.49;
+    View subTexelView{};
+    if (!check(voodka::enhanced::shadows::buildDirectionalCascadeMap(
+                   &caster, sizeof(caster), 1, light, settings, subTexelFit,
+                   cascadeDepth.data(), cascadeDepth.size(), subTexelView,
+                   buildStats) &&
+                   firstView.minimum_x == subTexelView.minimum_x &&
+                   firstView.minimum_y == subTexelView.minimum_y &&
+                   voodka::enhanced::shadows::directionalCascadeFitMatches(
+                       firstView, light, settings, subTexelFit),
+               "sub-texel cascade stability",
+               "a camera pan below half a texel moved the snapped light projection"))
+        return false;
+    DirectionalCascadeFit oneTexelFit = fit;
+    for (size_t axis = 0; axis < 3; ++axis)
+        oneTexelFit.camera_position_world_m[axis] +=
+            firstView.right[axis] * texelWidth * 0.75;
+    View oneTexelView{};
+    if (!check(voodka::enhanced::shadows::buildDirectionalCascadeMap(
+                   &caster, sizeof(caster), 1, light, settings, oneTexelFit,
+                   cascadeDepth.data(), cascadeDepth.size(), oneTexelView,
+                   buildStats) &&
+                   std::abs(std::abs(oneTexelView.minimum_x -
+                                     firstView.minimum_x) - texelWidth) <
+                       1.0e-10 &&
+                   !voodka::enhanced::shadows::directionalCascadeFitMatches(
+                       firstView, light, settings, oneTexelFit),
+               "texel-quantized cascade movement",
+               "camera motion below one texel did not quantize to one bounded texel step"))
+        return false;
+
+    View oracleView{};
+    oracleView.projection_type = VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL;
+    oracleView.width = 5;
+    oracleView.height = 5;
+    oracleView.valid = true;
+    oracleView.right[0] = 1.0;
+    oracleView.up[1] = 1.0;
+    oracleView.forward[2] = -1.0;
+    oracleView.minimum_x = -2.5;
+    oracleView.maximum_x = 2.5;
+    oracleView.minimum_y = -2.5;
+    oracleView.maximum_y = 2.5;
+    oracleView.near_depth = -1.0;
+    oracleView.far_depth = 10.0;
+    oracleView.texel_width_scale = 1.0;
+    oracleView.texel_height_scale = 1.0;
+    std::vector<float> oracleDepth(25,
+        std::numeric_limits<float>::infinity());
+    oracleDepth[1 * 5 + 1] = 0.0f;
+    oracleDepth[2 * 5 + 2] = 0.0f;
+    oracleDepth[3 * 5 + 3] = 0.0f;
+    const double receiverPosition[3]{0.0, 0.0, 0.0};
+    const double receiverNormal[3]{0.0, 0.0, 1.0};
+    double visibility = 1.0;
+    QueryStats queryStats{};
+    if (!check(voodka::enhanced::shadows::sampleVisibility(
+                   &oracleView, 1, oracleDepth.data(), oracleDepth.size(),
+                   receiverPosition, receiverNormal, 5.0, 0.0, 0.0, 0.0,
+                   1, 0.0, visibility, &queryStats) &&
+                   visibility == 2.0 / 3.0 && queryStats.pcf_taps == 9 &&
+                   queryStats.cascade_blends == 0,
+               "3x3 PCF scalar comparison oracle",
+               "the 3x3 kernel visibility or tap count differed from six-visible-of-nine"))
+        return false;
+    if (!check(voodka::enhanced::shadows::sampleVisibility(
+                   &oracleView, 1, oracleDepth.data(), oracleDepth.size(),
+                   receiverPosition, receiverNormal, 5.0, 0.0, 0.0, 0.0,
+                   0, 0.0, visibility, &queryStats) && visibility == 0.0 &&
+                   queryStats.pcf_taps == 1,
+               "hard compare fallback",
+               "radius zero did not preserve the single center depth comparison"))
+        return false;
+
+    View seamViews[2]{oracleView, oracleView};
+    seamViews[0].receiver_near_depth = 1.0;
+    seamViews[0].receiver_far_depth = 10.0;
+    seamViews[1].receiver_near_depth = 10.0;
+    seamViews[1].receiver_far_depth = 30.0;
+    std::vector<float> seamDepth(50,
+        std::numeric_limits<float>::infinity());
+    std::fill(seamDepth.begin(), seamDepth.begin() + 25, 0.0f);
+    const bool seamSampleValid = voodka::enhanced::shadows::sampleVisibility(
+                   seamViews, 2, seamDepth.data(), seamDepth.size(),
+                   receiverPosition, receiverNormal, 10.0, 0.0, 0.0, 0.0,
+                   0, 0.1, visibility, &queryStats);
+    if (!check(seamSampleValid && std::abs(visibility - 0.5) < 1.0e-14 &&
+                   queryStats.pcf_taps == 2 && queryStats.cascade_blends == 1,
+               "cascade overlap continuity",
+               "the adjacent shadow maps did not blend visibility continuously at the split"))
+        return false;
+    double beforeSeam = 1.0;
+    double afterSeam = 0.0;
+    if (!check(voodka::enhanced::shadows::sampleVisibility(
+                   seamViews, 2, seamDepth.data(), seamDepth.size(),
+                   receiverPosition, receiverNormal, 9.55, 0.0, 0.0, 0.0,
+                   0, 0.1, beforeSeam, nullptr) &&
+                   voodka::enhanced::shadows::sampleVisibility(
+                       seamViews, 2, seamDepth.data(), seamDepth.size(),
+                       receiverPosition, receiverNormal, 10.45, 0.0, 0.0,
+                       0.0, 0, 0.1, afterSeam, nullptr) &&
+                   beforeSeam < 1.0e-12 &&
+                   afterSeam > 1.0 - 1.0e-12,
+               "cascade overlap endpoints",
+               "cascade blend weights did not reach each adjacent map at the overlap edges"))
+        return false;
+
+    std::printf("[enhanced_renderer] L9 cascades/PCF: practical splits, half-texel stability, bounded texel steps, 3x3 scalar count (9 taps), hard fallback, and seam blending passed\n");
+    return true;
+}
+
 bool testHardShadowMaps() {
-    if (!testShadowMapMathFixtures()) return false;
+    if (!testShadowMapMathFixtures() ||
+        !testDirectionalCascadesAndPcf())
+        return false;
     RendererStatsScope statsScope;
     setGrayPalette();
     const VoodkaEnhancedRendererOptions config{
@@ -2766,7 +2948,140 @@ bool testHardShadowMaps() {
                "a moved spot light reused stale depth or the receiver remained occluded"))
         return false;
 
-    std::printf("[enhanced_renderer] L8 hard shadows: directional/spot compare, static cache hit, and light/caster invalidation passed; map=%llu bytes\n",
+    const VoodkaEnhancedShadowSettingsV2 cascadeSettings{
+        sizeof(VoodkaEnhancedShadowSettingsV2),
+        VK_ENHANCED_SHADOW_SETTINGS_VERSION_2,
+        2048, 2048, 3, 1, 0.5f, 0.1f, 5.0f, 0.1f, {0, 0}};
+    if (!check(vk_enhanced_configure_lighting_shadows_v2(
+                   &cascadeSettings) != 0,
+               "cascade profile configuration",
+               "the validated three-cascade PCF profile was rejected"))
+        return false;
+    frame.depth.max_bias_m = 1.5f;
+    resolve.camera_position_world_m[0] = 0.0f;
+    std::vector<uint8_t> cascadeOutput;
+    VoodkaEnhancedShadowMapStatsTestV1 cascadeStatsV1{};
+    if (!renderFrame(8, light, 6, 0, cascadeOutput, cascadeStatsV1,
+                     center, shifted, true))
+        return false;
+    VoodkaEnhancedShadowMapStatsTestV2 cascadeStats{};
+    if (!check(vk_enhanced_test_get_shadow_map_stats_v2(&cascadeStats) != 0 &&
+                   cascadeStats.shadow_enabled == 1 &&
+                   cascadeStats.cache_hit == 0 &&
+                   cascadeStats.cascade_count == 3 &&
+                   cascadeStats.pcf_radius_texels == 1 &&
+                   cascadeStats.map_bytes ==
+                       3u * 2048u * 2048u * sizeof(float) &&
+                   cascadeStats.pcf_taps > 0 &&
+                   center.valid != 0 && shifted.valid != 0 &&
+                   center.radiance_linear_rgb[0] <
+                       shifted.radiance_linear_rgb[0],
+               "three-cascade PCF renderer integration",
+               "the renderer did not build three maps, issue 3x3 comparisons, and retain the expected receiver shadow"))
+        return false;
+
+    const double firstCascadeFar =
+        voodka::enhanced::shadows::practicalCascadeSplit(
+            frame.depth.near_m, frame.depth.far_m, 1.0 / 3.0,
+            cascadeSettings.cascade_split_lambda);
+    const double cascadeTexelWidth = 2.0 *
+        (firstCascadeFar * std::sqrt(1.0 + 1.6 * 1.6 + 1.0) +
+         cascadeSettings.directional_padding_m) /
+        cascadeSettings.map_width;
+    resolve.camera_position_world_m[0] =
+        static_cast<float>(0.49 * cascadeTexelWidth);
+    std::vector<uint8_t> subTexelOutput;
+    VoodkaEnhancedShadowMapStatsTestV1 subTexelStatsV1{};
+    if (!renderFrame(9, light, 6, 0, subTexelOutput, subTexelStatsV1,
+                     center, shifted, false) ||
+        !vk_enhanced_test_get_shadow_map_stats_v2(&cascadeStats) ||
+        !check(cascadeStats.cache_hit == 1 &&
+                   cascadeStats.pcf_taps > 0,
+               "sub-texel static cascade cache",
+               "a camera pan below half of the near cascade texel invalidated the snapped maps"))
+        return false;
+    resolve.camera_position_world_m[0] =
+        static_cast<float>(1.1 * cascadeTexelWidth);
+    std::vector<uint8_t> movedCascadeOutput;
+    VoodkaEnhancedShadowMapStatsTestV1 movedCascadeStatsV1{};
+    if (!renderFrame(10, light, 6, 0, movedCascadeOutput,
+                     movedCascadeStatsV1, center, shifted, false) ||
+        !vk_enhanced_test_get_shadow_map_stats_v2(&cascadeStats) ||
+        !check(cascadeStats.cache_hit == 0 &&
+                   cascadeStats.invalidation_reason ==
+                       VK_ENHANCED_SHADOW_CACHE_CAMERA_TEST,
+               "cascade camera fit cache invalidation",
+               "a camera pan across the snapped cascade texel boundary reused stale map bounds"))
+        return false;
+
+    VoodkaEnhancedRendererOptions parallelConfig = config;
+    parallelConfig.workers = 4;
+    if (!check(vk_enhanced_configure(&parallelConfig) != 0,
+               "parallel cascade setup",
+               "four-worker enhanced renderer configuration was rejected"))
+        return false;
+    resolve.camera_position_world_m[0] = 0.0f;
+    std::vector<uint8_t> parallelCascadeOutput;
+    VoodkaEnhancedShadowMapStatsTestV1 parallelCascadeStatsV1{};
+    if (!renderFrame(11, light, 6, 0, parallelCascadeOutput,
+                     parallelCascadeStatsV1, center, shifted, false) ||
+        !check(parallelCascadeOutput == cascadeOutput,
+               "parallel cascade determinism",
+               "four-worker PCF shading changed bytes from the one-worker frame"))
+        return false;
+    if (!vk_enhanced_configure(&config)) return false;
+    std::vector<uint8_t> angledCascadeOutput;
+    VoodkaEnhancedShadowMapStatsTestV1 angledCascadeStatsV1{};
+    if (!renderFrame(12, angledLight, 7, 0, angledCascadeOutput,
+                     angledCascadeStatsV1, center, shifted, true) ||
+        !vk_enhanced_test_get_shadow_map_stats_v2(&cascadeStats) ||
+        !check(cascadeStats.cascade_count == 3 &&
+                   cascadeStats.pcf_radius_texels == 1 &&
+                   cascadeStats.pcf_taps > 0,
+               "oblique cascaded PCF capture",
+               "the angled directional shadow did not render through all cascades"))
+        return false;
+    const auto outputLuminance = [&](uint32_t x, uint32_t y) {
+        const size_t offset =
+            (static_cast<size_t>(y) * kWidth + x) * 4u;
+        return 0.2126 * angledCascadeOutput[offset] +
+               0.7152 * angledCascadeOutput[offset + 1u] +
+               0.0722 * angledCascadeOutput[offset + 2u];
+    };
+    double litReference = 0.0;
+    uint32_t litReferenceCount = 0;
+    for (uint32_t y = 94; y <= 106; ++y)
+        for (uint32_t x = 202; x <= 218; ++x) {
+            litReference += outputLuminance(x, y);
+            ++litReferenceCount;
+        }
+    litReference /= litReferenceCount;
+    double shadowWeight = 0.0;
+    double shadowWeightedX = 0.0;
+    for (uint32_t y = 90; y <= 110; ++y)
+        for (uint32_t x = 164; x <= 194; ++x) {
+            const double weight = std::max(
+                0.0, litReference - outputLuminance(x, y));
+            shadowWeight += weight;
+            shadowWeightedX += x * weight;
+        }
+    const double measuredShadowCenterX = shadowWeightedX / shadowWeight;
+    const double geometricShadowOffsetPixels = 100.0 *
+        (-(static_cast<double>(angledLight.direction_world[0]) /
+           angledLight.direction_world[2]) * (600.0 - 400.0)) / 400.0;
+    if (!check(shadowWeight > 0.0 &&
+                   std::abs(measuredShadowCenterX -
+                            (160.0 + geometricShadowOffsetPixels)) < 2.0,
+               "cascaded shadow bias detachment limit",
+               "the PCF shadow centroid moved more than two pixels from the geometric projection"))
+        return false;
+
+    std::printf("[enhanced_renderer] L8/L9 shadows: legacy hard maps and cache invalidation passed; three stable cascades with 3x3 PCF used %llu taps / %llu bytes; sub-texel cache hit, 1/4-worker parity, and shadow centroid %.2f px vs %.2f px predicted passed\n",
+                static_cast<unsigned long long>(cascadeStats.pcf_taps),
+                static_cast<unsigned long long>(cascadeStats.map_bytes),
+                measuredShadowCenterX - 160.0,
+                geometricShadowOffsetPixels);
+    std::printf("[enhanced_renderer] L8 one-map baseline bytes=%llu\n",
                 static_cast<unsigned long long>(firstStats.map_bytes));
     return true;
 }

@@ -549,7 +549,7 @@ bool renderShadowBenchmarkFrame(
     Surface& surface, uint64_t frameId,
     const VoodkaEnhancedLightingLightV1& light,
     uint64_t& rgbaChecksum,
-    VoodkaEnhancedShadowMapStatsTestV1& shadowStats,
+    VoodkaEnhancedShadowMapStatsTestV2& shadowStats,
     double* elapsedMilliseconds) {
     const VoodkaEnhancedCameraProjectionV1 projection{
         sizeof(VoodkaEnhancedCameraProjectionV1),
@@ -665,7 +665,7 @@ bool renderShadowBenchmarkFrame(
     if (!vk_enhanced_take_rgba_frame(&rgba) || !rgba.pixels ||
         rgba.width != kWidth || rgba.height != kHeight ||
         rgba.format != VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB ||
-        !vk_enhanced_benchmark_get_shadow_map_stats(&shadowStats) ||
+        !vk_enhanced_benchmark_get_shadow_map_stats_v2(&shadowStats) ||
         shadowStats.shadow_enabled == 0 || shadowStats.map_bytes == 0)
         return false;
     rgbaChecksum = checksum(
@@ -681,10 +681,14 @@ bool measureShadowCache(const char* cpu, uint32_t logicalProcessors) {
         sizeof(VoodkaEnhancedShadowSettingsV1),
         VK_ENHANCED_SHADOW_SETTINGS_VERSION_1,
         512, 512, 5.0f, 0.1f, {0, 0}};
-    const VoodkaEnhancedShadowSettingsV1 settings{
+    const VoodkaEnhancedShadowSettingsV1 hardSettings{
         sizeof(VoodkaEnhancedShadowSettingsV1),
         VK_ENHANCED_SHADOW_SETTINGS_VERSION_1,
         256, 256, 5.0f, 0.1f, {0, 0}};
+    const VoodkaEnhancedShadowSettingsV2 cascadeSettings{
+        sizeof(VoodkaEnhancedShadowSettingsV2),
+        VK_ENHANCED_SHADOW_SETTINGS_VERSION_2,
+        256, 256, 3, 1, 0.5f, 0.1f, 5.0f, 0.1f, {0, 0}};
     struct StateReset {
         const VoodkaEnhancedShadowSettingsV1& settings;
         ~StateReset() {
@@ -696,8 +700,7 @@ bool measureShadowCache(const char* cpu, uint32_t logicalProcessors) {
     makePalette();
     if (!vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) ||
         !vk_enhanced_set_scene_input_mode_v1(
-            VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) ||
-        !vk_enhanced_configure_lighting_shadows_v1(&settings))
+            VK_ENHANCED_SCENE_INPUT_MODE_CAMERA))
         return false;
 
     VoodkaEnhancedLightingLightV1 staticLight{};
@@ -715,112 +718,157 @@ bool measureShadowCache(const char* cpu, uint32_t logicalProcessors) {
     staticLight.radiometric_value = 3.0f;
     VoodkaEnhancedLightingLightV1 dynamicLight = staticLight;
     dynamicLight.mobility = VK_ENHANCED_LIGHTING_MOBILITY_DYNAMIC;
-    std::puts("cpu,logical_processors,workers,warmup_pairs,measured_pairs,map_width,map_height,map_bytes,source_triangles,depth_writes,static_hit_p50_ms,static_hit_p95_ms,dynamic_rebuild_p50_ms,dynamic_rebuild_p95_ms,dynamic_shadow_build_p50_ms,static_checksum,dynamic_checksum");
+    std::puts("profile,cpu,logical_processors,workers,warmup_pairs,measured_pairs,cascades,pcf_radius,map_width,map_height,map_bytes,source_triangles,depth_writes,pcf_taps,static_hit_p50_ms,static_hit_p95_ms,dynamic_rebuild_p50_ms,dynamic_rebuild_p95_ms,dynamic_shadow_build_p50_ms,static_checksum,dynamic_checksum");
 
-    for (const uint32_t requestedWorkers : kWorkerCounts) {
-        double setupMilliseconds = 0.0;
-        uint32_t effectiveWorkers = 0;
-        if (!configure(1, requestedWorkers, setupMilliseconds, effectiveWorkers,
-                       VK_ENHANCED_AA_NONE, 0))
-            return false;
-        Surface surface;
-        uint64_t frameId = 1;
-        std::vector<double> staticTimes;
-        std::vector<double> dynamicTimes;
-        std::vector<double> buildTimes;
-        staticTimes.reserve(kMeasuredPairs);
-        dynamicTimes.reserve(kMeasuredPairs);
-        buildTimes.reserve(kMeasuredPairs);
-        uint64_t expectedStaticChecksum = 0;
-        uint64_t expectedDynamicChecksum = 0;
-        uint64_t measuredDepthWrites = 0;
-        bool haveStaticChecksum = false;
-        bool haveDynamicChecksum = false;
-        const auto runSample = [&](bool dynamic, double* elapsed,
-                                   uint64_t& outputChecksum,
-                                   VoodkaEnhancedShadowMapStatsTestV1& stats) {
-            if (!dynamic) {
-                // A preceding dynamic frame invalidates the cache. Prime it
-                // outside the timed interval so this sample measures a hit.
-                double ignored = 0.0;
-                uint64_t ignoredChecksum = 0;
-                VoodkaEnhancedShadowMapStatsTestV1 ignoredStats{};
-                if (!renderShadowBenchmarkFrame(
-                        surface, frameId++, staticLight, ignoredChecksum,
-                        ignoredStats, nullptr))
-                    return false;
-            }
-            return renderShadowBenchmarkFrame(
-                surface, frameId++, dynamic ? dynamicLight : staticLight,
-                outputChecksum, stats, elapsed);
-        };
-        for (uint32_t pair = 0; pair < kWarmupPairs + kMeasuredPairs; ++pair) {
-            const bool dynamicFirst = (pair & 1u) != 0;
-            for (uint32_t order = 0; order < 2; ++order) {
-                const bool dynamic = order == 0 ? dynamicFirst : !dynamicFirst;
-                double elapsed = 0.0;
-                uint64_t outputChecksum = 0;
-                VoodkaEnhancedShadowMapStatsTestV1 stats{};
-                if (!runSample(dynamic, &elapsed, outputChecksum, stats)) {
-                    std::fprintf(stderr,
-                        "shadow benchmark render failed: workers=%u pair=%u dynamic=%u\n",
-                        requestedWorkers, pair, dynamic);
-                    return false;
-                }
-                if (dynamic) {
-                    if (stats.cache_hit != 0 || stats.build_wall_ns == 0 ||
-                        stats.source_triangles != 4)
-                        return false;
-                    if (pair >= kWarmupPairs) {
-                        dynamicTimes.push_back(elapsed);
-                        buildTimes.push_back(
-                            static_cast<double>(stats.build_wall_ns) / 1.0e6);
-                        measuredDepthWrites = stats.depth_writes;
-                        if (haveDynamicChecksum &&
-                            outputChecksum != expectedDynamicChecksum)
-                            return false;
-                        expectedDynamicChecksum = outputChecksum;
-                        haveDynamicChecksum = true;
-                    }
-                } else {
-                    if (stats.cache_hit == 0 || stats.build_wall_ns != 0 ||
-                        stats.map_width != settings.map_width ||
-                        stats.map_height != settings.map_height)
-                        return false;
-                    if (pair >= kWarmupPairs) {
-                        staticTimes.push_back(elapsed);
-                        if (haveStaticChecksum &&
-                            outputChecksum != expectedStaticChecksum)
-                            return false;
-                        expectedStaticChecksum = outputChecksum;
-                        haveStaticChecksum = true;
-                    }
-                }
-            }
-            if (pair >= kWarmupPairs && haveStaticChecksum &&
-                haveDynamicChecksum &&
-                expectedStaticChecksum != expectedDynamicChecksum) {
-                std::fprintf(stderr,
-                    "static-cache and dynamic-rebuild output checksums differ\n");
+    for (uint32_t profile = 0; profile < 2; ++profile) {
+        const char* profileName = profile == 0 ? "L8-hard" : "L9-cascade-pcf";
+        if (profile == 0) {
+            if (!vk_enhanced_configure_lighting_shadows_v1(&hardSettings))
                 return false;
-            }
-        }
-        if (staticTimes.size() != kMeasuredPairs ||
-            dynamicTimes.size() != kMeasuredPairs ||
-            buildTimes.size() != kMeasuredPairs)
+        } else if (!vk_enhanced_configure_lighting_shadows_v2(
+                       &cascadeSettings)) {
             return false;
-        const double staticMedian = median(staticTimes);
-        const double dynamicMedian = median(dynamicTimes);
-        std::printf("\"%s\",%u,%u,%u,%u,%u,%u,%llu,4,%llu,%.4f,%.4f,%.4f,%.4f,%.4f,%016llx,%016llx\n",
-            cpu, logicalProcessors, requestedWorkers, kWarmupPairs,
-            kMeasuredPairs, settings.map_width, settings.map_height,
-            static_cast<uint64_t>(settings.map_width) * settings.map_height *
-                sizeof(float),
-            static_cast<unsigned long long>(measuredDepthWrites),
-            staticMedian, percentile(staticTimes, 0.95), dynamicMedian,
-            percentile(dynamicTimes, 0.95), median(buildTimes),
-            static_cast<unsigned long long>(expectedStaticChecksum),
-            static_cast<unsigned long long>(expectedDynamicChecksum));
+        }
+        const uint32_t expectedCascades = profile == 0
+            ? 1u : cascadeSettings.directional_cascade_count;
+        const uint32_t expectedPcfRadius = profile == 0
+            ? 0u : cascadeSettings.pcf_radius_texels;
+        const uint32_t mapWidth = profile == 0
+            ? hardSettings.map_width : cascadeSettings.map_width;
+        const uint32_t mapHeight = profile == 0
+            ? hardSettings.map_height : cascadeSettings.map_height;
+
+        for (const uint32_t requestedWorkers : kWorkerCounts) {
+            double setupMilliseconds = 0.0;
+            uint32_t effectiveWorkers = 0;
+            if (!configure(1, requestedWorkers, setupMilliseconds,
+                           effectiveWorkers, VK_ENHANCED_AA_NONE, 0))
+                return false;
+            Surface surface;
+            uint64_t frameId = 1;
+            std::vector<double> staticTimes;
+            std::vector<double> dynamicTimes;
+            std::vector<double> buildTimes;
+            staticTimes.reserve(kMeasuredPairs);
+            dynamicTimes.reserve(kMeasuredPairs);
+            buildTimes.reserve(kMeasuredPairs);
+            uint64_t expectedStaticChecksum = 0;
+            uint64_t expectedDynamicChecksum = 0;
+            uint64_t measuredDepthWrites = 0;
+            uint64_t measuredPcfTaps = 0;
+            bool haveStaticChecksum = false;
+            bool haveDynamicChecksum = false;
+            vk_enhanced_set_stats_enabled(0);
+            const auto runSample = [&](bool dynamic, double* elapsed,
+                                       uint64_t& outputChecksum,
+                                       VoodkaEnhancedShadowMapStatsTestV2& stats) {
+                if (!dynamic) {
+                    // A preceding dynamic frame invalidates the cache. Prime
+                    // it outside the timed interval so this sample measures a hit.
+                    double ignored = 0.0;
+                    uint64_t ignoredChecksum = 0;
+                    VoodkaEnhancedShadowMapStatsTestV2 ignoredStats{};
+                    if (!renderShadowBenchmarkFrame(
+                            surface, frameId++, staticLight, ignoredChecksum,
+                            ignoredStats, nullptr))
+                        return false;
+                }
+                return renderShadowBenchmarkFrame(
+                    surface, frameId++, dynamic ? dynamicLight : staticLight,
+                    outputChecksum, stats, elapsed);
+            };
+            for (uint32_t pair = 0; pair < kWarmupPairs + kMeasuredPairs;
+                 ++pair) {
+                const bool dynamicFirst = (pair & 1u) != 0;
+                for (uint32_t order = 0; order < 2; ++order) {
+                    const bool dynamic =
+                        order == 0 ? dynamicFirst : !dynamicFirst;
+                    double elapsed = 0.0;
+                    uint64_t outputChecksum = 0;
+                    VoodkaEnhancedShadowMapStatsTestV2 stats{};
+                    if (!runSample(dynamic, &elapsed, outputChecksum, stats)) {
+                        std::fprintf(stderr,
+                            "shadow benchmark render failed: profile=%s workers=%u pair=%u dynamic=%u\n",
+                            profileName, requestedWorkers, pair, dynamic);
+                        return false;
+                    }
+                    if (dynamic) {
+                        if (stats.cache_hit != 0 || stats.build_wall_ns == 0 ||
+                            stats.source_triangles != 4u * expectedCascades ||
+                            stats.cascade_count != expectedCascades ||
+                            stats.pcf_radius_texels != expectedPcfRadius)
+                            return false;
+                        if (pair >= kWarmupPairs) {
+                            dynamicTimes.push_back(elapsed);
+                            buildTimes.push_back(
+                                static_cast<double>(stats.build_wall_ns) /
+                                1.0e6);
+                            measuredDepthWrites = stats.depth_writes;
+                            if (haveDynamicChecksum &&
+                                outputChecksum != expectedDynamicChecksum)
+                                return false;
+                            expectedDynamicChecksum = outputChecksum;
+                            haveDynamicChecksum = true;
+                        }
+                    } else {
+                        if (stats.cache_hit == 0 || stats.build_wall_ns != 0 ||
+                            stats.map_width != mapWidth ||
+                            stats.map_height != mapHeight ||
+                            stats.cascade_count != expectedCascades)
+                            return false;
+                        if (pair >= kWarmupPairs) {
+                            staticTimes.push_back(elapsed);
+                            if (haveStaticChecksum &&
+                                outputChecksum != expectedStaticChecksum)
+                                return false;
+                            expectedStaticChecksum = outputChecksum;
+                            haveStaticChecksum = true;
+                        }
+                    }
+                }
+                if (pair >= kWarmupPairs && haveStaticChecksum &&
+                    haveDynamicChecksum &&
+                    expectedStaticChecksum != expectedDynamicChecksum) {
+                    std::fprintf(stderr,
+                        "static-cache and dynamic-rebuild output checksums differ for %s\n",
+                        profileName);
+                    return false;
+                }
+            }
+            if (staticTimes.size() != kMeasuredPairs ||
+                dynamicTimes.size() != kMeasuredPairs ||
+                buildTimes.size() != kMeasuredPairs)
+                return false;
+
+            // Collect comparison counts in a separate instrumented frame so
+            // atomics and stage counters do not contaminate timed samples.
+            vk_enhanced_set_stats_enabled(1);
+            uint64_t ignoredChecksum = 0;
+            VoodkaEnhancedShadowMapStatsTestV2 countStats{};
+            if (!runSample(false, nullptr, ignoredChecksum, countStats) ||
+                countStats.cache_hit == 0 ||
+                countStats.pcf_radius_texels != expectedPcfRadius ||
+                (expectedPcfRadius != 0 && countStats.pcf_taps == 0))
+                return false;
+            measuredPcfTaps = countStats.pcf_taps;
+            vk_enhanced_set_stats_enabled(0);
+
+            const double staticMedian = median(staticTimes);
+            const double dynamicMedian = median(dynamicTimes);
+            std::printf("%s,\"%s\",%u,%u,%u,%u,%u,%u,%u,%u,%llu,%u,%llu,%llu,%.4f,%.4f,%.4f,%.4f,%.4f,%016llx,%016llx\n",
+                profileName, cpu, logicalProcessors, requestedWorkers,
+                kWarmupPairs, kMeasuredPairs, expectedCascades,
+                expectedPcfRadius, mapWidth, mapHeight,
+                static_cast<uint64_t>(mapWidth) * mapHeight *
+                    expectedCascades * sizeof(float),
+                4u * expectedCascades,
+                static_cast<unsigned long long>(measuredDepthWrites),
+                static_cast<unsigned long long>(measuredPcfTaps),
+                staticMedian, percentile(staticTimes, 0.95), dynamicMedian,
+                percentile(dynamicTimes, 0.95), median(buildTimes),
+                static_cast<unsigned long long>(expectedStaticChecksum),
+                static_cast<unsigned long long>(expectedDynamicChecksum));
+        }
     }
     return true;
 }
@@ -3201,10 +3249,10 @@ int main(int argc, char** argv) {
         char cpu[128]{};
         cpuBrand(cpu, sizeof(cpu));
         std::fprintf(stderr,
-            "Enhanced renderer shadow-cache benchmark: CPU=%s logical=%u build=%s "
+            "Enhanced renderer shadow-filter benchmark: CPU=%s logical=%u build=%s "
             "renderer=enhanced-reference lighting=linear output=RGBA8-sRGB "
             "audio=disabled warmup_pairs=3 measured_pairs=15 workers=1,4 "
-            "fixture=4 opaque triangles map=256x256 order=alternating "
+            "profiles=L8-hard,L9-three-cascade-3x3-PCF fixture=4 opaque triangles map=256x256 order=alternating "
             "timing=QPC checksums=static-dynamic-byte-exact\n",
             cpu, systemInfo.dwNumberOfProcessors, buildConfigurationName());
         return measureShadowCache(cpu, systemInfo.dwNumberOfProcessors) ? 0 : 1;

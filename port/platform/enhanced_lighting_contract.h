@@ -18,6 +18,8 @@ enum {
     VK_ENHANCED_LIGHTING_DEPTH_V1_SIZE = 48,
     VK_ENHANCED_SHADOW_SETTINGS_VERSION_1 = 1,
     VK_ENHANCED_SHADOW_SETTINGS_V1_SIZE = 32,
+    VK_ENHANCED_SHADOW_SETTINGS_VERSION_2 = 2,
+    VK_ENHANCED_SHADOW_SETTINGS_V2_SIZE = 48,
     VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1 = 1,
     VK_ENHANCED_LIGHTING_MATERIAL_V1_SIZE = 104,
     VK_ENHANCED_LIGHTING_LIGHT_VERSION_1 = 1,
@@ -107,6 +109,24 @@ typedef struct VoodkaEnhancedShadowSettingsV1 {
     float spot_near_m;
     uint32_t reserved[2];
 } VoodkaEnhancedShadowSettingsV1;
+
+/* V2 adds a bounded directional cascade count and deterministic comparison
+ * filtering. A radius of zero is a hard comparison; one selects a fixed 3x3
+ * PCF kernel. Cascade blend width is a fraction of the smaller adjacent split
+ * interval, centered on each practical split. */
+typedef struct VoodkaEnhancedShadowSettingsV2 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t map_width;
+    uint32_t map_height;
+    uint32_t directional_cascade_count;
+    uint32_t pcf_radius_texels;
+    float cascade_split_lambda;
+    float cascade_overlap_fraction;
+    float directional_padding_m;
+    float spot_near_m;
+    uint32_t reserved[2];
+} VoodkaEnhancedShadowSettingsV2;
 
 /* Factors are linear. emissive_factor is expressed in the renderer's declared
  * SI radiometric scale. A triangle has either a tangent frame at all vertices
@@ -231,6 +251,8 @@ uint32_t vk_enhanced_lighting_validate_depth_v1(
     const VoodkaEnhancedLightingDepthV1* depth);
 uint32_t vk_enhanced_lighting_validate_shadow_settings_v1(
     const VoodkaEnhancedShadowSettingsV1* settings);
+uint32_t vk_enhanced_lighting_validate_shadow_settings_v2(
+    const VoodkaEnhancedShadowSettingsV2* settings);
 uint32_t vk_enhanced_lighting_validate_material_v1(
     const VoodkaEnhancedLightingMaterialV1* material);
 uint32_t vk_enhanced_lighting_validate_light_v1(
