@@ -23,6 +23,7 @@
 #include "../engine/core/render/ambient_occlusion.h"
 #include "../engine/core/render/environment_lighting.h"
 #include "../engine/core/render/lighting_math.h"
+#include "../engine/core/render/quality_controller.h"
 #include "../engine/core/render/surface_mapping_math.h"
 #include "../engine/core/render/temporal_lighting.h"
 #include "../engine/core/render/triangle_bvh.h"
@@ -81,6 +82,8 @@ namespace ambientOcclusion = voodka::render::lighting;
 namespace rayShadows = voodka::render::shadows;
 namespace temporalLighting =
     voodka::engine::render::temporal_lighting;
+namespace qualityController =
+    voodka::engine::render::quality_controller;
 static_assert(sizeof(lightingMath::SurfaceMapBinding) == 112);
 
 using voodka::enhanced::GeneratedMipCache;
@@ -166,6 +169,7 @@ constexpr uint64_t kMaximumLightTileIntersectionTests = 8u * 1024u * 1024u;
 constexpr uint32_t kVisibilityFallbackNone = 0;
 constexpr uint32_t kVisibilityFallbackUnsupported = 1;
 constexpr uint32_t kVisibilityFallbackStorage = 2;
+constexpr uint32_t kVisibilityFallbackQuality = 3;
 constexpr int64_t kVisibilityRasterSubpixelScale = 256;
 constexpr uint32_t kDefaultShadowMapWidth = 512;
 constexpr uint32_t kDefaultShadowMapHeight = 512;
@@ -618,6 +622,12 @@ public:
         testFrameMemoryBudgetBytes_ = bytes == 0
             ? kMaximumRendererFrameMemoryBytes
             : static_cast<size_t>(bytes);
+        return 1;
+    }
+
+    int setQualityFrameTimeForTesting(uint64_t frameTimeNs) {
+        if (activeFrame_) return 0;
+        testQualityFrameTimeNs_ = frameTimeNs;
         return 1;
     }
 
@@ -1639,6 +1649,83 @@ public:
                     : std::numeric_limits<uint64_t>::max());
     }
 
+    uint32_t configureQualityControllerV1(
+        const VoodkaEnhancedQualityControllerSettingsV1* settings) {
+        if (activeFrame_ || !settings ||
+            settings->struct_size != sizeof(*settings) ||
+            settings->version !=
+                VK_ENHANCED_QUALITY_CONTROLLER_SETTINGS_VERSION_1 ||
+            settings->reserved[0] != 0 || settings->reserved[1] != 0)
+            return 0;
+        const qualityController::Settings coreSettings{
+            settings->target_frame_time_ns,
+            settings->window_frames,
+            settings->overload_windows_to_degrade,
+            settings->recovery_windows_to_restore,
+            settings->over_budget_threshold_ppm,
+            settings->recovery_threshold_ppm,
+            settings->enabled_actions};
+        if (!qualityController_.configure(coreSettings)) return 0;
+        return 1;
+    }
+
+    uint32_t resetQualityController() {
+        if (activeFrame_ || !qualityController_.configured()) return 0;
+        qualityController_.reset();
+        hasLastQualityControllerStats_ = false;
+        lastQualityControllerStats_ = {};
+        lastQualityControllerStats_.struct_size =
+            sizeof(lastQualityControllerStats_);
+        lastQualityControllerStats_.version =
+            VK_ENHANCED_QUALITY_CONTROLLER_STATS_VERSION_1;
+        return 1;
+    }
+
+    uint32_t getQualityControllerStatsV1(
+        VoodkaEnhancedQualityControllerStatsV1* stats) const {
+        if (!stats || !hasLastQualityControllerStats_) return 0;
+        *stats = lastQualityControllerStats_;
+        return 1;
+    }
+
+    void publishQualityControllerStats(uint64_t observedFrameTimeNs) {
+        if (!qualityController_.configured()) return;
+        const qualityController::Stats& policyStats =
+            qualityController_.stats();
+        lastQualityControllerStats_ = {};
+        lastQualityControllerStats_.struct_size =
+            sizeof(lastQualityControllerStats_);
+        lastQualityControllerStats_.version =
+            VK_ENHANCED_QUALITY_CONTROLLER_STATS_VERSION_1;
+        lastQualityControllerStats_.enabled = 1;
+        lastQualityControllerStats_.applied_quality_level =
+            qualityAppliedLevel_;
+        lastQualityControllerStats_.next_quality_level =
+            policyStats.quality_level;
+        lastQualityControllerStats_.quality_level_count =
+            policyStats.quality_level_count;
+        lastQualityControllerStats_.applied_actions = qualityAppliedActions_;
+        lastQualityControllerStats_.memory_actions = qualityMemoryActions_;
+        lastQualityControllerStats_.fallback_reason =
+            qualityFallbackReason_;
+        lastQualityControllerStats_.active_raster_scale = rasterScale_;
+        lastQualityControllerStats_.frame_id = ++qualityFrameSerial_;
+        lastQualityControllerStats_.target_frame_time_ns =
+            qualityController_.settings().target_frame_time_ns;
+        lastQualityControllerStats_.observed_frame_time_ns =
+            observedFrameTimeNs;
+        lastQualityControllerStats_.window_p95_ns = policyStats.window_p95_ns;
+        lastQualityControllerStats_.memory_budget_bytes =
+            qualityMemoryBudgetBytes_;
+        lastQualityControllerStats_.required_storage_bytes =
+            qualityRequiredStorageBytes_;
+        lastQualityControllerStats_.mandatory_storage_bytes =
+            qualityMandatoryStorageBytes_;
+        lastQualityControllerStats_.transition_count =
+            policyStats.transition_count;
+        hasLastQualityControllerStats_ = true;
+    }
+
     int beginSceneFrameV1(
         VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
         uint32_t sceneId, uint32_t modPos, uint32_t retraceDelta,
@@ -1693,6 +1780,37 @@ public:
             frame->width != kLogicalWidth || frame->height != kLogicalHeight ||
             frame->pitch < frame->width)
             return 0;
+
+        qualityAppliedLevel_ = qualityController_.qualityLevel();
+        qualityAppliedActions_ = qualityController_.activeActions();
+        qualityMemoryActions_ = 0;
+        qualityFallbackReason_ = VK_ENHANCED_QUALITY_FALLBACK_NONE;
+        qualityRequiredStorageBytes_ = 0;
+        qualityMandatoryStorageBytes_ = 0;
+        qualityMemoryBudgetBytes_ = frameMemoryBudgetBytes();
+        qualityFrameStart_ = qualityController_.configured()
+            ? RendererClock::now() : RendererClock::time_point{};
+        shadowSettings_ = configuredShadowSettings_;
+        rayShadowSettings_ = configuredRayShadowSettings_;
+        lightingGtaoSettings_ = configuredGtaoSettings_;
+        qualityForceForwardPlus_ =
+            (qualityAppliedActions_ &
+             qualityController::kActionForwardPlus) != 0;
+        if ((qualityAppliedActions_ &
+             qualityController::kActionHardShadows) != 0) {
+            shadowSettings_.pcf_radius_texels = 0;
+            if (rayShadowSettings_.maximum_area_samples >
+                kAreaShadowBaseSamples)
+                rayShadowSettings_.maximum_area_samples =
+                    kAreaShadowBaseSamples;
+        }
+        if ((qualityAppliedActions_ &
+             qualityController::kActionReducedGtao) != 0 &&
+            lightingGtaoSettings_.enabled != 0)
+            lightingGtaoSettings_.sample_count = std::min(
+                lightingGtaoSettings_.sample_count,
+                static_cast<uint32_t>(
+                    VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_16));
 
         enhancedFrameReady_ = false;
         rgbaFrameReady_ = false;
@@ -1756,6 +1874,11 @@ public:
                     aaConfig_.mode == VK_ENHANCED_AA_ADAPTIVE
                 ? 2u : options_.scale;
         activeAAMode_ = aaConfig_.mode;
+        if ((qualityAppliedActions_ &
+             qualityController::kActionLowerRasterScale) != 0) {
+            activeAAMode_ = VK_ENHANCED_AA_NONE;
+            rasterScale_ = 1;
+        }
         aaFallbackReason_ = VK_ENHANCED_AA_FALLBACK_NONE;
         frameAAStats_ = {};
         frameAAStats_.struct_size = sizeof(VoodkaEnhancedAAStatsV1);
@@ -1854,7 +1977,8 @@ public:
                 storage.lightingSampleCapture = std::max(
                     storage.lightingSampleCapture, pixels);
 #endif
-            if (!frameStorageWithinBudget(storage))
+            if (!frameStorageWithinBudget(
+                    storage, 0, &qualityRequiredStorageBytes_))
                 return VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET;
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
@@ -1925,7 +2049,9 @@ public:
             } catch (...) {
                 return VK_ENHANCED_AA_FALLBACK_ALLOCATION;
             }
-            if (!frameStorageWithinBudget(currentFrameStoragePlan()))
+            if (!frameStorageWithinBudget(
+                    currentFrameStoragePlan(), 0,
+                    &qualityRequiredStorageBytes_))
                 return VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET;
             width_ = width;
             height_ = height;
@@ -1933,12 +2059,7 @@ public:
             return VK_ENHANCED_AA_FALLBACK_NONE;
         };
 
-        uint32_t storageFailure = prepareStorage(rasterScale_);
-        if (storageFailure != VK_ENHANCED_AA_FALLBACK_NONE &&
-            activeAAMode_ != VK_ENHANCED_AA_NONE) {
-            aaFallbackReason_ = storageFailure;
-            activeAAMode_ = VK_ENHANCED_AA_NONE;
-            rasterScale_ = 1;
+        const auto releaseRasterStorage = [&] {
             std::vector<uint8_t>().swap(color_);
             std::vector<uint16_t>().swap(workingColor_);
             std::vector<uint8_t>().swap(rgbaOutput_);
@@ -1951,9 +2072,67 @@ public:
             std::vector<uint8_t>().swap(refinementColor_);
             std::vector<uint16_t>().swap(refinementWorkingColor_);
             std::vector<float>().swap(refinementDepth_);
+        };
+        uint32_t storageFailure = prepareStorage(rasterScale_);
+        if (storageFailure == VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET &&
+            temporalHistoryCapacitySamples() != 0) {
+            for (auto& history : temporalHistory_)
+                std::vector<temporalLighting::HistoryPixel>().swap(history);
+            invalidateTemporalHistory();
+            temporalMotionMapBound_ = false;
+            qualityMemoryActions_ |=
+                qualityController::kMemoryDisableTemporalHistory;
+            qualityFallbackReason_ =
+                VK_ENHANCED_QUALITY_FALLBACK_TEMPORAL_HISTORY;
+            storageFailure = prepareStorage(rasterScale_);
+        }
+        if (storageFailure == VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET &&
+            (gtaoSurfacePoints_.capacity() != 0 ||
+             gtaoFactors_.capacity() != 0)) {
+            std::vector<ambientOcclusion::GtaoSurfacePoint>().swap(
+                gtaoSurfacePoints_);
+            std::vector<uint8_t>().swap(gtaoFactors_);
+            qualityMemoryActions_ |= qualityController::kMemoryDisableGtao;
+            qualityFallbackReason_ = VK_ENHANCED_QUALITY_FALLBACK_GTAO;
+            storageFailure = prepareStorage(rasterScale_);
+        }
+        if (storageFailure == VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET &&
+            visibilitySamples_.capacity() != 0) {
+            std::vector<VisibilitySample>().swap(visibilitySamples_);
+            qualityMemoryActions_ |= qualityController::kMemoryForwardPlus;
+            qualityFallbackReason_ =
+                VK_ENHANCED_QUALITY_FALLBACK_VISIBILITY_BUFFER;
+            storageFailure = prepareStorage(rasterScale_);
+        }
+        if (storageFailure != VK_ENHANCED_AA_FALLBACK_NONE &&
+            activeAAMode_ != VK_ENHANCED_AA_NONE) {
+            aaFallbackReason_ = storageFailure;
+            qualityMemoryActions_ |= qualityController::kMemoryDisableAa;
+            qualityFallbackReason_ =
+                VK_ENHANCED_QUALITY_FALLBACK_OPTIONAL_STORAGE;
+            activeAAMode_ = VK_ENHANCED_AA_NONE;
+            rasterScale_ = options_.scale;
+            releaseRasterStorage();
+            storageFailure = prepareStorage(rasterScale_);
+        }
+        if (storageFailure != VK_ENHANCED_AA_FALLBACK_NONE &&
+            rasterScale_ > 1) {
+            qualityMemoryActions_ |=
+                qualityController::kMemoryLowerRasterScale;
+            qualityFallbackReason_ =
+                VK_ENHANCED_QUALITY_FALLBACK_OPTIONAL_STORAGE;
+            rasterScale_ = 1;
+            releaseRasterStorage();
             storageFailure = prepareStorage(rasterScale_);
         }
         if (storageFailure != VK_ENHANCED_AA_FALLBACK_NONE) {
+            qualityFallbackReason_ =
+                storageFailure == VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET
+                    ? VK_ENHANCED_QUALITY_FALLBACK_MANDATORY_STORAGE
+                    : VK_ENHANCED_QUALITY_FALLBACK_ALLOCATION;
+            if (storageFailure == VK_ENHANCED_AA_FALLBACK_STORAGE_BUDGET)
+                qualityMandatoryStorageBytes_ =
+                    qualityRequiredStorageBytes_;
             frameAAStats_.active_mode = activeAAMode_;
             frameAAStats_.fallback_reason = aaFallbackReason_ !=
                     VK_ENHANCED_AA_FALLBACK_NONE
@@ -1963,6 +2142,7 @@ public:
                 lastAAStats_ = frameAAStats_;
                 hasLastAAStats_ = true;
             }
+            publishQualityControllerStats(0);
             return 0;
         }
         frameAAStats_.active_mode = activeAAMode_;
@@ -2146,8 +2326,14 @@ public:
             (mode != VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS &&
              mode != VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER))
             return 0;
-        requestedLightingOpaqueMode_ = mode;
         frameVisibilityBufferStats_.requestedMode = mode;
+        requestedLightingOpaqueMode_ = qualityForceForwardPlus_
+            ? VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS : mode;
+        if (qualityForceForwardPlus_ &&
+            mode == VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER) {
+            frameVisibilityBufferStats_.fallbackReason =
+                kVisibilityFallbackQuality;
+        }
         return 1;
     }
 
@@ -2180,19 +2366,20 @@ public:
             settings->directional_padding_m;
         settingsV2.spot_near_m = settings->spot_near_m;
         const bool unchanged = !shadowUseDirectionalCascades_ &&
-            shadowSettings_.map_width == settingsV2.map_width &&
-            shadowSettings_.map_height == settingsV2.map_height &&
-            shadowSettings_.directional_cascade_count == 1 &&
-            shadowSettings_.pcf_radius_texels == 0 &&
-            shadowSettings_.cascade_split_lambda ==
+            configuredShadowSettings_.map_width == settingsV2.map_width &&
+            configuredShadowSettings_.map_height == settingsV2.map_height &&
+            configuredShadowSettings_.directional_cascade_count == 1 &&
+            configuredShadowSettings_.pcf_radius_texels == 0 &&
+            configuredShadowSettings_.cascade_split_lambda ==
                 settingsV2.cascade_split_lambda &&
-            shadowSettings_.cascade_overlap_fraction ==
+            configuredShadowSettings_.cascade_overlap_fraction ==
                 settingsV2.cascade_overlap_fraction &&
-            shadowSettings_.directional_padding_m ==
+            configuredShadowSettings_.directional_padding_m ==
                 settingsV2.directional_padding_m &&
-            shadowSettings_.spot_near_m == settingsV2.spot_near_m;
+            configuredShadowSettings_.spot_near_m == settingsV2.spot_near_m;
         if (!unchanged) discardShadowMapsForConfigurationChange();
         shadowSettings_ = settingsV2;
+        configuredShadowSettings_ = settingsV2;
         shadowUseDirectionalCascades_ = false;
         return 1;
     }
@@ -2204,21 +2391,22 @@ public:
                 VK_ENHANCED_LIGHTING_VALID)
             return 0;
         if (!shadowUseDirectionalCascades_ ||
-            shadowSettings_.map_width != settings->map_width ||
-            shadowSettings_.map_height != settings->map_height ||
-            shadowSettings_.directional_cascade_count !=
+            configuredShadowSettings_.map_width != settings->map_width ||
+            configuredShadowSettings_.map_height != settings->map_height ||
+            configuredShadowSettings_.directional_cascade_count !=
                 settings->directional_cascade_count ||
-            shadowSettings_.pcf_radius_texels !=
+            configuredShadowSettings_.pcf_radius_texels !=
                 settings->pcf_radius_texels ||
-            shadowSettings_.cascade_split_lambda !=
+            configuredShadowSettings_.cascade_split_lambda !=
                 settings->cascade_split_lambda ||
-            shadowSettings_.cascade_overlap_fraction !=
+            configuredShadowSettings_.cascade_overlap_fraction !=
                 settings->cascade_overlap_fraction ||
-            shadowSettings_.directional_padding_m !=
+            configuredShadowSettings_.directional_padding_m !=
                 settings->directional_padding_m ||
-            shadowSettings_.spot_near_m != settings->spot_near_m)
+            configuredShadowSettings_.spot_near_m != settings->spot_near_m)
             discardShadowMapsForConfigurationChange();
         shadowSettings_ = *settings;
+        configuredShadowSettings_ = *settings;
         shadowUseDirectionalCascades_ = true;
         return 1;
     }
@@ -2230,6 +2418,7 @@ public:
                 VK_ENHANCED_LIGHTING_VALID)
             return 0;
         rayShadowSettings_ = *settings;
+        configuredRayShadowSettings_ = *settings;
         return 1;
     }
 
@@ -2304,7 +2493,7 @@ public:
             return 0;
         const bool visibilityRasterSupported =
             visibilityBufferRasterConfigurationSupported();
-        const bool temporalHistoryRequired =
+        bool temporalHistoryRequired =
             temporalLightingSettings_.enabled != 0 &&
             requestedLightingOpaqueMode_ ==
                 VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER &&
@@ -2389,7 +2578,130 @@ public:
             storage.gtaoFactors = std::max(
                 storage.gtaoFactors, gtaoHalfSampleCount);
         }
-        if (!frameStorageWithinBudget(storage)) return 0;
+        std::array<qualityController::MemoryCandidate,
+                   qualityController::kMaximumMemoryCandidates>
+            memoryCandidates{};
+        size_t memoryCandidateCount = 1;
+        uint32_t memoryActionMask = 0;
+        if (!frameStorageBytesForPlan(storage,
+                                      memoryCandidates[0].total_bytes))
+            return 0;
+
+        FrameStoragePlan memoryPlan = storage;
+        const bool temporalStoragePresent =
+            temporalHistoryRequired || storage.temporalHistorySamples != 0;
+        if (temporalStoragePresent) {
+            memoryActionMask |=
+                qualityController::kMemoryDisableTemporalHistory;
+            memoryPlan.temporalHistorySamples = 0;
+            memoryCandidates[memoryCandidateCount++] = {
+                0, memoryActionMask, 0};
+            if (!frameStorageBytesForPlan(
+                    memoryPlan,
+                    memoryCandidates[memoryCandidateCount - 1u].total_bytes))
+                return 0;
+        }
+
+        const bool gtaoStoragePresent =
+            lightingGtaoSettings_.enabled != 0 ||
+            memoryPlan.gtaoSurfacePoints != 0 ||
+            memoryPlan.gtaoFactors != 0;
+        if (gtaoStoragePresent) {
+            memoryActionMask |= qualityController::kMemoryDisableGtao;
+            memoryPlan.gtaoSurfacePoints = 0;
+            memoryPlan.gtaoFactors = 0;
+            memoryCandidates[memoryCandidateCount++] = {
+                0, memoryActionMask, 0};
+            if (!frameStorageBytesForPlan(
+                    memoryPlan,
+                    memoryCandidates[memoryCandidateCount - 1u].total_bytes))
+                return 0;
+        }
+
+        const bool visibilityStoragePresent =
+            requestedLightingOpaqueMode_ ==
+                VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER ||
+            memoryPlan.visibilitySamples != 0;
+        if (visibilityStoragePresent) {
+            memoryActionMask |= qualityController::kMemoryForwardPlus;
+            memoryPlan.visibilitySamples = 0;
+            memoryCandidates[memoryCandidateCount++] = {
+                0, memoryActionMask, 0};
+            if (!frameStorageBytesForPlan(
+                    memoryPlan,
+                    memoryCandidates[memoryCandidateCount - 1u].total_bytes))
+                return 0;
+        }
+
+        const uint64_t mandatoryBytes =
+            memoryCandidates[memoryCandidateCount - 1u].total_bytes;
+        qualityMandatoryStorageBytes_ = mandatoryBytes;
+        qualityMemoryBudgetBytes_ = frameMemoryBudgetBytes();
+        qualityController::MemorySelection memorySelection{};
+        const qualityController::MemoryResult memoryResult =
+            qualityController::selectMemoryCandidate(
+                memoryCandidates.data(), memoryCandidateCount,
+                mandatoryBytes, qualityMemoryBudgetBytes_, memorySelection);
+        if (memoryResult != qualityController::MemoryResult::Selected) {
+            qualityRequiredStorageBytes_ =
+                memoryCandidates[0].total_bytes;
+            qualityFallbackReason_ =
+                memoryResult ==
+                        qualityController::MemoryResult::MandatoryExceedsBudget
+                    ? VK_ENHANCED_QUALITY_FALLBACK_MANDATORY_STORAGE
+                    : VK_ENHANCED_QUALITY_FALLBACK_OPTIONAL_STORAGE;
+            return 0;
+        }
+
+        qualityMemoryActions_ |= memorySelection.action_mask;
+        qualityRequiredStorageBytes_ = memorySelection.required_bytes;
+        if ((memorySelection.action_mask &
+             qualityController::kMemoryDisableTemporalHistory) != 0) {
+            temporalHistoryRequired = false;
+            temporalHistorySampleCount = 0;
+            storage.temporalHistorySamples = 0;
+            for (auto& history : temporalHistory_)
+                std::vector<temporalLighting::HistoryPixel>().swap(history);
+            invalidateTemporalHistory();
+            temporalMotionMapBound_ = false;
+            qualityFallbackReason_ =
+                VK_ENHANCED_QUALITY_FALLBACK_TEMPORAL_HISTORY;
+        }
+        if ((memorySelection.action_mask &
+             qualityController::kMemoryDisableGtao) != 0) {
+            lightingGtaoSettings_.enabled = 0;
+            gtaoHalfSampleCount = 0;
+            storage.gtaoSurfacePoints = 0;
+            storage.gtaoFactors = 0;
+            std::vector<ambientOcclusion::GtaoSurfacePoint>().swap(
+                gtaoSurfacePoints_);
+            std::vector<uint8_t>().swap(gtaoFactors_);
+            qualityFallbackReason_ = VK_ENHANCED_QUALITY_FALLBACK_GTAO;
+        }
+        if ((memorySelection.action_mask &
+             qualityController::kMemoryForwardPlus) != 0) {
+            requestedLightingOpaqueMode_ =
+                VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS;
+            storage.visibilitySamples = 0;
+            std::vector<VisibilitySample>().swap(visibilitySamples_);
+            frameVisibilityBufferStats_.fallbackReason =
+                kVisibilityFallbackStorage;
+            qualityFallbackReason_ =
+                VK_ENHANCED_QUALITY_FALLBACK_VISIBILITY_BUFFER;
+        }
+        storage.temporalHistorySamples = temporalHistoryRequired
+            ? std::max(storage.temporalHistorySamples,
+                       temporalHistorySampleCount)
+            : 0;
+        storage.gtaoSurfacePoints = gtaoHalfSampleCount;
+        storage.gtaoFactors = gtaoHalfSampleCount;
+        if (requestedLightingOpaqueMode_ !=
+                VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER ||
+            !visibilityRasterSupported)
+            storage.visibilitySamples = 0;
+        if (!frameStorageWithinBudget(
+                storage, 0, &qualityRequiredStorageBytes_))
+            return 0;
 
         try {
             lightingMaterials_.assign(
@@ -2687,6 +2999,7 @@ public:
                 VK_ENHANCED_LIGHTING_VALID)
             return 0;
         lightingGtaoSettings_ = *settings;
+        configuredGtaoSettings_ = *settings;
         return 1;
     }
 
@@ -3630,6 +3943,18 @@ public:
         rgbaFrameReady_ = !fallback_ &&
             outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 && !rgbaOutput_.empty();
         enhancedFrameReady_ = !fallback_;
+        if (qualityController_.configured()) {
+            uint64_t measuredFrameTimeNs = elapsedNanoseconds(
+                qualityFrameStart_, RendererClock::now());
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+            if (testQualityFrameTimeNs_ != 0) {
+                measuredFrameTimeNs = testQualityFrameTimeNs_;
+                testQualityFrameTimeNs_ = 0;
+            }
+#endif
+            qualityController_.observe(measuredFrameTimeNs);
+            publishQualityControllerStats(measuredFrameTimeNs);
+        }
         if (statsEnabled_) {
             frameStats_.frame_id = ++renderFrameSerial_;
             frameStats_.worker_count = executor_.workerCount();
@@ -5280,13 +5605,28 @@ private:
         });
     }
 
-    bool frameStorageWithinBudget(const FrameStoragePlan& plan,
-                                  size_t additionalBytes = 0) const {
+    bool frameStorageBytesForPlan(const FrameStoragePlan& plan,
+                                  uint64_t& outputBytes) const {
         size_t total = 0;
-        return appendFrameStorageBytes(total, plan,
-                                       mipCache_.storageBytes(), true,
-                                       additionalBytes) &&
-               total <= frameMemoryBudgetBytes();
+        const bool valid = appendFrameStorageBytes(
+            total, plan, mipCache_.storageBytes(), true, 0);
+        outputBytes = valid
+            ? static_cast<uint64_t>(total)
+            : std::numeric_limits<uint64_t>::max();
+        return valid;
+    }
+
+    bool frameStorageWithinBudget(const FrameStoragePlan& plan,
+                                  size_t additionalBytes = 0,
+                                  uint64_t* requiredBytes = nullptr) const {
+        size_t total = 0;
+        const bool valid = appendFrameStorageBytes(
+            total, plan, mipCache_.storageBytes(), true, additionalBytes);
+        if (requiredBytes)
+            *requiredBytes = valid
+                ? static_cast<uint64_t>(total)
+                : std::numeric_limits<uint64_t>::max();
+        return valid && total <= frameMemoryBudgetBytes();
     }
 
     uint64_t frameStorageBytes() const {
@@ -7795,12 +8135,8 @@ private:
     }
 
     void activateVisibilityBufferMode() {
-        frameVisibilityBufferStats_.requestedMode =
-            requestedLightingOpaqueMode_;
         frameVisibilityBufferStats_.activeMode =
             VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS;
-        frameVisibilityBufferStats_.fallbackReason =
-            kVisibilityFallbackNone;
         frameVisibilityBufferStats_.coveredFragments = 0;
         frameVisibilityBufferStats_.visibleFragments = 0;
         frameVisibilityBufferStats_.visibilityBytes = 0;
@@ -11345,6 +11681,20 @@ private:
     uint32_t activeAAMode_ = VK_ENHANCED_AA_NONE;
     uint32_t rasterScale_ = 1;
     uint32_t aaFallbackReason_ = VK_ENHANCED_AA_FALLBACK_NONE;
+    qualityController::Controller qualityController_{};
+    VoodkaEnhancedQualityControllerStatsV1 lastQualityControllerStats_{};
+    bool hasLastQualityControllerStats_ = false;
+    uint64_t qualityFrameSerial_ = 0;
+    RendererClock::time_point qualityFrameStart_{};
+    uint32_t qualityAppliedLevel_ = 0;
+    uint32_t qualityAppliedActions_ = 0;
+    uint32_t qualityMemoryActions_ = 0;
+    uint32_t qualityFallbackReason_ =
+        VK_ENHANCED_QUALITY_FALLBACK_NONE;
+    uint64_t qualityRequiredStorageBytes_ = 0;
+    uint64_t qualityMandatoryStorageBytes_ = 0;
+    uint64_t qualityMemoryBudgetBytes_ = 0;
+    bool qualityForceForwardPlus_ = false;
     sceneFrame::ContractStorage sceneFrameContract_{};
     bool sceneFrameContractActive_ = false;
     const VoodkaEnhancedProjectedSceneProfileV1* projectedSceneProfile_ = nullptr;
@@ -11370,6 +11720,7 @@ private:
     uint32_t frameTileSize_ = kTileSize;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
     size_t testFrameMemoryBudgetBytes_ = kMaximumRendererFrameMemoryBytes;
+    uint64_t testQualityFrameTimeNs_ = 0;
     uint64_t testMaximumLightTileIntersectionTests_ =
         kMaximumLightTileIntersectionTests;
     uint64_t testMaximumLightTileReferences_ = kMaximumTileReferences;
@@ -11456,6 +11807,10 @@ private:
         sizeof(VoodkaEnhancedLightingGtaoSettingsV1),
         VK_ENHANCED_LIGHTING_GTAO_SETTINGS_VERSION_1,
         0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {0, 0, 0}};
+    VoodkaEnhancedLightingGtaoSettingsV1 configuredGtaoSettings_{
+        sizeof(VoodkaEnhancedLightingGtaoSettingsV1),
+        VK_ENHANCED_LIGHTING_GTAO_SETTINGS_VERSION_1,
+        0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {0, 0, 0}};
     VoodkaEnhancedTemporalLightingSettingsV1 temporalLightingSettings_{
         sizeof(VoodkaEnhancedTemporalLightingSettingsV1),
         VK_ENHANCED_TEMPORAL_LIGHTING_SETTINGS_VERSION_1,
@@ -11484,7 +11839,26 @@ private:
         kDefaultDirectionalShadowPaddingMeters,
         kDefaultSpotShadowNearMeters,
         {0, 0}};
+    VoodkaEnhancedShadowSettingsV2 configuredShadowSettings_{
+        sizeof(VoodkaEnhancedShadowSettingsV2),
+        VK_ENHANCED_SHADOW_SETTINGS_VERSION_2,
+        kDefaultShadowMapWidth,
+        kDefaultShadowMapHeight,
+        1,
+        0,
+        0.5f,
+        0.1f,
+        kDefaultDirectionalShadowPaddingMeters,
+        kDefaultSpotShadowNearMeters,
+        {0, 0}};
     VoodkaEnhancedRayShadowSettingsV1 rayShadowSettings_{
+        sizeof(VoodkaEnhancedRayShadowSettingsV1),
+        VK_ENHANCED_RAY_SHADOW_SETTINGS_VERSION_1,
+        0,
+        4,
+        0,
+        {0, 0, 0}};
+    VoodkaEnhancedRayShadowSettingsV1 configuredRayShadowSettings_{
         sizeof(VoodkaEnhancedRayShadowSettingsV1),
         VK_ENHANCED_RAY_SHADOW_SETTINGS_VERSION_1,
         0,
@@ -11860,6 +12234,11 @@ extern "C" void vk_enhanced_test_fail_next_water_v1(void) {
     g_renderer.testFailNextWaterForTesting();
 }
 
+extern "C" void vk_enhanced_test_set_quality_frame_time_ns(
+    uint64_t frameTimeNs) {
+    g_renderer.setQualityFrameTimeForTesting(frameTimeNs);
+}
+
 extern "C" int vk_enhanced_test_set_frame_memory_budget(uint64_t bytes) {
     return g_renderer.setFrameMemoryBudgetForTesting(bytes);
 }
@@ -11987,6 +12366,20 @@ extern "C" int vk_enhanced_begin_frame_v1(
     VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
     const VoodkaEnhancedFrameQualityV1* quality) {
     return g_renderer.beginFrameV1(frame, worker, quality);
+}
+
+extern "C" uint32_t vk_enhanced_configure_quality_controller_v1(
+    const VoodkaEnhancedQualityControllerSettingsV1* settings) {
+    return g_renderer.configureQualityControllerV1(settings);
+}
+
+extern "C" uint32_t vk_enhanced_reset_quality_controller_v1(void) {
+    return g_renderer.resetQualityController();
+}
+
+extern "C" uint32_t vk_enhanced_get_quality_controller_stats_v1(
+    VoodkaEnhancedQualityControllerStatsV1* stats) {
+    return g_renderer.getQualityControllerStatsV1(stats);
 }
 
 extern "C" int vk_enhanced_begin_projected_scene_frame_v1(

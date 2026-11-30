@@ -4751,7 +4751,11 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
                                 temporalMotionMap = nullptr,
                             double projectionShiftX = 0.0,
                             const char* temporalCaptureEnvironment = nullptr,
-                            uint64_t* resolveWallNanoseconds = nullptr) {
+                            uint64_t* resolveWallNanoseconds = nullptr,
+                            uint32_t expectedVisibilityMode =
+                                VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER,
+                            uint32_t expectedVisibilityFallback =
+                                VK_ENHANCED_VISIBILITY_FALLBACK_NONE_TEST) {
         outputRadiance = {};
         if (rasterWallNanoseconds) *rasterWallNanoseconds = 0;
         if (resolveWallNanoseconds) *resolveWallNanoseconds = 0;
@@ -4763,27 +4767,51 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
                       ? &gtaoEnabled32 : &gtaoDisabled;
         VoodkaEnhancedCameraProjectionV1 frameProjection = projection;
         frameProjection.center_x += projectionShiftX;
-        if (!vk_enhanced_configure_lighting_gtao_v1(profile) ||
-            vk_enhanced_begin_scene_input_frame_v1(
-                &surface.frame, surface.worker.get(), &frameProjection) != 2 ||
-            !vk_enhanced_set_lighting_opaque_mode_v1(
-                surface.worker.get(),
-                VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER))
+        if (!vk_enhanced_configure_lighting_gtao_v1(profile)) {
+            std::fprintf(stderr, "[enhanced_renderer] render frame=%llu GTAO configure failed\n",
+                         static_cast<unsigned long long>(frameId));
             return false;
+        }
+        const uint32_t beginResult = vk_enhanced_begin_scene_input_frame_v1(
+            &surface.frame, surface.worker.get(), &frameProjection);
+        if (beginResult != 2) {
+            std::fprintf(stderr, "[enhanced_renderer] render frame=%llu begin result=%u\n",
+                         static_cast<unsigned long long>(frameId), beginResult);
+            return false;
+        }
+        if (!vk_enhanced_set_lighting_opaque_mode_v1(
+                surface.worker.get(),
+                VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER)) {
+            std::fprintf(stderr, "[enhanced_renderer] render frame=%llu opaque mode configure failed\n",
+                         static_cast<unsigned long long>(frameId));
+            return false;
+        }
         lightingFrame.frame_id = frameId;
         lightingFrame.light_count = includeAmbient ? 2u : 1u;
         if (!vk_enhanced_set_lighting_frame_v1(
-                surface.worker.get(), &lightingFrame, &resolve))
+                surface.worker.get(), &lightingFrame, &resolve)) {
+            std::fprintf(stderr, "[enhanced_renderer] render frame=%llu lighting frame configure failed\n",
+                         static_cast<unsigned long long>(frameId));
             return false;
+        }
         if (environment && !vk_enhanced_set_lighting_environment_v1(
-                                surface.worker.get(), environment))
+                                surface.worker.get(), environment)) {
+            std::fprintf(stderr, "[enhanced_renderer] render frame=%llu environment configure failed\n",
+                         static_cast<unsigned long long>(frameId));
             return false;
+        }
         if (applyBlackAo && !vk_enhanced_set_lighting_occlusion_maps_v1(
-                                surface.worker.get(), &blackAoMap, 1))
+                                surface.worker.get(), &blackAoMap, 1)) {
+            std::fprintf(stderr, "[enhanced_renderer] render frame=%llu AO configure failed\n",
+                         static_cast<unsigned long long>(frameId));
             return false;
+        }
         if (temporalMotionMap && !vk_enhanced_set_temporal_motion_map_v1(
-                                     surface.worker.get(), temporalMotionMap))
+                                     surface.worker.get(), temporalMotionMap)) {
+            std::fprintf(stderr, "[enhanced_renderer] render frame=%llu motion map configure failed\n",
+                         static_cast<unsigned long long>(frameId));
             return false;
+        }
         for (const FixtureTriangle& triangle : scene)
             vk_enhanced_submit_lighting_triangle_v1(
                 surface.worker.get(), &exact, &renderMaterial,
@@ -4793,18 +4821,29 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
         VoodkaEnhancedLightingRadianceTestV1 sample{};
         VoodkaEnhancedRgbaFrameV1 rgba{};
         VoodkaEnhancedVisibilityBufferStatsTestV1 visibilityStats{};
-        if (!vk_enhanced_get_last_stats(&rendererStats) ||
-            rendererStats.fallback != 0 ||
-            !vk_enhanced_test_get_visibility_buffer_stats(&visibilityStats) ||
-            visibilityStats.active_mode !=
-                VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER ||
-            visibilityStats.fallback_reason !=
-                VK_ENHANCED_VISIBILITY_FALLBACK_NONE_TEST ||
+        const bool gotRendererStats =
+            vk_enhanced_get_last_stats(&rendererStats) != 0;
+        const bool gotVisibilityStats =
+            vk_enhanced_test_get_visibility_buffer_stats(&visibilityStats) != 0;
+        if (!gotRendererStats || rendererStats.fallback != 0 ||
+            !gotVisibilityStats ||
+            visibilityStats.active_mode != expectedVisibilityMode ||
+            visibilityStats.fallback_reason != expectedVisibilityFallback ||
             !vk_enhanced_test_get_lighting_radiance(163, 100, &sample) ||
             sample.valid == 0 ||
             !vk_enhanced_take_rgba_frame(&rgba) || !rgba.pixels ||
-            !surface.guardsIntact())
+            !surface.guardsIntact()) {
+            std::fprintf(stderr,
+                         "[enhanced_renderer] frame validation failed id=%llu renderer_stats=%u fallback=%llu visibility_stats=%u active=%u reason=%u expected_active=%u expected_reason=%u sample_valid=%u\n",
+                         static_cast<unsigned long long>(frameId),
+                         gotRendererStats,
+                         static_cast<unsigned long long>(rendererStats.fallback),
+                         gotVisibilityStats, visibilityStats.active_mode,
+                         visibilityStats.fallback_reason,
+                         expectedVisibilityMode,
+                         expectedVisibilityFallback, sample.valid);
             return false;
+        }
         if (rasterWallNanoseconds) {
             VoodkaEnhancedTimingStatsV1 timing{};
             if (!vk_enhanced_get_last_timing_stats_v1(&timing)) return false;
@@ -5139,6 +5178,267 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
         temporalResolveNanoseconds.back() / 1.0e6,
         static_cast<unsigned long long>(temporalHistoryBytes),
         static_cast<unsigned long long>(cameraReused));
+
+    VoodkaEnhancedRendererOptions qualityConfig = config;
+    qualityConfig.scale = 1;
+    VoodkaEnhancedAAConfigV1 qualityAaConfig = aaConfig;
+    qualityAaConfig.mode = VK_ENHANCED_AA_COVERAGE4;
+    if (!vk_enhanced_configure(&qualityConfig)) {
+        std::fprintf(stderr, "[enhanced_renderer] L14 renderer profile configure failed\n");
+        return false;
+    }
+    if (!vk_enhanced_configure_aa_v1(&qualityAaConfig)) {
+        std::fprintf(stderr, "[enhanced_renderer] L14 AA profile configure failed\n");
+        return false;
+    }
+
+    VoodkaEnhancedQualityControllerSettingsV1 qualitySettings{};
+    qualitySettings.struct_size = sizeof(qualitySettings);
+    qualitySettings.version =
+        VK_ENHANCED_QUALITY_CONTROLLER_SETTINGS_VERSION_1;
+    qualitySettings.target_frame_time_ns = 10'000'000;
+    qualitySettings.window_frames = 2;
+    qualitySettings.overload_windows_to_degrade = 1;
+    qualitySettings.recovery_windows_to_restore = 1;
+    qualitySettings.over_budget_threshold_ppm = 1'100'000;
+    qualitySettings.recovery_threshold_ppm = 800'000;
+    qualitySettings.enabled_actions =
+        VK_ENHANCED_QUALITY_ACTION_HARD_SHADOWS |
+        VK_ENHANCED_QUALITY_ACTION_REDUCED_GTAO |
+        VK_ENHANCED_QUALITY_ACTION_FORWARD_PLUS |
+        VK_ENHANCED_QUALITY_ACTION_LOWER_RASTER_SCALE;
+    if (!vk_enhanced_configure_quality_controller_v1(&qualitySettings)) {
+        std::fprintf(stderr, "[enhanced_renderer] L14 controller configure failed\n");
+        return false;
+    }
+
+    const auto renderQualityFrame = [&](uint64_t frameId,
+                                        uint64_t frameTimeNs,
+                                        uint32_t expectedMode,
+                                        uint32_t expectedVisibilityFallback,
+                                        VoodkaEnhancedQualityControllerStatsV1& stats) {
+        vk_enhanced_test_set_quality_frame_time_ns(frameTimeNs);
+        lighting::Rgbd output{};
+        if (!render(frameId, true, nullptr, false,
+                    0, false,
+                    output, nullptr, nullptr, 0.0, nullptr, nullptr,
+                    expectedMode, expectedVisibilityFallback)) {
+            std::fprintf(stderr,
+                         "[enhanced_renderer] L14 render failed frame=%llu expected_mode=%u fallback=%u\n",
+                         static_cast<unsigned long long>(frameId),
+                         expectedMode, expectedVisibilityFallback);
+            return false;
+        }
+        if (!vk_enhanced_get_quality_controller_stats_v1(&stats)) {
+            std::fprintf(stderr,
+                         "[enhanced_renderer] L14 quality stats unavailable frame=%llu\n",
+                         static_cast<unsigned long long>(frameId));
+            return false;
+        }
+        return true;
+    };
+    constexpr uint64_t kOverBudgetFrameNs = 12'000'000;
+    constexpr uint64_t kRecoveryFrameNs = 7'000'000;
+    constexpr uint32_t kExpectedForwardPlus =
+        VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS;
+    constexpr uint32_t kUnsupportedVisibilityFallback =
+        VK_ENHANCED_VISIBILITY_FALLBACK_UNSUPPORTED;
+    constexpr uint32_t kQualityFallback =
+        VK_ENHANCED_VISIBILITY_FALLBACK_QUALITY;
+    VoodkaEnhancedQualityControllerStatsV1 qualityStats{};
+    if (!renderQualityFrame(70, kOverBudgetFrameNs, kExpectedForwardPlus,
+                            kUnsupportedVisibilityFallback,
+                            qualityStats) ||
+        !check(qualityStats.applied_quality_level == 0 &&
+                   qualityStats.next_quality_level == 0 &&
+                   qualityStats.applied_actions == 0 &&
+                   qualityStats.active_raster_scale == 2,
+               "L14 frame window boundary",
+               "the quality tier changed before the configured two-frame window completed"))
+        return false;
+    if (!renderQualityFrame(71, kOverBudgetFrameNs, kExpectedForwardPlus,
+                            kUnsupportedVisibilityFallback,
+                            qualityStats) ||
+        !check(qualityStats.applied_quality_level == 0 &&
+                   qualityStats.next_quality_level == 1 &&
+                   qualityStats.transition_count == 1,
+               "L14 deferred quality transition",
+               "an overload transition was not deferred to the next frame"))
+        return false;
+
+    uint64_t qualityFrameId = 72;
+    for (uint32_t expectedLevel = 1; expectedLevel <= 4; ++expectedLevel) {
+        const uint32_t expectedMode = kExpectedForwardPlus;
+        const uint32_t expectedFallback = expectedLevel >= 3
+            ? kQualityFallback
+            : kUnsupportedVisibilityFallback;
+        if (!renderQualityFrame(qualityFrameId++, kOverBudgetFrameNs,
+                                expectedMode, expectedFallback,
+                                qualityStats) ||
+            !renderQualityFrame(qualityFrameId++, kOverBudgetFrameNs,
+                                expectedMode, expectedFallback,
+                                qualityStats) ||
+            !check(qualityStats.applied_quality_level == expectedLevel &&
+                       qualityStats.next_quality_level ==
+                           std::min(expectedLevel + 1u, 4u),
+                   "L14 ordered overload actions",
+                   "the configured action ladder skipped a tier or failed to defer it"))
+            return false;
+    }
+    VoodkaEnhancedAAStatsV1 qualityAaStats{};
+    if (!check(vk_enhanced_get_last_aa_stats_v1(&qualityAaStats) != 0 &&
+                   qualityStats.applied_quality_level == 4 &&
+                   (qualityStats.applied_actions &
+                    VK_ENHANCED_QUALITY_ACTION_LOWER_RASTER_SCALE) != 0 &&
+                   qualityStats.active_raster_scale == 1 &&
+                   qualityAaStats.requested_mode ==
+                       VK_ENHANCED_AA_COVERAGE4 &&
+                   qualityAaStats.active_mode == VK_ENHANCED_AA_NONE,
+               "L14 lowest raster tier",
+               "the lowest quality tier did not disable supersampling and antialiasing"))
+        return false;
+
+    if (!renderQualityFrame(qualityFrameId++, kRecoveryFrameNs,
+                            kExpectedForwardPlus, kQualityFallback,
+                            qualityStats) ||
+        !check(qualityStats.applied_quality_level == 4 &&
+                   qualityStats.next_quality_level == 4,
+               "L14 recovery window hysteresis",
+               "the controller restored quality before the recovery window completed"))
+        return false;
+    for (uint32_t expectedLevel = 3; expectedLevel > 0; --expectedLevel) {
+        const uint32_t previousMode = expectedLevel + 1u >= 3
+            ? kExpectedForwardPlus : kExpectedForwardPlus;
+        const uint32_t previousFallback = expectedLevel + 1u >= 3
+            ? kQualityFallback : kUnsupportedVisibilityFallback;
+        const uint32_t expectedMode = kExpectedForwardPlus;
+        const uint32_t expectedFallback = expectedLevel >= 3
+            ? kQualityFallback
+            : kUnsupportedVisibilityFallback;
+        if (!renderQualityFrame(qualityFrameId++, kRecoveryFrameNs,
+                                previousMode, previousFallback,
+                                qualityStats) ||
+            !renderQualityFrame(qualityFrameId++, kRecoveryFrameNs,
+                                expectedMode, expectedFallback,
+                                qualityStats) ||
+            !check(qualityStats.next_quality_level == expectedLevel,
+                   "L14 gradual recovery",
+                   "the recovery window did not restore one quality tier at a time"))
+            return false;
+    }
+    if (!renderQualityFrame(qualityFrameId++, kRecoveryFrameNs,
+                            kExpectedForwardPlus,
+                            kUnsupportedVisibilityFallback,
+                            qualityStats) ||
+        !check(qualityStats.applied_quality_level == 1 &&
+                   qualityStats.next_quality_level == 0,
+               "L14 high tier recovery",
+               "quality did not schedule its highest tier after the recovery window"))
+        return false;
+    if (!renderQualityFrame(qualityFrameId++, kRecoveryFrameNs,
+                            kExpectedForwardPlus,
+                            kUnsupportedVisibilityFallback,
+                            qualityStats) ||
+        !check(qualityStats.applied_quality_level == 0 &&
+                   qualityStats.next_quality_level == 0,
+               "L14 restored high tier application",
+               "the restored high tier was not applied to the next frame"))
+        return false;
+
+    const uint64_t overloadTransitionCount = qualityStats.transition_count;
+    if (!vk_enhanced_configure(&config) ||
+        !vk_enhanced_configure_aa_v1(&aaConfig) ||
+        !vk_enhanced_configure_temporal_lighting_v1(&temporalEnabled) ||
+        !vk_enhanced_test_set_frame_memory_budget(0)) {
+        std::fprintf(stderr, "[enhanced_renderer] L14 memory fixture profile reset failed\n");
+        return false;
+    }
+    qualitySettings.enabled_actions = 0;
+    if (!vk_enhanced_configure_quality_controller_v1(&qualitySettings)) {
+        std::fprintf(stderr, "[enhanced_renderer] L14 memory fixture controller configure failed\n");
+        return false;
+    }
+    motionMap.pixels = zeroMotion.data();
+    vk_enhanced_test_set_quality_frame_time_ns(1'000'000);
+    lighting::Rgbd memoryBaselineRadiance{};
+    if (!render(100, true, nullptr, false, 0, false,
+                memoryBaselineRadiance, nullptr, &motionMap))
+        return false;
+    VoodkaEnhancedQualityControllerStatsV1 memoryStats{};
+    if (!vk_enhanced_get_quality_controller_stats_v1(&memoryStats) ||
+        !check(memoryStats.required_storage_bytes >
+                   memoryStats.mandatory_storage_bytes &&
+                   memoryStats.required_storage_bytes > 1024u * 1024u,
+               "L14 optional memory baseline",
+               "the temporal-history fixture did not report optional storage above mandatory storage")) {
+        std::fprintf(stderr, "[enhanced_renderer] L14 memory baseline stats unavailable or invalid\n");
+        return false;
+    }
+    const uint64_t fullStorageBytes = memoryStats.required_storage_bytes;
+    const uint64_t mandatoryStorageBytes =
+        memoryStats.mandatory_storage_bytes;
+    const uint64_t constrainedBudget =
+        memoryStats.required_storage_bytes - 1u;
+    if (!vk_enhanced_test_set_frame_memory_budget(constrainedBudget)) {
+        std::fprintf(stderr, "[enhanced_renderer] L14 constrained budget rejected\n");
+        return false;
+    }
+    vk_enhanced_test_set_quality_frame_time_ns(1'000'000);
+    lighting::Rgbd memoryFallbackRadiance{};
+    if (!render(101, true, nullptr, false, 0, false,
+                memoryFallbackRadiance, nullptr, &motionMap) ||
+        !vk_enhanced_get_quality_controller_stats_v1(&memoryStats) ||
+        !check((memoryStats.memory_actions &
+                VK_ENHANCED_QUALITY_MEMORY_DISABLE_TEMPORAL) != 0 &&
+                   memoryStats.fallback_reason ==
+                       VK_ENHANCED_QUALITY_FALLBACK_TEMPORAL_HISTORY &&
+                   memoryStats.required_storage_bytes <= constrainedBudget &&
+                   memoryStats.mandatory_storage_bytes <= constrainedBudget &&
+                   nearRgb(memoryBaselineRadiance, memoryFallbackRadiance,
+                           1.0e-6),
+               "L14 temporal memory fallback",
+               "the frame did not retain its lit geometry while disabling optional temporal storage"))
+        return false;
+    if (!vk_enhanced_test_set_frame_memory_budget(0) ||
+        !vk_enhanced_reset_quality_controller_v1()) {
+        std::fprintf(stderr, "[enhanced_renderer] L14 optional fallback cleanup failed\n");
+        return false;
+    }
+
+    if (!vk_enhanced_configure_quality_controller_v1(&qualitySettings) ||
+        !vk_enhanced_test_set_frame_memory_budget(1024u * 1024u)) {
+        std::fprintf(stderr, "[enhanced_renderer] L14 mandatory fallback setup failed\n");
+        return false;
+    }
+    Surface rejectedSurface(0);
+    if (!check(vk_enhanced_begin_frame(&rejectedSurface.frame,
+                                      rejectedSurface.worker.get()) == 0,
+               "L14 mandatory memory rejection",
+               "the renderer accepted a frame whose mandatory buffers exceed budget"))
+        return false;
+    VoodkaEnhancedQualityControllerStatsV1 rejectedStats{};
+    if (!check(vk_enhanced_get_quality_controller_stats_v1(&rejectedStats) != 0 &&
+                   rejectedStats.fallback_reason ==
+                       VK_ENHANCED_QUALITY_FALLBACK_MANDATORY_STORAGE &&
+                   rejectedStats.memory_budget_bytes == 1024u * 1024u &&
+                   rejectedStats.required_storage_bytes >
+                       rejectedStats.memory_budget_bytes &&
+                   rejectedStats.observed_frame_time_ns == 0,
+               "L14 mandatory memory diagnostics",
+               "preflight rejection did not publish its storage reason and required bytes"))
+        return false;
+    if (!vk_enhanced_test_set_frame_memory_budget(0) ||
+        !vk_enhanced_reset_quality_controller_v1())
+        return false;
+
+    std::printf(
+        "[enhanced_renderer] L14 quality: overload/recovery tiers=%llu "
+        "memory full=%llu selected=%llu mandatory=%llu bytes fallback=%u\n",
+        static_cast<unsigned long long>(overloadTransitionCount),
+        static_cast<unsigned long long>(fullStorageBytes),
+        static_cast<unsigned long long>(memoryStats.required_storage_bytes),
+        static_cast<unsigned long long>(mandatoryStorageBytes),
+        memoryStats.fallback_reason);
     return true;
 }
 

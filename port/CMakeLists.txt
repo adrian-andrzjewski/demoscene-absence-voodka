@@ -901,8 +901,8 @@ target_link_libraries(ambient_occlusion_selftest PRIVATE
     voodka_engine_render_geometry voodka_engine_render)
 add_test(NAME renderer_lighting.ao COMMAND ambient_occlusion_selftest)
 
-# Temporal shadow/indirect reuse validates motion reprojection, stable
-# primitive identity, disocclusion rejection, revision resets and range parity.
+# Temporal HDR history validates motion reprojection, stable primitive
+# identity, disocclusion rejection, revision resets and range parity.
 add_executable(temporal_lighting_selftest
     tools/validate/temporal_lighting_selftest.cpp)
 target_include_directories(temporal_lighting_selftest PRIVATE
@@ -915,6 +915,22 @@ add_executable(temporal_lighting_bench
 target_include_directories(temporal_lighting_bench PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/core/render")
 target_link_libraries(temporal_lighting_bench PRIVATE
+    voodka_engine_render_geometry voodka_engine_render)
+
+# The quality controller has bounded storage and deterministic window logic;
+# no worker or platform dependency is needed for its policy oracle.
+add_executable(quality_controller_selftest
+    tools/validate/quality_controller_selftest.cpp)
+target_include_directories(quality_controller_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(quality_controller_selftest PRIVATE
+    voodka_engine_render_geometry voodka_engine_render)
+add_test(NAME renderer_quality.controller COMMAND quality_controller_selftest)
+add_executable(quality_controller_bench
+    tools/validate/quality_controller_bench.cpp)
+target_include_directories(quality_controller_bench PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(quality_controller_bench PRIVATE
     voodka_engine_render_geometry voodka_engine_render)
 
 # CPU triangle visibility acceleration is validated against its scalar

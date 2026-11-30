@@ -1810,10 +1810,9 @@ bool testP4SceneSubmitProfile() {
 }
 
 bool testTileBinMemoryPreflightFallback() {
-    constexpr size_t kMemoryBudgetBytes = 23u * 1024u * 1024u;
     constexpr uint32_t kTriangleCount = 600;
-    if (!check(vk_enhanced_test_set_frame_memory_budget(kMemoryBudgetBytes) != 0,
-               "tile-bin memory preflight", "test memory budget rejected"))
+    if (!check(vk_enhanced_test_set_frame_memory_budget(0) != 0,
+               "tile-bin memory preflight", "unconstrained probe budget rejected"))
         return false;
 
     Options options{VK_ENHANCED_MAX_SCALE, 1,
@@ -1824,20 +1823,66 @@ bool testTileBinMemoryPreflightFallback() {
                "tile-bin memory preflight", "high-resolution setup failed"))
         return false;
 
-    Surface surface(7);
-    if (!check(vk_enhanced_begin_frame(&surface.frame, surface.worker.get()) != 0,
-               "tile-bin memory preflight", "bounded frame buffers were rejected"))
-        return false;
-
     const std::vector<uint8_t> texture = solidTexture(42);
     const VoodkaEnhancedTriangleInput input = makeTriangle(
         {-1000, -1000, static_cast<int>(kDepthOffset) + 1000, 0.0, 0.0},
         {2000, -1000, static_cast<int>(kDepthOffset) + 1000, 1.0, 0.0},
         {500, 3000, static_cast<int>(kDepthOffset) + 1000, 0.5, 1.0});
+    const VoodkaEnhancedTriangleInput warmupInput = makeTriangle(
+        {-100, -100, static_cast<int>(kDepthOffset) + 1000, 0.0, 0.0},
+        {200, -100, static_cast<int>(kDepthOffset) + 1000, 1.0, 0.0},
+        {50, 300, static_cast<int>(kDepthOffset) + 1000, 0.5, 1.0});
     VoodkaRenderTriangle exactTriangle{};
     exactTriangle.flags = 1;
     VoodkaRenderMaterial material{};
     material.texture0 = texture.data();
+
+    VoodkaEnhancedQualityControllerSettingsV1 qualitySettings{};
+    qualitySettings.struct_size = sizeof(qualitySettings);
+    qualitySettings.version =
+        VK_ENHANCED_QUALITY_CONTROLLER_SETTINGS_VERSION_1;
+    qualitySettings.target_frame_time_ns = 10'000'000;
+    qualitySettings.window_frames = 1;
+    qualitySettings.overload_windows_to_degrade = 1;
+    qualitySettings.recovery_windows_to_restore = 1;
+    qualitySettings.over_budget_threshold_ppm = 1'100'000;
+    qualitySettings.recovery_threshold_ppm = 800'000;
+    if (!check(vk_enhanced_configure_quality_controller_v1(
+                   &qualitySettings) != 0,
+               "tile-bin memory preflight", "storage probe controller setup failed"))
+        return false;
+
+    Surface warmup(7);
+    if (!check(vk_enhanced_begin_frame(&warmup.frame, warmup.worker.get()) != 0,
+               "tile-bin memory preflight", "unconstrained geometry warmup failed"))
+        return false;
+    for (uint32_t i = 0; i < kTriangleCount; ++i)
+        vk_enhanced_submit_triangle(warmup.worker.get(), &exactTriangle,
+                                    &material, &warmupInput);
+    vk_enhanced_end_frame(&warmup.frame, warmup.worker.get());
+
+    Surface probe(7);
+    if (!check(vk_enhanced_begin_frame(&probe.frame, probe.worker.get()) != 0,
+               "tile-bin memory preflight", "unconstrained storage probe failed"))
+        return false;
+    vk_enhanced_end_frame(&probe.frame, probe.worker.get());
+    VoodkaEnhancedQualityControllerStatsV1 probeStats{};
+    if (!check(vk_enhanced_get_quality_controller_stats_v1(&probeStats) != 0 &&
+                   probeStats.required_storage_bytes >= 1024u * 1024u &&
+                   probeStats.required_storage_bytes <
+                       96u * 1024u * 1024u,
+               "tile-bin memory preflight", "storage probe did not report a usable raster baseline"))
+        return false;
+    const uint64_t kMemoryBudgetBytes = probeStats.required_storage_bytes;
+    if (!check(vk_enhanced_test_set_frame_memory_budget(kMemoryBudgetBytes) != 0,
+               "tile-bin memory preflight", "measured frame budget rejected"))
+        return false;
+
+    Surface surface(7);
+    if (!check(vk_enhanced_begin_frame(&surface.frame, surface.worker.get()) != 0,
+               "tile-bin memory preflight", "bounded frame buffers were rejected"))
+        return false;
+
     for (uint32_t i = 0; i < kTriangleCount; ++i)
         vk_enhanced_submit_triangle(surface.worker.get(), &exactTriangle,
                                     &material, &input);
@@ -1863,6 +1908,7 @@ bool testTileBinMemoryPreflightFallback() {
                                      static_cast<int>(kTriangleCount);
     g_exactFallbackCalls = 0;
     const bool budgetReset = vk_enhanced_test_set_frame_memory_budget(0) != 0;
+    const bool qualityReset = vk_enhanced_reset_quality_controller_v1() != 0;
     const bool outputReset = vk_enhanced_set_output_mode(
         VK_ENHANCED_OUTPUT_INDEXED) != 0;
 
@@ -1884,7 +1930,7 @@ bool testTileBinMemoryPreflightFallback() {
                "tile-bin memory preflight",
                "failure did not leave one complete exact indexed frame"))
         return false;
-    if (!check(guardsIntact && budgetReset && outputReset,
+    if (!check(guardsIntact && budgetReset && qualityReset && outputReset,
                "tile-bin memory preflight",
                "fallback crossed frame guards or failed to restore test settings"))
         return false;
