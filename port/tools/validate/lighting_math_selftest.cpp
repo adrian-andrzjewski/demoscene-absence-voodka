@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <utility>
 
 namespace {
 
@@ -16,6 +17,8 @@ using voodka::render::color::srgbToLinearQ16V1;
 using namespace voodka::render::lighting;
 
 int failures = 0;
+constexpr double kPreparedGgxMaximumAbsoluteError = 1.0e-6;
+constexpr double kPreparedGgxMaximumScaledError = 1.0e-6;
 
 #define CHECK(expression)                                                     \
     do {                                                                      \
@@ -112,6 +115,84 @@ void testGgxReciprocity() {
               normal, {0, 0, 1}, {0, 0, 1}, result) ==
           MathResult::NonFinite);
     CHECK(zero(result));
+}
+
+void testPreparedGgxAgainstReference() {
+    const auto normalized = [](Vec3d value) {
+        UnitVec3d result{};
+        CHECK(makeUnitDirection(value, result) == MathResult::Success);
+        return result;
+    };
+    const std::array<Vec3d, 4> directions = {{
+        {0.0, 0.0, 1.0},
+        {0.6, 0.1, 0.8},
+        {-0.3, 0.4, 0.7},
+        {0.99995, 0.0, 0.0099995},
+    }};
+    const std::array<Vec3d, 3> normals = {{
+        {0.0, 0.0, 1.0}, {0.2, -0.4, 0.89}, {-0.35, 0.22, 0.91},
+    }};
+    uint32_t comparisons = 0;
+    double maximumAbsoluteError = 0.0;
+    double maximumScaledError = 0.0;
+    for (double metallic : {0.0, 0.35, 1.0}) {
+        for (double roughness : {0.0, 0.08, 0.25, 0.5, 0.9, 1.0}) {
+            for (double ior : {1.0, 1.5, 3.0}) {
+                const BrdfMaterial templateMaterial =
+                    material(metallic, roughness, ior);
+                PreparedGgxMaterial prepared{};
+                CHECK(prepareCookTorranceGgx(templateMaterial, prepared) ==
+                      MathResult::Success);
+                for (const Vec3d& normalInput : normals) {
+                    for (const Vec3d& lightInput : directions) {
+                        for (const Vec3d& viewInput : directions) {
+                            const Rgbd baseColor{
+                                0.15 + (comparisons % 5u) * 0.16,
+                                0.9 - (comparisons % 7u) * 0.11,
+                                0.35 + (comparisons % 3u) * 0.2};
+                            const BrdfMaterial current{
+                                baseColor, metallic, roughness, ior};
+                            Rgbd reference{}, optimized{};
+                            CHECK(evaluateCookTorranceGgx(
+                                      current, normalInput, lightInput,
+                                      viewInput, reference) ==
+                                  MathResult::Success);
+                            CHECK(evaluateCookTorranceGgxPrepared(
+                                      prepared, baseColor, normalInput,
+                                      normalized(lightInput), viewInput,
+                                      optimized) == MathResult::Success);
+                            for (const auto& channel : {
+                                     std::pair{optimized.r, reference.r},
+                                     std::pair{optimized.g, reference.g},
+                                     std::pair{optimized.b, reference.b}}) {
+                                const double error =
+                                    std::abs(channel.first - channel.second);
+                                maximumAbsoluteError = std::max(
+                                    maximumAbsoluteError, error);
+                                maximumScaledError = std::max(
+                                    maximumScaledError,
+                                    error / std::max(1.0,
+                                        std::abs(channel.second)));
+                            }
+                            ++comparisons;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    CHECK(comparisons == 2592);
+    std::printf("[lighting_math] prepared GGX grid: %u cases, max absolute error=%.9g, max scaled error=%.9g\n",
+                comparisons, maximumAbsoluteError, maximumScaledError);
+    CHECK(maximumAbsoluteError <= kPreparedGgxMaximumAbsoluteError &&
+          maximumScaledError <= kPreparedGgxMaximumScaledError);
+
+    PreparedGgxMaterial prepared{};
+    CHECK(prepareCookTorranceGgx(material(0.2, 0.4, 1.5), prepared) ==
+          MathResult::Success);
+    UnitVec3d invalidDirection{};
+    CHECK(makeUnitDirection({0, 0, 0}, invalidDirection) ==
+          MathResult::DegenerateDirection);
 }
 
 void gaussLegendreUnitInterval(std::array<double, 64>& nodes,
@@ -392,6 +473,7 @@ void testColorReferences() {
 int main() {
     testLambertAndInputs();
     testGgxReciprocity();
+    testPreparedGgxAgainstReference();
     testBrdfEnergy();
     testLocalLightMath();
     testSphericalHarmonics();

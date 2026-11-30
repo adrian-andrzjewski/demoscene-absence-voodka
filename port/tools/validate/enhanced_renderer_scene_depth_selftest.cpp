@@ -4,11 +4,13 @@
 #include "engine_memory_abi.h"
 #include "demo_render_contract.h"
 #include "demo_compatibility_abi.h"
+#include "lighting_math.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -1128,7 +1130,7 @@ bool testP2LightingAttributeAdapter() {
     setGrayPalette();
     const VoodkaEnhancedRendererOptions config{
         VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 1,
-        VK_ENHANCED_COLOR_SPACE_COMPATIBILITY};
+        VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
     const VoodkaEnhancedAAConfigV1 aaConfig{
         sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
         VK_ENHANCED_AA_NONE,
@@ -1139,7 +1141,12 @@ bool testP2LightingAttributeAdapter() {
     std::array<uint64_t, VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> textureBases{};
     textureBases.fill(reinterpret_cast<uintptr_t>(texture.data()));
     Surface surface(5);
-    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0 &&
+    struct OutputModeReset {
+        ~OutputModeReset() {
+            vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
+        }
+    } outputModeReset;
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0 &&
                    vk_enhanced_configure_aa_v1(&aaConfig) != 0 &&
                    vk_enhanced_configure(&config) != 0 &&
                    vk_enhanced_test_capture_lighting_samples(1) != 0,
@@ -1158,12 +1165,74 @@ bool testP2LightingAttributeAdapter() {
                "the P2 scene-frame contract was rejected"))
         return false;
 
+    VoodkaEnhancedLightingMaterialV1 p2Material{};
+    p2Material.struct_size = sizeof(p2Material);
+    p2Material.version = VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1;
+    p2Material.shading_model =
+        VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS;
+    p2Material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
+    p2Material.cull_mode = VK_ENHANCED_LIGHTING_CULL_NONE;
+    p2Material.stable_id = 1;
+    p2Material.revision = 1;
+    p2Material.base_color_linear_rgba[0] = 0.8f;
+    p2Material.base_color_linear_rgba[1] = 0.7f;
+    p2Material.base_color_linear_rgba[2] = 0.6f;
+    p2Material.base_color_linear_rgba[3] = 1.0f;
+    p2Material.roughness_factor = 0.55f;
+    p2Material.index_of_refraction = 1.5f;
+    VoodkaEnhancedLightingLightV1 p2Light{};
+    p2Light.struct_size = sizeof(p2Light);
+    p2Light.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+    p2Light.type = VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL;
+    p2Light.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+    p2Light.stable_id = 1;
+    p2Light.revision = 1;
+    p2Light.direction_world[2] = 1.0f;
+    p2Light.color_linear_rgb[0] = 1.0f;
+    p2Light.color_linear_rgb[1] = 1.0f;
+    p2Light.color_linear_rgb[2] = 1.0f;
+    p2Light.radiometric_value = 2.0f;
+    VoodkaEnhancedLightingFrameV1 p2LightingFrame{};
+    p2LightingFrame.struct_size = sizeof(p2LightingFrame);
+    p2LightingFrame.version = VK_ENHANCED_LIGHTING_FRAME_VERSION_1;
+    p2LightingFrame.coordinate_system =
+        VK_ENHANCED_LIGHTING_COORD_RH_Y_UP_POSITIVE_Z_FORWARD;
+    p2LightingFrame.world_unit = VK_ENHANCED_LIGHTING_WORLD_UNIT_METER;
+    p2LightingFrame.radiometry = VK_ENHANCED_LIGHTING_RADIOMETRY_SI;
+    p2LightingFrame.material_count = 1;
+    p2LightingFrame.light_count = 1;
+    p2LightingFrame.frame_id = 1;
+    p2LightingFrame.scene_revision = 1;
+    p2LightingFrame.lighting_revision = 1;
+    p2LightingFrame.materials = &p2Material;
+    p2LightingFrame.materials_byte_length = sizeof(p2Material);
+    p2LightingFrame.lights = &p2Light;
+    p2LightingFrame.lights_byte_length = sizeof(p2Light);
+    p2LightingFrame.depth.struct_size = sizeof(p2LightingFrame.depth);
+    p2LightingFrame.depth.version = VK_ENHANCED_LIGHTING_DEPTH_VERSION_1;
+    p2LightingFrame.depth.space =
+        VK_ENHANCED_LIGHTING_DEPTH_CAMERA_VIEW_METERS;
+    p2LightingFrame.depth.compare =
+        VK_ENHANCED_LIGHTING_DEPTH_COMPARE_LESS_STABLE_ID;
+    p2LightingFrame.depth.near_m = 0.1f;
+    p2LightingFrame.depth.far_m = 1000.0f;
+    VoodkaEnhancedLightingResolveV1 p2Resolve{};
+    p2Resolve.struct_size = sizeof(p2Resolve);
+    p2Resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    p2Resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    p2Resolve.exposure_scale = 1.0f;
+    if (!check(vk_enhanced_set_lighting_frame_v1(
+                   surface.worker.get(), &p2LightingFrame, &p2Resolve) != 0,
+               "P2 linear HDR frame",
+               "the P2 adapter rejected the valid directional lighting snapshot"))
+        return false;
+
     constexpr uint32_t kObjectOffset = 0x1000;
     constexpr uint32_t kFaceOffset = 0x2000;
     std::vector<uint8_t> arena(ENGINE_MEMORY_ARENA_SIZE_BYTES, 0);
     constexpr std::array<std::array<int32_t, 3>, 3> positions{{
         {{-32, -24, 2992}}, {{32, -24, 2992}}, {{0, 24, 2992}}}};
-    constexpr std::array<uint32_t, 6> faces{{0, 1, 2, 0, 2, 1}};
+    constexpr std::array<uint32_t, 6> faces{{0, 2, 1, 0, 1, 2}};
     constexpr uint32_t vertexCount = 3;
     constexpr uint32_t faceCount = 2;
     std::memcpy(arena.data() + kObjectOffset + 4, &vertexCount,
@@ -1192,7 +1261,7 @@ bool testP2LightingAttributeAdapter() {
     for (size_t vertex = 0; vertex < positions.size(); ++vertex) {
         if (!check(std::abs(worldNormals[vertex * 3u + 0u]) < 1.0e-12 &&
                        std::abs(worldNormals[vertex * 3u + 1u]) < 1.0e-12 &&
-                       std::abs(worldNormals[vertex * 3u + 2u] - 1.0) <
+                       std::abs(worldNormals[vertex * 3u + 2u] + 1.0) <
                            1.0e-12,
                    "P2 indexed mesh normals",
                    "area-weighted face normal or winding differs"))
@@ -1203,14 +1272,14 @@ bool testP2LightingAttributeAdapter() {
     camera.struct_size = sizeof(camera);
     camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
     camera.vertex[0] = {-32, -24, 32, 0};
-    camera.vertex[1] = {32, -24, 32, 0};
-    camera.vertex[2] = {0, 24, 32, 0};
+    camera.vertex[1] = {0, 24, 32, 0};
+    camera.vertex[2] = {32, -24, 32, 0};
     VoodkaEnhancedP2LightingTriangleV1 p2Lighting{};
     p2Lighting.struct_size = sizeof(p2Lighting);
     p2Lighting.version = VK_ENHANCED_P2_LIGHTING_TRIANGLE_VERSION_1;
     p2Lighting.vertex_index[0] = 0;
-    p2Lighting.vertex_index[1] = 1;
-    p2Lighting.vertex_index[2] = 2;
+    p2Lighting.vertex_index[1] = 2;
+    p2Lighting.vertex_index[2] = 1;
     p2Lighting.instance_id = 7;
     p2Lighting.primitive_id = (p2Lighting.instance_id << 32) | 1u;
     p2Lighting.geometry_revision = 1;
@@ -1229,6 +1298,9 @@ bool testP2LightingAttributeAdapter() {
     VoodkaEnhancedVisibilityStatsV1 visibilityStats{};
     const bool sampleRead =
         vk_enhanced_test_get_lighting_sample(160, 100, &sample) != 0;
+    VoodkaEnhancedLightingRadianceTestV1 radiance{};
+    const bool radianceRead =
+        vk_enhanced_test_get_lighting_radiance(160, 100, &radiance) != 0;
     const bool statsRead = vk_enhanced_get_last_stats(&stats) != 0;
     const bool geometryStatsRead =
         vk_enhanced_get_last_geometry_profile_v1(&geometryStats) != 0;
@@ -1242,11 +1314,13 @@ bool testP2LightingAttributeAdapter() {
                    std::abs(sample.position_world_m[0] - expectedWorldX) <
                        6.0e-4 &&
                    std::abs(sample.position_world_m[2] - 187.0f) < 1.0e-6f &&
-                   std::abs(sample.normal_world[2] - 1.0f) < 1.0e-6f &&
+                   std::abs(sample.normal_world[2] + 1.0f) < 1.0e-6f &&
                    std::abs(sample.view_depth_m - 187.0f) < 1.0e-6f &&
+                   radianceRead &&
+                   std::isfinite(radiance.radiance_linear_rgb[0]) &&
+                   radiance.radiance_linear_rgb[0] > 0.0f &&
                    statsRead && stats.primitive_count == 1 &&
-                   stats.fallback == 0 && surface.at(160, 100) != 5 &&
-                   surface.guardsIntact();
+                   stats.fallback == 0 && surface.guardsIntact();
     if (!valid)
         std::fprintf(stderr,
             "[enhanced_renderer] P2 sample read=%u valid=%u id=%llu xyz=(%.7f,%.7f,%.7f) normal=(%.7f,%.7f,%.7f) depth=%.7f statsRead=%u primitives=%llu fallback=%llu pixel=%u guards=%u expectedX=%.7f\n",
@@ -1262,6 +1336,14 @@ bool testP2LightingAttributeAdapter() {
             expectedWorldX);
     if (!valid)
         std::fprintf(stderr,
+            "[enhanced_renderer] P2 radiance read=%u rgb=(%.9g,%.9g,%.9g) stats=%u primitiveCount=%llu fallback=%llu\n",
+            radianceRead ? 1u : 0u, radiance.radiance_linear_rgb[0],
+            radiance.radiance_linear_rgb[1], radiance.radiance_linear_rgb[2],
+            statsRead ? 1u : 0u,
+            static_cast<unsigned long long>(stats.primitive_count),
+            static_cast<unsigned long long>(stats.fallback));
+    if (!valid)
+        std::fprintf(stderr,
             "[enhanced_renderer] P2 geometry read=%u input=%llu prepared=%llu clipped=%llu rejected=%llu visibilityRead=%u outcode=%llu trivial=%llu\n",
             geometryStatsRead ? 1u : 0u,
             static_cast<unsigned long long>(geometryStats.input_triangles),
@@ -1273,10 +1355,59 @@ bool testP2LightingAttributeAdapter() {
             static_cast<unsigned long long>(visibilityStats.triangles_trivially_rejected));
     if (!check(valid,
                "P2 perspective lighting attributes",
-               "the indexed P2 adapter changed world units, normal, depth, identity, or coverage"))
+               "the P2 adapter changed world units, normal, depth, identity, or coverage"))
         return false;
 
-    std::puts("[enhanced_renderer] P2 indexed mesh adapter preserves area-weighted +Z normals, 16 source units/meter, perspective position, and 187 m view depth");
+    uint8_t paletteRgb[3]{};
+    uint16_t paletteLinearQ16[3]{};
+    vk_enhanced_test_get_palette_entry(73, paletteRgb, paletteLinearQ16);
+    const voodka::render::lighting::BrdfMaterial p2BrdfMaterial{
+        {paletteLinearQ16[0] / 65535.0 * p2Material.base_color_linear_rgba[0],
+         paletteLinearQ16[1] / 65535.0 * p2Material.base_color_linear_rgba[1],
+         paletteLinearQ16[2] / 65535.0 * p2Material.base_color_linear_rgba[2]},
+        p2Material.metallic_factor, p2Material.roughness_factor,
+        p2Material.index_of_refraction};
+    double p2View[3]{-sample.position_world_m[0],
+                     -sample.position_world_m[1],
+                     -sample.position_world_m[2]};
+    const double p2ViewLength = std::sqrt(
+        p2View[0] * p2View[0] + p2View[1] * p2View[1] +
+        p2View[2] * p2View[2]);
+    for (double& component : p2View) component /= p2ViewLength;
+    voodka::render::lighting::Rgbd p2Brdf{};
+    if (!check(voodka::render::lighting::evaluateCookTorranceGgx(
+                   p2BrdfMaterial,
+                   {sample.normal_world[0], sample.normal_world[1],
+                    sample.normal_world[2]},
+                   {0.0, 0.0, -1.0},
+                   {p2View[0], p2View[1], p2View[2]}, p2Brdf) ==
+                   voodka::render::lighting::MathResult::Success,
+               "P2 linear HDR scalar oracle",
+               "the adapted P2 surface was rejected by the GGX reference"))
+        return false;
+    const double expectedRadiance[3]{
+        p2Brdf.r * p2Light.radiometric_value,
+        p2Brdf.g * p2Light.radiometric_value,
+        p2Brdf.b * p2Light.radiometric_value};
+    for (size_t channel = 0; channel < 3; ++channel) {
+        if (!check(std::abs(radiance.radiance_linear_rgb[channel] -
+                            expectedRadiance[channel]) <=
+                        2.0e-5 * std::max(1.0, expectedRadiance[channel]),
+                    "P2 linear HDR scalar oracle",
+                    "the P2 adapter's directional result differs from GGX"))
+            return false;
+    }
+    VoodkaEnhancedRgbaFrameV1 p2Rgba{};
+    if (!check(vk_enhanced_take_rgba_frame(&p2Rgba) != 0 && p2Rgba.pixels &&
+                   p2Rgba.width == kWidth && p2Rgba.height == kHeight &&
+                   p2Rgba.format == VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB &&
+                   p2Rgba.pixels[(100u * p2Rgba.width + 160u) * 4u + 3u] ==
+                       255,
+               "P2 linear HDR output",
+               "the P2 adapter did not resolve an opaque linear-HDR frame"))
+        return false;
+
+    std::puts("[enhanced_renderer] P2 indexed mesh adapter preserves world attributes and matches its opt-in linear HDR directional result to the GGX oracle");
     return true;
 }
 
@@ -1840,6 +1971,520 @@ bool testPerspectiveLightingAttributes() {
     return true;
 }
 
+bool writeLightingChartCapture(const VoodkaEnhancedRgbaFrameV1& rgba) {
+    const char* path = std::getenv("VOODKA_LIGHTING_CAPTURE_PATH");
+    if (!path || !*path) return true;
+    constexpr uint32_t kBitmapHeaderBytes = 54;
+    constexpr uint32_t kBitmapDibHeaderBytes = 40;
+    constexpr uint16_t kBitmapPlanes = 1;
+    constexpr uint16_t kBitmapBitsPerPixel = 24;
+    const uint64_t sourceStride = static_cast<uint64_t>(rgba.width) * 4u;
+    const uint64_t rowStride =
+        (static_cast<uint64_t>(rgba.width) * 3u + 3u) & ~uint64_t{3};
+    const uint64_t imageBytes = rowStride * rgba.height;
+    const uint64_t fileBytes = kBitmapHeaderBytes + imageBytes;
+    if (!rgba.pixels || rgba.row_stride < sourceStride ||
+        fileBytes > std::numeric_limits<uint32_t>::max())
+        return false;
+
+    std::array<uint8_t, kBitmapHeaderBytes> header{};
+    const auto write16 = [&header](size_t offset, uint16_t value) {
+        header[offset] = static_cast<uint8_t>(value);
+        header[offset + 1u] = static_cast<uint8_t>(value >> 8u);
+    };
+    const auto write32 = [&header](size_t offset, uint32_t value) {
+        for (uint32_t byte = 0; byte < 4; ++byte)
+            header[offset + byte] = static_cast<uint8_t>(value >> (byte * 8u));
+    };
+    header[0] = 'B';
+    header[1] = 'M';
+    write32(2, static_cast<uint32_t>(fileBytes));
+    write32(10, kBitmapHeaderBytes);
+    write32(14, kBitmapDibHeaderBytes);
+    write32(18, rgba.width);
+    write32(22, rgba.height);
+    write16(26, kBitmapPlanes);
+    write16(28, kBitmapBitsPerPixel);
+    write32(34, static_cast<uint32_t>(imageBytes));
+
+    std::ofstream output(path, std::ios::binary);
+    if (!output) return false;
+    output.write(reinterpret_cast<const char*>(header.data()), header.size());
+    std::vector<uint8_t> row(static_cast<size_t>(rowStride));
+    for (uint32_t outputRow = 0; outputRow < rgba.height; ++outputRow) {
+        const uint32_t sourceY = rgba.height - outputRow - 1u;
+        const uint8_t* source = rgba.pixels +
+            static_cast<size_t>(sourceY) * rgba.row_stride;
+        for (uint32_t x = 0; x < rgba.width; ++x) {
+            const size_t sourceOffset = static_cast<size_t>(x) * 4u;
+            const size_t targetOffset = static_cast<size_t>(x) * 3u;
+            row[targetOffset] = source[sourceOffset + 2u];
+            row[targetOffset + 1u] = source[sourceOffset + 1u];
+            row[targetOffset + 2u] = source[sourceOffset];
+        }
+        output.write(reinterpret_cast<const char*>(row.data()), row.size());
+    }
+    return output.good();
+}
+
+bool testLinearHdrDirectionalLighting() {
+    RendererStatsScope statsScope;
+    setGrayPalette();
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    const VoodkaEnhancedCameraProjectionV1 projection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        VK_RENDER_SCENE_P1, 0,
+        100.0, 100.0, 160.0, 100.0,
+        1.0, 0.0, 1.0, 1000.0};
+    struct OutputModeReset {
+        ~OutputModeReset() {
+            vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
+        }
+    } outputModeReset;
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0 &&
+                   vk_enhanced_configure_aa_v1(&aaConfig) != 0 &&
+                   vk_enhanced_configure(&config) != 0 &&
+                   vk_enhanced_set_scene_input_mode_v1(
+                       VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) != 0 &&
+                   vk_enhanced_test_capture_lighting_samples(1) != 0,
+               "linear HDR directional lighting",
+               "renderer or sample capture configuration failed"))
+        return false;
+    struct CaptureReset {
+        ~CaptureReset() { vk_enhanced_test_capture_lighting_samples(0); }
+    } captureReset;
+
+    constexpr uint8_t kTextureIndex = 30;
+    const std::vector<uint8_t> texture(256u * 256u, kTextureIndex);
+    std::array<VoodkaEnhancedLightingMaterialV1, 3> materials{};
+    constexpr float kBaseColors[3][3] = {
+        {1.0f, 0.0f, 0.0f},
+        {0.0f, 1.0f, 0.0f},
+        {0.0f, 0.0f, 1.0f},
+    };
+    for (uint32_t index = 0; index < materials.size(); ++index) {
+        VoodkaEnhancedLightingMaterialV1& material = materials[index];
+        material.struct_size = sizeof(material);
+        material.version = VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1;
+        material.shading_model =
+            VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS;
+        material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
+        material.cull_mode = VK_ENHANCED_LIGHTING_CULL_BACK;
+        material.stable_id = index + 1u;
+        material.revision = 1;
+        material.base_color_linear_rgba[0] = kBaseColors[index][0];
+        material.base_color_linear_rgba[1] = kBaseColors[index][1];
+        material.base_color_linear_rgba[2] = kBaseColors[index][2];
+        material.base_color_linear_rgba[3] = 1.0f;
+        material.roughness_factor = 0.55f;
+        material.index_of_refraction = 1.5f;
+    }
+    VoodkaEnhancedLightingLightV1 light{};
+    light.struct_size = sizeof(light);
+    light.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+    light.type = VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL;
+    light.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+    light.stable_id = 1;
+    light.revision = 1;
+    light.direction_world[2] = 1.0f;
+    light.color_linear_rgb[0] = 1.0f;
+    light.color_linear_rgb[1] = 1.0f;
+    light.color_linear_rgb[2] = 1.0f;
+    light.radiometric_value = 3.0f;
+    VoodkaEnhancedLightingFrameV1 frame{};
+    frame.struct_size = sizeof(frame);
+    frame.version = VK_ENHANCED_LIGHTING_FRAME_VERSION_1;
+    frame.coordinate_system =
+        VK_ENHANCED_LIGHTING_COORD_RH_Y_UP_POSITIVE_Z_FORWARD;
+    frame.world_unit = VK_ENHANCED_LIGHTING_WORLD_UNIT_METER;
+    frame.radiometry = VK_ENHANCED_LIGHTING_RADIOMETRY_SI;
+    frame.material_count = static_cast<uint32_t>(materials.size());
+    frame.light_count = 1;
+    frame.frame_id = 1;
+    frame.scene_revision = 1;
+    frame.lighting_revision = 1;
+    frame.materials = materials.data();
+    frame.materials_byte_length = sizeof(materials);
+    frame.lights = &light;
+    frame.lights_byte_length = sizeof(light);
+    frame.depth.struct_size = sizeof(frame.depth);
+    frame.depth.version = VK_ENHANCED_LIGHTING_DEPTH_VERSION_1;
+    frame.depth.space = VK_ENHANCED_LIGHTING_DEPTH_CAMERA_VIEW_METERS;
+    frame.depth.compare = VK_ENHANCED_LIGHTING_DEPTH_COMPARE_LESS_STABLE_ID;
+    frame.depth.near_m = 0.1f;
+    frame.depth.far_m = 1000.0f;
+
+    VoodkaEnhancedLightingResolveV1 resolve{};
+    resolve.struct_size = sizeof(resolve);
+    resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    resolve.exposure_scale = 1.0f;
+    Surface surface(0);
+    if (vk_enhanced_begin_scene_input_frame_v1(
+            &surface.frame, surface.worker.get(), &projection) != 2 ||
+        !check(vk_enhanced_set_lighting_frame_v1(
+                   surface.worker.get(), &frame, &resolve) != 0,
+               "linear HDR directional lighting",
+               "valid one-directional-light frame was rejected"))
+        return false;
+
+    using Position = std::array<std::array<int32_t, 3>, 3>;
+    using Normal = std::array<std::array<float, 3>, 3>;
+    const Normal normals{{{{0.0f, 0.0f, -1.0f}},
+                          {{0.0f, 0.0f, -1.0f}},
+                          {{0.0f, 0.0f, -1.0f}}}};
+    const Position positions[3] = {
+        {{{{-70, -20, 128}}, {{-30, -20, 128}}, {{-50, 20, 128}}}},
+        {{{{-20, -20, 128}}, {{20, -20, 128}}, {{0, 20, 128}}}},
+        {{{{30, -20, 128}}, {{70, -20, 128}}, {{50, 20, 128}}}},
+    };
+    const uint32_t sampleX[3] = {120, 160, 199};
+    constexpr uint32_t sampleY = 95;
+    for (uint32_t index = 0; index < materials.size(); ++index) {
+        VoodkaEnhancedTriangleInputV2 camera{};
+        camera.struct_size = sizeof(camera);
+        camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+        VoodkaEnhancedLightingTriangleV1 lighting{};
+        lighting.struct_size = sizeof(lighting);
+        lighting.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+        lighting.material_index = index;
+        lighting.instance_id = index + 1u;
+        lighting.primitive_id = index + 100u;
+        lighting.geometry_revision = 1;
+        for (size_t vertex = 0; vertex < 3; ++vertex) {
+            camera.vertex[vertex] = {
+                positions[index][vertex][0],
+                positions[index][vertex][1],
+                positions[index][vertex][2], 0};
+            for (size_t axis = 0; axis < 3; ++axis) {
+                lighting.vertex[vertex].position_world_m[axis] =
+                    static_cast<float>(positions[index][vertex][axis]);
+                lighting.vertex[vertex].normal_world[axis] =
+                    normals[vertex][axis];
+            }
+        }
+        VoodkaRenderMaterial renderMaterial{};
+        renderMaterial.texture0 = texture.data();
+        VoodkaRenderTriangle exactTriangle{};
+        exactTriangle.material_index = index;
+        exactTriangle.flags = 1;
+        vk_enhanced_submit_lighting_triangle_v1(
+            surface.worker.get(), &exactTriangle, &renderMaterial, &camera,
+            &lighting);
+    }
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+
+    VoodkaEnhancedRendererStats stats{};
+    if (!check(vk_enhanced_get_last_stats(&stats) != 0 &&
+                   stats.fallback == 0 && stats.primitive_count == 3 &&
+                   surface.guardsIntact(),
+               "linear HDR directional lighting",
+               "renderer fallback, missing geometry, or surface guard damage"))
+        return false;
+    VoodkaEnhancedRgbaFrameV1 rgba{};
+    if (!check(vk_enhanced_take_rgba_frame(&rgba) != 0 && rgba.pixels &&
+                   rgba.width == kWidth && rgba.height == kHeight &&
+                   rgba.format == VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB,
+               "linear HDR output frame",
+               "tone-mapped sRGB frame was unavailable"))
+        return false;
+
+    uint8_t displayRgb[3]{};
+    uint16_t textureLinearQ16[3]{};
+    vk_enhanced_test_get_palette_entry(kTextureIndex, displayRgb,
+                                       textureLinearQ16);
+    const double lightDirection[3] = {0.0, 0.0, -1.0};
+    for (uint32_t index = 0; index < materials.size(); ++index) {
+        VoodkaEnhancedLightingSampleTestV1 sample{};
+        VoodkaEnhancedLightingRadianceTestV1 radiance{};
+        if (!check(vk_enhanced_test_get_lighting_sample(
+                       sampleX[index], sampleY, &sample) != 0 &&
+                       vk_enhanced_test_get_lighting_radiance(
+                           sampleX[index], sampleY, &radiance) != 0,
+                   "linear HDR color chart",
+                   "a chart sample had no world attributes or HDR radiance"))
+            return false;
+
+        const double normal[3] = {
+            sample.normal_world[0], sample.normal_world[1],
+            sample.normal_world[2]};
+        double view[3] = {
+            -sample.position_world_m[0],
+            -sample.position_world_m[1],
+            -sample.position_world_m[2]};
+        const double viewLength = std::sqrt(
+            view[0] * view[0] + view[1] * view[1] + view[2] * view[2]);
+        for (double& component : view) component /= viewLength;
+        const voodka::render::lighting::BrdfMaterial brdfMaterial{
+            {textureLinearQ16[0] / 65535.0 * kBaseColors[index][0],
+             textureLinearQ16[1] / 65535.0 * kBaseColors[index][1],
+             textureLinearQ16[2] / 65535.0 * kBaseColors[index][2]},
+            0.0, materials[index].roughness_factor,
+            materials[index].index_of_refraction};
+        voodka::render::lighting::Rgbd brdf{};
+        if (!check(voodka::render::lighting::evaluateCookTorranceGgx(
+                       brdfMaterial,
+                       {normal[0], normal[1], normal[2]},
+                       {lightDirection[0], lightDirection[1],
+                        lightDirection[2]},
+                       {view[0], view[1], view[2]}, brdf) ==
+                       voodka::render::lighting::MathResult::Success,
+                   "linear HDR scalar oracle",
+                   "the analytic chart BRDF input was rejected"))
+            return false;
+        const double expected[3] = {
+            brdf.r * light.radiometric_value,
+            brdf.g * light.radiometric_value,
+            brdf.b * light.radiometric_value};
+        for (uint32_t channel = 0; channel < 3; ++channel) {
+            if (!check(std::abs(radiance.radiance_linear_rgb[channel] -
+                                    expected[channel]) <=
+                             2.0e-5 * std::max(1.0, expected[channel]),
+                         "linear HDR scalar oracle",
+                         "one directional light differs from the GGX reference"))
+                return false;
+        }
+        const double channelValues[3]{expected[0], expected[1], expected[2]};
+        const size_t rgbaOffset =
+            (static_cast<size_t>(sampleY) * rgba.width + sampleX[index]) * 4u;
+        for (uint32_t channel = 0; channel < 3; ++channel) {
+            const double exposed = channelValues[channel];
+            const double mapped = std::clamp(
+                (exposed * (2.51 * exposed + 0.03)) /
+                    (exposed * (2.43 * exposed + 0.59) + 0.14),
+                0.0, 1.0);
+            uint8_t expectedSrgb = 0;
+            if (voodka::render::lighting::encodeSrgb8Reference(
+                    mapped, expectedSrgb) !=
+                voodka::render::lighting::MathResult::Success)
+                return false;
+            if (!check(std::abs(static_cast<int>(rgba.pixels[
+                                     rgbaOffset + channel]) -
+                                 static_cast<int>(expectedSrgb)) <= 1,
+                       "linear HDR final resolve",
+                       "HDR exposure/tone map/sRGB output differs from reference"))
+                return false;
+        }
+    }
+    if (!check(writeLightingChartCapture(rgba),
+               "linear HDR visual capture",
+               "the optional lighting chart BMP could not be written"))
+        return false;
+    std::printf("[enhanced_renderer] L5 HDR color chart: %llu primitives, %u samples, directional GGX oracle and sRGB resolve passed\n",
+                static_cast<unsigned long long>(stats.primitive_count), 3u);
+    return true;
+}
+
+bool testLinearHdrDirectionalAaMode(uint32_t mode) {
+    RendererStatsScope statsScope;
+    setGrayPalette();
+    constexpr uint32_t kAdaptiveRefinementBudget = 262144;
+    const VoodkaEnhancedRendererOptions options{
+        VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 2,
+        VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1),
+        VK_ENHANCED_AA_CONFIG_VERSION_1,
+        mode,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        mode == VK_ENHANCED_AA_ADAPTIVE
+            ? kAdaptiveRefinementBudget : 0u,
+        0};
+    const VoodkaEnhancedCameraProjectionV1 projection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        VK_RENDER_SCENE_P1, 0,
+        100.0, 100.0, 160.0, 100.0,
+        1.0, 0.0, 1.0, 1000.0};
+    struct OutputReset {
+        VoodkaEnhancedAAConfigV1 none{
+            sizeof(VoodkaEnhancedAAConfigV1),
+            VK_ENHANCED_AA_CONFIG_VERSION_1,
+            VK_ENHANCED_AA_NONE,
+            VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+                VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+            0, 0};
+        ~OutputReset() {
+            vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
+            vk_enhanced_configure_aa_v1(&none);
+        }
+    } outputReset;
+    const bool outputConfigured =
+        vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0;
+    const bool rendererConfigured =
+        outputConfigured && vk_enhanced_configure(&options) != 0;
+    const bool aaConfigured =
+        rendererConfigured && vk_enhanced_configure_aa_v1(&aaConfig) != 0;
+    const bool cameraConfigured = rendererConfigured &&
+        vk_enhanced_set_scene_input_mode_v1(
+            VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) != 0;
+    if (!check(cameraConfigured,
+               "linear HDR AA setup",
+               "the lighting AA quality mode was rejected")) {
+        std::fprintf(stderr,
+                     "[enhanced_renderer] lighting AA setup states: output=%u aa=%u renderer=%u camera=%u\n",
+                     outputConfigured, aaConfigured, rendererConfigured,
+                     cameraConfigured);
+        return false;
+    }
+
+    std::vector<uint8_t> texture(256u * 256u, 30);
+    VoodkaRenderMaterial renderMaterial{};
+    renderMaterial.texture0 = texture.data();
+    VoodkaRenderTriangle exactTriangle{};
+    exactTriangle.material_index = 0;
+    exactTriangle.flags = 1;
+    VoodkaEnhancedTriangleInputV2 camera{};
+    camera.struct_size = sizeof(camera);
+    camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+    VoodkaEnhancedLightingTriangleV1 lighting{};
+    lighting.struct_size = sizeof(lighting);
+    lighting.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+    lighting.material_index = 0;
+    lighting.instance_id = 1;
+    lighting.primitive_id = 1;
+    lighting.geometry_revision = 1;
+    constexpr int32_t kCameraVertices[3][3] = {
+        {-100, -100, 128}, {100, -100, 128}, {0, 100, 128}};
+    for (size_t vertex = 0; vertex < 3; ++vertex) {
+        camera.vertex[vertex] = {
+            kCameraVertices[vertex][0], kCameraVertices[vertex][1],
+            kCameraVertices[vertex][2], 0};
+        for (size_t axis = 0; axis < 3; ++axis)
+            lighting.vertex[vertex].position_world_m[axis] =
+                static_cast<float>(kCameraVertices[vertex][axis]);
+        lighting.vertex[vertex].normal_world[2] = -1.0f;
+    }
+
+    VoodkaEnhancedLightingMaterialV1 material{};
+    material.struct_size = sizeof(material);
+    material.version = VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1;
+    material.shading_model =
+        VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS;
+    material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
+    material.cull_mode = VK_ENHANCED_LIGHTING_CULL_BACK;
+    material.stable_id = 1;
+    material.revision = 1;
+    material.base_color_linear_rgba[0] = 0.8f;
+    material.base_color_linear_rgba[1] = 0.7f;
+    material.base_color_linear_rgba[2] = 0.6f;
+    material.base_color_linear_rgba[3] = 1.0f;
+    material.roughness_factor = 0.55f;
+    material.index_of_refraction = 1.5f;
+    VoodkaEnhancedLightingLightV1 light{};
+    light.struct_size = sizeof(light);
+    light.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+    light.type = VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL;
+    light.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+    light.stable_id = 1;
+    light.revision = 1;
+    light.direction_world[2] = 1.0f;
+    light.color_linear_rgb[0] = 1.0f;
+    light.color_linear_rgb[1] = 1.0f;
+    light.color_linear_rgb[2] = 1.0f;
+    light.radiometric_value = 3.0f;
+    VoodkaEnhancedLightingFrameV1 frame{};
+    frame.struct_size = sizeof(frame);
+    frame.version = VK_ENHANCED_LIGHTING_FRAME_VERSION_1;
+    frame.coordinate_system =
+        VK_ENHANCED_LIGHTING_COORD_RH_Y_UP_POSITIVE_Z_FORWARD;
+    frame.world_unit = VK_ENHANCED_LIGHTING_WORLD_UNIT_METER;
+    frame.radiometry = VK_ENHANCED_LIGHTING_RADIOMETRY_SI;
+    frame.material_count = 1;
+    frame.light_count = 1;
+    frame.frame_id = mode + 1u;
+    frame.scene_revision = 1;
+    frame.lighting_revision = 1;
+    frame.materials = &material;
+    frame.materials_byte_length = sizeof(material);
+    frame.lights = &light;
+    frame.lights_byte_length = sizeof(light);
+    frame.depth.struct_size = sizeof(frame.depth);
+    frame.depth.version = VK_ENHANCED_LIGHTING_DEPTH_VERSION_1;
+    frame.depth.space = VK_ENHANCED_LIGHTING_DEPTH_CAMERA_VIEW_METERS;
+    frame.depth.compare = VK_ENHANCED_LIGHTING_DEPTH_COMPARE_LESS_STABLE_ID;
+    frame.depth.near_m = 0.1f;
+    frame.depth.far_m = 1000.0f;
+    VoodkaEnhancedLightingResolveV1 resolve{};
+    resolve.struct_size = sizeof(resolve);
+    resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    resolve.exposure_scale = 1.0f;
+
+    Surface surface(4);
+    if (vk_enhanced_begin_scene_input_frame_v1(
+            &surface.frame, surface.worker.get(), &projection) != 2 ||
+        !check(vk_enhanced_set_lighting_frame_v1(
+                   surface.worker.get(), &frame, &resolve) != 0,
+               "linear HDR AA lighting frame",
+               "the directional lighting frame was rejected"))
+        return false;
+    vk_enhanced_submit_lighting_triangle_v1(
+        surface.worker.get(), &exactTriangle, &renderMaterial, &camera,
+        &lighting);
+    vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+
+    VoodkaEnhancedRendererStats rendererStats{};
+    VoodkaEnhancedAAStatsV1 aaStats{};
+    if (!check(vk_enhanced_get_last_stats(&rendererStats) != 0 &&
+                   rendererStats.fallback == 0 &&
+                   rendererStats.primitive_count == 1 &&
+                   surface.guardsIntact() &&
+                   vk_enhanced_get_last_aa_stats_v1(&aaStats) != 0 &&
+                   aaStats.requested_mode == mode &&
+                   aaStats.active_mode == mode && aaStats.fallback == 0,
+               "linear HDR AA output",
+               "lit geometry fell back or selected a different AA mode"))
+        return false;
+    if (mode == VK_ENHANCED_AA_COVERAGE4 &&
+        !check(aaStats.covered_samples > 0 && aaStats.shaded_samples > 0,
+               "coverage4 HDR samples",
+               "coverage4 did not shade any directional-light samples"))
+        return false;
+    if (mode == VK_ENHANCED_AA_ADAPTIVE) {
+        VoodkaEnhancedRefinementStatsV1 refinementStats{};
+        if (!check(vk_enhanced_get_last_refinement_stats_v1(
+                       &refinementStats) != 0 &&
+                       refinementStats.selected_pixels > 0 &&
+                       refinementStats.granted_work <=
+                           refinementStats.work_budget,
+                   "adaptive HDR samples",
+                   "adaptive refinement skipped the lit triangle or exceeded its budget"))
+            return false;
+    }
+    VoodkaEnhancedRgbaFrameV1 rgba{};
+    const size_t centerOffset =
+        (static_cast<size_t>(100) * kWidth + 160u) * 4u;
+    if (!check(vk_enhanced_take_rgba_frame(&rgba) != 0 && rgba.pixels &&
+                   rgba.format == VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB &&
+                   rgba.pixels[centerOffset + 3u] == 255 &&
+                   (rgba.pixels[centerOffset] != 0 ||
+                    rgba.pixels[centerOffset + 1u] != 0 ||
+                    rgba.pixels[centerOffset + 2u] != 0),
+               "linear HDR AA color resolve",
+               "lit AA samples did not resolve to visible sRGB RGBA"))
+        return false;
+    std::printf("[enhanced_renderer] L5 directional lighting AA mode %u: shaded=%llu fallback=0\n",
+                mode,
+                static_cast<unsigned long long>(aaStats.shaded_samples));
+    return true;
+}
+
+bool testLinearHdrDirectionalAa() {
+    return testLinearHdrDirectionalAaMode(VK_ENHANCED_AA_COVERAGE4) &&
+           testLinearHdrDirectionalAaMode(VK_ENHANCED_AA_ADAPTIVE);
+}
+
 // END unchanged scene-depth test bodies
 } // namespace
 
@@ -1849,7 +2494,12 @@ bool runSceneDepthSelfTests() {
            testDepthReorderedSceneMaterials() &&
            testP2LightingAttributeAdapter() &&
            testP2TorusMeshAttributeAdapter() &&
-           testPerspectiveLightingAttributes();
+           testPerspectiveLightingAttributes() &&
+           testLinearHdrDirectionalLighting();
+}
+
+bool runLightingAaSelfTests() {
+    return testLinearHdrDirectionalAa();
 }
 
 } // namespace voodka::test::enhanced_renderer

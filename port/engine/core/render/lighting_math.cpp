@@ -4,6 +4,10 @@
 #include <cmath>
 #include <limits>
 
+#if defined(_M_X64)
+#include <xmmintrin.h>
+#endif
+
 namespace voodka::render::lighting {
 namespace {
 
@@ -13,6 +17,8 @@ constexpr double kSrgbSlope = 12.92;
 constexpr double kSrgbOffset = 0.055;
 constexpr double kSrgbScale = 1.055;
 constexpr double kSrgbGamma = 2.4;
+constexpr float kRsqrtNewtonInitialScale = 1.5f;
+constexpr float kRsqrtNewtonHalfInputScale = 0.5f;
 
 bool finite(double value) noexcept {
     return std::isfinite(value);
@@ -103,6 +109,25 @@ double correlatedSmithSpecularScale(double alpha, double normalLightCosine,
         alphaSquared + oneMinusAlphaSquared * noV * noV);
     const double denominator = noL * viewRoot + noV * lightRoot;
     return 1.0 / (2.0 * denominator);
+}
+
+double reciprocalSquareRootPositive(double value) noexcept {
+#if defined(_M_X64)
+    if (value >= std::numeric_limits<float>::min() &&
+        value <= std::numeric_limits<float>::max()) {
+        const __m128 input = _mm_set_ss(static_cast<float>(value));
+        __m128 estimate = _mm_rsqrt_ss(input);
+        const __m128 squaredEstimate = _mm_mul_ss(estimate, estimate);
+        const __m128 correction = _mm_sub_ss(
+            _mm_set_ss(kRsqrtNewtonInitialScale),
+            _mm_mul_ss(
+                _mm_set_ss(kRsqrtNewtonHalfInputScale),
+                _mm_mul_ss(input, squaredEstimate)));
+        estimate = _mm_mul_ss(estimate, correction);
+        return static_cast<double>(_mm_cvtss_f32(estimate));
+    }
+#endif
+    return 1.0 / std::sqrt(value);
 }
 
 double fresnelChannel(double dielectricF0, double baseColor,
@@ -204,6 +229,145 @@ MathResult evaluateCookTorranceGgx(const BrdfMaterial& material,
         material.base_color_linear.b * (1.0 - fresnel[2]) * diffuseWeight /
                 kPi +
             fresnel[2] * specularScale,
+    };
+    if (!finite(output)) {
+        output = {};
+        return MathResult::OutOfRange;
+    }
+    return MathResult::Success;
+}
+
+MathResult prepareCookTorranceGgx(const BrdfMaterial& material,
+                                  PreparedGgxMaterial& output) noexcept {
+    output = {};
+    if (!validBrdfMaterial(material)) {
+        if (!finite(material.base_color_linear) ||
+            !finite(material.metallic) ||
+            !finite(material.perceptual_roughness) ||
+            !finite(material.index_of_refraction))
+            return MathResult::NonFinite;
+        return MathResult::OutOfRange;
+    }
+    const double iorRatio = (material.index_of_refraction - 1.0) /
+                           (material.index_of_refraction + 1.0);
+    const double alpha = std::max(
+        material.perceptual_roughness * material.perceptual_roughness,
+        kMinimumGgxAlpha);
+    output = {material.metallic, alpha, alpha * alpha,
+              iorRatio * iorRatio};
+    return MathResult::Success;
+}
+
+MathResult makeUnitDirection(Vec3d direction,
+                             UnitVec3d& output) noexcept {
+    output = {};
+    Vec3d normalizedDirection{};
+    const MathResult result = normalize(direction, normalizedDirection);
+    if (result != MathResult::Success) return result;
+    output = {normalizedDirection};
+    return MathResult::Success;
+}
+
+MathResult evaluateCookTorranceGgxPrepared(
+    const PreparedGgxMaterial& material, const Rgbd& baseColorLinear,
+    Vec3d normal, UnitVec3d unitLightDirection, Vec3d viewDirection,
+    Rgbd& output, double* normalLightCosineOutput) noexcept {
+    output = {};
+    if (normalLightCosineOutput) *normalLightCosineOutput = 0.0;
+    if (!unitRange(baseColorLinear))
+        return finite(baseColorLinear) ? MathResult::OutOfRange
+                                       : MathResult::NonFinite;
+    if (!finite(material.metallic) || !finite(material.alpha) ||
+        !finite(material.alpha_squared) || !finite(material.dielectric_f0) ||
+        !finite(normal) || !finite(unitLightDirection.value) ||
+        !finite(viewDirection))
+        return MathResult::NonFinite;
+    if (material.metallic < 0.0 || material.metallic > 1.0 ||
+        material.alpha < kMinimumGgxAlpha || material.alpha > 1.0 ||
+        material.alpha_squared <= 0.0 || material.alpha_squared > 1.0 ||
+        material.dielectric_f0 < 0.0 || material.dielectric_f0 > 0.25)
+        return MathResult::OutOfRange;
+
+    const double normalLengthSquared = dot(normal, normal);
+    const double viewLengthSquared = dot(viewDirection, viewDirection);
+    if (!finite(normalLengthSquared) || !finite(viewLengthSquared))
+        return MathResult::OutOfRange;
+    if (!(normalLengthSquared > 0.0) || !(viewLengthSquared > 0.0))
+        return MathResult::DegenerateDirection;
+    const double inverseNormalLength =
+        reciprocalSquareRootPositive(normalLengthSquared);
+    const double inverseViewLength =
+        reciprocalSquareRootPositive(viewLengthSquared);
+    const Vec3d n{normal.x * inverseNormalLength,
+                  normal.y * inverseNormalLength,
+                  normal.z * inverseNormalLength};
+    const Vec3d v{viewDirection.x * inverseViewLength,
+                  viewDirection.y * inverseViewLength,
+                  viewDirection.z * inverseViewLength};
+    const Vec3d& light = unitLightDirection.value;
+    const double normalLightCosine = dot(n, light);
+    const double normalViewCosine = dot(n, v);
+    if (normalLightCosineOutput)
+        *normalLightCosineOutput = std::max(normalLightCosine, 0.0);
+    if (!(normalLightCosine > 0.0) || !(normalViewCosine > 0.0))
+        return MathResult::Success;
+
+    // For normalized L and V, H = normalize(L + V). These scalar identities
+    // avoid constructing and normalizing a third vector in the pixel kernel.
+    const double viewLightCosine = std::clamp(
+        dot(v, light), -1.0, 1.0);
+    const double halfLengthSquared = 2.0 * (1.0 + viewLightCosine);
+    if (!(halfLengthSquared > 0.0))
+        return MathResult::DegenerateDirection;
+    const double inverseHalfLength =
+        reciprocalSquareRootPositive(halfLengthSquared);
+    const double normalHalfCosine = clampUnit(
+        (normalLightCosine + normalViewCosine) * inverseHalfLength);
+    const double viewHalfCosine =
+        reciprocalSquareRootPositive(
+            2.0 / std::max(1.0 + viewLightCosine,
+                           std::numeric_limits<double>::min()));
+
+    const double denominatorBase =
+        normalHalfCosine * normalHalfCosine *
+            (material.alpha_squared - 1.0) +
+        1.0;
+    const double distribution = material.alpha_squared /
+        (kPi * denominatorBase * denominatorBase);
+    const double lightRoot = 1.0 / reciprocalSquareRootPositive(
+        material.alpha_squared +
+        (1.0 - material.alpha_squared) *
+            normalLightCosine * normalLightCosine);
+    const double viewRoot = 1.0 / reciprocalSquareRootPositive(
+        material.alpha_squared +
+        (1.0 - material.alpha_squared) *
+            normalViewCosine * normalViewCosine);
+    const double geometryDenominator =
+        2.0 * (normalLightCosine * viewRoot +
+               normalViewCosine * lightRoot);
+    const double specularScale = distribution / geometryDenominator;
+    const double viewTransmission = 1.0 - schlickFresnel(
+        material.dielectric_f0, normalViewCosine);
+    const double lightTransmission = 1.0 - schlickFresnel(
+        material.dielectric_f0, normalLightCosine);
+    const double diffuseWeight = (1.0 - material.metallic) *
+        viewTransmission * lightTransmission;
+    const double fresnelR = fresnelChannel(
+        material.dielectric_f0, baseColorLinear.r, material.metallic,
+        viewHalfCosine);
+    const double fresnelG = fresnelChannel(
+        material.dielectric_f0, baseColorLinear.g, material.metallic,
+        viewHalfCosine);
+    const double fresnelB = fresnelChannel(
+        material.dielectric_f0, baseColorLinear.b, material.metallic,
+        viewHalfCosine);
+    output = {
+        baseColorLinear.r * (1.0 - fresnelR) * diffuseWeight / kPi +
+            fresnelR * specularScale,
+        baseColorLinear.g * (1.0 - fresnelG) * diffuseWeight / kPi +
+            fresnelG * specularScale,
+        baseColorLinear.b * (1.0 - fresnelB) * diffuseWeight / kPi +
+            fresnelB * specularScale,
     };
     if (!finite(output)) {
         output = {};

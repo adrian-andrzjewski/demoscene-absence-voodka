@@ -410,3 +410,27 @@ extern "C" uint32_t vk_enhanced_lighting_validate_frame_v1(
     }
     return VK_ENHANCED_LIGHTING_VALID;
 }
+
+extern "C" uint32_t vk_enhanced_lighting_validate_resolve_v1(
+    const VoodkaEnhancedLightingResolveV1* resolve) {
+    if (!resolve)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (resolve->struct_size != sizeof(*resolve))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (resolve->version != VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (resolve->reserved0 != 0 || !zeroArray(resolve->reserved))
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if (resolve->tone_map < VK_ENHANCED_LIGHTING_TONE_MAP_LINEAR_CLAMP ||
+        resolve->tone_map > VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED)
+        return VK_ENHANCED_LIGHTING_INVALID_ENUM;
+    if (!finiteArray(resolve->camera_position_world_m) ||
+        !finite(resolve->exposure_scale))
+        return VK_ENHANCED_LIGHTING_NON_FINITE;
+    if (!boundedPosition(resolve->camera_position_world_m) ||
+        !within(resolve->exposure_scale,
+                VK_ENHANCED_LIGHTING_MIN_EXPOSURE_SCALE,
+                VK_ENHANCED_LIGHTING_MAX_EXPOSURE_SCALE))
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    return VK_ENHANCED_LIGHTING_VALID;
+}

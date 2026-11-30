@@ -130,6 +130,7 @@ bool runSpriteSelfTests();
 bool runMipSamplingSelfTests(const std::string& reportDirectory);
 bool runSceneAdapterSelfTests();
 bool runSceneDepthSelfTests();
+bool runLightingAaSelfTests();
 
 } // namespace enhanced_renderer
 } // namespace test

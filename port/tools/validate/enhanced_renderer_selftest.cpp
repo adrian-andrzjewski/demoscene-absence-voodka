@@ -1866,6 +1866,14 @@ bool testTileBinMemoryPreflightFallback() {
     const bool outputReset = vk_enhanced_set_output_mode(
         VK_ENHANCED_OUTPUT_INDEXED) != 0;
 
+    if (!readStats || stats.fallback != 1 ||
+        stats.primitive_count != kTriangleCount * 2u ||
+        stats.tile_count != 4000)
+        std::fprintf(stderr,
+                     "[enhanced_renderer] tile-bin preflight observed fallback=%llu primitives=%llu tiles=%llu\n",
+                     static_cast<unsigned long long>(stats.fallback),
+                     static_cast<unsigned long long>(stats.primitive_count),
+                     static_cast<unsigned long long>(stats.tile_count));
     if (!check(readStats && stats.fallback == 1 &&
                    stats.primitive_count == kTriangleCount * 2u &&
                    stats.tile_count == 4000,
@@ -3819,6 +3827,7 @@ int main(int argc, char** argv) {
           testRenderStatistics() &&
           testCoverageAA() &&
           testTileBinMemoryPreflightFallback() &&
+          voodka::test::enhanced_renderer::runLightingAaSelfTests() &&
           testInternalResolutionAndPoint() &&
           testSyntheticFilterQuality(reportDirectory) &&
           testFilterKernelBackendParity(reportDirectory) &&

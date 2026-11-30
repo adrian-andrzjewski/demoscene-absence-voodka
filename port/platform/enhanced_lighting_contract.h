@@ -1,6 +1,7 @@
 #ifndef VOODKA_ENHANCED_LIGHTING_CONTRACT_H
 #define VOODKA_ENHANCED_LIGHTING_CONTRACT_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -10,6 +11,8 @@ extern "C" {
 enum {
     VK_ENHANCED_LIGHTING_FRAME_VERSION_1 = 1,
     VK_ENHANCED_LIGHTING_FRAME_V1_SIZE = 144,
+    VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1 = 1,
+    VK_ENHANCED_LIGHTING_RESOLVE_V1_SIZE = 40,
     VK_ENHANCED_LIGHTING_DEPTH_VERSION_1 = 1,
     VK_ENHANCED_LIGHTING_DEPTH_V1_SIZE = 48,
     VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1 = 1,
@@ -36,6 +39,10 @@ enum {
     VK_ENHANCED_LIGHTING_CULL_NONE = 0,
     VK_ENHANCED_LIGHTING_CULL_BACK = 1,
     VK_ENHANCED_LIGHTING_CULL_FRONT = 2,
+
+    VK_ENHANCED_LIGHTING_TONE_MAP_LINEAR_CLAMP = 1,
+    VK_ENHANCED_LIGHTING_TONE_MAP_REINHARD = 2,
+    VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED = 3,
 
     VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE = 1,
     VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL = 2,
@@ -67,6 +74,8 @@ enum {
 #define VK_ENHANCED_LIGHTING_MAX_SLOPE_BIAS_SCALE 16.0f
 #define VK_ENHANCED_LIGHTING_MIN_IOR 1.0f
 #define VK_ENHANCED_LIGHTING_MAX_IOR 3.0f
+#define VK_ENHANCED_LIGHTING_MIN_EXPOSURE_SCALE 0.000001f
+#define VK_ENHANCED_LIGHTING_MAX_EXPOSURE_SCALE 1000000.0f
 
 typedef struct VoodkaEnhancedLightingDepthV1 {
     uint32_t struct_size;
@@ -188,6 +197,19 @@ typedef struct VoodkaEnhancedLightingFrameV1 {
     VoodkaEnhancedLightingDepthV1 depth;
 } VoodkaEnhancedLightingFrameV1;
 
+/* Per-view resolve controls are copied at the frame boundary. Camera position
+ * is in the same world-space meters as lighting vertices. exposure_scale is a
+ * positive linear multiplier applied before the selected tone curve. */
+typedef struct VoodkaEnhancedLightingResolveV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t tone_map;
+    uint32_t reserved0;
+    float camera_position_world_m[3];
+    float exposure_scale;
+    uint32_t reserved[2];
+} VoodkaEnhancedLightingResolveV1;
+
 uint32_t vk_enhanced_lighting_validate_depth_v1(
     const VoodkaEnhancedLightingDepthV1* depth);
 uint32_t vk_enhanced_lighting_validate_material_v1(
@@ -201,9 +223,18 @@ uint32_t vk_enhanced_lighting_validate_triangle_v1(
     uint32_t material_count);
 uint32_t vk_enhanced_lighting_validate_frame_v1(
     const VoodkaEnhancedLightingFrameV1* frame);
+uint32_t vk_enhanced_lighting_validate_resolve_v1(
+    const VoodkaEnhancedLightingResolveV1* resolve);
 
 #ifdef __cplusplus
 }
+
+static_assert(sizeof(VoodkaEnhancedLightingResolveV1) ==
+              VK_ENHANCED_LIGHTING_RESOLVE_V1_SIZE);
+static_assert(offsetof(VoodkaEnhancedLightingResolveV1,
+                       camera_position_world_m) == 16);
+static_assert(offsetof(VoodkaEnhancedLightingResolveV1,
+                       exposure_scale) == 28);
 #endif
 
 #endif

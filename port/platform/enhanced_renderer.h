@@ -861,6 +861,13 @@ void vk_enhanced_submit_lighting_triangle_v1(
     const VoodkaRenderMaterial* material,
     const VoodkaEnhancedTriangleInputV2* camera_input,
     const VoodkaEnhancedLightingTriangleV1* lighting_input);
+/* Opt-in linear HDR material resolve. The renderer validates and copies the
+ * frame arrays and resolve controls before any geometry is submitted. L5
+ * supports opaque materials and one unshadowed directional light. */
+uint32_t vk_enhanced_set_lighting_frame_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaEnhancedLightingFrameV1* frame,
+    const VoodkaEnhancedLightingResolveV1* resolve);
 /* P2 mesh adapter. prepare_p2_world_normals computes area-weighted smooth
  * normals into worker scratch from the already captured per-vertex world
  * positions and the object's indexed face table. Vertices used only by
@@ -906,10 +913,19 @@ typedef struct VoodkaEnhancedLightingSampleTestV1 {
     uint64_t primitive_id;
 } VoodkaEnhancedLightingSampleTestV1;
 
+typedef struct VoodkaEnhancedLightingRadianceTestV1 {
+    uint32_t valid;
+    uint32_t reserved;
+    float radiance_linear_rgb[3];
+} VoodkaEnhancedLightingRadianceTestV1;
+
 extern "C" {
 int vk_enhanced_test_capture_lighting_samples(int enabled);
 uint32_t vk_enhanced_test_get_lighting_sample(
     uint32_t x, uint32_t y, VoodkaEnhancedLightingSampleTestV1* sample);
+uint32_t vk_enhanced_test_get_lighting_radiance(
+    uint32_t x, uint32_t y,
+    VoodkaEnhancedLightingRadianceTestV1* radiance);
 }
 static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
                        position_world_m) == 8);
@@ -920,6 +936,7 @@ static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
 static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
                        primitive_id) == 40);
 static_assert(sizeof(VoodkaEnhancedLightingSampleTestV1) == 48);
+static_assert(sizeof(VoodkaEnhancedLightingRadianceTestV1) == 20);
 #endif
 
 static_assert(sizeof(VoodkaEnhancedRendererOptions) == 24);

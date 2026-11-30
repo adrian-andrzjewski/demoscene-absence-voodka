@@ -17,6 +17,7 @@
 #include "enhanced_generated_mip_builder.h"
 #include "enhanced_scene_frame_contract.h"
 #include "../engine/core/memory/engine_memory_abi.h"
+#include "../engine/core/render/lighting_math.h"
 #include "render_resource_adapter.h"
 #include "scene_geometry_policy.h"
 #include "water_renderer.h"
@@ -64,6 +65,7 @@ namespace budget = voodka::enhanced::budget;
 namespace dispatch = voodka::enhanced::dispatch;
 namespace mipBuilder = voodka::enhanced::mip_builder;
 namespace sceneFrame = voodka::enhanced::scene_frame;
+namespace lightingMath = voodka::render::lighting;
 
 using voodka::enhanced::GeneratedMipCache;
 using voodka::enhanced::GeneratedMipCacheKey;
@@ -234,8 +236,15 @@ struct LightingAttributeVertex {
 struct LightingPrimitiveAttributes {
     LightingAttributeVertex vertex[3]{};
     double cameraDepthScaleToMeters = 1.0;
+    uint32_t materialIndex = 0;
     uint64_t primitiveId = 0;
 };
+
+struct LightingHdrSample {
+    float radiance[3]{};
+    uint32_t generation = 0;
+};
+static_assert(sizeof(LightingHdrSample) == 16);
 
 struct TextureSamplingState {
     const uint8_t* pixels = nullptr;
@@ -430,6 +439,22 @@ public:
         if (pixel >= testLightingSamples_.size()) return 0;
         *sample = testLightingSamples_[pixel];
         return sample->valid;
+    }
+
+    uint32_t getLightingRadianceForTesting(
+        uint32_t x, uint32_t y,
+        VoodkaEnhancedLightingRadianceTestV1* radiance) const {
+        if (!radiance || x >= width_ || y >= height_ ||
+            lightingHdrSamples_.empty())
+            return 0;
+        const size_t pixel = static_cast<size_t>(y) * pitch_ + x;
+        if (pixel >= lightingHdrSamples_.size()) return 0;
+        const LightingHdrSample& sample = lightingHdrSamples_[pixel];
+        if (sample.generation != lightingSampleGeneration_) return 0;
+        radiance->valid = 1;
+        radiance->reserved = 0;
+        std::copy_n(sample.radiance, 3, radiance->radiance_linear_rgb);
+        return 1;
     }
 #endif
 
@@ -1324,6 +1349,12 @@ public:
         rgbaFrameReady_ = false;
         discardPendingLegacySprites();
         sceneFrameContractActive_ = false;
+        lightingFrameActive_ = false;
+        lightingMaterials_.clear();
+        lightingPreparedMaterials_.clear();
+        lightingLights_.clear();
+        lightingHdrSamples_.clear();
+        refinementHdrSamples_.clear();
         waterCommands_.clear();
         waterSubmitted_ = false;
         projectedSceneProfile_ = nullptr;
@@ -1724,6 +1755,138 @@ public:
                                      lightingInput, 1.0);
     }
 
+    uint32_t setLightingFrameV1(
+        VoodkaRenderWorkerContext* worker,
+        const VoodkaEnhancedLightingFrameV1* frame,
+        const VoodkaEnhancedLightingResolveV1* resolve) {
+        if (!activeFrame_ || worker != worker_ || !frame || !resolve ||
+            !commands_.empty() || !lightingInputs_.empty() ||
+            vk_enhanced_lighting_validate_frame_v1(frame) !=
+                VK_ENHANCED_LIGHTING_VALID ||
+            vk_enhanced_lighting_validate_resolve_v1(resolve) !=
+                VK_ENHANCED_LIGHTING_VALID ||
+            options_.color_space != VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT ||
+            frame->material_count == 0 || frame->light_count != 1 ||
+            frame->lights[0].type != VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL ||
+            frame->lights[0].casts_shadow != 0)
+            return 0;
+        for (uint32_t material = 0; material < frame->material_count;
+             ++material) {
+            if (frame->materials[material].alpha_mode !=
+                VK_ENHANCED_LIGHTING_ALPHA_OPAQUE)
+                return 0;
+        }
+
+        const size_t sampleCount = static_cast<size_t>(width_) * height_;
+        if (width_ == 0 || height_ == 0 ||
+            sampleCount / width_ != height_)
+            return 0;
+        size_t refinementCount = 0;
+        if (activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
+            const size_t logicalPixels =
+                static_cast<size_t>(frame_->width) * frame_->height;
+            const size_t refinementPixels = std::min(
+                logicalPixels,
+                static_cast<size_t>(aaConfig_.refinement_budget) /
+                    kAdaptiveRefinementSamples);
+            refinementCount = refinementPixels * kAdaptiveRefinementSamples;
+        }
+
+        FrameStoragePlan storage = currentFrameStoragePlan();
+        storage.lightingMaterials = std::max<size_t>(
+            storage.lightingMaterials, frame->material_count);
+        storage.lightingPreparedMaterials = std::max<size_t>(
+            storage.lightingPreparedMaterials, frame->material_count);
+        storage.lightingLights = std::max<size_t>(
+            storage.lightingLights, frame->light_count);
+        storage.lightingHdrSamples = std::max(
+            storage.lightingHdrSamples, sampleCount);
+        storage.refinementHdrSamples = std::max(
+            storage.refinementHdrSamples, refinementCount);
+        if (!frameStorageWithinBudget(storage)) return 0;
+
+        try {
+            lightingMaterials_.assign(
+                frame->materials, frame->materials + frame->material_count);
+            lightingPreparedMaterials_.resize(frame->material_count);
+            for (uint32_t materialIndex = 0;
+                 materialIndex < frame->material_count; ++materialIndex) {
+                const VoodkaEnhancedLightingMaterialV1& source =
+                    lightingMaterials_[materialIndex];
+                const lightingMath::BrdfMaterial brdfMaterial{
+                    {source.base_color_linear_rgba[0],
+                     source.base_color_linear_rgba[1],
+                     source.base_color_linear_rgba[2]},
+                    source.metallic_factor,
+                    source.roughness_factor,
+                    source.index_of_refraction};
+                if (lightingMath::prepareCookTorranceGgx(
+                        brdfMaterial,
+                        lightingPreparedMaterials_[materialIndex]) !=
+                    lightingMath::MathResult::Success) {
+                    lightingPreparedMaterials_.clear();
+                    lightingMaterials_.clear();
+                    return 0;
+                }
+            }
+            lightingLights_.assign(frame->lights,
+                                   frame->lights + frame->light_count);
+            lightingHdrSamples_.resize(sampleCount);
+            refinementHdrSamples_.resize(refinementCount);
+        } catch (...) {
+            lightingMaterials_.clear();
+            lightingPreparedMaterials_.clear();
+            lightingLights_.clear();
+            lightingHdrSamples_.clear();
+            refinementHdrSamples_.clear();
+            return 0;
+        }
+        if (!frameStorageWithinBudget(currentFrameStoragePlan())) {
+            lightingMaterials_.clear();
+            lightingPreparedMaterials_.clear();
+            lightingLights_.clear();
+            lightingHdrSamples_.clear();
+            refinementHdrSamples_.clear();
+            return 0;
+        }
+
+        const VoodkaEnhancedLightingLightV1& directionalLight =
+            lightingLights_[0];
+        lightingMath::UnitVec3d incomingDirection{};
+        if (lightingMath::makeUnitDirection(
+                {-directionalLight.direction_world[0],
+                 -directionalLight.direction_world[1],
+                 -directionalLight.direction_world[2]},
+                incomingDirection) != lightingMath::MathResult::Success) {
+            lightingMaterials_.clear();
+            lightingPreparedMaterials_.clear();
+            lightingLights_.clear();
+            lightingHdrSamples_.clear();
+            refinementHdrSamples_.clear();
+            return 0;
+        }
+
+        if (++lightingSampleGeneration_ == 0) {
+            for (LightingHdrSample& sample : lightingHdrSamples_)
+                sample.generation = 0;
+            for (LightingHdrSample& sample : refinementHdrSamples_)
+                sample.generation = 0;
+            lightingSampleGeneration_ = 1;
+        }
+        lightingFrame_ = *frame;
+        lightingFrame_.materials = lightingMaterials_.data();
+        lightingFrame_.materials_byte_length =
+            lightingMaterials_.size() * sizeof(lightingMaterials_[0]);
+        lightingFrame_.lights = lightingLights_.data();
+        lightingFrame_.lights_byte_length =
+            lightingLights_.size() * sizeof(lightingLights_[0]);
+        lightingResolve_ = *resolve;
+        lightingIncidentDirection_ = incomingDirection;
+        lightingFailure_.store(false, std::memory_order_relaxed);
+        lightingFrameActive_ = true;
+        return 1;
+    }
+
     void submitP2LightingTriangleV1(
         VoodkaRenderWorkerContext* worker,
         const VoodkaRenderTriangle* exactTriangle,
@@ -2017,9 +2180,11 @@ public:
         }
         LightingCommandInput lightingCommand{};
         if (lightingInput) {
-            const uint32_t materialCount = sceneFrameContractActive_
-                ? sceneFrameContract_.frame.material_count
-                : std::numeric_limits<uint32_t>::max();
+            const uint32_t materialCount = lightingFrameActive_
+                ? static_cast<uint32_t>(lightingMaterials_.size())
+                : sceneFrameContractActive_
+                    ? sceneFrameContract_.frame.material_count
+                    : std::numeric_limits<uint32_t>::max();
             if (lightingInput->material_index !=
                     exactTriangle->material_index ||
                 !std::isfinite(cameraDepthScaleToMeters) ||
@@ -2399,6 +2564,9 @@ public:
                         activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE)
                         rasterReady = selectAdaptiveRefinements() &&
                                       rasterizeAdaptiveRefinements();
+                    if (rasterReady &&
+                        lightingFailure_.load(std::memory_order_relaxed))
+                        rasterReady = false;
                     if (!rasterReady) {
                         fallbackAll();
                     } else {
@@ -2561,6 +2729,7 @@ public:
         }
         activeFrame_ = false;
         sceneFrameContractActive_ = false;
+        lightingFrameActive_ = false;
         frame_ = nullptr;
         worker_ = nullptr;
         backbuffer_ = nullptr;
@@ -3460,6 +3629,9 @@ private:
     struct FrameStoragePlan {
         size_t commands = 0;
         size_t lightingInputs = 0;
+        size_t lightingMaterials = 0;
+        size_t lightingPreparedMaterials = 0;
+        size_t lightingLights = 0;
         size_t prepared = 0;
         size_t lightingAttributes = 0;
         size_t triangleSetups = 0;
@@ -3474,6 +3646,8 @@ private:
         size_t adaptiveCandidateMap = 0;
         size_t refinementColor = 0;
         size_t refinementWorkingColor = 0;
+        size_t lightingHdrSamples = 0;
+        size_t refinementHdrSamples = 0;
         size_t refinementDepth = 0;
         size_t tileCounts = 0;
         size_t tileOffsets = 0;
@@ -3499,6 +3673,9 @@ private:
         return {
             commands_.capacity(),
             lightingInputs_.capacity(),
+            lightingMaterials_.capacity(),
+            lightingPreparedMaterials_.capacity(),
+            lightingLights_.capacity(),
             prepared_.capacity(),
             lightingAttributes_.capacity(),
             triangleSetups_.capacity(),
@@ -3513,6 +3690,8 @@ private:
             adaptiveCandidateMap_.capacity(),
             refinementColor_.capacity(),
             refinementWorkingColor_.capacity(),
+            lightingHdrSamples_.capacity(),
+            refinementHdrSamples_.capacity(),
             refinementDepth_.capacity(),
             tileCounts_.capacity(),
             tileOffsets_.capacity(),
@@ -3543,6 +3722,10 @@ private:
         return sumStorageBytes(total, {
             {plan.commands, sizeof(Command)},
             {plan.lightingInputs, sizeof(LightingCommandInput)},
+            {plan.lightingMaterials, sizeof(VoodkaEnhancedLightingMaterialV1)},
+            {plan.lightingPreparedMaterials,
+             sizeof(lightingMath::PreparedGgxMaterial)},
+            {plan.lightingLights, sizeof(VoodkaEnhancedLightingLightV1)},
             {plan.prepared, sizeof(PreparedPrimitive)},
             {plan.lightingAttributes, sizeof(LightingPrimitiveAttributes)},
             {plan.triangleSetups, sizeof(TriangleRasterSetup)},
@@ -3557,6 +3740,8 @@ private:
             {plan.adaptiveCandidateMap, sizeof(uint32_t)},
             {plan.refinementColor, sizeof(uint8_t)},
             {plan.refinementWorkingColor, sizeof(uint16_t)},
+            {plan.lightingHdrSamples, sizeof(LightingHdrSample)},
+            {plan.refinementHdrSamples, sizeof(LightingHdrSample)},
             {plan.refinementDepth, sizeof(float)},
             {plan.tileCounts, sizeof(uint32_t)},
             {plan.tileOffsets, sizeof(uint32_t)},
@@ -3790,6 +3975,166 @@ private:
             output[channel] = static_cast<uint16_t>(std::clamp(
                 rounded, 0l, static_cast<long>(maximum)));
         }
+    }
+
+    bool evaluateLightingRadiance(
+        const PreparedPrimitive& primitive, double q,
+        int64_t edge0, int64_t edge1, int64_t edge2,
+        double inverseArea, const uint16_t textureLinearQ16[3],
+        LightingHdrSample& output) const {
+        output = {};
+        if (!lightingFrameActive_ || !(q > 0.0) ||
+            !std::isfinite(q) ||
+            primitive.lightingAttributeIndex == kNoLightingInput ||
+            primitive.lightingAttributeIndex >= lightingAttributes_.size())
+            return false;
+        const LightingPrimitiveAttributes& attributes =
+            lightingAttributes_[primitive.lightingAttributeIndex];
+        if (attributes.materialIndex >= lightingMaterials_.size() ||
+            attributes.materialIndex >= lightingPreparedMaterials_.size() ||
+            lightingLights_.size() != 1)
+            return false;
+        const VoodkaEnhancedLightingMaterialV1& material =
+            lightingMaterials_[attributes.materialIndex];
+        const VoodkaEnhancedLightingLightV1& light = lightingLights_[0];
+        const double weights[3]{edge0 * inverseArea,
+                                edge1 * inverseArea,
+                                edge2 * inverseArea};
+        const double reciprocalQ = 1.0 / q;
+        lightingMath::Vec3d position{};
+        lightingMath::Vec3d normal{};
+        double* positionComponents[3]{&position.x, &position.y, &position.z};
+        double* normalComponents[3]{&normal.x, &normal.y, &normal.z};
+        for (size_t axis = 0; axis < 3; ++axis) {
+            double positionOverDepth = 0.0;
+            double normalOverDepth = 0.0;
+            for (size_t vertex = 0; vertex < 3; ++vertex) {
+                positionOverDepth += weights[vertex] *
+                    attributes.vertex[vertex].positionOverDepth[axis];
+                normalOverDepth += weights[vertex] *
+                    attributes.vertex[vertex].normalOverDepth[axis];
+            }
+            *positionComponents[axis] = positionOverDepth * reciprocalQ;
+            *normalComponents[axis] = normalOverDepth * reciprocalQ;
+        }
+        if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
+            !std::isfinite(position.z) || !std::isfinite(normal.x) ||
+            !std::isfinite(normal.y) || !std::isfinite(normal.z))
+            return false;
+
+        lightingMath::Rgbd baseColor{
+            (textureLinearQ16[0] / 65535.0) *
+                material.base_color_linear_rgba[0],
+            (textureLinearQ16[1] / 65535.0) *
+                material.base_color_linear_rgba[1],
+            (textureLinearQ16[2] / 65535.0) *
+                material.base_color_linear_rgba[2]};
+        lightingMath::Rgbd radiance{
+            material.emissive_linear_rgb[0],
+            material.emissive_linear_rgb[1],
+            material.emissive_linear_rgb[2]};
+        if (material.shading_model ==
+            VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS) {
+            const lightingMath::Vec3d viewDirection{
+                lightingResolve_.camera_position_world_m[0] - position.x,
+                lightingResolve_.camera_position_world_m[1] - position.y,
+                lightingResolve_.camera_position_world_m[2] - position.z};
+            lightingMath::Rgbd brdf{};
+            double normalLightCosine = 0.0;
+            const lightingMath::MathResult result =
+                lightingMath::evaluateCookTorranceGgxPrepared(
+                    lightingPreparedMaterials_[attributes.materialIndex],
+                    baseColor, normal, lightingIncidentDirection_,
+                    viewDirection, brdf, &normalLightCosine);
+            if (result != lightingMath::MathResult::Success &&
+                result != lightingMath::MathResult::DegenerateDirection)
+                return false;
+            if (result == lightingMath::MathResult::Success) {
+                const double radiometricScale =
+                    static_cast<double>(light.radiometric_value) *
+                    normalLightCosine;
+                radiance.r += brdf.r * light.color_linear_rgb[0] *
+                              radiometricScale;
+                radiance.g += brdf.g * light.color_linear_rgb[1] *
+                              radiometricScale;
+                radiance.b += brdf.b * light.color_linear_rgb[2] *
+                              radiometricScale;
+            }
+        } else {
+            radiance.r += baseColor.r;
+            radiance.g += baseColor.g;
+            radiance.b += baseColor.b;
+        }
+
+        if (!std::isfinite(radiance.r) || !std::isfinite(radiance.g) ||
+            !std::isfinite(radiance.b) || radiance.r < 0.0 ||
+            radiance.g < 0.0 || radiance.b < 0.0 ||
+            radiance.r > std::numeric_limits<float>::max() ||
+            radiance.g > std::numeric_limits<float>::max() ||
+            radiance.b > std::numeric_limits<float>::max())
+            return false;
+        output.radiance[0] = static_cast<float>(radiance.r);
+        output.radiance[1] = static_cast<float>(radiance.g);
+        output.radiance[2] = static_cast<float>(radiance.b);
+        output.generation = lightingSampleGeneration_;
+        return true;
+    }
+
+    double toneMapLightingValue(double linearRadiance) const {
+        const double exposed = std::max(
+            0.0, linearRadiance * lightingResolve_.exposure_scale);
+        switch (lightingResolve_.tone_map) {
+        case VK_ENHANCED_LIGHTING_TONE_MAP_LINEAR_CLAMP:
+            return std::min(exposed, 1.0);
+        case VK_ENHANCED_LIGHTING_TONE_MAP_REINHARD:
+            return exposed / (1.0 + exposed);
+        case VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED: {
+            constexpr double kAcesNumeratorQuadratic = 2.51;
+            constexpr double kAcesNumeratorLinear = 0.03;
+            constexpr double kAcesDenominatorQuadratic = 2.43;
+            constexpr double kAcesDenominatorLinear = 0.59;
+            constexpr double kAcesDenominatorConstant = 0.14;
+            const double numerator = exposed *
+                (kAcesNumeratorQuadratic * exposed +
+                 kAcesNumeratorLinear);
+            const double denominator = exposed *
+                (kAcesDenominatorQuadratic * exposed +
+                 kAcesDenominatorLinear) + kAcesDenominatorConstant;
+            return std::clamp(numerator / denominator, 0.0, 1.0);
+        }
+        default:
+            return 0.0;
+        }
+    }
+
+    uint8_t storeLightingSample(
+        const PreparedPrimitive& primitive, double q,
+        int64_t edge0, int64_t edge1, int64_t edge2,
+        double inverseArea, const uint16_t textureLinearQ16[3],
+        LightingHdrSample& hdrOutput, uint16_t* workingOutput) {
+        if (!evaluateLightingRadiance(primitive, q, edge0, edge1, edge2,
+                                      inverseArea, textureLinearQ16,
+                                      hdrOutput)) {
+            lightingFailure_.store(true, std::memory_order_relaxed);
+            hdrOutput = {};
+        }
+        // Lighting output is tone-mapped and palette-resolved once per logical
+        // pixel after all raster/AA samples have accumulated. Keep the legacy
+        // per-sample working color only for the existing diagnostic edge
+        // counter; computing it in ordinary frames duplicates the resolve.
+        const bool preserveAaDiagnosticColor =
+            workingOutput && statsEnabled_ &&
+            (activeAAMode_ == VK_ENHANCED_AA_COVERAGE4 ||
+             activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE);
+        if (preserveAaDiagnosticColor) {
+            for (uint32_t channel = 0; channel < 3; ++channel) {
+                const double mapped = toneMapLightingValue(
+                    hdrOutput.radiance[channel]);
+                workingOutput[channel] = static_cast<uint16_t>(std::lround(
+                    mapped * 65535.0));
+            }
+        }
+        return 0;
     }
 
     uint8_t orderedDitherPaletteIndex(uint32_t r, uint32_t g, uint32_t b,
@@ -4385,6 +4730,8 @@ private:
                         lightingPolygon[fanIndex[vertex]];
                 lightingAttributes.cameraDepthScaleToMeters =
                     lightingCommand->cameraDepthScaleToMeters;
+                lightingAttributes.materialIndex =
+                    lightingCommand->triangle.material_index;
                 lightingAttributes.primitiveId =
                     lightingCommand->triangle.primitive_id;
                 orientationArea = edgeFunction(
@@ -5325,7 +5672,10 @@ private:
         const double inverseHeight = setup.inverseTextureHeight;
         const auto shadeSample = [&](double q, double uOverQ,
                                      double vOverQ, double u1OverQ,
-                                     double v1OverQ, uint16_t* workingOutput,
+                                     double v1OverQ, size_t hdrSample,
+                                     int64_t edge0, int64_t edge1,
+                                     int64_t edge2,
+                                     uint16_t* workingOutput,
                                      TileRenderStats* sampleStats) -> uint8_t {
             if (!(q > 0.0) || !std::isfinite(q)) return 0;
             PerspectiveUv footprint{};
@@ -5337,6 +5687,21 @@ private:
                 footprint);
             const double u = hasFootprint ? footprint.u : uOverQ / q;
             const double v = hasFootprint ? footprint.v : vOverQ / q;
+            if (lightingFrameActive_ &&
+                p.lightingAttributeIndex != kNoLightingInput) {
+                uint16_t textureLinearQ16[3]{};
+                sampleColorGeneric<VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT>(
+                    p.texture, u, v, 15, inverseWidth, inverseHeight,
+                    sampleStats, p.generatedMips, p.authoredMips,
+                    p.authoredMipCount, hasFootprint ? &footprint : nullptr,
+                    nullptr, nullptr, textureLinearQ16);
+                return storeLightingSample(
+                    p, q, edge0, edge1, edge2, inverseArea,
+                    textureLinearQ16, refinementHdrSamples_[hdrSample],
+                    workingOutput);
+            }
+            if (lightingFrameActive_)
+                refinementHdrSamples_[hdrSample].generation = 0;
             if constexpr (HasSecondary) {
                 const uint8_t first = sampleIndexedNearestRaw(
                     p.texture, u, v, sampleStats);
@@ -5440,7 +5805,8 @@ private:
                             : refinementWorkingColor_.data() + sample * 3u;
                         const auto shadeOperation = [&]() {
                             return shadeSample(q, uOverQ, vOverQ,
-                                u1OverQ, v1OverQ, workingOutput, stats);
+                                u1OverQ, v1OverQ, sample, e0, e1, e2,
+                                workingOutput, stats);
                         };
                         uint8_t color = 0;
                         if (!stats) {
@@ -5518,6 +5884,8 @@ private:
                     if (options_.zbuffer)
                         depth_[pixel] = pointDepth;
                     color_[pixel] = index;
+                    if (lightingFrameActive_)
+                        lightingHdrSamples_[pixel].generation = 0;
                     if (!workingColor_.empty())
                         std::copy_n(workingSample, 3,
                             workingColor_.data() + pixel * 3u);
@@ -5546,6 +5914,8 @@ private:
         if (stats) ++stats->shadedSamples;
         const Command& command = commands_[p.exactCommand];
         color_[pixel] = paletteQuantizer_.shadeMap()[p.shade][static_cast<uint8_t>(command.pointColor)];
+        if (lightingFrameActive_)
+            lightingHdrSamples_[pixel].generation = 0;
         if (!workingColor_.empty()) {
             double rgb[3]{};
             const double factor = 0.25 + 0.75 * p.shade / 15.0;
@@ -6577,6 +6947,8 @@ private:
         const double inverseHeight = setup.inverseTextureHeight;
         const auto shadeAt = [&](double q, double uOverQ, double vOverQ,
                                  double u1OverQ, double v1OverQ,
+                                 size_t pixel, int64_t edge0,
+                                 int64_t edge1, int64_t edge2,
                                  uint16_t* workingOutput,
                                  TileRenderStats* sampleStats) -> uint8_t {
             const auto shadeOperation = [&]() -> uint8_t {
@@ -6590,6 +6962,21 @@ private:
                 footprint);
             const double u = hasFootprint ? footprint.u : uOverQ / q;
             const double v = hasFootprint ? footprint.v : vOverQ / q;
+            if (lightingFrameActive_ &&
+                p.lightingAttributeIndex != kNoLightingInput) {
+                uint16_t textureLinearQ16[3]{};
+                sampleColorGeneric<VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT>(
+                    p.texture, u, v, 15, inverseWidth, inverseHeight,
+                    sampleStats, p.generatedMips, p.authoredMips,
+                    p.authoredMipCount, hasFootprint ? &footprint : nullptr,
+                    nullptr, nullptr, textureLinearQ16);
+                return storeLightingSample(
+                    p, q, edge0, edge1, edge2, inverseArea,
+                    textureLinearQ16, lightingHdrSamples_[pixel],
+                    workingOutput);
+            }
+            if (lightingFrameActive_)
+                lightingHdrSamples_[pixel].generation = 0;
             if constexpr (HasSecondary) {
                 const uint8_t first = sampleIndexedNearestRaw(
                     p.texture, u, v, sampleStats);
@@ -6661,6 +7048,7 @@ private:
             double vOverQ = 0.0;
             double u1OverQ = 0.0;
             double v1OverQ = 0.0;
+            int64_t edge[3]{};
         };
         for (int groupY = firstY; groupY <= lastY; groupY += 2) {
             for (int groupX = firstX; groupX <= lastX; groupX += 2) {
@@ -6686,6 +7074,9 @@ private:
                         const int64_t e1 = preparedEdgeAtFixedPoint(p.vertex, setup, 1, px, py);
                         const int64_t e2 = preparedEdgeAtFixedPoint(p.vertex, setup, 2, px, py);
                         if (!sampleCovered(e0, e1, e2)) continue;
+                        sample.edge[0] = e0;
+                        sample.edge[1] = e1;
+                        sample.edge[2] = e2;
                         coverageMask |= static_cast<uint8_t>(1u << sampleIndex);
                         const double w0 = e0 * inverseArea;
                         const double w1 = e1 * inverseArea;
@@ -6774,7 +7165,9 @@ private:
                     (materialNeedsSamples &&
                      (aaConfig_.sample_shading &
                       VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS)) ||
-                    HasSecondary;
+                    HasSecondary ||
+                    (lightingFrameActive_ &&
+                     p.lightingAttributeIndex != kNoLightingInput);
                 uint32_t shadedCalls = 0;
                 if (sampleShade) {
                     for (uint32_t i = 0; i < 4; ++i) {
@@ -6783,7 +7176,9 @@ private:
                         const uint8_t index = shadeAt(
                             samples[i].q, samples[i].uOverQ,
                             samples[i].vOverQ, samples[i].u1OverQ,
-                            samples[i].v1OverQ,
+                            samples[i].v1OverQ, samples[i].pixel,
+                            samples[i].edge[0], samples[i].edge[1],
+                            samples[i].edge[2],
                             workingColor_.empty() ? nullptr : workingSample,
                             stats);
                         color_[samples[i].pixel] = index;
@@ -6810,11 +7205,15 @@ private:
                     const uint8_t index = shadeAt(
                         q * reciprocalCount, uOverQ * reciprocalCount,
                         vOverQ * reciprocalCount, u1OverQ * reciprocalCount,
-                        v1OverQ * reciprocalCount,
+                        v1OverQ * reciprocalCount, samples[0].pixel,
+                        samples[0].edge[0], samples[0].edge[1],
+                        samples[0].edge[2],
                         workingColor_.empty() ? nullptr : workingSample, stats);
                     for (uint32_t i = 0; i < 4; ++i) {
                         if ((visibleMask & (1u << i)) == 0) continue;
                         color_[samples[i].pixel] = index;
+                        if (lightingFrameActive_)
+                            lightingHdrSamples_[samples[i].pixel].generation = 0;
                         if (!workingColor_.empty())
                             std::copy_n(workingSample, 3,
                                 workingColor_.data() + samples[i].pixel * 3u);
@@ -7186,7 +7585,27 @@ private:
                                 timeMaterialShading
                                     ? RendererClock::now()
                                     : RendererClock::time_point{};
-                            if constexpr (HasSecondary) {
+                            if (lightingFrameActive_ &&
+                                p.lightingAttributeIndex != kNoLightingInput) {
+                                uint16_t textureLinearQ16[3]{};
+                                sampleColorGeneric<
+                                    VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT>(
+                                        p.texture, u, v, 15,
+                                        setup.inverseTextureWidth,
+                                        setup.inverseTextureHeight, stats,
+                                        p.generatedMips, p.authoredMips,
+                                        p.authoredMipCount,
+                                        hasMipFilterFootprint
+                                            ? &mipFilterFootprint : nullptr,
+                                        nullptr, nullptr, textureLinearQ16);
+                                color_[pixel] = storeLightingSample(
+                                    p, sampleQ, e0, e1, e2, invArea,
+                                    textureLinearQ16,
+                                    lightingHdrSamples_[pixel], workingOutput);
+                            } else {
+                                if (lightingFrameActive_)
+                                    lightingHdrSamples_[pixel].generation = 0;
+                                if constexpr (HasSecondary) {
                                 const double secondaryU =
                                     u1OverQ / sampleQ;
                                 const double secondaryV =
@@ -7249,6 +7668,7 @@ private:
                                         ? &mipFilterFootprint : nullptr,
                                     selectedMipLod, selectedFootprint,
                                     workingOutput);
+                                }
                             }
                             if (timeMaterialShading) {
                                 stats->materialShadingSampledNanoseconds +=
@@ -7318,6 +7738,83 @@ private:
             }, true);
     }
 
+    void resolveLightingToLogicalFramebuffer() {
+        const auto& linearPalette = paletteQuantizer_.linearPaletteQ16();
+        forEachLogicalResolveRow([this, &linearPalette](uint32_t y) {
+            for (uint32_t x = 0; x < frame_->width; ++x) {
+                const size_t logicalPixel =
+                    static_cast<size_t>(y) * frame_->width + x;
+                const uint32_t encodedSlot =
+                    activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE
+                        ? adaptiveCandidateMap_[logicalPixel] : 0;
+                const bool refined = encodedSlot != 0;
+                const size_t refinementBase = refined
+                    ? static_cast<size_t>(encodedSlot - 1u) *
+                        kAdaptiveRefinementSamples
+                    : 0;
+                const uint32_t sampleCount = refined
+                    ? kAdaptiveRefinementSamples
+                    : rasterScale_ * rasterScale_;
+                double radianceSum[3]{};
+                for (uint32_t sampleIndex = 0;
+                     sampleIndex < sampleCount; ++sampleIndex) {
+                    const LightingHdrSample* hdr = nullptr;
+                    uint8_t paletteIndex = 0;
+                    if (refined) {
+                        const size_t sample = refinementBase + sampleIndex;
+                        hdr = &refinementHdrSamples_[sample];
+                        paletteIndex = refinementColor_[sample];
+                    } else {
+                        const uint32_t sx = sampleIndex % rasterScale_;
+                        const uint32_t sy = sampleIndex / rasterScale_;
+                        const size_t pixel =
+                            static_cast<size_t>(y * rasterScale_ + sy) *
+                                pitch_ + x * rasterScale_ + sx;
+                        hdr = &lightingHdrSamples_[pixel];
+                        paletteIndex = color_[pixel];
+                    }
+                    if (hdr->generation == lightingSampleGeneration_) {
+                        for (uint32_t channel = 0; channel < 3; ++channel)
+                            radianceSum[channel] += hdr->radiance[channel];
+                    } else {
+                        const size_t paletteOffset =
+                            static_cast<size_t>(paletteIndex) * 3u;
+                        for (uint32_t channel = 0; channel < 3; ++channel)
+                            radianceSum[channel] +=
+                                linearPalette[paletteOffset + channel] /
+                                65535.0;
+                    }
+                }
+
+                uint32_t mappedLinearQ16[3]{};
+                for (uint32_t channel = 0; channel < 3; ++channel) {
+                    const double average = radianceSum[channel] / sampleCount;
+                    const double mapped = toneMapLightingValue(average);
+                    mappedLinearQ16[channel] = static_cast<uint32_t>(
+                        std::lround(mapped * 65535.0));
+                }
+                uint8_t resolved =
+                    outputMode_ == VK_ENHANCED_OUTPUT_ORDERED_DITHER
+                        ? orderedDitherPaletteIndex(
+                              mappedLinearQ16[0], mappedLinearQ16[1],
+                              mappedLinearQ16[2], x, y)
+                        : quantizeWorkingColor(
+                              mappedLinearQ16[0], mappedLinearQ16[1],
+                              mappedLinearQ16[2]);
+                backbuffer_[static_cast<size_t>(y) * frame_->pitch + x] =
+                    resolved;
+                if (outputMode_ == VK_ENHANCED_OUTPUT_RGBA8) {
+                    const size_t rgbaOffset = logicalPixel * 4u;
+                    for (uint32_t channel = 0; channel < 3; ++channel)
+                        rgbaOutput_[rgbaOffset + channel] =
+                            workingComponentToSrgb(static_cast<uint16_t>(
+                                mappedLinearQ16[channel]));
+                    rgbaOutput_[rgbaOffset + 3u] = 255;
+                }
+            }
+        });
+    }
+
     // Resolve boundary: indexed/RGBA output and AA resolve consume the private
     // staging surfaces only after geometry preparation and raster succeed.
     void resolveToLogicalFramebuffer() {
@@ -7358,6 +7855,10 @@ private:
                     if (edgePixel) ++frameAAStats_.resolved_edge_pixels;
                 }
             }
+        }
+        if (lightingFrameActive_) {
+            resolveLightingToLogicalFramebuffer();
+            return;
         }
         if (outputMode_ != VK_ENHANCED_OUTPUT_INDEXED) {
             const uint32_t scale = rasterScale_;
@@ -7626,10 +8127,20 @@ private:
 #endif
     voodka::enhanced::PaletteQuantizer paletteQuantizer_;
     GeneratedMipCache mipCache_;
+    VoodkaEnhancedLightingFrameV1 lightingFrame_{};
+    VoodkaEnhancedLightingResolveV1 lightingResolve_{};
+    bool lightingFrameActive_ = false;
+    uint32_t lightingSampleGeneration_ = 0;
+    lightingMath::UnitVec3d lightingIncidentDirection_{};
+    std::atomic<bool> lightingFailure_{false};
     const voodka::EnhancedFilterKernels* filterKernels_ = nullptr;
     voodka::PerspectivePairKernel perspectivePairKernel_ = nullptr;
     std::vector<Command> commands_;
     std::vector<LightingCommandInput> lightingInputs_;
+    std::vector<VoodkaEnhancedLightingMaterialV1> lightingMaterials_;
+    std::vector<lightingMath::PreparedGgxMaterial>
+        lightingPreparedMaterials_;
+    std::vector<VoodkaEnhancedLightingLightV1> lightingLights_;
     std::vector<VoodkaWaterSurfaceCommandV1> waterCommands_;
     bool waterSubmitted_ = false;
     std::vector<PreparedPrimitive> prepared_;
@@ -7653,6 +8164,8 @@ private:
     std::vector<uint32_t> adaptiveCandidateMap_;
     std::vector<uint8_t> refinementColor_;
     std::vector<uint16_t> refinementWorkingColor_;
+    std::vector<LightingHdrSample> lightingHdrSamples_;
+    std::vector<LightingHdrSample> refinementHdrSamples_;
     std::vector<float> refinementDepth_;
     std::vector<uint32_t> tileCounts_;
     std::vector<uint32_t> tileOffsets_;
@@ -7917,6 +8430,12 @@ extern "C" uint32_t vk_enhanced_test_get_lighting_sample(
     return g_renderer.getLightingSampleForTesting(x, y, sample);
 }
 
+extern "C" uint32_t vk_enhanced_test_get_lighting_radiance(
+    uint32_t x, uint32_t y,
+    VoodkaEnhancedLightingRadianceTestV1* radiance) {
+    return g_renderer.getLightingRadianceForTesting(x, y, radiance);
+}
+
 extern "C" uint32_t vk_enhanced_test_active_tasks(void) {
     return g_renderer.activeTaskCount();
 }
@@ -8110,6 +8629,13 @@ extern "C" void vk_enhanced_submit_lighting_triangle_v1(
     const VoodkaEnhancedLightingTriangleV1* lightingInput) {
     g_renderer.submitLightingTriangleV1(
         worker, exactTriangle, material, cameraInput, lightingInput);
+}
+
+extern "C" uint32_t vk_enhanced_set_lighting_frame_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaEnhancedLightingFrameV1* frame,
+    const VoodkaEnhancedLightingResolveV1* resolve) {
+    return g_renderer.setLightingFrameV1(worker, frame, resolve);
 }
 
 extern "C" uint32_t vk_enhanced_prepare_p2_world_normals_v1(

@@ -40,6 +40,8 @@ static_assert(sizeof(VoodkaEnhancedLightingFrameV1) ==
 static_assert(offsetof(VoodkaEnhancedLightingFrameV1, frame_id) == 40);
 static_assert(offsetof(VoodkaEnhancedLightingFrameV1, materials) == 64);
 static_assert(offsetof(VoodkaEnhancedLightingFrameV1, depth) == 96);
+static_assert(sizeof(VoodkaEnhancedLightingResolveV1) ==
+              VK_ENHANCED_LIGHTING_RESOLVE_V1_SIZE);
 
 namespace {
 
@@ -482,6 +484,41 @@ void testFrameValidation() {
           VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
 }
 
+void testResolveValidation() {
+    VoodkaEnhancedLightingResolveV1 resolve{};
+    resolve.struct_size = sizeof(resolve);
+    resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    resolve.exposure_scale = 1.0f;
+    CHECK(vk_enhanced_lighting_validate_resolve_v1(&resolve) ==
+          VK_ENHANCED_LIGHTING_VALID);
+
+    resolve.struct_size--;
+    CHECK(vk_enhanced_lighting_validate_resolve_v1(&resolve) ==
+          VK_ENHANCED_LIGHTING_INVALID_SIZE);
+    resolve.struct_size = sizeof(resolve);
+    resolve.version++;
+    CHECK(vk_enhanced_lighting_validate_resolve_v1(&resolve) ==
+          VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION);
+    resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    resolve.tone_map = 0;
+    CHECK(vk_enhanced_lighting_validate_resolve_v1(&resolve) ==
+          VK_ENHANCED_LIGHTING_INVALID_ENUM);
+    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_REINHARD;
+    resolve.exposure_scale = 0.0f;
+    CHECK(vk_enhanced_lighting_validate_resolve_v1(&resolve) ==
+          VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+    resolve.exposure_scale = 1.0f;
+    resolve.camera_position_world_m[2] =
+        std::numeric_limits<float>::infinity();
+    CHECK(vk_enhanced_lighting_validate_resolve_v1(&resolve) ==
+          VK_ENHANCED_LIGHTING_NON_FINITE);
+    resolve.camera_position_world_m[2] = 0.0f;
+    resolve.reserved[1] = 1;
+    CHECK(vk_enhanced_lighting_validate_resolve_v1(&resolve) ==
+          VK_ENHANCED_LIGHTING_RESERVED_NONZERO);
+}
+
 }  // namespace
 
 int main() {
@@ -490,6 +527,7 @@ int main() {
     testLightValidation();
     testGeometryValidation();
     testFrameValidation();
+    testResolveValidation();
     if (failures != 0)
         return 1;
     std::puts("enhanced lighting contract: validation and ABI checks passed");

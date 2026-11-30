@@ -12,6 +12,10 @@ struct Vec3d {
     double z;
 };
 
+struct UnitVec3d {
+    Vec3d value;
+};
+
 struct Rgbd {
     double r;
     double g;
@@ -23,6 +27,13 @@ struct BrdfMaterial {
     double metallic;
     double perceptual_roughness;
     double index_of_refraction;
+};
+
+struct PreparedGgxMaterial {
+    double metallic;
+    double alpha;
+    double alpha_squared;
+    double dielectric_f0;
 };
 
 using Sh9Rgbd = std::array<Rgbd, 9>;
@@ -48,6 +59,16 @@ MathResult evaluateCookTorranceGgx(const BrdfMaterial& material,
                                    Vec3d normal, Vec3d lightDirection,
                                    Vec3d viewDirection,
                                    Rgbd& output) noexcept;
+/* Runtime kernel for validated frame data. Material constants are prepared
+ * once, the light direction must already be unit length, and only normal and
+ * view are normalized per sample. The reference API above remains the oracle. */
+MathResult prepareCookTorranceGgx(const BrdfMaterial& material,
+                                  PreparedGgxMaterial& output) noexcept;
+MathResult makeUnitDirection(Vec3d direction, UnitVec3d& output) noexcept;
+MathResult evaluateCookTorranceGgxPrepared(
+    const PreparedGgxMaterial& material, const Rgbd& baseColorLinear,
+    Vec3d normal, UnitVec3d unitLightDirection, Vec3d viewDirection,
+    Rgbd& output, double* normalLightCosine = nullptr) noexcept;
 
 /* Point/spot geometry term in inverse square meters. Zero range disables the
  * smooth range window. A nonzero range uses max(1-(d/r)^4,0)^2. */
