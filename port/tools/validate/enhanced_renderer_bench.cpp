@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -20,6 +21,8 @@ namespace {
 
 constexpr uint32_t kWidth = VK_RENDER_WIDTH;
 constexpr uint32_t kHeight = VK_RENDER_HEIGHT;
+constexpr size_t kVisibilityBytesPerSample = sizeof(float) +
+    sizeof(uint32_t) + 2u * sizeof(uint16_t);
 constexpr uint32_t kDepthOffset = 185u * 16u;
 constexpr uint32_t kTriangleCount = 128;
 constexpr uint32_t kPairs = 9;
@@ -390,8 +393,14 @@ bool renderLightingFrame(
     const std::vector<VoodkaEnhancedLightingLightV1>& lights,
     const VoodkaEnhancedLightingResolveV1& resolve,
     const std::array<std::array<int32_t, 3>, 4>& positions,
-    VoodkaEnhancedLightingTileListStatsTestV1* tileListStats = nullptr) {
+    VoodkaEnhancedLightingTileListStatsTestV1* tileListStats = nullptr,
+    uint32_t opaqueMode = VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS,
+    uint32_t overdrawLayers = 1,
+    std::vector<uint8_t>* rgbaCapture = nullptr) {
     if (lights.empty()) return false;
+    if (overdrawLayers == 0 ||
+        overdrawLayers > std::numeric_limits<uint32_t>::max() / 2u)
+        return false;
     const VoodkaEnhancedCameraProjectionV1 projection{
         sizeof(VoodkaEnhancedCameraProjectionV1),
         VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
@@ -429,7 +438,9 @@ bool renderLightingFrame(
     frame.depth.compare = VK_ENHANCED_LIGHTING_DEPTH_COMPARE_LESS_STABLE_ID;
     frame.depth.near_m = 0.1f;
     frame.depth.far_m = 1000.0f;
-    if (!vk_enhanced_set_lighting_frame_v1(
+    if (!vk_enhanced_set_lighting_opaque_mode_v1(
+            surface.worker.get(), opaqueMode) ||
+        !vk_enhanced_set_lighting_frame_v1(
             surface.worker.get(), &frame, &resolve)) {
         std::fprintf(stderr, "lighting benchmark frame contract rejected\n");
         return false;
@@ -443,34 +454,63 @@ bool renderLightingFrame(
     VoodkaRenderTriangle exact{};
     exact.material_index = 0;
     exact.flags = 1;
-    for (uint32_t primitive = 0; primitive < triangles.size(); ++primitive) {
-        VoodkaEnhancedTriangleInputV2 camera{};
-        camera.struct_size = sizeof(camera);
-        camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
-        VoodkaEnhancedLightingTriangleV1 lighting{};
-        lighting.struct_size = sizeof(lighting);
-        lighting.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
-        lighting.material_index = 0;
-        lighting.instance_id = 1;
-        lighting.primitive_id = primitive + 1u;
-        lighting.geometry_revision = 1;
-        for (size_t corner = 0; corner < 3; ++corner) {
-            const uint32_t vertexIndex = triangles[primitive][corner];
-            for (size_t axis = 0; axis < 3; ++axis) {
-                camera.vertex[corner].camera_x =
-                    positions[vertexIndex][0];
-                camera.vertex[corner].camera_y =
-                    positions[vertexIndex][1];
-                camera.vertex[corner].camera_z =
-                    positions[vertexIndex][2];
-                lighting.vertex[corner].position_world_m[axis] =
-                    static_cast<float>(positions[vertexIndex][axis]);
+    const int32_t baseDepth = positions[0][2];
+    if (baseDepth <= 0) return false;
+    constexpr int32_t kLayerDepthStep = 4;
+    const int64_t maximumDepthOffset =
+        static_cast<int64_t>(overdrawLayers - 1u) * kLayerDepthStep;
+    for (const auto& position : positions) {
+        if (position[2] <= 0 ||
+            static_cast<int64_t>(position[2]) + maximumDepthOffset >
+                std::numeric_limits<int32_t>::max())
+            return false;
+    }
+    for (uint32_t layer = 0; layer < overdrawLayers; ++layer) {
+        const int32_t depthOffset = static_cast<int32_t>(
+            (overdrawLayers - layer - 1u) * kLayerDepthStep);
+        for (uint32_t primitive = 0; primitive < triangles.size(); ++primitive) {
+            VoodkaEnhancedTriangleInputV2 camera{};
+            camera.struct_size = sizeof(camera);
+            camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+            VoodkaEnhancedLightingTriangleV1 lighting{};
+            lighting.struct_size = sizeof(lighting);
+            lighting.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+            lighting.material_index = 0;
+            lighting.instance_id = 1;
+            lighting.primitive_id = layer * 2u + primitive + 1u;
+            lighting.geometry_revision = 1;
+            for (size_t corner = 0; corner < 3; ++corner) {
+                const uint32_t vertexIndex = triangles[primitive][corner];
+                const int32_t depth = positions[vertexIndex][2] +
+                    depthOffset;
+                const int64_t scaledX =
+                    static_cast<int64_t>(positions[vertexIndex][0]) * depth /
+                    baseDepth;
+                const int64_t scaledY =
+                    static_cast<int64_t>(positions[vertexIndex][1]) * depth /
+                    baseDepth;
+                if (scaledX < std::numeric_limits<int32_t>::min() ||
+                    scaledX > std::numeric_limits<int32_t>::max() ||
+                    scaledY < std::numeric_limits<int32_t>::min() ||
+                    scaledY > std::numeric_limits<int32_t>::max())
+                    return false;
+                const int32_t cameraX = static_cast<int32_t>(scaledX);
+                const int32_t cameraY = static_cast<int32_t>(scaledY);
+                camera.vertex[corner].camera_x = cameraX;
+                camera.vertex[corner].camera_y = cameraY;
+                camera.vertex[corner].camera_z = depth;
+                lighting.vertex[corner].position_world_m[0] =
+                    static_cast<float>(cameraX);
+                lighting.vertex[corner].position_world_m[1] =
+                    static_cast<float>(cameraY);
+                lighting.vertex[corner].position_world_m[2] =
+                    static_cast<float>(depth);
+                lighting.vertex[corner].normal_world[2] = -1.0f;
             }
-            lighting.vertex[corner].normal_world[2] = -1.0f;
+            vk_enhanced_submit_lighting_triangle_v1(
+                surface.worker.get(), &exact, &renderMaterial, &camera,
+                &lighting);
         }
-        vk_enhanced_submit_lighting_triangle_v1(
-            surface.worker.get(), &exact, &renderMaterial, &camera,
-            &lighting);
     }
     vk_enhanced_end_frame(&surface.frame, surface.worker.get());
     VoodkaEnhancedRendererStats stats{};
@@ -489,6 +529,16 @@ bool renderLightingFrame(
     }
     surface.rgbaChecksum = checksum(
         rgba.pixels, static_cast<size_t>(rgba.row_stride) * rgba.height);
+    if (rgbaCapture) {
+        const size_t packedStride = static_cast<size_t>(rgba.width) * 4u;
+        if (rgba.row_stride < packedStride) return false;
+        rgbaCapture->resize(packedStride * rgba.height);
+        for (uint32_t row = 0; row < rgba.height; ++row)
+            std::memcpy(
+                rgbaCapture->data() + static_cast<size_t>(row) * packedStride,
+                rgba.pixels + static_cast<size_t>(row) * rgba.row_stride,
+                packedStride);
+    }
     if (tileListStats &&
         !vk_enhanced_benchmark_get_lighting_tile_list_stats(tileListStats))
         return false;
@@ -853,6 +903,244 @@ bool measureForwardPlusCrossover(const char* cpu,
     vk_enhanced_set_stats_enabled(0);
     return vk_enhanced_set_lighting_brute_force_for_benchmark(0) != 0 &&
            vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0;
+}
+
+bool measureVisibilityCrossover(const char* cpu,
+                                uint32_t logicalProcessors) {
+    constexpr uint32_t kWarmupPairs = 3;
+    constexpr uint32_t kMeasuredPairs = 15;
+    constexpr std::array<uint32_t, 3> kLayerCounts{4, 8, 16};
+    constexpr std::array<uint32_t, 2> kWorkerCounts{1, 4};
+    constexpr uint32_t kDirectionalLightCount = 8;
+    g_colorSpace = VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT;
+    makePalette();
+    if (!vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) ||
+        !vk_enhanced_set_scene_input_mode_v1(
+            VK_ENHANCED_SCENE_INPUT_MODE_CAMERA))
+        return false;
+    struct StateReset {
+        ~StateReset() {
+            vk_enhanced_set_stats_enabled(0);
+            vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
+        }
+    } stateReset;
+
+    std::vector<uint8_t> texture(256u * 256u, 100);
+    VoodkaEnhancedLightingMaterialV1 material{};
+    material.struct_size = sizeof(material);
+    material.version = VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1;
+    material.shading_model = VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS;
+    material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
+    material.cull_mode = VK_ENHANCED_LIGHTING_CULL_BACK;
+    material.stable_id = 1;
+    material.revision = 1;
+    material.base_color_linear_rgba[0] = 0.8f;
+    material.base_color_linear_rgba[1] = 0.75f;
+    material.base_color_linear_rgba[2] = 0.65f;
+    material.base_color_linear_rgba[3] = 1.0f;
+    material.roughness_factor = 0.7f;
+    material.index_of_refraction = 1.5f;
+    std::vector<VoodkaEnhancedLightingLightV1> lights;
+    lights.reserve(kDirectionalLightCount);
+    for (uint32_t index = 0; index < kDirectionalLightCount; ++index) {
+        VoodkaEnhancedLightingLightV1 light{};
+        light.struct_size = sizeof(light);
+        light.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+        light.type = VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL;
+        light.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+        light.stable_id = static_cast<uint64_t>(index) + 1u;
+        light.revision = 1;
+        light.direction_world[2] = 1.0f;
+        light.color_linear_rgb[0] = 1.0f - 0.04f * index;
+        light.color_linear_rgb[1] = 0.9f;
+        light.color_linear_rgb[2] = 0.8f + 0.02f * index;
+        light.radiometric_value = 2.0f;
+        lights.push_back(light);
+    }
+    VoodkaEnhancedLightingResolveV1 resolve{};
+    resolve.struct_size = sizeof(resolve);
+    resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    resolve.exposure_scale = 1.0f;
+    const std::array<std::array<int32_t, 3>, 4> positions{{
+        {{-240, -160, 128}}, {{240, -160, 128}},
+        {{240, 160, 128}}, {{-240, 160, 128}},
+    }};
+
+    std::puts("cpu,layers,lights,requested_workers,effective_workers,mode,frames,p50_ms,p95_ms,mad_ms,shaded_samples,covered_fragments,visible_fragments,visibility_bytes,checksum");
+    for (const uint32_t layers : kLayerCounts) {
+        for (const uint32_t requestedWorkers : kWorkerCounts) {
+            double configureMilliseconds = 0.0;
+            uint32_t effectiveWorkers = 0;
+            if (!configure(1, requestedWorkers, configureMilliseconds,
+                           effectiveWorkers, VK_ENHANCED_AA_NONE, 0))
+                return false;
+            Surface surface;
+            uint64_t frameId = 1;
+            const auto renderOne = [&](uint32_t mode, double* elapsedMs,
+                                       uint64_t& outputChecksum,
+                                       std::vector<uint8_t>* rgbaCapture) {
+                surface.reset();
+                LARGE_INTEGER start{}, stop{};
+                if (elapsedMs) QueryPerformanceCounter(&start);
+                const bool rendered = renderLightingFrame(
+                    surface, texture.data(), frameId++, material, lights,
+                    resolve, positions, nullptr, mode, layers, rgbaCapture);
+                if (elapsedMs) {
+                    QueryPerformanceCounter(&stop);
+                    *elapsedMs = static_cast<double>(stop.QuadPart -
+                        start.QuadPart) * 1000.0 /
+                        static_cast<double>(g_qpcFrequency.QuadPart);
+                }
+                outputChecksum = surface.rgbaChecksum;
+                return rendered;
+            };
+
+            bool warmupPassed = true;
+            for (uint32_t warmup = 0; warmup < kWarmupPairs; ++warmup) {
+                uint64_t ignored = 0;
+                const bool forwardFirst = (warmup & 1u) == 0;
+                warmupPassed &= renderOne(
+                    forwardFirst
+                        ? VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS
+                        : VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER,
+                    nullptr, ignored, nullptr);
+                warmupPassed &= renderOne(
+                    forwardFirst
+                        ? VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER
+                        : VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS,
+                    nullptr, ignored, nullptr);
+            }
+            if (!warmupPassed) return false;
+
+            std::array<std::vector<double>, 2> times;
+            times[0].reserve(kMeasuredPairs);
+            times[1].reserve(kMeasuredPairs);
+            std::array<uint64_t, 2> expectedChecksums{};
+            std::array<bool, 2> hasExpectedChecksum{};
+            for (uint32_t sample = 0; sample < kMeasuredPairs; ++sample) {
+                std::array<uint64_t, 2> pairChecksums{};
+                const bool forwardFirst = (sample & 1u) == 0;
+                for (uint32_t order = 0; order < 2; ++order) {
+                    const bool forward = (order == 0) == forwardFirst;
+                    const uint32_t mode = forward
+                        ? VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS
+                        : VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER;
+                    const uint32_t modeIndex = forward ? 0u : 1u;
+                    double elapsed = 0.0;
+                    if (!renderOne(mode, &elapsed,
+                                   pairChecksums[modeIndex], nullptr))
+                        return false;
+                    times[modeIndex].push_back(elapsed);
+                    if (!hasExpectedChecksum[modeIndex]) {
+                        expectedChecksums[modeIndex] =
+                            pairChecksums[modeIndex];
+                        hasExpectedChecksum[modeIndex] = true;
+                    } else if (pairChecksums[modeIndex] !=
+                               expectedChecksums[modeIndex]) {
+                        std::fprintf(stderr,
+                            "visibility benchmark output changed: layers=%u workers=%u mode=%u sample=%u\n",
+                            layers, requestedWorkers, mode, sample);
+                        return false;
+                    }
+                }
+            }
+
+            std::array<VoodkaEnhancedRendererStats, 2> rendererStats{};
+            std::array<VoodkaEnhancedVisibilityBufferStatsTestV1, 2>
+                visibilityStats{};
+            std::array<std::vector<uint8_t>, 2> diagnosticPixels;
+            for (uint32_t modeIndex = 0; modeIndex < 2; ++modeIndex) {
+                const uint32_t mode = modeIndex == 0
+                    ? VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS
+                    : VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER;
+                uint64_t ignored = 0;
+                vk_enhanced_set_stats_enabled(1);
+                const bool rendered = renderOne(
+                    mode, nullptr, ignored,
+                    &diagnosticPixels[modeIndex]);
+                const bool statsValid = rendered &&
+                    vk_enhanced_get_last_stats(&rendererStats[modeIndex]) &&
+                    rendererStats[modeIndex].fallback == 0 &&
+                    vk_enhanced_benchmark_get_visibility_buffer_stats(
+                        &visibilityStats[modeIndex]);
+                vk_enhanced_set_stats_enabled(0);
+                if (!statsValid ||
+                    visibilityStats[modeIndex].requested_mode != mode ||
+                    visibilityStats[modeIndex].active_mode != mode ||
+                    visibilityStats[modeIndex].fallback_reason !=
+                        VK_ENHANCED_VISIBILITY_FALLBACK_NONE_TEST)
+                    return false;
+            }
+
+            if (diagnosticPixels[0].size() != diagnosticPixels[1].size())
+                return false;
+            uint64_t absoluteChannelError = 0;
+            uint64_t changedColorChannels = 0;
+            uint32_t maximumChannelError = 0;
+            const uint64_t colorChannelCount =
+                static_cast<uint64_t>(diagnosticPixels[0].size() / 4u) * 3u;
+            for (size_t pixel = 0;
+                 pixel < diagnosticPixels[0].size() / 4u; ++pixel) {
+                for (size_t channel = 0; channel < 3u; ++channel) {
+                    const size_t offset = pixel * 4u + channel;
+                    const uint32_t delta = static_cast<uint32_t>(std::abs(
+                        static_cast<int>(diagnosticPixels[0][offset]) -
+                        static_cast<int>(diagnosticPixels[1][offset])));
+                    absoluteChannelError += delta;
+                    maximumChannelError = std::max(maximumChannelError, delta);
+                    changedColorChannels += delta != 0 ? 1u : 0u;
+                }
+            }
+            const double meanChannelError = colorChannelCount != 0
+                ? static_cast<double>(absoluteChannelError) /
+                    colorChannelCount
+                : 0.0;
+
+            if (rendererStats[1].shaded_samples !=
+                    visibilityStats[1].visible_fragments ||
+                rendererStats[0].shaded_samples <=
+                    rendererStats[1].shaded_samples ||
+                visibilityStats[1].covered_fragments <=
+                    visibilityStats[1].visible_fragments ||
+                visibilityStats[1].visibility_bytes !=
+                    static_cast<uint64_t>(kWidth) * kHeight *
+                        kVisibilityBytesPerSample)
+                return false;
+
+            const double forwardMedian = median(times[0]);
+            const double visibilityMedian = median(times[1]);
+            for (uint32_t modeIndex = 0; modeIndex < 2; ++modeIndex) {
+                const VoodkaEnhancedVisibilityBufferStatsTestV1& stats =
+                    visibilityStats[modeIndex];
+                const double center = median(times[modeIndex]);
+                std::printf("\"%s\",%u,%u,%u,%u,%s,%u,%.4f,%.4f,%.4f,%llu,%llu,%llu,%llu,%016llx\n",
+                    cpu, layers, kDirectionalLightCount, requestedWorkers,
+                    effectiveWorkers,
+                    modeIndex == 0 ? "forward-plus" : "visibility",
+                    kMeasuredPairs, center,
+                    percentile(times[modeIndex], 0.95),
+                    medianAbsoluteDeviation(times[modeIndex], center),
+                    static_cast<unsigned long long>(
+                        rendererStats[modeIndex].shaded_samples),
+                    static_cast<unsigned long long>(stats.covered_fragments),
+                    static_cast<unsigned long long>(stats.visible_fragments),
+                    static_cast<unsigned long long>(stats.visibility_bytes),
+                    static_cast<unsigned long long>(
+                        expectedChecksums[modeIndex]));
+            }
+            std::fprintf(stderr,
+                "L7 visibility crossover layers=%u workers=%u median forward/visibility=%.3f/%.3f ms ratio=%.3f image max/mean-channel-error=%u/%.5f changed=%.3f%%\n",
+                layers, requestedWorkers, forwardMedian, visibilityMedian,
+                forwardMedian > 0.0 ? visibilityMedian / forwardMedian : 0.0,
+                maximumChannelError, meanChannelError,
+                colorChannelCount != 0
+                    ? static_cast<double>(changedColorChannels) * 100.0 /
+                        colorChannelCount
+                    : 0.0);
+        }
+    }
+    return true;
 }
 
 bool configure(uint32_t scale, uint32_t workers, double& setupMilliseconds,
@@ -2514,6 +2802,7 @@ int main(int argc, char** argv) {
     bool outputModes = false;
     bool aaBenchmark = false;
     bool lightingOnly = false;
+    bool visibilityOnly = false;
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
         if (argument == "--palette-only") {
@@ -2564,6 +2853,8 @@ int main(int argc, char** argv) {
             aaBenchmark = true;
         } else if (argument == "--lighting") {
             lightingOnly = true;
+        } else if (argument == "--visibility") {
+            visibilityOnly = true;
         } else if (argument == "--color-space" && i + 1 < argc) {
             const std::string value = argv[++i];
             if (value == "compatibility")
@@ -2578,7 +2869,7 @@ int main(int argc, char** argv) {
             }
         } else {
             std::fprintf(stderr,
-                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--tile-batch 1|2|4|8] [--palette-only|--mip-cache|--trilinear|--anisotropic|--ewa|--simd|--perspective|--tile-sweep|--output-modes|--aa|--lighting]\n");
+                "usage: enhanced_renderer_bench [--color-space compatibility|display|linear] [--tile-batch 1|2|4|8] [--palette-only|--mip-cache|--trilinear|--anisotropic|--ewa|--simd|--perspective|--tile-sweep|--output-modes|--aa|--lighting|--visibility]\n");
             return 2;
         }
     }
@@ -2595,15 +2886,31 @@ int main(int argc, char** argv) {
         cpuBrand(cpu, sizeof(cpu));
         std::fprintf(stderr,
             "Enhanced renderer lighting benchmark: CPU=%s logical=%u build=%s "
-            "lighting=GGX-forward-plus-and-brute-force output=RGBA8-sRGB audio=disabled "
+            "lighting=GGX-forward-plus-and-brute-force-and-visibility output=RGBA8-sRGB audio=disabled "
             "single_light_warmup=5 single_light_frames=31 "
             "crossover_warmup_pairs=3 crossover_pairs=15 workers=1,2,4 "
             "timing=QPC checksum=byte-exact-RGBA\n",
             cpu, systemInfo.dwNumberOfProcessors, buildConfigurationName());
         return measureLightingRenderer(cpu, systemInfo.dwNumberOfProcessors) &&
                measureForwardPlusCrossover(
+                   cpu, systemInfo.dwNumberOfProcessors) &&
+               measureVisibilityCrossover(
                    cpu, systemInfo.dwNumberOfProcessors)
             ? 0 : 1;
+    }
+    if (visibilityOnly) {
+        SYSTEM_INFO systemInfo{};
+        GetSystemInfo(&systemInfo);
+        char cpu[128]{};
+        cpuBrand(cpu, sizeof(cpu));
+        std::fprintf(stderr,
+            "Enhanced renderer visibility benchmark: CPU=%s logical=%u build=%s "
+            "renderer=enhanced-reference material=GGX output=RGBA8-sRGB audio=disabled "
+            "warmup_pairs=3 measured_pairs=15 layers=4,8,16 workers=1,4 "
+            "timing=QPC order=alternating checksum=repeatable-per-mode\n",
+            cpu, systemInfo.dwNumberOfProcessors, buildConfigurationName());
+        return measureVisibilityCrossover(
+            cpu, systemInfo.dwNumberOfProcessors) ? 0 : 1;
     }
     if (paletteOnly) return measurePaletteRebuild() ? 0 : 1;
     if (mipCacheOnly) return measureGeneratedMipCache() ? 0 : 1;

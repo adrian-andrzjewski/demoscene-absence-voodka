@@ -148,6 +148,10 @@ constexpr int32_t kMaximumSafeTriangleCoordinate =
     geometry::kMaximumSafeTriangleCoordinate;
 constexpr size_t kMaximumTileReferences = 8u * 1024u * 1024u;
 constexpr uint64_t kMaximumLightTileIntersectionTests = 8u * 1024u * 1024u;
+constexpr uint32_t kVisibilityFallbackNone = 0;
+constexpr uint32_t kVisibilityFallbackUnsupported = 1;
+constexpr uint32_t kVisibilityFallbackStorage = 2;
+constexpr int64_t kVisibilityRasterSubpixelScale = 256;
 constexpr uint32_t kSmallestSupportedTileSize = 8;
 constexpr size_t kMaximumTileCount =
     ((static_cast<size_t>(kLogicalWidth) * VK_ENHANCED_MAX_SCALE +
@@ -268,6 +272,26 @@ struct LightingHdrSample {
 };
 static_assert(sizeof(LightingHdrSample) == 16);
 
+struct VisibilitySample {
+    uint32_t preparedPrimitiveIndex = std::numeric_limits<uint32_t>::max();
+    uint16_t barycentric1 = 0;
+    uint16_t barycentric2 = 0;
+};
+static_assert(sizeof(VisibilitySample) == 8);
+constexpr uint32_t kVisibilityBarycentricMaxInteger =
+    std::numeric_limits<uint16_t>::max();
+constexpr double kVisibilityBarycentricMax =
+    static_cast<double>(kVisibilityBarycentricMaxInteger);
+
+struct VisibilityBufferStats {
+    uint32_t requestedMode = VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS;
+    uint32_t activeMode = VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS;
+    uint32_t fallbackReason = 0;
+    uint64_t coveredFragments = 0;
+    uint64_t visibleFragments = 0;
+    uint64_t visibilityBytes = 0;
+};
+
 struct TextureSamplingState {
     const uint8_t* pixels = nullptr;
     uint32_t width = 0;
@@ -331,6 +355,8 @@ struct TileRenderStats {
     uint64_t edgeInsideReferences = 0;
     uint64_t coarseRejectedReferences = 0;
     uint64_t coarseRejectedCoverageSamples = 0;
+    uint64_t visibilityCandidates = 0;
+    uint64_t visibilityVisibleSamples = 0;
     uint64_t ewaSamples = 0;
     uint64_t ewaTexelTaps = 0;
     uint64_t ewaFallbackSamples = 0;
@@ -419,6 +445,11 @@ public:
         stats->maximum_lights_per_tile =
             lastLightingTileListStats_.maximumLightsPerTile;
         return 1;
+    }
+
+    uint32_t getVisibilityBufferStatsForBenchmark(
+        VoodkaEnhancedVisibilityBufferStatsTestV1* stats) const {
+        return copyVisibilityBufferStats(stats);
     }
 
     int setTileBatchForBenchmark(uint32_t batchSize) {
@@ -534,6 +565,11 @@ public:
         stats->maximum_lights_per_tile =
             lastLightingTileListStats_.maximumLightsPerTile;
         return 1;
+    }
+
+    uint32_t getVisibilityBufferStatsForTesting(
+        VoodkaEnhancedVisibilityBufferStatsTestV1* stats) const {
+        return copyVisibilityBufferStats(stats);
     }
 
     uint32_t getLightingTileListForPixelForTesting(
@@ -1475,6 +1511,13 @@ public:
         discardPendingLegacySprites();
         sceneFrameContractActive_ = false;
         lightingFrameActive_ = false;
+        requestedLightingOpaqueMode_ =
+            VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS;
+        visibilityBufferActive_ = false;
+        frameVisibilityBufferStats_ = {};
+        frameVisibilityBufferStats_.requestedMode =
+            requestedLightingOpaqueMode_;
+        hasLastVisibilityBufferStats_ = false;
         lightingMaterials_.clear();
         lightingPreparedMaterials_.clear();
         lightingLights_.clear();
@@ -1887,6 +1930,18 @@ public:
                                      lightingInput, 1.0);
     }
 
+    uint32_t setLightingOpaqueModeV1(
+        VoodkaRenderWorkerContext* worker, uint32_t mode) {
+        if (!activeFrame_ || worker != worker_ || lightingFrameActive_ ||
+            !commands_.empty() || !lightingInputs_.empty() ||
+            (mode != VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS &&
+             mode != VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER))
+            return 0;
+        requestedLightingOpaqueMode_ = mode;
+        frameVisibilityBufferStats_.requestedMode = mode;
+        return 1;
+    }
+
     uint32_t setLightingFrameV1(
         VoodkaRenderWorkerContext* worker,
         const VoodkaEnhancedLightingFrameV1* frame,
@@ -1944,6 +1999,13 @@ public:
             storage.lightingHdrSamples, sampleCount);
         storage.refinementHdrSamples = std::max(
             storage.refinementHdrSamples, refinementCount);
+        const bool visibilityRasterSupported =
+            visibilityBufferRasterConfigurationSupported();
+        if (requestedLightingOpaqueMode_ ==
+                VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER &&
+            visibilityRasterSupported)
+            storage.visibilitySamples = std::max(
+                storage.visibilitySamples, sampleCount);
         if (!frameStorageWithinBudget(storage)) return 0;
 
         try {
@@ -1994,6 +2056,10 @@ public:
             }
             lightingHdrSamples_.resize(sampleCount);
             refinementHdrSamples_.resize(refinementCount);
+            if (requestedLightingOpaqueMode_ ==
+                    VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER &&
+                visibilityRasterSupported)
+                visibilitySamples_.resize(sampleCount);
         } catch (...) {
             lightingMaterials_.clear();
             lightingPreparedMaterials_.clear();
@@ -2692,11 +2758,14 @@ public:
                 if (!preparePrimitives() || !prepareDepthSurface()) {
                     fallbackAll();
                 } else {
+                    activateVisibilityBufferMode();
                     applyAnisotropicQualityBudget();
                     frameTileSize_ = tileSizeForCurrentBuild();
                     const auto binStart = statsEnabled_
                         ? RendererClock::now() : RendererClock::time_point{};
                     const bool binsReady = buildTileBins();
+                    if (binsReady)
+                        sortLightingTileReferencesForStableDepthTies();
                     const bool lightingListsReady =
                         binsReady && buildLightingTileLists();
                     if (statsEnabled_)
@@ -2879,9 +2948,12 @@ public:
         hasLastLightingTileListStats_ =
             lightingFrameActive_ &&
             lightingTileListStats_.mode != kLightingTileListModeNone;
+        lastVisibilityBufferStats_ = frameVisibilityBufferStats_;
+        hasLastVisibilityBufferStats_ = lightingFrameActive_;
         activeFrame_ = false;
         sceneFrameContractActive_ = false;
         lightingFrameActive_ = false;
+        visibilityBufferActive_ = false;
         frame_ = nullptr;
         worker_ = nullptr;
         backbuffer_ = nullptr;
@@ -2895,6 +2967,27 @@ public:
     }
 
 private:
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+    uint32_t copyVisibilityBufferStats(
+        VoodkaEnhancedVisibilityBufferStatsTestV1* stats) const {
+        if (!stats || !hasLastVisibilityBufferStats_) return 0;
+        *stats = {};
+        stats->struct_size = sizeof(*stats);
+        stats->version = VK_ENHANCED_VISIBILITY_STATS_TEST_VERSION_1;
+        stats->requested_mode = lastVisibilityBufferStats_.requestedMode;
+        stats->active_mode = lastVisibilityBufferStats_.activeMode;
+        stats->fallback_reason = lastVisibilityBufferStats_.fallbackReason;
+        stats->covered_fragments =
+            lastVisibilityBufferStats_.coveredFragments;
+        stats->visible_fragments =
+            lastVisibilityBufferStats_.visibleFragments;
+        stats->visibility_bytes =
+            lastVisibilityBufferStats_.visibilityBytes;
+        return 1;
+    }
+#endif
+
     struct PendingLegacySprite {
         bool generic = false;
         bool projective = false;
@@ -3796,6 +3889,7 @@ private:
         size_t rgbaOutput = 0;
         size_t rgbaPostFilterScratch = 0;
         size_t depth = 0;
+        size_t visibilitySamples = 0;
         size_t coveragePixelFlags = 0;
         size_t adaptiveCandidateFlags = 0;
         size_t adaptiveCandidateCost = 0;
@@ -3844,6 +3938,7 @@ private:
             rgbaOutput_.capacity(),
             rgbaPostFilterScratch_.capacity(),
             depth_.capacity(),
+            visibilitySamples_.capacity(),
             coveragePixelFlags_.capacity(),
             adaptiveCandidateFlags_.capacity(),
             adaptiveCandidateCost_.capacity(),
@@ -3899,6 +3994,7 @@ private:
             {plan.rgbaOutput, sizeof(uint8_t)},
             {plan.rgbaPostFilterScratch, sizeof(uint8_t)},
             {plan.depth, sizeof(float)},
+            {plan.visibilitySamples, sizeof(VisibilitySample)},
             {plan.coveragePixelFlags, sizeof(uint8_t)},
             {plan.adaptiveCandidateFlags, sizeof(uint8_t)},
             {plan.adaptiveCandidateCost, sizeof(uint32_t)},
@@ -4155,8 +4251,7 @@ private:
 
     bool evaluateLightingRadiance(
         const PreparedPrimitive& primitive, uint32_t tileIndex, double q,
-        int64_t edge0, int64_t edge1, int64_t edge2,
-        double inverseArea, const uint16_t textureLinearQ16[3],
+        const double weights[3], const uint16_t textureLinearQ16[3],
         LightingHdrSample& output) const {
         output = {};
         if (!lightingFrameActive_ || !(q > 0.0) ||
@@ -4172,9 +4267,6 @@ private:
             return false;
         const VoodkaEnhancedLightingMaterialV1& material =
             lightingMaterials_[attributes.materialIndex];
-        const double weights[3]{edge0 * inverseArea,
-                                edge1 * inverseArea,
-                                edge2 * inverseArea};
         const double reciprocalQ = 1.0 / q;
         lightingMath::Vec3d position{};
         lightingMath::Vec3d normal{};
@@ -4379,10 +4471,20 @@ private:
         int64_t edge0, int64_t edge1, int64_t edge2,
         double inverseArea, const uint16_t textureLinearQ16[3],
         LightingHdrSample& hdrOutput, uint16_t* workingOutput) {
-        if (!evaluateLightingRadiance(primitive, tileIndex, q,
-                                      edge0, edge1, edge2,
-                                      inverseArea, textureLinearQ16,
-                                      hdrOutput)) {
+        const double weights[3]{edge0 * inverseArea,
+                                edge1 * inverseArea,
+                                edge2 * inverseArea};
+        return storeLightingSampleWithWeights(
+            primitive, tileIndex, q, weights, textureLinearQ16, hdrOutput,
+            workingOutput);
+    }
+
+    uint8_t storeLightingSampleWithWeights(
+        const PreparedPrimitive& primitive, uint32_t tileIndex, double q,
+        const double weights[3], const uint16_t textureLinearQ16[3],
+        LightingHdrSample& hdrOutput, uint16_t* workingOutput) {
+        if (!evaluateLightingRadiance(primitive, tileIndex, q, weights,
+                                      textureLinearQ16, hdrOutput)) {
             lightingFailure_.store(true, std::memory_order_relaxed);
             hdrOutput = {};
         }
@@ -4654,10 +4756,23 @@ private:
             !(reciprocalDepth > 0.0) || !std::isfinite(reciprocalDepth))
             return;
 
-        const LightingPrimitiveAttributes& attributes =
-            lightingAttributes_[primitive.lightingAttributeIndex];
         const double weight[3]{edge0 * inverseArea, edge1 * inverseArea,
                                edge2 * inverseArea};
+        captureLightingSampleForTestingWithWeights(
+            primitive, pixel, weight, reciprocalDepth);
+    }
+
+    void captureLightingSampleForTestingWithWeights(
+        const PreparedPrimitive& primitive, size_t pixel,
+        const double weight[3], double reciprocalDepth) {
+        if (!testCaptureLightingSamples_ ||
+            primitive.lightingAttributeIndex == kNoLightingInput ||
+            primitive.lightingAttributeIndex >= lightingAttributes_.size() ||
+            pixel >= testLightingSamples_.size() ||
+            !(reciprocalDepth > 0.0) || !std::isfinite(reciprocalDepth))
+            return;
+        const LightingPrimitiveAttributes& attributes =
+            lightingAttributes_[primitive.lightingAttributeIndex];
         VoodkaEnhancedLightingSampleTestV1 sample{};
         for (size_t axis = 0; axis < 3; ++axis) {
             double positionOverDepth = 0.0;
@@ -5297,6 +5412,14 @@ private:
         return true;
     }
 
+    static bool sampleCoveredByTriangle(
+        const TriangleRasterSetup& setup, int64_t edge0,
+        int64_t edge1, int64_t edge2) {
+        return (edge0 > 0 || (edge0 == 0 && (setup.topLeftMask & 1u))) &&
+               (edge1 > 0 || (edge1 == 0 && (setup.topLeftMask & 2u))) &&
+               (edge2 > 0 || (edge2 == 0 && (setup.topLeftMask & 4u)));
+    }
+
     bool shouldParallelizeTiles(uint32_t tileCount) const {
         return tileCount >= 32 && prepared_.size() >= 48 &&
                executor_.workerCount() > 1;
@@ -5481,6 +5604,37 @@ private:
             }
         }
         return true;
+    }
+
+    void sortLightingTileReferencesForStableDepthTies() {
+        if (!lightingFrameActive_ ||
+            !visibilityBufferRasterConfigurationSupported() ||
+            visibilityBufferActive_)
+            return;
+        for (const PreparedPrimitive& primitive : prepared_) {
+            if (primitive.kind != PrimitiveKind::Triangle ||
+                !primitive.depthTest ||
+                primitive.lightingAttributeIndex == kNoLightingInput ||
+                primitive.lightingAttributeIndex >=
+                    lightingAttributes_.size() ||
+                primitive.materialOperation !=
+                    VK_ENHANCED_PROJECTED_MATERIAL_INDEXED)
+                return;
+        }
+        const auto stablePrimitiveId = [this](uint32_t preparedIndex) {
+            return lightingAttributes_[
+                prepared_[preparedIndex].lightingAttributeIndex].primitiveId;
+        };
+        for (uint32_t tile = 0; tile < tilesX_ * tilesY_; ++tile) {
+            const auto begin = refs_.begin() + tileOffsets_[tile];
+            const auto end = refs_.begin() + tileOffsets_[tile + 1u];
+            std::sort(begin, end, [&](uint32_t left, uint32_t right) {
+                const uint64_t leftId = stablePrimitiveId(left);
+                const uint64_t rightId = stablePrimitiveId(right);
+                return leftId < rightId ||
+                    (leftId == rightId && left < right);
+            });
+        }
     }
 
     bool buildLightingTileLists() {
@@ -5804,6 +5958,334 @@ private:
         return true;
     }
 
+    bool visibilityBufferRasterConfigurationSupported() const {
+        return options_.zbuffer && activeAAMode_ == VK_ENHANCED_AA_NONE &&
+               rasterScale_ == 1u;
+    }
+
+    void activateVisibilityBufferMode() {
+        frameVisibilityBufferStats_.requestedMode =
+            requestedLightingOpaqueMode_;
+        frameVisibilityBufferStats_.activeMode =
+            VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS;
+        frameVisibilityBufferStats_.fallbackReason =
+            kVisibilityFallbackNone;
+        frameVisibilityBufferStats_.coveredFragments = 0;
+        frameVisibilityBufferStats_.visibleFragments = 0;
+        frameVisibilityBufferStats_.visibilityBytes = 0;
+        if (requestedLightingOpaqueMode_ !=
+            VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER)
+            return;
+
+        const size_t sampleCount = static_cast<size_t>(width_) * height_;
+        if (!visibilityBufferRasterConfigurationSupported()) {
+            frameVisibilityBufferStats_.fallbackReason =
+                kVisibilityFallbackUnsupported;
+            return;
+        }
+        if (depth_.size() < sampleCount ||
+            visibilitySamples_.size() < sampleCount) {
+            frameVisibilityBufferStats_.fallbackReason =
+                kVisibilityFallbackStorage;
+            return;
+        }
+        if (!lightingFrameActive_ || prepared_.empty() ||
+            prepared_.size() > std::numeric_limits<uint32_t>::max()) {
+            frameVisibilityBufferStats_.fallbackReason =
+                kVisibilityFallbackUnsupported;
+            return;
+        }
+        for (const PreparedPrimitive& primitive : prepared_) {
+            if (primitive.kind != PrimitiveKind::Triangle ||
+                !primitive.depthTest ||
+                primitive.lightingAttributeIndex == kNoLightingInput ||
+                primitive.lightingAttributeIndex >=
+                    lightingAttributes_.size() ||
+                primitive.materialOperation !=
+                    VK_ENHANCED_PROJECTED_MATERIAL_INDEXED) {
+                frameVisibilityBufferStats_.fallbackReason =
+                    kVisibilityFallbackUnsupported;
+                return;
+            }
+        }
+
+        std::fill(visibilitySamples_.begin(),
+                  visibilitySamples_.begin() + sampleCount,
+                  VisibilitySample{});
+        visibilityBufferActive_ = true;
+        frameVisibilityBufferStats_.activeMode =
+            VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER;
+        frameVisibilityBufferStats_.visibilityBytes =
+            static_cast<uint64_t>(sampleCount) *
+            (sizeof(float) + sizeof(VisibilitySample));
+    }
+
+    void rasterVisibilityTriangle(const PreparedPrimitive& primitive,
+                                  uint32_t preparedPrimitiveIndex,
+                                  int tileMinX, int tileMinY,
+                                  int tileMaxX, int tileMaxY,
+                                  TileRenderStats* stats) {
+        TriangleRasterSetup localSetup;
+        const TriangleRasterSetup* setupPointer = nullptr;
+        if (!getTriangleRasterSetup(primitive, localSetup, setupPointer))
+            return;
+        const TriangleRasterSetup& setup = *setupPointer;
+        const int minX = std::max(primitive.minX, tileMinX);
+        const int maxX = std::min(primitive.maxX, tileMaxX);
+        const int minY = std::max(primitive.minY, tileMinY);
+        const int maxY = std::min(primitive.maxY, tileMaxY);
+        if (minX > maxX || minY > maxY || setup.area <= 0) return;
+
+        const ScreenVertex& v0 = primitive.vertex[0];
+        const ScreenVertex& v1 = primitive.vertex[1];
+        const ScreenVertex& v2 = primitive.vertex[2];
+        const double inverseArea = setup.inverseArea;
+        const int64_t startX = static_cast<int64_t>(minX) *
+            kVisibilityRasterSubpixelScale +
+            kVisibilityRasterSubpixelScale / 2;
+        const int64_t startY = static_cast<int64_t>(minY) *
+            kVisibilityRasterSubpixelScale +
+            kVisibilityRasterSubpixelScale / 2;
+        const int64_t stepX0 = setup.edgeStepX[0];
+        const int64_t stepX1 = setup.edgeStepX[1];
+        const int64_t stepX2 = setup.edgeStepX[2];
+        const int64_t stepY0 = setup.edgeStepY[0];
+        const int64_t stepY1 = setup.edgeStepY[1];
+        const int64_t stepY2 = setup.edgeStepY[2];
+        int64_t rowEdge0 = preparedEdgeAtFixedPoint(
+            primitive.vertex, setup, 0, startX, startY);
+        int64_t rowEdge1 = preparedEdgeAtFixedPoint(
+            primitive.vertex, setup, 1, startX, startY);
+        int64_t rowEdge2 = preparedEdgeAtFixedPoint(
+            primitive.vertex, setup, 2, startX, startY);
+        for (int y = minY; y <= maxY; ++y) {
+            int64_t edge0 = rowEdge0;
+            int64_t edge1 = rowEdge1;
+            int64_t edge2 = rowEdge2;
+            for (int x = minX; x <= maxX; ++x) {
+                if (stats) ++stats->coverageTests;
+                if (sampleCoveredByTriangle(setup, edge0, edge1, edge2)) {
+                    if (stats) {
+                        ++stats->coveredSamples;
+                        ++stats->visibilityCandidates;
+                    }
+                    const double weights[3]{
+                        edge0 * inverseArea,
+                        edge1 * inverseArea,
+                        edge2 * inverseArea};
+                    const double q = weights[0] * v0.invDepth +
+                                     weights[1] * v1.invDepth +
+                                     weights[2] * v2.invDepth;
+                    if (q > 0.0 && std::isfinite(q)) {
+                        const size_t pixel =
+                            static_cast<size_t>(y) * pitch_ + x;
+                        const float depth = static_cast<float>(q);
+                        VisibilitySample& current =
+                            visibilitySamples_[pixel];
+                        bool wins = depth > depth_[pixel];
+                        if (!wins && depth == depth_[pixel] &&
+                            current.preparedPrimitiveIndex !=
+                                std::numeric_limits<uint32_t>::max()) {
+                            const LightingPrimitiveAttributes& candidateAttrs =
+                                lightingAttributes_[
+                                    primitive.lightingAttributeIndex];
+                            const PreparedPrimitive& currentPrimitive =
+                                prepared_[current.preparedPrimitiveIndex];
+                            const LightingPrimitiveAttributes& currentAttrs =
+                                lightingAttributes_[
+                                    currentPrimitive.lightingAttributeIndex];
+                            wins = candidateAttrs.primitiveId <
+                                       currentAttrs.primitiveId ||
+                                (candidateAttrs.primitiveId ==
+                                     currentAttrs.primitiveId &&
+                                 preparedPrimitiveIndex <
+                                     current.preparedPrimitiveIndex);
+                        }
+                        if (wins) {
+                            uint32_t barycentric1 = static_cast<uint32_t>(
+                                std::floor(std::clamp(weights[1], 0.0, 1.0) *
+                                           kVisibilityBarycentricMax));
+                            uint32_t barycentric2 = static_cast<uint32_t>(
+                                std::floor(std::clamp(weights[2], 0.0, 1.0) *
+                                           kVisibilityBarycentricMax));
+                            if (barycentric1 + barycentric2 >
+                                kVisibilityBarycentricMaxInteger)
+                                barycentric2 =
+                                    kVisibilityBarycentricMaxInteger -
+                                    barycentric1;
+                            depth_[pixel] = depth;
+                            current.preparedPrimitiveIndex =
+                                preparedPrimitiveIndex;
+                            current.barycentric1 =
+                                static_cast<uint16_t>(barycentric1);
+                            current.barycentric2 =
+                                static_cast<uint16_t>(barycentric2);
+                        }
+                    }
+                }
+                edge0 += stepX0;
+                edge1 += stepX1;
+                edge2 += stepX2;
+            }
+            rowEdge0 += stepY0;
+            rowEdge1 += stepY1;
+            rowEdge2 += stepY2;
+        }
+    }
+
+    void sampleLinearLightingTexture(
+        const PreparedPrimitive& primitive,
+        const TriangleRasterSetup& setup, double q, double uOverQ,
+        double vOverQ, TileRenderStats* stats,
+        uint16_t textureLinearQ16[3]) const {
+        const TriangleAttributePlaneGradients& planes =
+            setup.attributeGradients;
+        PerspectiveUv footprint{};
+        const bool hasFootprint = recoverPerspectiveUv(
+            q, uOverQ, vOverQ,
+            planes.reciprocalDepthDx * rasterScale_,
+            planes.reciprocalDepthDy * rasterScale_,
+            planes.uOverDepthDx * rasterScale_,
+            planes.uOverDepthDy * rasterScale_,
+            planes.vOverDepthDx * rasterScale_,
+            planes.vOverDepthDy * rasterScale_, footprint);
+        const double u = hasFootprint ? footprint.u : uOverQ / q;
+        const double v = hasFootprint ? footprint.v : vOverQ / q;
+        MipLodSelection lod{};
+        const MipLodSelection* selectedLod = nullptr;
+        TextureFootprint textureFootprint{};
+        const TextureFootprint* selectedFootprint = nullptr;
+        const bool hasMips =
+            (primitive.generatedMips &&
+             !primitive.generatedMips->levels.empty()) ||
+            primitive.authoredMipCount > 0;
+        if (hasFootprint && hasMips) {
+            if (primitive.texture.filter == kTextureFilterTrilinear) {
+                const uint32_t maxLevel = primitive.generatedMips
+                    ? static_cast<uint32_t>(
+                          primitive.generatedMips->levels.size())
+                    : primitive.authoredMipCount;
+                lod = selectTrilinearMipLevels(footprint, maxLevel);
+                if (lod.valid) selectedLod = &lod;
+            } else if (primitive.texture.filter ==
+                           kTextureFilterAnisotropic ||
+                       primitive.texture.filter == kTextureFilterEwa) {
+                textureFootprint = analyzeTextureFootprint(footprint);
+                if (textureFootprint.valid)
+                    selectedFootprint = &textureFootprint;
+            }
+        }
+        (void)sampleColorGeneric<VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT>(
+            primitive.texture, u, v, 15, setup.inverseTextureWidth,
+            setup.inverseTextureHeight, stats, primitive.generatedMips,
+            primitive.authoredMips, primitive.authoredMipCount,
+            hasFootprint ? &footprint : nullptr,
+            selectedLod, selectedFootprint, textureLinearQ16);
+    }
+
+    void renderVisibilityTile(uint32_t tile, TileRenderStats* stats) {
+        const uint32_t tileSize = frameTileSize_;
+        const uint32_t tx = tile % tilesX_;
+        const uint32_t ty = tile / tilesX_;
+        const int tileMinX = static_cast<int>(tx * tileSize);
+        const int tileMinY = static_cast<int>(ty * tileSize);
+        const int tileMaxX = std::min(
+            tileMinX + static_cast<int>(tileSize) - 1,
+            static_cast<int>(width_) - 1);
+        const int tileMaxY = std::min(
+            tileMinY + static_cast<int>(tileSize) - 1,
+            static_cast<int>(height_) - 1);
+        for (uint32_t reference = tileOffsets_[tile];
+             reference < tileOffsets_[tile + 1u]; ++reference) {
+            const uint32_t preparedIndex = refs_[reference];
+            if (preparedIndex >= prepared_.size()) continue;
+            rasterVisibilityTriangle(
+                prepared_[preparedIndex], preparedIndex,
+                tileMinX, tileMinY, tileMaxX, tileMaxY, stats);
+        }
+
+        for (int y = tileMinY; y <= tileMaxY; ++y) {
+            for (int x = tileMinX; x <= tileMaxX; ++x) {
+                const size_t pixel = static_cast<size_t>(y) * pitch_ + x;
+                const VisibilitySample& visibility =
+                    visibilitySamples_[pixel];
+                if (visibility.preparedPrimitiveIndex >= prepared_.size())
+                    continue;
+                const PreparedPrimitive& primitive =
+                    prepared_[visibility.preparedPrimitiveIndex];
+                if (primitive.lightingAttributeIndex >=
+                    lightingAttributes_.size()) {
+                    lightingFailure_.store(true, std::memory_order_relaxed);
+                    continue;
+                }
+
+                const double weight1 =
+                    static_cast<double>(visibility.barycentric1) /
+                    kVisibilityBarycentricMax;
+                const double weight2 =
+                    static_cast<double>(visibility.barycentric2) /
+                    kVisibilityBarycentricMax;
+                const double weights[3]{1.0 - weight1 - weight2,
+                                        weight1, weight2};
+                const double q =
+                    weights[0] * primitive.vertex[0].invDepth +
+                    weights[1] * primitive.vertex[1].invDepth +
+                    weights[2] * primitive.vertex[2].invDepth;
+                if (!(q > 0.0) || !std::isfinite(q)) {
+                    lightingFailure_.store(true, std::memory_order_relaxed);
+                    continue;
+                }
+                const double uOverQ =
+                    weights[0] * primitive.vertex[0].uOverDepth +
+                    weights[1] * primitive.vertex[1].uOverDepth +
+                    weights[2] * primitive.vertex[2].uOverDepth;
+                const double vOverQ =
+                    weights[0] * primitive.vertex[0].vOverDepth +
+                    weights[1] * primitive.vertex[1].vOverDepth +
+                    weights[2] * primitive.vertex[2].vOverDepth;
+                TriangleRasterSetup localSetup;
+                const TriangleRasterSetup* setup = nullptr;
+                if (!getTriangleRasterSetup(primitive, localSetup, setup)) {
+                    lightingFailure_.store(true, std::memory_order_relaxed);
+                    continue;
+                }
+                uint16_t textureLinearQ16[3]{};
+                const auto shade = [&]() {
+                    sampleLinearLightingTexture(
+                        primitive, *setup, q, uOverQ, vOverQ, stats,
+                        textureLinearQ16);
+                    const uint32_t tileIndex =
+                        lightingTileForInternalPixel(pixel);
+                    storeLightingSampleWithWeights(
+                        primitive, tileIndex, q, weights,
+                        textureLinearQ16, lightingHdrSamples_[pixel], nullptr);
+                };
+                if (stats) {
+                    const uint64_t ordinal =
+                        stats->materialShadingCalls++;
+                    if ((ordinal & kMaterialTimingSampleMask) == 0) {
+                        const auto shadeStart = RendererClock::now();
+                        shade();
+                        stats->materialShadingSampledNanoseconds +=
+                            elapsedNanoseconds(shadeStart,
+                                               RendererClock::now());
+                        ++stats->materialShadingTimedCalls;
+                    } else {
+                        shade();
+                    }
+                    ++stats->shadedSamples;
+                    ++stats->visibilityVisibleSamples;
+                } else {
+                    shade();
+                }
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING)
+                captureLightingSampleForTestingWithWeights(
+                    primitive, pixel, weights, q);
+#endif
+            }
+        }
+    }
+
     bool rasterizeTiles() {
         const uint32_t tileCount = tilesX_ * tilesY_;
         const bool parallel = shouldParallelizeTiles(tileCount);
@@ -5812,11 +6294,17 @@ private:
         executor_.run(tileCount,
                       [this](uint32_t tile) {
                           if (!statsEnabled_) {
-                              renderTile(tile, nullptr);
+                              if (visibilityBufferActive_)
+                                  renderVisibilityTile(tile, nullptr);
+                              else
+                                  renderTile(tile, nullptr);
                               return;
                           }
                           const auto tileStart = RendererClock::now();
-                          renderTile(tile, &tileStats_[tile]);
+                          if (visibilityBufferActive_)
+                              renderVisibilityTile(tile, &tileStats_[tile]);
+                          else
+                              renderTile(tile, &tileStats_[tile]);
                           tileStats_[tile].rasterWorkerNanoseconds =
                               elapsedNanoseconds(tileStart,
                                                  RendererClock::now());
@@ -5851,6 +6339,10 @@ private:
                 frameAAStats_.refinement_requested +=
                     tile.refinementRequested;
                 frameAAStats_.refinement_granted += tile.refinementGranted;
+                frameVisibilityBufferStats_.coveredFragments +=
+                    tile.visibilityCandidates;
+                frameVisibilityBufferStats_.visibleFragments +=
+                    tile.visibilityVisibleSamples;
                 if (tile.materialShadingTimedCalls != 0) {
                     const uint64_t samplingNs =
                         tile.materialShadingSampledNanoseconds *
@@ -7506,11 +7998,9 @@ private:
                 candidateGroupsX * candidateGroupsY * 4u, stats))
             return;
         const double inverseArea = setup.inverseArea;
-        const auto sampleCovered = [topLeftMask = setup.topLeftMask](
+        const auto sampleCovered = [&setup](
             int64_t e0, int64_t e1, int64_t e2) {
-            return (e0 > 0 || (e0 == 0 && (topLeftMask & 1u))) &&
-                   (e1 > 0 || (e1 == 0 && (topLeftMask & 2u))) &&
-                   (e2 > 0 || (e2 == 0 && (topLeftMask & 4u)));
+            return sampleCoveredByTriangle(setup, e0, e1, e2);
         };
         // A fixed rotated-grid 4x pattern distributes samples across the
         // logical pixel instead of using the corners of a regular 2x2 grid.
@@ -7855,11 +8345,9 @@ private:
         const int64_t stepX0 = setup.edgeStepX[0];
         const int64_t stepX1 = setup.edgeStepX[1];
         const int64_t stepX2 = setup.edgeStepX[2];
-        const auto sampleCovered = [topLeftMask = setup.topLeftMask](
+        const auto sampleCovered = [&setup](
             int64_t e0, int64_t e1, int64_t e2) {
-            return (e0 > 0 || (e0 == 0 && (topLeftMask & 1u))) &&
-                   (e1 > 0 || (e1 == 0 && (topLeftMask & 2u))) &&
-                   (e2 > 0 || (e2 == 0 && (topLeftMask & 4u)));
+            return sampleCoveredByTriangle(setup, e0, e1, e2);
         };
 
         const double invArea = setup.inverseArea;
@@ -8749,6 +9237,12 @@ private:
     LightingTileListStats lightingTileListStats_{};
     LightingTileListStats lastLightingTileListStats_{};
     bool hasLastLightingTileListStats_ = false;
+    uint32_t requestedLightingOpaqueMode_ =
+        VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS;
+    bool visibilityBufferActive_ = false;
+    bool hasLastVisibilityBufferStats_ = false;
+    VisibilityBufferStats frameVisibilityBufferStats_{};
+    VisibilityBufferStats lastVisibilityBufferStats_{};
     std::vector<VoodkaWaterSurfaceCommandV1> waterCommands_;
     bool waterSubmitted_ = false;
     std::vector<PreparedPrimitive> prepared_;
@@ -8766,6 +9260,7 @@ private:
     bool pendingSpriteFailure_ = false;
     std::vector<uint8_t> rgbaPostFilterScratch_;
     std::vector<float> depth_;
+    std::vector<VisibilitySample> visibilitySamples_;
     std::vector<uint8_t> coveragePixelFlags_;
     std::vector<uint8_t> adaptiveCandidateFlags_;
     std::vector<uint32_t> adaptiveCandidateCost_;
@@ -8976,6 +9471,11 @@ extern "C" uint32_t vk_enhanced_benchmark_get_lighting_tile_list_stats(
     return g_renderer.getLightingTileListStatsForBenchmark(stats);
 }
 
+extern "C" uint32_t vk_enhanced_benchmark_get_visibility_buffer_stats(
+    VoodkaEnhancedVisibilityBufferStatsTestV1* stats) {
+    return g_renderer.getVisibilityBufferStatsForBenchmark(stats);
+}
+
 extern "C" int vk_enhanced_set_lighting_brute_force_for_benchmark(
     int enabled) {
     return g_renderer.setLightingBruteForceForBenchmark(enabled);
@@ -9052,6 +9552,11 @@ extern "C" int vk_enhanced_test_capture_lighting_samples(int enabled) {
 extern "C" uint32_t vk_enhanced_test_get_lighting_tile_list_stats(
     VoodkaEnhancedLightingTileListStatsTestV1* stats) {
     return g_renderer.getLightingTileListStatsForTesting(stats);
+}
+
+extern "C" uint32_t vk_enhanced_test_get_visibility_buffer_stats(
+    VoodkaEnhancedVisibilityBufferStatsTestV1* stats) {
+    return g_renderer.getVisibilityBufferStatsForTesting(stats);
 }
 
 extern "C" uint32_t vk_enhanced_test_get_lighting_tile_list_for_pixel(
@@ -9272,6 +9777,11 @@ extern "C" uint32_t vk_enhanced_set_lighting_frame_v1(
     const VoodkaEnhancedLightingFrameV1* frame,
     const VoodkaEnhancedLightingResolveV1* resolve) {
     return g_renderer.setLightingFrameV1(worker, frame, resolve);
+}
+
+extern "C" uint32_t vk_enhanced_set_lighting_opaque_mode_v1(
+    VoodkaRenderWorkerContext* worker, uint32_t mode) {
+    return g_renderer.setLightingOpaqueModeV1(worker, mode);
 }
 
 extern "C" uint32_t vk_enhanced_prepare_p2_world_normals_v1(

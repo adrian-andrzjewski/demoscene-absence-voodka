@@ -2686,6 +2686,408 @@ bool testForwardPlusPointAndSpotLighting() {
     return true;
 }
 
+bool testVisibilityBufferLighting() {
+    RendererStatsScope statsScope;
+    setGrayPalette();
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    const VoodkaEnhancedCameraProjectionV1 projection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        VK_RENDER_SCENE_P1, 0,
+        100.0, 100.0, 160.0, 100.0,
+        1.0, 0.0, 1.0, 1000.0};
+    struct StateReset {
+        ~StateReset() {
+            vk_enhanced_test_capture_lighting_samples(0);
+            vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
+        }
+    } stateReset;
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0 &&
+                   vk_enhanced_configure_aa_v1(&aaConfig) != 0 &&
+                   vk_enhanced_configure(&config) != 0 &&
+                   vk_enhanced_set_scene_input_mode_v1(
+                       VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) != 0 &&
+                   vk_enhanced_test_capture_lighting_samples(1) != 0,
+               "visibility-buffer configuration",
+               "renderer, output, or sample capture configuration failed"))
+        return false;
+
+    constexpr uint32_t kLayers = 8;
+    constexpr uint8_t kTextureIndex = 30;
+    constexpr size_t kExpectedVisibilityBytesPerSample = sizeof(float) +
+        sizeof(uint32_t) + 2u * sizeof(uint16_t);
+    constexpr double kBarycentricQuantizationMaximum =
+        static_cast<double>(std::numeric_limits<uint16_t>::max());
+    const std::vector<uint8_t> texture(256u * 256u, kTextureIndex);
+    VoodkaEnhancedLightingMaterialV1 material{};
+    material.struct_size = sizeof(material);
+    material.version = VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1;
+    material.shading_model = VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS;
+    material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
+    material.cull_mode = VK_ENHANCED_LIGHTING_CULL_BACK;
+    material.stable_id = 1;
+    material.revision = 1;
+    material.base_color_linear_rgba[0] = 0.8f;
+    material.base_color_linear_rgba[1] = 0.7f;
+    material.base_color_linear_rgba[2] = 0.6f;
+    material.base_color_linear_rgba[3] = 1.0f;
+    material.metallic_factor = 0.2f;
+    material.roughness_factor = 0.6f;
+    material.index_of_refraction = 1.5f;
+    VoodkaEnhancedLightingLightV1 ambient{};
+    ambient.struct_size = sizeof(ambient);
+    ambient.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+    ambient.type = VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE;
+    ambient.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+    ambient.stable_id = 1;
+    ambient.revision = 1;
+    ambient.color_linear_rgb[0] = 1.0f;
+    ambient.color_linear_rgb[1] = 1.0f;
+    ambient.color_linear_rgb[2] = 1.0f;
+    ambient.radiometric_value = 0.6f;
+
+    VoodkaEnhancedLightingFrameV1 lightingFrame{};
+    lightingFrame.struct_size = sizeof(lightingFrame);
+    lightingFrame.version = VK_ENHANCED_LIGHTING_FRAME_VERSION_1;
+    lightingFrame.coordinate_system =
+        VK_ENHANCED_LIGHTING_COORD_RH_Y_UP_POSITIVE_Z_FORWARD;
+    lightingFrame.world_unit = VK_ENHANCED_LIGHTING_WORLD_UNIT_METER;
+    lightingFrame.radiometry = VK_ENHANCED_LIGHTING_RADIOMETRY_SI;
+    lightingFrame.material_count = 1;
+    lightingFrame.light_count = 1;
+    lightingFrame.scene_revision = 1;
+    lightingFrame.lighting_revision = 1;
+    lightingFrame.materials = &material;
+    lightingFrame.materials_byte_length = sizeof(material);
+    lightingFrame.lights = &ambient;
+    lightingFrame.lights_byte_length = sizeof(ambient);
+    lightingFrame.depth.struct_size = sizeof(lightingFrame.depth);
+    lightingFrame.depth.version = VK_ENHANCED_LIGHTING_DEPTH_VERSION_1;
+    lightingFrame.depth.space =
+        VK_ENHANCED_LIGHTING_DEPTH_CAMERA_VIEW_METERS;
+    lightingFrame.depth.compare =
+        VK_ENHANCED_LIGHTING_DEPTH_COMPARE_LESS_STABLE_ID;
+    lightingFrame.depth.near_m = 0.1f;
+    lightingFrame.depth.far_m = 1000.0f;
+    VoodkaEnhancedLightingResolveV1 resolve{};
+    resolve.struct_size = sizeof(resolve);
+    resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    resolve.exposure_scale = 1.0f;
+
+    Surface surface(0);
+    VoodkaRenderMaterial renderMaterial{};
+    renderMaterial.texture0 = texture.data();
+    VoodkaRenderTriangle exact{};
+    exact.material_index = 0;
+    exact.flags = 1;
+    const auto render = [&](uint32_t mode, uint64_t frameId,
+                            std::vector<uint8_t>& output,
+                            VoodkaEnhancedRendererStats& rendererStats,
+                            VoodkaEnhancedVisibilityBufferStatsTestV1& modeStats) {
+        if (vk_enhanced_begin_scene_input_frame_v1(
+                &surface.frame, surface.worker.get(), &projection) != 2 ||
+            !vk_enhanced_set_lighting_opaque_mode_v1(
+                surface.worker.get(), mode))
+            return false;
+        lightingFrame.frame_id = frameId;
+        if (!vk_enhanced_set_lighting_frame_v1(
+                surface.worker.get(), &lightingFrame, &resolve))
+            return false;
+        for (uint32_t layer = 0; layer < kLayers; ++layer) {
+            const int32_t depth =
+                static_cast<int32_t>((kLayers - layer) * 100u + 100u);
+            const std::array<std::array<int32_t, 2>, 3> screen{{
+                {{40, 30}}, {{280, 30}}, {{160, 170}},
+            }};
+            VoodkaEnhancedTriangleInputV2 camera{};
+            camera.struct_size = sizeof(camera);
+            camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+            VoodkaEnhancedLightingTriangleV1 lighting{};
+            lighting.struct_size = sizeof(lighting);
+            lighting.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+            lighting.material_index = 0;
+            lighting.instance_id = layer + 1u;
+            lighting.primitive_id = layer + 1u;
+            lighting.geometry_revision = 1;
+            for (uint32_t vertex = 0; vertex < 3; ++vertex) {
+                const int32_t cameraX =
+                    (screen[vertex][0] - 160) * depth / 100;
+                const int32_t cameraY =
+                    (screen[vertex][1] - 100) * depth / 100;
+                camera.vertex[vertex].camera_x = cameraX;
+                camera.vertex[vertex].camera_y = cameraY;
+                camera.vertex[vertex].camera_z = depth;
+                lighting.vertex[vertex].position_world_m[0] =
+                    static_cast<float>(cameraX) * 0.5f;
+                lighting.vertex[vertex].position_world_m[1] =
+                    static_cast<float>(cameraY) * 0.5f;
+                lighting.vertex[vertex].position_world_m[2] =
+                    static_cast<float>(depth);
+                lighting.vertex[vertex].normal_world[2] = -1.0f;
+            }
+            vk_enhanced_submit_lighting_triangle_v1(
+                surface.worker.get(), &exact, &renderMaterial, &camera,
+                &lighting);
+        }
+        vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+        VoodkaEnhancedRgbaFrameV1 rgba{};
+        if (!vk_enhanced_get_last_stats(&rendererStats) ||
+            rendererStats.fallback != 0 ||
+            !vk_enhanced_test_get_visibility_buffer_stats(&modeStats) ||
+            !vk_enhanced_take_rgba_frame(&rgba) || !rgba.pixels ||
+            rgba.width != kWidth || rgba.height != kHeight ||
+            rgba.format != VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB ||
+            !surface.guardsIntact())
+            return false;
+        output.assign(rgba.pixels, rgba.pixels +
+            static_cast<size_t>(rgba.row_stride) * rgba.height);
+        if (mode == VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER &&
+            !writeLightingChartCapture(rgba))
+            return false;
+        return true;
+    };
+
+    std::vector<uint8_t> forwardOutput;
+    std::vector<uint8_t> visibilityOutput;
+    VoodkaEnhancedRendererStats forwardStats{};
+    VoodkaEnhancedRendererStats visibilityStats{};
+    VoodkaEnhancedVisibilityBufferStatsTestV1 forwardModeStats{};
+    VoodkaEnhancedVisibilityBufferStatsTestV1 visibilityModeStats{};
+    if (!check(render(VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS, 1,
+                      forwardOutput, forwardStats, forwardModeStats),
+               "visibility-buffer forward reference",
+               "the forward-plus overdraw reference frame failed") ||
+        !check(render(VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER, 2,
+                      visibilityOutput, visibilityStats,
+                      visibilityModeStats),
+               "visibility-buffer frame",
+               "the depth-tested visibility frame failed"))
+        return false;
+    if (!check(forwardModeStats.requested_mode ==
+                       VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS &&
+                   forwardModeStats.active_mode ==
+                       VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS &&
+                   visibilityModeStats.requested_mode ==
+                       VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER &&
+                   visibilityModeStats.active_mode ==
+                       VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER &&
+                   visibilityModeStats.fallback_reason ==
+                       VK_ENHANCED_VISIBILITY_FALLBACK_NONE_TEST &&
+                   visibilityModeStats.visibility_bytes ==
+                       static_cast<uint64_t>(kWidth) * kHeight *
+                           kExpectedVisibilityBytesPerSample,
+               "visibility-buffer selection and footprint",
+               "the mode did not activate with its 12-byte/sample layout"))
+        return false;
+    if (!check(forwardOutput.size() == visibilityOutput.size() &&
+                   std::equal(forwardOutput.begin(), forwardOutput.end(),
+                              visibilityOutput.begin()),
+               "visibility-buffer output parity",
+               "constant opaque material resolve changed across raster modes"))
+        return false;
+    if (!check(visibilityStats.shaded_samples ==
+                       visibilityModeStats.visible_fragments &&
+                   visibilityModeStats.covered_fragments >
+                       visibilityModeStats.visible_fragments &&
+                   forwardStats.shaded_samples >
+                       visibilityStats.shaded_samples &&
+                   forwardStats.indexed_texel_reads >
+                       visibilityStats.indexed_texel_reads,
+               "visibility-buffer hidden-fragment work",
+               "visible-only material work did not reduce hidden samples"))
+        return false;
+
+    VoodkaEnhancedLightingSampleTestV1 sample{};
+    if (!check(vk_enhanced_test_get_lighting_sample(160, 100, &sample) != 0 &&
+                   sample.primitive_id == kLayers,
+               "visibility-buffer identity",
+               "the nearest surface did not retain its primitive identity"))
+        return false;
+    const double screenX[3]{40.0, 280.0, 160.0};
+    const double screenY[3]{30.0, 30.0, 170.0};
+    const double worldX[3]{-120.0, 120.0, 0.0};
+    const double worldY[3]{-70.0, -70.0, 70.0};
+    const double worldZ[3]{200.0, 200.0, 200.0};
+    const double pixelX = 160.5;
+    const double pixelY = 100.5;
+    const double area = (screenX[1] - screenX[0]) *
+                            (screenY[2] - screenY[0]) -
+                        (screenY[1] - screenY[0]) *
+                            (screenX[2] - screenX[0]);
+    const double lambda1 =
+        ((pixelX - screenX[0]) * (screenY[2] - screenY[0]) -
+         (pixelY - screenY[0]) * (screenX[2] - screenX[0])) / area;
+    const double lambda2 =
+        ((screenX[1] - screenX[0]) * (pixelY - screenY[0]) -
+         (screenY[1] - screenY[0]) * (pixelX - screenX[0])) / area;
+    const double lambda[3]{1.0 - lambda1 - lambda2, lambda1, lambda2};
+    const double expected[3]{
+        lambda[0] * worldX[0] + lambda[1] * worldX[1] +
+            lambda[2] * worldX[2],
+        lambda[0] * worldY[0] + lambda[1] * worldY[1] +
+            lambda[2] * worldY[2],
+        lambda[0] * worldZ[0] + lambda[1] * worldZ[1] +
+            lambda[2] * worldZ[2]};
+    const double quantizationBound[3]{
+        (std::abs(worldX[1] - worldX[0]) +
+         std::abs(worldX[2] - worldX[0])) /
+            kBarycentricQuantizationMaximum,
+        (std::abs(worldY[1] - worldY[0]) +
+         std::abs(worldY[2] - worldY[0])) /
+            kBarycentricQuantizationMaximum,
+        (std::abs(worldZ[1] - worldZ[0]) +
+         std::abs(worldZ[2] - worldZ[0])) /
+            kBarycentricQuantizationMaximum};
+    for (uint32_t axis = 0; axis < 3; ++axis) {
+        const double floatBound = 2.0 *
+            std::numeric_limits<float>::epsilon() *
+            std::max(1.0, std::abs(expected[axis]));
+        if (!check(std::abs(sample.position_world_m[axis] -
+                            static_cast<float>(expected[axis])) <=
+                       quantizationBound[axis] + floatBound,
+                   "visibility-buffer perspective interpolation",
+                   "R16 barycentrics exceeded the full-float error bound"))
+            return false;
+    }
+
+    const auto renderEqualDepthPair = [&](uint32_t mode,
+                                          bool reverseSubmission,
+                                          bool addUnsupportedTriangle,
+                                          uint64_t frameId,
+                                          uint32_t expectedActiveMode,
+                                          uint32_t expectedFallbackReason,
+                                          VoodkaEnhancedLightingSampleTestV1& center) {
+        if (vk_enhanced_begin_scene_input_frame_v1(
+                &surface.frame, surface.worker.get(), &projection) != 2 ||
+            !vk_enhanced_set_lighting_opaque_mode_v1(
+                surface.worker.get(), mode))
+            return false;
+        lightingFrame.frame_id = frameId;
+        if (!vk_enhanced_set_lighting_frame_v1(
+                surface.worker.get(), &lightingFrame, &resolve))
+            return false;
+        const uint64_t primitiveIds[2]{
+            reverseSubmission ? 20u : 10u,
+            reverseSubmission ? 10u : 20u};
+        const std::array<std::array<int32_t, 2>, 3> screen{{
+            {{40, 30}}, {{280, 30}}, {{160, 170}},
+        }};
+        for (uint32_t primitive = 0; primitive < 2; ++primitive) {
+            VoodkaEnhancedTriangleInputV2 camera{};
+            camera.struct_size = sizeof(camera);
+            camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+            VoodkaEnhancedLightingTriangleV1 lighting{};
+            lighting.struct_size = sizeof(lighting);
+            lighting.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+            lighting.material_index = 0;
+            lighting.instance_id = primitiveIds[primitive];
+            lighting.primitive_id = primitiveIds[primitive];
+            lighting.geometry_revision = 1;
+            for (uint32_t vertex = 0; vertex < 3; ++vertex) {
+                const int32_t depth = 200;
+                const int32_t cameraX =
+                    (screen[vertex][0] - 160) * depth / 100;
+                const int32_t cameraY =
+                    (screen[vertex][1] - 100) * depth / 100;
+                camera.vertex[vertex].camera_x = cameraX;
+                camera.vertex[vertex].camera_y = cameraY;
+                camera.vertex[vertex].camera_z = depth;
+                lighting.vertex[vertex].position_world_m[0] =
+                    static_cast<float>(cameraX) * 0.5f;
+                lighting.vertex[vertex].position_world_m[1] =
+                    static_cast<float>(cameraY) * 0.5f;
+                lighting.vertex[vertex].position_world_m[2] =
+                    static_cast<float>(depth);
+                lighting.vertex[vertex].normal_world[2] = -1.0f;
+            }
+            vk_enhanced_submit_lighting_triangle_v1(
+                surface.worker.get(), &exact, &renderMaterial, &camera,
+                &lighting);
+        }
+        if (addUnsupportedTriangle) {
+            VoodkaEnhancedTriangleInputV2 camera{};
+            camera.struct_size = sizeof(camera);
+            camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+            for (uint32_t vertex = 0; vertex < 3; ++vertex) {
+                camera.vertex[vertex].camera_x =
+                    (screen[vertex][0] - 160) * 2;
+                camera.vertex[vertex].camera_y =
+                    (screen[vertex][1] - 100) * 2;
+                camera.vertex[vertex].camera_z = 200;
+            }
+            vk_enhanced_submit_triangle_v3(
+                surface.worker.get(), &exact, &renderMaterial, &camera);
+        }
+        vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+        VoodkaEnhancedRendererStats stats{};
+        VoodkaEnhancedVisibilityBufferStatsTestV1 visibilityStats{};
+        const bool gotStats = vk_enhanced_get_last_stats(&stats) != 0;
+        const bool gotVisibilityStats =
+            vk_enhanced_test_get_visibility_buffer_stats(&visibilityStats) != 0;
+        const bool gotCenter =
+            vk_enhanced_test_get_lighting_sample(160, 100, &center) != 0;
+        const bool valid = gotStats && stats.fallback == 0 &&
+            gotVisibilityStats && visibilityStats.requested_mode == mode &&
+            visibilityStats.active_mode == expectedActiveMode &&
+            visibilityStats.fallback_reason == expectedFallbackReason &&
+            gotCenter;
+        if (!valid)
+            std::fprintf(stderr,
+                "visibility tie diagnostic requested=%u active=%u reason=%u stats=%u fallback=%llu center=%u expected_active=%u expected_reason=%u\n",
+                mode, visibilityStats.active_mode,
+                visibilityStats.fallback_reason, gotStats,
+                static_cast<unsigned long long>(stats.fallback), gotCenter,
+                expectedActiveMode, expectedFallbackReason);
+        return valid;
+    };
+    bool stableTieWinner = true;
+    uint64_t tieFrameId = 10;
+    for (const uint32_t mode : {
+             VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS,
+             VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER}) {
+        for (const bool reverseSubmission : {false, true}) {
+            VoodkaEnhancedLightingSampleTestV1 tieSample{};
+            stableTieWinner &= renderEqualDepthPair(
+                mode, reverseSubmission, false, tieFrameId++, mode,
+                VK_ENHANCED_VISIBILITY_FALLBACK_NONE_TEST, tieSample) &&
+                tieSample.primitive_id == 10u;
+        }
+    }
+    if (!check(stableTieWinner,
+               "visibility-buffer stable depth tie",
+               "equal-depth output changed with submit order or raster mode"))
+        return false;
+    VoodkaEnhancedLightingSampleTestV1 unsupportedSample{};
+    if (!check(renderEqualDepthPair(
+                       VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER,
+                       false, true, tieFrameId++,
+                       VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS,
+                       VK_ENHANCED_VISIBILITY_FALLBACK_UNSUPPORTED_TEST,
+                       unsupportedSample),
+               "visibility-buffer unsupported-frame fallback",
+               "mixed primitive frame did not stay on the forward-plus path"))
+        return false;
+    std::printf("[enhanced_renderer] L7 visibility buffer: candidates=%llu visible=%llu saved texture reads=%llu bytes=%llu; R16 interpolation bound passed\n",
+        static_cast<unsigned long long>(
+            visibilityModeStats.covered_fragments),
+        static_cast<unsigned long long>(
+            visibilityModeStats.visible_fragments),
+        static_cast<unsigned long long>(
+            forwardStats.indexed_texel_reads -
+            visibilityStats.indexed_texel_reads),
+        static_cast<unsigned long long>(visibilityModeStats.visibility_bytes));
+    return true;
+}
+
 bool testLinearHdrDirectionalAaMode(uint32_t mode) {
     RendererStatsScope statsScope;
     setGrayPalette();
@@ -2898,7 +3300,8 @@ bool runSceneDepthSelfTests() {
            testP2TorusMeshAttributeAdapter() &&
            testPerspectiveLightingAttributes() &&
            testLinearHdrDirectionalLighting() &&
-           testForwardPlusPointAndSpotLighting();
+           testForwardPlusPointAndSpotLighting() &&
+           testVisibilityBufferLighting();
 }
 
 bool runLightingAaSelfTests() {

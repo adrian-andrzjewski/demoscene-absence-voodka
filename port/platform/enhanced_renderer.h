@@ -863,6 +863,16 @@ void vk_enhanced_submit_lighting_triangle_v1(
     const VoodkaRenderMaterial* material,
     const VoodkaEnhancedTriangleInputV2* camera_input,
     const VoodkaEnhancedLightingTriangleV1* lighting_input);
+enum {
+    VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS = 0,
+    VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER = 1,
+};
+/* Selects the opaque lighting path for the current frame before its lighting
+ * snapshot or geometry is submitted. Forward-plus is the default. The
+ * visibility mode is accepted only for depth-tested, single-sample opaque
+ * lighting triangles; unsupported frames safely use forward-plus. */
+uint32_t vk_enhanced_set_lighting_opaque_mode_v1(
+    VoodkaRenderWorkerContext* worker, uint32_t mode);
 /* Opt-in linear HDR material resolve. The renderer validates and copies the
  * frame arrays and resolve controls before any geometry is submitted. L5
  * supports opaque materials and one unshadowed directional light. */
@@ -924,10 +934,29 @@ typedef struct VoodkaEnhancedLightingTileListStatsTestV1 {
     uint32_t maximum_lights_per_tile;
     uint32_t reserved;
 } VoodkaEnhancedLightingTileListStatsTestV1;
+enum {
+    VK_ENHANCED_VISIBILITY_STATS_TEST_VERSION_1 = 1,
+    VK_ENHANCED_VISIBILITY_FALLBACK_NONE_TEST = 0,
+    VK_ENHANCED_VISIBILITY_FALLBACK_UNSUPPORTED_TEST = 1,
+    VK_ENHANCED_VISIBILITY_FALLBACK_STORAGE_TEST = 2,
+};
+typedef struct VoodkaEnhancedVisibilityBufferStatsTestV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t requested_mode;
+    uint32_t active_mode;
+    uint32_t fallback_reason;
+    uint32_t reserved;
+    uint64_t covered_fragments;
+    uint64_t visible_fragments;
+    uint64_t visibility_bytes;
+} VoodkaEnhancedVisibilityBufferStatsTestV1;
 #if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 extern "C" {
 uint32_t vk_enhanced_benchmark_get_lighting_tile_list_stats(
     VoodkaEnhancedLightingTileListStatsTestV1* stats);
+uint32_t vk_enhanced_benchmark_get_visibility_buffer_stats(
+    VoodkaEnhancedVisibilityBufferStatsTestV1* stats);
 int vk_enhanced_set_lighting_brute_force_for_benchmark(int enabled);
 }
 #endif
@@ -954,6 +983,8 @@ extern "C" {
 int vk_enhanced_test_capture_lighting_samples(int enabled);
 uint32_t vk_enhanced_test_get_lighting_tile_list_stats(
     VoodkaEnhancedLightingTileListStatsTestV1* stats);
+uint32_t vk_enhanced_test_get_visibility_buffer_stats(
+    VoodkaEnhancedVisibilityBufferStatsTestV1* stats);
 uint32_t vk_enhanced_test_get_lighting_tile_list_for_pixel(
     uint32_t x, uint32_t y, uint32_t* light_indices,
     uint32_t light_index_capacity, uint32_t* light_count);
@@ -966,6 +997,7 @@ uint32_t vk_enhanced_test_get_lighting_radiance(
 static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
                        position_world_m) == 8);
 static_assert(sizeof(VoodkaEnhancedLightingTileListStatsTestV1) == 48);
+static_assert(sizeof(VoodkaEnhancedVisibilityBufferStatsTestV1) == 48);
 static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
                        normal_world) == 20);
 static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
