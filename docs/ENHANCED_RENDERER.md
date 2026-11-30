@@ -108,6 +108,20 @@ intervals, renderer stage sums, audio underruns, effective worker counts, and
 CPU identity. Both scripts record executable and input-fixture SHA-256 values.
 Aggregate material-worker CPU time is reported separately from frame wall time.
 
+Validate the complete P2 scene with live pacing and audio using:
+
+```powershell
+.\port\tools\validate\p2_lighting_live_scene.ps1 `
+  -OutputDirectory .\port\build\Release\p2-lighting-live-run-1 `
+  -Workers 4
+```
+
+This live capture checks the camera-light profile, full P2 ModPos window,
+renderer fallback counters, audio underruns, monotone timeline data, and
+per-presentation timing. Its frame stream is not a deterministic replay or an
+endpoint-audible sync oracle. The six-run results and open quality gates are
+recorded in [the lighting and shadow architecture, §12.19](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1219-l15-full-p2-camera-light-playback-with-audio).
+
 ## Per-scene backend and fallback capabilities
 
 | Scene | Geometry/effect path in the reference executable | Material behavior | Lighting/shadow profile | Failure behavior |
