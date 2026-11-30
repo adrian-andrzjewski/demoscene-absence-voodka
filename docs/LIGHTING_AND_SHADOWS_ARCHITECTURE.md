@@ -298,8 +298,13 @@ minimum-distance regularizer: point/spot attenuation is
 shadow penumbra estimation. A nonzero finite range uses the smooth window
 `w = max(1 - (d / range)^4, 0)^2`, multiplied into attenuation; zero range
 means no finite cutoff. The window is an explicit renderer policy, not physical
-attenuation. Radiometric values are W/m^2 for ambient irradiance, W/(m^2 sr)
-for directional/area radiance, and W/sr for point/spot radiant intensity.
+attenuation. Ambient and directional delta-light values are irradiance in
+W/m^2; directional light stores the coefficient integrated over its delta
+solid angle. Rectangle emitters store radiance in W/(m^2 sr), integrated over
+their subtended solid angle. Point and spot values are radiant intensity in
+W/sr and combine with the inverse-square geometry term in 1/m^2. Thus direct
+directional shading uses `L_o = f_r * E_i * max(N dot L, 0) * visibility`,
+while rectangle shading integrates `f_r * L_i * cos(theta)` over solid angle.
 Spot response uses `mu = clamp((cos_theta - outer_cos) /
 (inner_cos - outer_cos), 0, 1)` and `mu^2 (3 - 2 mu)`, where `cos_theta` is the
 dot product of emission direction and source-to-receiver direction. Rectangle

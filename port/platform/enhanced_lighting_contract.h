@@ -361,9 +361,11 @@ typedef struct VoodkaEnhancedTemporalLightingStatsV1 {
  * outside it attenuation remains inverse-square; inside it uses the radius
  * squared denominator. range_m zero means no finite cutoff; otherwise apply
  * w = max(1 - (d/range)^4, 0)^2 as a smooth range window. radiometric_value
- * units are W/m^2
- * for ambient irradiance, W/(m^2 sr) for directional/area radiance, and W/sr
- * for point/spot radiant intensity. A local source radius is in meters. */
+ * units are W/m^2 for ambient irradiance and directional delta-light
+ * irradiance, W/(m^2 sr) for rectangle radiance, and W/sr for point/spot
+ * radiant intensity. Directional radiometric_value is integrated over its
+ * delta solid angle; it is not finite-angle radiance. A local source radius
+ * is in meters. */
 typedef struct VoodkaEnhancedLightingLightV1 {
     uint32_t struct_size;
     uint32_t version;
