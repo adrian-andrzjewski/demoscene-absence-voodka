@@ -1,4 +1,4 @@
-#include "p2_lighting_profile.h"
+#include "scene_lighting_profiles.h"
 
 #include "../render/demo_scene_ids.h"
 #include "scene_geometry_policy.h"
@@ -51,6 +51,13 @@ constexpr float kPreviewExposureScale = 1.0f;
 constexpr float kDepthBiasMeters = 0.02f;
 constexpr float kDepthSlopeBiasScale = 1.0f;
 constexpr float kMaximumDepthBiasMeters = 0.5f;
+constexpr uint64_t kCameraGeometryStableIdBase = 0x43414d0000000000ull;
+constexpr std::array<float, 3> kCameraGeometryAmbientColorLinear{
+    0.68f, 0.78f, 1.0f};
+constexpr std::array<float, 3> kCameraGeometryLightColorLinear{
+    1.0f, 0.9f, 0.74f};
+constexpr float kCameraGeometryLightIntensityWattsPerSteradian = 4.0f;
+constexpr float kCameraGeometryAmbientIrradianceWattsPerSquareMeter = 2.0f;
 
 uint64_t stableIdBase(uint32_t sceneId) {
     return sceneId == VK_RENDER_SCENE_P2 ? kP2StableIdBase : kP5StableIdBase;
@@ -63,6 +70,13 @@ bool isLitSurfaceSlot(uint32_t sceneId, uint32_t slot) {
     return sceneId == VK_RENDER_SCENE_P5 &&
            slot >= kP5FirstSurfaceTextureSlot &&
            slot <= kP5LastSurfaceTextureSlot;
+}
+
+bool isCameraGeometryScene(uint32_t sceneId) {
+    return sceneId == VK_RENDER_SCENE_P1 ||
+           sceneId == VK_RENDER_SCENE_P3 ||
+           sceneId == VK_RENDER_SCENE_P4 ||
+           sceneId == VK_RENDER_SCENE_P8;
 }
 
 VoodkaEnhancedLightingMaterialV1 makeMaterial(uint32_t sceneId,
@@ -196,6 +210,107 @@ bool buildCameraLightPreviewFrameV1(
 }
 
 } // namespace
+
+bool buildCameraGeometrySourcePreviewFrameV1(
+    uint32_t sceneId, uint32_t materialCount, uint64_t frameId,
+    float nearDepthMeters, float farDepthMeters,
+    CameraGeometrySourcePreviewFrameV1& output) {
+    if (!isCameraGeometryScene(sceneId) || materialCount == 0 ||
+        materialCount > output.materials.size() || frameId == 0 ||
+        !std::isfinite(nearDepthMeters) ||
+        !std::isfinite(farDepthMeters) || !(nearDepthMeters > 0.0f) ||
+        !(farDepthMeters > nearDepthMeters))
+        return false;
+
+    output = {};
+    for (uint32_t index = 0; index < materialCount; ++index) {
+        VoodkaEnhancedLightingMaterialV1& material = output.materials[index];
+        material.struct_size = sizeof(material);
+        material.version = VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1;
+        material.shading_model =
+            VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS;
+        material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
+        material.cull_mode = VK_ENHANCED_LIGHTING_CULL_NONE;
+        material.stable_id = kCameraGeometryStableIdBase +
+                             static_cast<uint64_t>(sceneId) * 256u + index;
+        material.revision = 1;
+        std::fill_n(material.base_color_linear_rgba, 4, 1.0f);
+        material.roughness_factor = kSurfaceRoughness;
+        material.index_of_refraction = kSurfaceIndexOfRefraction;
+    }
+
+    VoodkaEnhancedLightingLightV1& ambient = output.lights[0];
+    ambient.struct_size = sizeof(ambient);
+    ambient.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+    ambient.type = VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE;
+    ambient.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+    ambient.stable_id = kCameraGeometryStableIdBase +
+                        static_cast<uint64_t>(sceneId) * 256u + 0x80u;
+    ambient.revision = 1;
+    std::copy(kCameraGeometryAmbientColorLinear.begin(),
+              kCameraGeometryAmbientColorLinear.end(),
+              ambient.color_linear_rgb);
+    ambient.radiometric_value =
+        kCameraGeometryAmbientIrradianceWattsPerSquareMeter;
+
+    VoodkaEnhancedLightingLightV1& cameraLight = output.lights[1];
+    cameraLight.struct_size = sizeof(cameraLight);
+    cameraLight.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+    cameraLight.type = VK_ENHANCED_LIGHTING_LIGHT_POINT;
+    cameraLight.mobility = VK_ENHANCED_LIGHTING_MOBILITY_DYNAMIC;
+    cameraLight.casts_shadow = 0;
+    cameraLight.stable_id = kCameraGeometryStableIdBase +
+                            static_cast<uint64_t>(sceneId) * 256u + 0x81u;
+    cameraLight.revision = 1;
+    std::copy(kCameraGeometryLightColorLinear.begin(),
+              kCameraGeometryLightColorLinear.end(),
+              cameraLight.color_linear_rgb);
+    cameraLight.radiometric_value =
+        kCameraGeometryLightIntensityWattsPerSteradian;
+    cameraLight.range_m = kCameraLightRangeMeters;
+    cameraLight.source_radius_m = kCameraLightSourceRadiusMeters;
+
+    VoodkaEnhancedLightingFrameV1& frame = output.frame;
+    frame.struct_size = sizeof(frame);
+    frame.version = VK_ENHANCED_LIGHTING_FRAME_VERSION_1;
+    frame.coordinate_system =
+        VK_ENHANCED_LIGHTING_COORD_RH_Y_UP_POSITIVE_Z_FORWARD;
+    frame.world_unit = VK_ENHANCED_LIGHTING_WORLD_UNIT_METER;
+    frame.radiometry = VK_ENHANCED_LIGHTING_RADIOMETRY_SI;
+    frame.material_count = materialCount;
+    frame.light_count = static_cast<uint32_t>(output.lights.size());
+    frame.frame_id = frameId;
+    frame.scene_revision = sceneId;
+    frame.lighting_revision = 1;
+    frame.materials = output.materials.data();
+    frame.materials_byte_length = sizeof(output.materials);
+    frame.lights = output.lights.data();
+    frame.lights_byte_length = sizeof(output.lights);
+    frame.depth.struct_size = sizeof(frame.depth);
+    frame.depth.version = VK_ENHANCED_LIGHTING_DEPTH_VERSION_1;
+    frame.depth.space = VK_ENHANCED_LIGHTING_DEPTH_CAMERA_VIEW_METERS;
+    frame.depth.compare =
+        VK_ENHANCED_LIGHTING_DEPTH_COMPARE_LESS_STABLE_ID;
+    frame.depth.near_m = nearDepthMeters;
+    frame.depth.far_m = farDepthMeters;
+    frame.depth.constant_bias_m = kDepthBiasMeters;
+    frame.depth.slope_bias_scale = kDepthSlopeBiasScale;
+    frame.depth.max_bias_m = kMaximumDepthBiasMeters;
+
+    VoodkaEnhancedLightingResolveV1& resolve = output.resolve;
+    resolve.struct_size = sizeof(resolve);
+    resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    resolve.camera_position_world_m[0] = 0.0f;
+    resolve.camera_position_world_m[1] = 0.0f;
+    resolve.camera_position_world_m[2] = 0.0f;
+    resolve.exposure_scale = kPreviewExposureScale;
+
+    return vk_enhanced_lighting_validate_frame_v1(&frame) ==
+               VK_ENHANCED_LIGHTING_VALID &&
+           vk_enhanced_lighting_validate_resolve_v1(&resolve) ==
+               VK_ENHANCED_LIGHTING_VALID;
+}
 
 bool buildP2DaylightPreviewFrameV1(
     uint32_t textureSlotCount, uint64_t frameId,

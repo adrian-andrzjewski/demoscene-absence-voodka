@@ -18,7 +18,7 @@
 #include "enhanced_generated_mip_cache.h"
 #include "enhanced_generated_mip_builder.h"
 #include "enhanced_scene_frame_contract.h"
-#include "../demo/voodka/reference/p2_lighting_profile.h"
+#include "../demo/voodka/reference/scene_lighting_profiles.h"
 #include "../engine/core/memory/engine_memory_abi.h"
 #include "../engine/core/render/area_light_math.h"
 #include "../engine/core/render/ambient_occlusion.h"
@@ -1645,6 +1645,13 @@ public:
             projection->center_y, projection->near_depth,
             projection->far_depth);
         cameraProjectionActive_ = true;
+        if (sceneLightingProfile_ ==
+            VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW) {
+            sceneLightingProfileActivationFailed_ =
+                !activateCameraGeometrySourcePreviewV1(
+                    worker, *projection, nextSceneFrameId());
+            if (sceneLightingProfileActivationFailed_) fallbackAll();
+        }
         return 2;
     }
 
@@ -1741,7 +1748,9 @@ public:
              profile !=
                  VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW &&
              profile !=
-                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW))
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW &&
+             profile !=
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW))
             return 0;
         if (profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) {
             VoodkaEnhancedShadowSettingsV1 defaults{};
@@ -1758,11 +1767,15 @@ public:
                 return 0;
             sceneLightingProfile_ = profile;
             sceneLightingProfileActivationFailed_ = false;
+            cameraGeometryLightingFrameId_ = 0;
+            cameraDepthScaleToMeters_ = 1.0;
             return 1;
         }
         if (options_.renderer != VK_ENHANCED_RENDERER_TILED ||
             options_.color_space != VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT ||
-            outputMode_ != VK_ENHANCED_OUTPUT_RGBA8)
+            outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 ||
+            (profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
+             sceneInputMode_ != VK_ENHANCED_SCENE_INPUT_MODE_CAMERA))
             return 0;
         /* A camera-coincident point source has no useful opaque shadow query:
          * every visible receiver is unobstructed along its camera ray. */
@@ -1821,12 +1834,17 @@ public:
             paletteRgb6.size(), paletteQuantizer_.paletteEpoch(), outputMode_);
         sceneFrameContractActive_ = true;
         sceneLightingProfileActivationFailed_ = false;
+        const bool sharedCameraSourceProfile =
+            sceneLightingProfile_ ==
+            VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW;
         if ((sceneId == VK_RENDER_SCENE_P2 &&
-             sceneLightingProfile_ ==
-                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW) ||
+             (sharedCameraSourceProfile ||
+              sceneLightingProfile_ ==
+                  VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW)) ||
             (sceneId == VK_RENDER_SCENE_P5 &&
-             sceneLightingProfile_ ==
-                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW)) {
+             (sharedCameraSourceProfile ||
+              sceneLightingProfile_ ==
+                  VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW))) {
             sceneLightingProfileActivationFailed_ =
                 !activateVrWorldCameraLightPreviewV1(
                     worker, textureCount, sceneId,
@@ -1854,6 +1872,39 @@ public:
             return false;
         return setLightingFrameV1(worker, &profileFrame.frame,
                                   &profileFrame.resolve) != 0;
+    }
+
+    bool activateCameraGeometrySourcePreviewV1(
+        VoodkaRenderWorkerContext* worker,
+        const VoodkaEnhancedCameraProjectionV1& projection,
+        uint64_t frameId) {
+        if (!worker || !projectedSceneProfile_ ||
+            projection.scene_id != projectedSceneProfile_->scene_id ||
+            (projection.scene_id != VK_RENDER_SCENE_P1 &&
+             projection.scene_id != VK_RENDER_SCENE_P3 &&
+             projection.scene_id != VK_RENDER_SCENE_P4 &&
+             projection.scene_id != VK_RENDER_SCENE_P8))
+            return false;
+        constexpr double sourceUnitsToMeters =
+            1.0 / sceneLighting::kCameraGeometrySourceUnitsPerMeterV1;
+        const double nearMeters = projection.near_depth * sourceUnitsToMeters;
+        const double farMeters = projection.far_depth * sourceUnitsToMeters;
+        if (!std::isfinite(nearMeters) || !std::isfinite(farMeters) ||
+            !(nearMeters > 0.0) || !(farMeters > nearMeters) ||
+            farMeters > std::numeric_limits<float>::max())
+            return false;
+        sceneLighting::CameraGeometrySourcePreviewFrameV1 profileFrame{};
+        if (!sceneLighting::buildCameraGeometrySourcePreviewFrameV1(
+                projection.scene_id,
+                projectedSceneProfile_->material_count, frameId,
+                static_cast<float>(nearMeters), static_cast<float>(farMeters),
+                profileFrame) ||
+            !setLightingFrameV1(worker, &profileFrame.frame,
+                                &profileFrame.resolve))
+            return false;
+        cameraDepthScaleToMeters_ = sourceUnitsToMeters;
+        cameraGeometryLightingFrameId_ = frameId;
+        return true;
     }
 
     int beginFrameWithQualityBudget(VoodkaRenderFrameContext* frame,
@@ -1948,6 +1999,8 @@ public:
         cameraProjectionActive_ = false;
         cameraDepthScale_ = 1.0;
         cameraDepthOffset_ = kProjectionDepthOffset;
+        cameraGeometryLightingFrameId_ = 0;
+        cameraDepthScaleToMeters_ = 1.0;
         cameraProjection_ = sceneGeometry::makeVoodkaReferenceProjection(
             frame->width, frame->height);
         hasLastTimingStats_ = false;
@@ -3822,6 +3875,41 @@ public:
             command.samplerState.filter = VK_ENHANCED_FILTER_NEAREST;
             command.secondarySamplerState.filter = VK_ENHANCED_FILTER_NEAREST;
         }
+        if (sceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
+            !fallback_) {
+            VoodkaEnhancedCameraTriangleInputV2 cameraInput{};
+            cameraInput.struct_size = sizeof(cameraInput);
+            cameraInput.version = VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2;
+            for (size_t vertex = 0; vertex < 3; ++vertex) {
+                const VoodkaEnhancedCameraVertexInputV1& source =
+                    input->vertex[vertex];
+                VoodkaEnhancedCameraVertexInputV2& target =
+                    cameraInput.vertex[vertex];
+                target.camera_x = source.camera_x;
+                target.camera_y = source.camera_y;
+                target.camera_z = source.camera_z;
+                target.uv0_u =
+                    static_cast<double>(source.uv0_8_8 & 0xffffu) / 256.0;
+                target.uv0_v =
+                    static_cast<double>(source.uv0_8_8 >> 16) / 256.0;
+                target.uv1_u =
+                    static_cast<double>(source.uv1_8_8 & 0xffffu) / 256.0;
+                target.uv1_v =
+                    static_cast<double>(source.uv1_8_8 >> 16) / 256.0;
+            }
+            LightingCommandInput lightingCommand{};
+            uint32_t lightingInputIndex = kNoLightingInput;
+            if (!buildCameraSourceLightingCommandV1(
+                    *exactTriangle, cameraInput, lightingCommand) ||
+                !appendLightingCommandInput(lightingCommand,
+                                            lightingInputIndex)) {
+                fallbackAll();
+                drawExact(command);
+                return;
+            }
+            command.lightingInputIndex = lightingInputIndex;
+        }
         submit(command);
     }
 
@@ -3896,7 +3984,114 @@ public:
             command.samplerState.filter = VK_ENHANCED_FILTER_NEAREST;
             command.secondarySamplerState.filter = VK_ENHANCED_FILTER_NEAREST;
         }
+        if (sceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
+            !fallback_) {
+            LightingCommandInput lightingCommand{};
+            uint32_t lightingInputIndex = kNoLightingInput;
+            if (!buildCameraSourceLightingCommandV1(
+                    *exactTriangle, *input, lightingCommand) ||
+                !appendLightingCommandInput(lightingCommand,
+                                            lightingInputIndex)) {
+                fallbackAll();
+                drawExact(command);
+                return;
+            }
+            command.lightingInputIndex = lightingInputIndex;
+        }
         submit(command);
+    }
+
+    bool buildCameraSourceLightingCommandV1(
+        const VoodkaRenderTriangle& exactTriangle,
+        const VoodkaEnhancedCameraTriangleInputV2& input,
+        LightingCommandInput& output) const {
+        if (!lightingFrameActive_ || cameraGeometryLightingFrameId_ == 0 ||
+            exactTriangle.material_index >= lightingMaterials_.size() ||
+            !(cameraDepthScaleToMeters_ > 0.0) ||
+            !std::isfinite(cameraDepthScaleToMeters_))
+            return false;
+
+        output = {};
+        output.cameraDepthScaleToMeters = cameraDepthScaleToMeters_;
+        VoodkaEnhancedLightingTriangleV1& triangle = output.triangle;
+        triangle.struct_size = sizeof(triangle);
+        triangle.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+        triangle.material_index = exactTriangle.material_index;
+        const uint32_t sceneId = cameraProjectionProfile_.scene_id;
+        triangle.instance_id = (static_cast<uint64_t>(sceneId) << 32u) | 1u;
+        triangle.primitive_id = (static_cast<uint64_t>(sceneId) << 48u) |
+            (static_cast<uint64_t>(exactTriangle.draw_sequence) + 1u);
+        triangle.geometry_revision = cameraGeometryLightingFrameId_;
+
+        double position[3][3]{};
+        for (size_t corner = 0; corner < 3; ++corner) {
+            const VoodkaEnhancedCameraVertexInputV2& source =
+                input.vertex[corner];
+            double viewDepth = 0.0;
+            if (!std::isfinite(source.camera_x) ||
+                !std::isfinite(source.camera_y) ||
+                !std::isfinite(source.camera_z) ||
+                !cameraDepthToViewDepth(source.camera_z, viewDepth) ||
+                !std::isfinite(source.uv0_u) ||
+                !std::isfinite(source.uv0_v) ||
+                !std::isfinite(source.uv1_u) ||
+                !std::isfinite(source.uv1_v))
+                return false;
+            position[corner][0] =
+                source.camera_x * cameraDepthScaleToMeters_;
+            position[corner][1] =
+                source.camera_y * cameraDepthScaleToMeters_;
+            position[corner][2] = viewDepth * cameraDepthScaleToMeters_;
+            VoodkaEnhancedLightingVertexV1& target = triangle.vertex[corner];
+            for (size_t axis = 0; axis < 3; ++axis) {
+                if (!std::isfinite(position[corner][axis]) ||
+                    std::abs(position[corner][axis]) >
+                        VK_ENHANCED_LIGHTING_MAX_WORLD_METERS)
+                    return false;
+                target.position_world_m[axis] =
+                    static_cast<float>(position[corner][axis]);
+            }
+            target.uv0[0] = static_cast<float>(source.uv0_u);
+            target.uv0[1] = static_cast<float>(source.uv0_v);
+            target.uv1[0] = static_cast<float>(source.uv1_u);
+            target.uv1[1] = static_cast<float>(source.uv1_v);
+        }
+
+        const double edgeA[3]{
+            position[1][0] - position[0][0],
+            position[1][1] - position[0][1],
+            position[1][2] - position[0][2]};
+        const double edgeB[3]{
+            position[2][0] - position[0][0],
+            position[2][1] - position[0][1],
+            position[2][2] - position[0][2]};
+        double normal[3]{
+            edgeA[1] * edgeB[2] - edgeA[2] * edgeB[1],
+            edgeA[2] * edgeB[0] - edgeA[0] * edgeB[2],
+            edgeA[0] * edgeB[1] - edgeA[1] * edgeB[0]};
+        const double normalLength = std::sqrt(
+            normal[0] * normal[0] + normal[1] * normal[1] +
+            normal[2] * normal[2]);
+        if (!(normalLength > 0.0) || !std::isfinite(normalLength))
+            return false;
+        const double center[3]{
+            (position[0][0] + position[1][0] + position[2][0]) / 3.0,
+            (position[0][1] + position[1][1] + position[2][1]) / 3.0,
+            (position[0][2] + position[1][2] + position[2][2]) / 3.0};
+        if (normal[0] * -center[0] + normal[1] * -center[1] +
+                normal[2] * -center[2] < 0.0) {
+            for (double& component : normal) component = -component;
+        }
+        for (double& component : normal) component /= normalLength;
+        for (VoodkaEnhancedLightingVertexV1& vertex : triangle.vertex) {
+            for (size_t axis = 0; axis < 3; ++axis)
+                vertex.normal_world[axis] = static_cast<float>(normal[axis]);
+        }
+        return vk_enhanced_lighting_validate_triangle_v1(
+                   &triangle,
+                   static_cast<uint32_t>(lightingMaterials_.size())) ==
+               VK_ENHANCED_LIGHTING_VALID;
     }
 
     void submitTriangleV1(VoodkaRenderWorkerContext* worker,
@@ -7493,6 +7688,12 @@ private:
                                         uint32_t commandIndex) {
         if (!cameraProjectionActive_ || !projectedSceneProfile_)
             return false;
+        const LightingCommandInput* lightingCommand = nullptr;
+        if (command.lightingInputIndex != kNoLightingInput) {
+            if (command.lightingInputIndex >= lightingInputs_.size())
+                return false;
+            lightingCommand = &lightingInputs_[command.lightingInputIndex];
+        }
         const uint32_t materialIndex = command.exactTriangle.material_index;
         if (materialIndex >= projectedSceneProfile_->material_count)
             return false;
@@ -7542,6 +7743,22 @@ private:
             double viewDepth = 0.0;
             if (!cameraDepthToViewDepth(cameraZ, viewDepth)) return false;
             first[i] = {cameraX, cameraY, viewDepth, u0, v0, u1, v1};
+            if (lightingCommand) {
+                const VoodkaEnhancedLightingVertexV1& lightingVertex =
+                    lightingCommand->triangle.vertex[i];
+                for (size_t axis = 0; axis < 3; ++axis) {
+                    first[i].positionWorld[axis] =
+                        lightingVertex.position_world_m[axis];
+                    first[i].normalWorld[axis] =
+                        lightingVertex.normal_world[axis];
+                    first[i].tangentWorld[axis] =
+                        lightingVertex.tangent_world_handedness[axis];
+                }
+                first[i].tangentHandedness =
+                    lightingVertex.tangent_world_handedness[3];
+                first[i].mappingU = lightingVertex.uv0[0];
+                first[i].mappingV = lightingVertex.uv0[1];
+            }
             const uint32_t outcode = clipOutcode(first[i], cameraProjection_);
             unionOutcode |= outcode;
             commonOutcode &= outcode;
@@ -7580,24 +7797,48 @@ private:
             return count < 3;
 
         ScreenVertex polygon[geometry::kClipVertexCapacity]{};
+        LightingAttributeVertex lightingPolygon[
+            geometry::kClipVertexCapacity]{};
         for (size_t i = 0; i < count; ++i) {
             if (!projectClipVertex(input[i], cameraProjection_, rasterScale_,
                                    polygon[i]))
                 return false;
+            if (lightingCommand) {
+                for (size_t axis = 0; axis < 3; ++axis) {
+                    lightingPolygon[i].positionOverDepth[axis] =
+                        input[i].positionWorld[axis] * polygon[i].invDepth;
+                    lightingPolygon[i].normalOverDepth[axis] =
+                        input[i].normalWorld[axis] * polygon[i].invDepth;
+                    lightingPolygon[i].tangentOverDepth[axis] =
+                        input[i].tangentWorld[axis] * polygon[i].invDepth;
+                }
+                lightingPolygon[i].tangentHandednessOverDepth =
+                    input[i].tangentHandedness * polygon[i].invDepth;
+                lightingPolygon[i].mappingUOverDepth =
+                    input[i].mappingU * polygon[i].invDepth;
+                lightingPolygon[i].mappingVOverDepth =
+                    input[i].mappingV * polygon[i].invDepth;
+            }
         }
         clipProjectionTimer.stop();
         OptionalStageTimer setupTimer(
             statsEnabled_, frameGeometryProfile_.triangle_setup_wall_ns);
-        return prepareProjectedPolygon(command, commandIndex, polygon, count,
-                                       hasSecondary, true);
+        return prepareProjectedPolygon(
+            command, commandIndex, polygon, count, hasSecondary, true,
+            lightingCommand ? lightingPolygon : nullptr, lightingCommand);
     }
 
     bool prepareProjectedPolygon(const Command& command,
                                  uint32_t commandIndex,
                                  const ScreenVertex* polygon, size_t count,
-                                 bool hasSecondary, bool depthTest) {
+                                 bool hasSecondary, bool depthTest,
+                                 const LightingAttributeVertex* lightingPolygon =
+                                     nullptr,
+                                 const LightingCommandInput* lightingCommand =
+                                     nullptr) {
         if (!polygon || count < 3 ||
-            count > geometry::kMaximumClipOutputVertices)
+            count > geometry::kMaximumClipOutputVertices ||
+            ((lightingPolygon == nullptr) != (lightingCommand == nullptr)))
             return false;
 
         PreparedPrimitive primitive{};
@@ -7639,12 +7880,42 @@ private:
             primitive.shade = 15;
             primitive.materialOperation = command.materialOperation;
             primitive.depthTest = depthTest;
+            LightingPrimitiveAttributes lightingAttributes{};
+            int64_t orientationArea = 0;
+            if (lightingCommand) {
+                const size_t fanIndex[3]{0, i, i + 1};
+                for (size_t vertex = 0; vertex < 3; ++vertex)
+                    lightingAttributes.vertex[vertex] =
+                        lightingPolygon[fanIndex[vertex]];
+                lightingAttributes.cameraDepthScaleToMeters =
+                    lightingCommand->cameraDepthScaleToMeters;
+                lightingAttributes.materialIndex =
+                    lightingCommand->triangle.material_index;
+                lightingAttributes.instanceId =
+                    lightingCommand->triangle.instance_id;
+                lightingAttributes.primitiveId =
+                    lightingCommand->triangle.primitive_id;
+                lightingAttributes.geometryRevision =
+                    lightingCommand->triangle.geometry_revision;
+                orientationArea = edgeFunction(
+                    primitive.vertex[0], primitive.vertex[1],
+                    primitive.vertex[2].x, primitive.vertex[2].y);
+            }
             const TriangleBoundsResult bounds = setTriangleBounds(primitive);
             if (bounds == TriangleBoundsResult::AllocationFailure ||
                 bounds == TriangleBoundsResult::ArithmeticFailure)
                 return false;
             if (bounds == TriangleBoundsResult::Culled) continue;
-            if (!appendPrepared(primitive)) return false;
+            if (lightingCommand) {
+                if (orientationArea < 0)
+                    std::swap(lightingAttributes.vertex[1],
+                              lightingAttributes.vertex[2]);
+                if (!appendPreparedWithLighting(primitive,
+                                                lightingAttributes))
+                    return false;
+            } else if (!appendPrepared(primitive)) {
+                return false;
+            }
         }
         return true;
     }
@@ -11842,6 +12113,8 @@ private:
                                                      kLogicalHeight);
     double cameraDepthScale_ = 1.0;
     double cameraDepthOffset_ = kProjectionDepthOffset;
+    double cameraDepthScaleToMeters_ = 1.0;
+    uint64_t cameraGeometryLightingFrameId_ = 0;
     uint64_t sceneFrameId_ = 0;
     VoodkaRenderFrameContext* frame_ = nullptr;
     VoodkaRenderWorkerContext* worker_ = nullptr;

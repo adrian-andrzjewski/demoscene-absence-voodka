@@ -8,7 +8,7 @@
 #include "lighting_math.h"
 #include "surface_mapping_math.h"
 #include "enhanced_shadow_map.h"
-#include "../../demo/voodka/reference/p2_lighting_profile.h"
+#include "../../demo/voodka/reference/scene_lighting_profiles.h"
 #include "../../platform/enhanced_lighting_contract.h"
 
 #include <algorithm>
@@ -28,7 +28,7 @@
 namespace voodka::test::enhanced_renderer {
 namespace {
 namespace lighting = voodka::render::lighting;
-namespace p2LightingProfile =
+namespace sceneLightingProfile =
     voodka::demo::reference::lighting_profile;
 // BEGIN unchanged scene-depth test bodies
 bool testFloatingSceneTransformAndCameraInput() {
@@ -1489,12 +1489,12 @@ bool testP2ProductionLightingProfileRouting() {
     setGrayPalette();
     constexpr std::array<float, 3> cameraPositionA{-10.0f, 2.0f, 30.0f};
     constexpr std::array<float, 3> cameraPositionB{4.0f, 1.5f, 18.0f};
-    p2LightingProfile::P2DaylightPreviewFrameV1 profileFrameA{};
-    p2LightingProfile::P2DaylightPreviewFrameV1 profileFrameB{};
-    if (!check(p2LightingProfile::buildP2DaylightPreviewFrameV1(
+    sceneLightingProfile::P2DaylightPreviewFrameV1 profileFrameA{};
+    sceneLightingProfile::P2DaylightPreviewFrameV1 profileFrameB{};
+    if (!check(sceneLightingProfile::buildP2DaylightPreviewFrameV1(
                    VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY, 1,
                    cameraPositionA.data(), profileFrameA) &&
-                   p2LightingProfile::buildP2DaylightPreviewFrameV1(
+                   sceneLightingProfile::buildP2DaylightPreviewFrameV1(
                        VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY, 2,
                        cameraPositionB.data(), profileFrameB),
                "P2 camera light frame builder",
@@ -1527,12 +1527,49 @@ bool testP2ProductionLightingProfileRouting() {
                "the dynamic point emitter did not track camera position or enabled redundant on-axis shadows"))
         return false;
 
-    p2LightingProfile::VrWorldCameraLightPreviewFrameV1 p5ProfileFrame{};
-    if (!check(p2LightingProfile::buildP5CameraLightPreviewFrameV1(
+    sceneLightingProfile::VrWorldCameraLightPreviewFrameV1 p5ProfileFrame{};
+    if (!check(sceneLightingProfile::buildP5CameraLightPreviewFrameV1(
                    VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY, 3,
                    cameraPositionA.data(), p5ProfileFrame),
                "P5 camera light frame builder",
                "the P5 camera-light preview frame was rejected"))
+        return false;
+
+    constexpr uint32_t cameraScenes[]{
+        VK_RENDER_SCENE_P1, VK_RENDER_SCENE_P3,
+        VK_RENDER_SCENE_P4, VK_RENDER_SCENE_P8};
+    constexpr uint32_t cameraMaterialCounts[]{1, 1, 4, 2};
+    for (size_t scene = 0; scene < std::size(cameraScenes); ++scene) {
+        sceneLightingProfile::CameraGeometrySourcePreviewFrameV1 frame{};
+        if (!check(sceneLightingProfile::buildCameraGeometrySourcePreviewFrameV1(
+                       cameraScenes[scene], cameraMaterialCounts[scene], 4,
+                       0.001f, 262.144f, frame) &&
+                       frame.frame.material_count ==
+                           cameraMaterialCounts[scene] &&
+                       frame.frame.light_count == 2 &&
+                       frame.frame.depth.near_m == 0.001f &&
+                       frame.frame.depth.far_m == 262.144f &&
+                       frame.resolve.camera_position_world_m[0] == 0.0f &&
+                       frame.resolve.camera_position_world_m[1] == 0.0f &&
+                       frame.resolve.camera_position_world_m[2] == 0.0f &&
+                       frame.lights[1].type ==
+                           VK_ENHANCED_LIGHTING_LIGHT_POINT &&
+                       frame.lights[1].casts_shadow == 0 &&
+                       frame.lights[1].position_world_m[0] == 0.0f &&
+                       frame.lights[1].position_world_m[1] == 0.0f &&
+                       frame.lights[1].position_world_m[2] == 0.0f &&
+                       frame.materials[0].shading_model ==
+                           VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS,
+                   "camera-source scene profile",
+                   "a supported 3D camera scene did not receive a camera point light and dielectric materials"))
+            return false;
+    }
+    sceneLightingProfile::CameraGeometrySourcePreviewFrameV1 unsupported{};
+    if (!check(!sceneLightingProfile::buildCameraGeometrySourcePreviewFrameV1(
+                   VK_RENDER_SCENE_P6, 1, 5, 0.001f, 262.144f,
+                   unsupported),
+               "camera-source 2D scene boundary",
+               "the mesh-light profile accepted the indexed-only P6 effect"))
         return false;
     const VoodkaEnhancedLightingLightV1& p5CameraLight =
         p5ProfileFrame.lights[1];
@@ -1732,10 +1769,44 @@ bool testP2ProductionLightingProfileRouting() {
         return false;
 
     if (!check(vk_enhanced_set_scene_lighting_profile_v1(
+                   VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW) !=
+                       0 &&
+                   beginScene(VK_RENDER_SCENE_P2, 0x0400,
+                              &vk_vr_world_profile_p2),
+               "unified camera-source P2 route",
+               "the shared camera-source selection failed to start P2"))
+        return false;
+    const uint32_t unifiedP2LightingActive =
+        vk_enhanced_lighting_frame_active_v1(surface.worker.get());
+    const uint32_t unifiedP2ActivationFailed =
+        vk_enhanced_scene_lighting_profile_activation_failed_v1();
+    frameReset.end();
+    if (!check(unifiedP2LightingActive == 1 &&
+                   unifiedP2ActivationFailed == 0,
+               "unified camera-source P2 route",
+               "the shared profile did not install P2's camera-following light"))
+        return false;
+    if (!check(beginScene(VK_RENDER_SCENE_P5, 0x1600,
+                          &vk_vr_world_profile_p5),
+               "unified camera-source P5 route",
+               "the shared camera-source selection failed to start P5"))
+        return false;
+    const uint32_t unifiedP5LightingActive =
+        vk_enhanced_lighting_frame_active_v1(surface.worker.get());
+    const uint32_t unifiedP5ActivationFailed =
+        vk_enhanced_scene_lighting_profile_activation_failed_v1();
+    frameReset.end();
+    if (!check(unifiedP5LightingActive == 1 &&
+                   unifiedP5ActivationFailed == 0,
+               "unified camera-source P5 route",
+               "the shared profile did not install P5's camera-following light"))
+        return false;
+
+    if (!check(vk_enhanced_set_scene_lighting_profile_v1(
                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) != 0 &&
                    vk_enhanced_set_scene_lighting_profile_v1(
                        VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW +
-                       1u) == 0,
+                       2u) == 0,
                "P2 lighting profile reset",
                "profile reset failed or an unsupported profile was accepted"))
         return false;
@@ -1752,7 +1823,169 @@ bool testP2ProductionLightingProfileRouting() {
                "P2 lighting remained active after the profile was disabled"))
         return false;
 
-    std::puts("[enhanced_renderer] P2 camera point light follows the frame camera and is opt-in, scene-scoped, and immutable during active frames");
+    if (!check(vk_enhanced_set_scene_lighting_profile_v1(
+                   VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW) !=
+                       0,
+               "camera-source profile selection",
+               "the opt-in profile was rejected for the camera-space adapter"))
+        return false;
+    const VoodkaEnhancedCameraProjectionV1 cameraProjection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        VK_RENDER_SCENE_P1,
+        0,
+        100.0, 100.0, 160.0, 100.0,
+        1.0, 0.0, 1.0, 1000.0};
+    const bool cameraSampleCaptureEnabled =
+        vk_enhanced_test_capture_lighting_samples(1) != 0;
+    if (!check(cameraSampleCaptureEnabled,
+               "camera-source sample capture",
+               "the renderer rejected lighting sample capture"))
+        return false;
+    struct CameraSourceCaptureReset {
+        ~CameraSourceCaptureReset() {
+            vk_enhanced_test_capture_lighting_samples(0);
+        }
+    } cameraSourceCaptureReset;
+    const int cameraSceneBegin = vk_enhanced_begin_scene_input_frame_v1(
+        &surface.frame, surface.worker.get(), &cameraProjection);
+    frameReset.active = cameraSceneBegin == 2;
+    const uint32_t cameraProfileActive =
+        vk_enhanced_lighting_frame_active_v1(surface.worker.get());
+    const uint32_t cameraProfileActivationFailed =
+        vk_enhanced_scene_lighting_profile_activation_failed_v1();
+    if (!check(cameraSceneBegin == 2 && cameraProfileActive == 1 &&
+                   cameraProfileActivationFailed == 0,
+               "camera-source profile activation",
+               "P1 camera-space frame did not activate its lighting snapshot")) {
+        frameReset.end();
+        vk_enhanced_test_capture_lighting_samples(0);
+        return false;
+    }
+
+    VoodkaRenderMaterial cameraMaterial{};
+    cameraMaterial.texture0 = texture.data();
+    VoodkaRenderTriangle cameraTriangle{};
+    cameraTriangle.material_index = 0;
+    cameraTriangle.draw_sequence = 17;
+    cameraTriangle.flags = 1;
+    VoodkaEnhancedCameraTriangleInputV2 cameraTriangleInput{};
+    cameraTriangleInput.struct_size = sizeof(cameraTriangleInput);
+    cameraTriangleInput.version = VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2;
+    cameraTriangleInput.vertex[0] = {-40.0, -20.0, 100.0,
+                                     128.0, 100.0, 0.0, 0.0};
+    cameraTriangleInput.vertex[1] = {40.0, -20.0, 100.0,
+                                     128.0, 100.0, 0.0, 0.0};
+    cameraTriangleInput.vertex[2] = {0.0, 40.0, 100.0,
+                                     128.0, 100.0, 0.0, 0.0};
+    vk_enhanced_submit_camera_triangle_v2(
+        surface.worker.get(), &cameraTriangle, &cameraMaterial,
+        &cameraTriangleInput);
+    frameReset.end();
+    VoodkaEnhancedLightingSampleTestV1 cameraLightingSample{};
+    VoodkaEnhancedLightingRadianceTestV1 cameraLightingRadiance{};
+    VoodkaEnhancedRendererStats cameraLightingStats{};
+    const bool cameraSampleRead = vk_enhanced_test_get_lighting_sample(
+        160, 100, &cameraLightingSample) != 0;
+    const bool cameraRadianceRead = vk_enhanced_test_get_lighting_radiance(
+        160, 100, &cameraLightingRadiance) != 0;
+    const bool cameraStatsRead =
+        vk_enhanced_get_last_stats(&cameraLightingStats) != 0;
+    if (!(cameraSampleRead && cameraLightingSample.valid == 1 &&
+          std::abs(cameraLightingSample.position_world_m[2] - 0.1f) <
+              1.0e-5f && cameraLightingSample.normal_world[2] < -0.999f &&
+          cameraRadianceRead && cameraLightingRadiance.valid == 1 &&
+          cameraLightingRadiance.radiance_linear_rgb[0] > 0.0f &&
+          cameraStatsRead && cameraLightingStats.primitive_count == 1 &&
+          cameraLightingStats.fallback == 0 && surface.guardsIntact())) {
+        std::fprintf(stderr,
+            "[enhanced_renderer] camera source sample read=%u valid=%u position=(%.7f,%.7f,%.7f) normal=(%.7f,%.7f,%.7f) radianceRead=%u radianceValid=%u rgb=(%.7f,%.7f,%.7f) statsRead=%u primitives=%llu fallback=%llu guards=%u\n",
+            cameraSampleRead ? 1u : 0u, cameraLightingSample.valid,
+            cameraLightingSample.position_world_m[0],
+            cameraLightingSample.position_world_m[1],
+            cameraLightingSample.position_world_m[2],
+            cameraLightingSample.normal_world[0],
+            cameraLightingSample.normal_world[1],
+            cameraLightingSample.normal_world[2],
+            cameraRadianceRead ? 1u : 0u, cameraLightingRadiance.valid,
+            cameraLightingRadiance.radiance_linear_rgb[0],
+            cameraLightingRadiance.radiance_linear_rgb[1],
+            cameraLightingRadiance.radiance_linear_rgb[2],
+            cameraStatsRead ? 1u : 0u,
+            static_cast<unsigned long long>(cameraLightingStats.primitive_count),
+            static_cast<unsigned long long>(cameraLightingStats.fallback),
+            surface.guardsIntact() ? 1u : 0u);
+    }
+    if (!check(cameraSampleRead && cameraLightingSample.valid == 1 &&
+                   std::abs(cameraLightingSample.position_world_m[2] -
+                            0.1f) < 1.0e-5f &&
+                   cameraLightingSample.normal_world[2] < -0.999f &&
+                   cameraRadianceRead && cameraLightingRadiance.valid == 1 &&
+                   cameraLightingRadiance.radiance_linear_rgb[0] > 0.0f &&
+                   cameraStatsRead && cameraLightingStats.primitive_count == 1 &&
+                   cameraLightingStats.fallback == 0 &&
+                   surface.guardsIntact(),
+               "camera-source perspective lighting",
+               "camera-space geometry did not reach the PBR evaluator without fallback"))
+        return false;
+
+    VoodkaEnhancedCameraTriangleInputV1 cameraTriangleInputV1{};
+    cameraTriangleInputV1.struct_size = sizeof(cameraTriangleInputV1);
+    cameraTriangleInputV1.version = VK_ENHANCED_CAMERA_TRIANGLE_VERSION_1;
+    cameraTriangleInputV1.vertex[0] = {-40, -20, 100,
+                                       (100u << 16u) | 128u, 0};
+    cameraTriangleInputV1.vertex[1] = {40, -20, 100,
+                                       (100u << 16u) | 128u, 0};
+    cameraTriangleInputV1.vertex[2] = {0, 40, 100,
+                                       (100u << 16u) | 128u, 0};
+    const int cameraSceneV1Begin = vk_enhanced_begin_scene_input_frame_v1(
+        &surface.frame, surface.worker.get(), &cameraProjection);
+    frameReset.active = cameraSceneV1Begin == 2;
+    if (!check(cameraSceneV1Begin == 2 &&
+                   vk_enhanced_lighting_frame_active_v1(
+                       surface.worker.get()) == 1,
+               "camera-source V1 activation",
+               "the integer camera adapter failed to activate the profile")) {
+        frameReset.end();
+        return false;
+    }
+    vk_enhanced_submit_camera_triangle_v1(
+        surface.worker.get(), &cameraTriangle, &cameraMaterial,
+        &cameraTriangleInputV1);
+    frameReset.end();
+    VoodkaEnhancedLightingSampleTestV1 cameraLightingSampleV1{};
+    VoodkaEnhancedRendererStats cameraLightingStatsV1{};
+    const bool cameraSampleV1Read = vk_enhanced_test_get_lighting_sample(
+        160, 100, &cameraLightingSampleV1) != 0;
+    const bool cameraStatsV1Read =
+        vk_enhanced_get_last_stats(&cameraLightingStatsV1) != 0;
+    if (!check(cameraSampleV1Read && cameraLightingSampleV1.valid == 1 &&
+                   std::abs(cameraLightingSampleV1.position_world_m[2] -
+                            0.1f) < 1.0e-5f &&
+                   cameraLightingSampleV1.normal_world[2] < -0.999f &&
+                   cameraStatsV1Read &&
+                   cameraLightingStatsV1.primitive_count == 1 &&
+                   cameraLightingStatsV1.fallback == 0,
+               "camera-source V1 perspective lighting",
+               "integer camera input did not reach the lit raster path"))
+        return false;
+
+    VoodkaEnhancedRayShadowStatsTestV1 cameraSceneShadowStats{};
+    if (!check(vk_enhanced_test_get_ray_shadow_stats_v1(
+                   &cameraSceneShadowStats) != 0 &&
+                   cameraSceneShadowStats.enabled == 0 &&
+                   cameraSceneShadowStats.rays == 0,
+               "camera-source visibility",
+               "the coincident camera point source issued redundant shadow rays"))
+        return false;
+
+    if (!check(vk_enhanced_set_scene_lighting_profile_v1(
+                   VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) != 0,
+               "camera-source profile reset",
+               "the camera-source preview could not be disabled"))
+        return false;
+
+    std::puts("[enhanced_renderer] unified camera-source profile activates P1/P2/P3/P4/P5/P8, preserves exact fallback, and disables redundant camera-coincident shadow rays");
     return true;
 }
 

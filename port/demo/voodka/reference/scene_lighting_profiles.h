@@ -1,5 +1,5 @@
-#ifndef VOODKA_DEMO_REFERENCE_P2_LIGHTING_PROFILE_H
-#define VOODKA_DEMO_REFERENCE_P2_LIGHTING_PROFILE_H
+#ifndef VOODKA_DEMO_REFERENCE_SCENE_LIGHTING_PROFILES_H
+#define VOODKA_DEMO_REFERENCE_SCENE_LIGHTING_PROFILES_H
 
 #include "../render/demo_render_contract.h"
 #include "../../../platform/enhanced_lighting_contract.h"
@@ -9,8 +9,8 @@
 
 namespace voodka::demo::reference::lighting_profile {
 
-/* Frame-lifetime storage for an opt-in P2/P5 camera-light preview. The
- * renderer copies these arrays synchronously when the frame is configured. */
+/* Frame-lifetime storage for opt-in scene lighting previews. The renderer
+ * copies these arrays synchronously when the frame is configured. */
 struct VrWorldCameraLightPreviewFrameV1 {
     std::array<VoodkaEnhancedLightingMaterialV1,
                VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> materials{};
@@ -19,6 +19,15 @@ struct VrWorldCameraLightPreviewFrameV1 {
     VoodkaEnhancedLightingResolveV1 resolve{};
 };
 using P2DaylightPreviewFrameV1 = VrWorldCameraLightPreviewFrameV1;
+
+/* The camera-space mesh adapters do not contain authored metric scale. This
+ * preview maps 1,000 historical camera-coordinate units to one meter. Keep
+ * the conversion named and documented so preview radiometry can be retuned
+ * without embedding unit assumptions in rasterization. */
+inline constexpr double kCameraGeometrySourceUnitsPerMeterV1 = 1000.0;
+
+using CameraGeometrySourcePreviewFrameV1 =
+    VrWorldCameraLightPreviewFrameV1;
 
 bool buildP2DaylightPreviewFrameV1(
     uint32_t textureSlotCount, uint64_t frameId,
@@ -29,6 +38,11 @@ bool buildP5CameraLightPreviewFrameV1(
     uint32_t textureSlotCount, uint64_t frameId,
     const float cameraPositionWorldMeters[3],
     VrWorldCameraLightPreviewFrameV1& output);
+
+bool buildCameraGeometrySourcePreviewFrameV1(
+    uint32_t sceneId, uint32_t materialCount, uint64_t frameId,
+    float nearDepthMeters, float farDepthMeters,
+    CameraGeometrySourcePreviewFrameV1& output);
 
 } // namespace voodka::demo::reference::lighting_profile
 

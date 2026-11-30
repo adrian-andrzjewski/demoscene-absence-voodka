@@ -362,6 +362,9 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                          "p5-camera-light-preview")
                     sceneLightingProfile =
                         VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW;
+                else if (lightingProfileOption == "camera-source-preview")
+                    sceneLightingProfile =
+                        VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW;
                 else
                     valid = false;
             }
@@ -492,9 +495,14 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             if (sceneLightingProfile ==
                     VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW ||
                 sceneLightingProfile ==
-                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW) {
+                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW ||
+                sceneLightingProfile ==
+                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW) {
                 if ((!colorSpace.empty() && colorSpace != "linear") ||
-                    (!enhancedOutput.empty() && enhancedOutput != "rgba"))
+                    (!enhancedOutput.empty() && enhancedOutput != "rgba") ||
+                    (sceneLightingProfile ==
+                         VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
+                     enhancedInput == "projected"))
                     valid = false;
                 options.color_space = VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT;
                 outputMode = VK_ENHANCED_OUTPUT_RGBA8;
@@ -578,6 +586,9 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 else if (sceneLightingProfile ==
                          VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW)
                     vk::logPrint("[lighting] profile=p5-camera-light-preview scene=P5 light=camera-point output=rgba color-space=linear shadows=off-camera-coincident\n");
+                else if (sceneLightingProfile ==
+                         VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW)
+                    vk::logPrint("[lighting] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point normal=flat-geometric(P1/P3/P4/P8) output=rgba color-space=linear shadows=off-camera-coincident units=scene-profiled\n");
                 if (geometryTileSize != 0 || coarseTilePolicySpecified ||
                     geometryTileProfile)
                     vk::logPrint("[app] geometry benchmark tile-size=%u coarse-reject=%s tile-profile=%u\n",
