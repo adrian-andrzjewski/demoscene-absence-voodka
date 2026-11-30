@@ -1272,22 +1272,22 @@ bool testP2LightingAttributeAdapter() {
     std::memcpy(arena.data() + kObjectOffset + 40, &kFaceOffset,
                 sizeof(kFaceOffset));
     std::memcpy(arena.data() + kFaceOffset, faces.data(), sizeof(faces));
-    auto* worldHeader = surface.worker->scratch + RWS_P2_WORLD_POSITIONS;
-    std::memcpy(worldHeader + P2W_COUNT, &vertexCount, sizeof(vertexCount));
+    auto* worldHeader = surface.worker->scratch + RWS_VR_WORLD_POSITIONS;
+    std::memcpy(worldHeader + VRW_COUNT, &vertexCount, sizeof(vertexCount));
     const uint32_t worldStatus = 1;
-    std::memcpy(worldHeader + P2W_STATUS, &worldStatus, sizeof(worldStatus));
+    std::memcpy(worldHeader + VRW_STATUS, &worldStatus, sizeof(worldStatus));
     auto* capturedPositions = reinterpret_cast<int32_t*>(
-        worldHeader + P2W_POSITIONS);
+        worldHeader + VRW_POSITIONS);
     for (size_t vertex = 0; vertex < positions.size(); ++vertex)
         std::copy(positions[vertex].begin(), positions[vertex].end(),
                   capturedPositions + vertex * 3u);
-    if (!check(vk_enhanced_prepare_p2_world_normals_v1(
+    if (!check(vk_enhanced_prepare_vr_world_normals_v1(
                    surface.worker.get(), arena.data(), kObjectOffset) == 1,
                "P2 indexed mesh normals",
                "valid indexed world geometry with a cancelling smooth normal did not produce normals"))
         return false;
     const auto* worldNormals = reinterpret_cast<const double*>(
-        surface.worker->scratch + RWS_P2_WORLD_NORMALS);
+        surface.worker->scratch + RWS_VR_WORLD_NORMALS);
     for (size_t vertex = 0; vertex < positions.size(); ++vertex) {
         if (!check(std::abs(worldNormals[vertex * 3u + 0u]) < 1.0e-12 &&
                        std::abs(worldNormals[vertex * 3u + 1u]) < 1.0e-12 &&
@@ -1304,9 +1304,10 @@ bool testP2LightingAttributeAdapter() {
     camera.vertex[0] = {-32, -24, 32, 0};
     camera.vertex[1] = {0, 24, 32, 0};
     camera.vertex[2] = {32, -24, 32, 0};
-    VoodkaEnhancedP2LightingTriangleV1 p2Lighting{};
+    VoodkaEnhancedVrWorldLightingTriangleV1 p2Lighting{};
     p2Lighting.struct_size = sizeof(p2Lighting);
-    p2Lighting.version = VK_ENHANCED_P2_LIGHTING_TRIANGLE_VERSION_1;
+    p2Lighting.version =
+        VK_ENHANCED_VR_WORLD_LIGHTING_TRIANGLE_VERSION_1;
     p2Lighting.vertex_index[0] = 0;
     p2Lighting.vertex_index[1] = 2;
     p2Lighting.vertex_index[2] = 1;
@@ -1318,7 +1319,7 @@ bool testP2LightingAttributeAdapter() {
     VoodkaRenderTriangle exactTriangle{};
     exactTriangle.material_index = 0;
     exactTriangle.flags = 1;
-    vk_enhanced_submit_p2_lighting_triangle_v1(
+    vk_enhanced_submit_vr_world_lighting_triangle_v1(
         surface.worker.get(), &exactTriangle, &material, &camera, &p2Lighting);
     vk_enhanced_end_frame(&surface.frame, surface.worker.get());
     float inactiveCameraPosition[3]{-99.0f, -99.0f, -99.0f};
@@ -1350,7 +1351,7 @@ bool testP2LightingAttributeAdapter() {
         vk_enhanced_get_last_visibility_stats_v1(&visibilityStats) != 0;
     const double expectedWorldX =
         (160.5 - 160.0) * 2992.0 / 185.0 /
-        VK_ENHANCED_P2_SOURCE_UNITS_PER_METER;
+        VK_ENHANCED_VR_WORLD_SOURCE_UNITS_PER_METER;
     const bool valid = sampleRead && sample.valid == 1 &&
                    sample.primitive_id == p2Lighting.primitive_id &&
                    std::abs(sample.position_world_m[0] - expectedWorldX) <
@@ -1526,6 +1527,39 @@ bool testP2ProductionLightingProfileRouting() {
                "the dynamic point emitter did not track camera position or enabled redundant on-axis shadows"))
         return false;
 
+    p2LightingProfile::VrWorldCameraLightPreviewFrameV1 p5ProfileFrame{};
+    if (!check(p2LightingProfile::buildP5CameraLightPreviewFrameV1(
+                   VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY, 3,
+                   cameraPositionA.data(), p5ProfileFrame),
+               "P5 camera light frame builder",
+               "the P5 camera-light preview frame was rejected"))
+        return false;
+    const VoodkaEnhancedLightingLightV1& p5CameraLight =
+        p5ProfileFrame.lights[1];
+    if (!check(p5CameraLight.type == VK_ENHANCED_LIGHTING_LIGHT_POINT &&
+                   p5CameraLight.mobility ==
+                       VK_ENHANCED_LIGHTING_MOBILITY_DYNAMIC &&
+                   p5CameraLight.casts_shadow == 0 &&
+                   p5CameraLight.position_world_m[0] == cameraPositionA[0] &&
+                   p5CameraLight.position_world_m[1] == cameraPositionA[1] &&
+                   p5CameraLight.position_world_m[2] == cameraPositionA[2] &&
+                   p5ProfileFrame.materials[0].shading_model ==
+                       VK_ENHANCED_LIGHTING_MODEL_UNLIT &&
+                   p5ProfileFrame.materials[1].shading_model ==
+                       VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS &&
+                   p5ProfileFrame.materials[2].shading_model ==
+                       VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS &&
+                   p5ProfileFrame.materials[3].shading_model ==
+                       VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS &&
+                   p5ProfileFrame.materials[4].shading_model ==
+                       VK_ENHANCED_LIGHTING_MODEL_UNLIT &&
+                   p5ProfileFrame.lights[0].stable_id !=
+                       profileFrameA.lights[0].stable_id &&
+                   p5CameraLight.stable_id != cameraLightA.stable_id,
+               "P5 camera light materials and identity",
+               "P5 water/unused slots were lit or scene light identities aliased P2"))
+        return false;
+
     const VoodkaEnhancedRendererOptions config{
         VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 1,
         VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
@@ -1667,9 +1701,40 @@ bool testP2ProductionLightingProfileRouting() {
         return false;
 
     if (!check(vk_enhanced_set_scene_lighting_profile_v1(
+                   VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW) != 0 &&
+                   beginScene(VK_RENDER_SCENE_P5, 0x1600,
+                              &vk_vr_world_profile_p5),
+               "P5 lighting profile activation",
+               "the opt-in profile was rejected or P5 frame startup failed"))
+        return false;
+    const uint32_t p5CameraProfileActive =
+        vk_enhanced_lighting_frame_active_v1(surface.worker.get());
+    const uint32_t p5CameraProfileActivationFailed =
+        vk_enhanced_scene_lighting_profile_activation_failed_v1();
+    frameReset.end();
+    if (!check(p5CameraProfileActive == 1 &&
+                   p5CameraProfileActivationFailed == 0,
+               "P5 lighting profile activation",
+               "P5 did not activate its camera-point profile cleanly"))
+        return false;
+
+    if (!check(beginScene(VK_RENDER_SCENE_P2, 0x0400,
+                          &vk_vr_world_profile_p2),
+               "P5 lighting profile scene scope",
+               "P2 frame startup failed with the P5 profile selected"))
+        return false;
+    const uint32_t p2WithP5ProfileActive =
+        vk_enhanced_lighting_frame_active_v1(surface.worker.get());
+    frameReset.end();
+    if (!check(p2WithP5ProfileActive == 0,
+               "P5 lighting profile scene scope",
+               "the P5 profile activated lighting during P2"))
+        return false;
+
+    if (!check(vk_enhanced_set_scene_lighting_profile_v1(
                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) != 0 &&
                    vk_enhanced_set_scene_lighting_profile_v1(
-                       VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW +
+                       VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW +
                        1u) == 0,
                "P2 lighting profile reset",
                "profile reset failed or an unsupported profile was accepted"))

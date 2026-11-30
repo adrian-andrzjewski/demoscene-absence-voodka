@@ -358,6 +358,10 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 if (lightingProfileOption == "p2-daylight-preview")
                     sceneLightingProfile =
                         VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW;
+                else if (lightingProfileOption ==
+                         "p5-camera-light-preview")
+                    sceneLightingProfile =
+                        VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW;
                 else
                     valid = false;
             }
@@ -486,7 +490,9 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 valid = false;
             }
             if (sceneLightingProfile ==
-                VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW) {
+                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW ||
+                sceneLightingProfile ==
+                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW) {
                 if ((!colorSpace.empty() && colorSpace != "linear") ||
                     (!enhancedOutput.empty() && enhancedOutput != "rgba"))
                     valid = false;
@@ -569,6 +575,9 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 if (sceneLightingProfile ==
                     VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW)
                     vk::logPrint("[lighting] profile=p2-daylight-preview scene=P2 light=camera-point output=rgba color-space=linear shadows=off-camera-coincident\n");
+                else if (sceneLightingProfile ==
+                         VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW)
+                    vk::logPrint("[lighting] profile=p5-camera-light-preview scene=P5 light=camera-point output=rgba color-space=linear shadows=off-camera-coincident\n");
                 if (geometryTileSize != 0 || coarseTilePolicySpecified ||
                     geometryTileProfile)
                     vk::logPrint("[app] geometry benchmark tile-size=%u coarse-reject=%s tile-profile=%u\n",

@@ -1739,7 +1739,9 @@ public:
         if (activeFrame_ ||
             (profile != VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED &&
              profile !=
-                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW))
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW &&
+             profile !=
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW))
             return 0;
         if (profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) {
             VoodkaEnhancedShadowSettingsV1 defaults{};
@@ -1819,28 +1821,36 @@ public:
             paletteRgb6.size(), paletteQuantizer_.paletteEpoch(), outputMode_);
         sceneFrameContractActive_ = true;
         sceneLightingProfileActivationFailed_ = false;
-        if (sceneId == VK_RENDER_SCENE_P2 &&
-            sceneLightingProfile_ ==
-                VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW) {
+        if ((sceneId == VK_RENDER_SCENE_P2 &&
+             sceneLightingProfile_ ==
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW) ||
+            (sceneId == VK_RENDER_SCENE_P5 &&
+             sceneLightingProfile_ ==
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW)) {
             sceneLightingProfileActivationFailed_ =
-                !activateP2DaylightPreviewV1(
-                    worker, textureCount,
+                !activateVrWorldCameraLightPreviewV1(
+                    worker, textureCount, sceneId,
                     sceneFrameContract_.frame.frame_id);
         }
         return 1;
     }
 
-    bool activateP2DaylightPreviewV1(VoodkaRenderWorkerContext* worker,
-                                    uint32_t textureCount,
-                                    uint64_t frameId) {
+    bool activateVrWorldCameraLightPreviewV1(
+        VoodkaRenderWorkerContext* worker, uint32_t textureCount,
+        uint32_t sceneId, uint64_t frameId) {
         std::array<float, 3> cameraPositionMeters{};
         if (!getVrWorldCameraPositionWorldMetersV1(
                 worker, cameraPositionMeters.data()))
             return false;
-        sceneLighting::P2DaylightPreviewFrameV1 profileFrame{};
-        if (!sceneLighting::buildP2DaylightPreviewFrameV1(
-                textureCount, frameId, cameraPositionMeters.data(),
-                profileFrame))
+        sceneLighting::VrWorldCameraLightPreviewFrameV1 profileFrame{};
+        const bool built = sceneId == VK_RENDER_SCENE_P2
+            ? sceneLighting::buildP2DaylightPreviewFrameV1(
+                  textureCount, frameId, cameraPositionMeters.data(),
+                  profileFrame)
+            : sceneLighting::buildP5CameraLightPreviewFrameV1(
+                  textureCount, frameId, cameraPositionMeters.data(),
+                  profileFrame);
+        if (!built)
             return false;
         return setLightingFrameV1(worker, &profileFrame.frame,
                                   &profileFrame.resolve) != 0;
@@ -3312,14 +3322,14 @@ public:
         return 1;
     }
 
-    void submitP2LightingTriangleV1(
+    void submitVrWorldLightingTriangleV1(
         VoodkaRenderWorkerContext* worker,
         const VoodkaRenderTriangle* exactTriangle,
         const VoodkaRenderMaterial* material,
         const VoodkaEnhancedTriangleInputV2* cameraInput,
-        const VoodkaEnhancedP2LightingTriangleV1* p2Input) {
+        const VoodkaEnhancedVrWorldLightingTriangleV1* vrWorldInput) {
         if (!activeFrame_ || worker != worker_ || !exactTriangle ||
-            !material || !cameraInput || !p2Input)
+            !material || !cameraInput || !vrWorldInput)
             return;
         const auto drawExactInput = [&]() {
             Command exactCommand{};
@@ -3329,26 +3339,28 @@ public:
             drawExact(exactCommand);
         };
         if (!sceneFrameContractActive_ ||
-            sceneFrameContract_.profile.scene_id != VK_RENDER_SCENE_P2 ||
-            p2Input->struct_size !=
-                sizeof(VoodkaEnhancedP2LightingTriangleV1) ||
-            p2Input->version !=
-                VK_ENHANCED_P2_LIGHTING_TRIANGLE_VERSION_1 ||
-            p2Input->reserved != 0 || p2Input->instance_id == 0 ||
-            p2Input->primitive_id == 0 || p2Input->geometry_revision == 0 ||
+            (sceneFrameContract_.profile.scene_id != VK_RENDER_SCENE_P2 &&
+             sceneFrameContract_.profile.scene_id != VK_RENDER_SCENE_P5) ||
+            vrWorldInput->struct_size !=
+                sizeof(VoodkaEnhancedVrWorldLightingTriangleV1) ||
+            vrWorldInput->version !=
+                VK_ENHANCED_VR_WORLD_LIGHTING_TRIANGLE_VERSION_1 ||
+            vrWorldInput->reserved != 0 || vrWorldInput->instance_id == 0 ||
+            vrWorldInput->primitive_id == 0 ||
+            vrWorldInput->geometry_revision == 0 ||
             worker->scratch_bytes < VK_RENDER_WORKER_SCRATCH_BYTES) {
             fallbackAll();
             drawExactInput();
             return;
         }
 
-        const auto* worldHeader = worker->scratch + RWS_P2_WORLD_POSITIONS;
+        const auto* worldHeader = worker->scratch + RWS_VR_WORLD_POSITIONS;
         const uint32_t vertexCount =
-            *reinterpret_cast<const uint32_t*>(worldHeader + P2W_COUNT);
+            *reinterpret_cast<const uint32_t*>(worldHeader + VRW_COUNT);
         const uint32_t worldStatus =
-            *reinterpret_cast<const uint32_t*>(worldHeader + P2W_STATUS);
+            *reinterpret_cast<const uint32_t*>(worldHeader + VRW_STATUS);
         if (worldStatus != 1 || vertexCount == 0 ||
-            vertexCount > VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY ||
+            vertexCount > VK_ENHANCED_VR_WORLD_VERTEX_CAPACITY ||
             cameraInput->struct_size !=
                 sizeof(VoodkaEnhancedTriangleInputV2) ||
             cameraInput->version != VK_ENHANCED_TRIANGLE_INPUT_VERSION_2) {
@@ -3358,22 +3370,25 @@ public:
         }
 
         const auto* positions = reinterpret_cast<const int32_t*>(
-            worldHeader + P2W_POSITIONS);
+            worldHeader + VRW_POSITIONS);
         const auto* normals = reinterpret_cast<const double*>(
-            worker->scratch + RWS_P2_WORLD_NORMALS);
+            worker->scratch + RWS_VR_WORLD_NORMALS);
         VoodkaEnhancedLightingTriangleV1 lighting{};
         lighting.struct_size = sizeof(lighting);
         lighting.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
         lighting.material_index = exactTriangle->material_index;
-        lighting.instance_id = p2Input->instance_id;
-        lighting.primitive_id = p2Input->primitive_id;
-        lighting.geometry_revision = p2Input->geometry_revision;
+        lighting.instance_id = vrWorldInput->instance_id;
+        lighting.primitive_id = vrWorldInput->primitive_id;
+        lighting.geometry_revision =
+            sceneFrameContract_.profile.scene_id == VK_RENDER_SCENE_P5
+                ? sceneFrameContract_.frame.frame_id
+                : vrWorldInput->geometry_revision;
         bool hasDegenerateOnlyVertex = false;
-        constexpr double kP2SourceUnitsToMeters =
+        constexpr double kVrWorldSourceUnitsToMeters =
             1.0 / static_cast<double>(
-                     VK_ENHANCED_P2_SOURCE_UNITS_PER_METER);
+                     VK_ENHANCED_VR_WORLD_SOURCE_UNITS_PER_METER);
         for (size_t corner = 0; corner < 3; ++corner) {
-            const uint32_t vertexIndex = p2Input->vertex_index[corner];
+            const uint32_t vertexIndex = vrWorldInput->vertex_index[corner];
             if (vertexIndex >= vertexCount) {
                 fallbackAll();
                 drawExactInput();
@@ -3384,7 +3399,7 @@ public:
             for (size_t axis = 0; axis < 3; ++axis) {
                 const double position =
                     static_cast<double>(positions[vectorOffset + axis]) *
-                    kP2SourceUnitsToMeters;
+                    kVrWorldSourceUnitsToMeters;
                 const double normal = normals[vectorOffset + axis];
                 if (!std::isfinite(position) || !std::isfinite(normal) ||
                     std::abs(position) >
@@ -3439,10 +3454,10 @@ public:
         }
         submitTriangleV3WithLighting(
             worker, exactTriangle, material, cameraInput, &lighting,
-            kP2SourceUnitsToMeters);
+            kVrWorldSourceUnitsToMeters);
     }
 
-    uint32_t prepareP2WorldNormalsV1(
+    uint32_t prepareVrWorldNormalsV1(
         VoodkaRenderWorkerContext* worker, const uint8_t* arenaBase,
         uint32_t objectOffset) {
         constexpr uint64_t kArenaBytes = ENGINE_MEMORY_ARENA_SIZE_BYTES;
@@ -3450,17 +3465,18 @@ public:
         constexpr uint32_t kObjectFaceCountOffset = 8;
         constexpr uint32_t kObjectFaceOffset = 40;
         if (!activeFrame_ || worker != worker_ || !sceneFrameContractActive_ ||
-            sceneFrameContract_.profile.scene_id != VK_RENDER_SCENE_P2 ||
+            (sceneFrameContract_.profile.scene_id != VK_RENDER_SCENE_P2 &&
+             sceneFrameContract_.profile.scene_id != VK_RENDER_SCENE_P5) ||
             !arenaBase ||
             worker->scratch_bytes < VK_RENDER_WORKER_SCRATCH_BYTES ||
             objectOffset > kArenaBytes - 44u)
             return 0;
 
-        const auto* worldHeader = worker->scratch + RWS_P2_WORLD_POSITIONS;
+        const auto* worldHeader = worker->scratch + RWS_VR_WORLD_POSITIONS;
         const uint32_t vertexCount =
-            *reinterpret_cast<const uint32_t*>(worldHeader + P2W_COUNT);
+            *reinterpret_cast<const uint32_t*>(worldHeader + VRW_COUNT);
         const uint32_t worldStatus =
-            *reinterpret_cast<const uint32_t*>(worldHeader + P2W_STATUS);
+            *reinterpret_cast<const uint32_t*>(worldHeader + VRW_STATUS);
         const auto* object = arenaBase + objectOffset;
         uint32_t sourceVertexCount = 0;
         uint32_t faceCount = 0;
@@ -3473,7 +3489,7 @@ public:
         std::memcpy(&faceOffset, object + kObjectFaceOffset,
                     sizeof(faceOffset));
         if (worldStatus != 1 || vertexCount == 0 ||
-            vertexCount > VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY ||
+            vertexCount > VK_ENHANCED_VR_WORLD_VERTEX_CAPACITY ||
             sourceVertexCount != vertexCount || faceCount == 0 ||
             faceOffset > kArenaBytes ||
             static_cast<uint64_t>(faceCount) >
@@ -3481,18 +3497,18 @@ public:
             return 0;
 
         const auto* positions = reinterpret_cast<const int32_t*>(
-            worldHeader + P2W_POSITIONS);
+            worldHeader + VRW_POSITIONS);
         const auto* faces = arenaBase + faceOffset;
         auto* normalSums = reinterpret_cast<double*>(
-            worker->scratch + RWS_P2_WORLD_NORMALS);
+            worker->scratch + RWS_VR_WORLD_NORMALS);
         const size_t vectorCount = static_cast<size_t>(vertexCount) * 3u;
         std::fill_n(normalSums, vectorCount, 0.0);
-        std::array<uint8_t, VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY>
+        std::array<uint8_t, VK_ENHANCED_VR_WORLD_VERTEX_CAPACITY>
             referenced{};
-        std::array<uint8_t, VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY>
+        std::array<uint8_t, VK_ENHANCED_VR_WORLD_VERTEX_CAPACITY>
             hasFallbackNormal{};
         std::array<std::array<double, 3>,
-                   VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY> fallbackNormals{};
+                   VK_ENHANCED_VR_WORLD_VERTEX_CAPACITY> fallbackNormals{};
         for (uint32_t face = 0; face < faceCount; ++face) {
             uint32_t indices[3]{};
             std::memcpy(indices,
@@ -3561,7 +3577,7 @@ public:
             } else {
                 // A referenced vertex with no nondegenerate incident face is
                 // used only by zero-area primitives. Keep a zero sentinel;
-                // submitP2LightingTriangleV1 accepts it only when the camera
+                // submitVrWorldLightingTriangleV1 accepts it only when the camera
                 // triangle is also degenerate, then routes through geometry
                 // without inventing a surface normal.
                 normalSums[offset + 0u] = 0.0;
@@ -3572,7 +3588,7 @@ public:
         return 1;
     }
 
-    void failP2AttributeFrame(VoodkaRenderWorkerContext* worker) {
+    void failVrWorldAttributeFrame(VoodkaRenderWorkerContext* worker) {
         if (!activeFrame_ || worker != worker_) return;
         fallbackAll();
     }
@@ -12726,10 +12742,32 @@ extern "C" uint32_t vk_enhanced_preload_lighting_environment_tables_v1(void) {
     return g_renderer.preloadLightingEnvironmentTablesV1();
 }
 
+extern "C" uint32_t vk_enhanced_prepare_vr_world_normals_v1(
+    VoodkaRenderWorkerContext* worker, const uint8_t* arenaBase,
+    uint32_t objectOffset) {
+    return g_renderer.prepareVrWorldNormalsV1(
+        worker, arenaBase, objectOffset);
+}
+
+extern "C" void vk_enhanced_submit_vr_world_lighting_triangle_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exactTriangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedTriangleInputV2* cameraInput,
+    const VoodkaEnhancedVrWorldLightingTriangleV1* lightingInput) {
+    g_renderer.submitVrWorldLightingTriangleV1(
+        worker, exactTriangle, material, cameraInput, lightingInput);
+}
+
+extern "C" void vk_enhanced_vr_world_attribute_failure_v1(
+    VoodkaRenderWorkerContext* worker) {
+    g_renderer.failVrWorldAttributeFrame(worker);
+}
+
 extern "C" uint32_t vk_enhanced_prepare_p2_world_normals_v1(
     VoodkaRenderWorkerContext* worker, const uint8_t* arenaBase,
     uint32_t objectOffset) {
-    return g_renderer.prepareP2WorldNormalsV1(
+    return vk_enhanced_prepare_vr_world_normals_v1(
         worker, arenaBase, objectOffset);
 }
 
@@ -12739,13 +12777,13 @@ extern "C" void vk_enhanced_submit_p2_lighting_triangle_v1(
     const VoodkaRenderMaterial* material,
     const VoodkaEnhancedTriangleInputV2* cameraInput,
     const VoodkaEnhancedP2LightingTriangleV1* lightingInput) {
-    g_renderer.submitP2LightingTriangleV1(
+    vk_enhanced_submit_vr_world_lighting_triangle_v1(
         worker, exactTriangle, material, cameraInput, lightingInput);
 }
 
 extern "C" void vk_enhanced_p2_attribute_failure_v1(
     VoodkaRenderWorkerContext* worker) {
-    g_renderer.failP2AttributeFrame(worker);
+    vk_enhanced_vr_world_attribute_failure_v1(worker);
 }
 
 extern "C" void vk_enhanced_submit_point(

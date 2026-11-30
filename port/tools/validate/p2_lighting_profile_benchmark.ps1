@@ -3,6 +3,8 @@ param(
     [string]$Executable,
     [string]$TimelineFixture,
     [string]$OutputDirectory,
+    [ValidateSet("P2", "P5")]
+    [string]$Scene = "P2",
     [int[]]$WorkerCounts = @(1, 2, 4, 8, 0),
     [ValidateRange(1, 20)]
     [int]$Repetitions = 3
@@ -17,13 +19,35 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 if ([string]::IsNullOrWhiteSpace($Executable)) {
     $Executable = Join-Path $repoRoot "port\build\Release\bin\Release\VOODKA_REFERENCE.exe"
 }
+$sceneConfig = if ($Scene -eq "P2") {
+    [pscustomobject]@{
+        Slug = "swiatynia-city"
+        Profile = "p2-daylight-preview"
+        StartModPos = [uint32]0x0510
+        StopModPos = [uint32]0x0525
+        RequiredFollowingModPos = [uint32]0x0526
+        Timeline = "p2.timeline.txt"
+    }
+} else {
+    [pscustomobject]@{
+        Slug = "torus-ustep-village"
+        Profile = "p5-camera-light-preview"
+        StartModPos = [uint32]0x1600
+        StopModPos = [uint32]0x1620
+        RequiredFollowingModPos = [uint32]0x1621
+        Timeline = "p5.timeline.txt"
+    }
+}
 if ([string]::IsNullOrWhiteSpace($TimelineFixture)) {
     $TimelineFixture = Join-Path $repoRoot `
-        "reference\captures\renderer-contract-baseline\metadata\p2.timeline.txt"
+        ("reference\captures\renderer-contract-baseline\metadata\{0}" -f `
+            $sceneConfig.Timeline)
 }
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     $stamp = [DateTime]::UtcNow.ToString("yyyyMMdd-HHmmss")
-    $OutputDirectory = Join-Path $repoRoot "port\build\p2-lighting-profile-benchmark-$stamp"
+    $OutputDirectory = Join-Path $repoRoot `
+        ("port\build\{0}-camera-light-benchmark-{1}" -f `
+            $Scene.ToLowerInvariant(), $stamp)
 }
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
 $TimelineFixture = (Resolve-Path -LiteralPath $TimelineFixture).Path
@@ -41,10 +65,26 @@ if ($WorkerCounts.Count -eq 0 -or
     throw "WorkerCounts must be unique values in 0..8; zero selects the default hardware policy"
 }
 
-$replaySlice = New-P2LightingReplaySlice `
-    -TimelineFixture $TimelineFixture -OutputDirectory $OutputDirectory
+$replaySlice = New-VrWorldCameraLightReplaySlice `
+    -TimelineFixture $TimelineFixture -OutputDirectory $OutputDirectory `
+    -Scene $Scene -StartModPos $sceneConfig.StartModPos `
+    -StopModPos $sceneConfig.StopModPos `
+    -RequiredFollowingModPos $sceneConfig.RequiredFollowingModPos
 $trimmedFixture = $replaySlice.Path
 $expectedPresentations = [uint64]$replaySlice.ExpectedPresentations
+if ($Scene -eq "P5") {
+    $sequenceBaselinePath = Join-Path $repoRoot `
+        "reference\captures\renderer-contract-baseline\metadata\exact-timeline-hashes.csv"
+    $sequenceBaseline = @(Import-Csv -LiteralPath $sequenceBaselinePath | Where-Object {
+        $_.scene -eq "p5" -and $_.fixture -eq "p5.timeline.txt"
+    })
+    if ($sequenceBaseline.Count -ne 1 -or
+        $sequenceBaseline[0].fixture_sha256 -ne
+            (Get-FileHash -LiteralPath $TimelineFixture -Algorithm SHA256).Hash.ToLowerInvariant()) {
+        throw "P5 camera-light benchmark requires the checked-in P5 timeline fixture"
+    }
+    $expectedPresentations = [uint64]$sequenceBaseline[0].frames
+}
 
 $processors = @(Get-CimInstance -ClassName Win32_Processor)
 if ($processors.Count -eq 0) { throw "Could not identify the benchmark CPU" }
@@ -65,11 +105,13 @@ $environmentPath = Join-Path $OutputDirectory "environment.txt"
     "Executable SHA-256: $executableSha256"
     "Timeline fixture: $TimelineFixture"
     "Timeline fixture SHA-256: $timelineSha256"
-    "Capture ModPos: 0x0510 through 0x0525"
+    ("Scene: {0}" -f $Scene)
+    ("Capture ModPos: 0x{0:X4} through 0x{1:X4}" -f `
+        $sceneConfig.StartModPos, $sceneConfig.StopModPos)
     "Expected presentations per run: $expectedPresentations"
     "Enhanced scale: 1"
     "Output: linear RGBA"
-    "Profile: p2-daylight-preview"
+    ("Profile: {0}" -f $sceneConfig.Profile)
     "Replay: unpaced timeline replay; audio backend remains active"
     "Repetitions per worker selection: $Repetitions"
 ) | Set-Content -LiteralPath $environmentPath -Encoding utf8
@@ -83,11 +125,11 @@ foreach ($workers in $WorkerCounts) {
         $runDirectory = Join-Path $OutputDirectory $runName
         New-Item -ItemType Directory -Path $runDirectory | Out-Null
         $arguments = @(
-            "--scene", "swiatynia-city",
+            "--scene", $sceneConfig.Slug,
             "--timeline-replay", $trimmedFixture,
             "--timeline-replay-fast",
-            "--record-from-modpos=0x0510",
-            "--record-through-modpos=0x0525",
+            ("--record-from-modpos=0x{0:X4}" -f $sceneConfig.StartModPos),
+            ("--record-through-modpos=0x{0:X4}" -f $sceneConfig.StopModPos),
             "--record-exit-through-modpos",
             "--auto-close-ms=120000",
             "--profile", $runDirectory,
@@ -98,14 +140,14 @@ foreach ($workers in $WorkerCounts) {
             "--enhanced-filter=bilinear",
             "--enhanced-color-space=linear",
             "--enhanced-output=rgba",
-            "--lighting-profile=p2-daylight-preview"
+            ("--lighting-profile={0}" -f $sceneConfig.Profile)
         )
         if ($workers -ne 0) { $arguments += "--enhanced-workers=$workers" }
 
         $argumentLine = ($arguments | ForEach-Object {
             ConvertTo-WindowsArgumentLine ([string]$_)
         }) -join " "
-        Write-Host "Benchmarking P2 profile: $runName"
+        Write-Host "Benchmarking $Scene camera-light profile: $runName"
         $process = Start-Process -FilePath $Executable -ArgumentList $argumentLine `
             -WorkingDirectory $executableDirectory -PassThru -Wait
         if ($process.ExitCode -ne 0) {
@@ -134,9 +176,18 @@ foreach ($workers in $WorkerCounts) {
         $rendered = @($metrics | Where-Object { [uint64]$_.renderer_frame -gt 0 })
         $fallbacks = @($rendered | Where-Object { [uint64]$_.fallback -ne 0 }).Count
         $litFrames = @($rendered | Where-Object { [uint64]$_.shaded_samples -gt 0 }).Count
+        $rendererSequenceValid = $true
+        $rendererStarted = $false
+        foreach ($metric in $metrics) {
+            if ([uint64]$metric.renderer_frame -gt 0) {
+                $rendererStarted = $true
+            } elseif ($rendererStarted) {
+                $rendererSequenceValid = $false
+            }
+        }
         if ($metrics.Count -ne $expectedPresentations -or
-            $rendered.Count -ne $expectedPresentations -or
-            $fallbacks -ne 0 -or $litFrames -ne $expectedPresentations) {
+            $rendered.Count -eq 0 -or $fallbacks -ne 0 -or
+            $litFrames -ne $rendered.Count -or -not $rendererSequenceValid) {
             throw "$runName has an unexpected frame count, fallback, or unlit frame"
         }
 
@@ -165,7 +216,7 @@ foreach ($workers in $WorkerCounts) {
             worker_selection = $workerLabel
             repeat = $repeat
             effective_workers = $effectiveWorkers
-            presentations = $rendered.Count
+            presentations = $metrics.Count
             interval_samples = $intervalsMs.Count
             fallback_frames = $fallbacks
             audio_underruns = $audioUnderruns

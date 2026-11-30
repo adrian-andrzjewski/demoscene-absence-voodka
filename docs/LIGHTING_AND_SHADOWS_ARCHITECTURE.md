@@ -4,23 +4,23 @@
 - **Review date:** 2026-11-30.
 - **Scope:** optional enhanced CPU renderer and future reusable software-rendering core.
 - **Compatibility boundary:** the DOS renderer and shipped exact VOODKA product remain unchanged. New physically based lighting belongs to the enhanced/reference path.
-- **Current milestone:** L0-L14 are implemented in the opt-in enhanced/reference renderer; L15 scene integration is in progress. P2 has an opt-in art-directed preview with a dynamic point source at the frame camera position and ambient fill; shadow rays are disabled for the camera-coincident emitter because opaque depth-tested visible receivers are unoccluded along that same segment. P5 and the other scenes remain on their existing palette routes. The P2/P5 scene camera is carried in frame metadata and exposed in source-unit meters through a guarded shared query for active P2/P5 frames, with the P2-only query retained. The tuned P2 candidate completed six live full-scene runs with audio active, zero underruns, zero renderer fallback, and p99 intervals below 16.67 ms in all six runs on one host (median 16.293 ms; range 16.237–16.410 ms). P2 still needs scene-art review; remaining-scene integration and target-class performance qualification are incomplete. Temporal history is a synthetic pilot and does not currently reduce per-frame shading or shadow-query work.
-- **Evidence boundary:** measurements below include synthetic pilots and one production-scene profile on a single host. They establish implementation costs and fixture behavior, not cross-CPU or endpoint-audible qualification.
+- **Current milestone:** L0-L14 are implemented in the opt-in enhanced/reference renderer; L15 scene integration is active. P2 and P5 each have an opt-in profile with ambient fill and a dynamic point source at the current camera position; both sources are omnidirectional because the scene camera contract has no orientation. Their camera-coincident opaque shadow queries are disabled as redundant with camera visibility. The exact DOS and shipped exact paths remain unchanged. The tuned P2 candidate completed six live full-scene runs with audio active, zero underruns, zero renderer fallback, and p99 intervals below 16.67 ms in all six runs on one host (median 16.293 ms; range 16.237–16.410 ms). P5 completed a full live run with zero audio underruns and a matched unlit control; both had comparable p99 near 42.9 ms, leaving its frame-time gate open. P2/P5 art review, remaining-scene integration, endpoint-audible synchronization, full P1–P8 exact replay, and target-class performance qualification remain incomplete. Temporal history is a synthetic pilot and does not currently reduce per-frame shading or shadow-query work.
+- **Evidence boundary:** measurements below include synthetic pilots and two opt-in production-scene profiles on one host. They establish implementation costs and fixture behavior, not cross-CPU, art-review, or endpoint-audible qualification.
 
 ## 0. Current implementation status
 
 L0–L14 are complete for the synthetic, opt-in enhanced renderer. L15 is active:
-the enhanced P2 scene can opt in to the `p2-daylight-preview` lighting profile
-documented in
-[`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md#p2-daylight-preview-profile).
-It supplies preview materials, ambient fill, and a dynamic point light at the
-active camera position. The camera contract has no orientation basis, so this
-source is omnidirectional. It does not request shadow rays: for a depth-tested
-opaque visible sample, the segment to a camera-coincident source is the reverse
-camera visibility ray, so an opaque blocker on that segment would contradict
-the depth test. P5 and the other scenes have no lighting profile, and the P2
-preview remains art-directed rather than reconstructed from historical
-authored values. The exact renderer baseline for P1–P8 is retained in
+the enhanced P2 and P5 scenes can opt in to their camera-light profiles
+documented in [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md#p2-daylight-preview-profile)
+and [`ENHANCED_RENDERER.md`](ENHANCED_RENDERER.md#p5-camera-light-preview-profile).
+Each profile supplies scene-scoped dielectric preview materials, ambient fill,
+and a dynamic point light at the active camera position. The camera contract
+has no orientation basis, so each source is omnidirectional. Neither profile
+requests shadow rays: for a depth-tested opaque visible sample, the segment to
+a camera-coincident source is the reverse camera visibility ray, so an opaque
+blocker on that segment would contradict the depth test. The P2 and P5 values
+are art-directed rather than reconstructed from historical authored values;
+other scenes retain their existing palette routes. The exact renderer baseline for P1–P8 is retained in
 [`reference/captures/renderer-contract-baseline`](../reference/captures/renderer-contract-baseline/README.md).
 Fresh enhanced scene-entry captures and synchronized P2/P5 replay runs were
 made under the ignored `port/build/lighting-baseline-20261129/` directory. The
@@ -975,11 +975,12 @@ Items are ordered by dependency. L0-L14 are complete for the synthetic enhanced 
 | L12 | **[x] P2 — Add diffuse/specular IBL, baked/probe AO, then optional half-resolution GTAO (2026-11-30).** | L3–L5 | SH irradiance differs from the deterministic 32,768-direction convolution oracle by at most 0.0004416 absolute RGB; the 64×64 split-sum GGX DFG table differs from its 32,768-sample oracle by at most 0.0231831 (gate <0.035); roughness mip selection is monotonic; baked AO and GTAO reduce indirect diffuse while preserving direct and specular terms; flat-plane GTAO has no self-occlusion; depth and normal discontinuity fixtures preserve the near-side AO value with no cross-edge bleed; one/four-worker range output is identical; capture, benchmark, exact-path integrity, and Release All pass. Production-scene adoption and frame-time qualification are explicitly not part of L12. |
 | L13 | **[x] P2 — Add stable motion/surface identity and opt-in temporal HDR history (2026-11-30).** | L4, L8, L11, L12 | Reprojection oracles cover camera/object motion, disocclusion, scene/material/light/palette/environment/caller revisions, explicit reset, missing motion input, and unsupported modes; a moving checker has no retained ghost and reproduces a fixed checksum; renderer tests cover static and camera-motion reuse, idempotent configuration, 1/4-worker parity, history invalidation, and preflighted memory; synthetic captures, Release benchmark, and Release All test run are recorded in §12.10. This pilot accumulates final HDR radiance; it does not skip current shading or shadow queries and is not a performance win. |
 | L14 | **[x] P2 — Add configurable frame-time controller and memory fallback ladder (2026-11-30).** | L0, L6–L13 | Fixed p95 windows defer tier changes to the next frame; overload/recovery hysteresis and return to tier 0 pass scripted tests; all four ordered actions apply; and budget pressure selects temporal/GTAO/visibility/AA/raster fallbacks before explicit mandatory-storage rejection with observable diagnostics. Storage is budgeted before geometry/raster work; geometry is retained or frame startup is rejected. Renderer, policy, benchmark, and Release All validation are recorded in §12.11. |
-| L15 | **P3 — Integrate scene-by-scene and promote enhanced defaults only after review.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and retained exact baseline samples. Full exact raw-stream goldens guard every output record in those P2/P5 windows. P2/P5 camera positions are available in frame context; the shared meter query passes P2/P5 conversion and active-frame fixtures. The opt-in P2 preview submits dielectric PBR materials, ambient fill, and a dynamic point light following the camera, with redundant camera-coincident opaque shadow queries disabled. Its tuned 146-presentation capture is worker-deterministic at 1, 4, and automatic (8 effective) workers. Six paced live runs exercised P2 from `0x0402` through `0x0B3F` with audio active; all had zero renderer fallback and zero audio underruns. Their p95 median was 14.397 ms and p99 median was 16.293 ms; every p99 was below 16.667 ms on the Ryzen 5 3600 host. Still required: P2 scene-art approval, author/review remaining scene profiles, validate lighting-enabled playback for those profiles with audio, resolve full P1–P8 exact replay differences against suitable frozen inputs, and qualify p95/p99 on target CPU classes. Current evidence and open gates are in §12.12 and §12.15–§12.19. |
+| L15 | **P3 — Integrate scene-by-scene and promote enhanced defaults only after review.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and exact baseline samples. P2/P5 camera positions are available in frame context. Opt-in P2 and P5 profiles submit scene-scoped dielectric materials, ambient fill, and dynamic point lights at the camera position; redundant camera-coincident opaque shadow queries are disabled. Bounded captures are deterministic across worker selections. Six paced live P2 runs had zero renderer fallback/audio underruns and median p99 16.293 ms (range 16.237–16.410 ms). A full P5 live run reached `0x1B3F` with zero fallback/audio underruns; its matched unlit control also completed. Their p99 values were both about 42.9 ms, so the P5 full-scene frame-time target remains open. Still required: P2/P5 scene-art approval, endpoint-audible synchronization, remaining-scene lighting profiles and playback, full P1–P8 exact replay differences against suitable frozen inputs, and p95/p99 qualification on target CPU classes. Current evidence and open gates are in §12.12 and §12.15–§12.20. |
 
-L6-L14 are synthetic opt-in renderer pilots; the P2 preview is a separate
-opt-in production-scene integration, while default P2 and all other scenes
-retain their current palette operations. L7-L14 timings cover synthetic
+L6-L14 are synthetic opt-in renderer pilots; the P2 and P5 camera-light
+profiles are separate opt-in production-scene integrations, while default P2,
+default P5, and all other scenes retain their current palette operations.
+L7-L14 timings cover synthetic
 fixtures and kernel microbenchmarks on one CPU class and do not establish
 production-scene thresholds or a 60 Hz budget. The bounded P2 results in §12.18
 also do not qualify full-scene playback or other CPU classes. L13 temporally
@@ -1094,7 +1095,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 
 ## 15. Review status
 
-L0-L14 are implemented for synthetic opt-in enhanced-renderer pilots. L4 transports world positions and area-weighted world normals through the P2 mesh adapter, clips and perspective-interpolates those attributes with camera geometry, and retains opaque depth ordering. L5 adds the opt-in linear-HDR GGX resolve; L6 adds conservative tile-bounded forward-plus candidates for unshadowed ambient, directional, point, and spot lights; L7 adds an opt-in depth-tested visibility buffer for opaque, single-sample, indexed-material triangles; L8 adds cached D32 directional/spot maps and bounded slope bias; L9 adds stable directional cascades and hard/3×3 PCF; L10 adds per-material tangent-space maps and unshadowed rectangle LTC; L11 adds the optional BVH ray-shadow oracle; L12 adds IBL and indirect-only AO; L13 adds opt-in HDR history; L14 adds frame-time and storage-pressure quality control. Forward-plus remains the default; the P2 camera-light preview is the only production-scene lighting profile and remains opt-in. The checked-in P2/P5 replay oracle remains on historical palette operations, while bounded and full-scene P2 captures exercise the preview profile. The shared P2/P5 frame context carries scene camera coordinates, and the renderer exposes a guarded P2 query converting the audited source scale to meters; this does not calibrate the scale physically. A live full-P2 capture with audio is recorded in §12.19; it does not qualify endpoint-audible sync. P2 scene-art approval, P5 and other applicable scene profiles, lighting playback for those profiles, reproducible full P1–P8 exact comparisons, and multi-CPU p95/p99 qualification remain open. The exact renderer remains on its original assembly path.
+L0-L14 are implemented for synthetic opt-in enhanced-renderer pilots. L4 transports world positions and area-weighted world normals through the shared P2/P5 VR-world adapter, clips and perspective-interpolates those attributes with camera geometry, and retains opaque depth ordering. L5 adds the opt-in linear-HDR GGX resolve; L6 adds conservative tile-bounded forward-plus candidates for unshadowed ambient, directional, point, and spot lights; L7 adds an opt-in depth-tested visibility buffer for opaque, single-sample, indexed-material triangles; L8 adds cached D32 directional/spot maps and bounded slope bias; L9 adds stable directional cascades and hard/3×3 PCF; L10 adds per-material tangent-space maps and unshadowed rectangle LTC; L11 adds the optional BVH ray-shadow oracle; L12 adds IBL and indirect-only AO; L13 adds opt-in HDR history; L14 adds frame-time and storage-pressure quality control. Forward-plus remains the default. P2 and P5 are the production-scene camera-light profiles so far, and both remain opt-in. The checked-in P2/P5 replay oracle remains on historical palette operations; bounded P2/P5 captures and full live P2/P5 playback exercise the profiles. The shared frame context carries camera coordinates and exposes a guarded meter query; this does not calibrate the source scale physically. P2 and P5 full-scene live runs had zero audio underruns and renderer fallbacks, but do not qualify endpoint-audible synchronization. P2/P5 scene-art approval, remaining-scene profiles, deterministic full P1–P8 exact comparisons, and multi-CPU p95/p99 qualification remain open. The exact renderer remains on its original assembly path.
 
 The normal builder reads face indices with bounded, unaligned-safe `memcpy`; archived world objects can place face tables at offsets such as 697838 (two-byte aligned). It uses area-weighted face cross products, falls back to the first valid incident face normal when a vertex sum cancels, and retains a zero sentinel only for vertices used by zero-area faces. The submit adapter accepts that sentinel only when the camera-space triangle is also degenerate and then routes the triangle without lighting attributes. It does not invent a normal for empty geometry.
 
@@ -1442,7 +1443,7 @@ The replay parser currently retains each trace row's ModPos and discards its rec
 
 ### 12.18 L15 P2 camera-light preview profile, reproducibility, and host measurements (2026-11-30)
 
-The enhanced renderer accepts the opt-in `--lighting-profile=p2-daylight-preview` option for P2. The profile is selected before P2 world geometry is submitted, reads the guarded camera position in meters each frame, and supplies an SI-unit V1 lighting frame. Texture slots 1–4 receive dielectric metallic-roughness materials (roughness 0.76, IOR 1.5); slot 0 water, slot 5's legacy normal-derived environment lookup, and later slots remain unlit. The current tuned candidate uses cool ambient irradiance (2 W/m²) and a warm dynamic point source at the camera position (4 W/sr, 96 m smooth range, 1 m attenuation radius). Its point shadow flag is off: a depth-tested opaque visible receiver is unobstructed along the segment to a camera-coincident source, so a BVH query would repeat camera visibility work. ACES fitted tone mapping and exposure scale 1 remain. These preview values are art-directed rather than historical scene data. The profile forces linear-light color and RGBA output, is disabled by default, rejects conflicting output/color-space arguments, and does not activate in the assembly-only exact renderer. The camera contract has position but no orientation basis, so this source is omnidirectional; P5 and other scenes remain unchanged.
+The enhanced renderer accepts the opt-in `--lighting-profile=p2-daylight-preview` option for P2. The profile is selected before P2 world geometry is submitted, reads the guarded camera position in meters each frame, and supplies an SI-unit V1 lighting frame. Texture slots 1–4 receive dielectric metallic-roughness materials (roughness 0.76, IOR 1.5); slot 0 water, slot 5's legacy normal-derived environment lookup, and later slots remain unlit. The current tuned candidate uses cool ambient irradiance (2 W/m²) and a warm dynamic point source at the camera position (4 W/sr, 96 m smooth range, 1 m attenuation radius). Its point shadow flag is off: a depth-tested opaque visible receiver is unobstructed along the segment to a camera-coincident source, so a BVH query would repeat camera visibility work. ACES fitted tone mapping and exposure scale 1 remain. These preview values are art-directed rather than historical scene data. The profile forces linear-light color and RGBA output, is disabled by default, rejects conflicting output/color-space arguments, and does not activate in the assembly-only exact renderer. The camera contract has position but no orientation basis, so this source is omnidirectional. P5 now has its own separately tuned opt-in camera-light profile in §12.20; the other scenes remain unchanged.
 
 The integration is in `port/demo/voodka/reference/p2_lighting_profile.*`, selected by `port/platform/app.cpp`, and activated by `port/platform/enhanced_renderer.cpp`. The camera-light frame builder is tested with two camera positions and verifies that the dynamic point light and view resolve track each position. The P2 capture script validates lighting samples and fallback counters, records four RGBA snapshots plus the indexed presentation stream, and compares output hashes across worker selections. The tuned Release capture used executable SHA-256 `a792d27cb3483d3b4336766a93994a3f7c7cf89e2f381b86fbfb45498219b4fb` and fixture SHA-256 `b1e702b23874cd2de732c5d7828350a64489eed61fbcae509e875c06c8164df9`. Worker selections 1, 4, and automatic (8 effective workers) each rendered 146 presentations with zero fallback frames and zero audio underruns. All three produced identical RGBA hash `ccb4aa22cd98a8f78b785600bd503ba2da48b5757a758f53c95cf1b73485bb1e` and indexed stream hash `7f89e4571f5dd9f643d168430c457a75869a1bcbfaa3a314581b342f2266ab3d`. The PNG review shows the intended warm camera-following response, but broad dark regions remain; P2 art approval is not claimed. Outputs are under `port/build/Release/p2-lighting-profile-tuned-final-20261130/`.
 
@@ -1464,9 +1465,9 @@ These are bounded unpaced measurements for the earlier preview variant on one ho
 
 The final `filter_capture.ps1 -Repetitions 2 -OutputDirectory port/build/Release/p2-profile-exact-parity-camera-final-20261130` run passed. Both exact P2 runs retained all 474 records and matched the pinned P2 stream; both exact P5 runs retained all 222 records and matched the pinned P5 stream. The enhanced P2/P5 captures remain distinct where their rendering paths differ, as expected. This verifies the new opt-in profile has not changed either historical exact route.
 
-The final `port/build.ps1 -Config Release -Test -TestSuite All` run rebuilt successfully and passed 202 of 205 tests with zero failures. The 104 Unit and 88 Integration tests passed. `cpu_renderer.crosscheck` and `cpu_renderer.performance` were skipped because this host did not meet their AVX2/YMM capability gate; `pal.repro` was skipped because archival OMF inputs are absent. Existing P2/P5 exact replay-window tests passed. §12.19 adds a live, full-P2 lighting run with audio; it does not qualify endpoint-audible sync or lighting profiles in other scenes.
+The final `port/build.ps1 -Config Release -Test -TestSuite All` run rebuilt successfully and passed 202 of 205 tests with zero failures. The 104 Unit and 88 Integration tests passed. `cpu_renderer.crosscheck` and `cpu_renderer.performance` were skipped because this host did not meet their AVX2/YMM capability gate; `pal.repro` was skipped because archival OMF inputs are absent. Existing P2/P5 exact replay-window tests passed. §12.19 records full P2 lighting playback; §12.20 records bounded P5 lighting captures, full P5 playback, and an unlit control. These runs do not qualify endpoint-audible synchronization or target-CPU frame-time budgets.
 
-L15 remains open for P2 scene-art review and any resulting tuning, P5 and other applicable scene profiles, lighting-enabled playback validation for those profiles, deterministic full P1–P8 exact comparisons with reproducible inputs, and consistent p95/p99 budgets on supported CPU classes. The full P1–P8 replay assessment in §12.17 remains inconclusive for P5/P7/P8 and is not changed by the P2 live playback.
+L15 remains open for P2/P5 scene-art review and any resulting tuning, endpoint-audible synchronization, other applicable scene profiles, deterministic full P1–P8 exact comparisons with reproducible inputs, and consistent p95/p99 budgets on supported CPU classes. The full P1–P8 replay assessment in §12.17 remains inconclusive for P5/P7/P8; the live camera-light run does not change the exact-playback assessment.
 
 ### 12.19 L15 full P2 camera-light playback with audio (2026-11-30)
 
@@ -1523,9 +1524,10 @@ The first four RGBA diagnostic frames come from the P2 entry/fade and are
 mostly black; they are not representative art-review frames. The bounded
 late-P2 RGBA capture in §12.18 shows the warm camera-following response on
 textured surfaces, while large dark areas remain. This is a candidate tune, not
-P2 visual approval. P5 and other scene profiles, full lighting review for each
-such profile, deterministic whole-demo exact comparisons, and multi-CPU p95/p99
-qualification also remain open.
+P2 visual approval. P5 has bounded visual evidence and full lighting-enabled
+playback in §12.20; P5 art review, endpoint-audible synchronization,
+deterministic whole-demo exact comparisons, and multi-CPU p95/p99 qualification
+remain open.
 
 For coverage across the live P2 route, the indexed recording was also converted
 to PNG at the frames nearest ModPos `0x0500`, `0x0600`, `0x0700`, `0x0800`,
@@ -1535,4 +1537,105 @@ They show the camera-following warm response across the animated geometry
 phases and the P2 transition, with substantial black recesses and layers that
 remain on legacy/unlit paths. This extends visual inspection across the P2
 timeline but does not close the art-review gate.
+
+### 12.20 L15 P5 camera-light profile and deterministic replay (2026-11-30)
+
+The P5 entry now has its own opt-in `--lighting-profile=p5-camera-light-preview`
+in the enhanced reference renderer. It uses the shared VR-world position and
+smooth-normal adapter, stable object/primitive identifiers, and the scene
+frame ID as the geometry revision for the animated torus. Materials apply to
+texture slots 1–3; slot 0's specialized water and slots 4 onward remain
+unlit. The camera point light is omnidirectional because the camera contract
+has no orientation basis, follows the camera position each frame, and disables
+shadow queries for the camera-coincident visibility path. The preview values
+are 0.25 W/sr warm point intensity, 0.8 W/m² cool ambient irradiance, 96 m
+smooth range, 1 m attenuation radius, roughness 0.76, and IOR 1.5. ACES fitted
+tone mapping and exposure scale 1 remain. The profile preserves P5's scheduled
+torus, mirror bake, water, ripple, and palette passes. It is disabled by
+default; exact renderer and shipped DOS paths are unchanged.
+
+`p2_lighting_profile_capture.ps1 -Scene P5` used the checked-in P5 timeline
+fixture (SHA-256
+`506151e4b90de3dac3bb28895f70cecea512000b62a19fba3de57e6e1ac0eb9e`) and
+Release executable SHA-256
+`aee585d596c8b8a476ed6068815604b60f0d21476040a93018c9db381c67b231`. Worker
+selections 1, 4, and automatic (8 effective workers) each rendered 222
+presentations with zero lighting fallbacks and zero audio underruns. Four
+captured CPU RGBA frames had the same SHA-256
+`fd5200e7955e80cc11359ade1e2b21ba1cd9186e7fb6dbd8790d1024596e5833`, and the
+indexed presentation stream had SHA-256
+`a84c146c4ad7f45ea4d81a9226e922d836689a2bea8d1f92f61df6545481d1c4` across
+all three selections. The CPU RGBA capture is taken before D3D upload; the
+available D3D readback on this host returned a solid-white image even for the
+exact renderer and is not used as visual evidence. Inspected CPU frames show
+the red wall, blue water/surface, and torus with visible contrast. This is a
+bounded visual check, not P5 art approval. Capture outputs are under
+`port/build/p5-camera-light-capture-20261130-213130/`.
+
+The P5 bounded replay benchmark used four workers, two repetitions, and 222
+presentations per run on an AMD Ryzen 5 3600 (6 physical cores, 12 logical
+processors). The median of repetition percentiles was p50 9.783 ms, p95
+12.001 ms, and p99 15.351 ms; individual-run p95 values were 11.465 and
+12.536 ms, and p99 values were 14.893 and 15.809 ms. Both runs had zero audio
+underruns. These short unpaced replay timings cover only the bounded profile
+window and do not establish full-scene frame pacing or target-CPU-class
+qualification. Results are under
+`port/build/p5-camera-light-benchmark-20261130/`.
+
+[`p2_lighting_live_scene.ps1`](../port/tools/validate/p2_lighting_live_scene.ps1)
+now supports the complete P5 profile route and a matched unlit enhanced-renderer
+control through `-DisableLighting`. The P5 camera-light run used the same
+Release executable SHA-256
+`aee585d596c8b8a476ed6068815604b60f0d21476040a93018c9db381c67b231`, four workers, normal frame
+pacing, WASAPI audio, linear color, RGBA output, bilinear filtering, and the
+full ModPos window `0x1400..0x1B3F`. It recorded 3,406 presentations, 7,816
+geometry presentations, 4,488 compatibility presentations, zero renderer
+fallbacks, 7,758,513 audio device frames, zero underruns, and 8,957 audio
+markers. Its frame, QPC, ModPos, and audio timeline checks passed. The run
+summary is under
+`port/build/Release/p5-camera-light-live-run2-20261130/`.
+
+The matched unlit P5 control also reached `0x1B3F` with 3,406 presentations,
+zero renderer fallbacks, and zero audio underruns. Its summary is under
+`port/build/Release/p5-enhanced-unlit-live-baseline-20261130/`. Presentation
+intervals were p50 14.283 ms, p95 14.410 ms, and p99 42.928 ms with lighting;
+the unlit control measured p50 14.282 ms, p95 14.465 ms, and p99 42.926 ms.
+Intervals exceeded 16.667 ms on 122/3,405 lit samples and 117/3,405 control
+samples. The maximum interval was 66.632 ms lit and 58.916 ms unlit. These
+single full-scene runs show comparable p50/p95/p99 on this host and no audio
+underruns; they do not prove the light has zero cost or qualify the frame-time
+budget. The high p99 tail also occurs with lighting disabled, so its cause
+remains an open scene/playback or host-pacing investigation.
+
+P2 was recaptured with the generalized profile and CPU RGBA capture path using
+the same Release executable SHA-256
+`aee585d596c8b8a476ed6068815604b60f0d21476040a93018c9db381c67b231` and P2
+fixture SHA-256
+`b1e702b23874cd2de732c5d7828350a64489eed61fbcae509e875c06c8164df9`. Worker
+selections 1, 4, and automatic each rendered 146 presentations with no
+fallback or audio underrun and identical four-frame CPU RGBA hash
+`456a9f340851848a192b23188772be7e4e4a41ebecf6d4e772dbbc3de42723f4` and
+indexed-stream hash
+`7f89e4571f5dd9f643d168430c457a75869a1bcbfaa3a314581b342f2266ab3d`; its
+tuned P2 radiometry is unchanged. Output is under
+`port/build/p2-camera-light-capture-20261130-213204/`. Its two-repeat,
+four-worker bounded benchmark measured median p50 8.988 ms, p95 10.627 ms,
+and p99 12.172 ms. These measurements also are not a full-scene or cross-CPU
+qualification.
+
+Final `port/build.ps1 -Config Release -Test` passed all 104 Unit tests; the
+AVX2-only `cpu_renderer.crosscheck` skipped at its capability gate. The final
+`port/build.ps1 -Config Release -Test -TestSuite All` run passed 202 of 205
+tests with zero failures: all 104 Unit and 88 Integration tests passed.
+`cpu_renderer.crosscheck` and `cpu_renderer.performance` skipped at the AVX2
+capability gate, and `pal.repro` skipped because archival OMF inputs are
+absent. The two-repeat `filter_capture.ps1` exact-parity run passed for P2
+(474 records) and P5 (222 records); both exact streams matched their pinned
+goldens, and repeated enhanced and coverage4 captures were stable. The P2/P5
+camera-light captures and these test runs establish an implementation
+milestone, not completion of all L15 gates. P2/P5 art review, endpoint-audible
+synchronization, deterministic full-run exact comparisons, and p95/p99
+qualification on supported CPU classes remain open. P5 full-scene p99 exceeded
+16.667 ms with lighting and with the matched unlit control, so that target is
+not qualified on this host.
 

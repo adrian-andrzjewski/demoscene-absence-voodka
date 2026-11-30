@@ -576,23 +576,26 @@ vk_vr_world_render_frame_profiled_entry:
         mov     rcx, [pl_base]
         mov     qword [rsp + 0x20], 0
         mov     rdi, [pl_worker]
-        mov     dword [rdi + RW_SCRATCH + RWS_P2_WORLD_POSITIONS + P2W_COUNT], 0
-        mov     dword [rdi + RW_SCRATCH + RWS_P2_WORLD_POSITIONS + P2W_STATUS], 0
+        mov     dword [rdi + RW_SCRATCH + RWS_VR_WORLD_POSITIONS + VRW_COUNT], 0
+        mov     dword [rdi + RW_SCRATCH + RWS_VR_WORLD_POSITIONS + VRW_STATUS], 0
         mov     qword [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_INSTANCE_ID], 0
-        mov     dword [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_LIGHTING_ENABLED], 0
+        mov     dword [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_VR_WORLD_LIGHTING_ENABLED], 0
         cmp     dword [pl_enhanced_active], 0
         je      .prepare_object
         cmp     dword [pl_scene_adapter], 0
         je      .prepare_object
         cmp     dword [rbp + 0x68], VK_RENDER_SCENE_P2
+        je      .camera_light_scene
+        cmp     dword [rbp + 0x68], VK_RENDER_SCENE_P5
         jne     .prepare_object
+.camera_light_scene:
         cmp     dword [pl_lighting_active], 0
         je      .prepare_object
         mov     eax, ebx
         inc     rax
         mov     [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_INSTANCE_ID], rax
-        mov     dword [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_LIGHTING_ENABLED], 1
-        lea     rax, [rdi + RW_SCRATCH + RWS_P2_WORLD_POSITIONS]
+        mov     dword [rdi + RW_SCRATCH + RWS_P2DRAW + P2D_VR_WORLD_LIGHTING_ENABLED], 1
+        lea     rax, [rdi + RW_SCRATCH + RWS_VR_WORLD_POSITIONS]
         mov     [rsp + 0x20], rax
 .prepare_object:
         VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_TRANSFORM

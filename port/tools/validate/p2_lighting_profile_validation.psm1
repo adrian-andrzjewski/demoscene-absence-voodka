@@ -1,17 +1,21 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-function New-P2LightingReplaySlice {
+function New-VrWorldCameraLightReplaySlice {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
         [string]$TimelineFixture,
         [Parameter(Mandatory = $true)]
         [string]$OutputDirectory,
+        [ValidateSet("P2", "P5")]
+        [string]$Scene = "P2",
         [uint32]$StartModPos = 0x0510,
         [uint32]$StopModPos = 0x0525,
         [uint32]$RequiredFollowingModPos = 0x0526
     )
+
+    $sceneLabel = $Scene.ToUpperInvariant()
 
     $timelineRows = [System.Collections.Generic.List[object]]::new()
     [uint64]$expectedInputFrame = 1
@@ -19,11 +23,11 @@ function New-P2LightingReplaySlice {
         $trimmed = $line.Trim()
         if (-not $trimmed -or $trimmed.StartsWith("#")) { continue }
         $parts = @($trimmed -split '\s+')
-        if ($parts.Count -ne 4) { throw "Invalid P2 timeline row: $line" }
+        if ($parts.Count -ne 4) { throw "Invalid $sceneLabel timeline row: $line" }
         $frame = [uint64]$parts[0]
         $modpos = [uint32]$parts[2]
         if ($frame -ne $expectedInputFrame -or $modpos -gt [uint32]0xffff) {
-            throw "P2 timeline rows must be contiguous and contain a 16-bit ModPos"
+            throw "$sceneLabel timeline rows must be contiguous and contain a 16-bit ModPos"
         }
         $timelineRows.Add([pscustomobject]@{
             QpcUs = $parts[1]
@@ -41,27 +45,48 @@ function New-P2LightingReplaySlice {
         }
     }
     if ($startIndex -lt 0) {
-        throw "P2 timeline does not reach ModPos 0x$('{0:x4}' -f $StartModPos)"
+        throw "$sceneLabel timeline does not reach ModPos 0x$('{0:x4}' -f $StartModPos)"
     }
 
-    $selectedRows = @($timelineRows.GetRange(
-        $startIndex, $timelineRows.Count - $startIndex).ToArray())
+    # P5's water and mirror state must be replayed from its scene entry. P2's
+    # profile capture has no such pre-window state, so it can start at the
+    # first camera-light checkpoint to keep the focused replay short.
+    if ($Scene -eq "P5") {
+        $selectedRows = @($timelineRows.ToArray())
+    } else {
+        $selectedRows = @($timelineRows.GetRange(
+            $startIndex, $timelineRows.Count - $startIndex).ToArray())
+    }
     if ($selectedRows[-1].ModPos -lt $RequiredFollowingModPos) {
-        throw "P2 timeline must extend past the capture stop ModPos"
+        throw "$sceneLabel timeline must extend past the capture stop ModPos"
     }
 
-    $lastCaptureIndex = -1
-    for ($index = 0; $index -lt $selectedRows.Count; $index++) {
-        if ($selectedRows[$index].ModPos -ge $StopModPos) {
-            $lastCaptureIndex = $index
-            break
+    [uint64]$expectedPresentations = 0
+    if ($Scene -eq "P5") {
+        $expectedPresentations = @($selectedRows | Where-Object {
+            $_.ModPos -ge $StartModPos -and $_.ModPos -le $StopModPos
+        }).Count
+        if ($expectedPresentations -eq 0) {
+            throw "$sceneLabel timeline contains no rows in the capture ModPos window"
         }
-    }
-    if ($lastCaptureIndex -lt 0) {
-        throw "P2 replay slice does not reach ModPos 0x$('{0:x4}' -f $StopModPos)"
+    } else {
+        $lastCaptureIndex = -1
+        for ($index = 0; $index -lt $selectedRows.Count; $index++) {
+            if ($selectedRows[$index].ModPos -ge $StopModPos) {
+                $lastCaptureIndex = $index
+                break
+            }
+        }
+        if ($lastCaptureIndex -lt 0) {
+            throw "$sceneLabel replay slice does not reach ModPos 0x$('{0:x4}' -f $StopModPos)"
+        }
+        $captureRowsThroughStop = [uint64]$lastCaptureIndex + 1
+        # P2 presents once at scene entry before replaying its trimmed rows.
+        $expectedPresentations = $captureRowsThroughStop + 1
     }
 
-    $trimmedFixture = Join-Path $OutputDirectory "p2-after-entry.timeline.txt"
+    $trimmedFixture = Join-Path $OutputDirectory `
+        ("{0}-replay.timeline.txt" -f $Scene.ToLowerInvariant())
     $fixtureLines = [System.Collections.Generic.List[string]]::new()
     $fixtureLines.Add("# frame qpc_us modpos audio_elapsed_us")
     [uint64]$frameNumber = 0
@@ -71,14 +96,31 @@ function New-P2LightingReplaySlice {
     }
     Set-Content -LiteralPath $trimmedFixture -Value $fixtureLines -Encoding ascii
 
-    # The P2 scene presents once at entry before replaying fixture timer rows.
-    [uint64]$sceneEntryPresentations = 1
-    [uint64]$captureRowsThroughStop = [uint64]$lastCaptureIndex + 1
     return [pscustomobject]@{
         Path = $trimmedFixture
-        ExpectedPresentations = $captureRowsThroughStop + $sceneEntryPresentations
-        CaptureRowsThroughStop = $captureRowsThroughStop
+        ExpectedPresentations = $expectedPresentations
+        CaptureRowsThroughStop = if ($Scene -eq "P5") {
+            $expectedPresentations
+        } else {
+            $captureRowsThroughStop
+        }
     }
+}
+
+function New-P2LightingReplaySlice {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$TimelineFixture,
+        [Parameter(Mandatory = $true)][string]$OutputDirectory,
+        [uint32]$StartModPos = 0x0510,
+        [uint32]$StopModPos = 0x0525,
+        [uint32]$RequiredFollowingModPos = 0x0526
+    )
+
+    return New-VrWorldCameraLightReplaySlice `
+        -TimelineFixture $TimelineFixture -OutputDirectory $OutputDirectory `
+        -Scene P2 -StartModPos $StartModPos -StopModPos $StopModPos `
+        -RequiredFollowingModPos $RequiredFollowingModPos
 }
 
 function ConvertTo-WindowsArgumentLine {
@@ -132,5 +174,6 @@ function Get-MedianValue {
     return ([double]$ordered[$middle - 1] + [double]$ordered[$middle]) / 2.0
 }
 
-Export-ModuleMember -Function New-P2LightingReplaySlice, ConvertTo-WindowsArgumentLine, `
+Export-ModuleMember -Function New-VrWorldCameraLightReplaySlice, `
+    New-P2LightingReplaySlice, ConvertTo-WindowsArgumentLine, `
     Get-NearestRankPercentile, Get-MedianValue

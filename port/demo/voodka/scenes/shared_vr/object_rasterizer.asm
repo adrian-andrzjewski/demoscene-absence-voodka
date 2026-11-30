@@ -34,9 +34,9 @@ extern vk_persp
 extern vk_tm_face
 extern vk_enhanced_prepare_mesh_clip_outcodes_v1
 extern vk_enhanced_submit_triangle_v3
-extern vk_enhanced_prepare_p2_world_normals_v1
-extern vk_enhanced_submit_p2_lighting_triangle_v1
-extern vk_enhanced_p2_attribute_failure_v1
+extern vk_enhanced_prepare_vr_world_normals_v1
+extern vk_enhanced_submit_vr_world_lighting_triangle_v1
+extern vk_enhanced_vr_world_attribute_failure_v1
 extern vk_enhanced_submit_point
 
 ; Mutable draw state and the current triangle are aliases into the worker.
@@ -138,24 +138,24 @@ pz_common:
         lea     rax, [rax + rbx]
         mov     [pz_copy], rax
 
-        ; P2's enhanced input gets true 3D normals derived from the indexed
+        ; P2/P5 enhanced input gets true 3D normals derived from the indexed
         ; mesh. The legacy PHONG vectors only feed environment-map UVs.
-        cmp     dword [rbp + P2D_LIGHTING_ENABLED], 0
+        cmp     dword [rbp + P2D_VR_WORLD_LIGHTING_ENABLED], 0
         je      .p2_lighting_ready
         cmp     dword [r13], 0
-        jne     .prepare_p2_world_normals
-        mov     dword [rbp + P2D_LIGHTING_ENABLED], 0
+        jne     .prepare_vr_world_normals
+        mov     dword [rbp + P2D_VR_WORLD_LIGHTING_ENABLED], 0
         jmp     .p2_lighting_ready
-.prepare_p2_world_normals:
+.prepare_vr_world_normals:
         mov     rcx, [rbp + P2D_WORKER]
         mov     rdx, [rbp + P2D_BASE]
         mov     r8d, r9d
-        call    vk_enhanced_prepare_p2_world_normals_v1
+        call    vk_enhanced_prepare_vr_world_normals_v1
         test    eax, eax
         jnz     .p2_lighting_ready
         mov     rcx, [rbp + P2D_WORKER]
-        call    vk_enhanced_p2_attribute_failure_v1
-        mov     dword [rbp + P2D_LIGHTING_ENABLED], 0
+        call    vk_enhanced_vr_world_attribute_failure_v1
+        mov     dword [rbp + P2D_VR_WORLD_LIGHTING_ENABLED], 0
 .p2_lighting_ready:
 
         ; Camera-space positions are shared by the indexed face table. Build
@@ -405,33 +405,33 @@ pz_walk:
         lea     rdx, [rbp + P2D_TRIANGLE]
         mov     r8, [rbp + P2D_MATERIAL]
         lea     r9, [rbp + P2D_ENHANCED_INPUT]
-        cmp     dword [rbp + P2D_LIGHTING_ENABLED], 0
+        cmp     dword [rbp + P2D_VR_WORLD_LIGHTING_ENABLED], 0
         je      .submit_triangle_v3
-        lea     r10, [rbp + P2D_LIGHTING_TRIANGLE]
-        mov     dword [r10 + P2LT_SIZE], P2LT_BYTES
-        mov     dword [r10 + P2LT_VERSION], VK_ENHANCED_P2_LIGHTING_TRIANGLE_VERSION_1
+        lea     r10, [rbp + P2D_VR_WORLD_LIGHTING_TRIANGLE]
+        mov     dword [r10 + VRLT_SIZE], VRLT_BYTES
+        mov     dword [r10 + VRLT_VERSION], VK_ENHANCED_VR_WORLD_LIGHTING_TRIANGLE_VERSION_1
         mov     eax, [rbp + P2D_FACE_VERTEX_INDICES + 0]
-        mov     [r10 + P2LT_VERTEX_INDEX + 0], eax
+        mov     [r10 + VRLT_VERTEX_INDEX + 0], eax
         mov     eax, [rbp + P2D_FACE_VERTEX_INDICES + 4]
-        mov     [r10 + P2LT_VERTEX_INDEX + 4], eax
+        mov     [r10 + VRLT_VERTEX_INDEX + 4], eax
         mov     eax, [rbp + P2D_FACE_VERTEX_INDICES + 8]
-        mov     [r10 + P2LT_VERTEX_INDEX + 8], eax
-        mov     dword [r10 + P2LT_RESERVED], 0
+        mov     [r10 + VRLT_VERTEX_INDEX + 8], eax
+        mov     dword [r10 + VRLT_RESERVED], 0
         mov     rax, [rbp + P2D_INSTANCE_ID]
-        mov     [r10 + P2LT_INSTANCE_ID], rax
+        mov     [r10 + VRLT_INSTANCE_ID], rax
         mov     rdx, rax
         shl     rdx, 32
         mov     eax, [rbp + P2D_CURRENT_FACE]
         inc     eax
         or      rdx, rax
-        mov     [r10 + P2LT_PRIMITIVE_ID], rdx
-        mov     qword [r10 + P2LT_GEOMETRY_REVISION], 1
+        mov     [r10 + VRLT_PRIMITIVE_ID], rdx
+        mov     qword [r10 + VRLT_GEOMETRY_REVISION], 1
         mov     [rsp + 0x20], r10
         mov     rcx, [rbp + P2D_WORKER]
         lea     rdx, [rbp + P2D_TRIANGLE]
         mov     r8, [rbp + P2D_MATERIAL]
         lea     r9, [rbp + P2D_ENHANCED_INPUT]
-        call    vk_enhanced_submit_p2_lighting_triangle_v1
+        call    vk_enhanced_submit_vr_world_lighting_triangle_v1
         jmp     .submitted
 .submit_triangle_v3:
         call    vk_enhanced_submit_triangle_v3

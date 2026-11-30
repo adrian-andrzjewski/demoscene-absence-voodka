@@ -16,6 +16,7 @@
 #include "enhanced_renderer.h"
 #endif
 #include <windows.h>
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -154,17 +155,37 @@ static bool g_recStopAfterLast = false;
 static FILE*  g_diagIn = nullptr;
 static FILE*  g_diagSrc = nullptr;
 static FILE*  g_diagPal = nullptr;
+static FILE*  g_diagCpuRgba = nullptr;
+constexpr int kDiagnosticFrameCount = 4;
 static int    g_diagCaptured = 0;
+static int    g_diagCpuRgbaCaptured = 0;
 static bool   g_diagInit = false;
 static int    g_diagCount = 0;
+#if defined(VOODKA_REFERENCE_BUILD)
+static uint8_t g_diagCpuRgbaTail[kDiagnosticFrameCount]
+    [kFramebufferBytes * 4u]{};
+#endif
+
+static FILE* openDiagnosticFile(const std::string& path) {
+#if defined(_MSC_VER)
+    FILE* output = nullptr;
+    (void)fopen_s(&output, path.c_str(), "wb");
+    return output;
+#else
+    return fopen(path.c_str(), "wb");
+#endif
+}
 
 void diagReadbackInit(const char* dir) {
     g_diagInit = dir != nullptr;
     if (!g_diagInit) return;
     std::string base = std::string(dir);
-    g_diagIn   = fopen((base + "\\frame_gpu.raw").c_str(), "wb");
-    g_diagSrc  = fopen((base + "\\frame_src.raw").c_str(), "wb");
-    g_diagPal  = fopen((base + "\\frame_pal.raw").c_str(), "wb");
+    g_diagIn = openDiagnosticFile(base + "\\frame_gpu.raw");
+    g_diagSrc = openDiagnosticFile(base + "\\frame_src.raw");
+    g_diagPal = openDiagnosticFile(base + "\\frame_pal.raw");
+#if defined(VOODKA_REFERENCE_BUILD)
+    g_diagCpuRgba = openDiagnosticFile(base + "\\frame_cpu_rgba.raw");
+#endif
     // Diagnostic file policy stays in Demo.Reference. The provider lazily
     // owns any GPU staging resource needed for readback.
     if (g_asmPresenter) {
@@ -179,52 +200,124 @@ void diagReadbackShutdown() {
     if (g_diagIn) fclose(g_diagIn);
     if (g_diagSrc) fclose(g_diagSrc);
     if (g_diagPal) fclose(g_diagPal);
+#if defined(VOODKA_REFERENCE_BUILD)
+    if (g_diagCpuRgba) {
+        const int frameCount = std::min(
+            g_diagCpuRgbaCaptured, kDiagnosticFrameCount);
+        const int firstSlot = g_diagCpuRgbaCaptured > kDiagnosticFrameCount
+            ? g_diagCpuRgbaCaptured % kDiagnosticFrameCount
+            : 0;
+        for (int frame = 0; frame < frameCount; ++frame) {
+            const int slot = (firstSlot + frame) % kDiagnosticFrameCount;
+            fwrite(g_diagCpuRgbaTail[slot], 1,
+                   sizeof(g_diagCpuRgbaTail[slot]), g_diagCpuRgba);
+        }
+        fflush(g_diagCpuRgba);
+        fclose(g_diagCpuRgba);
+        if (g_diagCpuRgbaCaptured > 0)
+            logPrint("[d3d] enhanced CPU RGBA tail frames=%d total=%d\n",
+                     frameCount, g_diagCpuRgbaCaptured);
+    }
+#endif
     g_diagIn = nullptr;
     g_diagSrc = nullptr;
     g_diagPal = nullptr;
+    g_diagCpuRgba = nullptr;
     g_diagInit = false;
     g_diagCaptured = 0;
+    g_diagCpuRgbaCaptured = 0;
     g_diagCount = 0;
 }
 bool diagReadbackEnabled() { return g_diagInit; }
 
-static void diagCapture(const uint8_t* srcFrame) {
-    if (!g_diagInit || g_diagCaptured >= 4) return;
-    g_diagCaptured++;
-    // dump source framebuffer + palette
-    fwrite(srcFrame, 1, kFramebufferBytes, g_diagSrc);
-    fwrite(g_pal, 1, kPaletteBytes, g_diagPal);
-    fflush(g_diagSrc); fflush(g_diagPal);
+static void diagCapture(const uint8_t* srcFrame
+#if defined(VOODKA_REFERENCE_BUILD)
+                        , const VoodkaEnhancedRgbaFrameV1* rgbaFrame
+#endif
+) {
+    if (!g_diagInit) return;
+    const bool capturePresenterReadback =
+        g_diagCaptured < kDiagnosticFrameCount;
+#if defined(VOODKA_REFERENCE_BUILD)
+    const bool captureCpuRgba = g_diagCpuRgba && rgbaFrame;
+    if (!capturePresenterReadback && !captureCpuRgba) return;
+#else
+    if (!capturePresenterReadback) return;
+#endif
 
-    if (g_asmPresenter) {
-        const uint32_t w = g_outputWidth;
-        const uint32_t h = g_outputHeight;
-        std::vector<uint8_t> pixels((size_t)w * h * 4);
-        if (asm_present_readback(pixels.data(), (uint32_t)pixels.size()) == 0) {
-            fwrite(pixels.data(), 1, pixels.size(), g_diagIn);
+    if (capturePresenterReadback) {
+        ++g_diagCaptured;
+        // Dump the source framebuffer and palette alongside the presenter.
+        fwrite(srcFrame, 1, kFramebufferBytes, g_diagSrc);
+        fwrite(g_pal, 1, kPaletteBytes, g_diagPal);
+        fflush(g_diagSrc);
+        fflush(g_diagPal);
+
+        if (g_asmPresenter) {
+            const uint32_t w = g_outputWidth;
+            const uint32_t h = g_outputHeight;
+            std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4u);
+            if (asm_present_readback(pixels.data(),
+                                     static_cast<uint32_t>(pixels.size())) == 0) {
+                fwrite(pixels.data(), 1, pixels.size(), g_diagIn);
+            } else {
+                logPrint("[d3d] assembly readback failed on diagnostic frame %d\n",
+                         g_diagCaptured);
+            }
+            fflush(g_diagIn);
         } else {
-            logPrint("[d3d] assembly readback failed on diagnostic frame %d\n",
-                     g_diagCaptured);
+            const uint32_t width = g_outputWidth;
+            const uint32_t height = g_outputHeight;
+            const size_t frameBytes =
+                static_cast<size_t>(width) * height * 4u;
+            std::vector<uint8_t> pixels(frameBytes);
+            int32_t native_hresult = 0;
+            const uint32_t status =
+                voodka_engine_d3d11_presenter_readback_v1(
+                    g_enginePresenter, pixels.data(), frameBytes,
+                    width * 4u, &native_hresult);
+            if (status == VOODKA_ENGINE_D3D11_STATUS_OK) {
+                fwrite(pixels.data(), 1, pixels.size(), g_diagIn);
+            } else {
+                logPrint("[d3d] C++ readback failed status=%u HRESULT=%08x\n",
+                         status, static_cast<unsigned>(native_hresult));
+            }
+            fflush(g_diagIn);
         }
-        fflush(g_diagIn);
-        return;
     }
 
-    const uint32_t width = g_outputWidth;
-    const uint32_t height = g_outputHeight;
-    const size_t frame_bytes = static_cast<size_t>(width) * height * 4u;
-    std::vector<uint8_t> pixels(frame_bytes);
-    int32_t native_hresult = 0;
-    const uint32_t status = voodka_engine_d3d11_presenter_readback_v1(
-        g_enginePresenter, pixels.data(), frame_bytes, width * 4u,
-        &native_hresult);
-    if (status == VOODKA_ENGINE_D3D11_STATUS_OK) {
-        fwrite(pixels.data(), 1, pixels.size(), g_diagIn);
-    } else {
-        logPrint("[d3d] C++ readback failed status=%u HRESULT=%08x\n",
-                 status, static_cast<unsigned>(native_hresult));
+#if defined(VOODKA_REFERENCE_BUILD)
+    if (captureCpuRgba) {
+        const uint64_t requiredBytes =
+            static_cast<uint64_t>(rgbaFrame->height - 1u) *
+                rgbaFrame->row_stride +
+            static_cast<uint64_t>(rgbaFrame->width) * 4u;
+        if (rgbaFrame->pixels &&
+            rgbaFrame->struct_size == sizeof(*rgbaFrame) &&
+            rgbaFrame->version == 1 &&
+            rgbaFrame->width == kScreenW &&
+            rgbaFrame->height == kScreenH &&
+            rgbaFrame->row_stride >= kScreenW * 4u &&
+            rgbaFrame->byte_length >= requiredBytes &&
+            rgbaFrame->format == VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB) {
+            const size_t rowBytes = static_cast<size_t>(kScreenW) * 4u;
+            uint8_t* tailFrame = g_diagCpuRgbaTail[
+                g_diagCpuRgbaCaptured % kDiagnosticFrameCount];
+            for (uint32_t y = 0; y < rgbaFrame->height; ++y) {
+                const uint8_t* row = rgbaFrame->pixels +
+                    static_cast<size_t>(y) * rgbaFrame->row_stride;
+                std::memcpy(tailFrame + static_cast<size_t>(y) * rowBytes,
+                            row, rowBytes);
+            }
+            ++g_diagCpuRgbaCaptured;
+            if (g_diagCpuRgbaCaptured == 1)
+                logPrint("[d3d] enhanced CPU RGBA capture width=%u height=%u format=rgba8-srgb\n",
+                         rgbaFrame->width, rgbaFrame->height);
+        } else {
+            logPrint("[d3d] invalid enhanced CPU RGBA diagnostic frame\n");
+        }
     }
-    fflush(g_diagIn);
+#endif
 }
 
 #if defined(VOODKA_REFERENCE_BUILD)
@@ -653,7 +746,11 @@ void presentFrame() {
             logPrint("[d3d] assembly presenter draw failed (%u)\n", drawResult);
             return;
         }
+#if defined(VOODKA_REFERENCE_BUILD)
+        diagCapture(frame, nullptr);
+#else
         diagCapture(frame);
+#endif
 #if defined(VOODKA_REFERENCE_BUILD)
         const auto presentStart = profileCollect
             ? std::chrono::steady_clock::now()
@@ -735,7 +832,11 @@ void presentFrame() {
 #endif
     }
 
-    diagCapture(frame);          // Engine copies the GPU output before present.
+#if defined(VOODKA_REFERENCE_BUILD)
+    diagCapture(frame, useRgba ? &rgbaFrame : nullptr);
+#else
+    diagCapture(frame);
+#endif
 
     // Present immediately: the demo is paced by the 70 Hz retrace emulation
     // (waitVbl), like mode 13h on the original hardware. Vsync-locking here

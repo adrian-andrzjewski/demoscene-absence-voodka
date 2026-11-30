@@ -116,12 +116,12 @@ vk_prepare_object:
         mov     r11, [rsp + 0xA0]       ; fifth Win64 argument after local frame
         test    r11, r11
         jz      .world_capture_disabled
-        mov     dword [r11 + P2W_STATUS], 0
+        mov     dword [r11 + VRW_STATUS], 0
         cmp     dword [r15 + 4], VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY
         ja      .world_capture_disabled
         mov     eax, [r15 + 4]
-        mov     [r11 + P2W_COUNT], eax
-        lea     r11, [r11 + P2W_POSITIONS]
+        mov     [r11 + VRW_COUNT], eax
+        lea     r11, [r11 + VRW_POSITIONS]
         jmp     .world_capture_ready
 .world_capture_disabled:
         xor     r11d, r11d
@@ -161,7 +161,7 @@ vk_prepare_object:
         jz      .world_capture_complete
         cmp     dword [r15 + 4], VK_ENHANCED_P2_WORLD_VERTEX_CAPACITY
         ja      .world_capture_complete
-        mov     dword [r11 + P2W_STATUS], 1
+        mov     dword [r11 + VRW_STATUS], 1
 .world_capture_complete:
 
         ; ---- 4) camera-space transform ----

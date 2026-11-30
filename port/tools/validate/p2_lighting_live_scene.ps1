@@ -1,11 +1,14 @@
 [CmdletBinding()]
 param(
+    [ValidateSet("P2", "P5")]
+    [string]$Scene = "P2",
+    [switch]$DisableLighting,
     [string]$Executable,
     [string]$OutputDirectory,
     [ValidateRange(1, 8)]
     [int]$Workers = 4,
     [ValidateRange(30, 180)]
-    [int]$TimeoutSeconds = 120
+    [int]$TimeoutSeconds = 180
 )
 
 Set-StrictMode -Version Latest
@@ -19,9 +22,26 @@ if ([string]::IsNullOrWhiteSpace($Executable)) {
     $Executable = Join-Path $repoRoot "port\build\Release\bin\Release\VOODKA_REFERENCE.exe"
 }
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
+$sceneConfiguration = if ($Scene -eq "P2") {
+    [pscustomobject]@{
+        Name = "P2"
+        SceneSlug = "swiatynia-city"
+        LightingProfile = "p2-daylight-preview"
+        StartModPos = [uint32]0x0400
+        LastModPos = [uint32]0x0B3F
+    }
+} else {
+    [pscustomobject]@{
+        Name = "P5"
+        SceneSlug = "torus-village"
+        LightingProfile = "p5-camera-light-preview"
+        StartModPos = [uint32]0x1400
+        LastModPos = [uint32]0x1B3F
+    }
+}
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     $stamp = [DateTime]::UtcNow.ToString("yyyyMMdd-HHmmss")
-    $OutputDirectory = Join-Path $repoRoot "port\build\p2-lighting-live-$stamp"
+    $OutputDirectory = Join-Path $repoRoot "port\build\$($Scene.ToLowerInvariant())-lighting-live-$stamp"
 }
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $OutputDirectory) {
@@ -32,15 +52,12 @@ if (Test-Path -LiteralPath $OutputDirectory) {
     New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
 }
 
-# P2 starts at order 4 and ends immediately before the P3 boundary at order 11.
-[uint32]$p2StartModPos = 0x0400
-[uint32]$p2LastModPos = 0x0B3F
 [int]$indexedFrameBytes = 320 * 200 + 768
 $timelinePath = Join-Path $OutputDirectory "timeline.txt"
 $arguments = @(
-    "--scene", "swiatynia-city",
-    "--record-from-modpos=0x$($p2StartModPos.ToString('X4'))",
-    "--record-through-modpos=0x$($p2LastModPos.ToString('X4'))",
+    "--scene", $sceneConfiguration.SceneSlug,
+    "--record-from-modpos=0x$($sceneConfiguration.StartModPos.ToString('X4'))",
+    "--record-through-modpos=0x$($sceneConfiguration.LastModPos.ToString('X4'))",
     "--record-exit-through-modpos",
     "--auto-close-ms=$($TimeoutSeconds * 1000)",
     "--record", $OutputDirectory,
@@ -51,23 +68,26 @@ $arguments = @(
     "--enhanced-filter=bilinear",
     "--enhanced-color-space=linear",
     "--enhanced-output=rgba",
-    "--lighting-profile=p2-daylight-preview",
     "--enhanced-workers=$Workers"
 )
+if (-not $DisableLighting) {
+    $arguments += "--lighting-profile=$($sceneConfiguration.LightingProfile)"
+}
 $argumentLine = ($arguments | ForEach-Object {
     ConvertTo-WindowsArgumentLine ([string]$_)
 }) -join " "
 
-Write-Host "Running live P2 lighting playback through ModPos 0x$($p2LastModPos.ToString('X4')) with audio enabled"
+$renderMode = if ($DisableLighting) { "unlit enhanced baseline" } else { "camera-light profile" }
+Write-Host "Running live $Scene $renderMode through ModPos 0x$($sceneConfiguration.LastModPos.ToString('X4')) with audio enabled"
 $process = Start-Process -FilePath $Executable -ArgumentList $argumentLine `
     -WorkingDirectory (Split-Path -Parent $Executable) -PassThru -ErrorAction Stop
 if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
     Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-    throw "Live P2 playback exceeded $TimeoutSeconds seconds"
+    throw "Live $Scene playback exceeded $TimeoutSeconds seconds"
 }
 $process.Refresh()
 if ($process.ExitCode -ne 0) {
-    throw "Live P2 playback exited with code $($process.ExitCode)"
+    throw "Live $Scene playback exited with code $($process.ExitCode)"
 }
 
 $logPath = Join-Path (Split-Path -Parent $Executable) "voodka.log"
@@ -77,8 +97,9 @@ if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) {
 }
 Copy-Item -LiteralPath $logPath -Destination $savedLogPath -Force
 $logText = Get-Content -LiteralPath $savedLogPath -Raw
-if ($logText -notmatch '\[lighting\] profile=p2-daylight-preview scene=P2 light=camera-point') {
-    throw "The P2 camera-light profile was not selected"
+$expectedLightingLog = "\[lighting\] profile=$([Regex]::Escape($sceneConfiguration.LightingProfile)) scene=$Scene light=camera-point"
+if (-not $DisableLighting -and $logText -notmatch $expectedLightingLog) {
+    throw "The $Scene camera-light profile was not selected"
 }
 if ($logText -notmatch '\[render\] enhanced presentation routes geometry=([0-9]+) compatibility=([0-9]+) fallback=([0-9]+)') {
     throw "Enhanced presentation route counters are missing"
@@ -87,7 +108,7 @@ $geometryPresentations = [uint64]$Matches[1]
 $compatibilityPresentations = [uint64]$Matches[2]
 $rendererFallbackPresentations = [uint64]$Matches[3]
 if ($geometryPresentations -eq 0 -or $rendererFallbackPresentations -ne 0) {
-    throw "P2 playback had no enhanced geometry or used renderer fallback"
+    throw "$Scene playback had no enhanced geometry or used renderer fallback"
 }
 if ($logText -notmatch '\[audio-asm\] stopped: device_frames=([0-9]+) underruns=([0-9]+) markers=([0-9]+)') {
     throw "Audio shutdown counters are missing"
@@ -103,7 +124,7 @@ $framesPath = Join-Path $OutputDirectory "frames.raw"
 $metadataPath = Join-Path $OutputDirectory "frames.csv"
 foreach ($requiredPath in @($framesPath, $metadataPath, $timelinePath)) {
     if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
-        throw "Live P2 playback did not produce $(Split-Path -Leaf $requiredPath)"
+        throw "Live $Scene playback did not produce $(Split-Path -Leaf $requiredPath)"
     }
 }
 $rawBytes = (Get-Item -LiteralPath $framesPath).Length
@@ -120,6 +141,9 @@ $minimumModPos = [uint32]::MaxValue
 $maximumModPos = [uint32]0
 $fallbackFrames = [uint64]0
 $unshadedFrames = [uint64]0
+$unshadedPrefixFrames = [uint64]0
+$unshadedAfterLightingFrames = [uint64]0
+$lightingStarted = $false
 $intervalsUs = [System.Collections.Generic.List[double]]::new()
 $previousQpcUs = $null
 foreach ($row in $frameRows) {
@@ -127,7 +151,13 @@ foreach ($row in $frameRows) {
     if ($modpos -lt $minimumModPos) { $minimumModPos = $modpos }
     if ($modpos -gt $maximumModPos) { $maximumModPos = $modpos }
     if ([uint64]$row.fallback -ne 0) { $fallbackFrames++ }
-    if ([uint64]$row.shaded_samples -eq 0) { $unshadedFrames++ }
+    if ([uint64]$row.shaded_samples -eq 0) {
+        $unshadedFrames++
+        if ($lightingStarted) { $unshadedAfterLightingFrames++ }
+        else { $unshadedPrefixFrames++ }
+    } else {
+        $lightingStarted = $true
+    }
     $qpcUs = [uint64]$row.qpc_us
     if ($null -ne $previousQpcUs) {
         if ($qpcUs -le $previousQpcUs) {
@@ -137,14 +167,17 @@ foreach ($row in $frameRows) {
     }
     $previousQpcUs = $qpcUs
 }
-if ($minimumModPos -lt $p2StartModPos -or $maximumModPos -ne $p2LastModPos) {
-    throw "Capture ModPos range 0x$($minimumModPos.ToString('X4'))..0x$($maximumModPos.ToString('X4')) does not cover the P2 window"
+if ($minimumModPos -lt $sceneConfiguration.StartModPos -or
+    $maximumModPos -ne $sceneConfiguration.LastModPos) {
+    throw "Capture ModPos range 0x$($minimumModPos.ToString('X4'))..0x$($maximumModPos.ToString('X4')) does not cover the $Scene window"
 }
 if ($fallbackFrames -ne 0) {
-    throw "P2 capture reported $fallbackFrames enhanced-renderer fallback frames"
+    throw "$Scene capture reported $fallbackFrames enhanced-renderer fallback frames"
 }
-if ($unshadedFrames -ne 0) {
-    throw "P2 capture reported $unshadedFrames frames with no shaded samples"
+if (-not $DisableLighting -and
+    (-not $lightingStarted -or $unshadedAfterLightingFrames -ne 0 -or
+     ($Scene -eq "P2" -and $unshadedPrefixFrames -ne 0))) {
+    throw "$Scene capture has no lit geometry, unshaded frames after lighting begins, or an unexpected unshaded prefix"
 }
 $effectiveWorkerCounts = @($frameRows | ForEach-Object {
     [uint32]$_.worker_count
@@ -210,9 +243,9 @@ $cpuName = if ($processors.Count -gt 0) {
 $physicalCores = [uint32](($processors | Measure-Object -Property NumberOfCores -Sum).Sum)
 $logicalProcessors = [uint32](($processors | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum)
 $summary = [ordered]@{
-    scene = "P2"
-    lighting_profile = "p2-daylight-preview"
-    light_source = "camera-point"
+    scene = $Scene
+    lighting_profile = if ($DisableLighting) { "disabled" } else { $sceneConfiguration.LightingProfile }
+    light_source = if ($DisableLighting) { "none" } else { "camera-point" }
     playback = "live-paced-audio-enabled"
     cpu_name = $cpuName
     physical_cores = $physicalCores
@@ -227,6 +260,8 @@ $summary = [ordered]@{
     renderer_fallback_presentations = $rendererFallbackPresentations
     fallback_frames = $fallbackFrames
     zero_shading_frames = $unshadedFrames
+    unshaded_prefix_frames = $unshadedPrefixFrames
+    unshaded_after_lighting_frames = $unshadedAfterLightingFrames
     audio_device_frames = $audioDeviceFrames
     audio_underruns = $audioUnderruns
     audio_markers = $audioMarkers

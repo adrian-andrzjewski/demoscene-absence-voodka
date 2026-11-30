@@ -31,12 +31,17 @@ enum {
     VK_ENHANCED_TRIANGLE_INPUT_VERSION_2 = 2,
     VK_ENHANCED_TRIANGLE_INPUT_V2_SIZE = 80,
     VK_ENHANCED_TRIANGLE_INPUT_FLAG_CLIP_OUTCODES = 1,
-    VK_ENHANCED_P2_LIGHTING_TRIANGLE_VERSION_1 = 1,
-    VK_ENHANCED_P2_LIGHTING_TRIANGLE_V1_SIZE = 48,
+    VK_ENHANCED_VR_WORLD_LIGHTING_TRIANGLE_VERSION_1 = 1,
+    VK_ENHANCED_VR_WORLD_LIGHTING_TRIANGLE_V1_SIZE = 48,
+    VK_ENHANCED_P2_LIGHTING_TRIANGLE_VERSION_1 =
+        VK_ENHANCED_VR_WORLD_LIGHTING_TRIANGLE_VERSION_1,
+    VK_ENHANCED_P2_LIGHTING_TRIANGLE_V1_SIZE =
+        VK_ENHANCED_VR_WORLD_LIGHTING_TRIANGLE_V1_SIZE,
     VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED = 0,
     VK_ENHANCED_SCENE_INPUT_MODE_CAMERA = 1,
     VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED = 0,
     VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW = 1,
+    VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW = 2,
     VK_ENHANCED_CAMERA_PROJECTION_VERSION_1 = 1,
     VK_ENHANCED_CAMERA_PROJECTION_V1_SIZE = 80,
     VK_ENHANCED_CAMERA_TRIANGLE_VERSION_1 = 1,
@@ -257,11 +262,11 @@ typedef struct VoodkaEnhancedTriangleInputV2 {
     uint32_t reserved;
 } VoodkaEnhancedTriangleInputV2;
 
-/* P2's world adapter pairs the camera-space V2 triangle with the source mesh
- * indices and stable identity needed to build LightingTriangleV1. The world
- * positions and smooth normals are read from bounded worker scratch during
- * this synchronous call; no pointer escapes into the frame command list. */
-typedef struct VoodkaEnhancedP2LightingTriangleV1 {
+/* The P2/P5 world adapter pairs a camera-space V2 triangle with source mesh
+ * indices and stable identity. World positions and smooth normals are read
+ * from bounded worker scratch during this synchronous call; no pointer
+ * escapes into the frame command list. */
+typedef struct VoodkaEnhancedVrWorldLightingTriangleV1 {
     uint32_t struct_size;
     uint32_t version;
     uint32_t vertex_index[3];
@@ -269,7 +274,9 @@ typedef struct VoodkaEnhancedP2LightingTriangleV1 {
     uint64_t instance_id;
     uint64_t primitive_id;
     uint64_t geometry_revision;
-} VoodkaEnhancedP2LightingTriangleV1;
+} VoodkaEnhancedVrWorldLightingTriangleV1;
+typedef VoodkaEnhancedVrWorldLightingTriangleV1
+    VoodkaEnhancedP2LightingTriangleV1;
 
 /* Camera-space contract for scenes that currently narrow projected XY to
  * integer screen coordinates before enhanced submission. camera_z remains in
@@ -1020,12 +1027,24 @@ uint32_t vk_enhanced_set_lighting_surface_maps_v1(
     VoodkaRenderWorkerContext* worker,
     const VoodkaEnhancedLightingSurfaceMapsV1* maps,
     uint32_t map_count);
-/* P2 mesh adapter. prepare_p2_world_normals computes area-weighted smooth
- * normals into worker scratch from the already captured per-vertex world
+/* P2/P5 VR-world mesh adapter. prepare_vr_world_normals computes area-weighted
+ * smooth normals into worker scratch from the already captured per-vertex world
  * positions and the object's indexed face table. Vertices used only by
- * degenerate faces carry a zero sentinel; submit_p2_lighting accepts that
+ * degenerate faces carry a zero sentinel; submit_vr_world_lighting accepts that
  * sentinel only when the corresponding camera-space triangle is also
  * degenerate, then submits geometry without lighting attributes. */
+uint32_t vk_enhanced_prepare_vr_world_normals_v1(
+    VoodkaRenderWorkerContext* worker, const uint8_t* arena_base,
+    uint32_t object_offset);
+void vk_enhanced_submit_vr_world_lighting_triangle_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exact_triangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedTriangleInputV2* camera_input,
+    const VoodkaEnhancedVrWorldLightingTriangleV1* lighting_input);
+void vk_enhanced_vr_world_attribute_failure_v1(
+    VoodkaRenderWorkerContext* worker);
+/* P2 compatibility entry points retain the original internal ABI. */
 uint32_t vk_enhanced_prepare_p2_world_normals_v1(
     VoodkaRenderWorkerContext* worker, const uint8_t* arena_base,
     uint32_t object_offset);
@@ -1046,12 +1065,15 @@ void vk_enhanced_end_frame(VoodkaRenderFrameContext* frame,
 #ifdef __cplusplus
 }
 
-static_assert(sizeof(VoodkaEnhancedP2LightingTriangleV1) ==
-              VK_ENHANCED_P2_LIGHTING_TRIANGLE_V1_SIZE);
-static_assert(offsetof(VoodkaEnhancedP2LightingTriangleV1, vertex_index) == 8);
-static_assert(offsetof(VoodkaEnhancedP2LightingTriangleV1, instance_id) == 24);
-static_assert(offsetof(VoodkaEnhancedP2LightingTriangleV1, primitive_id) == 32);
-static_assert(offsetof(VoodkaEnhancedP2LightingTriangleV1,
+static_assert(sizeof(VoodkaEnhancedVrWorldLightingTriangleV1) ==
+              VK_ENHANCED_VR_WORLD_LIGHTING_TRIANGLE_V1_SIZE);
+static_assert(offsetof(VoodkaEnhancedVrWorldLightingTriangleV1,
+                       vertex_index) == 8);
+static_assert(offsetof(VoodkaEnhancedVrWorldLightingTriangleV1,
+                       instance_id) == 24);
+static_assert(offsetof(VoodkaEnhancedVrWorldLightingTriangleV1,
+                       primitive_id) == 32);
+static_assert(offsetof(VoodkaEnhancedVrWorldLightingTriangleV1,
                        geometry_revision) == 40);
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \

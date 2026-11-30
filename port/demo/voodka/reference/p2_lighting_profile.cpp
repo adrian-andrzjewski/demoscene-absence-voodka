@@ -1,5 +1,6 @@
 #include "p2_lighting_profile.h"
 
+#include "../render/demo_scene_ids.h"
 #include "scene_geometry_policy.h"
 
 #include <algorithm>
@@ -10,19 +11,22 @@ namespace {
 
 namespace sceneGeometry = voodka::demo::reference;
 
-/* P2 world-record texture slots from WORLD_ARCHITECTURE.md §10.1. Slot 5 is
- * the historical normal-derived environment lookup, not an albedo texture. */
-constexpr uint32_t kP2WaterTextureSlot = 0;
+/* P2/P5 world-record texture slots from WORLD_ARCHITECTURE.md. Slot 0 is the
+ * specialized water surface; P2 slot 5 is its legacy environment lookup. */
 constexpr uint32_t kP2FirstSurfaceTextureSlot = 1;
 constexpr uint32_t kP2LastSurfaceTextureSlot = 4;
 constexpr uint32_t kP2LegacyEnvironmentTextureSlot = 5;
 constexpr uint32_t kP2RequiredTextureSlotCount =
     kP2LegacyEnvironmentTextureSlot + 1;
+constexpr uint32_t kP5FirstSurfaceTextureSlot = 1;
+constexpr uint32_t kP5LastSurfaceTextureSlot = 3;
+constexpr uint32_t kP5RequiredTextureSlotCount =
+    kP5LastSurfaceTextureSlot + 1;
 
-constexpr uint64_t kP2MaterialStableIdBase = 0x5032000000000000ull;
-constexpr uint64_t kP2AmbientLightStableId = 0x5032000000000001ull;
-constexpr uint64_t kP2CameraLightStableId = 0x5032000000000002ull;
+constexpr uint64_t kP2StableIdBase = 0x5032000000000000ull;
+constexpr uint64_t kP5StableIdBase = 0x5035000000000000ull;
 constexpr uint64_t kP2SceneRevision = 1;
+constexpr uint64_t kP5SceneRevision = 1;
 constexpr uint64_t kP2LightingRevision = 1;
 constexpr uint64_t kP2MaterialRevision = 1;
 constexpr uint64_t kP2MaterialStableIdSlotOffset = 1;
@@ -30,58 +34,77 @@ constexpr float kP2MaterialBaseColorLinear = 1.0f;
 
 constexpr std::array<float, 3> kP2AmbientColorLinear{0.58f, 0.72f, 1.0f};
 constexpr std::array<float, 3> kP2CameraLightColorLinear{1.0f, 0.94f, 0.82f};
+constexpr std::array<float, 3> kP5AmbientColorLinear{0.68f, 0.78f, 1.0f};
+constexpr std::array<float, 3> kP5CameraLightColorLinear{1.0f, 0.9f, 0.74f};
 
 /* Preview values use SI units but are display-oriented artist inputs. The
  * 1996 demo has no authored radiometry, exposure, or world-space sun record. */
+constexpr float kCameraLightRangeMeters = 96.0f;
+constexpr float kCameraLightSourceRadiusMeters = 1.0f;
 constexpr float kP2CameraLightIntensityWattsPerSteradian = 4.0f;
-constexpr float kP2CameraLightRangeMeters = 96.0f;
-constexpr float kP2CameraLightSourceRadiusMeters = 1.0f;
-constexpr float kP2SkyIrradianceWattsPerSquareMeter = 2.0f;
-constexpr float kP2SurfaceRoughness = 0.76f;
-constexpr float kP2SurfaceIndexOfRefraction = 1.5f;
-constexpr float kP2PreviewExposureScale = 1.0f;
-constexpr float kP2DepthBiasMeters = 0.02f;
-constexpr float kP2DepthSlopeBiasScale = 1.0f;
-constexpr float kP2MaximumDepthBiasMeters = 0.5f;
+constexpr float kP5CameraLightIntensityWattsPerSteradian = 0.25f;
+constexpr float kP2AmbientIrradianceWattsPerSquareMeter = 2.0f;
+constexpr float kP5AmbientIrradianceWattsPerSquareMeter = 0.8f;
+constexpr float kSurfaceRoughness = 0.76f;
+constexpr float kSurfaceIndexOfRefraction = 1.5f;
+constexpr float kPreviewExposureScale = 1.0f;
+constexpr float kDepthBiasMeters = 0.02f;
+constexpr float kDepthSlopeBiasScale = 1.0f;
+constexpr float kMaximumDepthBiasMeters = 0.5f;
 
-VoodkaEnhancedLightingMaterialV1 makeMaterial(uint32_t slot) {
+uint64_t stableIdBase(uint32_t sceneId) {
+    return sceneId == VK_RENDER_SCENE_P2 ? kP2StableIdBase : kP5StableIdBase;
+}
+
+bool isLitSurfaceSlot(uint32_t sceneId, uint32_t slot) {
+    if (sceneId == VK_RENDER_SCENE_P2)
+        return slot >= kP2FirstSurfaceTextureSlot &&
+               slot <= kP2LastSurfaceTextureSlot;
+    return sceneId == VK_RENDER_SCENE_P5 &&
+           slot >= kP5FirstSurfaceTextureSlot &&
+           slot <= kP5LastSurfaceTextureSlot;
+}
+
+VoodkaEnhancedLightingMaterialV1 makeMaterial(uint32_t sceneId,
+                                              uint32_t slot) {
     VoodkaEnhancedLightingMaterialV1 material{};
     material.struct_size = sizeof(material);
     material.version = VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1;
-    material.shading_model =
-        slot != kP2WaterTextureSlot &&
-                slot >= kP2FirstSurfaceTextureSlot &&
-                slot <= kP2LastSurfaceTextureSlot
-            ? VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS
-            : VK_ENHANCED_LIGHTING_MODEL_UNLIT;
+    material.shading_model = isLitSurfaceSlot(sceneId, slot)
+        ? VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS
+        : VK_ENHANCED_LIGHTING_MODEL_UNLIT;
     material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
     material.cull_mode = VK_ENHANCED_LIGHTING_CULL_NONE;
-    material.stable_id =
-        kP2MaterialStableIdBase + slot + kP2MaterialStableIdSlotOffset;
+    material.stable_id = stableIdBase(sceneId) + slot +
+                         kP2MaterialStableIdSlotOffset;
     material.revision = kP2MaterialRevision;
     for (float& component : material.base_color_linear_rgba)
         component = kP2MaterialBaseColorLinear;
-    material.roughness_factor = kP2SurfaceRoughness;
-    material.index_of_refraction = kP2SurfaceIndexOfRefraction;
+    material.roughness_factor = kSurfaceRoughness;
+    material.index_of_refraction = kSurfaceIndexOfRefraction;
     return material;
 }
 
-VoodkaEnhancedLightingLightV1 makeAmbientLight() {
+VoodkaEnhancedLightingLightV1 makeAmbientLight(uint32_t sceneId) {
     VoodkaEnhancedLightingLightV1 light{};
     light.struct_size = sizeof(light);
     light.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
     light.type = VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE;
     light.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
-    light.stable_id = kP2AmbientLightStableId;
+    light.stable_id = stableIdBase(sceneId) + 1u;
     light.revision = kP2LightingRevision;
-    std::copy_n(kP2AmbientColorLinear.begin(), kP2AmbientColorLinear.size(),
-                light.color_linear_rgb);
-    light.radiometric_value = kP2SkyIrradianceWattsPerSquareMeter;
+    const auto& color = sceneId == VK_RENDER_SCENE_P2
+        ? kP2AmbientColorLinear
+        : kP5AmbientColorLinear;
+    std::copy_n(color.begin(), color.size(), light.color_linear_rgb);
+    light.radiometric_value = sceneId == VK_RENDER_SCENE_P2
+        ? kP2AmbientIrradianceWattsPerSquareMeter
+        : kP5AmbientIrradianceWattsPerSquareMeter;
     return light;
 }
 
 VoodkaEnhancedLightingLightV1 makeCameraLight(
-    const float positionWorldMeters[3]) {
+    uint32_t sceneId, const float positionWorldMeters[3]) {
     VoodkaEnhancedLightingLightV1 light{};
     light.struct_size = sizeof(light);
     light.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
@@ -91,37 +114,41 @@ VoodkaEnhancedLightingLightV1 makeCameraLight(
      * the same unoccluded segment used by camera visibility. BVH shadow rays
      * would therefore duplicate the depth test for this profile. */
     light.casts_shadow = 0;
-    light.stable_id = kP2CameraLightStableId;
+    light.stable_id = stableIdBase(sceneId) + 2u;
     light.revision = kP2LightingRevision;
     std::copy_n(positionWorldMeters, 3, light.position_world_m);
-    std::copy_n(kP2CameraLightColorLinear.begin(),
-                kP2CameraLightColorLinear.size(),
-                light.color_linear_rgb);
-    light.radiometric_value =
-        kP2CameraLightIntensityWattsPerSteradian;
-    light.range_m = kP2CameraLightRangeMeters;
-    light.source_radius_m = kP2CameraLightSourceRadiusMeters;
+    const auto& color = sceneId == VK_RENDER_SCENE_P2
+        ? kP2CameraLightColorLinear
+        : kP5CameraLightColorLinear;
+    std::copy_n(color.begin(), color.size(), light.color_linear_rgb);
+    light.radiometric_value = sceneId == VK_RENDER_SCENE_P2
+        ? kP2CameraLightIntensityWattsPerSteradian
+        : kP5CameraLightIntensityWattsPerSteradian;
+    light.range_m = kCameraLightRangeMeters;
+    light.source_radius_m = kCameraLightSourceRadiusMeters;
     return light;
 }
 
-} // namespace
-
-bool buildP2DaylightPreviewFrameV1(
-    uint32_t textureSlotCount, uint64_t frameId,
+bool buildCameraLightPreviewFrameV1(
+    uint32_t sceneId, uint32_t textureSlotCount, uint64_t frameId,
     const float cameraPositionWorldMeters[3],
-    P2DaylightPreviewFrameV1& output) {
-    if (textureSlotCount != VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY ||
-        textureSlotCount < kP2RequiredTextureSlotCount || frameId == 0 ||
-        !cameraPositionWorldMeters)
+    VrWorldCameraLightPreviewFrameV1& output) {
+    const bool isP2 = sceneId == VK_RENDER_SCENE_P2;
+    const bool isP5 = sceneId == VK_RENDER_SCENE_P5;
+    if ((!isP2 && !isP5) ||
+        textureSlotCount != VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY ||
+        textureSlotCount < (isP2 ? kP2RequiredTextureSlotCount
+                                 : kP5RequiredTextureSlotCount) ||
+        frameId == 0 || !cameraPositionWorldMeters)
         return false;
     for (size_t axis = 0; axis < 3; ++axis)
         if (!std::isfinite(cameraPositionWorldMeters[axis])) return false;
 
     output = {};
     for (uint32_t slot = 0; slot < textureSlotCount; ++slot)
-        output.materials[slot] = makeMaterial(slot);
-    output.lights[0] = makeAmbientLight();
-    output.lights[1] = makeCameraLight(cameraPositionWorldMeters);
+        output.materials[slot] = makeMaterial(sceneId, slot);
+    output.lights[0] = makeAmbientLight(sceneId);
+    output.lights[1] = makeCameraLight(sceneId, cameraPositionWorldMeters);
 
     VoodkaEnhancedLightingFrameV1& frame = output.frame;
     frame.struct_size = sizeof(frame);
@@ -133,7 +160,7 @@ bool buildP2DaylightPreviewFrameV1(
     frame.material_count = textureSlotCount;
     frame.light_count = static_cast<uint32_t>(output.lights.size());
     frame.frame_id = frameId;
-    frame.scene_revision = kP2SceneRevision;
+    frame.scene_revision = isP2 ? kP2SceneRevision : kP5SceneRevision;
     frame.lighting_revision = kP2LightingRevision;
     frame.materials = output.materials.data();
     frame.materials_byte_length = sizeof(output.materials);
@@ -146,13 +173,13 @@ bool buildP2DaylightPreviewFrameV1(
         VK_ENHANCED_LIGHTING_DEPTH_COMPARE_LESS_STABLE_ID;
     frame.depth.near_m = static_cast<float>(
         sceneGeometry::kVoodkaNearDepth /
-        VK_ENHANCED_P2_SOURCE_UNITS_PER_METER);
+        VK_ENHANCED_VR_WORLD_SOURCE_UNITS_PER_METER);
     frame.depth.far_m = static_cast<float>(
         sceneGeometry::kVoodkaFarDepth /
-        VK_ENHANCED_P2_SOURCE_UNITS_PER_METER);
-    frame.depth.constant_bias_m = kP2DepthBiasMeters;
-    frame.depth.slope_bias_scale = kP2DepthSlopeBiasScale;
-    frame.depth.max_bias_m = kP2MaximumDepthBiasMeters;
+        VK_ENHANCED_VR_WORLD_SOURCE_UNITS_PER_METER);
+    frame.depth.constant_bias_m = kDepthBiasMeters;
+    frame.depth.slope_bias_scale = kDepthSlopeBiasScale;
+    frame.depth.max_bias_m = kMaximumDepthBiasMeters;
 
     VoodkaEnhancedLightingResolveV1& resolve = output.resolve;
     resolve.struct_size = sizeof(resolve);
@@ -160,12 +187,32 @@ bool buildP2DaylightPreviewFrameV1(
     resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
     std::copy_n(cameraPositionWorldMeters, 3,
                 resolve.camera_position_world_m);
-    resolve.exposure_scale = kP2PreviewExposureScale;
+    resolve.exposure_scale = kPreviewExposureScale;
 
     return vk_enhanced_lighting_validate_frame_v1(&frame) ==
                VK_ENHANCED_LIGHTING_VALID &&
            vk_enhanced_lighting_validate_resolve_v1(&resolve) ==
                VK_ENHANCED_LIGHTING_VALID;
+}
+
+} // namespace
+
+bool buildP2DaylightPreviewFrameV1(
+    uint32_t textureSlotCount, uint64_t frameId,
+    const float cameraPositionWorldMeters[3],
+    P2DaylightPreviewFrameV1& output) {
+    return buildCameraLightPreviewFrameV1(
+        VK_RENDER_SCENE_P2, textureSlotCount, frameId,
+        cameraPositionWorldMeters, output);
+}
+
+bool buildP5CameraLightPreviewFrameV1(
+    uint32_t textureSlotCount, uint64_t frameId,
+    const float cameraPositionWorldMeters[3],
+    VrWorldCameraLightPreviewFrameV1& output) {
+    return buildCameraLightPreviewFrameV1(
+        VK_RENDER_SCENE_P5, textureSlotCount, frameId,
+        cameraPositionWorldMeters, output);
 }
 
 } // namespace voodka::demo::reference::lighting_profile
