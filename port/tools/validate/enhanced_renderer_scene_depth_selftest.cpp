@@ -8,6 +8,7 @@
 #include "lighting_math.h"
 #include "surface_mapping_math.h"
 #include "enhanced_shadow_map.h"
+#include "../../demo/voodka/reference/p2_lighting_profile.h"
 #include "../../platform/enhanced_lighting_contract.h"
 
 #include <algorithm>
@@ -27,6 +28,8 @@
 namespace voodka::test::enhanced_renderer {
 namespace {
 namespace lighting = voodka::render::lighting;
+namespace p2LightingProfile =
+    voodka::demo::reference::lighting_profile;
 // BEGIN unchanged scene-depth test bodies
 bool testFloatingSceneTransformAndCameraInput() {
     RendererStatsScope statsScope;
@@ -1477,6 +1480,214 @@ bool testP2LightingAttributeAdapter() {
         return false;
 
     std::puts("[enhanced_renderer] P2 indexed mesh adapter preserves world attributes and matches its opt-in linear HDR directional result to the GGX oracle");
+    return true;
+}
+
+bool testP2ProductionLightingProfileRouting() {
+    RendererStatsScope statsScope;
+    setGrayPalette();
+    constexpr std::array<float, 3> cameraPositionA{-10.0f, 2.0f, 30.0f};
+    constexpr std::array<float, 3> cameraPositionB{4.0f, 1.5f, 18.0f};
+    p2LightingProfile::P2DaylightPreviewFrameV1 profileFrameA{};
+    p2LightingProfile::P2DaylightPreviewFrameV1 profileFrameB{};
+    if (!check(p2LightingProfile::buildP2DaylightPreviewFrameV1(
+                   VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY, 1,
+                   cameraPositionA.data(), profileFrameA) &&
+                   p2LightingProfile::buildP2DaylightPreviewFrameV1(
+                       VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY, 2,
+                       cameraPositionB.data(), profileFrameB),
+               "P2 camera light frame builder",
+               "the camera-light preview frame was rejected"))
+        return false;
+    const VoodkaEnhancedLightingLightV1& cameraLightA =
+        profileFrameA.lights[1];
+    const VoodkaEnhancedLightingLightV1& cameraLightB =
+        profileFrameB.lights[1];
+    if (!check(cameraLightA.type == VK_ENHANCED_LIGHTING_LIGHT_POINT &&
+                   cameraLightA.mobility ==
+                       VK_ENHANCED_LIGHTING_MOBILITY_DYNAMIC &&
+                   cameraLightA.casts_shadow == 0 &&
+                   cameraLightA.radiometric_value > 0.0f &&
+                   cameraLightA.range_m > 0.0f &&
+                   cameraLightA.source_radius_m > 0.0f &&
+                   profileFrameA.resolve.camera_position_world_m[0] ==
+                       cameraPositionA[0] &&
+                   profileFrameA.resolve.camera_position_world_m[1] ==
+                       cameraPositionA[1] &&
+                   profileFrameA.resolve.camera_position_world_m[2] ==
+                       cameraPositionA[2] &&
+                   cameraLightA.position_world_m[0] == cameraPositionA[0] &&
+                   cameraLightA.position_world_m[1] == cameraPositionA[1] &&
+                   cameraLightA.position_world_m[2] == cameraPositionA[2] &&
+                   cameraLightB.position_world_m[0] == cameraPositionB[0] &&
+                   cameraLightB.position_world_m[1] == cameraPositionB[1] &&
+                   cameraLightB.position_world_m[2] == cameraPositionB[2],
+               "P2 camera light follows frame camera",
+               "the dynamic point emitter did not track camera position or enabled redundant on-axis shadows"))
+        return false;
+
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 1,
+        VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    const std::vector<uint8_t> texture(256u * 256u, 73);
+    std::array<uint64_t, VK_DEMO_SCENE_TEXTURE_SLOT_CAPACITY> textureBases{};
+    textureBases.fill(reinterpret_cast<uintptr_t>(texture.data()));
+    Surface surface(5);
+    surface.frame.camera_position[0] = -160;
+    surface.frame.camera_position[1] = 32;
+    surface.frame.camera_position[2] = 480;
+    struct OutputModeReset {
+        ~OutputModeReset() {
+            vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
+        }
+    } outputModeReset;
+    struct ProfileReset {
+        ~ProfileReset() {
+            vk_enhanced_set_scene_lighting_profile_v1(
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED);
+        }
+    } profileReset;
+    struct FrameReset {
+        VoodkaRenderFrameContext* frame;
+        VoodkaRenderWorkerContext* worker;
+        bool active = false;
+        ~FrameReset() {
+            if (active) vk_enhanced_end_frame(frame, worker);
+        }
+        void end() {
+            if (!active) return;
+            vk_enhanced_end_frame(frame, worker);
+            active = false;
+        }
+    } frameReset{&surface.frame, surface.worker.get()};
+    const auto beginScene = [&](uint32_t sceneId, uint32_t modPos,
+                                const VoodkaVrWorldProfileV1* profile) {
+        const int result = vk_enhanced_begin_scene_frame_v1(
+            &surface.frame, surface.worker.get(), sceneId, modPos, 1,
+            textureBases.data(), static_cast<uint32_t>(textureBases.size()),
+            profile);
+        frameReset.active = result == 1;
+        return result == 1;
+    };
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0 &&
+                   vk_enhanced_configure_aa_v1(&aaConfig) != 0 &&
+                   vk_enhanced_configure(&config) != 0 &&
+                   vk_enhanced_set_scene_input_mode_v1(
+                       VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) != 0 &&
+                   vk_enhanced_set_scene_transform_mode_v1(
+                       VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING) != 0 &&
+                   vk_enhanced_set_scene_lighting_profile_v1(
+                       VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) != 0,
+               "P2 lighting profile setup",
+               "renderer configuration or disabled profile setup failed"))
+        return false;
+
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0 &&
+                   vk_enhanced_set_scene_lighting_profile_v1(
+                       VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW) ==
+                       0 &&
+                   vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0,
+               "P2 lighting profile output contract",
+               "the preview profile was accepted without RGBA output"))
+        return false;
+
+    VoodkaEnhancedRendererOptions displayConfig = config;
+    displayConfig.color_space = VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB;
+    if (!check(vk_enhanced_configure(&displayConfig) != 0 &&
+                   vk_enhanced_set_scene_lighting_profile_v1(
+                       VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW) ==
+                       0 &&
+                   vk_enhanced_configure(&config) != 0,
+               "P2 lighting profile color-space contract",
+               "the preview profile was accepted outside linear-light mode"))
+        return false;
+
+    if (!check(beginScene(VK_RENDER_SCENE_P2, 0x0400,
+                          &vk_vr_world_profile_p2),
+               "P2 lighting profile default",
+               "P2 lighting was active with the profile disabled"))
+        return false;
+    const uint32_t defaultProfileActive =
+        vk_enhanced_lighting_frame_active_v1(surface.worker.get());
+    frameReset.end();
+    if (!check(defaultProfileActive == 0,
+               "P2 lighting profile default",
+               "P2 lighting was active with the profile disabled"))
+        return false;
+
+    if (!check(vk_enhanced_set_scene_lighting_profile_v1(
+                   VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW) != 0,
+               "P2 lighting profile selection",
+               "the opt-in profile was rejected for a linear enhanced frame"))
+        return false;
+    if (!check(beginScene(VK_RENDER_SCENE_P2, 0x0400,
+                          &vk_vr_world_profile_p2),
+               "P2 lighting profile activation",
+               "P2 scene-frame startup failed with the preview selected"))
+        return false;
+    const uint32_t p2ProfileActive =
+        vk_enhanced_lighting_frame_active_v1(surface.worker.get());
+    const uint32_t p2ProfileActivationFailed =
+        vk_enhanced_scene_lighting_profile_activation_failed_v1();
+    const uint32_t inFrameProfileChange =
+        vk_enhanced_set_scene_lighting_profile_v1(
+            VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED);
+    frameReset.end();
+    if (!check(p2ProfileActive == 1 && p2ProfileActivationFailed == 0 &&
+                   inFrameProfileChange == 0,
+               "P2 lighting profile activation",
+               "P2 failed to activate lighting, reported failure, or accepted an in-frame change"))
+        return false;
+    VoodkaEnhancedRayShadowStatsTestV1 cameraProfileShadowStats{};
+    if (!check(vk_enhanced_test_get_ray_shadow_stats_v1(
+                   &cameraProfileShadowStats) != 0 &&
+                   cameraProfileShadowStats.enabled == 0 &&
+                   cameraProfileShadowStats.rays == 0,
+               "P2 camera light visibility",
+               "the camera-coincident point source performed redundant BVH shadow queries"))
+        return false;
+
+    if (!check(beginScene(VK_RENDER_SCENE_P5, 0x1600,
+                          &vk_vr_world_profile_p5),
+               "P2 lighting profile scene scope",
+               "P5 scene-frame startup failed with the P2 profile selected"))
+        return false;
+    const uint32_t p5ProfileActive =
+        vk_enhanced_lighting_frame_active_v1(surface.worker.get());
+    frameReset.end();
+    if (!check(p5ProfileActive == 0,
+               "P2 lighting profile scene scope",
+               "the P2 profile activated lighting during P5"))
+        return false;
+
+    if (!check(vk_enhanced_set_scene_lighting_profile_v1(
+                   VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) != 0 &&
+                   vk_enhanced_set_scene_lighting_profile_v1(
+                       VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW +
+                       1u) == 0,
+               "P2 lighting profile reset",
+               "profile reset failed or an unsupported profile was accepted"))
+        return false;
+    if (!check(beginScene(VK_RENDER_SCENE_P2, 0x0400,
+                          &vk_vr_world_profile_p2),
+               "P2 lighting profile opt-out",
+               "P2 scene-frame startup failed after disabling lighting"))
+        return false;
+    const uint32_t p2AfterDisableActive =
+        vk_enhanced_lighting_frame_active_v1(surface.worker.get());
+    frameReset.end();
+    if (!check(p2AfterDisableActive == 0,
+               "P2 lighting profile opt-out",
+               "P2 lighting remained active after the profile was disabled"))
+        return false;
+
+    std::puts("[enhanced_renderer] P2 camera point light follows the frame camera and is opt-in, scene-scoped, and immutable during active frames");
     return true;
 }
 
@@ -5715,6 +5926,7 @@ bool runSceneDepthSelfTests() {
            testDepthProjectionNumericLimits() &&
            testDepthReorderedSceneMaterials() &&
            testP2LightingAttributeAdapter() &&
+           testP2ProductionLightingProfileRouting() &&
            testP2TorusMeshAttributeAdapter() &&
            testPerspectiveLightingAttributes() &&
            testLinearHdrDirectionalLighting() &&

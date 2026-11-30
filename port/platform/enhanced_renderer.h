@@ -35,6 +35,8 @@ enum {
     VK_ENHANCED_P2_LIGHTING_TRIANGLE_V1_SIZE = 48,
     VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED = 0,
     VK_ENHANCED_SCENE_INPUT_MODE_CAMERA = 1,
+    VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED = 0,
+    VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW = 1,
     VK_ENHANCED_CAMERA_PROJECTION_VERSION_1 = 1,
     VK_ENHANCED_CAMERA_PROJECTION_V1_SIZE = 80,
     VK_ENHANCED_CAMERA_TRIANGLE_VERSION_1 = 1,
@@ -884,6 +886,13 @@ int vk_enhanced_begin_scene_frame_v1(
     uint32_t scene_id, uint32_t mod_pos, uint32_t retrace_delta,
     const uint64_t* texture_bases, uint32_t texture_count,
     const VoodkaVrWorldProfileV1* world_profile);
+/* Select a reference-renderer scene lighting profile before frame startup.
+ * P2_DAYLIGHT_PREVIEW requires tiled rendering, linear-light color, and RGBA
+ * output. It is an opt-in preview; exact output and default profiles are kept. */
+uint32_t vk_enhanced_set_scene_lighting_profile_v1(uint32_t profile);
+/* Reports whether the most recent P2 scene-frame profile activation failed.
+ * A failed activation leaves the frame on the existing enhanced path. */
+uint32_t vk_enhanced_scene_lighting_profile_activation_failed_v1(void);
 /* P2.4: typed water surface command. P5 WORLD_PATCH is the first supported
  * domain. Returns 1 when collected, 0 for exact mode or invalid commands. */
 uint32_t vk_enhanced_submit_water_v1(

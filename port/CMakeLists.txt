@@ -528,6 +528,7 @@ add_executable(enhanced_renderer_selftest
     engine/core/water/water_underwater.cpp
     demo/voodka/reference/water_scene_profiles.cpp
     demo/voodka/reference/scene_geometry_policy.cpp
+    demo/voodka/reference/p2_lighting_profile.cpp
     platform/aa_post_filter.cpp
     demo/voodka/reference/projected_scene_profile.cpp
     platform/render_resource_adapter.cpp
@@ -572,6 +573,7 @@ add_executable(aa_geometry_selftest
     engine/core/water/water_caustics.cpp
     demo/voodka/reference/water_scene_profiles.cpp
     demo/voodka/reference/scene_geometry_policy.cpp
+    demo/voodka/reference/p2_lighting_profile.cpp
     platform/aa_post_filter.cpp
     demo/voodka/reference/projected_scene_profile.cpp
     platform/render_resource_adapter.cpp
@@ -611,6 +613,7 @@ add_executable(enhanced_renderer_bench
     engine/core/water/water_caustics.cpp
     demo/voodka/reference/water_scene_profiles.cpp
     demo/voodka/reference/scene_geometry_policy.cpp
+    demo/voodka/reference/p2_lighting_profile.cpp
     platform/aa_post_filter.cpp
     platform/render_resource_adapter.cpp
     platform/enhanced_renderer_avx2.cpp)
@@ -2011,6 +2014,7 @@ add_executable(water_surface_command_selftest
     demo/voodka/reference/water_scene_profiles.cpp
     demo/voodka/reference/scene_indexed_compatibility_profile.cpp
     demo/voodka/reference/scene_geometry_policy.cpp
+    demo/voodka/reference/p2_lighting_profile.cpp
     platform/aa_post_filter.cpp
     demo/voodka/reference/projected_scene_profile.cpp
     platform/render_resource_adapter.cpp

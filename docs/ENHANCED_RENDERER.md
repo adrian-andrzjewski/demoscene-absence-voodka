@@ -50,6 +50,7 @@ Use `--renderer=exact` to opt out, or set `--renderer=enhanced` explicitly.
 | `--enhanced-workers` | `0` to `8` | `0` | Total worker count; `0` selects up to eight available CPUs and `1` runs serially. |
 | `--enhanced-color-space` | `compatibility`, `display`, `linear` | `display` | Select palette math for filtering and resolve. |
 | `--enhanced-output` | `indexed`, `ordered-dither`, `rgba` | `indexed` | Select palette output, deterministic palette dithering, or enhanced-only truecolor output. |
+| `--lighting-profile` | `p2-daylight-preview` | disabled | Opt in to the P2-only preview profile. Requires `--renderer=enhanced`; selects linear-light shading and RGBA output. Conflicting explicit output or color-space values are rejected. |
 | `--aa` | `none`, `coverage4`, `adaptive`, `ssaa2`, `ssaa4` | inherited scale (default `2`) | Select no AA, four-sample coverage, bounded adaptive refinement, or scale-2/scale-4 supersampling. If omitted, `--enhanced-scale` retains its `1` to `4` behavior. |
 | `--aa-budget` | `262144` to `16777216` | `262144` for adaptive | Bound adaptive refinement work; valid only with `--aa=adaptive`. |
 | `--post-aa` | `none`, `fxaa` | `none` | Apply the stateless FXAA-style truecolor post-filter. FXAA selects RGBA output; a conflicting explicit non-RGBA output is rejected. |
@@ -62,12 +63,57 @@ bypasses enhanced rendering options. When `--aa` is explicit, any supplied
 `--enhanced-scale` must match the selected mode: scale 1 for `none`,
 `coverage4`, and `adaptive`, or scale 2/4 for the corresponding SSAA mode.
 
+### P2 daylight preview profile
+
+The production P2 scene can opt in to a deliberately art-directed lighting
+preview in `VOODKA_REFERENCE.exe`:
+
+```powershell
+.\port\build\Release\bin\Release\VOODKA_REFERENCE.exe `
+  --renderer=enhanced --scene swiatynia-city `
+  --lighting-profile=p2-daylight-preview
+```
+
+The profile selects the linear-light path and RGBA output. It assigns a
+dielectric metallic-roughness material to P2 world texture slots 1–4
+(roughness 0.76, IOR 1.5), cool ambient fill, and a warm dynamic point source
+at the active frame camera position. The point source uses 1600 W/sr intensity,
+a 96 m smooth range, and a 0.1 m attenuation radius. It follows camera
+translation; the current camera contract has no orientation basis, so the
+emitter is omnidirectional. Shadows are disabled for this light: an opaque
+visible receiver's path to a camera-coincident point source is the same
+unoccluded segment used by camera visibility, making a BVH shadow query
+redundant. Slot 0 water and slot 5's historical
+normal-derived environment lookup remain unlit, as do later slots. These are
+preview inputs, not reconstructed 1996 scene-authored radiometry or an approved
+final P2 look. The profile is disabled by default; P5 and the other scenes
+retain their current material and palette behavior.
+The assembly-only `VOODKA.exe` and `--renderer=exact` do not activate it.
+
+Reproduce the bounded P2 captures and worker-count determinism check with:
+
+```powershell
+.\port\tools\validate\p2_lighting_profile_capture.ps1
+```
+
+Run the three-repeat per-worker frame-time sweep with:
+
+```powershell
+.\port\tools\validate\p2_lighting_profile_benchmark.ps1
+```
+
+Both scripts use the checked-in P2 timeline fixture and write results under
+the ignored `port/build/` tree. The benchmark records QPC presentation
+intervals, renderer stage sums, audio underruns, effective worker counts, and
+CPU identity. Both scripts record executable and input-fixture SHA-256 values.
+Aggregate material-worker CPU time is reported separately from frame wall time.
+
 ## Per-scene backend and fallback capabilities
 
 | Scene | Geometry/effect path in the reference executable | Material behavior | Lighting/shadow profile | Failure behavior |
 |---|---|---|---|
 | [P1, oko + szklo](../port/demo/voodka/scenes/p1/eye_glass_scene.asm) | Double camera triangles use shared clipping/projection and tiled rasterization. The original integer transform, face sort, culling, and logo/palette timing still run for scene decisions and recovery. | Texture is 256x200; V2 UVs come from `attr0` (authored 8.8 promoted to double); inherited nearest/bilinear filtering and palette-aware resolve apply. | No modern lighting frame; indexed palette material remains active. Camera-space inputs do not supply world-space PBR normals. | If adapter setup fails, P1 uses `vk_tm_face`. Later collection or bounded-storage failure replays copied triangles through the scene's exact callback into the untouched indexed target. |
-| [P2, swiatynia city](../port/demo/voodka/scenes/p2/temple_city_scene.asm) | Native enhanced VR-world geometry. Uses conservative exact tile rejection; scene water, picture, and palette passes retain their scheduled order. | World adapter uses configured filter, output, and depth policy. | World position and area-weighted normals can feed the lighting API, but the scene does not submit a lighting frame. Its timeline remains on historical palette shading; no scene-authored lights or environment are configured. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
+| [P2, swiatynia city](../port/demo/voodka/scenes/p2/temple_city_scene.asm) | Native enhanced VR-world geometry. Uses conservative exact tile rejection; scene water, picture, and palette passes retain their scheduled order. | World adapter uses configured filter, output, and depth policy. | Default remains historical palette shading. Optional `p2-daylight-preview` submits PBR materials for world texture slots 1–4, cool ambient fill, and a dynamic camera-position point light; its opaque on-axis shadow queries are disabled as redundant with camera visibility. Water and legacy environment slots remain unlit. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
 | [P3, tunel + wygibasy](../port/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm) | Double camera triangles use common clipping/projection by default. Original transform, tunnel lookup, rolling-screen copy, sorting, and culling remain for scene decisions and recovery. `--enhanced-transform=legacy` keeps the old transform; `projected` keeps the previous input route. | `attr1` feeds the 256x152 `map`; `attr0` feeds the 256x200 `lgmap`; V2 carries both UV lanes as double (authored 8.8 promoted). Raw 8-bit indices are summed modulo 256. Both channels use nearest sampling so filtering cannot change index arithmetic. | No modern lighting frame; modulo-256 palette-index addition remains the material operation. | Setup failure keeps P3's exact dual-map face routine. Later failure replays immutable command copies through its worker-scratch exact callback. |
 | [P4, processorek Nevosolek](../port/demo/voodka/scenes/p4/processor_showcase_scene.asm) | Double camera triangles use common clipping/projection by default. The shared transform uses the source `ENGINE.ASM`/P4 `prep_rot1/2` coefficient sign; original mesh preparation, depth sort, visibility, logo, and outro still run. `legacy` and `projected` preserve the earlier routes. | Four material selectors describe one 256x172 texture and three 256x200 textures. V2 UVs use `attr0`; normal-derived UVs can be double; each material applies its face palette-index offset. | Normal-derived environment UVs are legacy palette lookup data, not a world-space PBR normal/light profile. | Setup failure uses the active exact P4 rasterizer. Later failure reconstructs its bounded draw record and replays commands through the exact callback. |
 | [P5, torus ustep village](../port/demo/voodka/scenes/p5/torus_village_scene.asm) | Native enhanced VR-world geometry. Uses conservative exact tile rejection. The torus, mirror bake, water polygon, ripple update, and palette passes retain scene order. | World adapter uses configured filter, output, and depth policy. | Surface colors remain palette-baked; no lighting frame or authored PBR environment is configured. Water and mirror passes stay in their source order. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |

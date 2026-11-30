@@ -103,6 +103,7 @@ set(VOODKA_REFERENCE_SOURCES
     ../demo/voodka/reference/scene_pass_plan.cpp
     ../demo/voodka/reference/scene_mesh_plan.cpp
     ../demo/voodka/reference/projected_scene_profile.cpp
+    ../demo/voodka/reference/p2_lighting_profile.cpp
     ../demo/voodka/reference/scene_indexed_compatibility_profile.cpp
     ../demo/voodka/reference/water_scene_submit.cpp
     enhanced_renderer_avx2.cpp

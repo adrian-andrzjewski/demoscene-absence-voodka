@@ -308,6 +308,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                    ? "enhanced" : "exact")
             : rendererOption;
         const std::string enhancedOutput = optionValue("--enhanced-output");
+        const std::string lightingProfileOption =
+            optionValue("--lighting-profile");
         const std::string enhancedInput = optionValue("--enhanced-input");
         const std::string enhancedTransform =
             optionValue("--enhanced-transform");
@@ -323,6 +325,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             VK_WATER_RUNTIME_REFLECTION | VK_WATER_RUNTIME_CAUSTICS, 0, 0};
         if (renderer == "exact") {
             vk::logPrint("[app] renderer=exact\n");
+            if (!lightingProfileOption.empty())
+                vk::logPrint("[lighting] --lighting-profile requires --renderer enhanced; exact output remains selected\n");
             if (!enhancedOutput.empty() && enhancedOutput != "indexed")
                 vk::logPrint("[app] --enhanced-output requires --renderer enhanced; using indexed output\n");
             if (!postAa.empty() && postAa != "none")
@@ -348,6 +352,15 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 VK_ENHANCED_POST_FILTER_NONE, 0};
             uint32_t outputMode = VK_ENHANCED_OUTPUT_INDEXED;
             bool valid = true;
+            uint32_t sceneLightingProfile =
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED;
+            if (!lightingProfileOption.empty()) {
+                if (lightingProfileOption == "p2-daylight-preview")
+                    sceneLightingProfile =
+                        VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW;
+                else
+                    valid = false;
+            }
             uint32_t sceneInputMode =
                 VK_ENHANCED_SCENE_INPUT_MODE_CAMERA;
             uint32_t sceneTransformMode =
@@ -472,6 +485,14 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             } else {
                 valid = false;
             }
+            if (sceneLightingProfile ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW) {
+                if ((!colorSpace.empty() && colorSpace != "linear") ||
+                    (!enhancedOutput.empty() && enhancedOutput != "rgba"))
+                    valid = false;
+                options.color_space = VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT;
+                outputMode = VK_ENHANCED_OUTPUT_RGBA8;
+            }
             if (outputMode != VK_ENHANCED_OUTPUT_INDEXED && asmPresenter) {
                 vk::logPrint("[app] enhanced color output requires the C++ presenter\n");
                 valid = false;
@@ -500,7 +521,11 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                     sceneTransformMode) &&
                 vk_enhanced_set_output_mode(outputMode) &&
                 vk_enhanced_configure_post_filter_v1(&postFilterConfig) &&
-                vk_enhanced_configure_water_v1(&waterConfig)) {
+                vk_enhanced_configure_water_v1(&waterConfig) &&
+                (sceneLightingProfile ==
+                         VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED ||
+                 vk_enhanced_set_scene_lighting_profile_v1(
+                     sceneLightingProfile))) {
                 const char* colorSpaceName =
                     options.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY
                         ? "compatibility"
@@ -541,6 +566,9 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                              (waterConfig.flags & VK_WATER_RUNTIME_UNDERWATER)
                                  ? "on" : "off",
                              waterConfig.fft_resolution);
+                if (sceneLightingProfile ==
+                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW)
+                    vk::logPrint("[lighting] profile=p2-daylight-preview scene=P2 light=camera-point output=rgba color-space=linear shadows=off-camera-coincident\n");
                 if (geometryTileSize != 0 || coarseTilePolicySpecified ||
                     geometryTileProfile)
                     vk::logPrint("[app] geometry benchmark tile-size=%u coarse-reject=%s tile-profile=%u\n",

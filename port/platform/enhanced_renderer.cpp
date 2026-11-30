@@ -18,6 +18,7 @@
 #include "enhanced_generated_mip_cache.h"
 #include "enhanced_generated_mip_builder.h"
 #include "enhanced_scene_frame_contract.h"
+#include "../demo/voodka/reference/p2_lighting_profile.h"
 #include "../engine/core/memory/engine_memory_abi.h"
 #include "../engine/core/render/area_light_math.h"
 #include "../engine/core/render/ambient_occlusion.h"
@@ -76,6 +77,7 @@ namespace budget = voodka::enhanced::budget;
 namespace dispatch = voodka::enhanced::dispatch;
 namespace mipBuilder = voodka::enhanced::mip_builder;
 namespace sceneFrame = voodka::enhanced::scene_frame;
+namespace sceneLighting = voodka::demo::reference::lighting_profile;
 namespace lightingMath = voodka::render::lighting;
 namespace environmentLighting = voodka::render::lighting;
 namespace ambientOcclusion = voodka::render::lighting;
@@ -193,6 +195,13 @@ constexpr uint32_t kSpriteCompositeTileCount =
     kSpriteCompositeTilesX * kSpriteCompositeTilesY;
 constexpr double kRayOriginFloatErrorUlps = 4.0;
 constexpr uint32_t kAreaShadowBaseSamples = 4;
+constexpr VoodkaEnhancedRayShadowSettingsV1 kDisabledRayShadowSettings{
+    sizeof(VoodkaEnhancedRayShadowSettingsV1),
+    VK_ENHANCED_RAY_SHADOW_SETTINGS_VERSION_1,
+    0,
+    kAreaShadowBaseSamples,
+    0,
+    {0, 0, 0}};
 constexpr double kAreaRaySampleCoordinates[16][2] = {
     {0.25, 0.25}, {0.75, 0.75}, {0.25, 0.75}, {0.75, 0.25},
     {0.125, 0.125}, {0.375, 0.125}, {0.625, 0.125}, {0.875, 0.125},
@@ -1726,6 +1735,47 @@ public:
         hasLastQualityControllerStats_ = true;
     }
 
+    uint32_t setSceneLightingProfileV1(uint32_t profile) {
+        if (activeFrame_ ||
+            (profile != VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED &&
+             profile !=
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW))
+            return 0;
+        if (profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) {
+            VoodkaEnhancedShadowSettingsV1 defaults{};
+            defaults.struct_size = sizeof(defaults);
+            defaults.version = VK_ENHANCED_SHADOW_SETTINGS_VERSION_1;
+            defaults.map_width = kDefaultShadowMapWidth;
+            defaults.map_height = kDefaultShadowMapHeight;
+            defaults.directional_padding_m =
+                kDefaultDirectionalShadowPaddingMeters;
+            defaults.spot_near_m = kDefaultSpotShadowNearMeters;
+            if (!configureLightingShadowsV1(&defaults) ||
+                !configureLightingRayShadowsV1(
+                    &kDisabledRayShadowSettings))
+                return 0;
+            sceneLightingProfile_ = profile;
+            sceneLightingProfileActivationFailed_ = false;
+            return 1;
+        }
+        if (options_.renderer != VK_ENHANCED_RENDERER_TILED ||
+            options_.color_space != VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT ||
+            outputMode_ != VK_ENHANCED_OUTPUT_RGBA8)
+            return 0;
+        /* A camera-coincident point source has no useful opaque shadow query:
+         * every visible receiver is unobstructed along its camera ray. */
+        if (!configureLightingRayShadowsV1(
+                &kDisabledRayShadowSettings))
+            return 0;
+        sceneLightingProfile_ = profile;
+        sceneLightingProfileActivationFailed_ = false;
+        return 1;
+    }
+
+    uint32_t sceneLightingProfileActivationFailedV1() const {
+        return sceneLightingProfileActivationFailed_ ? 1u : 0u;
+    }
+
     int beginSceneFrameV1(
         VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
         uint32_t sceneId, uint32_t modPos, uint32_t retraceDelta,
@@ -1768,7 +1818,32 @@ public:
             targetBytes, nextSceneFrameId(), paletteRgb6.data(),
             paletteRgb6.size(), paletteQuantizer_.paletteEpoch(), outputMode_);
         sceneFrameContractActive_ = true;
+        sceneLightingProfileActivationFailed_ = false;
+        if (sceneId == VK_RENDER_SCENE_P2 &&
+            sceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW) {
+            sceneLightingProfileActivationFailed_ =
+                !activateP2DaylightPreviewV1(
+                    worker, textureCount,
+                    sceneFrameContract_.frame.frame_id);
+        }
         return 1;
+    }
+
+    bool activateP2DaylightPreviewV1(VoodkaRenderWorkerContext* worker,
+                                    uint32_t textureCount,
+                                    uint64_t frameId) {
+        std::array<float, 3> cameraPositionMeters{};
+        if (!getVrWorldCameraPositionWorldMetersV1(
+                worker, cameraPositionMeters.data()))
+            return false;
+        sceneLighting::P2DaylightPreviewFrameV1 profileFrame{};
+        if (!sceneLighting::buildP2DaylightPreviewFrameV1(
+                textureCount, frameId, cameraPositionMeters.data(),
+                profileFrame))
+            return false;
+        return setLightingFrameV1(worker, &profileFrame.frame,
+                                  &profileFrame.resolve) != 0;
     }
 
     int beginFrameWithQualityBudget(VoodkaRenderFrameContext* frame,
@@ -11737,6 +11812,9 @@ private:
     bool qualityForceForwardPlus_ = false;
     sceneFrame::ContractStorage sceneFrameContract_{};
     bool sceneFrameContractActive_ = false;
+    uint32_t sceneLightingProfile_ =
+        VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED;
+    bool sceneLightingProfileActivationFailed_ = false;
     const VoodkaEnhancedProjectedSceneProfileV1* projectedSceneProfile_ = nullptr;
     uint32_t sceneInputMode_ = VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED;
     uint32_t sceneTransformMode_ =
@@ -12480,6 +12558,16 @@ extern "C" int vk_enhanced_begin_scene_frame_v1(
     return g_renderer.beginSceneFrameV1(
         frame, worker, sceneId, modPos, retraceDelta, textureBases,
         textureCount, worldProfile);
+}
+
+extern "C" uint32_t vk_enhanced_set_scene_lighting_profile_v1(
+    uint32_t profile) {
+    return g_renderer.setSceneLightingProfileV1(profile);
+}
+
+extern "C" uint32_t
+vk_enhanced_scene_lighting_profile_activation_failed_v1(void) {
+    return g_renderer.sceneLightingProfileActivationFailedV1();
 }
 
 extern "C" uint32_t vk_enhanced_submit_water_v1(
