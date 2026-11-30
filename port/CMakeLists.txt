@@ -875,6 +875,25 @@ target_link_libraries(lighting_advanced_math_selftest PRIVATE
 add_test(NAME renderer_lighting.advanced_math
     COMMAND lighting_advanced_math_selftest)
 
+# CPU triangle visibility acceleration is validated against its scalar
+# brute-force oracle, including static reuse and dynamic refit transitions.
+add_executable(triangle_bvh_selftest
+    tools/validate/triangle_bvh_selftest.cpp)
+target_include_directories(triangle_bvh_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(triangle_bvh_selftest PRIVATE
+    voodka_engine_render_geometry voodka_engine_render)
+add_test(NAME renderer_lighting.bvh COMMAND triangle_bvh_selftest)
+
+# Reproducible kernel benchmark for deterministic build, refit, reuse, and
+# visibility-query comparisons. This is opt-in and never a pass/fail test.
+add_executable(triangle_bvh_bench
+    tools/validate/triangle_bvh_bench.cpp)
+target_include_directories(triangle_bvh_bench PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(triangle_bvh_bench PRIVATE
+    voodka_engine_render_geometry voodka_engine_render)
+
 # Optional reproducible throughput sample for scalar lighting oracle kernels.
 add_executable(lighting_math_bench
     tools/validate/lighting_math_bench.cpp)

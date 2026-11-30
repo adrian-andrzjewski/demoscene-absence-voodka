@@ -3811,6 +3811,283 @@ bool testRectangleAreaLightingAndSurfaceMaps() {
     return true;
 }
 
+bool testBvhAreaLightShadows() {
+    RendererStatsScope statsScope;
+    setGrayPalette();
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 4,
+        VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaEnhancedCameraProjectionV1 projection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        VK_RENDER_SCENE_P1, 0,
+        100.0, 100.0, 160.0, 100.0,
+        1.0, 0.0, 1.0, 1000.0};
+    const VoodkaEnhancedRayShadowSettingsV1 raySettings{
+        sizeof(VoodkaEnhancedRayShadowSettingsV1),
+        VK_ENHANCED_RAY_SHADOW_SETTINGS_VERSION_1,
+        1,
+        VK_ENHANCED_RAY_SHADOW_MAX_AREA_SAMPLES,
+        VK_ENHANCED_RAY_SHADOW_DEFAULT_RAYS_PER_TILE,
+        {0, 0, 0}};
+    const VoodkaEnhancedRayShadowSettingsV1 disabledRaySettings{
+        sizeof(VoodkaEnhancedRayShadowSettingsV1),
+        VK_ENHANCED_RAY_SHADOW_SETTINGS_VERSION_1,
+        0, 4, 0, {0, 0, 0}};
+    struct ResetSettings {
+        VoodkaEnhancedRayShadowSettingsV1 disabled;
+        ~ResetSettings() {
+            vk_enhanced_configure_lighting_ray_shadows_v1(&disabled);
+            vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
+        }
+    } reset{disabledRaySettings};
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0,
+               "L11 output setup", "RGBA8 output mode was rejected") ||
+        !check(vk_enhanced_configure_aa_v1(&aaConfig) != 0,
+               "L11 AA setup", "AA-none configuration was rejected") ||
+        !check(vk_enhanced_configure(&config) != 0,
+               "L11 renderer setup", "four-worker linear mode was rejected") ||
+        !check(vk_enhanced_set_scene_input_mode_v1(
+                   VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) != 0,
+               "L11 input setup", "camera mode was rejected") ||
+        !check(vk_enhanced_configure_lighting_ray_shadows_v1(
+                   &raySettings) != 0,
+               "L11 ray settings", "bounded ray settings were rejected"))
+        return false;
+
+    constexpr uint8_t kTextureIndex = 42;
+    const std::vector<uint8_t> texture(256u * 256u, kTextureIndex);
+    VoodkaRenderMaterial renderMaterial{};
+    renderMaterial.texture0 = texture.data();
+    VoodkaRenderTriangle exactTriangle{};
+    exactTriangle.material_index = 0;
+    exactTriangle.flags = 1;
+
+    VoodkaEnhancedLightingMaterialV1 material{};
+    material.struct_size = sizeof(material);
+    material.version = VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1;
+    material.shading_model = VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS;
+    material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
+    material.cull_mode = VK_ENHANCED_LIGHTING_CULL_NONE;
+    material.stable_id = 1;
+    material.revision = 1;
+    material.base_color_linear_rgba[0] = 0.8f;
+    material.base_color_linear_rgba[1] = 0.75f;
+    material.base_color_linear_rgba[2] = 0.7f;
+    material.base_color_linear_rgba[3] = 1.0f;
+    material.roughness_factor = 0.55f;
+    material.index_of_refraction = 1.5f;
+
+    VoodkaEnhancedLightingLightV1 area{};
+    area.struct_size = sizeof(area);
+    area.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+    area.type = VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE;
+    area.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+    area.stable_id = 10;
+    area.revision = 1;
+    area.position_world_m[2] = 100.0f;
+    area.color_linear_rgb[0] = 1.0f;
+    area.color_linear_rgb[1] = 0.9f;
+    area.color_linear_rgb[2] = 0.8f;
+    area.radiometric_value = 1.0f;
+    area.axis_u_world[0] = 1.0f;
+    area.axis_v_world[1] = 1.0f;
+    area.area_size_m[0] = 60.0f;
+    area.area_size_m[1] = 60.0f;
+
+    VoodkaEnhancedLightingFrameV1 lightingFrame{};
+    lightingFrame.struct_size = sizeof(lightingFrame);
+    lightingFrame.version = VK_ENHANCED_LIGHTING_FRAME_VERSION_1;
+    lightingFrame.coordinate_system =
+        VK_ENHANCED_LIGHTING_COORD_RH_Y_UP_POSITIVE_Z_FORWARD;
+    lightingFrame.world_unit = VK_ENHANCED_LIGHTING_WORLD_UNIT_METER;
+    lightingFrame.radiometry = VK_ENHANCED_LIGHTING_RADIOMETRY_SI;
+    lightingFrame.material_count = 1;
+    lightingFrame.light_count = 1;
+    lightingFrame.scene_revision = 1;
+    lightingFrame.lighting_revision = 1;
+    lightingFrame.materials = &material;
+    lightingFrame.materials_byte_length = sizeof(material);
+    lightingFrame.lights = &area;
+    lightingFrame.lights_byte_length = sizeof(area);
+    lightingFrame.depth.struct_size = sizeof(lightingFrame.depth);
+    lightingFrame.depth.version = VK_ENHANCED_LIGHTING_DEPTH_VERSION_1;
+    lightingFrame.depth.space =
+        VK_ENHANCED_LIGHTING_DEPTH_CAMERA_VIEW_METERS;
+    lightingFrame.depth.compare =
+        VK_ENHANCED_LIGHTING_DEPTH_COMPARE_LESS_STABLE_ID;
+    lightingFrame.depth.near_m = 0.1f;
+    lightingFrame.depth.far_m = 1000.0f;
+
+    VoodkaEnhancedLightingResolveV1 resolve{};
+    resolve.struct_size = sizeof(resolve);
+    resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    resolve.exposure_scale = 1.0f;
+
+    Surface surface(0);
+    const auto render = [&](uint64_t frameId, bool shadowed,
+                            int32_t blockerOffset,
+                            std::vector<uint8_t>& output,
+                            VoodkaEnhancedLightingRadianceTestV1& radiance,
+                            VoodkaEnhancedRayShadowStatsTestV1& rayStats,
+                            bool writeCapture) {
+        const uint32_t beginResult = vk_enhanced_begin_scene_input_frame_v1(
+            &surface.frame, surface.worker.get(), &projection);
+        if (!check(beginResult == 2,
+                   "L11 camera frame",
+                   "camera setup did not select the enhanced path"))
+            return false;
+        area.casts_shadow = shadowed ? 1u : 0u;
+        lightingFrame.frame_id = frameId;
+        if (!check(vk_enhanced_set_lighting_frame_v1(
+                       surface.worker.get(), &lightingFrame, &resolve) != 0,
+                   "L11 ray-shadow light contract",
+                   "a configured rectangle light was rejected"))
+            return false;
+
+        const auto submit = [&](uint64_t primitiveId,
+                                const int32_t cameraX[3],
+                                const int32_t cameraY[3], int32_t cameraZ) {
+            VoodkaEnhancedTriangleInputV2 camera{};
+            camera.struct_size = sizeof(camera);
+            camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+            VoodkaEnhancedLightingTriangleV1 triangle{};
+            triangle.struct_size = sizeof(triangle);
+            triangle.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+            triangle.material_index = 0;
+            triangle.instance_id = 1;
+            triangle.primitive_id = primitiveId;
+            triangle.geometry_revision = primitiveId == 1
+                ? 1u : (blockerOffset == 0 ? 1u : 2u);
+            for (size_t vertex = 0; vertex < 3; ++vertex) {
+                camera.vertex[vertex] = {
+                    cameraX[vertex], cameraY[vertex], cameraZ, 0};
+                triangle.vertex[vertex].position_world_m[0] =
+                    static_cast<float>(cameraX[vertex]);
+                triangle.vertex[vertex].position_world_m[1] =
+                    static_cast<float>(cameraY[vertex]);
+                triangle.vertex[vertex].position_world_m[2] =
+                    static_cast<float>(cameraZ);
+                triangle.vertex[vertex].normal_world[2] = -1.0f;
+            }
+            vk_enhanced_submit_lighting_triangle_v1(
+                surface.worker.get(), &exactTriangle, &renderMaterial,
+                &camera, &triangle);
+        };
+
+        const int32_t receiverX[3]{-50, 50, 0};
+        const int32_t receiverY[3]{-40, -40, 40};
+        const int32_t blockerX[3]{1 + blockerOffset, 50 + blockerOffset,
+                                  1 + blockerOffset};
+        const int32_t blockerY[3]{-50, 0, 50};
+        submit(2, blockerX, blockerY, 112);
+        submit(1, receiverX, receiverY, 128);
+        vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+
+        VoodkaEnhancedRendererStats rendererStats{};
+        VoodkaEnhancedRgbaFrameV1 rgba{};
+        if (!check(vk_enhanced_get_last_stats(&rendererStats) != 0 &&
+                       rendererStats.fallback == 0 &&
+                       rendererStats.primitive_count == 2 &&
+                       surface.guardsIntact() &&
+                       vk_enhanced_take_rgba_frame(&rgba) != 0 &&
+                       rgba.pixels && rgba.width == kWidth &&
+                       rgba.height == kHeight &&
+                       rgba.format == VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB &&
+                       vk_enhanced_test_get_lighting_radiance(
+                           160, 100, &radiance) != 0 &&
+                       vk_enhanced_test_get_ray_shadow_stats_v1(
+                           &rayStats) != 0,
+                   "L11 ray-shadow render",
+                   "the frame fell back or lost RGBA/HDR/ray counters"))
+            return false;
+        output.assign(rgba.pixels,
+                      rgba.pixels + static_cast<size_t>(rgba.row_stride) *
+                                        rgba.height);
+        if (writeCapture && !writeLightingChartCapture(
+                rgba, "VOODKA_BVH_SHADOW_CAPTURE_PATH"))
+            return false;
+        return true;
+    };
+
+    std::vector<uint8_t> firstFrame;
+    std::vector<uint8_t> repeatedFrame;
+    std::vector<uint8_t> unshadowedFrame;
+    std::vector<uint8_t> refitFrame;
+    std::vector<uint8_t> cappedFrame;
+    VoodkaEnhancedLightingRadianceTestV1 firstRadiance{};
+    VoodkaEnhancedLightingRadianceTestV1 repeatRadiance{};
+    VoodkaEnhancedLightingRadianceTestV1 unshadowedRadiance{};
+    VoodkaEnhancedLightingRadianceTestV1 refitRadiance{};
+    VoodkaEnhancedRayShadowStatsTestV1 firstStats{};
+    VoodkaEnhancedRayShadowStatsTestV1 repeatStats{};
+    VoodkaEnhancedRayShadowStatsTestV1 unshadowedStats{};
+    VoodkaEnhancedRayShadowStatsTestV1 refitStats{};
+    VoodkaEnhancedRayShadowStatsTestV1 cappedStats{};
+    if (!render(1, true, 0, firstFrame, firstRadiance, firstStats, true) ||
+        !render(2, true, 0, repeatedFrame, repeatRadiance, repeatStats,
+                false) ||
+        !render(3, false, 0, unshadowedFrame, unshadowedRadiance,
+                unshadowedStats, false) ||
+        !render(4, true, 3, refitFrame, refitRadiance, refitStats, false))
+        return false;
+    VoodkaEnhancedRayShadowSettingsV1 cappedRaySettings = raySettings;
+    cappedRaySettings.maximum_rays_per_tile = 64;
+    if (!check(vk_enhanced_configure_lighting_ray_shadows_v1(
+                   &cappedRaySettings) != 0,
+               "L11 capped ray settings",
+               "the lower per-tile budget was rejected") ||
+        !render(5, true, 3, cappedFrame, refitRadiance, cappedStats, false))
+        return false;
+    const double shadowedCenter =
+        firstRadiance.radiance_linear_rgb[0];
+    const double unshadowedCenter =
+        unshadowedRadiance.radiance_linear_rgb[0];
+    if (!check(firstFrame == repeatedFrame &&
+                   firstRadiance.radiance_linear_rgb[0] ==
+                       repeatRadiance.radiance_linear_rgb[0] &&
+                   firstStats.enabled == 1 && firstStats.rays > 0 &&
+                   firstStats.samples >= firstStats.rays &&
+                   firstStats.triangle_tests > 0 &&
+                   firstStats.bvh_bytes > 0 &&
+                   firstStats.maximum_rays_in_tile <=
+                       raySettings.maximum_rays_per_tile &&
+                   repeatStats.bvh_rebuilds == firstStats.bvh_rebuilds &&
+                   repeatStats.bvh_reuses == firstStats.bvh_reuses + 1u,
+               "L11 deterministic tile-bounded rays",
+               "repeated output, per-tile budgets, or static BVH reuse failed") ||
+        !check(shadowedCenter < unshadowedCenter * 0.9 &&
+                   shadowedCenter > 0.0,
+               "L11 area-light penumbra",
+               "the blocker did not produce a partial, visible shadow") ||
+        !check(refitStats.bvh_rebuilds == repeatStats.bvh_rebuilds &&
+                   refitStats.bvh_refits == repeatStats.bvh_refits + 1u,
+               "L11 dynamic BVH refit",
+               "moving stable-identity caster rebuilt or failed to refit") ||
+        !check(cappedStats.maximum_rays_in_tile <= 64 &&
+                   cappedStats.budget_exhausted_tiles > 0 &&
+                   cappedStats.rays > 0,
+               "L11 per-tile ray budget",
+               "low-tier cap was exceeded or tile saturation was not counted"))
+        return false;
+    std::printf("[enhanced_renderer] L11 area shadow: rays=%llu samples=%llu tiles=%u max/tile=%u, center red shadowed=%.6f unshadowed=%.6f, BVH rebuild/refit/reuse=%llu/%llu/%llu\n",
+                static_cast<unsigned long long>(firstStats.rays),
+                static_cast<unsigned long long>(firstStats.samples),
+                firstStats.tile_count, firstStats.maximum_rays_in_tile,
+                shadowedCenter, unshadowedCenter,
+                static_cast<unsigned long long>(refitStats.bvh_rebuilds),
+                static_cast<unsigned long long>(refitStats.bvh_refits),
+                static_cast<unsigned long long>(refitStats.bvh_reuses));
+    return true;
+}
+
 bool testVisibilityBufferLighting() {
     RendererStatsScope statsScope;
     setGrayPalette();
@@ -4427,6 +4704,7 @@ bool runSceneDepthSelfTests() {
            testLinearHdrDirectionalLighting() &&
            testForwardPlusPointAndSpotLighting() &&
            testRectangleAreaLightingAndSurfaceMaps() &&
+           testBvhAreaLightShadows() &&
            testVisibilityBufferLighting() &&
            testHardShadowMaps();
 }

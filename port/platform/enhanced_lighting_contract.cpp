@@ -255,6 +255,30 @@ extern "C" uint32_t vk_enhanced_lighting_validate_shadow_settings_v2(
     return VK_ENHANCED_LIGHTING_VALID;
 }
 
+extern "C" uint32_t vk_enhanced_lighting_validate_ray_shadow_settings_v1(
+    const VoodkaEnhancedRayShadowSettingsV1* settings) {
+    if (!settings)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (settings->struct_size != sizeof(*settings))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (settings->version != VK_ENHANCED_RAY_SHADOW_SETTINGS_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (!zeroArray(settings->reserved))
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if (settings->enabled > 1)
+        return VK_ENHANCED_LIGHTING_INVALID_ENUM;
+    if ((settings->maximum_area_samples != 4u &&
+         settings->maximum_area_samples != 8u &&
+         settings->maximum_area_samples != 16u) ||
+        settings->maximum_rays_per_tile >
+            VK_ENHANCED_RAY_SHADOW_MAX_RAYS_PER_TILE ||
+        (settings->enabled != 0 &&
+         settings->maximum_rays_per_tile == 0) ||
+        (settings->enabled == 0 && settings->maximum_rays_per_tile != 0))
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
 extern "C" uint32_t vk_enhanced_lighting_validate_data_texture_v1(
     const VoodkaEnhancedDataTextureViewV1* texture,
     uint32_t expectedFormat) {

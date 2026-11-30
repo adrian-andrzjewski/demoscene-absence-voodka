@@ -881,6 +881,11 @@ uint32_t vk_enhanced_configure_lighting_shadows_v1(
  * shadows. The profile persists across frames and changes only between them. */
 uint32_t vk_enhanced_configure_lighting_shadows_v2(
     const VoodkaEnhancedShadowSettingsV2* settings);
+/* Opt-in BVH visibility for point and rectangle lights. Area-light rays begin
+ * at four deterministic stratified samples and refine partial visibility up
+ * to the configured per-surface limit and per-tile ray budget. */
+uint32_t vk_enhanced_configure_lighting_ray_shadows_v1(
+    const VoodkaEnhancedRayShadowSettingsV1* settings);
 /* Opt-in linear HDR material resolve. The renderer validates and copies the
  * frame arrays and resolve controls before any geometry is submitted. Opaque
  * frames support one directional or spot shadow map. */
@@ -1015,6 +1020,28 @@ typedef struct VoodkaEnhancedShadowMapStatsTestV2 {
     uint64_t pcf_taps;
     uint64_t cascade_blends;
 } VoodkaEnhancedShadowMapStatsTestV2;
+typedef struct VoodkaEnhancedRayShadowStatsTestV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t enabled;
+    uint32_t maximum_rays_per_tile;
+    uint32_t tile_count;
+    uint32_t maximum_rays_in_tile;
+    uint32_t budget_exhausted_tiles;
+    uint32_t reserved;
+    uint64_t rays;
+    uint64_t samples;
+    uint64_t node_tests;
+    uint64_t triangle_tests;
+    uint64_t bvh_rebuilds;
+    uint64_t bvh_refits;
+    uint64_t bvh_reuses;
+    uint64_t bvh_bytes;
+    uint64_t bvh_update_wall_ns;
+} VoodkaEnhancedRayShadowStatsTestV1;
+enum {
+    VK_ENHANCED_RAY_SHADOW_STATS_TEST_VERSION_1 = 1,
+};
 #if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 extern "C" {
 uint32_t vk_enhanced_benchmark_get_lighting_tile_list_stats(
@@ -1025,6 +1052,8 @@ uint32_t vk_enhanced_benchmark_get_shadow_map_stats(
     VoodkaEnhancedShadowMapStatsTestV1* stats);
 uint32_t vk_enhanced_benchmark_get_shadow_map_stats_v2(
     VoodkaEnhancedShadowMapStatsTestV2* stats);
+uint32_t vk_enhanced_benchmark_get_ray_shadow_stats_v1(
+    VoodkaEnhancedRayShadowStatsTestV1* stats);
 int vk_enhanced_set_lighting_brute_force_for_benchmark(int enabled);
 }
 #endif
@@ -1057,6 +1086,8 @@ uint32_t vk_enhanced_test_get_shadow_map_stats(
     VoodkaEnhancedShadowMapStatsTestV1* stats);
 uint32_t vk_enhanced_test_get_shadow_map_stats_v2(
     VoodkaEnhancedShadowMapStatsTestV2* stats);
+uint32_t vk_enhanced_test_get_ray_shadow_stats_v1(
+    VoodkaEnhancedRayShadowStatsTestV1* stats);
 uint32_t vk_enhanced_test_get_lighting_tile_list_for_pixel(
     uint32_t x, uint32_t y, uint32_t* light_indices,
     uint32_t light_index_capacity, uint32_t* light_count);
@@ -1072,6 +1103,7 @@ static_assert(sizeof(VoodkaEnhancedLightingTileListStatsTestV1) == 48);
 static_assert(sizeof(VoodkaEnhancedVisibilityBufferStatsTestV1) == 48);
 static_assert(sizeof(VoodkaEnhancedShadowMapStatsTestV1) == 80);
 static_assert(sizeof(VoodkaEnhancedShadowMapStatsTestV2) == 104);
+static_assert(sizeof(VoodkaEnhancedRayShadowStatsTestV1) == 104);
 static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,
                        normal_world) == 20);
 static_assert(offsetof(VoodkaEnhancedLightingSampleTestV1,

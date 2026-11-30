@@ -20,6 +20,8 @@ enum {
     VK_ENHANCED_SHADOW_SETTINGS_V1_SIZE = 32,
     VK_ENHANCED_SHADOW_SETTINGS_VERSION_2 = 2,
     VK_ENHANCED_SHADOW_SETTINGS_V2_SIZE = 48,
+    VK_ENHANCED_RAY_SHADOW_SETTINGS_VERSION_1 = 1,
+    VK_ENHANCED_RAY_SHADOW_SETTINGS_V1_SIZE = 32,
     VK_ENHANCED_DATA_TEXTURE_VERSION_1 = 1,
     VK_ENHANCED_DATA_TEXTURE_V1_SIZE = 64,
     VK_ENHANCED_SURFACE_MAPS_VERSION_1 = 1,
@@ -95,6 +97,9 @@ enum {
 #define VK_ENHANCED_LIGHTING_MAX_EXPOSURE_SCALE 1000000.0f
 #define VK_ENHANCED_SHADOW_MIN_MAP_DIMENSION 64u
 #define VK_ENHANCED_SHADOW_MAX_MAP_DIMENSION 2048u
+#define VK_ENHANCED_RAY_SHADOW_MAX_AREA_SAMPLES 16u
+#define VK_ENHANCED_RAY_SHADOW_MAX_RAYS_PER_TILE 65536u
+#define VK_ENHANCED_RAY_SHADOW_DEFAULT_RAYS_PER_TILE 16384u
 
 typedef struct VoodkaEnhancedLightingDepthV1 {
     uint32_t struct_size;
@@ -139,6 +144,19 @@ typedef struct VoodkaEnhancedShadowSettingsV2 {
     float spot_near_m;
     uint32_t reserved[2];
 } VoodkaEnhancedShadowSettingsV2;
+
+/* BVH ray visibility is opt-in. Area emitters always start with a four-point
+ * stratified estimate and add samples only when observed visibility is mixed,
+ * up to maximum_area_samples. The ray ceiling is shared by all samples in a
+ * tile and enforced by its single raster owner. */
+typedef struct VoodkaEnhancedRayShadowSettingsV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t enabled;
+    uint32_t maximum_area_samples;
+    uint32_t maximum_rays_per_tile;
+    uint32_t reserved[3];
+} VoodkaEnhancedRayShadowSettingsV1;
 
 /* Factors are linear. emissive_factor is expressed in the renderer's declared
  * SI radiometric scale. A triangle has either a tangent frame at all vertices
@@ -298,6 +316,8 @@ uint32_t vk_enhanced_lighting_validate_shadow_settings_v1(
     const VoodkaEnhancedShadowSettingsV1* settings);
 uint32_t vk_enhanced_lighting_validate_shadow_settings_v2(
     const VoodkaEnhancedShadowSettingsV2* settings);
+uint32_t vk_enhanced_lighting_validate_ray_shadow_settings_v1(
+    const VoodkaEnhancedRayShadowSettingsV1* settings);
 uint32_t vk_enhanced_lighting_validate_data_texture_v1(
     const VoodkaEnhancedDataTextureViewV1* texture,
     uint32_t expected_format);
@@ -326,6 +346,8 @@ static_assert(sizeof(VoodkaEnhancedLightingSurfaceMapsV1) ==
               VK_ENHANCED_SURFACE_MAPS_V1_SIZE);
 static_assert(sizeof(VoodkaEnhancedLightingResolveV1) ==
               VK_ENHANCED_LIGHTING_RESOLVE_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedRayShadowSettingsV1) ==
+              VK_ENHANCED_RAY_SHADOW_SETTINGS_V1_SIZE);
 static_assert(offsetof(VoodkaEnhancedLightingResolveV1,
                        camera_position_world_m) == 16);
 static_assert(offsetof(VoodkaEnhancedLightingResolveV1,

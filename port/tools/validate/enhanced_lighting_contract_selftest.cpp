@@ -386,6 +386,34 @@ void testShadowSettingsValidation() {
     settingsV2.reserved[0] = 1;
     CHECK(vk_enhanced_lighting_validate_shadow_settings_v2(&settingsV2) ==
           VK_ENHANCED_LIGHTING_RESERVED_NONZERO);
+
+    VoodkaEnhancedRayShadowSettingsV1 raySettings{};
+    raySettings.struct_size = sizeof(raySettings);
+    raySettings.version = VK_ENHANCED_RAY_SHADOW_SETTINGS_VERSION_1;
+    raySettings.maximum_area_samples = 4;
+    CHECK(vk_enhanced_lighting_validate_ray_shadow_settings_v1(
+              &raySettings) == VK_ENHANCED_LIGHTING_VALID);
+    raySettings.enabled = 1;
+    raySettings.maximum_area_samples = 16;
+    raySettings.maximum_rays_per_tile =
+        VK_ENHANCED_RAY_SHADOW_DEFAULT_RAYS_PER_TILE;
+    CHECK(vk_enhanced_lighting_validate_ray_shadow_settings_v1(
+              &raySettings) == VK_ENHANCED_LIGHTING_VALID);
+    raySettings.maximum_area_samples = 12;
+    CHECK(vk_enhanced_lighting_validate_ray_shadow_settings_v1(
+              &raySettings) == VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+    raySettings.maximum_area_samples = 16;
+    raySettings.maximum_rays_per_tile = 0;
+    CHECK(vk_enhanced_lighting_validate_ray_shadow_settings_v1(
+              &raySettings) == VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+    raySettings.maximum_rays_per_tile =
+        VK_ENHANCED_RAY_SHADOW_MAX_RAYS_PER_TILE + 1u;
+    CHECK(vk_enhanced_lighting_validate_ray_shadow_settings_v1(
+              &raySettings) == VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+    raySettings.maximum_rays_per_tile = 1024;
+    raySettings.reserved[2] = 1;
+    CHECK(vk_enhanced_lighting_validate_ray_shadow_settings_v1(
+              &raySettings) == VK_ENHANCED_LIGHTING_RESERVED_NONZERO);
 }
 
 void testMaterialValidation() {

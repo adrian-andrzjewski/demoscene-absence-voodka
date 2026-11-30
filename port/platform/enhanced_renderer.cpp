@@ -22,6 +22,7 @@
 #include "../engine/core/render/area_light_math.h"
 #include "../engine/core/render/lighting_math.h"
 #include "../engine/core/render/surface_mapping_math.h"
+#include "../engine/core/render/triangle_bvh.h"
 #include "render_resource_adapter.h"
 #include "scene_geometry_policy.h"
 #include "water_renderer.h"
@@ -72,6 +73,7 @@ namespace dispatch = voodka::enhanced::dispatch;
 namespace mipBuilder = voodka::enhanced::mip_builder;
 namespace sceneFrame = voodka::enhanced::scene_frame;
 namespace lightingMath = voodka::render::lighting;
+namespace rayShadows = voodka::render::shadows;
 static_assert(sizeof(lightingMath::SurfaceMapBinding) == 112);
 
 using voodka::enhanced::GeneratedMipCache;
@@ -177,6 +179,14 @@ constexpr uint32_t kSpriteCompositeTilesY =
     kSpriteCompositeTileSize;
 constexpr uint32_t kSpriteCompositeTileCount =
     kSpriteCompositeTilesX * kSpriteCompositeTilesY;
+constexpr double kRayOriginFloatErrorUlps = 4.0;
+constexpr uint32_t kAreaShadowBaseSamples = 4;
+constexpr double kAreaRaySampleCoordinates[16][2] = {
+    {0.25, 0.25}, {0.75, 0.75}, {0.25, 0.75}, {0.75, 0.25},
+    {0.125, 0.125}, {0.375, 0.125}, {0.625, 0.125}, {0.875, 0.125},
+    {0.375, 0.375}, {0.625, 0.375}, {0.125, 0.375}, {0.875, 0.375},
+    {0.125, 0.625}, {0.375, 0.625}, {0.625, 0.625}, {0.875, 0.625},
+};
 constexpr uint64_t kSpriteBatchParallelPixelThreshold = 32768;
 constexpr size_t kSpriteBatchParallelCommandThreshold = 8;
 constexpr size_t kMaximumRendererFrameMemoryBytes = 96u * 1024u * 1024u;
@@ -191,6 +201,44 @@ constexpr double kAnisotropicTwoTapEnd = 2.5;
 constexpr double kAnisotropicFourTapEnd = 4.5;
 constexpr uint32_t kEwaMaximumTaps = VK_ENHANCED_EWA_MAX_TAPS;
 constexpr uint32_t kEwaMaximumCandidates = 256;
+
+uint64_t mixRaySampleSeed(uint64_t value) noexcept {
+    value ^= value >> 30;
+    value *= 0xbf58476d1ce4e5b9ull;
+    value ^= value >> 27;
+    value *= 0x94d049bb133111ebull;
+    return value ^ (value >> 31);
+}
+
+double raySampleOffset(uint64_t seed) noexcept {
+    return std::ldexp(static_cast<double>(mixRaySampleSeed(seed) >> 11), -53);
+}
+
+double wrapUnitCoordinate(double value) noexcept {
+    if (value >= 1.0) value -= 1.0;
+    if (value < 0.0) value += 1.0;
+    return value;
+}
+
+void sampleRectangleAreaLight(
+    const lightingMath::RectangleAreaLight& light, uint32_t sampleIndex,
+    uint64_t seed, lightingMath::Vec3d& position) noexcept {
+    const double offsetU = raySampleOffset(seed);
+    const double offsetV = raySampleOffset(seed ^ 0x9e3779b97f4a7c15ull);
+    const double u = wrapUnitCoordinate(
+        kAreaRaySampleCoordinates[sampleIndex][0] + offsetU);
+    const double v = wrapUnitCoordinate(
+        kAreaRaySampleCoordinates[sampleIndex][1] + offsetV);
+    const double localU = (u - 0.5) * light.width_m;
+    const double localV = (v - 0.5) * light.height_m;
+    position = {
+        light.center_world_m.x + light.axis_u_world.x * localU +
+            light.axis_v_world.x * localV,
+        light.center_world_m.y + light.axis_u_world.y * localU +
+            light.axis_v_world.y * localV,
+        light.center_world_m.z + light.axis_u_world.z * localU +
+            light.axis_v_world.z * localV};
+}
 
 uint8_t normalizeVga6ToRgb8(uint8_t value) {
     const uint32_t clamped = std::min<uint32_t>(value, 63);
@@ -243,6 +291,15 @@ struct ShadowMapFrameStats {
     uint64_t pcfTaps = 0;
     uint64_t cascadeBlends = 0;
 };
+
+struct alignas(64) RayTileStats {
+    uint64_t rays = 0;
+    uint64_t samples = 0;
+    uint64_t nodeTests = 0;
+    uint64_t triangleTests = 0;
+    uint64_t budgetDrops = 0;
+};
+static_assert(sizeof(RayTileStats) == 64);
 
 struct Command {
     PrimitiveKind kind = PrimitiveKind::Triangle;
@@ -1303,6 +1360,13 @@ public:
         stats->cascade_blends = lastShadowMapStats_.cascadeBlends;
         return 1;
     }
+
+    uint32_t getRayShadowStatsV1(
+        VoodkaEnhancedRayShadowStatsTestV1* stats) const {
+        if (!stats || !hasLastRayShadowStats_) return 0;
+        *stats = lastRayShadowStats_;
+        return 1;
+    }
 #endif
 
 #if defined(VOODKA_REFERENCE_BUILD) || \
@@ -1604,8 +1668,13 @@ public:
         lightingFrameActive_ = false;
         shadowLightIndex_ = kNoLightingInput;
         shadowMapActive_ = false;
+        rayShadowLightActive_ = false;
+        rayShadowReady_ = false;
+        rayTileCount_ = 0;
         frameShadowMapStats_ = {};
         hasLastShadowMapStats_ = false;
+        frameRayShadowStats_ = {};
+        hasLastRayShadowStats_ = false;
         requestedLightingOpaqueMode_ =
             VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS;
         visibilityBufferActive_ = false;
@@ -2110,6 +2179,16 @@ public:
         return 1;
     }
 
+    uint32_t configureLightingRayShadowsV1(
+        const VoodkaEnhancedRayShadowSettingsV1* settings) {
+        if (activeFrame_ || !settings ||
+            vk_enhanced_lighting_validate_ray_shadow_settings_v1(settings) !=
+                VK_ENHANCED_LIGHTING_VALID)
+            return 0;
+        rayShadowSettings_ = *settings;
+        return 1;
+    }
+
     uint32_t setLightingFrameV1(
         VoodkaRenderWorkerContext* worker,
         const VoodkaEnhancedLightingFrameV1* frame,
@@ -2130,15 +2209,22 @@ public:
                 return 0;
         }
         uint32_t selectedShadowLight = kNoLightingInput;
+        bool selectedShadowUsesBvh = false;
         bool hasRectangleLight = false;
         for (uint32_t light = 0; light < frame->light_count; ++light) {
             const uint32_t type = frame->lights[light].type;
             hasRectangleLight |=
                 type == VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE;
             if (frame->lights[light].casts_shadow != 0) {
+                const bool mapShadow =
+                    type == VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL ||
+                    type == VK_ENHANCED_LIGHTING_LIGHT_SPOT;
+                const bool bvhShadow =
+                    rayShadowSettings_.enabled != 0 &&
+                    (type == VK_ENHANCED_LIGHTING_LIGHT_POINT ||
+                     type == VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE);
                 if (selectedShadowLight != kNoLightingInput ||
-                    (type != VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL &&
-                     type != VK_ENHANCED_LIGHTING_LIGHT_SPOT))
+                    (!mapShadow && !bvhShadow))
                     return 0;
                 if (type == VK_ENHANCED_LIGHTING_LIGHT_SPOT &&
                     (!(frame->lights[light].outer_cone_cos > 0.0f) ||
@@ -2148,6 +2234,7 @@ public:
                         shadowSettings_.spot_near_m))))
                     return 0;
                 selectedShadowLight = light;
+                selectedShadowUsesBvh = bvhShadow;
             }
             if ((type != VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE &&
                  type != VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL &&
@@ -2187,7 +2274,8 @@ public:
             storage.lightingHdrSamples, sampleCount);
         size_t shadowSampleCount = 0;
         uint32_t shadowMapCount = 0;
-        if (selectedShadowLight != kNoLightingInput) {
+        if (selectedShadowLight != kNoLightingInput &&
+            !selectedShadowUsesBvh) {
             const size_t mapWidth = shadowSettings_.map_width;
             const size_t mapHeight = shadowSettings_.map_height;
             if (mapWidth == 0 || mapHeight == 0 ||
@@ -2335,9 +2423,21 @@ public:
             lightingLights_.size() * sizeof(lightingLights_[0]);
         lightingResolve_ = *resolve;
         shadowLightIndex_ = selectedShadowLight;
+        rayShadowLightActive_ = selectedShadowUsesBvh;
+        rayShadowReady_ = false;
         shadowMapActive_ = false;
         frameShadowMapStats_ = {};
-        if (selectedShadowLight != kNoLightingInput) {
+        frameRayShadowStats_ = {};
+        frameRayShadowStats_.struct_size =
+            sizeof(frameRayShadowStats_);
+        frameRayShadowStats_.version =
+            VK_ENHANCED_RAY_SHADOW_STATS_TEST_VERSION_1;
+        frameRayShadowStats_.enabled = selectedShadowUsesBvh ? 1u : 0u;
+        frameRayShadowStats_.maximum_rays_per_tile =
+            selectedShadowUsesBvh
+                ? rayShadowSettings_.maximum_rays_per_tile : 0u;
+        if (selectedShadowLight != kNoLightingInput &&
+            !selectedShadowUsesBvh) {
             frameShadowMapStats_.mapWidth = shadowSettings_.map_width;
             frameShadowMapStats_.mapHeight = shadowSettings_.map_height;
             frameShadowMapStats_.shadowEnabled = 1;
@@ -3080,7 +3180,7 @@ public:
                 const auto setupStart = statsEnabled_
                     ? RendererClock::now() : RendererClock::time_point{};
                 if (!preparePrimitives() || !prepareDepthSurface() ||
-                    !buildLightingShadowMap()) {
+                    !prepareLightingVisibilityData()) {
                     fallbackAll();
                 } else {
                     activateVisibilityBufferMode();
@@ -3148,6 +3248,7 @@ public:
                 fallbackAll();
             }
         }
+        finalizeRayShadowStats();
         expectedIndexedReady_ = false;
         if (!fallback_ && outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 &&
             !initializeExpectedIndexedOutput())
@@ -3490,6 +3591,11 @@ private:
         if (shadowLightIndex_ >= lightingLights_.size()) return false;
         const VoodkaEnhancedLightingLightV1& light =
             lightingLights_[shadowLightIndex_];
+        if (rayShadowLightActive_) {
+            return light.casts_shadow != 0 &&
+                (light.type == VK_ENHANCED_LIGHTING_LIGHT_POINT ||
+                 light.type == VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE);
+        }
         frameShadowMapStats_.shadowEnabled = 1;
         uint32_t invalidationReason =
             shadowCacheInvalidationReason();
@@ -3634,6 +3740,97 @@ private:
             shadowCacheValid_ = true;
         }
         return true;
+    }
+
+    bool buildLightingRayBvh() {
+        rayShadowReady_ = false;
+        if (!rayShadowLightActive_) return true;
+        if (!lightingFrameActive_ || shadowLightIndex_ >= lightingLights_.size() ||
+            rayShadowSettings_.enabled == 0)
+            return false;
+
+        const size_t triangleCount = lightingInputs_.size();
+        if (rayShadowTriangles_.capacity() < triangleCount) {
+            FrameStoragePlan storage = currentFrameStoragePlan();
+            storage.rayShadowTriangles = triangleCount;
+            if (!frameStorageWithinBudget(storage)) return false;
+            try {
+                rayShadowTriangles_.reserve(triangleCount);
+            } catch (...) {
+                return false;
+            }
+            if (!frameStorageWithinBudget(currentFrameStoragePlan()))
+                return false;
+        }
+        const size_t requiredBvhBytes =
+            rayShadows::TriangleBvh::requiredStorageBytesFor(triangleCount);
+        if (requiredBvhBytes == std::numeric_limits<size_t>::max())
+            return false;
+        const size_t currentBvhBytes = rayShadowBvh_.storageBytes();
+        const size_t additionalBvhBytes = requiredBvhBytes > currentBvhBytes
+            ? requiredBvhBytes - currentBvhBytes : 0;
+        if (!frameStorageWithinBudget(currentFrameStoragePlan(),
+                                      additionalBvhBytes) ||
+            !rayShadowBvh_.reserveForTriangles(triangleCount) ||
+            !frameStorageWithinBudget(currentFrameStoragePlan()))
+            return false;
+
+        rayShadowTriangles_.resize(triangleCount);
+        for (size_t index = 0; index < triangleCount; ++index) {
+            const VoodkaEnhancedLightingTriangleV1& source =
+                lightingInputs_[index].triangle;
+            rayShadows::Triangle& target = rayShadowTriangles_[index];
+            target.instance_id = source.instance_id;
+            target.primitive_id = source.primitive_id;
+            if (source.material_index >= lightingMaterials_.size()) return false;
+            target.cull_mode = static_cast<rayShadows::TriangleCullMode>(
+                lightingMaterials_[source.material_index].cull_mode);
+            for (size_t vertex = 0; vertex < 3; ++vertex) {
+                target.vertex[vertex] = {
+                    source.vertex[vertex].position_world_m[0],
+                    source.vertex[vertex].position_world_m[1],
+                    source.vertex[vertex].position_world_m[2]};
+            }
+        }
+
+        const auto updateStart = RendererClock::now();
+        const rayShadows::UpdateResult update = rayShadowBvh_.update(
+            rayShadowTriangles_.data(), rayShadowTriangles_.size());
+        frameRayShadowStats_.bvh_update_wall_ns =
+            elapsedNanoseconds(updateStart, RendererClock::now());
+        if (update == rayShadows::UpdateResult::Failed) return false;
+        rayShadowReady_ = true;
+        return true;
+    }
+
+    bool prepareLightingVisibilityData() {
+        return buildLightingShadowMap() && buildLightingRayBvh();
+    }
+
+    void finalizeRayShadowStats() noexcept {
+        VoodkaEnhancedRayShadowStatsTestV1 stats = frameRayShadowStats_;
+        stats.struct_size = sizeof(stats);
+        stats.version = VK_ENHANCED_RAY_SHADOW_STATS_TEST_VERSION_1;
+        stats.tile_count = rayTileCount_;
+        for (uint32_t tile = 0; tile < rayTileCount_; ++tile) {
+            const RayTileStats& tileStats = rayTileStats_[tile];
+            stats.rays += tileStats.rays;
+            stats.samples += tileStats.samples;
+            stats.node_tests += tileStats.nodeTests;
+            stats.triangle_tests += tileStats.triangleTests;
+            stats.maximum_rays_in_tile = std::max(
+                stats.maximum_rays_in_tile,
+                static_cast<uint32_t>(std::min<uint64_t>(
+                    tileStats.rays, std::numeric_limits<uint32_t>::max())));
+            if (tileStats.budgetDrops != 0)
+                ++stats.budget_exhausted_tiles;
+        }
+        stats.bvh_rebuilds = rayShadowBvh_.rebuildCount();
+        stats.bvh_refits = rayShadowBvh_.refitCount();
+        stats.bvh_reuses = rayShadowBvh_.reuseCount();
+        stats.bvh_bytes = rayShadowBvh_.storageBytes();
+        lastRayShadowStats_ = stats;
+        hasLastRayShadowStats_ = true;
     }
 
     struct PendingLegacySprite {
@@ -4540,6 +4737,7 @@ private:
         size_t depth = 0;
         size_t shadowDepthSamples = 0;
         size_t shadowCasterKeys = 0;
+        size_t rayShadowTriangles = 0;
         size_t visibilitySamples = 0;
         size_t coveragePixelFlags = 0;
         size_t adaptiveCandidateFlags = 0;
@@ -4592,6 +4790,7 @@ private:
             depth_.capacity(),
             shadowDepth_.capacity(),
             shadowCasterKeys_.capacity(),
+            rayShadowTriangles_.capacity(),
             visibilitySamples_.capacity(),
             coveragePixelFlags_.capacity(),
             adaptiveCandidateFlags_.capacity(),
@@ -4652,6 +4851,7 @@ private:
             {plan.depth, sizeof(float)},
             {plan.shadowDepthSamples, sizeof(float)},
             {plan.shadowCasterKeys, sizeof(ShadowCasterKey)},
+            {plan.rayShadowTriangles, sizeof(rayShadows::Triangle)},
             {plan.visibilitySamples, sizeof(VisibilitySample)},
             {plan.coveragePixelFlags, sizeof(uint8_t)},
             {plan.adaptiveCandidateFlags, sizeof(uint8_t)},
@@ -4675,6 +4875,7 @@ private:
              sizeof(VoodkaEnhancedLightingSampleTestV1)},
 #endif
             {generatedMipCacheBytes, sizeof(uint8_t)},
+            {rayShadowBvh_.storageBytes(), sizeof(uint8_t)},
             {includeTileReserve ? static_cast<size_t>(kMaximumTileCount) : 0u,
              sizeof(uint32_t)},
             {additionalBytes, sizeof(uint8_t)},
@@ -4907,6 +5108,217 @@ private:
         return tileY * tilesX_ + tileX;
     }
 
+    bool queryRayVisibility(uint32_t tileIndex,
+                            const lightingMath::Vec3d& position,
+                            const lightingMath::Vec3d& geometricNormal,
+                            const lightingMath::Vec3d& target,
+                            bool& visible,
+                            bool& budgetExhausted) const {
+        visible = true;
+        budgetExhausted = false;
+        if (!rayShadowReady_ || tileIndex >= rayTileCount_ ||
+            tileIndex >= rayTileStats_.size())
+            return false;
+        RayTileStats& tileStats = rayTileStats_[tileIndex];
+        const uint32_t rayLimit = rayShadowSettings_.maximum_rays_per_tile;
+        if (tileStats.rays >= rayLimit) {
+            ++tileStats.budgetDrops;
+            budgetExhausted = true;
+            return true;
+        }
+
+        lightingMath::UnitVec3d normal{};
+        lightingMath::UnitVec3d initialDirection{};
+        const lightingMath::Vec3d toTarget{
+            target.x - position.x, target.y - position.y,
+            target.z - position.z};
+        if (lightingMath::makeUnitDirection(geometricNormal, normal) !=
+                lightingMath::MathResult::Success ||
+            lightingMath::makeUnitDirection(toTarget, initialDirection) !=
+                lightingMath::MathResult::Success)
+            return true;
+
+        const double normalSide =
+            normal.value.x * initialDirection.value.x +
+            normal.value.y * initialDirection.value.y +
+            normal.value.z * initialDirection.value.z;
+        const double offsetDirection = normalSide >= 0.0 ? 1.0 : -1.0;
+        const double coordinateScale = std::max({
+            1.0, std::abs(position.x), std::abs(position.y),
+            std::abs(position.z)});
+        const double originBias = std::max(
+            static_cast<double>(lightingFrame_.depth.constant_bias_m),
+            kRayOriginFloatErrorUlps *
+                std::numeric_limits<float>::epsilon() * coordinateScale);
+        const lightingMath::Vec3d origin{
+            position.x + normal.value.x * offsetDirection * originBias,
+            position.y + normal.value.y * offsetDirection * originBias,
+            position.z + normal.value.z * offsetDirection * originBias};
+        const lightingMath::Vec3d shiftedDelta{
+            target.x - origin.x, target.y - origin.y,
+            target.z - origin.z};
+        const double maximumDistance = std::sqrt(
+            shiftedDelta.x * shiftedDelta.x +
+            shiftedDelta.y * shiftedDelta.y +
+            shiftedDelta.z * shiftedDelta.z) - originBias;
+        if (!std::isfinite(maximumDistance)) return false;
+        if (!(maximumDistance > 0.0)) return true;
+        lightingMath::UnitVec3d rayDirection{};
+        if (lightingMath::makeUnitDirection(shiftedDelta, rayDirection) !=
+            lightingMath::MathResult::Success)
+            return true;
+        const rayShadows::Ray ray{
+            {origin.x, origin.y, origin.z},
+            {rayDirection.value.x, rayDirection.value.y,
+             rayDirection.value.z},
+            0.0,
+            maximumDistance};
+        bool hit = false;
+        rayShadows::QueryStats queryStats{};
+        if (!rayShadowBvh_.occluded(ray, hit, &queryStats)) return false;
+        ++tileStats.rays;
+        tileStats.nodeTests += queryStats.node_tests;
+        tileStats.triangleTests += queryStats.triangle_tests;
+        visible = !hit;
+        return true;
+    }
+
+    bool evaluateRectangleRayShadow(
+        uint32_t tileIndex, const LightingPrimitiveAttributes& attributes,
+        const double weights[3], const lightingMath::Rgbd& baseColor,
+        const lightingMath::PreparedGgxMaterial& material,
+        const lightingMath::Vec3d& position,
+        const lightingMath::Vec3d& geometricNormal,
+        const lightingMath::Vec3d& shadingNormal,
+        const lightingMath::Vec3d& viewDirection,
+        const lightingMath::RectangleAreaLight& light,
+        lightingMath::Rgbd& output) const {
+        output = {};
+        if (!rayShadowReady_ || tileIndex >= rayTileCount_) return false;
+        RayTileStats& tileStats = rayTileStats_[tileIndex];
+        const uint32_t remainingRays = tileStats.rays >=
+                rayShadowSettings_.maximum_rays_per_tile
+            ? 0u
+            : rayShadowSettings_.maximum_rays_per_tile -
+                  static_cast<uint32_t>(tileStats.rays);
+        if (remainingRays == 0) {
+            ++tileStats.budgetDrops;
+            return lightingMath::evaluateRectangleGgxLtc(
+                       material, baseColor, position, shadingNormal,
+                       viewDirection, light, output) ==
+                   lightingMath::MathResult::Success;
+        }
+
+        const uint32_t sampleLimit =
+            rayShadowSettings_.maximum_area_samples;
+        const uint32_t initialSamples = std::min(
+            {kAreaShadowBaseSamples, sampleLimit, remainingRays});
+        const uint64_t quantizedWeight1 = static_cast<uint64_t>(std::clamp(
+            std::floor(weights[1] * 65535.0), 0.0, 65535.0));
+        const uint64_t quantizedWeight2 = static_cast<uint64_t>(std::clamp(
+            std::floor(weights[2] * 65535.0), 0.0, 65535.0));
+        const uint64_t sampleSeed = mixRaySampleSeed(
+            attributes.primitiveId ^ (quantizedWeight1 << 32) ^
+            (quantizedWeight2 << 16));
+        const lightingMath::Vec3d emitterNormal{
+            light.axis_u_world.y * light.axis_v_world.z -
+                light.axis_u_world.z * light.axis_v_world.y,
+            light.axis_u_world.z * light.axis_v_world.x -
+                light.axis_u_world.x * light.axis_v_world.z,
+            light.axis_u_world.x * light.axis_v_world.y -
+                light.axis_u_world.y * light.axis_v_world.x};
+        uint32_t processedSamples = 0;
+        uint32_t queriedSamples = 0;
+        uint32_t visibleSamples = 0;
+        double accumulated[3]{};
+        const auto accumulateSample = [&](uint32_t sampleIndex) -> bool {
+            lightingMath::Vec3d emitterPoint{};
+            sampleRectangleAreaLight(light, sampleIndex, sampleSeed,
+                                     emitterPoint);
+            const lightingMath::Vec3d delta{
+                emitterPoint.x - position.x,
+                emitterPoint.y - position.y,
+                emitterPoint.z - position.z};
+            lightingMath::UnitVec3d incoming{};
+            const lightingMath::MathResult directionResult =
+                lightingMath::makeUnitDirection(delta, incoming);
+            ++tileStats.samples;
+            ++processedSamples;
+            if (directionResult ==
+                lightingMath::MathResult::DegenerateDirection)
+                return true;
+            if (directionResult != lightingMath::MathResult::Success)
+                return false;
+            const double surfaceCosine =
+                shadingNormal.x * incoming.value.x +
+                shadingNormal.y * incoming.value.y +
+                shadingNormal.z * incoming.value.z;
+            const double emitterCosine =
+                -(emitterNormal.x * incoming.value.x +
+                  emitterNormal.y * incoming.value.y +
+                  emitterNormal.z * incoming.value.z);
+            if (!(surfaceCosine > 0.0) || !(emitterCosine > 0.0))
+                return true;
+
+            bool sampleVisible = true;
+            bool budgetExhausted = false;
+            if (!queryRayVisibility(tileIndex, position, geometricNormal,
+                                    emitterPoint, sampleVisible,
+                                    budgetExhausted))
+                return false;
+            if (budgetExhausted) return true;
+            ++queriedSamples;
+            if (!sampleVisible) return true;
+            ++visibleSamples;
+
+            lightingMath::Rgbd brdf{};
+            double normalLightCosine = 0.0;
+            const lightingMath::MathResult brdfResult =
+                lightingMath::evaluateCookTorranceGgxPrepared(
+                    material, baseColor, shadingNormal, incoming,
+                    viewDirection, brdf, &normalLightCosine);
+            if (brdfResult ==
+                lightingMath::MathResult::DegenerateDirection)
+                return true;
+            if (brdfResult != lightingMath::MathResult::Success)
+                return false;
+            const double distanceSquared =
+                delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
+            const double scale = light.width_m * light.height_m *
+                emitterCosine * normalLightCosine / distanceSquared;
+            if (!(scale > 0.0) || !std::isfinite(scale)) return true;
+            accumulated[0] += brdf.r * light.radiance.r * scale;
+            accumulated[1] += brdf.g * light.radiance.g * scale;
+            accumulated[2] += brdf.b * light.radiance.b * scale;
+            return std::isfinite(accumulated[0]) &&
+                   std::isfinite(accumulated[1]) &&
+                   std::isfinite(accumulated[2]);
+        };
+
+        for (uint32_t sample = 0; sample < initialSamples; ++sample)
+            if (!accumulateSample(sample)) return false;
+        const bool partialVisibility = queriedSamples != 0 &&
+            visibleSamples != 0 && visibleSamples != queriedSamples;
+        if (initialSamples == kAreaShadowBaseSamples && partialVisibility &&
+            initialSamples < sampleLimit) {
+            const uint32_t raysAfterInitial = tileStats.rays >=
+                    rayShadowSettings_.maximum_rays_per_tile
+                ? 0u
+                : rayShadowSettings_.maximum_rays_per_tile -
+                      static_cast<uint32_t>(tileStats.rays);
+            const uint32_t refinementSamples = std::min(
+                sampleLimit - initialSamples, raysAfterInitial);
+            for (uint32_t sample = 0; sample < refinementSamples; ++sample)
+                if (!accumulateSample(initialSamples + sample)) return false;
+        }
+        if (processedSamples == 0) return true;
+        output = {accumulated[0] / processedSamples,
+                  accumulated[1] / processedSamples,
+                  accumulated[2] / processedSamples};
+        return std::isfinite(output.r) && std::isfinite(output.g) &&
+               std::isfinite(output.b);
+    }
+
     bool evaluateLightingRadiance(
         const PreparedPrimitive& primitive, uint32_t tileIndex, double q,
         const double weights[3], const uint16_t textureLinearQ16[3],
@@ -5041,19 +5453,37 @@ private:
                 }
 
                 if (light.type == VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE) {
-                    if (light.casts_shadow != 0) return false;
                     lightingMath::Rgbd areaContribution{};
+                    const lightingMath::Vec3d areaViewDirection{
+                        lightingResolve_.camera_position_world_m[0] -
+                            position.x,
+                        lightingResolve_.camera_position_world_m[1] -
+                            position.y,
+                        lightingResolve_.camera_position_world_m[2] -
+                            position.z};
+                    if (light.casts_shadow != 0) {
+                        if (!rayShadowLightActive_ || !rayShadowReady_ ||
+                            lightIndex != shadowLightIndex_ ||
+                            !evaluateRectangleRayShadow(
+                                tileIndex, attributes, weights, baseColor,
+                                lightingPreparedMaterials_[
+                                    attributes.materialIndex],
+                                position, geometricNormal, normal,
+                                areaViewDirection,
+                                lightingPreparedLights_[lightIndex].rectangle,
+                                areaContribution))
+                            return false;
+                        radiance.r += areaContribution.r;
+                        radiance.g += areaContribution.g;
+                        radiance.b += areaContribution.b;
+                        continue;
+                    }
                     const lightingMath::MathResult areaResult =
                         lightingMath::evaluateRectangleGgxLtc(
                             lightingPreparedMaterials_[
                                 attributes.materialIndex],
                             baseColor, position, normal,
-                            {lightingResolve_.camera_position_world_m[0] -
-                                 position.x,
-                             lightingResolve_.camera_position_world_m[1] -
-                                 position.y,
-                             lightingResolve_.camera_position_world_m[2] -
-                                 position.z},
+                            areaViewDirection,
                             lightingPreparedLights_[lightIndex].rectangle,
                             areaContribution);
                     if (areaResult ==
@@ -5140,6 +5570,24 @@ private:
                 if (!(radiometricScale > 0.0)) continue;
                 double shadowVisibility = 1.0;
                 if (light.casts_shadow != 0) {
+                    if (rayShadowLightActive_) {
+                        if (!rayShadowReady_ ||
+                            lightIndex != shadowLightIndex_)
+                            return false;
+                        const lightingMath::Vec3d lightPosition{
+                            light.position_world_m[0],
+                            light.position_world_m[1],
+                            light.position_world_m[2]};
+                        if (tileIndex >= rayTileCount_) return false;
+                        ++rayTileStats_[tileIndex].samples;
+                        bool visible = true;
+                        bool budgetExhausted = false;
+                        if (!queryRayVisibility(
+                                tileIndex, position, geometricNormal,
+                                lightPosition, visible, budgetExhausted))
+                            return false;
+                        if (!budgetExhausted && !visible) continue;
+                    } else {
                     if (!shadowMapActive_ || shadowViewCount_ == 0 ||
                         lightIndex != shadowLightIndex_)
                         return false;
@@ -5171,6 +5619,7 @@ private:
                             std::memory_order_relaxed);
                     }
                     if (!(shadowVisibility > 0.0)) continue;
+                    }
                 }
                 const double visibilityScale =
                     radiometricScale * shadowVisibility;
@@ -5436,22 +5885,31 @@ private:
         const size_t targetKeyCapacity = cacheStaticShadow
             ? std::max(shadowCasterKeys_.capacity(), targetInputCapacity)
             : shadowCasterKeys_.capacity();
+        const size_t targetRayTriangleCapacity = rayShadowLightActive_
+            ? std::max(rayShadowTriangles_.capacity(), targetInputCapacity)
+            : rayShadowTriangles_.capacity();
         const bool growInput =
             targetInputCapacity > lightingInputs_.capacity();
         const bool growKeys =
             targetKeyCapacity > shadowCasterKeys_.capacity();
-        if (growInput || growKeys) {
+        const bool growRayTriangles =
+            targetRayTriangleCapacity > rayShadowTriangles_.capacity();
+        if (growInput || growKeys || growRayTriangles) {
             FrameStoragePlan storage = currentFrameStoragePlan();
             storage.lightingInputs = std::max(
                 storage.lightingInputs, targetInputCapacity);
             storage.shadowCasterKeys = std::max(
                 storage.shadowCasterKeys, targetKeyCapacity);
+            storage.rayShadowTriangles = std::max(
+                storage.rayShadowTriangles, targetRayTriangleCapacity);
             if (!frameStorageWithinBudget(storage)) return false;
             try {
                 if (growInput)
-                lightingInputs_.reserve(targetInputCapacity);
+                    lightingInputs_.reserve(targetInputCapacity);
                 if (growKeys)
                     shadowCasterKeys_.reserve(targetKeyCapacity);
+                if (growRayTriangles)
+                    rayShadowTriangles_.reserve(targetRayTriangleCapacity);
             } catch (...) {
                 return false;
             }
@@ -6348,6 +6806,9 @@ private:
         } catch (...) {
             return false;
         }
+
+        rayTileCount_ = tileCount;
+        std::fill_n(rayTileStats_.begin(), rayTileCount_, RayTileStats{});
 
         std::copy_n(preflightTileCounts.begin(), tileCount,
                     tileCounts_.begin());
@@ -10028,9 +10489,18 @@ private:
         kDefaultDirectionalShadowPaddingMeters,
         kDefaultSpotShadowNearMeters,
         {0, 0}};
+    VoodkaEnhancedRayShadowSettingsV1 rayShadowSettings_{
+        sizeof(VoodkaEnhancedRayShadowSettingsV1),
+        VK_ENHANCED_RAY_SHADOW_SETTINGS_VERSION_1,
+        0,
+        4,
+        0,
+        {0, 0, 0}};
     bool shadowUseDirectionalCascades_ = false;
     uint32_t shadowLightIndex_ = kNoLightingInput;
     bool shadowMapActive_ = false;
+    bool rayShadowLightActive_ = false;
+    bool rayShadowReady_ = false;
     bool shadowCacheValid_ = false;
     uint64_t shadowCachedSceneRevision_ = 0;
     uint64_t shadowCachedLightingRevision_ = 0;
@@ -10046,6 +10516,11 @@ private:
     ShadowMapFrameStats frameShadowMapStats_{};
     ShadowMapFrameStats lastShadowMapStats_{};
     bool hasLastShadowMapStats_ = false;
+    VoodkaEnhancedRayShadowStatsTestV1 frameRayShadowStats_{};
+    VoodkaEnhancedRayShadowStatsTestV1 lastRayShadowStats_{};
+    bool hasLastRayShadowStats_ = false;
+    uint32_t rayTileCount_ = 0;
+    mutable std::array<RayTileStats, kMaximumTileCount> rayTileStats_{};
     mutable std::atomic<uint64_t> shadowPcfTapCount_{0};
     mutable std::atomic<uint64_t> shadowCascadeBlendCount_{0};
     uint32_t lightingSampleGeneration_ = 0;
@@ -10056,6 +10531,8 @@ private:
     std::vector<LightingCommandInput> lightingInputs_;
     std::vector<ShadowCasterKey> shadowCasterKeys_;
     std::vector<float> shadowDepth_;
+    std::vector<rayShadows::Triangle> rayShadowTriangles_;
+    rayShadows::TriangleBvh rayShadowBvh_;
     std::vector<VoodkaEnhancedLightingMaterialV1> lightingMaterials_;
     std::vector<lightingMath::SurfaceMapBinding> lightingSurfaceMaps_;
     std::vector<lightingMath::PreparedGgxMaterial>
@@ -10318,6 +10795,11 @@ extern "C" uint32_t vk_enhanced_benchmark_get_shadow_map_stats_v2(
     return g_renderer.getShadowMapStatsV2(stats);
 }
 
+extern "C" uint32_t vk_enhanced_benchmark_get_ray_shadow_stats_v1(
+    VoodkaEnhancedRayShadowStatsTestV1* stats) {
+    return g_renderer.getRayShadowStatsV1(stats);
+}
+
 extern "C" int vk_enhanced_set_lighting_brute_force_for_benchmark(
     int enabled) {
     return g_renderer.setLightingBruteForceForBenchmark(enabled);
@@ -10409,6 +10891,11 @@ extern "C" uint32_t vk_enhanced_test_get_shadow_map_stats(
 extern "C" uint32_t vk_enhanced_test_get_shadow_map_stats_v2(
     VoodkaEnhancedShadowMapStatsTestV2* stats) {
     return g_renderer.getShadowMapStatsV2(stats);
+}
+
+extern "C" uint32_t vk_enhanced_test_get_ray_shadow_stats_v1(
+    VoodkaEnhancedRayShadowStatsTestV1* stats) {
+    return g_renderer.getRayShadowStatsV1(stats);
 }
 
 extern "C" uint32_t vk_enhanced_test_get_lighting_tile_list_for_pixel(
@@ -10651,6 +11138,11 @@ extern "C" uint32_t vk_enhanced_configure_lighting_shadows_v1(
 extern "C" uint32_t vk_enhanced_configure_lighting_shadows_v2(
     const VoodkaEnhancedShadowSettingsV2* settings) {
     return g_renderer.configureLightingShadowsV2(settings);
+}
+
+extern "C" uint32_t vk_enhanced_configure_lighting_ray_shadows_v1(
+    const VoodkaEnhancedRayShadowSettingsV1* settings) {
+    return g_renderer.configureLightingRayShadowsV1(settings);
 }
 
 extern "C" uint32_t vk_enhanced_prepare_p2_world_normals_v1(
