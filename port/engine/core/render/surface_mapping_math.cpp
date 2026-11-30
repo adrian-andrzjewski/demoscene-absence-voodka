@@ -192,4 +192,23 @@ MathResult evaluateMappedSurfaceNormal(
     return MathResult::Success;
 }
 
+MathResult evaluateOcclusionMap(const OcclusionMapBinding* map, double u,
+                                double v, double& output) noexcept {
+    output = 1.0;
+    if (!std::isfinite(u) || !std::isfinite(v))
+        return MathResult::NonFinite;
+    if (std::abs(u) > kMaximumSurfaceMapUv ||
+        std::abs(v) > kMaximumSurfaceMapUv)
+        return MathResult::OutOfRange;
+    if (!map || !map->texture.pixels) return MathResult::Success;
+    if (!validTexture(map->texture, DataTextureFormat::R8) ||
+        !std::isfinite(map->strength) || map->strength < 0.0 ||
+        map->strength > 1.0)
+        return MathResult::OutOfRange;
+    const double source = sample(map->texture, u, v, 0);
+    output = 1.0 + (source - 1.0) * map->strength;
+    return std::isfinite(output) && output >= 0.0 && output <= 1.0
+        ? MathResult::Success : MathResult::OutOfRange;
+}
+
 }  // namespace voodka::render::lighting

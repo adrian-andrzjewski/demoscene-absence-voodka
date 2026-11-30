@@ -886,6 +886,26 @@ uint32_t vk_enhanced_configure_lighting_shadows_v2(
  * to the configured per-surface limit and per-tile ray budget. */
 uint32_t vk_enhanced_configure_lighting_ray_shadows_v1(
     const VoodkaEnhancedRayShadowSettingsV1* settings);
+/* Precompute the fixed split-sum DFG lookup outside frame playback. The
+ * environment setter remains safe if this is omitted, but its first use can
+ * otherwise perform one-time CPU work on the frame owner. */
+uint32_t vk_enhanced_preload_lighting_environment_tables_v1(void);
+/* Select an optional diffuse SH9 and caller-prefiltered GGX environment for
+ * the current lighting frame. The pixel payloads remain caller-owned and must
+ * stay immutable until frame completion. */
+uint32_t vk_enhanced_set_lighting_environment_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaEnhancedLightingEnvironmentV1* environment);
+/* Bind R8 baked/probe AO by material stable ID. The factor multiplies diffuse
+ * indirect illumination only; direct lights and specular IBL are unaffected. */
+uint32_t vk_enhanced_set_lighting_occlusion_maps_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaEnhancedLightingOcclusionMapV1* maps,
+    uint32_t map_count);
+/* Configure half-resolution GTAO. Enabled profiles require the single-sample
+ * depth-tested visibility-buffer mode for the current frame. */
+uint32_t vk_enhanced_configure_lighting_gtao_v1(
+    const VoodkaEnhancedLightingGtaoSettingsV1* settings);
 /* Opt-in linear HDR material resolve. The renderer validates and copies the
  * frame arrays and resolve controls before any geometry is submitted. Opaque
  * frames support one directional or spot shadow map. */

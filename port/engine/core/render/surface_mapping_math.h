@@ -34,12 +34,20 @@ struct SurfaceMapBinding {
     double height_strength = 0.0;
 };
 
+struct OcclusionMapBinding {
+    LinearDataTextureView texture;
+    double strength = 0.0;
+};
+
 /* Applies linear RGB8 normal and/or R8 height maps in a validated binding.
  * A missing or degenerate tangent frame returns the geometric normal. */
 MathResult evaluateMappedSurfaceNormal(
     const SurfaceMapBinding* maps, double u, double v,
     Vec3d geometricNormal, Vec3d tangentWorld, double handedness,
     Vec3d& shadingNormal) noexcept;
+
+MathResult evaluateOcclusionMap(const OcclusionMapBinding* map, double u,
+                                double v, double& output) noexcept;
 
 }  // namespace voodka::render::lighting
 

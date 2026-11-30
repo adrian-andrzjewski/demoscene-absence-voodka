@@ -22,6 +22,15 @@ enum {
     VK_ENHANCED_SHADOW_SETTINGS_V2_SIZE = 48,
     VK_ENHANCED_RAY_SHADOW_SETTINGS_VERSION_1 = 1,
     VK_ENHANCED_RAY_SHADOW_SETTINGS_V1_SIZE = 32,
+    VK_ENHANCED_LIGHTING_ENVIRONMENT_VERSION_1 = 1,
+    VK_ENHANCED_LIGHTING_ENVIRONMENT_V1_SIZE = 152,
+    VK_ENHANCED_LIGHTING_ENVIRONMENT_MIP_VERSION_1 = 1,
+    VK_ENHANCED_LIGHTING_ENVIRONMENT_MIP_V1_SIZE = 48,
+    VK_ENHANCED_LIGHTING_ENVIRONMENT_MAX_MIPS = 15,
+    VK_ENHANCED_LIGHTING_OCCLUSION_MAP_VERSION_1 = 1,
+    VK_ENHANCED_LIGHTING_OCCLUSION_MAP_V1_SIZE = 96,
+    VK_ENHANCED_LIGHTING_GTAO_SETTINGS_VERSION_1 = 1,
+    VK_ENHANCED_LIGHTING_GTAO_SETTINGS_V1_SIZE = 48,
     VK_ENHANCED_DATA_TEXTURE_VERSION_1 = 1,
     VK_ENHANCED_DATA_TEXTURE_V1_SIZE = 64,
     VK_ENHANCED_SURFACE_MAPS_VERSION_1 = 1,
@@ -100,6 +109,18 @@ enum {
 #define VK_ENHANCED_RAY_SHADOW_MAX_AREA_SAMPLES 16u
 #define VK_ENHANCED_RAY_SHADOW_MAX_RAYS_PER_TILE 65536u
 #define VK_ENHANCED_RAY_SHADOW_DEFAULT_RAYS_PER_TILE 16384u
+#define VK_ENHANCED_LIGHTING_GTAO_MIN_RADIUS_M 0.01f
+#define VK_ENHANCED_LIGHTING_GTAO_MAX_RADIUS_M 100.0f
+#define VK_ENHANCED_LIGHTING_GTAO_MAX_INTENSITY 2.0f
+#define VK_ENHANCED_LIGHTING_GTAO_MAX_SAMPLE_COUNT 64u
+
+enum {
+    VK_ENHANCED_LIGHTING_ENVIRONMENT_DIFFUSE_SH9 = 1,
+    VK_ENHANCED_LIGHTING_ENVIRONMENT_SPECULAR_GGX = 2,
+    VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_16 = 16,
+    VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_32 = 32,
+    VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_64 = 64,
+};
 
 typedef struct VoodkaEnhancedLightingDepthV1 {
     uint32_t struct_size;
@@ -214,6 +235,61 @@ typedef struct VoodkaEnhancedLightingSurfaceMapsV1 {
     VoodkaEnhancedDataTextureViewV1 height_map;
 } VoodkaEnhancedLightingSurfaceMapsV1;
 
+/* Linear RGB32F equirectangular radiance prefiltered for the listed perceptual
+ * roughness. Pixel data is caller-owned and immutable through frame end. */
+typedef struct VoodkaEnhancedLightingEnvironmentMipV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    const float* pixels;
+    uint64_t byte_length;
+    uint32_t width;
+    uint32_t height;
+    uint32_t row_stride_bytes;
+    float perceptual_roughness;
+    uint32_t reserved[2];
+} VoodkaEnhancedLightingEnvironmentMipV1;
+
+/* Diffuse SH coefficients contain incident linear radiance in the basis order
+ * documented by lighting_math.h. Specular levels are caller-prefiltered GGX
+ * convolutions ordered from roughness zero through one. */
+typedef struct VoodkaEnhancedLightingEnvironmentV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t flags;
+    uint32_t specular_mip_count;
+    float diffuse_radiance_sh9_rgb[9][3];
+    uint32_t reserved0;
+    const VoodkaEnhancedLightingEnvironmentMipV1* specular_mips;
+    uint64_t specular_mips_byte_length;
+    uint32_t reserved[2];
+} VoodkaEnhancedLightingEnvironmentV1;
+
+/* R8 baked/probe occlusion is sampled in normalized material UV and multiplies
+ * diffuse indirect light only. Strength blends the sampled factor with one. */
+typedef struct VoodkaEnhancedLightingOcclusionMapV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint64_t material_stable_id;
+    float strength;
+    uint32_t reserved[3];
+    VoodkaEnhancedDataTextureViewV1 texture;
+} VoodkaEnhancedLightingOcclusionMapV1;
+
+/* Half-resolution GTAO requires the single-sample opaque visibility buffer.
+ * Baked maps remain independently usable in forward-plus. */
+typedef struct VoodkaEnhancedLightingGtaoSettingsV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t enabled;
+    uint32_t sample_count;
+    float radius_m;
+    float intensity;
+    float bias_m;
+    float depth_sigma_m;
+    float normal_power;
+    uint32_t reserved[3];
+} VoodkaEnhancedLightingGtaoSettingsV1;
+
 /* Light color is linear RGB chromaticity. direction_world points along emitted
  * light travel (surface-to-light is its negative). A rectangle's normal is
  * cross(axis_u_world, axis_v_world); its axes are unit/orthogonal, and
@@ -318,6 +394,12 @@ uint32_t vk_enhanced_lighting_validate_shadow_settings_v2(
     const VoodkaEnhancedShadowSettingsV2* settings);
 uint32_t vk_enhanced_lighting_validate_ray_shadow_settings_v1(
     const VoodkaEnhancedRayShadowSettingsV1* settings);
+uint32_t vk_enhanced_lighting_validate_environment_v1(
+    const VoodkaEnhancedLightingEnvironmentV1* environment);
+uint32_t vk_enhanced_lighting_validate_occlusion_map_v1(
+    const VoodkaEnhancedLightingOcclusionMapV1* map);
+uint32_t vk_enhanced_lighting_validate_gtao_settings_v1(
+    const VoodkaEnhancedLightingGtaoSettingsV1* settings);
 uint32_t vk_enhanced_lighting_validate_data_texture_v1(
     const VoodkaEnhancedDataTextureViewV1* texture,
     uint32_t expected_format);
@@ -348,6 +430,14 @@ static_assert(sizeof(VoodkaEnhancedLightingResolveV1) ==
               VK_ENHANCED_LIGHTING_RESOLVE_V1_SIZE);
 static_assert(sizeof(VoodkaEnhancedRayShadowSettingsV1) ==
               VK_ENHANCED_RAY_SHADOW_SETTINGS_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedLightingEnvironmentMipV1) ==
+              VK_ENHANCED_LIGHTING_ENVIRONMENT_MIP_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedLightingEnvironmentV1) ==
+              VK_ENHANCED_LIGHTING_ENVIRONMENT_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedLightingOcclusionMapV1) ==
+              VK_ENHANCED_LIGHTING_OCCLUSION_MAP_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedLightingGtaoSettingsV1) ==
+              VK_ENHANCED_LIGHTING_GTAO_SETTINGS_V1_SIZE);
 static_assert(offsetof(VoodkaEnhancedLightingResolveV1,
                        camera_position_world_m) == 16);
 static_assert(offsetof(VoodkaEnhancedLightingResolveV1,

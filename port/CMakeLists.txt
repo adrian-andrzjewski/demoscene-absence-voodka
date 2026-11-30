@@ -875,6 +875,32 @@ target_link_libraries(lighting_advanced_math_selftest PRIVATE
 add_test(NAME renderer_lighting.advanced_math
     COMMAND lighting_advanced_math_selftest)
 
+# Environment projection, CPU GGX prefiltering, split-sum error, and monotonic
+# roughness selection are checked independently of renderer integration.
+add_executable(environment_lighting_selftest
+    tools/validate/environment_lighting_selftest.cpp)
+target_include_directories(environment_lighting_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(environment_lighting_selftest PRIVATE
+    voodka_engine_render_geometry voodka_engine_render)
+add_test(NAME renderer_lighting.environment
+    COMMAND environment_lighting_selftest)
+add_executable(lighting_environment_bench
+    tools/validate/lighting_environment_bench.cpp)
+target_include_directories(lighting_environment_bench PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(lighting_environment_bench PRIVATE
+    voodka_engine_render_geometry voodka_engine_render)
+
+# Half-resolution horizon AO has scalar flat-surface and bilateral edge oracles.
+add_executable(ambient_occlusion_selftest
+    tools/validate/ambient_occlusion_selftest.cpp)
+target_include_directories(ambient_occlusion_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(ambient_occlusion_selftest PRIVATE
+    voodka_engine_render_geometry voodka_engine_render)
+add_test(NAME renderer_lighting.ao COMMAND ambient_occlusion_selftest)
+
 # CPU triangle visibility acceleration is validated against its scalar
 # brute-force oracle, including static reuse and dynamic refit transitions.
 add_executable(triangle_bvh_selftest

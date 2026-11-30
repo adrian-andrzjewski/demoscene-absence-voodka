@@ -166,6 +166,38 @@ uint32_t validateDataTexture(
     return VK_ENHANCED_LIGHTING_VALID;
 }
 
+uint32_t validateEnvironmentMip(
+    const VoodkaEnhancedLightingEnvironmentMipV1& mip) {
+    if (mip.struct_size != sizeof(mip))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (mip.version != VK_ENHANCED_LIGHTING_ENVIRONMENT_MIP_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (!zeroArray(mip.reserved))
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if (!finite(mip.perceptual_roughness))
+        return VK_ENHANCED_LIGHTING_NON_FINITE;
+    if (!within(mip.perceptual_roughness, 0.0, 1.0) || !mip.pixels ||
+        mip.width == 0 || mip.height == 0 ||
+        mip.width > VK_ENHANCED_DATA_TEXTURE_MAX_DIMENSION ||
+        mip.height > VK_ENHANCED_DATA_TEXTURE_MAX_DIMENSION ||
+        mip.row_stride_bytes % alignof(float) != 0)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    const uint64_t minimumRow =
+        static_cast<uint64_t>(mip.width) * 3u * sizeof(float);
+    if (mip.row_stride_bytes < minimumRow)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    const uint64_t precedingRows =
+        static_cast<uint64_t>(mip.height - 1u) * mip.row_stride_bytes;
+    if (minimumRow > std::numeric_limits<uint64_t>::max() - precedingRows)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    const uint64_t requiredBytes = precedingRows + minimumRow;
+    if (mip.byte_length < requiredBytes)
+        return VK_ENHANCED_LIGHTING_BUFFER_TOO_SMALL;
+    if (!byteRangeValid(mip.pixels, requiredBytes, alignof(float)))
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
 }  // namespace
 
 extern "C" uint32_t vk_enhanced_lighting_validate_depth_v1(
@@ -275,6 +307,140 @@ extern "C" uint32_t vk_enhanced_lighting_validate_ray_shadow_settings_v1(
         (settings->enabled != 0 &&
          settings->maximum_rays_per_tile == 0) ||
         (settings->enabled == 0 && settings->maximum_rays_per_tile != 0))
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
+extern "C" uint32_t vk_enhanced_lighting_validate_environment_v1(
+    const VoodkaEnhancedLightingEnvironmentV1* environment) {
+    if (!environment)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (environment->struct_size != sizeof(*environment))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (environment->version != VK_ENHANCED_LIGHTING_ENVIRONMENT_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (environment->reserved0 != 0 || !zeroArray(environment->reserved))
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    constexpr uint32_t knownFlags =
+        VK_ENHANCED_LIGHTING_ENVIRONMENT_DIFFUSE_SH9 |
+        VK_ENHANCED_LIGHTING_ENVIRONMENT_SPECULAR_GGX;
+    if ((environment->flags & ~knownFlags) != 0)
+        return VK_ENHANCED_LIGHTING_INVALID_ENUM;
+
+    for (const auto& coefficient : environment->diffuse_radiance_sh9_rgb) {
+        for (float channel : coefficient) {
+            if (!finite(channel)) return VK_ENHANCED_LIGHTING_NON_FINITE;
+            if (std::abs(static_cast<double>(channel)) > kRadiometricLimit)
+                return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+            if ((environment->flags &
+                 VK_ENHANCED_LIGHTING_ENVIRONMENT_DIFFUSE_SH9) == 0 &&
+                channel != 0.0f)
+                return VK_ENHANCED_LIGHTING_INCONSISTENT;
+        }
+    }
+
+    const bool hasSpecular = (environment->flags &
+        VK_ENHANCED_LIGHTING_ENVIRONMENT_SPECULAR_GGX) != 0;
+    const uint32_t arrayResult = validateArray(
+        environment->specular_mips,
+        environment->specular_mips_byte_length,
+        environment->specular_mip_count,
+        sizeof(VoodkaEnhancedLightingEnvironmentMipV1),
+        alignof(VoodkaEnhancedLightingEnvironmentMipV1));
+    if (arrayResult != VK_ENHANCED_LIGHTING_VALID) return arrayResult;
+    if (hasSpecular) {
+        if (environment->specular_mip_count < 2 ||
+            environment->specular_mip_count >
+                VK_ENHANCED_LIGHTING_ENVIRONMENT_MAX_MIPS)
+            return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+        uint32_t previousWidth = std::numeric_limits<uint32_t>::max();
+        uint32_t previousHeight = std::numeric_limits<uint32_t>::max();
+        float previousRoughness = -1.0f;
+        for (uint32_t index = 0;
+             index < environment->specular_mip_count; ++index) {
+            const VoodkaEnhancedLightingEnvironmentMipV1& mip =
+                environment->specular_mips[index];
+            const uint32_t result = validateEnvironmentMip(mip);
+            if (result != VK_ENHANCED_LIGHTING_VALID) return result;
+            if ((index == 0 && mip.perceptual_roughness != 0.0f) ||
+                mip.perceptual_roughness <= previousRoughness ||
+                mip.width > previousWidth || mip.height > previousHeight)
+                return VK_ENHANCED_LIGHTING_INCONSISTENT;
+            previousWidth = mip.width;
+            previousHeight = mip.height;
+            previousRoughness = mip.perceptual_roughness;
+        }
+        if (previousRoughness != 1.0f)
+            return VK_ENHANCED_LIGHTING_INCONSISTENT;
+    } else if (environment->specular_mip_count != 0 ||
+               environment->specular_mips != nullptr ||
+               environment->specular_mips_byte_length != 0) {
+        return VK_ENHANCED_LIGHTING_INCONSISTENT;
+    }
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
+extern "C" uint32_t vk_enhanced_lighting_validate_occlusion_map_v1(
+    const VoodkaEnhancedLightingOcclusionMapV1* map) {
+    if (!map)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (map->struct_size != sizeof(*map))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (map->version != VK_ENHANCED_LIGHTING_OCCLUSION_MAP_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (!zeroArray(map->reserved))
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if (map->material_stable_id == 0)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    if (!finite(map->strength))
+        return VK_ENHANCED_LIGHTING_NON_FINITE;
+    if (!within(map->strength, 0.0, 1.0))
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    return validateDataTexture(map->texture, VK_ENHANCED_DATA_TEXTURE_R8,
+                               false, nullptr);
+}
+
+extern "C" uint32_t vk_enhanced_lighting_validate_gtao_settings_v1(
+    const VoodkaEnhancedLightingGtaoSettingsV1* settings) {
+    if (!settings)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (settings->struct_size != sizeof(*settings))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (settings->version != VK_ENHANCED_LIGHTING_GTAO_SETTINGS_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (!zeroArray(settings->reserved))
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if (settings->enabled > 1)
+        return VK_ENHANCED_LIGHTING_INVALID_ENUM;
+    if (settings->enabled == 0) {
+        return settings->sample_count == 0 && settings->radius_m == 0.0f &&
+                       settings->intensity == 0.0f && settings->bias_m == 0.0f &&
+                       settings->depth_sigma_m == 0.0f &&
+                       settings->normal_power == 0.0f
+                   ? VK_ENHANCED_LIGHTING_VALID
+                   : VK_ENHANCED_LIGHTING_INCONSISTENT;
+    }
+    if (!finite(settings->radius_m) || !finite(settings->intensity) ||
+        !finite(settings->bias_m) || !finite(settings->depth_sigma_m) ||
+        !finite(settings->normal_power))
+        return VK_ENHANCED_LIGHTING_NON_FINITE;
+    if (settings->sample_count !=
+            VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_16 &&
+        settings->sample_count !=
+            VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_32 &&
+        settings->sample_count !=
+            VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_64)
+        return VK_ENHANCED_LIGHTING_INVALID_ENUM;
+    if (!within(settings->radius_m,
+                VK_ENHANCED_LIGHTING_GTAO_MIN_RADIUS_M,
+                VK_ENHANCED_LIGHTING_GTAO_MAX_RADIUS_M) ||
+        !within(settings->intensity, 0.0,
+                VK_ENHANCED_LIGHTING_GTAO_MAX_INTENSITY) ||
+        !within(settings->bias_m, 0.0, settings->radius_m) ||
+        !(settings->bias_m < settings->radius_m) ||
+        !within(settings->depth_sigma_m, 0.0001,
+                VK_ENHANCED_LIGHTING_GTAO_MAX_RADIUS_M * 2.0) ||
+        !within(settings->normal_power, 1.0, 16.0))
         return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
     return VK_ENHANCED_LIGHTING_VALID;
 }

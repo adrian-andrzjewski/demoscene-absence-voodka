@@ -8,6 +8,7 @@
 #include "lighting_math.h"
 #include "surface_mapping_math.h"
 #include "enhanced_shadow_map.h"
+#include "../../platform/enhanced_lighting_contract.h"
 
 #include <algorithm>
 #include <array>
@@ -4490,6 +4491,399 @@ bool testVisibilityBufferLighting() {
     return true;
 }
 
+bool testEnvironmentAndAmbientOcclusionResolve() {
+    RendererStatsScope statsScope;
+    setGrayPalette();
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 4,
+        VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    const VoodkaEnhancedCameraProjectionV1 projection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        VK_RENDER_SCENE_P1, 0,
+        100.0, 100.0, 160.0, 100.0,
+        1.0, 0.0, 1.0, 1000.0};
+    const VoodkaEnhancedLightingGtaoSettingsV1 gtaoDisabled{
+        sizeof(VoodkaEnhancedLightingGtaoSettingsV1),
+        VK_ENHANCED_LIGHTING_GTAO_SETTINGS_VERSION_1,
+        0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {0, 0, 0}};
+    const VoodkaEnhancedLightingGtaoSettingsV1 gtaoEnabled{
+        sizeof(VoodkaEnhancedLightingGtaoSettingsV1),
+        VK_ENHANCED_LIGHTING_GTAO_SETTINGS_VERSION_1,
+        1, VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_16,
+        3.0f, 2.0f, 0.02f, 0.1f, 8.0f, {0, 0, 0}};
+    const VoodkaEnhancedLightingGtaoSettingsV1 gtaoEnabled32{
+        sizeof(VoodkaEnhancedLightingGtaoSettingsV1),
+        VK_ENHANCED_LIGHTING_GTAO_SETTINGS_VERSION_1,
+        1, VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_32,
+        3.0f, 2.0f, 0.02f, 0.1f, 8.0f, {0, 0, 0}};
+    struct StateReset {
+        ~StateReset() {
+            const VoodkaEnhancedLightingGtaoSettingsV1 disabled{
+                sizeof(VoodkaEnhancedLightingGtaoSettingsV1),
+                VK_ENHANCED_LIGHTING_GTAO_SETTINGS_VERSION_1,
+                0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {0, 0, 0}};
+            vk_enhanced_configure_lighting_gtao_v1(&disabled);
+            vk_enhanced_test_capture_lighting_samples(0);
+            vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
+        }
+    } stateReset;
+    const int outputModeReady =
+        vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8);
+    const int aaReady = vk_enhanced_configure_aa_v1(&aaConfig);
+    const int rendererReady = vk_enhanced_configure(&config);
+    const int sceneModeReady = vk_enhanced_set_scene_input_mode_v1(
+        VK_ENHANCED_SCENE_INPUT_MODE_CAMERA);
+    const int captureReady = vk_enhanced_test_capture_lighting_samples(1);
+    const uint32_t gtaoReady =
+        vk_enhanced_configure_lighting_gtao_v1(&gtaoDisabled);
+    const uint32_t environmentTablesReady =
+        vk_enhanced_preload_lighting_environment_tables_v1();
+    if (!(outputModeReady && aaReady && rendererReady && sceneModeReady &&
+          captureReady && gtaoReady && environmentTablesReady) &&
+        !check(false,
+               "L12 environment/AO setup",
+               "renderer, capture, or GTAO profile configuration failed")) {
+        std::fprintf(stderr,
+            "L12 setup values output=%d aa=%d renderer=%d scene=%d capture=%d gtao=%u env=%u\n",
+            outputModeReady, aaReady, rendererReady, sceneModeReady,
+            captureReady, gtaoReady, environmentTablesReady);
+        return false;
+    }
+
+    struct FixtureTriangle {
+        VoodkaEnhancedTriangleInputV2 camera{};
+        VoodkaEnhancedLightingTriangleV1 lighting{};
+    };
+    const auto makeTriangle = [](const std::array<std::array<int32_t, 2>, 3>&
+                                     screen,
+                                 int32_t depth, uint64_t primitiveId) {
+        FixtureTriangle result{};
+        result.camera.struct_size = sizeof(result.camera);
+        result.camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+        result.lighting.struct_size = sizeof(result.lighting);
+        result.lighting.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+        result.lighting.material_index = 0;
+        result.lighting.instance_id = primitiveId;
+        result.lighting.primitive_id = primitiveId;
+        result.lighting.geometry_revision = 1;
+        for (uint32_t vertex = 0; vertex < 3; ++vertex) {
+            const int32_t cameraX =
+                (screen[vertex][0] - 160) * depth / 100;
+            const int32_t cameraY =
+                (screen[vertex][1] - 100) * depth / 100;
+            result.camera.vertex[vertex].camera_x = cameraX;
+            result.camera.vertex[vertex].camera_y = cameraY;
+            result.camera.vertex[vertex].camera_z = depth;
+            result.lighting.vertex[vertex].position_world_m[0] =
+                static_cast<float>(cameraX) * 0.5f;
+            result.lighting.vertex[vertex].position_world_m[1] =
+                static_cast<float>(cameraY) * 0.5f;
+            result.lighting.vertex[vertex].position_world_m[2] =
+                static_cast<float>(depth);
+            result.lighting.vertex[vertex].normal_world[2] = -1.0f;
+        }
+        return result;
+    };
+    const std::array<FixtureTriangle, 4> scene{{
+        makeTriangle({{{40, 30}, {160, 30}, {160, 170}}}, 9, 1),
+        makeTriangle({{{40, 30}, {160, 170}, {40, 170}}}, 9, 2),
+        makeTriangle({{{160, 30}, {280, 30}, {280, 170}}}, 10, 3),
+        makeTriangle({{{160, 30}, {280, 170}, {160, 170}}}, 10, 4),
+    }};
+
+    constexpr uint8_t kTextureIndex = 220;
+    const std::vector<uint8_t> indexedTexture(256u * 256u, kTextureIndex);
+    VoodkaRenderMaterial renderMaterial{};
+    renderMaterial.texture0 = indexedTexture.data();
+    VoodkaRenderTriangle exact{};
+    exact.material_index = 0;
+    exact.flags = 1;
+
+    VoodkaEnhancedLightingMaterialV1 material{};
+    material.struct_size = sizeof(material);
+    material.version = VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1;
+    material.shading_model = VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS;
+    material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
+    material.cull_mode = VK_ENHANCED_LIGHTING_CULL_BACK;
+    material.stable_id = 1;
+    material.revision = 1;
+    material.base_color_linear_rgba[0] = 0.9f;
+    material.base_color_linear_rgba[1] = 0.85f;
+    material.base_color_linear_rgba[2] = 0.8f;
+    material.base_color_linear_rgba[3] = 1.0f;
+    material.metallic_factor = 0.0f;
+    material.roughness_factor = 0.55f;
+    material.index_of_refraction = 1.5f;
+
+    VoodkaEnhancedLightingLightV1 lights[2]{};
+    VoodkaEnhancedLightingLightV1& direct = lights[0];
+    direct.struct_size = sizeof(direct);
+    direct.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+    direct.type = VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL;
+    direct.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+    direct.stable_id = 1;
+    direct.revision = 1;
+    direct.direction_world[2] = 1.0f;
+    direct.color_linear_rgb[0] = 1.0f;
+    direct.color_linear_rgb[1] = 1.0f;
+    direct.color_linear_rgb[2] = 1.0f;
+    direct.radiometric_value = 1.0f;
+    VoodkaEnhancedLightingLightV1& ambient = lights[1];
+    ambient.struct_size = sizeof(ambient);
+    ambient.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+    ambient.type = VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE;
+    ambient.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+    ambient.stable_id = 2;
+    ambient.revision = 1;
+    ambient.color_linear_rgb[0] = 1.0f;
+    ambient.color_linear_rgb[1] = 1.0f;
+    ambient.color_linear_rgb[2] = 1.0f;
+    ambient.radiometric_value = 4.0f;
+
+    VoodkaEnhancedLightingFrameV1 lightingFrame{};
+    lightingFrame.struct_size = sizeof(lightingFrame);
+    lightingFrame.version = VK_ENHANCED_LIGHTING_FRAME_VERSION_1;
+    lightingFrame.coordinate_system =
+        VK_ENHANCED_LIGHTING_COORD_RH_Y_UP_POSITIVE_Z_FORWARD;
+    lightingFrame.world_unit = VK_ENHANCED_LIGHTING_WORLD_UNIT_METER;
+    lightingFrame.radiometry = VK_ENHANCED_LIGHTING_RADIOMETRY_SI;
+    lightingFrame.material_count = 1;
+    lightingFrame.scene_revision = 1;
+    lightingFrame.lighting_revision = 1;
+    lightingFrame.materials = &material;
+    lightingFrame.materials_byte_length = sizeof(material);
+    lightingFrame.lights = lights;
+    lightingFrame.lights_byte_length = sizeof(lights);
+    lightingFrame.depth.struct_size = sizeof(lightingFrame.depth);
+    lightingFrame.depth.version = VK_ENHANCED_LIGHTING_DEPTH_VERSION_1;
+    lightingFrame.depth.space =
+        VK_ENHANCED_LIGHTING_DEPTH_CAMERA_VIEW_METERS;
+    lightingFrame.depth.compare =
+        VK_ENHANCED_LIGHTING_DEPTH_COMPARE_LESS_STABLE_ID;
+    lightingFrame.depth.near_m = 0.1f;
+    lightingFrame.depth.far_m = 1000.0f;
+    VoodkaEnhancedLightingResolveV1 resolve{};
+    resolve.struct_size = sizeof(resolve);
+    resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    resolve.exposure_scale = 0.4f;
+
+    const std::array<float, 3> specularSharp{{0.12f, 0.1f, 0.08f}};
+    const std::array<float, 3> specularRough{{0.12f, 0.1f, 0.08f}};
+    VoodkaEnhancedLightingEnvironmentMipV1 mips[2]{};
+    for (uint32_t mip = 0; mip < 2; ++mip) {
+        mips[mip].struct_size = sizeof(mips[mip]);
+        mips[mip].version =
+            VK_ENHANCED_LIGHTING_ENVIRONMENT_MIP_VERSION_1;
+        mips[mip].pixels = mip == 0
+            ? specularSharp.data() : specularRough.data();
+        mips[mip].byte_length = sizeof(specularSharp);
+        mips[mip].width = 1;
+        mips[mip].height = 1;
+        mips[mip].row_stride_bytes = sizeof(specularSharp);
+        mips[mip].perceptual_roughness = static_cast<float>(mip);
+    }
+    VoodkaEnhancedLightingEnvironmentV1 specularEnvironment{};
+    specularEnvironment.struct_size = sizeof(specularEnvironment);
+    specularEnvironment.version =
+        VK_ENHANCED_LIGHTING_ENVIRONMENT_VERSION_1;
+    specularEnvironment.flags =
+        VK_ENHANCED_LIGHTING_ENVIRONMENT_SPECULAR_GGX;
+    specularEnvironment.specular_mip_count = 2;
+    specularEnvironment.specular_mips = mips;
+    specularEnvironment.specular_mips_byte_length = sizeof(mips);
+    VoodkaEnhancedLightingEnvironmentV1 fullEnvironment =
+        specularEnvironment;
+    fullEnvironment.flags |= VK_ENHANCED_LIGHTING_ENVIRONMENT_DIFFUSE_SH9;
+    fullEnvironment.diffuse_radiance_sh9_rgb[0][0] = 3.5449077f;
+    fullEnvironment.diffuse_radiance_sh9_rgb[0][1] = 3.5449077f;
+    fullEnvironment.diffuse_radiance_sh9_rgb[0][2] = 3.5449077f;
+
+    const uint8_t blackOcclusion = 0;
+    VoodkaEnhancedLightingOcclusionMapV1 blackAoMap{};
+    blackAoMap.struct_size = sizeof(blackAoMap);
+    blackAoMap.version = VK_ENHANCED_LIGHTING_OCCLUSION_MAP_VERSION_1;
+    blackAoMap.material_stable_id = material.stable_id;
+    blackAoMap.strength = 1.0f;
+    blackAoMap.texture.struct_size = sizeof(blackAoMap.texture);
+    blackAoMap.texture.version = VK_ENHANCED_DATA_TEXTURE_VERSION_1;
+    blackAoMap.texture.pixels = &blackOcclusion;
+    blackAoMap.texture.byte_length = sizeof(blackOcclusion);
+    blackAoMap.texture.width = 1;
+    blackAoMap.texture.height = 1;
+    blackAoMap.texture.row_stride_bytes = sizeof(blackOcclusion);
+    blackAoMap.texture.format = VK_ENHANCED_DATA_TEXTURE_R8;
+    blackAoMap.texture.wrap_u = VK_ENHANCED_DATA_TEXTURE_CLAMP;
+    blackAoMap.texture.wrap_v = VK_ENHANCED_DATA_TEXTURE_CLAMP;
+    blackAoMap.texture.filter = VK_ENHANCED_DATA_TEXTURE_NEAREST;
+
+    Surface surface(0);
+    const auto render = [&](uint64_t frameId, bool includeAmbient,
+                            const VoodkaEnhancedLightingEnvironmentV1* environment,
+                            bool applyBlackAo, uint32_t gtaoSampleCount,
+                            bool capture,
+                            lighting::Rgbd& outputRadiance,
+                            uint64_t* rasterWallNanoseconds) {
+        outputRadiance = {};
+        if (rasterWallNanoseconds) *rasterWallNanoseconds = 0;
+        const VoodkaEnhancedLightingGtaoSettingsV1* profile =
+            gtaoSampleCount == VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_16
+                ? &gtaoEnabled
+                : gtaoSampleCount ==
+                          VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_32
+                      ? &gtaoEnabled32 : &gtaoDisabled;
+        if (!vk_enhanced_configure_lighting_gtao_v1(profile) ||
+            vk_enhanced_begin_scene_input_frame_v1(
+                &surface.frame, surface.worker.get(), &projection) != 2 ||
+            !vk_enhanced_set_lighting_opaque_mode_v1(
+                surface.worker.get(),
+                VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER))
+            return false;
+        lightingFrame.frame_id = frameId;
+        lightingFrame.light_count = includeAmbient ? 2u : 1u;
+        if (!vk_enhanced_set_lighting_frame_v1(
+                surface.worker.get(), &lightingFrame, &resolve))
+            return false;
+        if (environment && !vk_enhanced_set_lighting_environment_v1(
+                                surface.worker.get(), environment))
+            return false;
+        if (applyBlackAo && !vk_enhanced_set_lighting_occlusion_maps_v1(
+                                surface.worker.get(), &blackAoMap, 1))
+            return false;
+        for (const FixtureTriangle& triangle : scene)
+            vk_enhanced_submit_lighting_triangle_v1(
+                surface.worker.get(), &exact, &renderMaterial,
+                &triangle.camera, &triangle.lighting);
+        vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+        VoodkaEnhancedRendererStats rendererStats{};
+        VoodkaEnhancedLightingRadianceTestV1 sample{};
+        VoodkaEnhancedRgbaFrameV1 rgba{};
+        VoodkaEnhancedVisibilityBufferStatsTestV1 visibilityStats{};
+        if (!vk_enhanced_get_last_stats(&rendererStats) ||
+            rendererStats.fallback != 0 ||
+            !vk_enhanced_test_get_visibility_buffer_stats(&visibilityStats) ||
+            visibilityStats.active_mode !=
+                VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER ||
+            visibilityStats.fallback_reason !=
+                VK_ENHANCED_VISIBILITY_FALLBACK_NONE_TEST ||
+            !vk_enhanced_test_get_lighting_radiance(163, 100, &sample) ||
+            sample.valid == 0 ||
+            !vk_enhanced_take_rgba_frame(&rgba) || !rgba.pixels ||
+            !surface.guardsIntact())
+            return false;
+        if (rasterWallNanoseconds) {
+            VoodkaEnhancedTimingStatsV1 timing{};
+            if (!vk_enhanced_get_last_timing_stats_v1(&timing)) return false;
+            *rasterWallNanoseconds = timing.raster_wall_ns;
+        }
+        outputRadiance = {sample.radiance_linear_rgb[0],
+                          sample.radiance_linear_rgb[1],
+                          sample.radiance_linear_rgb[2]};
+        if (capture && !writeLightingChartCapture(
+                           rgba, "VOODKA_LIGHTING_L12_CAPTURE_PATH"))
+            return false;
+        return true;
+    };
+
+    lighting::Rgbd directOnly{};
+    lighting::Rgbd directWithBlackAo{};
+    lighting::Rgbd specularOnly{};
+    lighting::Rgbd diffuseAndSpecular{};
+    lighting::Rgbd diffuseAndSpecularWithBlackAo{};
+    lighting::Rgbd directAmbient{};
+    lighting::Rgbd directAmbientGtao{};
+    lighting::Rgbd directGtao{};
+    const bool rendered =
+        render(1, false, nullptr, false, 0, false, directOnly, nullptr) &&
+        render(2, false, nullptr, true, 0, false, directWithBlackAo,
+               nullptr) &&
+        render(3, false, &specularEnvironment, false, 0, false,
+               specularOnly, nullptr) &&
+        render(4, false, &fullEnvironment, false, 0, false,
+               diffuseAndSpecular, nullptr) &&
+        render(5, false, &fullEnvironment, true, 0, false,
+               diffuseAndSpecularWithBlackAo, nullptr) &&
+        render(6, true, nullptr, false, 0, false, directAmbient, nullptr) &&
+        render(7, true, nullptr, false, 16, true, directAmbientGtao, nullptr) &&
+        render(8, false, nullptr, false, 16, false, directGtao, nullptr);
+    if (!check(rendered, "L12 renderer integration",
+               "an environment/AO frame failed validation or rasterization"))
+        return false;
+    const auto nearRgb = [](lighting::Rgbd a, lighting::Rgbd b,
+                            double tolerance) {
+        return std::abs(a.r - b.r) <= tolerance &&
+               std::abs(a.g - b.g) <= tolerance &&
+               std::abs(a.b - b.b) <= tolerance;
+    };
+    const auto brighterThan = [](lighting::Rgbd a, lighting::Rgbd b) {
+        return a.r > b.r && a.g > b.g && a.b > b.b;
+    };
+    if (!check(nearRgb(directOnly, directWithBlackAo, 1.0e-6),
+               "L12 baked AO direct-light isolation",
+               "a zero baked AO factor changed direct illumination") ||
+        !check(brighterThan(diffuseAndSpecular, specularOnly) &&
+                   nearRgb(diffuseAndSpecularWithBlackAo, specularOnly,
+                           1.0e-6),
+               "L12 IBL and diffuse-only AO",
+               "SH diffuse IBL did not add energy or AO attenuated specular IBL") ||
+        !check(brighterThan(directAmbient, directOnly) &&
+                   directAmbientGtao.r < directAmbient.r &&
+                   directAmbientGtao.g < directAmbient.g &&
+                   directAmbientGtao.b < directAmbient.b &&
+                   brighterThan(directAmbientGtao, directOnly) &&
+                   nearRgb(directGtao, directOnly, 1.0e-6),
+               "L12 GTAO indirect-only integration",
+               "GTAO failed to reduce indirect ambient or changed direct light"))
+        return false;
+    std::array<uint64_t, 5> gtaoRasterNanoseconds{};
+    for (uint32_t trial = 0; trial < gtaoRasterNanoseconds.size(); ++trial) {
+        lighting::Rgbd repeatedRadiance{};
+        if (!render(9u + trial, true, nullptr, false, 16, false,
+                    repeatedRadiance, &gtaoRasterNanoseconds[trial]) ||
+            !nearRgb(repeatedRadiance, directAmbientGtao, 1.0e-6))
+            return false;
+    }
+    std::sort(gtaoRasterNanoseconds.begin(), gtaoRasterNanoseconds.end());
+    std::array<uint64_t, 5> gtao32RasterNanoseconds{};
+    lighting::Rgbd gtao32Radiance{};
+    for (uint32_t trial = 0; trial < gtao32RasterNanoseconds.size(); ++trial) {
+        lighting::Rgbd repeatedRadiance{};
+        if (!render(20u + trial, true, nullptr, false, 32, false,
+                    repeatedRadiance, &gtao32RasterNanoseconds[trial]))
+            return false;
+        gtao32Radiance = repeatedRadiance;
+    }
+    std::sort(gtao32RasterNanoseconds.begin(),
+              gtao32RasterNanoseconds.end());
+    if (!check(gtao32Radiance.r < directAmbient.r &&
+                   gtao32Radiance.g < directAmbient.g &&
+                   gtao32Radiance.b < directAmbient.b &&
+                   brighterThan(gtao32Radiance, directOnly),
+               "L12 higher-sample GTAO quality tier",
+               "the 32-sample tier did not attenuate only indirect ambient"))
+        return false;
+    std::printf(
+        "[enhanced_renderer] L12 IBL/AO: direct=(%.5f,%.5f,%.5f), "
+        "direct+ambient=(%.5f,%.5f,%.5f), GTAO=(%.5f,%.5f,%.5f), "
+        "four-worker raster p50/p95 GTAO16=%.3f/%.3f ms "
+        "GTAO32=%.3f/%.3f ms\n",
+        directOnly.r, directOnly.g, directOnly.b,
+        directAmbient.r, directAmbient.g, directAmbient.b,
+        directAmbientGtao.r, directAmbientGtao.g, directAmbientGtao.b,
+        gtaoRasterNanoseconds[gtaoRasterNanoseconds.size() / 2u] / 1.0e6,
+        gtaoRasterNanoseconds.back() / 1.0e6,
+        gtao32RasterNanoseconds[gtao32RasterNanoseconds.size() / 2u] / 1.0e6,
+        gtao32RasterNanoseconds.back() / 1.0e6);
+    return true;
+}
+
 bool testLinearHdrDirectionalAaMode(uint32_t mode) {
     RendererStatsScope statsScope;
     setGrayPalette();
@@ -4706,6 +5100,7 @@ bool runSceneDepthSelfTests() {
            testRectangleAreaLightingAndSurfaceMaps() &&
            testBvhAreaLightShadows() &&
            testVisibilityBufferLighting() &&
+           testEnvironmentAndAmbientOcclusionResolve() &&
            testHardShadowMaps();
 }
 

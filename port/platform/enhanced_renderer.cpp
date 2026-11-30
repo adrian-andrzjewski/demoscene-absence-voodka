@@ -20,6 +20,8 @@
 #include "enhanced_scene_frame_contract.h"
 #include "../engine/core/memory/engine_memory_abi.h"
 #include "../engine/core/render/area_light_math.h"
+#include "../engine/core/render/ambient_occlusion.h"
+#include "../engine/core/render/environment_lighting.h"
 #include "../engine/core/render/lighting_math.h"
 #include "../engine/core/render/surface_mapping_math.h"
 #include "../engine/core/render/triangle_bvh.h"
@@ -73,6 +75,8 @@ namespace dispatch = voodka::enhanced::dispatch;
 namespace mipBuilder = voodka::enhanced::mip_builder;
 namespace sceneFrame = voodka::enhanced::scene_frame;
 namespace lightingMath = voodka::render::lighting;
+namespace environmentLighting = voodka::render::lighting;
+namespace ambientOcclusion = voodka::render::lighting;
 namespace rayShadows = voodka::render::shadows;
 static_assert(sizeof(lightingMath::SurfaceMapBinding) == 112);
 
@@ -139,6 +143,7 @@ using geometry::ProjectionParameters;
 constexpr int kLogicalWidth = VK_RENDER_WIDTH;
 constexpr int kLogicalHeight = VK_RENDER_HEIGHT;
 constexpr int kTileSize = 16;
+constexpr size_t kMinimumParallelGtaoSurfaceSamples = 4096;
 constexpr double kProjectionFocal = sceneGeometry::kVoodkaProjectionFocal;
 constexpr double kProjectionXCenter = sceneGeometry::kVoodkaProjectionXCenter;
 constexpr double kProjectionYCenter = sceneGeometry::kVoodkaProjectionYCenter;
@@ -1684,6 +1689,11 @@ public:
         hasLastVisibilityBufferStats_ = false;
         lightingMaterials_.clear();
         lightingSurfaceMaps_.clear();
+        lightingOcclusionMaps_.clear();
+        lightingOcclusionMapsBound_ = false;
+        lightingEnvironmentBound_ = false;
+        lightingEnvironmentFlags_ = 0;
+        lightingEnvironmentMipCount_ = 0;
         lightingPreparedMaterials_.clear();
         lightingLights_.clear();
         lightingPreparedLights_.clear();
@@ -1695,6 +1705,8 @@ public:
         hasLastLightingTileListStats_ = false;
         lightingHdrSamples_.clear();
         refinementHdrSamples_.clear();
+        gtaoSurfacePoints_.clear();
+        gtaoFactors_.clear();
         waterCommands_.clear();
         waterSubmitted_ = false;
         projectedSceneProfile_ = nullptr;
@@ -2202,6 +2214,16 @@ public:
             options_.color_space != VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT ||
             frame->material_count == 0 || frame->light_count == 0)
             return 0;
+        if (lightingGtaoSettings_.enabled != 0 &&
+            (requestedLightingOpaqueMode_ !=
+                 VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER ||
+             !visibilityBufferRasterConfigurationSupported() ||
+             width_ != frame_->width || height_ != frame_->height ||
+             !(cameraProjection_.focalX > 0.0) ||
+             !(cameraProjection_.focalY > 0.0) ||
+             !std::isfinite(cameraProjection_.focalX) ||
+             !std::isfinite(cameraProjection_.focalY)))
+            return 0;
         for (uint32_t material = 0; material < frame->material_count;
              ++material) {
             if (frame->materials[material].alpha_mode !=
@@ -2264,6 +2286,8 @@ public:
             storage.lightingMaterials, frame->material_count);
         storage.lightingSurfaceMaps = std::max<size_t>(
             storage.lightingSurfaceMaps, frame->material_count);
+        storage.lightingOcclusionMaps = std::max<size_t>(
+            storage.lightingOcclusionMaps, frame->material_count);
         storage.lightingPreparedMaterials = std::max<size_t>(
             storage.lightingPreparedMaterials, frame->material_count);
         storage.lightingLights = std::max<size_t>(
@@ -2305,12 +2329,26 @@ public:
             visibilityRasterSupported)
             storage.visibilitySamples = std::max(
                 storage.visibilitySamples, sampleCount);
+        size_t gtaoHalfSampleCount = 0;
+        if (lightingGtaoSettings_.enabled != 0) {
+            const size_t halfWidth = width_ / 2u + width_ % 2u;
+            const size_t halfHeight = height_ / 2u + height_ % 2u;
+            if (halfHeight == 0 ||
+                halfWidth > std::numeric_limits<size_t>::max() / halfHeight)
+                return 0;
+            gtaoHalfSampleCount = halfWidth * halfHeight;
+            storage.gtaoSurfacePoints = std::max(
+                storage.gtaoSurfacePoints, gtaoHalfSampleCount);
+            storage.gtaoFactors = std::max(
+                storage.gtaoFactors, gtaoHalfSampleCount);
+        }
         if (!frameStorageWithinBudget(storage)) return 0;
 
         try {
             lightingMaterials_.assign(
                 frame->materials, frame->materials + frame->material_count);
             lightingSurfaceMaps_.assign(frame->material_count, {});
+            lightingOcclusionMaps_.assign(frame->material_count, {});
             lightingPreparedMaterials_.resize(frame->material_count);
             for (uint32_t materialIndex = 0;
                  materialIndex < frame->material_count; ++materialIndex) {
@@ -2384,6 +2422,13 @@ public:
                     VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER &&
                 visibilityRasterSupported)
                 visibilitySamples_.resize(sampleCount);
+            if (gtaoHalfSampleCount != 0) {
+                gtaoSurfacePoints_.resize(gtaoHalfSampleCount);
+                gtaoFactors_.resize(gtaoHalfSampleCount);
+            } else {
+                gtaoSurfacePoints_.clear();
+                gtaoFactors_.clear();
+            }
             if (shadowSampleCount != 0)
                 shadowDepth_.resize(shadowSampleCount);
         } catch (...) {
@@ -2422,6 +2467,20 @@ public:
         lightingFrame_.lights_byte_length =
             lightingLights_.size() * sizeof(lightingLights_[0]);
         lightingResolve_ = *resolve;
+        lightingEnvironmentFlags_ = 0;
+        lightingEnvironmentMipCount_ = 0;
+        lightingEnvironmentBound_ = false;
+        lightingDiffuseSh9_ = {};
+        lightingOcclusionMapsBound_ = false;
+        gtaoSettings_ = {
+            lightingGtaoSettings_.radius_m,
+            lightingGtaoSettings_.intensity,
+            lightingGtaoSettings_.bias_m,
+            lightingGtaoSettings_.depth_sigma_m,
+            lightingGtaoSettings_.normal_power,
+            cameraProjection_.focalX,
+            cameraProjection_.focalY,
+            lightingGtaoSettings_.sample_count};
         shadowLightIndex_ = selectedShadowLight;
         rayShadowLightActive_ = selectedShadowUsesBvh;
         rayShadowReady_ = false;
@@ -2451,6 +2510,128 @@ public:
         shadowCascadeBlendCount_.store(0, std::memory_order_relaxed);
         lightingFailure_.store(false, std::memory_order_relaxed);
         lightingFrameActive_ = true;
+        return 1;
+    }
+
+    uint32_t setLightingEnvironmentV1(
+        VoodkaRenderWorkerContext* worker,
+        const VoodkaEnhancedLightingEnvironmentV1* environment) {
+        if (!activeFrame_ || worker != worker_ || !lightingFrameActive_ ||
+            !commands_.empty() || !lightingInputs_.empty() ||
+            !environment ||
+            vk_enhanced_lighting_validate_environment_v1(environment) !=
+                VK_ENHANCED_LIGHTING_VALID)
+            return 0;
+
+        std::array<lightingMath::Rgbd, 9> coefficients{};
+        std::array<environmentLighting::Rgb32fEnvironmentView,
+                   VK_ENHANCED_LIGHTING_ENVIRONMENT_MAX_MIPS> mipViews{};
+        std::array<double, VK_ENHANCED_LIGHTING_ENVIRONMENT_MAX_MIPS>
+            roughnessValues{};
+        for (size_t coefficient = 0; coefficient < coefficients.size();
+             ++coefficient) {
+            coefficients[coefficient] = {
+                environment->diffuse_radiance_sh9_rgb[coefficient][0],
+                environment->diffuse_radiance_sh9_rgb[coefficient][1],
+                environment->diffuse_radiance_sh9_rgb[coefficient][2]};
+        }
+        for (uint32_t mip = 0; mip < environment->specular_mip_count; ++mip) {
+            const VoodkaEnhancedLightingEnvironmentMipV1& source =
+                environment->specular_mips[mip];
+            mipViews[mip] = {
+                source.pixels, source.byte_length, source.width,
+                source.height, source.row_stride_bytes};
+            roughnessValues[mip] = source.perceptual_roughness;
+        }
+
+        if ((environment->flags &
+             VK_ENHANCED_LIGHTING_ENVIRONMENT_SPECULAR_GGX) != 0)
+            environmentLighting::prewarmGgxSplitSumTable();
+
+        lightingDiffuseSh9_ = coefficients;
+        lightingEnvironmentMips_ = mipViews;
+        lightingEnvironmentRoughness_ = roughnessValues;
+        lightingEnvironmentMipCount_ = environment->specular_mip_count;
+        lightingEnvironmentFlags_ = environment->flags;
+        lightingEnvironmentBound_ = true;
+        return 1;
+    }
+
+    uint32_t setLightingOcclusionMapsV1(
+        VoodkaRenderWorkerContext* worker,
+        const VoodkaEnhancedLightingOcclusionMapV1* maps,
+        uint32_t mapCount) {
+        if (!activeFrame_ || worker != worker_ || !lightingFrameActive_ ||
+            !commands_.empty() || !lightingInputs_.empty() ||
+            (mapCount != 0 && !maps) ||
+            mapCount > lightingMaterials_.size() ||
+            lightingOcclusionMaps_.size() != lightingMaterials_.size())
+            return 0;
+
+        for (uint32_t index = 0; index < mapCount; ++index) {
+            if (vk_enhanced_lighting_validate_occlusion_map_v1(&maps[index]) !=
+                VK_ENHANCED_LIGHTING_VALID)
+                return 0;
+            const uint64_t stableId = maps[index].material_stable_id;
+            const bool materialFound = std::any_of(
+                lightingMaterials_.begin(), lightingMaterials_.end(),
+                [stableId](const VoodkaEnhancedLightingMaterialV1& material) {
+                    return material.stable_id == stableId;
+                });
+            if (!materialFound) return 0;
+            for (uint32_t previous = 0; previous < index; ++previous) {
+                if (maps[previous].material_stable_id == stableId) return 0;
+            }
+        }
+
+        const auto convertTexture = [](
+            const VoodkaEnhancedDataTextureViewV1& texture) {
+            lightingMath::LinearDataTextureView result{};
+            result.pixels = texture.pixels;
+            result.byte_length = texture.byte_length;
+            result.width = texture.width;
+            result.height = texture.height;
+            result.row_stride_bytes = texture.row_stride_bytes;
+            result.format = static_cast<lightingMath::DataTextureFormat>(
+                texture.format);
+            result.wrap_u = static_cast<lightingMath::DataTextureWrap>(
+                texture.wrap_u);
+            result.wrap_v = static_cast<lightingMath::DataTextureWrap>(
+                texture.wrap_v);
+            result.filter = static_cast<lightingMath::DataTextureFilter>(
+                texture.filter);
+            return result;
+        };
+        std::fill(lightingOcclusionMaps_.begin(), lightingOcclusionMaps_.end(),
+                  lightingMath::OcclusionMapBinding{});
+        for (uint32_t mapIndex = 0; mapIndex < mapCount; ++mapIndex) {
+            const VoodkaEnhancedLightingOcclusionMapV1& source = maps[mapIndex];
+            size_t materialIndex = 0;
+            while (materialIndex < lightingMaterials_.size() &&
+                   lightingMaterials_[materialIndex].stable_id !=
+                       source.material_stable_id)
+                ++materialIndex;
+            if (materialIndex >= lightingOcclusionMaps_.size()) return 0;
+            lightingOcclusionMaps_[materialIndex] = {
+                convertTexture(source.texture), source.strength};
+        }
+        lightingOcclusionMapsBound_ = true;
+        return 1;
+    }
+
+    uint32_t configureLightingGtaoV1(
+        const VoodkaEnhancedLightingGtaoSettingsV1* settings) {
+        if (activeFrame_ || !settings ||
+            vk_enhanced_lighting_validate_gtao_settings_v1(settings) !=
+                VK_ENHANCED_LIGHTING_VALID)
+            return 0;
+        lightingGtaoSettings_ = *settings;
+        return 1;
+    }
+
+    uint32_t preloadLightingEnvironmentTablesV1() {
+        if (activeFrame_) return 0;
+        environmentLighting::prewarmGgxSplitSumTable();
         return 1;
     }
 
@@ -4721,6 +4902,7 @@ private:
         size_t lightingInputs = 0;
         size_t lightingMaterials = 0;
         size_t lightingSurfaceMaps = 0;
+        size_t lightingOcclusionMaps = 0;
         size_t lightingPreparedMaterials = 0;
         size_t lightingLights = 0;
         size_t lightingPreparedLights = 0;
@@ -4739,6 +4921,8 @@ private:
         size_t shadowCasterKeys = 0;
         size_t rayShadowTriangles = 0;
         size_t visibilitySamples = 0;
+        size_t gtaoSurfacePoints = 0;
+        size_t gtaoFactors = 0;
         size_t coveragePixelFlags = 0;
         size_t adaptiveCandidateFlags = 0;
         size_t adaptiveCandidateCost = 0;
@@ -4774,6 +4958,7 @@ private:
             lightingInputs_.capacity(),
             lightingMaterials_.capacity(),
             lightingSurfaceMaps_.capacity(),
+            lightingOcclusionMaps_.capacity(),
             lightingPreparedMaterials_.capacity(),
             lightingLights_.capacity(),
             lightingPreparedLights_.capacity(),
@@ -4792,6 +4977,8 @@ private:
             shadowCasterKeys_.capacity(),
             rayShadowTriangles_.capacity(),
             visibilitySamples_.capacity(),
+            gtaoSurfacePoints_.capacity(),
+            gtaoFactors_.capacity(),
             coveragePixelFlags_.capacity(),
             adaptiveCandidateFlags_.capacity(),
             adaptiveCandidateCost_.capacity(),
@@ -4833,6 +5020,8 @@ private:
             {plan.lightingMaterials, sizeof(VoodkaEnhancedLightingMaterialV1)},
             {plan.lightingSurfaceMaps,
              sizeof(lightingMath::SurfaceMapBinding)},
+            {plan.lightingOcclusionMaps,
+             sizeof(lightingMath::OcclusionMapBinding)},
             {plan.lightingPreparedMaterials,
              sizeof(lightingMath::PreparedGgxMaterial)},
             {plan.lightingLights, sizeof(VoodkaEnhancedLightingLightV1)},
@@ -4853,6 +5042,9 @@ private:
             {plan.shadowCasterKeys, sizeof(ShadowCasterKey)},
             {plan.rayShadowTriangles, sizeof(rayShadows::Triangle)},
             {plan.visibilitySamples, sizeof(VisibilitySample)},
+            {plan.gtaoSurfacePoints,
+             sizeof(ambientOcclusion::GtaoSurfacePoint)},
+            {plan.gtaoFactors, sizeof(uint8_t)},
             {plan.coveragePixelFlags, sizeof(uint8_t)},
             {plan.adaptiveCandidateFlags, sizeof(uint8_t)},
             {plan.adaptiveCandidateCost, sizeof(uint32_t)},
@@ -5320,8 +5512,9 @@ private:
     }
 
     bool evaluateLightingRadiance(
-        const PreparedPrimitive& primitive, uint32_t tileIndex, double q,
-        const double weights[3], const uint16_t textureLinearQ16[3],
+        const PreparedPrimitive& primitive, uint32_t tileIndex,
+        size_t pixelIndex, double q, const double weights[3],
+        const uint16_t textureLinearQ16[3],
         LightingHdrSample& output) const {
         output = {};
         if (!lightingFrameActive_ || !(q > 0.0) ||
@@ -5399,6 +5592,62 @@ private:
             normal = mappedNormal;
         }
 
+        double diffuseIndirectOcclusion = 1.0;
+        if (attributes.materialIndex < lightingOcclusionMaps_.size() &&
+            lightingOcclusionMapsBound_ &&
+            lightingMath::evaluateOcclusionMap(
+                &lightingOcclusionMaps_[attributes.materialIndex],
+                mappingU, mappingV, diffuseIndirectOcclusion) !=
+                lightingMath::MathResult::Success)
+            return false;
+        if (lightingGtaoSettings_.enabled != 0) {
+            if (pixelIndex >= visibilitySamples_.size() ||
+                gtaoSurfacePoints_.empty() || gtaoFactors_.empty())
+                return false;
+            lightingMath::UnitVec3d unitGeometricNormal{};
+            if (lightingMath::makeUnitDirection(
+                    geometricNormal, unitGeometricNormal) !=
+                lightingMath::MathResult::Success)
+                return false;
+            const double viewDepth =
+                attributes.cameraDepthScaleToMeters / q;
+            const double relativePosition[3]{
+                position.x - lightingResolve_.camera_position_world_m[0],
+                position.y - lightingResolve_.camera_position_world_m[1],
+                position.z - lightingResolve_.camera_position_world_m[2]};
+            ambientOcclusion::GtaoSurfacePoint fullSurface{};
+            for (size_t axis = 0; axis < 3; ++axis) {
+                if (!std::isfinite(relativePosition[axis]) ||
+                    std::abs(relativePosition[axis]) >
+                        std::numeric_limits<float>::max())
+                    return false;
+                fullSurface.position_relative_to_camera[axis] =
+                    static_cast<float>(relativePosition[axis]);
+            }
+            fullSurface.normal_world[0] =
+                static_cast<float>(unitGeometricNormal.value.x);
+            fullSurface.normal_world[1] =
+                static_cast<float>(unitGeometricNormal.value.y);
+            fullSurface.normal_world[2] =
+                static_cast<float>(unitGeometricNormal.value.z);
+            if (!(viewDepth > 0.0) || !std::isfinite(viewDepth) ||
+                viewDepth > std::numeric_limits<float>::max())
+                return false;
+            fullSurface.view_depth_m = static_cast<float>(viewDepth);
+            fullSurface.valid = 1;
+            double screenOcclusion = 1.0;
+            const uint32_t pixelX = static_cast<uint32_t>(pixelIndex % pitch_);
+            const uint32_t pixelY = static_cast<uint32_t>(pixelIndex / pitch_);
+            if (pixelY >= height_ ||
+                !ambientOcclusion::upsampleGtaoAtPixel(
+                    fullSurface, gtaoSurfacePoints_.data(),
+                    gtaoFactors_.data(), width_ / 2u + width_ % 2u,
+                    height_ / 2u + height_ % 2u, pixelX, pixelY,
+                    gtaoSettings_, screenOcclusion))
+                return false;
+            diffuseIndirectOcclusion *= screenOcclusion;
+        }
+
         lightingMath::Rgbd baseColor{
             (textureLinearQ16[0] / 65535.0) *
                 material.base_color_linear_rgba[0],
@@ -5416,6 +5665,117 @@ private:
                 lightingResolve_.camera_position_world_m[0] - position.x,
                 lightingResolve_.camera_position_world_m[1] - position.y,
                 lightingResolve_.camera_position_world_m[2] - position.z};
+            const lightingMath::PreparedGgxMaterial& preparedMaterial =
+                lightingPreparedMaterials_[attributes.materialIndex];
+            const lightingMath::Rgbd f0{
+                preparedMaterial.dielectric_f0 * (1.0 -
+                    preparedMaterial.metallic) +
+                    baseColor.r * preparedMaterial.metallic,
+                preparedMaterial.dielectric_f0 * (1.0 -
+                    preparedMaterial.metallic) +
+                    baseColor.g * preparedMaterial.metallic,
+                preparedMaterial.dielectric_f0 * (1.0 -
+                    preparedMaterial.metallic) +
+                    baseColor.b * preparedMaterial.metallic};
+            if (lightingEnvironmentBound_ &&
+                (lightingEnvironmentFlags_ &
+                 (VK_ENHANCED_LIGHTING_ENVIRONMENT_DIFFUSE_SH9 |
+                  VK_ENHANCED_LIGHTING_ENVIRONMENT_SPECULAR_GGX)) != 0) {
+                lightingMath::UnitVec3d unitNormal{};
+                lightingMath::UnitVec3d unitView{};
+                const lightingMath::MathResult normalResult =
+                    lightingMath::makeUnitDirection(normal, unitNormal);
+                const lightingMath::MathResult viewResult =
+                    lightingMath::makeUnitDirection(viewDirection, unitView);
+                if (normalResult != lightingMath::MathResult::Success ||
+                    viewResult != lightingMath::MathResult::Success)
+                    return false;
+                const double normalView = std::clamp(
+                    unitNormal.value.x * unitView.value.x +
+                    unitNormal.value.y * unitView.value.y +
+                    unitNormal.value.z * unitView.value.z,
+                    0.0, 1.0);
+                const double roughness = material.roughness_factor;
+                if ((lightingEnvironmentFlags_ &
+                     VK_ENHANCED_LIGHTING_ENVIRONMENT_DIFFUSE_SH9) != 0) {
+                    lightingMath::Rgbd irradiance{};
+                    if (lightingMath::evaluateDiffuseIrradianceSh9(
+                            lightingDiffuseSh9_, normal, irradiance) !=
+                        lightingMath::MathResult::Success)
+                        return false;
+                    const double oneMinusNoV = 1.0 - normalView;
+                    const double fresnelFactor =
+                        oneMinusNoV * oneMinusNoV * oneMinusNoV *
+                        oneMinusNoV * oneMinusNoV;
+                    const double f0Channels[3]{f0.r, f0.g, f0.b};
+                    const double colorChannels[3]{
+                        baseColor.r, baseColor.g, baseColor.b};
+                    double diffuseChannels[3]{};
+                    for (size_t channel = 0; channel < 3; ++channel) {
+                        const double viewFresnel = f0Channels[channel] +
+                            (1.0 - f0Channels[channel]) * fresnelFactor;
+                        const double averageFresnel = f0Channels[channel] +
+                            (1.0 - f0Channels[channel]) / 21.0;
+                        diffuseChannels[channel] =
+                            (1.0 - preparedMaterial.metallic) *
+                            (1.0 - viewFresnel) * (1.0 - averageFresnel) *
+                            colorChannels[channel] * diffuseIndirectOcclusion /
+                            lightingMath::kPi;
+                    }
+                    radiance.r += irradiance.r * diffuseChannels[0];
+                    radiance.g += irradiance.g * diffuseChannels[1];
+                    radiance.b += irradiance.b * diffuseChannels[2];
+                }
+                if ((lightingEnvironmentFlags_ &
+                     VK_ENHANCED_LIGHTING_ENVIRONMENT_SPECULAR_GGX) != 0 &&
+                    normalView > 0.0) {
+                    environmentLighting::EnvironmentMipSelection mipSelection{};
+                    if (environmentLighting::selectEnvironmentMip(
+                            lightingEnvironmentRoughness_.data(),
+                            lightingEnvironmentMipCount_, roughness,
+                            mipSelection) != lightingMath::MathResult::Success)
+                        return false;
+                    const lightingMath::Vec3d reflectionDirection{
+                        2.0 * normalView * unitNormal.value.x -
+                            unitView.value.x,
+                        2.0 * normalView * unitNormal.value.y -
+                            unitView.value.y,
+                        2.0 * normalView * unitNormal.value.z -
+                            unitView.value.z};
+                    lightingMath::Rgbd lowerRadiance{};
+                    lightingMath::Rgbd upperRadiance{};
+                    if (environmentLighting::sampleEnvironmentLatLong(
+                            lightingEnvironmentMips_[mipSelection.lower],
+                            reflectionDirection, lowerRadiance) !=
+                        lightingMath::MathResult::Success)
+                        return false;
+                    upperRadiance = lowerRadiance;
+                    if (mipSelection.upper != mipSelection.lower &&
+                        environmentLighting::sampleEnvironmentLatLong(
+                            lightingEnvironmentMips_[mipSelection.upper],
+                            reflectionDirection, upperRadiance) !=
+                            lightingMath::MathResult::Success)
+                        return false;
+                    const lightingMath::Rgbd prefiltered{
+                        lowerRadiance.r +
+                            (upperRadiance.r - lowerRadiance.r) *
+                                mipSelection.blend,
+                        lowerRadiance.g +
+                            (upperRadiance.g - lowerRadiance.g) *
+                                mipSelection.blend,
+                        lowerRadiance.b +
+                            (upperRadiance.b - lowerRadiance.b) *
+                                mipSelection.blend};
+                    lightingMath::Rgbd specular{};
+                    if (environmentLighting::evaluateSpecularIblSplitSum(
+                            prefiltered, f0, normalView, roughness,
+                            specular) != lightingMath::MathResult::Success)
+                        return false;
+                    radiance.r += specular.r;
+                    radiance.g += specular.g;
+                    radiance.b += specular.b;
+                }
+            }
             uint32_t lightBegin = 0;
             uint32_t lightEnd = static_cast<uint32_t>(lightingLights_.size());
             if (!lightingTileListsBruteForce_) {
@@ -5441,7 +5801,8 @@ private:
                     const double diffuseScale =
                         (1.0 - lightingPreparedMaterials_[
                             attributes.materialIndex].metallic) *
-                        static_cast<double>(light.radiometric_value) /
+                        static_cast<double>(light.radiometric_value) *
+                        diffuseIndirectOcclusion /
                         lightingMath::kPi;
                     radiance.r += baseColor.r * light.color_linear_rgb[0] *
                                   diffuseScale;
@@ -5678,24 +6039,26 @@ private:
     }
 
     uint8_t storeLightingSample(
-        const PreparedPrimitive& primitive, uint32_t tileIndex, double q,
-        int64_t edge0, int64_t edge1, int64_t edge2,
+        const PreparedPrimitive& primitive, uint32_t tileIndex,
+        size_t pixelIndex, double q, int64_t edge0, int64_t edge1,
+        int64_t edge2,
         double inverseArea, const uint16_t textureLinearQ16[3],
         LightingHdrSample& hdrOutput, uint16_t* workingOutput) {
         const double weights[3]{edge0 * inverseArea,
                                 edge1 * inverseArea,
                                 edge2 * inverseArea};
         return storeLightingSampleWithWeights(
-            primitive, tileIndex, q, weights, textureLinearQ16, hdrOutput,
-            workingOutput);
+            primitive, tileIndex, pixelIndex, q, weights, textureLinearQ16,
+            hdrOutput, workingOutput);
     }
 
     uint8_t storeLightingSampleWithWeights(
-        const PreparedPrimitive& primitive, uint32_t tileIndex, double q,
-        const double weights[3], const uint16_t textureLinearQ16[3],
+        const PreparedPrimitive& primitive, uint32_t tileIndex,
+        size_t pixelIndex, double q, const double weights[3],
+        const uint16_t textureLinearQ16[3],
         LightingHdrSample& hdrOutput, uint16_t* workingOutput) {
-        if (!evaluateLightingRadiance(primitive, tileIndex, q, weights,
-                                      textureLinearQ16, hdrOutput)) {
+        if (!evaluateLightingRadiance(primitive, tileIndex, pixelIndex, q,
+                                      weights, textureLinearQ16, hdrOutput)) {
             lightingFailure_.store(true, std::memory_order_relaxed);
             hdrOutput = {};
         }
@@ -7441,7 +7804,8 @@ private:
             selectedLod, selectedFootprint, textureLinearQ16);
     }
 
-    void renderVisibilityTile(uint32_t tile, TileRenderStats* stats) {
+    void renderVisibilityTile(uint32_t tile, TileRenderStats* stats,
+                              uint32_t phase = 0) {
         const uint32_t tileSize = frameTileSize_;
         const uint32_t tx = tile % tilesX_;
         const uint32_t ty = tile / tilesX_;
@@ -7453,15 +7817,18 @@ private:
         const int tileMaxY = std::min(
             tileMinY + static_cast<int>(tileSize) - 1,
             static_cast<int>(height_) - 1);
-        for (uint32_t reference = tileOffsets_[tile];
-             reference < tileOffsets_[tile + 1u]; ++reference) {
-            const uint32_t preparedIndex = refs_[reference];
-            if (preparedIndex >= prepared_.size()) continue;
-            rasterVisibilityTriangle(
-                prepared_[preparedIndex], preparedIndex,
-                tileMinX, tileMinY, tileMaxX, tileMaxY, stats);
+        if (phase != 2u) {
+            for (uint32_t reference = tileOffsets_[tile];
+                 reference < tileOffsets_[tile + 1u]; ++reference) {
+                const uint32_t preparedIndex = refs_[reference];
+                if (preparedIndex >= prepared_.size()) continue;
+                rasterVisibilityTriangle(
+                    prepared_[preparedIndex], preparedIndex,
+                    tileMinX, tileMinY, tileMaxX, tileMaxY, stats);
+            }
         }
 
+        if (phase == 1u) return;
         for (int y = tileMinY; y <= tileMaxY; ++y) {
             for (int x = tileMinX; x <= tileMaxX; ++x) {
                 const size_t pixel = static_cast<size_t>(y) * pitch_ + x;
@@ -7515,7 +7882,7 @@ private:
                     const uint32_t tileIndex =
                         lightingTileForInternalPixel(pixel);
                     storeLightingSampleWithWeights(
-                        primitive, tileIndex, q, weights,
+                        primitive, tileIndex, pixel, q, weights,
                         textureLinearQ16, lightingHdrSamples_[pixel], nullptr);
                 };
                 if (stats) {
@@ -7544,11 +7911,188 @@ private:
         }
     }
 
+    bool makeGtaoSurfaceFromVisibility(
+        size_t pixel, ambientOcclusion::GtaoSurfacePoint& output,
+        double& outputInverseDepth) const {
+        output = {};
+        outputInverseDepth = 0.0;
+        if (pixel >= visibilitySamples_.size()) return false;
+        const VisibilitySample& sample = visibilitySamples_[pixel];
+        if (sample.preparedPrimitiveIndex >= prepared_.size()) return true;
+        const PreparedPrimitive& primitive =
+            prepared_[sample.preparedPrimitiveIndex];
+        if (primitive.lightingAttributeIndex >= lightingAttributes_.size())
+            return false;
+        const double weight1 = static_cast<double>(sample.barycentric1) /
+                               kVisibilityBarycentricMax;
+        const double weight2 = static_cast<double>(sample.barycentric2) /
+                               kVisibilityBarycentricMax;
+        const double weights[3]{1.0 - weight1 - weight2, weight1, weight2};
+        double inverseDepth = 0.0;
+        for (size_t vertex = 0; vertex < 3; ++vertex)
+            inverseDepth += weights[vertex] * primitive.vertex[vertex].invDepth;
+        if (!(inverseDepth > 0.0) || !std::isfinite(inverseDepth))
+            return false;
+
+        const LightingPrimitiveAttributes& attributes =
+            lightingAttributes_[primitive.lightingAttributeIndex];
+        if (attributes.materialIndex >= lightingMaterials_.size()) return false;
+        double position[3]{};
+        double normal[3]{};
+        for (size_t axis = 0; axis < 3; ++axis) {
+            double positionOverDepth = 0.0;
+            double normalOverDepth = 0.0;
+            for (size_t vertex = 0; vertex < 3; ++vertex) {
+                positionOverDepth += weights[vertex] *
+                    attributes.vertex[vertex].positionOverDepth[axis];
+                normalOverDepth += weights[vertex] *
+                    attributes.vertex[vertex].normalOverDepth[axis];
+            }
+            position[axis] = positionOverDepth / inverseDepth;
+            normal[axis] = normalOverDepth / inverseDepth;
+        }
+        lightingMath::UnitVec3d unitNormal{};
+        if (lightingMath::makeUnitDirection(
+                {normal[0], normal[1], normal[2]}, unitNormal) !=
+            lightingMath::MathResult::Success)
+            return true;
+        const double viewDepth =
+            attributes.cameraDepthScaleToMeters / inverseDepth;
+        if (!(viewDepth > 0.0) || !std::isfinite(viewDepth) ||
+            viewDepth > std::numeric_limits<float>::max())
+            return false;
+        for (size_t axis = 0; axis < 3; ++axis) {
+            const double relative = position[axis] -
+                lightingResolve_.camera_position_world_m[axis];
+            if (!std::isfinite(relative) ||
+                std::abs(relative) > std::numeric_limits<float>::max())
+                return false;
+            output.position_relative_to_camera[axis] =
+                static_cast<float>(relative);
+        }
+        output.normal_world[0] = static_cast<float>(unitNormal.value.x);
+        output.normal_world[1] = static_cast<float>(unitNormal.value.y);
+        output.normal_world[2] = static_cast<float>(unitNormal.value.z);
+        output.view_depth_m = static_cast<float>(viewDepth);
+        output.valid = 1;
+        outputInverseDepth = inverseDepth;
+        return true;
+    }
+
+    bool buildGtaoSurfaceSamples() {
+        if (lightingGtaoSettings_.enabled == 0) return true;
+        const uint32_t halfWidth = width_ / 2u + width_ % 2u;
+        const uint32_t halfHeight = height_ / 2u + height_ % 2u;
+        const size_t required = static_cast<size_t>(halfWidth) * halfHeight;
+        if (gtaoSurfacePoints_.size() < required ||
+            visibilitySamples_.size() <
+                static_cast<size_t>(pitch_) * height_)
+            return false;
+        for (uint32_t halfY = 0; halfY < halfHeight; ++halfY) {
+            for (uint32_t halfX = 0; halfX < halfWidth; ++halfX) {
+                ambientOcclusion::GtaoSurfacePoint nearest{};
+                double nearestInverseDepth = 0.0;
+                for (uint32_t dy = 0; dy < 2; ++dy) {
+                    const uint32_t fullY = halfY * 2u + dy;
+                    if (fullY >= height_) continue;
+                    for (uint32_t dx = 0; dx < 2; ++dx) {
+                        const uint32_t fullX = halfX * 2u + dx;
+                        if (fullX >= width_) continue;
+                        const size_t fullPixel =
+                            static_cast<size_t>(fullY) * pitch_ + fullX;
+                        ambientOcclusion::GtaoSurfacePoint candidate{};
+                        double inverseDepth = 0.0;
+                        if (!makeGtaoSurfaceFromVisibility(
+                                fullPixel, candidate, inverseDepth))
+                            return false;
+                        if (candidate.valid != 0 &&
+                            inverseDepth > nearestInverseDepth) {
+                            nearest = candidate;
+                            nearestInverseDepth = inverseDepth;
+                        }
+                    }
+                }
+                gtaoSurfacePoints_[
+                    static_cast<size_t>(halfY) * halfWidth + halfX] = nearest;
+            }
+        }
+        return true;
+    }
+
     bool rasterizeTiles() {
         const uint32_t tileCount = tilesX_ * tilesY_;
         const bool parallel = shouldParallelizeTiles(tileCount);
         if (statsEnabled_)
             std::fill(tileStats_.begin(), tileStats_.end(), TileRenderStats{});
+        if (lightingGtaoSettings_.enabled != 0 && !visibilityBufferActive_)
+            return false;
+
+        if (visibilityBufferActive_ && lightingGtaoSettings_.enabled != 0) {
+            executor_.run(tileCount,
+                          [this](uint32_t tile) {
+                              const auto start = statsEnabled_
+                                  ? RendererClock::now()
+                                  : RendererClock::time_point{};
+                              TileRenderStats* stats = statsEnabled_
+                                  ? &tileStats_[tile] : nullptr;
+                              renderVisibilityTile(tile, stats, 1u);
+                              if (statsEnabled_)
+                                  tileStats_[tile].rasterWorkerNanoseconds +=
+                                      elapsedNanoseconds(
+                                          start, RendererClock::now());
+                          }, parallel);
+            if (lightingFailure_.load(std::memory_order_relaxed) ||
+                !buildGtaoSurfaceSamples())
+                return false;
+
+            const size_t halfWidth = width_ / 2u + width_ % 2u;
+            const size_t halfHeight = height_ / 2u + height_ % 2u;
+            const size_t totalSamples = halfWidth * halfHeight;
+            const uint32_t taskCount = static_cast<uint32_t>(std::min<size_t>(
+                std::max<uint32_t>(1u, tileCount), totalSamples));
+            const bool parallelAo =
+                totalSamples >= kMinimumParallelGtaoSurfaceSamples &&
+                taskCount >= executor_.workerCount() &&
+                executor_.workerCount() > 1;
+            executor_.run(taskCount,
+                          [this, totalSamples, taskCount](uint32_t task) {
+                              const size_t quotient = totalSamples / taskCount;
+                              const size_t remainder = totalSamples % taskCount;
+                              const size_t first = quotient * task +
+                                  std::min<size_t>(task, remainder);
+                              const size_t count = quotient +
+                                  (task < remainder ? 1u : 0u);
+                              if (!ambientOcclusion::
+                                      computeHalfResolutionGtaoRange(
+                                          gtaoSurfacePoints_.data(),
+                                          width_ / 2u + width_ % 2u,
+                                          height_ / 2u + height_ % 2u,
+                                          width_, height_, gtaoSettings_,
+                                          gtaoFactors_.data(), first,
+                                          first + count))
+                                  lightingFailure_.store(
+                                      true, std::memory_order_relaxed);
+                          }, parallelAo);
+            if (lightingFailure_.load(std::memory_order_relaxed))
+                return false;
+
+            executor_.run(tileCount,
+                          [this](uint32_t tile) {
+                              const auto start = statsEnabled_
+                                  ? RendererClock::now()
+                                  : RendererClock::time_point{};
+                              TileRenderStats* stats = statsEnabled_
+                                  ? &tileStats_[tile] : nullptr;
+                              renderVisibilityTile(tile, stats, 2u);
+                              if (statsEnabled_)
+                                  tileStats_[tile].rasterWorkerNanoseconds +=
+                                      elapsedNanoseconds(
+                                          start, RendererClock::now());
+                          }, parallel);
+            if (statsEnabled_) accumulateTileStats();
+            return !lightingFailure_.load(std::memory_order_relaxed);
+        }
+
         executor_.run(tileCount,
                       [this](uint32_t tile) {
                           if (!statsEnabled_) {
@@ -8039,7 +8583,9 @@ private:
                     p.authoredMipCount, hasFootprint ? &footprint : nullptr,
                     nullptr, nullptr, textureLinearQ16);
                 return storeLightingSample(
-                    p, lightingTileIndex, q, edge0, edge1, edge2, inverseArea,
+                    p, lightingTileIndex,
+                    std::numeric_limits<size_t>::max(), q, edge0, edge1,
+                    edge2, inverseArea,
                     textureLinearQ16, refinementHdrSamples_[hdrSample],
                     workingOutput);
             }
@@ -9312,7 +9858,7 @@ private:
                     p.authoredMipCount, hasFootprint ? &footprint : nullptr,
                     nullptr, nullptr, textureLinearQ16);
                 return storeLightingSample(
-                    p, lightingTileForInternalPixel(pixel), q,
+                    p, lightingTileForInternalPixel(pixel), pixel, q,
                     edge0, edge1, edge2, inverseArea,
                     textureLinearQ16, lightingHdrSamples_[pixel],
                     workingOutput);
@@ -9940,7 +10486,7 @@ private:
                                         nullptr, nullptr, textureLinearQ16);
                                 color_[pixel] = storeLightingSample(
                                     p, lightingTileForInternalPixel(pixel),
-                                    sampleQ, e0, e1, e2, invArea,
+                                    pixel, sampleQ, e0, e1, e2, invArea,
                                     textureLinearQ16,
                                     lightingHdrSamples_[pixel], workingOutput);
                             } else {
@@ -10477,6 +11023,20 @@ private:
     VoodkaEnhancedLightingFrameV1 lightingFrame_{};
     VoodkaEnhancedLightingResolveV1 lightingResolve_{};
     bool lightingFrameActive_ = false;
+    bool lightingEnvironmentBound_ = false;
+    uint32_t lightingEnvironmentFlags_ = 0;
+    uint32_t lightingEnvironmentMipCount_ = 0;
+    std::array<lightingMath::Rgbd, 9> lightingDiffuseSh9_{};
+    std::array<environmentLighting::Rgb32fEnvironmentView,
+               VK_ENHANCED_LIGHTING_ENVIRONMENT_MAX_MIPS>
+        lightingEnvironmentMips_{};
+    std::array<double, VK_ENHANCED_LIGHTING_ENVIRONMENT_MAX_MIPS>
+        lightingEnvironmentRoughness_{};
+    VoodkaEnhancedLightingGtaoSettingsV1 lightingGtaoSettings_{
+        sizeof(VoodkaEnhancedLightingGtaoSettingsV1),
+        VK_ENHANCED_LIGHTING_GTAO_SETTINGS_VERSION_1,
+        0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {0, 0, 0}};
+    ambientOcclusion::GtaoSettings gtaoSettings_{};
     VoodkaEnhancedShadowSettingsV2 shadowSettings_{
         sizeof(VoodkaEnhancedShadowSettingsV2),
         VK_ENHANCED_SHADOW_SETTINGS_VERSION_2,
@@ -10535,6 +11095,8 @@ private:
     rayShadows::TriangleBvh rayShadowBvh_;
     std::vector<VoodkaEnhancedLightingMaterialV1> lightingMaterials_;
     std::vector<lightingMath::SurfaceMapBinding> lightingSurfaceMaps_;
+    std::vector<lightingMath::OcclusionMapBinding> lightingOcclusionMaps_;
+    bool lightingOcclusionMapsBound_ = false;
     std::vector<lightingMath::PreparedGgxMaterial>
         lightingPreparedMaterials_;
     std::vector<VoodkaEnhancedLightingLightV1> lightingLights_;
@@ -10570,6 +11132,8 @@ private:
     std::vector<uint8_t> rgbaPostFilterScratch_;
     std::vector<float> depth_;
     std::vector<VisibilitySample> visibilitySamples_;
+    std::vector<ambientOcclusion::GtaoSurfacePoint> gtaoSurfacePoints_;
+    std::vector<uint8_t> gtaoFactors_;
     std::vector<uint8_t> coveragePixelFlags_;
     std::vector<uint8_t> adaptiveCandidateFlags_;
     std::vector<uint32_t> adaptiveCandidateCost_;
@@ -11143,6 +11707,28 @@ extern "C" uint32_t vk_enhanced_configure_lighting_shadows_v2(
 extern "C" uint32_t vk_enhanced_configure_lighting_ray_shadows_v1(
     const VoodkaEnhancedRayShadowSettingsV1* settings) {
     return g_renderer.configureLightingRayShadowsV1(settings);
+}
+
+extern "C" uint32_t vk_enhanced_set_lighting_environment_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaEnhancedLightingEnvironmentV1* environment) {
+    return g_renderer.setLightingEnvironmentV1(worker, environment);
+}
+
+extern "C" uint32_t vk_enhanced_set_lighting_occlusion_maps_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaEnhancedLightingOcclusionMapV1* maps,
+    uint32_t map_count) {
+    return g_renderer.setLightingOcclusionMapsV1(worker, maps, map_count);
+}
+
+extern "C" uint32_t vk_enhanced_configure_lighting_gtao_v1(
+    const VoodkaEnhancedLightingGtaoSettingsV1* settings) {
+    return g_renderer.configureLightingGtaoV1(settings);
+}
+
+extern "C" uint32_t vk_enhanced_preload_lighting_environment_tables_v1(void) {
+    return g_renderer.preloadLightingEnvironmentTablesV1();
 }
 
 extern "C" uint32_t vk_enhanced_prepare_p2_world_normals_v1(
