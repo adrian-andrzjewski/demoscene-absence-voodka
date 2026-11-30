@@ -4,7 +4,9 @@
 #include "engine_memory_abi.h"
 #include "demo_render_contract.h"
 #include "demo_compatibility_abi.h"
+#include "area_light_math.h"
 #include "lighting_math.h"
+#include "surface_mapping_math.h"
 #include "enhanced_shadow_map.h"
 
 #include <algorithm>
@@ -23,6 +25,7 @@
 
 namespace voodka::test::enhanced_renderer {
 namespace {
+namespace lighting = voodka::render::lighting;
 // BEGIN unchanged scene-depth test bodies
 bool testFloatingSceneTransformAndCameraInput() {
     RendererStatsScope statsScope;
@@ -3488,6 +3491,326 @@ bool testForwardPlusPointAndSpotLighting() {
     return true;
 }
 
+bool testRectangleAreaLightingAndSurfaceMaps() {
+    RendererStatsScope statsScope;
+    setGrayPalette();
+    const VoodkaEnhancedAAConfigV1 aaConfig{
+        sizeof(VoodkaEnhancedAAConfigV1), VK_ENHANCED_AA_CONFIG_VERSION_1,
+        VK_ENHANCED_AA_NONE,
+        VK_ENHANCED_AA_SAMPLE_SHADING_BOUNDARIES |
+            VK_ENHANCED_AA_SAMPLE_SHADING_MATERIAL_HINTS,
+        0, 0};
+    const VoodkaEnhancedRendererOptions config{
+        VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST, 4,
+        VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+    const VoodkaEnhancedCameraProjectionV1 projection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        VK_RENDER_SCENE_P1, 0,
+        100.0, 100.0, 160.0, 100.0,
+        1.0, 0.0, 1.0, 1000.0};
+    struct OutputModeReset {
+        ~OutputModeReset() {
+            vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
+        }
+    } outputModeReset;
+    if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0,
+               "L10 output setup", "RGBA8 output mode was rejected") ||
+        !check(vk_enhanced_configure_aa_v1(&aaConfig) != 0,
+               "L10 AA setup", "AA-none configuration was rejected") ||
+        !check(vk_enhanced_configure(&config) != 0,
+               "L10 renderer setup", "four-worker linear mode was rejected") ||
+        !check(vk_enhanced_set_scene_input_mode_v1(
+                   VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) != 0,
+               "L10 input setup", "camera scene input was rejected") ||
+        !check(vk_enhanced_test_capture_lighting_samples(1) != 0,
+               "L10 capture setup", "lighting sample capture was rejected"))
+        return false;
+    struct CaptureReset {
+        ~CaptureReset() { vk_enhanced_test_capture_lighting_samples(0); }
+    } captureReset;
+
+    constexpr uint8_t kTextureIndex = 42;
+    const std::vector<uint8_t> texture(256u * 256u, kTextureIndex);
+    VoodkaEnhancedLightingMaterialV1 material{};
+    material.struct_size = sizeof(material);
+    material.version = VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1;
+    material.shading_model = VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS;
+    material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
+    material.cull_mode = VK_ENHANCED_LIGHTING_CULL_BACK;
+    material.stable_id = 1;
+    material.revision = 1;
+    material.base_color_linear_rgba[0] = 0.8f;
+    material.base_color_linear_rgba[1] = 0.65f;
+    material.base_color_linear_rgba[2] = 0.4f;
+    material.base_color_linear_rgba[3] = 1.0f;
+    material.metallic_factor = 0.1f;
+    material.roughness_factor = 0.4f;
+    material.index_of_refraction = 1.5f;
+
+    VoodkaEnhancedLightingLightV1 area{};
+    area.struct_size = sizeof(area);
+    area.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
+    area.type = VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE;
+    area.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+    area.stable_id = 10;
+    area.revision = 1;
+    area.position_world_m[2] = 100.0f;
+    area.color_linear_rgb[0] = 1.0f;
+    area.color_linear_rgb[1] = 0.9f;
+    area.color_linear_rgb[2] = 0.8f;
+    area.radiometric_value = 600.0f;
+    area.axis_u_world[0] = 1.0f;
+    area.axis_v_world[1] = 1.0f;
+    area.area_size_m[0] = 4.0f;
+    area.area_size_m[1] = 4.0f;
+
+    VoodkaEnhancedLightingFrameV1 lightingFrame{};
+    lightingFrame.struct_size = sizeof(lightingFrame);
+    lightingFrame.version = VK_ENHANCED_LIGHTING_FRAME_VERSION_1;
+    lightingFrame.coordinate_system =
+        VK_ENHANCED_LIGHTING_COORD_RH_Y_UP_POSITIVE_Z_FORWARD;
+    lightingFrame.world_unit = VK_ENHANCED_LIGHTING_WORLD_UNIT_METER;
+    lightingFrame.radiometry = VK_ENHANCED_LIGHTING_RADIOMETRY_SI;
+    lightingFrame.material_count = 1;
+    lightingFrame.light_count = 1;
+    lightingFrame.scene_revision = 1;
+    lightingFrame.lighting_revision = 1;
+    lightingFrame.materials = &material;
+    lightingFrame.materials_byte_length = sizeof(material);
+    lightingFrame.lights = &area;
+    lightingFrame.lights_byte_length = sizeof(area);
+    lightingFrame.depth.struct_size = sizeof(lightingFrame.depth);
+    lightingFrame.depth.version = VK_ENHANCED_LIGHTING_DEPTH_VERSION_1;
+    lightingFrame.depth.space =
+        VK_ENHANCED_LIGHTING_DEPTH_CAMERA_VIEW_METERS;
+    lightingFrame.depth.compare =
+        VK_ENHANCED_LIGHTING_DEPTH_COMPARE_LESS_STABLE_ID;
+    lightingFrame.depth.near_m = 0.1f;
+    lightingFrame.depth.far_m = 1000.0f;
+    VoodkaEnhancedLightingResolveV1 resolve{};
+    resolve.struct_size = sizeof(resolve);
+    resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
+    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    resolve.exposure_scale = 1.0f;
+
+    const std::array<uint8_t, 12> normalPixels{
+        218, 128, 236, 218, 128, 236,
+        218, 128, 236, 218, 128, 236};
+    VoodkaEnhancedLightingSurfaceMapsV1 maps{};
+    maps.struct_size = sizeof(maps);
+    maps.version = VK_ENHANCED_SURFACE_MAPS_VERSION_1;
+    maps.material_stable_id = material.stable_id;
+    maps.normal_strength = 1.0f;
+    maps.normal_map.struct_size = sizeof(maps.normal_map);
+    maps.normal_map.version = VK_ENHANCED_DATA_TEXTURE_VERSION_1;
+    maps.normal_map.pixels = normalPixels.data();
+    maps.normal_map.byte_length = normalPixels.size();
+    maps.normal_map.width = 2;
+    maps.normal_map.height = 2;
+    maps.normal_map.row_stride_bytes = 6;
+    maps.normal_map.format = VK_ENHANCED_DATA_TEXTURE_RGB8;
+    maps.normal_map.wrap_u = VK_ENHANCED_DATA_TEXTURE_REPEAT;
+    maps.normal_map.wrap_v = VK_ENHANCED_DATA_TEXTURE_REPEAT;
+    maps.normal_map.filter = VK_ENHANCED_DATA_TEXTURE_BILINEAR;
+
+    Surface surface(0);
+    VoodkaRenderMaterial renderMaterial{};
+    renderMaterial.texture0 = texture.data();
+    VoodkaRenderTriangle exactTriangle{};
+    exactTriangle.material_index = 0;
+    exactTriangle.flags = 1;
+    const auto render = [&](uint64_t frameId, bool bindMaps, bool writeCapture,
+                            std::vector<uint8_t>& output,
+                            VoodkaEnhancedLightingRadianceTestV1& radiance) {
+        const uint32_t beginResult = vk_enhanced_begin_scene_input_frame_v1(
+            &surface.frame, surface.worker.get(), &projection);
+        if (!check(beginResult == 2,
+                   "L10 renderer frame",
+                   "camera-space frame setup did not select the enhanced path"))
+            return false;
+        lightingFrame.frame_id = frameId;
+        if (!check(vk_enhanced_set_lighting_frame_v1(
+                       surface.worker.get(), &lightingFrame, &resolve) != 0,
+                   "L10 lighting frame contract",
+                   "the rectangle-light frame was rejected"))
+            return false;
+        if (bindMaps) {
+            VoodkaEnhancedLightingSurfaceMapsV1 unknownMaterial = maps;
+            unknownMaterial.material_stable_id = 99;
+            if (!check(vk_enhanced_set_lighting_surface_maps_v1(
+                           surface.worker.get(), &unknownMaterial, 1) == 0,
+                       "L10 material map identity",
+                       "a map binding with an unknown stable ID was accepted"))
+                return false;
+            const VoodkaEnhancedLightingSurfaceMapsV1 duplicateMaps[2]{
+                maps, maps};
+            if (!check(vk_enhanced_set_lighting_surface_maps_v1(
+                           surface.worker.get(), duplicateMaps, 2) == 0,
+                       "L10 unique map binding",
+                       "duplicate bindings for one material were accepted"))
+                return false;
+            if (!check(vk_enhanced_set_lighting_surface_maps_v1(
+                           surface.worker.get(), &maps, 1) != 0,
+                       "L10 material map binding",
+                       "a valid immutable normal map was rejected"))
+                return false;
+        }
+
+        VoodkaEnhancedTriangleInputV2 camera{};
+        camera.struct_size = sizeof(camera);
+        camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+        VoodkaEnhancedLightingTriangleV1 lighting{};
+        lighting.struct_size = sizeof(lighting);
+        lighting.version = VK_ENHANCED_LIGHTING_TRIANGLE_VERSION_1;
+        lighting.material_index = 0;
+        lighting.instance_id = 1;
+        lighting.primitive_id = 1;
+        lighting.geometry_revision = 1;
+        const int32_t cameraX[3]{-50, 50, 0};
+        const int32_t cameraY[3]{-40, -40, 40};
+        constexpr int32_t cameraZ = 128;
+        for (size_t vertex = 0; vertex < 3; ++vertex) {
+            camera.vertex[vertex] = {
+                cameraX[vertex], cameraY[vertex], cameraZ, 0};
+            lighting.vertex[vertex].position_world_m[0] =
+                static_cast<float>(cameraX[vertex]);
+            lighting.vertex[vertex].position_world_m[1] =
+                static_cast<float>(cameraY[vertex]);
+            lighting.vertex[vertex].position_world_m[2] =
+                static_cast<float>(cameraZ);
+            lighting.vertex[vertex].normal_world[2] = -1.0f;
+            lighting.vertex[vertex].tangent_world_handedness[0] = 1.0f;
+            lighting.vertex[vertex].tangent_world_handedness[3] = 1.0f;
+            lighting.vertex[vertex].uv0[0] = 0.5f;
+            lighting.vertex[vertex].uv0[1] = 0.5f;
+        }
+        vk_enhanced_submit_lighting_triangle_v1(
+            surface.worker.get(), &exactTriangle, &renderMaterial, &camera,
+            &lighting);
+        const uint32_t lateMapResult =
+            vk_enhanced_set_lighting_surface_maps_v1(
+                surface.worker.get(), bindMaps ? &maps : nullptr,
+                bindMaps ? 1u : 0u);
+        if (!check(lateMapResult == 0,
+                   "L10 map binding order",
+                   "surface maps changed after geometry submission began"))
+            return false;
+        vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+
+        VoodkaEnhancedRendererStats stats{};
+        VoodkaEnhancedRgbaFrameV1 rgba{};
+        VoodkaEnhancedLightingSampleTestV1 sample{};
+        if (!check(vk_enhanced_get_last_stats(&stats) && stats.fallback == 0 &&
+                       stats.primitive_count == 1 && surface.guardsIntact() &&
+                       vk_enhanced_test_get_lighting_sample(160, 100, &sample) &&
+                       vk_enhanced_test_get_lighting_radiance(
+                           160, 100, &radiance) &&
+                       vk_enhanced_take_rgba_frame(&rgba) && rgba.pixels &&
+                       rgba.format == VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB,
+                   "L10 area and normal-map frame",
+                   "the feature frame fell back or lost its center sample"))
+            return false;
+        output.assign(rgba.pixels,
+                      rgba.pixels + static_cast<size_t>(rgba.row_stride) *
+                                        rgba.height);
+        if (writeCapture &&
+            !writeLightingChartCapture(rgba, "VOODKA_LTC_CAPTURE_PATH"))
+            return false;
+
+        uint16_t textureLinearQ16[3]{};
+        uint8_t textureDisplayRgb[3]{};
+        vk_enhanced_test_get_palette_entry(kTextureIndex, textureDisplayRgb,
+                                           textureLinearQ16);
+        const lighting::Rgbd baseColor{
+            textureLinearQ16[0] / 65535.0 * material.base_color_linear_rgba[0],
+            textureLinearQ16[1] / 65535.0 * material.base_color_linear_rgba[1],
+            textureLinearQ16[2] / 65535.0 * material.base_color_linear_rgba[2]};
+        const lighting::BrdfMaterial brdfMaterial{
+            baseColor, material.metallic_factor, material.roughness_factor,
+            material.index_of_refraction};
+        lighting::PreparedGgxMaterial prepared{};
+        if (!check(lighting::prepareCookTorranceGgx(brdfMaterial, prepared) ==
+                       lighting::MathResult::Success,
+                   "L10 GGX material oracle",
+                   "the test material failed the scalar preparation path"))
+            return false;
+        lighting::Vec3d shadingNormal{0.0, 0.0, -1.0};
+        if (bindMaps) {
+            lighting::SurfaceMapBinding mathMaps{};
+            mathMaps.normal_map = {
+                normalPixels.data(), normalPixels.size(), 2, 2, 6,
+                lighting::DataTextureFormat::RGB8,
+                lighting::DataTextureWrap::Repeat,
+                lighting::DataTextureWrap::Repeat,
+                lighting::DataTextureFilter::Bilinear};
+            mathMaps.normal_strength = 1.0;
+            if (!check(lighting::evaluateMappedSurfaceNormal(
+                    &mathMaps, 0.5, 0.5, {0.0, 0.0, -1.0},
+                    {1.0, 0.0, 0.0}, 1.0, shadingNormal) ==
+                       lighting::MathResult::Success,
+                       "L10 normal-map oracle",
+                       "the test normal map failed the scalar tangent frame"))
+                return false;
+        }
+        const lighting::RectangleAreaLight mathArea{
+            {0.0, 0.0, 100.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0},
+            4.0, 4.0, {600.0, 540.0, 480.0}};
+        lighting::Rgbd expected{};
+        if (!check(lighting::evaluateRectangleGgxLtc(
+                prepared, baseColor,
+                {sample.position_world_m[0], sample.position_world_m[1],
+                 sample.position_world_m[2]},
+                shadingNormal,
+                {-sample.position_world_m[0], -sample.position_world_m[1],
+                 -sample.position_world_m[2]},
+                mathArea, expected) == lighting::MathResult::Success,
+                "L10 area-light oracle",
+                "the scalar LTC reference rejected its rendered surface"))
+            return false;
+        const double expectedChannels[3]{expected.r, expected.g, expected.b};
+        for (uint32_t channel = 0; channel < 3; ++channel)
+            if (!check(std::abs(radiance.radiance_linear_rgb[channel] -
+                                expectedChannels[channel]) <=
+                               2.0e-5 * std::max(1.0, expectedChannels[channel]),
+                           "L10 LTC renderer oracle",
+                           "per-pixel rectangle shading differs from the scalar LTC kernel"))
+                return false;
+        return true;
+    };
+
+    std::vector<uint8_t> mappedFirstFrame;
+    std::vector<uint8_t> mappedRepeatFrame;
+    std::vector<uint8_t> unmapped;
+    VoodkaEnhancedLightingRadianceTestV1 mappedRadiance{};
+    VoodkaEnhancedLightingRadianceTestV1 mappedRepeatRadiance{};
+    VoodkaEnhancedLightingRadianceTestV1 unmappedRadiance{};
+    if (!render(1, true, true, mappedFirstFrame, mappedRadiance) ||
+        !render(2, true, false, mappedRepeatFrame,
+                mappedRepeatRadiance) ||
+        !render(3, false, false, unmapped, unmappedRadiance))
+        return false;
+    if (!check(mappedFirstFrame == mappedRepeatFrame &&
+                   mappedRadiance.radiance_linear_rgb[0] ==
+                       mappedRepeatRadiance.radiance_linear_rgb[0] &&
+                   mappedRadiance.radiance_linear_rgb[1] ==
+                       mappedRepeatRadiance.radiance_linear_rgb[1] &&
+                   mappedRadiance.radiance_linear_rgb[2] ==
+                       mappedRepeatRadiance.radiance_linear_rgb[2],
+               "L10 map threading determinism",
+               "four-worker map frames or HDR output were nondeterministic") ||
+        !check(std::abs(mappedRadiance.radiance_linear_rgb[0] -
+                        unmappedRadiance.radiance_linear_rgb[0]) > 1.0e-3,
+               "L10 mapped shading response",
+               "the tangent-space normal map did not affect rectangle lighting"))
+        return false;
+    std::printf("[enhanced_renderer] L10 rectangle LTC + normal map: center mapped radiance=(%.6f, %.6f, %.6f); repeated four-worker RGBA and HDR samples match\n",
+                mappedRadiance.radiance_linear_rgb[0],
+                mappedRadiance.radiance_linear_rgb[1],
+                mappedRadiance.radiance_linear_rgb[2]);
+    return true;
+}
+
 bool testVisibilityBufferLighting() {
     RendererStatsScope statsScope;
     setGrayPalette();
@@ -4103,6 +4426,7 @@ bool runSceneDepthSelfTests() {
            testPerspectiveLightingAttributes() &&
            testLinearHdrDirectionalLighting() &&
            testForwardPlusPointAndSpotLighting() &&
+           testRectangleAreaLightingAndSurfaceMaps() &&
            testVisibilityBufferLighting() &&
            testHardShadowMaps();
 }

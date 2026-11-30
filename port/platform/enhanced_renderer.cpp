@@ -19,7 +19,9 @@
 #include "enhanced_generated_mip_builder.h"
 #include "enhanced_scene_frame_contract.h"
 #include "../engine/core/memory/engine_memory_abi.h"
+#include "../engine/core/render/area_light_math.h"
 #include "../engine/core/render/lighting_math.h"
+#include "../engine/core/render/surface_mapping_math.h"
 #include "render_resource_adapter.h"
 #include "scene_geometry_policy.h"
 #include "water_renderer.h"
@@ -70,6 +72,7 @@ namespace dispatch = voodka::enhanced::dispatch;
 namespace mipBuilder = voodka::enhanced::mip_builder;
 namespace sceneFrame = voodka::enhanced::scene_frame;
 namespace lightingMath = voodka::render::lighting;
+static_assert(sizeof(lightingMath::SurfaceMapBinding) == 112);
 
 using voodka::enhanced::GeneratedMipCache;
 using voodka::enhanced::GeneratedMipCacheKey;
@@ -270,6 +273,10 @@ struct Command {
 struct LightingAttributeVertex {
     double positionOverDepth[3]{};
     double normalOverDepth[3]{};
+    double tangentOverDepth[3]{};
+    double tangentHandednessOverDepth = 0.0;
+    double mappingUOverDepth = 0.0;
+    double mappingVOverDepth = 0.0;
 };
 
 struct LightingPrimitiveAttributes {
@@ -281,6 +288,7 @@ struct LightingPrimitiveAttributes {
 
 struct PreparedLightingLight {
     lightingMath::UnitVec3d incomingDirection{};
+    lightingMath::RectangleAreaLight rectangle{};
 };
 
 struct LightingTileListStats {
@@ -1606,6 +1614,7 @@ public:
             requestedLightingOpaqueMode_;
         hasLastVisibilityBufferStats_ = false;
         lightingMaterials_.clear();
+        lightingSurfaceMaps_.clear();
         lightingPreparedMaterials_.clear();
         lightingLights_.clear();
         lightingPreparedLights_.clear();
@@ -2121,8 +2130,11 @@ public:
                 return 0;
         }
         uint32_t selectedShadowLight = kNoLightingInput;
+        bool hasRectangleLight = false;
         for (uint32_t light = 0; light < frame->light_count; ++light) {
             const uint32_t type = frame->lights[light].type;
+            hasRectangleLight |=
+                type == VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE;
             if (frame->lights[light].casts_shadow != 0) {
                 if (selectedShadowLight != kNoLightingInput ||
                     (type != VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL &&
@@ -2140,7 +2152,8 @@ public:
             if ((type != VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE &&
                  type != VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL &&
                  type != VK_ENHANCED_LIGHTING_LIGHT_POINT &&
-                 type != VK_ENHANCED_LIGHTING_LIGHT_SPOT))
+                 type != VK_ENHANCED_LIGHTING_LIGHT_SPOT &&
+                 type != VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE))
                 return 0;
         }
 
@@ -2162,6 +2175,8 @@ public:
         FrameStoragePlan storage = currentFrameStoragePlan();
         storage.lightingMaterials = std::max<size_t>(
             storage.lightingMaterials, frame->material_count);
+        storage.lightingSurfaceMaps = std::max<size_t>(
+            storage.lightingSurfaceMaps, frame->material_count);
         storage.lightingPreparedMaterials = std::max<size_t>(
             storage.lightingPreparedMaterials, frame->material_count);
         storage.lightingLights = std::max<size_t>(
@@ -2207,6 +2222,7 @@ public:
         try {
             lightingMaterials_.assign(
                 frame->materials, frame->materials + frame->material_count);
+            lightingSurfaceMaps_.assign(frame->material_count, {});
             lightingPreparedMaterials_.resize(frame->material_count);
             for (uint32_t materialIndex = 0;
                  materialIndex < frame->material_count; ++materialIndex) {
@@ -2225,6 +2241,7 @@ public:
                     lightingMath::MathResult::Success) {
                     lightingPreparedMaterials_.clear();
                     lightingMaterials_.clear();
+                    lightingSurfaceMaps_.clear();
                     return 0;
                 }
             }
@@ -2235,6 +2252,26 @@ public:
                  lightIndex < frame->light_count; ++lightIndex) {
                 const VoodkaEnhancedLightingLightV1& source =
                     lightingLights_[lightIndex];
+                if (source.type == VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE) {
+                    PreparedLightingLight& prepared =
+                        lightingPreparedLights_[lightIndex];
+                    prepared.rectangle = {
+                        {source.position_world_m[0],
+                         source.position_world_m[1],
+                         source.position_world_m[2]},
+                        {source.axis_u_world[0], source.axis_u_world[1],
+                         source.axis_u_world[2]},
+                        {source.axis_v_world[0], source.axis_v_world[1],
+                         source.axis_v_world[2]},
+                        source.area_size_m[0], source.area_size_m[1],
+                        {static_cast<double>(source.radiometric_value) *
+                             source.color_linear_rgb[0],
+                         static_cast<double>(source.radiometric_value) *
+                             source.color_linear_rgb[1],
+                         static_cast<double>(source.radiometric_value) *
+                             source.color_linear_rgb[2]}};
+                    continue;
+                }
                 if (source.type != VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL)
                     continue;
                 if (lightingMath::makeUnitDirection(
@@ -2245,11 +2282,14 @@ public:
                     lightingMath::MathResult::Success) {
                     lightingPreparedLights_.clear();
                     lightingMaterials_.clear();
+                    lightingSurfaceMaps_.clear();
                     lightingPreparedMaterials_.clear();
                     lightingLights_.clear();
                     return 0;
                 }
             }
+            if (hasRectangleLight)
+                lightingMath::prewarmGgxLtcTable();
             lightingHdrSamples_.resize(sampleCount);
             refinementHdrSamples_.resize(refinementCount);
             if (requestedLightingOpaqueMode_ ==
@@ -2260,6 +2300,7 @@ public:
                 shadowDepth_.resize(shadowSampleCount);
         } catch (...) {
             lightingMaterials_.clear();
+            lightingSurfaceMaps_.clear();
             lightingPreparedMaterials_.clear();
             lightingLights_.clear();
             lightingPreparedLights_.clear();
@@ -2269,6 +2310,7 @@ public:
         }
         if (!frameStorageWithinBudget(currentFrameStoragePlan())) {
             lightingMaterials_.clear();
+            lightingSurfaceMaps_.clear();
             lightingPreparedMaterials_.clear();
             lightingLights_.clear();
             lightingPreparedLights_.clear();
@@ -2309,6 +2351,75 @@ public:
         shadowCascadeBlendCount_.store(0, std::memory_order_relaxed);
         lightingFailure_.store(false, std::memory_order_relaxed);
         lightingFrameActive_ = true;
+        return 1;
+    }
+
+    uint32_t setLightingSurfaceMapsV1(
+        VoodkaRenderWorkerContext* worker,
+        const VoodkaEnhancedLightingSurfaceMapsV1* maps,
+        uint32_t mapCount) {
+        if (!activeFrame_ || worker != worker_ || !lightingFrameActive_ ||
+            !commands_.empty() || !lightingInputs_.empty() ||
+            (mapCount != 0 && !maps) ||
+            mapCount > lightingMaterials_.size() ||
+            lightingSurfaceMaps_.size() != lightingMaterials_.size())
+            return 0;
+
+        for (uint32_t index = 0; index < mapCount; ++index) {
+            if (vk_enhanced_lighting_validate_surface_maps_v1(&maps[index]) !=
+                VK_ENHANCED_LIGHTING_VALID)
+                return 0;
+            const uint64_t stableId = maps[index].material_stable_id;
+            const bool materialFound = std::any_of(
+                lightingMaterials_.begin(), lightingMaterials_.end(),
+                [stableId](const VoodkaEnhancedLightingMaterialV1& material) {
+                    return material.stable_id == stableId;
+                });
+            if (!materialFound) return 0;
+        }
+
+        std::fill(lightingSurfaceMaps_.begin(), lightingSurfaceMaps_.end(),
+                  lightingMath::SurfaceMapBinding{});
+        for (uint32_t mapIndex = 0; mapIndex < mapCount; ++mapIndex) {
+            const VoodkaEnhancedLightingSurfaceMapsV1& source = maps[mapIndex];
+            size_t materialIndex = 0;
+            while (materialIndex < lightingMaterials_.size() &&
+                   lightingMaterials_[materialIndex].stable_id !=
+                       source.material_stable_id)
+                ++materialIndex;
+            if (materialIndex >= lightingSurfaceMaps_.size()) return 0;
+            lightingMath::SurfaceMapBinding& binding =
+                lightingSurfaceMaps_[materialIndex];
+            if (binding.normal_map.pixels || binding.height_map.pixels) {
+                std::fill(lightingSurfaceMaps_.begin(),
+                          lightingSurfaceMaps_.end(),
+                          lightingMath::SurfaceMapBinding{});
+                return 0;
+            }
+            const auto convertTexture = [](
+                const VoodkaEnhancedDataTextureViewV1& texture) {
+                lightingMath::LinearDataTextureView result{};
+                if (!texture.pixels) return result;
+                result.pixels = texture.pixels;
+                result.byte_length = texture.byte_length;
+                result.width = texture.width;
+                result.height = texture.height;
+                result.row_stride_bytes = texture.row_stride_bytes;
+                result.format = static_cast<lightingMath::DataTextureFormat>(
+                    texture.format);
+                result.wrap_u = static_cast<lightingMath::DataTextureWrap>(
+                    texture.wrap_u);
+                result.wrap_v = static_cast<lightingMath::DataTextureWrap>(
+                    texture.wrap_v);
+                result.filter = static_cast<lightingMath::DataTextureFilter>(
+                    texture.filter);
+                return result;
+            };
+            binding.normal_map = convertTexture(source.normal_map);
+            binding.height_map = convertTexture(source.height_map);
+            binding.normal_strength = source.normal_strength;
+            binding.height_strength = source.height_strength;
+        }
         return 1;
     }
 
@@ -3180,6 +3291,7 @@ public:
         projectedSceneProfile_ = nullptr;
         commands_.clear();
         lightingInputs_.clear();
+        lightingSurfaceMaps_.clear();
         prepared_.clear();
         lightingAttributes_.clear();
         triangleSetups_.clear();
@@ -4411,6 +4523,7 @@ private:
         size_t commands = 0;
         size_t lightingInputs = 0;
         size_t lightingMaterials = 0;
+        size_t lightingSurfaceMaps = 0;
         size_t lightingPreparedMaterials = 0;
         size_t lightingLights = 0;
         size_t lightingPreparedLights = 0;
@@ -4462,6 +4575,7 @@ private:
             commands_.capacity(),
             lightingInputs_.capacity(),
             lightingMaterials_.capacity(),
+            lightingSurfaceMaps_.capacity(),
             lightingPreparedMaterials_.capacity(),
             lightingLights_.capacity(),
             lightingPreparedLights_.capacity(),
@@ -4518,6 +4632,8 @@ private:
             {plan.commands, sizeof(Command)},
             {plan.lightingInputs, sizeof(LightingCommandInput)},
             {plan.lightingMaterials, sizeof(VoodkaEnhancedLightingMaterialV1)},
+            {plan.lightingSurfaceMaps,
+             sizeof(lightingMath::SurfaceMapBinding)},
             {plan.lightingPreparedMaterials,
              sizeof(lightingMath::PreparedGgxMaterial)},
             {plan.lightingLights, sizeof(VoodkaEnhancedLightingLightV1)},
@@ -4812,24 +4928,64 @@ private:
         const double reciprocalQ = 1.0 / q;
         lightingMath::Vec3d position{};
         lightingMath::Vec3d normal{};
+        lightingMath::Vec3d tangent{};
+        double mappingUOverDepth = 0.0;
+        double mappingVOverDepth = 0.0;
+        double tangentHandednessOverDepth = 0.0;
         double* positionComponents[3]{&position.x, &position.y, &position.z};
         double* normalComponents[3]{&normal.x, &normal.y, &normal.z};
+        double* tangentComponents[3]{&tangent.x, &tangent.y, &tangent.z};
         for (size_t axis = 0; axis < 3; ++axis) {
             double positionOverDepth = 0.0;
             double normalOverDepth = 0.0;
+            double tangentOverDepth = 0.0;
             for (size_t vertex = 0; vertex < 3; ++vertex) {
                 positionOverDepth += weights[vertex] *
                     attributes.vertex[vertex].positionOverDepth[axis];
                 normalOverDepth += weights[vertex] *
                     attributes.vertex[vertex].normalOverDepth[axis];
+                tangentOverDepth += weights[vertex] *
+                    attributes.vertex[vertex].tangentOverDepth[axis];
             }
             *positionComponents[axis] = positionOverDepth * reciprocalQ;
             *normalComponents[axis] = normalOverDepth * reciprocalQ;
+            *tangentComponents[axis] = tangentOverDepth * reciprocalQ;
         }
+        for (size_t vertex = 0; vertex < 3; ++vertex) {
+            mappingUOverDepth += weights[vertex] *
+                attributes.vertex[vertex].mappingUOverDepth;
+            mappingVOverDepth += weights[vertex] *
+                attributes.vertex[vertex].mappingVOverDepth;
+            tangentHandednessOverDepth += weights[vertex] *
+                attributes.vertex[vertex].tangentHandednessOverDepth;
+        }
+        const double mappingU = mappingUOverDepth * reciprocalQ;
+        const double mappingV = mappingVOverDepth * reciprocalQ;
+        const double tangentHandedness =
+            tangentHandednessOverDepth * reciprocalQ;
         if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
             !std::isfinite(position.z) || !std::isfinite(normal.x) ||
-            !std::isfinite(normal.y) || !std::isfinite(normal.z))
+            !std::isfinite(normal.y) || !std::isfinite(normal.z) ||
+            !std::isfinite(tangent.x) || !std::isfinite(tangent.y) ||
+            !std::isfinite(tangent.z) || !std::isfinite(mappingU) ||
+            !std::isfinite(mappingV) ||
+            !std::isfinite(tangentHandedness))
             return false;
+
+        const lightingMath::Vec3d geometricNormal = normal;
+        if (attributes.materialIndex >= lightingSurfaceMaps_.size())
+            return false;
+        const lightingMath::SurfaceMapBinding& surfaceMaps =
+            lightingSurfaceMaps_[attributes.materialIndex];
+        if (surfaceMaps.normal_map.pixels || surfaceMaps.height_map.pixels) {
+            lightingMath::Vec3d mappedNormal{};
+            if (lightingMath::evaluateMappedSurfaceNormal(
+                    &surfaceMaps, mappingU, mappingV, geometricNormal,
+                    tangent, tangentHandedness, mappedNormal) !=
+                lightingMath::MathResult::Success)
+                return false;
+            normal = mappedNormal;
+        }
 
         lightingMath::Rgbd baseColor{
             (textureLinearQ16[0] / 65535.0) *
@@ -4881,6 +5037,33 @@ private:
                                   diffuseScale;
                     radiance.b += baseColor.b * light.color_linear_rgb[2] *
                                   diffuseScale;
+                    continue;
+                }
+
+                if (light.type == VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE) {
+                    if (light.casts_shadow != 0) return false;
+                    lightingMath::Rgbd areaContribution{};
+                    const lightingMath::MathResult areaResult =
+                        lightingMath::evaluateRectangleGgxLtc(
+                            lightingPreparedMaterials_[
+                                attributes.materialIndex],
+                            baseColor, position, normal,
+                            {lightingResolve_.camera_position_world_m[0] -
+                                 position.x,
+                             lightingResolve_.camera_position_world_m[1] -
+                                 position.y,
+                             lightingResolve_.camera_position_world_m[2] -
+                                 position.z},
+                            lightingPreparedLights_[lightIndex].rectangle,
+                            areaContribution);
+                    if (areaResult ==
+                        lightingMath::MathResult::DegenerateDirection)
+                        continue;
+                    if (areaResult != lightingMath::MathResult::Success)
+                        return false;
+                    radiance.r += areaContribution.r;
+                    radiance.g += areaContribution.g;
+                    radiance.b += areaContribution.b;
                     continue;
                 }
 
@@ -4963,7 +5146,8 @@ private:
                     const double worldPosition[3]{
                         position.x, position.y, position.z};
                     const double receiverNormal[3]{
-                        normal.x, normal.y, normal.z};
+                        geometricNormal.x, geometricNormal.y,
+                        geometricNormal.z};
                     shadowMaps::QueryStats queryStats{};
                     const double receiverViewDepth =
                         attributes.cameraDepthScaleToMeters / q;
@@ -5563,7 +5747,13 @@ private:
                         lightingVertex.position_world_m[axis];
                     first[i].normalWorld[axis] =
                         lightingVertex.normal_world[axis];
+                    first[i].tangentWorld[axis] =
+                        lightingVertex.tangent_world_handedness[axis];
                 }
+                first[i].tangentHandedness =
+                    lightingVertex.tangent_world_handedness[3];
+                first[i].mappingU = lightingVertex.uv0[0];
+                first[i].mappingV = lightingVertex.uv0[1];
             }
         }
         ClipVertex* input = first;
@@ -5645,7 +5835,15 @@ private:
                         input[i].positionWorld[axis] * polygon[i].invDepth;
                     lightingPolygon[i].normalOverDepth[axis] =
                         input[i].normalWorld[axis] * polygon[i].invDepth;
+                    lightingPolygon[i].tangentOverDepth[axis] =
+                        input[i].tangentWorld[axis] * polygon[i].invDepth;
                 }
+                lightingPolygon[i].tangentHandednessOverDepth =
+                    input[i].tangentHandedness * polygon[i].invDepth;
+                lightingPolygon[i].mappingUOverDepth =
+                    input[i].mappingU * polygon[i].invDepth;
+                lightingPolygon[i].mappingVOverDepth =
+                    input[i].mappingV * polygon[i].invDepth;
             }
         }
         clipProjectionTimer.stop();
@@ -9859,6 +10057,7 @@ private:
     std::vector<ShadowCasterKey> shadowCasterKeys_;
     std::vector<float> shadowDepth_;
     std::vector<VoodkaEnhancedLightingMaterialV1> lightingMaterials_;
+    std::vector<lightingMath::SurfaceMapBinding> lightingSurfaceMaps_;
     std::vector<lightingMath::PreparedGgxMaterial>
         lightingPreparedMaterials_;
     std::vector<VoodkaEnhancedLightingLightV1> lightingLights_;
@@ -10430,6 +10629,13 @@ extern "C" uint32_t vk_enhanced_set_lighting_frame_v1(
     const VoodkaEnhancedLightingFrameV1* frame,
     const VoodkaEnhancedLightingResolveV1* resolve) {
     return g_renderer.setLightingFrameV1(worker, frame, resolve);
+}
+
+extern "C" uint32_t vk_enhanced_set_lighting_surface_maps_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaEnhancedLightingSurfaceMapsV1* maps,
+    uint32_t map_count) {
+    return g_renderer.setLightingSurfaceMapsV1(worker, maps, map_count);
 }
 
 extern "C" uint32_t vk_enhanced_set_lighting_opaque_mode_v1(

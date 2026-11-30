@@ -20,6 +20,12 @@ enum {
     VK_ENHANCED_SHADOW_SETTINGS_V1_SIZE = 32,
     VK_ENHANCED_SHADOW_SETTINGS_VERSION_2 = 2,
     VK_ENHANCED_SHADOW_SETTINGS_V2_SIZE = 48,
+    VK_ENHANCED_DATA_TEXTURE_VERSION_1 = 1,
+    VK_ENHANCED_DATA_TEXTURE_V1_SIZE = 64,
+    VK_ENHANCED_SURFACE_MAPS_VERSION_1 = 1,
+    VK_ENHANCED_SURFACE_MAPS_V1_SIZE = 160,
+    VK_ENHANCED_DATA_TEXTURE_MAX_DIMENSION = 16384,
+    VK_ENHANCED_SURFACE_MAP_STRENGTH_MAX = 16,
     VK_ENHANCED_LIGHTING_MATERIAL_VERSION_1 = 1,
     VK_ENHANCED_LIGHTING_MATERIAL_V1_SIZE = 104,
     VK_ENHANCED_LIGHTING_LIGHT_VERSION_1 = 1,
@@ -54,6 +60,12 @@ enum {
     VK_ENHANCED_LIGHTING_LIGHT_POINT = 3,
     VK_ENHANCED_LIGHTING_LIGHT_SPOT = 4,
     VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE = 5,
+    VK_ENHANCED_DATA_TEXTURE_R8 = 1,
+    VK_ENHANCED_DATA_TEXTURE_RGB8 = 3,
+    VK_ENHANCED_DATA_TEXTURE_NEAREST = 0,
+    VK_ENHANCED_DATA_TEXTURE_BILINEAR = 1,
+    VK_ENHANCED_DATA_TEXTURE_REPEAT = 0,
+    VK_ENHANCED_DATA_TEXTURE_CLAMP = 1,
     VK_ENHANCED_LIGHTING_MOBILITY_STATIC = 1,
     VK_ENHANCED_LIGHTING_MOBILITY_DYNAMIC = 2,
 
@@ -150,6 +162,39 @@ typedef struct VoodkaEnhancedLightingMaterialV1 {
     float alpha_cutoff;
     uint32_t reserved[3];
 } VoodkaEnhancedLightingMaterialV1;
+
+/* Linear data textures for enhanced surface shading. RGB8 normal texels encode
+ * tangent-space XYZ in [0,255]; R8 height texels are linear scalar data. The
+ * view memory is immutable and must remain valid until frame completion. */
+typedef struct VoodkaEnhancedDataTextureViewV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    const uint8_t* pixels;
+    uint64_t byte_length;
+    uint32_t width;
+    uint32_t height;
+    uint32_t row_stride_bytes;
+    uint32_t format;
+    uint32_t wrap_u;
+    uint32_t wrap_v;
+    uint32_t filter;
+    uint32_t reserved[2];
+} VoodkaEnhancedDataTextureViewV1;
+
+/* One optional binding per stable material ID. normal_strength scales the
+ * decoded tangent-space XY components. height_strength scales finite-difference
+ * slopes per normalized UV; maps are bilinear or nearest and repeat or clamp. */
+typedef struct VoodkaEnhancedLightingSurfaceMapsV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint64_t material_stable_id;
+    float normal_strength;
+    float height_strength;
+    uint32_t flags;
+    uint32_t reserved;
+    VoodkaEnhancedDataTextureViewV1 normal_map;
+    VoodkaEnhancedDataTextureViewV1 height_map;
+} VoodkaEnhancedLightingSurfaceMapsV1;
 
 /* Light color is linear RGB chromaticity. direction_world points along emitted
  * light travel (surface-to-light is its negative). A rectangle's normal is
@@ -253,6 +298,11 @@ uint32_t vk_enhanced_lighting_validate_shadow_settings_v1(
     const VoodkaEnhancedShadowSettingsV1* settings);
 uint32_t vk_enhanced_lighting_validate_shadow_settings_v2(
     const VoodkaEnhancedShadowSettingsV2* settings);
+uint32_t vk_enhanced_lighting_validate_data_texture_v1(
+    const VoodkaEnhancedDataTextureViewV1* texture,
+    uint32_t expected_format);
+uint32_t vk_enhanced_lighting_validate_surface_maps_v1(
+    const VoodkaEnhancedLightingSurfaceMapsV1* maps);
 uint32_t vk_enhanced_lighting_validate_material_v1(
     const VoodkaEnhancedLightingMaterialV1* material);
 uint32_t vk_enhanced_lighting_validate_light_v1(
@@ -270,6 +320,10 @@ uint32_t vk_enhanced_lighting_validate_resolve_v1(
 #ifdef __cplusplus
 }
 
+static_assert(sizeof(VoodkaEnhancedDataTextureViewV1) ==
+              VK_ENHANCED_DATA_TEXTURE_V1_SIZE);
+static_assert(sizeof(VoodkaEnhancedLightingSurfaceMapsV1) ==
+              VK_ENHANCED_SURFACE_MAPS_V1_SIZE);
 static_assert(sizeof(VoodkaEnhancedLightingResolveV1) ==
               VK_ENHANCED_LIGHTING_RESOLVE_V1_SIZE);
 static_assert(offsetof(VoodkaEnhancedLightingResolveV1,

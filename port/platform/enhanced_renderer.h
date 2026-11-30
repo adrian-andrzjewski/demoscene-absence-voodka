@@ -888,6 +888,13 @@ uint32_t vk_enhanced_set_lighting_frame_v1(
     VoodkaRenderWorkerContext* worker,
     const VoodkaEnhancedLightingFrameV1* frame,
     const VoodkaEnhancedLightingResolveV1* resolve);
+/* Bind immutable normal/height textures by material stable ID after the
+ * lighting frame snapshot and before any geometry is submitted. Pixel memory
+ * must remain valid until frame completion. Passing count zero removes maps. */
+uint32_t vk_enhanced_set_lighting_surface_maps_v1(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaEnhancedLightingSurfaceMapsV1* maps,
+    uint32_t map_count);
 /* P2 mesh adapter. prepare_p2_world_normals computes area-weighted smooth
  * normals into worker scratch from the already captured per-vertex world
  * positions and the object's indexed face table. Vertices used only by

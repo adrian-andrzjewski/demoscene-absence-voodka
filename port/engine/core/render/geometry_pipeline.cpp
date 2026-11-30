@@ -52,7 +52,14 @@ ClipVertex interpolateClipVertex(const ClipVertex& a, const ClipVertex& b,
         result.normalWorld[axis] =
             a.normalWorld[axis] +
             (b.normalWorld[axis] - a.normalWorld[axis]) * t;
+        result.tangentWorld[axis] =
+            a.tangentWorld[axis] +
+            (b.tangentWorld[axis] - a.tangentWorld[axis]) * t;
     }
+    result.tangentHandedness = a.tangentHandedness +
+        (b.tangentHandedness - a.tangentHandedness) * t;
+    result.mappingU = a.mappingU + (b.mappingU - a.mappingU) * t;
+    result.mappingV = a.mappingV + (b.mappingV - a.mappingV) * t;
     return result;
 }
 

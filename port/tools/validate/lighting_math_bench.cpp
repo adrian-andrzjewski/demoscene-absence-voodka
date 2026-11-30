@@ -1,4 +1,6 @@
+#include "area_light_math.h"
 #include "lighting_math.h"
+#include "surface_mapping_math.h"
 
 #include <algorithm>
 #include <array>
@@ -6,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <vector>
 
 namespace {
 
@@ -16,6 +19,8 @@ constexpr uint32_t kGgxIterations = 200000;
 constexpr uint32_t kAttenuationIterations = 1000000;
 constexpr uint32_t kShIterations = 500000;
 constexpr uint32_t kColorIterations = 1000000;
+constexpr uint32_t kAreaLtcIterations = 100000;
+constexpr uint32_t kSurfaceMapIterations = 250000;
 
 template <typename Function>
 bool benchmark(const char* name, uint32_t iterations, Function&& function) {
@@ -50,6 +55,102 @@ bool benchmark(const char* name, uint32_t iterations, Function&& function) {
     return std::isfinite(totalChecksum);
 }
 
+template <bool Fast>
+bool runAreaLtc(const PreparedGgxMaterial& preparedMaterial,
+                const Rgbd& baseColor,
+                const RectangleAreaLight& rectangle,
+                uint32_t iterations, double& checksum) {
+    for (uint32_t i = 0; i < iterations; ++i) {
+        const double x = static_cast<double>(i & 255u) / 512.0 - 0.25;
+        const double y = static_cast<double>((i >> 8u) & 127u) / 512.0 - 0.125;
+        Rgbd output{};
+        const MathResult result = Fast
+            ? evaluateRectangleGgxLtc(
+                  preparedMaterial, baseColor, {x, y, 0.0},
+                  {0.0, 0.0, 1.0}, {-x * 0.1, -y * 0.1, 1.0},
+                  rectangle, output)
+            : evaluateRectangleGgxLtcReference(
+                  preparedMaterial, baseColor, {x, y, 0.0},
+                  {0.0, 0.0, 1.0}, {-x * 0.1, -y * 0.1, 1.0},
+                  rectangle, output);
+        if (result != MathResult::Success) return false;
+        checksum += output.r + output.g + output.b;
+    }
+    return true;
+}
+
+bool benchmarkAreaLtcPair(const PreparedGgxMaterial& preparedMaterial,
+                          const Rgbd& baseColor,
+                          const RectangleAreaLight& rectangle) {
+    std::array<double, kTrialCount> fastMilliseconds{};
+    std::array<double, kTrialCount> referenceMilliseconds{};
+    double fastTotalChecksum = 0.0;
+    double referenceTotalChecksum = 0.0;
+    double warmupChecksum = 0.0;
+    if (!runAreaLtc<true>(preparedMaterial, baseColor, rectangle,
+                          10000, warmupChecksum) ||
+        !runAreaLtc<false>(preparedMaterial, baseColor, rectangle,
+                           10000, warmupChecksum)) {
+        std::fprintf(stderr, "rectangle LTC warmup failed\n");
+        return false;
+    }
+    const auto time = [&](bool fast, double& checksum, double& milliseconds) {
+        const auto start = Clock::now();
+        const bool ok = fast
+            ? runAreaLtc<true>(preparedMaterial, baseColor, rectangle,
+                               kAreaLtcIterations, checksum)
+            : runAreaLtc<false>(preparedMaterial, baseColor, rectangle,
+                                kAreaLtcIterations, checksum);
+        const auto end = Clock::now();
+        milliseconds =
+            std::chrono::duration<double, std::milli>(end - start).count();
+        return ok;
+    };
+    for (uint32_t trial = 0; trial < kTrialCount; ++trial) {
+        if ((trial & 1u) == 0) {
+            if (!time(true, fastTotalChecksum, fastMilliseconds[trial]) ||
+                !time(false, referenceTotalChecksum,
+                      referenceMilliseconds[trial])) {
+                std::fprintf(stderr, "rectangle LTC trial failed at %u\n",
+                             trial);
+                return false;
+            }
+        } else if (!time(false, referenceTotalChecksum,
+                         referenceMilliseconds[trial]) ||
+                   !time(true, fastTotalChecksum,
+                         fastMilliseconds[trial])) {
+            std::fprintf(stderr, "rectangle LTC trial failed at %u\n",
+                         trial);
+            return false;
+        }
+    }
+    std::sort(fastMilliseconds.begin(), fastMilliseconds.end());
+    std::sort(referenceMilliseconds.begin(), referenceMilliseconds.end());
+    const double checksumDifference =
+        std::abs(fastTotalChecksum - referenceTotalChecksum);
+    if (checksumDifference > 2.0e-5 *
+            std::max(1.0, std::abs(referenceTotalChecksum))) {
+        std::fprintf(stderr,
+            "rectangle LTC checksum mismatch: fast=%.12f exact=%.12f\n",
+            fastTotalChecksum, referenceTotalChecksum);
+        return false;
+    }
+    const double fastMedian = fastMilliseconds[kTrialCount / 2];
+    const double referenceMedian = referenceMilliseconds[kTrialCount / 2];
+    std::printf(
+        "rectangle_ggx_ltc calls=%u trials=%u fast_p50=%.2f ns "
+        "fast_p95=%.2f ns exact_p50=%.2f ns exact_p95=%.2f ns "
+        "paired_ratio=%.4f checksum_fast=%.12f checksum_exact=%.12f\n",
+        kAreaLtcIterations, kTrialCount,
+        fastMedian * 1000000.0 / kAreaLtcIterations,
+        fastMilliseconds.back() * 1000000.0 / kAreaLtcIterations,
+        referenceMedian * 1000000.0 / kAreaLtcIterations,
+        referenceMilliseconds.back() * 1000000.0 / kAreaLtcIterations,
+        fastMedian / referenceMedian, fastTotalChecksum,
+        referenceTotalChecksum);
+    return true;
+}
+
 }  // namespace
 
 int main() {
@@ -65,6 +166,50 @@ int main() {
         {0.0, 0.0, 0.0},
         {0.0, 0.0, 0.0},
     }};
+    BrdfMaterial areaMaterial{{0.72, 0.48, 0.22}, 0.18, 0.37, 1.5};
+    PreparedGgxMaterial preparedAreaMaterial{};
+    if (prepareCookTorranceGgx(areaMaterial, preparedAreaMaterial) !=
+        MathResult::Success)
+        return 1;
+    const RectangleAreaLight rectangle{
+        {0.0, 0.0, 3.0}, {1.0, 0.0, 0.0}, {0.0, -1.0, 0.0},
+        2.0, 1.5, {80.0, 72.0, 64.0}};
+
+    constexpr uint32_t kMapExtent = 64;
+    std::vector<uint8_t> normalPixels(
+        static_cast<size_t>(kMapExtent) * kMapExtent * 3u);
+    std::vector<uint8_t> heightPixels(
+        static_cast<size_t>(kMapExtent) * kMapExtent);
+    for (uint32_t y = 0; y < kMapExtent; ++y) {
+        for (uint32_t x = 0; x < kMapExtent; ++x) {
+            const double tangentX =
+                0.35 * std::sin(static_cast<double>(x) * 0.17);
+            const double tangentY =
+                0.35 * std::cos(static_cast<double>(y) * 0.13);
+            const double tangentZ = std::sqrt(std::max(
+                0.0, 1.0 - tangentX * tangentX - tangentY * tangentY));
+            const size_t index =
+                (static_cast<size_t>(y) * kMapExtent + x) * 3u;
+            normalPixels[index] = static_cast<uint8_t>(std::clamp(
+                std::lround((tangentX * 0.5 + 0.5) * 255.0), 0l, 255l));
+            normalPixels[index + 1u] = static_cast<uint8_t>(std::clamp(
+                std::lround((tangentY * 0.5 + 0.5) * 255.0), 0l, 255l));
+            normalPixels[index + 2u] = static_cast<uint8_t>(std::clamp(
+                std::lround((tangentZ * 0.5 + 0.5) * 255.0), 0l, 255l));
+            heightPixels[static_cast<size_t>(y) * kMapExtent + x] =
+                static_cast<uint8_t>((x * 7u + y * 3u) & 255u);
+        }
+    }
+    const SurfaceMapBinding surfaceMaps{
+        {normalPixels.data(), normalPixels.size(), kMapExtent, kMapExtent,
+         kMapExtent * 3u, DataTextureFormat::RGB8,
+         DataTextureWrap::Repeat, DataTextureWrap::Repeat,
+         DataTextureFilter::Bilinear},
+        {heightPixels.data(), heightPixels.size(), kMapExtent, kMapExtent,
+         kMapExtent, DataTextureFormat::R8,
+         DataTextureWrap::Repeat, DataTextureWrap::Repeat,
+         DataTextureFilter::Bilinear},
+        0.8, 0.12};
 
     const bool ggxOk = benchmark("ggx", kGgxIterations,
         [&material](uint32_t i, double& checksum) {
@@ -111,5 +256,21 @@ int main() {
             checksum += output;
             return true;
         });
-    return ggxOk && attenuationOk && shOk && srgbOk ? 0 : 1;
+    const bool areaLtcOk = benchmarkAreaLtcPair(
+        preparedAreaMaterial, areaMaterial.base_color_linear, rectangle);
+    const bool surfaceMapOk = benchmark(
+        "normal_height_map", kSurfaceMapIterations,
+        [&surfaceMaps](uint32_t i, double& checksum) {
+            const double u = static_cast<double>(i & 4095u) / 1024.0;
+            const double v = static_cast<double>((i >> 12u) & 4095u) / 1024.0;
+            Vec3d normal{};
+            if (evaluateMappedSurfaceNormal(
+                    &surfaceMaps, u, v, {0.0, 0.0, 1.0},
+                    {1.0, 0.0, 0.0}, 1.0, normal) != MathResult::Success)
+                return false;
+            checksum += normal.x + normal.y + normal.z;
+            return true;
+        });
+    return ggxOk && attenuationOk && shOk && srgbOk && areaLtcOk &&
+           surfaceMapOk ? 0 : 1;
 }

@@ -110,6 +110,62 @@ uint32_t validateArray(const void* pointer, uint64_t byteLength,
     return VK_ENHANCED_LIGHTING_VALID;
 }
 
+bool dataTextureAbsent(const VoodkaEnhancedDataTextureViewV1& texture) {
+    return texture.struct_size == 0 && texture.version == 0 &&
+        texture.pixels == nullptr && texture.byte_length == 0 &&
+        texture.width == 0 && texture.height == 0 &&
+        texture.row_stride_bytes == 0 && texture.format == 0 &&
+        texture.wrap_u == 0 && texture.wrap_v == 0 && texture.filter == 0 &&
+        zeroArray(texture.reserved);
+}
+
+uint32_t validateDataTexture(
+    const VoodkaEnhancedDataTextureViewV1& texture,
+    uint32_t expectedFormat, bool allowAbsent, bool* present) {
+    if (present) *present = false;
+    if (dataTextureAbsent(texture))
+        return allowAbsent ? VK_ENHANCED_LIGHTING_VALID
+                           : VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (texture.struct_size != sizeof(texture))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (texture.version != VK_ENHANCED_DATA_TEXTURE_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (!zeroArray(texture.reserved))
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if (texture.format != VK_ENHANCED_DATA_TEXTURE_R8 &&
+        texture.format != VK_ENHANCED_DATA_TEXTURE_RGB8)
+        return VK_ENHANCED_LIGHTING_INVALID_ENUM;
+    if (expectedFormat != 0 && texture.format != expectedFormat)
+        return VK_ENHANCED_LIGHTING_INCONSISTENT;
+    if (texture.wrap_u > VK_ENHANCED_DATA_TEXTURE_CLAMP ||
+        texture.wrap_v > VK_ENHANCED_DATA_TEXTURE_CLAMP ||
+        texture.filter > VK_ENHANCED_DATA_TEXTURE_BILINEAR)
+        return VK_ENHANCED_LIGHTING_INVALID_ENUM;
+    if (!texture.pixels)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (texture.width == 0 || texture.height == 0 ||
+        texture.width > VK_ENHANCED_DATA_TEXTURE_MAX_DIMENSION ||
+        texture.height > VK_ENHANCED_DATA_TEXTURE_MAX_DIMENSION)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    const uint64_t bytesPerPixel = texture.format;
+    const uint64_t minimumRow =
+        static_cast<uint64_t>(texture.width) * bytesPerPixel;
+    if (texture.row_stride_bytes < minimumRow)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    const uint64_t precedingRows =
+        static_cast<uint64_t>(texture.height - 1u) *
+        texture.row_stride_bytes;
+    if (minimumRow > std::numeric_limits<uint64_t>::max() - precedingRows)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    const uint64_t requiredBytes = precedingRows + minimumRow;
+    if (texture.byte_length < requiredBytes)
+        return VK_ENHANCED_LIGHTING_BUFFER_TOO_SMALL;
+    if (!byteRangeValid(texture.pixels, requiredBytes, 1))
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    if (present) *present = true;
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
 }  // namespace
 
 extern "C" uint32_t vk_enhanced_lighting_validate_depth_v1(
@@ -196,6 +252,53 @@ extern "C" uint32_t vk_enhanced_lighting_validate_shadow_settings_v2(
         settings->map_height < VK_ENHANCED_SHADOW_MIN_MAP_DIMENSION ||
         settings->map_height > VK_ENHANCED_SHADOW_MAX_MAP_DIMENSION)
         return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    return VK_ENHANCED_LIGHTING_VALID;
+}
+
+extern "C" uint32_t vk_enhanced_lighting_validate_data_texture_v1(
+    const VoodkaEnhancedDataTextureViewV1* texture,
+    uint32_t expectedFormat) {
+    if (!texture)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (expectedFormat != 0 && expectedFormat != VK_ENHANCED_DATA_TEXTURE_R8 &&
+        expectedFormat != VK_ENHANCED_DATA_TEXTURE_RGB8)
+        return VK_ENHANCED_LIGHTING_INVALID_ENUM;
+    return validateDataTexture(*texture, expectedFormat, false, nullptr);
+}
+
+extern "C" uint32_t vk_enhanced_lighting_validate_surface_maps_v1(
+    const VoodkaEnhancedLightingSurfaceMapsV1* maps) {
+    if (!maps)
+        return VK_ENHANCED_LIGHTING_INVALID_ARGUMENT;
+    if (maps->struct_size != sizeof(*maps))
+        return VK_ENHANCED_LIGHTING_INVALID_SIZE;
+    if (maps->version != VK_ENHANCED_SURFACE_MAPS_VERSION_1)
+        return VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION;
+    if (maps->flags != 0 || maps->reserved != 0)
+        return VK_ENHANCED_LIGHTING_RESERVED_NONZERO;
+    if (maps->material_stable_id == 0)
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    if (!finite(maps->normal_strength) || !finite(maps->height_strength))
+        return VK_ENHANCED_LIGHTING_NON_FINITE;
+    if (!within(maps->normal_strength, 0.0,
+                VK_ENHANCED_SURFACE_MAP_STRENGTH_MAX) ||
+        !within(maps->height_strength, 0.0,
+                VK_ENHANCED_SURFACE_MAP_STRENGTH_MAX))
+        return VK_ENHANCED_LIGHTING_OUT_OF_RANGE;
+    bool hasNormal = false;
+    bool hasHeight = false;
+    uint32_t result = validateDataTexture(
+        maps->normal_map, VK_ENHANCED_DATA_TEXTURE_RGB8, true, &hasNormal);
+    if (result != VK_ENHANCED_LIGHTING_VALID) return result;
+    result = validateDataTexture(
+        maps->height_map, VK_ENHANCED_DATA_TEXTURE_R8, true, &hasHeight);
+    if (result != VK_ENHANCED_LIGHTING_VALID) return result;
+    if ((!hasNormal && maps->normal_strength != 0.0f) ||
+        (hasNormal && !(maps->normal_strength > 0.0f)) ||
+        (!hasHeight && maps->height_strength != 0.0f) ||
+        (hasHeight && !(maps->height_strength > 0.0f)) ||
+        (!hasNormal && !hasHeight))
+        return VK_ENHANCED_LIGHTING_INCONSISTENT;
     return VK_ENHANCED_LIGHTING_VALID;
 }
 

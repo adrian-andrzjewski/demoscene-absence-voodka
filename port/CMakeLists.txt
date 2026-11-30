@@ -864,6 +864,17 @@ target_link_libraries(lighting_math_selftest PRIVATE
     voodka_engine_render_geometry voodka_engine_render)
 add_test(NAME renderer_lighting.math COMMAND lighting_math_selftest)
 
+# LTC rectangle lights and tangent-space surface maps stay in the scalar
+# renderer core and are checked against deterministic integration oracles.
+add_executable(lighting_advanced_math_selftest
+    tools/validate/lighting_advanced_math_selftest.cpp)
+target_include_directories(lighting_advanced_math_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(lighting_advanced_math_selftest PRIVATE
+    voodka_engine_render_geometry voodka_engine_render)
+add_test(NAME renderer_lighting.advanced_math
+    COMMAND lighting_advanced_math_selftest)
+
 # Optional reproducible throughput sample for scalar lighting oracle kernels.
 add_executable(lighting_math_bench
     tools/validate/lighting_math_bench.cpp)

@@ -31,6 +31,17 @@ static_assert(offsetof(VoodkaEnhancedLightingMaterialV1,
 static_assert(offsetof(VoodkaEnhancedLightingMaterialV1,
                        emissive_linear_rgb) == 64);
 static_assert(offsetof(VoodkaEnhancedLightingMaterialV1, reserved) == 92);
+static_assert(sizeof(VoodkaEnhancedDataTextureViewV1) ==
+              VK_ENHANCED_DATA_TEXTURE_V1_SIZE);
+static_assert(offsetof(VoodkaEnhancedDataTextureViewV1, pixels) == 8);
+static_assert(offsetof(VoodkaEnhancedDataTextureViewV1, width) == 24);
+static_assert(offsetof(VoodkaEnhancedDataTextureViewV1, reserved) == 52);
+static_assert(sizeof(VoodkaEnhancedLightingSurfaceMapsV1) ==
+              VK_ENHANCED_SURFACE_MAPS_V1_SIZE);
+static_assert(offsetof(VoodkaEnhancedLightingSurfaceMapsV1,
+                       material_stable_id) == 8);
+static_assert(offsetof(VoodkaEnhancedLightingSurfaceMapsV1, normal_map) == 32);
+static_assert(offsetof(VoodkaEnhancedLightingSurfaceMapsV1, height_map) == 96);
 static_assert(sizeof(VoodkaEnhancedLightingLightV1) ==
               VK_ENHANCED_LIGHTING_LIGHT_V1_SIZE);
 static_assert(offsetof(VoodkaEnhancedLightingLightV1, stable_id) == 32);
@@ -149,6 +160,112 @@ VoodkaEnhancedLightingVertexV1 validVertex() {
     VoodkaEnhancedLightingVertexV1 value{};
     value.normal_world[1] = 1.0f;
     return value;
+}
+
+VoodkaEnhancedDataTextureViewV1 validDataTexture(
+    const uint8_t* pixels, uint64_t byteLength, uint32_t width,
+    uint32_t height, uint32_t rowStride, uint32_t format) {
+    VoodkaEnhancedDataTextureViewV1 value{};
+    value.struct_size = sizeof(value);
+    value.version = VK_ENHANCED_DATA_TEXTURE_VERSION_1;
+    value.pixels = pixels;
+    value.byte_length = byteLength;
+    value.width = width;
+    value.height = height;
+    value.row_stride_bytes = rowStride;
+    value.format = format;
+    value.wrap_u = VK_ENHANCED_DATA_TEXTURE_REPEAT;
+    value.wrap_v = VK_ENHANCED_DATA_TEXTURE_CLAMP;
+    value.filter = VK_ENHANCED_DATA_TEXTURE_BILINEAR;
+    return value;
+}
+
+void testSurfaceMapValidation() {
+    const uint8_t normalPixels[12] = {
+        128, 128, 255, 128, 128, 255,
+        128, 128, 255, 128, 128, 255};
+    const uint8_t heightPixels[4] = {0, 255, 0, 255};
+    VoodkaEnhancedDataTextureViewV1 normal = validDataTexture(
+        normalPixels, sizeof(normalPixels), 2, 2, 6,
+        VK_ENHANCED_DATA_TEXTURE_RGB8);
+    VoodkaEnhancedDataTextureViewV1 height = validDataTexture(
+        heightPixels, sizeof(heightPixels), 2, 2, 2,
+        VK_ENHANCED_DATA_TEXTURE_R8);
+    CHECK(vk_enhanced_lighting_validate_data_texture_v1(
+              &normal, VK_ENHANCED_DATA_TEXTURE_RGB8) ==
+          VK_ENHANCED_LIGHTING_VALID);
+    CHECK(vk_enhanced_lighting_validate_data_texture_v1(
+              &height, VK_ENHANCED_DATA_TEXTURE_R8) ==
+          VK_ENHANCED_LIGHTING_VALID);
+
+    VoodkaEnhancedDataTextureViewV1 malformed = normal;
+    malformed.byte_length = sizeof(normalPixels) - 1u;
+    CHECK(vk_enhanced_lighting_validate_data_texture_v1(
+              &malformed, VK_ENHANCED_DATA_TEXTURE_RGB8) ==
+          VK_ENHANCED_LIGHTING_BUFFER_TOO_SMALL);
+    malformed = normal;
+    malformed.row_stride_bytes = 5;
+    CHECK(vk_enhanced_lighting_validate_data_texture_v1(
+              &malformed, VK_ENHANCED_DATA_TEXTURE_RGB8) ==
+          VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+    CHECK(vk_enhanced_lighting_validate_data_texture_v1(
+              &normal, VK_ENHANCED_DATA_TEXTURE_R8) ==
+          VK_ENHANCED_LIGHTING_INCONSISTENT);
+    malformed = normal;
+    malformed.wrap_u = 2;
+    CHECK(vk_enhanced_lighting_validate_data_texture_v1(
+              &malformed, VK_ENHANCED_DATA_TEXTURE_RGB8) ==
+          VK_ENHANCED_LIGHTING_INVALID_ENUM);
+    malformed = normal;
+    malformed.format = 2;
+    CHECK(vk_enhanced_lighting_validate_data_texture_v1(
+              &malformed, 0) == VK_ENHANCED_LIGHTING_INVALID_ENUM);
+    malformed = normal;
+    malformed.reserved[1] = 1;
+    CHECK(vk_enhanced_lighting_validate_data_texture_v1(
+              &malformed, 0) == VK_ENHANCED_LIGHTING_RESERVED_NONZERO);
+    malformed = normal;
+    malformed.width = VK_ENHANCED_DATA_TEXTURE_MAX_DIMENSION + 1u;
+    CHECK(vk_enhanced_lighting_validate_data_texture_v1(
+              &malformed, 0) == VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+
+    VoodkaEnhancedLightingSurfaceMapsV1 maps{};
+    maps.struct_size = sizeof(maps);
+    maps.version = VK_ENHANCED_SURFACE_MAPS_VERSION_1;
+    maps.material_stable_id = 7;
+    maps.normal_strength = 1.0f;
+    maps.normal_map = normal;
+    CHECK(vk_enhanced_lighting_validate_surface_maps_v1(&maps) ==
+          VK_ENHANCED_LIGHTING_VALID);
+    maps.normal_map = {};
+    maps.normal_strength = 0.0f;
+    maps.height_strength = 0.5f;
+    maps.height_map = height;
+    CHECK(vk_enhanced_lighting_validate_surface_maps_v1(&maps) ==
+          VK_ENHANCED_LIGHTING_VALID);
+    maps.height_map = {};
+    maps.height_strength = 0.0f;
+    CHECK(vk_enhanced_lighting_validate_surface_maps_v1(&maps) ==
+          VK_ENHANCED_LIGHTING_INCONSISTENT);
+    maps.normal_map = normal;
+    maps.normal_strength = 0.0f;
+    CHECK(vk_enhanced_lighting_validate_surface_maps_v1(&maps) ==
+          VK_ENHANCED_LIGHTING_INCONSISTENT);
+    maps.normal_strength = VK_ENHANCED_SURFACE_MAP_STRENGTH_MAX + 1.0f;
+    CHECK(vk_enhanced_lighting_validate_surface_maps_v1(&maps) ==
+          VK_ENHANCED_LIGHTING_OUT_OF_RANGE);
+    maps.normal_strength = 1.0f;
+    maps.flags = 1;
+    CHECK(vk_enhanced_lighting_validate_surface_maps_v1(&maps) ==
+          VK_ENHANCED_LIGHTING_RESERVED_NONZERO);
+    maps.flags = 0;
+    maps.normal_map.format = VK_ENHANCED_DATA_TEXTURE_R8;
+    CHECK(vk_enhanced_lighting_validate_surface_maps_v1(&maps) ==
+          VK_ENHANCED_LIGHTING_INCONSISTENT);
+    maps.normal_map = normal;
+    maps.version = VK_ENHANCED_SURFACE_MAPS_VERSION_1 + 1u;
+    CHECK(vk_enhanced_lighting_validate_surface_maps_v1(&maps) ==
+          VK_ENHANCED_LIGHTING_UNSUPPORTED_VERSION);
 }
 
 void testDepthValidation() {
@@ -729,6 +846,7 @@ int main() {
     testDepthValidation();
     testShadowSettingsValidation();
     testMaterialValidation();
+    testSurfaceMapValidation();
     testLightValidation();
     testGeometryValidation();
     testFrameValidation();

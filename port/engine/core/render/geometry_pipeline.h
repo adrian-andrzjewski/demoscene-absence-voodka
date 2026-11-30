@@ -40,6 +40,10 @@ struct ClipVertex {
     double v1 = 0.0;
     double positionWorld[3]{};
     double normalWorld[3]{};
+    double tangentWorld[3]{};
+    double tangentHandedness = 0.0;
+    double mappingU = 0.0;
+    double mappingV = 0.0;
 };
 
 struct ScreenVertex {
