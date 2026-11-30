@@ -33,10 +33,10 @@ constexpr std::array<float, 3> kP2CameraLightColorLinear{1.0f, 0.94f, 0.82f};
 
 /* Preview values use SI units but are display-oriented artist inputs. The
  * 1996 demo has no authored radiometry, exposure, or world-space sun record. */
-constexpr float kP2CameraLightIntensityWattsPerSteradian = 1600.0f;
+constexpr float kP2CameraLightIntensityWattsPerSteradian = 4.0f;
 constexpr float kP2CameraLightRangeMeters = 96.0f;
-constexpr float kP2CameraLightSourceRadiusMeters = 0.1f;
-constexpr float kP2SkyIrradianceWattsPerSquareMeter = 0.8f;
+constexpr float kP2CameraLightSourceRadiusMeters = 1.0f;
+constexpr float kP2SkyIrradianceWattsPerSquareMeter = 2.0f;
 constexpr float kP2SurfaceRoughness = 0.76f;
 constexpr float kP2SurfaceIndexOfRefraction = 1.5f;
 constexpr float kP2PreviewExposureScale = 1.0f;

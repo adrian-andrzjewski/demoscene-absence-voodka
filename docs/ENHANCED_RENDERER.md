@@ -77,8 +77,12 @@ preview in `VOODKA_REFERENCE.exe`:
 The profile selects the linear-light path and RGBA output. It assigns a
 dielectric metallic-roughness material to P2 world texture slots 1–4
 (roughness 0.76, IOR 1.5), cool ambient fill, and a warm dynamic point source
-at the active frame camera position. The point source uses 1600 W/sr intensity,
-a 96 m smooth range, and a 0.1 m attenuation radius. It follows camera
+at the active frame camera position. The current tuned candidate uses
+2 W/m² ambient irradiance and 4 W/sr point intensity, with a 96 m smooth range
+and a 1 m attenuation radius. Six full-scene live P2 runs on a Ryzen 5 3600
+reached the P3 boundary with audio active, zero underruns and fallbacks, and
+p99 intervals of 16.237–16.410 ms. The candidate still needs visual review and
+cross-CPU performance qualification. The light follows camera
 translation; the current camera contract has no orientation basis, so the
 emitter is omnidirectional. Shadows are disabled for this light: an opaque
 visible receiver's path to a camera-coincident point source is the same
