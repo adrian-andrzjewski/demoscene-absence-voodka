@@ -111,7 +111,7 @@ function Read-TimelineTrace([string]$Path) {
         $modpos = [uint32]$fields[2]
         $audioElapsedUs = [uint64]$fields[3]
         if ($frame -ne $expectedFrame -or
-            $qpcUs -le $previousQpcUs -or
+            $qpcUs -lt $previousQpcUs -or
             $audioElapsedUs -lt $previousAudioElapsedUs) {
             throw "Timeline frame, QPC, or audio time is not monotone in $Path at row $expectedFrame"
         }
@@ -325,6 +325,7 @@ $renderedFrames = [uint64]0
 $presentationsWithoutNewRendererStats = [uint64]0
 $litFrames = [uint64]0
 $qpcIntervalsUs = [System.Collections.Generic.List[double]]::new()
+$subMicrosecondPresentationIntervals = [uint64]0
 $previousQpcUs = $null
 $previousRendererFrameId = [uint64]0
 $enhancedFrameIdGaps = [uint64]0
@@ -353,10 +354,17 @@ foreach ($row in $frameRows) {
     }
     $qpcUs = [uint64]$row.qpc_us
     if ($null -ne $previousQpcUs) {
-        if ($qpcUs -le $previousQpcUs) {
-            throw "Recorded presentation QPC values are not strictly increasing"
+        if ($qpcUs -lt $previousQpcUs) {
+            throw "Recorded presentation QPC values regressed"
         }
-        $qpcIntervalsUs.Add([double]($qpcUs - $previousQpcUs))
+        if ($qpcUs -eq $previousQpcUs) {
+            # qpc_us is stored at microsecond precision, so distinct high
+            # resolution timestamps can quantize to the same value. Preserve
+            # monotone validation but omit unresolved intervals from percentiles.
+            $subMicrosecondPresentationIntervals++
+        } else {
+            $qpcIntervalsUs.Add([double]($qpcUs - $previousQpcUs))
+        }
     }
     $previousQpcUs = $qpcUs
 }
@@ -485,6 +493,7 @@ $summary = [ordered]@{
     presentation_interval_p50_us = [Math]::Round((Get-NearestRankPercentile $qpcIntervalsUs.ToArray() 0.50), 3)
     presentation_interval_p95_us = [Math]::Round((Get-NearestRankPercentile $qpcIntervalsUs.ToArray() 0.95), 3)
     presentation_interval_p99_us = [Math]::Round((Get-NearestRankPercentile $qpcIntervalsUs.ToArray() 0.99), 3)
+    presentation_intervals_below_qpc_resolution = $subMicrosecondPresentationIntervals
     executable_sha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
     frames_sha256 = (Get-FileHash -LiteralPath $framesPath -Algorithm SHA256).Hash.ToLowerInvariant()
     metadata_sha256 = (Get-FileHash -LiteralPath $metadataPath -Algorithm SHA256).Hash.ToLowerInvariant()

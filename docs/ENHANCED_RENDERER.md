@@ -248,6 +248,9 @@ To run that paired check, add `-CompareExactControl` to the P8 invocation. It
 does not establish endpoint-audible synchronization. Per-scene evidence,
 hashes, and remaining gates are in
 [`LIGHTING_AND_SHADOWS_ARCHITECTURE.md`](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#122-l15-full-live-camera-source-playback-validation-2026-12-01).
+Post-normal P1/P3/P4/P8 playback checks and the QPC timestamp-precision
+validator correction are recorded in
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md`](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1226-l15-post-normal-p1p3p4p8-full-playback-validation-2026-12-01).
 
 ## Per-scene backend and fallback capabilities
 
