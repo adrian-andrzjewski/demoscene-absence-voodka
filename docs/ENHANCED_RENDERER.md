@@ -325,9 +325,12 @@ The P3 mapping correction and current visual checkpoint through ModPos
 `0x0D10`, plus the corrected-build live endpoint evidence, are recorded in
 [`LIGHTING_AND_SHADOWS_ARCHITECTURE.md`, §12.43](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1243-l15-p3-sampler-correction-and-current-build-lit-review-2026-12-01).
 The full camera-source playback reached `0x0D3E` with matching exact-control
-metadata/audio endpoints and no fallback or audio underrun. Its visual
-appearance remains under review even though the timeline and fallback checks
-pass.
+metadata/audio endpoints and no fallback or audio underrun. Full event-trace
+alignment subsequently exposed a late-palette mismatch at the P3 fade: exact
+output resolves the new white palette while retained enhanced geometry keeps
+its earlier colors. The camera-source image is not approved pending a general
+palette-transition resolve/fallback policy and an aligned regression capture;
+details are in [`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.45](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1245-l15-p3-full-playback-event-alignment-and-palette-transition-defect-2026-12-01).
 
 P1/P4/P8 camera input uses the V2 triangle contract with double camera XYZ and
 double UV lanes. P3 uses V3, which appends three camera-space normal components
