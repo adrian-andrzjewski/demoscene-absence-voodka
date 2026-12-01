@@ -3266,13 +3266,21 @@ preserve the immutable input records. This is adapter/ABI evidence; because the
 test stubs the raster kernels, it does not prove forced-nonuniform palette
 pixel parity or replace scene captures and art review.
 
-On the working tree based on source commit `a5a4a34`, with the callback and test
-changes recorded here, `.\port\build.ps1 -Config Release -Test -TestSuite All`
-rebuilt `VOODKA.exe` and `VOODKA_REFERENCE.exe` and passed all 207 registered
-tests: 204 passed, three skipped, zero failed. The new ABI check passed, all 88
+On commit `de45e1e`, `rtk proxy powershell -NoProfile -File
+.\port\build.ps1 -Config Release -Test -TestSuite All` rebuilt `VOODKA.exe`
+and `VOODKA_REFERENCE.exe` and passed all 207 registered tests: 204 passed,
+three skipped, zero failed. The new ABI check passed, all 88
 Integration-labeled checks passed, and the enhanced renderer performance test
 completed in 116.66 seconds (test duration, not frame-time evidence). The skips
 were the two AVX2/YMM-gated CPU renderer tests and `pal.repro` with absent
 archival P3/P4/P8 OMF inputs. L15 remains open for forced-palette production
 pixel parity, scene-art approval, historical playback comparison,
 endpoint-audible synchronization, and target-CPU timing qualification.
+
+Finalization revalidation on the same source commit `de45e1e` rebuilt the
+Release targets and again passed all 207 tests: 204 passed, three skipped,
+zero failed. All 88 Integration-labeled checks passed; the enhanced renderer
+performance test took 118.51 seconds. The skips remain the two AVX2/YMM-gated
+CPU renderer tests and `pal.repro` with absent archival P3/P4/P8 OMF inputs.
+This verifies the current cleanup and source state without qualifying visual
+approval, cross-CPU frame time, or endpoint-audible synchronization.
