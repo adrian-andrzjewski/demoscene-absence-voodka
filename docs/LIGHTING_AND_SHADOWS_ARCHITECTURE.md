@@ -3197,3 +3197,17 @@ checkpoint, not scene-art approval, historical playback parity, or a timing
 qualification. Evidence is retained in the ignored
 `port/build/lighting-l15-20261202-p8-event-replay-visual-r1/` and
 `port/build/lighting-l15-20261202-p8-active-sample-2400-r1/` directories.
+
+### 12.51 L15 P1 active-frame visual checkpoint (2026-12-02)
+
+The P1 same-build exact event capture and replay reproduced all 1,907 indexed
+presentations byte-for-byte, consuming all 5,058 ModPos reads without overrun.
+Its aligned camera-source replay matched all 1,907 VBL/ModPos rows, rendered
+1,453 lit frames, and reported zero renderer fallback frames. A bounded replay
+through ModPos `0x0200` aligned all 779 presentation rows and ended on active
+P1 geometry. The paired image shows the eye/glass mesh and authored logo in the
+enhanced output, with the camera-source light producing visible highlights.
+This checkpoint is visual evidence, not art approval or historical exact
+parity. Captures are retained in the ignored
+`port/build/lighting-l15-20261202-p1-event-replay-visual-r1/` and
+`port/build/lighting-l15-20261202-p1-active-sample-0200-r1/` directories.
