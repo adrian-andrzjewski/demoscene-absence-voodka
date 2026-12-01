@@ -193,6 +193,86 @@ void testPreparedGgxAgainstReference() {
     UnitVec3d invalidDirection{};
     CHECK(makeUnitDirection({0, 0, 0}, invalidDirection) ==
           MathResult::DegenerateDirection);
+
+    UnitVec3d directionWithLength{};
+    double measuredLength = 0.0;
+    CHECK(makeUnitDirectionWithLength({3.0, 4.0, 0.0},
+                                      directionWithLength,
+                                      measuredLength) == MathResult::Success);
+    CHECK(std::abs(measuredLength - 5.0) <= 1.0e-14);
+    CHECK(std::abs(directionWithLength.value.x - 0.6) <= 1.0e-14 &&
+          std::abs(directionWithLength.value.y - 0.8) <= 1.0e-14 &&
+          directionWithLength.value.z == 0.0);
+}
+
+void testPreparedGgxCoAlignedAgainstReference() {
+    const std::array<Vec3d, 4> directions = {{
+        {0.0, 0.0, 1.0},
+        {0.6, 0.1, 0.8},
+        {-0.3, 0.4, 0.7},
+        {0.99995, 0.0, 0.0099995},
+    }};
+    const std::array<Vec3d, 3> normals = {{
+        {0.0, 0.0, 1.0},
+        {0.2, -0.4, 0.89},
+        {-0.35, 0.22, 0.91},
+    }};
+    uint32_t comparisons = 0;
+    double maximumAbsoluteError = 0.0;
+    for (double metallic : {0.0, 0.35, 1.0}) {
+        for (double roughness : {0.0, 0.08, 0.25, 0.5, 0.9, 1.0}) {
+            for (double ior : {1.0, 1.5, 3.0}) {
+                PreparedGgxMaterial prepared{};
+                CHECK(prepareCookTorranceGgx(
+                          material(metallic, roughness, ior), prepared) ==
+                      MathResult::Success);
+                for (const Vec3d& normal : normals) {
+                    for (const Vec3d& inputDirection : directions) {
+                        UnitVec3d direction{};
+                        CHECK(makeUnitDirection(inputDirection, direction) ==
+                              MathResult::Success);
+                        const Rgbd baseColor{
+                            0.15 + (comparisons % 5u) * 0.16,
+                            0.9 - (comparisons % 7u) * 0.11,
+                            0.35 + (comparisons % 3u) * 0.2};
+                        Rgbd reference{};
+                        Rgbd coAligned{};
+                        double coAlignedNoL = 0.0;
+                        CHECK(evaluateCookTorranceGgx(
+                                  material(metallic, roughness, ior, baseColor),
+                                  normal, direction.value, direction.value,
+                                  reference) == MathResult::Success);
+                        CHECK(evaluateCookTorranceGgxPreparedCoAligned(
+                                  prepared, baseColor, normal, direction,
+                                  coAligned, &coAlignedNoL) ==
+                              MathResult::Success);
+                        for (const auto& channel : {
+                                 std::pair{coAligned.r, reference.r},
+                                 std::pair{coAligned.g, reference.g},
+                                 std::pair{coAligned.b, reference.b}}) {
+                            maximumAbsoluteError = std::max(
+                                maximumAbsoluteError,
+                                std::abs(channel.first - channel.second));
+                        }
+                        const double expectedNoL = std::max(
+                            0.0, (normal.x * direction.value.x +
+                                  normal.y * direction.value.y +
+                                  normal.z * direction.value.z) /
+                                     std::sqrt(normal.x * normal.x +
+                                               normal.y * normal.y +
+                                               normal.z * normal.z));
+                        CHECK(std::abs(coAlignedNoL - expectedNoL) <=
+                              kPreparedGgxMaximumAbsoluteError);
+                        ++comparisons;
+                    }
+                }
+            }
+        }
+    }
+    std::printf("[lighting_math] co-aligned prepared GGX grid: %u cases, max absolute error=%.9g\n",
+                comparisons, maximumAbsoluteError);
+    CHECK(comparisons == 648);
+    CHECK(maximumAbsoluteError <= kPreparedGgxMaximumAbsoluteError);
 }
 
 void gaussLegendreUnitInterval(std::array<double, 64>& nodes,
@@ -474,6 +554,7 @@ int main() {
     testLambertAndInputs();
     testGgxReciprocity();
     testPreparedGgxAgainstReference();
+    testPreparedGgxCoAlignedAgainstReference();
     testBrdfEnergy();
     testLocalLightMath();
     testSphericalHarmonics();

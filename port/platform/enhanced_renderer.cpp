@@ -385,6 +385,7 @@ struct LightingPrimitiveAttributes {
 struct PreparedLightingLight {
     lightingMath::UnitVec3d incomingDirection{};
     lightingMath::RectangleAreaLight rectangle{};
+    bool cameraCoincidentPoint = false;
 };
 
 struct LightingTileListStats {
@@ -2937,9 +2938,17 @@ public:
                  lightIndex < frame->light_count; ++lightIndex) {
                 const VoodkaEnhancedLightingLightV1& source =
                     lightingLights_[lightIndex];
+                PreparedLightingLight& prepared =
+                    lightingPreparedLights_[lightIndex];
+                prepared.cameraCoincidentPoint =
+                    source.type == VK_ENHANCED_LIGHTING_LIGHT_POINT &&
+                    source.position_world_m[0] ==
+                        resolve->camera_position_world_m[0] &&
+                    source.position_world_m[1] ==
+                        resolve->camera_position_world_m[1] &&
+                    source.position_world_m[2] ==
+                        resolve->camera_position_world_m[2];
                 if (source.type == VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE) {
-                    PreparedLightingLight& prepared =
-                        lightingPreparedLights_[lightIndex];
                     prepared.rectangle = {
                         {source.position_world_m[0],
                          source.position_world_m[1],
@@ -6775,21 +6784,35 @@ private:
                 lightingMath::UnitVec3d incomingDirection{};
                 double attenuation = 1.0;
                 double spotResponse = 1.0;
+                bool coAlignedCameraPoint = false;
                 if (light.type == VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL) {
                     incomingDirection =
                         lightingPreparedLights_[lightIndex].incomingDirection;
                 } else if (light.type == VK_ENHANCED_LIGHTING_LIGHT_POINT ||
                            light.type == VK_ENHANCED_LIGHTING_LIGHT_SPOT) {
-                    const double delta[3]{
-                        static_cast<double>(light.position_world_m[0]) -
-                            position.x,
-                        static_cast<double>(light.position_world_m[1]) -
-                            position.y,
-                        static_cast<double>(light.position_world_m[2]) -
-                            position.z};
-                    const double distance = std::sqrt(
-                        delta[0] * delta[0] + delta[1] * delta[1] +
-                        delta[2] * delta[2]);
+                    coAlignedCameraPoint =
+                        lightingPreparedLights_[lightIndex]
+                            .cameraCoincidentPoint;
+                    const lightingMath::Vec3d lightDelta =
+                        coAlignedCameraPoint
+                            ? viewDirection
+                            : lightingMath::Vec3d{
+                                  static_cast<double>(
+                                      light.position_world_m[0]) - position.x,
+                                  static_cast<double>(
+                                      light.position_world_m[1]) - position.y,
+                                  static_cast<double>(
+                                      light.position_world_m[2]) - position.z};
+                    double distance = 0.0;
+                    const lightingMath::MathResult directionResult =
+                        lightingMath::makeUnitDirectionWithLength(
+                            lightDelta, incomingDirection, distance);
+                    if (directionResult ==
+                        lightingMath::MathResult::DegenerateDirection)
+                        continue;
+                    if (directionResult !=
+                        lightingMath::MathResult::Success)
+                        return false;
                     const lightingMath::MathResult attenuationResult =
                         lightingMath::pointSpotAttenuation(
                             distance, light.source_radius_m, light.range_m,
@@ -6798,16 +6821,6 @@ private:
                         lightingMath::MathResult::Success)
                         return false;
                     if (attenuation == 0.0) continue;
-                    const lightingMath::MathResult directionResult =
-                        lightingMath::makeUnitDirection(
-                            {delta[0], delta[1], delta[2]},
-                            incomingDirection);
-                    if (directionResult ==
-                        lightingMath::MathResult::DegenerateDirection)
-                        continue;
-                    if (directionResult !=
-                        lightingMath::MathResult::Success)
-                        return false;
                     if (light.type == VK_ENHANCED_LIGHTING_LIGHT_SPOT) {
                         const double cosineTheta =
                             -static_cast<double>(light.direction_world[0]) *
@@ -6830,11 +6843,15 @@ private:
 
                 lightingMath::Rgbd brdf{};
                 double normalLightCosine = 0.0;
-                const lightingMath::MathResult result =
-                    lightingMath::evaluateCookTorranceGgxPrepared(
-                        lightingPreparedMaterials_[attributes.materialIndex],
-                        baseColor, normal, incomingDirection, viewDirection,
-                        brdf, &normalLightCosine);
+                const lightingMath::MathResult result = coAlignedCameraPoint
+                    ? lightingMath::evaluateCookTorranceGgxPreparedCoAligned(
+                          lightingPreparedMaterials_[attributes.materialIndex],
+                          baseColor, normal, incomingDirection, brdf,
+                          &normalLightCosine)
+                    : lightingMath::evaluateCookTorranceGgxPrepared(
+                          lightingPreparedMaterials_[attributes.materialIndex],
+                          baseColor, normal, incomingDirection, viewDirection,
+                          brdf, &normalLightCosine);
                 if (result ==
                     lightingMath::MathResult::DegenerateDirection)
                     continue;

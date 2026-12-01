@@ -2075,3 +2075,53 @@ results separate the lit geometry cadence from the compatibility presentation
 tail but do not close repeated target-class timing qualification, frame pacing
 for compatibility routes, or scene-art approval.
 
+### 12.28 L15 co-aligned camera-light shading optimization (2026-12-01)
+
+The enhanced renderer's default `camera-source-preview` keeps the dynamic point
+source at the current camera position for P2/P5 and at the camera origin for
+camera-space P1/P3/P4/P8. For an opaque receiver with the point source exactly
+at the camera, the light and view directions are the same. The raster lighting
+kernel now detects that exact co-location once while preparing the frame,
+normalizes the shared direction once while also obtaining its distance, and
+uses the identities `L = V = H`, `N dot L = N dot V`, and `V dot H = 1` in a
+specialized prepared GGX evaluation. Other light types and non-coincident
+point/spot lights continue through the general BRDF path. This preserves the
+camera-source lighting model; it does not change the exact DOS renderer.
+
+The specialization was compared against the scalar GGX oracle over 648
+co-aligned material/normal/direction cases. Maximum absolute RGB error was
+`4.32599495e-07`, below the existing `1e-6` tolerance. The Release build and
+Unit suite completed with 104 passing tests, zero failures, and the expected
+`cpu_renderer.crosscheck` skip because this host does not expose AVX2/YMM.
+
+Three full live P2 runs used the camera-source profile, four workers, and an
+AMD Ryzen 5 3600 (6 cores, 12 logical processors). All reached presentation
+and audio ModPos `0x0B3F`, reported zero fallbacks, renderer-frame gaps,
+zero-shading frames, or audio underruns. Per-frame `raster_wall_ns` P99 was:
+
+| Run | Before specialization (ms) | After specialization (ms) |
+|---|---:|---:|
+| 1 | 20.648 | 19.390 |
+| 2 | 20.738 | 19.730 |
+| 3 | 20.650 | 19.114 |
+| Median | 20.650 | 19.390 |
+
+The median raster-stage P99 reduction is 6.1%. At the repeatedly expensive
+P2 timeline positions `0x0704` and `0x0730`, the median per-frame raster P99
+fell from 20.818 to 19.533 ms and from 21.055 to 19.659 ms, respectively.
+The full presentation P99 did not show a corresponding end-to-end improvement:
+the three before runs were 14.836, 19.066, and 15.982 ms; the three after runs
+were 16.135, 21.977, and 16.020 ms. Therefore this is recorded as a measured
+raster-stage improvement only; P2 full-scene frame pacing remains unqualified
+against 16.667 ms.
+
+The before captures are under
+`port/build/p2-camera-source-live-final-20261201/` and
+`port/build/p2-camera-source-repeat-post-normal-20261201/`. The after captures
+are under `port/build/p2-camera-coincident-optimization-20261201/`. The Release
+executable SHA-256 changed from
+`cbb06d1a9344bb430259f98c4f3dc846068e7632428c4cf532608b70a9fff7cc` to
+`159f2bb7564a7248c9d4fdc43ba03ab405a041bbb05b4a8b7e0d499d408e16eb`. Other
+CPU classes, more scene content, visual art approval, and endpoint-audible
+synchronization remain open.
+

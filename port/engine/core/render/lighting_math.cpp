@@ -260,18 +260,34 @@ MathResult prepareCookTorranceGgx(const BrdfMaterial& material,
 
 MathResult makeUnitDirection(Vec3d direction,
                              UnitVec3d& output) noexcept {
+    double length = 0.0;
+    return makeUnitDirectionWithLength(direction, output, length);
+}
+
+MathResult makeUnitDirectionWithLength(Vec3d direction,
+                                       UnitVec3d& output,
+                                       double& length) noexcept {
     output = {};
-    Vec3d normalizedDirection{};
-    const MathResult result = normalize(direction, normalizedDirection);
-    if (result != MathResult::Success) return result;
-    output = {normalizedDirection};
+    length = 0.0;
+    if (!finite(direction)) return MathResult::NonFinite;
+    const double magnitude =
+        std::hypot(direction.x, direction.y, direction.z);
+    if (!finite(magnitude)) return MathResult::NonFinite;
+    if (!(magnitude > 0.0)) return MathResult::DegenerateDirection;
+    output = {direction.x / magnitude,
+              direction.y / magnitude,
+              direction.z / magnitude};
+    length = magnitude;
     return MathResult::Success;
 }
 
-MathResult evaluateCookTorranceGgxPrepared(
+namespace {
+
+MathResult evaluateCookTorranceGgxPreparedCore(
     const PreparedGgxMaterial& material, const Rgbd& baseColorLinear,
     Vec3d normal, UnitVec3d unitLightDirection, Vec3d viewDirection,
-    Rgbd& output, double* normalLightCosineOutput) noexcept {
+    const UnitVec3d* coAlignedUnitViewDirection, Rgbd& output,
+    double* normalLightCosineOutput) noexcept {
     output = {};
     if (normalLightCosineOutput) *normalLightCosineOutput = 0.0;
     if (!unitRange(baseColorLinear))
@@ -280,7 +296,9 @@ MathResult evaluateCookTorranceGgxPrepared(
     if (!finite(material.metallic) || !finite(material.alpha) ||
         !finite(material.alpha_squared) || !finite(material.dielectric_f0) ||
         !finite(normal) || !finite(unitLightDirection.value) ||
-        !finite(viewDirection))
+        (!coAlignedUnitViewDirection && !finite(viewDirection)) ||
+        (coAlignedUnitViewDirection &&
+         !finite(coAlignedUnitViewDirection->value)))
         return MathResult::NonFinite;
     if (material.metallic < 0.0 || material.metallic > 1.0 ||
         material.alpha < kMinimumGgxAlpha || material.alpha > 1.0 ||
@@ -289,24 +307,30 @@ MathResult evaluateCookTorranceGgxPrepared(
         return MathResult::OutOfRange;
 
     const double normalLengthSquared = dot(normal, normal);
-    const double viewLengthSquared = dot(viewDirection, viewDirection);
+    const Vec3d& viewInput = coAlignedUnitViewDirection
+        ? coAlignedUnitViewDirection->value : viewDirection;
+    const double viewLengthSquared = dot(viewInput, viewInput);
     if (!finite(normalLengthSquared) || !finite(viewLengthSquared))
         return MathResult::OutOfRange;
     if (!(normalLengthSquared > 0.0) || !(viewLengthSquared > 0.0))
         return MathResult::DegenerateDirection;
     const double inverseNormalLength =
         reciprocalSquareRootPositive(normalLengthSquared);
-    const double inverseViewLength =
-        reciprocalSquareRootPositive(viewLengthSquared);
+    const double inverseViewLength = coAlignedUnitViewDirection
+        ? 1.0 : reciprocalSquareRootPositive(viewLengthSquared);
     const Vec3d n{normal.x * inverseNormalLength,
                   normal.y * inverseNormalLength,
                   normal.z * inverseNormalLength};
-    const Vec3d v{viewDirection.x * inverseViewLength,
-                  viewDirection.y * inverseViewLength,
-                  viewDirection.z * inverseViewLength};
+    const Vec3d v = coAlignedUnitViewDirection
+        ? coAlignedUnitViewDirection->value
+        : Vec3d{viewDirection.x * inverseViewLength,
+                viewDirection.y * inverseViewLength,
+                viewDirection.z * inverseViewLength};
     const Vec3d& light = unitLightDirection.value;
-    const double normalLightCosine = dot(n, light);
-    const double normalViewCosine = dot(n, v);
+    const double normalLightCosine = coAlignedUnitViewDirection
+        ? dot(n, v) : dot(n, light);
+    const double normalViewCosine = coAlignedUnitViewDirection
+        ? normalLightCosine : dot(n, v);
     if (normalLightCosineOutput)
         *normalLightCosineOutput = std::max(normalLightCosine, 0.0);
     if (!(normalLightCosine > 0.0) || !(normalViewCosine > 0.0))
@@ -314,19 +338,24 @@ MathResult evaluateCookTorranceGgxPrepared(
 
     // For normalized L and V, H = normalize(L + V). These scalar identities
     // avoid constructing and normalizing a third vector in the pixel kernel.
-    const double viewLightCosine = std::clamp(
-        dot(v, light), -1.0, 1.0);
-    const double halfLengthSquared = 2.0 * (1.0 + viewLightCosine);
-    if (!(halfLengthSquared > 0.0))
-        return MathResult::DegenerateDirection;
-    const double inverseHalfLength =
-        reciprocalSquareRootPositive(halfLengthSquared);
-    const double normalHalfCosine = clampUnit(
-        (normalLightCosine + normalViewCosine) * inverseHalfLength);
-    const double viewHalfCosine =
-        reciprocalSquareRootPositive(
+    double normalHalfCosine = 0.0;
+    double viewHalfCosine = 1.0;
+    if (coAlignedUnitViewDirection) {
+        normalHalfCosine = clampUnit(normalViewCosine);
+    } else {
+        const double viewLightCosine = std::clamp(
+            dot(v, light), -1.0, 1.0);
+        const double halfLengthSquared = 2.0 * (1.0 + viewLightCosine);
+        if (!(halfLengthSquared > 0.0))
+            return MathResult::DegenerateDirection;
+        const double inverseHalfLength =
+            reciprocalSquareRootPositive(halfLengthSquared);
+        normalHalfCosine = clampUnit(
+            (normalLightCosine + normalViewCosine) * inverseHalfLength);
+        viewHalfCosine = reciprocalSquareRootPositive(
             2.0 / std::max(1.0 + viewLightCosine,
                            std::numeric_limits<double>::min()));
+    }
 
     const double denominatorBase =
         normalHalfCosine * normalHalfCosine *
@@ -374,6 +403,27 @@ MathResult evaluateCookTorranceGgxPrepared(
         return MathResult::OutOfRange;
     }
     return MathResult::Success;
+}
+
+}  // namespace
+
+MathResult evaluateCookTorranceGgxPrepared(
+    const PreparedGgxMaterial& material, const Rgbd& baseColorLinear,
+    Vec3d normal, UnitVec3d unitLightDirection, Vec3d viewDirection,
+    Rgbd& output, double* normalLightCosineOutput) noexcept {
+    return evaluateCookTorranceGgxPreparedCore(
+        material, baseColorLinear, normal, unitLightDirection, viewDirection,
+        nullptr, output, normalLightCosineOutput);
+}
+
+MathResult evaluateCookTorranceGgxPreparedCoAligned(
+    const PreparedGgxMaterial& material, const Rgbd& baseColorLinear,
+    Vec3d normal, UnitVec3d unitLightAndViewDirection, Rgbd& output,
+    double* normalLightCosineOutput) noexcept {
+    return evaluateCookTorranceGgxPreparedCore(
+        material, baseColorLinear, normal, unitLightAndViewDirection,
+        unitLightAndViewDirection.value, &unitLightAndViewDirection, output,
+        normalLightCosineOutput);
 }
 
 MathResult pointSpotAttenuation(double distanceMeters,

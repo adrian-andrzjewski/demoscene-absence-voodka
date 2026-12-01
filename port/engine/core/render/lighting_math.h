@@ -65,10 +65,19 @@ MathResult evaluateCookTorranceGgx(const BrdfMaterial& material,
 MathResult prepareCookTorranceGgx(const BrdfMaterial& material,
                                   PreparedGgxMaterial& output) noexcept;
 MathResult makeUnitDirection(Vec3d direction, UnitVec3d& output) noexcept;
+MathResult makeUnitDirectionWithLength(Vec3d direction,
+                                       UnitVec3d& output,
+                                       double& length) noexcept;
 MathResult evaluateCookTorranceGgxPrepared(
     const PreparedGgxMaterial& material, const Rgbd& baseColorLinear,
     Vec3d normal, UnitVec3d unitLightDirection, Vec3d viewDirection,
     Rgbd& output, double* normalLightCosine = nullptr) noexcept;
+/* Exact co-located point-light/view specialization. The supplied direction
+ * must be a unit vector shared by light and view. */
+MathResult evaluateCookTorranceGgxPreparedCoAligned(
+    const PreparedGgxMaterial& material, const Rgbd& baseColorLinear,
+    Vec3d normal, UnitVec3d unitLightAndViewDirection, Rgbd& output,
+    double* normalLightCosine = nullptr) noexcept;
 
 /* Point/spot geometry term in inverse square meters. Zero range disables the
  * smooth range window. A nonzero range uses max(1-(d/r)^4,0)^2. */
