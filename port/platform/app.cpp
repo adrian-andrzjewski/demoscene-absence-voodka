@@ -55,6 +55,13 @@ constexpr int kWinH = 800;
 constexpr int kFullscreenTargetW = 1920;
 constexpr int kFullscreenTargetH = 1080;
 #if defined(VOODKA_REFERENCE_BUILD)
+constexpr uint64_t kAdaptiveQualityTargetFrameTimeNs =
+    1'000'000'000ull / 60ull;
+constexpr uint32_t kAdaptiveQualityWindowFrames = 16;
+constexpr uint32_t kAdaptiveQualityOverloadWindows = 1;
+constexpr uint32_t kAdaptiveQualityRecoveryWindows = 8;
+constexpr uint32_t kAdaptiveQualityOverloadThresholdPpm = 1'100'000;
+constexpr uint32_t kAdaptiveQualityRatioScalePpm = 1'000'000;
 HWND g_hwnd = nullptr;
 volatile LONG g_shutdownStarted = 0;
 #endif
@@ -317,6 +324,13 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         const std::string enhancedOutput = optionValue("--enhanced-output");
         const std::string lightingProfileOption =
             optionValue("--lighting-profile");
+        const std::string enhancedQualityOption =
+            optionValue("--enhanced-quality");
+        const bool adaptiveQuality = enhancedQualityOption != "fixed";
+        const bool enhancedQualityValid =
+            enhancedQualityOption.empty() ||
+            enhancedQualityOption == "adaptive" ||
+            enhancedQualityOption == "fixed";
         const std::string enhancedInput = optionValue("--enhanced-input");
         const std::string enhancedTransform =
             optionValue("--enhanced-transform");
@@ -334,6 +348,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             vk::logPrint("[app] renderer=exact\n");
             if (!lightingProfileOption.empty())
                 vk::logPrint("[lighting] --lighting-profile requires --renderer enhanced; exact output remains selected\n");
+            if (!enhancedQualityOption.empty())
+                vk::logPrint("[quality] --enhanced-quality requires --renderer enhanced; exact output remains selected\n");
             if (!enhancedOutput.empty() && enhancedOutput != "indexed")
                 vk::logPrint("[app] --enhanced-output requires --renderer enhanced; using indexed output\n");
             if (!postAa.empty() && postAa != "none")
@@ -358,7 +374,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 VK_ENHANCED_POST_FILTER_CONFIG_VERSION_1,
                 VK_ENHANCED_POST_FILTER_NONE, 0};
             uint32_t outputMode = VK_ENHANCED_OUTPUT_INDEXED;
-            bool valid = true;
+            bool valid = enhancedQualityValid;
             uint32_t sceneLightingProfile =
                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW;
             if (!lightingProfileOption.empty()) {
@@ -538,7 +554,12 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 else if (waterFft == "128") waterConfig.fft_resolution = 128;
                 else valid = false;
             }
-            if (valid && vk_enhanced_configure_aa_v1(&aaConfig) &&
+            const uint32_t adaptiveQualityRasterScale =
+                aaConfig.mode == VK_ENHANCED_AA_COVERAGE4 ||
+                        aaConfig.mode == VK_ENHANCED_AA_ADAPTIVE
+                    ? 2u : options.scale;
+            bool configured = valid &&
+                vk_enhanced_configure_aa_v1(&aaConfig) &&
                 vk_enhanced_configure(&options) &&
                 vk_enhanced_set_scene_input_mode_v1(sceneInputMode) &&
                 vk_enhanced_set_scene_transform_mode_v1(
@@ -549,7 +570,28 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 (sceneLightingProfile ==
                          VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED ||
                  vk_enhanced_set_scene_lighting_profile_v1(
-                     sceneLightingProfile))) {
+                     sceneLightingProfile));
+            if (configured && adaptiveQuality &&
+                adaptiveQualityRasterScale > 1) {
+                VoodkaEnhancedQualityControllerSettingsV1
+                    adaptiveQualitySettings{
+                        sizeof(VoodkaEnhancedQualityControllerSettingsV1),
+                        VK_ENHANCED_QUALITY_CONTROLLER_SETTINGS_VERSION_1,
+                        kAdaptiveQualityTargetFrameTimeNs,
+                        kAdaptiveQualityWindowFrames,
+                        kAdaptiveQualityOverloadWindows,
+                        kAdaptiveQualityRecoveryWindows,
+                        kAdaptiveQualityOverloadThresholdPpm,
+                        kAdaptiveQualityRatioScalePpm /
+                            (adaptiveQualityRasterScale *
+                             adaptiveQualityRasterScale),
+                        VK_ENHANCED_QUALITY_ACTION_LOWER_RASTER_SCALE,
+                        {0, 0}};
+                configured =
+                    vk_enhanced_configure_quality_controller_v1(
+                        &adaptiveQualitySettings) != 0;
+            }
+            if (configured) {
                 const char* colorSpaceName =
                     options.color_space == VK_ENHANCED_COLOR_SPACE_COMPATIBILITY
                         ? "compatibility"
@@ -565,7 +607,11 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                     : options.scale == 1 ? "none"
                     : options.scale == 2 ? "ssaa2"
                     : options.scale == 3 ? "ssaa3" : "ssaa4";
-                vk::logPrint("[app] renderer=enhanced%s input=%s transform=%s aa=%s post-aa=%s scale=%u depth=%s filter=%s color-space=%s output=%s workers=%u aa-budget=%u water-reflection=%s water-caustics=%s water-underwater=%s water-fft=%u\n",
+                const char* qualityName = !adaptiveQuality
+                    ? "fixed"
+                    : adaptiveQualityRasterScale > 1
+                        ? "adaptive" : "adaptive-no-lower-tier";
+                vk::logPrint("[app] renderer=enhanced%s input=%s transform=%s aa=%s post-aa=%s scale=%u quality=%s depth=%s filter=%s color-space=%s output=%s workers=%u aa-budget=%u water-reflection=%s water-caustics=%s water-underwater=%s water-fft=%u\n",
                              rendererOption.empty() ? " (startup selection)" : "",
                              sceneInputMode == VK_ENHANCED_SCENE_INPUT_MODE_CAMERA
                                  ? "camera" : "projected",
@@ -576,6 +622,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                              postFilterConfig.mode == VK_ENHANCED_POST_FILTER_FXAA
                                  ? "fxaa" : "none",
                              options.scale,
+                             qualityName,
                              options.zbuffer ? "on" : "off",
                              options.filter == VK_ENHANCED_FILTER_BILINEAR
                                  ? "bilinear" : "nearest",

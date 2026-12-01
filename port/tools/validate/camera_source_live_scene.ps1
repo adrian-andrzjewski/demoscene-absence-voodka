@@ -8,6 +8,11 @@ param(
     [string]$OutputDirectory,
     [ValidateRange(1, 8)]
     [int]$Workers = 4,
+    [ValidateRange(1, 4)]
+    [int]$Scale = 1,
+    [ValidateSet("fixed", "adaptive")]
+    [string]$Quality = "fixed",
+    [switch]$RequireScaleReduction,
     [ValidateRange(30, 240)]
     [int]$TimeoutSeconds = 180,
     [switch]$CompareExactControl
@@ -15,6 +20,11 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+if ($RequireScaleReduction -and
+    ($Quality -ne "adaptive" -or $Scale -le 1)) {
+    throw "-RequireScaleReduction needs -Quality adaptive and -Scale above 1"
+}
 
 $validationModule = Join-Path $PSScriptRoot "p2_lighting_profile_validation.psm1"
 Import-Module -Name $validationModule -Force
@@ -231,12 +241,13 @@ $arguments = @(
     "--record-exit-through-modpos",
     ("--auto-close-ms={0}" -f ($TimeoutSeconds * 1000)),
     "--renderer=enhanced",
-    "--enhanced-scale=1",
+    ("--enhanced-scale={0}" -f $Scale),
     "--enhanced-depth=on",
     "--enhanced-filter=bilinear",
     "--enhanced-color-space=linear",
     "--enhanced-output=rgba",
     "--lighting-profile=camera-source-preview",
+    ("--enhanced-quality={0}" -f $Quality),
     ("--enhanced-workers={0}" -f $Workers),
     "--record", $OutputDirectory,
     "--timeline", $timelinePath,
@@ -246,8 +257,8 @@ $argumentLine = ($arguments | ForEach-Object {
     ConvertTo-WindowsArgumentLine ([string]$_)
 }) -join " "
 
-Write-Host ("Running full live {0} camera-source playback through ModPos 0x{1:X4} with audio enabled" -f `
-    $Scene, $sceneConfiguration.ThroughModPos)
+Write-Host ("Running full live {0} camera-source playback through ModPos 0x{1:X4} with audio enabled (scale {2}, {3} quality, {4} workers)" -f `
+    $Scene, $sceneConfiguration.ThroughModPos, $Scale, $Quality, $Workers)
 $process = Start-Process -FilePath $Executable -ArgumentList $argumentLine `
     -WorkingDirectory (Split-Path -Parent $Executable) -PassThru -ErrorAction Stop
 if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
@@ -286,6 +297,27 @@ $audioUnderruns = [uint64]$Matches[2]
 $audioMarkers = [uint64]$Matches[3]
 if ($audioDeviceFrames -eq 0 -or $audioUnderruns -ne 0) {
     throw "Audio produced no device frames or reported underruns"
+}
+$qualityTransitionMatches = [regex]::Matches(
+    $logText,
+    '\[quality\] transition=(degrade|recover) frame=([0-9]+) p95-us=([0-9]+) level=([0-9]+)/([0-9]+) actions=0x([0-9a-fA-F]+) applied-scale=([0-9]+) next-scale=([0-9]+)')
+$qualityTransitionEvents = @($qualityTransitionMatches | ForEach-Object {
+    [pscustomobject]@{
+        transition = $_.Groups[1].Value
+        frame = [uint64]$_.Groups[2].Value
+        window_p95_us = [uint64]$_.Groups[3].Value
+        quality_level = [uint32]$_.Groups[4].Value
+        quality_level_count = [uint32]$_.Groups[5].Value
+        active_actions = [Convert]::ToUInt32($_.Groups[6].Value, 16)
+        applied_scale = [uint32]$_.Groups[7].Value
+        next_scale = [uint32]$_.Groups[8].Value
+    }
+})
+if ($RequireScaleReduction -and
+    -not @($qualityTransitionEvents | Where-Object {
+        $_.next_scale -lt $Scale
+    }).Count) {
+    throw "Adaptive quality did not lower raster scale during $Scene playback"
 }
 
 $framesPath = Join-Path $OutputDirectory "frames.raw"
@@ -444,6 +476,8 @@ $summary = [ordered]@{
     scene_slug = $sceneConfiguration.Slug
     lighting_profile = "camera-source-preview"
     playback = "live-paced-audio-enabled"
+    selected_quality = $Quality
+    selected_scale = $Scale
     cpu_name = $cpuName
     physical_cores = $physicalCores
     logical_processors = $logicalProcessors
@@ -470,6 +504,8 @@ $summary = [ordered]@{
     exact_control_audio_terminal_matches = $exactControlAudioTerminalMatches
     exact_control_audio_device_frames = $exactControlAudioDeviceFrames
     exact_control_audio_underruns = $exactControlAudioUnderruns
+    quality_transition_count = $qualityTransitionEvents.Count
+    quality_transition_events = @($qualityTransitionEvents)
     audio_timeline_terminal_modpos = "0x$($audioTimelineTerminalModPos.ToString('X4'))"
     audio_timeline_reaches_scene_terminal =
         $audioTimelineTerminalModPos -ge $sceneConfiguration.ThroughModPos

@@ -6,6 +6,7 @@
 - **Compatibility boundary:** the DOS renderer and shipped exact VOODKA product remain unchanged. New physically based lighting belongs to the enhanced/reference path.
 - **Current milestone:** L0-L14 are implemented in the opt-in enhanced/reference renderer; L15 scene integration is active. The enhanced renderer now defaults to the unified `camera-source-preview` profile when selected, routing all six 3D scenes through a camera-position point source: camera-space meshes place it at camera origin, and P2/P5 world adapters use the current world camera coordinates. `--lighting-profile=disabled` preserves the previous unlit enhanced mode; exact and shipped classic rendering remain unchanged. Full live playback reached each pinned presentation endpoint for P1-P5 on one Ryzen 5 3600 host, with four workers, lit enhanced frames, zero renderer fallback, and zero audio underruns. In a paired P8 run, current exact and camera-source Reference modes both presented through `0x2706` and both audio timelines reached `0x2709`; this matches current exact-mode behavior but remains two rows short of the historical pinned presentation endpoint `0x2708`. The historical capture used a different audio backend, so exact production parity remains open. Same-run event-trace replay now reproduces every selected P1-P8 exact capture range byte-for-byte, while comparisons against historical full-scene baselines remain open. Three repeated full live P5 runs measured overall presentation p99 of 42.921–42.926 ms; the paired current exact control measured 42.917 ms. The repeated tail clusters on compatibility presentations, while consecutive new-renderer frame p99 was 15.111–16.960 ms. A co-aligned camera-light GGX specialization reduced median P2 raster-stage p99 by 6.1% across three runs, but did not establish a whole-frame improvement; see §12.28. No 60 Hz qualification is claimed. Visual sign-off, historical full-scene baseline comparisons, endpoint-audible synchronization, and target-class performance qualification remain incomplete. Temporal history is a synthetic pilot and does not currently reduce per-frame shading or shadow-query work.
 - **Latest worker-scaling evidence:** On one Ryzen 5 3600, P2 at eight workers had presentation p99 of 14.699–16.269 ms across three full runs; one and two workers were slower. P5 at eight workers still had scene-wide p99 of 42.919–42.936 ms, while new lit frames stayed at 14.416–14.447 ms p99 because 111 of 112 long gaps per run were compatibility presentations. These single-host measurements do not qualify other CPU classes; see §12.29.
+- **Latest adaptive P2 playback:** With eight workers and scale-2 startup, three adaptive runs each lowered to scale 1 after the first 16-frame P95 window; presentation p99 was 21.100–21.238 ms. A fixed scale-2 run on the same build measured 36.781 ms p99. All four reached ModPos `0x0B3F` with zero renderer fallbacks and audio underruns. Adaptive mode reduced the observed tail on this host, but p99 remains above the 16.667 ms target and this is not a cross-CPU claim; see §12.31.
 - **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and paired exact/profile P8 playback plus a mid-scene checkpoint on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, art review, or endpoint-audible qualification.
 
 ## 0. Current implementation status
@@ -2194,4 +2195,70 @@ This establishes current-host build and regression coverage, including the
 exact/classic scene routes and audio integration. It does not substitute for
 the still-open lower-core and cross-CPU timing qualification, AVX2 execution,
 scene-art approval, or endpoint-audible synchronization gates.
+
+### 12.31 L15 camera-source default, adaptive quality, and full Release validation (2026-12-01)
+
+The enhanced Reference host now defaults to both the unified
+`camera-source-preview` lighting profile and adaptive frame quality. The
+camera point source is at camera origin for P1/P3/P4/P8 and follows the current
+world camera coordinates for P2/P5. Ambient irradiance remains fill; the
+camera API has no orientation basis, so these sources are omnidirectional.
+`--lighting-profile=disabled` selects unlit enhanced rendering, and
+`--enhanced-quality=fixed` disables adaptive scale changes. The assembly-only
+`VOODKA.exe` and `--renderer=exact` are unchanged.
+
+Adaptive quality targets 60 Hz with fixed 16-frame P95 windows. One window
+above 110% of the target lowers the following frame to raster scale 1 and
+disables the configured AA mode. Recovery requires eight windows below a
+scale-adjusted threshold. The controller applies only a single coarse runtime
+action; it does not offer intermediate scale tiers or guarantee that all
+presentation intervals meet the target. At scale 1 the host reports
+`adaptive-no-lower-tier` and does not configure the controller.
+
+A short P1 launch without either a lighting-profile or quality option logged
+`profile=camera-source-preview` and `quality=adaptive`, completed successfully,
+and recorded output. This verifies app defaults and dispatch. The P2 full-live
+checks used the same Release executable on an AMD Ryzen 5 3600 (6 cores, 12
+logical processors) at eight workers. Three adaptive scale-2 runs each
+degraded after the first 16-frame window, whose P95 was 30.078–32.747 ms. All
+three reached presentation and audio ModPos `0x0B3F`, with 3,402–3,409 lit
+frames, zero renderer fallbacks, zero renderer-frame gaps, zero zero-shading
+frames, and zero audio underruns. Their presentation p50/p95/p99 were:
+
+| Adaptive run | P50 (ms) | P95 (ms) | P99 (ms) | Quality transition |
+|---|---:|---:|---:|---|
+| 1 | 14.283 | 14.377 | 21.100 | One degrade at frame 16; window P95 32.747 ms |
+| 2 | 14.283 | 14.381 | 21.238 | One degrade at frame 16; window P95 30.078 ms |
+| 3 | 14.282 | 14.377 | 21.152 | One degrade at frame 16; window P95 30.680 ms |
+
+One matched fixed-quality scale-2 run on the same executable also reached
+`0x0B3F`, with zero fallback, frame gaps, zero-shading frames, or audio
+underruns. It made no quality transitions and measured p50/p95/p99 of
+24.965/32.250/36.781 ms. The three prior fixed scale-2 runs on the preceding
+build measured p99 36.494–37.052 ms. These measurements show a lower observed
+P2 tail after adaptive scale reduction on this host; only one fixed run used
+the new CLI, and live playback variability plus the single CPU class prevent
+a general performance claim. The adaptive p99 remains above 16.667 ms.
+
+The P2 diagnostic captures are under
+`port/build/p2-camera-adaptive-scale-20261201/run-02-fixed-policy/`,
+`run-03/`, `run-05/`, and `run-06-fixed/`. Captures show the P2 scene rendering
+and changing over playback; they are not art approval or historical image
+parity. The short default smoke capture is under
+`port/build/camera-source-default-smoke-20261201/`. The Release executable
+SHA-256 for the adaptive and fixed live checks is
+`538d37d771b179147f7277c1714b8c29599dc512b0a1da6705e895224a391e74`.
+
+After these changes, `port/build.ps1 -Config Release -Test` ran 105 Unit tests:
+104 passed, one AVX2/YMM-gated test skipped, and zero failed. The subsequent full
+Release `-TestSuite All` run passed 206 tests: 203 passed, three skipped, zero
+failed. All 88 Integration-labeled checks passed, including exact/reference
+P1–P8 routes, P2/P5 enhanced playback, live WASAPI stress and long-run cases,
+and the 115.86-second enhanced-renderer performance test. Skips were
+`cpu_renderer.crosscheck` and `cpu_renderer.performance` because AVX2 with
+enabled Windows YMM state was unavailable, and `pal.repro` because archival
+P3/P4/P8 OMF inputs are absent. This validates current-host integration and
+preservation of the exact route; it does not close visual approval,
+historical full-scene image comparison, endpoint-audible synchronization,
+AVX2 SIMD execution, or p95/p99 qualification on other CPU classes.
 

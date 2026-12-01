@@ -45,6 +45,7 @@ Use `--renderer=exact` to opt out, or set `--renderer=enhanced` explicitly.
 | `--enhanced-input` | `camera`, `projected` | `camera` | Select the camera-space clip/project contract or the previous projected input for P1/P3/P4/P8. P2/P5 and indexed scenes are unaffected. |
 | `--enhanced-transform` | `floating`, `legacy` | `floating` | Select the shared double-precision scene transform or the previous integer/fixed-point transform for camera-input P1/P3/P4/P8. The option has no effect with `--enhanced-input=projected`; P2/P5 use their own transform path. |
 | `--enhanced-scale` | `1` to `4` | `2` | Internal supersampling scale before palette-aware resolve. |
+| `--enhanced-quality` | `adaptive`, `fixed` | `adaptive` | Enable or disable the enhanced renderer's frame-time controller. Adaptive mode can lower the raster scale to 1; `fixed` keeps the configured scale and AA mode. Requires `--renderer=enhanced`. |
 | `--enhanced-depth` | `on`, `off` | `on` | Enable inverse-depth testing for world-space triangles; projected scene adapters retain painter ordering. |
 | `--enhanced-filter` | `nearest`, `bilinear` | `bilinear` | Select the inherited indexed texture filter. P3's palette-index sum is always nearest-sampled. |
 | `--enhanced-workers` | `0` to `8` | `0` | Total worker count; `0` selects up to eight available CPUs and `1` runs serially. |
@@ -62,6 +63,19 @@ that leave `color_space` at zero retain compatibility behavior. Exact mode
 bypasses enhanced rendering options. When `--aa` is explicit, any supplied
 `--enhanced-scale` must match the selected mode: scale 1 for `none`,
 `coverage4`, and `adaptive`, or scale 2/4 for the corresponding SSAA mode.
+
+The Reference host enables the quality controller by default when the initial
+raster scale is above 1. It observes 16-rendered-frame P95 windows against a
+60 Hz target, lowers quality after one window above 110% of that target, and
+requires eight windows below a scale-adjusted recovery threshold before
+restoring the configured raster scale. Its current runtime action is coarse:
+it disables the AA mode and moves directly to raster scale 1. At scale 1 there
+is no lower runtime tier. Pass `--enhanced-quality=fixed` to keep the selected
+scale and AA mode throughout the run. `--renderer=exact` does not use this
+controller. This frame-time setting is separate from `--aa=adaptive`, which
+controls bounded sample refinement. Adaptive quality is a frame-time
+guardrail, not a frame-rate guarantee; see the full P2 live measurements in
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md`](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1231-l15-camera-source-default-adaptive-quality-and-full-release-validation-2026-12-01).
 
 ### P2 daylight preview profile
 

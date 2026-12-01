@@ -1,6 +1,9 @@
 // Optional C++ tiled renderer used by VOODKA_REFERENCE when explicitly
 // selected. The shipped VOODKA target keeps the exact assembly renderer.
 #include "enhanced_renderer.h"
+#if defined(VOODKA_REFERENCE_BUILD)
+#include "log.h"
+#endif
 #include "enhanced_palette_quantizer.h"
 #include "demo_compatibility_abi.h"
 #include "aa_post_filter.h"
@@ -4309,8 +4312,38 @@ public:
                 testQualityFrameTimeNs_ = 0;
             }
 #endif
-            qualityController_.observe(measuredFrameTimeNs);
+            const bool qualityTransitioned =
+                qualityController_.observe(measuredFrameTimeNs);
             publishQualityControllerStats(measuredFrameTimeNs);
+            if (qualityTransitioned) {
+                const qualityController::Stats& policyStats =
+                    qualityController_.stats();
+                const bool lowerRasterScaleActive =
+                    (policyStats.active_actions &
+                     qualityController::kActionLowerRasterScale) != 0;
+                const uint32_t restoredRasterScale =
+                    aaConfig_.mode == VK_ENHANCED_AA_COVERAGE4 ||
+                            aaConfig_.mode == VK_ENHANCED_AA_ADAPTIVE
+                        ? 2u : options_.scale;
+                const uint32_t nextRasterScale = lowerRasterScaleActive
+                    ? 1u : restoredRasterScale;
+#if defined(VOODKA_REFERENCE_BUILD)
+                vk::logPrint(
+                    "[quality] transition=%s frame=%llu p95-us=%llu "
+                    "level=%u/%u actions=0x%08x applied-scale=%u "
+                    "next-scale=%u\n",
+                    policyStats.last_transition ==
+                            qualityController::TransitionReason::OverBudget
+                        ? "degrade" : "recover",
+                    static_cast<unsigned long long>(
+                        lastQualityControllerStats_.frame_id),
+                    static_cast<unsigned long long>(
+                        policyStats.window_p95_ns / 1000u),
+                    policyStats.quality_level,
+                    policyStats.quality_level_count,
+                    policyStats.active_actions, rasterScale_, nextRasterScale);
+#endif
+            }
         }
         if (statsEnabled_) {
             frameStats_.frame_id = ++renderFrameSerial_;
