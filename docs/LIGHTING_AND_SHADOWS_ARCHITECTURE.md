@@ -4,7 +4,7 @@
 - **Review date:** 2026-12-01.
 - **Scope:** optional enhanced CPU renderer and future reusable software-rendering core.
 - **Compatibility boundary:** the DOS renderer and shipped exact VOODKA product remain unchanged. New physically based lighting belongs to the enhanced/reference path.
-- **Current milestone:** L0-L14 are implemented in the opt-in enhanced/reference renderer; L15 scene integration is active. The enhanced renderer now defaults to the unified `camera-source-preview` profile when selected, routing all six 3D scenes through a camera-position point source: camera-space meshes place it at camera origin, and P2/P5 world adapters use the current world camera coordinates. `--lighting-profile=disabled` preserves the previous unlit enhanced mode; exact and shipped classic rendering remain unchanged. Full live playback reached each pinned presentation endpoint for P1-P5 on one Ryzen 5 3600 host, with four workers, lit enhanced frames, zero renderer fallback, and zero audio underruns. In a paired P8 run, current exact and camera-source Reference modes both presented through `0x2706` and both audio timelines reached `0x2709`; this matches current exact-mode behavior but remains two rows short of the historical pinned presentation endpoint `0x2708`. The historical capture used a different audio backend, so exact production parity remains open. Same-run event-trace replay now reproduces every selected P1-P8 exact capture range byte-for-byte, while comparisons against historical full-scene baselines remain open. P5 had a 42.920 ms p99 presentation interval in its latest single run, so no frame-time qualification is claimed. Visual sign-off, repeated timing measurements, endpoint-audible synchronization, and target-class performance qualification remain incomplete. Temporal history is a synthetic pilot and does not currently reduce per-frame shading or shadow-query work.
+- **Current milestone:** L0-L14 are implemented in the opt-in enhanced/reference renderer; L15 scene integration is active. The enhanced renderer now defaults to the unified `camera-source-preview` profile when selected, routing all six 3D scenes through a camera-position point source: camera-space meshes place it at camera origin, and P2/P5 world adapters use the current world camera coordinates. `--lighting-profile=disabled` preserves the previous unlit enhanced mode; exact and shipped classic rendering remain unchanged. Full live playback reached each pinned presentation endpoint for P1-P5 on one Ryzen 5 3600 host, with four workers, lit enhanced frames, zero renderer fallback, and zero audio underruns. In a paired P8 run, current exact and camera-source Reference modes both presented through `0x2706` and both audio timelines reached `0x2709`; this matches current exact-mode behavior but remains two rows short of the historical pinned presentation endpoint `0x2708`. The historical capture used a different audio backend, so exact production parity remains open. Same-run event-trace replay now reproduces every selected P1-P8 exact capture range byte-for-byte, while comparisons against historical full-scene baselines remain open. Three repeated full live P5 runs measured overall presentation p99 of 42.921–42.926 ms; the paired current exact control measured 42.917 ms. The repeated tail clusters on compatibility presentations, while consecutive new-renderer frame p99 was 15.111–16.960 ms. The scene-wide p99 is not a lighting-only metric and no 60 Hz qualification is claimed; see §12.27. Visual sign-off, repeated timing measurements, endpoint-audible synchronization, and target-class performance qualification remain incomplete. Temporal history is a synthetic pilot and does not currently reduce per-frame shading or shadow-query work.
 - **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and paired exact/profile P8 playback plus a mid-scene checkpoint on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, art review, or endpoint-audible qualification.
 
 ## 0. Current implementation status
@@ -2032,4 +2032,46 @@ frames, and the P8 end card. These captures confirm image production and
 scene-specific output, not final scene-art approval. Repeated timing sweeps,
 cross-CPU qualification, endpoint-audible synchronization, and historical
 full-scene baseline comparison remain open.
+
+### 12.27 L15 repeated P5 timing and exact-route attribution (2026-12-01)
+
+To investigate the 42.920 ms P5 full-playback p99 in §12.25, three additional
+live camera-source runs used the same Release executable, Ryzen 5 3600, and
+four-worker configuration. All three reached presentation and audio ModPos
+`0x1B3F`; each reported 2,623 lit renderer frames, four effective workers,
+zero renderer fallbacks, zero frame-ID gaps, zero zero-shading frames, and zero
+audio underruns.
+
+| Run | Overall presentation p50 / p95 / p99 (ms) | Consecutive new-renderer-frame p99 (ms) | Intervals >=30 ms: compatibility / new renderer |
+|---|---:|---:|---:|
+| 1 | 14.283 / 14.713 / 42.921 | 15.111 | 111 / 1 |
+| 2 | 14.280 / 15.285 / 42.926 | 16.960 | 111 / 2 |
+| 3 | 14.282 / 14.845 / 42.925 | 15.355 | 111 / 1 |
+
+The 111 repeated long intervals in each run landed on compatibility
+presentations with no new enhanced renderer frame, zero prepared primitives,
+and zero raster/resolve work. One or two other long intervals per run include
+the first new-renderer event after scene startup and, in run 2, one isolated
+new-renderer interval. The consecutive new-renderer-frame p99 excludes the
+common compatibility cadence and remained 15.111–16.960 ms. The full-scene
+presentation p99 still misses a 16.667 ms target and remains unqualified.
+
+A same-host paired exact-control run reproduced the same pattern. Exact mode
+had 3,417 presentations with p50/p95/p99 of 14.281/14.397/42.917 ms and 112
+intervals at or above 30 ms. Its camera-source pair had 3,416 presentations,
+p50/p95/p99 of 14.284/14.493/42.915 ms, and 112 intervals at or above 30 ms;
+111 of these were compatibility presentations. The exact and lit runs matched
+their presentation ModPos endpoints at `0x1B3F` and audio timeline endpoint at
+`0x1B3F`; each reported zero underruns. Device-frame totals were 2,245,572 for
+exact and 2,245,131 for camera-source, so endpoint-audible synchronization is
+not inferred. This supports that the repeated 42.9 ms scene-wide tail is not
+specific to camera-source shading; the exact renderer remains unchanged.
+
+The three repeat captures and the paired exact-control capture are under
+`port/build/p5-camera-source-repeat-post-normal-20261201/`. All used Release
+executable SHA-256
+`cbb06d1a9344bb430259f98c4f3dc846068e7632428c4cf532608b70a9fff7cc`. The
+results separate the lit geometry cadence from the compatibility presentation
+tail but do not close repeated target-class timing qualification, frame pacing
+for compatibility routes, or scene-art approval.
 

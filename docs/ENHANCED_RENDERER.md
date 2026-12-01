@@ -174,6 +174,8 @@ RGBA images are captured from the CPU render target before D3D upload; the
 host's D3D readback is not a valid CPU-render image oracle. The current
 worker-matrix captures, bounded benchmarks, and full live exact-control check
 are recorded in [the lighting and shadow architecture, §12.25](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1225-l15-camera-source-default-two-sided-shading-and-world-scale-tuning).
+Repeated full-live P5 timings and exact-route attribution are recorded in
+[§12.27](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1227-l15-repeated-p5-timing-and-exact-route-attribution-2026-12-01).
 
 Validate the complete P5 scene with live pacing and WASAPI audio using:
 
