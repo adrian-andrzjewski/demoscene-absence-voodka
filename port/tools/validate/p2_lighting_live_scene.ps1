@@ -9,6 +9,7 @@ param(
     [string]$Quality = "default",
     [switch]$RequireLightingRateAction,
     [switch]$RequireLightingRateReuse,
+    [switch]$TimingOnly,
     [string]$Executable,
     [string]$OutputDirectory,
     [ValidateRange(1, 8)]
@@ -63,6 +64,9 @@ if ($RequireLightingRateReuse -and
     ($DisableLighting -or $Quality -ne "adaptive")) {
     throw "-RequireLightingRateReuse requires lit adaptive playback"
 }
+if ($TimingOnly -and $RequireLightingRateReuse) {
+    throw "-RequireLightingRateReuse needs per-frame recording; omit -TimingOnly"
+}
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     $stamp = [DateTime]::UtcNow.ToString("yyyyMMdd-HHmmss")
     $OutputDirectory = Join-Path $repoRoot "port\build\$($Scene.ToLowerInvariant())-lighting-live-$stamp"
@@ -84,7 +88,6 @@ $arguments = @(
     "--record-through-modpos=0x$($sceneConfiguration.LastModPos.ToString('X4'))",
     "--record-exit-through-modpos",
     "--auto-close-ms=$($TimeoutSeconds * 1000)",
-    "--record", $OutputDirectory,
     "--timeline", $timelinePath,
     "--renderer=enhanced",
     "--enhanced-scale=1",
@@ -94,6 +97,9 @@ $arguments = @(
     "--enhanced-output=rgba",
     "--enhanced-workers=$Workers"
 )
+if (-not $TimingOnly) {
+    $arguments += "--record", $OutputDirectory
+}
 if (-not $DisableLighting) {
     if (-not $useDefaultLightingProfile) {
         $arguments += "--lighting-profile=$selectedLightingProfile"
@@ -111,7 +117,8 @@ $argumentLine = ($arguments | ForEach-Object {
 }) -join " "
 
 $renderMode = if ($DisableLighting) { "unlit enhanced baseline" } else { "$selectedLightingProfile camera-light profile" }
-Write-Host "Running live $Scene $renderMode quality=$Quality through ModPos 0x$($sceneConfiguration.LastModPos.ToString('X4')) with audio enabled"
+$captureMode = if ($TimingOnly) { "timeline-only" } else { "recorded diagnostic" }
+Write-Host "Running live $Scene $renderMode quality=$Quality mode=$captureMode through ModPos 0x$($sceneConfiguration.LastModPos.ToString('X4')) with audio enabled"
 $process = Start-Process -FilePath $Executable -ArgumentList $argumentLine `
     -WorkingDirectory (Split-Path -Parent $Executable) -PassThru -ErrorAction Stop
 if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
@@ -200,103 +207,123 @@ if ($RequireLightingRateAction -and $lightingRateTransitions.Count -eq 0) {
 
 $framesPath = Join-Path $OutputDirectory "frames.raw"
 $metadataPath = Join-Path $OutputDirectory "frames.csv"
-foreach ($requiredPath in @($framesPath, $metadataPath, $timelinePath)) {
-    if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
-        throw "Live $Scene playback did not produce $(Split-Path -Leaf $requiredPath)"
-    }
-}
-$rawBytes = (Get-Item -LiteralPath $framesPath).Length
-if (($rawBytes % $indexedFrameBytes) -ne 0) {
-    throw "Indexed frame recording contains a partial frame"
-}
-$rawFrameCount = [uint64]($rawBytes / $indexedFrameBytes)
-$frameRows = @(Import-Csv -LiteralPath $metadataPath)
-if ($frameRows.Count -eq 0 -or $frameRows.Count -ne $rawFrameCount) {
-    throw "Frame metadata count does not match the recorded indexed stream"
-}
-$metadataProperties = @($frameRows[0].PSObject.Properties |
-    ForEach-Object { $_.Name })
-if ("lighting_rate_active" -notin $metadataProperties -or
-    "lighting_evaluations" -notin $metadataProperties -or
-    "lighting_reused_samples" -notin $metadataProperties) {
-    throw "Recorded frame metadata does not include lighting-rate counters"
-}
-
+$frameRows = @()
 $minimumModPos = [uint32]::MaxValue
 $maximumModPos = [uint32]0
-$fallbackFrames = [uint64]0
-$unshadedFrames = [uint64]0
-$unshadedPrefixFrames = [uint64]0
-$unshadedAfterLightingFrames = [uint64]0
-$rendererFrameCount = [uint64]0
-$lightingRateActiveFrames = [uint64]0
-$lightingEvaluations = [uint64]0
-$lightingRateActiveEvaluations = [uint64]0
-$fullRateLightingEvaluations = [uint64]0
-$lightingRateReusedSamples = [uint64]0
-$lightingStarted = $false
+$fallbackFrames = $null
+$unshadedFrames = $null
+$unshadedPrefixFrames = $null
+$unshadedAfterLightingFrames = $null
+$rendererFrameCount = $null
+$lightingRateActiveFrames = $null
+$lightingEvaluations = $null
+$lightingRateActiveEvaluations = $null
+$fullRateLightingEvaluations = $null
+$lightingRateReusedSamples = $null
+$effectiveWorkers = $null
 $intervalsUs = [System.Collections.Generic.List[double]]::new()
-$previousQpcUs = $null
-foreach ($row in $frameRows) {
-    $modpos = [uint32]$row.modpos
-    if ($modpos -lt $minimumModPos) { $minimumModPos = $modpos }
-    if ($modpos -gt $maximumModPos) { $maximumModPos = $modpos }
-    if ([uint64]$row.fallback -ne 0) { $fallbackFrames++ }
-    if ([uint64]$row.shaded_samples -eq 0) {
-        $unshadedFrames++
-        if ($lightingStarted) { $unshadedAfterLightingFrames++ }
-        else { $unshadedPrefixFrames++ }
-    } else {
-        $lightingStarted = $true
-    }
-    $qpcUs = [uint64]$row.qpc_us
-    if ($null -ne $previousQpcUs) {
-        if ($qpcUs -le $previousQpcUs) {
-            throw "Recorded presentation QPC values are not strictly increasing"
+
+if (-not $TimingOnly) {
+    foreach ($requiredPath in @($framesPath, $metadataPath)) {
+        if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
+            throw "Live $Scene playback did not produce $(Split-Path -Leaf $requiredPath)"
         }
-        $intervalsUs.Add([double]($qpcUs - $previousQpcUs))
     }
-    $previousQpcUs = $qpcUs
-}
-$renderedFrameGroups = @($frameRows |
-    Where-Object { [uint64]$_.renderer_frame -gt 0 } |
-    Group-Object -Property renderer_frame)
-foreach ($frameGroup in $renderedFrameGroups) {
-    $row = $frameGroup.Group[0]
-    $rendererFrameCount++
-    $frameLightingEvaluations = [uint64]$row.lighting_evaluations
-    $lightingEvaluations += $frameLightingEvaluations
-    if ([uint32]$row.lighting_rate_active -eq 0) {
-        $fullRateLightingEvaluations += $frameLightingEvaluations
-        continue
+    $frameMetricRows = @(Import-Csv -LiteralPath $metadataPath)
+    $rawBytes = (Get-Item -LiteralPath $framesPath).Length
+    if (($rawBytes % $indexedFrameBytes) -ne 0) {
+        throw "Indexed frame recording contains a partial frame"
     }
-    $lightingRateActiveFrames++
-    $lightingRateActiveEvaluations += $frameLightingEvaluations
-    $lightingRateReusedSamples += [uint64]$row.lighting_reused_samples
+    $rawFrameCount = [uint64]($rawBytes / $indexedFrameBytes)
+    if ($frameMetricRows.Count -eq 0 -or
+        $frameMetricRows.Count -ne $rawFrameCount) {
+        throw "Frame metadata count does not match the recorded indexed stream"
+    }
+    $metadataProperties = @($frameMetricRows[0].PSObject.Properties |
+        ForEach-Object { $_.Name })
+    if ("lighting_rate_active" -notin $metadataProperties -or
+        "lighting_evaluations" -notin $metadataProperties -or
+        "lighting_reused_samples" -notin $metadataProperties) {
+        throw "Recorded frame metadata does not include lighting-rate counters"
+    }
+
+    $frameRows = $frameMetricRows
+    $fallbackFrames = [uint64]0
+    $unshadedFrames = [uint64]0
+    $unshadedPrefixFrames = [uint64]0
+    $unshadedAfterLightingFrames = [uint64]0
+    $rendererFrameCount = [uint64]0
+    $lightingRateActiveFrames = [uint64]0
+    $lightingEvaluations = [uint64]0
+    $lightingRateActiveEvaluations = [uint64]0
+    $fullRateLightingEvaluations = [uint64]0
+    $lightingRateReusedSamples = [uint64]0
+    $lightingStarted = $false
+    $previousQpcUs = $null
+    foreach ($row in $frameRows) {
+        $modpos = [uint32]$row.modpos
+        if ($modpos -lt $minimumModPos) { $minimumModPos = $modpos }
+        if ($modpos -gt $maximumModPos) { $maximumModPos = $modpos }
+        if ([uint64]$row.fallback -ne 0) { $fallbackFrames++ }
+        if ([uint64]$row.shaded_samples -eq 0) {
+            $unshadedFrames++
+            if ($lightingStarted) { $unshadedAfterLightingFrames++ }
+            else { $unshadedPrefixFrames++ }
+        } else {
+            $lightingStarted = $true
+        }
+        $qpcUs = [uint64]$row.qpc_us
+        if ($null -ne $previousQpcUs) {
+            if ($qpcUs -le $previousQpcUs) {
+                throw "Recorded presentation QPC values are not strictly increasing"
+            }
+            $intervalsUs.Add([double]($qpcUs - $previousQpcUs))
+        }
+        $previousQpcUs = $qpcUs
+    }
+    $renderedFrameGroups = @($frameRows |
+        Where-Object { [uint64]$_.renderer_frame -gt 0 } |
+        Group-Object -Property renderer_frame)
+    foreach ($frameGroup in $renderedFrameGroups) {
+        $row = $frameGroup.Group[0]
+        $rendererFrameCount++
+        $frameLightingEvaluations = [uint64]$row.lighting_evaluations
+        $lightingEvaluations += $frameLightingEvaluations
+        if ([uint32]$row.lighting_rate_active -eq 0) {
+            $fullRateLightingEvaluations += $frameLightingEvaluations
+            continue
+        }
+        $lightingRateActiveFrames++
+        $lightingRateActiveEvaluations += $frameLightingEvaluations
+        $lightingRateReusedSamples += [uint64]$row.lighting_reused_samples
+    }
+    if ($RequireLightingRateReuse -and $lightingRateReusedSamples -eq 0) {
+        throw "Adaptive playback activated the lighting-rate tier but reused no lighting samples"
+    }
+    if ($minimumModPos -lt $sceneConfiguration.StartModPos -or
+        ($maximumModPos -lt $sceneConfiguration.LastModPos -and
+         $maximumObservedSceneModPos -lt $sceneConfiguration.LastModPos)) {
+        throw "Playback did not reach the $Scene endpoint: captured through 0x$($maximumModPos.ToString('X4')), scene clock through 0x$($maximumObservedSceneModPos.ToString('X4'))"
+    }
+    if ($fallbackFrames -ne 0) {
+        throw "$Scene capture reported $fallbackFrames enhanced-renderer fallback frames"
+    }
+    if (-not $DisableLighting -and
+        (-not $lightingStarted -or $unshadedAfterLightingFrames -ne 0 -or
+         ($Scene -eq "P2" -and $unshadedPrefixFrames -ne 0))) {
+        throw "$Scene capture has no lit geometry, unshaded frames after lighting begins, or an unexpected unshaded prefix"
+    }
+    $effectiveWorkerCounts = @($frameRows | ForEach-Object {
+        [uint32]$_.worker_count
+    } | Sort-Object -Unique)
+    if ($effectiveWorkerCounts.Count -ne 1 -or $effectiveWorkerCounts[0] -eq 0) {
+        throw "P2 capture did not retain one nonzero worker count across the run"
+    }
+    $effectiveWorkers = [uint32]$effectiveWorkerCounts[0]
 }
-if ($RequireLightingRateReuse -and $lightingRateReusedSamples -eq 0) {
-    throw "Adaptive playback activated the lighting-rate tier but reused no lighting samples"
+if (-not (Test-Path -LiteralPath $timelinePath -PathType Leaf)) {
+    throw "Live $Scene playback did not produce timeline.txt"
 }
-if ($minimumModPos -lt $sceneConfiguration.StartModPos -or
-    ($maximumModPos -lt $sceneConfiguration.LastModPos -and
-     $maximumObservedSceneModPos -lt $sceneConfiguration.LastModPos)) {
-    throw "Playback did not reach the $Scene endpoint: captured through 0x$($maximumModPos.ToString('X4')), scene clock through 0x$($maximumObservedSceneModPos.ToString('X4'))"
-}
-if ($fallbackFrames -ne 0) {
-    throw "$Scene capture reported $fallbackFrames enhanced-renderer fallback frames"
-}
-if (-not $DisableLighting -and
-    (-not $lightingStarted -or $unshadedAfterLightingFrames -ne 0 -or
-     ($Scene -eq "P2" -and $unshadedPrefixFrames -ne 0))) {
-    throw "$Scene capture has no lit geometry, unshaded frames after lighting begins, or an unexpected unshaded prefix"
-}
-$effectiveWorkerCounts = @($frameRows | ForEach-Object {
-    [uint32]$_.worker_count
-} | Sort-Object -Unique)
-if ($effectiveWorkerCounts.Count -ne 1 -or $effectiveWorkerCounts[0] -eq 0) {
-    throw "P2 capture did not retain one nonzero worker count across the run"
-}
-$effectiveWorkers = [uint32]$effectiveWorkerCounts[0]
 
 $timelineRows = [System.Collections.Generic.List[object]]::new()
 [uint64]$expectedTimelineFrame = 1
@@ -331,6 +358,42 @@ foreach ($line in [System.IO.File]::ReadLines($timelinePath)) {
     $previousAudioElapsedUs = $audioElapsedUs
 }
 if ($timelineRows.Count -eq 0) { throw "Timeline recording is empty" }
+$sceneTimelineRows = @($timelineRows | Where-Object {
+    $_.ModPos -ge $sceneConfiguration.StartModPos -and
+    $_.ModPos -le $sceneConfiguration.LastModPos
+})
+if ($sceneTimelineRows.Count -eq 0) {
+    throw "Timeline did not include any $Scene frames"
+}
+if ($TimingOnly) {
+    $minimumModPos = [uint32]$sceneTimelineRows[0].ModPos
+    $lastModPosInScene = [uint32]$sceneTimelineRows[0].ModPos
+    foreach ($row in $sceneTimelineRows) {
+        if ($row.ModPos -lt $minimumModPos) {
+            $minimumModPos = [uint32]$row.ModPos
+        }
+        if ($row.ModPos -gt $lastModPosInScene) {
+            $lastModPosInScene = [uint32]$row.ModPos
+        }
+    }
+    $timelineMaximumModPos = [uint32]$timelineRows[$timelineRows.Count - 1].ModPos
+    $maximumModPos = [uint32][Math]::Min(
+        [uint32]$sceneConfiguration.LastModPos,
+        [uint32][Math]::Max($lastModPosInScene, $timelineMaximumModPos))
+    if ($minimumModPos -lt $sceneConfiguration.StartModPos -or
+        ($maximumModPos -lt $sceneConfiguration.LastModPos -and
+         $maximumObservedSceneModPos -lt $sceneConfiguration.LastModPos)) {
+        throw "Playback did not reach the $Scene endpoint: timeline through 0x$($maximumModPos.ToString('X4')), scene clock through 0x$($maximumObservedSceneModPos.ToString('X4'))"
+    }
+    for ($index = 1; $index -lt $sceneTimelineRows.Count; $index++) {
+        $interval = [uint64]$sceneTimelineRows[$index].QpcUs -
+            [uint64]$sceneTimelineRows[$index - 1].QpcUs
+        if ($interval -eq 0) {
+            throw "Timeline-only presentation QPC values are not strictly increasing"
+        }
+        $intervalsUs.Add([double]$interval)
+    }
+}
 
 function Get-NearestRankPercentile([double[]]$Values, [double]$Fraction) {
     if ($Values.Count -eq 0) { return 0.0 }
@@ -342,8 +405,12 @@ function Get-NearestRankPercentile([double[]]$Values, [double]$Fraction) {
 }
 
 $executableSha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
-$framesSha256 = (Get-FileHash -LiteralPath $framesPath -Algorithm SHA256).Hash.ToLowerInvariant()
-$metadataSha256 = (Get-FileHash -LiteralPath $metadataPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$framesSha256 = if (Test-Path -LiteralPath $framesPath -PathType Leaf) {
+    (Get-FileHash -LiteralPath $framesPath -Algorithm SHA256).Hash.ToLowerInvariant()
+} else { $null }
+$metadataSha256 = if (Test-Path -LiteralPath $metadataPath -PathType Leaf) {
+    (Get-FileHash -LiteralPath $metadataPath -Algorithm SHA256).Hash.ToLowerInvariant()
+} else { $null }
 $timelineSha256 = (Get-FileHash -LiteralPath $timelinePath -Algorithm SHA256).Hash.ToLowerInvariant()
 $processors = @(Get-CimInstance -ClassName Win32_Processor)
 $cpuName = if ($processors.Count -gt 0) {
@@ -358,6 +425,7 @@ $summary = [ordered]@{
     lighting_profile = if ($DisableLighting) { "disabled" } else { $selectedLightingProfile }
     light_source = if ($DisableLighting) { "none" } else { "camera-point" }
     quality_mode = $Quality
+    capture_mode = if ($TimingOnly) { "timeline-only-unprofiled" } else { "recorded-diagnostic" }
     enhanced_scale = 1
     quality_transitions = $qualityTransitions
     lighting_rate_action_observed = ($lightingRateTransitions.Count -gt 0)
@@ -376,7 +444,9 @@ $summary = [ordered]@{
     modpos_first = "0x$($minimumModPos.ToString('X4'))"
     modpos_last = "0x$($maximumModPos.ToString('X4'))"
     scene_event_max_modpos = "0x$($maximumObservedSceneModPos.ToString('X4'))"
-    presentations = $frameRows.Count
+    presentations = if ($TimingOnly) {
+        $sceneTimelineRows.Count
+    } else { $frameRows.Count }
     geometry_presentations = $geometryPresentations
     compatibility_presentations = $compatibilityPresentations
     renderer_fallback_presentations = $rendererFallbackPresentations

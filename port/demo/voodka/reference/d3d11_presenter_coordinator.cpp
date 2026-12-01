@@ -419,7 +419,7 @@ void recSetModPosWindow(uint32_t enabled, uint32_t first, uint32_t last,
         logPrint("[rec] filtering presentations to ModPos 0x%x..0x%x\n",
                  first, last);
     if (g_recStopAfterLast)
-        logPrint("[rec] exit after recording the ModPos window\n");
+        logPrint("[rec] exit after leaving the ModPos window\n");
 }
 #endif
 void recClose() {
@@ -441,7 +441,9 @@ static uint64_t fnv1a64(const uint8_t* bytes, size_t length) {
 
 static void recPush(const uint8_t* frame, uint64_t presentationNs) {
 #if defined(VOODKA_REFERENCE_BUILD)
-    if (!g_rec && !g_recMeta && !g_profileMeta) return;
+    if (!g_rec && !g_recMeta && !g_profileMeta &&
+        !(g_recModPosWindow && g_recStopAfterLast))
+        return;
     const uint32_t modpos = currentFrameModPos();
     if (g_recModPosWindow && modpos < g_recModPosFirst)
         return;
@@ -449,6 +451,7 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
         if (g_recStopAfterLast) requestQuit();
         return;
     }
+    if (!g_rec && !g_recMeta && !g_profileMeta) return;
 #else
     if (!g_rec) return;
 #endif
