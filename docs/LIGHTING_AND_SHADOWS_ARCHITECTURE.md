@@ -76,7 +76,7 @@ behavior and are not evidence of a lighting change.
 |---|---|---:|---|
 | P1 | Full live exact-control match through `0x0400` | 1,452 lit live frames | Endpoint metadata/audio matched the exact control; zero frame gaps, fallbacks, and audio underruns. See §12.42. |
 | P2 | Synchronized `0x0400..0x0502` | 474 | Entry and water-transition replay; full-scene enhanced checkpoints remain open. |
-| P3 | Smooth-normal full live run and full event-trace replay through `0x0D3E`, plus aligned unlit replay | 787 lit live frames | Live metadata/audio endpoints match exact control; zero frame-ID gaps, fallbacks, or underruns. The full aligned replay exposes a late-palette mismatch in the enhanced camera-source path; scene-art approval remains blocked on correction. See §§12.43–12.45. |
+| P3 | Smooth-normal full live run and full event-trace replay through `0x0D3E`, plus aligned unlit replay | 787 lit live frames | Live metadata/audio endpoints match exact control; zero frame-ID gaps, fallbacks, or underruns. The full aligned replay exposes a late-palette mismatch in the enhanced camera-source path; scene-art approval remains blocked on correction. See §§12.43–12.46. |
 | P4 | Full live exact-control match through `0x133E`; exact event replay plus active sample | 1,759 lit live frames | `0x0E18` shows the faceted sphere; terminal `0x133E` has no new geometry frame after `0x1200`. See §12.42. |
 | P5 | Synchronized `0x1600..0x1620` | 219 of 222 | Main-world entry and water motion replay; mirror and exit checkpoints remain open. |
 | P6 | Entry window | 0 | Indexed 2D effect, as designed; later phase coverage remains open. |
@@ -3033,3 +3033,33 @@ full live capture and full event replay both completed after the helper change.
 The raw capture, paired images, and JSON summaries are retained under the
 ignored `port/build/lighting-l15-20261201-p3-*-r1/` directories as review
 evidence; they are generated artifacts and are not source deliverables.
+
+### 12.46 L15 late-palette replay safety review and current validation (2026-12-01)
+
+The Release `All` suite was rerun after the late-palette issue was isolated. The
+build succeeded and all 206 registered tests completed: 203 passed, zero
+failed, and three skipped. `cpu_renderer.crosscheck` and
+`cpu_renderer.performance` skipped because AVX2/YMM state is unavailable on
+this host; `pal.repro` skipped because the archival P3/P4/P8 OMF inputs are
+absent. Enhanced P3, P4, and P8 scene smokes passed, as did the exact assembly
+scene captures and `enhanced_renderer.unit`. These results confirm the
+committed baseline remains stable; they do not resolve the late-palette visual
+defect or validate a renderer performance change.
+
+A local attempt to replay scene-specific exact callbacks from
+`preparePresentFrame` failed: P3, P4, and P8 enhanced scene smokes segfaulted.
+Moving callback execution to `endFrame` also failed the same runtime gates.
+The experiment was reverted completely. The failure mechanism remains
+unresolved; these runtime tests do not establish that scene-specific callbacks
+can be replayed safely at either boundary. No new fallback route or callback
+replay remains in the source. The current code and validation status are
+therefore unchanged from §12.45:
+late palette changes can leave retained camera-source geometry colored when
+the exact path resolves the same transition to white. A fix must preserve
+callback lifetime, pass all-scene runtime gates, and demonstrate aligned P3
+fade output before this item can advance.
+
+Repository finalization retained the ignored Release build and P3 capture
+artifacts needed for this validation and review. They are regenerable outputs,
+not tracked source files; the archival source and reference release trees were
+left untouched. No performance claim is derived from this test run.
