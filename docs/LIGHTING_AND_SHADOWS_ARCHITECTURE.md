@@ -3130,8 +3130,10 @@ matched the audio terminal at `0x0400`, and had zero fallback presentations or
 audio underruns. It recorded 1,907 presentations, 1,453 lit frames, and 454
 compatibility-route presentations; its overall presentation interval p50/p95/p99
 was 14.122/15.382/15.896 ms in this single run. Its timeline contained one
-ModPos decrease, which remains a timing observation to investigate. Its capture
-and summary are retained in the ignored
+ModPos decrease, matching the exact control's one decrease: both transition
+from `0x0005` to `0x0002` at startup (enhanced frames 32–33; exact frames
+58–59). This shared startup rewind is not evidence of endpoint-audible sync,
+which remains unqualified. Its capture and summary are retained in the ignored
 `port/build/lighting-l15-20261202-p1-callback-abi-fixed-r2/` directory. The
 current P1/P3/P4/P8 captures establish successful paired playback, not pixel
 parity for arbitrary nonuniform palette transitions. Keep that parity gate,
