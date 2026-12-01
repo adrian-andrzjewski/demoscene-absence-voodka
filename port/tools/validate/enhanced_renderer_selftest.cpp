@@ -3768,6 +3768,7 @@ bool testFilterKernelBackendParity(const std::string& reportDirectory) {
 } // namespace
 
 using voodka::test::enhanced_renderer::g_exactFallbackCalls;
+using voodka::test::enhanced_renderer::g_exactFallbackWriteFrameTarget;
 using voodka::test::enhanced_renderer::g_exactFallbackTarget;
 using voodka::test::enhanced_renderer::g_palette;
 using voodka::test::enhanced_renderer::g_projectedFallbackCalls;
@@ -3790,8 +3791,7 @@ extern "C" void vk_tm_face(VoodkaRenderWorkerContext* worker,
             (static_cast<size_t>(worker->frame->width) *
              worker->frame->height);
         target[(pixel / worker->frame->width) * worker->frame->pitch +
-               pixel % worker->frame->width] =
-            static_cast<uint8_t>((ordinal * 37u + 11u) & 0xffu);
+               pixel % worker->frame->width] = 11;
         return;
     }
     if (g_exactFallbackTarget.pixels &&

@@ -1266,9 +1266,25 @@ public:
                         framePaletteRgb6_.size()) != 0) {
             enhancedFrameReady_ = false;
             rgbaFrameReady_ = false;
-            const bool exactFallbackReady =
-                restoreExactFallbackSnapshot(indexedFrame, rowStride,
-                                              paletteRgb6);
+            bool useIndexedFallbackSnapshot = false;
+            if (isUniformPalette(paletteRgb6)) {
+                std::fill(indexedFallbackSnapshot_.begin(),
+                          indexedFallbackSnapshot_.end(), uint8_t{0});
+                useIndexedFallbackSnapshot = true;
+            } else if (!fallback_) {
+                if (!replayGenericFallbackCommands()) {
+                    retainPendingGenericSprites();
+                    return VK_ENHANCED_PRESENTATION_FALLBACK;
+                }
+                useIndexedFallbackSnapshot = true;
+            }
+            if (!useIndexedFallbackSnapshot && !fallback_) {
+                retainPendingGenericSprites();
+                return VK_ENHANCED_PRESENTATION_FALLBACK;
+            }
+            const bool exactFallbackReady = restoreExactFallbackSnapshot(
+                indexedFrame, rowStride, paletteRgb6,
+                useIndexedFallbackSnapshot);
             cameraGeometryLightingFrameId_ = 0;
             if (!exactFallbackReady) {
                 retainPendingGenericSprites();
@@ -2418,6 +2434,8 @@ public:
 
         frame_ = frame;
         worker_ = worker;
+        paletteFallbackFrameContextValid_ = false;
+        paletteFallbackWorker_ = nullptr;
         additionalProbePixelBudget_ = additionalProbePixelBudget;
         const uint64_t targetAddress = frame->current_target
             ? frame->current_target : frame->backbuffer;
@@ -4744,6 +4762,13 @@ public:
             std::memory_order_relaxed);
         lastShadowMapStats_ = frameShadowMapStats_;
         hasLastShadowMapStats_ = lightingFrameActive_;
+        if (sceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
+            frame && worker) {
+            paletteFallbackFrameContext_ = *frame;
+            paletteFallbackWorker_ = worker;
+            paletteFallbackFrameContextValid_ = true;
+        }
         activeFrame_ = false;
         sceneFrameContractActive_ = false;
         lightingFrameActive_ = false;
@@ -4754,7 +4779,9 @@ public:
         worker_ = nullptr;
         backbuffer_ = nullptr;
         projectedSceneProfile_ = nullptr;
-        commands_.clear();
+        if (sceneLightingProfile_ !=
+            VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW)
+            commands_.clear();
         lightingInputs_.clear();
         lightingSurfaceMaps_.clear();
         prepared_.clear();
@@ -4845,19 +4872,24 @@ private:
 
     bool restoreExactFallbackSnapshot(const uint8_t* indexedFrame,
                                       uint32_t rowStride,
-                                      const uint8_t* paletteRgb6) {
+                                      const uint8_t* paletteRgb6,
+                                      bool copyIndexedSnapshot) {
         constexpr size_t requiredBytes =
             static_cast<size_t>(kLogicalWidth) * kLogicalHeight;
         if (!indexedFrame || rowStride < kLogicalWidth ||
-            !paletteRgb6 || indexedFallbackSnapshot_.size() != requiredBytes ||
+            !paletteRgb6 ||
+            (copyIndexedSnapshot &&
+             indexedFallbackSnapshot_.size() != requiredBytes) ||
             pendingSpriteFailure_)
             return false;
         uint8_t* const target = const_cast<uint8_t*>(indexedFrame);
-        for (uint32_t y = 0; y < kLogicalHeight; ++y)
-            std::memcpy(target + static_cast<size_t>(y) * rowStride,
-                        indexedFallbackSnapshot_.data() +
-                            static_cast<size_t>(y) * kLogicalWidth,
-                        kLogicalWidth);
+        if (copyIndexedSnapshot) {
+            for (uint32_t y = 0; y < kLogicalHeight; ++y)
+                std::memcpy(target + static_cast<size_t>(y) * rowStride,
+                            indexedFallbackSnapshot_.data() +
+                                static_cast<size_t>(y) * kLogicalWidth,
+                            kLogicalWidth);
+        }
 
         if (hasPendingGenericSprites()) {
             constexpr size_t requiredRgbaBytes = requiredBytes * 4u;
@@ -4919,6 +4951,15 @@ private:
             }
         }
         discardPendingLegacySprites();
+        return true;
+    }
+
+    static bool isUniformPalette(const uint8_t* paletteRgb6) {
+        if (!paletteRgb6) return false;
+        for (size_t entry = 1; entry < 256; ++entry) {
+            if (std::memcmp(paletteRgb6, paletteRgb6 + entry * 3u, 3u) != 0)
+                return false;
+        }
         return true;
     }
 
@@ -6566,12 +6607,12 @@ private:
             }
         }
         if (fallback_) {
-            if (!captureExactFallbackCommand(command)) drawExact(command);
+            drawExact(command);
             return;
         }
         if (commands_.size() >= kMaximumCommandCapacity) {
             fallbackAll();
-            if (!captureExactFallbackCommand(command)) drawExact(command);
+            drawExact(command);
             return;
         }
         if (commands_.size() == commands_.capacity()) {
@@ -6582,25 +6623,24 @@ private:
             storage.commands = nextCapacity;
             if (!frameStorageWithinBudget(storage)) {
                 fallbackAll();
-                if (!captureExactFallbackCommand(command)) drawExact(command);
+                drawExact(command);
                 return;
             }
             try {
                 commands_.reserve(nextCapacity);
             } catch (...) {
                 fallbackAll();
-                if (!captureExactFallbackCommand(command)) drawExact(command);
+                drawExact(command);
                 return;
             }
             if (commands_.capacity() > kMaximumCommandCapacity ||
                 !frameStorageWithinBudget(currentFrameStoragePlan())) {
                 fallbackAll();
-                if (!captureExactFallbackCommand(command)) drawExact(command);
+                drawExact(command);
                 return;
             }
         }
         commands_.push_back(command);
-        captureExactFallbackCommand(commands_.back());
     }
 
     void drawExact(const Command& command) {
@@ -6625,14 +6665,20 @@ private:
                 static_cast<uint8_t>(command.pointColor);
     }
 
-    bool captureExactFallbackCommand(const Command& command) {
+    bool replayGenericFallbackCommands() {
         if (sceneLightingProfile_ !=
                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW ||
-            cameraGeometryLightingFrameId_ == 0 || !frame_ || !worker_ ||
+            cameraGeometryLightingFrameId_ == 0 || activeFrame_ ||
+            !paletteFallbackFrameContextValid_ || !paletteFallbackWorker_ ||
+            fallback_ ||
             indexedFallbackSnapshot_.size() !=
                 static_cast<size_t>(kLogicalWidth) * kLogicalHeight)
             return false;
 
+        VoodkaRenderFrameContext* const savedFrame = frame_;
+        VoodkaRenderWorkerContext* const savedWorker = worker_;
+        frame_ = &paletteFallbackFrameContext_;
+        worker_ = paletteFallbackWorker_;
         const uint64_t savedBackbuffer = frame_->backbuffer;
         const uint64_t savedCurrentTarget = frame_->current_target;
         const uint32_t savedPitch = frame_->pitch;
@@ -6647,15 +6693,19 @@ private:
         frame_->flags &= ~VK_RENDER_FLAG_ENHANCED_ACTIVE;
         worker_->frame = frame_;
         backbuffer_ = indexedFallbackSnapshot_.data();
-        Command genericExact = command;
-        genericExact.exactFallback = nullptr;
-        drawExact(genericExact);
+        for (const Command& command : commands_) {
+            Command genericExact = command;
+            genericExact.exactFallback = nullptr;
+            drawExact(genericExact);
+        }
         frame_->backbuffer = savedBackbuffer;
         frame_->current_target = savedCurrentTarget;
         frame_->pitch = savedPitch;
         frame_->flags = savedFlags;
         worker_->frame = savedWorkerFrame;
         backbuffer_ = savedTarget;
+        frame_ = savedFrame;
+        worker_ = savedWorker;
         return true;
     }
 
@@ -12956,6 +13006,9 @@ private:
     uint64_t sceneFrameId_ = 0;
     VoodkaRenderFrameContext* frame_ = nullptr;
     VoodkaRenderWorkerContext* worker_ = nullptr;
+    VoodkaRenderFrameContext paletteFallbackFrameContext_{};
+    VoodkaRenderWorkerContext* paletteFallbackWorker_ = nullptr;
+    bool paletteFallbackFrameContextValid_ = false;
     uint8_t* backbuffer_ = nullptr;
     uint32_t width_ = 0;
     uint32_t height_ = 0;

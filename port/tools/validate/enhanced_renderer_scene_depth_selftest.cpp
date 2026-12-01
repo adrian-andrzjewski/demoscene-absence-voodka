@@ -2085,7 +2085,6 @@ bool testP2ProductionLightingProfileRouting() {
         std::fill_n(surface.pixels + static_cast<size_t>(y) * kPitch,
                     kWidth, 0x7f);
     g_exactFallbackCalls = 0;
-    g_exactFallbackWriteFrameTarget = true;
     const int changedPaletteSceneBegin =
         vk_enhanced_begin_scene_input_frame_v1(
             &surface.frame, surface.worker.get(), &cameraProjection);
@@ -2094,7 +2093,6 @@ bool testP2ProductionLightingProfileRouting() {
                "camera-source late-palette setup",
                "the second camera-source frame failed to begin")) {
         frameReset.end();
-        g_exactFallbackWriteFrameTarget = false;
         return false;
     }
     vk_enhanced_submit_camera_triangle_v3(
@@ -2108,14 +2106,61 @@ bool testP2ProductionLightingProfileRouting() {
     VoodkaEnhancedRgbaFrameV1 changedPaletteRgba{};
     const bool changedPaletteHasRgba =
         vk_enhanced_take_rgba_frame(&changedPaletteRgba) != 0;
-    g_exactFallbackWriteFrameTarget = false;
+    const std::vector<uint8_t> resolvedUniformPalette =
+        surface.logicalPixels();
     if (!check(changedPalettePresentationRoute ==
                        VK_ENHANCED_PRESENTATION_COMPATIBILITY &&
-                   !changedPaletteHasRgba && g_exactFallbackCalls == 1 &&
-                   surface.at(0, 0) == 11 && surface.at(1, 0) == 0x7f &&
+                   !changedPaletteHasRgba && g_exactFallbackCalls == 0 &&
+                   surface.at(0, 0) == 0 && surface.at(1, 0) == 0 &&
+                   std::all_of(resolvedUniformPalette.begin(),
+                               resolvedUniformPalette.end(),
+                               [](uint8_t index) { return index == 0; }) &&
                    surface.guardsIntact(),
                "camera-source late-palette indexed fallback",
-               "a palette transition did not restore the pre-rendered indexed geometry backup")) {
+               "a uniform palette transition did not resolve every indexed pixel to one index")) {
+        setGrayPalette();
+        return false;
+    }
+    setGrayPalette();
+
+    for (uint32_t y = 0; y < kHeight; ++y)
+        std::fill_n(surface.pixels + static_cast<size_t>(y) * kPitch,
+                    kWidth, 0x7f);
+    g_exactFallbackCalls = 0;
+    g_exactFallbackWriteFrameTarget = true;
+    const int changedNonuniformSceneBegin =
+        vk_enhanced_begin_scene_input_frame_v1(
+            &surface.frame, surface.worker.get(), &cameraProjection);
+    frameReset.active = changedNonuniformSceneBegin == 2;
+    if (!check(changedNonuniformSceneBegin == 2,
+               "camera-source nonuniform-palette setup",
+               "the nonuniform palette frame failed to begin")) {
+        frameReset.end();
+        g_exactFallbackWriteFrameTarget = false;
+        setGrayPalette();
+        return false;
+    }
+    vk_enhanced_submit_camera_triangle_v3(
+        surface.worker.get(), &cameraTriangle, &cameraMaterial,
+        &cameraTriangleInput);
+    frameReset.end();
+    const bool deferredFallbackBeforePresentation = g_exactFallbackCalls == 0;
+    for (uint32_t entry = 0; entry < 256; ++entry) {
+        g_palette[entry * 3u + 0] = static_cast<uint8_t>(entry % 64u);
+        g_palette[entry * 3u + 1] = static_cast<uint8_t>((entry * 3u) % 64u);
+        g_palette[entry * 3u + 2] = static_cast<uint8_t>((entry * 7u) % 64u);
+    }
+    const uint32_t changedNonuniformPresentationRoute =
+        vk_enhanced_prepare_present_frame_v1(
+            surface.pixels, kPitch, g_palette.data(), nullptr);
+    g_exactFallbackWriteFrameTarget = false;
+    if (!check(deferredFallbackBeforePresentation &&
+                   changedNonuniformPresentationRoute ==
+                       VK_ENHANCED_PRESENTATION_COMPATIBILITY &&
+                   g_exactFallbackCalls == 1 && surface.at(0, 0) == 11 &&
+                   surface.at(1, 0) == 0x7f && surface.guardsIntact(),
+               "camera-source deferred palette fallback",
+               "nonuniform palette change did not replay queued geometry once at presentation")) {
         setGrayPalette();
         return false;
     }
