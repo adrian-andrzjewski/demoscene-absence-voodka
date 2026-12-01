@@ -13,6 +13,7 @@
 - **Latest camera-source determinism:** Fixed P2/P5 replays using the unified camera-source profile produced identical CPU RGBA and indexed-stream hashes across 1, 4, and automatic worker selections, with zero fallbacks or audio underruns. See §12.34.
 - **Latest current-build scene playback:** One full live, audio-enabled run of every supported lit scene used the same Release binary and four workers. All six reached their pinned endpoint or the paired exact-control endpoint with zero renderer fallbacks and audio underruns. P2's and P5's interval breakdowns show different tail sources; no 60 Hz qualification is claimed. See §12.35.
 - **Latest point/spot hot-path work:** The enhanced renderer now computes local light direction, distance, and inverse-square attenuation in one fused call. Three paired 500,000-sample runs on the Ryzen 5 3600 measured a 6.8–7.6% median kernel reduction against the prior two-call path. Deterministic P2/P5 replays matched prior CPU RGBA and indexed hashes across 1, 4, and 8 workers. Current-build full live runs covered all six lit scenes; each reached its pinned or same-host exact-control endpoint with zero renderer fallbacks and audio underruns. In three repeated P2 runs, new-renderer p99 was 20.355–21.452 ms; three P5 scene-wide p99 values were 42.919–42.928 ms, dominated by compatibility intervals. See §12.36; no whole-scene improvement is claimed.
+- **Latest guarded point/spot length path:** Finite, normal squared lengths now use a direct square root, while zero, subnormal, and overflowed squared lengths retain robust `hypot`. Three paired Release processes measured 14.02–14.21 ns p50 versus 19.36–19.71 ns for the two-call reference with matching checksums. P2/P5 fixed replay hashes remain identical across 1/4/8 workers. Three full live P2 runs still measured new-renderer p99 of 20.321–20.510 ms, overlapping the prior runs and remaining above 16.667 ms; no scene-level gain is claimed. See §12.37.
 
 ## 0. Current implementation status
 
@@ -2624,3 +2625,78 @@ The benchmark and replay validate this hot-path increment on one CPU class.
 Cross-CPU frame-time qualification, paired old/new full-live timing, repeated
 P1/P3/P4/P8 timing sweeps, per-scene art approval, historical full-scene
 comparisons, and endpoint-audible synchronization remain open L15 gates.
+
+### 12.37 L15 guarded squared-length point/spot path (2026-12-01)
+
+`evaluatePointSpotLightSample` now computes the squared vector magnitude once.
+It uses `sqrt(squaredMagnitude)` when the sum of squares is finite and at least
+the smallest normal `double`; zero, subnormal, and overflowed sums use the
+robust three-component `hypot` path. Input validation, normalized incoming
+direction, inverse-square attenuation, source-radius clamp, and smooth range
+window are unchanged. This keeps small and extreme vectors on the robust
+path while avoiding `hypot`'s scaled calculation for ordinary scene vectors.
+
+`renderer_lighting.math` now also checks a 3D vector whose squared magnitude is
+subnormal. It compares direction, distance, and attenuation against the
+existing `hypot` plus scalar attenuation oracle at a relative tolerance of
+`2e-14`; existing zero, denormal-component, maximum-magnitude, non-finite, and
+208 distance/radius/range cases remain covered. The Release build completed.
+The final source passed `renderer_lighting.math`; the full Release All run
+completed with 203 of 206 tests passed, zero failures, and three skips. The
+full-suite run preceded the final subnormal guard/test addition; the focused
+math test was rerun on that final source. `enhanced_renderer.performance`
+passed in 116.73 seconds. AVX2/YMM-gated CPU renderer checks skipped because
+enabled Windows YMM state was unavailable; `pal.repro` skipped because
+archival P3/P4/P8 OMF inputs are absent.
+
+Three independent `lighting_math_bench.exe` processes each used nine
+alternating trials of 500,000 local-light samples per path. Results on the AMD
+Ryzen 5 3600 were:
+
+| Run | Fused p50 / p95 (ns) | Two-call reference p50 / p95 (ns) | Paired p50 ratio |
+|---|---:|---:|---:|
+| 1 | 14.15 / 14.56 | 19.55 / 20.70 | 0.7239 |
+| 2 | 14.02 / 15.05 | 19.36 / 20.08 | 0.7241 |
+| 3 | 14.21 / 14.46 | 19.71 / 20.02 | 0.7213 |
+
+Every process produced the same accumulated checksum for both paths to the
+printed precision. The p95 is the slowest of nine trials (nearest rank), so
+these are kernel measurements, not a whole-renderer claim.
+
+The final Release executable SHA-256 was
+`7a0991452edd29f5d44c4605c024b68b2bbb5302a3e3f709f11a85be9a00c6e8`. Fixed
+P2 and P5 camera-source replays each matched the hashes recorded in §12.34
+across 1, 4, and 8 workers, with zero fallback frames and audio underruns:
+
+| Scene | Presentations | CPU RGBA SHA-256 | Indexed stream SHA-256 |
+|---|---:|---|---|
+| P2 | 146 | `7165b0852d8bf3af72757daa35caf9be6cfa4a3c255cc9813ebcf724d1a90272` | `c7ef1e13b99de1f8d85471f18c6a61ba3b5a68649a267ec4443517109cbcb67a` |
+| P5 | 222 | `92a994d515c94d1ee50d4f719350691d39958692c86b915a8d96a3cd19c86b7a` | `464891317a68c96583fdc33092eb09dad2abec53570e6231a8ccd6654966b45d` |
+
+The selected P2 and P5 replay images were visually inspected; both show the
+expected scene geometry and lighting. This is path and image validation, not
+per-scene art approval. Replay output is under
+`port/build/Release/p2-fast-length-final-deterministic-20261201/` and
+`port/build/Release/p5-fast-length-final-deterministic-20261201/`.
+
+Three full P2 live runs used this light profile at scale 1, fixed quality,
+eight workers, and audio. Each reached presentation and audio ModPos `0x0B3F`
+with zero renderer fallbacks, frame-ID gaps, zero-shading frames, or audio
+underruns. These three runs used executable SHA-256
+`41c81ddef5cde85cfdc9ef1b1ec161efe8b752467a63828e09401eec2d4a9662`, before
+the final subnormal-boundary guard. Their ordinary P2 vectors use the same
+finite, normal squared-length fast path as the final source; the final binary's
+P2/P5 deterministic replays above separately verify output stability.
+
+| Run | Presentation p50 / p95 / p99 (ms) | New-renderer p50 / p95 / p99 (ms) |
+|---|---|---|
+| 1 | 14.283 / 14.397 / 20.418 | 14.284 / 14.397 / 20.510 |
+| 2 | 14.283 / 14.399 / 20.183 | 14.283 / 14.399 / 20.321 |
+| 3 | 14.283 / 14.387 / 20.243 | 14.284 / 14.387 / 20.338 |
+
+These scene p99 values overlap prior P2 runs and remain above the 16.667 ms
+target; the kernel reduction did not establish a whole-scene performance gain.
+Live captures are under `port/build/Release/p2-fast-length-r1-20261201/`,
+`p2-fast-length-r2-20261201/`, and `p2-fast-length-r3-20261201/`. Cross-CPU
+qualification, scene-art approval, historical full-scene comparison, and
+endpoint-audible synchronization remain open L15 gates.

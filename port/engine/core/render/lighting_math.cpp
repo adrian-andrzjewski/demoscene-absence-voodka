@@ -484,9 +484,15 @@ MathResult evaluatePointSpotLightSample(
     if (!(sourceRadiusMeters > 0.0) || rangeMeters < 0.0)
         return MathResult::OutOfRange;
 
-    const double magnitude = std::hypot(
-        lightToSurfaceDelta.x, lightToSurfaceDelta.y,
-        lightToSurfaceDelta.z);
+    const double squaredMagnitude =
+        dot(lightToSurfaceDelta, lightToSurfaceDelta);
+    const bool squaredMagnitudeUsable =
+        finite(squaredMagnitude) &&
+        squaredMagnitude >= std::numeric_limits<double>::min();
+    const double magnitude = squaredMagnitudeUsable
+        ? std::sqrt(squaredMagnitude)
+        : std::hypot(lightToSurfaceDelta.x, lightToSurfaceDelta.y,
+                     lightToSurfaceDelta.z);
     if (!finite(magnitude)) return MathResult::NonFinite;
     if (!(magnitude > 0.0)) return MathResult::DegenerateDirection;
 

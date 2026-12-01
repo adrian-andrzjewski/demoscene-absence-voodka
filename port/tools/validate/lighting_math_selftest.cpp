@@ -489,6 +489,33 @@ void testLocalLightMath() {
               sampleAttenuation) == MathResult::Success);
     CHECK(sampleDirection.value.x == 1.0 && sampleDistance > 0.0 &&
           close(sampleAttenuation, 100.0, 1.0e-12));
+    const double subnormalSquaredComponent =
+        std::sqrt(std::numeric_limits<double>::min()) / 128.0;
+    const Vec3d subnormalSquaredDelta{
+        subnormalSquaredComponent,
+        subnormalSquaredComponent * 2.0,
+        subnormalSquaredComponent * 2.0};
+    UnitVec3d subnormalReferenceDirection{};
+    double subnormalReferenceDistance = 0.0;
+    double subnormalReferenceAttenuation = 0.0;
+    CHECK(makeUnitDirectionWithLength(
+              subnormalSquaredDelta, subnormalReferenceDirection,
+              subnormalReferenceDistance) == MathResult::Success);
+    CHECK(pointSpotAttenuation(
+              subnormalReferenceDistance, 1.0e-150, 0.0,
+              subnormalReferenceAttenuation) == MathResult::Success);
+    CHECK(evaluatePointSpotLightSample(
+              subnormalSquaredDelta, 1.0e-150, 0.0, sampleDirection,
+              sampleDistance, sampleAttenuation) == MathResult::Success);
+    CHECK(close(sampleDistance, subnormalReferenceDistance, 0.0, 2.0e-14));
+    CHECK(close(sampleDirection.value.x,
+                subnormalReferenceDirection.value.x, 0.0, 2.0e-14));
+    CHECK(close(sampleDirection.value.y,
+                subnormalReferenceDirection.value.y, 0.0, 2.0e-14));
+    CHECK(close(sampleDirection.value.z,
+                subnormalReferenceDirection.value.z, 0.0, 2.0e-14));
+    CHECK(close(sampleAttenuation, subnormalReferenceAttenuation, 0.0,
+                2.0e-14));
     CHECK(evaluatePointSpotLightSample(
               {std::numeric_limits<double>::max(), 0.0, 0.0}, 0.1, 0.0,
               sampleDirection, sampleDistance,
