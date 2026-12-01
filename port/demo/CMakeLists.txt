@@ -181,11 +181,14 @@ set_source_files_properties(
     OBJECT_DEPENDS "${_voodka_p4_asm_dependencies}")
 set(_voodka_demo_shared_scanline_setup
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/shared_raster/scanline_setup.inc")
+set(_voodka_p3_exact_kernel
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3/p3_exact_face_kernel.inc")
 set_source_files_properties(
     ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm PROPERTIES
-    OBJECT_DEPENDS "${_voodka_demo_shared_scanline_setup}")
+    OBJECT_DEPENDS "${_voodka_demo_shared_scanline_setup};${_voodka_p3_exact_kernel}")
 set(_voodka_p8_asm_dependencies
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/scene_helpers.asm"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/p8_exact_face_kernel.inc"
     "${CMAKE_SOURCE_DIR}/demo/voodka/content/palettes/red_lamp.rgb6"
     "${CMAKE_SOURCE_DIR}/demo/voodka/content/palettes/shared_metal.rgb6"
     "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/red_lamp_mesh_plan.inc"

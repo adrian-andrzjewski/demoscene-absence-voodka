@@ -571,16 +571,26 @@ add_test(NAME renderer.scene_exact_callback_abi
 add_executable(scene_exact_callback_raster_selftest
     tools/validate/scene_exact_callback_raster_selftest.cpp
     demo/voodka/scenes/shared_vr/exact_scene_callbacks.asm
+    tools/validate/scene_exact_kernel_test_support.asm
     demo/voodka/scenes/p4/textured_triangle_rasterizer.asm)
 target_include_directories(scene_exact_callback_raster_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/core/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4")
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8")
 target_link_libraries(scene_exact_callback_raster_selftest PRIVATE
     voodka_engine_render)
 set_property(SOURCE demo/voodka/scenes/p4/textured_triangle_rasterizer.asm
     APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_SOURCE_DIR}/demo/voodka/render/shared_raster/scanline_setup.inc")
+set(_voodka_exact_kernel_test_dependencies
+    "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render/shared_raster/scanline_setup.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3/p3_exact_face_kernel.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/p8_exact_face_kernel.inc")
+set_property(SOURCE tools/validate/scene_exact_kernel_test_support.asm
+    APPEND PROPERTY OBJECT_DEPENDS "${_voodka_exact_kernel_test_dependencies}")
 add_test(NAME renderer.scene_exact_callback_raster
     COMMAND scene_exact_callback_raster_selftest)
 

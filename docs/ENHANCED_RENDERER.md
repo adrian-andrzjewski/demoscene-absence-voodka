@@ -338,7 +338,12 @@ nonuniform palette equivalence, scene-art approval, and repeated timing sweeps
 remain open. Uniform-palette results are in §12.46; the implementation and
 callback ABI validation are in
 [`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.47](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1247-l15-scene-specific-palette-replay-callback-abi-correction-2026-12-02).
-§12.45 retains the original defect investigation.
+§12.45 retains the original defect investigation. The production P1/P3/P4/P8
+callback adapters now each byte-match direct calls to their production raster
+kernels on guarded fixtures; the isolated test and its remaining limits are in
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.57](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1257-l15-all-scene-exact-callback-raster-output-parity-2026-12-01).
+This single-triangle parity evidence does not close forced-nonuniform palette
+equivalence or scene-art review.
 
 P1/P4/P8 camera input uses the V2 triangle contract with double camera XYZ and
 double UV lanes. P3 uses V3, which appends three camera-space normal components
