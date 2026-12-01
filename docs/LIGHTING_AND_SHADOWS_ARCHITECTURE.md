@@ -2602,6 +2602,24 @@ P8 title. This is image/path validation, not art approval. Outputs are under
 `p3-fused-pointspot-20261201/`, `p4-fused-pointspot-20261201/`, and
 `p8-fused-pointspot-20261201/`.
 
+A single-worker P2 live run used the same executable with camera-source lighting,
+adaptive quality, starting scale 2, and audio enabled. Its first 16-frame
+window measured 138.316 ms P95 and changed the following frame to scale 1.
+Playback reached presentation and audio ModPos `0x0B3F` with 1,537 lit frames,
+zero renderer fallback presentations, zero frame-ID gaps, zero-shading frames,
+or audio underruns.
+
+| P2 adaptive one-worker run | P50 / P95 / P99 (ms) | Count |
+|---|---:|---:|
+| All presentation intervals | 29.132 / 38.466 / 50.161 | 1,778 |
+| New-renderer intervals | 29.661 / 39.210 / 51.460 | 1,536 |
+
+The scale transition is confirmed, but the one-worker run remains far above the
+16.667 ms target after degrading to scale 1; this adaptive action does not make
+P2 real-time on one worker. The capture is under
+`port/build/Release/p2-fused-adaptive-w1-20261201/` and used executable SHA-256
+`e6931769441f0c9d7b56be5eba419c0ad496bc346d6fa554d3713555c94ec4fd`.
+
 The benchmark and replay validate this hot-path increment on one CPU class.
 Cross-CPU frame-time qualification, paired old/new full-live timing, repeated
 P1/P3/P4/P8 timing sweeps, per-scene art approval, historical full-scene
