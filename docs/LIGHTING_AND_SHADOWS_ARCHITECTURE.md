@@ -69,12 +69,17 @@ behavior and are not evidence of a lighting change.
 |---|---|---:|---|
 | P1 | Entry window | 122 | Geometry entry sampled; natural transition and exit still need enhanced captures. |
 | P2 | Synchronized `0x0400..0x0502` | 474 | Entry and water-transition replay; full-scene enhanced checkpoints remain open. |
-| P3 | Entry window | 264 | Geometry entry sampled; natural transition and exit still need enhanced captures. |
-| P4 | Entry window | 253 of 254 | Geometry entry sampled; later object and exit checkpoints remain open. |
+| P3 | Current-build full live `0x0C02..0x0D3E`; exact replay plus active samples | 787 lit live frames | Camera-source and projected/unlit checkpoints through `0x0D10`; exact-control white transition at `0x0D3B`; scene-art review remains open. See §§12.41–12.42. |
+| P4 | Current-build full live `0x0E02..0x133E`; exact event replay plus active sample | 1,759 lit live frames | `0x0E18` shows the faceted sphere; terminal `0x133E` has no new geometry frame after `0x1200`. See §12.42. |
 | P5 | Synchronized `0x1600..0x1620` | 219 of 222 | Main-world entry and water motion replay; mirror and exit checkpoints remain open. |
 | P6 | Entry window | 0 | Indexed 2D effect, as designed; later phase coverage remains open. |
 | P7 | Entry window | 0 | Indexed 2D effect, as designed; later phase coverage remains open. |
-| P8 | Entry window | 283 of 284 | Geometry entry sampled; natural transition and exit still need enhanced captures. |
+| P8 | Current-build full live exact-control match through `0x2706`; exact event replay plus active sample | 2,632 lit live frames | `0x2600` shows the ship and planet; historical endpoint remains two rows later. See §12.42. |
+
+P3, P4, and P8 in this matrix were refreshed after the P3 coordinate fix with
+Release executable SHA-256
+`30b974ae6eb78ccf88d35cb86be7c15080823e439d946af896a364d7ad899851`. The
+other rows retain their previously recorded build and capture scope.
 
 The Release tile-sweep benchmark now reports total-frame p50/p95/p99 and median
 setup, raster, material-worker, resolve, and post-filter timings. Its fixed
@@ -991,7 +996,7 @@ Items are ordered by dependency. L0-L14 are complete for the synthetic enhanced 
 | L12 | **[x] P2 — Add diffuse/specular IBL, baked/probe AO, then optional half-resolution GTAO (2026-11-30).** | L3–L5 | SH irradiance differs from the deterministic 32,768-direction convolution oracle by at most 0.0004416 absolute RGB; the 64×64 split-sum GGX DFG table differs from its 32,768-sample oracle by at most 0.0231831 (gate <0.035); roughness mip selection is monotonic; baked AO and GTAO reduce indirect diffuse while preserving direct and specular terms; flat-plane GTAO has no self-occlusion; depth and normal discontinuity fixtures preserve the near-side AO value with no cross-edge bleed; one/four-worker range output is identical; capture, benchmark, exact-path integrity, and Release All pass. Production-scene adoption and frame-time qualification are explicitly not part of L12. |
 | L13 | **[x] P2 — Add stable motion/surface identity and opt-in temporal HDR history (2026-11-30).** | L4, L8, L11, L12 | Reprojection oracles cover camera/object motion, disocclusion, scene/material/light/palette/environment/caller revisions, explicit reset, missing motion input, and unsupported modes; a moving checker has no retained ghost and reproduces a fixed checksum; renderer tests cover static and camera-motion reuse, idempotent configuration, 1/4-worker parity, history invalidation, and preflighted memory; synthetic captures, Release benchmark, and Release All test run are recorded in §12.10. This pilot accumulates final HDR radiance; it does not skip current shading or shadow queries and is not a performance win. |
 | L14 | **[x] P2 — Add configurable frame-time controller and memory fallback ladder (2026-11-30).** | L0, L6–L13 | Fixed p95 windows defer tier changes to the next frame; overload/recovery hysteresis and return to tier 0 pass scripted tests; all five ordered actions apply; and budget pressure selects temporal/GTAO/visibility/lighting-cache/AA/raster fallbacks before explicit mandatory-storage rejection with observable diagnostics. Storage is budgeted before geometry/raster work; geometry is retained or frame startup is rejected. The added lighting-rate tier passes its synthetic image and work gates, but its P2 frame-time gate is not met; it remains explicit opt-in and is not reported as a performance improvement. Validation is in §§12.11 and 12.38. |
-| L15 | **P3 — Integrate scene-by-scene; promote defaults after review except for explicit user direction.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and exact baseline samples. Per explicit user direction, the enhanced renderer defaults to `camera-source-preview`, routing P1/P3/P4/P8 camera-space meshes through flat geometric normals and P2/P5 world meshes through their scene-tuned camera-light adapters; the point emitter is co-located with the active camera and ambient irradiance remains fill. `--lighting-profile=disabled` retains unlit enhanced output. P6/P7 remain indexed effects, and exact/classic rendering is unchanged. Renderer unit fixtures verify camera-space light origin and camera-following P2/P5 world lights. P1–P5 full paced runs reached their pinned presentation endpoints with no renderer fallback/audio underruns. P8 profile playback matches a same-host current exact Reference control through `0x2706`, and both audio timelines reach `0x2709`; the historical pinned endpoint `0x2708` remains unmatched because its audio backend differs. Per-read ModPos event traces now reproduce every selected P1–P8 current exact capture range byte-for-byte; historical baseline parity remains open. P5 full-scene p99 remained about 42.9 ms in the recorded run, so no frame-time target is claimed. Still required: P2/P5 scene-art approval, per-scene visual sign-off, P8 comparison against a historical baseline captured with compatible audio inputs, endpoint-audible synchronization, historical full P1–P8 exact comparisons against suitable frozen inputs, repeated timing sweeps, and p95/p99 qualification on target CPU classes. Current evidence and open gates are in §12.12 and §12.15–§12.29. |
+| L15 | **P3 — Integrate scene-by-scene; promote defaults after review except for explicit user direction.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and exact baseline samples. Per explicit user direction, the enhanced renderer defaults to `camera-source-preview`, routing P1/P3/P4/P8 camera-space meshes through flat geometric normals and P2/P5 world meshes through their scene-tuned camera-light adapters; the point emitter is co-located with the active camera and ambient irradiance remains fill. `--lighting-profile=disabled` retains unlit enhanced output. P6/P7 remain indexed effects, and exact/classic rendering is unchanged. Renderer unit fixtures verify camera-space light origin and camera-following P2/P5 world lights. P1–P5 full paced runs reached their pinned presentation endpoints with no renderer fallback/audio underruns. P8 profile playback matches a same-host current exact Reference control through `0x2706`, and both audio timelines reach `0x2709`; the historical pinned endpoint `0x2708` remains unmatched because its audio backend differs. Per-read ModPos event traces now reproduce every selected P1–P8 current exact capture range byte-for-byte; historical baseline parity remains open. P5 full-scene p99 remained about 42.9 ms in the recorded run, so no frame-time target is claimed. Still required: P2/P5 scene-art approval, per-scene visual sign-off, P8 comparison against a historical baseline captured with compatible audio inputs, endpoint-audible synchronization, historical full P1–P8 exact comparisons against suitable frozen inputs, repeated timing sweeps, and p95/p99 qualification on target CPU classes. Current evidence and open gates are in §12.12, §12.15–§12.29, and §§12.31–12.42. |
 
 L6-L14 are synthetic opt-in renderer pilots. The P2 and P5 camera-light
 adapters now serve the enhanced renderer's default unified camera-source
@@ -2833,3 +2838,50 @@ under `port/build/lighting-l15-20261201-p3-postfix-camera-source-rerun/`,
 `port/build/lighting-l15-20261201-p3-camera-lit-active-0D10-v3/`. The full
 live exact-control run and its image evidence are under
 `port/build/lighting-l15-20261201-p3-enhanced-live-exact-control-postfix/`.
+
+### 12.42 L15 current-build P4/P8 geometry checkpoints and live control (2026-12-01)
+
+After the P3 fix, Release executable SHA-256
+`30b974ae6eb78ccf88d35cb86be7c15080823e439d946af896a364d7ad899851` was
+replayed through the current P4 and P8 scene ranges. P4 exact live capture and
+per-read replay matched all 2,559 presentations and 5,276 ModPos reads with
+identical raw-frame hashes. Camera-source replay aligned all 2,559 P4
+presentations with zero mismatches and zero renderer fallbacks. P8 exact live
+capture and replay matched all 2,693 presentations and 5,424 ModPos reads;
+camera-source replay aligned all 2,693 presentations with zero mismatches and
+zero renderer fallbacks.
+
+The paired active checkpoints show the geometry that terminal captures had
+missed. P4 at `0x0E18` renders the large faceted sphere; 148 of 148 replay
+presentations aligned at VBL/ModPos and the renderer reported zero fallbacks.
+P8 at `0x2600` renders the ship and planet; 2,185 of 2,185 prefix
+presentations aligned, the requested ModPos had a renderer frame, and the
+renderer reported zero fallbacks. The P4 terminal target `0x133E` illustrates
+why requested presentation position and rendered geometry position must be
+reported separately: the target presentation was present, but no new geometry
+frame was submitted there. The last enhanced geometry frame was at `0x1200`,
+whose exact-control image is a white transition. The sample validator now
+records both the requested target and the last ModPos with an advancing
+geometry frame.
+
+Full live camera-source playback with same-host exact controls then ran at
+scale 1 and four workers. P4 reached its pinned `0x133E` endpoint with 1,759
+lit frames, zero frame-ID gaps, zero fallbacks, and zero audio underruns; its
+exact-control metadata and audio terminal ModPos matched. Presentation
+p50/p95/p99 was 14.281/14.437/15.611 ms for this single run. P8 matched the
+current exact control through presentation `0x2706` (two rows short of the
+historical pinned `0x2708`); both audio timelines reached `0x2709` with zero
+underruns. P8 produced 2,632 lit frames with no frame-ID gaps or fallbacks;
+its presentation p50/p95/p99 was 14.280/14.417/14.519 ms. These are one-host
+measurements, not timing improvements or target-class qualification. Full
+scene-art approval, P8 historical comparison with compatible audio inputs,
+and endpoint-audible synchronization remain open.
+
+Current exact baselines and full paired live runs are under
+`port/build/lighting-l15-20261201-p4-post-p3-fix/`,
+`port/build/lighting-l15-20261201-p8-post-p3-fix/`,
+`port/build/lighting-l15-20261201-p4-live-exact-control-postfix/`, and
+`port/build/lighting-l15-20261201-p8-live-exact-control-postfix/`. The P4
+active-geometry and P8 ship/planet samples are under
+`port/build/lighting-l15-20261201-p4-active-0E18-post-fix/` and
+`port/build/lighting-l15-20261201-p8-active-2600-post-fix/`.

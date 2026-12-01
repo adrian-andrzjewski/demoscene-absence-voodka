@@ -327,6 +327,10 @@ for ($index = 0; $index -lt $stagedImages.Count; $index++) {
 }
 $imageMapPath = Join-Path $pairedImageDirectory "aligned-sample-frames.csv"
 $imagePairs | Export-Csv -LiteralPath $imageMapPath -NoTypeInformation -Encoding utf8
+$lastGeometryRow = $cameraRenderedRows[$cameraRenderedRows.Count - 1]
+$geometryRowsAtRequestedModPos = @($cameraRenderedRows | Where-Object {
+    [uint32]$_.modpos -eq $sampleModPos
+})
 
 $summary = [ordered]@{
     scene = $Scene
@@ -335,7 +339,13 @@ $summary = [ordered]@{
     lighting_profile = $LightingProfile
     comparison = "enhanced replay versus the aligned prefix of the verified exact full-scene capture"
     requested_sample_modpos = "0x{0:X4}" -f $sampleModPos
-    last_enhanced_modpos = "0x{0:X4}" -f $cameraMaxModPos
+    requested_modpos_was_presented = $targetModPosPresent
+    requested_modpos_had_renderer_frame = ($geometryRowsAtRequestedModPos.Count -gt 0)
+    last_presentation_modpos = "0x{0:X4}" -f [uint32]$cameraRows[-1].modpos
+    highest_presentation_modpos = "0x{0:X4}" -f $cameraMaxModPos
+    last_geometry_modpos = "0x{0:X4}" -f [uint32]$lastGeometryRow.modpos
+    last_geometry_present_index = [uint64]$lastGeometryRow.present_index
+    last_geometry_renderer_frame = [uint64]$lastGeometryRow.renderer_frame
     worker_count = $Workers
     exact_full_scene_presentations = $exactRows.Count
     enhanced_sample_presentations = $cameraRows.Count
@@ -358,4 +368,5 @@ $summary = [ordered]@{
 $summaryPath = Join-Path $OutputDirectory "aligned-sample-summary.json"
 $summary | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $summaryPath -Encoding ascii
 $summary.GetEnumerator() | Format-Table Name, Value -AutoSize
-Write-Host "Aligned active-geometry sample: $summaryPath"
+Write-Host ("Aligned sample through requested ModPos 0x{0:X4}; last rendered geometry ModPos was 0x{1:X4}: {2}" -f `
+    $sampleModPos, [uint32]$lastGeometryRow.modpos, $summaryPath)
