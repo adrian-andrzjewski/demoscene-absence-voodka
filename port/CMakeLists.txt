@@ -533,6 +533,7 @@ add_executable(enhanced_renderer_selftest
     demo/voodka/reference/projected_scene_profile.cpp
     platform/render_resource_adapter.cpp
     platform/enhanced_renderer_avx2.cpp
+    demo/voodka/scenes/shared_vr/exact_scene_callbacks.asm
     demo/voodka/scenes/shared_vr/world_profile.asm)
 target_compile_definitions(enhanced_renderer_selftest PRIVATE
     VOODKA_ENHANCED_RENDERER_TESTING
@@ -543,8 +544,10 @@ target_include_directories(enhanced_renderer_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/core"
     "${CMAKE_SOURCE_DIR}/engine/core/memory"
     "${CMAKE_SOURCE_DIR}/engine/core/water"
+    "${CMAKE_SOURCE_DIR}/engine/core/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility")
+    "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4")
 target_link_libraries(enhanced_renderer_selftest PRIVATE
     voodka_engine_render_geometry voodka_engine_render
     voodka_enhanced_lighting_contract)

@@ -6,6 +6,7 @@
 #include "demo_compatibility_abi.h"
 #include "software_sprite_compositor.h"
 #include "enhanced_renderer_test_support.h"
+#include "textured_triangle_raster_abi.h"
 
 #include <algorithm>
 #include <array>
@@ -3779,66 +3780,88 @@ extern "C" void vk_get_palette(uint8_t* rgb768) {
     std::memcpy(rgb768, g_palette.data(), g_palette.size());
 }
 
-extern "C" void vk_tm_face(VoodkaRenderWorkerContext* worker,
-                            const VoodkaRenderTriangle*,
-                            const VoodkaRenderMaterial*) {
-    const uint32_t ordinal = static_cast<uint32_t>(g_exactFallbackCalls++);
+namespace {
+
+uint32_t observeExactFallback(uint32_t sceneIndex,
+                              const VoodkaRenderTriangle* triangle) {
+    ++g_projectedFallbackCalls[sceneIndex];
+    if (triangle)
+        g_projectedFallbackOrder.push_back(triangle->attr0[0]);
+    return static_cast<uint32_t>(g_exactFallbackCalls++);
+}
+
+void writeExactFallbackPixel(uint32_t ordinal, uint8_t* target,
+                             uint32_t width, uint32_t height, uint32_t pitch,
+                             bool forceKnownPixel) {
+    if (!target || width == 0 || height == 0 || pitch < width)
+        return;
+    const size_t pixelCount = static_cast<size_t>(width) * height;
+    const size_t pixel = static_cast<size_t>(ordinal) % pixelCount;
+    const uint8_t value = forceKnownPixel
+        ? 11
+        : static_cast<uint8_t>((ordinal * 37u + 11u) & 0xffu);
+    target[(pixel / width) * pitch + pixel % width] = value;
+}
+
+void recordWorkerFallback(uint32_t sceneIndex,
+                          VoodkaRenderWorkerContext* worker,
+                          const VoodkaRenderTriangle* triangle) {
+    const uint32_t ordinal = observeExactFallback(sceneIndex, triangle);
     if (g_exactFallbackWriteFrameTarget && worker && worker->frame &&
         worker->frame->current_target) {
-        auto* const target = reinterpret_cast<uint8_t*>(
-            static_cast<uintptr_t>(worker->frame->current_target));
-        const size_t pixel = static_cast<size_t>(ordinal) %
-            (static_cast<size_t>(worker->frame->width) *
-             worker->frame->height);
-        target[(pixel / worker->frame->width) * worker->frame->pitch +
-               pixel % worker->frame->width] = 11;
+        writeExactFallbackPixel(
+            ordinal,
+            reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(
+                worker->frame->current_target)),
+            worker->frame->width, worker->frame->height,
+            worker->frame->pitch, true);
         return;
     }
-    if (g_exactFallbackTarget.pixels &&
-        g_exactFallbackTarget.width != 0 &&
-        g_exactFallbackTarget.height != 0 &&
-        g_exactFallbackTarget.pitch >= g_exactFallbackTarget.width) {
-        const size_t pixel = static_cast<size_t>(ordinal) %
-            (static_cast<size_t>(g_exactFallbackTarget.width) *
-             g_exactFallbackTarget.height);
-        g_exactFallbackTarget.pixels[
-            (pixel / g_exactFallbackTarget.width) *
-                g_exactFallbackTarget.pitch +
-            pixel % g_exactFallbackTarget.width] =
-                static_cast<uint8_t>((ordinal * 37u + 11u) & 0xffu);
-    }
+    writeExactFallbackPixel(
+        ordinal, g_exactFallbackTarget.pixels, g_exactFallbackTarget.width,
+        g_exactFallbackTarget.height, g_exactFallbackTarget.pitch, false);
 }
 
-extern "C" void vk_p1_draw_triangle(VoodkaRenderWorkerContext* worker,
-                                      const VoodkaRenderTriangle* triangle,
-                                      const VoodkaRenderMaterial* material) {
-    ++g_projectedFallbackCalls[0];
-    g_projectedFallbackOrder.push_back(triangle->attr0[0]);
-    vk_tm_face(worker, triangle, material);
+} // namespace
+
+extern "C" void vk_tm_face(VoodkaRenderWorkerContext* worker,
+                            const VoodkaRenderTriangle* triangle,
+                            const VoodkaRenderMaterial*) {
+    recordWorkerFallback(0, worker, triangle);
 }
 
-extern "C" void vk_p3_draw_triangle(VoodkaRenderWorkerContext* worker,
-                                      const VoodkaRenderTriangle* triangle,
-                                      const VoodkaRenderMaterial* material) {
-    ++g_projectedFallbackCalls[1];
-    g_projectedFallbackOrder.push_back(triangle->attr0[0]);
-    vk_tm_face(worker, triangle, material);
+extern "C" void p3_exact_face_kernel(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* triangle,
+    const VoodkaRenderMaterial*) {
+    recordWorkerFallback(1, worker, triangle);
 }
 
-extern "C" void vk_p4_draw_triangle(VoodkaRenderWorkerContext* worker,
-                                      const VoodkaRenderTriangle* triangle,
-                                      const VoodkaRenderMaterial* material) {
+extern "C" void vk_processorek_nevosolek_draw_triangle(
+    const DemoP4RasterTriangleArgsV1* args) {
     ++g_projectedFallbackCalls[2];
-    g_projectedFallbackOrder.push_back(triangle->attr0[0]);
-    vk_tm_face(worker, triangle, material);
+    if (args)
+        g_projectedFallbackOrder.push_back(args->uv[0]);
+    const uint32_t ordinal = static_cast<uint32_t>(g_exactFallbackCalls++);
+    if (!args)
+        return;
+    uint32_t width = static_cast<uint32_t>(kWidth);
+    uint32_t height = static_cast<uint32_t>(kHeight);
+    uint32_t pitch = static_cast<uint32_t>(kPitch);
+    if (g_exactFallbackTarget.pixels == args->screen) {
+        width = g_exactFallbackTarget.width;
+        height = g_exactFallbackTarget.height;
+        pitch = g_exactFallbackTarget.pitch;
+    }
+    writeExactFallbackPixel(ordinal, args->screen, width, height, pitch,
+                            g_exactFallbackWriteFrameTarget);
 }
 
-extern "C" void vk_p8_draw_triangle(VoodkaRenderWorkerContext* worker,
-                                      const VoodkaRenderTriangle* triangle,
-                                      const VoodkaRenderMaterial* material) {
-    ++g_projectedFallbackCalls[3];
-    g_projectedFallbackOrder.push_back(triangle->attr0[0]);
-    vk_tm_face(worker, triangle, material);
+extern "C" void p8_exact_face_kernel(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* triangle,
+    const VoodkaRenderMaterial*) {
+    recordWorkerFallback(3, worker, triangle);
 }
 
 int main(int argc, char** argv) {
