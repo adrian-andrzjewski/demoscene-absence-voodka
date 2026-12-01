@@ -417,6 +417,86 @@ void testLocalLightMath() {
               0.0, std::numeric_limits<double>::denorm_min(), 0.0,
               attenuation) == MathResult::OutOfRange);
 
+    constexpr std::array<double, 13> distances = {
+        0.0, 0.01, 0.12, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 40.0,
+        79.0, 79.999, 80.0};
+    constexpr std::array<double, 4> radii = {0.01, 0.12, 1.0, 4.0};
+    constexpr std::array<double, 4> ranges = {0.0, 2.0, 40.0, 80.0};
+    uint32_t comparisons = 0;
+    for (double distance : distances) {
+        const Vec3d delta{
+            distance * 0.36, distance * 0.48, distance * 0.8};
+        for (double radius : radii) {
+            for (double range : ranges) {
+                UnitVec3d referenceDirection{};
+                double referenceDistance = 0.0;
+                double referenceAttenuation = 0.0;
+                const MathResult referenceDirectionResult =
+                    makeUnitDirectionWithLength(
+                        delta, referenceDirection, referenceDistance);
+                MathResult referenceResult = referenceDirectionResult;
+                if (referenceResult == MathResult::Success)
+                    referenceResult = pointSpotAttenuation(
+                        referenceDistance, radius, range,
+                        referenceAttenuation);
+
+                UnitVec3d runtimeDirection{};
+                double runtimeDistance = 0.0;
+                double runtimeAttenuation = 0.0;
+                const MathResult runtimeResult =
+                    evaluatePointSpotLightSample(
+                        delta, radius, range,
+                        runtimeDirection, runtimeDistance,
+                        runtimeAttenuation);
+                CHECK(runtimeResult == referenceResult);
+                CHECK(close(runtimeDistance, referenceDistance, 1.0e-15,
+                            2.0e-14));
+                CHECK(close(runtimeAttenuation, referenceAttenuation,
+                            1.0e-15, 2.0e-14));
+                CHECK(close(runtimeDirection.value.x,
+                            referenceDirection.value.x, 1.0e-15, 2.0e-14));
+                CHECK(close(runtimeDirection.value.y,
+                            referenceDirection.value.y, 1.0e-15, 2.0e-14));
+                CHECK(close(runtimeDirection.value.z,
+                            referenceDirection.value.z, 1.0e-15, 2.0e-14));
+                ++comparisons;
+            }
+        }
+    }
+    CHECK(comparisons == distances.size() * radii.size() * ranges.size());
+
+    UnitVec3d sampleDirection{};
+    double sampleDistance = -1.0;
+    double sampleAttenuation = -1.0;
+    CHECK(evaluatePointSpotLightSample(
+              {std::numeric_limits<double>::infinity(), 0.0, 0.0},
+              0.1, 0.0, sampleDirection, sampleDistance,
+              sampleAttenuation) == MathResult::NonFinite);
+    CHECK(sampleDirection.value.x == 0.0 && sampleDistance == 0.0 &&
+          sampleAttenuation == 0.0);
+    CHECK(evaluatePointSpotLightSample(
+              {0.0, 0.0, 0.0}, 0.1, 0.0, sampleDirection,
+              sampleDistance, sampleAttenuation) ==
+          MathResult::DegenerateDirection);
+    CHECK(evaluatePointSpotLightSample(
+              {0.0, 0.0, 0.0}, 0.0, 0.0, sampleDirection,
+              sampleDistance, sampleAttenuation) == MathResult::OutOfRange);
+    CHECK(sampleDirection.value.x == 0.0 && sampleDistance == 0.0 &&
+          sampleAttenuation == 0.0);
+    CHECK(evaluatePointSpotLightSample(
+              {std::numeric_limits<double>::denorm_min(), 0.0, 0.0},
+              0.1, 0.0, sampleDirection, sampleDistance,
+              sampleAttenuation) == MathResult::Success);
+    CHECK(sampleDirection.value.x == 1.0 && sampleDistance > 0.0 &&
+          close(sampleAttenuation, 100.0, 1.0e-12));
+    CHECK(evaluatePointSpotLightSample(
+              {std::numeric_limits<double>::max(), 0.0, 0.0}, 0.1, 0.0,
+              sampleDirection, sampleDistance,
+              sampleAttenuation) == MathResult::Success);
+    CHECK(close(sampleDirection.value.x, 1.0, 1.0e-15) &&
+          sampleDistance == std::numeric_limits<double>::max() &&
+          sampleAttenuation == 0.0);
+
     double cone = 0.0;
     CHECK(spotConeResponse(0.7, 0.9, 0.7, cone) == MathResult::Success);
     CHECK(cone == 0.0);

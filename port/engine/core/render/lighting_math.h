@@ -85,6 +85,13 @@ MathResult pointSpotAttenuation(double distanceMeters,
                                 double sourceRadiusMeters,
                                 double rangeMeters,
                                 double& output) noexcept;
+/* Fused hot path for local point/spot lighting. Returns a normalized incoming
+ * direction, distance, and inverse-square attenuation from one validated
+ * light-to-surface vector. */
+MathResult evaluatePointSpotLightSample(
+    Vec3d lightToSurfaceDelta, double sourceRadiusMeters,
+    double rangeMeters, UnitVec3d& incomingDirection,
+    double& distanceMeters, double& attenuation) noexcept;
 MathResult spotConeResponse(double cosineTheta, double innerCosine,
                             double outerCosine,
                             double& output) noexcept;

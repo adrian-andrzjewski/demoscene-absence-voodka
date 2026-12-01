@@ -18,6 +18,7 @@ constexpr uint32_t kTrialCount = 9;
 constexpr uint32_t kGgxIterations = 200000;
 constexpr uint32_t kCoAlignedGgxIterations = 200000;
 constexpr uint32_t kAttenuationIterations = 1000000;
+constexpr uint32_t kLocalLightIterations = 500000;
 constexpr uint32_t kShIterations = 500000;
 constexpr uint32_t kColorIterations = 1000000;
 constexpr uint32_t kAreaLtcIterations = 100000;
@@ -77,6 +78,93 @@ bool runAreaLtc(const PreparedGgxMaterial& preparedMaterial,
         if (result != MathResult::Success) return false;
         checksum += output.r + output.g + output.b;
     }
+    return true;
+}
+
+template <bool Fused>
+bool runLocalPointSpot(uint32_t iterations, double& checksum) {
+    for (uint32_t i = 0; i < iterations; ++i) {
+        const double offset = static_cast<double>(i & 4095u) / 4096.0;
+        const Vec3d delta{0.25 + offset, 0.4, 1.0 + offset * 0.5};
+        UnitVec3d direction{};
+        double distance = 0.0;
+        double attenuation = 0.0;
+        if constexpr (Fused) {
+            if (evaluatePointSpotLightSample(
+                    delta, 0.12, 80.0, direction, distance,
+                    attenuation) != MathResult::Success)
+                return false;
+        } else {
+            if (makeUnitDirectionWithLength(delta, direction, distance) !=
+                MathResult::Success ||
+                pointSpotAttenuation(distance, 0.12, 80.0, attenuation) !=
+                    MathResult::Success)
+                return false;
+        }
+        checksum += direction.value.x + direction.value.y +
+                    direction.value.z + attenuation;
+    }
+    return true;
+}
+
+bool benchmarkLocalPointSpotPair() {
+    std::array<double, kTrialCount> fusedMilliseconds{};
+    std::array<double, kTrialCount> referenceMilliseconds{};
+    double fusedTotalChecksum = 0.0;
+    double referenceTotalChecksum = 0.0;
+    double warmupChecksum = 0.0;
+    if (!runLocalPointSpot<true>(10000, warmupChecksum) ||
+        !runLocalPointSpot<false>(10000, warmupChecksum)) {
+        std::fprintf(stderr, "local point/spot warmup failed\n");
+        return false;
+    }
+    const auto time = [](bool fused, double& checksum, double& milliseconds) {
+        const auto start = Clock::now();
+        const bool ok = fused
+            ? runLocalPointSpot<true>(kLocalLightIterations, checksum)
+            : runLocalPointSpot<false>(kLocalLightIterations, checksum);
+        const auto end = Clock::now();
+        milliseconds =
+            std::chrono::duration<double, std::milli>(end - start).count();
+        return ok;
+    };
+    for (uint32_t trial = 0; trial < kTrialCount; ++trial) {
+        if ((trial & 1u) == 0) {
+            if (!time(true, fusedTotalChecksum, fusedMilliseconds[trial]) ||
+                !time(false, referenceTotalChecksum,
+                      referenceMilliseconds[trial]))
+                return false;
+        } else if (!time(false, referenceTotalChecksum,
+                         referenceMilliseconds[trial]) ||
+                   !time(true, fusedTotalChecksum,
+                         fusedMilliseconds[trial])) {
+            return false;
+        }
+    }
+    std::sort(fusedMilliseconds.begin(), fusedMilliseconds.end());
+    std::sort(referenceMilliseconds.begin(), referenceMilliseconds.end());
+    const double checksumDifference =
+        std::abs(fusedTotalChecksum - referenceTotalChecksum);
+    if (checksumDifference > 2.0e-12 *
+            std::max(1.0, std::abs(referenceTotalChecksum))) {
+        std::fprintf(stderr,
+            "local point/spot checksum mismatch: fused=%.12f reference=%.12f\n",
+            fusedTotalChecksum, referenceTotalChecksum);
+        return false;
+    }
+    const double fusedMedian = fusedMilliseconds[kTrialCount / 2];
+    const double referenceMedian = referenceMilliseconds[kTrialCount / 2];
+    std::printf(
+        "point_spot_vector_attenuation calls=%u trials=%u fused_p50=%.2f ns "
+        "fused_p95=%.2f ns reference_p50=%.2f ns reference_p95=%.2f ns "
+        "paired_ratio=%.4f checksum_fused=%.12f checksum_reference=%.12f\n",
+        kLocalLightIterations, kTrialCount,
+        fusedMedian * 1000000.0 / kLocalLightIterations,
+        fusedMilliseconds.back() * 1000000.0 / kLocalLightIterations,
+        referenceMedian * 1000000.0 / kLocalLightIterations,
+        referenceMilliseconds.back() * 1000000.0 / kLocalLightIterations,
+        fusedMedian / referenceMedian, fusedTotalChecksum,
+        referenceTotalChecksum);
     return true;
 }
 
@@ -282,6 +370,7 @@ int main() {
             checksum += output;
             return true;
         });
+    const bool localLightPairOk = benchmarkLocalPointSpotPair();
     const bool shOk = benchmark("diffuse_sh9", kShIterations,
         [&coefficients](uint32_t i, double& checksum) {
             const double offset = static_cast<double>(i & 1023u) / 2048.0;
@@ -319,6 +408,7 @@ int main() {
             return true;
         });
     return ggxOk && coAlignedGgxGeneralOk && coAlignedGgxSpecializedOk &&
-           attenuationOk && shOk && srgbOk && areaLtcOk &&
+           attenuationOk && localLightPairOk &&
+           shOk && srgbOk && areaLtcOk &&
            surfaceMapOk ? 0 : 1;
 }

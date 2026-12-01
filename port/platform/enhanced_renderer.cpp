@@ -6850,20 +6850,14 @@ private:
                                   static_cast<double>(
                                       light.position_world_m[2]) - position.z};
                     double distance = 0.0;
-                    const lightingMath::MathResult directionResult =
-                        lightingMath::makeUnitDirectionWithLength(
-                            lightDelta, incomingDirection, distance);
-                    if (directionResult ==
+                    const lightingMath::MathResult lightSampleResult =
+                        lightingMath::evaluatePointSpotLightSample(
+                            lightDelta, light.source_radius_m, light.range_m,
+                            incomingDirection, distance, attenuation);
+                    if (lightSampleResult ==
                         lightingMath::MathResult::DegenerateDirection)
                         continue;
-                    if (directionResult !=
-                        lightingMath::MathResult::Success)
-                        return false;
-                    const lightingMath::MathResult attenuationResult =
-                        lightingMath::pointSpotAttenuation(
-                            distance, light.source_radius_m, light.range_m,
-                            attenuation);
-                    if (attenuationResult !=
+                    if (lightSampleResult !=
                         lightingMath::MathResult::Success)
                         return false;
                     if (attenuation == 0.0) continue;

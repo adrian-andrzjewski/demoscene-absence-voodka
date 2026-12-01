@@ -19,6 +19,8 @@ constexpr double kSrgbScale = 1.055;
 constexpr double kSrgbGamma = 2.4;
 constexpr float kRsqrtNewtonInitialScale = 1.5f;
 constexpr float kRsqrtNewtonHalfInputScale = 0.5f;
+constexpr double kMinimumMagnitudeWithFiniteReciprocal =
+    1.0 / std::numeric_limits<double>::max();
 
 bool finite(double value) noexcept {
     return std::isfinite(value);
@@ -464,6 +466,64 @@ MathResult pointSpotAttenuation(double distanceMeters,
     }
     if (!finite(output)) {
         output = 0.0;
+        return MathResult::OutOfRange;
+    }
+    return MathResult::Success;
+}
+
+MathResult evaluatePointSpotLightSample(
+    Vec3d lightToSurfaceDelta, double sourceRadiusMeters, double rangeMeters,
+    UnitVec3d& incomingDirection, double& distanceMeters,
+    double& attenuation) noexcept {
+    incomingDirection = {};
+    distanceMeters = 0.0;
+    attenuation = 0.0;
+    if (!finite(lightToSurfaceDelta) || !finite(sourceRadiusMeters) ||
+        !finite(rangeMeters))
+        return MathResult::NonFinite;
+    if (!(sourceRadiusMeters > 0.0) || rangeMeters < 0.0)
+        return MathResult::OutOfRange;
+
+    const double magnitude = std::hypot(
+        lightToSurfaceDelta.x, lightToSurfaceDelta.y,
+        lightToSurfaceDelta.z);
+    if (!finite(magnitude)) return MathResult::NonFinite;
+    if (!(magnitude > 0.0)) return MathResult::DegenerateDirection;
+
+    const bool reciprocalValid =
+        magnitude >= kMinimumMagnitudeWithFiniteReciprocal;
+    const double inverseMagnitude = reciprocalValid ? 1.0 / magnitude : 0.0;
+    if (reciprocalValid) {
+        incomingDirection.value = {
+            lightToSurfaceDelta.x * inverseMagnitude,
+            lightToSurfaceDelta.y * inverseMagnitude,
+            lightToSurfaceDelta.z * inverseMagnitude};
+    } else {
+        incomingDirection.value = {
+            lightToSurfaceDelta.x / magnitude,
+            lightToSurfaceDelta.y / magnitude,
+            lightToSurfaceDelta.z / magnitude};
+    }
+    distanceMeters = magnitude;
+
+    if (rangeMeters > 0.0 && magnitude >= rangeMeters)
+        return MathResult::Success;
+
+    const double effectiveDistance =
+        std::max(magnitude, sourceRadiusMeters);
+    if (magnitude >= sourceRadiusMeters && reciprocalValid) {
+        attenuation = inverseMagnitude * inverseMagnitude;
+    } else {
+        attenuation = 1.0 / effectiveDistance / effectiveDistance;
+    }
+    if (rangeMeters > 0.0) {
+        const double normalizedDistance = magnitude / rangeMeters;
+        const double square = normalizedDistance * normalizedDistance;
+        const double window = std::max(1.0 - square * square, 0.0);
+        attenuation *= window * window;
+    }
+    if (!finite(attenuation)) {
+        attenuation = 0.0;
         return MathResult::OutOfRange;
     }
     return MathResult::Success;

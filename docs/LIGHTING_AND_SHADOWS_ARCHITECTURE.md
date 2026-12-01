@@ -12,6 +12,7 @@
 - **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and paired exact/profile P8 playback plus a mid-scene checkpoint on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, art review, or endpoint-audible qualification.
 - **Latest camera-source determinism:** Fixed P2/P5 replays using the unified camera-source profile produced identical CPU RGBA and indexed-stream hashes across 1, 4, and automatic worker selections, with zero fallbacks or audio underruns. See §12.34.
 - **Latest current-build scene playback:** One full live, audio-enabled run of every supported lit scene used the same Release binary and four workers. All six reached their pinned endpoint or the paired exact-control endpoint with zero renderer fallbacks and audio underruns. P2's and P5's interval breakdowns show different tail sources; no 60 Hz qualification is claimed. See §12.35.
+- **Latest point/spot hot-path work:** The enhanced renderer now computes local light direction, distance, and inverse-square attenuation in one fused call. Three paired 500,000-sample runs on the Ryzen 5 3600 measured a 6.8–7.6% median kernel reduction against the prior two-call path. Deterministic P2/P5 replays matched prior CPU RGBA and indexed hashes across 1, 4, and 8 workers. Current-build full live runs covered all six lit scenes; each reached its pinned or same-host exact-control endpoint with zero renderer fallbacks and audio underruns. In three repeated P2 runs, new-renderer p99 was 20.355–21.452 ms; three P5 scene-wide p99 values were 42.919–42.928 ms, dominated by compatibility intervals. See §12.36; no whole-scene improvement is claimed.
 
 ## 0. Current implementation status
 
@@ -2476,3 +2477,132 @@ stream hash alone cannot establish frame-by-frame historical parity. Per-scene
 visual sign-off, the P8 historical comparison with compatible audio inputs,
 full P1-P8 historical exact comparisons, endpoint-audible synchronization,
 repeated current-build timing sweeps, and CPU-class qualification remain open.
+
+### 12.36 L15 fused point/spot direction and attenuation (2026-12-01)
+
+The enhanced point/spot pixel path now calls
+`evaluatePointSpotLightSample` once with the light-to-surface vector, source
+radius, and range. The routine validates its inputs, computes the vector length
+once, returns the normalized incoming direction and distance, and reuses the
+reciprocal for inverse-square attenuation when the receiver is outside the
+source radius. It preserves the scalar attenuation law
+`1 / max(distance, sourceRadius)^2` and the existing smooth range window. The
+three-component division fallback handles vectors too small to represent a
+finite reciprocal. The exact/classic renderer remains on its original path.
+
+`renderer_lighting.math` compares the fused result against the existing scalar
+normalization and attenuation references over 208 distance/radius/range
+combinations, including radius clamping and range cutoff, and checks degenerate
+and non-finite inputs. The full Release All run completed with 203 of 206 tests
+passed, zero failures, and three capability/input skips. `enhanced_renderer`
+unit, parallel, geometry-quality, and performance tests passed; the performance
+test ran for 179.13 seconds. All 88 Integration-labeled checks passed,
+including P1–P8 exact/reference routes, enhanced P1–P8 routes, and live audio
+integration. `cpu_renderer.crosscheck` and `cpu_renderer.performance` skipped
+because AVX2 with enabled YMM state was unavailable; `pal.repro` skipped
+because archived P3/P4/P8 OMF inputs are absent. The full Release build
+completed successfully.
+
+The paired `lighting_math_bench.exe` test uses nine alternating trials of
+500,000 local-light samples per path per process. Three independent Release
+processes on the AMD Ryzen 5 3600 measured:
+
+| Run | Fused p50 / p95 (ns) | Prior two-call p50 / p95 (ns) | Paired p50 ratio |
+|---|---:|---:|---:|
+| 1 | 18.23 / 18.79 | 19.67 / 20.68 | 0.9268 |
+| 2 | 18.32 / 19.03 | 19.81 / 20.94 | 0.9243 |
+| 3 | 18.41 / 20.85 | 19.77 / 21.86 | 0.9315 |
+
+The reported p95 is the nearest-rank percentile from nine trials, so it equals
+the slowest trial. Median kernel p50 fell 6.8–7.6%; p95 fell 4.6–9.1%. Both
+paths produced the same accumulated checksum to the printed precision. These
+are subsystem measurements, not a whole-frame speed claim.
+
+The deterministic `p2_lighting_profile_capture.ps1` replay rendered 146 P2
+presentations at 320×200 with the camera-source profile using 1, 4, and 8
+workers. Every run had zero renderer fallback frames, and all worker counts
+produced the same CPU RGBA hash
+`7165b0852d8bf3af72757daa35caf9be6cfa4a3c255cc9813ebcf724d1a90272` and
+indexed-stream hash
+`c7ef1e13b99de1f8d85471f18c6a61ba3b5a68649a267ec4443517109cbcb67a`, matching
+the previous bounded replay recorded in §12.34. The selected P2 images were
+visually inspected. Replay outputs are under
+`port/build/Release/p2-fused-replay-20261201/`.
+
+The matching deterministic P5 replay rendered 222 presentations using the same
+worker selections. All three runs had zero renderer fallbacks and produced
+identical CPU RGBA hash
+`92a994d515c94d1ee50d4f719350691d39958692c86b915a8d96a3cd19c86b7a` and
+indexed-stream hash
+`464891317a68c96583fdc33092eb09dad2abec53570e6231a8ccd6654966b45d`, matching
+§12.34. The selected P5 images were visually inspected. Replay outputs are
+under `port/build/Release/p5-fused-replay-20261201/`.
+
+Three full live P2 runs used Release executable SHA-256
+`e6931769441f0c9d7b56be5eba419c0ad496bc346d6fa554d3713555c94ec4fd`, scale 1,
+fixed quality, eight workers, and audio. Every run reached presentation and
+audio ModPos `0x0B3F` with zero renderer fallbacks, frame-ID gaps, zero-shading
+frames, or audio underruns.
+
+| P2 run | Lit frames | Scene p50 / p95 / p99 (ms) | New renderer intervals p50 / p95 / p99 (ms) |
+|---|---:|---|---|
+| 1 | 3,390 | 14.283 / 14.408 / 16.061 | 14.284 / 14.409 / 21.452 |
+| 2 | 3,392 | 14.283 / 14.394 / 20.332 | 14.284 / 14.394 / 20.434 |
+| 3 | 3,388 | 14.283 / 14.385 / 20.204 | 14.283 / 14.385 / 20.355 |
+
+The two repeat runs had scene-wide p99 above 20 ms, and each lit-frame subset
+had p99 above 20 ms. The first run's overall p99 fell below 16.667 ms, but its
+new-renderer subset did not. The fused microkernel result therefore does not
+establish a P2 frame-time improvement; the hot P2 raster segment remains above
+the 60 Hz target in two of these three live runs. Captures are under
+`port/build/Release/p2-fused-pointspot-20261201/` and the `repeat2` and
+`repeat3` sibling directories.
+
+Three full live P5 runs used the same executable, scale, fixed quality, eight
+workers, and audio. All reached presentation and audio ModPos `0x1B3F` with
+zero renderer fallbacks, frame-ID gaps, zero-shading frames, or audio
+underruns.
+
+| P5 run | Lit frames | Scene p50 / p95 / p99 (ms) | New renderer intervals p50 / p95 / p99 (ms) |
+|---|---:|---|---|
+| 1 | 2,624 | 14.279 / 14.439 / 42.928 | 14.283 / 14.395 / 14.492 |
+| 2 | 2,623 | 14.282 / 14.421 / 42.919 | 14.285 / 14.384 / 14.475 |
+| 3 | 2,623 | 14.282 / 14.448 / 42.928 | 14.285 / 14.399 / 14.493 |
+
+The P5 scene-wide tail remains on compatibility-presentation intervals, as in
+§12.29; newly rendered lit-frame p99 stayed at 14.475–14.493 ms. These runs do
+not establish a whole-scene performance gain. Captures are under
+`port/build/Release/p5-fused-pointspot-20261201/` and the `repeat2` and
+`repeat3` sibling directories.
+
+Current-build full live coverage also included P1, P3, P4, and P8 at scale 1,
+fixed quality, and four workers. Every run had lit frames, zero renderer
+fallbacks, zero frame-ID gaps, zero zero-shading frames, and zero audio
+underruns. P1, P3, and P4 reached their pinned presentation and audio endpoints.
+P8's metadata stopped at `0x2706`, two rows short of the historical pinned
+`0x2708`; the current exact control also stopped at `0x2706`, so the run was
+accepted as a same-host exact-control match. Both P8 audio timelines reached
+`0x2709` with zero underruns.
+
+| Scene | Lit frames | Presentation endpoint | Presentation p50 / p95 / p99 (ms) | Audio endpoint |
+|---|---:|---|---|---|
+| P1 | 1,453 | `0x0400` | 14.165 / 15.317 / 15.964 | `0x0400` |
+| P3 | 790 | `0x0D3E` | 14.273 / 14.384 / 14.476 | `0x0D3E` |
+| P4 | 1,756 | `0x133E` | 14.281 / 14.381 / 14.464 | `0x133E` |
+| P8 | 2,631 | `0x2706` (exact control) | 14.281 / 14.384 / 14.526 | `0x2709` |
+
+The P1 timeline trace reported one startup ModPos decrease from `0x0004` to
+`0x0002` while QPC time and audio elapsed time advanced monotonically from 0 to
+260 ms. The same transition appeared in the P1 exact control, so it is not
+introduced by the lighting path; its startup cause remains outside this
+increment. Selected CPU RGBA frames were inspected for P1, P3, P4, and P8. They
+show the expected low-key P1 source, high-key P3 tunnel, P4 processor face, and
+P8 title. This is image/path validation, not art approval. Outputs are under
+`port/build/Release/p1-fused-pointspot-control-20261201/`,
+`p3-fused-pointspot-20261201/`, `p4-fused-pointspot-20261201/`, and
+`p8-fused-pointspot-20261201/`.
+
+The benchmark and replay validate this hot-path increment on one CPU class.
+Cross-CPU frame-time qualification, paired old/new full-live timing, repeated
+P1/P3/P4/P8 timing sweeps, per-scene art approval, historical full-scene
+comparisons, and endpoint-audible synchronization remain open L15 gates.
