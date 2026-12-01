@@ -207,6 +207,25 @@ an approved final look. The profile remains disabled by default; exact mode,
 `VOODKA.exe`, and the ordered P6/P7 indexed effects are unchanged. P6/P7 do
 not have mesh surfaces to shade with this profile.
 
+Run the full live-paced profile check for any supported 3D scene with:
+
+```powershell
+.\port\tools\validate\camera_source_live_scene.ps1 `
+  -Scene P5 `
+  -OutputDirectory .\port\build\camera-source-live\P5 `
+  -Workers 4
+```
+
+The harness accepts P1, P2, P3, P4, P5, and P8, records audio and per-present
+renderer metadata, and writes four terminal CPU RGBA frames plus a JSON
+summary. It counts only renderer frame-ID advances because compatibility
+presentations can retain the previous enhanced statistics. P1-P5 reached
+their pinned presentation endpoints in the 2026-12-01 live runs. The current
+P8 run stops two ModPos rows short in presentation metadata even though its
+audio timeline passes the pinned endpoint; the harness reports failure for
+that scene. Per-scene evidence, hashes, and remaining gates are in
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md`](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#122-l15-full-live-camera-source-playback-validation-2026-12-01).
+
 ## Per-scene backend and fallback capabilities
 
 | Scene | Geometry/effect path in the reference executable | Material behavior | Lighting/shadow profile | Failure behavior |

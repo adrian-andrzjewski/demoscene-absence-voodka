@@ -1239,6 +1239,28 @@ public:
             retainPendingGenericSprites();
         }
 
+        /* Camera-source lighting intentionally changes the resolved color
+         * from the legacy indexed framebuffer. Preserve the exact indexed
+         * comparison for every other enhanced route, while allowing this
+         * explicitly selected P1/P3/P4/P8 profile to present its PBR result
+         * and composite queued legacy sprites over it. */
+        if (enhancedFrameReady_ && cameraGeometryLightingFrameId_ != 0) {
+            enhancedFrameReady_ = false;
+            const bool validPresentationInputs =
+                indexedFrame && paletteRgb6 && rowStride >= kLogicalWidth;
+            if (validPresentationInputs &&
+                outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 &&
+                rgbaOutput_.size() ==
+                    static_cast<size_t>(kLogicalWidth) * kLogicalHeight * 4u &&
+                applyPendingLegacySprites()) {
+                cameraGeometryLightingFrameId_ = 0;
+                rgbaFrameReady_ = true;
+                return VK_ENHANCED_PRESENTATION_GEOMETRY;
+            }
+            cameraGeometryLightingFrameId_ = 0;
+            retainPendingGenericSprites();
+        }
+
         if (enhancedFrameReady_) {
             enhancedFrameReady_ = false;
             if (canPresentEnhancedFrame(indexedFrame, rowStride,

@@ -4,8 +4,8 @@
 - **Review date:** 2026-12-01.
 - **Scope:** optional enhanced CPU renderer and future reusable software-rendering core.
 - **Compatibility boundary:** the DOS renderer and shipped exact VOODKA product remain unchanged. New physically based lighting belongs to the enhanced/reference path.
-- **Current milestone:** L0-L14 are implemented in the opt-in enhanced/reference renderer; L15 scene integration is active. One `camera-source-preview` selection now routes P1/P3/P4/P8 camera-space meshes through flat geometric normals and routes P2/P5 through their existing scene-tuned world adapters, with ambient fill and a dynamic point source at the current camera position. All six point sources are omnidirectional because the scene camera contract has no orientation; redundant camera-coincident opaque shadow queries are disabled. The exact DOS and shipped exact paths remain unchanged. The tuned P2 candidate completed six live full-scene runs with audio active, zero underruns, zero renderer fallback, and p99 intervals below 16.67 ms in all six runs on one host (median 16.293 ms; range 16.237–16.410 ms). P5 completed a full live run with zero audio underruns and a matched unlit control; both had comparable p99 near 42.9 ms, leaving its frame-time gate open. Short camera-source captures exercise P1/P3/P4/P8 with zero fallback, but full profile playback, visual sign-off, repeated timing measurements, and target-class qualification remain open. P2/P5 art review, endpoint-audible synchronization, full P1–P8 exact replay, and target-class performance qualification remain incomplete. Temporal history is a synthetic pilot and does not currently reduce per-frame shading or shadow-query work.
-- **Evidence boundary:** measurements below include synthetic pilots, two full-scene P2/P5 profiles, and short six-scene camera-source previews on one host. They establish implementation and fixture behavior, not cross-CPU, art-review, or endpoint-audible qualification.
+- **Current milestone:** L0-L14 are implemented in the opt-in enhanced/reference renderer; L15 scene integration is active. The unified `camera-source-preview` profile routes all six 3D scenes through a camera-position point source; P1/P3/P4/P8 use camera-space meshes and P2/P5 use their existing world adapters. Full live playback reached each pinned presentation endpoint for P1-P5 on one Ryzen 5 3600 host, with four workers, lit enhanced frames, zero renderer fallback, and zero audio underruns. P8 mid-scene lighting is confirmed, but its full capture stopped at presentation ModPos `0x2706` versus pinned `0x2708`, although the audio timeline reached `0x2709`; that endpoint gate remains open. P5 had a 42.926 ms p99 presentation interval in its latest single run, so no frame-time qualification is claimed. Visual sign-off, repeated timing measurements, endpoint-audible synchronization, complete P1-P8 exact replay, and target-class performance qualification remain incomplete. Temporal history is a synthetic pilot and does not currently reduce per-frame shading or shadow-query work.
+- **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and an incomplete full P8 capture plus a mid-scene checkpoint on one host. They establish implementation and fixture behavior, not cross-CPU, art-review, or endpoint-audible qualification.
 
 ## 0. Current implementation status
 
@@ -1641,7 +1641,7 @@ qualification on supported CPU classes remain open. P5 full-scene p99 exceeded
 16.667 ms with lighting and with the matched unlit control, so that target is
 not qualified on this host.
 
-### 12.21 L15 unified camera-source preview for P1/P3/P4/P8 (2026-12-01)
+### 12.21 L15 unified camera-source preview profile and short scene captures (2026-12-01)
 
 The enhanced renderer now accepts one `--lighting-profile=camera-source-preview`
 selection for all six 3D scenes. P2/P5 dispatch through their existing
@@ -1706,10 +1706,97 @@ control captures show similarly unstable tails. The p50 values are close to
 the host's roughly 14.3 ms retrace interval. They do not isolate shader CPU
 cost or establish a frame-time improvement. No performance claim is made.
 
-L15 remains open for repeated paired timing runs with stable scene inputs,
-full camera-profile playback, P2/P5 live use of the unified alias, visual
-approval and any per-scene tuning, endpoint-audible synchronization, complete
-P1–P8 exact replay comparisons, and p95/p99 qualification on supported CPU
-classes. The four short captures and passing Release suite do not satisfy
-those gates.
+Full live camera-source playback for P1-P5 and unified-alias use in P2/P5 are
+recorded in §12.22. L15 remains open for the P8 presentation endpoint, P2/P5
+art review, per-scene visual approval and any resulting tuning, repeated
+paired timing runs, endpoint-audible synchronization, complete P1-P8 exact
+replay comparisons, and p95/p99 qualification on supported CPU classes.
+Neither the short captures nor the full Release suite satisfy those gates.
+
+### 12.22 L15 full live camera-source playback validation (2026-12-01)
+
+The full-scene live harness is
+`port/tools/validate/camera_source_live_scene.ps1`. It accepts P1, P2, P3,
+P4, P5, and P8, selects the unified `camera-source-preview` profile, records
+the indexed stream and per-presentation statistics, captures the synchronized
+audio timeline, and reads back the four terminal CPU RGBA frames. Example:
+
+```powershell
+.\port\tools\validate\camera_source_live_scene.ps1 `
+  -Scene P5 `
+  -OutputDirectory .\port\build\lighting-camera-source-live\P5 `
+  -Workers 4
+```
+
+All runs used Release `VOODKA_REFERENCE.exe`
+`57f77f588910d9a7003ad81d2d7a71ee02ce258a02f41241b3c42505aa91c2e5`, an
+AMD Ryzen 5 3600 (6 cores, 12 logical processors), four workers, scale 1, depth
+on, bilinear filtering, linear color, RGBA output, live-paced playback, and
+WASAPI audio. The captures and `capture-summary.json` files are in the ignored
+`port/build/lighting-camera-source-live-20261201/` tree.
+
+The validator counts a renderer frame only when the metadata's renderer frame
+ID advances. Compatibility presentations can repeat the last enhanced stats;
+counting every nonzero row would overstate lit frames and active worker use.
+All listed captures had no frame-ID gaps, every new renderer frame reported
+shaded samples, all new frames used four workers, and both fallback counters
+were zero. Route counters below come from process shutdown logs and include
+presentations outside the recorded ModPos window, so they are not required to
+sum to the filtered presentation count. QPC intervals cover the live
+presentation stream and do not isolate renderer CPU time.
+
+| Scene | Recorded ModPos (pinned range) | Presentations / new lit renderer frames | Process geometry / compatibility routes | Audio device frames / underruns | QPC interval p50 / p95 / p99 (ms) |
+|---|---|---:|---:|---:|---:|
+| P1 | `0x0011..0x0400` (`0x0010..0x0400`) | 1,906 / 1,452 | 1,452 / 454 | 1,155,861 / 0 | 14.210 / 15.052 / 15.458 |
+| P2 | `0x0402..0x0B3F` (`0x0400..0x0B3F`) | 3,524 / 3,392 | 3,412 / 132 | 2,226,168 / 0 | 14.282 / 14.379 / 16.514 |
+| P3 | `0x0C02..0x0D3E` (`0x0C00..0x0D3E`) | 943 / 788 | 792 / 155 | 569,331 / 0 | 14.272 / 14.398 / 14.468 |
+| P4 | `0x0E02..0x133E` (`0x0E00..0x133E`) | 2,577 / 1,756 | 1,772 / 822 | 1,670,067 / 0 | 14.283 / 14.376 / 14.426 |
+| P5 | `0x1402..0x1B3F` (`0x1400..0x1B3F`) | 3,416 / 2,624 | 2,624 / 825 | 2,244,690 / 0 | 14.281 / 14.413 / 42.926 |
+| P8 | `0x2102..0x2706` (`0x2100..0x2708`) | 2,706 / 2,627 | 2,644 / 81 | 1,711,080 / 0 | 14.281 / 14.371 / 14.418 |
+
+P1-P5 reached their pinned last presentation ModPos. P1 began one row after
+the pinned entry; the other starts shown above were two rows after entry. The
+P8 audio timeline ended at `0x2709`, but presentation metadata stopped two
+rows short of the pinned `0x2708` endpoint. The harness writes a diagnostic
+summary, reports that the audio timeline reached the scene limit, and exits
+with failure because the presentation endpoint remains unmet. This is not
+reported as full P8 completion.
+
+The P8 mid-scene checkpoint independently reached `0x2400` with 1,322 new
+lit renderer frames, four workers, no frame-ID gaps, and zero fallback. Its
+terminal CPU RGBA images show the cave, torus, and animated object. The P5
+terminal images show the torus and legacy gear overlay. P1, P2, P3, and P4
+terminal images were also visually inspected. These are bounded image checks,
+not scene-art approvals; the P8 final tail itself is a black end-card with the
+VOODKA logo.
+
+The first P1 full run exposed an output integration gap: PBR RGBA intentionally
+differs from the indexed legacy frame, while the general enhanced presenter
+guard requires indexed equality. `preparePresentFrame` now has a narrow route
+for a ready P1/P3/P4/P8 camera-geometry lighting frame: it validates RGBA
+storage and input bounds, composites pending legacy sprites, and presents the
+PBR image. Water handling remains earlier in the route, and all other enhanced
+paths retain the indexed equality guard. The exact renderer is untouched. A
+unit fixture supplies a deliberately different indexed frame and verifies the
+camera-source path returns the geometry route and readable RGBA output.
+
+The CPU RGBA tail readback hashes identify the reviewed outputs:
+
+| Scene | `frame_cpu_rgba.raw` SHA-256 |
+|---|---|
+| P1 | `b7c2e5d5be8792ee6a81d2cddaf507914c0b2c104c63f99269333f00b43e9027` |
+| P2 | `379cca68e9e6d284d7d4d1299b444744fac40708d550cbb4d29b4f2ff9973c8a` |
+| P3 | `d663433153443e6c81e40a7febed0844fb589c6b7f9f922d0824a6895c616ed9` |
+| P4 | `8f5016b7c2a46b922897944ba66ac66e2b0c5aebf87a4dd65ad5f6ce25b5b8f8` |
+| P5 | `6353e8aa544d36dd5a99480c0528c8865f202c9f996067a8176c9de6902f235c` |
+| P8 | `08df81eef79f4300cc23bb07762184c44b114c0ef76e7c435cfb609838820d7e` |
+
+`build.ps1 -Config Release -Test -TestSuite All` rebuilt and passed 202 of
+205 tests with zero failures. The 104 Unit and 88 Integration tests passed.
+`cpu_renderer.crosscheck` and `cpu_renderer.performance` skipped because this
+host did not meet the AVX2/YMM gate; `pal.repro` skipped because archival OMF
+inputs are absent. `enhanced_renderer.unit`, all enhanced and exact scene
+smokes, exact opt-out, and `enhanced_renderer.performance` passed. The full
+suite does not close P8's live presentation endpoint, art review, endpoint-
+audible synchronization, repeated timing, or CPU-class qualification gates.
 

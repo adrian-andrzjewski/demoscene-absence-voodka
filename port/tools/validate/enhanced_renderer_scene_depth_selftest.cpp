@@ -1979,13 +1979,32 @@ bool testP2ProductionLightingProfileRouting() {
                "the coincident camera point source issued redundant shadow rays"))
         return false;
 
+    std::vector<uint8_t> divergentIndexedFrame(
+        static_cast<size_t>(kPitch) * kHeight, 0x7f);
+    const uint32_t cameraSourcePresentationRoute =
+        vk_enhanced_prepare_present_frame_v1(
+            divergentIndexedFrame.data(), kPitch, g_palette.data(), nullptr);
+    VoodkaEnhancedRgbaFrameV1 cameraSourceRgba{};
+    const bool cameraSourceRgbaRead =
+        vk_enhanced_take_rgba_frame(&cameraSourceRgba) != 0;
+    if (!check(cameraSourcePresentationRoute ==
+                       VK_ENHANCED_PRESENTATION_GEOMETRY &&
+                   cameraSourceRgbaRead && cameraSourceRgba.pixels &&
+                   cameraSourceRgba.width == kWidth &&
+                   cameraSourceRgba.height == kHeight &&
+                   cameraSourceRgba.format ==
+                       VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB,
+               "camera-source divergent-color presentation",
+               "the opt-in PBR frame was replaced by the legacy indexed resolve"))
+        return false;
+
     if (!check(vk_enhanced_set_scene_lighting_profile_v1(
                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) != 0,
                "camera-source profile reset",
                "the camera-source preview could not be disabled"))
         return false;
 
-    std::puts("[enhanced_renderer] unified camera-source profile activates P1/P2/P3/P4/P5/P8, preserves exact fallback, and disables redundant camera-coincident shadow rays");
+    std::puts("[enhanced_renderer] unified camera-source profile presents divergent PBR output, activates P1/P2/P3/P4/P5/P8, and disables redundant camera-coincident shadow rays");
     return true;
 }
 
