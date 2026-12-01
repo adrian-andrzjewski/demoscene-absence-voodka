@@ -1379,23 +1379,23 @@ vk_p3_draw_triangle:
         push    rbx
         push    rsi
         push    rdi
-        sub     rsp, 0x28
-        mov     rax, [rbp + 16]
-        lea     rdi, [rax + RW_SCRATCH + RWS_P3 + P3_TRIANGLE]
-        mov     rsi, [rbp + 24]
+        push    r12
+        sub     rsp, 0x20
+        mov     r12, rcx
+        lea     rdi, [r12 + RW_SCRATCH + RWS_P3 + P3_TRIANGLE]
+        mov     rsi, rdx
         mov     ecx, RT_SIZE / 8
         rep movsq
-        mov     rax, [rbp + 16]
-        lea     rdi, [rax + RW_SCRATCH + RWS_P3 + P3_MATERIAL]
-        mov     rsi, [rbp + 32]
+        lea     rdi, [r12 + RW_SCRATCH + RWS_P3 + P3_MATERIAL]
+        mov     rsi, r8
         mov     ecx, RM_SIZE / 8
         rep movsq
-        mov     rcx, [rbp + 16]
-        mov     rax, [rbp + 16]
-        lea     rdx, [rax + RW_SCRATCH + RWS_P3 + P3_TRIANGLE]
-        lea     r8, [rax + RW_SCRATCH + RWS_P3 + P3_MATERIAL]
+        mov     rcx, r12
+        lea     rdx, [r12 + RW_SCRATCH + RWS_P3 + P3_TRIANGLE]
+        lea     r8, [r12 + RW_SCRATCH + RWS_P3 + P3_MATERIAL]
         call    face
-        add     rsp, 0x28
+        add     rsp, 0x20
+        pop     r12
         pop     rdi
         pop     rsi
         pop     rbx

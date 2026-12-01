@@ -2435,7 +2435,7 @@ public:
         frame_ = frame;
         worker_ = worker;
         paletteFallbackFrameContextValid_ = false;
-        paletteFallbackWorker_ = nullptr;
+        paletteFallbackWorkerContext_.frame = nullptr;
         additionalProbePixelBudget_ = additionalProbePixelBudget;
         const uint64_t targetAddress = frame->current_target
             ? frame->current_target : frame->backbuffer;
@@ -4766,7 +4766,8 @@ public:
                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
             frame && worker) {
             paletteFallbackFrameContext_ = *frame;
-            paletteFallbackWorker_ = worker;
+            paletteFallbackWorkerContext_ = *worker;
+            paletteFallbackWorkerContext_.frame = nullptr;
             paletteFallbackFrameContextValid_ = true;
         }
         activeFrame_ = false;
@@ -6322,6 +6323,7 @@ private:
         size_t tileStats = 0;
         size_t expectedIndexedOutput = 0;
         size_t indexedFallbackSnapshot = 0;
+        size_t paletteFallbackWorkerContext = 0;
         size_t spriteLinearScratch = 0;
         size_t spriteDepthScratch = 0;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
@@ -6381,6 +6383,9 @@ private:
             tileStats_.capacity(),
             expectedIndexedOutput_.capacity(),
             indexedFallbackSnapshot_.capacity(),
+            sceneLightingProfile_ ==
+                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW
+                ? sizeof(VoodkaRenderWorkerContext) : 0u,
             spriteLinearScratch_.capacity(),
             spriteDepthScratch_.capacity(),
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
@@ -6457,6 +6462,7 @@ private:
             {plan.tileStats, sizeof(TileRenderStats)},
             {plan.expectedIndexedOutput, sizeof(uint8_t)},
             {plan.indexedFallbackSnapshot, sizeof(uint8_t)},
+            {plan.paletteFallbackWorkerContext, sizeof(uint8_t)},
             {plan.spriteLinearScratch, sizeof(VoodkaRgba16LinearPremultiplied)},
             {plan.spriteDepthScratch, sizeof(float)},
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
@@ -6669,7 +6675,7 @@ private:
         if (sceneLightingProfile_ !=
                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW ||
             cameraGeometryLightingFrameId_ == 0 || activeFrame_ ||
-            !paletteFallbackFrameContextValid_ || !paletteFallbackWorker_ ||
+            !paletteFallbackFrameContextValid_ ||
             fallback_ ||
             indexedFallbackSnapshot_.size() !=
                 static_cast<size_t>(kLogicalWidth) * kLogicalHeight)
@@ -6678,7 +6684,7 @@ private:
         VoodkaRenderFrameContext* const savedFrame = frame_;
         VoodkaRenderWorkerContext* const savedWorker = worker_;
         frame_ = &paletteFallbackFrameContext_;
-        worker_ = paletteFallbackWorker_;
+        worker_ = &paletteFallbackWorkerContext_;
         const uint64_t savedBackbuffer = frame_->backbuffer;
         const uint64_t savedCurrentTarget = frame_->current_target;
         const uint32_t savedPitch = frame_->pitch;
@@ -6693,11 +6699,8 @@ private:
         frame_->flags &= ~VK_RENDER_FLAG_ENHANCED_ACTIVE;
         worker_->frame = frame_;
         backbuffer_ = indexedFallbackSnapshot_.data();
-        for (const Command& command : commands_) {
-            Command genericExact = command;
-            genericExact.exactFallback = nullptr;
-            drawExact(genericExact);
-        }
+        for (const Command& command : commands_)
+            drawExact(command);
         frame_->backbuffer = savedBackbuffer;
         frame_->current_target = savedCurrentTarget;
         frame_->pitch = savedPitch;
@@ -13007,7 +13010,7 @@ private:
     VoodkaRenderFrameContext* frame_ = nullptr;
     VoodkaRenderWorkerContext* worker_ = nullptr;
     VoodkaRenderFrameContext paletteFallbackFrameContext_{};
-    VoodkaRenderWorkerContext* paletteFallbackWorker_ = nullptr;
+    VoodkaRenderWorkerContext paletteFallbackWorkerContext_{};
     bool paletteFallbackFrameContextValid_ = false;
     uint8_t* backbuffer_ = nullptr;
     uint32_t width_ = 0;

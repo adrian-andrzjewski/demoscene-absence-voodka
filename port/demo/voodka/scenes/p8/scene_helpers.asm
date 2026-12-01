@@ -955,14 +955,16 @@ vk_p8_draw_triangle:
         push    rsi
         push    rdi
         push    r12
+        push    r14
+        push    r15
         sub     rsp, 0x20
-        mov     r12, [rbp + 16]
+        mov     r12, rcx
         lea     rdi, [r12 + RW_SCRATCH + RWS_P8 + P8_TRIANGLE]
-        mov     rsi, [rbp + 24]
+        mov     rsi, rdx
         mov     ecx, RT_SIZE / 8
         rep movsq
         lea     rdi, [r12 + RW_SCRATCH + RWS_P8 + P8_MATERIAL]
-        mov     rsi, [rbp + 32]
+        mov     rsi, r8
         mov     ecx, RM_SIZE / 8
         rep movsq
         mov     rax, [r12 + RW_FRAME]
@@ -971,6 +973,8 @@ vk_p8_draw_triangle:
         lea     rbp, [r12 + RW_SCRATCH + RWS_P8]
         call    face
         add     rsp, 0x20
+        pop     r15
+        pop     r14
         pop     r12
         pop     rdi
         pop     rsi

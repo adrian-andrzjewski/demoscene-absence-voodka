@@ -2300,30 +2300,31 @@ vk_p4_draw_triangle:
         push    rsi
         push    rdi
         push    r12
-        sub     rsp, 0x20
-        mov     r12, [rbp + 16]
-        lea     r12, [r12 + RW_SCRATCH + RWS_P4]
+        push    r13
+        sub     rsp, 0x28
+        mov     r13, rcx
+        lea     r12, [r13 + RW_SCRATCH + RWS_P4]
         lea     rdi, [r12 + P4_DRAW_ARGS]
-        mov     rsi, [rbp + 24]
+        mov     rsi, rdx
         mov     ecx, 6
         rep movsd
-        mov     rsi, [rbp + 24]
+        mov     rsi, rdx
         add     rsi, RT_ATTR0
         mov     ecx, 3
         rep movsd
-        mov     rax, [rbp + 32]
+        mov     rax, r8
         mov     rax, [rax + RM_TEXTURE0]
         mov     [r12 + P4_DRAW_ARGS + 40], rax
-        mov     rax, [rbp + 16]
-        mov     rax, [rax + RW_FRAME]
+        mov     rax, [r13 + RW_FRAME]
         mov     rax, [rax + RF_CURRENT_TARGET]
         mov     [r12 + P4_DRAW_ARGS + 48], rax
-        mov     rax, [rbp + 32]
+        mov     rax, r8
         mov     eax, [rax + RM_COLOR_OFFSET]
         mov     [r12 + P4_DRAW_ARGS + 56], eax
         lea     rcx, [r12 + P4_DRAW_ARGS]
         call    vk_processorek_nevosolek_draw_triangle
-        add     rsp, 0x20
+        add     rsp, 0x28
+        pop     r13
         pop     r12
         pop     rdi
         pop     rsi

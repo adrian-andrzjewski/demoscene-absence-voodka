@@ -3052,12 +3052,16 @@ is detected, a uniform palette is resolved by writing index zero across the
 indexed surface; all 256 entries map to the same RGB value, so this is
 pixel-equivalent to any exact indexed image under that palette. For a
 nonuniform change, queued commands are replayed once into the preallocated
-indexed snapshot with the generic `vk_tm_face` path, then pending sprite work
-is applied. A saved frame context and live worker context support this replay
-after `endFrame`. The unit fixture verifies the uniform mapping, deferred
-nonuniform replay, one-call behavior, and guard integrity. The nonuniform
-generic replay remains an approximation; scene-specific exact callback parity
-has not been established.
+indexed snapshot through each scene's exact callback, then pending sprite work
+is applied. The worker context is copied into renderer-owned storage before
+the caller's frame lifetime ends. The unit fixture verifies the uniform
+mapping, deferred nonuniform replay, one-call behavior, and guard integrity.
+The first callback experiment exposed a calling-convention defect: the P1/P3/P4/P8
+assembly adapters read arguments from stack slots even though the renderer calls
+them using the Windows x64 register ABI. The adapters now read worker/triangle/
+material from RCX/RDX/R8, retain stack alignment, and preserve nonvolatile
+registers clobbered by their rasterizer kernels. The live P8 run below validates
+this correction; full nonuniform palette equivalence remains unproven.
 
 Fresh paced P3/P4/P8 live runs used four workers on an AMD Ryzen 5 3600 and
 same-host exact controls:
@@ -3095,3 +3099,41 @@ nonuniform late-palette changes against aligned exact output, then perform
 scene-art review and repeated timing sweeps across target CPU classes. The exact
 shipped `VOODKA.exe`, original DOS sources, and reference release remain
 unchanged.
+
+### 12.47 L15 scene-specific palette replay callback ABI correction (2026-12-02)
+
+The fallback now routes nonuniform late-palette reconstruction through the
+immutable command's scene-specific exact callback. Its first P3 live attempt
+crashed because the four assembly adapters used the wrong argument ABI. After
+correcting the Windows x64 register arguments and preserving P8's R14/R15
+nonvolatile state, Release build and the complete Release All suite passed:
+206 tests, 203 passed and three skipped (`cpu_renderer.crosscheck` and
+`cpu_renderer.performance` require AVX2/YMM support unavailable on this host;
+`pal.repro` requires absent archival OMF inputs). The enhanced renderer
+performance test passed in 126.29 seconds. These results validate this build,
+not an improvement against a prior performance baseline.
+
+P3, P4, and P8 full live runs completed without renderer fallbacks, audio
+underruns, or frame-ID gaps. The final paired P8 run used four workers on an
+AMD Ryzen 5 3600 and matched same-host exact control: both presentation streams
+covered `0x2102..0x2706`, and both audio timelines reached `0x2709`. P8's
+presentation metadata endpoint is two ticks earlier than the historical pinned
+`0x2708`, matching the current exact control. P8 recorded 2,709 presentations,
+2,631 enhanced frame events, 2,577 geometry-route frames, 151 compatibility
+route frames, 2,631 lit frames, and zero fallback presentations. Its new
+renderer interval p50/p95/p99 was 14.280/14.451/14.926 ms in this single run.
+The capture and summary are retained in the ignored
+`port/build/lighting-l15-20261202-p8-callback-abi-fixed-r2/` directory.
+
+The P1 paired rerun reached `0x0011..0x0400` in both enhanced and exact control,
+matched the audio terminal at `0x0400`, and had zero fallback presentations or
+audio underruns. It recorded 1,907 presentations, 1,453 lit frames, and 454
+compatibility-route presentations; its overall presentation interval p50/p95/p99
+was 14.122/15.382/15.896 ms in this single run. Its timeline contained one
+ModPos decrease, which remains a timing observation to investigate. Its capture
+and summary are retained in the ignored
+`port/build/lighting-l15-20261202-p1-callback-abi-fixed-r2/` directory. The
+current P1/P3/P4/P8 captures establish successful paired playback, not pixel
+parity for arbitrary nonuniform palette transitions. Keep that parity gate,
+scene-art review, and repeatable timing sweeps open. The exact shipped
+`VOODKA.exe`, original DOS sources, and release archive remain unchanged.
