@@ -55,6 +55,13 @@ indirect-only ambient occlusion. The implementation and remaining validation
 limits are recorded under Review status and the L4-L14
 sections below. The assembly-only exact renderer remains on the original path.
 
+P3's exact dual-map adapter now uses the source sampler's row-major address
+`V * 256 + U`, with `attr1` feeding `map` and `attr0` feeding `lgmap`. On the
+current corrected build, full live camera-source playback reaches `0x0D3E` and
+matches exact-control metadata/audio endpoints; paired unlit checkpoints
+through `0x0D10` visually align with exact output. The lit image remains under
+visual review despite passing timeline and fallback checks. See §12.43.
+
 The checked-in exact manifest covers entry, middle, transition, and exit
 samples across all eight scenes. The fresh enhanced scene-entry pass exercised
 geometry in P1/P2/P3/P4/P5/P8 and the intended indexed-effect handoff in P6/P7.
@@ -67,19 +74,20 @@ behavior and are not evidence of a lighting change.
 
 | Scene | Fresh enhanced capture | Geometry frames | Coverage and gap |
 |---|---|---:|---|
-| P1 | Current-build full live exact-control match through `0x0400` | 1,452 lit live frames | Endpoint metadata/audio matched the exact control; zero frame gaps, fallbacks, and audio underruns. See §12.42. |
+| P1 | Full live exact-control match through `0x0400` | 1,452 lit live frames | Endpoint metadata/audio matched the exact control; zero frame gaps, fallbacks, and audio underruns. See §12.42. |
 | P2 | Synchronized `0x0400..0x0502` | 474 | Entry and water-transition replay; full-scene enhanced checkpoints remain open. |
-| P3 | Current-build full live `0x0C02..0x0D3E`; exact replay plus active samples | 787 lit live frames | Camera-source and projected/unlit checkpoints through `0x0D10`; exact-control white transition at `0x0D3B`; scene-art review remains open. See §§12.41–12.42. |
-| P4 | Current-build full live `0x0E02..0x133E`; exact event replay plus active sample | 1,759 lit live frames | `0x0E18` shows the faceted sphere; terminal `0x133E` has no new geometry frame after `0x1200`. See §12.42. |
+| P3 | Corrected-build full live run through `0x0D3E` with exact-control timeline match; exact replay plus active samples | 792 lit live frames | Exact-control metadata/audio endpoints match; zero frame gaps, fallbacks, and underruns. Unlit samples visually align at `0x0D10`; lit appearance remains under review. See §12.43. |
+| P4 | Full live exact-control match through `0x133E`; exact event replay plus active sample | 1,759 lit live frames | `0x0E18` shows the faceted sphere; terminal `0x133E` has no new geometry frame after `0x1200`. See §12.42. |
 | P5 | Synchronized `0x1600..0x1620` | 219 of 222 | Main-world entry and water motion replay; mirror and exit checkpoints remain open. |
 | P6 | Entry window | 0 | Indexed 2D effect, as designed; later phase coverage remains open. |
 | P7 | Entry window | 0 | Indexed 2D effect, as designed; later phase coverage remains open. |
-| P8 | Current-build full live exact-control match through `0x2706`; exact event replay plus active sample | 2,632 lit live frames | `0x2600` shows the ship and planet; historical endpoint remains two rows later. See §12.42. |
+| P8 | Full live exact-control match through `0x2706`; exact event replay plus active sample | 2,632 lit live frames | `0x2600` shows the ship and planet; historical endpoint remains two rows later. See §12.42. |
 
-P3, P4, and P8 in this matrix were refreshed after the P3 coordinate fix with
-Release executable SHA-256
+The recorded P1/P4/P8 live runs used Release executable SHA-256
 `30b974ae6eb78ccf88d35cb86be7c15080823e439d946af896a364d7ad899851`. The
-other rows retain their previously recorded build and capture scope.
+current corrected P3 samples and full live run use SHA-256
+`d40e6645df74269b4b777ce260be780759d973fe6e49e605965108a98cca8090` (see
+§12.43). Other rows retain their previously recorded build and capture scope.
 
 The Release tile-sweep benchmark now reports total-frame p50/p95/p99 and median
 setup, raster, material-worker, resolve, and post-filter timings. Its fixed
@@ -130,6 +138,9 @@ audio, and D3D work.
 | P4 | 253 | 3.1201 / 4.1918 / 4.9834 | 2.7464 / 3.8413 / 4.6286 |
 | P5 | 219 | 5.9499 / 13.6356 / 20.9783 | 5.8771 / 13.4249 / 20.7903 |
 | P8 | 283 | 1.8856 / 2.4656 / 3.2780 | 1.6505 / 2.2143 / 2.9733 |
+
+The P3 entry in this geometry-cost table predates the corrected UV selectors;
+the current full live run in §12.43 is not a matched before/after timing study.
 
 Reproduce the baseline with `aa_scene_capture.ps1` for scene entries,
 `filter_capture.ps1` for synchronized P2/P5 cases, and
@@ -996,7 +1007,7 @@ Items are ordered by dependency. L0-L14 are complete for the synthetic enhanced 
 | L12 | **[x] P2 — Add diffuse/specular IBL, baked/probe AO, then optional half-resolution GTAO (2026-11-30).** | L3–L5 | SH irradiance differs from the deterministic 32,768-direction convolution oracle by at most 0.0004416 absolute RGB; the 64×64 split-sum GGX DFG table differs from its 32,768-sample oracle by at most 0.0231831 (gate <0.035); roughness mip selection is monotonic; baked AO and GTAO reduce indirect diffuse while preserving direct and specular terms; flat-plane GTAO has no self-occlusion; depth and normal discontinuity fixtures preserve the near-side AO value with no cross-edge bleed; one/four-worker range output is identical; capture, benchmark, exact-path integrity, and Release All pass. Production-scene adoption and frame-time qualification are explicitly not part of L12. |
 | L13 | **[x] P2 — Add stable motion/surface identity and opt-in temporal HDR history (2026-11-30).** | L4, L8, L11, L12 | Reprojection oracles cover camera/object motion, disocclusion, scene/material/light/palette/environment/caller revisions, explicit reset, missing motion input, and unsupported modes; a moving checker has no retained ghost and reproduces a fixed checksum; renderer tests cover static and camera-motion reuse, idempotent configuration, 1/4-worker parity, history invalidation, and preflighted memory; synthetic captures, Release benchmark, and Release All test run are recorded in §12.10. This pilot accumulates final HDR radiance; it does not skip current shading or shadow queries and is not a performance win. |
 | L14 | **[x] P2 — Add configurable frame-time controller and memory fallback ladder (2026-11-30).** | L0, L6–L13 | Fixed p95 windows defer tier changes to the next frame; overload/recovery hysteresis and return to tier 0 pass scripted tests; all five ordered actions apply; and budget pressure selects temporal/GTAO/visibility/lighting-cache/AA/raster fallbacks before explicit mandatory-storage rejection with observable diagnostics. Storage is budgeted before geometry/raster work; geometry is retained or frame startup is rejected. The added lighting-rate tier passes its synthetic image and work gates, but its P2 frame-time gate is not met; it remains explicit opt-in and is not reported as a performance improvement. Validation is in §§12.11 and 12.38. |
-| L15 | **P3 — Integrate scene-by-scene; promote defaults after review except for explicit user direction.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and exact baseline samples. Per explicit user direction, the enhanced renderer defaults to `camera-source-preview`, routing P1/P3/P4/P8 camera-space meshes through flat geometric normals and P2/P5 world meshes through their scene-tuned camera-light adapters; the point emitter is co-located with the active camera and ambient irradiance remains fill. `--lighting-profile=disabled` retains unlit enhanced output. P6/P7 remain indexed effects, and exact/classic rendering is unchanged. Renderer unit fixtures verify camera-space light origin and camera-following P2/P5 world lights. P1–P5 full paced runs reached their pinned presentation endpoints with no renderer fallback/audio underruns. P8 profile playback matches a same-host current exact Reference control through `0x2706`, and both audio timelines reach `0x2709`; the historical pinned endpoint `0x2708` remains unmatched because its audio backend differs. Per-read ModPos event traces now reproduce every selected P1–P8 current exact capture range byte-for-byte; historical baseline parity remains open. P5 full-scene p99 remained about 42.9 ms in the recorded run, so no frame-time target is claimed. Still required: P2/P5 scene-art approval, per-scene visual sign-off, P8 comparison against a historical baseline captured with compatible audio inputs, endpoint-audible synchronization, historical full P1–P8 exact comparisons against suitable frozen inputs, repeated timing sweeps, and p95/p99 qualification on target CPU classes. Current evidence and open gates are in §12.12, §12.15–§12.29, and §§12.31–12.42. |
+| L15 | **P3 — Integrate scene-by-scene; promote defaults after review except for explicit user direction.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and exact baseline samples. Per explicit user direction, the enhanced renderer defaults to `camera-source-preview`, routing P1/P3/P4/P8 camera-space meshes through flat geometric normals and P2/P5 world meshes through their scene-tuned camera-light adapters; the point emitter is co-located with the active camera and ambient irradiance remains fill. `--lighting-profile=disabled` retains unlit enhanced output. P6/P7 remain indexed effects, and exact/classic rendering is unchanged. Renderer unit fixtures verify camera-space light origin and camera-following P2/P5 world lights. P1–P5 full paced runs reached their pinned presentation endpoints with no renderer fallback/audio underruns. P8 profile playback matches a same-host current exact Reference control through `0x2706`, and both audio timelines reach `0x2709`; the historical pinned endpoint `0x2708` remains unmatched because its audio backend differs. Per-read ModPos event traces now reproduce every selected P1–P8 current exact capture range byte-for-byte; historical baseline parity remains open. P5 full-scene p99 remained about 42.9 ms in the recorded run, so no frame-time target is claimed. Still required: P2/P5 scene-art approval, P3 camera-source-lit art approval, per-scene visual sign-off, P8 comparison against a historical baseline captured with compatible audio inputs, endpoint-audible synchronization, historical full P1–P8 exact comparisons against suitable frozen inputs, repeated timing sweeps, and p95/p99 qualification on target CPU classes. Current evidence and open gates are in §12.12, §12.15–§12.29, and §§12.31–12.43. |
 
 L6-L14 are synthetic opt-in renderer pilots. The P2 and P5 camera-light
 adapters now serve the enhanced renderer's default unified camera-source
@@ -2786,64 +2797,31 @@ Three fixed and three adaptive P2 runs alternated mode order to reduce drift bia
 
 At four workers, p50 medians are equal, adaptive p95 is 0.068 ms higher, and adaptive p99 is 0.053 ms lower. The p99 ranges overlap substantially, and all p99 medians exceed the 16.667 ms target. These runs show no reliable performance improvement from the lighting-rate action. This is one CPU model and one worker count; cross-CPU qualification, additional scene timing, art approval, historical full-scene comparison, and endpoint-audible synchronization remain open L15 gates. Captures are under `port/build/lighting-l15-20261201-rate-timing-p2-{fixed-w4-01,fixed-w4-02,fixed-w4-03,adaptive-w4-01,adaptive-w4-02,adaptive-w4-03}/`.
 
-### 12.40 L15 paired P3 visual review (2026-12-01)
+### 12.40 L15 paired P3 visual review (historical binary, 2026-12-01)
+
+This initial review used executable SHA-256
+`7c990a029a832ae37b658844aa50c5e11f7017112391f16552c5308da60478be` and
+predates the current P3 sampler correction. Its visual conclusion is historical;
+the corrected build's review is recorded in §12.43.
 
 `camera_source_live_scene.ps1 -Scene P3 -CompareExactControl` ran the current exact Reference path and the default camera-source profile on the same AMD Ryzen 5 3600, Release executable SHA-256 `7c990a029a832ae37b658844aa50c5e11f7017112391f16552c5308da60478be`, four workers, scale 1, and live audio. Both presentation streams covered `0x0C02..0x0D3E`; the validator reported matching metadata endpoints and matching audio terminal ModPos `0x0D3E`. The camera-source run produced 790 lit frames, no frame-ID gaps, zero renderer fallbacks, and zero audio underruns. Its presentation p50/p95/p99 was 14.269/14.416/14.507 ms for this single run.
 
 The selected exact tail retains the red/orange textured foreground object against the tunnel; the matched camera-source tail renders that foreground much paler, with less visible texture contrast, while the tunnel remains legible. The exact tail also contains a separate palette-flash frame. This is a material visual difference, not an endpoint or renderer-fallback failure. The camera source intentionally changes radiance, but this capture does not establish that the authored preview exposure is approved. Keep P3 art review and per-scene visual approval open; do not treat same-host endpoint matching as historical image parity. Current images, timelines, metadata, and exact-control frames are under `port/build/visual-investigation-p3-exact-pair-20261201/`.
 
-### 12.41 L15 P3 enhanced renderer coordinate and background fix (2026-12-01)
+### 12.41 L15 P3 coordinate and background diagnosis (superseded, 2026-12-01)
 
-The P3 enhanced adapters used row-major texture coordinates for textures that
-the exact face routine addresses as `U * 256 + V`. The camera adapter also
-sent `attr0` to the primary `map` and `attr1` to `lgmap`, reversing the P3
-material contract. This made both enhanced-input modes sample the wrong texels;
-the camera-source path additionally sampled only the primary texture as PBR
-albedo and left uncovered RGBA pixels black. A separate CLI defect accepted
-`--enhanced-input=projected` but left the mode at its camera default.
+The original diagnosis in this section misread the exact P3 sampler and is
+superseded by §12.43. It incorrectly described the exact texel address as
+`U * 256 + V` and therefore proposed transposing enhanced U/V. The captures and
+test results from that attempt remain historical artifacts, but they do not
+validate the current P3 mapping or the current lit appearance. The exact
+assembly renderer and shipped `VOODKA.exe` were not changed.
 
-The P3 material now explicitly selects `attr1` for `map` and `attr0` for
-`lgmap`, transposes U/V before row-major sampling, nearest-samples both raw
-indices, adds modulo 256, then decodes the resulting palette index as the PBR
-albedo. Camera-source presentation fills uncovered pixels from the current
-indexed frame and its 6-bit palette. The CLI now maps `projected` to the
-projected input mode. These changes are limited to the enhanced reference path;
-the assembly exact route and shipped `VOODKA.exe` are unchanged.
+### 12.42 L15 P1/P4/P8 geometry checkpoints and live control (binary 30b9, 2026-12-01)
 
-Validation used Release executable SHA-256
-`30b974ae6eb78ccf88d35cb86be7c15080823e439d946af896a364d7ad899851`. The
-fresh P3 exact capture and per-read ModPos replay matched across 932
-presentations with 2,501 reads and identical raw-frame hashes. At the active
-checkpoint `0x0D10`, both projected/unlit and camera-source enhanced samples
-matched the exact replay's VBL, ModPos, and presentation index for 530 of 530
-presentations; each reported zero fallbacks. The projected sample rendered the
-dual-map indexed material and the camera-source image showed the 3D foreground
-over the restored tunnel background. `enhanced_renderer.unit` and
-`enhanced_renderer.parallel`, `enhanced_renderer.geometry_quality`,
-`enhanced_renderer.post_filter`, and `render.enhanced_p3_scene` passed after a
-full Release build. A same-host live P3 run with exact control then completed
-from `0x0C02` through `0x0D3E`: the endpoint metadata and audio terminal ModPos
-matched, both paths had zero audio underruns, and the enhanced run had 787 lit
-frames, zero frame-ID gaps, and zero fallback frames. Its single-run
-presentation p50/p95/p99 was 14.274/14.447/14.553 ms on a Ryzen 5 3600 with
-four workers at scale 1; this is a measured run, not a performance improvement
-claim or a multi-CPU qualification. The same-build exact control contains
-all-white frames at ModPos `0x0D3B`; those flashes are present in the exact
-reference output too. Full-timeline art approval, historical DOS parity, and
-endpoint-audible synchronization remain open.
-
-The reproducible exact baseline, aligned P3 samples, and paired images are
-under `port/build/lighting-l15-20261201-p3-postfix-camera-source-rerun/`,
-`port/build/lighting-l15-20261201-p3-projected-unlit-active-0D10-v4/`, and
-`port/build/lighting-l15-20261201-p3-camera-lit-active-0D10-v3/`. The full
-live exact-control run and its image evidence are under
-`port/build/lighting-l15-20261201-p3-enhanced-live-exact-control-postfix/`.
-
-### 12.42 L15 current-build P1/P4/P8 geometry checkpoints and live control (2026-12-01)
-
-After the P3 fix, Release executable SHA-256
-`30b974ae6eb78ccf88d35cb86be7c15080823e439d946af896a364d7ad899851` was
-used for current P1, P4, and P8 validation. P4 exact live capture and
+These P1/P4/P8 runs used Release executable SHA-256
+`30b974ae6eb78ccf88d35cb86be7c15080823e439d946af896a364d7ad899851` for P1,
+P4, and P8 validation. P4 exact live capture and
 per-read replay matched all 2,559 presentations and 5,276 ModPos reads with
 identical raw-frame hashes. Camera-source replay aligned all 2,559 P4
 presentations with zero mismatches and zero renderer fallbacks. P8 exact live
@@ -2896,3 +2874,63 @@ control is under `port/build/lighting-l15-20261201-p1-live-exact-control-postfix
 P4 active-geometry and P8 ship/planet samples are under
 `port/build/lighting-l15-20261201-p4-active-0E18-post-fix/` and
 `port/build/lighting-l15-20261201-p8-active-2600-post-fix/`.
+
+### 12.43 L15 P3 sampler correction and current-build lit review (2026-12-01)
+
+The exact P3 face mapper swaps the packed 8.8 U/V words before forming its
+row-major byte address, so the resulting texel index is `V * 256 + U`. The
+enhanced sampler therefore consumes the original U/V lanes without
+transposition. The material profile sends `attr1` to `map`, `attr0` to `lgmap`,
+nearest-samples both raw indices, and adds them modulo 256 before palette
+lookup. The earlier transpose hypothesis in §12.41 was incorrect. The exact
+assembly sampler and shipped `VOODKA.exe` remain unchanged.
+
+Implementation and fixture update: commit `627202a`
+(`fix(renderer): correct P3 enhanced texture addressing`).
+
+The adapter contract test now asserts the non-transposed UV selectors and uses
+an asymmetric texel fixture; the depth/material fixture uses the same source
+addressing. Current Release executable SHA-256 is
+`d40e6645df74269b4b777ce260be780759d973fe6e49e605965108a98cca8090`. Exact P3
+capture/replay matched all 931 presentations and 2,498 ModPos reads with zero
+mismatches and identical raw-frame SHA-256
+`a4b3579a54c839b90a5c17303e803bf97b4de817e720c8a0cf35b53873a82601`.
+
+The full live camera-source P3 run reached the pinned `0x0D3E` endpoint on an
+AMD Ryzen 5 3600 with four workers at scale 1. Its presentation metadata and
+audio terminal ModPos matched the same-host exact control; both audio timelines
+reached `0x0D3E`, with zero underruns. The enhanced run produced 792 lit frames,
+no frame-ID gaps, and zero renderer fallback presentations. Its presentation
+p50/p95/p99 was 14.270/14.423/14.523 ms in this one run. These figures are
+single-host measurements, not a performance improvement or cross-CPU claim.
+
+At active geometry checkpoint `0x0D10`, the corrected projected/unlit and
+camera/unlit samples each aligned all 531 presentations with zero mismatches
+or fallbacks; their images visually align with the exact reference. The
+camera-source-lit sample also aligned all 531 presentations with no fallback,
+but its image has a materially different highlight and apparent ring-overlap
+pattern. Turning enhanced depth off changed 1,241 of 64,000 output pixels at
+this checkpoint (mean absolute channel difference 1.08/1.45/1.06) and did not
+remove that appearance, so depth selection alone does not explain it. Keep
+P3's lit visual approval open; this is not a renderer fallback or timeline
+failure, and no historical DOS image parity is claimed.
+
+The reproducible exact baseline, corrected projected/unlit sample, corrected
+camera/unlit sample, corrected camera/lit sample, depth-off diagnostic, and
+full live exact-control run are under
+`port/build/lighting-l15-20261201-p3-uv-fix/`,
+`port/build/lighting-l15-20261201-p3-uv-fix-projected-unlit/`,
+`port/build/lighting-l15-20261201-p3-uv-fix-camera-legacy-unlit/`,
+`port/build/lighting-l15-20261201-p3-uv-fix-camera-lit/`,
+`port/build/lighting-l15-20261201-p3-depth-off-test/`, and
+`port/build/lighting-l15-20261201-p3-uv-fix-live-exact-control/`.
+
+Release validation used `port/build.ps1 -Config Release -Test -TestSuite All`
+with Visual Studio 2026. The build succeeded and CTest ran 206 tests: 203
+passed, zero failed, and three skipped. `cpu_renderer.crosscheck` and
+`cpu_renderer.performance` skipped because AVX2/YMM state is unavailable on
+this host; `pal.repro` skipped because the archival P3/P4/P8 OMF inputs are
+absent. `render.enhanced_p3_scene`, `enhanced_renderer.unit`, and the related
+lighting contract/math tests passed. This run validates the code and exact
+fallback contracts; it does not close P3 lit visual approval or establish
+cross-CPU performance.
