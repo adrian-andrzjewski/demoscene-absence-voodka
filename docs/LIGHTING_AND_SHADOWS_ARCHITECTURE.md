@@ -2170,3 +2170,28 @@ results establish host-specific live pacing and audio timeline completion,
 not cross-worker image identity, endpoint-audible synchronization, or
 cross-CPU performance qualification.
 
+### 12.30 Release All regression and integration run (2026-12-01)
+
+After the camera-coincident GGX specialization, the full Release build and
+`-TestSuite All` completed on the current checkout using Visual Studio 2026.
+CTest ran 206 tests with zero failures: 203 passed and three were skipped.
+`enhanced_renderer.unit`, parallel and geometry-quality tests; lighting
+contract/math/advanced-math/environment/AO/temporal/BVH tests; exact baseline
+integrity; P2/P5 exact and enhanced scene integration; enhanced P1/P3/P4/P6/P7/P8;
+all eight exact Reference scene routes; live WASAPI stress/long-run checks; and
+the 115.36-second enhanced-renderer performance test passed.
+
+The three skips were explicitly environmental. `cpu_renderer.crosscheck` ran
+the scalar oracle but skipped SIMD checks because enabled Windows YMM state and
+AVX2 were unavailable. `cpu_renderer.performance` skipped for the same AVX2/YMM
+capability. `pal.repro` skipped because archived P3/P4/P8 OMF object inputs are
+not present in this checkout. The CTest log is
+`port/build/Release/Testing/Temporary/LastTest.log`; the resulting
+`VOODKA_REFERENCE.exe` SHA-256 remains
+`159f2bb7564a7248c9d4fdc43ba03ab405a041bbb05b4a8b7e0d499d408e16eb`.
+
+This establishes current-host build and regression coverage, including the
+exact/classic scene routes and audio integration. It does not substitute for
+the still-open lower-core and cross-CPU timing qualification, AVX2 execution,
+scene-art approval, or endpoint-audible synchronization gates.
+
