@@ -10,6 +10,7 @@
 - **Latest P2 lighting attribution:** At scale 1 with eight workers on one Release build, the matched unlit P2 run measured presentation p50/p95/p99 of 14.283/14.369/14.417 ms; the camera-source run measured 14.283/14.380/20.902 ms. All 39 over-target lit intervals came from new renderer frames; none came from compatibility presentations. Three follow-up camera-source runs after an exact co-aligned GGX simplification measured p99 20.670–20.824 ms. The repeated 38-triangle hot segment remains the frame-time bottleneck; no 60 Hz p99 claim is made. See §12.32.
 - **Latest P2 attribute-work measurement:** The camera-source pixel path now skips tangent and UV interpolation when no bound surface or occlusion map consumes those attributes. Across three before/after full P2 runs at scale 1 and eight workers, median-of-run aggregate material-worker p95/p99 fell from 38.331/44.007 ms to 36.339/40.078 ms. Presentation p99 stayed effectively unchanged at 20.723/20.721 ms, above the 16.667 ms target. See §12.33; no whole-frame performance claim is made.
 - **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and paired exact/profile P8 playback plus a mid-scene checkpoint on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, art review, or endpoint-audible qualification.
+- **Latest camera-source determinism:** Fixed P2/P5 replays using the unified camera-source profile produced identical CPU RGBA and indexed-stream hashes across 1, 4, and automatic worker selections, with zero fallbacks or audio underruns. See §12.34.
 
 ## 0. Current implementation status
 
@@ -2371,3 +2372,36 @@ are under `port/build/p2-unneeded-attribute-baseline-r1b-20261201/`,
 hashes vary between runs, so they are not byte-parity evidence. L15 remains
 open for scene-art and historical-image review, endpoint-audible
 synchronization, and target-class timing qualification.
+
+### 12.34 L15 deterministic camera-source capture across scenes (2026-12-01)
+
+The P2/P5 replay harness now accepts `-LightingProfile camera-source-preview`
+in addition to each scene-specific preview profile. It verifies the selected
+profile in the application log, then compares the CPU RGBA capture and indexed
+frame-stream hashes across the requested worker selections. This makes the
+unified camera-origin light reproducible on both supported world adapters.
+The check was run with 1 worker, 4 workers, and automatic selection (8 workers
+on this AMD Ryzen 5 3600 host), using the checked-in fixed timeline fixtures.
+
+| Scene | Presentations | RGBA SHA-256 | Indexed stream SHA-256 | Fallbacks / underruns |
+|---|---:|---|---|---:|
+| P2 | 146 | `7165b0852d8bf3af72757daa35caf9be6cfa4a3c255cc9813ebcf724d1a90272` | `c7ef1e13b99de1f8d85471f18c6a61ba3b5a68649a267ec4443517109cbcb67a` | 0 / 0 |
+| P5 | 222 | `92a994d515c94d1ee50d4f719350691d39958692c86b915a8d96a3cd19c86b7a` | `464891317a68c96583fdc33092eb09dad2abec53570e6231a8ccd6654966b45d` | 0 / 0 |
+
+Every worker selection produced the listed matching hashes. Both captures used
+Release executable SHA-256
+`b8a4b21c46429775146973e7acabc4ca1c53663da4033580a2289a28da50c83e` and
+rendered diagnostic CPU RGBA at 320x200 before D3D upload. The P2 timeline
+fixture SHA-256 is
+`b1e702b23874cd2de732c5d7828350a64489eed61fbcae509e875c06c8164df9`; the P5
+fixture SHA-256 is
+`506151e4b90de3dac3bb28895f70cecea512000b62a19fba3de57e6e1ac0eb9e`.
+Sampled P2/P5 CPU-rendered images were inspected and decode as visible scene
+captures. These hashes establish deterministic output across worker counts;
+they do not establish art approval, historical DOS-image parity, full-scene
+visual acceptance, endpoint-audible synchronization, or frame-time
+qualification. Those L15 gates remain open.
+
+The retained outputs are under
+`port/build/p2-camera-source-deterministic-20261201/` and
+`port/build/p5-camera-source-deterministic-20261201/`.

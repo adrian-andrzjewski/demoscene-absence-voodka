@@ -5,6 +5,8 @@ param(
     [string]$OutputDirectory,
     [ValidateSet("P2", "P5")]
     [string]$Scene = "P2",
+    [ValidateSet("p2-daylight-preview", "p5-camera-light-preview", "camera-source-preview")]
+    [string]$LightingProfile,
     [int[]]$WorkerCounts = @(1, 4, 0)
 )
 
@@ -35,6 +37,15 @@ $sceneConfig = if ($Scene -eq "P2") {
         RequiredFollowingModPos = [uint32]0x1621
         Timeline = "p5.timeline.txt"
     }
+}
+$selectedLightingProfile = if ([string]::IsNullOrWhiteSpace($LightingProfile)) {
+    $sceneConfig.Profile
+} else {
+    $LightingProfile
+}
+if ($selectedLightingProfile -ne $sceneConfig.Profile -and
+    $selectedLightingProfile -ne "camera-source-preview") {
+    throw "$selectedLightingProfile is not valid for $Scene"
 }
 if ([string]::IsNullOrWhiteSpace($TimelineFixture)) {
     $TimelineFixture = Join-Path $repoRoot `
@@ -113,14 +124,14 @@ foreach ($workers in $WorkerCounts) {
         "--enhanced-filter=bilinear",
         "--enhanced-color-space=linear",
         "--enhanced-output=rgba",
-        ("--lighting-profile={0}" -f $sceneConfig.Profile)
+        ("--lighting-profile={0}" -f $selectedLightingProfile)
     )
     if ($workers -ne 0) { $arguments += "--enhanced-workers=$workers" }
 
     $argumentLine = ($arguments | ForEach-Object {
         ConvertTo-WindowsArgumentLine ([string]$_)
     }) -join " "
-    Write-Host "Capturing $Scene camera-light profile with $workerLabel"
+    Write-Host "Capturing $Scene $selectedLightingProfile with $workerLabel"
     $process = Start-Process -FilePath $Executable -ArgumentList $argumentLine `
         -WorkingDirectory (Split-Path -Parent $Executable) -PassThru -Wait
     if ($process.ExitCode -ne 0) {
@@ -130,6 +141,16 @@ foreach ($workers in $WorkerCounts) {
     $logPath = Join-Path (Split-Path -Parent $Executable) "voodka.log"
     $savedLog = Join-Path $runDirectory "voodka.log"
     Copy-Item -LiteralPath $logPath -Destination $savedLog -Force
+    $lightingLog = Get-Content -LiteralPath $savedLog -Raw
+    $expectedLightingLog = if ($selectedLightingProfile -eq "camera-source-preview") {
+        '\[lighting\] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point'
+    } else {
+        '\[lighting\] profile={0} scene={1} light=camera-point' -f `
+            [regex]::Escape($selectedLightingProfile), $Scene
+    }
+    if ($lightingLog -notmatch $expectedLightingLog) {
+        throw "$workerLabel did not select $selectedLightingProfile"
+    }
     $dimensions = Select-String -Path $savedLog `
         -Pattern 'initPresent\([^,]+,([0-9]+),([0-9]+)\)' |
         Select-Object -Last 1
@@ -214,7 +235,7 @@ foreach ($workers in $WorkerCounts) {
     $effectiveWorkers = [uint64]$rendered[0].worker_count
     $summaryRows.Add([pscustomobject]@{
         scene = $Scene
-        lighting_profile = $sceneConfig.Profile
+        lighting_profile = $selectedLightingProfile
         worker_selection = $workerLabel
         effective_workers = $effectiveWorkers
         presentations = $metrics.Count

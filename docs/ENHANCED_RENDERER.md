@@ -118,6 +118,22 @@ Reproduce the bounded P2 captures and worker-count determinism check with:
 .\port\tools\validate\p2_lighting_profile_capture.ps1
 ```
 
+To exercise the unified camera-source profile explicitly across one, four, and
+automatically selected workers, use:
+
+```powershell
+& .\port\tools\validate\p2_lighting_profile_capture.ps1 `
+  -Scene P2 -LightingProfile camera-source-preview `
+  -WorkerCounts @(1, 4, 0) `
+  -OutputDirectory .\port\build\p2-camera-source-deterministic
+```
+
+The harness checks that all three runs select `camera-source-preview`, render
+the same CPU RGBA and indexed frame streams, and report no renderer fallbacks
+or audio underruns. `0` selects the host's default enhanced-renderer worker
+policy. The fixed input and the latest measured hashes are recorded in [the
+lighting and shadow architecture, §12.34](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1234-l15-deterministic-camera-source-capture-across-scenes).
+
 Run the three-repeat per-worker frame-time sweep with:
 
 ```powershell
@@ -180,6 +196,11 @@ Capture and benchmark the bounded P5 lighting replay with:
 .\port\tools\validate\p2_lighting_profile_benchmark.ps1 -Scene P5 `
   -Workers 4 -Repetitions 2
 ```
+
+To run the same cross-worker determinism check with the unified profile, pass
+`-LightingProfile camera-source-preview -WorkerCounts @(1, 4, 0)` to the
+capture script. The P2 and P5 visual samples and their frame hashes are listed
+in [§12.34](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1234-l15-deterministic-camera-source-capture-across-scenes).
 
 The shared scripts use the checked-in P5 timeline fixture and save outputs
 under the ignored `port/build/` tree. They validate the lighting profile,
