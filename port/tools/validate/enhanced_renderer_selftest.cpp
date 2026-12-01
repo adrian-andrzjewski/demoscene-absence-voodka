@@ -27,6 +27,33 @@
 namespace {
 using namespace voodka::test::enhanced_renderer;
 
+bool g_useProductionExactFallbackRasters = false;
+uint32_t g_productionExactFallbackDispatches = 0;
+
+extern "C" void test_vk_tm_face(VoodkaRenderWorkerContext*,
+                                 const VoodkaRenderTriangle*,
+                                 const VoodkaRenderMaterial*);
+extern "C" void test_p3_exact_face_kernel(
+    VoodkaRenderWorkerContext*, const VoodkaRenderTriangle*,
+    const VoodkaRenderMaterial*);
+extern "C" void test_vk_processorek_nevosolek_draw_triangle(
+    const DemoP4RasterTriangleArgsV1*);
+extern "C" void test_p8_exact_draw_triangle(
+    VoodkaRenderWorkerContext*, const VoodkaRenderTriangle*,
+    const VoodkaRenderMaterial*);
+extern "C" void vk_p1_draw_triangle(VoodkaRenderWorkerContext*,
+                                     const VoodkaRenderTriangle*,
+                                     const VoodkaRenderMaterial*);
+extern "C" void vk_p3_draw_triangle(VoodkaRenderWorkerContext*,
+                                     const VoodkaRenderTriangle*,
+                                     const VoodkaRenderMaterial*);
+extern "C" void vk_p4_draw_triangle(VoodkaRenderWorkerContext*,
+                                     const VoodkaRenderTriangle*,
+                                     const VoodkaRenderMaterial*);
+extern "C" void vk_p8_draw_triangle(VoodkaRenderWorkerContext*,
+                                     const VoodkaRenderTriangle*,
+                                     const VoodkaRenderMaterial*);
+
 double referenceShade(const VoodkaEnhancedTriangleInput& input);
 
 uint64_t tileGridCount(uint32_t scale, uint32_t tileSize) {
@@ -3766,6 +3793,219 @@ bool testFilterKernelBackendParity(const std::string& reportDirectory) {
     return true;
 }
 
+bool testNonuniformPaletteReplayUsesProductionKernels() {
+    setVgaPalette();
+    vk_enhanced_set_stats_enabled(1);
+    const std::array<uint8_t, 768> initialPalette = g_palette;
+    std::array<uint8_t, 768> changedPalette{};
+    for (uint32_t index = 0; index < 256; ++index) {
+        changedPalette[index * 3u + 0u] =
+            static_cast<uint8_t>((index * 13u + 7u) & 63u);
+        changedPalette[index * 3u + 1u] =
+            static_cast<uint8_t>((index * 29u + 19u) & 63u);
+        changedPalette[index * 3u + 2u] =
+            static_cast<uint8_t>((index * 41u + 31u) & 63u);
+    }
+
+    std::array<uint8_t, 256u * 256u> texture0{};
+    std::array<uint8_t, 256u * 256u> texture1{};
+    for (size_t i = 0; i < texture0.size(); ++i) {
+        texture0[i] = static_cast<uint8_t>((i * 73u + i / 256u * 19u + 11u) &
+                                           0xffu);
+        texture1[i] = static_cast<uint8_t>((i * 29u + i / 256u * 47u + 83u) &
+                                           0xffu);
+    }
+
+    const auto packedUv = [](uint16_t u, uint16_t v) {
+        return (static_cast<uint32_t>(u) << 16u) | v;
+    };
+    const auto makeExactTriangle = [&](uint32_t ordinal) {
+        VoodkaRenderTriangle triangle{};
+        const int32_t xOffset = ordinal == 0 ? 0 : 14;
+        const int32_t yOffset = ordinal == 0 ? 0 : 12;
+        const std::array<int32_t, 6> xy{
+            34 + xOffset, 31 + yOffset,
+            281 - xOffset, 43 + yOffset,
+            157, 181 - yOffset};
+        std::copy(xy.begin(), xy.end(), std::begin(triangle.xy));
+        triangle.attr0[0] = packedUv(0x1000, 0x2000);
+        triangle.attr0[1] = packedUv(0x5000, 0x6000);
+        triangle.attr0[2] = packedUv(0x1000, 0x2000);
+        triangle.attr1[0] = packedUv(0x3000, 0x1000);
+        triangle.attr1[1] = packedUv(0x7000, 0x4000);
+        triangle.attr1[2] = packedUv(0x2000, 0x6000);
+        triangle.flags = 1;
+        return triangle;
+    };
+    const auto makeCameraTriangle = [&](const VoodkaRenderTriangle& exact) {
+        VoodkaEnhancedCameraTriangleInputV2 input{};
+        input.struct_size = sizeof(input);
+        input.version = VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2;
+        for (size_t vertex = 0; vertex < 3; ++vertex) {
+            const double screenX = exact.xy[vertex * 2u];
+            const double screenY = exact.xy[vertex * 2u + 1u];
+            auto& out = input.vertex[vertex];
+            out.camera_x = (screenX - 160.0) * 0.5;
+            out.camera_y = (100.0 - screenY) * 0.5;
+            out.camera_z = 50.0;
+            out.uv0_u = static_cast<double>((exact.attr0[vertex] >> 16u) & 0xffffu) / 256.0;
+            out.uv0_v = static_cast<double>(exact.attr0[vertex] & 0xffffu) / 256.0;
+            out.uv1_u = static_cast<double>((exact.attr1[vertex] >> 16u) & 0xffffu) / 256.0;
+            out.uv1_v = static_cast<double>(exact.attr1[vertex] & 0xffffu) / 256.0;
+        }
+        return input;
+    };
+
+    const std::array<uint32_t, 4> sceneIds{
+        VK_RENDER_SCENE_P1, VK_RENDER_SCENE_P3,
+        VK_RENDER_SCENE_P4, VK_RENDER_SCENE_P8};
+    bool passed = true;
+    g_useProductionExactFallbackRasters = true;
+    for (const uint32_t sceneId : sceneIds) {
+        g_palette = initialPalette;
+        Surface rendered(0x7f);
+        const VoodkaEnhancedRendererOptions options{
+            VK_ENHANCED_RENDERER_TILED, 1, 1, VK_ENHANCED_FILTER_NEAREST,
+            1, VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT};
+        const VoodkaEnhancedCameraProjectionV1 projection{
+            sizeof(VoodkaEnhancedCameraProjectionV1),
+            VK_ENHANCED_CAMERA_PROJECTION_VERSION_1, sceneId, 0,
+            100.0, 100.0, 160.0, 100.0, 1.0, 0.0, 1.0, 1000.0};
+        const VoodkaEnhancedAAConfigV1 noAA{
+            sizeof(VoodkaEnhancedAAConfigV1),
+            VK_ENHANCED_AA_CONFIG_VERSION_1, VK_ENHANCED_AA_NONE, 0, 0, 0};
+        if (!vk_enhanced_configure(&options) ||
+            !vk_enhanced_configure_aa_v1(&noAA) ||
+            !vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) ||
+            !vk_enhanced_set_scene_input_mode_v1(
+                VK_ENHANCED_SCENE_INPUT_MODE_CAMERA) ||
+            !vk_enhanced_set_scene_lighting_profile_v1(
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW) ||
+            vk_enhanced_begin_scene_input_frame_v1(
+                &rendered.frame, rendered.worker.get(), &projection) != 2) {
+            passed = check(false, "production nonuniform replay",
+                           "camera-lit test frame setup failed") && passed;
+            break;
+        }
+
+        std::array<VoodkaRenderTriangle, 2> triangles{
+            makeExactTriangle(0), makeExactTriangle(1)};
+        std::array<VoodkaRenderMaterial, 2> materials{};
+        materials[0].texture0 = texture0.data();
+        materials[0].texture1 = texture1.data();
+        materials[0].kind = 1;
+        materials[0].color_offset = 17;
+        materials[1].texture0 = texture1.data();
+        materials[1].texture1 = texture0.data();
+        materials[1].kind = 1;
+        materials[1].color_offset = 53;
+        for (size_t ordinal = 0; ordinal < triangles.size(); ++ordinal) {
+            const auto camera = makeCameraTriangle(triangles[ordinal]);
+            vk_enhanced_submit_camera_triangle_v2(
+                rendered.worker.get(), &triangles[ordinal],
+                &materials[ordinal], &camera);
+        }
+        vk_enhanced_end_frame(&rendered.frame, rendered.worker.get());
+
+        VoodkaEnhancedRendererStats stats{};
+        const bool producedLitFrame =
+            vk_enhanced_get_last_stats(&stats) != 0 &&
+            stats.fallback == 0 && stats.shaded_samples != 0;
+
+        constexpr size_t logicalBytes =
+            static_cast<size_t>(kWidth) * kHeight;
+        std::vector<uint8_t> expectedStorage(
+            kGuardBytes + logicalBytes + kGuardBytes, kGuardValue);
+        uint8_t* const expectedPixels = expectedStorage.data() + kGuardBytes;
+        std::fill_n(expectedPixels, logicalBytes, uint8_t{0x7f});
+        VoodkaRenderFrameContext expectedFrame{};
+        expectedFrame.backbuffer = static_cast<uint64_t>(
+            reinterpret_cast<uintptr_t>(expectedPixels));
+        expectedFrame.current_target = expectedFrame.backbuffer;
+        expectedFrame.palette = static_cast<uint64_t>(
+            reinterpret_cast<uintptr_t>(initialPalette.data()));
+        expectedFrame.width = kWidth;
+        expectedFrame.height = kHeight;
+        expectedFrame.pitch = kWidth;
+        VoodkaRenderWorkerContext expectedWorker{};
+        expectedWorker.frame = &expectedFrame;
+        expectedWorker.scratch_bytes = VK_RENDER_WORKER_SCRATCH_BYTES;
+        for (size_t ordinal = 0; ordinal < triangles.size(); ++ordinal) {
+            switch (sceneId) {
+            case VK_RENDER_SCENE_P1:
+                vk_p1_draw_triangle(&expectedWorker, &triangles[ordinal],
+                                    &materials[ordinal]);
+                break;
+            case VK_RENDER_SCENE_P3:
+                vk_p3_draw_triangle(&expectedWorker, &triangles[ordinal],
+                                    &materials[ordinal]);
+                break;
+            case VK_RENDER_SCENE_P4:
+                vk_p4_draw_triangle(&expectedWorker, &triangles[ordinal],
+                                    &materials[ordinal]);
+                break;
+            case VK_RENDER_SCENE_P8:
+                vk_p8_draw_triangle(&expectedWorker, &triangles[ordinal],
+                                    &materials[ordinal]);
+                break;
+            default:
+                passed = false;
+                break;
+            }
+        }
+        const bool expectedHasRasterWrites = std::any_of(
+            expectedPixels, expectedPixels + logicalBytes,
+            [](uint8_t pixel) { return pixel != 0x7f; });
+        g_palette = changedPalette;
+        g_productionExactFallbackDispatches = 0;
+        const uint32_t presentation = vk_enhanced_prepare_present_frame(
+            rendered.pixels, kPitch, changedPalette.data());
+        const bool replayedEachCommand =
+            g_productionExactFallbackDispatches == triangles.size();
+        bool pixelsMatch = true;
+        for (uint32_t y = 0; y < kHeight; ++y) {
+            if (std::memcmp(rendered.pixels + static_cast<size_t>(y) * kPitch,
+                            expectedPixels + static_cast<size_t>(y) * kWidth,
+                            kWidth) != 0) {
+                pixelsMatch = false;
+                break;
+            }
+        }
+        const bool guardsIntact = rendered.guardsIntact() &&
+            std::all_of(expectedStorage.begin(), expectedStorage.begin() + kGuardBytes,
+                        [](uint8_t value) { return value == kGuardValue; }) &&
+            std::all_of(expectedStorage.end() - kGuardBytes,
+                        expectedStorage.end(),
+                        [](uint8_t value) { return value == kGuardValue; });
+        if (!check(producedLitFrame && expectedHasRasterWrites &&
+                       presentation == VK_ENHANCED_PRESENTATION_COMPATIBILITY &&
+                       pixelsMatch && guardsIntact && replayedEachCommand,
+                   "production nonuniform replay",
+                   "palette transition did not reproduce complete exact callback pixels")) {
+            std::fprintf(stderr,
+                         "  scene=%u lit=%u presentation=%u parity=%u guards=%u dispatches=%u\n",
+                         sceneId, producedLitFrame ? 1u : 0u, presentation,
+                         pixelsMatch ? 1u : 0u, guardsIntact ? 1u : 0u,
+                         g_productionExactFallbackDispatches);
+            passed = false;
+            break;
+        }
+    }
+    g_useProductionExactFallbackRasters = false;
+    g_palette = initialPalette;
+    vk_enhanced_set_stats_enabled(0);
+    const bool reset =
+        vk_enhanced_set_scene_lighting_profile_v1(
+            VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) != 0 &&
+        vk_enhanced_set_scene_input_mode_v1(
+            VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED) != 0 &&
+        vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0;
+    if (passed && reset)
+        std::puts("[enhanced_renderer] P1/P3/P4/P8 nonuniform late-palette replay matches production exact raster output byte-for-byte");
+    return check(passed && reset, "production nonuniform replay",
+                 "test frame failed or renderer state did not reset");
+}
+
 } // namespace
 
 using voodka::test::enhanced_renderer::g_exactFallbackCalls;
@@ -3826,19 +4066,34 @@ void recordWorkerFallback(uint32_t sceneIndex,
 
 extern "C" void vk_tm_face(VoodkaRenderWorkerContext* worker,
                             const VoodkaRenderTriangle* triangle,
-                            const VoodkaRenderMaterial*) {
+                            const VoodkaRenderMaterial* material) {
+    if (g_useProductionExactFallbackRasters) {
+        ++g_productionExactFallbackDispatches;
+        test_vk_tm_face(worker, triangle, material);
+        return;
+    }
     recordWorkerFallback(0, worker, triangle);
 }
 
 extern "C" void p3_exact_face_kernel(
     VoodkaRenderWorkerContext* worker,
     const VoodkaRenderTriangle* triangle,
-    const VoodkaRenderMaterial*) {
+    const VoodkaRenderMaterial* material) {
+    if (g_useProductionExactFallbackRasters) {
+        ++g_productionExactFallbackDispatches;
+        test_p3_exact_face_kernel(worker, triangle, material);
+        return;
+    }
     recordWorkerFallback(1, worker, triangle);
 }
 
 extern "C" void vk_processorek_nevosolek_draw_triangle(
     const DemoP4RasterTriangleArgsV1* args) {
+    if (g_useProductionExactFallbackRasters) {
+        ++g_productionExactFallbackDispatches;
+        test_vk_processorek_nevosolek_draw_triangle(args);
+        return;
+    }
     ++g_projectedFallbackCalls[2];
     if (args)
         g_projectedFallbackOrder.push_back(args->uv[0]);
@@ -3860,7 +4115,12 @@ extern "C" void vk_processorek_nevosolek_draw_triangle(
 extern "C" void p8_exact_face_kernel(
     VoodkaRenderWorkerContext* worker,
     const VoodkaRenderTriangle* triangle,
-    const VoodkaRenderMaterial*) {
+    const VoodkaRenderMaterial* material) {
+    if (g_useProductionExactFallbackRasters) {
+        ++g_productionExactFallbackDispatches;
+        test_p8_exact_draw_triangle(worker, triangle, material);
+        return;
+    }
     recordWorkerFallback(3, worker, triangle);
 }
 
@@ -3915,7 +4175,8 @@ int main(int argc, char** argv) {
           testPreparedTriangleSetupTileParity() &&
           testGeometryMathContracts() &&
           testClipOutcodeCacheParity() &&
-          testP4SceneSubmitProfile();
+          testP4SceneSubmitProfile() &&
+          testNonuniformPaletteReplayUsesProductionKernels();
     if (!ok) return 1;
     if (g_exactFallbackCalls != 0) {
         std::fprintf(stderr, "[enhanced_renderer] unexpected exact fallback in synthetic cases\n");

@@ -534,6 +534,7 @@ add_executable(enhanced_renderer_selftest
     platform/render_resource_adapter.cpp
     platform/enhanced_renderer_avx2.cpp
     demo/voodka/scenes/shared_vr/exact_scene_callbacks.asm
+    tools/validate/scene_exact_replay_kernel_test_support.asm
     demo/voodka/scenes/shared_vr/world_profile.asm)
 target_compile_definitions(enhanced_renderer_selftest PRIVATE
     VOODKA_ENHANCED_RENDERER_TESTING
@@ -547,13 +548,27 @@ target_include_directories(enhanced_renderer_selftest PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/core/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/render"
     "${CMAKE_SOURCE_DIR}/demo/voodka/compatibility"
-    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4")
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8")
 target_link_libraries(enhanced_renderer_selftest PRIVATE
     voodka_engine_render_geometry voodka_engine_render
     voodka_enhanced_lighting_contract)
 add_test(NAME enhanced_renderer.unit COMMAND enhanced_renderer_selftest --serial)
 add_test(NAME enhanced_renderer.parallel
     COMMAND enhanced_renderer_selftest --parallel)
+
+set(_voodka_scene_exact_replay_kernel_test_dependencies
+    "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc"
+    "${CMAKE_SOURCE_DIR}/engine/core/render/texture_triangle_rasterizer.asm"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render/shared_raster/scanline_setup.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3/p3_exact_face_kernel.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/textured_triangle_rasterizer.asm"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4/textured_triangle_raster_abi.inc"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p8/p8_exact_face_kernel.inc")
+set_property(SOURCE tools/validate/scene_exact_replay_kernel_test_support.asm
+    APPEND PROPERTY OBJECT_DEPENDS
+    "${_voodka_scene_exact_replay_kernel_test_dependencies}")
 
 # Exercise the exact production P1/P3/P4/P8 palette-replay callbacks. The
 # callback module is linked directly with observation stubs at the raster
