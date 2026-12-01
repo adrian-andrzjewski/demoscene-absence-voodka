@@ -3183,3 +3183,17 @@ visual checkpoint separate from the pure-white outro tail. It is not scene-art
 approval or a performance comparison. Captures are retained under the ignored
 `port/build/lighting-l15-20261202-p4-event-replay-visual-r1/` and
 `port/build/lighting-l15-20261202-p4-active-sample-0F00-r1/` directories.
+
+### 12.50 L15 P8 active-frame visual checkpoint (2026-12-02)
+
+The P8 same-build exact event capture and replay reproduced all 2,694 indexed
+presentations byte-for-byte, consuming all 5,426 ModPos reads with no overrun.
+Its aligned camera-source replay matched all 2,694 VBL/ModPos rows, rendered
+2,616 lit frames, and reported zero renderer fallback frames. A bounded replay
+through ModPos `0x2400` aligned all 1,311 presentation rows and ended on active
+P8 geometry. The paired image shows the lamp/ring mesh and environment in the
+enhanced renderer, separate from the text/effect outro tail. This is a visual
+checkpoint, not scene-art approval, historical playback parity, or a timing
+qualification. Evidence is retained in the ignored
+`port/build/lighting-l15-20261202-p8-event-replay-visual-r1/` and
+`port/build/lighting-l15-20261202-p8-active-sample-2400-r1/` directories.
