@@ -9,7 +9,8 @@ param(
     [ValidateRange(1, 8)]
     [int]$Workers = 4,
     [ValidateRange(30, 240)]
-    [int]$TimeoutSeconds = 180
+    [int]$TimeoutSeconds = 180,
+    [switch]$CompareExactControl
 )
 
 Set-StrictMode -Version Latest
@@ -93,6 +94,46 @@ if ($baselineLastModPos -ne $sceneConfiguration.ThroughModPos) {
 # scene-entry sample while the selected scene and audio clock settle.
 $maximumFirstModPosAdvance = [uint32]2
 
+function Read-TimelineTrace([string]$Path) {
+    $rows = [System.Collections.Generic.List[object]]::new()
+    [uint64]$expectedFrame = 1
+    [uint64]$previousQpcUs = 0
+    [uint64]$previousAudioElapsedUs = 0
+    [uint32]$previousModPos = 0
+    [uint64]$modPosDecreases = 0
+    foreach ($line in [System.IO.File]::ReadLines($Path)) {
+        $trimmed = $line.Trim()
+        if (-not $trimmed -or $trimmed.StartsWith("#")) { continue }
+        $fields = @($trimmed -split '\s+')
+        if ($fields.Count -ne 4) { throw "Invalid timeline row in $Path`: $line" }
+        $frame = [uint64]$fields[0]
+        $qpcUs = [uint64]$fields[1]
+        $modpos = [uint32]$fields[2]
+        $audioElapsedUs = [uint64]$fields[3]
+        if ($frame -ne $expectedFrame -or
+            $qpcUs -le $previousQpcUs -or
+            $audioElapsedUs -lt $previousAudioElapsedUs) {
+            throw "Timeline frame, QPC, or audio time is not monotone in $Path at row $expectedFrame"
+        }
+        if ($expectedFrame -gt 1 -and $modpos -lt $previousModPos) {
+            $modPosDecreases++
+        }
+        $rows.Add([pscustomobject]@{
+            Frame = $frame; QpcUs = $qpcUs; ModPos = $modpos
+            AudioElapsedUs = $audioElapsedUs
+        })
+        $expectedFrame++
+        $previousQpcUs = $qpcUs
+        $previousModPos = $modpos
+        $previousAudioElapsedUs = $audioElapsedUs
+    }
+    if ($rows.Count -eq 0) { throw "Timeline trace is empty: $Path" }
+    return [pscustomobject]@{
+        Rows = $rows
+        ModPosDecreases = $modPosDecreases
+    }
+}
+
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $OutputDirectory) {
     if ((Get-ChildItem -LiteralPath $OutputDirectory -Force |
@@ -101,6 +142,85 @@ if (Test-Path -LiteralPath $OutputDirectory) {
     }
 } else {
     New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
+}
+
+$exactControlOutputDirectory = $null
+$exactControlRows = @()
+$exactControlTimelineRows = $null
+$exactControlMinimumModPos = [uint32]0
+$exactControlMaximumModPos = [uint32]0
+$exactControlAudioDeviceFrames = [uint64]0
+$exactControlAudioUnderruns = [uint64]0
+if ($CompareExactControl) {
+    $exactControlOutputDirectory = Join-Path $OutputDirectory "exact-control"
+    New-Item -ItemType Directory -Path $exactControlOutputDirectory | Out-Null
+    $exactControlTimelinePath = Join-Path $exactControlOutputDirectory "timeline.txt"
+    $exactControlArguments = @(
+        "--scene", $sceneConfiguration.Slug,
+        ("--record-from-modpos=0x{0:X4}" -f $sceneConfiguration.StartModPos),
+        ("--record-through-modpos=0x{0:X4}" -f $sceneConfiguration.ThroughModPos),
+        "--record-exit-through-modpos",
+        ("--auto-close-ms={0}" -f ($TimeoutSeconds * 1000)),
+        "--renderer=exact",
+        "--record", $exactControlOutputDirectory,
+        "--timeline", $exactControlTimelinePath
+    )
+    $exactControlArgumentLine = ($exactControlArguments | ForEach-Object {
+        ConvertTo-WindowsArgumentLine ([string]$_)
+    }) -join " "
+    Write-Host ("Running same-host exact renderer control for {0}" -f $Scene)
+    $exactControlProcess = Start-Process -FilePath $Executable `
+        -ArgumentList $exactControlArgumentLine `
+        -WorkingDirectory (Split-Path -Parent $Executable) -PassThru -ErrorAction Stop
+    if (-not $exactControlProcess.WaitForExit($TimeoutSeconds * 1000)) {
+        Stop-Process -Id $exactControlProcess.Id -Force -ErrorAction SilentlyContinue
+        throw "$Scene exact control exceeded $TimeoutSeconds seconds"
+    }
+    $exactControlProcess.Refresh()
+    if ($exactControlProcess.ExitCode -ne 0) {
+        throw "$Scene exact control exited with code $($exactControlProcess.ExitCode)"
+    }
+    $exactControlLogPath = Join-Path $exactControlOutputDirectory "voodka.log"
+    $runtimeLogPath = Join-Path (Split-Path -Parent $Executable) "voodka.log"
+    if (-not (Test-Path -LiteralPath $runtimeLogPath -PathType Leaf)) {
+        throw "Exact-control application log is missing: $runtimeLogPath"
+    }
+    Copy-Item -LiteralPath $runtimeLogPath -Destination $exactControlLogPath -Force
+    $exactControlLog = Get-Content -LiteralPath $exactControlLogPath -Raw
+    if ($exactControlLog -notmatch '\[app\] renderer=exact') {
+        throw "$Scene exact-control run did not select the exact renderer"
+    }
+    if ($exactControlLog -notmatch '\[audio-asm\] stopped: device_frames=([0-9]+) underruns=([0-9]+) markers=([0-9]+)') {
+        throw "$Scene exact-control audio shutdown counters are missing"
+    }
+    $exactControlAudioDeviceFrames = [uint64]$Matches[1]
+    $exactControlAudioUnderruns = [uint64]$Matches[2]
+    if ($exactControlAudioDeviceFrames -eq 0 -or $exactControlAudioUnderruns -ne 0) {
+        throw "$Scene exact control had no audio output or reported underruns"
+    }
+    $exactControlMetadataPath = Join-Path $exactControlOutputDirectory "frames.csv"
+    foreach ($requiredPath in @(
+            $exactControlMetadataPath,
+            (Join-Path $exactControlOutputDirectory "frames.raw"),
+            $exactControlTimelinePath)) {
+        if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
+            throw "$Scene exact control did not produce $(Split-Path -Leaf $requiredPath)"
+        }
+    }
+    $exactControlRows = @(Import-Csv -LiteralPath $exactControlMetadataPath)
+    if ($exactControlRows.Count -eq 0) {
+        throw "$Scene exact-control presentation metadata is empty"
+    }
+    $exactControlModPositions = @($exactControlRows | ForEach-Object {
+        [uint32]$_.modpos
+    })
+    $exactControlMinimumModPos = [uint32](($exactControlModPositions | Measure-Object -Minimum).Minimum)
+    $exactControlMaximumModPos = [uint32](($exactControlModPositions | Measure-Object -Maximum).Maximum)
+    $exactControlTimeline = Read-TimelineTrace $exactControlTimelinePath
+    $exactControlTimelineRows = $exactControlTimeline.Rows
+    if ($exactControlTimelineRows[-1].ModPos -lt $sceneConfiguration.ThroughModPos) {
+        throw "$Scene exact-control audio timeline did not reach its configured endpoint"
+    }
 }
 
 $timelinePath = Join-Path $OutputDirectory "timeline.txt"
@@ -253,44 +373,39 @@ if ($workerCounts.Count -ne 1 -or $workerCounts.Contains([uint32]0) -or
     throw "$Scene playback did not retain the selected worker count for the full capture"
 }
 
-$timelineRows = [System.Collections.Generic.List[object]]::new()
-[uint64]$expectedTimelineFrame = 1
-[uint64]$previousTimelineQpcUs = 0
-[uint64]$previousAudioElapsedUs = 0
-[uint32]$previousTimelineModPos = 0
-[uint64]$timelineModPosDecreases = 0
-foreach ($line in [System.IO.File]::ReadLines($timelinePath)) {
-    $trimmed = $line.Trim()
-    if (-not $trimmed -or $trimmed.StartsWith("#")) { continue }
-    $fields = @($trimmed -split '\s+')
-    if ($fields.Count -ne 4) { throw "Invalid timeline row: $line" }
-    $frame = [uint64]$fields[0]
-    $qpcUs = [uint64]$fields[1]
-    $modpos = [uint32]$fields[2]
-    $audioElapsedUs = [uint64]$fields[3]
-    if ($frame -ne $expectedTimelineFrame -or
-        $qpcUs -le $previousTimelineQpcUs -or
-        $audioElapsedUs -lt $previousAudioElapsedUs) {
-        throw "Timeline frame, QPC, or audio time is not monotone at row $expectedTimelineFrame"
-    }
-    if ($expectedTimelineFrame -gt 1 -and $modpos -lt $previousTimelineModPos) {
-        $timelineModPosDecreases++
-    }
-    $timelineRows.Add([pscustomobject]@{
-        Frame = $frame; QpcUs = $qpcUs; ModPos = $modpos
-        AudioElapsedUs = $audioElapsedUs
-    })
-    $expectedTimelineFrame++
-    $previousTimelineQpcUs = $qpcUs
-    $previousTimelineModPos = $modpos
-    $previousAudioElapsedUs = $audioElapsedUs
-}
+$timelineEvidence = Read-TimelineTrace $timelinePath
+$timelineRows = $timelineEvidence.Rows
+$timelineModPosDecreases = $timelineEvidence.ModPosDecreases
 if ($timelineRows.Count -eq 0 -or
     $timelineRows[$timelineRows.Count - 1].ModPos -lt $sceneConfiguration.ThroughModPos -or
     $timelineRows[$timelineRows.Count - 1].AudioElapsedUs -eq 0) {
     throw "The synchronized audio timeline does not reach the configured scene boundary"
 }
 $audioTimelineTerminalModPos = [uint32]$timelineRows[$timelineRows.Count - 1].ModPos
+$exactControlMetadataMatches = $false
+$exactControlAudioTerminalModPos = [uint32]0
+$exactControlAudioTerminalMatches = $false
+$exactControlMatches = $false
+if ($CompareExactControl) {
+    $exactControlAudioTerminal =
+        $exactControlTimelineRows[$exactControlTimelineRows.Count - 1]
+    $exactControlAudioTerminalModPos = [uint32]$exactControlAudioTerminal.ModPos
+    $exactControlMetadataMatches =
+        $minimumModPos -eq $exactControlMinimumModPos -and
+        $maximumModPos -eq $exactControlMaximumModPos
+    $exactControlAudioTerminalMatches =
+        $audioTimelineTerminalModPos -eq $exactControlAudioTerminalModPos
+    $exactControlMatches =
+        $exactControlMetadataMatches -and $exactControlAudioTerminalMatches
+}
+$sceneEndpointAccepted = $sceneMetadataTerminalComplete -or $exactControlMatches
+$endpointValidationMode = if ($sceneMetadataTerminalComplete) {
+    "historical-pinned-baseline"
+} elseif ($exactControlMatches) {
+    "same-host-reference-exact-control"
+} else {
+    "unmet"
+}
 
 function Get-NearestRankPercentile([double[]]$Values, [double]$Fraction) {
     if ($Values.Count -eq 0) { return 0.0 }
@@ -331,6 +446,22 @@ $summary = [ordered]@{
     scene_metadata_terminal_complete = $sceneMetadataTerminalComplete
     scene_metadata_terminal_shortfall = [uint32][Math]::Max(
         0, [int64]$sceneConfiguration.ThroughModPos - [int64]$maximumModPos)
+    scene_endpoint_accepted = $sceneEndpointAccepted
+    endpoint_validation_mode = $endpointValidationMode
+    exact_control_enabled = [bool]$CompareExactControl
+    exact_control_modpos_first = if ($CompareExactControl) {
+        "0x$($exactControlMinimumModPos.ToString('X4'))"
+    } else { $null }
+    exact_control_modpos_last = if ($CompareExactControl) {
+        "0x$($exactControlMaximumModPos.ToString('X4'))"
+    } else { $null }
+    exact_control_audio_terminal_modpos = if ($CompareExactControl) {
+        "0x$($exactControlAudioTerminalModPos.ToString('X4'))"
+    } else { $null }
+    exact_control_metadata_matches = $exactControlMetadataMatches
+    exact_control_audio_terminal_matches = $exactControlAudioTerminalMatches
+    exact_control_audio_device_frames = $exactControlAudioDeviceFrames
+    exact_control_audio_underruns = $exactControlAudioUnderruns
     audio_timeline_terminal_modpos = "0x$($audioTimelineTerminalModPos.ToString('X4'))"
     audio_timeline_reaches_scene_terminal =
         $audioTimelineTerminalModPos -ge $sceneConfiguration.ThroughModPos
@@ -365,7 +496,7 @@ $summary | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $summaryPath -Enco
 $summary.GetEnumerator() | Format-Table Name, Value -AutoSize
 Write-Host "CPU RGBA tail images: $imageDirectory"
 Write-Host "Capture summary: $summaryPath"
-if (-not $sceneMetadataTerminalComplete) {
+if (-not $sceneEndpointAccepted) {
     throw ("{0} captured presentation ModPos 0x{1:X4}..0x{2:X4}; configured endpoint is 0x{3:X4}. Audio timeline terminal is 0x{4:X4}." -f `
         $Scene, $minimumModPos, $maximumModPos, $sceneConfiguration.ThroughModPos,
         $audioTimelineTerminalModPos)

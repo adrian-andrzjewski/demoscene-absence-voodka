@@ -52,6 +52,10 @@ constexpr float kDepthBiasMeters = 0.02f;
 constexpr float kDepthSlopeBiasScale = 1.0f;
 constexpr float kMaximumDepthBiasMeters = 0.5f;
 constexpr uint64_t kCameraGeometryStableIdBase = 0x43414d0000000000ull;
+/* Camera-space geometry uses the camera as the coordinate-space origin, so
+ * both its view vector and its point-light source are anchored here. */
+constexpr std::array<float, 3> kCameraGeometryCameraPositionWorldMeters{
+    0.0f, 0.0f, 0.0f};
 constexpr std::array<float, 3> kCameraGeometryAmbientColorLinear{
     0.68f, 0.78f, 1.0f};
 constexpr std::array<float, 3> kCameraGeometryLightColorLinear{
@@ -269,6 +273,9 @@ bool buildCameraGeometrySourcePreviewFrameV1(
         kCameraGeometryLightIntensityWattsPerSteradian;
     cameraLight.range_m = kCameraLightRangeMeters;
     cameraLight.source_radius_m = kCameraLightSourceRadiusMeters;
+    std::copy(kCameraGeometryCameraPositionWorldMeters.begin(),
+              kCameraGeometryCameraPositionWorldMeters.end(),
+              cameraLight.position_world_m);
 
     VoodkaEnhancedLightingFrameV1& frame = output.frame;
     frame.struct_size = sizeof(frame);
@@ -301,9 +308,9 @@ bool buildCameraGeometrySourcePreviewFrameV1(
     resolve.struct_size = sizeof(resolve);
     resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
     resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
-    resolve.camera_position_world_m[0] = 0.0f;
-    resolve.camera_position_world_m[1] = 0.0f;
-    resolve.camera_position_world_m[2] = 0.0f;
+    std::copy(kCameraGeometryCameraPositionWorldMeters.begin(),
+              kCameraGeometryCameraPositionWorldMeters.end(),
+              resolve.camera_position_world_m);
     resolve.exposure_scale = kPreviewExposureScale;
 
     return vk_enhanced_lighting_validate_frame_v1(&frame) ==

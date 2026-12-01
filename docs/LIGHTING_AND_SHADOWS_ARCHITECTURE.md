@@ -4,8 +4,8 @@
 - **Review date:** 2026-12-01.
 - **Scope:** optional enhanced CPU renderer and future reusable software-rendering core.
 - **Compatibility boundary:** the DOS renderer and shipped exact VOODKA product remain unchanged. New physically based lighting belongs to the enhanced/reference path.
-- **Current milestone:** L0-L14 are implemented in the opt-in enhanced/reference renderer; L15 scene integration is active. The unified `camera-source-preview` profile routes all six 3D scenes through a camera-position point source; P1/P3/P4/P8 use camera-space meshes and P2/P5 use their existing world adapters. Full live playback reached each pinned presentation endpoint for P1-P5 on one Ryzen 5 3600 host, with four workers, lit enhanced frames, zero renderer fallback, and zero audio underruns. P8 mid-scene lighting is confirmed, but its full capture stopped at presentation ModPos `0x2706` versus pinned `0x2708`, although the audio timeline reached `0x2709`; that endpoint gate remains open. P5 had a 42.926 ms p99 presentation interval in its latest single run, so no frame-time qualification is claimed. Visual sign-off, repeated timing measurements, endpoint-audible synchronization, complete P1-P8 exact replay, and target-class performance qualification remain incomplete. Temporal history is a synthetic pilot and does not currently reduce per-frame shading or shadow-query work.
-- **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and an incomplete full P8 capture plus a mid-scene checkpoint on one host. They establish implementation and fixture behavior, not cross-CPU, art-review, or endpoint-audible qualification.
+- **Current milestone:** L0-L14 are implemented in the opt-in enhanced/reference renderer; L15 scene integration is active. The unified `camera-source-preview` profile routes all six 3D scenes through a camera-position point source: camera-space meshes place it at camera origin, and P2/P5 world adapters use the current world camera coordinates. Full live playback reached each pinned presentation endpoint for P1-P5 on one Ryzen 5 3600 host, with four workers, lit enhanced frames, zero renderer fallback, and zero audio underruns. In a paired P8 run, current exact and camera-source Reference modes both presented through `0x2706` and both audio timelines reached `0x2709`; this matches current exact-mode behavior but remains two rows short of the historical pinned presentation endpoint `0x2708`. The historical capture used a different audio backend, so exact production parity remains open. P5 had a 42.926 ms p99 presentation interval in its latest single run, so no frame-time qualification is claimed. Visual sign-off, repeated timing measurements, endpoint-audible synchronization, complete P1-P8 exact replay, and target-class performance qualification remain incomplete. Temporal history is a synthetic pilot and does not currently reduce per-frame shading or shadow-query work.
+- **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and paired exact/profile P8 playback plus a mid-scene checkpoint on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, art review, or endpoint-audible qualification.
 
 ## 0. Current implementation status
 
@@ -977,7 +977,7 @@ Items are ordered by dependency. L0-L14 are complete for the synthetic enhanced 
 | L12 | **[x] P2 — Add diffuse/specular IBL, baked/probe AO, then optional half-resolution GTAO (2026-11-30).** | L3–L5 | SH irradiance differs from the deterministic 32,768-direction convolution oracle by at most 0.0004416 absolute RGB; the 64×64 split-sum GGX DFG table differs from its 32,768-sample oracle by at most 0.0231831 (gate <0.035); roughness mip selection is monotonic; baked AO and GTAO reduce indirect diffuse while preserving direct and specular terms; flat-plane GTAO has no self-occlusion; depth and normal discontinuity fixtures preserve the near-side AO value with no cross-edge bleed; one/four-worker range output is identical; capture, benchmark, exact-path integrity, and Release All pass. Production-scene adoption and frame-time qualification are explicitly not part of L12. |
 | L13 | **[x] P2 — Add stable motion/surface identity and opt-in temporal HDR history (2026-11-30).** | L4, L8, L11, L12 | Reprojection oracles cover camera/object motion, disocclusion, scene/material/light/palette/environment/caller revisions, explicit reset, missing motion input, and unsupported modes; a moving checker has no retained ghost and reproduces a fixed checksum; renderer tests cover static and camera-motion reuse, idempotent configuration, 1/4-worker parity, history invalidation, and preflighted memory; synthetic captures, Release benchmark, and Release All test run are recorded in §12.10. This pilot accumulates final HDR radiance; it does not skip current shading or shadow queries and is not a performance win. |
 | L14 | **[x] P2 — Add configurable frame-time controller and memory fallback ladder (2026-11-30).** | L0, L6–L13 | Fixed p95 windows defer tier changes to the next frame; overload/recovery hysteresis and return to tier 0 pass scripted tests; all four ordered actions apply; and budget pressure selects temporal/GTAO/visibility/AA/raster fallbacks before explicit mandatory-storage rejection with observable diagnostics. Storage is budgeted before geometry/raster work; geometry is retained or frame startup is rejected. Renderer, policy, benchmark, and Release All validation are recorded in §12.11. |
-| L15 | **P3 — Integrate scene-by-scene and promote enhanced defaults only after review.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and exact baseline samples. One opt-in `camera-source-preview` selection now routes P1/P3/P4/P8 camera-space meshes through flat geometric normals and P2/P5 world meshes through their scene-tuned camera-light adapters; P6/P7 remain indexed effects. The new route has renderer unit fixtures for P1 V1/V2 inputs and P2/P5 activation. P2/P5 camera positions are available in frame context. Dedicated opt-in P2/P5 profiles submit scene-scoped dielectric materials, ambient fill, and dynamic point lights at the camera position; redundant camera-coincident opaque shadow queries are disabled. Bounded captures are deterministic across worker selections. Six paced live P2 runs had zero renderer fallback/audio underruns and median p99 16.293 ms (range 16.237–16.410 ms). A full P5 live run reached `0x1B3F` with zero fallback/audio underruns; its matched unlit control also completed. Their p99 values were both about 42.9 ms, so the P5 full-scene frame-time target remains open. Four short P1/P3/P4/P8 captures completed without fallback; full profile playback, visual sign-off, repeated timing sweeps, and target-class qualification remain open. Still required: P2/P5 scene-art approval, endpoint-audible synchronization, complete per-scene lighting review, full P1–P8 exact replay differences against suitable frozen inputs, and p95/p99 qualification on target CPU classes. Current evidence and open gates are in §12.12 and §12.15–§12.21. |
+| L15 | **P3 — Integrate scene-by-scene and promote enhanced defaults only after review.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and exact baseline samples. One opt-in `camera-source-preview` selection routes P1/P3/P4/P8 camera-space meshes through flat geometric normals and P2/P5 world meshes through their scene-tuned camera-light adapters; the point emitter is co-located with the active camera and ambient irradiance remains fill. P6/P7 remain indexed effects. Renderer unit fixtures verify camera-space light origin and camera-following P2/P5 world lights. P1–P5 full paced runs reached their pinned presentation endpoints with no renderer fallback/audio underruns. P8 profile playback matches a same-host current exact Reference control through `0x2706`, and both audio timelines reach `0x2709`; the historical pinned endpoint `0x2708` remains unmatched because its audio backend differs. P5 full-scene p99 remained about 42.9 ms in the recorded run, so no frame-time target is claimed. Still required: P2/P5 scene-art approval, per-scene visual sign-off, P8 comparison against a historical baseline captured with compatible audio inputs, endpoint-audible synchronization, deterministic full P1–P8 exact replay differences against suitable frozen inputs, repeated timing sweeps, and p95/p99 qualification on target CPU classes. Current evidence and open gates are in §12.12 and §12.15–§12.22. |
 
 L6-L14 are synthetic opt-in renderer pilots; the P2 and P5 camera-light
 profiles are separate opt-in production-scene integrations, while default P2,
@@ -1706,11 +1706,12 @@ control captures show similarly unstable tails. The p50 values are close to
 the host's roughly 14.3 ms retrace interval. They do not isolate shader CPU
 cost or establish a frame-time improvement. No performance claim is made.
 
-Full live camera-source playback for P1-P5 and unified-alias use in P2/P5 are
-recorded in §12.22. L15 remains open for the P8 presentation endpoint, P2/P5
-art review, per-scene visual approval and any resulting tuning, repeated
-paired timing runs, endpoint-audible synchronization, complete P1-P8 exact
-replay comparisons, and p95/p99 qualification on supported CPU classes.
+Full live camera-source playback for P1-P5 and the paired P8 exact-control
+comparison are recorded in §12.22. L15 remains open for P2/P5 art review,
+per-scene visual approval and any resulting tuning, P8 comparison against a
+historical baseline captured with compatible audio inputs, repeated timing
+runs, endpoint-audible synchronization, complete P1-P8 exact replay
+comparisons, and p95/p99 qualification on supported CPU classes.
 Neither the short captures nor the full Release suite satisfy those gates.
 
 ### 12.22 L15 full live camera-source playback validation (2026-12-01)
@@ -1728,11 +1729,25 @@ audio timeline, and reads back the four terminal CPU RGBA frames. Example:
   -Workers 4
 ```
 
-All runs used Release `VOODKA_REFERENCE.exe`
-`57f77f588910d9a7003ad81d2d7a71ee02ce258a02f41241b3c42505aa91c2e5`, an
-AMD Ryzen 5 3600 (6 cores, 12 logical processors), four workers, scale 1, depth
-on, bilinear filtering, linear color, RGBA output, live-paced playback, and
-WASAPI audio. The captures and `capture-summary.json` files are in the ignored
+For a P8 playback paired with the current exact Reference control, add
+`-CompareExactControl`:
+
+```powershell
+.\port\tools\validate\camera_source_live_scene.ps1 `
+  -Scene P8 `
+  -OutputDirectory .\port\build\lighting-camera-source-live\P8 `
+  -Workers 4 `
+  -CompareExactControl
+```
+
+P1-P5 used Release `VOODKA_REFERENCE.exe`
+`57f77f588910d9a7003ad81d2d7a71ee02ce258a02f41241b3c42505aa91c2e5`. After
+making the camera-space emitter origin explicit, the paired P8 control and
+profile used Release executable
+`7b4194d2e5e02e95773d421b23e646e04627a54cadf0a7e7eb5cf1a9ae908227`. All
+runs used an AMD Ryzen 5 3600 (6 cores, 12 logical processors), four workers,
+scale 1, depth on, bilinear filtering, linear color, RGBA output, live-paced
+playback, and WASAPI audio. The captures and `capture-summary.json` files are in the ignored
 `port/build/lighting-camera-source-live-20261201/` tree.
 
 The validator counts a renderer frame only when the metadata's renderer frame
@@ -1752,15 +1767,26 @@ presentation stream and do not isolate renderer CPU time.
 | P3 | `0x0C02..0x0D3E` (`0x0C00..0x0D3E`) | 943 / 788 | 792 / 155 | 569,331 / 0 | 14.272 / 14.398 / 14.468 |
 | P4 | `0x0E02..0x133E` (`0x0E00..0x133E`) | 2,577 / 1,756 | 1,772 / 822 | 1,670,067 / 0 | 14.283 / 14.376 / 14.426 |
 | P5 | `0x1402..0x1B3F` (`0x1400..0x1B3F`) | 3,416 / 2,624 | 2,624 / 825 | 2,244,690 / 0 | 14.281 / 14.413 / 42.926 |
-| P8 | `0x2102..0x2706` (`0x2100..0x2708`) | 2,706 / 2,627 | 2,644 / 81 | 1,711,080 / 0 | 14.281 / 14.371 / 14.418 |
+| P8 | `0x2102..0x2706` (`0x2100..0x2708`) | 2,710 / 2,631 | 2,646 / 81 | 1,712,844 / 0 | 14.281 / 14.371 / 14.427 |
 
 P1-P5 reached their pinned last presentation ModPos. P1 began one row after
 the pinned entry; the other starts shown above were two rows after entry. The
-P8 audio timeline ended at `0x2709`, but presentation metadata stopped two
-rows short of the pinned `0x2708` endpoint. The harness writes a diagnostic
-summary, reports that the audio timeline reached the scene limit, and exits
-with failure because the presentation endpoint remains unmet. This is not
-reported as full P8 completion.
+P8 presentation metadata stopped at `0x2706`, two rows short of the pinned
+`0x2708` sample, while its audio timeline ended at `0x2709`. To determine
+whether the shortfall came from camera lighting or the current Reference
+playback path, the validator was extended with `-CompareExactControl` and run
+again on the same host using the rebuilt executable. Both current exact and
+camera-source runs presented the same ModPos range (`0x2102..0x2706`) and
+their audio timelines ended at `0x2709`; the exact control had 1,711,962
+device frames and the profile run had 1,712,844, with zero underruns in each.
+The profile produced 2,631 new lit renderer frames, four workers, no frame-ID
+gaps, and zero fallback. Its p99 presentation interval was 14.427 ms in this
+single run. The validator accepts this as matched current-Reference endpoint
+behavior and keeps the historical baseline-completion field false. The pinned P8 baseline was recorded with
+libxmp audio, whereas current Reference exact mode uses the project-owned MOD
+tracker; therefore this control does not explain or close the historical
+two-row difference, and exact production parity remains open. It also does
+not establish endpoint-audible synchronization.
 
 The P8 mid-scene checkpoint independently reached `0x2400` with 1,322 new
 lit renderer frames, four workers, no frame-ID gaps, and zero fallback. Its
@@ -1797,6 +1823,10 @@ The CPU RGBA tail readback hashes identify the reviewed outputs:
 host did not meet the AVX2/YMM gate; `pal.repro` skipped because archival OMF
 inputs are absent. `enhanced_renderer.unit`, all enhanced and exact scene
 smokes, exact opt-out, and `enhanced_renderer.performance` passed. The full
-suite does not close P8's live presentation endpoint, art review, endpoint-
-audible synchronization, repeated timing, or CPU-class qualification gates.
+suite does not close P8's historical pinned-baseline difference, art review,
+endpoint-audible synchronization, repeated timing, or CPU-class qualification
+gates. After the explicit camera-origin assignment was added, the Release
+build and Unit suite passed all 104 tests, including `enhanced_renderer.unit`;
+the camera-source P8 exact-control/profile validation also passed with zero
+audio underruns and no renderer fallback.
 

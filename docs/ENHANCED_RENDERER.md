@@ -199,10 +199,13 @@ per meter. Its current art-directed camera source uses 4 W/sr intensity, a
 dielectric metallic-roughness materials (roughness 0.76, IOR 1.5) and ACES
 fitted tone mapping. These SI values are preview controls, not recovered
 radiometry. P2/P5 dispatch through their existing world-space adapters and
-scene-tuned camera-following light/material profiles. All six 3D scenes
-disable redundant opaque shadow queries for the camera-coincident source. The
-point emitters are omnidirectional because the scene camera ABI has no
-orientation basis. This is a visual preview, not recovered 1996 radiometry or
+scene-tuned camera-following light/material profiles. Camera-space scenes use
+the camera origin for both the view position and the point emitter; world-space
+scenes take the emitter position from the current frame camera coordinates.
+Ambient irradiance remains a fill term alongside the camera point source. All
+six 3D scenes disable redundant opaque shadow queries for the camera-coincident
+source. The point emitters are omnidirectional because the scene camera ABI has
+no orientation basis. This is a visual preview, not recovered 1996 radiometry or
 an approved final look. The profile remains disabled by default; exact mode,
 `VOODKA.exe`, and the ordered P6/P7 indexed effects are unchanged. P6/P7 do
 not have mesh surfaces to shade with this profile.
@@ -221,9 +224,15 @@ renderer metadata, and writes four terminal CPU RGBA frames plus a JSON
 summary. It counts only renderer frame-ID advances because compatibility
 presentations can retain the previous enhanced statistics. P1-P5 reached
 their pinned presentation endpoints in the 2026-12-01 live runs. The current
-P8 run stops two ModPos rows short in presentation metadata even though its
-audio timeline passes the pinned endpoint; the harness reports failure for
-that scene. Per-scene evidence, hashes, and remaining gates are in
+P8 profile and a same-host current exact Reference control both presented
+through ModPos `0x2706`, with both audio timelines reaching `0x2709` and zero
+audio underruns. This matches the current Reference exact playback, while
+remaining short of the historical pinned P8 presentation endpoint `0x2708`.
+The pinned capture used libxmp audio; current Reference exact uses the
+project-owned MOD tracker, so the historical difference remains unresolved.
+To run that paired check, add `-CompareExactControl` to the P8 invocation. It
+does not establish endpoint-audible synchronization. Per-scene evidence,
+hashes, and remaining gates are in
 [`LIGHTING_AND_SHADOWS_ARCHITECTURE.md`](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#122-l15-full-live-camera-source-playback-validation-2026-12-01).
 
 ## Per-scene backend and fallback capabilities
