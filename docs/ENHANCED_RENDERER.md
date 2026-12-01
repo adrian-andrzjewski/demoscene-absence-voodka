@@ -50,7 +50,7 @@ Use `--renderer=exact` to opt out, or set `--renderer=enhanced` explicitly.
 | `--enhanced-workers` | `0` to `8` | `0` | Total worker count; `0` selects up to eight available CPUs and `1` runs serially. |
 | `--enhanced-color-space` | `compatibility`, `display`, `linear` | `display` | Select palette math for filtering and resolve. |
 | `--enhanced-output` | `indexed`, `ordered-dither`, `rgba` | `indexed` | Select palette output, deterministic palette dithering, or enhanced-only truecolor output. |
-| `--lighting-profile` | `camera-source-preview`, `p2-daylight-preview`, `p5-camera-light-preview` | disabled | Opt in to camera-point lighting for the six 3D scenes. The unified profile selects each scene's supported camera/material adapter; dedicated P2/P5 profiles remain available. Requires `--renderer=enhanced`; selects linear-light shading and RGBA output. Conflicting explicit output or color-space values are rejected. |
+| `--lighting-profile` | `camera-source-preview`, `p2-daylight-preview`, `p5-camera-light-preview`, `disabled` | `camera-source-preview` | Select camera-point lighting for the six 3D scenes, a dedicated P2/P5 preview, or unlit enhanced rendering. The unified profile selects each scene's supported camera/material adapter. Requires `--renderer=enhanced`; lit profiles select linear-light shading and RGBA output. Conflicting explicit output or color-space values are rejected. |
 | `--aa` | `none`, `coverage4`, `adaptive`, `ssaa2`, `ssaa4` | inherited scale (default `2`) | Select no AA, four-sample coverage, bounded adaptive refinement, or scale-2/scale-4 supersampling. If omitted, `--enhanced-scale` retains its `1` to `4` behavior. |
 | `--aa-budget` | `262144` to `16777216` | `262144` for adaptive | Bound adaptive refinement work; valid only with `--aa=adaptive`. |
 | `--post-aa` | `none`, `fxaa` | `none` | Apply the stateless FXAA-style truecolor post-filter. FXAA selects RGBA output; a conflicting explicit non-RGBA output is rejected. |
@@ -206,9 +206,10 @@ Ambient irradiance remains a fill term alongside the camera point source. All
 six 3D scenes disable redundant opaque shadow queries for the camera-coincident
 source. The point emitters are omnidirectional because the scene camera ABI has
 no orientation basis. This is a visual preview, not recovered 1996 radiometry or
-an approved final look. The profile remains disabled by default; exact mode,
-`VOODKA.exe`, and the ordered P6/P7 indexed effects are unchanged. P6/P7 do
-not have mesh surfaces to shade with this profile.
+an approved final look. It is the default when the enhanced renderer is
+selected; pass `--lighting-profile=disabled` to retain unlit enhanced output.
+Exact mode, `VOODKA.exe`, and the ordered P6/P7 indexed effects are unchanged.
+P6/P7 do not have mesh surfaces to shade with this profile.
 
 Run the full live-paced profile check for any supported 3D scene with:
 

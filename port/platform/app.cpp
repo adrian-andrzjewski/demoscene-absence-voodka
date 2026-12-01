@@ -353,9 +353,12 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             uint32_t outputMode = VK_ENHANCED_OUTPUT_INDEXED;
             bool valid = true;
             uint32_t sceneLightingProfile =
-                VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED;
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW;
             if (!lightingProfileOption.empty()) {
-                if (lightingProfileOption == "p2-daylight-preview")
+                if (lightingProfileOption == "disabled")
+                    sceneLightingProfile =
+                        VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED;
+                else if (lightingProfileOption == "p2-daylight-preview")
                     sceneLightingProfile =
                         VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW;
                 else if (lightingProfileOption ==
