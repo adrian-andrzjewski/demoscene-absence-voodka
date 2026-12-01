@@ -6,6 +6,9 @@ param(
     [string]$Executable,
     [Parameter(Mandatory = $true)]
     [string]$OutputDirectory,
+    [switch]$CameraSourceReplay,
+    [ValidateRange(1, 8)]
+    [int]$Workers = 4,
     [ValidateRange(60, 600)]
     [int]$TimeoutSeconds = 240
 )
@@ -21,6 +24,10 @@ if ([string]::IsNullOrWhiteSpace($Executable)) {
     $Executable = Join-Path $repoRoot "port\build\Release\bin\Release\VOODKA_REFERENCE.exe"
 }
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
+
+if ($CameraSourceReplay -and $Scene -notin @("P1", "P2", "P3", "P4", "P5", "P8")) {
+    throw "The camera-source lighting profile supports P1, P2, P3, P4, P5, and P8; $Scene has no mesh lighting adapter"
+}
 
 $sceneId = [int]$Scene.Substring(1)
 $catalogPath = Join-Path $repoRoot "port\demo\voodka\timeline\scene_catalog.def"
@@ -59,10 +66,12 @@ New-Item -ItemType Directory -Path $replayDirectory | Out-Null
 $timelinePath = Join-Path $captureDirectory "timeline.txt"
 $modPosReadTracePath = Join-Path $captureDirectory "modpos-reads.txt"
 
-function Invoke-ExactCapture(
+function Invoke-ReferenceCapture(
     [string]$RunDirectory,
     [string[]]$AdditionalArguments,
-    [string]$RunName
+    [string]$RunName,
+    [ValidateSet("exact", "enhanced")]
+    [string]$Renderer = "exact"
 ) {
     $arguments = @(
         "--scene", $sceneSlug,
@@ -70,13 +79,13 @@ function Invoke-ExactCapture(
         ("--record-through-modpos=0x{0:X4}" -f $endModPos),
         "--record-exit-through-modpos",
         ("--auto-close-ms={0}" -f ($TimeoutSeconds * 1000)),
-        "--renderer=exact",
+        ("--renderer={0}" -f $Renderer),
         "--record", $RunDirectory
     ) + $AdditionalArguments
     $argumentLine = ($arguments | ForEach-Object {
         ConvertTo-WindowsArgumentLine ([string]$_)
     }) -join " "
-    Write-Host ("Running {0} exact playback for {1}" -f $RunName, $Scene)
+    Write-Host ("Running {0} {1} playback for {2}" -f $RunName, $Renderer, $Scene)
     $process = Start-Process -FilePath $Executable `
         -ArgumentList $argumentLine `
         -WorkingDirectory (Split-Path -Parent $Executable) `
@@ -105,7 +114,7 @@ function Invoke-ExactCapture(
     return Get-Content -LiteralPath $savedLog -Raw
 }
 
-$captureLog = Invoke-ExactCapture $captureDirectory @(
+$captureLog = Invoke-ReferenceCapture $captureDirectory @(
     "--timeline", $timelinePath,
     "--timeline-modpos-reads", $modPosReadTracePath
 ) "live-capture"
@@ -118,7 +127,7 @@ if ($capturedModPosReadCount -eq 0) {
     throw "Live capture recorded no ModPos reads"
 }
 
-$replayLog = Invoke-ExactCapture $replayDirectory @(
+$replayLog = Invoke-ReferenceCapture $replayDirectory @(
     "--timeline-replay", $timelinePath,
     "--timeline-replay-fast",
     "--timeline-replay-modpos-reads", $modPosReadTracePath,
@@ -189,4 +198,175 @@ $summary.GetEnumerator() | Format-Table Name, Value -AutoSize
 Write-Host "Replay summary: $summaryPath"
 if ($mismatchCount -ne 0 -or $captureRawHash -ne $replayRawHash) {
     throw "$Scene exact event replay changed $mismatchCount rendered frame/palette hashes"
+}
+
+if ($CameraSourceReplay) {
+    $cameraSourceDirectory = Join-Path $OutputDirectory "camera-source"
+    New-Item -ItemType Directory -Path $cameraSourceDirectory | Out-Null
+    $cameraSourceTimelinePath = Join-Path $cameraSourceDirectory "timeline.txt"
+    $cameraSourceLog = Invoke-ReferenceCapture $cameraSourceDirectory @(
+        "--timeline-replay", $timelinePath,
+        "--timeline-replay-fast",
+        "--timeline-replay-modpos-reads", $modPosReadTracePath,
+        "--timeline", $cameraSourceTimelinePath,
+        "--enhanced-scale=1",
+        "--enhanced-depth=on",
+        "--enhanced-filter=bilinear",
+        "--enhanced-color-space=linear",
+        "--enhanced-output=rgba",
+        "--enhanced-quality=fixed",
+        ("--enhanced-workers={0}" -f $Workers),
+        "--lighting-profile=camera-source-preview",
+        "--diag", $cameraSourceDirectory
+    ) "camera-source-event-replay" "enhanced"
+
+    if ($cameraSourceLog -notmatch '\[app\] renderer=enhanced' -or
+        $cameraSourceLog -notmatch '\[lighting\] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point') {
+        throw "$Scene aligned replay did not select the enhanced camera-source profile"
+    }
+    if ($cameraSourceLog -notmatch '\[timeline\] ModPos read replay consumed=([0-9]+) expected=([0-9]+) overruns=([0-9]+) valid=1') {
+        throw "$Scene camera-source replay did not consume the captured ModPos read trace exactly"
+    }
+    $cameraReadCount = [uint64]$Matches[1]
+    $cameraExpectedReadCount = [uint64]$Matches[2]
+    $cameraReplayOverruns = [uint64]$Matches[3]
+    if ($cameraReadCount -ne $capturedModPosReadCount -or
+        $cameraExpectedReadCount -ne $capturedModPosReadCount -or
+        $cameraReplayOverruns -ne 0) {
+        throw "$Scene camera-source replay consumed a different ModPos event sequence"
+    }
+
+    $cameraRows = @(Import-Csv -LiteralPath (Join-Path $cameraSourceDirectory "frames.csv"))
+    if ($cameraRows.Count -eq 0 -or $cameraRows.Count -ne $captureRows.Count) {
+        throw "$Scene exact/camera-source presentation counts differ ($($captureRows.Count)/$($cameraRows.Count))"
+    }
+
+    $alignedPresentations = 0
+    $presentationSequenceMismatches = 0
+    $firstPresentationMismatch = $null
+    $cameraRendererFrame = [uint64]0
+    $cameraLitFrames = 0
+    $cameraFallbackFrames = 0
+    $cameraRenderedRows = [System.Collections.Generic.List[object]]::new()
+    for ($index = 0; $index -lt $cameraRows.Count; $index++) {
+        $exactRow = $captureRows[$index]
+        $cameraRow = $cameraRows[$index]
+        if ($exactRow.vbl_frame -eq $cameraRow.vbl_frame -and
+            $exactRow.modpos -eq $cameraRow.modpos) {
+            $alignedPresentations++
+        } else {
+            $presentationSequenceMismatches++
+            if (-not $firstPresentationMismatch) {
+                $firstPresentationMismatch = [pscustomobject]@{
+                    present_index = $index
+                    exact_vbl_frame = $exactRow.vbl_frame
+                    exact_modpos = $exactRow.modpos
+                    camera_vbl_frame = $cameraRow.vbl_frame
+                    camera_modpos = $cameraRow.modpos
+                }
+            }
+        }
+
+        $rendererFrame = [uint64]$cameraRow.renderer_frame
+        if ($rendererFrame -gt $cameraRendererFrame) {
+            $cameraRendererFrame = $rendererFrame
+            $cameraRenderedRows.Add($cameraRow)
+            if ([uint64]$cameraRow.shaded_samples -gt 0) { $cameraLitFrames++ }
+            if ([uint64]$cameraRow.fallback -ne 0) { $cameraFallbackFrames++ }
+        }
+    }
+    if ($alignedPresentations -ne $captureRows.Count) {
+        throw "$Scene exact/camera-source presentations are not fully VBL+ModPos aligned; $alignedPresentations of $($captureRows.Count) rows matched. Captures were retained for diagnosis."
+    }
+    if ($cameraLitFrames -eq 0 -or $cameraFallbackFrames -ne 0) {
+        throw "$Scene camera-source replay did not produce lit renderer frames without fallback"
+    }
+    if ($cameraRenderedRows.Count -lt 4) {
+        throw "$Scene camera-source replay produced fewer than four enhanced frames for matched visual review"
+    }
+
+    $rgbaPath = Join-Path $cameraSourceDirectory "frame_cpu_rgba.raw"
+    $expectedRgbaBytes = [uint64](4 * 320 * 200 * 4)
+    if (-not (Test-Path -LiteralPath $rgbaPath -PathType Leaf) -or
+        (Get-Item -LiteralPath $rgbaPath).Length -ne $expectedRgbaBytes) {
+        throw "$Scene camera-source replay did not capture four complete CPU RGBA tail frames"
+    }
+
+    $pairedImageDirectory = Join-Path $cameraSourceDirectory "paired-images"
+    $exactImageDirectory = Join-Path $pairedImageDirectory "exact"
+    $cameraImageStagingDirectory = Join-Path $pairedImageDirectory "camera-source-staging"
+    $cameraImageDirectory = Join-Path $pairedImageDirectory "camera-source"
+    New-Item -ItemType Directory -Path $exactImageDirectory | Out-Null
+    New-Item -ItemType Directory -Path $cameraImageStagingDirectory | Out-Null
+    New-Item -ItemType Directory -Path $cameraImageDirectory | Out-Null
+
+    $tailRows = @($cameraRenderedRows | Select-Object -Last 4)
+    $frames2img = Join-Path (Split-Path -Parent $Executable) "frames2img.exe"
+    if (-not (Test-Path -LiteralPath $frames2img -PathType Leaf)) {
+        throw "frames2img is missing next to VOODKA_REFERENCE.exe: $frames2img"
+    }
+    $exactFramesPath = Join-Path $captureDirectory "frames.raw"
+    $rgbaConverter = Join-Path $repoRoot "port\tools\validate\lighting_profile_rgba_to_png.py"
+    $imagePairs = [System.Collections.Generic.List[object]]::new()
+    for ($index = 0; $index -lt $tailRows.Count; $index++) {
+        $row = $tailRows[$index]
+        $presentIndex = [uint64]$row.present_index
+        & $frames2img $exactFramesPath $exactImageDirectory ([string]$presentIndex) "1"
+        if ($LASTEXITCODE -ne 0) {
+            throw "$Scene exact-frame conversion failed for presentation $presentIndex"
+        }
+        $exactImageName = "frame_{0:D5}.png" -f $presentIndex
+        $cameraImageName = "camera_{0:D5}_modpos_{1:X4}.png" -f $presentIndex, ([uint32]$row.modpos)
+        $imagePairs.Add([pscustomobject]@{
+            tail_index = $index
+            present_index = $presentIndex
+            vbl_frame = [uint64]$row.vbl_frame
+            modpos = "0x{0:X4}" -f ([uint32]$row.modpos)
+            renderer_frame = [uint64]$row.renderer_frame
+            exact_image = "exact/$exactImageName"
+            camera_source_image = "camera-source/$cameraImageName"
+        })
+    }
+    & python $rgbaConverter $rgbaPath $cameraImageStagingDirectory 320 200
+    if ($LASTEXITCODE -ne 0) {
+        throw "$Scene enhanced CPU RGBA image conversion failed"
+    }
+    $stagedImages = @(Get-ChildItem -LiteralPath $cameraImageStagingDirectory -Filter "frame_*.png" | Sort-Object Name)
+    if ($stagedImages.Count -ne $tailRows.Count) {
+        throw "$Scene camera-source image count does not match the captured renderer-frame tail"
+    }
+    for ($index = 0; $index -lt $stagedImages.Count; $index++) {
+        $destinationName = $imagePairs[$index].camera_source_image.Split("/")[-1]
+        Move-Item -LiteralPath $stagedImages[$index].FullName `
+            -Destination (Join-Path $cameraImageDirectory $destinationName)
+    }
+    $imagePairs | Export-Csv -LiteralPath (Join-Path $pairedImageDirectory "aligned-tail-frames.csv") `
+        -NoTypeInformation -Encoding utf8
+
+    $cameraSummary = [ordered]@{
+        scene = $Scene
+        comparison = "exact-live-capture versus camera-source replay from identical timeline and per-read ModPos trace"
+        renderer = "enhanced"
+        lighting_profile = "camera-source-preview"
+        worker_count = $Workers
+        exact_presentations = $captureRows.Count
+        camera_source_presentations = $cameraRows.Count
+        vbl_modpos_aligned_presentations = $alignedPresentations
+        presentation_sequence_mismatches = $presentationSequenceMismatches
+        first_presentation_mismatch = $firstPresentationMismatch
+        modpos_read_events = $capturedModPosReadCount
+        replayed_modpos_read_events = $cameraReadCount
+        replay_overruns = $cameraReplayOverruns
+        lit_renderer_frames = $cameraLitFrames
+        renderer_fallback_frames = $cameraFallbackFrames
+        aligned_tail_images = $imagePairs.Count
+        exact_capture_sha256 = $captureRawHash
+        exact_timeline_sha256 = (Get-FileHash -LiteralPath $timelinePath -Algorithm SHA256).Hash.ToLowerInvariant()
+        modpos_read_trace_sha256 = (Get-FileHash -LiteralPath $modPosReadTracePath -Algorithm SHA256).Hash.ToLowerInvariant()
+        camera_source_capture_sha256 = (Get-FileHash -LiteralPath (Join-Path $cameraSourceDirectory "frames.raw") -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    $cameraSummaryPath = Join-Path $cameraSourceDirectory "aligned-capture-summary.json"
+    $cameraSummary | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $cameraSummaryPath -Encoding ascii
+    $cameraSummary.GetEnumerator() | Format-Table Name, Value -AutoSize
+    Write-Host "Aligned camera-source summary: $cameraSummaryPath"
 }

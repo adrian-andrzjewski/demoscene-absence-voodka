@@ -101,8 +101,10 @@ bool isValidProjectedSceneProfileV1(
                 VK_ENHANCED_PROJECTED_MATERIAL_PROFILE_VERSION_1 ||
             material.texture0_width == 0 || material.texture0_height == 0 ||
             material.texture0_row_stride < material.texture0_width ||
-            material.uv0_source > VK_ENHANCED_PROJECTED_UV_ATTR1 ||
-            material.uv1_source > VK_ENHANCED_PROJECTED_UV_ATTR1 ||
+            material.uv0_source >
+                VK_ENHANCED_PROJECTED_UV_ATTR1_TRANSPOSED ||
+            material.uv1_source >
+                VK_ENHANCED_PROJECTED_UV_ATTR1_TRANSPOSED ||
             material.material_operation >
                 VK_ENHANCED_PROJECTED_MATERIAL_INDEX_ADD ||
             material.filter > VK_ENHANCED_PROJECTED_FILTER_BILINEAR ||

@@ -232,6 +232,16 @@ constexpr double kAnisotropicTwoTapEnd = 2.5;
 constexpr double kAnisotropicFourTapEnd = 4.5;
 constexpr uint32_t kEwaMaximumTaps = VK_ENHANCED_EWA_MAX_TAPS;
 constexpr uint32_t kEwaMaximumCandidates = 256;
+constexpr uint32_t kProjectedUvAttributeMask = 0x1u;
+constexpr uint32_t kProjectedUvTransposeBit = 0x2u;
+
+constexpr uint32_t projectedUvAttribute(uint32_t source) noexcept {
+    return source & kProjectedUvAttributeMask;
+}
+
+constexpr bool projectedUvTransposed(uint32_t source) noexcept {
+    return (source & kProjectedUvTransposeBit) != 0;
+}
 
 uint64_t mixRaySampleSeed(uint64_t value) noexcept {
     value ^= value >> 30;
@@ -1245,6 +1255,8 @@ public:
             rgbaFrameReady_ = false;
             return VK_ENHANCED_PRESENTATION_FALLBACK;
         }
+        if (indexedFrame && paletteRgb6 && rowStride >= kLogicalWidth)
+            cachePresentPalette(paletteRgb6);
 
         if (enhancedFrameReady_ && waterSubmitted_) {
             enhancedFrameReady_ = false;
@@ -1275,6 +1287,7 @@ public:
                 outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 &&
                 rgbaOutput_.size() ==
                     static_cast<size_t>(kLogicalWidth) * kLogicalHeight * 4u &&
+                cacheCameraLightingBackground(indexedFrame, rowStride) &&
                 applyPendingLegacySprites()) {
                 cameraGeometryLightingFrameId_ = 0;
                 rgbaFrameReady_ = true;
@@ -1324,20 +1337,7 @@ public:
                 return VK_ENHANCED_PRESENTATION_FALLBACK;
             }
 
-            if (!hasPresentPalette_ ||
-                std::memcmp(paletteRgb6, presentPaletteRgb6_.data(),
-                            presentPaletteRgb6_.size()) != 0) {
-                std::memcpy(presentPaletteRgb6_.data(), paletteRgb6,
-                            presentPaletteRgb6_.size());
-                for (uint32_t index = 0; index < 256; ++index) {
-                    for (uint32_t channel = 0; channel < 3; ++channel) {
-                        presentPaletteRgb8_[index * 3u + channel] =
-                            normalizeVga6ToRgb8(
-                                presentPaletteRgb6_[index * 3u + channel]);
-                    }
-                }
-                hasPresentPalette_ = true;
-            }
+            cachePresentPalette(paletteRgb6);
 
             for (uint32_t y = 0; y < kLogicalHeight; ++y) {
                 const uint8_t* source =
@@ -4598,6 +4598,85 @@ public:
     }
 
 private:
+    void cachePresentPalette(const uint8_t* paletteRgb6) noexcept {
+        if (!paletteRgb6 ||
+            (hasPresentPalette_ &&
+             std::memcmp(paletteRgb6, presentPaletteRgb6_.data(),
+                         presentPaletteRgb6_.size()) == 0))
+            return;
+        std::memcpy(presentPaletteRgb6_.data(), paletteRgb6,
+                    presentPaletteRgb6_.size());
+        for (uint32_t index = 0; index < 256; ++index)
+            for (uint32_t channel = 0; channel < 3; ++channel)
+                presentPaletteRgb8_[index * 3u + channel] =
+                    normalizeVga6ToRgb8(
+                        presentPaletteRgb6_[index * 3u + channel]);
+        hasPresentPalette_ = true;
+    }
+
+    bool hasCameraLightingGeometryAt(uint32_t x, uint32_t y) const noexcept {
+        if (lightingSampleGeneration_ == 0 || rasterScale_ == 0)
+            return false;
+        const size_t logicalPixel =
+            static_cast<size_t>(y) * kLogicalWidth + x;
+        const auto hasCurrentSample = [this](const auto& samples,
+                                             size_t index) {
+            return index < samples.size() &&
+                   samples[index].generation == lightingSampleGeneration_;
+        };
+        if (activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE &&
+            logicalPixel < adaptiveCandidateMap_.size()) {
+            const uint32_t encodedSlot = adaptiveCandidateMap_[logicalPixel];
+            if (encodedSlot != 0) {
+                const size_t first = static_cast<size_t>(encodedSlot - 1u) *
+                    kAdaptiveRefinementSamples;
+                for (uint32_t sample = 0;
+                     sample < kAdaptiveRefinementSamples; ++sample)
+                    if (hasCurrentSample(refinementHdrSamples_, first + sample))
+                        return true;
+                return false;
+            }
+        }
+        for (uint32_t sy = 0; sy < rasterScale_; ++sy) {
+            for (uint32_t sx = 0; sx < rasterScale_; ++sx) {
+                const size_t sample =
+                    static_cast<size_t>(y * rasterScale_ + sy) * pitch_ +
+                    x * rasterScale_ + sx;
+                if (hasCurrentSample(lightingHdrSamples_, sample))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    bool cacheCameraLightingBackground(const uint8_t* indexedFrame,
+                                       uint32_t rowStride) {
+        constexpr size_t requiredRgbaBytes =
+            static_cast<size_t>(kLogicalWidth) * kLogicalHeight * 4u;
+        if (!indexedFrame || rowStride < kLogicalWidth ||
+            !hasPresentPalette_ || rgbaOutput_.size() != requiredRgbaBytes)
+            return false;
+        for (uint32_t y = 0; y < kLogicalHeight; ++y) {
+            const uint8_t* source =
+                indexedFrame + static_cast<size_t>(y) * rowStride;
+            uint8_t* destination = rgbaOutput_.data() +
+                static_cast<size_t>(y) * kLogicalWidth * 4u;
+            for (uint32_t x = 0; x < kLogicalWidth; ++x) {
+                if (hasCameraLightingGeometryAt(x, y)) continue;
+                const size_t paletteOffset =
+                    static_cast<size_t>(source[x]) * 3u;
+                destination[x * 4u + 0] =
+                    presentPaletteRgb8_[paletteOffset + 0];
+                destination[x * 4u + 1] =
+                    presentPaletteRgb8_[paletteOffset + 1];
+                destination[x * 4u + 2] =
+                    presentPaletteRgb8_[paletteOffset + 2];
+                destination[x * 4u + 3] = 255;
+            }
+        }
+        return true;
+    }
+
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
     uint32_t copyVisibilityBufferStats(
@@ -8075,12 +8154,12 @@ private:
                 y < std::numeric_limits<int32_t>::min() ||
                 y > std::numeric_limits<int32_t>::max())
                 return false;
-            const uint32_t packed0 = profile.uv0_source ==
-                    VK_ENHANCED_PROJECTED_UV_ATTR1
+            const uint32_t packed0 = projectedUvAttribute(
+                    profile.uv0_source) == VK_ENHANCED_PROJECTED_UV_ATTR1
                 ? command.exactTriangle.attr1[i]
                 : command.exactTriangle.attr0[i];
-            const uint32_t packed1 = profile.uv1_source ==
-                    VK_ENHANCED_PROJECTED_UV_ATTR1
+            const uint32_t packed1 = projectedUvAttribute(
+                    profile.uv1_source) == VK_ENHANCED_PROJECTED_UV_ATTR1
                 ? command.exactTriangle.attr1[i]
                 : command.exactTriangle.attr0[i];
             polygon[i].x = static_cast<int32_t>(x);
@@ -8088,15 +8167,19 @@ private:
             // Scene code has already projected geometry. A constant reciprocal
             // depth preserves its affine legacy UV mapping and painter order.
             polygon[i].invDepth = 1.0;
-            polygon[i].uOverDepth =
-                static_cast<double>(packed0 & 0xffffu) / 256.0;
-            polygon[i].vOverDepth =
-                static_cast<double>(packed0 >> 16) / 256.0;
+            double u0 = static_cast<double>(packed0 & 0xffffu) / 256.0;
+            double v0 = static_cast<double>(packed0 >> 16) / 256.0;
+            if (projectedUvTransposed(profile.uv0_source))
+                std::swap(u0, v0);
+            polygon[i].uOverDepth = u0;
+            polygon[i].vOverDepth = v0;
             if (hasSecondary) {
-                polygon[i].u1OverDepth =
-                    static_cast<double>(packed1 & 0xffffu) / 256.0;
-                polygon[i].v1OverDepth =
-                    static_cast<double>(packed1 >> 16) / 256.0;
+                double u1 = static_cast<double>(packed1 & 0xffffu) / 256.0;
+                double v1 = static_cast<double>(packed1 >> 16) / 256.0;
+                if (projectedUvTransposed(profile.uv1_source))
+                    std::swap(u1, v1);
+                polygon[i].u1OverDepth = u1;
+                polygon[i].v1OverDepth = v1;
             }
         }
 
@@ -8117,6 +8200,8 @@ private:
         const uint32_t materialIndex = command.exactTriangle.material_index;
         if (materialIndex >= projectedSceneProfile_->material_count)
             return false;
+        const VoodkaEnhancedProjectedMaterialProfileV1& profile =
+            projectedSceneProfile_->materials[materialIndex];
         const bool hasSecondary = command.materialOperation ==
             VK_ENHANCED_PROJECTED_MATERIAL_INDEX_ADD;
 
@@ -8140,21 +8225,41 @@ private:
                 cameraX = source.camera_x;
                 cameraY = source.camera_y;
                 cameraZ = source.camera_z;
-                u0 = source.uv0_u;
-                v0 = source.uv0_v;
-                u1 = source.uv1_u;
-                v1 = source.uv1_v;
+                const double sourceU[2]{source.uv0_u, source.uv1_u};
+                const double sourceV[2]{source.uv0_v, source.uv1_v};
+                const uint32_t source0 =
+                    projectedUvAttribute(profile.uv0_source);
+                const uint32_t source1 =
+                    projectedUvAttribute(profile.uv1_source);
+                u0 = sourceU[source0];
+                v0 = sourceV[source0];
+                u1 = sourceU[source1];
+                v1 = sourceV[source1];
             } else {
                 const VoodkaEnhancedCameraVertexInputV1& source =
                     command.cameraInput.vertex[i];
                 cameraX = static_cast<double>(source.camera_x);
                 cameraY = static_cast<double>(source.camera_y);
                 cameraZ = static_cast<double>(source.camera_z);
-                u0 = static_cast<double>(source.uv0_8_8 & 0xffffu) / 256.0;
-                v0 = static_cast<double>(source.uv0_8_8 >> 16) / 256.0;
-                u1 = static_cast<double>(source.uv1_8_8 & 0xffffu) / 256.0;
-                v1 = static_cast<double>(source.uv1_8_8 >> 16) / 256.0;
+                const double sourceU[2]{
+                    static_cast<double>(source.uv0_8_8 & 0xffffu) / 256.0,
+                    static_cast<double>(source.uv1_8_8 & 0xffffu) / 256.0};
+                const double sourceV[2]{
+                    static_cast<double>(source.uv0_8_8 >> 16) / 256.0,
+                    static_cast<double>(source.uv1_8_8 >> 16) / 256.0};
+                const uint32_t source0 =
+                    projectedUvAttribute(profile.uv0_source);
+                const uint32_t source1 =
+                    projectedUvAttribute(profile.uv1_source);
+                u0 = sourceU[source0];
+                v0 = sourceV[source0];
+                u1 = sourceU[source1];
+                v1 = sourceV[source1];
             }
+            if (projectedUvTransposed(profile.uv0_source))
+                std::swap(u0, v0);
+            if (projectedUvTransposed(profile.uv1_source))
+                std::swap(u1, v1);
             if (!std::isfinite(cameraX) || !std::isfinite(cameraY) ||
                 !std::isfinite(cameraZ) || !std::isfinite(u0) ||
                 !std::isfinite(v0) || !std::isfinite(u1) ||
@@ -9950,11 +10055,10 @@ private:
             if (lightingFrameActive_ &&
                 p.lightingAttributeIndex != kNoLightingInput) {
                 uint16_t textureLinearQ16[3]{};
-                sampleColorGeneric<VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT>(
-                    p.texture, u, v, 15, inverseWidth, inverseHeight,
-                    sampleStats, p.generatedMips, p.authoredMips,
-                    p.authoredMipCount, hasFootprint ? &footprint : nullptr,
-                    nullptr, nullptr, textureLinearQ16);
+                sampleLightingAlbedo<HasSecondary>(
+                    p, u, v, u1OverQ / q, v1OverQ / q, inverseWidth,
+                    inverseHeight, sampleStats,
+                    hasFootprint ? &footprint : nullptr, textureLinearQ16);
                 return storeLightingSample(
                     p, lightingTileIndex,
                     std::numeric_limits<size_t>::max(), q, edge0, edge1,
@@ -10253,6 +10357,30 @@ private:
         for (uint32_t channel = 0; channel < 3; ++channel)
             rgb[channel] = paletteWorkingComponentFor<ColorSpace>(index, channel);
         storeWorkingSample<ColorSpace>(rgb, workingOutput);
+    }
+
+    template<bool HasSecondary>
+    void sampleLightingAlbedo(
+        const PreparedPrimitive& primitive, double u, double v,
+        double secondaryU, double secondaryV, double inverseWidth,
+        double inverseHeight, TileRenderStats* stats,
+        const PerspectiveUv* footprint, uint16_t output[3]) const {
+        if constexpr (HasSecondary) {
+            const uint8_t primaryIndex = sampleIndexedNearestRaw(
+                primitive.texture, u, v, stats);
+            const uint8_t secondaryIndex = sampleIndexedNearestRaw(
+                primitive.secondaryTexture, secondaryU, secondaryV, stats);
+            const uint8_t combinedIndex = static_cast<uint8_t>(
+                static_cast<uint32_t>(primaryIndex) + secondaryIndex);
+            storePaletteIndexColor<
+                VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT>(combinedIndex, output);
+        } else {
+            sampleColorGeneric<VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT>(
+                primitive.texture, u, v, 15, inverseWidth, inverseHeight,
+                stats, primitive.generatedMips, primitive.authoredMips,
+                primitive.authoredMipCount, footprint, nullptr, nullptr,
+                output);
+        }
     }
 
     uint8_t sampleColor256(const uint8_t* pixels, double u, double v,
@@ -11225,11 +11353,10 @@ private:
             if (lightingFrameActive_ &&
                 p.lightingAttributeIndex != kNoLightingInput) {
                 uint16_t textureLinearQ16[3]{};
-                sampleColorGeneric<VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT>(
-                    p.texture, u, v, 15, inverseWidth, inverseHeight,
-                    sampleStats, p.generatedMips, p.authoredMips,
-                    p.authoredMipCount, hasFootprint ? &footprint : nullptr,
-                    nullptr, nullptr, textureLinearQ16);
+                sampleLightingAlbedo<HasSecondary>(
+                    p, u, v, u1OverQ / q, v1OverQ / q, inverseWidth,
+                    inverseHeight, sampleStats,
+                    hasFootprint ? &footprint : nullptr, textureLinearQ16);
                 return storeLightingSample(
                     p, lightingTileForInternalPixel(pixel), pixel, q,
                     edge0, edge1, edge2, inverseArea,
@@ -11847,16 +11974,17 @@ private:
                             if (lightingFrameActive_ &&
                                 p.lightingAttributeIndex != kNoLightingInput) {
                                 uint16_t textureLinearQ16[3]{};
-                                sampleColorGeneric<
-                                    VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT>(
-                                        p.texture, u, v, 15,
-                                        setup.inverseTextureWidth,
-                                        setup.inverseTextureHeight, stats,
-                                        p.generatedMips, p.authoredMips,
-                                        p.authoredMipCount,
-                                        hasMipFilterFootprint
-                                            ? &mipFilterFootprint : nullptr,
-                                        nullptr, nullptr, textureLinearQ16);
+                                const double secondaryU =
+                                    u1OverQ / sampleQ;
+                                const double secondaryV =
+                                    v1OverQ / sampleQ;
+                                sampleLightingAlbedo<HasSecondary>(
+                                    p, u, v, secondaryU, secondaryV,
+                                    setup.inverseTextureWidth,
+                                    setup.inverseTextureHeight, stats,
+                                    hasMipFilterFootprint
+                                        ? &mipFilterFootprint : nullptr,
+                                    textureLinearQ16);
                                 color_[pixel] = storeLightingSample(
                                     p, lightingTileForInternalPixel(pixel),
                                     pixel, sampleQ, e0, e1, e2, invArea,

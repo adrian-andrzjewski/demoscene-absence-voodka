@@ -2786,3 +2786,50 @@ At four workers, p50 medians are equal, adaptive p95 is 0.068 ms higher, and ada
 `camera_source_live_scene.ps1 -Scene P3 -CompareExactControl` ran the current exact Reference path and the default camera-source profile on the same AMD Ryzen 5 3600, Release executable SHA-256 `7c990a029a832ae37b658844aa50c5e11f7017112391f16552c5308da60478be`, four workers, scale 1, and live audio. Both presentation streams covered `0x0C02..0x0D3E`; the validator reported matching metadata endpoints and matching audio terminal ModPos `0x0D3E`. The camera-source run produced 790 lit frames, no frame-ID gaps, zero renderer fallbacks, and zero audio underruns. Its presentation p50/p95/p99 was 14.269/14.416/14.507 ms for this single run.
 
 The selected exact tail retains the red/orange textured foreground object against the tunnel; the matched camera-source tail renders that foreground much paler, with less visible texture contrast, while the tunnel remains legible. The exact tail also contains a separate palette-flash frame. This is a material visual difference, not an endpoint or renderer-fallback failure. The camera source intentionally changes radiance, but this capture does not establish that the authored preview exposure is approved. Keep P3 art review and per-scene visual approval open; do not treat same-host endpoint matching as historical image parity. Current images, timelines, metadata, and exact-control frames are under `port/build/visual-investigation-p3-exact-pair-20261201/`.
+
+### 12.41 L15 P3 enhanced renderer coordinate and background fix (2026-12-01)
+
+The P3 enhanced adapters used row-major texture coordinates for textures that
+the exact face routine addresses as `U * 256 + V`. The camera adapter also
+sent `attr0` to the primary `map` and `attr1` to `lgmap`, reversing the P3
+material contract. This made both enhanced-input modes sample the wrong texels;
+the camera-source path additionally sampled only the primary texture as PBR
+albedo and left uncovered RGBA pixels black. A separate CLI defect accepted
+`--enhanced-input=projected` but left the mode at its camera default.
+
+The P3 material now explicitly selects `attr1` for `map` and `attr0` for
+`lgmap`, transposes U/V before row-major sampling, nearest-samples both raw
+indices, adds modulo 256, then decodes the resulting palette index as the PBR
+albedo. Camera-source presentation fills uncovered pixels from the current
+indexed frame and its 6-bit palette. The CLI now maps `projected` to the
+projected input mode. These changes are limited to the enhanced reference path;
+the assembly exact route and shipped `VOODKA.exe` are unchanged.
+
+Validation used Release executable SHA-256
+`30b974ae6eb78ccf88d35cb86be7c15080823e439d946af896a364d7ad899851`. The
+fresh P3 exact capture and per-read ModPos replay matched across 932
+presentations with 2,501 reads and identical raw-frame hashes. At the active
+checkpoint `0x0D10`, both projected/unlit and camera-source enhanced samples
+matched the exact replay's VBL, ModPos, and presentation index for 530 of 530
+presentations; each reported zero fallbacks. The projected sample rendered the
+dual-map indexed material and the camera-source image showed the 3D foreground
+over the restored tunnel background. `enhanced_renderer.unit` and
+`enhanced_renderer.parallel`, `enhanced_renderer.geometry_quality`,
+`enhanced_renderer.post_filter`, and `render.enhanced_p3_scene` passed after a
+full Release build. A same-host live P3 run with exact control then completed
+from `0x0C02` through `0x0D3E`: the endpoint metadata and audio terminal ModPos
+matched, both paths had zero audio underruns, and the enhanced run had 787 lit
+frames, zero frame-ID gaps, and zero fallback frames. Its single-run
+presentation p50/p95/p99 was 14.274/14.447/14.553 ms on a Ryzen 5 3600 with
+four workers at scale 1; this is a measured run, not a performance improvement
+claim or a multi-CPU qualification. The same-build exact control contains
+all-white frames at ModPos `0x0D3B`; those flashes are present in the exact
+reference output too. Full-timeline art approval, historical DOS parity, and
+endpoint-audible synchronization remain open.
+
+The reproducible exact baseline, aligned P3 samples, and paired images are
+under `port/build/lighting-l15-20261201-p3-postfix-camera-source-rerun/`,
+`port/build/lighting-l15-20261201-p3-projected-unlit-active-0D10-v4/`, and
+`port/build/lighting-l15-20261201-p3-camera-lit-active-0D10-v3/`. The full
+live exact-control run and its image evidence are under
+`port/build/lighting-l15-20261201-p3-enhanced-live-exact-control-postfix/`.

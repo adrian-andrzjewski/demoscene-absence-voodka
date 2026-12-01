@@ -1025,22 +1025,24 @@ bool testDepthReorderedSceneMaterials() {
             ((py[2] - py[0]) * (sampleX - px[2]) +
              (px[0] - px[2]) * (sampleY - py[2])) / denominator;
         const double weight2 = 1.0 - weight0 - weight1;
-        const double u0 = weight0 * input.vertex[0].uv0_u +
+        const double attr0U = weight0 * input.vertex[0].uv0_u +
                           weight1 * input.vertex[1].uv0_u +
                           weight2 * input.vertex[2].uv0_u;
-        const double v0 = weight0 * input.vertex[0].uv0_v +
+        const double attr0V = weight0 * input.vertex[0].uv0_v +
                           weight1 * input.vertex[1].uv0_v +
                           weight2 * input.vertex[2].uv0_v;
-        const double u1 = weight0 * input.vertex[0].uv1_u +
+        const double attr1U = weight0 * input.vertex[0].uv1_u +
                           weight1 * input.vertex[1].uv1_u +
                           weight2 * input.vertex[2].uv1_u;
-        const double v1 = weight0 * input.vertex[0].uv1_v +
+        const double attr1V = weight0 * input.vertex[0].uv1_v +
                           weight1 * input.vertex[1].uv1_v +
                           weight2 * input.vertex[2].uv1_v;
-        const uint32_t x0 = static_cast<uint32_t>(std::floor(u0)) & 255u;
-        const uint32_t y0 = static_cast<uint32_t>(std::floor(v0)) % 152u;
-        const uint32_t x1 = static_cast<uint32_t>(std::floor(u1)) & 255u;
-        const uint32_t y1 = static_cast<uint32_t>(std::floor(v1)) % 200u;
+        // P3 routes attr1 to map and attr0 to lgmap, and the original face
+        // mapper addresses both textures as U * 256 + V.
+        const uint32_t x0 = static_cast<uint32_t>(std::floor(attr1V)) & 255u;
+        const uint32_t y0 = static_cast<uint32_t>(std::floor(attr1U)) % 152u;
+        const uint32_t x1 = static_cast<uint32_t>(std::floor(attr0V)) & 255u;
+        const uint32_t y1 = static_cast<uint32_t>(std::floor(attr0U)) % 200u;
         return static_cast<uint8_t>(
             static_cast<uint32_t>(p3Map[static_cast<size_t>(y0) * 256u + x0]) +
             static_cast<uint32_t>(p3LightMap[
@@ -1994,15 +1996,41 @@ bool testP2ProductionLightingProfileRouting() {
     VoodkaEnhancedRgbaFrameV1 cameraSourceRgba{};
     const bool cameraSourceRgbaRead =
         vk_enhanced_take_rgba_frame(&cameraSourceRgba) != 0;
+    const auto expandPaletteChannel = [](uint8_t channel) {
+        const uint32_t clamped = std::min<uint32_t>(channel, 63u);
+        return static_cast<uint8_t>((clamped * 255u + 31u) / 63u);
+    };
+    const uint8_t expectedBackground[3]{
+        expandPaletteChannel(g_palette[0x7f * 3u + 0]),
+        expandPaletteChannel(g_palette[0x7f * 3u + 1]),
+        expandPaletteChannel(g_palette[0x7f * 3u + 2])};
+    bool cameraBackgroundMatches = cameraSourceRgba.pixels != nullptr;
+    bool cameraGeometryRemainsLit = false;
+    if (cameraSourceRgba.pixels && cameraSourceRgba.byte_length >=
+            static_cast<size_t>(kWidth) * kHeight * 4u) {
+        const uint8_t* backgroundPixel = cameraSourceRgba.pixels;
+        const uint8_t* geometryPixel = cameraSourceRgba.pixels +
+            (static_cast<size_t>(100) * kWidth + 160u) * 4u;
+        for (uint32_t channel = 0; channel < 3; ++channel) {
+            cameraBackgroundMatches &=
+                backgroundPixel[channel] == expectedBackground[channel];
+            cameraGeometryRemainsLit |=
+                geometryPixel[channel] != expectedBackground[channel];
+        }
+    } else {
+        cameraBackgroundMatches = false;
+        cameraGeometryRemainsLit = false;
+    }
     if (!check(cameraSourcePresentationRoute ==
                        VK_ENHANCED_PRESENTATION_GEOMETRY &&
                    cameraSourceRgbaRead && cameraSourceRgba.pixels &&
                    cameraSourceRgba.width == kWidth &&
                    cameraSourceRgba.height == kHeight &&
                    cameraSourceRgba.format ==
-                       VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB,
+                       VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB &&
+                   cameraBackgroundMatches && cameraGeometryRemainsLit,
                "camera-source divergent-color presentation",
-               "the opt-in PBR frame was replaced by the legacy indexed resolve"))
+               "the PBR geometry or its indexed background was not preserved"))
         return false;
 
     if (!check(vk_enhanced_set_scene_lighting_profile_v1(

@@ -403,7 +403,9 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING;
             if (enhancedInput == "camera")
                 sceneInputMode = VK_ENHANCED_SCENE_INPUT_MODE_CAMERA;
-            else if (!enhancedInput.empty() && enhancedInput != "projected")
+            else if (enhancedInput == "projected")
+                sceneInputMode = VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED;
+            else if (!enhancedInput.empty())
                 valid = false;
             if (enhancedTransform == "legacy")
                 sceneTransformMode =

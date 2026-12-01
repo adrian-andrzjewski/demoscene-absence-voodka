@@ -55,15 +55,17 @@ const MaterialProfile kP1Materials[] = {
 
 const MaterialProfile kP3Materials[] = {
     // P3's exact face samples attr1 from texture0 (map) and attr0 from
-    // texture1 (lgmap), adding their raw palette indices modulo 256.
+    // texture1 (lgmap), with each packed lane stored V/U for its legacy
+    // column-major address calculation. The byte indices are added modulo
+    // 256 before palette lookup.
     // P3's integer projected adapter retains its scene-owned transform,
     // visibility, and stable painter order; it has no camera-space clipping or
     // depth. Its camera adapter uses the shared depth path. Both maps repeat
     // and use nearest sampling because filtering either lane changes indexed
     // byte addition.
     materialProfile(256, 152, 256, 200,
-                    VK_ENHANCED_PROJECTED_UV_ATTR1,
-                    VK_ENHANCED_PROJECTED_UV_ATTR0,
+                    VK_ENHANCED_PROJECTED_UV_ATTR1_TRANSPOSED,
+                    VK_ENHANCED_PROJECTED_UV_ATTR0_TRANSPOSED,
                     VK_ENHANCED_PROJECTED_MATERIAL_INDEX_ADD,
                     VK_ENHANCED_PROJECTED_FILTER_NEAREST),
 };

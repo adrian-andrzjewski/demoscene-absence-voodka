@@ -680,9 +680,9 @@ bool testProjectedSceneAdapters() {
                "projected scene profiles",
                "world or indexed-effect scene claimed a projected adapter") ||
         !check(p3->materials[0].uv0_source ==
-                   VK_ENHANCED_PROJECTED_UV_ATTR1 &&
+                   VK_ENHANCED_PROJECTED_UV_ATTR1_TRANSPOSED &&
                    p3->materials[0].uv1_source ==
-                   VK_ENHANCED_PROJECTED_UV_ATTR0 &&
+                   VK_ENHANCED_PROJECTED_UV_ATTR0_TRANSPOSED &&
                    p3->materials[0].material_operation ==
                    VK_ENHANCED_PROJECTED_MATERIAL_INDEX_ADD &&
                    p3->materials[0].filter ==
@@ -704,8 +704,12 @@ bool testProjectedSceneAdapters() {
                                 31, "P1 projected raster"))
         return false;
 
-    std::vector<uint8_t> p3Map(256u * 152u, 250);
-    std::vector<uint8_t> p3LightMap(256u * 200u, 20);
+    std::vector<uint8_t> p3Map(256u * 152u, 3);
+    std::vector<uint8_t> p3LightMap(256u * 200u, 7);
+    // The exact P3 mapper addresses each map as U * 256 + V. The enhanced
+    // adapter transposes its conventional U/V lane to preserve that layout.
+    p3Map[32u * 256u + 40u] = 250;
+    p3LightMap[32u * 256u + 40u] = 20;
     VoodkaRenderMaterial p3Material{};
     p3Material.texture0 = p3Map.data();
     p3Material.texture1 = p3LightMap.data();
