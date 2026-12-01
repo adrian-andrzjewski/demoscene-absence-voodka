@@ -358,7 +358,9 @@ static void writeFrameMetricsHeader(FILE* output) {
         "geometry_edge_inside_references,geometry_coarse_rejected_references,"
         "geometry_coarse_rejected_coverage_samples,depth_status,"
         "depth_prepared_primitives,depth_effective_primitives,"
-        "depth_buffer_bytes,depth_storage_wall_ns,depth_clear_wall_ns\n");
+        "depth_buffer_bytes,depth_storage_wall_ns,depth_clear_wall_ns,"
+        "lighting_rate_active,lighting_evaluations,"
+        "lighting_reused_samples\n");
 }
 #endif
 
@@ -489,6 +491,10 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
         if (!vk_enhanced_get_last_refinement_stats_v1(&refinementStats) ||
             !stats.frame_id || refinementStats.frame_id != stats.frame_id)
             refinementStats = {};
+        VoodkaEnhancedLightingRateStatsV1 lightingRateStats{};
+        if (!vk_enhanced_get_lighting_rate_stats_v1(&lightingRateStats) ||
+            !stats.frame_id || lightingRateStats.frame_id != stats.frame_id)
+            lightingRateStats = {};
         const uint64_t p4SceneSubmitWallNs =
             vk_enhanced_take_p4_scene_submit_wall_ns_v1();
         const uint64_t indexHash = fnv1a64(frame, kFramebufferBytes);
@@ -503,7 +509,7 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
             "%u,%u,%u,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
-            "%u,%llu,%llu,%llu,%llu,%llu\n",
+            "%u,%llu,%llu,%llu,%llu,%llu,%u,%llu,%llu\n",
             static_cast<unsigned long long>(presentIndex),
             static_cast<unsigned long long>(getFrameCounter()),
             static_cast<unsigned long long>(getQpcUs()),
@@ -622,7 +628,12 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
             static_cast<unsigned long long>(depthStats.depth_buffer_bytes),
             static_cast<unsigned long long>(
                 depthStatsV2.depth_storage_wall_ns),
-            static_cast<unsigned long long>(depthStatsV2.depth_clear_wall_ns));
+            static_cast<unsigned long long>(depthStatsV2.depth_clear_wall_ns),
+            lightingRateStats.active,
+            static_cast<unsigned long long>(
+                lightingRateStats.lighting_evaluations),
+            static_cast<unsigned long long>(
+                lightingRateStats.reused_samples));
         };
         writeMetadata(g_recMeta);
         writeMetadata(g_profileMeta);

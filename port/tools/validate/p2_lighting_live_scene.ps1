@@ -8,6 +8,7 @@ param(
     [ValidateSet("default", "fixed", "adaptive")]
     [string]$Quality = "default",
     [switch]$RequireLightingRateAction,
+    [switch]$RequireLightingRateReuse,
     [string]$Executable,
     [string]$OutputDirectory,
     [ValidateRange(1, 8)]
@@ -57,6 +58,10 @@ if ($selectedLightingProfile -ne "camera-source-preview" -and
 if ($RequireLightingRateAction -and
     ($DisableLighting -or $Quality -ne "adaptive")) {
     throw "-RequireLightingRateAction requires lit adaptive playback"
+}
+if ($RequireLightingRateReuse -and
+    ($DisableLighting -or $Quality -ne "adaptive")) {
+    throw "-RequireLightingRateReuse requires lit adaptive playback"
 }
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     $stamp = [DateTime]::UtcNow.ToString("yyyyMMdd-HHmmss")
@@ -209,6 +214,13 @@ $frameRows = @(Import-Csv -LiteralPath $metadataPath)
 if ($frameRows.Count -eq 0 -or $frameRows.Count -ne $rawFrameCount) {
     throw "Frame metadata count does not match the recorded indexed stream"
 }
+$metadataProperties = @($frameRows[0].PSObject.Properties |
+    ForEach-Object { $_.Name })
+if ("lighting_rate_active" -notin $metadataProperties -or
+    "lighting_evaluations" -notin $metadataProperties -or
+    "lighting_reused_samples" -notin $metadataProperties) {
+    throw "Recorded frame metadata does not include lighting-rate counters"
+}
 
 $minimumModPos = [uint32]::MaxValue
 $maximumModPos = [uint32]0
@@ -216,6 +228,12 @@ $fallbackFrames = [uint64]0
 $unshadedFrames = [uint64]0
 $unshadedPrefixFrames = [uint64]0
 $unshadedAfterLightingFrames = [uint64]0
+$rendererFrameCount = [uint64]0
+$lightingRateActiveFrames = [uint64]0
+$lightingEvaluations = [uint64]0
+$lightingRateActiveEvaluations = [uint64]0
+$fullRateLightingEvaluations = [uint64]0
+$lightingRateReusedSamples = [uint64]0
 $lightingStarted = $false
 $intervalsUs = [System.Collections.Generic.List[double]]::new()
 $previousQpcUs = $null
@@ -239,6 +257,25 @@ foreach ($row in $frameRows) {
         $intervalsUs.Add([double]($qpcUs - $previousQpcUs))
     }
     $previousQpcUs = $qpcUs
+}
+$renderedFrameGroups = @($frameRows |
+    Where-Object { [uint64]$_.renderer_frame -gt 0 } |
+    Group-Object -Property renderer_frame)
+foreach ($frameGroup in $renderedFrameGroups) {
+    $row = $frameGroup.Group[0]
+    $rendererFrameCount++
+    $frameLightingEvaluations = [uint64]$row.lighting_evaluations
+    $lightingEvaluations += $frameLightingEvaluations
+    if ([uint32]$row.lighting_rate_active -eq 0) {
+        $fullRateLightingEvaluations += $frameLightingEvaluations
+        continue
+    }
+    $lightingRateActiveFrames++
+    $lightingRateActiveEvaluations += $frameLightingEvaluations
+    $lightingRateReusedSamples += [uint64]$row.lighting_reused_samples
+}
+if ($RequireLightingRateReuse -and $lightingRateReusedSamples -eq 0) {
+    throw "Adaptive playback activated the lighting-rate tier but reused no lighting samples"
 }
 if ($minimumModPos -lt $sceneConfiguration.StartModPos -or
     ($maximumModPos -lt $sceneConfiguration.LastModPos -and
@@ -324,6 +361,12 @@ $summary = [ordered]@{
     enhanced_scale = 1
     quality_transitions = $qualityTransitions
     lighting_rate_action_observed = ($lightingRateTransitions.Count -gt 0)
+    renderer_frames = $rendererFrameCount
+    lighting_rate_active_renderer_frames = $lightingRateActiveFrames
+    lighting_evaluations = $lightingEvaluations
+    lighting_rate_active_evaluations = $lightingRateActiveEvaluations
+    full_rate_lighting_evaluations = $fullRateLightingEvaluations
+    lighting_reused_samples = $lightingRateReusedSamples
     playback = "live-paced-audio-enabled"
     cpu_name = $cpuName
     physical_cores = $physicalCores
