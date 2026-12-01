@@ -357,6 +357,8 @@ $renderedFrames = [uint64]0
 $presentationsWithoutNewRendererStats = [uint64]0
 $litFrames = [uint64]0
 $qpcIntervalsUs = [System.Collections.Generic.List[double]]::new()
+$newRendererIntervalsUs = [System.Collections.Generic.List[double]]::new()
+$noNewRendererStatsIntervalsUs = [System.Collections.Generic.List[double]]::new()
 $subMicrosecondPresentationIntervals = [uint64]0
 $previousQpcUs = $null
 $previousRendererFrameId = [uint64]0
@@ -367,10 +369,12 @@ foreach ($row in $frameRows) {
     if ($modpos -lt $minimumModPos) { $minimumModPos = $modpos }
     if ($modpos -gt $maximumModPos) { $maximumModPos = $modpos }
     $rendererFrameId = [uint64]$row.renderer_frame
+    $hasNewRendererStats =
+        $rendererFrameId -gt $previousRendererFrameId
     if ($rendererFrameId -lt $previousRendererFrameId) {
         throw "Enhanced renderer frame IDs regressed in the presentation metadata"
     }
-    if ($rendererFrameId -gt $previousRendererFrameId) {
+    if ($hasNewRendererStats) {
         if ($previousRendererFrameId -gt 0 -and
             $rendererFrameId -gt $previousRendererFrameId + 1) {
             $enhancedFrameIdGaps +=
@@ -395,10 +399,21 @@ foreach ($row in $frameRows) {
             # monotone validation but omit unresolved intervals from percentiles.
             $subMicrosecondPresentationIntervals++
         } else {
-            $qpcIntervalsUs.Add([double]($qpcUs - $previousQpcUs))
+            $intervalUs = [double]($qpcUs - $previousQpcUs)
+            $qpcIntervalsUs.Add($intervalUs)
+            if ($hasNewRendererStats) {
+                $newRendererIntervalsUs.Add($intervalUs)
+            } else {
+                $noNewRendererStatsIntervalsUs.Add($intervalUs)
+            }
         }
     }
     $previousQpcUs = $qpcUs
+}
+if (($newRendererIntervalsUs.Count +
+     $noNewRendererStatsIntervalsUs.Count) -ne $qpcIntervalsUs.Count) {
+    throw ("Renderer-frame interval buckets do not partition " +
+        "the measured presentation intervals")
 }
 $sceneMetadataTerminalComplete =
     $minimumModPos -ge $sceneConfiguration.StartModPos -and
@@ -529,6 +544,26 @@ $summary = [ordered]@{
     presentation_interval_p50_us = [Math]::Round((Get-NearestRankPercentile $qpcIntervalsUs.ToArray() 0.50), 3)
     presentation_interval_p95_us = [Math]::Round((Get-NearestRankPercentile $qpcIntervalsUs.ToArray() 0.95), 3)
     presentation_interval_p99_us = [Math]::Round((Get-NearestRankPercentile $qpcIntervalsUs.ToArray() 0.99), 3)
+    new_renderer_interval_count = $newRendererIntervalsUs.Count
+    new_renderer_interval_p50_us = [Math]::Round(
+        (Get-NearestRankPercentile $newRendererIntervalsUs.ToArray() 0.50),
+        3)
+    new_renderer_interval_p95_us = [Math]::Round(
+        (Get-NearestRankPercentile $newRendererIntervalsUs.ToArray() 0.95),
+        3)
+    new_renderer_interval_p99_us = [Math]::Round(
+        (Get-NearestRankPercentile $newRendererIntervalsUs.ToArray() 0.99),
+        3)
+    no_new_renderer_stats_interval_count = $noNewRendererStatsIntervalsUs.Count
+    no_new_renderer_stats_interval_p50_us = [Math]::Round(
+        (Get-NearestRankPercentile $noNewRendererStatsIntervalsUs.ToArray() 0.50),
+        3)
+    no_new_renderer_stats_interval_p95_us = [Math]::Round(
+        (Get-NearestRankPercentile $noNewRendererStatsIntervalsUs.ToArray() 0.95),
+        3)
+    no_new_renderer_stats_interval_p99_us = [Math]::Round(
+        (Get-NearestRankPercentile $noNewRendererStatsIntervalsUs.ToArray() 0.99),
+        3)
     presentation_intervals_below_qpc_resolution = $subMicrosecondPresentationIntervals
     executable_sha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
     frames_sha256 = (Get-FileHash -LiteralPath $framesPath -Algorithm SHA256).Hash.ToLowerInvariant()

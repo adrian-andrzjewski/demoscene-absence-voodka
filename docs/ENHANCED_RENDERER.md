@@ -156,9 +156,15 @@ Validate the complete P2 scene with live pacing and audio using:
 
 This live capture checks the camera-light profile, full P2 ModPos window,
 renderer fallback counters, audio underruns, monotone timeline data, and
-per-presentation timing. Its frame stream is not a deterministic replay or an
-endpoint-audible sync oracle. The six-run results and open quality gates are
-recorded in [the lighting and shadow architecture, §12.19](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1219-l15-full-p2-camera-light-playback-with-audio).
+per-presentation timing. Its summary reports overall presentation intervals
+and separate percentiles for intervals whose renderer-frame ID advanced and
+intervals with no new renderer statistics. This helps locate tails in the
+software render or compatibility-presentation path; it does not identify a
+physical display or audio completion timestamp. Its frame stream is not a
+deterministic replay or an endpoint-audible sync oracle. The repeated P2
+timing, capture results, and open quality gates are recorded in [the lighting
+and shadow architecture, §12.19](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1219-l15-full-p2-camera-light-playback-with-audio)
+and [§12.35](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1235-l15-current-build-full-scene-playback-and-timing-attribution).
 
 ### P5 camera-light preview profile
 

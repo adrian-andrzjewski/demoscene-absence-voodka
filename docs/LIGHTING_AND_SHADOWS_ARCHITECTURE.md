@@ -11,6 +11,7 @@
 - **Latest P2 attribute-work measurement:** The camera-source pixel path now skips tangent and UV interpolation when no bound surface or occlusion map consumes those attributes. Across three before/after full P2 runs at scale 1 and eight workers, median-of-run aggregate material-worker p95/p99 fell from 38.331/44.007 ms to 36.339/40.078 ms. Presentation p99 stayed effectively unchanged at 20.723/20.721 ms, above the 16.667 ms target. See §12.33; no whole-frame performance claim is made.
 - **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and paired exact/profile P8 playback plus a mid-scene checkpoint on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, art review, or endpoint-audible qualification.
 - **Latest camera-source determinism:** Fixed P2/P5 replays using the unified camera-source profile produced identical CPU RGBA and indexed-stream hashes across 1, 4, and automatic worker selections, with zero fallbacks or audio underruns. See §12.34.
+- **Latest current-build scene playback:** One full live, audio-enabled run of every supported lit scene used the same Release binary and four workers. All six reached their pinned endpoint or the paired exact-control endpoint with zero renderer fallbacks and audio underruns. P2's and P5's interval breakdowns show different tail sources; no 60 Hz qualification is claimed. See §12.35.
 
 ## 0. Current implementation status
 
@@ -2405,3 +2406,73 @@ qualification. Those L15 gates remain open.
 The retained outputs are under
 `port/build/p2-camera-source-deterministic-20261201/` and
 `port/build/p5-camera-source-deterministic-20261201/`.
+
+### 12.35 L15 current-build full-scene playback and timing attribution (2026-12-01)
+
+The live camera-source capture was run through the full configured scene
+window for P1, P2, P3, P4, P5, and P8 at scale 1 with four workers, fixed
+quality, audio enabled, and the same Release executable on an AMD Ryzen 5
+3600. The executable SHA-256 was
+`b8a4b21c46429775146973e7acabc4ca1c53663da4033580a2289a28da50c83e`. Each run
+reported zero renderer fallbacks and zero audio underruns. P1-P5 reached their
+pinned presentation endpoints; P8 matched a same-host exact Reference control
+through presentation ModPos `0x2706` with both audio timelines reaching
+`0x2709`.
+
+| Scene | Presentations | Presentation interval p50 / p95 / p99 (ms) | Endpoint evidence |
+|---|---:|---:|---|
+| P1 | 1,904 | 14.121 / 15.353 / 15.920 | Pinned endpoint `0x0400` |
+| P2 | 3,533 | 14.281 / 14.420 / 19.720 | Pinned endpoint `0x0B3F` |
+| P3 | 953 | 14.268 / 14.411 / 14.533 | Pinned endpoint `0x0D3E` |
+| P4 | 2,581 | 14.283 / 14.401 / 14.849 | Pinned endpoint `0x133E` |
+| P5 | 3,419 | 14.282 / 14.504 / 42.910 | Pinned endpoint `0x1B3F` |
+| P8 | 2,706 | 14.283 / 14.372 / 14.422 | Same-host exact control; historical endpoint remains two rows later |
+
+The live-capture summary now partitions QPC presentation intervals by whether
+the corresponding row advances the renderer-frame ID. For P2, the 3,399
+new-renderer intervals measured p50/p95/p99 of 14.281/14.420/22.334 ms; the
+133 intervals with no new renderer statistics measured 14.269/14.423/14.468
+ms. For P5, the 2,624 new-renderer intervals measured 14.284/14.401/15.019
+ms, while the 794 intervals with no new renderer statistics measured
+14.251/42.901/42.975 ms. The P2 subset p99 can exceed the whole-scene p99
+because each population uses its own nearest-rank percentile. This run
+attributes P5's long tail to intervals without a new renderer frame; it does
+not establish why those host/presentation intervals are long. P2 still has
+over-target intervals in the new renderer and remains the primary shading
+frame-time target. The six-scene table reflects one run per scene; P2 and P5
+each have one additional run recorded below. These are single-CPU-class
+measurements, not a real-time qualification.
+
+A second P2 run with the same executable, scale, worker count, and audio
+settings measured overall p50/p95/p99 of 14.280/14.406/20.614 ms; new-renderer
+interval p99 was 21.805 ms and no-new-statistics interval p99 was 14.471 ms.
+A second P5 run measured overall p50/p95/p99 of 14.281/14.853/42.931 ms;
+new-renderer interval p99 was 15.523 ms and no-new-statistics interval
+p95/p99 was 42.928/42.978 ms. The P5 tail attribution repeated on both
+current-build runs. It is not evidence that the point-light shader meets
+frame-time targets for other CPUs or scenes.
+
+Across the two P2 four-worker runs, per-frame raster wall p99 was 15.797 and
+18.747 ms, resolve wall p99 was 2.637 and 2.598 ms, and aggregate
+material-worker CPU p99 was 39.800 and 39.316 ms. Aggregate worker time sums
+the workers and is not frame wall time. These measurements keep the P2
+raster/shading path as the next optimization target; they show no whole-frame
+timing improvement.
+
+The current CPU RGBA tail images were inspected for all six scenes. The P1
+logo and silhouette, P2 temple/water structure, P3 tunnel/eye, P4 face, P5
+torus and basin, and P8 title are visible in the selected samples. P1 remains
+low-key, P3 contains a high-key white segment, and P5 has a strong yellow
+specular streak; these are review observations, not art approval. P8's current
+title frame ends at `0x2706`, while the compact exact baseline exit preview is
+at `0x2708`, so those two endpoint images are not a matched visual comparison.
+The current CPU RGBA images and sidecars are under
+`port/build/camera-source-current-b8-20261201/` and
+`port/build/camera-source-partitioned-b8-20261201/`.
+
+The compact exact baseline retains named previews and their selected raw
+records, but not the complete historical raw frame streams. A recorded full
+stream hash alone cannot establish frame-by-frame historical parity. Per-scene
+visual sign-off, the P8 historical comparison with compatible audio inputs,
+full P1-P8 historical exact comparisons, endpoint-audible synchronization,
+repeated current-build timing sweeps, and CPU-class qualification remain open.
