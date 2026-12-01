@@ -566,6 +566,24 @@ target_include_directories(scene_exact_callback_selftest PRIVATE
 add_test(NAME renderer.scene_exact_callback_abi
     COMMAND scene_exact_callback_selftest)
 
+# Compare P1 and P4 production callback output against direct exact kernel
+# calls, including guards and immutable input-record checks.
+add_executable(scene_exact_callback_raster_selftest
+    tools/validate/scene_exact_callback_raster_selftest.cpp
+    demo/voodka/scenes/shared_vr/exact_scene_callbacks.asm
+    demo/voodka/scenes/p4/textured_triangle_rasterizer.asm)
+target_include_directories(scene_exact_callback_raster_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render"
+    "${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p4")
+target_link_libraries(scene_exact_callback_raster_selftest PRIVATE
+    voodka_engine_render)
+set_property(SOURCE demo/voodka/scenes/p4/textured_triangle_rasterizer.asm
+    APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_SOURCE_DIR}/demo/voodka/render/shared_raster/scanline_setup.inc")
+add_test(NAME renderer.scene_exact_callback_raster
+    COMMAND scene_exact_callback_raster_selftest)
+
 # Independent high-sample geometry oracle and ownership fixtures for AA work.
 add_executable(aa_geometry_selftest
     tools/validate/aa_geometry_selftest.cpp
@@ -2671,6 +2689,7 @@ set(VOODKA_UNIT_TESTS
     demo.timeline_modpos_read_trace
     enhanced_renderer.unit
     renderer.scene_exact_callback_abi
+    renderer.scene_exact_callback_raster
     enhanced_renderer.geometry_quality
     enhanced_renderer.post_filter
     vprep.crosscheck
