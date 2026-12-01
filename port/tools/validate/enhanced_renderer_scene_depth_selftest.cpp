@@ -1037,12 +1037,12 @@ bool testDepthReorderedSceneMaterials() {
         const double attr1V = weight0 * input.vertex[0].uv1_v +
                           weight1 * input.vertex[1].uv1_v +
                           weight2 * input.vertex[2].uv1_v;
-        // P3 routes attr1 to map and attr0 to lgmap, and the original face
-        // mapper addresses both textures as U * 256 + V.
-        const uint32_t x0 = static_cast<uint32_t>(std::floor(attr1V)) & 255u;
-        const uint32_t y0 = static_cast<uint32_t>(std::floor(attr1U)) % 152u;
-        const uint32_t x1 = static_cast<uint32_t>(std::floor(attr0V)) & 255u;
-        const uint32_t y1 = static_cast<uint32_t>(std::floor(attr0U)) % 200u;
+        // P3 routes attr1 to map and attr0 to lgmap. The exact face swaps
+        // each packed U/V word and forms row-major V * 256 + U addresses.
+        const uint32_t x0 = static_cast<uint32_t>(std::floor(attr1U)) & 255u;
+        const uint32_t y0 = static_cast<uint32_t>(std::floor(attr1V)) % 152u;
+        const uint32_t x1 = static_cast<uint32_t>(std::floor(attr0U)) & 255u;
+        const uint32_t y1 = static_cast<uint32_t>(std::floor(attr0V)) % 200u;
         return static_cast<uint8_t>(
             static_cast<uint32_t>(p3Map[static_cast<size_t>(y0) * 256u + x0]) +
             static_cast<uint32_t>(p3LightMap[

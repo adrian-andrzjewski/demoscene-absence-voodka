@@ -12,6 +12,10 @@ param(
     [string]$Executable,
     [ValidateSet("camera", "projected")]
     [string]$EnhancedInputMode = "camera",
+    [ValidateSet("floating", "legacy")]
+    [string]$EnhancedTransformMode = "floating",
+    [ValidateSet("on", "off")]
+    [string]$EnhancedDepthMode = "on",
     [ValidateSet("disabled", "camera-source-preview")]
     [string]$LightingProfile = "camera-source-preview",
     [ValidateRange(1, 8)]
@@ -132,8 +136,9 @@ $arguments = @(
     ("--auto-close-ms={0}" -f ($TimeoutSeconds * 1000)),
     "--renderer=enhanced",
     ("--enhanced-input={0}" -f $EnhancedInputMode),
+    ("--enhanced-transform={0}" -f $EnhancedTransformMode),
     "--enhanced-scale=1",
-    "--enhanced-depth=on",
+    ("--enhanced-depth={0}" -f $EnhancedDepthMode),
     "--enhanced-filter=bilinear",
     ("--enhanced-color-space={0}" -f $colorSpace),
     "--enhanced-output=rgba",
