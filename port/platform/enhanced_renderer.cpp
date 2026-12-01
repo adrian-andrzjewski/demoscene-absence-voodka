@@ -1258,6 +1258,27 @@ public:
         if (indexedFrame && paletteRgb6 && rowStride >= kLogicalWidth)
             cachePresentPalette(paletteRgb6);
 
+        if (enhancedFrameReady_ && cameraGeometryLightingFrameId_ != 0 &&
+            sceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
+            indexedFrame && paletteRgb6 && rowStride >= kLogicalWidth &&
+            std::memcmp(framePaletteRgb6_.data(), paletteRgb6,
+                        framePaletteRgb6_.size()) != 0) {
+            enhancedFrameReady_ = false;
+            rgbaFrameReady_ = false;
+            const bool exactFallbackReady =
+                restoreExactFallbackSnapshot(indexedFrame, rowStride,
+                                              paletteRgb6);
+            cameraGeometryLightingFrameId_ = 0;
+            if (!exactFallbackReady) {
+                retainPendingGenericSprites();
+                return VK_ENHANCED_PRESENTATION_FALLBACK;
+            }
+            if (rgbaFrameReady_)
+                return VK_ENHANCED_PRESENTATION_GEOMETRY;
+            return VK_ENHANCED_PRESENTATION_COMPATIBILITY;
+        }
+
         if (enhancedFrameReady_ && waterSubmitted_) {
             enhancedFrameReady_ = false;
             if (!indexedFrame || !paletteRgb6 || rowStride < kLogicalWidth ||
@@ -2183,6 +2204,10 @@ public:
             if (outputMode_ == VK_ENHANCED_OUTPUT_RGBA8)
                 storage.expectedIndexedOutput = std::max(
                     storage.expectedIndexedOutput, logicalPixels);
+            if (sceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW)
+                storage.indexedFallbackSnapshot = std::max(
+                    storage.indexedFallbackSnapshot, logicalPixels);
             if (postFilterMode_ == VK_ENHANCED_POST_FILTER_FXAA)
                 storage.rgbaPostFilterScratch = std::max(
                     storage.rgbaPostFilterScratch,
@@ -2253,6 +2278,11 @@ public:
                     else
                         expectedIndexedOutput_.clear();
                 }
+                if (sceneLightingProfile_ ==
+                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW)
+                    indexedFallbackSnapshot_.resize(logicalPixels);
+                else
+                    indexedFallbackSnapshot_.clear();
                 if (!options_.zbuffer)
                     depth_.clear();
                 if (activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
@@ -2394,6 +2424,17 @@ public:
         backbuffer_ = targetBuffer ? targetBuffer
                                    : reinterpret_cast<uint8_t*>(
                                          static_cast<uintptr_t>(targetAddress));
+        if (sceneLightingProfile_ ==
+            VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW) {
+            if (indexedFallbackSnapshot_.size() !=
+                static_cast<size_t>(frame->width) * frame->height)
+                return 0;
+            for (uint32_t y = 0; y < frame->height; ++y)
+                std::memcpy(indexedFallbackSnapshot_.data() +
+                                static_cast<size_t>(y) * frame->width,
+                            backbuffer_ + static_cast<size_t>(y) * frame->pitch,
+                            frame->width);
+        }
         std::array<uint8_t, 768> paletteSnapshot{};
         if (frame->palette) {
             std::memcpy(paletteSnapshot.data(),
@@ -4802,6 +4843,85 @@ private:
         return true;
     }
 
+    bool restoreExactFallbackSnapshot(const uint8_t* indexedFrame,
+                                      uint32_t rowStride,
+                                      const uint8_t* paletteRgb6) {
+        constexpr size_t requiredBytes =
+            static_cast<size_t>(kLogicalWidth) * kLogicalHeight;
+        if (!indexedFrame || rowStride < kLogicalWidth ||
+            !paletteRgb6 || indexedFallbackSnapshot_.size() != requiredBytes ||
+            pendingSpriteFailure_)
+            return false;
+        uint8_t* const target = const_cast<uint8_t*>(indexedFrame);
+        for (uint32_t y = 0; y < kLogicalHeight; ++y)
+            std::memcpy(target + static_cast<size_t>(y) * rowStride,
+                        indexedFallbackSnapshot_.data() +
+                            static_cast<size_t>(y) * kLogicalWidth,
+                        kLogicalWidth);
+
+        if (hasPendingGenericSprites()) {
+            constexpr size_t requiredRgbaBytes = requiredBytes * 4u;
+            if (outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 ||
+                rgbaOutput_.size() != requiredRgbaBytes)
+                return false;
+            cachePresentPalette(paletteRgb6);
+            for (uint32_t y = 0; y < kLogicalHeight; ++y) {
+                for (uint32_t x = 0; x < kLogicalWidth; ++x) {
+                    const size_t index =
+                        static_cast<size_t>(y) * rowStride + x;
+                    const size_t destination = index * 4u;
+                    const size_t paletteOffset =
+                        static_cast<size_t>(target[index]) * 3u;
+                    rgbaOutput_[destination + 0] =
+                        presentPaletteRgb8_[paletteOffset + 0];
+                    rgbaOutput_[destination + 1] =
+                        presentPaletteRgb8_[paletteOffset + 1];
+                    rgbaOutput_[destination + 2] =
+                        presentPaletteRgb8_[paletteOffset + 2];
+                    rgbaOutput_[destination + 3] = 255;
+                }
+            }
+            uint64_t paletteIdentity = UINT64_C(1469598103934665603);
+            for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal) {
+                PendingLegacySprite& pending = pendingSprites_[ordinal];
+                if (pending.generic) continue;
+                std::memcpy(pending.palette.data(), paletteRgb6,
+                            pending.palette.size());
+                pending.paletteIdentity = paletteIdentity;
+                for (uint8_t component : pending.palette) {
+                    pending.paletteIdentity ^= component;
+                    pending.paletteIdentity *= UINT64_C(1099511628211);
+                }
+                pending.paletteEpoch = 0;
+            }
+            if (!applyPendingSpritesLinear(false)) {
+                discardPendingLegacySprites();
+                return false;
+            }
+            rgbaFrameReady_ = true;
+            return true;
+        }
+
+        for (size_t ordinal = 0; ordinal < pendingSpriteCount_; ++ordinal) {
+            VoodkaLegacyIndexedSpriteV1 operation =
+                pendingSprites_[ordinal].operation;
+            operation.target = target;
+            operation.target_byte_length =
+                static_cast<uint64_t>(kLogicalHeight - 1u) * rowStride +
+                kLogicalWidth;
+            operation.target_width = kLogicalWidth;
+            operation.target_height = kLogicalHeight;
+            operation.target_row_stride_bytes = rowStride;
+            if (voodka::render::indexedSpriteBlitScalarV1(operation) !=
+                VOODKA_SPRITE_STATUS_DRAWN) {
+                discardPendingLegacySprites();
+                return false;
+            }
+        }
+        discardPendingLegacySprites();
+        return true;
+    }
+
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
     uint32_t copyVisibilityBufferStats(
@@ -6160,6 +6280,7 @@ private:
         size_t refs = 0;
         size_t tileStats = 0;
         size_t expectedIndexedOutput = 0;
+        size_t indexedFallbackSnapshot = 0;
         size_t spriteLinearScratch = 0;
         size_t spriteDepthScratch = 0;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
@@ -6218,6 +6339,7 @@ private:
             refs_.capacity(),
             tileStats_.capacity(),
             expectedIndexedOutput_.capacity(),
+            indexedFallbackSnapshot_.capacity(),
             spriteLinearScratch_.capacity(),
             spriteDepthScratch_.capacity(),
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
@@ -6293,6 +6415,7 @@ private:
             {plan.refs, sizeof(uint32_t)},
             {plan.tileStats, sizeof(TileRenderStats)},
             {plan.expectedIndexedOutput, sizeof(uint8_t)},
+            {plan.indexedFallbackSnapshot, sizeof(uint8_t)},
             {plan.spriteLinearScratch, sizeof(VoodkaRgba16LinearPremultiplied)},
             {plan.spriteDepthScratch, sizeof(float)},
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
@@ -6443,12 +6566,12 @@ private:
             }
         }
         if (fallback_) {
-            drawExact(command);
+            if (!captureExactFallbackCommand(command)) drawExact(command);
             return;
         }
         if (commands_.size() >= kMaximumCommandCapacity) {
             fallbackAll();
-            drawExact(command);
+            if (!captureExactFallbackCommand(command)) drawExact(command);
             return;
         }
         if (commands_.size() == commands_.capacity()) {
@@ -6459,24 +6582,25 @@ private:
             storage.commands = nextCapacity;
             if (!frameStorageWithinBudget(storage)) {
                 fallbackAll();
-                drawExact(command);
+                if (!captureExactFallbackCommand(command)) drawExact(command);
                 return;
             }
             try {
                 commands_.reserve(nextCapacity);
             } catch (...) {
                 fallbackAll();
-                drawExact(command);
+                if (!captureExactFallbackCommand(command)) drawExact(command);
                 return;
             }
             if (commands_.capacity() > kMaximumCommandCapacity ||
                 !frameStorageWithinBudget(currentFrameStoragePlan())) {
                 fallbackAll();
-                drawExact(command);
+                if (!captureExactFallbackCommand(command)) drawExact(command);
                 return;
             }
         }
         commands_.push_back(command);
+        captureExactFallbackCommand(commands_.back());
     }
 
     void drawExact(const Command& command) {
@@ -6499,6 +6623,40 @@ private:
             y >= 0 && y < static_cast<int32_t>(frame_->height))
             backbuffer_[static_cast<size_t>(y) * frame_->pitch + x] =
                 static_cast<uint8_t>(command.pointColor);
+    }
+
+    bool captureExactFallbackCommand(const Command& command) {
+        if (sceneLightingProfile_ !=
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW ||
+            cameraGeometryLightingFrameId_ == 0 || !frame_ || !worker_ ||
+            indexedFallbackSnapshot_.size() !=
+                static_cast<size_t>(kLogicalWidth) * kLogicalHeight)
+            return false;
+
+        const uint64_t savedBackbuffer = frame_->backbuffer;
+        const uint64_t savedCurrentTarget = frame_->current_target;
+        const uint32_t savedPitch = frame_->pitch;
+        const uint32_t savedFlags = frame_->flags;
+        VoodkaRenderFrameContext* const savedWorkerFrame = worker_->frame;
+        uint8_t* const savedTarget = backbuffer_;
+        const uint64_t targetAddress = static_cast<uint64_t>(
+            reinterpret_cast<uintptr_t>(indexedFallbackSnapshot_.data()));
+        frame_->backbuffer = targetAddress;
+        frame_->current_target = targetAddress;
+        frame_->pitch = kLogicalWidth;
+        frame_->flags &= ~VK_RENDER_FLAG_ENHANCED_ACTIVE;
+        worker_->frame = frame_;
+        backbuffer_ = indexedFallbackSnapshot_.data();
+        Command genericExact = command;
+        genericExact.exactFallback = nullptr;
+        drawExact(genericExact);
+        frame_->backbuffer = savedBackbuffer;
+        frame_->current_target = savedCurrentTarget;
+        frame_->pitch = savedPitch;
+        frame_->flags = savedFlags;
+        worker_->frame = savedWorkerFrame;
+        backbuffer_ = savedTarget;
+        return true;
     }
 
     void fallbackAll() {
@@ -13022,6 +13180,7 @@ private:
     std::vector<uint16_t> workingColor_;
     std::vector<uint8_t> rgbaOutput_;
     std::vector<uint8_t> expectedIndexedOutput_;
+    std::vector<uint8_t> indexedFallbackSnapshot_;
     std::vector<VoodkaRgba16LinearPremultiplied> spriteLinearScratch_;
     std::vector<float> spriteDepthScratch_;
     std::array<PendingLegacySprite, kMaximumPendingLegacySprites>

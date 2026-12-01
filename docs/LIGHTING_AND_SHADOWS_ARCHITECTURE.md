@@ -3034,32 +3034,46 @@ The raw capture, paired images, and JSON summaries are retained under the
 ignored `port/build/lighting-l15-20261201-p3-*-r1/` directories as review
 evidence; they are generated artifacts and are not source deliverables.
 
-### 12.46 L15 late-palette replay safety review and current validation (2026-12-01)
+### 12.46 L15 late-palette fallback experiment and current validation (2026-12-01)
 
-The Release `All` suite was rerun after the late-palette issue was isolated. The
-build succeeded and all 206 registered tests completed: 203 passed, zero
-failed, and three skipped. `cpu_renderer.crosscheck` and
-`cpu_renderer.performance` skipped because AVX2/YMM state is unavailable on
-this host; `pal.repro` skipped because the archival P3/P4/P8 OMF inputs are
-absent. Enhanced P3, P4, and P8 scene smokes passed, as did the exact assembly
-scene captures and `enhanced_renderer.unit`. These results confirm the
-committed baseline remains stable; they do not resolve the late-palette visual
-defect or validate a renderer performance change.
+The Release `All` suite was rebuilt and rerun after the fallback experiment. All
+206 registered tests completed with zero failures: 203 passed and three were
+skipped. `cpu_renderer.crosscheck` and `cpu_renderer.performance` skipped
+because AVX2/YMM state is unavailable on this host; `pal.repro` skipped because
+the archival P3/P4/P8 OMF inputs are absent. Enhanced P1-P8 scene smokes,
+reference assembly P1-P8 scene smokes, `enhanced_renderer.unit`, and the
+`enhanced_renderer.performance` gate passed. The performance test is a
+subsystem benchmark and does not establish a whole-demo FPS improvement.
 
-A local attempt to replay scene-specific exact callbacks from
-`preparePresentFrame` failed: P3, P4, and P8 enhanced scene smokes segfaulted.
-Moving callback execution to `endFrame` also failed the same runtime gates.
-The experiment was reverted completely. The failure mechanism remains
-unresolved; these runtime tests do not establish that scene-specific callbacks
-can be replayed safely at either boundary. No new fallback route or callback
-replay remains in the source. The current code and validation status are
-therefore unchanged from §12.45:
-late palette changes can leave retained camera-source geometry colored when
-the exact path resolves the same transition to white. A fix must preserve
-callback lifetime, pass all-scene runtime gates, and demonstrate aligned P3
-fade output before this item can advance.
+A camera-source fallback experiment now keeps a preallocated 320x200 indexed
+snapshot and replays accepted generic triangle commands into it as they are
+submitted. If presentation sees a different palette, it restores that snapshot
+and returns through indexed compatibility presentation; pending sprite paths
+are preserved. Storage is included in the frame memory plan. The regression
+fixture verifies snapshot-target routing and surface guards. This is still an
+experimental fallback: it calls the generic `vk_tm_face` path instead of every
+scene-specific exact callback, so it does not prove pixel identity with the
+exact renderer. The callback replay attempts at presentation/end-frame remain
+rejected because P3/P4/P8 crashed in those contexts.
 
-Repository finalization retained the ignored Release build and P3 capture
-artifacts needed for this validation and review. They are regenerable outputs,
-not tracked source files; the archival source and reference release trees were
-left untouched. No performance claim is derived from this test run.
+A rebuilt P3 live run reached ModPos `0x0D3E` with exact-control timeline and
+audio endpoints matching. It recorded 946 presentations, 791 lit enhanced
+frames, 234 compatibility presentations, zero renderer fallbacks, zero
+frame-ID gaps, and zero enhanced or exact-control audio underruns. One paced
+AMD Ryzen 5 3600 run measured presentation p50/p95/p99 of 14.274/14.426/14.507
+ms. This single run is not repeatable performance qualification; it cannot
+isolate the snapshot replay cost from audio, D3D11 presentation, or scheduling.
+The executable SHA-256 was
+`9d44cab1d7b771d3aad4fa0dbf0d16fb3c69091becaef693a9a93ea57889d5d7`.
+Raw captures and the four enhanced CPU RGBA review images are retained under
+`port/build/lighting-l15-20261202-p3-final-r1/` as ignored evidence. Those four
+images include a textured tunnel and a monochrome silhouette, but their capture
+metadata does not identify their ModPos or palette epoch. They therefore do
+not resolve the aligned late-palette visual defect or establish scene-art
+approval. Verify the fallback against exact scene callbacks and capture
+metadata-aligned P3/P4/P8 palette transitions before advancing this item.
+
+This change only affects the opt-in enhanced camera-source renderer. The exact
+shipped `VOODKA.exe`, original DOS sources, and reference release remain
+unchanged. The Release build outputs and referenced captures were retained;
+no unreferenced generated files were deleted during this validation pass.

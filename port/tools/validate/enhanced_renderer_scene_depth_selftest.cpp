@@ -2081,6 +2081,46 @@ bool testP2ProductionLightingProfileRouting() {
                "the PBR geometry or its indexed background was not preserved"))
         return false;
 
+    for (uint32_t y = 0; y < kHeight; ++y)
+        std::fill_n(surface.pixels + static_cast<size_t>(y) * kPitch,
+                    kWidth, 0x7f);
+    g_exactFallbackCalls = 0;
+    g_exactFallbackWriteFrameTarget = true;
+    const int changedPaletteSceneBegin =
+        vk_enhanced_begin_scene_input_frame_v1(
+            &surface.frame, surface.worker.get(), &cameraProjection);
+    frameReset.active = changedPaletteSceneBegin == 2;
+    if (!check(changedPaletteSceneBegin == 2,
+               "camera-source late-palette setup",
+               "the second camera-source frame failed to begin")) {
+        frameReset.end();
+        g_exactFallbackWriteFrameTarget = false;
+        return false;
+    }
+    vk_enhanced_submit_camera_triangle_v3(
+        surface.worker.get(), &cameraTriangle, &cameraMaterial,
+        &cameraTriangleInput);
+    frameReset.end();
+    g_palette.fill(63);
+    const uint32_t changedPalettePresentationRoute =
+        vk_enhanced_prepare_present_frame_v1(
+            surface.pixels, kPitch, g_palette.data(), nullptr);
+    VoodkaEnhancedRgbaFrameV1 changedPaletteRgba{};
+    const bool changedPaletteHasRgba =
+        vk_enhanced_take_rgba_frame(&changedPaletteRgba) != 0;
+    g_exactFallbackWriteFrameTarget = false;
+    if (!check(changedPalettePresentationRoute ==
+                       VK_ENHANCED_PRESENTATION_COMPATIBILITY &&
+                   !changedPaletteHasRgba && g_exactFallbackCalls == 1 &&
+                   surface.at(0, 0) == 11 && surface.at(1, 0) == 0x7f &&
+                   surface.guardsIntact(),
+               "camera-source late-palette indexed fallback",
+               "a palette transition did not restore the pre-rendered indexed geometry backup")) {
+        setGrayPalette();
+        return false;
+    }
+    setGrayPalette();
+
     if (!check(vk_enhanced_set_scene_lighting_profile_v1(
                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) != 0,
                "camera-source profile reset",

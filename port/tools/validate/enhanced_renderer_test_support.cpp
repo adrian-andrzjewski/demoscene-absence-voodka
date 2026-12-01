@@ -11,6 +11,7 @@ namespace enhanced_renderer {
 
 std::array<uint8_t, 768> g_palette{};
 int g_exactFallbackCalls = 0;
+bool g_exactFallbackWriteFrameTarget = false;
 std::array<int, 4> g_projectedFallbackCalls{};
 std::vector<uint32_t> g_projectedFallbackOrder;
 ExactFallbackTarget g_exactFallbackTarget{};

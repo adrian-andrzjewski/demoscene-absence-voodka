@@ -3778,10 +3778,22 @@ extern "C" void vk_get_palette(uint8_t* rgb768) {
     std::memcpy(rgb768, g_palette.data(), g_palette.size());
 }
 
-extern "C" void vk_tm_face(VoodkaRenderWorkerContext*,
+extern "C" void vk_tm_face(VoodkaRenderWorkerContext* worker,
                             const VoodkaRenderTriangle*,
                             const VoodkaRenderMaterial*) {
     const uint32_t ordinal = static_cast<uint32_t>(g_exactFallbackCalls++);
+    if (g_exactFallbackWriteFrameTarget && worker && worker->frame &&
+        worker->frame->current_target) {
+        auto* const target = reinterpret_cast<uint8_t*>(
+            static_cast<uintptr_t>(worker->frame->current_target));
+        const size_t pixel = static_cast<size_t>(ordinal) %
+            (static_cast<size_t>(worker->frame->width) *
+             worker->frame->height);
+        target[(pixel / worker->frame->width) * worker->frame->pitch +
+               pixel % worker->frame->width] =
+            static_cast<uint8_t>((ordinal * 37u + 11u) & 0xffu);
+        return;
+    }
     if (g_exactFallbackTarget.pixels &&
         g_exactFallbackTarget.width != 0 &&
         g_exactFallbackTarget.height != 0 &&

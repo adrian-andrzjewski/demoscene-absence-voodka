@@ -24,6 +24,7 @@ constexpr std::array<int, 3> kSimpleY{60, 60, 160};
 
 extern std::array<uint8_t, 768> g_palette;
 extern int g_exactFallbackCalls;
+extern bool g_exactFallbackWriteFrameTarget;
 extern std::array<int, 4> g_projectedFallbackCalls;
 extern std::vector<uint32_t> g_projectedFallbackOrder;
 
