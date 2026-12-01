@@ -1272,7 +1272,7 @@ public:
                           indexedFallbackSnapshot_.end(), uint8_t{0});
                 useIndexedFallbackSnapshot = true;
             } else if (!fallback_) {
-                if (!replayGenericFallbackCommands()) {
+                if (!replaySceneExactFallbackCommands()) {
                     retainPendingGenericSprites();
                     return VK_ENHANCED_PRESENTATION_FALLBACK;
                 }
@@ -6671,7 +6671,7 @@ private:
                 static_cast<uint8_t>(command.pointColor);
     }
 
-    bool replayGenericFallbackCommands() {
+    bool replaySceneExactFallbackCommands() {
         if (sceneLightingProfile_ !=
                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW ||
             cameraGeometryLightingFrameId_ == 0 || activeFrame_ ||

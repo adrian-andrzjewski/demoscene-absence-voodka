@@ -3137,3 +3137,32 @@ current P1/P3/P4/P8 captures establish successful paired playback, not pixel
 parity for arbitrary nonuniform palette transitions. Keep that parity gate,
 scene-art review, and repeatable timing sweeps open. The exact shipped
 `VOODKA.exe`, original DOS sources, and release archive remain unchanged.
+
+### 12.48 L15 nonuniform fallback full-surface regression (2026-12-02)
+
+The nonuniform late-palette renderer fixture now requires the P1 scene-specific
+exact callback to run exactly once, verifies its command order, and compares
+the complete 320x200 indexed target against the expected exact fallback surface
+(the preserved `0x7f` background plus the callback's known write). Guard bytes
+must remain intact. This covers the renderer-owned worker snapshot, palette
+fallback target, row stride, callback dispatch, and untouched pixels in one
+deterministic unit case. Release rebuilt successfully and
+`enhanced_renderer.unit` passed in 16.41 seconds on the rebuilt binary. The
+replay helper is named `replaySceneExactFallbackCommands` to describe the
+scene-specific exact path it dispatches.
+
+A same-build P3 exact event capture and replay reproduced all 929 indexed
+presentations byte-for-byte, consuming all 2,500 ModPos reads with no overrun.
+Its aligned camera-source replay matched all 929 VBL/ModPos presentation rows,
+consumed the same 2,500 reads, rendered 773 lit frames, and reported zero
+renderer fallback frames. A bounded replay through ModPos `0x0D21` aligned all
+651 presentation rows and produced four paired exact/enhanced RGBA samples. The
+new P3 image is a lit 3D renderer result and is intentionally not pixel-equal
+to the archival indexed output. These whole-scene replays do not force a
+nonuniform palette change between frame setup and presentation; the new unit
+fixture validates that specific fallback branch. Exact callback parity for
+all four production assembly adapters under forced nonuniform transitions,
+broader transition coverage, scene-art approval, and target-class timing remain
+open. The full event capture and aligned sample are retained in the ignored
+`port/build/lighting-l15-20261202-p3-event-replay-nonuniform-r1/` and
+`port/build/lighting-l15-20261202-p3-nonuniform-sample-D21-r1/` directories.

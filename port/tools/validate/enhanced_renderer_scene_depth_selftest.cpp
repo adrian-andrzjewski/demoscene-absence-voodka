@@ -2127,6 +2127,8 @@ bool testP2ProductionLightingProfileRouting() {
         std::fill_n(surface.pixels + static_cast<size_t>(y) * kPitch,
                     kWidth, 0x7f);
     g_exactFallbackCalls = 0;
+    g_projectedFallbackCalls[0] = 0;
+    g_projectedFallbackOrder.clear();
     g_exactFallbackWriteFrameTarget = true;
     const int changedNonuniformSceneBegin =
         vk_enhanced_begin_scene_input_frame_v1(
@@ -2154,16 +2156,27 @@ bool testP2ProductionLightingProfileRouting() {
         vk_enhanced_prepare_present_frame_v1(
             surface.pixels, kPitch, g_palette.data(), nullptr);
     g_exactFallbackWriteFrameTarget = false;
+    const std::vector<uint8_t> resolvedNonuniformPalette =
+        surface.logicalPixels();
+    std::vector<uint8_t> expectedNonuniformPalette(
+        static_cast<size_t>(kWidth) * kHeight, 0x7f);
+    expectedNonuniformPalette[0] = 11;
     if (!check(deferredFallbackBeforePresentation &&
                    changedNonuniformPresentationRoute ==
                        VK_ENHANCED_PRESENTATION_COMPATIBILITY &&
-                   g_exactFallbackCalls == 1 && surface.at(0, 0) == 11 &&
-                   surface.at(1, 0) == 0x7f && surface.guardsIntact(),
+                   g_projectedFallbackCalls[0] == 1 &&
+                   g_projectedFallbackOrder.size() == 1 &&
+                   g_projectedFallbackOrder[0] == cameraTriangle.attr0[0] &&
+                   g_exactFallbackCalls == 1 &&
+                   resolvedNonuniformPalette == expectedNonuniformPalette &&
+                   surface.guardsIntact(),
                "camera-source deferred palette fallback",
-               "nonuniform palette change did not replay queued geometry once at presentation")) {
+               "nonuniform palette change did not replay the exact scene callback into the complete indexed surface")) {
         setGrayPalette();
         return false;
     }
+    g_projectedFallbackCalls[0] = 0;
+    g_projectedFallbackOrder.clear();
     setGrayPalette();
 
     if (!check(vk_enhanced_set_scene_lighting_profile_v1(
