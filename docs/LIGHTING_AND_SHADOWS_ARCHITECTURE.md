@@ -2915,6 +2915,16 @@ remove that appearance, so depth selection alone does not explain it. Keep
 P3's lit visual approval open; this is not a renderer fallback or timeline
 failure, and no historical DOS image parity is claimed.
 
+Normal-input audit for the next L15 increment: P3's `camera_transform_request`
+passes `n_vert_a` to the scene-vertex helper only to derive `camera_uv0_double`;
+the camera triangle V2 payload contains positions and UVs, not shading normals.
+The legacy `n_rot_a` allocation is only two 16-bit words per vertex, so it is
+not a validated three-component normal stream and must not be reinterpreted as
+one. Smooth P3 lighting therefore needs a versioned camera-input extension and
+a verified full XYZ normal transform from the authored source normals. Keep
+the current flat geometric normal until that contract and its interpolation
+tests are implemented; this is open work, not an accepted visual fix.
+
 The reproducible exact baseline, corrected projected/unlit sample, corrected
 camera/unlit sample, corrected camera/lit sample, depth-off diagnostic, and
 full live exact-control run are under
