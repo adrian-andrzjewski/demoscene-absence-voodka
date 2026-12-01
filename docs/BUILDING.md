@@ -431,9 +431,14 @@ The `render.assembly_p4_fullframe` integration test explicitly selects
 exact production rasterizer with the exact reference model after the enhanced
 renderer became the default.
 
-The configured Release matrix registers 170 tests: 76 unit tests, 93
-integration tests, and one suite-unclassified layout test. The latest
-architecture-migration validation results are recorded in
+Test counts change as the configured CMake project and optional targets
+change. Query the current registry with `ctest --test-dir
+port\build\Release -C Release -N`. On 2026-12-01, the Release configuration
+with `VOODKA_REGISTER_PERFORMANCE_TESTS=ON` registered 206 tests; the full
+matrix completed with 203 passed, zero failed, and three skipped. The skips
+were `cpu_renderer.crosscheck` and `cpu_renderer.performance` (the host did
+not expose AVX2/YMM state) and `pal.repro` (archival P3/P4/P8 OMF inputs are
+absent). The latest architecture-migration validation results are recorded in
 [`ENGINE_DEMO_TOOLSET_ARCHITECTURE.md`](ENGINE_DEMO_TOOLSET_ARCHITECTURE.md);
 do not reuse counts from earlier snapshots after the test registry changes.
 `pal.repro` requires archival P3/P4/P8 OMF inputs that are absent from this
@@ -444,9 +449,9 @@ readback checks; the reference assembly presenter is covered by separate P1-P8
 scene smokes. CMake configuration is Python-optional; the
 Python-driven checks are omitted when no interpreter is available.
 Payload-consuming build areas still require Python for compression.
-The opt-in renderer performance tests are not part of these counts; enabling
-`VOODKA_REGISTER_PERFORMANCE_TESTS` adds four tests under the `performance`
-label, outside both default suites.
+Enabling `VOODKA_REGISTER_PERFORMANCE_TESTS` adds four tests under the
+`performance` label. They are outside the default Unit and Integration
+filters; raw CTest runs include them when registered.
 Run the integration suite with
 `-TestSuite Integration`; it contains the external/runtime checks below and is
 expected to need a validation host:

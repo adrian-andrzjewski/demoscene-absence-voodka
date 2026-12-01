@@ -309,12 +309,13 @@ For a clean rebuild:
 
 The script initializes the Visual Studio environment, configures CMake for
 x64, explicitly selects the vendored NASM, builds the requested area, and can
-run the portable unit suite or the full local matrix. The configured Release
-registry contains **170 tests**: 76 unit tests, 93 integration tests, and one
-suite-unclassified presentation-layout test. The Validation and Viewers build
-profiles also select tests by their `area-validation` and `area-viewers`
-ownership labels. `pal.repro` is skipped when the archival P3/P4/P8 OMF inputs
-are absent. The suites cover assembly/reference equivalence, enhanced
+run the portable unit suite or the full local matrix. Test counts vary with
+the CMake configuration and optional targets; see
+[`docs/BUILDING.md`](docs/BUILDING.md) for the latest verified Release count
+and skip reasons. The Validation and Viewers build profiles also select tests
+by their `area-validation` and `area-viewers` ownership labels. `pal.repro` is
+skipped when the archival P3/P4/P8 OMF inputs are absent. The suites cover
+assembly/reference equivalence, enhanced
 rendering, all eight scene routes, archive and palette reproducibility, V3D/V3M
 decoding, water tables, tracker/mixer PCM, WASAPI lifecycle, timeline behavior,
 shutdown, relocation hygiene, and asset-viewer parsing. See
