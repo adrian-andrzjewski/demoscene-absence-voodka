@@ -200,7 +200,9 @@ Validate the complete P5 scene with live pacing and WASAPI audio using:
 ```
 
 The same harness accepts `-Scene P2` and `-Scene P5`; `-DisableLighting`
-records a matched enhanced-renderer baseline. It verifies the full ModPos
+explicitly selects `--lighting-profile=disabled` and records a matched
+unlit enhanced-renderer baseline, even though camera-source lighting is now
+the default. It verifies the full ModPos
 window, renderer route/fallback counters, nonzero shaded samples, audio
 underruns, and monotone frame/QPC/audio timeline. Full P5 playback can exceed
 120 seconds, so the harness allows up to 180 seconds by default. This is a

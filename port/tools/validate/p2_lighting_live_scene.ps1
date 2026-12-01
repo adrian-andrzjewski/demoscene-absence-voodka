@@ -72,6 +72,10 @@ $arguments = @(
 )
 if (-not $DisableLighting) {
     $arguments += "--lighting-profile=$($sceneConfiguration.LightingProfile)"
+} else {
+    # Enhanced mode now defaults to camera-source-preview. Select disabled
+    # explicitly so the baseline remains unlit as renderer defaults evolve.
+    $arguments += "--lighting-profile=disabled"
 }
 $argumentLine = ($arguments | ForEach-Object {
     ConvertTo-WindowsArgumentLine ([string]$_)
@@ -100,6 +104,10 @@ $logText = Get-Content -LiteralPath $savedLogPath -Raw
 $expectedLightingLog = "\[lighting\] profile=$([Regex]::Escape($sceneConfiguration.LightingProfile)) scene=$Scene light=camera-point"
 if (-not $DisableLighting -and $logText -notmatch $expectedLightingLog) {
     throw "The $Scene camera-light profile was not selected"
+}
+if ($DisableLighting -and
+    $logText -match '\[lighting\] profile=.*light=camera-point') {
+    throw "The $Scene unlit baseline unexpectedly selected a camera light"
 }
 if ($logText -notmatch '\[render\] enhanced presentation routes geometry=([0-9]+) compatibility=([0-9]+) fallback=([0-9]+)') {
     throw "Enhanced presentation route counters are missing"

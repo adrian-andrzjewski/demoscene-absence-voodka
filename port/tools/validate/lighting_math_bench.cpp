@@ -16,6 +16,7 @@ using namespace voodka::render::lighting;
 using Clock = std::chrono::steady_clock;
 constexpr uint32_t kTrialCount = 9;
 constexpr uint32_t kGgxIterations = 200000;
+constexpr uint32_t kCoAlignedGgxIterations = 200000;
 constexpr uint32_t kAttenuationIterations = 1000000;
 constexpr uint32_t kShIterations = 500000;
 constexpr uint32_t kColorIterations = 1000000;
@@ -155,6 +156,21 @@ bool benchmarkAreaLtcPair(const PreparedGgxMaterial& preparedMaterial,
 
 int main() {
     const BrdfMaterial material{{0.72, 0.48, 0.22}, 0.18, 0.37, 1.5};
+    const BrdfMaterial cameraSourceMaterial{
+        {0.72, 0.48, 0.22}, 0.0, 0.76, 1.5};
+    PreparedGgxMaterial preparedCameraSourceMaterial{};
+    if (prepareCookTorranceGgx(
+            cameraSourceMaterial, preparedCameraSourceMaterial) !=
+        MathResult::Success)
+        return 1;
+    std::array<UnitVec3d, 256> cameraSourceDirections{};
+    for (uint32_t index = 0; index < cameraSourceDirections.size(); ++index) {
+        const double offset = static_cast<double>(index) / 32768.0;
+        if (makeUnitDirection(
+                {0.25 + offset, 0.4, 1.0},
+                cameraSourceDirections[index]) != MathResult::Success)
+            return 1;
+    }
     const Sh9Rgbd coefficients = {{
         {3.544907701811032, 3.544907701811032, 3.544907701811032},
         {0.0, 0.0, 0.0},
@@ -223,6 +239,37 @@ int main() {
             checksum += output.r + output.g + output.b;
             return true;
         });
+    const bool coAlignedGgxGeneralOk = benchmark(
+        "ggx_camera_source_general", kCoAlignedGgxIterations,
+        [&preparedCameraSourceMaterial, &cameraSourceMaterial,
+         &cameraSourceDirections](
+            uint32_t i, double& checksum) {
+            Rgbd output{};
+            const UnitVec3d direction = cameraSourceDirections[i & 255u];
+            const MathResult result = evaluateCookTorranceGgxPrepared(
+                preparedCameraSourceMaterial,
+                cameraSourceMaterial.base_color_linear,
+                {0.0, 0.0, 1.0}, direction, direction.value, output);
+            if (result != MathResult::Success) return false;
+            checksum += output.r + output.g + output.b;
+            return true;
+        });
+    const bool coAlignedGgxSpecializedOk = benchmark(
+        "ggx_camera_source_co_aligned", kCoAlignedGgxIterations,
+        [&preparedCameraSourceMaterial, &cameraSourceMaterial,
+         &cameraSourceDirections](
+            uint32_t i, double& checksum) {
+            Rgbd output{};
+            const MathResult result =
+                evaluateCookTorranceGgxPreparedCoAligned(
+                    preparedCameraSourceMaterial,
+                    cameraSourceMaterial.base_color_linear,
+                    {0.0, 0.0, 1.0}, cameraSourceDirections[i & 255u],
+                    output);
+            if (result != MathResult::Success) return false;
+            checksum += output.r + output.g + output.b;
+            return true;
+        });
     const bool attenuationOk = benchmark(
         "point_spot_attenuation", kAttenuationIterations,
         [](uint32_t i, double& checksum) {
@@ -271,6 +318,7 @@ int main() {
             checksum += normal.x + normal.y + normal.z;
             return true;
         });
-    return ggxOk && attenuationOk && shOk && srgbOk && areaLtcOk &&
+    return ggxOk && coAlignedGgxGeneralOk && coAlignedGgxSpecializedOk &&
+           attenuationOk && shOk && srgbOk && areaLtcOk &&
            surfaceMapOk ? 0 : 1;
 }

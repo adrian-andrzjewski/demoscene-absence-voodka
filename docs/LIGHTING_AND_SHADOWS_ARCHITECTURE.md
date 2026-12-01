@@ -7,6 +7,7 @@
 - **Current milestone:** L0-L14 are implemented in the opt-in enhanced/reference renderer; L15 scene integration is active. The enhanced renderer now defaults to the unified `camera-source-preview` profile when selected, routing all six 3D scenes through a camera-position point source: camera-space meshes place it at camera origin, and P2/P5 world adapters use the current world camera coordinates. `--lighting-profile=disabled` preserves the previous unlit enhanced mode; exact and shipped classic rendering remain unchanged. Full live playback reached each pinned presentation endpoint for P1-P5 on one Ryzen 5 3600 host, with four workers, lit enhanced frames, zero renderer fallback, and zero audio underruns. In a paired P8 run, current exact and camera-source Reference modes both presented through `0x2706` and both audio timelines reached `0x2709`; this matches current exact-mode behavior but remains two rows short of the historical pinned presentation endpoint `0x2708`. The historical capture used a different audio backend, so exact production parity remains open. Same-run event-trace replay now reproduces every selected P1-P8 exact capture range byte-for-byte, while comparisons against historical full-scene baselines remain open. Three repeated full live P5 runs measured overall presentation p99 of 42.921–42.926 ms; the paired current exact control measured 42.917 ms. The repeated tail clusters on compatibility presentations, while consecutive new-renderer frame p99 was 15.111–16.960 ms. A co-aligned camera-light GGX specialization reduced median P2 raster-stage p99 by 6.1% across three runs, but did not establish a whole-frame improvement; see §12.28. No 60 Hz qualification is claimed. Visual sign-off, historical full-scene baseline comparisons, endpoint-audible synchronization, and target-class performance qualification remain incomplete. Temporal history is a synthetic pilot and does not currently reduce per-frame shading or shadow-query work.
 - **Latest worker-scaling evidence:** On one Ryzen 5 3600, P2 at eight workers had presentation p99 of 14.699–16.269 ms across three full runs; one and two workers were slower. P5 at eight workers still had scene-wide p99 of 42.919–42.936 ms, while new lit frames stayed at 14.416–14.447 ms p99 because 111 of 112 long gaps per run were compatibility presentations. These single-host measurements do not qualify other CPU classes; see §12.29.
 - **Latest adaptive P2 playback:** With eight workers and scale-2 startup, three adaptive runs each lowered to scale 1 after the first 16-frame P95 window; presentation p99 was 21.100–21.238 ms. A fixed scale-2 run on the same build measured 36.781 ms p99. All four reached ModPos `0x0B3F` with zero renderer fallbacks and audio underruns. Adaptive mode reduced the observed tail on this host, but p99 remains above the 16.667 ms target and this is not a cross-CPU claim; see §12.31.
+- **Latest P2 lighting attribution:** At scale 1 with eight workers on one Release build, the matched unlit P2 run measured presentation p50/p95/p99 of 14.283/14.369/14.417 ms; the camera-source run measured 14.283/14.380/20.902 ms. All 39 over-target lit intervals came from new renderer frames; none came from compatibility presentations. Three follow-up camera-source runs after an exact co-aligned GGX simplification measured p99 20.670–20.824 ms. The repeated 38-triangle hot segment remains the frame-time bottleneck; no 60 Hz p99 claim is made. See §12.32.
 - **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and paired exact/profile P8 playback plus a mid-scene checkpoint on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, art review, or endpoint-audible qualification.
 
 ## 0. Current implementation status
@@ -2262,3 +2263,59 @@ preservation of the exact route; it does not close visual approval,
 historical full-scene image comparison, endpoint-audible synchronization,
 AVX2 SIMD execution, or p95/p99 qualification on other CPU classes.
 
+### 12.32 L15 matched P2 lighting cost and co-aligned GGX optimization (2026-12-01)
+
+Changing enhanced mode to default to `camera-source-preview` made the old
+`p2_lighting_live_scene.ps1 -DisableLighting` path invalid: it omitted a
+lighting option and therefore inherited the new camera-light default. The
+validator now passes `--lighting-profile=disabled` explicitly and fails if
+the app log reports a camera-point profile. A full P2 unlit scale-1 run on the
+AMD Ryzen 5 3600, eight workers, and Release executable SHA-256
+`538d37d771b179147f7277c1714b8c29599dc512b0a1da6705e895224a391e74` reached
+presentation/audio ModPos `0x0B3F` with no renderer fallback or audio
+underrun. Presentation p50/p95/p99 were 14.283/14.369/14.417 ms.
+
+A matched camera-source scale-1 run on the same executable also reached
+`0x0B3F` with no fallback or underrun and measured 14.283/14.380/20.902 ms.
+Its 39 presentation intervals at or above 16.667 ms all advanced the lighting
+renderer frame; the 133 retained compatibility presentations were all below
+that threshold. The hot P2 span repeatedly draws 38 triangles and shades
+63,982 samples per frame, with approximately 19 ms of raster wall time. This
+isolates direct-light shading on that segment as the p99 pressure; the P2
+presentation p99 still depends on live run variability.
+
+The co-aligned GGX kernel has `L = V = H`, so it also has equal `N dot L` and
+`N dot V` terms, equal Smith roots, equal dielectric transmission factors, and
+Schlick Fresnel at a half-vector cosine of 1. The prepared scalar kernel now
+reuses the equal root/transmission and returns the mixed F0 directly in that
+case. The general BRDF path is unchanged. The Release lighting selftests
+passed, including all six `renderer_lighting.*` test groups. A new
+`lighting_math_bench` case compares general and co-aligned prepared GGX using
+the same P2-style dielectric inputs. Four post-change processes measured
+co-aligned p50 of 40.15–41.01 ns and p95 of 41.48–46.40 ns; general prepared
+p50 was 56.05–57.38 ns. The earlier baseline process measured
+45.26 ns co-aligned and 54.32 ns general p50. General and co-aligned
+checksums matched at `752412.100893322029`. These kernel timings are local
+measurements, not a renderer-level speedup claim.
+
+Three full P2 camera-source scale-1 runs after the simplification used Release
+executable SHA-256
+`5bdfdfe32303134a1c06d317c4f2a3fff4a5f5d64a79a35e2e022505a36f12a0` and
+eight workers. All reached presentation/audio ModPos `0x0B3F`, with zero
+fallbacks and audio underruns. Presentation p50/p95/p99 were:
+
+| Run | P50 (ms) | P95 (ms) | P99 (ms) | Raster wall P99 (ms) |
+|---|---:|---:|---:|---:|
+| 1 | 14.284 | 14.376 | 20.670 | 18.521 |
+| 2 | 14.283 | 14.383 | 20.824 | 18.585 |
+| 3 | 14.284 | 14.374 | 20.750 | 18.541 |
+
+The single pre-change camera-source run measured presentation p99 20.902 ms
+and raster wall p99 18.754 ms. The post-change runs show a small reduction in
+the recorded raster tail, but one baseline run is not enough to claim a
+repeatable end-to-end gain. All post-change p99 values remain above 16.667 ms;
+this optimization does not close the target frame-time gate or qualify other
+CPU classes. The fixed, adaptive, and unlit captures remain under
+`port/build/p2-camera-source-optimized-20261201/`,
+`port/build/p2-camera-source-lit-scale1-control-20261201/`, and
+`port/build/p2-camera-source-disabled-control-20261201/`.

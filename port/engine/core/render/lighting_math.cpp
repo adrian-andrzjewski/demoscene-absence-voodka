@@ -367,29 +367,42 @@ MathResult evaluateCookTorranceGgxPreparedCore(
         material.alpha_squared +
         (1.0 - material.alpha_squared) *
             normalLightCosine * normalLightCosine);
-    const double viewRoot = 1.0 / reciprocalSquareRootPositive(
-        material.alpha_squared +
-        (1.0 - material.alpha_squared) *
-            normalViewCosine * normalViewCosine);
-    const double geometryDenominator =
-        2.0 * (normalLightCosine * viewRoot +
-               normalViewCosine * lightRoot);
+    const double viewRoot = coAlignedUnitViewDirection
+        ? lightRoot
+        : 1.0 / reciprocalSquareRootPositive(
+              material.alpha_squared +
+              (1.0 - material.alpha_squared) *
+                  normalViewCosine * normalViewCosine);
+    const double geometryDenominator = coAlignedUnitViewDirection
+        ? 4.0 * normalLightCosine * lightRoot
+        : 2.0 * (normalLightCosine * viewRoot +
+                 normalViewCosine * lightRoot);
     const double specularScale = distribution / geometryDenominator;
     const double viewTransmission = 1.0 - schlickFresnel(
         material.dielectric_f0, normalViewCosine);
-    const double lightTransmission = 1.0 - schlickFresnel(
-        material.dielectric_f0, normalLightCosine);
+    const double lightTransmission = coAlignedUnitViewDirection
+        ? viewTransmission
+        : 1.0 - schlickFresnel(
+              material.dielectric_f0, normalLightCosine);
     const double diffuseWeight = (1.0 - material.metallic) *
         viewTransmission * lightTransmission;
-    const double fresnelR = fresnelChannel(
-        material.dielectric_f0, baseColorLinear.r, material.metallic,
-        viewHalfCosine);
-    const double fresnelG = fresnelChannel(
-        material.dielectric_f0, baseColorLinear.g, material.metallic,
-        viewHalfCosine);
-    const double fresnelB = fresnelChannel(
-        material.dielectric_f0, baseColorLinear.b, material.metallic,
-        viewHalfCosine);
+    const double fresnelBase = material.dielectric_f0 *
+        (1.0 - material.metallic);
+    const double fresnelR = coAlignedUnitViewDirection
+        ? fresnelBase + baseColorLinear.r * material.metallic
+        : fresnelChannel(
+              material.dielectric_f0, baseColorLinear.r, material.metallic,
+              viewHalfCosine);
+    const double fresnelG = coAlignedUnitViewDirection
+        ? fresnelBase + baseColorLinear.g * material.metallic
+        : fresnelChannel(
+              material.dielectric_f0, baseColorLinear.g, material.metallic,
+              viewHalfCosine);
+    const double fresnelB = coAlignedUnitViewDirection
+        ? fresnelBase + baseColorLinear.b * material.metallic
+        : fresnelChannel(
+              material.dielectric_f0, baseColorLinear.b, material.metallic,
+              viewHalfCosine);
     output = {
         baseColorLinear.r * (1.0 - fresnelR) * diffuseWeight / kPi +
             fresnelR * specularScale,
