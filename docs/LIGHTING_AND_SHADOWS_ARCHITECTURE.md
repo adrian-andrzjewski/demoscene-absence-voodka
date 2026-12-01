@@ -3168,3 +3168,18 @@ broader transition coverage, scene-art approval, and target-class timing remain
 open. The full event capture and aligned sample are retained in the ignored
 `port/build/lighting-l15-20261202-p3-event-replay-nonuniform-r1/` and
 `port/build/lighting-l15-20261202-p3-nonuniform-sample-D21-r1/` directories.
+
+### 12.49 L15 P4 active-frame visual checkpoint (2026-12-02)
+
+The P4 same-build exact event capture and replay reproduced all 2,563 indexed
+presentations byte-for-byte, consuming 5,302 ModPos reads without overrun. The
+aligned camera-source replay matched all 2,563 VBL/ModPos rows, rendered 1,741
+lit frames, and reported zero renderer fallback frames. A bounded sample through
+ModPos `0x0F00` aligned all 428 presentation rows and ended on an active P4
+geometry frame. The paired output shows the 3D processor scene and its
+surrounding environment in both exact and enhanced paths; the enhanced frame
+uses the camera-source light. This provides a representative active-scene
+visual checkpoint separate from the pure-white outro tail. It is not scene-art
+approval or a performance comparison. Captures are retained under the ignored
+`port/build/lighting-l15-20261202-p4-event-replay-visual-r1/` and
+`port/build/lighting-l15-20261202-p4-active-sample-0F00-r1/` directories.
