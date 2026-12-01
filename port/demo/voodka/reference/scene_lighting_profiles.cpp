@@ -39,12 +39,14 @@ constexpr std::array<float, 3> kP5CameraLightColorLinear{1.0f, 0.9f, 0.74f};
 
 /* Preview values use SI units but are display-oriented artist inputs. The
  * 1996 demo has no authored radiometry, exposure, or world-space sun record. */
-constexpr float kCameraLightRangeMeters = 96.0f;
 constexpr float kCameraLightSourceRadiusMeters = 1.0f;
 constexpr float kP2CameraLightIntensityWattsPerSteradian = 4.0f;
-constexpr float kP5CameraLightIntensityWattsPerSteradian = 0.25f;
+constexpr float kP5CameraLightIntensityWattsPerSteradian = 8388608.0f;
+constexpr float kWorldCameraLightRangeMeters = static_cast<float>(
+    sceneGeometry::kVoodkaFarDepth /
+    VK_ENHANCED_VR_WORLD_SOURCE_UNITS_PER_METER);
 constexpr float kP2AmbientIrradianceWattsPerSquareMeter = 2.0f;
-constexpr float kP5AmbientIrradianceWattsPerSquareMeter = 0.8f;
+constexpr float kP5AmbientIrradianceWattsPerSquareMeter = 2.0f;
 constexpr float kSurfaceRoughness = 0.76f;
 constexpr float kSurfaceIndexOfRefraction = 1.5f;
 constexpr float kPreviewExposureScale = 1.0f;
@@ -142,7 +144,7 @@ VoodkaEnhancedLightingLightV1 makeCameraLight(
     light.radiometric_value = sceneId == VK_RENDER_SCENE_P2
         ? kP2CameraLightIntensityWattsPerSteradian
         : kP5CameraLightIntensityWattsPerSteradian;
-    light.range_m = kCameraLightRangeMeters;
+    light.range_m = kWorldCameraLightRangeMeters;
     light.source_radius_m = kCameraLightSourceRadiusMeters;
     return light;
 }
@@ -271,7 +273,7 @@ bool buildCameraGeometrySourcePreviewFrameV1(
               cameraLight.color_linear_rgb);
     cameraLight.radiometric_value =
         kCameraGeometryLightIntensityWattsPerSteradian;
-    cameraLight.range_m = kCameraLightRangeMeters;
+    cameraLight.range_m = farDepthMeters;
     cameraLight.source_radius_m = kCameraLightSourceRadiusMeters;
     std::copy(kCameraGeometryCameraPositionWorldMeters.begin(),
               kCameraGeometryCameraPositionWorldMeters.end(),

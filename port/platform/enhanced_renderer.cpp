@@ -6471,7 +6471,27 @@ private:
             !std::isfinite(tangentHandedness))
             return false;
 
-        const lightingMath::Vec3d geometricNormal = normal;
+        lightingMath::Vec3d geometricNormal = normal;
+        if (material.cull_mode == VK_ENHANCED_LIGHTING_CULL_NONE) {
+            /* Two-sided surfaces use the visible hemisphere for BRDF, AO,
+             * normal-map, and shadow-bias work. */
+            const double normalViewSide =
+                geometricNormal.x *
+                    (lightingResolve_.camera_position_world_m[0] -
+                     position.x) +
+                geometricNormal.y *
+                    (lightingResolve_.camera_position_world_m[1] -
+                     position.y) +
+                geometricNormal.z *
+                    (lightingResolve_.camera_position_world_m[2] -
+                     position.z);
+            if (normalViewSide < 0.0) {
+                geometricNormal = {-geometricNormal.x,
+                                   -geometricNormal.y,
+                                   -geometricNormal.z};
+                normal = geometricNormal;
+            }
+        }
         if (attributes.materialIndex >= lightingSurfaceMaps_.size())
             return false;
         const lightingMath::SurfaceMapBinding& surfaceMaps =

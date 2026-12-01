@@ -1286,7 +1286,7 @@ bool testP2LightingAttributeAdapter() {
                "P2 indexed mesh normals",
                "valid indexed world geometry with a cancelling smooth normal did not produce normals"))
         return false;
-    const auto* worldNormals = reinterpret_cast<const double*>(
+    auto* worldNormals = reinterpret_cast<double*>(
         surface.worker->scratch + RWS_VR_WORLD_NORMALS);
     for (size_t vertex = 0; vertex < positions.size(); ++vertex) {
         if (!check(std::abs(worldNormals[vertex * 3u + 0u]) < 1.0e-12 &&
@@ -1297,6 +1297,8 @@ bool testP2LightingAttributeAdapter() {
                    "area-weighted face normal or winding differs"))
             return false;
     }
+    for (size_t vertex = 0; vertex < positions.size(); ++vertex)
+        worldNormals[vertex * 3u + 2u] = 1.0;
 
     VoodkaEnhancedTriangleInputV2 camera{};
     camera.struct_size = sizeof(camera);
@@ -1357,7 +1359,7 @@ bool testP2LightingAttributeAdapter() {
                    std::abs(sample.position_world_m[0] - expectedWorldX) <
                        6.0e-4 &&
                    std::abs(sample.position_world_m[2] - 187.0f) < 1.0e-6f &&
-                   std::abs(sample.normal_world[2] + 1.0f) < 1.0e-6f &&
+                   std::abs(sample.normal_world[2] - 1.0f) < 1.0e-6f &&
                    std::abs(sample.view_depth_m - 187.0f) < 1.0e-6f &&
                    radianceRead &&
                    std::isfinite(radiance.radiance_linear_rgb[0]) &&
@@ -1418,10 +1420,13 @@ bool testP2LightingAttributeAdapter() {
         p2View[2] * p2View[2]);
     for (double& component : p2View) component /= p2ViewLength;
     voodka::render::lighting::Rgbd p2Brdf{};
+    const double faceForwardedP2Normal[3]{
+        -sample.normal_world[0], -sample.normal_world[1],
+        -sample.normal_world[2]};
     if (!check(voodka::render::lighting::evaluateCookTorranceGgx(
                    p2BrdfMaterial,
-                   {sample.normal_world[0], sample.normal_world[1],
-                    sample.normal_world[2]},
+                   {faceForwardedP2Normal[0], faceForwardedP2Normal[1],
+                    faceForwardedP2Normal[2]},
                    {0.0, 0.0, -1.0},
                    {p2View[0], p2View[1], p2View[2]}, p2Brdf) ==
                    voodka::render::lighting::MathResult::Success,
@@ -1480,7 +1485,7 @@ bool testP2LightingAttributeAdapter() {
                "the shared camera query succeeded or wrote output after frame end"))
         return false;
 
-    std::puts("[enhanced_renderer] P2 indexed mesh adapter preserves world attributes and matches its opt-in linear HDR directional result to the GGX oracle");
+    std::puts("[enhanced_renderer] P2 two-sided camera-facing shading flips an opposing smooth normal and matches the linear HDR GGX oracle");
     return true;
 }
 
@@ -1517,6 +1522,7 @@ bool testP2ProductionLightingProfileRouting() {
                        cameraPositionA[1] &&
                    profileFrameA.resolve.camera_position_world_m[2] ==
                        cameraPositionA[2] &&
+                   cameraLightA.range_m == profileFrameA.frame.depth.far_m &&
                    cameraLightA.position_world_m[0] == cameraPositionA[0] &&
                    cameraLightA.position_world_m[1] == cameraPositionA[1] &&
                    cameraLightA.position_world_m[2] == cameraPositionA[2] &&
@@ -1580,6 +1586,7 @@ bool testP2ProductionLightingProfileRouting() {
                    p5CameraLight.position_world_m[0] == cameraPositionA[0] &&
                    p5CameraLight.position_world_m[1] == cameraPositionA[1] &&
                    p5CameraLight.position_world_m[2] == cameraPositionA[2] &&
+                   p5CameraLight.range_m == p5ProfileFrame.frame.depth.far_m &&
                    p5ProfileFrame.materials[0].shading_model ==
                        VK_ENHANCED_LIGHTING_MODEL_UNLIT &&
                    p5ProfileFrame.materials[1].shading_model ==
