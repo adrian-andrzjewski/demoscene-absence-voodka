@@ -8,6 +8,7 @@
 - **Latest worker-scaling evidence:** On one Ryzen 5 3600, P2 at eight workers had presentation p99 of 14.699–16.269 ms across three full runs; one and two workers were slower. P5 at eight workers still had scene-wide p99 of 42.919–42.936 ms, while new lit frames stayed at 14.416–14.447 ms p99 because 111 of 112 long gaps per run were compatibility presentations. These single-host measurements do not qualify other CPU classes; see §12.29.
 - **Latest adaptive P2 playback:** With eight workers and scale-2 startup, three adaptive runs each lowered to scale 1 after the first 16-frame P95 window; presentation p99 was 21.100–21.238 ms. A fixed scale-2 run on the same build measured 36.781 ms p99. All four reached ModPos `0x0B3F` with zero renderer fallbacks and audio underruns. Adaptive mode reduced the observed tail on this host, but p99 remains above the 16.667 ms target and this is not a cross-CPU claim; see §12.31.
 - **Latest P2 lighting attribution:** At scale 1 with eight workers on one Release build, the matched unlit P2 run measured presentation p50/p95/p99 of 14.283/14.369/14.417 ms; the camera-source run measured 14.283/14.380/20.902 ms. All 39 over-target lit intervals came from new renderer frames; none came from compatibility presentations. Three follow-up camera-source runs after an exact co-aligned GGX simplification measured p99 20.670–20.824 ms. The repeated 38-triangle hot segment remains the frame-time bottleneck; no 60 Hz p99 claim is made. See §12.32.
+- **Latest P2 attribute-work measurement:** The camera-source pixel path now skips tangent and UV interpolation when no bound surface or occlusion map consumes those attributes. Across three before/after full P2 runs at scale 1 and eight workers, median-of-run aggregate material-worker p95/p99 fell from 38.331/44.007 ms to 36.339/40.078 ms. Presentation p99 stayed effectively unchanged at 20.723/20.721 ms, above the 16.667 ms target. See §12.33; no whole-frame performance claim is made.
 - **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and paired exact/profile P8 playback plus a mid-scene checkpoint on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, art review, or endpoint-audible qualification.
 
 ## 0. Current implementation status
@@ -2319,3 +2320,54 @@ CPU classes. The fixed, adaptive, and unlit captures remain under
 `port/build/p2-camera-source-optimized-20261201/`,
 `port/build/p2-camera-source-lit-scale1-control-20261201/`, and
 `port/build/p2-camera-source-disabled-control-20261201/`.
+
+### 12.33 L15 map-consumer-gated attribute interpolation (2026-12-01)
+
+`evaluateLightingRadiance` previously perspective-interpolated tangent,
+mapping U/V, and tangent handedness for every shaded sample, including the
+default camera-source profile where no normal, height, or occlusion maps are
+bound. It now reads the material's validated map bindings before interpolation:
+tangents and handedness are interpolated only for normal/height maps; U/V are
+interpolated only when a surface map or a bound occlusion-map frame consumes
+them. Position and normal interpolation, BRDF inputs, mapped-surface evaluation,
+AO evaluation, and map-bound validation are unchanged. Camera UV values remain
+finite-checked when the camera triangle is converted at submission.
+
+The focused Release build passed. `enhanced_renderer.unit`,
+`enhanced_renderer.parallel`, and `enhanced_renderer.geometry_quality` passed
+after the change. The subsequent full Release `-TestSuite All` run passed 206
+tests: 203 passed and three skipped, with no failures. All exact/reference
+P1-P8 routes, enhanced P1-P8 routes, live audio checks, and the 124.30-second
+enhanced-renderer performance test passed. The AVX2/YMM checks were skipped by
+the host capability gate; `pal.repro` was skipped because archived P3/P4/P8
+OMF inputs are absent.
+
+Three matched live P2 camera-source baseline runs and three optimized runs used
+scale 1, eight workers, WASAPI playback, and an AMD Ryzen 5 3600. The baseline
+Release executable SHA-256 was
+`5bdfdfe32303134a1c06d317c4f2a3fff4a5f5d64a79a35e2e022505a36f12a0`; the
+optimized executable SHA-256 was
+`b8a4b21c46429775146973e7acabc4ca1c53663da4033580a2289a28da50c83e`. Every
+run reached presentation/audio ModPos `0x0B3F`, with zero renderer fallbacks,
+zero frame-ID gaps, zero zero-shading frames, and zero audio underruns. The
+table gives medians of the three per-run percentile values; aggregate
+material-worker time is summed worker time, not frame wall time.
+
+| State | Presentation p50/p95/p99 (ms) | Raster wall p99 (ms) | Aggregate material-worker p50/p95/p99 (ms) |
+|---|---:|---:|---:|
+| Baseline | 14.282 / 14.388 / 20.723 | 19.059 | 27.775 / 38.331 / 44.007 |
+| Map-consumer fast path | 14.283 / 14.374 / 20.721 | 18.687 | 27.181 / 36.339 / 40.078 |
+
+Aggregate material-worker p95/p99 decreased 5.2%/8.9% across these runs, and
+raster wall p99 decreased 2.0%. The whole-presentation p99 was effectively
+unchanged and remains above the 60 Hz target; this is a measured per-stage CPU
+reduction, not a whole-frame performance qualification. The six live captures
+are under `port/build/p2-unneeded-attribute-baseline-r1b-20261201/`,
+`port/build/p2-unneeded-attribute-baseline-r2-20261201/`, and
+`port/build/p2-unneeded-attribute-baseline-r3-20261201/`, plus
+`p2-unneeded-attribute-optimized-r1-20261201/`,
+`port/build/p2-unneeded-attribute-optimized-r2-20261201/`, and
+`port/build/p2-unneeded-attribute-optimized-r3-20261201/`. Live-paced capture
+hashes vary between runs, so they are not byte-parity evidence. L15 remains
+open for scene-art and historical-image review, endpoint-audible
+synchronization, and target-class timing qualification.

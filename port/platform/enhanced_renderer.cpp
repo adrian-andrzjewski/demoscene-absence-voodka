@@ -6462,10 +6462,18 @@ private:
             lightingAttributes_[primitive.lightingAttributeIndex];
         if (attributes.materialIndex >= lightingMaterials_.size() ||
             attributes.materialIndex >= lightingPreparedMaterials_.size() ||
+            attributes.materialIndex >= lightingSurfaceMaps_.size() ||
             lightingLights_.empty())
             return false;
         const VoodkaEnhancedLightingMaterialV1& material =
             lightingMaterials_[attributes.materialIndex];
+        const lightingMath::SurfaceMapBinding& surfaceMaps =
+            lightingSurfaceMaps_[attributes.materialIndex];
+        const bool needsSurfaceMapping =
+            surfaceMaps.normal_map.pixels || surfaceMaps.height_map.pixels;
+        const bool needsMappingCoordinates = needsSurfaceMapping ||
+            (lightingOcclusionMapsBound_ &&
+             attributes.materialIndex < lightingOcclusionMaps_.size());
         const double reciprocalQ = 1.0 / q;
         lightingMath::Vec3d position{};
         lightingMath::Vec3d normal{};
@@ -6485,32 +6493,41 @@ private:
                     attributes.vertex[vertex].positionOverDepth[axis];
                 normalOverDepth += weights[vertex] *
                     attributes.vertex[vertex].normalOverDepth[axis];
-                tangentOverDepth += weights[vertex] *
-                    attributes.vertex[vertex].tangentOverDepth[axis];
+                if (needsSurfaceMapping)
+                    tangentOverDepth += weights[vertex] *
+                        attributes.vertex[vertex].tangentOverDepth[axis];
             }
             *positionComponents[axis] = positionOverDepth * reciprocalQ;
             *normalComponents[axis] = normalOverDepth * reciprocalQ;
-            *tangentComponents[axis] = tangentOverDepth * reciprocalQ;
+            if (needsSurfaceMapping)
+                *tangentComponents[axis] = tangentOverDepth * reciprocalQ;
         }
-        for (size_t vertex = 0; vertex < 3; ++vertex) {
-            mappingUOverDepth += weights[vertex] *
-                attributes.vertex[vertex].mappingUOverDepth;
-            mappingVOverDepth += weights[vertex] *
-                attributes.vertex[vertex].mappingVOverDepth;
-            tangentHandednessOverDepth += weights[vertex] *
-                attributes.vertex[vertex].tangentHandednessOverDepth;
+        if (needsMappingCoordinates) {
+            for (size_t vertex = 0; vertex < 3; ++vertex) {
+                mappingUOverDepth += weights[vertex] *
+                    attributes.vertex[vertex].mappingUOverDepth;
+                mappingVOverDepth += weights[vertex] *
+                    attributes.vertex[vertex].mappingVOverDepth;
+                if (needsSurfaceMapping)
+                    tangentHandednessOverDepth += weights[vertex] *
+                        attributes.vertex[vertex].tangentHandednessOverDepth;
+            }
         }
-        const double mappingU = mappingUOverDepth * reciprocalQ;
-        const double mappingV = mappingVOverDepth * reciprocalQ;
-        const double tangentHandedness =
-            tangentHandednessOverDepth * reciprocalQ;
+        const double mappingU = needsMappingCoordinates
+            ? mappingUOverDepth * reciprocalQ : 0.0;
+        const double mappingV = needsMappingCoordinates
+            ? mappingVOverDepth * reciprocalQ : 0.0;
+        const double tangentHandedness = needsSurfaceMapping
+            ? tangentHandednessOverDepth * reciprocalQ : 0.0;
         if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
             !std::isfinite(position.z) || !std::isfinite(normal.x) ||
             !std::isfinite(normal.y) || !std::isfinite(normal.z) ||
-            !std::isfinite(tangent.x) || !std::isfinite(tangent.y) ||
-            !std::isfinite(tangent.z) || !std::isfinite(mappingU) ||
-            !std::isfinite(mappingV) ||
-            !std::isfinite(tangentHandedness))
+            (needsSurfaceMapping &&
+             (!std::isfinite(tangent.x) || !std::isfinite(tangent.y) ||
+              !std::isfinite(tangent.z) ||
+              !std::isfinite(tangentHandedness))) ||
+            (needsMappingCoordinates &&
+             (!std::isfinite(mappingU) || !std::isfinite(mappingV))))
             return false;
 
         lightingMath::Vec3d geometricNormal = normal;
@@ -6534,10 +6551,6 @@ private:
                 normal = geometricNormal;
             }
         }
-        if (attributes.materialIndex >= lightingSurfaceMaps_.size())
-            return false;
-        const lightingMath::SurfaceMapBinding& surfaceMaps =
-            lightingSurfaceMaps_[attributes.materialIndex];
         if (surfaceMaps.normal_map.pixels || surfaceMaps.height_map.pixels) {
             lightingMath::Vec3d mappedNormal{};
             if (lightingMath::evaluateMappedSurfaceNormal(
