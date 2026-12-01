@@ -3376,3 +3376,25 @@ After the full run, the unused P3 local face-label alias was removed and the
 test wrapper dimensions were tied to the renderer ABI constants. Rebuilding
 `VOODKA_REFERENCE` and the kernel test succeeded; the callback ABI, four-kernel
 parity test, and enhanced/reference P3/P8 scene tests all passed again (6/6).
+
+### 12.58 Repository cleanup and final Release All validation (2026-12-01)
+
+The final cleanup removed two ignored generated directories that are not cited
+by the active documentation: `port/build/p2-unneeded-attribute-optimized-r1-20261201/`
+and `port/build/camera-source-default-smoke/` (about 274 MiB combined), plus
+the generated `port/tools/validate/__pycache__/`. All ignored capture,
+benchmark, and report directories referenced as evidence in the active docs
+were retained, along with the current `port/build/Release/` build tree. No
+tracked archival or source files were removed.
+
+After the final source and documentation changes, `rtk proxy powershell
+-NoProfile -File .\port\build.ps1 -Config Release -Test -TestSuite All`
+rebuilt successfully and ran all 208 registered tests: 205 passed, three
+skipped, zero failed. All 88 Integration-labeled checks passed. The new
+`renderer.scene_exact_callback_raster` test passed in 0.08 seconds; the
+enhanced-renderer performance test took 134.94 seconds, which is test duration
+only and not a frame-time result. Skips were `cpu_renderer.crosscheck` and
+`cpu_renderer.performance` without AVX2/YMM validation on this host, plus
+`pal.repro` without archival P3/P4/P8 OMF inputs. This run validates the build
+and test closure; open L15 visual, historical playback, endpoint-audible, and
+target-class timing gates remain open.
