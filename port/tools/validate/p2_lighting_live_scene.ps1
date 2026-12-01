@@ -404,14 +404,14 @@ function Get-NearestRankPercentile([double[]]$Values, [double]$Fraction) {
     return [double]$ordered[$index]
 }
 
-$executableSha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
+$executableSha256 = Get-Sha256Hex -LiteralPath $Executable
 $framesSha256 = if (Test-Path -LiteralPath $framesPath -PathType Leaf) {
-    (Get-FileHash -LiteralPath $framesPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    Get-Sha256Hex -LiteralPath $framesPath
 } else { $null }
 $metadataSha256 = if (Test-Path -LiteralPath $metadataPath -PathType Leaf) {
-    (Get-FileHash -LiteralPath $metadataPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    Get-Sha256Hex -LiteralPath $metadataPath
 } else { $null }
-$timelineSha256 = (Get-FileHash -LiteralPath $timelinePath -Algorithm SHA256).Hash.ToLowerInvariant()
+$timelineSha256 = Get-Sha256Hex -LiteralPath $timelinePath
 $processors = @(Get-CimInstance -ClassName Win32_Processor)
 $cpuName = if ($processors.Count -gt 0) {
     (@($processors | ForEach-Object { $_.Name.Trim() } | Sort-Object -Unique) -join "; ")

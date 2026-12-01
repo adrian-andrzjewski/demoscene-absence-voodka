@@ -60,8 +60,8 @@ if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
 }
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
 $TimelineFixture = (Resolve-Path -LiteralPath $TimelineFixture).Path
-$executableSha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
-$timelineSha256 = (Get-FileHash -LiteralPath $TimelineFixture -Algorithm SHA256).Hash.ToLowerInvariant()
+$executableSha256 = Get-Sha256Hex -LiteralPath $Executable
+$timelineSha256 = Get-Sha256Hex -LiteralPath $TimelineFixture
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $OutputDirectory) {
     if ((Get-ChildItem -LiteralPath $OutputDirectory -Force | Measure-Object).Count -ne 0) {
@@ -209,8 +209,8 @@ foreach ($workers in $WorkerCounts) {
         throw "$workerLabel did not render every frame through the $Scene camera-light path without fallback"
     }
 
-    $frameHash = (Get-FileHash -LiteralPath $rawOutput -Algorithm SHA256).Hash.ToLowerInvariant()
-    $indexedHash = (Get-FileHash -LiteralPath $indexedOutput -Algorithm SHA256).Hash.ToLowerInvariant()
+    $frameHash = Get-Sha256Hex -LiteralPath $rawOutput
+    $indexedHash = Get-Sha256Hex -LiteralPath $indexedOutput
     if ($null -eq $baselineFrameHash) {
         $baselineFrameHash = $frameHash
         $baselineIndexedHash = $indexedHash

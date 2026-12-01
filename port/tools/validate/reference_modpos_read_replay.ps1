@@ -172,8 +172,8 @@ for ($index = 0; $index -lt $captureRows.Count; $index++) {
         }
     }
 }
-$captureRawHash = (Get-FileHash -LiteralPath (Join-Path $captureDirectory "frames.raw") -Algorithm SHA256).Hash.ToLowerInvariant()
-$replayRawHash = (Get-FileHash -LiteralPath (Join-Path $replayDirectory "frames.raw") -Algorithm SHA256).Hash.ToLowerInvariant()
+$captureRawHash = Get-Sha256Hex -LiteralPath (Join-Path $captureDirectory "frames.raw")
+$replayRawHash = Get-Sha256Hex -LiteralPath (Join-Path $replayDirectory "frames.raw")
 $summary = [ordered]@{
     scene = $Scene
     scene_slug = $sceneSlug
@@ -190,7 +190,7 @@ $summary = [ordered]@{
     capture_raw_sha256 = $captureRawHash
     replay_raw_sha256 = $replayRawHash
     raw_capture_replay_match = $captureRawHash -eq $replayRawHash
-    executable_sha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
+    executable_sha256 = Get-Sha256Hex -LiteralPath $Executable
 }
 $summaryPath = Join-Path $OutputDirectory "replay-summary.json"
 $summary | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $summaryPath -Encoding utf8
@@ -361,9 +361,9 @@ if ($CameraSourceReplay) {
         renderer_fallback_frames = $cameraFallbackFrames
         aligned_tail_images = $imagePairs.Count
         exact_capture_sha256 = $captureRawHash
-        exact_timeline_sha256 = (Get-FileHash -LiteralPath $timelinePath -Algorithm SHA256).Hash.ToLowerInvariant()
-        modpos_read_trace_sha256 = (Get-FileHash -LiteralPath $modPosReadTracePath -Algorithm SHA256).Hash.ToLowerInvariant()
-        camera_source_capture_sha256 = (Get-FileHash -LiteralPath (Join-Path $cameraSourceDirectory "frames.raw") -Algorithm SHA256).Hash.ToLowerInvariant()
+        exact_timeline_sha256 = Get-Sha256Hex -LiteralPath $timelinePath
+        modpos_read_trace_sha256 = Get-Sha256Hex -LiteralPath $modPosReadTracePath
+        camera_source_capture_sha256 = Get-Sha256Hex -LiteralPath (Join-Path $cameraSourceDirectory "frames.raw")
     }
     $cameraSummaryPath = Join-Path $cameraSourceDirectory "aligned-capture-summary.json"
     $cameraSummary | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $cameraSummaryPath -Encoding ascii

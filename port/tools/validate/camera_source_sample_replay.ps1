@@ -88,8 +88,8 @@ if (-not (Test-Path -LiteralPath $exactSummaryPath -PathType Leaf)) {
     throw "The exact capture has no successful event-replay summary: $exactSummaryPath"
 }
 $exactSummary = Get-Content -LiteralPath $exactSummaryPath -Raw | ConvertFrom-Json
-$executableHash = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
-$exactFramesHash = (Get-FileHash -LiteralPath $capturePaths.Frames -Algorithm SHA256).Hash.ToLowerInvariant()
+$executableHash = Get-Sha256Hex -LiteralPath $Executable
+$exactFramesHash = Get-Sha256Hex -LiteralPath $capturePaths.Frames
 if (-not $exactSummary.raw_capture_replay_match -or
     $exactSummary.executable_sha256 -ne $executableHash -or
     $exactSummary.capture_raw_sha256 -ne $exactFramesHash) {
@@ -365,9 +365,9 @@ $summary = [ordered]@{
     renderer_fallback_frames = $cameraFallbackFrames
     paired_tail_images = $imagePairs.Count
     exact_capture_sha256 = $exactFramesHash
-    exact_timeline_sha256 = (Get-FileHash -LiteralPath $capturePaths.Timeline -Algorithm SHA256).Hash.ToLowerInvariant()
-    modpos_read_trace_sha256 = (Get-FileHash -LiteralPath $capturePaths.ModPosReads -Algorithm SHA256).Hash.ToLowerInvariant()
-    enhanced_sample_sha256 = (Get-FileHash -LiteralPath (Join-Path $OutputDirectory "frames.raw") -Algorithm SHA256).Hash.ToLowerInvariant()
+    exact_timeline_sha256 = Get-Sha256Hex -LiteralPath $capturePaths.Timeline
+    modpos_read_trace_sha256 = Get-Sha256Hex -LiteralPath $capturePaths.ModPosReads
+    enhanced_sample_sha256 = Get-Sha256Hex -LiteralPath (Join-Path $OutputDirectory "frames.raw")
     image_map = "paired-images/aligned-sample-frames.csv"
 }
 $summaryPath = Join-Path $OutputDirectory "aligned-sample-summary.json"

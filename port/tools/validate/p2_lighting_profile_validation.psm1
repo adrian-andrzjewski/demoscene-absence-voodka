@@ -1,6 +1,23 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
+function Get-Sha256Hex {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$LiteralPath)
+
+    $stream = $null
+    $sha256 = $null
+    try {
+        $stream = [System.IO.File]::OpenRead($LiteralPath)
+        $sha256 = [System.Security.Cryptography.SHA256]::Create()
+        $digest = $sha256.ComputeHash($stream)
+        return [System.BitConverter]::ToString($digest).Replace("-", "").ToLowerInvariant()
+    } finally {
+        if ($null -ne $sha256) { $sha256.Dispose() }
+        if ($null -ne $stream) { $stream.Dispose() }
+    }
+}
+
 function New-VrWorldCameraLightReplaySlice {
     [CmdletBinding()]
     param(
@@ -176,4 +193,4 @@ function Get-MedianValue {
 
 Export-ModuleMember -Function New-VrWorldCameraLightReplaySlice, `
     New-P2LightingReplaySlice, ConvertTo-WindowsArgumentLine, `
-    Get-NearestRankPercentile, Get-MedianValue
+    Get-NearestRankPercentile, Get-MedianValue, Get-Sha256Hex

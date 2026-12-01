@@ -80,7 +80,7 @@ if ($Scene -eq "P5") {
     })
     if ($sequenceBaseline.Count -ne 1 -or
         $sequenceBaseline[0].fixture_sha256 -ne
-            (Get-FileHash -LiteralPath $TimelineFixture -Algorithm SHA256).Hash.ToLowerInvariant()) {
+            (Get-Sha256Hex -LiteralPath $TimelineFixture)) {
         throw "P5 camera-light benchmark requires the checked-in P5 timeline fixture"
     }
     $expectedPresentations = [uint64]$sequenceBaseline[0].frames
@@ -92,8 +92,8 @@ $cpuNames = @($processors | ForEach-Object { ([string]$_.Name).Trim() } | Sort-O
 $physicalCores = [uint64](($processors | Measure-Object -Property NumberOfCores -Sum).Sum)
 $logicalProcessors = [uint64](($processors | Measure-Object `
     -Property NumberOfLogicalProcessors -Sum).Sum)
-$executableSha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
-$timelineSha256 = (Get-FileHash -LiteralPath $TimelineFixture -Algorithm SHA256).Hash.ToLowerInvariant()
+$executableSha256 = Get-Sha256Hex -LiteralPath $Executable
+$timelineSha256 = Get-Sha256Hex -LiteralPath $TimelineFixture
 $environmentPath = Join-Path $OutputDirectory "environment.txt"
 @(
     "UTC start: $([DateTime]::UtcNow.ToString('o'))"

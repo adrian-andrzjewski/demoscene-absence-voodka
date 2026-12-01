@@ -565,11 +565,11 @@ $summary = [ordered]@{
         (Get-NearestRankPercentile $noNewRendererStatsIntervalsUs.ToArray() 0.99),
         3)
     presentation_intervals_below_qpc_resolution = $subMicrosecondPresentationIntervals
-    executable_sha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
-    frames_sha256 = (Get-FileHash -LiteralPath $framesPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    metadata_sha256 = (Get-FileHash -LiteralPath $metadataPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    timeline_sha256 = (Get-FileHash -LiteralPath $timelinePath -Algorithm SHA256).Hash.ToLowerInvariant()
-    cpu_rgba_sha256 = (Get-FileHash -LiteralPath $rgbaPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    executable_sha256 = Get-Sha256Hex -LiteralPath $Executable
+    frames_sha256 = Get-Sha256Hex -LiteralPath $framesPath
+    metadata_sha256 = Get-Sha256Hex -LiteralPath $metadataPath
+    timeline_sha256 = Get-Sha256Hex -LiteralPath $timelinePath
+    cpu_rgba_sha256 = Get-Sha256Hex -LiteralPath $rgbaPath
 }
 $summaryPath = Join-Path $OutputDirectory "capture-summary.json"
 $summary | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $summaryPath -Encoding ascii
