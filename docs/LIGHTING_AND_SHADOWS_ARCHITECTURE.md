@@ -19,6 +19,8 @@
 
 **Latest recording-free adaptive timing:** Three P2 runs per mode at scale 1 and eight workers measured median presentation p50/p95/p99 of 14.286/14.288/21.001 ms fixed and 14.286/14.289/21.629 ms adaptive on the same Ryzen 5 3600. The adaptive mode showed no frame-time gain; both p99 medians exceed the 16.667 ms target. The lower-rate action remains opt-in. This only covers one worker count and CPU model. See §12.38.
 
+**Latest four-worker timing:** Three alternating fixed/adaptive P2 runs per mode measured median presentation p50/p95/p99 of 14.286/15.505/22.565 ms fixed and 14.286/15.573/22.512 ms adaptive on the same Ryzen 5 3600 and Release binary. The p99 medians differ by 0.053 ms and the run ranges overlap; this does not establish a timing win. Both p99 medians exceed 16.667 ms. See §12.39.
+
 ## 0. Current implementation status
 
 L0–L14 are complete for the synthetic, opt-in enhanced renderer. L15 is active:
@@ -2757,4 +2759,24 @@ Every completed capture reached ModPos `0x0B3F` with zero renderer fallbacks and
 
 At eight workers, p50 is unchanged, p95 differs by 0.001 ms, and adaptive p99 is about 3.0% higher. Both p99 medians exceed the 16.667 ms target, and the run-to-run tail spread is material. This recording-free comparison provides no evidence of a frame-time win; the lighting-rate action remains an explicit quality option, not a default optimization. It covers one CPU model and one worker count only. After the final presenter fast-path rebuild, a separate adaptive eight-worker sanity run again reached `0x0B3F`, observed the lighting-rate action, and reported zero renderer fallback presentations and audio underruns; its p50/p95/p99 was 14.286/14.289/21.718 ms. This single run is not part of the paired comparison. Repeated recording-free four-worker measurements, other CPU classes, historical full-scene comparisons, scene-art approval, and endpoint-audible synchronization remain open L15 gates. Captures and summaries are under `port/build/lighting-l15-20261201-rate-timing-p2-{fixed-w8-01,fixed-w8-02,fixed-w8-03,adaptive-w8,adaptive-w8-02,adaptive-w8-03}/` and `port/build/lighting-l15-20261201-rate-timing-p2-postguard-w8/`.
 
-`p2_lighting_live_scene.ps1` supports the default camera-source profile, fixed/adaptive quality selection, assertions for action activation and actual cache reuse, per-renderer-frame evaluation counters, live endpoint validation across a scene-clock transition, and a `-TimingOnly` mode that measures without recording/profiling overhead. The cache counter capture establishes reuse but not a wall-time reduction; the repeated eight-worker timing comparison establishes no improvement. Remaining gates are repeated recording-free timing at four workers and on target CPU classes, scene visual review and approval, historical baseline comparisons, and endpoint-audible synchronization.
+`p2_lighting_live_scene.ps1` supports the default camera-source profile, fixed/adaptive quality selection, assertions for action activation and actual cache reuse, per-renderer-frame evaluation counters, live endpoint validation across a scene-clock transition, and a `-TimingOnly` mode that measures without recording/profiling overhead. The cache counter capture establishes reuse but not a wall-time reduction; repeated timing at four and eight workers establishes no reliable improvement. Remaining gates are timing qualification on other target CPU classes, scene visual review and approval, historical baseline comparisons, and endpoint-audible synchronization.
+
+### 12.39 L15 repeated four-worker recording-free P2 timing (2026-12-01)
+
+Three fixed and three adaptive P2 runs alternated mode order to reduce drift bias. All used `p2_lighting_live_scene.ps1 -TimingOnly`, scale 1, four workers, the camera-source profile, live audio, and Release executable SHA-256 `7c990a029a832ae37b658844aa50c5e11f7017112391f16552c5308da60478be` on an AMD Ryzen 5 3600. Every run reached presentation ModPos `0x0B3F`, reported zero renderer fallback presentations and audio underruns, and the adaptive runs all observed the lighting-rate action. Timing uses monotonic QPC presentation intervals in the P2 timeline window; frame recording and per-tile renderer profiling were disabled.
+
+| Run | Quality | Presentation p50 / p95 / p99 (ms) |
+|---:|---|---:|
+| 1 | Fixed | 14.285 / 15.869 / 23.246 |
+| 1 | Adaptive | 14.286 / 14.372 / 21.657 |
+| 2 | Fixed | 14.286 / 14.289 / 22.051 |
+| 2 | Adaptive | 14.286 / 16.669 / 22.512 |
+| 3 | Fixed | 14.286 / 15.505 / 22.565 |
+| 3 | Adaptive | 14.285 / 15.573 / 23.632 |
+
+| Quality | Median p50 / p95 / p99 (ms) | p99 run range (ms) |
+|---|---:|---:|
+| Fixed | 14.286 / 15.505 / 22.565 | 22.051–23.246 |
+| Adaptive | 14.286 / 15.573 / 22.512 | 21.657–23.632 |
+
+At four workers, p50 medians are equal, adaptive p95 is 0.068 ms higher, and adaptive p99 is 0.053 ms lower. The p99 ranges overlap substantially, and all p99 medians exceed the 16.667 ms target. These runs show no reliable performance improvement from the lighting-rate action. This is one CPU model and one worker count; cross-CPU qualification, additional scene timing, art approval, historical full-scene comparison, and endpoint-audible synchronization remain open L15 gates. Captures are under `port/build/lighting-l15-20261201-rate-timing-p2-{fixed-w4-01,fixed-w4-02,fixed-w4-03,adaptive-w4-01,adaptive-w4-02,adaptive-w4-03}/`.
