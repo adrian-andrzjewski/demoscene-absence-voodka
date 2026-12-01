@@ -659,7 +659,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                     vk::logPrint("[lighting] profile=p5-camera-light-preview scene=P5 light=camera-point output=rgba color-space=linear shadows=off-camera-coincident\n");
                 else if (sceneLightingProfile ==
                          VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW)
-                    vk::logPrint("[lighting] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point normal=flat-geometric(P1/P3/P4/P8) output=rgba color-space=linear shadows=off-camera-coincident units=scene-profiled\n");
+                    vk::logPrint("[lighting] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point normal=flat-geometric(P1/P4/P8),smooth-vertex(P3) output=rgba color-space=linear shadows=off-camera-coincident units=scene-profiled\n");
                 if (geometryTileSize != 0 || coarseTilePolicySpecified ||
                     geometryTileProfile)
                     vk::logPrint("[app] geometry benchmark tile-size=%u coarse-reject=%s tile-profile=%u\n",

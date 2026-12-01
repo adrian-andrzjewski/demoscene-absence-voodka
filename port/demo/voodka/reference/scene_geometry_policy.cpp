@@ -63,7 +63,7 @@ void buildVoodkaSceneEulerMatrix1024(const int32_t angles[3], double matrix[9]) 
 bool transformVoodkaSceneVerticesDouble(
     const int16_t* sourcePositions, size_t sourceStrideBytes,
     size_t vertexCount, const int16_t* sourceNormals,
-    double* cameraPositions, double* normalUv0,
+    double* cameraPositions, double* normalUv0, double* cameraNormals,
     const int32_t objectAngles[3], const int32_t cameraAngles[3],
     double translationX, double translationY, double translationZ,
     double normalUvBiasU, double normalUvBiasV) {
@@ -73,7 +73,9 @@ bool transformVoodkaSceneVerticesDouble(
         sourceStrideBytes > 4096 || (sourceStrideBytes & 1u) != 0 ||
         !std::isfinite(translationX) || !std::isfinite(translationY) ||
         !std::isfinite(translationZ) ||
-        ((sourceNormals == nullptr) != (normalUv0 == nullptr)) ||
+        ((sourceNormals == nullptr) !=
+         (normalUv0 == nullptr && cameraNormals == nullptr)) ||
+        (cameraNormals && !sourceNormals) ||
         (normalUv0 && (!std::isfinite(normalUvBiasU) ||
                        !std::isfinite(normalUvBiasV))))
         return false;
@@ -135,6 +137,29 @@ bool transformVoodkaSceneVerticesDouble(
             normalUv0[i * 2 + 1] = normalUvBiasV + normalY;
             if (!std::isfinite(normalUv0[i * 2 + 0]) ||
                 !std::isfinite(normalUv0[i * 2 + 1]))
+                return false;
+        }
+        if (cameraNormals) {
+            const auto* normal = reinterpret_cast<const int16_t*>(
+                normalBytes + i * sourceStrideBytes);
+            double objectNormalX = 0.0;
+            double objectNormalY = 0.0;
+            double objectNormalZ = 0.0;
+            multiplyMatrixVector(objectMatrix, normal[0], normal[1],
+                                 normal[2], objectNormalX, objectNormalY,
+                                 objectNormalZ);
+            double cameraNormalX = 0.0;
+            double cameraNormalY = 0.0;
+            double cameraNormalZ = 0.0;
+            multiplyMatrixVector(cameraMatrix, objectNormalX, objectNormalY,
+                                 objectNormalZ, cameraNormalX,
+                                 cameraNormalY, cameraNormalZ);
+            cameraNormals[i * 3 + 0] = cameraNormalX;
+            cameraNormals[i * 3 + 1] = cameraNormalY;
+            cameraNormals[i * 3 + 2] = cameraNormalZ;
+            if (!std::isfinite(cameraNormalX) ||
+                !std::isfinite(cameraNormalY) ||
+                !std::isfinite(cameraNormalZ))
                 return false;
         }
     }

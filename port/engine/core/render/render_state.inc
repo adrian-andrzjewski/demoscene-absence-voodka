@@ -261,9 +261,31 @@
 %define ECV2_UV1_U                             40
 %define ECV2_UV1_V                             48
 
+%define ECT_V3_SIZE                           256
+%define ECT_V3_VERSION                          3
+%define ECT3_SIZE                               0
+%define ECT3_VERSION                            4
+%define ECT3_FLAGS                              8
+%define ECT3_RESERVED                          12
+%define ECT3_VERTEX0                            16
+%define ECT3_VERTEX1                            96
+%define ECT3_VERTEX2                           176
+%define ECV3_CAMERA_X                           0
+%define ECV3_CAMERA_Y                           8
+%define ECV3_CAMERA_Z                          16
+%define ECV3_UV0_U                             24
+%define ECV3_UV0_V                             32
+%define ECV3_UV1_U                             40
+%define ECV3_UV1_V                             48
+%define ECV3_NORMAL_X                          56
+%define ECV3_NORMAL_Y                          64
+%define ECV3_NORMAL_Z                          72
+
 ; Versioned source-space scene transform request; outputs use double lanes.
 %define EST_V1_SIZE                           120
 %define EST_V1_VERSION                          1
+%define EST_V2_SIZE                           128
+%define EST_V2_VERSION                          2
 %define EST_SIZE                                0
 %define EST_VERSION                             4
 %define EST_SCENE_ID                            8
@@ -271,6 +293,7 @@
 %define EST_SOURCE_STRIDE                      16
 %define EST_FLAGS                              20
 %define EST_FLAG_NORMAL_UV0                     1
+%define EST_FLAG_CAMERA_NORMALS                 2
 %define EST_SOURCE_POSITIONS                   24
 %define EST_CAMERA_POSITIONS                   32
 %define EST_SOURCE_NORMALS                     40
@@ -286,6 +309,7 @@
 %define EST_TRANSLATION_Z                      96
 %define EST_NORMAL_UV_BIAS_U                  104
 %define EST_NORMAL_UV_BIAS_V                  112
+%define EST_CAMERA_NORMALS                    120
 
 ; P1 textured head triangle/material submission state.
 %define RWS_P1                              123392
@@ -302,8 +326,8 @@
 %define P3_MATERIAL                         64
 %define P3_CAMERA_PROFILE                   192
 %define P3_CAMERA_INPUT                     272
-%define P3_INPUT_MODE                       456
-%define P3_FLOAT_TRANSFORM                  460
+%define P3_INPUT_MODE                       528
+%define P3_FLOAT_TRANSFORM                  532
 %define P3_DX1                              112
 %define P3_DY1                              116
 %define P3_DX2                              120

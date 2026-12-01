@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <string>
@@ -85,6 +86,44 @@ bool testFloatingSceneTransformAndCameraInput() {
                    std::abs(normalUv[1] - 8.5) < 1.0e-10,
                "floating scene transform",
                "Euler pose, fractional translation, or normal UV precision changed"))
+        return false;
+
+    std::array<double, 6> cameraNormals{};
+    VoodkaEnhancedSceneTransformInputV2 transformV2{};
+    transformV2.struct_size = sizeof(transformV2);
+    transformV2.version = VK_ENHANCED_SCENE_TRANSFORM_VERSION_2;
+    transformV2.scene_id = transform.scene_id;
+    transformV2.vertex_count = transform.vertex_count;
+    transformV2.source_stride_bytes = transform.source_stride_bytes;
+    transformV2.flags =
+        VK_ENHANCED_SCENE_TRANSFORM_FLAG_NORMAL_UV0 |
+        VK_ENHANCED_SCENE_TRANSFORM_FLAG_CAMERA_NORMALS;
+    transformV2.source_positions = transform.source_positions;
+    transformV2.camera_positions = transform.camera_positions;
+    transformV2.source_normals = transform.source_normals;
+    transformV2.normal_uv0 = transform.normal_uv0;
+    std::copy(std::begin(transform.object_angle),
+              std::end(transform.object_angle),
+              std::begin(transformV2.object_angle));
+    std::copy(std::begin(transform.camera_angle),
+              std::end(transform.camera_angle),
+              std::begin(transformV2.camera_angle));
+    transformV2.translation_x = transform.translation_x;
+    transformV2.translation_y = transform.translation_y;
+    transformV2.translation_z = transform.translation_z;
+    transformV2.normal_uv_bias_u = transform.normal_uv_bias_u;
+    transformV2.normal_uv_bias_v = transform.normal_uv_bias_v;
+    transformV2.camera_normals = cameraNormals.data();
+    if (!check(vk_enhanced_transform_scene_vertices_v2(&transformV2) != 0 &&
+                   std::abs(cameraNormals[0]) < 1.0e-10 &&
+                   std::abs(cameraNormals[1] - 100.0) < 1.0e-10 &&
+                   std::abs(cameraNormals[2]) < 1.0e-10 &&
+                   std::abs(cameraNormals[3] + 100.0) < 1.0e-10 &&
+                   std::abs(cameraNormals[4]) < 1.0e-10 &&
+                   std::abs(cameraNormals[5]) < 1.0e-10 &&
+                   normalUv[1] == 8.5,
+               "camera-space smooth-normal transform",
+               "camera normals did not use the position rotation while the UV convention stayed intact"))
         return false;
 
     const std::array<int16_t, 3> p4Position{{0, 0, 3666}};
@@ -1878,16 +1917,19 @@ bool testP2ProductionLightingProfileRouting() {
     cameraTriangle.material_index = 0;
     cameraTriangle.draw_sequence = 17;
     cameraTriangle.flags = 1;
-    VoodkaEnhancedCameraTriangleInputV2 cameraTriangleInput{};
+    VoodkaEnhancedCameraTriangleInputV3 cameraTriangleInput{};
     cameraTriangleInput.struct_size = sizeof(cameraTriangleInput);
-    cameraTriangleInput.version = VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2;
+    cameraTriangleInput.version = VK_ENHANCED_CAMERA_TRIANGLE_VERSION_3;
     cameraTriangleInput.vertex[0] = {-40.0, -20.0, 100.0,
-                                     128.0, 100.0, 0.0, 0.0};
+                                     128.0, 100.0, 0.0, 0.0,
+                                     0.0, 0.0, -1.0};
     cameraTriangleInput.vertex[1] = {40.0, -20.0, 100.0,
-                                     128.0, 100.0, 0.0, 0.0};
+                                     128.0, 100.0, 0.0, 0.0,
+                                     0.8, 0.0, -0.6};
     cameraTriangleInput.vertex[2] = {0.0, 40.0, 100.0,
-                                     128.0, 100.0, 0.0, 0.0};
-    vk_enhanced_submit_camera_triangle_v2(
+                                     128.0, 100.0, 0.0, 0.0,
+                                     0.0, 0.8, -0.6};
+    vk_enhanced_submit_camera_triangle_v3(
         surface.worker.get(), &cameraTriangle, &cameraMaterial,
         &cameraTriangleInput);
     frameReset.end();
@@ -1902,7 +1944,10 @@ bool testP2ProductionLightingProfileRouting() {
         vk_enhanced_get_last_stats(&cameraLightingStats) != 0;
     if (!(cameraSampleRead && cameraLightingSample.valid == 1 &&
           std::abs(cameraLightingSample.position_world_m[2] - 0.1f) <
-              1.0e-5f && cameraLightingSample.normal_world[2] < -0.999f &&
+              1.0e-5f && cameraLightingSample.normal_world[0] > 0.25f &&
+          cameraLightingSample.normal_world[1] > 0.25f &&
+          cameraLightingSample.normal_world[2] > -0.95f &&
+          cameraLightingSample.normal_world[2] < -0.8f &&
           cameraRadianceRead && cameraLightingRadiance.valid == 1 &&
           cameraLightingRadiance.radiance_linear_rgb[0] > 0.0f &&
           cameraStatsRead && cameraLightingStats.primitive_count == 1 &&
@@ -1928,7 +1973,10 @@ bool testP2ProductionLightingProfileRouting() {
     if (!check(cameraSampleRead && cameraLightingSample.valid == 1 &&
                    std::abs(cameraLightingSample.position_world_m[2] -
                             0.1f) < 1.0e-5f &&
-                   cameraLightingSample.normal_world[2] < -0.999f &&
+                   cameraLightingSample.normal_world[0] > 0.25f &&
+                   cameraLightingSample.normal_world[1] > 0.25f &&
+                   cameraLightingSample.normal_world[2] > -0.95f &&
+                   cameraLightingSample.normal_world[2] < -0.8f &&
                    cameraRadianceRead && cameraLightingRadiance.valid == 1 &&
                    cameraLightingRadiance.radiance_linear_rgb[0] > 0.0f &&
                    cameraStatsRead && cameraLightingStats.primitive_count == 1 &&

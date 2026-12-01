@@ -57,7 +57,7 @@ void buildVoodkaSceneEulerMatrix1024(const int32_t angles[3], double matrix[9]);
 bool transformVoodkaSceneVerticesDouble(
     const int16_t* sourcePositions, size_t sourceStrideBytes,
     size_t vertexCount, const int16_t* sourceNormals,
-    double* cameraPositions, double* normalUv0,
+    double* cameraPositions, double* normalUv0, double* cameraNormals,
     const int32_t objectAngles[3], const int32_t cameraAngles[3],
     double translationX, double translationY, double translationZ,
     double normalUvBiasU, double normalUvBiasV);

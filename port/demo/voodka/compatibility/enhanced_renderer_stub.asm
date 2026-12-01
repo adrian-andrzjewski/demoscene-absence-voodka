@@ -71,6 +71,11 @@ vk_enhanced_transform_scene_vertices_v1:
         xor     eax, eax
         ret
 
+global vk_enhanced_transform_scene_vertices_v2
+vk_enhanced_transform_scene_vertices_v2:
+        xor     eax, eax
+        ret
+
 global vk_enhanced_begin_scene_input_frame_v1
 vk_enhanced_begin_scene_input_frame_v1:
         xor     eax, eax
@@ -145,6 +150,10 @@ vk_enhanced_submit_camera_triangle_v1:
 
 global vk_enhanced_submit_camera_triangle_v2
 vk_enhanced_submit_camera_triangle_v2:
+        ret
+
+global vk_enhanced_submit_camera_triangle_v3
+vk_enhanced_submit_camera_triangle_v3:
         ret
 
 global vk_enhanced_submit_point

@@ -1654,11 +1654,50 @@ public:
         return sceneGeometry::transformVoodkaSceneVerticesDouble(
                    input->source_positions, input->source_stride_bytes,
                    input->vertex_count, input->source_normals,
-                   input->camera_positions, input->normal_uv0,
+                   input->camera_positions, input->normal_uv0, nullptr,
                    input->object_angle, input->camera_angle,
                    input->translation_x, input->translation_y,
                    input->translation_z, input->normal_uv_bias_u,
                    input->normal_uv_bias_v);
+    }
+
+    int transformSceneVerticesV2(
+        const VoodkaEnhancedSceneTransformInputV2* input) {
+        if (sceneInputMode_ != VK_ENHANCED_SCENE_INPUT_MODE_CAMERA ||
+            sceneTransformMode_ != VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING ||
+            options_.renderer != VK_ENHANCED_RENDERER_TILED || activeFrame_)
+            return 0;
+        const uint32_t allowedFlags =
+            VK_ENHANCED_SCENE_TRANSFORM_FLAG_NORMAL_UV0 |
+            VK_ENHANCED_SCENE_TRANSFORM_FLAG_CAMERA_NORMALS;
+        if (!input || input->struct_size !=
+                          sizeof(VoodkaEnhancedSceneTransformInputV2) ||
+            input->version != VK_ENHANCED_SCENE_TRANSFORM_VERSION_2 ||
+            (input->scene_id != VK_RENDER_SCENE_P1 &&
+             input->scene_id != VK_RENDER_SCENE_P3 &&
+             input->scene_id != VK_RENDER_SCENE_P4 &&
+             input->scene_id != VK_RENDER_SCENE_P8) ||
+            input->vertex_count == 0 || input->vertex_count > 65536 ||
+            input->source_stride_bytes < 3 * sizeof(int16_t) ||
+            input->source_stride_bytes > 4096 ||
+            (input->source_stride_bytes & 1u) != 0 ||
+            (input->flags & ~allowedFlags) != 0 ||
+            !input->source_positions || !input->camera_positions ||
+            ((input->flags & VK_ENHANCED_SCENE_TRANSFORM_FLAG_NORMAL_UV0) !=
+             0) != (input->normal_uv0 != nullptr) ||
+            ((input->flags &
+              VK_ENHANCED_SCENE_TRANSFORM_FLAG_CAMERA_NORMALS) != 0) !=
+                (input->camera_normals != nullptr) ||
+            ((input->flags != 0) != (input->source_normals != nullptr)))
+            return 0;
+        return sceneGeometry::transformVoodkaSceneVerticesDouble(
+                   input->source_positions, input->source_stride_bytes,
+                   input->vertex_count, input->source_normals,
+                   input->camera_positions, input->normal_uv0,
+                   input->camera_normals, input->object_angle,
+                   input->camera_angle, input->translation_x,
+                   input->translation_y, input->translation_z,
+                   input->normal_uv_bias_u, input->normal_uv_bias_v);
     }
 
     int beginSceneInputFrameV1(
@@ -4042,6 +4081,46 @@ public:
         const VoodkaRenderTriangle* exactTriangle,
         const VoodkaRenderMaterial* material,
         const VoodkaEnhancedCameraTriangleInputV2* input) {
+        submitCameraTriangleCameraInput(
+            worker, exactTriangle, material, input, nullptr);
+    }
+
+    void submitCameraTriangleV3(
+        VoodkaRenderWorkerContext* worker,
+        const VoodkaRenderTriangle* exactTriangle,
+        const VoodkaRenderMaterial* material,
+        const VoodkaEnhancedCameraTriangleInputV3* input) {
+        VoodkaEnhancedCameraTriangleInputV2 rasterInput{};
+        if (input) {
+            rasterInput.struct_size = sizeof(rasterInput);
+            rasterInput.version = VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2;
+            rasterInput.flags = input->flags;
+            rasterInput.reserved = input->reserved;
+            for (size_t corner = 0; corner < 3; ++corner) {
+                const VoodkaEnhancedCameraVertexInputV3& source =
+                    input->vertex[corner];
+                VoodkaEnhancedCameraVertexInputV2& target =
+                    rasterInput.vertex[corner];
+                target.camera_x = source.camera_x;
+                target.camera_y = source.camera_y;
+                target.camera_z = source.camera_z;
+                target.uv0_u = source.uv0_u;
+                target.uv0_v = source.uv0_v;
+                target.uv1_u = source.uv1_u;
+                target.uv1_v = source.uv1_v;
+            }
+        }
+        submitCameraTriangleCameraInput(
+            worker, exactTriangle, material, input ? &rasterInput : nullptr,
+            input);
+    }
+
+    void submitCameraTriangleCameraInput(
+        VoodkaRenderWorkerContext* worker,
+        const VoodkaRenderTriangle* exactTriangle,
+        const VoodkaRenderMaterial* material,
+        const VoodkaEnhancedCameraTriangleInputV2* input,
+        const VoodkaEnhancedCameraTriangleInputV3* smoothInput) {
         if (!cameraProjectionActive_) {
             submitProjectedTriangleV1(worker, exactTriangle, material);
             return;
@@ -4065,11 +4144,28 @@ public:
             input->version == VK_ENHANCED_CAMERA_TRIANGLE_VERSION_2 &&
             input->flags == 0 && input->reserved == 0 &&
             cameraProjectionProfile_.scene_id ==
-                projectedSceneProfile_->scene_id;
+                projectedSceneProfile_->scene_id &&
+            (!smoothInput ||
+             (smoothInput->struct_size ==
+                  sizeof(VoodkaEnhancedCameraTriangleInputV3) &&
+              smoothInput->version == VK_ENHANCED_CAMERA_TRIANGLE_VERSION_3 &&
+              smoothInput->flags == 0 && smoothInput->reserved == 0));
         if (!validInput) {
             fallbackAll();
             drawExact(command);
             return;
+        }
+        if (smoothInput) {
+            for (const VoodkaEnhancedCameraVertexInputV3& vertex :
+                 smoothInput->vertex) {
+                if (!std::isfinite(vertex.normal_camera_x) ||
+                    !std::isfinite(vertex.normal_camera_y) ||
+                    !std::isfinite(vertex.normal_camera_z)) {
+                    fallbackAll();
+                    drawExact(command);
+                    return;
+                }
+            }
         }
 
         const uint32_t materialIndex = exactTriangle->material_index;
@@ -4114,7 +4210,8 @@ public:
             LightingCommandInput lightingCommand{};
             uint32_t lightingInputIndex = kNoLightingInput;
             if (!buildCameraSourceLightingCommandV1(
-                    *exactTriangle, *input, lightingCommand) ||
+                    *exactTriangle, *input, lightingCommand,
+                    smoothInput ? smoothInput->vertex : nullptr) ||
                 !appendLightingCommandInput(lightingCommand,
                                             lightingInputIndex)) {
                 fallbackAll();
@@ -4129,7 +4226,8 @@ public:
     bool buildCameraSourceLightingCommandV1(
         const VoodkaRenderTriangle& exactTriangle,
         const VoodkaEnhancedCameraTriangleInputV2& input,
-        LightingCommandInput& output) const {
+        LightingCommandInput& output,
+        const VoodkaEnhancedCameraVertexInputV3* smoothInput = nullptr) const {
         if (!lightingFrameActive_ || cameraGeometryLightingFrameId_ == 0 ||
             exactTriangle.material_index >= lightingMaterials_.size() ||
             !(cameraDepthScaleToMeters_ > 0.0) ||
@@ -4208,9 +4306,36 @@ public:
             for (double& component : normal) component = -component;
         }
         for (double& component : normal) component /= normalLength;
-        for (VoodkaEnhancedLightingVertexV1& vertex : triangle.vertex) {
+        for (size_t corner = 0; corner < 3; ++corner) {
+            VoodkaEnhancedLightingVertexV1& vertex = triangle.vertex[corner];
+            double shadingNormal[3]{normal[0], normal[1], normal[2]};
+            if (smoothInput) {
+                const VoodkaEnhancedCameraVertexInputV3& source =
+                    smoothInput[corner];
+                shadingNormal[0] = source.normal_camera_x;
+                shadingNormal[1] = source.normal_camera_y;
+                shadingNormal[2] = source.normal_camera_z;
+                const double shadingLength = std::hypot(
+                    shadingNormal[0], shadingNormal[1], shadingNormal[2]);
+                if (std::isfinite(shadingLength) && shadingLength > 0.0) {
+                    for (double& component : shadingNormal)
+                        component /= shadingLength;
+                    const double hemisphere =
+                        shadingNormal[0] * normal[0] +
+                        shadingNormal[1] * normal[1] +
+                        shadingNormal[2] * normal[2];
+                    if (hemisphere < 0.0) {
+                        for (double& component : shadingNormal)
+                            component = -component;
+                    }
+                } else {
+                    for (size_t axis = 0; axis < 3; ++axis)
+                        shadingNormal[axis] = normal[axis];
+                }
+            }
             for (size_t axis = 0; axis < 3; ++axis)
-                vertex.normal_world[axis] = static_cast<float>(normal[axis]);
+                vertex.normal_world[axis] =
+                    static_cast<float>(shadingNormal[axis]);
         }
         return vk_enhanced_lighting_validate_triangle_v1(
                    &triangle,
@@ -13372,6 +13497,11 @@ extern "C" int vk_enhanced_transform_scene_vertices_v1(
     return g_renderer.transformSceneVerticesV1(input);
 }
 
+extern "C" int vk_enhanced_transform_scene_vertices_v2(
+    const VoodkaEnhancedSceneTransformInputV2* input) {
+    return g_renderer.transformSceneVerticesV2(input);
+}
+
 extern "C" int vk_enhanced_begin_scene_input_frame_v1(
     VoodkaRenderFrameContext* frame, VoodkaRenderWorkerContext* worker,
     const VoodkaEnhancedCameraProjectionV1* projection) {
@@ -13400,6 +13530,15 @@ extern "C" void vk_enhanced_submit_camera_triangle_v2(
     const VoodkaRenderMaterial* material,
     const VoodkaEnhancedCameraTriangleInputV2* input) {
     g_renderer.submitCameraTriangleV2(
+        worker, exactTriangle, material, input);
+}
+
+extern "C" void vk_enhanced_submit_camera_triangle_v3(
+    VoodkaRenderWorkerContext* worker,
+    const VoodkaRenderTriangle* exactTriangle,
+    const VoodkaRenderMaterial* material,
+    const VoodkaEnhancedCameraTriangleInputV3* input) {
+    g_renderer.submitCameraTriangleV3(
         worker, exactTriangle, material, input);
 }
 

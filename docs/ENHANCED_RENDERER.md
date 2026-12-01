@@ -246,8 +246,9 @@ Use the same opt-in profile for every 3D mesh scene:
 ```
 
 The profile dispatches P1/P3/P4/P8 camera-space triangles through a linear-HDR
-metallic-roughness resolve with a camera-coincident point source, ambient fill,
-and flat geometric face normals. Those legacy camera inputs have no calibrated
+metallic-roughness resolve with a camera-coincident point source and ambient
+fill. P3 submits transformed smooth per-vertex shading normals; P1/P4/P8 use
+flat geometric face normals. Those legacy camera inputs have no calibrated
 metric scale, so the preview uses the named conversion of 1,000 source units
 per meter. Its current art-directed camera source uses 4 W/sr intensity, a
 2 W/m² ambient fill, a smooth range equal to the camera far plane (262.144 m
@@ -303,7 +304,7 @@ validator correction are recorded in
 |---|---|---|---|
 | [P1, oko + szklo](../port/demo/voodka/scenes/p1/eye_glass_scene.asm) | Double camera triangles use shared clipping/projection and tiled rasterization. The original integer transform, face sort, culling, and logo/palette timing still run for scene decisions and recovery. | Texture is 256x200; V2 UVs come from `attr0` (authored 8.8 promoted to double); inherited nearest/bilinear filtering and palette-aware resolve apply. | Enhanced mode defaults to `camera-source-preview`, using a flat geometric normal, ambient fill, and camera-coincident point source. `--lighting-profile=disabled` keeps the indexed palette path. | If adapter setup fails, P1 uses `vk_tm_face`. Later collection or bounded-storage failure replays copied triangles through the scene's exact callback into the untouched indexed target. |
 | [P2, swiatynia city](../port/demo/voodka/scenes/p2/temple_city_scene.asm) | Native enhanced VR-world geometry. Uses conservative exact tile rejection; scene water, picture, and palette passes retain their scheduled order. | World adapter uses configured filter, output, and depth policy. | Enhanced mode's `camera-source-preview` default submits PBR materials for world texture slots 1–4, cool ambient fill, and a dynamic camera-position point light. `p2-daylight-preview` remains selectable. Opaque on-axis shadow queries are disabled as redundant with camera visibility. Water and legacy environment slots remain unlit; `disabled` retains historical palette shading. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
-| [P3, tunel + wygibasy](../port/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm) | Double camera triangles use common clipping/projection by default. Original transform, tunnel lookup, rolling-screen copy, sorting, and culling remain for scene decisions and recovery. `--enhanced-transform=legacy` keeps the old transform; `projected` selects the prior input route. | `attr1` feeds the 256x152 `map`; `attr0` feeds the 256x200 `lgmap`; V2 carries both UV lanes as double (authored 8.8 promoted). The exact face swaps the packed 8.8 U/V words before building the row-major texel index `V * 256 + U`; enhanced sampling uses the original U/V lanes without transposition. Raw 8-bit indices are summed modulo 256. Both channels use nearest sampling so filtering cannot change index arithmetic. | Enhanced mode defaults to `camera-source-preview`, which lights the resolved surface with flat geometric normals and retains the indexed tunnel beneath uncovered pixels. `--lighting-profile=disabled` retains the modulo-256 palette-index material. | Setup failure keeps P3's exact dual-map face routine. Later failure replays immutable command copies through its worker-scratch exact callback. |
+| [P3, tunel + wygibasy](../port/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm) | Double camera triangles use common clipping/projection by default. Original transform, tunnel lookup, rolling-screen copy, sorting, and culling remain for scene decisions and recovery. `--enhanced-transform=legacy` keeps the old transform; `projected` selects the prior input route. | `attr1` feeds the 256x152 `map`; `attr0` feeds the 256x200 `lgmap`; V3 carries both double UV lanes and camera-space shading normals. The exact face swaps the packed 8.8 U/V words before building the row-major texel index `V * 256 + U`; enhanced sampling uses the original U/V lanes without transposition. Raw 8-bit indices are summed modulo 256. Both channels use nearest sampling so filtering cannot change index arithmetic. | Enhanced mode defaults to `camera-source-preview`, which lights the resolved surface with perspective-correct interpolated smooth vertex normals and retains the indexed tunnel beneath uncovered pixels. `--lighting-profile=disabled` retains the modulo-256 palette-index material. | Setup failure keeps P3's exact dual-map face routine. Later failure replays immutable command copies through its worker-scratch exact callback. |
 | [P4, processorek Nevosolek](../port/demo/voodka/scenes/p4/processor_showcase_scene.asm) | Double camera triangles use common clipping/projection by default. The shared transform uses the source `ENGINE.ASM`/P4 `prep_rot1/2` coefficient sign; original mesh preparation, depth sort, visibility, logo, and outro still run. `legacy` and `projected` preserve the earlier routes. | Four material selectors describe one 256x172 texture and three 256x200 textures. V2 UVs use `attr0`; normal-derived UVs can be double; each material applies its face palette-index offset. | Enhanced mode defaults to `camera-source-preview`, using flat geometric normals on the resolved surface; historical normal-derived environment lookups remain scene effects. `disabled` restores unlit indexed output. | Setup failure uses the active exact P4 rasterizer. Later failure reconstructs its bounded draw record and replays commands through the exact callback. |
 | [P5, torus ustep village](../port/demo/voodka/scenes/p5/torus_village_scene.asm) | Native enhanced VR-world geometry. Uses conservative exact tile rejection. The torus, mirror bake, water polygon, ripple update, and palette passes retain scene order. | World adapter uses configured filter, output, and depth policy. | Enhanced mode's `camera-source-preview` default lights world texture slots 1–3 with an omnidirectional point source at the current camera position and ambient fill; `p5-camera-light-preview` remains selectable. Point shadow queries are disabled as redundant with camera visibility. Water and later slots remain unlit; `disabled` restores palette output. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
 | [P6, gratki](../port/demo/voodka/scenes/p6/bump_mapped_face_scene.asm) | Indexed bump-map effect; it has no 3D geometry. | Scene-owned lookup, index banks, and palette timing remain unchanged. | Indexed effect; no BRDF, light, or shadow pass. | Indexed compatibility presentation keeps the completed indexed frame if conversion or RGBA output is unavailable. |
@@ -328,9 +329,12 @@ metadata/audio endpoints and no fallback or audio underrun. Its visual
 appearance remains under review even though the timeline and fallback checks
 pass.
 
-P1/P3/P4/P8 camera input carries double camera XYZ and double UV lanes in a
-versioned V2 triangle contract. In the default `floating` mode, a shared batch
-helper builds the current scene's 1024-unit Euler matrices with double
+P1/P4/P8 camera input uses the V2 triangle contract with double camera XYZ and
+double UV lanes. P3 uses V3, which appends three camera-space normal components
+per vertex. The versioned scene-transform V2 request computes those normals
+with the same object-then-camera rotation as positions while preserving P3's
+existing normal-derived UV convention. In the default `floating` mode, a shared
+batch helper builds the current scene's 1024-unit Euler matrices with double
 coefficients and transforms signed 16-bit model positions before applying the
 scene translation. The scene still computes its original integer transformed
 and projected records for culling, ordering, other scene logic, and exact
@@ -338,6 +342,14 @@ fallback, so the enhanced path currently adds floating work alongside legacy
 work. Euler input remains integer 1/1024-turn units and source vertices remain
 int16; authored UV lanes are promoted from 8.8 without adding source detail.
 P4/P8 normal-derived UV paths can be computed from source normals in double.
+
+The P3 V3 normal lane is perspective-correctly interpolated and normalized at
+the lighting sample. Invalid/zero normals fall back to the geometric face
+normal, and valid normals are kept in the geometric face hemisphere. This
+changes only the enhanced P3 lighting input; exact texture addressing and
+palette-index arithmetic remain unchanged. The V2 transform and V3 triangle
+layouts are checked by renderer contract tests; see
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` Â§12.44](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1244-l15-p3-smooth-normal-input-and-current-build-capture-2026-12-01).
 
 Each per-frame camera profile maps the scene's depth convention into positive
 view depth. The shared double-precision clipper applies near, far, left,
