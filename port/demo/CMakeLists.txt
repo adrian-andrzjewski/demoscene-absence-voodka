@@ -70,6 +70,7 @@ set(VOODKA_DEMO_ASM
     ../demo/voodka/scenes/shared_vr/object_rasterizer.asm
     ../demo/voodka/scenes/shared_vr/vr_world_render_loop.asm
     ../demo/voodka/scenes/shared_water/water_state.asm
+    ../demo/voodka/scenes/shared_vr/exact_scene_callbacks.asm
     ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p1/eye_glass_scene.asm
     ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/temple_city_scene.asm
     ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p3/tunnel_wiggles_scene.asm
@@ -250,6 +251,10 @@ set_source_files_properties(
     ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/torus_village_scene.asm
     ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p7/water_ripple_scene.asm PROPERTIES
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/engine/core/render/water_ripple_step.inc")
+set_source_files_properties(
+    ../demo/voodka/scenes/shared_vr/exact_scene_callbacks.asm
+    PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/engine/core/render/render_state.inc")
 set_property(SOURCE
     ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p2/temple_city_scene.asm
     ${CMAKE_SOURCE_DIR}/demo/voodka/scenes/p5/torus_village_scene.asm

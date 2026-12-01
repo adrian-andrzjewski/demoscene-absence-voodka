@@ -552,6 +552,17 @@ add_test(NAME enhanced_renderer.unit COMMAND enhanced_renderer_selftest --serial
 add_test(NAME enhanced_renderer.parallel
     COMMAND enhanced_renderer_selftest --parallel)
 
+# Exercise the exact production P1/P3/P4/P8 palette-replay callbacks. The
+# callback module is linked directly with observation stubs at the raster
+# boundary, keeping unrelated scene entrypoints out of this ABI test.
+add_executable(scene_exact_callback_selftest
+    tools/validate/scene_exact_callback_selftest.cpp
+    demo/voodka/scenes/shared_vr/exact_scene_callbacks.asm)
+target_include_directories(scene_exact_callback_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+add_test(NAME renderer.scene_exact_callback_abi
+    COMMAND scene_exact_callback_selftest)
+
 # Independent high-sample geometry oracle and ownership fixtures for AA work.
 add_executable(aa_geometry_selftest
     tools/validate/aa_geometry_selftest.cpp
@@ -2656,6 +2667,7 @@ set(VOODKA_UNIT_TESTS
     software_sprite_compositor.unit
     demo.timeline_modpos_read_trace
     enhanced_renderer.unit
+    renderer.scene_exact_callback_abi
     enhanced_renderer.geometry_quality
     enhanced_renderer.post_filter
     vprep.crosscheck

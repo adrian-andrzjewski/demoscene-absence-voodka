@@ -1369,39 +1369,6 @@ section .data
 
 section .text
 
-; Exact replay adapter for the shared projected-triangle renderer. The source
-; rasterizer sorts and mutates triangle vertices, so replay from worker-owned
-; copies rather than the immutable renderer command.
-global vk_p3_draw_triangle
-vk_p3_draw_triangle:
-        push    rbp
-        mov     rbp, rsp
-        push    rbx
-        push    rsi
-        push    rdi
-        push    r12
-        sub     rsp, 0x20
-        mov     r12, rcx
-        lea     rdi, [r12 + RW_SCRATCH + RWS_P3 + P3_TRIANGLE]
-        mov     rsi, rdx
-        mov     ecx, RT_SIZE / 8
-        rep movsq
-        lea     rdi, [r12 + RW_SCRATCH + RWS_P3 + P3_MATERIAL]
-        mov     rsi, r8
-        mov     ecx, RM_SIZE / 8
-        rep movsq
-        mov     rcx, r12
-        lea     rdx, [r12 + RW_SCRATCH + RWS_P3 + P3_TRIANGLE]
-        lea     r8, [r12 + RW_SCRATCH + RWS_P3 + P3_MATERIAL]
-        call    face
-        add     rsp, 0x20
-        pop     r12
-        pop     rdi
-        pop     rsi
-        pop     rbx
-        pop     rbp
-        ret
-
 ; ---------------------------------------------------------------- face ------
 ; Dual-texture rasterizer. Port of tunel + wygibasy (P3)'s face with self-modifying steps ->
 ; explicit f_pstep/f_estep and resolved register bases.
@@ -1431,6 +1398,8 @@ vk_p3_draw_triangle:
 %define p3_mem       r15 + P3_MEM
 %define p3_f_pstep   r15 + P3_PSTEP
 %define p3_f_estep   r15 + P3_ESTEP
+global p3_exact_face_kernel
+p3_exact_face_kernel:
 face:
         push    rbp
         mov     rbp, rsp

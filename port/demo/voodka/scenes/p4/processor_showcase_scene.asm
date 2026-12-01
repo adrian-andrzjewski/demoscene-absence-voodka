@@ -2290,49 +2290,6 @@ show:
         pop     rbp
         ret
 
-; Exact replay adapter for renderer-owned projected mesh commands. Rebuild the
-; established P4 bridge record from immutable command storage in worker scratch.
-global vk_p4_draw_triangle
-vk_p4_draw_triangle:
-        push    rbp
-        mov     rbp, rsp
-        push    rbx
-        push    rsi
-        push    rdi
-        push    r12
-        push    r13
-        sub     rsp, 0x28
-        mov     r13, rcx
-        lea     r12, [r13 + RW_SCRATCH + RWS_P4]
-        lea     rdi, [r12 + P4_DRAW_ARGS]
-        mov     rsi, rdx
-        mov     ecx, 6
-        rep movsd
-        mov     rsi, rdx
-        add     rsi, RT_ATTR0
-        mov     ecx, 3
-        rep movsd
-        mov     rax, r8
-        mov     rax, [rax + RM_TEXTURE0]
-        mov     [r12 + P4_DRAW_ARGS + 40], rax
-        mov     rax, [r13 + RW_FRAME]
-        mov     rax, [rax + RF_CURRENT_TARGET]
-        mov     [r12 + P4_DRAW_ARGS + 48], rax
-        mov     rax, r8
-        mov     eax, [rax + RM_COLOR_OFFSET]
-        mov     [r12 + P4_DRAW_ARGS + 56], eax
-        lea     rcx, [r12 + P4_DRAW_ARGS]
-        call    vk_processorek_nevosolek_draw_triangle
-        add     rsp, 0x28
-        pop     r13
-        pop     r12
-        pop     rdi
-        pop     rsi
-        pop     rbx
-        pop     rbp
-        ret
-
-
 ; ================================================================ show_logo
 ; Scroll a 64x50 logo frame (from the arena logo buffer + sun_step*3200) at
 ; screen (4,255). sun_step advances by frames/2 * ciota.

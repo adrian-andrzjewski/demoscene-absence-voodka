@@ -822,40 +822,6 @@ p_calc:
         pop     rbp
         ret
 
-; ------------------------------------------------------------------ show ----
-; Exact replay adapter used when a projected enhanced frame cannot complete.
-; The shared renderer retains immutable command records, so copy each one into
-; the scene's worker scratch before invoking the mutating legacy scan converter.
-global vk_p1_draw_triangle
-vk_p1_draw_triangle:
-        push    rbp
-        mov     rbp, rsp
-        push    rbx
-        push    rsi
-        push    rdi
-        push    r12
-        sub     rsp, 0x20
-        mov     r12, rcx
-        lea     rdi, [r12 + RW_SCRATCH + RWS_P1]
-        mov     rsi, rdx
-        mov     ecx, RT_SIZE / 8
-        rep movsq
-        lea     rdi, [r12 + RW_SCRATCH + RWS_P1 + P1_MATERIAL]
-        mov     rsi, r8
-        mov     ecx, RM_SIZE / 8
-        rep movsq
-        mov     rcx, r12
-        lea     rdx, [r12 + RW_SCRATCH + RWS_P1]
-        lea     r8, [r12 + RW_SCRATCH + RWS_P1 + P1_MATERIAL]
-        call    vk_tm_face
-        add     rsp, 0x20
-        pop     r12
-        pop     rdi
-        pop     rsi
-        pop     rbx
-        pop     rbp
-        ret
-
 show:
         push    rbp
         mov     rbp, rsp

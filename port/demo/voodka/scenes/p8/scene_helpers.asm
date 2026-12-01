@@ -741,6 +741,8 @@ mov     eax, dword [r11 + rbx*2]
 ; come from the worker context. Uses bp (16-bit) as span counter, si = texel step (16.16),
 ; di = screen offset, cx = col like the original TASM.
 ; Texture and destination pointers are resolved once for each face.
+global p8_exact_face_kernel
+p8_exact_face_kernel:
 face:
         push    rbp
         push    rbx
@@ -938,43 +940,6 @@ face:
         jne     .draw_2
         add     rsp, 0x20
         pop     r13
-        pop     r12
-        pop     rdi
-        pop     rsi
-        pop     rbx
-        pop     rbp
-        ret
-
-; Exact replay adapter for immutable renderer commands. The face kernel mutates
-; its triangle during edge setup, so stage records in the worker's P8 workspace.
-global vk_p8_draw_triangle
-vk_p8_draw_triangle:
-        push    rbp
-        mov     rbp, rsp
-        push    rbx
-        push    rsi
-        push    rdi
-        push    r12
-        push    r14
-        push    r15
-        sub     rsp, 0x20
-        mov     r12, rcx
-        lea     rdi, [r12 + RW_SCRATCH + RWS_P8 + P8_TRIANGLE]
-        mov     rsi, rdx
-        mov     ecx, RT_SIZE / 8
-        rep movsq
-        lea     rdi, [r12 + RW_SCRATCH + RWS_P8 + P8_MATERIAL]
-        mov     rsi, r8
-        mov     ecx, RM_SIZE / 8
-        rep movsq
-        mov     rax, [r12 + RW_FRAME]
-        mov     [r12 + RW_SCRATCH + RWS_P8 + P8_FRAME], rax
-        mov     [r12 + RW_SCRATCH + RWS_P8 + P8_WORKER], r12
-        lea     rbp, [r12 + RW_SCRATCH + RWS_P8]
-        call    face
-        add     rsp, 0x20
-        pop     r15
-        pop     r14
         pop     r12
         pop     rdi
         pop     rsi
