@@ -13,17 +13,21 @@ constexpr uint32_t kActionHardShadows = 1u << 0;
 constexpr uint32_t kActionReducedGtao = 1u << 1;
 constexpr uint32_t kActionForwardPlus = 1u << 2;
 constexpr uint32_t kActionLowerRasterScale = 1u << 3;
+constexpr uint32_t kActionLowerLightingRate = 1u << 4;
 constexpr uint32_t kSupportedActions = kActionHardShadows |
-    kActionReducedGtao | kActionForwardPlus | kActionLowerRasterScale;
+    kActionReducedGtao | kActionForwardPlus | kActionLowerLightingRate |
+    kActionLowerRasterScale;
 
 constexpr uint32_t kMemoryDisableTemporalHistory = 1u << 0;
 constexpr uint32_t kMemoryDisableGtao = 1u << 1;
 constexpr uint32_t kMemoryForwardPlus = 1u << 2;
 constexpr uint32_t kMemoryDisableAa = 1u << 3;
 constexpr uint32_t kMemoryLowerRasterScale = 1u << 4;
+constexpr uint32_t kMemoryDisableLightingRate = 1u << 5;
 constexpr uint32_t kMemorySupportedActions =
     kMemoryDisableTemporalHistory | kMemoryDisableGtao |
-    kMemoryForwardPlus | kMemoryDisableAa | kMemoryLowerRasterScale;
+    kMemoryForwardPlus | kMemoryDisableAa | kMemoryLowerRasterScale |
+    kMemoryDisableLightingRate;
 constexpr size_t kMaximumMemoryCandidates = 6;
 
 enum class TransitionReason : uint32_t {

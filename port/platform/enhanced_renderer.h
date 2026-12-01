@@ -86,15 +86,18 @@ enum {
     VK_ENHANCED_AA_FALLBACK_RENDER = 3,
     VK_ENHANCED_QUALITY_CONTROLLER_SETTINGS_VERSION_1 = 1,
     VK_ENHANCED_QUALITY_CONTROLLER_STATS_VERSION_1 = 1,
+    VK_ENHANCED_LIGHTING_RATE_STATS_VERSION_1 = 1,
     VK_ENHANCED_QUALITY_ACTION_HARD_SHADOWS = 1,
     VK_ENHANCED_QUALITY_ACTION_REDUCED_GTAO = 2,
     VK_ENHANCED_QUALITY_ACTION_FORWARD_PLUS = 4,
     VK_ENHANCED_QUALITY_ACTION_LOWER_RASTER_SCALE = 8,
+    VK_ENHANCED_QUALITY_ACTION_LOWER_LIGHTING_RATE = 16,
     VK_ENHANCED_QUALITY_MEMORY_DISABLE_TEMPORAL = 1,
     VK_ENHANCED_QUALITY_MEMORY_DISABLE_GTAO = 2,
     VK_ENHANCED_QUALITY_MEMORY_FORWARD_PLUS = 4,
     VK_ENHANCED_QUALITY_MEMORY_DISABLE_AA = 8,
     VK_ENHANCED_QUALITY_MEMORY_LOWER_RASTER_SCALE = 16,
+    VK_ENHANCED_QUALITY_MEMORY_DISABLE_LIGHTING_RATE = 32,
     VK_ENHANCED_QUALITY_FALLBACK_NONE = 0,
     VK_ENHANCED_QUALITY_FALLBACK_TEMPORAL_HISTORY = 1,
     VK_ENHANCED_QUALITY_FALLBACK_GTAO = 2,
@@ -102,6 +105,7 @@ enum {
     VK_ENHANCED_QUALITY_FALLBACK_MANDATORY_STORAGE = 4,
     VK_ENHANCED_QUALITY_FALLBACK_OPTIONAL_STORAGE = 5,
     VK_ENHANCED_QUALITY_FALLBACK_ALLOCATION = 6,
+    VK_ENHANCED_QUALITY_FALLBACK_LIGHTING_RATE_STORAGE = 7,
     VK_ENHANCED_TEXEL_INDEX8 = 1,
     VK_ENHANCED_TEXEL_RGB8 = 2,
     VK_ENHANCED_SAMPLER_FILTER_INHERIT = 0,
@@ -569,6 +573,19 @@ typedef struct VoodkaEnhancedQualityControllerStatsV1 {
     uint64_t reserved[2];
 } VoodkaEnhancedQualityControllerStatsV1;
 
+/* Diagnostic counts for one completed frame. They are collected only while
+ * renderer statistics are enabled. A coarse representative costs two
+ * lighting evaluations; reused samples cost none. */
+typedef struct VoodkaEnhancedLightingRateStatsV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t active;
+    uint32_t reserved;
+    uint64_t frame_id;
+    uint64_t lighting_evaluations;
+    uint64_t reused_samples;
+} VoodkaEnhancedLightingRateStatsV1;
+
 /* Optional output for the enhanced renderer. RGBA8 is sRGB-encoded and uses
  * a logical 320x200 extent; presentation enlarges it with point sampling.
  * Pixels remain valid until the next successful enhanced begin-frame or
@@ -849,6 +866,8 @@ uint32_t vk_enhanced_reset_quality_controller_v1(void);
  * preflight reports observed_frame_time_ns as zero. */
 uint32_t vk_enhanced_get_quality_controller_stats_v1(
     VoodkaEnhancedQualityControllerStatsV1* stats);
+uint32_t vk_enhanced_get_lighting_rate_stats_v1(
+    VoodkaEnhancedLightingRateStatsV1* stats);
 /* Projected-mesh adapter. Scene assembly retains transforms, culling, face
  * order, and timing; the renderer owns high-resolution rasterization,
  * filtering, palette conversion, and bounded exact replay. */
@@ -1310,6 +1329,7 @@ static_assert(sizeof(VoodkaEnhancedSamplerStateV2) == 24);
 static_assert(sizeof(VoodkaEnhancedFrameQualityV1) == 16);
 static_assert(sizeof(VoodkaEnhancedQualityControllerSettingsV1) == 48);
 static_assert(sizeof(VoodkaEnhancedQualityControllerStatsV1) == 120);
+static_assert(sizeof(VoodkaEnhancedLightingRateStatsV1) == 40);
 static_assert(sizeof(VoodkaEnhancedRgbaFrameV1) == 40);
 static_assert(offsetof(VoodkaEnhancedRgbaFrameV1, pixels) == 8);
 static_assert(offsetof(VoodkaEnhancedRgbaFrameV1, width) == 16);

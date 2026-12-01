@@ -154,6 +154,11 @@ using geometry::ProjectionParameters;
 constexpr int kLogicalWidth = VK_RENDER_WIDTH;
 constexpr int kLogicalHeight = VK_RENDER_HEIGHT;
 constexpr int kTileSize = 16;
+constexpr uint32_t kCoarseLightingGroupWidth = 2;
+constexpr double kCoarseLightingMaximumRelativeDepthDelta = 1.0 / 256.0;
+constexpr double kCoarseLightingMinimumNormalCosine = 0.9961946980917455;
+constexpr float kCoarseLightingMinimumRoughness = 0.6f;
+static_assert(kTileSize % kCoarseLightingGroupWidth == 0);
 constexpr size_t kMinimumParallelGtaoSurfaceSamples = 4096;
 constexpr double kProjectionFocal = sceneGeometry::kVoodkaProjectionFocal;
 constexpr double kProjectionXCenter = sceneGeometry::kVoodkaProjectionXCenter;
@@ -412,6 +417,18 @@ struct LightingHdrSample {
 };
 static_assert(sizeof(LightingHdrSample) == 16);
 
+/* One representative sample stores the albedo-independent response and the
+ * dielectric diffuse response. Nearby samples keep their own texture color. */
+struct CoarseLightingSample {
+    uint32_t lightingAttributeIndex = kNoLightingInput;
+    uint32_t generation = 0;
+    float reciprocalDepth = 0.0f;
+    float normal[3]{};
+    float baseIndependentRadiance[3]{};
+    float diffuseResponse[3]{};
+};
+static_assert(sizeof(CoarseLightingSample) == 48);
+
 struct VisibilitySample {
     uint32_t preparedPrimitiveIndex = std::numeric_limits<uint32_t>::max();
     uint16_t barycentric1 = 0;
@@ -495,6 +512,8 @@ struct TileRenderStats {
     uint64_t edgeInsideReferences = 0;
     uint64_t coarseRejectedReferences = 0;
     uint64_t coarseRejectedCoverageSamples = 0;
+    uint64_t lightingEvaluations = 0;
+    uint64_t lightingRateReusedSamples = 0;
     uint64_t visibilityCandidates = 0;
     uint64_t visibilityVisibleSamples = 0;
     uint64_t ewaSamples = 0;
@@ -1730,6 +1749,13 @@ public:
         return 1;
     }
 
+    uint32_t getLightingRateStatsV1(
+        VoodkaEnhancedLightingRateStatsV1* stats) const {
+        if (!stats || !hasLastLightingRateStats_) return 0;
+        *stats = lastLightingRateStats_;
+        return 1;
+    }
+
     void publishQualityControllerStats(uint64_t observedFrameTimeNs) {
         if (!qualityController_.configured()) return;
         const qualityController::Stats& policyStats =
@@ -1979,6 +2005,7 @@ public:
         discardPendingLegacySprites();
         sceneFrameContractActive_ = false;
         lightingFrameActive_ = false;
+        lightingRateLightsEligible_ = false;
         temporalMotionMapBound_ = false;
         temporalFrameProcessed_ = false;
         temporalFrameStats_ = {};
@@ -2030,6 +2057,7 @@ public:
         cameraProjection_ = sceneGeometry::makeVoodkaReferenceProjection(
             frame->width, frame->height);
         hasLastTimingStats_ = false;
+        hasLastLightingRateStats_ = false;
         hasLastGeometryProfile_ = false;
         hasLastTileWorkProfile_ = false;
 
@@ -2043,6 +2071,14 @@ public:
             activeAAMode_ = VK_ENHANCED_AA_NONE;
             rasterScale_ = 1;
         }
+        qualityLowerLightingRateActive_ =
+            (qualityAppliedActions_ &
+             qualityController::kActionLowerLightingRate) != 0 &&
+            activeAAMode_ == VK_ENHANCED_AA_NONE;
+        if (!qualityLowerLightingRateActive_ &&
+            !coarseLightingSamples_.empty())
+            std::vector<CoarseLightingSample>().swap(
+                coarseLightingSamples_);
         aaFallbackReason_ = VK_ENHANCED_AA_FALLBACK_NONE;
         frameAAStats_ = {};
         frameAAStats_.struct_size = sizeof(VoodkaEnhancedAAStatsV1);
@@ -2695,6 +2731,20 @@ public:
         if (width_ == 0 || height_ == 0 ||
             sampleCount / width_ != height_)
             return 0;
+        size_t coarseLightingSampleCount = 0;
+        if (qualityLowerLightingRateActive_) {
+            const size_t coarseWidth =
+                width_ / kCoarseLightingGroupWidth +
+                (width_ % kCoarseLightingGroupWidth != 0);
+            const size_t coarseHeight =
+                height_ / kCoarseLightingGroupWidth +
+                (height_ % kCoarseLightingGroupWidth != 0);
+            if (coarseHeight == 0 ||
+                coarseWidth > std::numeric_limits<size_t>::max() /
+                                  coarseHeight)
+                return 0;
+            coarseLightingSampleCount = coarseWidth * coarseHeight;
+        }
         const bool visibilityRasterSupported =
             visibilityBufferRasterConfigurationSupported();
         bool temporalHistoryRequired =
@@ -2736,6 +2786,8 @@ public:
             storage.lightingPreparedLights, frame->light_count);
         storage.lightingHdrSamples = std::max(
             storage.lightingHdrSamples, sampleCount);
+        storage.coarseLightingSamples = std::max(
+            storage.coarseLightingSamples, coarseLightingSampleCount);
         storage.temporalHistorySamples = std::max(
             storage.temporalHistorySamples, temporalHistorySampleCount);
         size_t shadowSampleCount = 0;
@@ -2837,6 +2889,19 @@ public:
                 return 0;
         }
 
+        if (qualityLowerLightingRateActive_ &&
+            memoryPlan.coarseLightingSamples != 0) {
+            memoryActionMask |=
+                qualityController::kMemoryDisableLightingRate;
+            memoryPlan.coarseLightingSamples = 0;
+            memoryCandidates[memoryCandidateCount++] = {
+                0, memoryActionMask, 0};
+            if (!frameStorageBytesForPlan(
+                    memoryPlan,
+                    memoryCandidates[memoryCandidateCount - 1u].total_bytes))
+                return 0;
+        }
+
         const uint64_t mandatoryBytes =
             memoryCandidates[memoryCandidateCount - 1u].total_bytes;
         qualityMandatoryStorageBytes_ = mandatoryBytes;
@@ -2893,6 +2958,15 @@ public:
             qualityFallbackReason_ =
                 VK_ENHANCED_QUALITY_FALLBACK_VISIBILITY_BUFFER;
         }
+        if ((memorySelection.action_mask &
+             qualityController::kMemoryDisableLightingRate) != 0) {
+            qualityLowerLightingRateActive_ = false;
+            storage.coarseLightingSamples = 0;
+            std::vector<CoarseLightingSample>().swap(
+                coarseLightingSamples_);
+            qualityFallbackReason_ =
+                VK_ENHANCED_QUALITY_FALLBACK_LIGHTING_RATE_STORAGE;
+        }
         storage.temporalHistorySamples = temporalHistoryRequired
             ? std::max(storage.temporalHistorySamples,
                        temporalHistorySampleCount)
@@ -2936,6 +3010,14 @@ public:
             }
             lightingLights_.assign(frame->lights,
                                    frame->lights + frame->light_count);
+            lightingRateLightsEligible_ = true;
+            for (const VoodkaEnhancedLightingLightV1& light :
+                 lightingLights_)
+                if (light.casts_shadow != 0 ||
+                    light.type == VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE) {
+                    lightingRateLightsEligible_ = false;
+                    break;
+                }
             lightingPreparedLights_.resize(frame->light_count);
             for (uint32_t lightIndex = 0;
                  lightIndex < frame->light_count; ++lightIndex) {
@@ -2988,6 +3070,10 @@ public:
             if (hasRectangleLight)
                 lightingMath::prewarmGgxLtcTable();
             lightingHdrSamples_.resize(sampleCount);
+            if (qualityLowerLightingRateActive_)
+                coarseLightingSamples_.resize(coarseLightingSampleCount);
+            else
+                coarseLightingSamples_.clear();
             refinementHdrSamples_.resize(refinementCount);
             if (temporalHistoryRequired) {
                 temporalHistory_[0].resize(sampleCount);
@@ -3013,6 +3099,7 @@ public:
             lightingLights_.clear();
             lightingPreparedLights_.clear();
             lightingHdrSamples_.clear();
+            coarseLightingSamples_.clear();
             refinementHdrSamples_.clear();
             if (temporalHistoryRequired) {
                 for (auto& buffer : temporalHistory_)
@@ -3028,6 +3115,7 @@ public:
             lightingLights_.clear();
             lightingPreparedLights_.clear();
             lightingHdrSamples_.clear();
+            coarseLightingSamples_.clear();
             refinementHdrSamples_.clear();
             if (temporalHistoryRequired) {
                 for (auto& buffer : temporalHistory_)
@@ -3039,6 +3127,8 @@ public:
 
         if (++lightingSampleGeneration_ == 0) {
             for (LightingHdrSample& sample : lightingHdrSamples_)
+                sample.generation = 0;
+            for (CoarseLightingSample& sample : coarseLightingSamples_)
                 sample.generation = 0;
             for (LightingHdrSample& sample : refinementHdrSamples_)
                 sample.generation = 0;
@@ -4427,6 +4517,21 @@ public:
             lastAAStats_ = frameAAStats_;
             lastTimingStats_ = frameTimingStats_;
             lastRefinementStats_ = frameRefinementStats_;
+            lastLightingRateStats_ = {};
+            lastLightingRateStats_.struct_size =
+                sizeof(lastLightingRateStats_);
+            lastLightingRateStats_.version =
+                VK_ENHANCED_LIGHTING_RATE_STATS_VERSION_1;
+            lastLightingRateStats_.active =
+                qualityLowerLightingRateActive_ ? 1u : 0u;
+            lastLightingRateStats_.frame_id = frameStats_.frame_id;
+            for (const TileRenderStats& tileStats : tileStats_) {
+                lastLightingRateStats_.lighting_evaluations +=
+                    tileStats.lightingEvaluations;
+                lastLightingRateStats_.reused_samples +=
+                    tileStats.lightingRateReusedSamples;
+            }
+            hasLastLightingRateStats_ = true;
             frameGeometryProfile_.frame_id = frameStats_.frame_id;
             lastGeometryProfile_ = frameGeometryProfile_;
             frameTileWorkProfile_.frame_id = frameStats_.frame_id;
@@ -4451,6 +4556,8 @@ public:
             hasLastAAStats_ = false;
             hasLastTimingStats_ = false;
             hasLastRefinementStats_ = false;
+            hasLastLightingRateStats_ = false;
+            lastLightingRateStats_ = {};
             hasLastGeometryProfile_ = false;
             hasLastTileWorkProfile_ = false;
             hasLastVisibilityStats_ = false;
@@ -5840,6 +5947,7 @@ private:
         size_t refinementColor = 0;
         size_t refinementWorkingColor = 0;
         size_t lightingHdrSamples = 0;
+        size_t coarseLightingSamples = 0;
         size_t refinementHdrSamples = 0;
         size_t refinementDepth = 0;
         size_t tileCounts = 0;
@@ -5897,6 +6005,7 @@ private:
             refinementColor_.capacity(),
             refinementWorkingColor_.capacity(),
             lightingHdrSamples_.capacity(),
+            coarseLightingSamples_.capacity(),
             refinementHdrSamples_.capacity(),
             refinementDepth_.capacity(),
             tileCounts_.capacity(),
@@ -5971,6 +6080,7 @@ private:
             {plan.refinementColor, sizeof(uint8_t)},
             {plan.refinementWorkingColor, sizeof(uint16_t)},
             {plan.lightingHdrSamples, sizeof(LightingHdrSample)},
+            {plan.coarseLightingSamples, sizeof(CoarseLightingSample)},
             {plan.refinementHdrSamples, sizeof(LightingHdrSample)},
             {plan.refinementDepth, sizeof(float)},
             {plan.tileCounts, sizeof(uint32_t)},
@@ -7014,24 +7124,235 @@ private:
         size_t pixelIndex, double q, int64_t edge0, int64_t edge1,
         int64_t edge2,
         double inverseArea, const uint16_t textureLinearQ16[3],
-        LightingHdrSample& hdrOutput, uint16_t* workingOutput) {
+        LightingHdrSample& hdrOutput, uint16_t* workingOutput,
+        TileRenderStats* stats) {
         const double weights[3]{edge0 * inverseArea,
                                 edge1 * inverseArea,
                                 edge2 * inverseArea};
         return storeLightingSampleWithWeights(
             primitive, tileIndex, pixelIndex, q, weights, textureLinearQ16,
-            hdrOutput, workingOutput);
+            hdrOutput, workingOutput, stats);
+    }
+
+    bool coarseLightingSampleIndex(size_t pixelIndex,
+                                   size_t& outputIndex) const {
+        if (pitch_ == 0 ||
+            frameTileSize_ % kCoarseLightingGroupWidth != 0)
+            return false;
+        const uint32_t x = static_cast<uint32_t>(pixelIndex % pitch_);
+        const uint32_t y = static_cast<uint32_t>(pixelIndex / pitch_);
+        if (x >= width_ || y >= height_) return false;
+        const size_t coarseWidth =
+            width_ / kCoarseLightingGroupWidth +
+            (width_ % kCoarseLightingGroupWidth != 0);
+        outputIndex = static_cast<size_t>(y / kCoarseLightingGroupWidth) *
+                          coarseWidth +
+                      x / kCoarseLightingGroupWidth;
+        return outputIndex < coarseLightingSamples_.size();
+    }
+
+    bool coarseLightingSurfaceNormal(
+        const LightingPrimitiveAttributes& attributes,
+        const VoodkaEnhancedLightingMaterialV1& material,
+        double q, const double weights[3],
+        lightingMath::UnitVec3d& output) const {
+        if (!(q > 0.0) || !std::isfinite(q)) return false;
+        const double reciprocalQ = 1.0 / q;
+        lightingMath::Vec3d position{};
+        lightingMath::Vec3d normal{};
+        double* positionComponents[3]{&position.x, &position.y, &position.z};
+        double* normalComponents[3]{&normal.x, &normal.y, &normal.z};
+        for (size_t axis = 0; axis < 3; ++axis) {
+            double positionOverDepth = 0.0;
+            double normalOverDepth = 0.0;
+            for (size_t vertex = 0; vertex < 3; ++vertex) {
+                positionOverDepth += weights[vertex] *
+                    attributes.vertex[vertex].positionOverDepth[axis];
+                normalOverDepth += weights[vertex] *
+                    attributes.vertex[vertex].normalOverDepth[axis];
+            }
+            *positionComponents[axis] = positionOverDepth * reciprocalQ;
+            *normalComponents[axis] = normalOverDepth * reciprocalQ;
+        }
+        if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
+            !std::isfinite(position.z) || !std::isfinite(normal.x) ||
+            !std::isfinite(normal.y) || !std::isfinite(normal.z))
+            return false;
+        if (material.cull_mode == VK_ENHANCED_LIGHTING_CULL_NONE) {
+            const double normalViewSide =
+                normal.x *
+                    (lightingResolve_.camera_position_world_m[0] -
+                     position.x) +
+                normal.y *
+                    (lightingResolve_.camera_position_world_m[1] -
+                     position.y) +
+                normal.z *
+                    (lightingResolve_.camera_position_world_m[2] -
+                     position.z);
+            if (!std::isfinite(normalViewSide)) return false;
+            if (normalViewSide < 0.0) {
+                normal.x = -normal.x;
+                normal.y = -normal.y;
+                normal.z = -normal.z;
+            }
+        }
+        return lightingMath::makeUnitDirection(normal, output) ==
+               lightingMath::MathResult::Success;
+    }
+
+    bool tryEvaluateCoarseLighting(
+        const PreparedPrimitive& primitive, uint32_t tileIndex,
+        size_t pixelIndex, double q, const double weights[3],
+        const uint16_t textureLinearQ16[3], LightingHdrSample& output,
+        bool& reused, uint64_t& evaluations) {
+        reused = false;
+        evaluations = 0;
+        if (!qualityLowerLightingRateActive_ ||
+            activeAAMode_ != VK_ENHANCED_AA_NONE ||
+            !lightingRateLightsEligible_ || shadowMapActive_ ||
+            rayShadowLightActive_ || lightingGtaoSettings_.enabled != 0 ||
+            lightingEnvironmentBound_ || lightingOcclusionMapsBound_ ||
+            primitive.lightingAttributeIndex == kNoLightingInput ||
+            primitive.lightingAttributeIndex >= lightingAttributes_.size())
+            return false;
+
+        const LightingPrimitiveAttributes& attributes =
+            lightingAttributes_[primitive.lightingAttributeIndex];
+        const uint32_t materialIndex = attributes.materialIndex;
+        if (materialIndex >= lightingMaterials_.size() ||
+            materialIndex >= lightingPreparedMaterials_.size() ||
+            materialIndex >= lightingSurfaceMaps_.size() ||
+            materialIndex >= lightingOcclusionMaps_.size())
+            return false;
+        const VoodkaEnhancedLightingMaterialV1& material =
+            lightingMaterials_[materialIndex];
+        const lightingMath::SurfaceMapBinding& surfaceMaps =
+            lightingSurfaceMaps_[materialIndex];
+        if (material.shading_model !=
+                VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS ||
+            material.alpha_mode != VK_ENHANCED_LIGHTING_ALPHA_OPAQUE ||
+            material.metallic_factor != 0.0f ||
+            material.roughness_factor < kCoarseLightingMinimumRoughness ||
+            surfaceMaps.normal_map.pixels || surfaceMaps.height_map.pixels ||
+            lightingOcclusionMaps_[materialIndex].texture.pixels)
+            return false;
+
+        size_t cacheIndex = 0;
+        lightingMath::UnitVec3d sampleNormal{};
+        if (!coarseLightingSampleIndex(pixelIndex, cacheIndex) ||
+            !coarseLightingSurfaceNormal(attributes, material, q, weights,
+                                         sampleNormal) ||
+            !(q >= std::numeric_limits<float>::min()) ||
+            q > std::numeric_limits<float>::max())
+            return false;
+        const float reciprocalDepth = static_cast<float>(q);
+        if (!(reciprocalDepth > 0.0f) ||
+            !std::isfinite(reciprocalDepth))
+            return false;
+
+        CoarseLightingSample& cache = coarseLightingSamples_[cacheIndex];
+        if (cache.generation == lightingSampleGeneration_ &&
+            cache.lightingAttributeIndex ==
+                primitive.lightingAttributeIndex) {
+            const double cachedDepth = cache.reciprocalDepth;
+            const double relativeDepthDelta = std::abs(q - cachedDepth) /
+                std::max(q, cachedDepth);
+            const double normalAgreement =
+                sampleNormal.value.x * cache.normal[0] +
+                sampleNormal.value.y * cache.normal[1] +
+                sampleNormal.value.z * cache.normal[2];
+            if (relativeDepthDelta >
+                    kCoarseLightingMaximumRelativeDepthDelta ||
+                normalAgreement < kCoarseLightingMinimumNormalCosine)
+                return false;
+            for (size_t channel = 0; channel < 3; ++channel) {
+                const double albedo = textureLinearQ16[channel] /
+                    static_cast<double>(
+                        std::numeric_limits<uint16_t>::max());
+                const double radiance = cache.baseIndependentRadiance[channel] +
+                    cache.diffuseResponse[channel] * albedo;
+                if (!std::isfinite(radiance) || radiance < 0.0 ||
+                    radiance > std::numeric_limits<float>::max())
+                    return false;
+                output.radiance[channel] = static_cast<float>(radiance);
+            }
+            output.generation = lightingSampleGeneration_;
+            reused = true;
+            return true;
+        }
+
+        constexpr uint16_t kBlackLinear = 0;
+        constexpr uint16_t kWhiteLinear =
+            std::numeric_limits<uint16_t>::max();
+        constexpr uint16_t kBlackTexture[3]{
+            kBlackLinear, kBlackLinear, kBlackLinear};
+        constexpr uint16_t kWhiteTexture[3]{
+            kWhiteLinear, kWhiteLinear, kWhiteLinear};
+        LightingHdrSample blackResponse{};
+        LightingHdrSample whiteResponse{};
+        ++evaluations;
+        if (!evaluateLightingRadiance(
+                primitive, tileIndex, pixelIndex, q, weights, kBlackTexture,
+                blackResponse))
+            return false;
+        ++evaluations;
+        if (!evaluateLightingRadiance(
+                primitive, tileIndex, pixelIndex, q, weights, kWhiteTexture,
+                whiteResponse))
+            return false;
+        for (size_t channel = 0; channel < 3; ++channel) {
+            const double diffuseResponse =
+                static_cast<double>(whiteResponse.radiance[channel]) -
+                blackResponse.radiance[channel];
+            if (!std::isfinite(diffuseResponse) || diffuseResponse < 0.0)
+                return false;
+            cache.baseIndependentRadiance[channel] =
+                blackResponse.radiance[channel];
+            cache.diffuseResponse[channel] =
+                static_cast<float>(diffuseResponse);
+            const double albedo = textureLinearQ16[channel] /
+                static_cast<double>(kWhiteLinear);
+            const double radiance = blackResponse.radiance[channel] +
+                diffuseResponse * albedo;
+            if (!std::isfinite(radiance) || radiance < 0.0 ||
+                radiance > std::numeric_limits<float>::max())
+                return false;
+            output.radiance[channel] = static_cast<float>(radiance);
+        }
+        cache.lightingAttributeIndex = primitive.lightingAttributeIndex;
+        cache.generation = lightingSampleGeneration_;
+        cache.reciprocalDepth = reciprocalDepth;
+        cache.normal[0] = static_cast<float>(sampleNormal.value.x);
+        cache.normal[1] = static_cast<float>(sampleNormal.value.y);
+        cache.normal[2] = static_cast<float>(sampleNormal.value.z);
+        output.generation = lightingSampleGeneration_;
+        return true;
     }
 
     uint8_t storeLightingSampleWithWeights(
         const PreparedPrimitive& primitive, uint32_t tileIndex,
         size_t pixelIndex, double q, const double weights[3],
         const uint16_t textureLinearQ16[3],
-        LightingHdrSample& hdrOutput, uint16_t* workingOutput) {
-        if (!evaluateLightingRadiance(primitive, tileIndex, pixelIndex, q,
-                                      weights, textureLinearQ16, hdrOutput)) {
-            lightingFailure_.store(true, std::memory_order_relaxed);
-            hdrOutput = {};
+        LightingHdrSample& hdrOutput, uint16_t* workingOutput,
+        TileRenderStats* stats) {
+        bool reusedCoarseSample = false;
+        uint64_t coarseLightingEvaluations = 0;
+        const bool usedCoarseSample = tryEvaluateCoarseLighting(
+            primitive, tileIndex, pixelIndex, q, weights, textureLinearQ16,
+            hdrOutput, reusedCoarseSample, coarseLightingEvaluations);
+        if (stats) {
+            stats->lightingEvaluations += coarseLightingEvaluations;
+            stats->lightingRateReusedSamples +=
+                reusedCoarseSample ? 1u : 0u;
+        }
+        if (!usedCoarseSample) {
+            if (stats) ++stats->lightingEvaluations;
+            if (!evaluateLightingRadiance(
+                    primitive, tileIndex, pixelIndex, q, weights,
+                    textureLinearQ16, hdrOutput)) {
+                lightingFailure_.store(true, std::memory_order_relaxed);
+                hdrOutput = {};
+            }
         }
         // Lighting output is tone-mapped and palette-resolved once per logical
         // pixel after all raster/AA samples have accumulated. Keep the legacy
@@ -8216,7 +8537,11 @@ private:
             tileOffsets_.resize(offsetCount);
             tileCursor_.resize(offsetCount);
             refs_.resize(static_cast<size_t>(referenceCount));
-            if (statsEnabled_) tileStats_.resize(tileCount);
+            if (statsEnabled_) {
+                tileStats_.resize(tileCount);
+                std::fill(tileStats_.begin(), tileStats_.end(),
+                          TileRenderStats{});
+            }
         } catch (...) {
             return false;
         }
@@ -8930,7 +9255,8 @@ private:
                         lightingTileForInternalPixel(pixel);
                     storeLightingSampleWithWeights(
                         primitive, tileIndex, pixel, q, weights,
-                        textureLinearQ16, lightingHdrSamples_[pixel], nullptr);
+                        textureLinearQ16, lightingHdrSamples_[pixel], nullptr,
+                        stats);
                 };
                 if (stats) {
                     const uint64_t ordinal =
@@ -9634,7 +9960,7 @@ private:
                     std::numeric_limits<size_t>::max(), q, edge0, edge1,
                     edge2, inverseArea,
                     textureLinearQ16, refinementHdrSamples_[hdrSample],
-                    workingOutput);
+                    workingOutput, sampleStats);
             }
             if (lightingFrameActive_)
                 refinementHdrSamples_[hdrSample].generation = 0;
@@ -10908,7 +11234,7 @@ private:
                     p, lightingTileForInternalPixel(pixel), pixel, q,
                     edge0, edge1, edge2, inverseArea,
                     textureLinearQ16, lightingHdrSamples_[pixel],
-                    workingOutput);
+                    workingOutput, sampleStats);
             }
             if (lightingFrameActive_)
                 lightingHdrSamples_[pixel].generation = 0;
@@ -11535,7 +11861,8 @@ private:
                                     p, lightingTileForInternalPixel(pixel),
                                     pixel, sampleQ, e0, e1, e2, invArea,
                                     textureLinearQ16,
-                                    lightingHdrSamples_[pixel], workingOutput);
+                                    lightingHdrSamples_[pixel], workingOutput,
+                                    stats);
                             } else {
                                 if (lightingFrameActive_)
                                     lightingHdrSamples_[pixel].generation = 0;
@@ -12196,6 +12523,7 @@ private:
     uint64_t qualityMandatoryStorageBytes_ = 0;
     uint64_t qualityMemoryBudgetBytes_ = 0;
     bool qualityForceForwardPlus_ = false;
+    bool qualityLowerLightingRateActive_ = false;
     sceneFrame::ContractStorage sceneFrameContract_{};
     bool sceneFrameContractActive_ = false;
     uint32_t sceneLightingProfile_ =
@@ -12270,8 +12598,10 @@ private:
     VoodkaEnhancedAAStatsV1 frameAAStats_{};
     VoodkaEnhancedAAStatsV1 lastAAStats_{};
     bool hasLastTimingStats_ = false;
+    bool hasLastLightingRateStats_ = false;
     VoodkaEnhancedTimingStatsV1 frameTimingStats_{};
     VoodkaEnhancedTimingStatsV1 lastTimingStats_{};
+    VoodkaEnhancedLightingRateStatsV1 lastLightingRateStats_{};
     bool hasLastGeometryProfile_ = false;
     VoodkaEnhancedGeometryProfileV1 frameGeometryProfile_{};
     VoodkaEnhancedGeometryProfileV1 lastGeometryProfile_{};
@@ -12300,6 +12630,7 @@ private:
     VoodkaEnhancedLightingFrameV1 lightingFrame_{};
     VoodkaEnhancedLightingResolveV1 lightingResolve_{};
     bool lightingFrameActive_ = false;
+    bool lightingRateLightsEligible_ = false;
     bool lightingEnvironmentBound_ = false;
     uint32_t lightingEnvironmentFlags_ = 0;
     uint32_t lightingEnvironmentMipCount_ = 0;
@@ -12456,6 +12787,7 @@ private:
     std::vector<uint8_t> refinementColor_;
     std::vector<uint16_t> refinementWorkingColor_;
     std::vector<LightingHdrSample> lightingHdrSamples_;
+    std::vector<CoarseLightingSample> coarseLightingSamples_;
     std::vector<LightingHdrSample> refinementHdrSamples_;
     std::array<std::vector<temporalLighting::HistoryPixel>, 2>
         temporalHistory_{};
@@ -12886,6 +13218,11 @@ extern "C" uint32_t vk_enhanced_reset_quality_controller_v1(void) {
 extern "C" uint32_t vk_enhanced_get_quality_controller_stats_v1(
     VoodkaEnhancedQualityControllerStatsV1* stats) {
     return g_renderer.getQualityControllerStatsV1(stats);
+}
+
+extern "C" uint32_t vk_enhanced_get_lighting_rate_stats_v1(
+    VoodkaEnhancedLightingRateStatsV1* stats) {
+    return g_renderer.getLightingRateStatsV1(stats);
 }
 
 extern "C" int vk_enhanced_begin_projected_scene_frame_v1(

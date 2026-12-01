@@ -5354,7 +5354,8 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
                             uint32_t expectedVisibilityMode =
                                 VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER,
                             uint32_t expectedVisibilityFallback =
-                                VK_ENHANCED_VISIBILITY_FALLBACK_NONE_TEST) {
+                                VK_ENHANCED_VISIBILITY_FALLBACK_NONE_TEST,
+                            std::vector<uint8_t>* imageOutput = nullptr) {
         outputRadiance = {};
         if (rasterWallNanoseconds) *rasterWallNanoseconds = 0;
         if (resolveWallNanoseconds) *resolveWallNanoseconds = 0;
@@ -5456,6 +5457,9 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
         outputRadiance = {sample.radiance_linear_rgb[0],
                           sample.radiance_linear_rgb[1],
                           sample.radiance_linear_rgb[2]};
+        if (imageOutput)
+            imageOutput->assign(rgba.pixels,
+                                rgba.pixels + rgba.byte_length);
         if (capture && !writeLightingChartCapture(
                            rgba, "VOODKA_LIGHTING_L12_CAPTURE_PATH"))
             return false;
@@ -5780,6 +5784,8 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
 
     VoodkaEnhancedRendererOptions qualityConfig = config;
     qualityConfig.scale = 1;
+    constexpr float kCoarseLightingFixtureRoughness = 0.76f;
+    material.roughness_factor = kCoarseLightingFixtureRoughness;
     VoodkaEnhancedAAConfigV1 qualityAaConfig = aaConfig;
     qualityAaConfig.mode = VK_ENHANCED_AA_COVERAGE4;
     if (!vk_enhanced_configure(&qualityConfig)) {
@@ -5805,6 +5811,7 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
         VK_ENHANCED_QUALITY_ACTION_HARD_SHADOWS |
         VK_ENHANCED_QUALITY_ACTION_REDUCED_GTAO |
         VK_ENHANCED_QUALITY_ACTION_FORWARD_PLUS |
+        VK_ENHANCED_QUALITY_ACTION_LOWER_LIGHTING_RATE |
         VK_ENHANCED_QUALITY_ACTION_LOWER_RASTER_SCALE;
     if (!vk_enhanced_configure_quality_controller_v1(&qualitySettings)) {
         std::fprintf(stderr, "[enhanced_renderer] L14 controller configure failed\n");
@@ -5815,13 +5822,14 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
                                         uint64_t frameTimeNs,
                                         uint32_t expectedMode,
                                         uint32_t expectedVisibilityFallback,
-                                        VoodkaEnhancedQualityControllerStatsV1& stats) {
+                                        VoodkaEnhancedQualityControllerStatsV1& stats,
+                                        std::vector<uint8_t>* imageOutput = nullptr) {
         vk_enhanced_test_set_quality_frame_time_ns(frameTimeNs);
         lighting::Rgbd output{};
         if (!render(frameId, true, nullptr, false,
                     0, false,
                     output, nullptr, nullptr, 0.0, nullptr, nullptr,
-                    expectedMode, expectedVisibilityFallback)) {
+                    expectedMode, expectedVisibilityFallback, imageOutput)) {
             std::fprintf(stderr,
                          "[enhanced_renderer] L14 render failed frame=%llu expected_mode=%u fallback=%u\n",
                          static_cast<unsigned long long>(frameId),
@@ -5845,6 +5853,35 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
     constexpr uint32_t kQualityFallback =
         VK_ENHANCED_VISIBILITY_FALLBACK_QUALITY;
     VoodkaEnhancedQualityControllerStatsV1 qualityStats{};
+    const uint32_t adaptiveActions = qualitySettings.enabled_actions;
+    qualitySettings.enabled_actions = 0;
+    qualityAaConfig.mode = VK_ENHANCED_AA_NONE;
+    if (!vk_enhanced_configure_quality_controller_v1(&qualitySettings) ||
+        !vk_enhanced_configure_aa_v1(&qualityAaConfig))
+        return false;
+    std::vector<uint8_t> fullRateImage;
+    if (!renderQualityFrame(
+            69, 1'000'000,
+            VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER,
+            VK_ENHANCED_VISIBILITY_FALLBACK_NONE_TEST,
+            qualityStats, &fullRateImage))
+        return false;
+    VoodkaEnhancedLightingRateStatsV1 fullRateStats{};
+    if (!vk_enhanced_get_lighting_rate_stats_v1(&fullRateStats) ||
+        !check(fullRateStats.active == 0 &&
+                   fullRateStats.lighting_evaluations > 0 &&
+                   fullRateStats.reused_samples == 0 &&
+                   fullRateImage.size() ==
+                       static_cast<size_t>(VK_RENDER_WIDTH) *
+                           VK_RENDER_HEIGHT * 4u,
+               "L14 full-rate lighting baseline",
+               "the scale-1 reference frame did not record full-rate work"))
+        return false;
+    qualitySettings.enabled_actions = adaptiveActions;
+    qualityAaConfig.mode = VK_ENHANCED_AA_COVERAGE4;
+    if (!vk_enhanced_configure_quality_controller_v1(&qualitySettings) ||
+        !vk_enhanced_configure_aa_v1(&qualityAaConfig))
+        return false;
     if (!renderQualityFrame(70, kOverBudgetFrameNs, kExpectedForwardPlus,
                             kUnsupportedVisibilityFallback,
                             qualityStats) ||
@@ -5866,7 +5903,8 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
         return false;
 
     uint64_t qualityFrameId = 72;
-    for (uint32_t expectedLevel = 1; expectedLevel <= 4; ++expectedLevel) {
+    std::vector<uint8_t> coarseLightingImage;
+    for (uint32_t expectedLevel = 1; expectedLevel <= 5; ++expectedLevel) {
         const uint32_t expectedMode = kExpectedForwardPlus;
         const uint32_t expectedFallback = expectedLevel >= 3
             ? kQualityFallback
@@ -5876,36 +5914,57 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
                                 qualityStats) ||
             !renderQualityFrame(qualityFrameId++, kOverBudgetFrameNs,
                                 expectedMode, expectedFallback,
-                                qualityStats) ||
+                                qualityStats,
+                                expectedLevel == 5
+                                    ? &coarseLightingImage : nullptr) ||
             !check(qualityStats.applied_quality_level == expectedLevel &&
                        qualityStats.next_quality_level ==
-                           std::min(expectedLevel + 1u, 4u),
+                           std::min(expectedLevel + 1u, 5u),
                    "L14 ordered overload actions",
                    "the configured action ladder skipped a tier or failed to defer it"))
             return false;
     }
     VoodkaEnhancedAAStatsV1 qualityAaStats{};
+    VoodkaEnhancedLightingRateStatsV1 coarseLightingStats{};
+    uint32_t maximumRgbaDelta = 0;
+    if (fullRateImage.size() == coarseLightingImage.size())
+        for (size_t byte = 0; byte < fullRateImage.size(); ++byte) {
+            const uint32_t full = fullRateImage[byte];
+            const uint32_t coarse = coarseLightingImage[byte];
+            maximumRgbaDelta = std::max(
+                maximumRgbaDelta,
+                full > coarse ? full - coarse : coarse - full);
+        }
     if (!check(vk_enhanced_get_last_aa_stats_v1(&qualityAaStats) != 0 &&
-                   qualityStats.applied_quality_level == 4 &&
+                   vk_enhanced_get_lighting_rate_stats_v1(
+                       &coarseLightingStats) != 0 &&
+                   qualityStats.applied_quality_level == 5 &&
                    (qualityStats.applied_actions &
                     VK_ENHANCED_QUALITY_ACTION_LOWER_RASTER_SCALE) != 0 &&
+                   (qualityStats.applied_actions &
+                    VK_ENHANCED_QUALITY_ACTION_LOWER_LIGHTING_RATE) != 0 &&
                    qualityStats.active_raster_scale == 1 &&
                    qualityAaStats.requested_mode ==
                        VK_ENHANCED_AA_COVERAGE4 &&
-                   qualityAaStats.active_mode == VK_ENHANCED_AA_NONE,
+                   qualityAaStats.active_mode == VK_ENHANCED_AA_NONE &&
+                   coarseLightingStats.active == 1 &&
+                   coarseLightingStats.reused_samples > 0 &&
+                   coarseLightingStats.lighting_evaluations <
+                       fullRateStats.lighting_evaluations &&
+                   maximumRgbaDelta <= 2u,
                "L14 lowest raster tier",
-               "the lowest quality tier did not disable supersampling and antialiasing"))
+               "the lowest tier did not reuse coherent rough-dielectric lighting within the image and work gates"))
         return false;
 
     if (!renderQualityFrame(qualityFrameId++, kRecoveryFrameNs,
                             kExpectedForwardPlus, kQualityFallback,
                             qualityStats) ||
-        !check(qualityStats.applied_quality_level == 4 &&
-                   qualityStats.next_quality_level == 4,
+        !check(qualityStats.applied_quality_level == 5 &&
+                   qualityStats.next_quality_level == 5,
                "L14 recovery window hysteresis",
                "the controller restored quality before the recovery window completed"))
         return false;
-    for (uint32_t expectedLevel = 3; expectedLevel > 0; --expectedLevel) {
+    for (uint32_t expectedLevel = 4; expectedLevel > 0; --expectedLevel) {
         const uint32_t previousMode = expectedLevel + 1u >= 3
             ? kExpectedForwardPlus : kExpectedForwardPlus;
         const uint32_t previousFallback = expectedLevel + 1u >= 3

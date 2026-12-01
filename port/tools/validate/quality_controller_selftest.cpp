@@ -46,13 +46,18 @@ bool testValidationAndWindowHysteresis() {
     invalid = settings;
     invalid.target_frame_time_ns = UINT64_MAX;
     ok &= check(!validateSettings(invalid), "reject threshold overflow");
-    ok &= check(actionCount(kSupportedActions) == 4,
+    ok &= check(actionCount(kSupportedActions) == 5,
                 "count configured quality actions");
     ok &= check(actionsForLevel(kSupportedActions, 1) ==
                     kActionHardShadows &&
                     actionsForLevel(kSupportedActions, 3) ==
                         (kActionHardShadows | kActionReducedGtao |
-                         kActionForwardPlus),
+                         kActionForwardPlus) &&
+                    actionsForLevel(kSupportedActions, 4) ==
+                        (kActionHardShadows | kActionReducedGtao |
+                         kActionForwardPlus | kActionLowerLightingRate) &&
+                    actionsForLevel(kSupportedActions, 5) ==
+                        kSupportedActions,
                 "apply the documented action order");
 
     Controller controller;

@@ -3,6 +3,11 @@ param(
     [ValidateSet("P2", "P5")]
     [string]$Scene = "P2",
     [switch]$DisableLighting,
+    [ValidateSet("default", "p2-daylight-preview", "p5-camera-light-preview", "camera-source-preview")]
+    [string]$LightingProfile = "default",
+    [ValidateSet("default", "fixed", "adaptive")]
+    [string]$Quality = "default",
+    [switch]$RequireLightingRateAction,
     [string]$Executable,
     [string]$OutputDirectory,
     [ValidateRange(1, 8)]
@@ -39,6 +44,20 @@ $sceneConfiguration = if ($Scene -eq "P2") {
         LastModPos = [uint32]0x1B3F
     }
 }
+$useDefaultLightingProfile = $LightingProfile -eq "default"
+$selectedLightingProfile = if ($useDefaultLightingProfile) {
+    "camera-source-preview"
+} else {
+    $LightingProfile
+}
+if ($selectedLightingProfile -ne "camera-source-preview" -and
+    $selectedLightingProfile -ne $sceneConfiguration.LightingProfile) {
+    throw "$selectedLightingProfile is not valid for $Scene"
+}
+if ($RequireLightingRateAction -and
+    ($DisableLighting -or $Quality -ne "adaptive")) {
+    throw "-RequireLightingRateAction requires lit adaptive playback"
+}
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     $stamp = [DateTime]::UtcNow.ToString("yyyyMMdd-HHmmss")
     $OutputDirectory = Join-Path $repoRoot "port\build\$($Scene.ToLowerInvariant())-lighting-live-$stamp"
@@ -71,18 +90,23 @@ $arguments = @(
     "--enhanced-workers=$Workers"
 )
 if (-not $DisableLighting) {
-    $arguments += "--lighting-profile=$($sceneConfiguration.LightingProfile)"
+    if (-not $useDefaultLightingProfile) {
+        $arguments += "--lighting-profile=$selectedLightingProfile"
+    }
 } else {
     # Enhanced mode now defaults to camera-source-preview. Select disabled
     # explicitly so the baseline remains unlit as renderer defaults evolve.
     $arguments += "--lighting-profile=disabled"
 }
+if ($Quality -ne "default") {
+    $arguments += "--enhanced-quality=$Quality"
+}
 $argumentLine = ($arguments | ForEach-Object {
     ConvertTo-WindowsArgumentLine ([string]$_)
 }) -join " "
 
-$renderMode = if ($DisableLighting) { "unlit enhanced baseline" } else { "camera-light profile" }
-Write-Host "Running live $Scene $renderMode through ModPos 0x$($sceneConfiguration.LastModPos.ToString('X4')) with audio enabled"
+$renderMode = if ($DisableLighting) { "unlit enhanced baseline" } else { "$selectedLightingProfile camera-light profile" }
+Write-Host "Running live $Scene $renderMode quality=$Quality through ModPos 0x$($sceneConfiguration.LastModPos.ToString('X4')) with audio enabled"
 $process = Start-Process -FilePath $Executable -ArgumentList $argumentLine `
     -WorkingDirectory (Split-Path -Parent $Executable) -PassThru -ErrorAction Stop
 if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
@@ -101,9 +125,22 @@ if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) {
 }
 Copy-Item -LiteralPath $logPath -Destination $savedLogPath -Force
 $logText = Get-Content -LiteralPath $savedLogPath -Raw
-$expectedLightingLog = "\[lighting\] profile=$([Regex]::Escape($sceneConfiguration.LightingProfile)) scene=$Scene light=camera-point"
+$expectedLightingLog = if ($selectedLightingProfile -eq "camera-source-preview") {
+    '\[lighting\] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point'
+} else {
+    "\[lighting\] profile=$([Regex]::Escape($selectedLightingProfile)) scene=$Scene light=camera-point"
+}
 if (-not $DisableLighting -and $logText -notmatch $expectedLightingLog) {
     throw "The $Scene camera-light profile was not selected"
+}
+$expectedQuality = switch ($Quality) {
+    "fixed" { "fixed" }
+    "adaptive" { "adaptive" }
+    default { "adaptive-no-lower-tier" }
+}
+$expectedQualityLog = "\[app\] renderer=enhanced[^\r\n]*quality=$([Regex]::Escape($expectedQuality))"
+if ($logText -notmatch $expectedQualityLog) {
+    throw "The enhanced renderer did not select quality mode $expectedQuality"
 }
 if ($DisableLighting -and
     $logText -match '\[lighting\] profile=.*light=camera-point') {
@@ -126,6 +163,34 @@ $audioUnderruns = [uint64]$Matches[2]
 $audioMarkers = [uint64]$Matches[3]
 if ($audioDeviceFrames -eq 0 -or $audioUnderruns -ne 0) {
     throw "Audio produced no device frames or reported underruns"
+}
+$sceneModPositions = @([regex]::Matches(
+    $logText, '\[scene\].*?modpos=0x([0-9A-Fa-f]+)') |
+    ForEach-Object { [Convert]::ToUInt32($_.Groups[1].Value, 16) })
+if ($sceneModPositions.Count -eq 0) {
+    throw "Live $Scene playback did not report scene ModPos progress"
+}
+$maximumObservedSceneModPos = [uint32](
+    ($sceneModPositions | Measure-Object -Maximum).Maximum)
+$qualityTransitionPattern = '\[quality\] transition=(degrade|recover) frame=([0-9]+) p95-us=([0-9]+) level=([0-9]+)/([0-9]+) actions=0x([0-9A-Fa-f]{8}) applied-scale=([0-9]+) next-scale=([0-9]+)'
+$qualityTransitions = @([regex]::Matches($logText, $qualityTransitionPattern) |
+    ForEach-Object {
+        [pscustomobject]@{
+            transition = $_.Groups[1].Value
+            frame = [uint64]$_.Groups[2].Value
+            p95_us = [uint64]$_.Groups[3].Value
+            level = [uint32]$_.Groups[4].Value
+            level_count = [uint32]$_.Groups[5].Value
+            actions = [Convert]::ToUInt32($_.Groups[6].Value, 16)
+            applied_scale = [uint32]$_.Groups[7].Value
+            next_scale = [uint32]$_.Groups[8].Value
+        }
+    })
+$lightingRateTransitions = @($qualityTransitions | Where-Object {
+    ($_.actions -band 0x10) -ne 0
+})
+if ($RequireLightingRateAction -and $lightingRateTransitions.Count -eq 0) {
+    throw "Adaptive playback completed without applying the lower-lighting-rate action"
 }
 
 $framesPath = Join-Path $OutputDirectory "frames.raw"
@@ -176,8 +241,9 @@ foreach ($row in $frameRows) {
     $previousQpcUs = $qpcUs
 }
 if ($minimumModPos -lt $sceneConfiguration.StartModPos -or
-    $maximumModPos -ne $sceneConfiguration.LastModPos) {
-    throw "Capture ModPos range 0x$($minimumModPos.ToString('X4'))..0x$($maximumModPos.ToString('X4')) does not cover the $Scene window"
+    ($maximumModPos -lt $sceneConfiguration.LastModPos -and
+     $maximumObservedSceneModPos -lt $sceneConfiguration.LastModPos)) {
+    throw "Playback did not reach the $Scene endpoint: captured through 0x$($maximumModPos.ToString('X4')), scene clock through 0x$($maximumObservedSceneModPos.ToString('X4'))"
 }
 if ($fallbackFrames -ne 0) {
     throw "$Scene capture reported $fallbackFrames enhanced-renderer fallback frames"
@@ -252,8 +318,12 @@ $physicalCores = [uint32](($processors | Measure-Object -Property NumberOfCores 
 $logicalProcessors = [uint32](($processors | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum)
 $summary = [ordered]@{
     scene = $Scene
-    lighting_profile = if ($DisableLighting) { "disabled" } else { $sceneConfiguration.LightingProfile }
+    lighting_profile = if ($DisableLighting) { "disabled" } else { $selectedLightingProfile }
     light_source = if ($DisableLighting) { "none" } else { "camera-point" }
+    quality_mode = $Quality
+    enhanced_scale = 1
+    quality_transitions = $qualityTransitions
+    lighting_rate_action_observed = ($lightingRateTransitions.Count -gt 0)
     playback = "live-paced-audio-enabled"
     cpu_name = $cpuName
     physical_cores = $physicalCores
@@ -262,6 +332,7 @@ $summary = [ordered]@{
     effective_workers = $effectiveWorkers
     modpos_first = "0x$($minimumModPos.ToString('X4'))"
     modpos_last = "0x$($maximumModPos.ToString('X4'))"
+    scene_event_max_modpos = "0x$($maximumObservedSceneModPos.ToString('X4'))"
     presentations = $frameRows.Count
     geometry_presentations = $geometryPresentations
     compatibility_presentations = $compatibilityPresentations

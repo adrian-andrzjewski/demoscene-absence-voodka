@@ -61,6 +61,7 @@ constexpr uint32_t kAdaptiveQualityWindowFrames = 16;
 constexpr uint32_t kAdaptiveQualityOverloadWindows = 1;
 constexpr uint32_t kAdaptiveQualityRecoveryWindows = 8;
 constexpr uint32_t kAdaptiveQualityOverloadThresholdPpm = 1'100'000;
+constexpr uint32_t kAdaptiveQualityRecoveryThresholdPpm = 800'000;
 constexpr uint32_t kAdaptiveQualityRatioScalePpm = 1'000'000;
 HWND g_hwnd = nullptr;
 volatile LONG g_shutdownStarted = 0;
@@ -327,6 +328,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         const std::string enhancedQualityOption =
             optionValue("--enhanced-quality");
         const bool adaptiveQuality = enhancedQualityOption != "fixed";
+        const bool explicitAdaptiveQuality =
+            enhancedQualityOption == "adaptive";
         const bool enhancedQualityValid =
             enhancedQualityOption.empty() ||
             enhancedQualityOption == "adaptive" ||
@@ -558,6 +561,9 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 aaConfig.mode == VK_ENHANCED_AA_COVERAGE4 ||
                         aaConfig.mode == VK_ENHANCED_AA_ADAPTIVE
                     ? 2u : options.scale;
+            const bool adaptiveQualityHasActions =
+                adaptiveQualityRasterScale > 1 ||
+                explicitAdaptiveQuality;
             bool configured = valid &&
                 vk_enhanced_configure_aa_v1(&aaConfig) &&
                 vk_enhanced_configure(&options) &&
@@ -572,7 +578,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                  vk_enhanced_set_scene_lighting_profile_v1(
                      sceneLightingProfile));
             if (configured && adaptiveQuality &&
-                adaptiveQualityRasterScale > 1) {
+                adaptiveQualityHasActions) {
                 VoodkaEnhancedQualityControllerSettingsV1
                     adaptiveQualitySettings{
                         sizeof(VoodkaEnhancedQualityControllerSettingsV1),
@@ -582,10 +588,16 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                         kAdaptiveQualityOverloadWindows,
                         kAdaptiveQualityRecoveryWindows,
                         kAdaptiveQualityOverloadThresholdPpm,
-                        kAdaptiveQualityRatioScalePpm /
-                            (adaptiveQualityRasterScale *
-                             adaptiveQualityRasterScale),
-                        VK_ENHANCED_QUALITY_ACTION_LOWER_RASTER_SCALE,
+                        std::min(kAdaptiveQualityRecoveryThresholdPpm,
+                            kAdaptiveQualityRatioScalePpm /
+                                (adaptiveQualityRasterScale *
+                                 adaptiveQualityRasterScale)),
+                        (explicitAdaptiveQuality
+                             ? VK_ENHANCED_QUALITY_ACTION_LOWER_LIGHTING_RATE
+                             : 0u) |
+                            (adaptiveQualityRasterScale > 1
+                                 ? VK_ENHANCED_QUALITY_ACTION_LOWER_RASTER_SCALE
+                                 : 0u),
                         {0, 0}};
                 configured =
                     vk_enhanced_configure_quality_controller_v1(
@@ -609,7 +621,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                     : options.scale == 3 ? "ssaa3" : "ssaa4";
                 const char* qualityName = !adaptiveQuality
                     ? "fixed"
-                    : adaptiveQualityRasterScale > 1
+                    : adaptiveQualityHasActions
                         ? "adaptive" : "adaptive-no-lower-tier";
                 vk::logPrint("[app] renderer=enhanced%s input=%s transform=%s aa=%s post-aa=%s scale=%u quality=%s depth=%s filter=%s color-space=%s output=%s workers=%u aa-budget=%u water-reflection=%s water-caustics=%s water-underwater=%s water-fft=%u\n",
                              rendererOption.empty() ? " (startup selection)" : "",

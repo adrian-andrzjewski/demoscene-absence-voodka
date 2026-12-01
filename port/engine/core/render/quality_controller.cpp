@@ -9,10 +9,11 @@ namespace {
 constexpr uint32_t kWindowPercentile = 95;
 constexpr uint32_t kMaximumOverBudgetThresholdPpm = 4000000;
 
-constexpr std::array<uint32_t, 4> kActionOrder{
+constexpr std::array<uint32_t, 5> kActionOrder{
     kActionHardShadows,
     kActionReducedGtao,
     kActionForwardPlus,
+    kActionLowerLightingRate,
     kActionLowerRasterScale,
 };
 
