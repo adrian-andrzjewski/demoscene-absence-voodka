@@ -16,6 +16,7 @@
 #include <cstdint>
 #if defined(VOODKA_REFERENCE_BUILD)
 #include <algorithm>
+#include <cstring>
 #include <vector>
 #endif
 
@@ -38,6 +39,15 @@ FILE* g_file = nullptr;
 std::vector<uint32_t> g_replayModPos;
 bool g_replayActive = false;
 bool g_replayFast = false;
+enum class ModPosReadTraceMode : uint8_t { Disabled, Capture, Replay };
+constexpr size_t kMaximumModPosReadEvents = 1000000;
+std::vector<uint32_t> g_modPosReadEvents;
+FILE* g_modPosReadTraceFile = nullptr;
+size_t g_modPosReadCursor = 0;
+size_t g_modPosReadOverruns = 0;
+bool g_modPosReadCaptureOverflow = false;
+ModPosReadTraceMode g_modPosReadTraceMode =
+    ModPosReadTraceMode::Disabled;
 #endif
 }
 #endif
@@ -113,14 +123,189 @@ void timelineClose() {
     vk_engine_win32_file_flush_v1(g_timelineFile);
     vk_engine_win32_file_close_v1(&g_timelineFile);
 #else
-    if (!g_file) return;
-    std::fflush(g_file);
-    std::fclose(g_file);
-    g_file = nullptr;
+    if (g_file) {
+        std::fflush(g_file);
+        std::fclose(g_file);
+        g_file = nullptr;
+    }
+#if defined(VOODKA_REFERENCE_BUILD)
+    (void)timelineModPosReadTraceClose();
+#endif
 #endif
 }
 
 #if defined(VOODKA_REFERENCE_BUILD)
+bool timelineModPosReadTraceInit(const char* capturePath,
+                                 const char* replayPath) {
+    if ((capturePath && capturePath[0]) &&
+        (replayPath && replayPath[0]))
+        return false;
+    if (g_modPosReadTraceMode != ModPosReadTraceMode::Disabled ||
+        g_modPosReadTraceFile)
+        return false;
+
+    g_modPosReadEvents.clear();
+    g_modPosReadCursor = 0;
+    g_modPosReadOverruns = 0;
+    g_modPosReadCaptureOverflow = false;
+    if (capturePath && capturePath[0]) {
+        FILE* file = nullptr;
+        if (fopen_s(&file, capturePath, "wb") != 0 || !file) {
+            logPrint("[timeline] cannot open ModPos read trace '%s'\n",
+                     capturePath);
+            return false;
+        }
+        if (std::fprintf(file,
+                         "# Voodka ModPos read trace v1\n"
+                         "# read_index modpos\n") < 0 ||
+            std::fflush(file) != 0) {
+            std::fclose(file);
+            logPrint("[timeline] cannot write ModPos read trace header '%s'\n",
+                     capturePath);
+            return false;
+        }
+        try {
+            g_modPosReadEvents.reserve(kMaximumModPosReadEvents);
+        } catch (...) {
+            std::fclose(file);
+            logPrint("[timeline] cannot reserve bounded ModPos read trace storage\n");
+            return false;
+        }
+        g_modPosReadTraceFile = file;
+        g_modPosReadTraceMode = ModPosReadTraceMode::Capture;
+        logPrint("[timeline] recording ModPos reads to '%s' (limit=%llu)\n",
+                 capturePath,
+                 static_cast<unsigned long long>(kMaximumModPosReadEvents));
+        return true;
+    }
+
+    if (replayPath && replayPath[0]) {
+        FILE* file = nullptr;
+        if (fopen_s(&file, replayPath, "rb") != 0 || !file) {
+            logPrint("[timeline] cannot open ModPos read replay '%s'\n",
+                     replayPath);
+            return false;
+        }
+        try {
+            g_modPosReadEvents.reserve(kMaximumModPosReadEvents);
+        } catch (...) {
+            std::fclose(file);
+            logPrint("[timeline] cannot reserve bounded ModPos replay storage\n");
+            return false;
+        }
+        char line[256];
+        uint64_t expectedIndex = 1;
+        bool sawVersion = false;
+        bool sawColumns = false;
+        bool valid = true;
+        while (std::fgets(line, sizeof(line), file)) {
+            line[std::strcspn(line, "\r\n")] = '\0';
+            if (line[0] == '#') {
+                if (std::strcmp(line, "# Voodka ModPos read trace v1") == 0)
+                    sawVersion = true;
+                else if (std::strcmp(line, "# read_index modpos") == 0)
+                    sawColumns = true;
+                continue;
+            }
+            if (line[0] == '\0') continue;
+            unsigned long long readIndex = 0;
+            unsigned modpos = 0;
+            char trailing = 0;
+            if (!sawVersion || !sawColumns ||
+                sscanf_s(line, "%llu %u %c", &readIndex, &modpos,
+                         &trailing, 1) != 2 ||
+                readIndex != expectedIndex || modpos > 0xffffu ||
+                expectedIndex > kMaximumModPosReadEvents) {
+                valid = false;
+                break;
+            }
+            g_modPosReadEvents.push_back(static_cast<uint32_t>(modpos));
+            ++expectedIndex;
+        }
+        std::fclose(file);
+        if (!valid || !sawVersion || !sawColumns ||
+            g_modPosReadEvents.empty()) {
+            g_modPosReadEvents.clear();
+            logPrint("[timeline] invalid ModPos read replay '%s'\n",
+                     replayPath);
+            return false;
+        }
+        g_modPosReadTraceMode = ModPosReadTraceMode::Replay;
+        logPrint("[timeline] replaying %llu ModPos read events from '%s'\n",
+                 static_cast<unsigned long long>(g_modPosReadEvents.size()),
+                 replayPath);
+        return true;
+    }
+
+    return true;
+}
+
+uint32_t timelineModPosReadLive(uint32_t modpos) {
+    if (g_modPosReadTraceMode == ModPosReadTraceMode::Capture) {
+        if (g_modPosReadEvents.size() < kMaximumModPosReadEvents) {
+            g_modPosReadEvents.push_back(modpos);
+        } else {
+            g_modPosReadCaptureOverflow = true;
+        }
+    }
+    return modpos;
+}
+
+bool timelineReplayModPosRead(uint32_t* modpos) {
+    if (!modpos || g_modPosReadTraceMode != ModPosReadTraceMode::Replay)
+        return false;
+    if (g_modPosReadCursor < g_modPosReadEvents.size()) {
+        *modpos = g_modPosReadEvents[g_modPosReadCursor++];
+    } else {
+        ++g_modPosReadOverruns;
+        *modpos = g_modPosReadEvents.back();
+    }
+    return true;
+}
+
+bool timelineModPosReadTraceClose() {
+    bool valid = true;
+    if (g_modPosReadTraceMode == ModPosReadTraceMode::Capture) {
+        if (!g_modPosReadTraceFile) {
+            valid = false;
+        } else {
+            for (size_t index = 0; index < g_modPosReadEvents.size(); ++index) {
+                if (std::fprintf(g_modPosReadTraceFile, "%llu %u\n",
+                                 static_cast<unsigned long long>(index + 1),
+                                 g_modPosReadEvents[index]) < 0) {
+                    valid = false;
+                    break;
+                }
+            }
+            if (std::fflush(g_modPosReadTraceFile) != 0)
+                valid = false;
+            if (std::fclose(g_modPosReadTraceFile) != 0)
+                valid = false;
+            g_modPosReadTraceFile = nullptr;
+        }
+        if (g_modPosReadCaptureOverflow)
+            valid = false;
+        logPrint("[timeline] ModPos read trace recorded=%llu overflow=%u valid=%u\n",
+                 static_cast<unsigned long long>(g_modPosReadEvents.size()),
+                 g_modPosReadCaptureOverflow ? 1u : 0u,
+                 valid ? 1u : 0u);
+    } else if (g_modPosReadTraceMode == ModPosReadTraceMode::Replay) {
+        valid = g_modPosReadCursor == g_modPosReadEvents.size() &&
+                g_modPosReadOverruns == 0;
+        logPrint("[timeline] ModPos read replay consumed=%llu expected=%llu overruns=%llu valid=%u\n",
+                 static_cast<unsigned long long>(g_modPosReadCursor),
+                 static_cast<unsigned long long>(g_modPosReadEvents.size()),
+                 static_cast<unsigned long long>(g_modPosReadOverruns),
+                 valid ? 1u : 0u);
+    }
+    g_modPosReadTraceMode = ModPosReadTraceMode::Disabled;
+    g_modPosReadEvents.clear();
+    g_modPosReadCursor = 0;
+    g_modPosReadOverruns = 0;
+    g_modPosReadCaptureOverflow = false;
+    return valid;
+}
+
 bool timelineReplayInit(const char* path, bool fast) {
     g_replayActive = false;
     g_replayFast = false;

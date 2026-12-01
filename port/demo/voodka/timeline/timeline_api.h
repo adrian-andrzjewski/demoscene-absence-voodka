@@ -16,6 +16,15 @@ void timelineClose();
 bool timelineReplayInit(const char* path, bool fast);
 bool timelineReplayModPos(uint64_t frame, uint32_t* modpos);
 bool timelineReplayFast();
+
+// Optional, bounded event tape for scenes that sample ModPos multiple times
+// between frame-boundary timeline rows. Capture and replay are mutually
+// exclusive and exist only in the C++ Reference host.
+bool timelineModPosReadTraceInit(const char* capturePath,
+                                 const char* replayPath);
+uint32_t timelineModPosReadLive(uint32_t modpos);
+bool timelineReplayModPosRead(uint32_t* modpos);
+bool timelineModPosReadTraceClose();
 #endif
 
 // Scene progress is sampled once after each logical frame wait. The reference

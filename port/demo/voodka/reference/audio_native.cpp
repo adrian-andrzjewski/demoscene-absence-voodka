@@ -32,9 +32,11 @@ void audioPump() {
 
 uint32_t getModPos() {
     uint32_t replayedModPos = 0;
+    if (timelineReplayModPosRead(&replayedModPos))
+        return replayedModPos;
     if (timelineReplayModPos(getFrameCounter(), &replayedModPos))
         return replayedModPos;
-    return ::vk_audio_backend_modpos();
+    return timelineModPosReadLive(::vk_audio_backend_modpos());
 }
 
 double audioElapsedSec() {

@@ -977,7 +977,7 @@ Items are ordered by dependency. L0-L14 are complete for the synthetic enhanced 
 | L12 | **[x] P2 — Add diffuse/specular IBL, baked/probe AO, then optional half-resolution GTAO (2026-11-30).** | L3–L5 | SH irradiance differs from the deterministic 32,768-direction convolution oracle by at most 0.0004416 absolute RGB; the 64×64 split-sum GGX DFG table differs from its 32,768-sample oracle by at most 0.0231831 (gate <0.035); roughness mip selection is monotonic; baked AO and GTAO reduce indirect diffuse while preserving direct and specular terms; flat-plane GTAO has no self-occlusion; depth and normal discontinuity fixtures preserve the near-side AO value with no cross-edge bleed; one/four-worker range output is identical; capture, benchmark, exact-path integrity, and Release All pass. Production-scene adoption and frame-time qualification are explicitly not part of L12. |
 | L13 | **[x] P2 — Add stable motion/surface identity and opt-in temporal HDR history (2026-11-30).** | L4, L8, L11, L12 | Reprojection oracles cover camera/object motion, disocclusion, scene/material/light/palette/environment/caller revisions, explicit reset, missing motion input, and unsupported modes; a moving checker has no retained ghost and reproduces a fixed checksum; renderer tests cover static and camera-motion reuse, idempotent configuration, 1/4-worker parity, history invalidation, and preflighted memory; synthetic captures, Release benchmark, and Release All test run are recorded in §12.10. This pilot accumulates final HDR radiance; it does not skip current shading or shadow queries and is not a performance win. |
 | L14 | **[x] P2 — Add configurable frame-time controller and memory fallback ladder (2026-11-30).** | L0, L6–L13 | Fixed p95 windows defer tier changes to the next frame; overload/recovery hysteresis and return to tier 0 pass scripted tests; all four ordered actions apply; and budget pressure selects temporal/GTAO/visibility/AA/raster fallbacks before explicit mandatory-storage rejection with observable diagnostics. Storage is budgeted before geometry/raster work; geometry is retained or frame startup is rejected. Renderer, policy, benchmark, and Release All validation are recorded in §12.11. |
-| L15 | **P3 — Integrate scene-by-scene; promote defaults after review except for explicit user direction.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and exact baseline samples. Per explicit user direction, the enhanced renderer defaults to `camera-source-preview`, routing P1/P3/P4/P8 camera-space meshes through flat geometric normals and P2/P5 world meshes through their scene-tuned camera-light adapters; the point emitter is co-located with the active camera and ambient irradiance remains fill. `--lighting-profile=disabled` retains unlit enhanced output. P6/P7 remain indexed effects, and exact/classic rendering is unchanged. Renderer unit fixtures verify camera-space light origin and camera-following P2/P5 world lights. P1–P5 full paced runs reached their pinned presentation endpoints with no renderer fallback/audio underruns. P8 profile playback matches a same-host current exact Reference control through `0x2706`, and both audio timelines reach `0x2709`; the historical pinned endpoint `0x2708` remains unmatched because its audio backend differs. P5 full-scene p99 remained about 42.9 ms in the recorded run, so no frame-time target is claimed. Still required: P2/P5 scene-art approval, per-scene visual sign-off, P8 comparison against a historical baseline captured with compatible audio inputs, endpoint-audible synchronization, deterministic full P1–P8 exact replay differences against suitable frozen inputs, repeated timing sweeps, and p95/p99 qualification on target CPU classes. Current evidence and open gates are in §12.12 and §12.15–§12.23. |
+| L15 | **P3 — Integrate scene-by-scene; promote defaults after review except for explicit user direction.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and exact baseline samples. Per explicit user direction, the enhanced renderer defaults to `camera-source-preview`, routing P1/P3/P4/P8 camera-space meshes through flat geometric normals and P2/P5 world meshes through their scene-tuned camera-light adapters; the point emitter is co-located with the active camera and ambient irradiance remains fill. `--lighting-profile=disabled` retains unlit enhanced output. P6/P7 remain indexed effects, and exact/classic rendering is unchanged. Renderer unit fixtures verify camera-space light origin and camera-following P2/P5 world lights. P1–P5 full paced runs reached their pinned presentation endpoints with no renderer fallback/audio underruns. P8 profile playback matches a same-host current exact Reference control through `0x2706`, and both audio timelines reach `0x2709`; the historical pinned endpoint `0x2708` remains unmatched because its audio backend differs. Full exact Reference capture/replay with per-read ModPos traces now reproduces P5 and P8 byte-for-byte, but does not compare historical baselines or close P1–P8 parity. P5 full-scene p99 remained about 42.9 ms in the recorded run, so no frame-time target is claimed. Still required: P2/P5 scene-art approval, per-scene visual sign-off, P8 comparison against a historical baseline captured with compatible audio inputs, endpoint-audible synchronization, deterministic full P1–P8 exact replay differences against suitable frozen inputs, repeated timing sweeps, and p95/p99 qualification on target CPU classes. Current evidence and open gates are in §12.12 and §12.15–§12.24. |
 
 L6-L14 are synthetic opt-in renderer pilots; the P2 and P5 camera-light
 profiles are separate opt-in production-scene integrations, while default P2,
@@ -1441,7 +1441,7 @@ A live exact-mode P1–P8 playback with the audio backend active recorded 17,199
 
 A normally paced replay produced the same 17,199 presentation count and ModPos sequence, with a 1,113,944,832-byte raw stream, but its SHA-256 is `a3cf953efa5f8784ccf252cb76ac95421f6e801af3944e2f92ccf45235850465`. Comparing per-frame indexed-image and palette hashes against the live run gives: P1 0/1,906 differing frames; P2 0/3,506; P3 0/920; P4 0/2,583; P5 1/3,427 (palette-only at `0x151A`); P6 0/423; P7 6/1,753 (first at `0x203F`); and P8 2,625/2,681 (first at `0x2100`). The matching ModPos sequence with different image/palette hashes means the replay is not a full deterministic playback oracle. The cause of the P5/P7/P8 differences has not been isolated.
 
-The replay parser currently retains each trace row's ModPos and discards its recorded QPC and audio timestamps. Normal replay paces the timer; `--timeline-replay-fast` disables pacing, but neither mode replays the recorded time values. Therefore, unpaced execution is not the sole explanation for these differences. Add deterministic time replay or another reproducible full-run input before using this route to freeze full P1–P8 hashes. Keep the full-playback hash gate open; do not treat this capture as either a parity pass or a renderer regression. Existing checked-in P2/P5 replay-window goldens remain valid for their own bounded inputs.
+This frame-only replay assessment predates the optional per-read ModPos event tape in §12.24. Combined with the existing timeline trace, that tape now reproduces full current exact Reference captures for P5 and P8. It does not explain the earlier cross-run mismatches, cover P1–P4/P6/P7 full captures, or compare the new captures against historical full-scene hashes. Keep the full P1–P8 baseline-parity gate open; do not treat the same-run replay result as historical parity or a renderer regression. Existing checked-in P2/P5 replay-window goldens remain valid for their bounded inputs.
 
 ### 12.18 L15 P2 camera-light preview profile, reproducibility, and host measurements (2026-11-30)
 
@@ -1857,4 +1857,37 @@ presentation rows were recorded. Both processes exited successfully. These
 short captures verify option dispatch and output mode only; row counts are not
 performance measurements. Existing visual findings and the remaining L15
 quality, synchronization, replay, and CPU-class gates above still apply.
+
+### 12.24 L15 exact full-scene ModPos read capture and replay (2026-12-01)
+
+The Reference executable can optionally record or replay every `getModPos()`
+read in addition to the existing per-presentation timeline. This addresses
+scenes that query ModPos multiple times inside a frame. The trace is bounded
+to 1,000,000 reads, reserves its vector before playback, and performs no file
+I/O while scenes read ModPos. The Reference-only options are
+`--timeline-modpos-reads <path>` for capture and
+`--timeline-replay-modpos-reads <path>` for replay; the latter requires
+`--timeline-replay`. `reference_modpos_read_replay.ps1` exercises a full scene
+capture followed by unpaced exact replay, checking trace consumption, row
+hashes, palettes, and the complete raw frame stream.
+
+Release `VOODKA_REFERENCE.exe` SHA-256
+`92afb801893de88332dd5eede6b2f6a9cadfc4557333b5e4c943ca741b115a06` passed
+these full-scene checks:
+
+| Scene | Presented ModPos | ModPos reads | Presentations | Hash mismatches | Capture/replay raw SHA-256 |
+|---|---|---:|---:|---:|---|
+| P5 | `0x1402..0x1B3F` | 7,406 | 3,422 | 0 | `796fad85fe17db5728cfaf00bdddd243e1734d5acc5057ac02e170b1b16d49f5` |
+| P8 | `0x2102..0x2706` | 5,424 | 2,693 | 0 | `23633332017990058129ebfedf7b84fed9145fc485490157bf1beaefd40ea857` |
+
+Both runs consumed every recorded event with zero overruns; all per-presentation
+image and palette hashes matched, and capture/replay raw-stream SHA-256 values
+were identical. P8 still ends two presentation rows before the historical
+`0x2708` pin. These are exact same-run reproducibility results, not historical
+baseline comparisons, endpoint-audible synchronization, or performance
+measurements. The Release Unit suite had 104 passes, zero failures, and one
+skip (`cpu_renderer.crosscheck`, host AVX2/YMM gate); the new
+`demo.timeline_modpos_read_trace` self-test passed. Full-scene replay for
+P1–P4 and P6/P7, historical-baseline comparison, audio endpoint qualification,
+and target-class performance gates remain open.
 

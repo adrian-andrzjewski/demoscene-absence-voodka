@@ -149,6 +149,10 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
     const char* musicOverride = nullptr;
     const char* timelinePath = nullptr;
     const char* replayTimelinePath = nullptr;
+#if defined(VOODKA_REFERENCE_BUILD)
+    const char* modPosReadTracePath = nullptr;
+    const char* replayModPosReadTracePath = nullptr;
+#endif
     uint32_t recordModPosFirst = 0;
     uint32_t recordModPosLast = 0xffffu;
     bool recordModPosWindow = false;
@@ -217,6 +221,9 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         musicOverride = argDirOf(cmd, "music");
         timelinePath = argDirOf(cmd, "timeline");
         replayTimelinePath = argDirOf(cmd, "timeline-replay");
+        modPosReadTracePath = argDirOf(cmd, "timeline-modpos-reads");
+        replayModPosReadTracePath =
+            argDirOf(cmd, "timeline-replay-modpos-reads");
         replayTimelineFast = cmd.find("--timeline-replay-fast") != std::string::npos;
         const bool commandLineFullscreen =
             cmd.find("--fullscreen-1920x1080") != std::string::npos;
@@ -723,14 +730,39 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         return 1;
     }
 #if defined(VOODKA_REFERENCE_BUILD)
+    if (replayModPosReadTracePath && !replayTimelinePath) {
+        vk::logPrint("[app] ModPos read replay requires --timeline-replay\n");
+        vk::shutdownAll();
+        return 1;
+    }
+    if (modPosReadTracePath && replayModPosReadTracePath) {
+        vk::logPrint("[app] ModPos read capture and replay are mutually exclusive\n");
+        vk::shutdownAll();
+        return 1;
+    }
     if (replayTimelinePath &&
         !vk::timelineReplayInit(replayTimelinePath, replayTimelineFast)) {
         vk::logPrint("[app] timeline replay initialization failed\n");
         vk::shutdownAll();
         return 1;
     }
+    if (replayModPosReadTracePath &&
+        !vk::timelineModPosReadTraceInit(nullptr,
+                                         replayModPosReadTracePath)) {
+        vk::logPrint("[app] ModPos read replay initialization failed\n");
+        vk::shutdownAll();
+        return 1;
+    }
 #endif
     vk::timelineInit(timelinePath);
+#if defined(VOODKA_REFERENCE_BUILD)
+    if (modPosReadTracePath &&
+        !vk::timelineModPosReadTraceInit(modPosReadTracePath, nullptr)) {
+        vk::logPrint("[app] ModPos read trace initialization failed\n");
+        vk::shutdownAll();
+        return 1;
+    }
+#endif
     vk::recInit(recDir);
 #if defined(VOODKA_REFERENCE_BUILD)
     vk::profileInit(profileDir);

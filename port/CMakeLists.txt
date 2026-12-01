@@ -1430,6 +1430,22 @@ target_link_libraries(win32_timeline_probe PRIVATE voodka_runtime_test_support k
 add_test(NAME win32.timeline_sink COMMAND win32_timeline_probe)
 set_tests_properties(win32.timeline_sink PROPERTIES TIMEOUT 10)
 
+# Reference-only unit witness for bounded recording/replay of every ModPos
+# query made inside a scene frame, beyond the frame-boundary timeline sample.
+add_executable(timeline_modpos_read_trace_selftest
+    tools/validate/timeline_modpos_read_trace_selftest.cpp
+    demo/voodka/timeline/timeline.cpp)
+target_compile_definitions(timeline_modpos_read_trace_selftest PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN VOODKA_REFERENCE_BUILD=1)
+target_include_directories(timeline_modpos_read_trace_selftest PRIVATE
+    platform
+    engine/platform/win32
+    demo/voodka/compatibility
+    "${CMAKE_SOURCE_DIR}/demo/voodka/timeline")
+add_test(NAME demo.timeline_modpos_read_trace
+    COMMAND timeline_modpos_read_trace_selftest)
+set_tests_properties(demo.timeline_modpos_read_trace PROPERTIES TIMEOUT 10)
+
 # Unit witness for the production Engine file-writer ABI with deterministic
 # Win32 API fakes, including short writes and close-failure cleanup.
 add_executable(engine_file_writer_probe
@@ -2638,6 +2654,7 @@ set(VOODKA_UNIT_TESTS
     vvis.crosscheck
     cpu_renderer.crosscheck
     software_sprite_compositor.unit
+    demo.timeline_modpos_read_trace
     enhanced_renderer.unit
     enhanced_renderer.geometry_quality
     enhanced_renderer.post_filter
