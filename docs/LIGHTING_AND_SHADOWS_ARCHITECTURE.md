@@ -67,7 +67,7 @@ behavior and are not evidence of a lighting change.
 
 | Scene | Fresh enhanced capture | Geometry frames | Coverage and gap |
 |---|---|---:|---|
-| P1 | Entry window | 122 | Geometry entry sampled; natural transition and exit still need enhanced captures. |
+| P1 | Current-build full live exact-control match through `0x0400` | 1,452 lit live frames | Endpoint metadata/audio matched the exact control; zero frame gaps, fallbacks, and audio underruns. See §12.42. |
 | P2 | Synchronized `0x0400..0x0502` | 474 | Entry and water-transition replay; full-scene enhanced checkpoints remain open. |
 | P3 | Current-build full live `0x0C02..0x0D3E`; exact replay plus active samples | 787 lit live frames | Camera-source and projected/unlit checkpoints through `0x0D10`; exact-control white transition at `0x0D3B`; scene-art review remains open. See §§12.41–12.42. |
 | P4 | Current-build full live `0x0E02..0x133E`; exact event replay plus active sample | 1,759 lit live frames | `0x0E18` shows the faceted sphere; terminal `0x133E` has no new geometry frame after `0x1200`. See §12.42. |
@@ -2839,11 +2839,11 @@ under `port/build/lighting-l15-20261201-p3-postfix-camera-source-rerun/`,
 live exact-control run and its image evidence are under
 `port/build/lighting-l15-20261201-p3-enhanced-live-exact-control-postfix/`.
 
-### 12.42 L15 current-build P4/P8 geometry checkpoints and live control (2026-12-01)
+### 12.42 L15 current-build P1/P4/P8 geometry checkpoints and live control (2026-12-01)
 
 After the P3 fix, Release executable SHA-256
 `30b974ae6eb78ccf88d35cb86be7c15080823e439d946af896a364d7ad899851` was
-replayed through the current P4 and P8 scene ranges. P4 exact live capture and
+used for current P1, P4, and P8 validation. P4 exact live capture and
 per-read replay matched all 2,559 presentations and 5,276 ModPos reads with
 identical raw-frame hashes. Camera-source replay aligned all 2,559 P4
 presentations with zero mismatches and zero renderer fallbacks. P8 exact live
@@ -2864,6 +2864,16 @@ whose exact-control image is a white transition. The sample validator now
 records both the requested target and the last ModPos with an advancing
 geometry frame.
 
+P1 full live camera-source playback reached its pinned `0x0400` endpoint.
+Exact-control metadata and audio terminal ModPos matched; both paths had zero
+audio underruns. The enhanced run produced 1,452 lit frames with no frame-ID
+gaps or renderer fallbacks. Presentation p50/p95/p99 was 14.182/15.160/15.807
+ms in this single four-worker scale-1 run. Each path recorded one startup
+ModPos decrease to `0x0002` (from `0x0005` enhanced and `0x0004` exact); QPC
+and audio elapsed times stayed monotone in both. The terminal RGBA capture
+shows the low-key head and logo, consistent with the current P1 source-texture
+review; this is not art approval.
+
 Full live camera-source playback with same-host exact controls then ran at
 scale 1 and four workers. P4 reached its pinned `0x133E` endpoint with 1,759
 lit frames, zero frame-ID gaps, zero fallbacks, and zero audio underruns; its
@@ -2881,7 +2891,8 @@ Current exact baselines and full paired live runs are under
 `port/build/lighting-l15-20261201-p4-post-p3-fix/`,
 `port/build/lighting-l15-20261201-p8-post-p3-fix/`,
 `port/build/lighting-l15-20261201-p4-live-exact-control-postfix/`, and
-`port/build/lighting-l15-20261201-p8-live-exact-control-postfix/`. The P4
-active-geometry and P8 ship/planet samples are under
+`port/build/lighting-l15-20261201-p8-live-exact-control-postfix/`. The P1 live
+control is under `port/build/lighting-l15-20261201-p1-live-exact-control-postfix/`.
+P4 active-geometry and P8 ship/planet samples are under
 `port/build/lighting-l15-20261201-p4-active-0E18-post-fix/` and
 `port/build/lighting-l15-20261201-p8-active-2600-post-fix/`.
