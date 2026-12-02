@@ -1991,6 +1991,19 @@ public:
         return 1;
     }
 
+    uint32_t prepareSceneV1(uint32_t sceneId) {
+        if (activeFrame_ || sceneId != VK_RENDER_SCENE_P3 ||
+            sceneLightingProfile_ !=
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW)
+            return 0;
+        if (!configureP3ScreenRollLightingHistoryV1() ||
+            !p3ScreenRollHistoryEnabled_ ||
+            !screenRollLightingHistory_.configured())
+            return 0;
+        p3ScreenRollHistoryPrewarmed_ = true;
+        return 1;
+    }
+
     uint32_t sceneLightingProfileActivationFailedV1() const {
         return sceneLightingProfileActivationFailed_ ? 1u : 0u;
     }
@@ -2092,9 +2105,12 @@ public:
              projection.scene_id != VK_RENDER_SCENE_P8))
             return false;
         if (projection.scene_id == VK_RENDER_SCENE_P3) {
+            p3ScreenRollHistoryPrewarmed_ = false;
             if (!configureP3ScreenRollLightingHistoryV1()) return false;
         } else {
-            clearP3ScreenRollLightingHistoryV1();
+            if (!(p3ScreenRollHistoryPrewarmed_ &&
+                  projection.scene_id < VK_RENDER_SCENE_P3))
+                clearP3ScreenRollLightingHistoryV1();
         }
         constexpr double sourceUnitsToMeters =
             1.0 / sceneLighting::kCameraGeometrySourceUnitsPerMeterV1;
@@ -2119,20 +2135,31 @@ public:
     }
 
     bool configureP3ScreenRollLightingHistoryV1() {
+        const bool dimensionsUninitialized =
+            width_ == 0 && height_ == 0 && pitch_ == 0;
+        const bool dimensionsMatch = dimensionsUninitialized ||
+            (width_ == kLogicalWidth && height_ == kLogicalHeight &&
+             pitch_ == kLogicalWidth);
+        const uint32_t configuredRasterScale =
+            aaConfig_.mode == VK_ENHANCED_AA_COVERAGE4 ||
+                    aaConfig_.mode == VK_ENHANCED_AA_ADAPTIVE
+                ? 2u : options_.scale;
         if (options_.renderer != VK_ENHANCED_RENDERER_TILED ||
             outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 ||
-            aaConfig_.mode != VK_ENHANCED_AA_NONE || rasterScale_ != 1 ||
-            width_ != kLogicalWidth || height_ != kLogicalHeight ||
-            pitch_ != kLogicalWidth) {
+            aaConfig_.mode != VK_ENHANCED_AA_NONE ||
+            configuredRasterScale != 1 || !dimensionsMatch ||
+            (!dimensionsUninitialized && rasterScale_ != 1)) {
             clearP3ScreenRollLightingHistoryV1();
             return true;
         }
         if (p3ScreenRollHistorySceneId_ != VK_RENDER_SCENE_P3) {
             screenRollLightingHistory_.release();
             p3ScreenRollHistorySceneId_ = VK_RENDER_SCENE_P3;
+            p3ScreenRollHistoryAttempted_ = false;
         }
         bool configured = screenRollLightingHistory_.configured();
-        if (!configured) {
+        if (!configured && !p3ScreenRollHistoryAttempted_) {
+            p3ScreenRollHistoryAttempted_ = true;
             size_t requiredBytes = 0;
             if (!lightingMath::ScreenRollLightingHistory::
                     requiredStorageBytes(kLogicalWidth, kLogicalHeight,
@@ -2148,16 +2175,17 @@ public:
                     static_cast<size_t>(budgetBytes - usedBytes));
             if (!configured) {
                 screenRollLightingHistory_.release();
-                p3ScreenRollHistorySceneId_ = 0;
                 return true;
             }
         }
-        p3ScreenRollHistoryEnabled_ = true;
+        p3ScreenRollHistoryEnabled_ = configured;
         return true;
     }
 
     void clearP3ScreenRollLightingHistoryV1() noexcept {
         p3ScreenRollHistoryEnabled_ = false;
+        p3ScreenRollHistoryPrewarmed_ = false;
+        p3ScreenRollHistoryAttempted_ = false;
         p3ScreenRollHistorySceneId_ = 0;
         screenRollLightingHistory_.release();
     }
@@ -13501,6 +13529,8 @@ private:
     lightingMath::ScreenRollLightingHistory screenRollLightingHistory_{};
     uint32_t p3ScreenRollHistorySceneId_ = 0;
     bool p3ScreenRollHistoryEnabled_ = false;
+    bool p3ScreenRollHistoryPrewarmed_ = false;
+    bool p3ScreenRollHistoryAttempted_ = false;
     bool statsEnabled_ = false;
     std::array<uint8_t, 768> framePaletteRgb6_{};
     bool expectedIndexedReady_ = false;
@@ -14234,6 +14264,10 @@ extern "C" int vk_enhanced_begin_scene_frame_v1(
 extern "C" uint32_t vk_enhanced_set_scene_lighting_profile_v1(
     uint32_t profile) {
     return g_renderer.setSceneLightingProfileV1(profile);
+}
+
+extern "C" uint32_t vk_enhanced_prepare_scene_v1(uint32_t sceneId) {
+    return g_renderer.prepareSceneV1(sceneId);
 }
 
 extern "C" uint32_t

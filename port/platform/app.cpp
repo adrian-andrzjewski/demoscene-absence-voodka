@@ -615,6 +615,38 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 aaConfig.mode == VK_ENHANCED_AA_COVERAGE4 ||
                         aaConfig.mode == VK_ENHANCED_AA_ADAPTIVE
                     ? 2u : options.scale;
+            bool p3HistoryPrewarmRequired = true;
+            const uint32_t p3EndModPos =
+                vk::sceneEndModPos(vk::SceneId::TunelWygibasy);
+            uint32_t selectedModPos = 0;
+            if (!optionValue("--modpos").empty()) {
+                if (parseRendererNumber("--modpos", 0, 0xffffu,
+                                        selectedModPos))
+                    p3HistoryPrewarmRequired =
+                        selectedModPos <= p3EndModPos;
+            } else if (optionValue("--ms").empty() &&
+                       optionValue("--order").empty()) {
+                const std::string sceneToken = optionValue("--scene");
+                if (!sceneToken.empty()) {
+                    const int selectedScene =
+                        vk::scenePartFromToken(sceneToken.c_str());
+                    if (selectedScene >= 1 &&
+                        selectedScene <=
+                            static_cast<int>(vk::kSceneCatalogCount))
+                        p3HistoryPrewarmRequired =
+                            vk::sceneStartModPos(static_cast<vk::SceneId>(
+                                selectedScene)) <= p3EndModPos;
+                } else if (!optionValue("--part").empty()) {
+                    uint32_t selectedPart = 0;
+                    if (parseRendererNumber(
+                            "--part", 0,
+                            static_cast<uint32_t>(vk::kSceneCatalogCount),
+                            selectedPart) && selectedPart != 0)
+                        p3HistoryPrewarmRequired =
+                            vk::sceneStartModPos(static_cast<vk::SceneId>(
+                                selectedPart)) <= p3EndModPos;
+                }
+            }
             const bool adaptiveQualityHasActions =
                 adaptiveQualityRasterScale > 1 ||
                 explicitAdaptiveQuality;
@@ -664,6 +696,17 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                     vk::logPrint(
                         "[renderer-benchmark] tile-claim-batch=%u\n",
                         requestedTileBatch);
+                }
+            }
+            if (configured && p3HistoryPrewarmRequired &&
+                sceneLightingProfile ==
+                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW) {
+                if (vk_enhanced_prepare_scene_v1(VK_RENDER_SCENE_P3)) {
+                    vk::logPrint(
+                        "[lighting] P3 screen-roll history prewarmed before timeline playback\n");
+                } else {
+                    vk::logPrint(
+                        "[lighting] P3 screen-roll history prewarm unavailable; optional history remains disabled\n");
                 }
             }
             if (configured) {

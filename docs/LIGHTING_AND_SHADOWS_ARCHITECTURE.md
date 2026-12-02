@@ -25,6 +25,8 @@
 
 **Latest P3 camera-source and screen-roll review:** Three current 16 W/sr paced P3 runs reached `0x0D3E`, matched each same-host exact-control metadata/audio endpoint, and had zero underruns and renderer fallbacks. Median presentation p50/p95/p99 was 14.260/14.546/14.969 ms; median new-renderer p99 was 15.047 ms on one Ryzen 5 3600. The seven-checkpoint direct-readback review and the full event-trace replay/byte-identical white-palette endpoint are recorded in §§12.106–12.107. Full-phase coverage, scene-art approval, historical comparison, endpoint-audible sync, and target-class performance remain open.
 
+**Latest P3 low-worker follow-up:** Optional screen-roll history is now preallocated before timeline playback when the selected route reaches P3, avoiding its late 37.11 MiB allocation at P3 entry. One worker still starts at `0x0C04` (exact starts at `0x0C02`); two workers still lack a post-prewarm repeat. A four-worker follow-up completed with matching metadata/audio endpoints and p99 14.745 ms in one run. A trial that forced the adaptive lower-lighting-rate tier at startup did not recover the missing rows and measured p99 27.556 ms, so that policy change was removed. Low-worker P3 completeness and consistent tails remain open (§12.109).
+
 **Status note:** The earlier black `0x0D2E` P3 readback was caused by indexed-frame loss across a uniform-to-nonuniform palette transition. The renderer now preserves the indexed frame through that transition. A fresh exact/camera replay and byte-identical D3D readback are recorded in §12.97; the historical black capture remains documented in §12.94.
 
 **Latest P3 renderer corrections:** The P3 enhanced path restores exact face rasterization to the `scr_tab[0]` rolling-ring head after enhanced-frame setup temporarily redirects the target to the backbuffer. A second correction preserves the current indexed frame when a uniform palette invalidates a camera-source enhanced frame, preventing index-zero replacement from turning black when a nonuniform palette returns before the next draw. Camera-source diffuse response is now retained in the screen-roll history at binary16 precision and recomposed with the current palette; P3 uses a named 16 W/sr camera-light intensity while other camera-source profiles retain their existing settings. Seven current geometry checkpoints plus the forced `0x0D2E` transition have matching event replays and active depth. Lit-phase mean maximum-channel deltas range from 1.061 to 2.789/255, with localized maxima of 21–30/255; the forced transition is byte-identical. Full-phase review, scene-art approval, historical comparison, endpoint-audible sync, and representative-CPU performance remain open. See §12.106.
@@ -1175,7 +1177,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three current 16 W/sr paced P3 camera-source runs reached the pinned `0x0D3E` boundary and matched same-host exact-control metadata/audio endpoints, with zero underruns and fallbacks (§12.107). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
 | L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200, P2 at 0x073E, 0x0900, and 0x0B3F, P3 at seven geometry phases and one forced transition, P4 at 0x0E18, P5 at 0x1620, 0x1A00, and 0x1B3F, and P8 at 0x2600. P3 also has full-range same-run event-trace equality and a byte-identical natural white-palette endpoint (§12.107). Full-scene art approval, broader P2/P3/P4/P5 phase review, and historical comparison remain open (sections 12.99-12.107). |
-| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.108. Three current 16 W/sr paced P3 runs at four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms. The worker sweep found incomplete P3 entry metadata at one and two workers, p99 17.153 ms at eight workers, and one-worker adaptive p99 17.842 ms; the best complete tested setting is four workers on this host. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. Repeated sweeps on representative CPU classes and a validated low-worker fallback remain required. |
+| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.109. Three current 16 W/sr paced P3 runs at four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms; a post-prewarm single run measured 14.745 ms p99. One-worker fixed prewarm still started at `0x0C04` and measured 21.983 ms p99; the latest adaptive trial with a forced startup tier measured 27.556 ms and was removed. The two-worker result has not been repeated after prewarm, and eight-worker p99 was 17.153 ms. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. Repeated sweeps on representative CPU classes and a validated low-worker fallback remain required. |
 
 **Release validation and repository cleanup (2026-12-02):** A fresh
 `.\port\build.ps1 -Config Release -Test -TestSuite All` completed successfully:
@@ -5244,3 +5246,56 @@ validation work. No scaling speedup or cross-CPU qualification is claimed.
 Run outputs and exact controls are retained in ignored
 `port/build/lighting_l126_p3_diffuse16_workers1/` through
 `port/build/lighting_l130_p3_diffuse16_workers2/` directories.
+
+### 12.109 P3 screen-roll history prewarm and low-worker follow-up (2026-12-02)
+
+The enhanced Reference host now preallocates optional P3 screen-roll history
+before timeline playback when the selected start route can reach P3. A start
+in P1 or P2 retains the allocation until P3; entering P3 consumes the prepared
+storage, and leaving P3 releases it. Routes explicitly starting after P3 skip
+the allocation. The prewarm uses the existing 320x200, 32-slot, 37.11 MiB
+budgeted history, and allocation failure still disables only this optional
+history feature. The exact/shipped route is unchanged.
+
+The Release one-worker fixed run improved its first presented ModPos from
+`0x0C05` to `0x0C04`, but still omitted the two exact-control entry rows at
+`0x0C02..0x0C03`. Its p50/p95/p99 was 15.113/18.173/21.983 ms, with matching
+audio terminal, zero underruns, and zero renderer fallback; exact presentation
+metadata did not match. The one-worker adaptive prewarm run also remained
+incomplete and had a noisy p99 of 25.261 ms. A subsequent experiment that
+forced the adaptive lighting-rate action from startup still began at `0x0C04`
+and measured p99 27.556 ms; that experiment was removed because it did not
+meet the entry or timing gate. It is not part of the current executable.
+
+A four-worker fixed follow-up completed `0x0C02..0x0D3E`, matched exact-control
+metadata and audio endpoints, and recorded zero underruns/fallbacks. Its
+single-run p50/p95/p99 was 14.259/14.475/14.745 ms. This agrees with the prior
+three-run four-worker qualification but does not expand it to other CPUs.
+The prewarm changes the allocation timing; it does not resolve one-worker
+startup, prove low-worker adaptive relief, or close the L15 visual, historical,
+audible-sync, or target-CPU gates. Current test and cleanup results are in
+§12.110. Captures and run summaries remain under the dated ignored
+`port/build/lighting_l131_p3_prewarm_*` directories.
+
+### 12.110 Repository cleanup and final Release All validation (2026-12-02)
+
+The cleanup inventory found no tracked build output, obsolete source, backup,
+or temporary capture safe to delete. The ignored `port/build/` tree was kept
+because it contains active P3 playback, readback, and benchmark evidence for
+open review gates. The full test run regenerated the disposable
+`port/tools/validate/__pycache__/` directory; it was removed after testing.
+The archival source tree, protected read-only mirror, shipped release payload,
+and historical captures were left untouched.
+
+`port/build.ps1 -Config Release -Test -TestSuite All` completed successfully
+with Visual Studio 2026 and the repository-vendored NASM. All 204 registered
+tests completed: 202 passed, zero failed, and two skipped. The skips were
+`cpu_renderer.crosscheck` because AVX2 was unavailable and `pal.repro` because
+archival P3/P4/P8 OMF inputs are absent. Enhanced and Reference P1-P8 scene
+checks, lighting and screen-roll history tests, exact opt-out, timeline, audio,
+WASAPI, desktop, D3D11, ABI, and quality-controller tests passed. The build
+reported the existing C4244 water enum conversion warning and C4324 alignment
+padding warning for `RayTileStats`; neither is new to this cleanup. The focused
+P1-P3 integration set also passed 7/7. No performance gain is inferred from
+the cleanup or single-run P3 follow-up. L15 remains in progress as listed
+above.

@@ -979,6 +979,10 @@ int vk_enhanced_begin_scene_frame_v1(
  * P2_DAYLIGHT_PREVIEW requires tiled rendering, linear-light color, and RGBA
  * output. It is an opt-in preview; exact output and default profiles are kept. */
 uint32_t vk_enhanced_set_scene_lighting_profile_v1(uint32_t profile);
+/* Pre-allocates bounded P3 screen-roll history before timeline playback.
+ * Returns 1 when the history is ready; 0 when unsupported or unavailable.
+ * Failure leaves camera-source rendering available with history disabled. */
+uint32_t vk_enhanced_prepare_scene_v1(uint32_t scene_id);
 /* Reports whether the most recent P2 scene-frame profile activation failed.
  * A failed activation leaves the frame on the existing enhanced path. */
 uint32_t vk_enhanced_scene_lighting_profile_activation_failed_v1(void);
