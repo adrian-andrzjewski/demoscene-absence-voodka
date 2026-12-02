@@ -7,6 +7,8 @@ param(
     [string]$Scene = "P2",
     [ValidateSet("p2-daylight-preview", "p5-camera-light-preview", "camera-source-preview")]
     [string]$LightingProfile,
+    [ValidateSet("auto", "1", "2", "4", "8")]
+    [string]$TileClaimBatch = "auto",
     [int[]]$WorkerCounts = @(1, 4, 0)
 )
 
@@ -127,6 +129,9 @@ foreach ($workers in $WorkerCounts) {
         ("--lighting-profile={0}" -f $selectedLightingProfile)
     )
     if ($workers -ne 0) { $arguments += "--enhanced-workers=$workers" }
+    if ($TileClaimBatch -ne "auto") {
+        $arguments += "--enhanced-tile-batch=$TileClaimBatch"
+    }
 
     $argumentLine = ($arguments | ForEach-Object {
         ConvertTo-WindowsArgumentLine ([string]$_)
@@ -142,6 +147,11 @@ foreach ($workers in $WorkerCounts) {
     $savedLog = Join-Path $runDirectory "voodka.log"
     Copy-Item -LiteralPath $logPath -Destination $savedLog -Force
     $lightingLog = Get-Content -LiteralPath $savedLog -Raw
+    if ($TileClaimBatch -ne "auto" -and
+        $lightingLog -notmatch ("\[renderer-benchmark\] tile-claim-batch=" +
+            [Regex]::Escape($TileClaimBatch) + "(?:\r?\n|$)")) {
+        throw "$workerLabel did not select tile claim batch $TileClaimBatch"
+    }
     $expectedLightingLog = if ($selectedLightingProfile -eq "camera-source-preview") {
         '\[lighting\] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point'
     } else {
@@ -236,6 +246,7 @@ foreach ($workers in $WorkerCounts) {
     $summaryRows.Add([pscustomobject]@{
         scene = $Scene
         lighting_profile = $selectedLightingProfile
+        tile_claim_batch = $TileClaimBatch
         worker_selection = $workerLabel
         effective_workers = $effectiveWorkers
         presentations = $metrics.Count

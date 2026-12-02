@@ -14,6 +14,8 @@ param(
     [string]$OutputDirectory,
     [ValidateRange(1, 8)]
     [int]$Workers = 4,
+    [ValidateSet("auto", "1", "2", "4", "8")]
+    [string]$TileClaimBatch = "auto",
     [ValidateRange(30, 180)]
     [int]$TimeoutSeconds = 180
 )
@@ -112,6 +114,9 @@ if (-not $DisableLighting) {
 if ($Quality -ne "default") {
     $arguments += "--enhanced-quality=$Quality"
 }
+if ($TileClaimBatch -ne "auto") {
+    $arguments += "--enhanced-tile-batch=$TileClaimBatch"
+}
 $argumentLine = ($arguments | ForEach-Object {
     ConvertTo-WindowsArgumentLine ([string]$_)
 }) -join " "
@@ -144,6 +149,11 @@ $expectedLightingLog = if ($selectedLightingProfile -eq "camera-source-preview")
 }
 if (-not $DisableLighting -and $logText -notmatch $expectedLightingLog) {
     throw "The $Scene camera-light profile was not selected"
+}
+if ($TileClaimBatch -ne "auto" -and
+    $logText -notmatch ("\[renderer-benchmark\] tile-claim-batch=" +
+        [Regex]::Escape($TileClaimBatch) + "(?:\r?\n|$)")) {
+    throw "The enhanced renderer did not select tile claim batch $TileClaimBatch"
 }
 $expectedQuality = switch ($Quality) {
     "fixed" { "fixed" }
@@ -440,6 +450,7 @@ $summary = [ordered]@{
     physical_cores = $physicalCores
     logical_processors = $logicalProcessors
     selected_workers = $Workers
+    tile_claim_batch = $TileClaimBatch
     effective_workers = $effectiveWorkers
     modpos_first = "0x$($minimumModPos.ToString('X4'))"
     modpos_last = "0x$($maximumModPos.ToString('X4'))"

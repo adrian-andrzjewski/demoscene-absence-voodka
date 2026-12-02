@@ -365,6 +365,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             optionValue("--lighting-profile");
         const std::string enhancedQualityOption =
             optionValue("--enhanced-quality");
+        const std::string enhancedTileBatchOption =
+            optionValue("--enhanced-tile-batch");
         const bool adaptiveQuality = enhancedQualityOption != "fixed";
         const bool explicitAdaptiveQuality =
             enhancedQualityOption == "adaptive";
@@ -393,12 +395,15 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 vk::logPrint("[quality] --enhanced-quality requires --renderer enhanced; exact output remains selected\n");
             if (!enhancedOutput.empty() && enhancedOutput != "indexed")
                 vk::logPrint("[app] --enhanced-output requires --renderer enhanced; using indexed output\n");
+            if (!enhancedTileBatchOption.empty())
+                vk::logPrint("[app] --enhanced-tile-batch requires --renderer enhanced; ignoring scheduler benchmark option\n");
             if (!postAa.empty() && postAa != "none")
                 vk::logPrint("[app] --post-aa requires --renderer enhanced; ignoring post filter\n");
             if (!waterReflection.empty() || !waterCaustics.empty() ||
                 !waterUnderwater.empty() || !waterFft.empty())
                 vk::logPrint("[app] --water-* requires --renderer enhanced; ignored\n");
         } else if (renderer.empty() || renderer == "enhanced") {
+            uint32_t requestedTileBatch = 0;
             VoodkaEnhancedRendererOptions options{
                 VK_ENHANCED_RENDERER_TILED, 2, 1,
                 VK_ENHANCED_FILTER_BILINEAR, 0,
@@ -416,6 +421,15 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 VK_ENHANCED_POST_FILTER_NONE, 0};
             uint32_t outputMode = VK_ENHANCED_OUTPUT_INDEXED;
             bool valid = enhancedQualityValid;
+            if (!enhancedTileBatchOption.empty()) {
+                uint32_t tileBatch = 0;
+                const bool validTileBatch = parseRendererNumber(
+                    "--enhanced-tile-batch", 1, 8, tileBatch) &&
+                    (tileBatch == 1 || tileBatch == 2 || tileBatch == 4 ||
+                     tileBatch == 8);
+                valid = valid && validTileBatch;
+                if (validTileBatch) requestedTileBatch = tileBatch;
+            }
             uint32_t sceneLightingProfile =
                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW;
             if (!lightingProfileOption.empty()) {
@@ -642,6 +656,15 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 configured =
                     vk_enhanced_configure_quality_controller_v1(
                         &adaptiveQualitySettings) != 0;
+            }
+            if (configured && requestedTileBatch != 0) {
+                configured = vk_enhanced_set_tile_batch_for_benchmark(
+                    requestedTileBatch) != 0;
+                if (configured) {
+                    vk::logPrint(
+                        "[renderer-benchmark] tile-claim-batch=%u\n",
+                        requestedTileBatch);
+                }
             }
             if (configured) {
                 const char* colorSpaceName =
