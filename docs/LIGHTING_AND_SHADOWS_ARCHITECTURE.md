@@ -23,7 +23,7 @@
 
 **Latest four-worker timing:** Three alternating fixed/adaptive P2 runs per mode measured median presentation p50/p95/p99 of 14.286/15.505/22.565 ms fixed and 14.286/15.573/22.512 ms adaptive on the same Ryzen 5 3600 and Release binary. The p99 medians differ by 0.053 ms and the run ranges overlap; this does not establish a timing win. Both p99 medians exceed 16.667 ms. See §12.39.
 
-**Latest P3 indexed-base correction:** Current Release exact/camera-source playback matched 931 presentations and 2,504 ModPos reads with zero fallbacks; the selected `0x0C37` frame kept the tunnel-eye image, with 0.0686/255 mean max-channel delta and no pixels above 16/255. An unpaced 360-frame comparison reports per-stage CPU costs, but does not establish whole-game FPS. P3 entry lighting and broader review remain open; see §12.90.
+**Latest P3 indexed-base correction:** Current Release P3 exact/camera-source replay reaches `0x0D3E` with matching exact-control ModPos/audio endpoints and no fallback or audio underrun in three paced runs. Median presentation p99 was 15.600 ms and median new-renderer interval p99 was 15.605 ms, but one run had a 25.055 ms new-renderer p99 outlier; only one CPU has been measured. The selected `0x0C37` frame keeps the tunnel-eye image, with a 0.0686/255 mean max-channel delta and no pixels above 16/255. P3 entry review remains open; see §§12.90–12.91.
 
 ## 0. Current implementation status
 
@@ -1169,9 +1169,9 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15b — P3 indexed screen-roll response history | **Implemented; visual acceptance in progress** | The bounded palette-recomposable history is integrated and the exact/classic path retains no-op callbacks (§12.80; `7de45d2`, `ecf5b3f`). Entry, motion, and palette/flash review is recorded in §§12.83-12.84; broader P3 art approval remains open. |
 | L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Actual exact and camera-source D3D target readbacks are recorded for P3 entry/motion/late phase and P3/P4 all-white palette frames (§§12.83-12.84; `807bb9c`, `9e33247`). These checks explain the selected white captures; they do not sign off non-flash scene art or every palette phase. |
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
-| L15e — full-scene timeline and audio qualification | **In Progress** | Full paced P1-P5 runs and a paired current exact/camera-source P8 run are documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
+| L15e — full-scene timeline and audio qualification | **In Progress** | Three current-build paced P3 camera-source runs reach the pinned `0x0D3E` boundary and match same-host exact-control ModPos/audio endpoints with zero underruns and fallbacks (§12.91). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
 | L15f — visual approval across scenes | **In Progress** | Selected captures exist for P1/P3/P4/P8 and P3/P4 white flashes. P2/P5 and broader P3/P4/P8 scene-art review still require approval; selected checkpoints alone do not satisfy this gate. |
-| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88. The corrected P2 batch sweep found no setting that met the 16.667 ms p99 target; small stages retain batch 1 for the tightest measured repeat range. The automatic-policy check measured 27.824 ms p99, and the two stage-profile runs varied from 15.810 to 19.642 ms presentation p99 while the latest raster-stage p99 was 20.889 ms. P5 scene-wide tails include compatibility presentations. Repeated p95/p99 sweeps on representative CPU classes remain required. |
+| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88. The corrected P2 batch sweep found no setting that met the 16.667 ms p99 target; small stages retain batch 1 for the tightest measured repeat range. The automatic-policy check measured 27.824 ms p99, and the two stage-profile runs varied from 15.810 to 19.642 ms presentation p99 while the latest raster-stage p99 was 20.889 ms. Three paced P3 runs had median new-renderer p99 15.605 ms, with a 25.055 ms outlier. P5 scene-wide tails include compatibility presentations. Repeated p95/p99 sweeps on representative CPU classes remain required. |
 
 The L14 coarse-lighting follow-up passes its synthetic work and image gates, but its three-run live P2 comparison does not establish a frame-time improvement. It remains enabled only by explicit `--enhanced-quality=adaptive`; the scale-1 default preserves full-rate lighting. The camera-source profile remains the enhanced renderer default.
 
@@ -4577,3 +4577,38 @@ selected `0x0C37` visual checkpoint passes, while entry lighting intensity,
 phase-by-phase review, endpoint-audible synchronization, historical
 comparison, and target-CPU p95/p99 gates remain open. L15 and the overall
 lighting/shadow architecture remain in progress.
+
+### 12.91 P3 post-composition paced playback repeats (2026-12-02)
+
+After the indexed-base composition fix, three sequential Release runs paired
+the camera-source P3 renderer with a same-host exact Reference control using
+the live audio device. All used the same executable SHA-256
+`2134dccf9ddcc240a74b37441a9416e2775958d2b13b15f27ec0d0a0c8f3aa55`, an AMD
+Ryzen 5 3600, four workers, scale 1, fixed quality, and the camera-source
+lighting profile. Each reached ModPos `0x0D3E`; its first/last recorded ModPos
+and audio terminal matched the exact control. All runs had zero renderer
+fallbacks, frame-ID gaps, timeline ModPos decreases, and audio underruns. They
+recorded 801, 794, and 795 lit frames respectively.
+
+| Run | Camera presentation p50/p95/p99 (ms) | Camera new-renderer interval p50/p95/p99 (ms) | Exact-control presentation p50/p95/p99 (ms) |
+|---|---:|---:|---:|
+| `lighting_l58_p3_postcomposition_live` | 14.065 / 14.987 / 24.414 | 14.089 / 15.312 / 25.055 | 14.274 / 14.502 / 14.756 |
+| `lighting_l59_p3_postcomposition_live_repeat2` | 14.247 / 14.674 / 15.050 | 14.252 / 14.715 / 15.058 | 14.278 / 14.444 / 14.577 |
+| `lighting_l60_p3_postcomposition_live_repeat3` | 14.236 / 14.766 / 15.600 | 14.243 / 14.797 / 15.605 | 14.279 / 14.412 / 14.493 |
+
+The three-run median camera presentation p50/p95/p99 was 14.236/14.766/15.600
+ms; median new-renderer interval p99 was 15.605 ms. Two runs stayed below the
+16.667 ms p99 target, while the first had a 24.414 ms presentation p99 and a
+25.055 ms new-renderer p99. Its over-budget intervals also show elevated raster
+and resolve times plus occasional long `Present` calls, so this run does not
+isolate a single renderer bottleneck. This sample supports a same-host P3
+playback result, not a 60 Hz guarantee: there is one CPU class, a material
+run-to-run tail outlier, and no endpoint-audible loopback verification.
+
+The captures, exact controls, frame metadata, timelines, and summaries are
+under `port/build/lighting_l58_p3_postcomposition_live/`,
+`port/build/lighting_l59_p3_postcomposition_live_repeat2/`, and
+`port/build/lighting_l60_p3_postcomposition_live_repeat3/`. P3 L15e has current
+same-host endpoint/audio-timeline evidence; endpoint-audible qualification,
+entry art review, historical image comparison, and representative-CPU
+performance qualification remain open.
