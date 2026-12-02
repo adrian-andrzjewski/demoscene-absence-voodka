@@ -3958,3 +3958,15 @@ motion, and white-flash palette phases; prove repeatable row-to-slot selection
 and transparent-pixel behavior; retain exact/classic output; and show no
 timeline or audio regression. The gate remains open, and no performance claim
 is made.
+
+### 12.75 Release All validation after repository cleanup (2026-12-02)
+
+After the documentation and generated-cache cleanup, the documented Release
+All build completed and CTest reported 203 tests total: 200 passed and two
+capability/input checks skipped. `cpu_renderer.crosscheck` skipped its AVX2-only
+checks because AVX2 is unavailable on this host; `pal.repro` skipped because
+the archival P3/P4/P8 OMF inputs are absent. Both enhanced and Reference P3
+scene integration tests passed. These checks cover build and runtime
+regression behavior; they do not close P3's rolling-history composition or
+visual-approval gate. No benchmark or new visual-quality claim was produced by
+this cleanup pass.

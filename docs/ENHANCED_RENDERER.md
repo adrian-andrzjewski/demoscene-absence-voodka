@@ -321,6 +321,16 @@ tunnel background around the lit geometry. This is a material-coordinate and
 composition compatibility rule, not a P3-specific light adjustment. The CLI's
 `--enhanced-input=projected` option selects the projected path explicitly.
 
+P3's current presented-frame checkpoint at ModPos `0x0C37` shows the camera-lit
+gear composited over retained tunnel-eye history. The renderer is drawing and
+presenting active depth-tested 3D geometry, but this hybrid composition has
+not received visual approval. P3's 32-slot indexed screen-roll history is
+copied row-by-row with transparent index zero and can be recolored by later
+palette updates; replacing it with one current mesh or caching resolved RGBA
+would change those scene semantics. The rolling-history gate, required entry,
+motion, and palette-phase checks, and retained readback evidence are recorded
+in [`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §§12.73–12.74](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1273-p3-normal-palette-presented-frame-review-2026-12-02).
+
 The P3 mapping correction and current visual checkpoint through ModPos
 `0x0D10`, plus the corrected-build live endpoint evidence, are recorded in
 [`LIGHTING_AND_SHADOWS_ARCHITECTURE.md`, §12.43](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1243-l15-p3-sampler-correction-and-current-build-lit-review-2026-12-01).

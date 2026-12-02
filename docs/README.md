@@ -50,13 +50,13 @@ holds the reconstruction and validation notes for the active port.
 
 ## Generated validation output
 
-The ignored `port/build/` tree was cleared during repository finalization on
-2026-12-02 after a clean Release All build and test run. Paths to captures and
-reports under `port/build/` in dated validation records are historical output
-locations; those generated files are not currently present. Recreate build and
-validation outputs by following [`BUILDING.md`](BUILDING.md). Shareable
-lighting review images that remain in source control are under
-[`lighting-shadow-captures/`](lighting-shadow-captures/).
+The ignored `port/build/` tree currently contains the Release build and dated
+L15 capture and validation evidence, including the presented-frame readbacks
+referenced by the lighting record. Preserve those outputs while the lighting
+review gates remain open. They are generated locally and are not part of the
+source-controlled deliverable; rebuild or recreate them by following
+[`BUILDING.md`](BUILDING.md). Shareable lighting review images in source
+control are under [`lighting-shadow-captures/`](lighting-shadow-captures/).
 
 ## Historical records
 
