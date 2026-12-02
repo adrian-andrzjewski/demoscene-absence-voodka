@@ -13,7 +13,7 @@ namespace tiles {
 namespace {
 
 constexpr uint32_t kLargeStageClaimThreshold = 2048u;
-constexpr uint32_t kSmallStageClaimBatch = 4u;
+constexpr uint32_t kSmallStageClaimBatch = 1u;
 constexpr uint32_t kLargeStageClaimBatch = 8u;
 
 }  // namespace
