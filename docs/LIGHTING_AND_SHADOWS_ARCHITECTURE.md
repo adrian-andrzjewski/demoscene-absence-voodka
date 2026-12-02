@@ -4192,3 +4192,47 @@ opt-out, timeline, audio/WASAPI, desktop, and D3D11 integration tests passed.
 `git diff --check` passed after the documentation update. This cleanup pass
 does not claim a performance change or close the open L15 visual, historical
 baseline, endpoint-audio, or target-CPU gates.
+
+### 12.83 P3 presented-frame visual review at entry, motion, and palette checkpoints (2026-12-02)
+
+I reviewed actual 1280x800 D3D target readbacks from the current Release
+Reference executable at the three previously selected P3 checkpoints. Each
+run pairs the current camera-source replay with a same-build exact-route live
+capture and replays the captured per-read ModPos event trace. All runs used
+four workers and the same executable SHA-256
+`555c5db5a379ae0f01e4ab3e184e8e92e6366970f44bcfba372e72e037b9e33d`.
+
+| ModPos | Readback SHA-256 (camera-source D3D target) | Aligned presentations / ModPos reads | Lit, depth-tested frames | Visual checkpoint |
+| --- | --- | ---: | ---: | --- |
+| `0x0C02` | `71030e36835798ace6db8ca4e9c08816263ac1db73a5b8ef4a71c443e690e495` | 930 / 2,501 | 772 / 772 | Entry: the copper gear is visible in front of the retained tunnel background. |
+| `0x0C37` | `873242bf2c5542bca6f566d2a2986af1ec2d59ee4cb6f2d13e74c9b029c01b84` | 931 / 2,501 | 773 / 773 | Motion: the gear has rotated and remains depth-tested over the scrolling tunnel. |
+| `0x0D20` | `93bd6dbe9e807f452f913aeffbb02a893b68b35ac39d66e55fe59fd32cf2efe9` | 930 / 2,498 | 772 / 772 | Late animated-palette phase: the gear orientation and tunnel/palette image have advanced. |
+
+At every checkpoint the exact/camera presentation sequence and palette bytes
+aligned with zero mismatch, the event replay had zero overrun, all 79 uniform
+palette pairs resolved to the same RGB image, and the renderer reported zero
+fallbacks. The presented images visibly differ because the camera-source route
+draws P3's rotating copper gear over the retained indexed tunnel history,
+whereas the exact route presents the tunnel-eye composition. Across the three
+actual target readbacks, the gear changes screen-space pose and the background
+changes with the tunnel roll; the output is neither a frozen 2D capture nor a
+white frame. These images resolve the earlier uncertainty about the large red
+shape: it is the scene's camera-lit 3D gear.
+
+The paired exact and camera-source D3D output images are checked in under
+[`lighting-shadow-captures/`](lighting-shadow-captures/):
+
+| Checkpoint | Exact route | Camera-source route |
+| --- | --- | --- |
+| Entry `0x0C02` | [exact](lighting-shadow-captures/p3-0c02-exact-presented.png) | [camera-source](lighting-shadow-captures/p3-0c02-camera-source-presented.png) |
+| Motion `0x0C37` | [exact](lighting-shadow-captures/p3-0c37-exact-presented.png) | [camera-source](lighting-shadow-captures/p3-0c37-camera-source-presented.png) |
+| Late palette `0x0D20` | [exact](lighting-shadow-captures/p3-0d20-exact-presented.png) | [camera-source](lighting-shadow-captures/p3-0d20-camera-source-presented.png) |
+
+Full captures, traces, and summaries remain under the corresponding ignored
+`port/build/lighting_l15_p3_history_readback_*_r1/` directories.
+
+This verifies current-build presentation and motion at the selected checkpoints;
+it does not establish historical image parity or approve the substantially
+different gear/tunnel composition and bright camera-source response. P3 art
+approval, broader natural-flash visual review, endpoint-audible synchronization,
+and repeated target-CPU p95/p99 validation remain open.
