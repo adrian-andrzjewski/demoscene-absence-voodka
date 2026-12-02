@@ -8,6 +8,12 @@ dedicated assembly player described at the top; later paragraphs retain their
 original dated wording to preserve migration provenance. Final release
 evidence is in `RELEASE_COMPLETION.md`.
 
+Some one-off C++ comparison probes described below were retired after the
+assembly migration completed. Their filenames and results remain here as
+historical provenance, but those source links are no longer available. For the
+current audio implementation and validation status, see
+[`AUDIO_ENGINE_IMPLEMENTATION.md`](../AUDIO_ENGINE_IMPLEMENTATION.md).
+
 Phase 2 is the next feasibility gate after the D3D11 presenter. The shipped
 production application now uses the dedicated assembly player and no longer
 compiles `audio.cpp` or links `xmp_static`. The C++/libxmp implementation is
@@ -18,7 +24,7 @@ with the host-side probes that provide the behavioral oracle.
 
 The new host-only validation target is:
 
-- [`audio_oracle.cpp`](../../port/tools/validate/audio_oracle.cpp)
+- `audio_oracle.cpp` (retired migration probe)
 - CTest name: `audio.oracle`
 - Generated report: `port/build/Release/audio_oracle_report.txt`
 
@@ -88,7 +94,7 @@ NASM parser, without Windows or C runtime calls:
   module into an immutable summary structure.
 - [`audio_mod_abi.h`](../../port/tools/validate/audio_mod_abi.h) defines the packed
   NASM/C++ validation ABI.
-- [`audio_mod_parse_probe.cpp`](../../port/tools/validate/audio_mod_parse_probe.cpp)
+- `audio_mod_parse_probe.cpp` (retired migration probe)
   compares the NASM summary with libxmp's decoded inventory.
 - CTest name: `audio.mod_parse`.
 
@@ -130,7 +136,7 @@ The next gate is a native NASM state machine for the module timeline:
   order list and rows without C, Windows, or libxmp calls.
 - [`audio_tracker_abi.h`](../../port/tools/validate/audio_tracker_abi.h) defines
   the packed row-transition record.
-- [`audio_mod_trace_probe.cpp`](../../port/tools/validate/audio_mod_trace_probe.cpp)
+- `audio_mod_trace_probe.cpp` (retired migration probe)
   compares every transition directly with `xmp_play_frame` and
   `xmp_get_frame_info`.
 - CTest name: `audio.mod_trace`.
@@ -156,12 +162,12 @@ mixer:
 - `audio_event.asm` decodes one
   packed MOD event into the eight-byte event ABI without calls into C, Windows,
   or libxmp.
-- [`audio_mod_event_probe.cpp`](../../port/tools/validate/audio_mod_event_probe.cpp)
+- `audio_mod_event_probe.cpp` (retired migration probe)
   compares every packed event in the module with libxmp's decoded event.
 - `audio_voice.asm` walks all
   2,688 chronological rows and tracks current zero-based note, instrument,
   selected sample, and sample-header volume for all 14 channels.
-- [`audio_mod_voice_probe.cpp`](../../port/tools/validate/audio_mod_voice_probe.cpp)
+- `audio_mod_voice_probe.cpp` (retired migration probe)
   compares row-start voice identity and row events against libxmp.
 - CTest names: `audio.mod_events` and `audio.mod_voices`.
 
@@ -193,7 +199,7 @@ the production player and WASAPI path remain unchanged.
   `Fxx` behavior in native x64 assembly.
 - [`audio_tick_abi.h`](../../port/tools/validate/audio_tick_abi.h) defines the
   packed per-channel snapshot, including logical sample position.
-- [`audio_mod_tick_probe.cpp`](../../port/tools/validate/audio_mod_tick_probe.cpp)
+- `audio_mod_tick_probe.cpp` (retired migration probe)
   compares every state against libxmp's `xmp_channel_info` and decoded row
   event.
 - CTest name: `audio.mod_ticks`.
@@ -233,7 +239,7 @@ compares its complete direct-tick PCM stream against the libxmp oracle:
   one-shot guards, and `E9x` retrigger revival.
 - [`audio_mix_abi.h`](../../port/tools/validate/audio_mix_abi.h) defines the
   packed mixer entry point.
-- [`audio_mod_mixer_probe.cpp`](../../port/tools/validate/audio_mod_mixer_probe.cpp)
+- `audio_mod_mixer_probe.cpp` (retired migration probe)
   renders the complete libxmp tick stream, runs the native mixer, and compares
   every signed-16 stereo sample.
 - CTest name: `audio.mod_pcm`.
