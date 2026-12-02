@@ -173,6 +173,23 @@ global vk_enhanced_end_frame
 vk_enhanced_end_frame:
         ret
 
+; P3's optional palette-recolorable screen history is reference-only. These
+; callbacks are inert in the exact product, preserving its original indexed
+; screen-roll and palette behavior.
+global vk_enhanced_p3_history_begin_copy_v1
+vk_enhanced_p3_history_begin_copy_v1:
+        xor     eax, eax
+        ret
+
+global vk_enhanced_p3_history_record_row_v1
+vk_enhanced_p3_history_record_row_v1:
+        xor     eax, eax
+        ret
+
+global vk_enhanced_p3_history_rotate_v1
+vk_enhanced_p3_history_rotate_v1:
+        ret
+
 global vk_water_submit_scene_v1
 vk_water_submit_scene_v1:
         xor     eax, eax

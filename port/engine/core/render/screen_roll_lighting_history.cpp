@@ -127,12 +127,16 @@ void ScreenRollLightingHistory::beginCopy() noexcept {
 
 bool ScreenRollLightingHistory::recordRow(
     uint32_t y, uint32_t logicalSlot, const uint8_t* sourceSegment,
-    uint32_t destinationX, uint32_t length) noexcept {
+    uint32_t sourcePixel, uint32_t destinationX,
+    uint32_t length) noexcept {
     if (!configured() || y >= height_ || logicalSlot >= slot_count_ ||
-        !sourceSegment || destinationX > width_ || length == 0 ||
+        !sourceSegment || sourcePixel >= pixel_count_ || length == 0 ||
+        length > width_ - sourcePixel % width_ ||
+        destinationX > width_ ||
         length > width_ - destinationX)
         return false;
-    rows_[y] = {sourceSegment, static_cast<uint16_t>(destinationX),
+    rows_[y] = {sourceSegment, sourcePixel,
+                static_cast<uint16_t>(destinationX),
                 static_cast<uint16_t>(length),
                 static_cast<uint8_t>(logicalSlot), true};
     return true;
@@ -189,7 +193,7 @@ const PaletteLightingResponse* ScreenRollLightingHistory::response(
 
 bool ScreenRollLightingHistory::copiedPixel(
     uint32_t y, uint32_t x, uint32_t& logicalSlot,
-    uint8_t& paletteIndex) const noexcept {
+    uint8_t& paletteIndex, size_t& sourcePixel) const noexcept {
     if (!configured() || y >= rows_.size() || x >= width_) return false;
     const ScreenRollLightingRow& row = rows_[y];
     if (!row.active || x < row.destination_x ||
@@ -199,6 +203,8 @@ bool ScreenRollLightingHistory::copiedPixel(
     if (index == 0) return false;
     logicalSlot = row.logical_slot;
     paletteIndex = index;
+    sourcePixel = static_cast<size_t>(row.source_pixel) +
+                  (x - row.destination_x);
     return true;
 }
 

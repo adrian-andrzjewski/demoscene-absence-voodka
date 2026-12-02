@@ -321,15 +321,18 @@ tunnel background around the lit geometry. This is a material-coordinate and
 composition compatibility rule, not a P3-specific light adjustment. The CLI's
 `--enhanced-input=projected` option selects the projected path explicitly.
 
-P3's current presented-frame checkpoint at ModPos `0x0C37` shows the camera-lit
-gear composited over retained tunnel-eye history. The renderer is drawing and
-presenting active depth-tested 3D geometry, but this hybrid composition has
-not received visual approval. P3's 32-slot indexed screen-roll history is
-copied row-by-row with transparent index zero and can be recolored by later
-palette updates; replacing it with one current mesh or caching resolved RGBA
-would change those scene semantics. The rolling-history gate, required entry,
-motion, and palette-phase checks, and retained readback evidence are recorded
-in [`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §§12.73–12.74](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1273-p3-normal-palette-presented-frame-review-2026-12-02).
+P3's Reference renderer integrates palette-recolorable lighting responses into
+the 32-slot indexed screen-roll history. Each copied row retains its source
+segment, logical ring slot, and destination span; zero remains transparent, and
+the renderer resolves retained responses through the current palette. The
+history is enabled for 320x200 RGBA8 single-sample scale-1 tiled output when
+the frame storage budget permits it. Unsupported settings or memory pressure
+disable history while keeping camera-source lighting active. The exact product
+uses no-op providers. A full live capture reached ModPos `0x0D3E` with zero
+fallbacks and audio underruns; selected tail frames show the moving tunnel-eye
+geometry. Broader art and palette-phase approval remain open. Implementation
+and current evidence are recorded in
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.80](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1280-p3-camera-source-screen-roll-lighting-history-integration-2026-12-02).
 
 The P3 mapping correction and current visual checkpoint through ModPos
 `0x0D10`, plus the corrected-build live endpoint evidence, are recorded in

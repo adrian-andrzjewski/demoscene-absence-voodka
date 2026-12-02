@@ -1010,18 +1010,31 @@ Items are ordered by dependency. L0-L14 are complete for the synthetic enhanced 
 | L12 | **[x] P2 — Add diffuse/specular IBL, baked/probe AO, then optional half-resolution GTAO (2026-11-30).** | L3–L5 | SH irradiance differs from the deterministic 32,768-direction convolution oracle by at most 0.0004416 absolute RGB; the 64×64 split-sum GGX DFG table differs from its 32,768-sample oracle by at most 0.0231831 (gate <0.035); roughness mip selection is monotonic; baked AO and GTAO reduce indirect diffuse while preserving direct and specular terms; flat-plane GTAO has no self-occlusion; depth and normal discontinuity fixtures preserve the near-side AO value with no cross-edge bleed; one/four-worker range output is identical; capture, benchmark, exact-path integrity, and Release All pass. Production-scene adoption and frame-time qualification are explicitly not part of L12. |
 | L13 | **[x] P2 — Add stable motion/surface identity and opt-in temporal HDR history (2026-11-30).** | L4, L8, L11, L12 | Reprojection oracles cover camera/object motion, disocclusion, scene/material/light/palette/environment/caller revisions, explicit reset, missing motion input, and unsupported modes; a moving checker has no retained ghost and reproduces a fixed checksum; renderer tests cover static and camera-motion reuse, idempotent configuration, 1/4-worker parity, history invalidation, and preflighted memory; synthetic captures, Release benchmark, and Release All test run are recorded in §12.10. This pilot accumulates final HDR radiance; it does not skip current shading or shadow queries and is not a performance win. |
 | L14 | **[x] P2 — Add configurable frame-time controller and memory fallback ladder (2026-11-30).** | L0, L6–L13 | Fixed p95 windows defer tier changes to the next frame; overload/recovery hysteresis and return to tier 0 pass scripted tests; all five ordered actions apply; and budget pressure selects temporal/GTAO/visibility/lighting-cache/AA/raster fallbacks before explicit mandatory-storage rejection with observable diagnostics. Storage is budgeted before geometry/raster work; geometry is retained or frame startup is rejected. The added lighting-rate tier passes its synthetic image and work gates, but its P2 frame-time gate is not met; it remains explicit opt-in and is not reported as a performance improvement. Validation is in §§12.11 and 12.38. |
-| L15 | **P3 — Integrate scene-by-scene; promote defaults after review except for explicit user direction.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and exact baseline samples. Per explicit user direction, the enhanced renderer defaults to `camera-source-preview`, routing P1/P4/P8 camera-space meshes through flat geometric normals, P3 through smooth per-vertex camera-space normals, and P2/P5 through their scene-tuned camera-light adapters; the point emitter is co-located with the active camera and ambient irradiance remains fill. `--lighting-profile=disabled` retains unlit enhanced output. P6/P7 remain indexed effects, and exact/classic rendering is unchanged. Renderer unit fixtures verify camera-space light origin, P3 normal transforms/interpolation, and camera-following P2/P5 world lights. Captured metadata confirms every lit camera-source renderer frame in P1/P2/P3/P4/P5/P8 uses active per-pixel depth; §12.64 records the invariant. The P3 full paced run reached `0x0D3E` with 787 lit frames and 153 compatibility presentations, zero frame-ID gaps/fallbacks/audio underruns, and matching same-host exact metadata/audio endpoints. Separately, an earlier exact/camera-source event replay aligned 930 presentations across 2,492 ModPos reads, with 772 lit and depth-tested frames, zero sequence mismatch, and zero fallback (§§12.62–12.64). Event-aligned full-scene captures confirm the white uniform-palette transitions resolve to the exact-control RGB result; P3 art approval remains open pending broader review. P1–P5 full paced runs reached their pinned presentation endpoints with no renderer fallback/audio underruns. P8 profile playback matches a same-host current exact Reference control through `0x2706`, and both audio timelines reach `0x2709`; the historical pinned endpoint `0x2708` remains unmatched because its audio backend differs. Per-read ModPos event traces now reproduce every selected P1–P8 current exact capture range byte-for-byte; historical baseline parity remains open. P5 full-scene p99 remained about 42.9 ms in the recorded run, so no frame-time target is claimed. Still required: P2/P5 scene-art approval, P3 camera-source-lit art approval including its indexed 32-frame screen-roll history, per-scene visual sign-off, P8 comparison against a historical baseline captured with compatible audio inputs, endpoint-audible synchronization, historical full P1–P8 exact comparisons against suitable frozen inputs, repeated timing sweeps, and p95/p99 qualification on target CPU classes. The deterministic P1/P3/P4/P8 two-command production fallback parity fixture is validated in §12.59; selected forced-transition checkpoints now cover P1–P5 and P8; broader palette-phase coverage; scene-art review; historical playback parity; endpoint-audible sync; and target-class timing remain open. Current evidence and open gates are in §12.12, §12.15–§12.29, and §§12.31–12.74. |
+| L15 | **P3 — Integrate scene-by-scene; promote defaults after review except for explicit user direction.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and exact baseline samples. Per explicit user direction, the enhanced renderer defaults to `camera-source-preview`, routing P1/P4/P8 camera-space meshes through flat geometric normals, P3 through smooth per-vertex camera-space normals, and P2/P5 through their scene-tuned camera-light adapters; the point emitter is co-located with the active camera and ambient irradiance remains fill. `--lighting-profile=disabled` retains unlit enhanced output. P6/P7 remain indexed effects, and exact/classic rendering is unchanged. Renderer unit fixtures verify camera-space light origin, P3 normal transforms/interpolation, and camera-following P2/P5 world lights. Captured metadata confirms every lit camera-source renderer frame in P1/P2/P3/P4/P5/P8 uses active per-pixel depth; §12.64 records the invariant. The P3 full paced run reached `0x0D3E` with 787 lit frames and 153 compatibility presentations, zero frame-ID gaps/fallbacks/audio underruns, and matching same-host exact metadata/audio endpoints. Separately, an earlier exact/camera-source event replay aligned 930 presentations across 2,492 ModPos reads, with 772 lit and depth-tested frames, zero sequence mismatch, and zero fallback (§§12.62–12.64). Event-aligned full-scene captures confirm the white uniform-palette transitions resolve to the exact-control RGB result; the P3 indexed screen-roll response history is now integrated (§12.80), and P3 art approval remains open pending broader review. P1–P5 full paced runs reached their pinned presentation endpoints with no renderer fallback/audio underruns. P8 profile playback matches a same-host current exact Reference control through `0x2706`, and both audio timelines reach `0x2709`; the historical pinned endpoint `0x2708` remains unmatched because its audio backend differs. Per-read ModPos event traces now reproduce every selected P1–P8 current exact capture range byte-for-byte; historical baseline parity remains open. P5 full-scene p99 remained about 42.9 ms in the recorded run, so no frame-time target is claimed. Still required: P2/P5 scene-art approval, P3 camera-source-lit art approval for its indexed 32-slot screen-roll history, per-scene visual sign-off, P8 comparison against a historical baseline captured with compatible audio inputs, endpoint-audible synchronization, historical full P1–P8 exact comparisons against suitable frozen inputs, repeated timing sweeps, and p95/p99 qualification on target CPU classes. The deterministic P1/P3/P4/P8 two-command production fallback parity fixture is validated in §12.59; selected forced-transition checkpoints now cover P1–P5 and P8; broader palette-phase coverage; scene-art review; historical playback parity; endpoint-audible sync; and target-class timing remain open. Current evidence and open gates are in §12.12, §12.15–§12.29, and §§12.31–12.81. |
 
-**Latest P3 integration gate (2026-12-02):** A bounded row/ring history primitive
-was added to the engine core and passes its deterministic Release self-test.
-The earlier P3 access violations came from a stale `VOODKA_REFERENCE.exe`:
-`-Area Validation` does not rebuild that executable. A fresh `-Area All` build
-rebuilt it, after which `render.enhanced_p3_scene` and
-`render.reference_assembly_p3_scene` both passed (2/2). The prior fault address
-and `tablica` symbol mapping therefore do not describe the current source
-build. The history primitive is still not wired into the scene, and these
-startup/playback checks do not establish history composition, visual quality,
-performance, or classic-path parity. See §12.78.
+**Latest P3 integration gate (2026-12-02):** The bounded response history is
+now wired into the Reference P3 `copy`/`roll` lifecycle. The 32-slot ring
+retains palette-independent dielectric GGX response per logical source pixel;
+the compositor follows the source span and selected ring slot, preserves
+transparent index zero, and resolves against the current linear palette. The
+exact product has no-op providers, so its indexed path is unchanged. History
+allocation is optional: unsupported output modes or storage pressure disable
+history only and keep camera-source lighting active. The P3 assembly callback
+review found and fixed a caller-saved `R11` sinus-table pointer across the C
+ABI callback. The first full unit run then exposed an allocation-pressure
+fallback path; retaining P3 lighting while disabling only history removed that
+failure. After the fix, the focused renderer/history/ABI/P3 checks passed 5/5.
+
+A fresh Release `-Area All` build and full-suite rerun completed: 202 passed,
+two were skipped, and none failed. The final post-guard result is recorded in §12.81. The
+current paced P3 capture reached `0x0D3E` in 947 presentations, with 794 lit
+frames, zero shading/fallback frames, zero frame-ID gaps, matching same-host
+exact-control metadata/audio endpoints, and zero audio underruns. Presentation
+p50/p95/p99 was 14.249/14.732/18.193 ms; new-renderer intervals were
+14.253/14.839/19.037 ms. This single Ryzen 5 3600 run does not meet the
+16.667 ms p99 goal and is not a performance improvement claim. Two retained
+tail frames show the moving tunnel-eye geometry, but broader P3 art review,
+history-phase review, and historical baseline parity remain open. See §12.80.
 
 L6-L14 are synthetic opt-in renderer pilots. The P2 and P5 camera-light
 adapters now serve the enhanced renderer's default unified camera-source
@@ -4061,12 +4074,9 @@ run passed 202/204 tests; the two skips were the AVX2-only renderer crosscheck
 on a host without AVX2 and archival palette reproduction without P3/P4/P8 OMF
 inputs. The complete result is recorded in §12.79.
 
-Thus the history component remains a tested reusable primitive only, not an
-integrated renderer feature. Do not mark the P3 action complete until the
-history is wired into the production scene path, enhanced and Reference P3
-captures validate composition, output passes visual review at
-entry/motion/flash phases, the exact renderer remains unchanged, and
-timeline/audio checks pass.
+At the end of this earlier validation step, the history component remained a
+tested primitive only. Section 12.80 records the subsequent scene integration
+and its updated evidence and open gates.
 
 ### 12.79 Repository finalization and fresh Release All validation (2026-12-02)
 
@@ -4090,3 +4100,74 @@ documentation and generated-cache cleanup only, so no renderer benchmark or
 new visual-quality claim is made. P3 history integration and the visual,
 historical-baseline, endpoint-audio, and target-class performance gates remain
 open.
+
+### 12.80 P3 camera-source screen-roll lighting history integration (2026-12-02)
+
+The Reference renderer now captures the per-pixel dielectric GGX response while
+P3 camera-source geometry is rasterized. P3's `copy` routine records each
+destination row's indexed source segment, source pixel, destination x/length,
+and logical `scr_tab` slot. The existing transparent-zero behavior is retained.
+After the frame's lighting resolve, P3's `roll` rotates the ring mapping and
+commits current responses by lighting generation. The next frame recomposes
+retained background pixels through the current linear palette while preserving
+current depth-tested geometry. This keeps the original indexed row source and
+ring order; it does not cache resolved RGBA.
+
+The history is limited to 320x200, RGBA8, single-sample, scale-1 tiled
+Reference output. Its current-plus-32-slot response storage is about 56.4 MiB,
+plus row and slot metadata. If output settings or the configured frame memory
+budget cannot support it, history is disabled while camera-source lighting
+continues. The exact product receives no-op callbacks and remains on the
+original indexed composition path.
+
+The first live run found an ABI lifetime bug: the row callback clobbered the
+caller-saved `R11` register holding P3's sinus-table pointer. Reloading that
+pointer after the callback removed the crash. The full renderer unit test then
+identified a separate policy error: history budget failure had been reported
+as failure of the whole camera-source profile, forcing exact fallback. Making
+history allocation a degradable feature fixed that failure; the isolated
+`enhanced_renderer.unit` test passed afterward.
+
+Fresh Release `-Area All` build, focused ABI/history/P3 checks (5/5), and a
+full paced live P3 run passed. The P3 run used the AMD Ryzen 5 3600, four
+workers, scale 1, fixed quality, live audio, and reached ModPos `0x0D3E` in
+947 presentations. It recorded 794 lit frames, zero zero-shading frames, zero
+renderer fallback, zero frame-ID gaps, matching same-host exact-control
+metadata and audio endpoints, and zero audio underruns. Presentation
+p50/p95/p99 was 14.249/14.732/18.193 ms; the new-renderer intervals measured
+14.253/14.839/19.037 ms. These are one-run host timings; p99 is above the
+16.667 ms target and no performance improvement is claimed. Captured tail
+frames show a moving, depth-tested tunnel eye; P3 art review and phase-by-phase
+history visual sign-off remain open.
+
+The full Release test run after this integration is recorded in §12.81.
+Remaining L15 gates
+include visual approval at entry, motion, and palette/flash phases; suitable
+historical full-scene comparisons; endpoint-audible synchronization; and
+repeated p95/p99 measurements on target CPU classes. This integration does not
+close L15 or the overall lighting/shadow architecture.
+
+### 12.81 Repository finalization and post-integration validation (2026-12-02)
+
+The finalization review found no tracked build output, temporary capture, or
+obsolete source artifact safe to remove. The ignored `port/build/` tree was
+preserved because it contains the fresh Release build and P3 capture evidence.
+The test-generated `port/tools/validate/__pycache__/` directory was removed.
+The original archival tree, read-only mirror, shipped release payload, and
+historical captures remain unchanged.
+
+The fresh `-Area All` Release build completed successfully. Full CTest reported
+202 passed, zero failed, and two skipped out of 204. The skips were
+`cpu_renderer.crosscheck` because AVX2 is unavailable and `pal.repro` because
+archival P3/P4/P8 OMF inputs are absent. Enhanced and Reference scene tests for
+P1–P8, exact opt-out, timeline, audio/WASAPI, desktop, D3D11, ABI, and renderer
+unit checks passed. The build retains the existing MSVC C4324 alignment
+warning for `RayTileStats`; no new build warning was introduced by this work.
+
+The P3 camera-source integration passed its focused history primitive, ABI,
+production-entry, and both P3 startup checks (5/5), plus the full live capture
+in §12.80. `git diff --check` passed. No source artifact was deleted, no
+archival file was changed, and no performance improvement is claimed from the
+single live P3 timing sample. L15 remains in progress pending the visual,
+historical-baseline, endpoint-audio, and target-CPU acceptance gates described
+above.

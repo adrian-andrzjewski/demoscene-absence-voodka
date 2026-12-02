@@ -1143,6 +1143,13 @@ void vk_enhanced_submit_point(VoodkaRenderWorkerContext* worker,
                               const int32_t screen_xy[2], uint32_t color);
 void vk_enhanced_end_frame(VoodkaRenderFrameContext* frame,
                            VoodkaRenderWorkerContext* worker);
+/* P3's optional palettized screen-roll response history is implemented by
+ * the Reference renderer. The exact product supplies inert assembly stubs. */
+uint32_t vk_enhanced_p3_history_begin_copy_v1(uint32_t slot_count);
+uint32_t vk_enhanced_p3_history_record_row_v1(
+    uint32_t destination_y, uint32_t logical_slot,
+    const uint8_t* source_segment, uint64_t packed_span);
+void vk_enhanced_p3_history_rotate_v1(void);
 
 #ifdef __cplusplus
 }

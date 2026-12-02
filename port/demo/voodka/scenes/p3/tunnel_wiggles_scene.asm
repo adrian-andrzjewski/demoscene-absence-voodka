@@ -63,6 +63,9 @@ extern vk_enhanced_submit_camera_triangle_v2
 extern vk_enhanced_submit_camera_triangle_v3
 extern vk_enhanced_transform_scene_vertices_v2
 extern vk_enhanced_end_frame
+extern vk_enhanced_p3_history_begin_copy_v1
+extern vk_enhanced_p3_history_record_row_v1
+extern vk_enhanced_p3_history_rotate_v1
 
 ; legacy geometry/sort surfaces - same globals used by oko + szklo/swiatynia city (P1/P2)
 extern shape_addr
@@ -698,7 +701,14 @@ copy:
         push    r13
         push    r14
         push    r15
-        sub     rsp, 0x28
+        sub     rsp, 0x48
+
+        ; Record the P3 source-row mapping for palette-recolorable enhanced
+        ; history. The exact product's provider returns zero, so it pays only
+        ; this frame-level call and keeps the original indexed copy.
+        mov     ecx, ile
+        call    vk_enhanced_p3_history_begin_copy_v1
+        mov     [rsp + 0x40], eax
 
         mov     dword [rel _size], 320
         mov     eax, [rel p_x]
@@ -751,6 +761,7 @@ copy:
         imul    ebp
         sar     eax, 16
         add     eax, ile/2
+        mov     [rsp + 0x30], eax   ; logical scr_tab slot
         mov     eax, [r12 + rax*4]  ; scr_tab[sel] (arena offset, already absolute)
         add     rax, r13
         mov     edx, [rel _skip1]
@@ -759,6 +770,33 @@ copy:
         lea     rsi, [rax + r15]    ; src real
         mov     r14, rdi            ; dst cursor = rdi + _skip1
         add     r14, rdx
+        cmp     dword [rsp + 0x40], 0
+        je      .skip_history_row
+        ; Pack destination x/length and source y/x into one 64-bit argument.
+        ; The P3 spans are clipped to 320 pixels and the source is INDEX8.
+        mov     [rsp + 0x20], ecx  ; preserve copy row countdown
+        mov     [rsp + 0x28], r8d  ; preserve destination y
+        mov     r9d, [rel _skip2]
+        mov     eax, [rel _size]
+        shl     rax, 9
+        or      r9, rax
+        mov     eax, r13d
+        xor     edx, edx
+        mov     ecx, 320
+        div     ecx
+        shl     rax, 18
+        or      r9, rax
+        mov     eax, [rel _skip1]
+        shl     rax, 26
+        or      r9, rax
+        mov     ecx, [rsp + 0x28]
+        mov     edx, [rsp + 0x30]
+        mov     r8, rsi
+        call    vk_enhanced_p3_history_record_row_v1
+        mov     ecx, [rsp + 0x20]
+        mov     r8d, [rsp + 0x28]
+        lea     r11, [rel sinus]    ; caller-saved across the C ABI callback
+.skip_history_row:
         mov     edx, [rel _size]
         ; copy row, skipping zeros
 .cprow:
@@ -785,7 +823,7 @@ copy:
         dec     ecx
         jmp     .c_lop
 .ret:
-        add     rsp, 0x28
+        add     rsp, 0x48
         pop     r15
         pop     r14
         pop     r13
@@ -1436,6 +1474,7 @@ roll:
         jnz     .roll_loop
         ; last = first
         mov     [rsi + (ile-1)*4], eax
+        call    vk_enhanced_p3_history_rotate_v1
         add     rsp, 0x20
         pop     rdi
         pop     rsi

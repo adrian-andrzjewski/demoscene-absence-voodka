@@ -16,6 +16,7 @@ struct PaletteLightingResponse {
 
 struct ScreenRollLightingRow {
     const uint8_t* source = nullptr;
+    uint32_t source_pixel = 0;
     uint16_t destination_x = 0;
     uint16_t length = 0;
     uint8_t logical_slot = 0;
@@ -37,7 +38,8 @@ public:
     void beginCopy() noexcept;
     bool recordRow(uint32_t y, uint32_t logical_slot,
                    const uint8_t* source_segment,
-                   uint32_t destination_x, uint32_t length) noexcept;
+                   uint32_t source_pixel, uint32_t destination_x,
+                   uint32_t length) noexcept;
     void rotate() noexcept;
 
     PaletteLightingResponse* current(size_t pixel) noexcept;
@@ -48,7 +50,8 @@ public:
     const PaletteLightingResponse* response(uint32_t logical_slot,
                                             size_t pixel) const noexcept;
     bool copiedPixel(uint32_t y, uint32_t x, uint32_t& logical_slot,
-                     uint8_t& palette_index) const noexcept;
+                     uint8_t& palette_index,
+                     size_t& source_pixel) const noexcept;
 
     size_t storageBytes() const noexcept;
     size_t pixelCount() const noexcept { return pixel_count_; }

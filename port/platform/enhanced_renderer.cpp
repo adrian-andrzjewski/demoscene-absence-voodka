@@ -27,6 +27,7 @@
 #include "../engine/core/render/ambient_occlusion.h"
 #include "../engine/core/render/environment_lighting.h"
 #include "../engine/core/render/lighting_math.h"
+#include "../engine/core/render/screen_roll_lighting_history.h"
 #include "../engine/core/render/quality_controller.h"
 #include "../engine/core/render/surface_mapping_math.h"
 #include "../engine/core/render/temporal_lighting.h"
@@ -221,6 +222,7 @@ constexpr double kAreaRaySampleCoordinates[16][2] = {
 constexpr uint64_t kSpriteBatchParallelPixelThreshold = 32768;
 constexpr size_t kSpriteBatchParallelCommandThreshold = 8;
 constexpr size_t kMaximumRendererFrameMemoryBytes = 96u * 1024u * 1024u;
+constexpr uint32_t kP3ScreenRollHistorySlotCount = 32;
 constexpr uint64_t kFnv1a64OffsetBasis = 14695981039346656037ull;
 constexpr uint64_t kFnv1a64Prime = 1099511628211ull;
 constexpr int kPerspectiveBlockSize = 2;
@@ -1829,7 +1831,10 @@ public:
             sceneLightingProfileActivationFailed_ =
                 !activateCameraGeometrySourcePreviewV1(
                     worker, *projection, nextSceneFrameId());
-            if (sceneLightingProfileActivationFailed_) fallbackAll();
+            if (sceneLightingProfileActivationFailed_) {
+                clearP3ScreenRollLightingHistoryV1();
+                fallbackAll();
+            }
         }
         return 2;
     }
@@ -1939,6 +1944,7 @@ public:
                  VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW))
             return 0;
         if (profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) {
+            clearP3ScreenRollLightingHistoryV1();
             VoodkaEnhancedShadowSettingsV1 defaults{};
             defaults.struct_size = sizeof(defaults);
             defaults.version = VK_ENHANCED_SHADOW_SETTINGS_VERSION_1;
@@ -1968,6 +1974,9 @@ public:
         if (!configureLightingRayShadowsV1(
                 &kDisabledRayShadowSettings))
             return 0;
+        if (profile !=
+            VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW)
+            clearP3ScreenRollLightingHistoryV1();
         sceneLightingProfile_ = profile;
         sceneLightingProfileActivationFailed_ = false;
         return 1;
@@ -1998,6 +2007,8 @@ public:
             !frame->backbuffer || frame->width != kLogicalWidth ||
             frame->height != kLogicalHeight || frame->pitch < frame->width)
             return 0;
+
+        clearP3ScreenRollLightingHistoryV1();
 
         const uint64_t targetAddress = frame->current_target
             ? frame->current_target : frame->backbuffer;
@@ -2071,6 +2082,11 @@ public:
              projection.scene_id != VK_RENDER_SCENE_P4 &&
              projection.scene_id != VK_RENDER_SCENE_P8))
             return false;
+        if (projection.scene_id == VK_RENDER_SCENE_P3) {
+            if (!configureP3ScreenRollLightingHistoryV1()) return false;
+        } else {
+            clearP3ScreenRollLightingHistoryV1();
+        }
         constexpr double sourceUnitsToMeters =
             1.0 / sceneLighting::kCameraGeometrySourceUnitsPerMeterV1;
         const double nearMeters = projection.near_depth * sourceUnitsToMeters;
@@ -2093,10 +2109,56 @@ public:
         return true;
     }
 
+    bool configureP3ScreenRollLightingHistoryV1() {
+        if (options_.renderer != VK_ENHANCED_RENDERER_TILED ||
+            outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 ||
+            aaConfig_.mode != VK_ENHANCED_AA_NONE || rasterScale_ != 1 ||
+            width_ != kLogicalWidth || height_ != kLogicalHeight ||
+            pitch_ != kLogicalWidth) {
+            clearP3ScreenRollLightingHistoryV1();
+            return true;
+        }
+        if (p3ScreenRollHistorySceneId_ != VK_RENDER_SCENE_P3) {
+            screenRollLightingHistory_.release();
+            p3ScreenRollHistorySceneId_ = VK_RENDER_SCENE_P3;
+        }
+        if (!screenRollLightingHistory_.configured()) {
+            size_t requiredBytes = 0;
+            if (!lightingMath::ScreenRollLightingHistory::
+                    requiredStorageBytes(kLogicalWidth, kLogicalHeight,
+                        kP3ScreenRollHistorySlotCount, requiredBytes))
+                return true;
+            const uint64_t usedBytes = frameStorageBytes();
+            const uint64_t budgetBytes = frameMemoryBudgetBytes();
+            if (usedBytes > budgetBytes ||
+                requiredBytes > budgetBytes - usedBytes ||
+                !screenRollLightingHistory_.configure(
+                    kLogicalWidth, kLogicalHeight,
+                    kP3ScreenRollHistorySlotCount,
+                    static_cast<size_t>(budgetBytes - usedBytes))) {
+                screenRollLightingHistory_.release();
+                p3ScreenRollHistorySceneId_ = 0;
+                return true;
+            }
+        }
+        p3ScreenRollHistoryEnabled_ = true;
+        return true;
+    }
+
+    void clearP3ScreenRollLightingHistoryV1() noexcept {
+        p3ScreenRollHistoryEnabled_ = false;
+        p3ScreenRollHistorySceneId_ = 0;
+        screenRollLightingHistory_.release();
+    }
+
     int beginFrameWithQualityBudget(VoodkaRenderFrameContext* frame,
                                     VoodkaRenderWorkerContext* worker,
                                     uint64_t additionalProbePixelBudget,
                                     uint8_t* targetBuffer = nullptr) {
+        // A P3 frame re-enables history during its camera-projection setup.
+        // Other callers can reuse the renderer without that setup; disable the
+        // previous scene's history before any such frame starts.
+        p3ScreenRollHistoryEnabled_ = false;
         if (options_.renderer != VK_ENHANCED_RENDERER_TILED || activeFrame_ ||
             !frame || !worker || !frame->backbuffer ||
             frame->width != kLogicalWidth || frame->height != kLogicalHeight ||
@@ -3288,6 +3350,8 @@ public:
                 sample.generation = 0;
             for (LightingHdrSample& sample : refinementHdrSamples_)
                 sample.generation = 0;
+            if (screenRollLightingHistory_.configured())
+                screenRollLightingHistory_.reset();
             lightingSampleGeneration_ = 1;
         }
         lightingFrame_ = *frame;
@@ -4535,6 +4599,47 @@ public:
         submit(command);
     }
 
+    uint32_t beginP3ScreenRollHistoryCopyV1(uint32_t slotCount) noexcept {
+        if (!p3ScreenRollHistoryEnabled_ ||
+            !screenRollLightingHistory_.configured() ||
+            slotCount != screenRollLightingHistory_.slotCount())
+            return 0;
+        screenRollLightingHistory_.beginCopy();
+        return 1;
+    }
+
+    uint32_t recordP3ScreenRollHistoryRowV1(
+        uint32_t destinationY, uint32_t logicalSlot,
+        const uint8_t* sourceSegment, uint64_t packedSpan) noexcept {
+        if (!p3ScreenRollHistoryEnabled_ ||
+            !screenRollLightingHistory_.configured() ||
+            (packedSpan >> 35) != 0)
+            return 0;
+        const uint32_t destinationX =
+            static_cast<uint32_t>(packedSpan & 0x1ffu);
+        const uint32_t length =
+            static_cast<uint32_t>((packedSpan >> 9) & 0x1ffu);
+        const uint32_t sourceY =
+            static_cast<uint32_t>((packedSpan >> 18) & 0xffu);
+        const uint32_t sourceX =
+            static_cast<uint32_t>((packedSpan >> 26) & 0x1ffu);
+        if (sourceY >= kLogicalHeight || sourceX >= kLogicalWidth)
+            return 0;
+        const uint32_t sourcePixel = sourceY * kLogicalWidth + sourceX;
+        return screenRollLightingHistory_.recordRow(
+                   destinationY, logicalSlot, sourceSegment, sourcePixel,
+                   destinationX, length)
+            ? 1u : 0u;
+    }
+
+    void rotateP3ScreenRollLightingHistoryV1() noexcept {
+        if (!p3ScreenRollHistoryEnabled_ ||
+            !screenRollLightingHistory_.configured())
+            return;
+        screenRollLightingHistory_.rotate();
+        screenRollLightingHistory_.commitCurrent(lightingSampleGeneration_);
+    }
+
     void endFrame(VoodkaRenderFrameContext* frame,
                   VoodkaRenderWorkerContext* worker) {
         if (!activeFrame_ || frame != frame_ || worker != worker_) return;
@@ -4863,6 +4968,11 @@ private:
                 presentPaletteRgb8_[index * 3u + channel] =
                     normalizeVga6ToRgb8(
                         presentPaletteRgb6_[index * 3u + channel]);
+        const auto& decode = srgbToLinearQ16();
+        for (size_t component = 0;
+             component < presentPaletteRgb8_.size(); ++component)
+            presentPaletteLinearQ16_[component] =
+                decode[presentPaletteRgb8_[component]];
         hasPresentPalette_ = true;
     }
 
@@ -4908,6 +5018,11 @@ private:
         if (!indexedFrame || rowStride < kLogicalWidth ||
             !hasPresentPalette_ || rgbaOutput_.size() != requiredRgbaBytes)
             return false;
+        const bool recolorP3History = p3ScreenRollHistoryEnabled_ &&
+            cameraProjectionProfile_.scene_id == VK_RENDER_SCENE_P3 &&
+            screenRollLightingHistory_.configured();
+        const bool uniformPalette =
+            isUniformPalette(presentPaletteRgb6_.data());
         for (uint32_t y = 0; y < kLogicalHeight; ++y) {
             const uint8_t* source =
                 indexedFrame + static_cast<size_t>(y) * rowStride;
@@ -4917,6 +5032,35 @@ private:
                 if (hasCameraLightingGeometryAt(x, y)) continue;
                 const size_t paletteOffset =
                     static_cast<size_t>(source[x]) * 3u;
+                uint32_t logicalSlot = 0;
+                uint8_t copiedPaletteIndex = 0;
+                size_t sourcePixel = 0;
+                if (recolorP3History && !uniformPalette &&
+                    screenRollLightingHistory_.copiedPixel(
+                        y, x, logicalSlot, copiedPaletteIndex, sourcePixel) &&
+                    copiedPaletteIndex == source[x]) {
+                    const lightingMath::PaletteLightingResponse* response =
+                        screenRollLightingHistory_.response(
+                            logicalSlot, sourcePixel);
+                    std::array<float, 3> linearRadiance{};
+                    if (response &&
+                        lightingMath::recomposePaletteLighting(
+                            *response,
+                            presentPaletteLinearQ16_.data() + paletteOffset,
+                            linearRadiance.data())) {
+                        for (uint32_t channel = 0; channel < 3; ++channel) {
+                            const double mapped = toneMapLightingValue(
+                                linearRadiance[channel]);
+                            const uint16_t mappedQ16 =
+                                static_cast<uint16_t>(std::lround(
+                                    std::clamp(mapped, 0.0, 1.0) * 65535.0));
+                            destination[x * 4u + channel] =
+                                workingComponentToSrgb(mappedQ16);
+                        }
+                        destination[x * 4u + 3u] = 255;
+                        continue;
+                    }
+                }
                 destination[x * 4u + 0] =
                     presentPaletteRgb8_[paletteOffset + 0];
                 destination[x * 4u + 1] =
@@ -6547,6 +6691,7 @@ private:
 #endif
             {plan.temporalHistorySamples,
              sizeof(temporalLighting::HistoryPixel)},
+            {screenRollLightingHistory_.storageBytes(), sizeof(uint8_t)},
             {generatedMipCacheBytes, sizeof(uint8_t)},
             {rayShadowBvh_.storageBytes(), sizeof(uint8_t)},
             {includeTileReserve ? static_cast<size_t>(kMaximumTileCount) : 0u,
@@ -7070,8 +7215,10 @@ private:
         const PreparedPrimitive& primitive, uint32_t tileIndex,
         size_t pixelIndex, double q, const double weights[3],
         const uint16_t textureLinearQ16[3],
-        LightingHdrSample& output) const {
+        LightingHdrSample& output,
+        lightingMath::PaletteLightingResponse* responseOutput = nullptr) const {
         output = {};
+        if (responseOutput) *responseOutput = {};
         if (!lightingFrameActive_ || !(q > 0.0) ||
             !std::isfinite(q) ||
             primitive.lightingAttributeIndex == kNoLightingInput ||
@@ -7088,6 +7235,14 @@ private:
             lightingMaterials_[attributes.materialIndex];
         const lightingMath::SurfaceMapBinding& surfaceMaps =
             lightingSurfaceMaps_[attributes.materialIndex];
+        if (responseOutput &&
+            (material.shading_model !=
+                 VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS ||
+             material.metallic_factor != 0.0f ||
+             lightingEnvironmentBound_ || lightingOcclusionMapsBound_ ||
+             lightingGtaoSettings_.enabled != 0 || shadowMapActive_ ||
+             rayShadowLightActive_))
+            return false;
         const bool needsSurfaceMapping =
             surfaceMaps.normal_map.pixels || surfaceMaps.height_map.pixels;
         const bool needsMappingCoordinates = needsSurfaceMapping ||
@@ -7247,6 +7402,9 @@ private:
             material.emissive_linear_rgb[0],
             material.emissive_linear_rgb[1],
             material.emissive_linear_rgb[2]};
+        double paletteBaseIndependent[3]{
+            radiance.r, radiance.g, radiance.b};
+        double paletteDiffuseResponse[3]{};
         if (material.shading_model ==
             VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS) {
             const lightingMath::Vec3d viewDirection{
@@ -7384,6 +7542,9 @@ private:
                     return false;
                 const VoodkaEnhancedLightingLightV1& light =
                     lightingLights_[lightIndex];
+                if (responseOutput && light.type ==
+                    VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE)
+                    return false;
                 if (light.type ==
                     VK_ENHANCED_LIGHTING_LIGHT_AMBIENT_IRRADIANCE) {
                     const double diffuseScale =
@@ -7398,6 +7559,17 @@ private:
                                   diffuseScale;
                     radiance.b += baseColor.b * light.color_linear_rgb[2] *
                                   diffuseScale;
+                    if (responseOutput) {
+                        paletteDiffuseResponse[0] +=
+                            material.base_color_linear_rgba[0] *
+                            light.color_linear_rgb[0] * diffuseScale;
+                        paletteDiffuseResponse[1] +=
+                            material.base_color_linear_rgba[1] *
+                            light.color_linear_rgb[1] * diffuseScale;
+                        paletteDiffuseResponse[2] +=
+                            material.base_color_linear_rgba[2] *
+                            light.color_linear_rgb[2] * diffuseScale;
+                    }
                     continue;
                 }
 
@@ -7501,16 +7673,28 @@ private:
                 }
 
                 lightingMath::Rgbd brdf{};
+                lightingMath::DielectricGgxResponse dielectricResponse{};
                 double normalLightCosine = 0.0;
-                const lightingMath::MathResult result = coAlignedCameraPoint
-                    ? lightingMath::evaluateCookTorranceGgxPreparedCoAligned(
-                          lightingPreparedMaterials_[attributes.materialIndex],
-                          baseColor, normal, incomingDirection, brdf,
-                          &normalLightCosine)
-                    : lightingMath::evaluateCookTorranceGgxPrepared(
-                          lightingPreparedMaterials_[attributes.materialIndex],
-                          baseColor, normal, incomingDirection, viewDirection,
-                          brdf, &normalLightCosine);
+                const lightingMath::MathResult result = responseOutput
+                    ? (coAlignedCameraPoint
+                        ? lightingMath::
+                            evaluateCookTorranceGgxPreparedDielectricResponseWithAlbedoCoAligned(
+                                preparedMaterial, baseColor, normal,
+                                incomingDirection, brdf, dielectricResponse,
+                                &normalLightCosine)
+                        : lightingMath::
+                            evaluateCookTorranceGgxPreparedDielectricResponseWithAlbedo(
+                                preparedMaterial, baseColor, normal,
+                                incomingDirection, viewDirection, brdf,
+                                dielectricResponse, &normalLightCosine))
+                    : (coAlignedCameraPoint
+                        ? lightingMath::evaluateCookTorranceGgxPreparedCoAligned(
+                              preparedMaterial, baseColor, normal,
+                              incomingDirection, brdf, &normalLightCosine)
+                        : lightingMath::evaluateCookTorranceGgxPrepared(
+                              preparedMaterial, baseColor, normal,
+                              incomingDirection, viewDirection, brdf,
+                              &normalLightCosine));
                 if (result ==
                     lightingMath::MathResult::DegenerateDirection)
                     continue;
@@ -7580,8 +7764,32 @@ private:
                               visibilityScale;
                 radiance.b += brdf.b * light.color_linear_rgb[2] *
                               visibilityScale;
+                if (responseOutput) {
+                    const double lightColor[3]{
+                        light.color_linear_rgb[0],
+                        light.color_linear_rgb[1],
+                        light.color_linear_rgb[2]};
+                    const double baseIndependent[3]{
+                        dielectricResponse.base_independent.r,
+                        dielectricResponse.base_independent.g,
+                        dielectricResponse.base_independent.b};
+                    const double diffuseResponse[3]{
+                        dielectricResponse.diffuse_per_unit_albedo.r,
+                        dielectricResponse.diffuse_per_unit_albedo.g,
+                        dielectricResponse.diffuse_per_unit_albedo.b};
+                    for (size_t channel = 0; channel < 3; ++channel) {
+                        paletteBaseIndependent[channel] +=
+                            baseIndependent[channel] * lightColor[channel] *
+                            visibilityScale;
+                        paletteDiffuseResponse[channel] +=
+                            diffuseResponse[channel] *
+                            material.base_color_linear_rgba[channel] *
+                            lightColor[channel] * visibilityScale;
+                    }
+                }
             }
         } else {
+            if (responseOutput) return false;
             radiance.r += baseColor.r;
             radiance.g += baseColor.g;
             radiance.b += baseColor.b;
@@ -7598,6 +7806,26 @@ private:
         output.radiance[1] = static_cast<float>(radiance.g);
         output.radiance[2] = static_cast<float>(radiance.b);
         output.generation = lightingSampleGeneration_;
+        if (responseOutput) {
+            const double independent[3]{
+                paletteBaseIndependent[0], paletteBaseIndependent[1],
+                paletteBaseIndependent[2]};
+            for (size_t channel = 0; channel < 3; ++channel) {
+                if (!std::isfinite(independent[channel]) ||
+                    !std::isfinite(paletteDiffuseResponse[channel]) ||
+                    independent[channel] < 0.0 ||
+                    paletteDiffuseResponse[channel] < 0.0 ||
+                    independent[channel] > std::numeric_limits<float>::max() ||
+                    paletteDiffuseResponse[channel] >
+                        std::numeric_limits<float>::max())
+                    return false;
+                responseOutput->base_independent[channel] =
+                    static_cast<float>(independent[channel]);
+                responseOutput->diffuse_per_palette_albedo[channel] =
+                    static_cast<float>(paletteDiffuseResponse[channel]);
+            }
+            responseOutput->generation = lightingSampleGeneration_;
+        }
         return true;
     }
 
@@ -7713,7 +7941,8 @@ private:
         const PreparedPrimitive& primitive, uint32_t tileIndex,
         size_t pixelIndex, double q, const double weights[3],
         const uint16_t textureLinearQ16[3], LightingHdrSample& output,
-        bool& reused, uint64_t& evaluations) {
+        bool& reused, uint64_t& evaluations,
+        lightingMath::PaletteLightingResponse* responseOutput = nullptr) {
         reused = false;
         evaluations = 0;
         if (!qualityLowerLightingRateActive_ ||
@@ -7784,8 +8013,16 @@ private:
                     radiance > std::numeric_limits<float>::max())
                     return false;
                 output.radiance[channel] = static_cast<float>(radiance);
+                if (responseOutput) {
+                    responseOutput->base_independent[channel] =
+                        cache.baseIndependentRadiance[channel];
+                    responseOutput->diffuse_per_palette_albedo[channel] =
+                        cache.diffuseResponse[channel];
+                }
             }
             output.generation = lightingSampleGeneration_;
+            if (responseOutput)
+                responseOutput->generation = lightingSampleGeneration_;
             reused = true;
             return true;
         }
@@ -7819,6 +8056,12 @@ private:
                 blackResponse.radiance[channel];
             cache.diffuseResponse[channel] =
                 static_cast<float>(diffuseResponse);
+            if (responseOutput) {
+                responseOutput->base_independent[channel] =
+                    blackResponse.radiance[channel];
+                responseOutput->diffuse_per_palette_albedo[channel] =
+                    static_cast<float>(diffuseResponse);
+            }
             const double albedo = textureLinearQ16[channel] /
                 static_cast<double>(kWhiteLinear);
             const double radiance = blackResponse.radiance[channel] +
@@ -7835,6 +8078,8 @@ private:
         cache.normal[1] = static_cast<float>(sampleNormal.value.y);
         cache.normal[2] = static_cast<float>(sampleNormal.value.z);
         output.generation = lightingSampleGeneration_;
+        if (responseOutput)
+            responseOutput->generation = lightingSampleGeneration_;
         return true;
     }
 
@@ -7846,9 +8091,13 @@ private:
         TileRenderStats* stats) {
         bool reusedCoarseSample = false;
         uint64_t coarseLightingEvaluations = 0;
+        lightingMath::PaletteLightingResponse p3PaletteResponse{};
+        lightingMath::PaletteLightingResponse* responseOutput =
+            p3ScreenRollHistoryEnabled_ ? &p3PaletteResponse : nullptr;
         const bool usedCoarseSample = tryEvaluateCoarseLighting(
             primitive, tileIndex, pixelIndex, q, weights, textureLinearQ16,
-            hdrOutput, reusedCoarseSample, coarseLightingEvaluations);
+            hdrOutput, reusedCoarseSample, coarseLightingEvaluations,
+            responseOutput);
         if (stats) {
             stats->lightingEvaluations += coarseLightingEvaluations;
             stats->lightingRateReusedSamples +=
@@ -7858,10 +8107,17 @@ private:
             if (stats) ++stats->lightingEvaluations;
             if (!evaluateLightingRadiance(
                     primitive, tileIndex, pixelIndex, q, weights,
-                    textureLinearQ16, hdrOutput)) {
+                    textureLinearQ16, hdrOutput, responseOutput)) {
                 lightingFailure_.store(true, std::memory_order_relaxed);
                 hdrOutput = {};
+                p3PaletteResponse = {};
             }
+        }
+        if (responseOutput && p3PaletteResponse.generation != 0 &&
+            pixelIndex < screenRollLightingHistory_.pixelCount()) {
+            if (lightingMath::PaletteLightingResponse* destination =
+                    screenRollLightingHistory_.current(pixelIndex))
+                *destination = p3PaletteResponse;
         }
         // Lighting output is tone-mapped and palette-resolved once per logical
         // pixel after all raster/AA samples have accumulated. Keep the legacy
@@ -13139,6 +13395,10 @@ private:
     bool hasPresentPalette_ = false;
     std::array<uint8_t, 768> presentPaletteRgb6_{};
     std::array<uint8_t, 768> presentPaletteRgb8_{};
+    std::array<uint16_t, 768> presentPaletteLinearQ16_{};
+    lightingMath::ScreenRollLightingHistory screenRollLightingHistory_{};
+    uint32_t p3ScreenRollHistorySceneId_ = 0;
+    bool p3ScreenRollHistoryEnabled_ = false;
     bool statsEnabled_ = false;
     std::array<uint8_t, 768> framePaletteRgb6_{};
     bool expectedIndexedReady_ = false;
@@ -14088,4 +14348,20 @@ extern "C" void vk_enhanced_submit_point(
 extern "C" void vk_enhanced_end_frame(VoodkaRenderFrameContext* frame,
                                        VoodkaRenderWorkerContext* worker) {
     g_renderer.endFrame(frame, worker);
+}
+
+extern "C" uint32_t vk_enhanced_p3_history_begin_copy_v1(
+    uint32_t slot_count) {
+    return g_renderer.beginP3ScreenRollHistoryCopyV1(slot_count);
+}
+
+extern "C" uint32_t vk_enhanced_p3_history_record_row_v1(
+    uint32_t destination_y, uint32_t logical_slot,
+    const uint8_t* source_segment, uint64_t packed_span) {
+    return g_renderer.recordP3ScreenRollHistoryRowV1(
+        destination_y, logical_slot, source_segment, packed_span);
+}
+
+extern "C" void vk_enhanced_p3_history_rotate_v1(void) {
+    g_renderer.rotateP3ScreenRollLightingHistoryV1();
 }

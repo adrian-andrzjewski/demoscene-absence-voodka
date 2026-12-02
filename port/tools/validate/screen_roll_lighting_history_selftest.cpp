@@ -31,27 +31,30 @@ void testBoundedStorageAndRows() {
 
     const std::array<uint8_t, 4> pixels{{0, 7, 0, 11}};
     history.beginCopy();
-    check(history.recordRow(0, 2, pixels.data(), 3, 1),
+    check(history.recordRow(0, 2, pixels.data(), 0, 3, 1),
           "row segment with a one-pixel destination is recorded");
-    check(!history.recordRow(2, 0, pixels.data(), 0, 1),
+    check(!history.recordRow(2, 0, pixels.data(), 0, 0, 1),
           "rows beyond the image are rejected");
-    check(!history.recordRow(0, 4, pixels.data(), 0, 1),
+    check(!history.recordRow(0, 4, pixels.data(), 0, 0, 1),
           "slots beyond the ring are rejected");
-    check(!history.recordRow(0, 0, pixels.data(), 4, 1),
+    check(!history.recordRow(0, 0, pixels.data(), 0, 4, 1),
           "row spans outside the output width are rejected");
 
     uint32_t slot = UINT32_MAX;
     uint8_t index = 0;
-    check(!history.copiedPixel(0, 3, slot, index),
+    size_t sourcePixel = SIZE_MAX;
+    check(!history.copiedPixel(0, 3, slot, index, sourcePixel),
           "transparent index zero is not shaded");
-    check(history.recordRow(0, 1, pixels.data() + 1, 0, 3),
+    check(history.recordRow(0, 1, pixels.data() + 1, 1, 0, 3),
           "source segment with nonzero and transparent pixels is recorded");
-    check(history.copiedPixel(0, 0, slot, index) && slot == 1 && index == 7,
-          "copied nonzero palette index retains its selected ring slot");
-    check(!history.copiedPixel(0, 1, slot, index),
+    check(history.copiedPixel(0, 0, slot, index, sourcePixel) &&
+              slot == 1 && index == 7 && sourcePixel == 1,
+          "copied pixel retains its ring slot and source pixel");
+    check(!history.copiedPixel(0, 1, slot, index, sourcePixel),
           "transparent hole remains distinguishable from copied pixels");
-    check(history.copiedPixel(0, 2, slot, index) && index == 11,
-          "later copied pixel is read from the exact source segment");
+    check(history.copiedPixel(0, 2, slot, index, sourcePixel) &&
+              index == 11 && sourcePixel == 3,
+          "later copied pixel retains its exact source address");
 }
 
 void testRotationGenerationAndLivePalette() {
