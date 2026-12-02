@@ -1088,9 +1088,14 @@ show:
         or      dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
         jmp     .enhanced_begin_target_done
 .enhanced_begin_done:
-        mov     rax, [rbp + 16]
-        mov     rdx, [rbp - 0x40]
-        mov     [rax + RF_CURRENT_TARGET], rdx
+        ; Exact fallback still draws into the rolling ring head. The original
+        ; patches scr_tab into face's stores; the saved outer target is only
+        ; restored after all faces have been rasterized.
+        mov     r10, [rbp + 16]
+        mov     eax, [rel scr_tab]
+        mov     rdx, [rel Code32_addr]
+        add     rdx, rax
+        mov     [r10 + RF_CURRENT_TARGET], rdx
 .enhanced_begin_target_done:
 
         ; arena bases for tables
@@ -1422,16 +1427,18 @@ show:
 
         mov     rax, [rbp + 16]
         test    dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
-        jz      .enhanced_end_done
+        jz      .enhanced_end_restore_target
         mov     rcx, [rbp + 16]
         mov     rdx, [rbp + 24]
         sub     rsp, 0x20
         call    vk_enhanced_end_frame
         add     rsp, 0x20
         mov     rax, [rbp + 16]
+        and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
+.enhanced_end_restore_target:
+        mov     rax, [rbp + 16]
         mov     rdx, [rbp - 0x40]
         mov     [rax + RF_CURRENT_TARGET], rdx
-        and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
 .enhanced_end_done:
 
         add     rsp, 0x28

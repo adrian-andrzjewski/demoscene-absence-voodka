@@ -337,6 +337,15 @@ geometry. Broader art and palette-phase approval remain open. Implementation
 and current evidence are recorded in
 [`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.80](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1280-p3-camera-source-screen-roll-lighting-history-integration-2026-12-02).
 
+**Current P3 limitation:** The ring-target lifecycle correction does not
+resolve every late-phase black output. A current event-trace replay reports
+depth-tested geometry and shaded samples at ModPos `0x0D2E`, but its
+camera-source CPU RGBA and D3D readbacks are entirely black. Treat P3 lighting
+composition as under investigation; earlier nonblack checkpoint images are
+historical and do not close this gate. The exact renderer remains the
+compatibility reference. See
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.94](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1294-p3-rolling-ring-target-correction-and-current-visual-checkpoints-2026-12-02).
+
 The P3 mapping correction and current visual checkpoint through ModPos
 `0x0D10`, plus the corrected-build live endpoint evidence, are recorded in
 [`LIGHTING_AND_SHADOWS_ARCHITECTURE.md`, §12.43](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1243-l15-p3-sampler-correction-and-current-build-lit-review-2026-12-01).
