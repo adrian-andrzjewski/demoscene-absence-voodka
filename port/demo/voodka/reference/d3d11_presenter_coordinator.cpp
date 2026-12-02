@@ -168,6 +168,7 @@ static FILE*  g_diagPal = nullptr;
 static FILE*  g_diagCpuRgba = nullptr;
 #if defined(VOODKA_REFERENCE_BUILD)
 static FILE*  g_diagTargetModPosIn = nullptr;
+static FILE*  g_diagTargetCpuRgba = nullptr;
 #endif
 constexpr int kDiagnosticFrameCount = 4;
 static int    g_diagCaptured = 0;
@@ -200,6 +201,8 @@ void diagReadbackInit(const char* dir) {
     g_diagCpuRgba = openDiagnosticFile(base + "\\frame_cpu_rgba.raw");
     g_diagTargetModPosIn = openDiagnosticFile(
         base + "\\frame_gpu_modpos.raw");
+    g_diagTargetCpuRgba = openDiagnosticFile(
+        base + "\\frame_cpu_rgba_modpos.raw");
 #endif
     // Diagnostic file policy stays in Demo.Reference. The provider lazily
     // owns any GPU staging resource needed for readback.
@@ -237,6 +240,10 @@ void diagReadbackShutdown() {
         fflush(g_diagTargetModPosIn);
         fclose(g_diagTargetModPosIn);
     }
+    if (g_diagTargetCpuRgba) {
+        fflush(g_diagTargetCpuRgba);
+        fclose(g_diagTargetCpuRgba);
+    }
 #endif
     g_diagIn = nullptr;
     g_diagSrc = nullptr;
@@ -244,6 +251,7 @@ void diagReadbackShutdown() {
     g_diagCpuRgba = nullptr;
 #if defined(VOODKA_REFERENCE_BUILD)
     g_diagTargetModPosIn = nullptr;
+    g_diagTargetCpuRgba = nullptr;
 #endif
     g_diagInit = false;
     g_diagCaptured = 0;
@@ -272,8 +280,10 @@ static void diagCapture(const uint8_t* srcFrame
     const bool captureTargetReadback = captureTargetModPos &&
         g_diagTargetModPosIn;
     const bool captureCpuRgba = g_diagCpuRgba && rgbaFrame;
+    const bool captureTargetCpuRgba = captureTargetModPos &&
+        g_diagTargetCpuRgba && rgbaFrame;
     if (!capturePresenterReadback && !captureTargetReadback &&
-        !captureCpuRgba) return;
+        !captureCpuRgba && !captureTargetCpuRgba) return;
 #else
     if (!capturePresenterReadback) return;
 #endif
@@ -376,6 +386,30 @@ static void diagCapture(const uint8_t* srcFrame
                          rgbaFrame->width, rgbaFrame->height);
         } else {
             logPrint("[d3d] invalid enhanced CPU RGBA diagnostic frame\n");
+        }
+    }
+    if (captureTargetCpuRgba) {
+        const uint64_t requiredBytes =
+            static_cast<uint64_t>(rgbaFrame->height - 1u) *
+                rgbaFrame->row_stride +
+            static_cast<uint64_t>(rgbaFrame->width) * 4u;
+        if (rgbaFrame->pixels &&
+            rgbaFrame->struct_size == sizeof(*rgbaFrame) &&
+            rgbaFrame->version == 1 &&
+            rgbaFrame->width == kScreenW &&
+            rgbaFrame->height == kScreenH &&
+            rgbaFrame->row_stride >= kScreenW * 4u &&
+            rgbaFrame->byte_length >= requiredBytes &&
+            rgbaFrame->format == VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB) {
+            const size_t rowBytes = static_cast<size_t>(kScreenW) * 4u;
+            for (uint32_t y = 0; y < rgbaFrame->height; ++y) {
+                const uint8_t* row = rgbaFrame->pixels +
+                    static_cast<size_t>(y) * rgbaFrame->row_stride;
+                fwrite(row, 1, rowBytes, g_diagTargetCpuRgba);
+            }
+            fflush(g_diagTargetCpuRgba);
+        } else {
+            logPrint("[d3d] invalid target-matched enhanced CPU RGBA diagnostic frame\n");
         }
     }
 #endif
