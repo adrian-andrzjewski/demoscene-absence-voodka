@@ -3681,3 +3681,35 @@ P3/P4/P8 OMF inputs are absent. All 88 Integration-labeled checks passed.
 `git diff --check` passed after the documentation updates and generated-output
 cleanup. Build products and temporary captures remain reproducible and are
 removed after recording this evidence.
+
+### 12.68 P3 complete-surface fallback prototype review (2026-12-02)
+
+The next P3 investigation tested two hypotheses for the `0x0C37` forced
+nonuniform transition: that a copied full INDEX8 surface could restore the
+background, and that running the exact P3 face kernel into the rolling legacy
+ring during camera submission could reconstruct the missing scene history.
+The prototype added a bounded full-surface copy ABI and a P3-only shadow draw.
+It was not retained because the parity acceptance criterion still failed.
+
+The Release event replay remained deterministic: 930 presentations, 2,504
+ModPos reads consumed, zero overruns, and capture/replay bytes matched. At the
+forced transition the exact and camera-source indexed hashes were
+`18130036e42be9de` and `a2d629d7090eb869`; the fallback preparation did not
+change either source hash. The attempted ring seeding therefore did not
+reconstruct P3's exact indexed output. The 203-test Release All suite passed
+201 tests with zero failures and skipped `cpu_renderer.crosscheck` (AVX2/YMM
+unavailable) and `pal.repro` (archival P3/P4/P8 OMF inputs absent). These tests
+show the prototype was build- and unit-compatible; they do not pass the P3
+visual parity gate. The prototype was discarded after this review, leaving the
+last committed renderer implementation in place. P3 forced nonuniform
+transition parity and broad P3 scene parity remain open.
+
+After discarding the prototype, the tracked source was rebuilt from the
+remaining tree and Release All was rerun: 203 registered tests, 201 passed,
+zero failed, with the same two documented skips. This confirms cleanup left the
+committed renderer source buildable and passing its available suite.
+
+Four unreferenced ignored experiment directories for this investigation were
+removed after their results were recorded. The active `port/build/Release`
+tree and ignored evidence directories cited by earlier sections were retained;
+no archival assets, runtime inputs, or reference captures were deleted.
