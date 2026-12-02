@@ -4739,3 +4739,20 @@ Current camera-source PNG SHA-256 values in table order are
 Full raw captures, event traces, logs, metrics, and D3D readbacks remain under
 the ignored `port/build/lighting_l68_p3_fixed_ring_target_0d2e/` through
 `lighting_l72_p3_fixed_ring_target_0d20/` directories.
+
+### 12.95 Repository cleanup and Release All verification (2026-12-02)
+
+Removed the ignored Python bytecode cache under
+`port/tools/validate/__pycache__/`. The ignored `port/build/` tree was retained
+because it contains the raw P3 captures, traces, and D3D readbacks referenced
+above; those are active visual-review evidence, not disposable build clutter.
+No tracked source, asset, or historical evidence was removed.
+
+Ran `port/build.ps1 -Config Release -Test -TestSuite All`. The Release build
+succeeded and CTest reported 204/204 tests passed, with zero failures. The
+`cpu_renderer.crosscheck` test was skipped because this host does not satisfy
+its AVX2/YMM gate; `pal.repro` was skipped because the archival P3/P4/P8 OMF
+inputs are absent. All eight enhanced scene render tests, including P3, passed.
+This verifies the current tree on this host; it does not close the outstanding
+P3 visual approval, endpoint-audible synchronization, or representative-CPU
+performance gates recorded above.
