@@ -46,7 +46,7 @@ Use `--renderer=exact` to opt out, or set `--renderer=enhanced` explicitly.
 | `--enhanced-transform` | `floating`, `legacy` | `floating` | Select the shared double-precision scene transform or the previous integer/fixed-point transform for camera-input P1/P3/P4/P8. The option has no effect with `--enhanced-input=projected`; P2/P5 use their own transform path. |
 | `--enhanced-scale` | `1` to `4` | `2` | Internal supersampling scale before palette-aware resolve. |
 | `--enhanced-quality` | `adaptive`, `fixed` | `adaptive` | Enable or disable the enhanced renderer's frame-time controller. Adaptive mode can lower the raster scale to 1; `fixed` keeps the configured scale and AA mode. Requires `--renderer=enhanced`. |
-| `--enhanced-depth` | `on`, `off` | `on` | Enable inverse-depth testing for world-space triangles; projected scene adapters retain painter ordering. |
+| `--enhanced-depth` | `on`, `off` | `on` | Enable inverse-depth testing for opaque camera-space and world-space triangles; legacy projected input retains painter ordering. |
 | `--enhanced-filter` | `nearest`, `bilinear` | `bilinear` | Select the inherited indexed texture filter. P3's palette-index sum is always nearest-sampled. |
 | `--enhanced-workers` | `0` to `8` | `0` | Total worker count; `0` selects up to eight available CPUs and `1` runs serially. |
 | `--enhanced-color-space` | `compatibility`, `display`, `linear` | `display` | Select palette math for filtering and resolve. |
