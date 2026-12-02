@@ -3985,13 +3985,19 @@ the dielectric GGX result.
 The scalar Release self-test checked 4,320 general and co-aligned combinations
 across six roughness values, three IOR values, three normals, four light/view
 directions, and four RGB albedos. Recomposition matched the existing prepared
-GGX kernels within `1e-12`; the full Unit suite passed 107 tests, with the
-documented AVX2-only `cpu_renderer.crosscheck` skipped. The paired Release
-benchmark used 200,000 calls over nine trials and produced identical aggregate
-checksums (`752412.100893322029`): co-aligned GGX p50/p95 was 43.78/45.18 ns,
-and the decomposed response plus albedo recomposition was 45.30/46.80 ns. The
-measured per-call overhead was about 3.5% at p50 on this host; this is a kernel
-microbenchmark, not a frame-time result.
+GGX kernels within `1e-12`, including all RGB channels of both response terms.
+Metallic input is also verified to fail with zeroed outputs. The full Unit
+suite passed 107 tests, with the documented AVX2-only
+`cpu_renderer.crosscheck` skipped.
+
+Fused general and co-aligned overloads now return both the normal BRDF result
+and its dielectric response decomposition from one core evaluation. In the
+Release kernel benchmark (200,000 calls, nine trials), the co-aligned baseline
+measured p50/p95 44.46/53.63 ns and the fused path measured 48.06/57.22 ns;
+both produced aggregate checksum `752412.100893322029`. This run showed an
+8.1% p50 cost and a higher p95 for the fused calculation. The results are
+host- and run-specific; these isolated kernel timings do not predict frame
+time.
 
 The renderer does not yet capture or consume these response terms, so scene
 output and frame timing are unchanged. The next P3 integration step is to
@@ -3999,3 +4005,23 @@ accumulate dielectric response components per resolved pixel, retain them in a
 bounded history aligned with the existing ring rotation, and composite them
 using the exact per-row ring selection and current palette. P3's composition
 and visual-approval gates remain open.
+
+### 12.77 Repository finalization and Release All validation (2026-12-02)
+
+The finalization review found no tracked build output, temporary capture, or
+obsolete source artifact safe to remove. The ignored `port/build/` tree was
+preserved because it contains the current build and retained visual evidence;
+the generated `port/tools/validate/__pycache__/` directory was removed. The
+archival original, read-only source mirror, and release payload were left
+untouched. No renderer behavior changed in this validation pass.
+
+`.\port\build.ps1 -Config Release -Test -TestSuite All` completed its Release
+build and all 203 test cases: 201 passed and two were skipped.
+`cpu_renderer.crosscheck` skipped because AVX2 is unavailable; `pal.repro`
+skipped because archival P3/P4/P8 OMF inputs are absent. Enhanced and
+Reference scene integration checks passed
+for P1 through P8, alongside the exact path, audio, timeline, D3D11 and
+WASAPI checks. The build reports MSVC warning C4324 for the intentionally
+aligned internal `RayTileStats` structure; it did not fail the build or tests.
+This verifies the current code and tests, but does not close P3's outstanding
+composition and human visual-approval gates.
