@@ -3537,6 +3537,15 @@ were checked against the same invariant and also have zero violations. This
 confirms existing depth integration; it does not add HZB occlusion, world-space
 camera-mesh caster identity, shadow quality, or a frame-time improvement.
 
+For visual review, presentation 375 at ModPos `0x0C37` was converted from the
+captured indexed surfaces and their DAC palettes. The active P3 tunnel is
+visible in both exact and camera-source images. Their palettes match, while
+14,420 of 64,000 indices differ (22.53%); after the project's DAC-to-RGB
+conversion, mean absolute per-channel error is 9.698/255 and the 95th-percentile
+absolute channel error is 57/255. This is a one-frame comparison, not a visual
+approval threshold. The images are retained at
+`port/build/lighting-l15-20261202-p3-depth-assert-r1/camera-source/paired-images/active-0C37/`.
+
 The exact-path visual and depth contract is unchanged. Earlier statements in
 §2.1, §8.3, and the risk table that implied P1/P3/P4/P8 camera meshes lacked
 opaque depth are superseded by this current evidence and
