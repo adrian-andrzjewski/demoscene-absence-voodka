@@ -223,6 +223,18 @@ constexpr uint64_t kSpriteBatchParallelPixelThreshold = 32768;
 constexpr size_t kSpriteBatchParallelCommandThreshold = 8;
 constexpr size_t kMaximumRendererFrameMemoryBytes = 96u * 1024u * 1024u;
 constexpr uint32_t kP3ScreenRollHistorySlotCount = 32;
+constexpr double kToneMapResolveTableMaximumExposedRadiance = 64.0;
+constexpr size_t kToneMapResolveTableEntryCount = 1u << 16;
+constexpr size_t kToneMapResolveTableMaximumIndex =
+    kToneMapResolveTableEntryCount - 1u;
+constexpr double kToneMapResolveTableLowRangeMaximumRadiance = 1.0;
+constexpr size_t kToneMapResolveTableHighRangeStartIndex =
+    kToneMapResolveTableEntryCount / 2u;
+constexpr size_t kToneMapResolveTableLowRangeMaximumIndex =
+    kToneMapResolveTableHighRangeStartIndex - 1u;
+constexpr size_t kToneMapResolveTableHighRangeMaximumIndex =
+    kToneMapResolveTableMaximumIndex -
+    kToneMapResolveTableHighRangeStartIndex;
 constexpr uint64_t kFnv1a64OffsetBasis = 14695981039346656037ull;
 constexpr uint64_t kFnv1a64Prime = 1099511628211ull;
 constexpr int kPerspectiveBlockSize = 2;
@@ -686,6 +698,39 @@ public:
         testMaximumLightTileReferences_ =
             maximumWork == 0 && maximumReferences == 0
                 ? kMaximumTileReferences : maximumReferences;
+        return 1;
+    }
+
+    uint32_t verifyToneMapResolveTableForTesting(
+        uint32_t toneMap, uint32_t* maximumSrgbByteDelta) {
+        if (!maximumSrgbByteDelta ||
+            (toneMap != VK_ENHANCED_LIGHTING_TONE_MAP_LINEAR_CLAMP &&
+             toneMap != VK_ENHANCED_LIGHTING_TONE_MAP_REINHARD &&
+             toneMap != VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED))
+            return 0;
+        ensureToneMapResolveTable(toneMap);
+        uint32_t maximumDelta = 0;
+        const auto compare = [this, toneMap, &maximumDelta](double exposed) {
+            const uint8_t actual = workingComponentToSrgb(
+                toneMapResolveTable_[toneMapResolveTableIndex(exposed)]);
+            const uint8_t expected = workingComponentToSrgb(
+                quantizeToneMappedValue(
+                    toneMapExposedValue(exposed, toneMap)));
+            const uint32_t delta = actual > expected
+                ? actual - expected : expected - actual;
+            maximumDelta = std::max(maximumDelta, delta);
+        };
+        for (size_t index = 0; index < kToneMapResolveTableEntryCount;
+             ++index) {
+            const double lower = toneMapResolveTableRadianceAtIndex(index);
+            compare(lower);
+            if (index < kToneMapResolveTableMaximumIndex) {
+                const double upper =
+                    toneMapResolveTableRadianceAtIndex(index + 1u);
+                compare((lower + upper) * 0.5);
+            }
+        }
+        *maximumSrgbByteDelta = maximumDelta;
         return 1;
     }
 
@@ -1983,6 +2028,8 @@ public:
         if (!configureLightingRayShadowsV1(
                 &kDisabledRayShadowSettings))
             return 0;
+        ensureToneMapResolveTable(
+            VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED);
         if (profile !=
             VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW)
             clearP3ScreenRollLightingHistoryV1();
@@ -2000,6 +2047,8 @@ public:
             !p3ScreenRollHistoryEnabled_ ||
             !screenRollLightingHistory_.configured())
             return 0;
+        ensureToneMapResolveTable(
+            VK_ENHANCED_LIGHTING_TONE_MAP_LINEAR_CLAMP);
         p3ScreenRollHistoryPrewarmed_ = true;
         return 1;
     }
@@ -3408,6 +3457,7 @@ public:
         lightingFrame_.lights_byte_length =
             lightingLights_.size() * sizeof(lightingLights_[0]);
         lightingResolve_ = *resolve;
+        ensureToneMapResolveTable(lightingResolve_.tone_map);
         lightingEnvironmentFlags_ = 0;
         lightingEnvironmentMipCount_ = 0;
         lightingEnvironmentBound_ = false;
@@ -5131,11 +5181,8 @@ private:
                             presentPaletteLinearQ16_[sourcePaletteOffset +
                                                      channel] / 65535.0 +
                             lightingRadiance[channel] / sampleCount;
-                        const double mapped = toneMapLightingValue(
-                            linearRadiance);
                         const uint16_t mappedQ16 =
-                            static_cast<uint16_t>(std::lround(
-                                std::clamp(mapped, 0.0, 1.0) * 65535.0));
+                            toneMapResolveComponent(linearRadiance);
                         destination[x * 4u + channel] =
                             workingComponentToSrgb(mappedQ16);
                     }
@@ -5167,11 +5214,9 @@ private:
                                     65535.0f;
                         }
                         for (uint32_t channel = 0; channel < 3; ++channel) {
-                            const double mapped = toneMapLightingValue(
-                                linearRadiance[channel]);
                             const uint16_t mappedQ16 =
-                                static_cast<uint16_t>(std::lround(
-                                    std::clamp(mapped, 0.0, 1.0) * 65535.0));
+                                toneMapResolveComponent(
+                                    linearRadiance[channel]);
                             destination[x * 4u + channel] =
                                 workingComponentToSrgb(mappedQ16);
                         }
@@ -7947,10 +7992,9 @@ private:
         return true;
     }
 
-    double toneMapLightingValue(double linearRadiance) const {
-        const double exposed = std::max(
-            0.0, linearRadiance * lightingResolve_.exposure_scale);
-        switch (lightingResolve_.tone_map) {
+    static double toneMapExposedValue(double exposed,
+                                     uint32_t toneMap) noexcept {
+        switch (toneMap) {
         case VK_ENHANCED_LIGHTING_TONE_MAP_LINEAR_CLAMP:
             return std::min(exposed, 1.0);
         case VK_ENHANCED_LIGHTING_TONE_MAP_REINHARD:
@@ -7972,6 +8016,85 @@ private:
         default:
             return 0.0;
         }
+    }
+
+    static uint16_t quantizeToneMappedValue(double mapped) noexcept {
+        return static_cast<uint16_t>(std::lround(
+            std::clamp(mapped, 0.0, 1.0) * 65535.0));
+    }
+
+    void ensureToneMapResolveTable(uint32_t toneMap) noexcept {
+        if (toneMapResolveTableReady_ &&
+            toneMapResolveTableToneMap_ == toneMap)
+            return;
+        for (size_t index = 0; index < kToneMapResolveTableEntryCount;
+             ++index) {
+            const double exposed = toneMapResolveTableRadianceAtIndex(index);
+            toneMapResolveTable_[index] = quantizeToneMappedValue(
+                toneMapExposedValue(exposed, toneMap));
+        }
+        toneMapResolveTableToneMap_ = toneMap;
+        toneMapResolveTableReady_ = true;
+    }
+
+    uint16_t toneMapResolveComponent(double linearRadiance) const noexcept {
+        const double exposed = std::max(
+            0.0, linearRadiance * lightingResolve_.exposure_scale);
+        if (toneMapResolveTableReady_ &&
+            toneMapResolveTableToneMap_ == lightingResolve_.tone_map &&
+            std::isfinite(exposed) &&
+            exposed <= kToneMapResolveTableMaximumExposedRadiance) {
+            const size_t index = toneMapResolveTableIndex(exposed);
+            return toneMapResolveTable_[index];
+        }
+        return quantizeToneMappedValue(
+            toneMapExposedValue(exposed, lightingResolve_.tone_map));
+    }
+
+    static size_t toneMapResolveTableIndex(double exposed) noexcept {
+        if (exposed <= kToneMapResolveTableLowRangeMaximumRadiance) {
+            const double lowPosition = exposed *
+                (static_cast<double>(
+                     kToneMapResolveTableLowRangeMaximumIndex) /
+                 kToneMapResolveTableLowRangeMaximumRadiance);
+            return static_cast<size_t>(std::clamp(
+                std::floor(lowPosition + 0.5), 0.0,
+                static_cast<double>(
+                    kToneMapResolveTableLowRangeMaximumIndex)));
+        }
+        const double highPosition =
+            (exposed - kToneMapResolveTableLowRangeMaximumRadiance) *
+            (static_cast<double>(
+                 kToneMapResolveTableHighRangeMaximumIndex) /
+             (kToneMapResolveTableMaximumExposedRadiance -
+              kToneMapResolveTableLowRangeMaximumRadiance));
+        return kToneMapResolveTableHighRangeStartIndex +
+            static_cast<size_t>(std::clamp(
+                std::floor(highPosition + 0.5), 0.0,
+                static_cast<double>(
+                    kToneMapResolveTableHighRangeMaximumIndex)));
+    }
+
+    static double toneMapResolveTableRadianceAtIndex(
+        size_t index) noexcept {
+        return index <= kToneMapResolveTableLowRangeMaximumIndex
+            ? static_cast<double>(index) *
+                (kToneMapResolveTableLowRangeMaximumRadiance /
+                 static_cast<double>(
+                     kToneMapResolveTableLowRangeMaximumIndex))
+            : kToneMapResolveTableLowRangeMaximumRadiance +
+                static_cast<double>(
+                    index - kToneMapResolveTableHighRangeStartIndex) *
+                ((kToneMapResolveTableMaximumExposedRadiance -
+                  kToneMapResolveTableLowRangeMaximumRadiance) /
+                 static_cast<double>(
+                     kToneMapResolveTableHighRangeMaximumIndex));
+    }
+
+    double toneMapLightingValue(double linearRadiance) const {
+        const double exposed = std::max(
+            0.0, linearRadiance * lightingResolve_.exposure_scale);
+        return toneMapExposedValue(exposed, lightingResolve_.tone_map);
     }
 
     uint8_t storeLightingSample(
@@ -13608,6 +13731,10 @@ private:
     GeneratedMipCache mipCache_;
     VoodkaEnhancedLightingFrameV1 lightingFrame_{};
     VoodkaEnhancedLightingResolveV1 lightingResolve_{};
+    std::array<uint16_t, kToneMapResolveTableEntryCount>
+        toneMapResolveTable_{};
+    uint32_t toneMapResolveTableToneMap_ = UINT32_MAX;
+    bool toneMapResolveTableReady_ = false;
     bool lightingFrameActive_ = false;
     bool lightingRateLightsEligible_ = false;
     bool lightingEnvironmentBound_ = false;
@@ -14073,6 +14200,12 @@ extern "C" int vk_enhanced_test_set_lighting_tile_list_budgets(
     uint64_t maximumWork, uint64_t maximumReferences) {
     return g_renderer.setLightingTileListBudgetsForTesting(
         maximumWork, maximumReferences);
+}
+
+extern "C" uint32_t vk_enhanced_test_verify_tone_map_resolve_table_v1(
+    uint32_t toneMap, uint32_t* maximumSrgbByteDelta) {
+    return g_renderer.verifyToneMapResolveTableForTesting(
+        toneMap, maximumSrgbByteDelta);
 }
 
 extern "C" int vk_enhanced_test_capture_lighting_samples(int enabled) {

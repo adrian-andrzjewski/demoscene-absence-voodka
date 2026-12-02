@@ -890,6 +890,8 @@ void vk_enhanced_test_set_quality_frame_time_ns(uint64_t frame_time_ns);
 int vk_enhanced_test_set_frame_memory_budget(uint64_t bytes);
 int vk_enhanced_test_set_lighting_tile_list_budgets(
     uint64_t maximum_work, uint64_t maximum_references);
+uint32_t vk_enhanced_test_verify_tone_map_resolve_table_v1(
+    uint32_t tone_map, uint32_t* maximum_srgb_byte_delta);
 uint32_t vk_enhanced_test_active_tasks(void);
 void vk_enhanced_test_set_scalar_uv_oracle(int enabled);
 uint64_t vk_enhanced_test_perspective_pair_batches(void);

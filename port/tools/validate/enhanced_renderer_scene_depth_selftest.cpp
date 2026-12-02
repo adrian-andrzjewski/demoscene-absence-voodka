@@ -1727,6 +1727,23 @@ bool testP2ProductionLightingProfileRouting() {
                "renderer configuration or disabled profile setup failed"))
         return false;
 
+    constexpr uint32_t toneMapModes[]{
+        VK_ENHANCED_LIGHTING_TONE_MAP_LINEAR_CLAMP,
+        VK_ENHANCED_LIGHTING_TONE_MAP_REINHARD,
+        VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED};
+    std::array<uint32_t, std::size(toneMapModes)> toneMapMaximumDeltas{};
+    bool toneMapResolveTableAccurate = true;
+    for (size_t mode = 0; mode < std::size(toneMapModes); ++mode) {
+        toneMapResolveTableAccurate &=
+            vk_enhanced_test_verify_tone_map_resolve_table_v1(
+                toneMapModes[mode], &toneMapMaximumDeltas[mode]) != 0 &&
+            toneMapMaximumDeltas[mode] <= 1u;
+    }
+    if (!check(toneMapResolveTableAccurate,
+               "bounded tone-map resolve lookup",
+               "a tone-map table exceeded one final sRGB byte versus the scalar reference"))
+        return false;
+
     if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED) != 0 &&
                    vk_enhanced_set_scene_lighting_profile_v1(
                        VK_ENHANCED_SCENE_LIGHTING_PROFILE_P2_DAYLIGHT_PREVIEW) ==

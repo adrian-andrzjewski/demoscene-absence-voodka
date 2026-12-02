@@ -29,6 +29,8 @@
 
 **Latest adaptive P3 work reduction:** The P3 coarse-lighting cache now obtains its palette-independent and diffuse response from one actual-albedo BRDF evaluation per cache miss instead of separate black/white evaluations. Three paced one-worker adaptive runs show 35.6% fewer evaluations per active lighting-rate frame than the earlier prewarm run. Presentation p99 varied from 16.093 to 19.379 ms (median 17.409 ms), so adaptive one-worker timing remains unqualified. Two-worker fixed playback still consistently misses the first `0x0C02` row, although p99 remains below 16.667 ms. See §§12.112–12.113.
 
+**Latest P3 resolve follow-up:** A prewarmed, two-range tone-map table keeps the scalar path above 64 exposed linear radiance. Its dense scalar comparison stays within one final sRGB byte for linear-clamp, Reinhard, and ACES. Three paced one-worker adaptive runs measured median resolve p99 3.329 ms versus 3.705 ms in the prior three-run set; median presentation p99 was 15.591 ms and renderer p99 15.656 ms. One run remained an outlier at 19.977/20.805 ms, and all three still began at `0x0C04`, missing the exact `0x0C02` entry. The performance and entry gates remain open (§12.114).
+
 **Status note:** The earlier black `0x0D2E` P3 readback was caused by indexed-frame loss across a uniform-to-nonuniform palette transition. The renderer now preserves the indexed frame through that transition. A fresh exact/camera replay and byte-identical D3D readback are recorded in §12.97; the historical black capture remains documented in §12.94.
 
 **Latest P3 renderer corrections:** The P3 enhanced path restores exact face rasterization to the `scr_tab[0]` rolling-ring head after enhanced-frame setup temporarily redirects the target to the backbuffer. A second correction preserves the current indexed frame when a uniform palette invalidates a camera-source enhanced frame, preventing index-zero replacement from turning black when a nonuniform palette returns before the next draw. Camera-source diffuse response is now retained in the screen-roll history at binary16 precision and recomposed with the current palette; P3 uses a named 16 W/sr camera-light intensity while other camera-source profiles retain their existing settings. Seven current geometry checkpoints plus the forced `0x0D2E` transition have matching event replays and active depth. Lit-phase mean maximum-channel deltas range from 1.061 to 2.789/255, with localized maxima of 21–30/255; the forced transition is byte-identical. Full-phase review, scene-art approval, historical comparison, endpoint-audible sync, and representative-CPU performance remain open. See §12.106.
@@ -1179,7 +1181,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three current 16 W/sr paced P3 camera-source runs reached the pinned `0x0D3E` boundary and matched same-host exact-control metadata/audio endpoints, with zero underruns and fallbacks (§12.107). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
 | L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200, P2 at 0x073E, 0x0900, and 0x0B3F, P3 at seven geometry phases and one forced transition, P4 at 0x0E18, P5 at 0x1620, 0x1A00, and 0x1B3F, and P8 at 0x2600. P3 also has full-range same-run event-trace equality and a byte-identical natural white-palette endpoint (§12.107). Full-scene art approval, broader P2/P3/P4/P5 phase review, and historical comparison remain open (sections 12.99-12.107). |
-| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.113. Three current 16 W/sr paced P3 runs at four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms. Three post-prewarm automatic-worker runs selected eight workers and measured median presentation p99 15.155 ms and renderer p99 15.174 ms; all completed the P3 window with matching exact metadata/audio endpoints. Three two-worker fixed runs all began at `0x0C03`, missing exact entry `0x0C02`, but had median presentation p99 14.994 ms. One-worker adaptive runs after the coarse-response optimization still began at `0x0C04`; their median presentation p99 was 17.409 ms and renderer p99 17.666 ms. Adaptive lighting evaluations per active frame fell 35.6%, but no repeatable frame-time pass was established. Repeated runs on representative CPU classes remain required. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. A low-worker startup solution and broader scene/CPU qualification remain open. |
+| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.114. Three current 16 W/sr paced P3 runs at four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms. Three post-prewarm automatic-worker runs selected eight workers and measured median presentation p99 15.155 ms and renderer p99 15.174 ms; all completed the P3 window with matching exact metadata/audio endpoints. Three two-worker fixed runs all began at `0x0C03`, missing exact entry `0x0C02`, but had median presentation p99 14.994 ms. One-worker adaptive runs after the coarse-response optimization still began at `0x0C04`; their median presentation p99 was 17.409 ms and renderer p99 17.666 ms. Adaptive lighting evaluations per active frame fell 35.6%, but no repeatable frame-time pass was established. The tone-map table reduced median P3 resolve p99 from 3.705 to 3.329 ms over three runs, while one of three live runs still exceeded the renderer p99 target and every run still missed `0x0C02`. Repeated runs on representative CPU classes remain required. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. A low-worker startup solution and broader scene/CPU qualification remain open. |
 
 **Release validation and repository cleanup (2026-12-02):** A fresh
 `.\port\build.ps1 -Config Release -Test -TestSuite All` completed successfully:
@@ -4847,10 +4849,10 @@ The Release regression test renders a camera-source frame, records its indexed
 pixels, changes to a uniform palette, then returns to a nonuniform palette
 without redrawing. It verifies byte-for-byte indexed preservation and that the
 presented RGBA pixel resolves from the retained index. The Release Unit suite
-passed 107/107 tests. The full Release `All` suite then passed 204/204 tests
-with zero failures; `cpu_renderer.crosscheck` was skipped by the host AVX2/YMM
-feature gate, and `pal.repro` was skipped because the archival OMF inputs are
-absent.
+passed 107/107 tests. The full Release `All` suite discovered 204 tests: 202
+passed, zero failed, and `cpu_renderer.crosscheck` was skipped by the host
+AVX2/YMM feature gate while `pal.repro` was skipped because the archival OMF
+inputs are absent.
 
 A fresh P3 exact live capture and exact event replay covered `0x0B40..0x0D40`:
 931 presentations, 2,498 ModPos reads, zero replay overruns, and identical raw
@@ -5400,3 +5402,49 @@ the complete P3-entry gate. The one-row gap remains an implementation issue;
 the 16.667 ms steady-state target alone is insufficient. Run outputs remain
 under the ignored `port/build/lighting_l138_p3_prewarm_workers2_fixed/` through
 `port/build/lighting_l140_p3_prewarm_workers2_fixed/` directories.
+
+### 12.114 Bounded tone-map lookup for camera-source resolve (2026-12-02)
+
+The enhanced camera-source resolve previously evaluated the selected tone-map
+formula for every output channel and pixel. It now uses a fixed 65,536-entry,
+two-range table of tone-mapped Q16 values. Half the entries cover exposed
+radiance from 0 to 1 to preserve precision in dark values; the other half cover
+1 to 64. Values above 64 continue through the scalar formula. The table is
+keyed by tone-map mode, independent of exposure, allocated as a fixed 128 KiB
+renderer member, and prepared before P3 playback for the P3 linear-clamp mode.
+Other selected camera-source profiles prepare ACES when the profile is set.
+There is no per-frame allocation, and final output still uses the shared
+`PaletteQuantizer` conversion.
+
+The test-only comparison samples the table interval boundaries and midpoints
+across the entire exposed-radiance range for linear-clamp, Reinhard, and ACES.
+For all three tone maps the maximum final sRGB difference against the scalar
+reference stays within one byte. Release All passed 202 tests with zero
+failures and the two documented skips (`cpu_renderer.crosscheck` without AVX2
+and `pal.repro` without archival OMF inputs). The enhanced and Reference P3
+scene tests passed. The Release executable SHA was
+`3a5c3ff47f97ba83b5e3535c5ae8577e5507624cc11c4a4e746476606166cd1d`.
+
+Three paired, paced one-worker adaptive P3 runs used live audio and exact
+controls on the Ryzen 5 3600. Each reached audio terminal `0x0D3E`, had zero
+frame-ID gaps, renderer fallbacks, or audio underruns, and produced a visible
+3D P3 capture. Each began presentation at `0x0C04`, while exact control began
+at `0x0C02`; exact presentation metadata did not match.
+
+| Run | Presentation p50 / p95 / p99 | Renderer p50 / p95 / p99 | Exact metadata / audio endpoint |
+|---|---|---|---|
+| `l144` | 13.345 / 15.978 / 19.977 ms | 14.122 / 16.451 / 20.805 ms | Miss / match |
+| `l145` | 13.665 / 15.186 / 15.473 ms | 14.233 / 15.229 / 15.545 ms | Miss / match |
+| `l146` | 13.534 / 15.209 / 15.591 ms | 14.210 / 15.283 / 15.656 ms | Miss / match |
+
+Across-run median presentation p50/p95/p99 was 13.534/15.209/15.591 ms; median
+renderer p50/p95/p99 was 14.210/15.283/15.656 ms. The previous three-run
+adaptive set measured median presentation 13.315/15.753/17.409 ms and renderer
+14.281/15.820/17.666 ms. Resolve-stage median p50/p95/p99 changed from
+2.925/3.301/3.705 ms to 2.967/3.199/3.329 ms. This indicates a smaller tail
+for this workload but no p50 improvement. One new run still exceeded the
+16.667 ms target, and all missed the startup entry row, so the result does not
+qualify one-worker P3 or establish a consistent frame-time gain. The exact
+captures and frame metrics remain under the ignored
+`port/build/lighting_l144_tonemap_lut_workers1_adaptive/` through
+`port/build/lighting_l146_tonemap_lut_workers1_adaptive/` directories.
