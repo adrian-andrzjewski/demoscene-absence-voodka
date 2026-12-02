@@ -160,6 +160,9 @@ static FILE*  g_diagIn = nullptr;
 static FILE*  g_diagSrc = nullptr;
 static FILE*  g_diagPal = nullptr;
 static FILE*  g_diagCpuRgba = nullptr;
+#if defined(VOODKA_REFERENCE_BUILD)
+static FILE*  g_diagPaletteTransitionIn = nullptr;
+#endif
 constexpr int kDiagnosticFrameCount = 4;
 static int    g_diagCaptured = 0;
 static int    g_diagCpuRgbaCaptured = 0;
@@ -189,6 +192,8 @@ void diagReadbackInit(const char* dir) {
     g_diagPal = openDiagnosticFile(base + "\\frame_pal.raw");
 #if defined(VOODKA_REFERENCE_BUILD)
     g_diagCpuRgba = openDiagnosticFile(base + "\\frame_cpu_rgba.raw");
+    g_diagPaletteTransitionIn = openDiagnosticFile(
+        base + "\\frame_gpu_palette_transition.raw");
 #endif
     // Diagnostic file policy stays in Demo.Reference. The provider lazily
     // owns any GPU staging resource needed for readback.
@@ -222,11 +227,18 @@ void diagReadbackShutdown() {
             logPrint("[d3d] enhanced CPU RGBA tail frames=%d total=%d\n",
                      frameCount, g_diagCpuRgbaCaptured);
     }
+    if (g_diagPaletteTransitionIn) {
+        fflush(g_diagPaletteTransitionIn);
+        fclose(g_diagPaletteTransitionIn);
+    }
 #endif
     g_diagIn = nullptr;
     g_diagSrc = nullptr;
     g_diagPal = nullptr;
     g_diagCpuRgba = nullptr;
+#if defined(VOODKA_REFERENCE_BUILD)
+    g_diagPaletteTransitionIn = nullptr;
+#endif
     g_diagInit = false;
     g_diagCaptured = 0;
     g_diagCpuRgbaCaptured = 0;
@@ -236,26 +248,38 @@ bool diagReadbackEnabled() { return g_diagInit; }
 
 static void diagCapture(const uint8_t* srcFrame
 #if defined(VOODKA_REFERENCE_BUILD)
-                        , const VoodkaEnhancedRgbaFrameV1* rgbaFrame
+                        , const VoodkaEnhancedRgbaFrameV1* rgbaFrame,
+                        bool capturePaletteTransition
 #endif
 ) {
     if (!g_diagInit) return;
     const bool capturePresenterReadback =
         g_diagCaptured < kDiagnosticFrameCount;
 #if defined(VOODKA_REFERENCE_BUILD)
+    const bool captureTransitionReadback = capturePaletteTransition &&
+        g_diagPaletteTransitionIn;
     const bool captureCpuRgba = g_diagCpuRgba && rgbaFrame;
-    if (!capturePresenterReadback && !captureCpuRgba) return;
+    if (!capturePresenterReadback && !captureTransitionReadback &&
+        !captureCpuRgba) return;
 #else
     if (!capturePresenterReadback) return;
 #endif
 
-    if (capturePresenterReadback) {
-        ++g_diagCaptured;
+    if (capturePresenterReadback ||
+#if defined(VOODKA_REFERENCE_BUILD)
+        captureTransitionReadback
+#else
+        false
+#endif
+    ) {
+        if (capturePresenterReadback) ++g_diagCaptured;
         // Dump the source framebuffer and palette alongside the presenter.
-        fwrite(srcFrame, 1, kFramebufferBytes, g_diagSrc);
-        fwrite(g_pal, 1, kPaletteBytes, g_diagPal);
-        fflush(g_diagSrc);
-        fflush(g_diagPal);
+        if (capturePresenterReadback) {
+            fwrite(srcFrame, 1, kFramebufferBytes, g_diagSrc);
+            fwrite(g_pal, 1, kPaletteBytes, g_diagPal);
+            fflush(g_diagSrc);
+            fflush(g_diagPal);
+        }
 
         if (g_asmPresenter) {
             const uint32_t w = g_outputWidth;
@@ -263,12 +287,22 @@ static void diagCapture(const uint8_t* srcFrame
             std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4u);
             if (asm_present_readback(pixels.data(),
                                      static_cast<uint32_t>(pixels.size())) == 0) {
-                fwrite(pixels.data(), 1, pixels.size(), g_diagIn);
+                if (capturePresenterReadback)
+                    fwrite(pixels.data(), 1, pixels.size(), g_diagIn);
+#if defined(VOODKA_REFERENCE_BUILD)
+                if (captureTransitionReadback)
+                    fwrite(pixels.data(), 1, pixels.size(),
+                           g_diagPaletteTransitionIn);
+#endif
             } else {
                 logPrint("[d3d] assembly readback failed on diagnostic frame %d\n",
                          g_diagCaptured);
             }
-            fflush(g_diagIn);
+            if (capturePresenterReadback) fflush(g_diagIn);
+#if defined(VOODKA_REFERENCE_BUILD)
+            if (captureTransitionReadback)
+                fflush(g_diagPaletteTransitionIn);
+#endif
         } else {
             const uint32_t width = g_outputWidth;
             const uint32_t height = g_outputHeight;
@@ -281,12 +315,22 @@ static void diagCapture(const uint8_t* srcFrame
                     g_enginePresenter, pixels.data(), frameBytes,
                     width * 4u, &native_hresult);
             if (status == VOODKA_ENGINE_D3D11_STATUS_OK) {
-                fwrite(pixels.data(), 1, pixels.size(), g_diagIn);
+                if (capturePresenterReadback)
+                    fwrite(pixels.data(), 1, pixels.size(), g_diagIn);
+#if defined(VOODKA_REFERENCE_BUILD)
+                if (captureTransitionReadback)
+                    fwrite(pixels.data(), 1, pixels.size(),
+                           g_diagPaletteTransitionIn);
+#endif
             } else {
                 logPrint("[d3d] C++ readback failed status=%u HRESULT=%08x\n",
                          status, static_cast<unsigned>(native_hresult));
             }
-            fflush(g_diagIn);
+            if (capturePresenterReadback) fflush(g_diagIn);
+#if defined(VOODKA_REFERENCE_BUILD)
+            if (captureTransitionReadback)
+                fflush(g_diagPaletteTransitionIn);
+#endif
         }
     }
 
@@ -723,7 +767,6 @@ void presentFrame() {
                      g_diagPaletteIndexHashBeforeTransition),
                  static_cast<unsigned long long>(
                      fnv1a64(frame, kFramebufferBytes)));
-        g_diagPaletteTransitionPendingPresentation = false;
     }
     switch (enhancedRoute) {
     case VK_ENHANCED_PRESENTATION_GEOMETRY:
@@ -804,7 +847,9 @@ void presentFrame() {
             return;
         }
 #if defined(VOODKA_REFERENCE_BUILD)
-        diagCapture(frame, nullptr);
+        diagCapture(frame, nullptr,
+                    g_diagPaletteTransitionPendingPresentation);
+        g_diagPaletteTransitionPendingPresentation = false;
 #else
         diagCapture(frame);
 #endif
@@ -890,7 +935,9 @@ void presentFrame() {
     }
 
 #if defined(VOODKA_REFERENCE_BUILD)
-    diagCapture(frame, useRgba ? &rgbaFrame : nullptr);
+    diagCapture(frame, useRgba ? &rgbaFrame : nullptr,
+                g_diagPaletteTransitionPendingPresentation);
+    g_diagPaletteTransitionPendingPresentation = false;
 #else
     diagCapture(frame);
 #endif
