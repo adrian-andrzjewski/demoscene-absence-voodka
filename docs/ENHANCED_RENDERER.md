@@ -349,7 +349,10 @@ forced `0x0200` transition now matches the exact index hash on the clean Release
 build. P3 forced-transition parity and broader nonuniform full-scene parity
 remain open. The P1/P3/P4/P8 callback adapters use the Windows x64 register
 calling convention and preserve nonvolatile registers used by their assembly
-rasterizers. Full P8 live paired playback passed after this correction. Broader
+rasterizers. The selected P3/P4 natural white-flash D3D readbacks match their
+exact-route controls; see
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` section 12.84](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1284-p3p4-natural-white-palette-flash-readback-and-exact-parity-2026-12-02).
+Full P8 live paired playback passed after this correction. Broader
 nonuniform palette equivalence, scene-art approval, and repeated timing sweeps
 remain open. Uniform-palette results are in §12.46; the implementation and
 callback ABI validation are in

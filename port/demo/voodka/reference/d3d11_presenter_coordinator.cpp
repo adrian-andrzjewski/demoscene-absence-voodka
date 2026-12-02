@@ -26,6 +26,7 @@
 namespace vk {
 
 namespace {
+constexpr uint8_t kDacRgb6MaximumValue = 63;
 VoodkaEngineD3D11Presenter* g_enginePresenter = nullptr;
 uint32_t g_outputWidth = 0;
 uint32_t g_outputHeight = 0;
@@ -99,9 +100,9 @@ void setPalette(const uint8_t r[256], const uint8_t g[256], const uint8_t b[256]
     // store RAW VGA values (0..63) - the demo's fade math works in 6-bit
     // space exactly like the original; scaling happens at upload time.
     for (int i = 0; i < 256; i++) {
-        g_pal[i * 3 + 0] = r[i] & 63;
-        g_pal[i * 3 + 1] = g[i] & 63;
-        g_pal[i * 3 + 2] = b[i] & 63;
+        g_pal[i * 3 + 0] = r[i] & kDacRgb6MaximumValue;
+        g_pal[i * 3 + 1] = g[i] & kDacRgb6MaximumValue;
+        g_pal[i * 3 + 2] = b[i] & kDacRgb6MaximumValue;
     }
 }
 
@@ -153,6 +154,8 @@ static uint32_t g_diagPaletteTransitionModPos = 0;
 static uint64_t g_diagPaletteIndexHashBeforeTransition = 0;
 static bool g_diagReadbackModPosArmed = false;
 static uint32_t g_diagReadbackModPos = 0;
+static bool g_diagWhitePaletteReadbackArmed = false;
+static uint32_t g_diagWhitePaletteReadbackModPos = 0;
 static bool g_diagTargetReadbackPendingPresentation = false;
 #endif
 
@@ -250,6 +253,7 @@ void diagReadbackShutdown() {
     g_diagPaletteTransitionArmed = false;
     g_diagPaletteTransitionPendingPresentation = false;
     g_diagReadbackModPosArmed = false;
+    g_diagWhitePaletteReadbackArmed = false;
     g_diagTargetReadbackPendingPresentation = false;
 #endif
 }
@@ -491,6 +495,13 @@ void diagSetPresentedReadbackModPos(uint32_t modpos) {
     g_diagReadbackModPos = modpos;
     g_diagReadbackModPosArmed = true;
     logPrint("[diag] requested presented-frame readback at ModPos 0x%04x\n",
+             modpos);
+}
+
+void diagSetPresentedWhitePaletteReadback(uint32_t modpos) {
+    g_diagWhitePaletteReadbackModPos = modpos;
+    g_diagWhitePaletteReadbackArmed = true;
+    logPrint("[diag] requested white-palette presented-frame readback at ModPos 0x%04x\n",
              modpos);
 }
 #endif
@@ -751,9 +762,24 @@ void presentFrame() {
         logPrint("[diag] armed presented-frame readback at ModPos 0x%04x\n",
                  g_diagReadbackModPos);
     }
+    if (g_diagWhitePaletteReadbackArmed &&
+        currentFrameModPos() == g_diagWhitePaletteReadbackModPos) {
+        bool whitePalette = true;
+        for (size_t component = 0; component < kPaletteBytes; ++component) {
+            if (g_pal[component] != kDacRgb6MaximumValue) {
+                whitePalette = false;
+                break;
+            }
+        }
+        if (whitePalette) {
+            g_diagWhitePaletteReadbackArmed = false;
+            g_diagTargetReadbackPendingPresentation = true;
+            logPrint("[diag] armed white-palette presented-frame readback at ModPos 0x%04x\n",
+                     g_diagWhitePaletteReadbackModPos);
+        }
+    }
     if (g_diagPaletteTransitionArmed &&
         currentFrameModPos() == g_diagPaletteTransitionModPos) {
-        constexpr uint8_t kDacMaximumValue = 63;
         constexpr size_t kFirstPaletteEntry = 0;
         constexpr size_t kLastPaletteEntry = 255;
         constexpr size_t kPaletteComponents = 3;
@@ -762,9 +788,9 @@ void presentFrame() {
         g_pal[firstOffset + 0] = 0;
         g_pal[firstOffset + 1] = 0;
         g_pal[firstOffset + 2] = 0;
-        g_pal[lastOffset + 0] = kDacMaximumValue;
-        g_pal[lastOffset + 1] = kDacMaximumValue;
-        g_pal[lastOffset + 2] = kDacMaximumValue;
+        g_pal[lastOffset + 0] = kDacRgb6MaximumValue;
+        g_pal[lastOffset + 1] = kDacRgb6MaximumValue;
+        g_pal[lastOffset + 2] = kDacRgb6MaximumValue;
         g_diagPaletteTransitionArmed = false;
         g_diagPaletteTransitionPendingPresentation = true;
         g_diagTargetReadbackPendingPresentation = true;

@@ -366,6 +366,8 @@ VOODKA_REFERENCE.exe --record-exit-through-modpos
 VOODKA.exe --diag <dir>        GPU readback diagnostics
 VOODKA_REFERENCE.exe --diag <dir> --diag-readback-modpos=0xNNNN
                                 capture an actual D3D frame at a ModPos
+VOODKA_REFERENCE.exe --diag <dir> --diag-readback-white-palette-modpos=0xNNNN
+                                capture at the first all-white DAC palette presentation at a ModPos
 VOODKA.exe --timeline <file>   per-frame QPC/ModPos/audio-clock witness
 VOODKA.exe --audiocheck [sec]  audio subsystem self-check (default 20 s)
 VOODKA.exe --selftest          render the built-in test pattern

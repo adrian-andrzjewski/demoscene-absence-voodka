@@ -1155,6 +1155,20 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 
 ## 15. Review status
 
+### Tracker status rollup (2026-12-02)
+
+| Work item | Status | Evidence and remaining work |
+|---|---|---|
+| L0-L3 — baselines, source/material audit, contracts, and scalar oracles | **Done** | Acceptance evidence is recorded in the dependency-ordered checklist in §11. |
+| L4-L14 — enhanced lighting, visibility, shadows, materials, indirect light, temporal pilot, and quality control | **Done for the documented synthetic/reference scope** | Each item has its own acceptance evidence in §11. Production-scene and target-class qualification is tracked under L15 and is not implied by these completed items. |
+| L15a — camera-source lighting profiles for supported 3D scenes | **Done** | P1/P2/P3/P4/P5/P8 route through the enhanced camera-source profile; P6/P7 remain indexed 2D effects. Unit and live playback evidence is linked below. |
+| L15b — P3 indexed screen-roll response history | **Implemented; visual acceptance in progress** | The bounded palette-recomposable history is integrated and the exact/classic path retains no-op callbacks (§12.80). Entry, motion, and palette/flash review is recorded in §§12.83-12.84; broader P3 art approval remains open. |
+| L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Actual exact and camera-source D3D target readbacks are recorded for P3 entry/motion/late phase and P3/P4 all-white palette frames (§§12.83-12.84). These checks explain the selected white captures; they do not sign off non-flash scene art or every palette phase. |
+| L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64). Historical full-scene image parity remains open. |
+| L15e — full-scene timeline and audio qualification | **In Progress** | Full paced P1-P5 runs and a paired current exact/camera-source P8 run are documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
+| L15f — visual approval across scenes | **In Progress** | Selected captures exist for P1/P3/P4/P8 and P3/P4 white flashes. P2/P5 and broader P3/P4/P8 scene-art review still require approval; selected checkpoints alone do not satisfy this gate. |
+| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39. P2 p99 remains above the 16.667 ms target in measured runs; P5 scene-wide tails include compatibility presentations. Repeated p95/p99 sweeps on representative CPU classes remain required. |
+
 The L14 coarse-lighting follow-up passes its synthetic work and image gates, but its three-run live P2 comparison does not establish a frame-time improvement. It remains enabled only by explicit `--enhanced-quality=adaptive`; the scale-1 default preserves full-rate lighting. The camera-source profile remains the enhanced renderer default.
 
 L0-L14 are implemented for synthetic opt-in enhanced-renderer pilots. L4 transports world positions and area-weighted world normals through the shared P2/P5 VR-world adapter, clips and perspective-interpolates those attributes with camera geometry, and retains opaque depth ordering. L5 adds the opt-in linear-HDR GGX resolve; L6 adds conservative tile-bounded forward-plus candidates for unshadowed ambient, directional, point, and spot lights; L7 adds an opt-in depth-tested visibility buffer for opaque, single-sample, indexed-material triangles; L8 adds cached D32 directional/spot maps and bounded slope bias; L9 adds stable directional cascades and hard/3×3 PCF; L10 adds per-material tangent-space maps and unshadowed rectangle LTC; L11 adds the optional BVH ray-shadow oracle; L12 adds IBL and indirect-only AO; L13 adds opt-in HDR history; L14 adds frame-time and storage-pressure quality control. Forward-plus remains the default. The default enhanced `camera-source-preview` profile routes P1/P4/P8 camera-space meshes through flat geometric normals, P3 through its new smooth per-vertex normal lane, and P2/P5 through their existing scene-tuned world adapters; all six place a point source at the current camera and disable redundant opaque camera-coincident shadow queries. P6/P7 remain indexed effects without mesh surfaces. Four short P1/P3/P4/P8 captures and the post-normal full playback checks in §12.26 completed without fallback. P1/P3/P4 reached their pinned playback endpoints; P8 matches the current same-host exact Reference endpoint, while its historical two-row discrepancy remains unresolved. P3 full playback now aligns against exact input across 931 presentations and 2,501 ModPos events with zero mismatch/fallback, and event-aligned live captures confirm its uniform white-palette fade matches exact RGB output; scene-art approval remains open for broader review. Visual review found P4/P8 forms legible and P1 low-key from its dark source textures. Historical full-scene comparison, repeat timing, and endpoint-audible synchronization remain open. The checked-in P2/P5 replay oracle remains on historical palette operations; earlier bounded P2/P5 captures exercise their dedicated profiles; current full live P2/P5 playback exercises the unified camera-source default. The shared frame context carries camera coordinates and exposes guarded meter queries; this does not physically calibrate the authored preview scales. P2 and P5 full-scene live runs had zero audio underruns and renderer fallbacks, but do not qualify endpoint-audible synchronization. Same-run full-scene exact captures now replay deterministically across all P1–P8 selected ranges, but historical-baseline comparison remains open. P2/P5 scene-art approval and multi-CPU p95/p99 qualification also remain open. The exact renderer remains on its original assembly path.
@@ -4206,7 +4220,7 @@ four workers and the same executable SHA-256
 | --- | --- | ---: | ---: | --- |
 | `0x0C02` | `71030e36835798ace6db8ca4e9c08816263ac1db73a5b8ef4a71c443e690e495` | 930 / 2,501 | 772 / 772 | Entry: the copper gear is visible in front of the retained tunnel background. |
 | `0x0C37` | `873242bf2c5542bca6f566d2a2986af1ec2d59ee4cb6f2d13e74c9b029c01b84` | 931 / 2,501 | 773 / 773 | Motion: the gear has rotated and remains depth-tested over the scrolling tunnel. |
-| `0x0D20` | `93bd6dbe9e807f452f913aeffbb02a893b68b35ac39d66e55fe59fd32cf2efe9` | 930 / 2,498 | 772 / 772 | Late animated-palette phase: the gear orientation and tunnel/palette image have advanced. |
+| `0x0D20` | `93bd6dbe9e807f452f913aeffbb02a893b68b35ac39d66e55fe59fd32cf2efe9` | 930 / 2,498 | 772 / 772 | First frame at this ModPos: animated gear and tunnel before the subsequent white-palette flash. |
 
 At every checkpoint the exact/camera presentation sequence and palette bytes
 aligned with zero mismatch, the event replay had zero overrun, all 79 uniform
@@ -4234,5 +4248,73 @@ Full captures, traces, and summaries remain under the corresponding ignored
 This verifies current-build presentation and motion at the selected checkpoints;
 it does not establish historical image parity or approve the substantially
 different gear/tunnel composition and bright camera-source response. P3 art
-approval, broader natural-flash visual review, endpoint-audible synchronization,
-and repeated target-CPU p95/p99 validation remain open.
+approval, review of other natural-flash phases, endpoint-audible
+synchronization, and repeated target-CPU p95/p99 validation remain open.
+
+### 12.84 P3/P4 natural white-palette flash readback and exact parity (2026-12-02)
+
+The ModPos-only target readback arms on the first presentation at a ModPos. In
+P3, the first `0x0D20` presentation precedes a later all-white DAC update at
+that same ModPos, so it is not the flash frame. The P4 capture has white DAC
+presentations at `0x1200`. A new Reference-only diagnostic option,
+`--diag-readback-white-palette-modpos=0xNNNN`, waits until the selected ModPos
+is active and every RGB6 palette component equals 63, then captures the actual
+D3D target after drawing. The replay validator applies the trigger to both the
+exact control and camera-source replay. It requires both D3D readbacks to be
+solid white and byte-identical; this prevents an arbitrary first-frame capture
+from being mislabeled as the flash.
+
+Reproduce the P3 check with:
+
+```powershell
+.\port\build.ps1 -Config Release
+rtk proxy pwsh -NoLogo -NoProfile -File .\port\tools\validate\reference_modpos_read_replay.ps1 `
+  -Scene P3 `
+  -OutputDirectory .\port\build\lighting_l15_p3_white_flash_0D20_runN `
+  -CameraSourceReplay `
+  -PresentedWhitePaletteReadbackModPos 0x0D20 `
+  -Workers 4
+```
+
+For P4, use `-Scene P4`, `-PresentedWhitePaletteReadbackModPos 0x1200`, and a
+new output directory such as
+`port\build\lighting_l15_p4_white_flash_1200_runN`.
+
+The Release build succeeded with Visual Studio 2026 and vendored NASM. Both
+scene captures and event replays aligned every presentation, consumed every
+captured ModPos read, and had zero sequence, palette-byte, or replay-overrun
+mismatches. Every lit renderer frame was depth-tested, with zero renderer
+fallbacks. Exact and camera-source D3D readbacks were byte-identical at both
+white-palette checkpoints, and every RGB output pixel was white.
+
+| Scene / ModPos | Aligned presentations / ModPos reads | All-white DAC frames | Lit, depth-tested frames | Camera-source readback SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| P3 / `0x0D20` | 933 / 2,525 | 79 | 775 / 775 | `f55a98174df0972266a64aec6e512816f4933b8c235e02e4ad75516ad0c5df55` |
+| P4 / `0x1200` | 2,564 / 5,301 | 5 | 1,743 / 1,743 | `f55a98174df0972266a64aec6e512816f4933b8c235e02e4ad75516ad0c5df55` |
+
+Both runs used Release Reference executable SHA-256
+`6b89207f99ce861c517c272bf520266a669f9e263ef2880f7a62b98ee7bcd419`.
+
+The selected pure-white P3 and P4 frames are transient authored palette
+flashes reproduced by the exact control, not frozen renderers or camera-light
+fallbacks. The four inspected 1280x800 D3D readbacks are checked in:
+
+| Scene | Exact route | Camera-source route |
+| --- | --- | --- |
+| P3 `0x0D20` | [exact](lighting-shadow-captures/p3-0d20-natural-white-flash-exact.png) | [camera-source](lighting-shadow-captures/p3-0d20-natural-white-flash-camera-source.png) |
+| P4 `0x1200` | [exact](lighting-shadow-captures/p4-1200-natural-white-flash-exact.png) | [camera-source](lighting-shadow-captures/p4-1200-natural-white-flash-camera-source.png) |
+
+The new white-palette diagnostic passed the full P3 and P4 capture/replay
+checks. Focused post-change CTest passed `enhanced_renderer.unit`,
+`renderer_lighting.screen_roll_history`, and the P3/P4 Reference scene checks
+(4/4). These checkpoints explain the selected pure-white P3/P4 frames but do
+not approve either scene's non-flash lighting, cover every flash phase, or
+establish historical image parity. P3/P4 art review, endpoint-audible
+synchronization, and target-CPU timing remain open. The reported P3/P4 white
+frames must be tied to their ModPos before being classified; the selected
+`0x0D20` and `0x1200` captures are confirmed natural palette flashes.
+
+After this diagnostic change, the Release All run completed all 204 registered
+CTest cases with zero failures. `cpu_renderer.crosscheck` reported its AVX2-only
+coverage unavailable on this host, and `pal.repro` reported the missing archival
+P3/P4/P8 OMF inputs. These coverage skips do not close the open L15 gates above.

@@ -9,6 +9,7 @@ param(
     [switch]$CameraSourceReplay,
     [string]$NonuniformPaletteTransitionModPos,
     [string]$PresentedReadbackModPos,
+    [string]$PresentedWhitePaletteReadbackModPos,
     [ValidateRange(1, 8)]
     [int]$Workers = 4,
     [ValidateRange(60, 600)]
@@ -117,6 +118,37 @@ function Test-RgbaFrameAvailable(
     return ([System.IO.FileInfo]::new($Path).Length -eq $frameBytes)
 }
 
+function Test-RgbaFrameSolidWhite(
+    [string]$Path,
+    [uint32]$Width,
+    [uint32]$Height
+) {
+    $frameBytes = [uint64]$Width * $Height * 4
+    if (-not (Test-RgbaFrameAvailable $Path $Width $Height)) {
+        return $false
+    }
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $chunk = [byte[]]::new(65536)
+        while ($stream.Position -lt $frameBytes) {
+            $requested = [int][Math]::Min(
+                $chunk.Length, $frameBytes - $stream.Position)
+            $read = $stream.Read($chunk, 0, $requested)
+            if ($read -ne $requested) { return $false }
+            for ($offset = 0; $offset -lt $read; $offset += 4) {
+                if ($chunk[$offset] -ne [byte]::MaxValue -or
+                    $chunk[$offset + 1] -ne [byte]::MaxValue -or
+                    $chunk[$offset + 2] -ne [byte]::MaxValue) {
+                    return $false
+                }
+            }
+        }
+        return $true
+    } finally {
+        $stream.Dispose()
+    }
+}
+
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 if ([string]::IsNullOrWhiteSpace($Executable)) {
     $Executable = Join-Path $repoRoot "port\build\Release\bin\Release\VOODKA_REFERENCE.exe"
@@ -133,6 +165,14 @@ if (-not [string]::IsNullOrWhiteSpace($NonuniformPaletteTransitionModPos) -and
 if (-not [string]::IsNullOrWhiteSpace($PresentedReadbackModPos) -and
     -not $CameraSourceReplay) {
     throw "Presented-frame readback requires camera-source replay"
+}
+if (-not [string]::IsNullOrWhiteSpace($PresentedWhitePaletteReadbackModPos) -and
+    -not $CameraSourceReplay) {
+    throw "White-palette readback requires camera-source replay"
+}
+if (-not [string]::IsNullOrWhiteSpace($PresentedReadbackModPos) -and
+    -not [string]::IsNullOrWhiteSpace($PresentedWhitePaletteReadbackModPos)) {
+    throw "Choose either a ModPos readback or a white-palette readback"
 }
 
 $sceneId = [int]$Scene.Substring(1)
@@ -184,6 +224,24 @@ if (-not [string]::IsNullOrWhiteSpace($PresentedReadbackModPos)) {
     }
     $presentedReadbackArguments = @(
         ("--diag-readback-modpos=0x{0:X4}" -f $readbackTargetModPos)
+    )
+}
+$whitePaletteReadbackArguments = @()
+$whitePaletteReadbackModPos = $null
+if (-not [string]::IsNullOrWhiteSpace($PresentedWhitePaletteReadbackModPos)) {
+    $whitePaletteReadbackToken = $PresentedWhitePaletteReadbackModPos.Trim()
+    if ($whitePaletteReadbackToken -notmatch '^0x[0-9A-Fa-f]{1,4}$') {
+        throw "White-palette readback ModPos must use 0x-prefixed 16-bit hexadecimal: $whitePaletteReadbackToken"
+    }
+    $whitePaletteReadbackModPos = [Convert]::ToUInt32(
+        $whitePaletteReadbackToken.Substring(2), 16)
+    if ($whitePaletteReadbackModPos -lt $startModPos -or
+        $whitePaletteReadbackModPos -gt $endModPos) {
+        throw "White-palette readback ModPos is outside the $Scene scene window"
+    }
+    $whitePaletteReadbackArguments = @(
+        ("--diag-readback-white-palette-modpos=0x{0:X4}" -f
+            $whitePaletteReadbackModPos)
     )
 }
 
@@ -260,6 +318,7 @@ $captureArguments = @(
     "--timeline-modpos-reads", $modPosReadTracePath
 ) + $paletteTransitionArguments
 $captureArguments += $presentedReadbackArguments
+$captureArguments += $whitePaletteReadbackArguments
 $captureLog = Invoke-ReferenceCapture $captureDirectory $captureArguments "live-capture"
 if ($captureLog -notmatch '\[app\] renderer=exact' -or
     $captureLog -notmatch '\[timeline\] ModPos read trace recorded=([0-9]+) overflow=0 valid=1') {
@@ -366,6 +425,7 @@ if ($CameraSourceReplay) {
         "--lighting-profile=camera-source-preview",
         "--diag", $cameraSourceDirectory
     ) + $paletteTransitionArguments + $presentedReadbackArguments
+    $cameraSourceArguments += $whitePaletteReadbackArguments
     $cameraSourceLog = Invoke-ReferenceCapture $cameraSourceDirectory `
         $cameraSourceArguments "camera-source-event-replay" "enhanced"
 
@@ -401,6 +461,59 @@ if ($CameraSourceReplay) {
         }
         $presentedReadbackCaptured = $true
         $presentedReadbackSha256 = Get-Sha256Hex -LiteralPath $cameraTargetReadback
+    }
+    $whitePaletteReadbackCaptured = $false
+    $whitePaletteReadbackMatchesExact = $false
+    $whitePaletteExactSolidWhite = $false
+    $whitePaletteCameraSolidWhite = $false
+    $whitePaletteReadbackSha256 = $null
+    if ($null -ne $whitePaletteReadbackModPos) {
+        $whitePaletteArmedPattern =
+            '\[diag\] armed white-palette presented-frame readback at ModPos 0x{0:X4}' -f
+            $whitePaletteReadbackModPos
+        if ($captureLog -notmatch $whitePaletteArmedPattern -or
+            $cameraSourceLog -notmatch $whitePaletteArmedPattern) {
+            throw "$Scene did not observe a white DAC palette and arm exact/camera readbacks at ModPos 0x$($whitePaletteReadbackModPos.ToString('X4'))"
+        }
+        $exactDimensions = [regex]::Match(
+            $captureLog, 'initPresent\([^,]+,([0-9]+),([0-9]+)\)')
+        $cameraDimensions = [regex]::Match(
+            $cameraSourceLog, 'initPresent\([^,]+,([0-9]+),([0-9]+)\)')
+        if (-not $exactDimensions.Success -or
+            -not $cameraDimensions.Success -or
+            $exactDimensions.Groups[1].Value -ne
+                $cameraDimensions.Groups[1].Value -or
+            $exactDimensions.Groups[2].Value -ne
+                $cameraDimensions.Groups[2].Value) {
+            throw "$Scene exact/camera white-palette readback dimensions are missing or differ"
+        }
+        $targetReadbackWidth = [uint32]$exactDimensions.Groups[1].Value
+        $targetReadbackHeight = [uint32]$exactDimensions.Groups[2].Value
+        $exactWhiteReadback = Join-Path $captureDirectory `
+            "frame_gpu_modpos.raw"
+        $cameraWhiteReadback = Join-Path $cameraSourceDirectory `
+            "frame_gpu_modpos.raw"
+        if (-not (Test-RgbaFrameAvailable $exactWhiteReadback `
+                    $targetReadbackWidth $targetReadbackHeight) -or
+            -not (Test-RgbaFrameAvailable $cameraWhiteReadback `
+                    $targetReadbackWidth $targetReadbackHeight)) {
+            throw "$Scene exact/camera D3D white-palette target readback is missing or malformed"
+        }
+        $whitePaletteReadbackCaptured = $true
+        $whitePaletteReadbackMatchesExact = Test-RgbaFrameRangeEqual `
+            $exactWhiteReadback $cameraWhiteReadback 0 `
+            $targetReadbackWidth $targetReadbackHeight
+        $whitePaletteExactSolidWhite = Test-RgbaFrameSolidWhite `
+            $exactWhiteReadback $targetReadbackWidth $targetReadbackHeight
+        $whitePaletteCameraSolidWhite = Test-RgbaFrameSolidWhite `
+            $cameraWhiteReadback $targetReadbackWidth $targetReadbackHeight
+        $whitePaletteReadbackSha256 = Get-Sha256Hex `
+            -LiteralPath $cameraWhiteReadback
+        if (-not $whitePaletteReadbackMatchesExact -or
+            -not $whitePaletteExactSolidWhite -or
+            -not $whitePaletteCameraSolidWhite) {
+            throw "$Scene D3D target output did not preserve the all-white DAC frame (exact-white=$whitePaletteExactSolidWhite camera-white=$whitePaletteCameraSolidWhite exact-match=$whitePaletteReadbackMatchesExact)"
+        }
     }
 
     if ($cameraSourceLog -notmatch '\[app\] renderer=enhanced' -or
@@ -712,6 +825,14 @@ if ($CameraSourceReplay) {
         } else { $null }
         presented_frame_readback_captured = $presentedReadbackCaptured
         presented_frame_readback_sha256 = $presentedReadbackSha256
+        white_palette_readback_modpos = if ($null -ne $whitePaletteReadbackModPos) {
+            "0x$($whitePaletteReadbackModPos.ToString('X4'))"
+        } else { $null }
+        white_palette_readback_captured = $whitePaletteReadbackCaptured
+        white_palette_exact_solid_white = $whitePaletteExactSolidWhite
+        white_palette_camera_solid_white = $whitePaletteCameraSolidWhite
+        white_palette_readback_matches_exact = $whitePaletteReadbackMatchesExact
+        white_palette_readback_sha256 = $whitePaletteReadbackSha256
         depth_tested_renderer_frames = $cameraDepthTestedFrames
         renderer_frames_without_active_depth = $cameraDepthMissingFrames
         aligned_tail_images = $imagePairs.Count

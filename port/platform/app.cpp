@@ -336,6 +336,19 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             }
             vk::diagSetPresentedReadbackModPos(diagnosticReadbackModPos);
         }
+        const std::string diagnosticWhitePaletteReadbackToken =
+            optionValue("--diag-readback-white-palette-modpos");
+        if (!diagnosticWhitePaletteReadbackToken.empty()) {
+            uint32_t diagnosticWhitePaletteReadbackModPos = 0;
+            if (!parseRendererNumber(
+                    "--diag-readback-white-palette-modpos", 0, 0xffffu,
+                    diagnosticWhitePaletteReadbackModPos)) {
+                vk::logPrint("[app] invalid --diag-readback-white-palette-modpos value\n");
+                return 2;
+            }
+            vk::diagSetPresentedWhitePaletteReadback(
+                diagnosticWhitePaletteReadbackModPos);
+        }
         if (replayTimelinePath) {
             vk::logPrint("[timeline] replay input '%s'\n", replayTimelinePath);
             if (replayTimelineFast)
