@@ -25,7 +25,9 @@
 
 **Latest P3 indexed-base correction:** Current Release P3 exact/camera-source replay reaches `0x0D3E` with matching exact-control ModPos/audio endpoints and no fallback or audio underrun in three paced runs. Median presentation p99 was 15.600 ms and median new-renderer interval p99 was 15.605 ms, but one run had a 25.055 ms new-renderer p99 outlier; only one CPU has been measured. Refreshed presented-target comparisons at `0x0C02`, `0x0C1E`, `0x0C37`, and `0x0D20` have mean max-channel errors of 0.0789–0.1393/255, maximum errors of 4–8/255, and no pixels above 16/255. These replace stale pre-composition screenshots; broad phase coverage and scene-art approval remain open. See §§12.90–12.92.
 
-**Latest P3 late-phase failure:** At `0x0D2E`, a targeted post-composition readback is pure black in the camera-source run while the paired exact target contains the tunnel. A Reference-only stage capture shows the CPU RGBA input is already black before D3D presentation, so this is an upstream composition/render output defect. The aligned 931-presentation replay had zero event, palette, sequence, and fallback errors; timeline correctness does not satisfy this image gate. See §12.93.
+**Status note:** The preceding P3 timing and image deltas predate the rolling-ring target correction. See §12.94 for current images and updated exact/camera deltas.
+
+**Latest P3 renderer correction:** The P3 enhanced path now restores exact face rasterization to the `scr_tab[0]` rolling-ring head after enhanced-frame setup temporarily redirects the target to the backbuffer. This repairs ring content that left the `0x0D2E` enhanced output black. Post-fix exact/camera event replays at five checkpoints had zero sequence, palette, trace, replay-overrun, or renderer-fallback errors, and each presented target contains visible scene geometry. The camera-source images differ materially from exact at some poses; P3 art review and broader phase coverage remain open. See §12.94.
 
 ## 0. Current implementation status
 
@@ -84,7 +86,7 @@ behavior and are not evidence of a lighting change.
 |---|---|---:|---|
 | P1 | Full live exact-control match through `0x0400` | 1,452 lit live frames | Endpoint metadata/audio matched the exact control; zero frame gaps, fallbacks, and audio underruns. See §12.42. |
 | P2 | Synchronized `0x0400..0x0502` | 474 | Entry and water-transition replay; full-scene enhanced checkpoints remain open. |
-| P3 | Smooth-normal full live run and full event-trace replay through `0x0D3E`, plus aligned unlit replay | 787 lit live frames | Live metadata/audio endpoints match exact control; zero frame-ID gaps, fallbacks, or underruns. Three forced nonuniform palette checkpoints now match exact indexed hashes (§12.70). Selected images through `0x0D20` align, but a new `0x0D2E` presented-target capture is black before D3D output; late-phase visual acceptance is blocked pending a renderer fix. See §§12.43–12.46 and 12.93. |
+| P3 | Smooth-normal full live run and full event-trace replay through `0x0D3E`, plus five post-fix exact/camera target replays | 787 lit live frames in the full run; 772–774 in checkpoint replays | The P3 rolling-ring target fix removes the black `0x0D2E` output. Paired replay sequence/palette/trace checks pass with zero fallbacks; exact and camera-source images have material pose/color differences at selected checkpoints. P3 scene-art approval, full phase review, and historical image comparison remain open. See §§12.43–12.46 and 12.94. |
 | P4 | Full live exact-control match through `0x133E`; exact event replay plus active sample | 1,759 lit live frames | `0x0E18` shows the faceted sphere; terminal `0x133E` has no new geometry frame after `0x1200`. See §12.42. |
 | P5 | Synchronized `0x1600..0x1620` | 219 of 222 | Main-world entry and water motion replay; mirror and exit checkpoints remain open. |
 | P6 | Entry window | 0 | Indexed 2D effect, as designed; later phase coverage remains open. |
@@ -4601,7 +4603,13 @@ same-host endpoint/audio-timeline evidence; endpoint-audible qualification,
 entry art review, historical image comparison, and representative-CPU
 performance qualification remain open.
 
-### 12.92 P3 post-composition presented-target checkpoints (2026-12-02)
+### 12.92 P3 pre-ring-target presented checkpoints (historical, 2026-12-02)
+
+**Superseded:** These images were captured before the P3 rolling-ring target
+correction in §12.94. Their low image deltas did not validate the enhanced P3
+geometry in the rolling screen. The current images at these paths are the
+post-fix checkpoints in §12.94; do not treat the historical deltas below as
+current P3 acceptance evidence.
 
 The earlier checked-in P3 comparison images predated the authoritative indexed-
 base composition correction. I repeated exact live capture plus exact ModPos-
@@ -4617,16 +4625,17 @@ The image error is the absolute RGB difference at each pixel, reduced to that
 pixel's maximum channel difference, then averaged across the 1280x800 image.
 `Pixels >16` counts pixels whose maximum-channel difference exceeds 16/255.
 
-| ModPos | Presentations / ModPos reads | Lit, depth-tested frames | Mean max-channel error | Maximum error | Pixels >16 | Current presented target images |
-|---|---:|---:|---:|---:|---:|---|
-| `0x0C02` | 930 / 2,501 | 772 / 772 | 0.1383/255 | 5/255 | 0 | [exact](lighting-shadow-captures/p3-0c02-exact-presented.png) / [camera-source](lighting-shadow-captures/p3-0c02-camera-source-presented.png) |
-| `0x0C1E` | 931 / 2,498 | 773 / 773 | 0.1238/255 | 8/255 | 0 | [exact](lighting-shadow-captures/p3-0c1e-exact-presented.png) / [camera-source](lighting-shadow-captures/p3-0c1e-camera-source-presented.png) |
-| `0x0C37` | 930 / 2,501 | 772 / 772 | 0.0789/255 | 5/255 | 0 | [exact](lighting-shadow-captures/p3-0c37-exact-presented.png) / [camera-source](lighting-shadow-captures/p3-0c37-camera-source-presented.png) |
-| `0x0D20` | 929 / 2,518 | 773 / 773 | 0.1393/255 | 4/255 | 0 | [exact](lighting-shadow-captures/p3-0d20-exact-presented.png) / [camera-source](lighting-shadow-captures/p3-0d20-camera-source-presented.png) |
+| ModPos | Presentations / ModPos reads | Lit, depth-tested frames | Mean max-channel error | Maximum error | Pixels >16 |
+|---|---:|---:|---:|---:|---:|
+| `0x0C02` | 930 / 2,501 | 772 / 772 | 0.1383/255 | 5/255 | 0 |
+| `0x0C1E` | 931 / 2,498 | 773 / 773 | 0.1238/255 | 8/255 | 0 |
+| `0x0C37` | 930 / 2,501 | 772 / 772 | 0.0789/255 | 5/255 | 0 |
+| `0x0D20` | 929 / 2,518 | 773 / 773 | 0.1393/255 | 4/255 | 0 |
 
-The P3 images in `docs/lighting-shadow-captures/` have been replaced with
-these current exact and camera-source D3D target readbacks. The four camera-
-source PNG SHA-256 values, in table order, are
+At the time, the P3 images in `docs/lighting-shadow-captures/` were replaced
+with the exact and camera-source D3D readbacks. Those files were subsequently
+superseded by the post-fix images in §12.94. Historical camera-source PNG
+SHA-256 values from the pre-fix revision, in table order, are
 `57ad214a21dbe0a9ed4b26894b615326772cedac831cfa33078d1096566ede5b`,
 `512efa4f2443556d1351f050ae516b68c2c8e68bf620e8873cd1d1c6e218b643`,
 `4167767a3a2796715d981c844d8a2c86b7cf689f84bc79384ac8b414819d7400`, and
@@ -4637,13 +4646,12 @@ ignored `port/build/lighting_l61_p3_postcomposition_0c37_capture/`,
 `lighting_l63_p3_postcomposition_0d20_capture/`, and
 `lighting_l64_p3_postcomposition_0c1e_capture/` directories.
 
-This corrects the former gear-like entry artifact and verifies the selected
-P3 composition at four checkpoints, including the first lit frame. It does not
-approve all P3 animation/palette phases, establish historical full-scene image
-parity, verify endpoint-audible synchronization, or qualify performance on
-other CPU classes. P3 scene-art review and the broader L15 gates remain open.
+That pre-fix record appeared to correct the former gear-like entry artifact.
+The ring-target issue was found later; use §12.94 for the current P3
+checkpoints. Full animation/palette review, historical full-scene parity,
+endpoint-audible synchronization, and other-CPU performance remain open.
 
-### 12.93 P3 late-phase black output stage diagnosis (2026-12-02)
+### 12.93 P3 initial late-phase black output capture (2026-12-02)
 
 A targeted paired replay at `0x0D2E` was captured with the current Reference
 build after adding a diagnostic dump of the enhanced CPU RGBA input passed to
@@ -4655,11 +4663,10 @@ the indexed capture byte-for-byte.
 
 The camera-source D3D target readback at `0x0D2E` is black; the paired exact
 target shows the tunnel. The captured CPU RGBA image at the same target is also
-black before D3D presentation, localizing the failure upstream of the
-presenter. The indexed source frame and palette were aligned at the selected
-presentation, so matching indexed inputs do not establish matching enhanced
-composition. The renderer defect remains unresolved; no visual acceptance is
-claimed for this phase.
+black before D3D presentation. A later source-frame audit showed that the
+camera replay's indexed framebuffer was blank at the selected presentation;
+this evidence localized the missing content to P3 rendering before D3D, but did
+not identify the incorrect target pointer. Section 12.94 records the fix.
 
 Artifacts are preserved under the ignored
 `port/build/lighting_l66_p3_postcomposition_0d2e_stage_capture/` directory.
@@ -4671,3 +4678,64 @@ capture and replay hashes both equal
 `99b889ace32616e762ea48fdd25a82f649d909324d478bb43e592d5eb937b4b3`. The
 diagnostic code is Reference-only and does not change the shipped exact
 renderer.
+
+This symptom was resolved by the rolling-ring target correction in §12.94.
+The fault was not in palette conversion or the D3D presenter.
+
+### 12.94 P3 rolling-ring target correction and current visual checkpoints (2026-12-02)
+
+When camera-source scene setup succeeds, P3 redirects `RF_CURRENT_TARGET` to
+`RF_BACKBUFFER` for the enhanced pass. The exact shadow-face path had saved the
+outer target in `rbp-0x40` and then incorrectly used that saved pointer for
+each exact shadow-face draw. The correction reconstructs the current
+`scr_tab[0]` ring-head address from its arena offset and `Code32_addr` before
+each exact shadow-face raster. It then restores the enhanced backbuffer target
+for the remaining frame. The exact-only route still follows its original
+branch.
+
+Release Reference built successfully. The Unit suite passed 107/107 tests;
+`cpu_renderer.crosscheck` skipped on the host AVX2/YMM feature gate. Five
+targeted exact/camera event replays covered identical VBL and ModPos sequences
+with zero sequence or palette mismatches, zero trace replay overruns, and zero
+renderer fallbacks. Each replay reproduced its exact indexed capture byte for
+byte. Camera-source replay depth-tested 772-774 frames per run. The post-fix
+Reference executable SHA-256 was
+`e57f7adad156f0eb711d680b1f7c2717e8923481be21df90a790d227c95c36e7`.
+
+The presented-image metric is the per-pixel maximum absolute RGB channel
+difference averaged over 1280x800; `Pixels >16` counts pixels whose maximum
+channel delta exceeds 16/255. These values describe enhanced-vs-exact visual
+difference, not an acceptance threshold.
+
+| ModPos | Presentations / ModPos reads | Lit, depth-tested frames | Mean max-channel error | Maximum error | Pixels >16 | Current presented target images |
+|---|---:|---:|---:|---:|---:|---|
+| `0x0C02` | 930 / 2,495 | 772 / 772 | 39.5337/255 | 255/255 | 309,440 | [exact](lighting-shadow-captures/p3-0c02-exact-presented.png) / [camera-source](lighting-shadow-captures/p3-0c02-camera-source-presented.png) |
+| `0x0C1E` | 930 / 2,513 | 772 / 772 | 8.7615/255 | 255/255 | 68,000 | [exact](lighting-shadow-captures/p3-0c1e-exact-presented.png) / [camera-source](lighting-shadow-captures/p3-0c1e-camera-source-presented.png) |
+| `0x0C37` | 930 / 2,495 | 772 / 772 | 27.5526/255 | 255/255 | 221,920 | [exact](lighting-shadow-captures/p3-0c37-exact-presented.png) / [camera-source](lighting-shadow-captures/p3-0c37-camera-source-presented.png) |
+| `0x0D20` | 931 / 2,516 | 773 / 773 | 13.0175/255 | 255/255 | 102,704 | [exact](lighting-shadow-captures/p3-0d20-exact-presented.png) / [camera-source](lighting-shadow-captures/p3-0d20-camera-source-presented.png) |
+| `0x0D2E` | 932 / 2,501 | 774 / 774 | 11.4718/255 | 255/255 | 96,352 | [exact](lighting-shadow-captures/p3-0d2e-exact-presented.png) / [camera-source](lighting-shadow-captures/p3-0d2e-camera-source-presented.png) |
+
+The former `0x0D2E` camera target was solid black (128.4246/255 mean delta,
+930,032 pixels above 16/255). After the correction its CPU RGBA input had
+nonblack RGB in 61,595 of 64,000 logical pixels and its 1280x800 D3D target had
+nonblack RGB in 985,520 pixels. The selected camera-source frames now show the
+P3 mesh and lit surfaces instead of black output. They also show material
+pose/color differences from exact at `0x0C02` and `0x0C37`; visual approval,
+full animation/palette coverage, historical parity, endpoint-audible sync, and
+representative-CPU performance remain open.
+
+One P3 `0x0C37` comparison of the existing presentation-stage timing measured
+2.3243/6.8023/6.8396 ms p50/p95/p99 before the fix and 2.8108/6.8034/6.8254 ms
+after it, each from one 930-frame run at four workers on the same host. The p50
+rose while p95/p99 were nearly unchanged; these single runs do not establish a
+performance gain or a whole-frame regression result.
+
+Current camera-source PNG SHA-256 values in table order are
+`0719f020d89c96595f70a9d0f105beeb277a990cfb697b5a3109361212b695ac`,
+`1fa4d6714da0134b765b24d4f889f038c1b3198402b1997eecd1aa4429bd990b`,
+`2b16b8c767c17d0ff940a9b81b80276d382af077ff6b06404d617cfa7da2261c`,
+`8fddbdcc35b2dd5cace981bc4ed2cf85f7ce3510801f9685a6f1eba0383d6be4`, and
+`6b1fcad7c3ac51c41cfa7bfefdc815793663a7d185ecd66dd03ef156f4e3d1f8`.
+Full raw captures, event traces, logs, metrics, and D3D readbacks remain under
+the ignored `port/build/lighting_l68_p3_fixed_ring_target_0d2e/` through
+`lighting_l72_p3_fixed_ring_target_0d20/` directories.
