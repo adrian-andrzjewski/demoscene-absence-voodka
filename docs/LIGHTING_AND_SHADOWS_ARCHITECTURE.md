@@ -4548,6 +4548,20 @@ The selected artifacts and machine-readable reports are under
 `port/build/lighting_l43_p3_scale_aware_composition/` and
 `port/build/lighting_l44_p3_scale_aware_sample/`.
 
+Additional sequential samples against the same executable-matched capture
+cover the P3 entry and late motion. The first active entry sample at `0x0C1E`
+retains the tunnel-eye composition but has stronger near-camera highlights:
+mean maximum-channel deltas were 16.1–16.9/255 across four frames, with
+22,273–22,590 pixels above 16/255. A lower 0.5 W/sr experiment reduced that
+delta only slightly and was discarded; the shared 4 W/sr profile remains.
+Late motion at `0x0D0F–0x0D10` measured 0.110–0.117/255 with no pixels above
+16/255. The full exact/camera-source capture also matched four white-palette
+frames at `0x0D3B–0x0D3E` pixel-for-pixel; the smaller sample harness can emit a
+stale black tail at this endpoint and was not used for that comparison.
+Entry lighting intensity and phase-by-phase visual review therefore remain
+open even though the camera-source path no longer replaces the tunnel with the
+incorrect gear-like texture.
+
 The Release Unit suite passed 107/107 tests; `cpu_renderer.crosscheck` was
 skipped by the host AVX2/YMM feature gate. No performance claim is made: the
 additional indexed-base composition has not yet been benchmarked under paced
