@@ -25,6 +25,8 @@
 
 **Latest P3 indexed-base correction:** Current Release P3 exact/camera-source replay reaches `0x0D3E` with matching exact-control ModPos/audio endpoints and no fallback or audio underrun in three paced runs. Median presentation p99 was 15.600 ms and median new-renderer interval p99 was 15.605 ms, but one run had a 25.055 ms new-renderer p99 outlier; only one CPU has been measured. Refreshed presented-target comparisons at `0x0C02`, `0x0C1E`, `0x0C37`, and `0x0D20` have mean max-channel errors of 0.0789–0.1393/255, maximum errors of 4–8/255, and no pixels above 16/255. These replace stale pre-composition screenshots; broad phase coverage and scene-art approval remain open. See §§12.90–12.92.
 
+**Latest P3 late-phase failure:** At `0x0D2E`, a targeted post-composition readback is pure black in the camera-source run while the paired exact target contains the tunnel. A Reference-only stage capture shows the CPU RGBA input is already black before D3D presentation, so this is an upstream composition/render output defect. The aligned 931-presentation replay had zero event, palette, sequence, and fallback errors; timeline correctness does not satisfy this image gate. See §12.93.
+
 ## 0. Current implementation status
 
 L0–L14 are complete for the synthetic, opt-in enhanced renderer. L15 is active:
@@ -82,7 +84,7 @@ behavior and are not evidence of a lighting change.
 |---|---|---:|---|
 | P1 | Full live exact-control match through `0x0400` | 1,452 lit live frames | Endpoint metadata/audio matched the exact control; zero frame gaps, fallbacks, and audio underruns. See §12.42. |
 | P2 | Synchronized `0x0400..0x0502` | 474 | Entry and water-transition replay; full-scene enhanced checkpoints remain open. |
-| P3 | Smooth-normal full live run and full event-trace replay through `0x0D3E`, plus aligned unlit replay | 787 lit live frames | Live metadata/audio endpoints match exact control; zero frame-ID gaps, fallbacks, or underruns. Three forced nonuniform palette checkpoints now match exact indexed hashes (§12.70). Event-aligned P3/P4/P8 live captures confirm the late uniform-palette transition resolves to the same RGB image as exact control; scene-art approval remains open for broader review. See §§12.43–12.46. |
+| P3 | Smooth-normal full live run and full event-trace replay through `0x0D3E`, plus aligned unlit replay | 787 lit live frames | Live metadata/audio endpoints match exact control; zero frame-ID gaps, fallbacks, or underruns. Three forced nonuniform palette checkpoints now match exact indexed hashes (§12.70). Selected images through `0x0D20` align, but a new `0x0D2E` presented-target capture is black before D3D output; late-phase visual acceptance is blocked pending a renderer fix. See §§12.43–12.46 and 12.93. |
 | P4 | Full live exact-control match through `0x133E`; exact event replay plus active sample | 1,759 lit live frames | `0x0E18` shows the faceted sphere; terminal `0x133E` has no new geometry frame after `0x1200`. See §12.42. |
 | P5 | Synchronized `0x1600..0x1620` | 219 of 222 | Main-world entry and water motion replay; mirror and exit checkpoints remain open. |
 | P6 | Entry window | 0 | Indexed 2D effect, as designed; later phase coverage remains open. |
@@ -4640,3 +4642,32 @@ P3 composition at four checkpoints, including the first lit frame. It does not
 approve all P3 animation/palette phases, establish historical full-scene image
 parity, verify endpoint-audible synchronization, or qualify performance on
 other CPU classes. P3 scene-art review and the broader L15 gates remain open.
+
+### 12.93 P3 late-phase black output stage diagnosis (2026-12-02)
+
+A targeted paired replay at `0x0D2E` was captured with the current Reference
+build after adding a diagnostic dump of the enhanced CPU RGBA input passed to
+the D3D11 presenter. The run covered the `0x0B40..0x0D40` P3 sequence: 931
+exact and camera-source presentations, 2,495 ModPos reads, 773 lit and
+depth-tested renderer frames, zero sequence/palette/trace mismatches, zero
+replay overruns, and zero renderer fallbacks. Exact event replay reproduced
+the indexed capture byte-for-byte.
+
+The camera-source D3D target readback at `0x0D2E` is black; the paired exact
+target shows the tunnel. The captured CPU RGBA image at the same target is also
+black before D3D presentation, localizing the failure upstream of the
+presenter. The indexed source frame and palette were aligned at the selected
+presentation, so matching indexed inputs do not establish matching enhanced
+composition. The renderer defect remains unresolved; no visual acceptance is
+claimed for this phase.
+
+Artifacts are preserved under the ignored
+`port/build/lighting_l66_p3_postcomposition_0d2e_stage_capture/` directory.
+`camera-source/frame_cpu_rgba_modpos.raw` contains the target-matched pre-present
+RGBA image, and `camera-source/frame_gpu_modpos.raw` contains the post-presenter
+readback. The run used Reference executable SHA-256
+`a4c0a41f6cd968cb356b7f01819a58d06387c6190d1c9abccb09c596d81cdeb5`; the exact
+capture and replay hashes both equal
+`99b889ace32616e762ea48fdd25a82f649d909324d478bb43e592d5eb937b4b3`. The
+diagnostic code is Reference-only and does not change the shipped exact
+renderer.
