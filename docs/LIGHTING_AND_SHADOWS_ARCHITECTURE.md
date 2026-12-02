@@ -1014,14 +1014,14 @@ Items are ordered by dependency. L0-L14 are complete for the synthetic enhanced 
 
 **Latest P3 integration gate (2026-12-02):** A bounded row/ring history primitive
 was added to the engine core and passes its deterministic Release self-test.
-The candidate renderer/assembly wiring was removed after both
-`render.enhanced_p3_scene` and `render.reference_assembly_p3_scene` crashed in
-the Release integration run. The same two tests still crash with the wiring
-removed in the current build, so this run does not establish whether the fault
-predates the attempt; the P3 runtime gate remains unresolved. The current map
-resolves the reported fault offset to the P3 `tablica` data symbol, which is
-not executable code. No scene integration, visual-quality, performance, or
-classic-path claim is made for the new history primitive. See §12.78.
+The earlier P3 access violations came from a stale `VOODKA_REFERENCE.exe`:
+`-Area Validation` does not rebuild that executable. A fresh `-Area All` build
+rebuilt it, after which `render.enhanced_p3_scene` and
+`render.reference_assembly_p3_scene` both passed (2/2). The prior fault address
+and `tablica` symbol mapping therefore do not describe the current source
+build. The history primitive is still not wired into the scene, and these
+startup/playback checks do not establish history composition, visual quality,
+performance, or classic-path parity. See §12.78.
 
 L6-L14 are synthetic opt-in renderer pilots. The P2 and P5 camera-light
 adapters now serve the enhanced renderer's default unified camera-source
@@ -4049,18 +4049,44 @@ The deterministic Release self-test passes its storage boundary, row/span and
 slot validation, transparency, rotation, stale-generation, and live-palette
 cases.
 
-Production wiring was not retained: the candidate callbacks into the shared
-P3 assembly path failed the scene integration gate, and the same failures
-persist after removing those callbacks and disabling history activation.
-On this Release build, both `render.enhanced_p3_scene` and
-`render.reference_assembly_p3_scene` terminate with access violations; the
-Windows application fault offset maps to `tablica` in the P3 object data
-section. A complete Release All run reported 204 tests, 201 passed, two
-capability/input skips, and three failures: the two P3 access violations and
-an ABI allowlist check for temporary callback declarations. The ABI test passed
-after the temporary declarations were removed; a complete suite has not been
-rerun since. Thus the history component is a tested reusable primitive only,
-not an integrated renderer feature. Do not mark the P3 action complete until
-the existing scene crash is resolved, production wiring passes enhanced and
-reference P3 captures, output passes visual review at entry/motion/flash
-phases, the exact renderer remains unchanged, and timeline/audio checks pass.
+An attempted callback integration was removed before this primitive was
+committed. The access violations then observed were traced to a stale
+`VOODKA_REFERENCE.exe`: the `-Area Validation` build did not refresh that
+binary, which still contained discarded callback code. A fresh Release
+`-Area All` build rebuilt the Reference executable and map; the focused
+`render.enhanced_p3_scene` and `render.reference_assembly_p3_scene` tests then
+passed 2/2. The earlier `tablica` fault mapping belongs to that stale binary
+and is not evidence of a current source defect. A fresh complete Release All
+run passed 202/204 tests; the two skips were the AVX2-only renderer crosscheck
+on a host without AVX2 and archival palette reproduction without P3/P4/P8 OMF
+inputs. The complete result is recorded in §12.79.
+
+Thus the history component remains a tested reusable primitive only, not an
+integrated renderer feature. Do not mark the P3 action complete until the
+history is wired into the production scene path, enhanced and Reference P3
+captures validate composition, output passes visual review at
+entry/motion/flash phases, the exact renderer remains unchanged, and
+timeline/audio checks pass.
+
+### 12.79 Repository finalization and fresh Release All validation (2026-12-02)
+
+The finalization audit found no tracked build output, scratch capture, backup,
+or obsolete source file safe to remove. The ignored `port/build/` tree remains
+because it contains retained captures, reports, and the active validation
+build. The full test run regenerated `port/tools/validate/__pycache__/`; that
+disposable Python cache was removed after validation. Historical migration
+records and captures remain because the docs identify them as provenance or
+open visual-review evidence. No renderer source or archival reference files
+were changed.
+
+`.\port\build.ps1 -Config Release -Test -TestSuite All` completed the Release
+build and all 204 registered tests: 202 passed and two were skipped.
+`cpu_renderer.crosscheck` skipped AVX2-only coverage on this host, and
+`pal.repro` skipped because archival P3/P4/P8 OMF inputs are absent. Enhanced
+and Reference scene checks passed for P1 through P8, including both P3 tests;
+exact opt-out, timeline, audio/WASAPI, desktop, and D3D11 checks also passed.
+The two skips are environmental coverage limits, not test failures. This was a
+documentation and generated-cache cleanup only, so no renderer benchmark or
+new visual-quality claim is made. P3 history integration and the visual,
+historical-baseline, endpoint-audio, and target-class performance gates remain
+open.
