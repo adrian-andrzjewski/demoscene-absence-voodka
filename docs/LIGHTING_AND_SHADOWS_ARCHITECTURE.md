@@ -86,7 +86,7 @@ behavior and are not evidence of a lighting change.
 |---|---|---:|---|
 | P1 | Full live exact-control match through 0x0400; current exact/camera D3D readback at 0x0200 | 1,452 lit frames in both current replay and earlier full run | 0x0200 shows the ring/object scene in both routes; mean per-pixel maximum-channel delta 14.935/255, maximum 254/255, 325,136 pixels above 16/255. Current replay aligns 1,906 presentations with zero palette mismatch, fallback, or overrun (section 12.102). |
 | P2 | Full current exact/camera replay through 0x0B3F; D3D readbacks at 0x073E, 0x0900, and 0x0B3F | 3,387 lit frames in the 0x0B3F replay | 0x073E is byte-identical across routes; 0x0900 shows the cave and centerpiece; 0x0B3F shows the final cave/ring geometry. Broader P2 phase and scene-art review remain open (sections 12.100 and 12.104). |
-| P3 | Smooth-normal full live run and exact event-trace replay through `0x0D3E`; forced exact/camera palette-transition replay at `0x0D2E` | 787 lit frames in the earlier full run; forced replay has 772 lit frames | The rolling-ring target and uniform-palette indexed-frame transition fixes are implemented. The forced `0x0D2E` transition preserves the indexed hash and captures byte-identical exact/camera D3D output. Full phase review, scene-art approval, and historical image comparison remain open. See §§12.43–12.46, 12.94, and 12.97–12.98. |
+| P3 | Smooth-normal full live run and exact event-trace replay through `0x0D3E`; current presented-frame readbacks at `0x0C3D` and `0x0D10`; forced exact/camera palette-transition replay at `0x0D2E` | 774 and 772 lit/depth-tested frames in the two new phase replays | The rolling-ring target and uniform-palette indexed-frame transition fixes are implemented. The two added readbacks show the tunnel/ring and gear geometry in both routes with maximum RGB error 4/255. Full phase review, scene-art approval, and historical image comparison remain open. See §§12.43–12.46, 12.94, 12.97–12.99, and 12.105. |
 | P4 | Full live exact-control match through 0x133E; current exact/camera D3D readback at 0x0E18 | 1,759 lit live frames; 1,738 in current replay | 0x0E18 visibly contains the faceted sphere in the camera-source image. Selected exact/camera mean maximum-channel error is 20.674/255; terminal 0x133E has no new geometry frame after 0x1200. See sections 12.42 and 12.100. |
 | P5 | Full current exact/camera replay through 0x1B3F; presented-frame readbacks at 0x1620, 0x1A00, and 0x1B3F | 2,629 lit frames in the 0x1B3F replay | 0x1600 is a solid-white, unsuitable art checkpoint; 0x1620 shows village/water, 0x1A00 shows the mirror ring, and 0x1B3F shows the final active tunnel/ring geometry. All three current replays have zero sequence/palette mismatches, fallbacks, and overruns. Broader P5 phase and art review remains open (sections 12.100 and 12.103). |
 | P6 | Entry window | 0 | Indexed 2D effect, as designed; later phase coverage remains open. |
@@ -1169,12 +1169,12 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 |---|---|---|
 | L0-L3 — baselines, source/material audit, contracts, and scalar oracles | **Done** | Acceptance evidence is recorded in the dependency-ordered checklist in §11. |
 | L4-L14 — enhanced lighting, visibility, shadows, materials, indirect light, temporal pilot, and quality control | **Done for the documented synthetic/reference scope** | Each item has its own acceptance evidence in §11. Production-scene and target-class qualification is tracked under L15 and is not implied by these completed items. |
-| L15a — camera-source lighting profiles for supported 3D scenes | **P1/P2/P3/P4/P5/P8 implemented; P3 broad visual validation in progress** | P1/P2/P3/P4/P5/P8 activate the enhanced camera-source profile; P6/P7 remain indexed 2D effects. Five P3 geometry checkpoints have maximum RGB error ≤7/255 and zero pixels above 16/255; selected captures include the exact-equal palette transition and solid-white flash (§§12.97–12.99). Full-phase review, scene-art approval, and historical comparison remain open. |
+| L15a — camera-source lighting profiles for supported 3D scenes | **P1/P2/P3/P4/P5/P8 implemented; P3 broad visual validation in progress** | P1/P2/P3/P4/P5/P8 activate the enhanced camera-source profile; P6/P7 remain indexed 2D effects. Six P3 geometry checkpoints have maximum RGB error ≤7/255 and zero pixels above 16/255; selected captures include the exact-equal palette transition and solid-white flash (§§12.97–12.99, 12.105). Full-phase review, scene-art approval, and historical comparison remain open. |
 | L15b — P3 indexed screen-roll response history | **Implemented; full 931-frame indexed parity and selected D3D checkpoints validated** | The bounded palette-recomposable history is integrated and the exact/classic path retains no-op callbacks (§12.80; `7de45d2`, `ecf5b3f`). The uniform-to-nonuniform palette transition preserves the authoritative indexed frame; the unit regression and forced `0x0D2E` event replay verify index and presented D3D parity (§§12.97–12.98). The full 931-record indexed stream is byte-identical (section 12.101); broader final-D3D phase coverage and art approval remain open. |
 | L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Current exact and camera-source D3D target readbacks cover five P3 entry/motion/late-phase checkpoints (§12.94); P3/P4 all-white palette frames are recorded in §§12.83-12.84 (`807bb9c`, `9e33247`). These checks explain selected white captures; they do not sign off non-flash scene art or every palette phase. |
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three current-build paced P3 camera-source runs reach the pinned `0x0D3E` boundary and match same-host exact-control ModPos/audio endpoints with zero underruns and fallbacks (§12.91). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
-| L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200, P2 at 0x073E, 0x0900, and 0x0B3F, P4 at 0x0E18, P5 at 0x1620, 0x1A00, and 0x1B3F, and P8 at 0x2600. P3 phase metrics are in sections 12.97-12.99, with the sampled visual review in section 12.101. The current selected frames address white/static checkpoint selection, but full-scene art approval, broader P2/P3/P4/P5 phase review, and historical comparison remain open (sections 12.100, 12.103, and 12.104). |
+| L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200, P2 at 0x073E, 0x0900, and 0x0B3F, P3 at six geometry phases and one forced transition, P4 at 0x0E18, P5 at 0x1620, 0x1A00, and 0x1B3F, and P8 at 0x2600. The current selected frames address white/static checkpoint selection, but full-scene art approval, broader P2/P3/P4/P5 phase review, and historical comparison remain open (sections 12.99-12.105). |
 | L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88. The corrected P2 batch sweep found no setting that met the 16.667 ms p99 target; small stages retain batch 1 for the tightest measured repeat range. The automatic-policy check measured 27.824 ms p99, and the two stage-profile runs varied from 15.810 to 19.642 ms presentation p99 while the latest raster-stage p99 was 20.889 ms. Three paced P3 runs had median new-renderer p99 15.605 ms, with a 25.055 ms outlier. P5 scene-wide tails include compatibility presentations. Repeated p95/p99 sweeps on representative CPU classes remain required. |
 
 **Release validation and repository cleanup (2026-12-02):** A fresh
@@ -4910,7 +4910,7 @@ performance on representative CPU classes.
 ### 12.99 P3 current selected-phase visual comparison (2026-12-02)
 
 Fresh Release exact/camera-source event replays selected D3D target images at
-`0x0C02`, `0x0C1E`, `0x0C37`, and `0x0D20`, using the same executable
+`0x0C02`, `0x0C1E`, `0x0C37`, `0x0C3D`, `0x0D10`, and `0x0D20`, using the same executable
 (`ef5771a537eac7183cc5511d27bfeb3effd2798b294b3d4d4c0aefc428c006fc`) and
 four workers. Each replay reproduced its own exact capture byte-for-byte,
 aligned every presentation and DAC palette, reached 772–773 expected
@@ -4927,8 +4927,15 @@ are:
 | `0x0C02` | 0.153844/255 | 4/255 | 0 | Visible tunnel/gear geometry in both routes |
 | `0x0C1E` | 0.047688/255 | 7/255 | 0 | Visible tunnel geometry in both routes |
 | `0x0C37` | 0.115906/255 | 4/255 | 0 | Gear-like structure is present in both routes; earlier claim that it was absent from exact is superseded |
+| `0x0C3D` | 0.109125/255 | 4/255 | 0 | Final frame of the initial geometry phase; ring and gear structure remain visible in both routes |
+| `0x0D10` | 0.142328/255 | 4/255 | 0 | Later gear/ring motion is visible in both routes |
 | `0x0D20` | 0.088828/255 | 3/255 | 0 | Visible late-motion geometry in both routes |
 | `0x0D2E` | 0/255 | 0/255 | 0 | Exact and camera-source readbacks are byte-identical after palette fallback |
+
+The two added phase readbacks are shown below with the exact reference image on
+the left and camera-source output on the right.
+
+![P3 exact and camera-source readbacks at 0x0C3D and 0x0D10](lighting-shadow-captures/p3-0c3d-0d10-exact-vs-camera-source-2026-12-02.png)
 
 A separate natural white-palette readback at `0x0D3E` was captured during a
 931-presentation P3 replay. Both exact and camera-source D3D outputs were solid
@@ -5020,7 +5027,8 @@ compared at the five selected phases above and in §12.99.
 
 ![P3 selected exact and camera-source phases](lighting-shadow-captures/p3-selected-phase-review-2026-12-02.png)
 
-This review covers five selected presentations only. It does not approve the
+This section reviews five selected presentations. Section 12.105 adds two
+intermediate/final geometry checkpoints. The combined samples do not approve the
 full P3 sequence, establish historical-image parity, or qualify timeline,
 audio, or performance behavior. Broader phase review and scene-art approval
 remain open under L15.
@@ -5074,3 +5082,29 @@ At `0x0B3F`, the exact and camera-source 1280x800 D3D targets both show the 3D c
 ![P2 final active presentation exact and camera-source readbacks](lighting-shadow-captures/p2-exit-0b3f-exact-vs-camera-source-2026-12-02.png)
 
 The raw capture, readbacks, timeline, and replay summary are retained under the ignored `port/build/lighting_l103_p2_exit_0b3f/` directory. This selected exit row closes the missing P2 exit checkpoint; it does not sign off the full P2 sequence, historical image parity, endpoint-audible synchronization, or target-class performance.
+
+### 12.105 P3 extended phase review (2026-12-02)
+
+Two additional exact/camera-source event replays selected D3D target readbacks at `0x0C3D` and `0x0D10`. The `0x0C3D` run aligned 932 presentations and 2,513 ModPos reads; the `0x0D10` run aligned 930 presentations and 2,516 reads. Each exact replay reproduced its full raw capture byte-for-byte, and each camera-source replay had zero presentation-sequence or palette mismatches, replay overruns, or renderer fallback frames. The runs recorded 774 and 772 lit, depth-tested frames, respectively.
+
+Both added checkpoints show the expected P3 3D gear/tunnel composition in the final 1280x800 D3D targets. Their camera-source targets differ only slightly from exact: at `0x0C3D`, mean per-pixel maximum-channel error is 0.109125/255 with a 4/255 maximum; at `0x0D10`, the mean is 0.142328/255 with a 4/255 maximum. Neither has a pixel above 16/255. The near-match is consistent with the current P3 material contract: the `lgmap` palette lane already contributes a normal-derived diffuse response, so `scene_lighting_profiles.cpp` suppresses another diffuse term and retains the dynamic camera light's dielectric specular response. These samples validate geometry and output stability; they do not demonstrate perceptible camera-light diffuse change in P3.
+
+![P3 exact and camera-source D3D readbacks at 0x0C3D and 0x0D10](lighting-shadow-captures/p3-0c3d-0d10-exact-vs-camera-source-2026-12-02.png)
+
+Reproduce the two selected readbacks with:
+
+```powershell
+.\port\tools\validate\reference_modpos_read_replay.ps1 `
+  -Scene P3 `
+  -OutputDirectory port\build\lighting_l104_p3_phase_0c3d `
+  -CameraSourceReplay `
+  -PresentedReadbackModPos 0x0C3D
+
+.\port\tools\validate\reference_modpos_read_replay.ps1 `
+  -Scene P3 `
+  -OutputDirectory port\build\lighting_l105_p3_phase_0d10 `
+  -CameraSourceReplay `
+  -PresentedReadbackModPos 0x0D10
+```
+
+The paired direct-readback SHA-256 values are `4a69f91480c76274b4bcb51ed7f4f0833fb1d9c97f88bb4c3d51833c4e0af965` / `c19a9ad7c326b7f8c29e61f0edecd071c002e5f49b695e552f35d00193f4653e` at `0x0C3D` (exact / camera-source) and `541b7c3d8b1b16e75844d4e89d4ae14b2a0251e8e08182ea802f5debc3ff2a8a` / `52dac3db6179bc16f7884660db762652edb464b33186b3fa9d54c0d7a9c73d7c` at `0x0D10`. The raw captures, readbacks, timelines, and summaries are retained in the ignored `port/build/lighting_l104_p3_phase_0c3d/` and `port/build/lighting_l105_p3_phase_0d10/` directories. Scene-wide P3 approval, historical parity, and a perceptible dynamic diffuse-light response remain open for review.
