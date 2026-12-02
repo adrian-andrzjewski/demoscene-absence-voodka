@@ -1170,7 +1170,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L0-L3 — baselines, source/material audit, contracts, and scalar oracles | **Done** | Acceptance evidence is recorded in the dependency-ordered checklist in §11. |
 | L4-L14 — enhanced lighting, visibility, shadows, materials, indirect light, temporal pilot, and quality control | **Done for the documented synthetic/reference scope** | Each item has its own acceptance evidence in §11. Production-scene and target-class qualification is tracked under L15 and is not implied by these completed items. |
 | L15a — camera-source lighting profiles for supported 3D scenes | **P1/P2/P3/P4/P5/P8 implemented; P3 broad visual validation in progress** | P1/P2/P3/P4/P5/P8 activate the enhanced camera-source profile; P6/P7 remain indexed 2D effects. Five P3 geometry checkpoints have maximum RGB error ≤7/255 and zero pixels above 16/255; selected captures include the exact-equal palette transition and solid-white flash (§§12.97–12.99). Full-phase review, scene-art approval, and historical comparison remain open. |
-| L15b — P3 indexed screen-roll response history | **Implemented; selected composition and palette-transition checkpoints validated** | The bounded palette-recomposable history is integrated and the exact/classic path retains no-op callbacks (§12.80; `7de45d2`, `ecf5b3f`). The uniform-to-nonuniform palette transition preserves the authoritative indexed frame; the unit regression and forced `0x0D2E` event replay verify index and presented D3D parity (§§12.97–12.98). Broader phase coverage and art approval remain open. |
+| L15b — P3 indexed screen-roll response history | **Implemented; full 931-frame indexed parity and selected D3D checkpoints validated** | The bounded palette-recomposable history is integrated and the exact/classic path retains no-op callbacks (§12.80; `7de45d2`, `ecf5b3f`). The uniform-to-nonuniform palette transition preserves the authoritative indexed frame; the unit regression and forced `0x0D2E` event replay verify index and presented D3D parity (§§12.97–12.98). The full 931-record indexed stream is byte-identical (section 12.101); broader final-D3D phase coverage and art approval remain open. |
 | L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Current exact and camera-source D3D target readbacks cover five P3 entry/motion/late-phase checkpoints (§12.94); P3/P4 all-white palette frames are recorded in §§12.83-12.84 (`807bb9c`, `9e33247`). These checks explain selected white captures; they do not sign off non-flash scene art or every palette phase. |
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three current-build paced P3 camera-source runs reach the pinned `0x0D3E` boundary and match same-host exact-control ModPos/audio endpoints with zero underruns and fallbacks (§12.91). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
@@ -4982,6 +4982,15 @@ routes at all four geometry checkpoints; the earlier gear-like `0x0C37`
 composition is visible in both. The forced `0x0D2E` outputs match exactly.
 This sampled review found no missing geometry or black output in these phases.
 The measured channel deltas are in §12.99.
+
+For full-sequence indexed-path coverage, I compared the exact and camera-source
+`frames.raw` captures from the same 931-presentation P3 replay. Each contains
+931 complete 64,768-byte records (64,000 INDEX8 pixels and the 768-byte DAC
+palette); the complete files are byte-identical with SHA-256
+`f4254b0d3f0c01dc8eb40f9357255cf19c1e1a41a1c7c4b68c5d40a6f6cef3f0`. This
+proves indexed pixels and palette equality for every captured presentation.
+It does not prove that every final D3D RGB frame matches; those readbacks were
+compared at the five selected phases above and in §12.99.
 
 ![P3 selected exact and camera-source phases](lighting-shadow-captures/p3-selected-phase-review-2026-12-02.png)
 
