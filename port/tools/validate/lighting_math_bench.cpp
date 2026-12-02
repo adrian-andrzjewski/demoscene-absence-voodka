@@ -358,6 +358,26 @@ int main() {
             checksum += output.r + output.g + output.b;
             return true;
         });
+    const bool dielectricResponseOk = benchmark(
+        "ggx_camera_source_palette_response", kCoAlignedGgxIterations,
+        [&preparedCameraSourceMaterial, &cameraSourceMaterial,
+         &cameraSourceDirections](uint32_t i, double& checksum) {
+            DielectricGgxResponse response{};
+            if (evaluateCookTorranceGgxPreparedDielectricResponseCoAligned(
+                    preparedCameraSourceMaterial, {0.0, 0.0, 1.0},
+                    cameraSourceDirections[i & 255u], response) !=
+                MathResult::Success)
+                return false;
+            const Rgbd& albedo = cameraSourceMaterial.base_color_linear;
+            checksum +=
+                response.base_independent.r +
+                response.diffuse_per_unit_albedo.r * albedo.r +
+                response.base_independent.g +
+                response.diffuse_per_unit_albedo.g * albedo.g +
+                response.base_independent.b +
+                response.diffuse_per_unit_albedo.b * albedo.b;
+            return true;
+        });
     const bool attenuationOk = benchmark(
         "point_spot_attenuation", kAttenuationIterations,
         [](uint32_t i, double& checksum) {
@@ -408,6 +428,7 @@ int main() {
             return true;
         });
     return ggxOk && coAlignedGgxGeneralOk && coAlignedGgxSpecializedOk &&
+           dielectricResponseOk &&
            attenuationOk && localLightPairOk &&
            shOk && srgbOk && areaLtcOk &&
            surfaceMapOk ? 0 : 1;

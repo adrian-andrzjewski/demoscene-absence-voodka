@@ -36,6 +36,15 @@ struct PreparedGgxMaterial {
     double dielectric_f0;
 };
 
+/* Exact affine GGX response for a dielectric material. For metallic == 0,
+ * changing base color only scales the diffuse lobe; the specular response is
+ * independent of albedo. This is useful when a cached surface is recolored by
+ * a later indexed-palette update. */
+struct DielectricGgxResponse {
+    Rgbd base_independent;
+    Rgbd diffuse_per_unit_albedo;
+};
+
 using Sh9Rgbd = std::array<Rgbd, 9>;
 
 enum class MathResult : uint32_t {
@@ -77,6 +86,18 @@ MathResult evaluateCookTorranceGgxPrepared(
 MathResult evaluateCookTorranceGgxPreparedCoAligned(
     const PreparedGgxMaterial& material, const Rgbd& baseColorLinear,
     Vec3d normal, UnitVec3d unitLightAndViewDirection, Rgbd& output,
+    double* normalLightCosine = nullptr) noexcept;
+/* Computes the base-independent specular and unit-albedo diffuse terms for a
+ * prepared dielectric GGX material. Recompose with
+ * base_independent + diffuse_per_unit_albedo * baseColorLinear. */
+MathResult evaluateCookTorranceGgxPreparedDielectricResponse(
+    const PreparedGgxMaterial& material, Vec3d normal,
+    UnitVec3d unitLightDirection, Vec3d viewDirection,
+    DielectricGgxResponse& output,
+    double* normalLightCosine = nullptr) noexcept;
+MathResult evaluateCookTorranceGgxPreparedDielectricResponseCoAligned(
+    const PreparedGgxMaterial& material, Vec3d normal,
+    UnitVec3d unitLightAndViewDirection, DielectricGgxResponse& output,
     double* normalLightCosine = nullptr) noexcept;
 
 /* Point/spot geometry term in inverse square meters. Zero range disables the

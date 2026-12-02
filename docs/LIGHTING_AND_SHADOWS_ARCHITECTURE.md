@@ -3970,3 +3970,32 @@ scene integration tests passed. These checks cover build and runtime
 regression behavior; they do not close P3's rolling-history composition or
 visual-approval gate. No benchmark or new visual-quality claim was produced by
 this cleanup pass.
+
+### 12.76 Palette-recolorable dielectric GGX response primitive (2026-12-02)
+
+`lighting_math` now exposes the exact dielectric decomposition
+`f(baseColor) = baseIndependent + diffusePerUnitAlbedo * baseColor` for
+prepared GGX materials with metallic exactly zero. The response helper shares
+the existing scalar GGX core and includes the camera/light co-aligned
+specialization. Metallic materials are rejected because their Fresnel term
+depends nonlinearly on base color. This gives a cached palettized surface a
+way to apply the current palette without rerunning the BRDF, while preserving
+the dielectric GGX result.
+
+The scalar Release self-test checked 4,320 general and co-aligned combinations
+across six roughness values, three IOR values, three normals, four light/view
+directions, and four RGB albedos. Recomposition matched the existing prepared
+GGX kernels within `1e-12`; the full Unit suite passed 107 tests, with the
+documented AVX2-only `cpu_renderer.crosscheck` skipped. The paired Release
+benchmark used 200,000 calls over nine trials and produced identical aggregate
+checksums (`752412.100893322029`): co-aligned GGX p50/p95 was 43.78/45.18 ns,
+and the decomposed response plus albedo recomposition was 45.30/46.80 ns. The
+measured per-call overhead was about 3.5% at p50 on this host; this is a kernel
+microbenchmark, not a frame-time result.
+
+The renderer does not yet capture or consume these response terms, so scene
+output and frame timing are unchanged. The next P3 integration step is to
+accumulate dielectric response components per resolved pixel, retain them in a
+bounded history aligned with the existing ring rotation, and composite them
+using the exact per-row ring selection and current palette. P3's composition
+and visual-approval gates remain open.

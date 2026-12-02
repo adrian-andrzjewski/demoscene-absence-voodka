@@ -275,6 +275,115 @@ void testPreparedGgxCoAlignedAgainstReference() {
     CHECK(maximumAbsoluteError <= kPreparedGgxMaximumAbsoluteError);
 }
 
+void testPreparedDielectricGgxResponse() {
+    const std::array<Vec3d, 3> normals = {{
+        {0.0, 0.0, 1.0}, {0.2, -0.4, 0.89}, {-0.35, 0.22, 0.91},
+    }};
+    const std::array<Vec3d, 4> directions = {{
+        {0.0, 0.0, 1.0}, {0.6, 0.1, 0.8},
+        {-0.3, 0.4, 0.7}, {0.99995, 0.0, 0.0099995},
+    }};
+    const std::array<Rgbd, 4> paletteAlbedos = {{
+        {0.0, 0.0, 0.0}, {0.12, 0.43, 0.88},
+        {0.5, 0.25, 0.75}, {1.0, 1.0, 1.0},
+    }};
+    uint32_t comparisons = 0;
+    double maximumAbsoluteError = 0.0;
+    for (double roughness : {0.0, 0.08, 0.25, 0.5, 0.9, 1.0}) {
+        for (double ior : {1.0, 1.5, 3.0}) {
+            PreparedGgxMaterial prepared{};
+            CHECK(prepareCookTorranceGgx(
+                      material(0.0, roughness, ior), prepared) ==
+                  MathResult::Success);
+            for (const Vec3d& normal : normals) {
+                for (const Vec3d& lightInput : directions) {
+                    UnitVec3d light{};
+                    CHECK(makeUnitDirection(lightInput, light) ==
+                          MathResult::Success);
+                    for (const Vec3d& view : directions) {
+                        DielectricGgxResponse response{};
+                        CHECK(evaluateCookTorranceGgxPreparedDielectricResponse(
+                                  prepared, normal, light, view, response) ==
+                              MathResult::Success);
+                        for (const Rgbd& albedo : paletteAlbedos) {
+                            Rgbd direct{};
+                            CHECK(evaluateCookTorranceGgxPrepared(
+                                      prepared, albedo, normal, light, view,
+                                      direct) == MathResult::Success);
+                            const Rgbd recomposed{
+                                response.base_independent.r +
+                                    response.diffuse_per_unit_albedo.r *
+                                        albedo.r,
+                                response.base_independent.g +
+                                    response.diffuse_per_unit_albedo.g *
+                                        albedo.g,
+                                response.base_independent.b +
+                                    response.diffuse_per_unit_albedo.b *
+                                        albedo.b};
+                            for (const auto& channel : {
+                                     std::pair{recomposed.r, direct.r},
+                                     std::pair{recomposed.g, direct.g},
+                                     std::pair{recomposed.b, direct.b}}) {
+                                maximumAbsoluteError = std::max(
+                                    maximumAbsoluteError,
+                                    std::abs(channel.first - channel.second));
+                            }
+                            ++comparisons;
+                        }
+                    }
+                }
+                for (const Vec3d& directionInput : directions) {
+                    UnitVec3d direction{};
+                    CHECK(makeUnitDirection(directionInput, direction) ==
+                          MathResult::Success);
+                    DielectricGgxResponse response{};
+                    CHECK(evaluateCookTorranceGgxPreparedDielectricResponseCoAligned(
+                              prepared, normal, direction, response) ==
+                          MathResult::Success);
+                    for (const Rgbd& albedo : paletteAlbedos) {
+                        Rgbd direct{};
+                        CHECK(evaluateCookTorranceGgxPreparedCoAligned(
+                                  prepared, albedo, normal, direction,
+                                  direct) == MathResult::Success);
+                        const Rgbd recomposed{
+                            response.base_independent.r +
+                                response.diffuse_per_unit_albedo.r * albedo.r,
+                            response.base_independent.g +
+                                response.diffuse_per_unit_albedo.g * albedo.g,
+                            response.base_independent.b +
+                                response.diffuse_per_unit_albedo.b * albedo.b};
+                        for (const auto& channel : {
+                                 std::pair{recomposed.r, direct.r},
+                                 std::pair{recomposed.g, direct.g},
+                                 std::pair{recomposed.b, direct.b}}) {
+                            maximumAbsoluteError = std::max(
+                                maximumAbsoluteError,
+                                std::abs(channel.first - channel.second));
+                        }
+                        ++comparisons;
+                    }
+                }
+            }
+        }
+    }
+    CHECK(comparisons == 4320);
+    CHECK(maximumAbsoluteError <= 1.0e-12);
+    std::printf("[lighting_math] dielectric GGX palette response: %u cases, max absolute error=%.9g\n",
+                comparisons, maximumAbsoluteError);
+
+    PreparedGgxMaterial metallic{};
+    CHECK(prepareCookTorranceGgx(material(0.25, 0.5, 1.5), metallic) ==
+          MathResult::Success);
+    DielectricGgxResponse response{{1, 1, 1}, {1, 1, 1}};
+    UnitVec3d direction{};
+    CHECK(makeUnitDirection({0, 0, 1}, direction) == MathResult::Success);
+    CHECK(evaluateCookTorranceGgxPreparedDielectricResponse(
+              metallic, {0, 0, 1}, direction, {0, 0, 1}, response) ==
+          MathResult::OutOfRange);
+    CHECK(zero(response.base_independent) &&
+          zero(response.diffuse_per_unit_albedo));
+}
+
 void gaussLegendreUnitInterval(std::array<double, 64>& nodes,
                                std::array<double, 64>& weights) {
     constexpr uint32_t kCount = 64;
@@ -662,6 +771,7 @@ int main() {
     testGgxReciprocity();
     testPreparedGgxAgainstReference();
     testPreparedGgxCoAlignedAgainstReference();
+    testPreparedDielectricGgxResponse();
     testBrdfEnergy();
     testLocalLightMath();
     testSphericalHarmonics();

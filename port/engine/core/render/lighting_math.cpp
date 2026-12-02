@@ -289,9 +289,11 @@ MathResult evaluateCookTorranceGgxPreparedCore(
     const PreparedGgxMaterial& material, const Rgbd& baseColorLinear,
     Vec3d normal, UnitVec3d unitLightDirection, Vec3d viewDirection,
     const UnitVec3d* coAlignedUnitViewDirection, Rgbd& output,
-    double* normalLightCosineOutput) noexcept {
+    double* normalLightCosineOutput,
+    DielectricGgxResponse* dielectricResponseOutput = nullptr) noexcept {
     output = {};
     if (normalLightCosineOutput) *normalLightCosineOutput = 0.0;
+    if (dielectricResponseOutput) *dielectricResponseOutput = {};
     if (!unitRange(baseColorLinear))
         return finite(baseColorLinear) ? MathResult::OutOfRange
                                        : MathResult::NonFinite;
@@ -306,6 +308,8 @@ MathResult evaluateCookTorranceGgxPreparedCore(
         material.alpha < kMinimumGgxAlpha || material.alpha > 1.0 ||
         material.alpha_squared <= 0.0 || material.alpha_squared > 1.0 ||
         material.dielectric_f0 < 0.0 || material.dielectric_f0 > 0.25)
+        return MathResult::OutOfRange;
+    if (dielectricResponseOutput && material.metallic != 0.0)
         return MathResult::OutOfRange;
 
     const double normalLengthSquared = dot(normal, normal);
@@ -388,6 +392,28 @@ MathResult evaluateCookTorranceGgxPreparedCore(
               material.dielectric_f0, normalLightCosine);
     const double diffuseWeight = (1.0 - material.metallic) *
         viewTransmission * lightTransmission;
+    if (dielectricResponseOutput) {
+        const double dielectricFresnel = coAlignedUnitViewDirection
+            ? material.dielectric_f0
+            : material.dielectric_f0 +
+                  (1.0 - material.dielectric_f0) *
+                      std::pow(1.0 - viewHalfCosine, 5.0);
+        const double diffuseResponse =
+            (1.0 - dielectricFresnel) * diffuseWeight / kPi;
+        const double specularResponse =
+            dielectricFresnel * specularScale;
+        if (!finite(dielectricFresnel) || !finite(diffuseResponse) ||
+            !finite(specularResponse) || diffuseResponse < 0.0 ||
+            specularResponse < 0.0) {
+            *dielectricResponseOutput = {};
+            return MathResult::OutOfRange;
+        }
+        dielectricResponseOutput->base_independent = {
+            specularResponse, specularResponse, specularResponse};
+        dielectricResponseOutput->diffuse_per_unit_albedo = {
+            diffuseResponse, diffuseResponse, diffuseResponse};
+        return MathResult::Success;
+    }
     const double fresnelBase = material.dielectric_f0 *
         (1.0 - material.metallic);
     const double fresnelR = coAlignedUnitViewDirection
@@ -439,6 +465,30 @@ MathResult evaluateCookTorranceGgxPreparedCoAligned(
         material, baseColorLinear, normal, unitLightAndViewDirection,
         unitLightAndViewDirection.value, &unitLightAndViewDirection, output,
         normalLightCosineOutput);
+}
+
+MathResult evaluateCookTorranceGgxPreparedDielectricResponse(
+    const PreparedGgxMaterial& material, Vec3d normal,
+    UnitVec3d unitLightDirection, Vec3d viewDirection,
+    DielectricGgxResponse& output,
+    double* normalLightCosineOutput) noexcept {
+    output = {};
+    Rgbd ignored{};
+    return evaluateCookTorranceGgxPreparedCore(
+        material, {}, normal, unitLightDirection, viewDirection, nullptr,
+        ignored, normalLightCosineOutput, &output);
+}
+
+MathResult evaluateCookTorranceGgxPreparedDielectricResponseCoAligned(
+    const PreparedGgxMaterial& material, Vec3d normal,
+    UnitVec3d unitLightAndViewDirection, DielectricGgxResponse& output,
+    double* normalLightCosineOutput) noexcept {
+    output = {};
+    Rgbd ignored{};
+    return evaluateCookTorranceGgxPreparedCore(
+        material, {}, normal, unitLightAndViewDirection,
+        unitLightAndViewDirection.value, &unitLightAndViewDirection,
+        ignored, normalLightCosineOutput, &output);
 }
 
 MathResult pointSpotAttenuation(double distanceMeters,
