@@ -1,6 +1,7 @@
 #include "screen_roll_lighting_history.h"
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 
@@ -28,6 +29,12 @@ void testBoundedStorageAndRows() {
           "storage budget accepts the exact requirement");
     check(history.storageBytes() == required,
           "configured vectors stay within the preflighted byte count");
+
+    size_t p3Required = 0;
+    check(lighting::ScreenRollLightingHistory::requiredStorageBytes(
+              320, 200, 32, p3Required) &&
+              p3Required < 26u * 1024u * 1024u,
+          "P3 float response history fits within its 26 MiB storage budget");
 
     const std::array<uint8_t, 4> pixels{{0, 7, 0, 11}};
     history.beginCopy();
@@ -68,45 +75,61 @@ void testRotationGenerationAndLivePalette() {
 
     lighting::PaletteLightingResponse* current = history.current(0);
     check(current != nullptr, "current response sample is addressable");
-    *current = {{0.25f, 0.5f, 0.75f}, {0.5f, 0.25f, 0.125f}, 9};
+    *current = {{0.25f, 1.5f, 2.75f}, {0.0f, 0.0f, 0.0f}, 9};
     history.commitCurrent(9);
-    check(history.response(2, 0, 9) != nullptr,
+    lighting::PaletteLightingResponse response{};
+    check(history.response(2, 0, 9, response),
           "newest response is stored in the newest logical slot");
-    check(history.response(1, 0, 9) == nullptr,
+    lighting::PaletteLightingResponse rejectedResponse{};
+    check(!history.response(1, 0, 9, rejectedResponse),
           "unwritten slots do not expose stale responses");
 
     const std::array<uint16_t, 3> dark{{0, 0, 0}};
     const std::array<uint16_t, 3> bright{{65535, 32768, 16384}};
     std::array<float, 3> first{};
     std::array<float, 3> second{};
-    const auto* response = history.response(2, 0, 9);
     check(lighting::recomposePaletteLighting(
-              *response, dark.data(), first.data()),
+              response, dark.data(), first.data()),
           "response composes against the current dark palette");
     check(lighting::recomposePaletteLighting(
-              *response, bright.data(), second.data()),
+              response, bright.data(), second.data()),
           "same stored response composes against a later palette");
-    check(first[0] == 0.25f && first[1] == 0.5f && first[2] == 0.75f,
-          "dark palette resolves to the base-independent term");
-    check(second[0] > first[0] && second[1] > first[1] &&
+    check(first[0] == 0.25f && first[1] == 1.5f && first[2] == 2.75f,
+          "float response preserves HDR values without history quantization");
+    check(first[0] == second[0] && first[1] == second[1] &&
+              first[2] == second[2],
+          "specular-only P3 response is independent of later palette changes");
+
+    const lighting::PaletteLightingResponse diffuseResponse{
+        {0.25f, 0.5f, 0.75f}, {0.5f, 0.25f, 0.125f}, 1};
+    check(lighting::recomposePaletteLighting(
+              diffuseResponse, dark.data(), first.data()) &&
+              lighting::recomposePaletteLighting(
+                  diffuseResponse, bright.data(), second.data()) &&
+              second[0] > first[0] && second[1] > first[1] &&
               second[2] > first[2],
-          "palette changes affect diffuse response without rewriting history");
+          "palette recomposition retains the diffuse albedo contract");
 
     history.rotate();
-    check(history.response(1, 0, 9) != nullptr,
+    check(history.response(1, 0, 9, response),
           "rotation moves historical slot order without copying samples");
-    check(history.response(2, 0, 9) == nullptr,
+    check(!history.response(2, 0, 9, response),
           "rotated newest slot is invalidated until a new frame commits");
     history.commitCurrent(10);
-    check(history.response(2, 0, 10) == nullptr,
+    check(!history.response(2, 0, 10, response),
           "new generation rejects current samples from an older generation");
 
     current = history.current(0);
     *current = {{0.1f, 0.2f, 0.3f}, {0.4f, 0.5f, 0.6f}, 10};
     history.commitCurrent(10);
-    check(history.response(2, 0, 10) != nullptr,
-          "newly committed generation becomes visible in the newest slot");
-    check(history.response(1, 0, 9) != nullptr,
+    check(!history.response(2, 0, 10, response),
+          "nonzero palette-diffuse terms are not stored in P3 history");
+    current = history.current(0);
+    *current = {{0.1f, 0.2f, 0.3f}, {0.0f, 0.0f, 0.0f}, 10};
+    history.commitCurrent(10);
+    check(history.response(2, 0, 10, response),
+          "new specular response commits for the current generation");
+    check(history.response(1, 0, 9, response),
           "older generation remains available in its rotated slot");
 }
 

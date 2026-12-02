@@ -31,19 +31,33 @@ bool ScreenRollLightingHistory::requiredStorageBytes(
         return false;
     size_t pixels = 0;
     size_t sampleCount = 0;
-    size_t responseBytes = 0;
+    size_t currentBytes = 0;
+    size_t historyComponentCount = 0;
+    size_t historyBytes = 0;
+    size_t validityBytes = 0;
     size_t rowBytes = 0;
     size_t slotBytes = 0;
     if (!multiplySize(width, height, pixels) ||
-        !multiplySize(pixels, static_cast<size_t>(slotCount) + 1u,
-                     sampleCount) ||
-        !multiplySize(sampleCount, sizeof(PaletteLightingResponse),
-                      responseBytes) ||
+        !multiplySize(pixels, slotCount, sampleCount) ||
+        !multiplySize(pixels, sizeof(PaletteLightingResponse),
+                      currentBytes) ||
+        !multiplySize(sampleCount, 3u, historyComponentCount) ||
+        !multiplySize(historyComponentCount, sizeof(float),
+                      historyBytes) ||
+        sampleCount > std::numeric_limits<size_t>::max() - 63u ||
+        !multiplySize((sampleCount + 63u) / 64u, sizeof(uint64_t),
+                      validityBytes) ||
         !multiplySize(height, sizeof(ScreenRollLightingRow), rowBytes) ||
         !multiplySize(static_cast<size_t>(slotCount) * 2u, sizeof(uint32_t),
-                      slotBytes) ||
-        !addSize(responseBytes, rowBytes, output) ||
-        !addSize(output, slotBytes, output)) {
+                      slotBytes)) {
+        output = 0;
+        return false;
+    }
+    size_t total = 0;
+    if (!addSize(currentBytes, historyBytes, total) ||
+        !addSize(total, validityBytes, total) ||
+        !addSize(total, rowBytes, total) ||
+        !addSize(total, slotBytes, output)) {
         output = 0;
         return false;
     }
@@ -67,14 +81,20 @@ bool ScreenRollLightingHistory::configure(
 
     size_t pixels = 0;
     size_t historySamples = 0;
+    size_t historyComponents = 0;
+    size_t validityWords = 0;
     if (!multiplySize(width, height, pixels) ||
-        !multiplySize(pixels, slotCount, historySamples)) {
+        !multiplySize(pixels, slotCount, historySamples) ||
+        !multiplySize(historySamples, 3u, historyComponents) ||
+        historySamples > std::numeric_limits<size_t>::max() - 63u) {
         release();
         return false;
     }
+    validityWords = (historySamples + 63u) / 64u;
     try {
         std::vector<PaletteLightingResponse> current(pixels);
-        std::vector<PaletteLightingResponse> history(historySamples);
+        std::vector<float> history(historyComponents);
+        std::vector<uint64_t> historyValid(validityWords, 0);
         std::vector<uint32_t> logicalToPhysical(slotCount);
         std::vector<uint32_t> slotGeneration(slotCount, 0);
         std::vector<ScreenRollLightingRow> rows(height);
@@ -85,7 +105,8 @@ bool ScreenRollLightingHistory::configure(
         slot_count_ = slotCount;
         pixel_count_ = pixels;
         current_.swap(current);
-        history_.swap(history);
+        history_base_independent_.swap(history);
+        history_valid_.swap(historyValid);
         logical_to_physical_.swap(logicalToPhysical);
         slot_generation_.swap(slotGeneration);
         rows_.swap(rows);
@@ -106,7 +127,8 @@ void ScreenRollLightingHistory::release() noexcept {
     slot_count_ = 0;
     pixel_count_ = 0;
     std::vector<PaletteLightingResponse>().swap(current_);
-    std::vector<PaletteLightingResponse>().swap(history_);
+    std::vector<float>().swap(history_base_independent_);
+    std::vector<uint64_t>().swap(history_valid_);
     std::vector<uint32_t>().swap(logical_to_physical_);
     std::vector<uint32_t>().swap(slot_generation_);
     std::vector<ScreenRollLightingRow>().swap(rows_);
@@ -114,7 +136,9 @@ void ScreenRollLightingHistory::release() noexcept {
 
 void ScreenRollLightingHistory::reset() noexcept {
     std::fill(current_.begin(), current_.end(), PaletteLightingResponse{});
-    std::fill(history_.begin(), history_.end(), PaletteLightingResponse{});
+    std::fill(history_base_independent_.begin(),
+              history_base_independent_.end(), 0.0f);
+    std::fill(history_valid_.begin(), history_valid_.end(), uint64_t{0});
     std::fill(slot_generation_.begin(), slot_generation_.end(), 0u);
     for (uint32_t slot = 0; slot < logical_to_physical_.size(); ++slot)
         logical_to_physical_[slot] = slot;
@@ -158,37 +182,66 @@ PaletteLightingResponse* ScreenRollLightingHistory::current(
 void ScreenRollLightingHistory::commitCurrent(uint32_t generation) noexcept {
     if (!configured() || generation == 0) return;
     const uint32_t physical = logical_to_physical_.back();
-    PaletteLightingResponse* destination =
-        history_.data() + static_cast<size_t>(physical) * pixel_count_;
+    const size_t slotStart = static_cast<size_t>(physical) * pixel_count_;
+    const size_t historyComponentStart = slotStart * 3u;
     for (size_t pixel = 0; pixel < pixel_count_; ++pixel) {
-        destination[pixel] = current_[pixel].generation == generation
-            ? current_[pixel] : PaletteLightingResponse{};
+        const size_t validityIndex = slotStart + pixel;
+        const uint64_t validityMask =
+            uint64_t{1} << (validityIndex % 64u);
+        history_valid_[validityIndex / 64u] &= ~validityMask;
+        const PaletteLightingResponse& response = current_[pixel];
+        if (response.generation != generation ||
+            response.diffuse_per_palette_albedo[0] != 0.0f ||
+            response.diffuse_per_palette_albedo[1] != 0.0f ||
+            response.diffuse_per_palette_albedo[2] != 0.0f)
+            continue;
+        bool valid = true;
+        for (size_t channel = 0; channel < 3; ++channel) {
+            const float value = response.base_independent[channel];
+            if (!std::isfinite(value) || value < 0.0f) {
+                valid = false;
+                break;
+            }
+            history_base_independent_[
+                historyComponentStart + pixel * 3u + channel] = value;
+        }
+        if (valid) {
+            history_valid_[validityIndex / 64u] |= validityMask;
+        }
     }
     slot_generation_[physical] = generation;
 }
 
-const PaletteLightingResponse* ScreenRollLightingHistory::response(
-    uint32_t logicalSlot, size_t pixel, uint32_t generation) const noexcept {
+bool ScreenRollLightingHistory::response(
+    uint32_t logicalSlot, size_t pixel, uint32_t generation,
+    PaletteLightingResponse& output) const noexcept {
+    output = {};
     if (!configured() || logicalSlot >= slot_count_ ||
         pixel >= pixel_count_ || generation == 0)
-        return nullptr;
+        return false;
     const uint32_t physical = logical_to_physical_[logicalSlot];
-    if (slot_generation_[physical] != generation) return nullptr;
-    const PaletteLightingResponse& sample =
-        history_[static_cast<size_t>(physical) * pixel_count_ + pixel];
-    return sample.generation == generation ? &sample : nullptr;
+    if (slot_generation_[physical] != generation) return false;
+    const size_t sample = static_cast<size_t>(physical) * pixel_count_ + pixel;
+    if ((history_valid_[sample / 64u] &
+         (uint64_t{1} << (sample % 64u))) == 0)
+        return false;
+    const size_t component = sample * 3u;
+    for (size_t channel = 0; channel < 3; ++channel)
+        output.base_independent[channel] =
+            history_base_independent_[component + channel];
+    output.generation = generation;
+    return true;
 }
 
-const PaletteLightingResponse* ScreenRollLightingHistory::response(
-    uint32_t logicalSlot, size_t pixel) const noexcept {
+bool ScreenRollLightingHistory::response(
+    uint32_t logicalSlot, size_t pixel,
+    PaletteLightingResponse& output) const noexcept {
+    output = {};
     if (!configured() || logicalSlot >= slot_count_ || pixel >= pixel_count_)
-        return nullptr;
+        return false;
     const uint32_t physical = logical_to_physical_[logicalSlot];
     const uint32_t generation = slot_generation_[physical];
-    if (generation == 0) return nullptr;
-    const PaletteLightingResponse& sample =
-        history_[static_cast<size_t>(physical) * pixel_count_ + pixel];
-    return sample.generation == generation ? &sample : nullptr;
+    return response(logicalSlot, pixel, generation, output);
 }
 
 bool ScreenRollLightingHistory::copiedPixel(
@@ -210,7 +263,8 @@ bool ScreenRollLightingHistory::copiedPixel(
 
 size_t ScreenRollLightingHistory::storageBytes() const noexcept {
     return current_.capacity() * sizeof(PaletteLightingResponse) +
-           history_.capacity() * sizeof(PaletteLightingResponse) +
+           history_base_independent_.capacity() * sizeof(float) +
+           history_valid_.capacity() * sizeof(uint64_t) +
            logical_to_physical_.capacity() * sizeof(uint32_t) +
            slot_generation_.capacity() * sizeof(uint32_t) +
            rows_.capacity() * sizeof(ScreenRollLightingRow);

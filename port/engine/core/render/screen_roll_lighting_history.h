@@ -44,11 +44,11 @@ public:
 
     PaletteLightingResponse* current(size_t pixel) noexcept;
     void commitCurrent(uint32_t generation) noexcept;
-    const PaletteLightingResponse* response(uint32_t logical_slot,
-                                            size_t pixel,
-                                            uint32_t generation) const noexcept;
-    const PaletteLightingResponse* response(uint32_t logical_slot,
-                                            size_t pixel) const noexcept;
+    bool response(uint32_t logical_slot, size_t pixel,
+                  uint32_t generation,
+                  PaletteLightingResponse& output) const noexcept;
+    bool response(uint32_t logical_slot, size_t pixel,
+                  PaletteLightingResponse& output) const noexcept;
     bool copiedPixel(uint32_t y, uint32_t x, uint32_t& logical_slot,
                      uint8_t& palette_index,
                      size_t& source_pixel) const noexcept;
@@ -66,7 +66,12 @@ private:
     uint32_t slot_count_ = 0;
     size_t pixel_count_ = 0;
     std::vector<PaletteLightingResponse> current_;
-    std::vector<PaletteLightingResponse> history_;
+    /* P3 stores only the base-independent camera-light response. The diffuse
+     * palette-albedo term is zero for this profile; a per-pixel validity bit
+     * and three float channels avoid storing redundant generation and diffuse
+     * fields for every historical sample while preserving HDR values. */
+    std::vector<float> history_base_independent_;
+    std::vector<uint64_t> history_valid_;
     std::vector<uint32_t> logical_to_physical_;
     std::vector<uint32_t> slot_generation_;
     std::vector<ScreenRollLightingRow> rows_;

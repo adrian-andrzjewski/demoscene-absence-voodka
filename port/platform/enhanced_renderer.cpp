@@ -2122,7 +2122,8 @@ public:
             screenRollLightingHistory_.release();
             p3ScreenRollHistorySceneId_ = VK_RENDER_SCENE_P3;
         }
-        if (!screenRollLightingHistory_.configured()) {
+        bool configured = screenRollLightingHistory_.configured();
+        if (!configured) {
             size_t requiredBytes = 0;
             if (!lightingMath::ScreenRollLightingHistory::
                     requiredStorageBytes(kLogicalWidth, kLogicalHeight,
@@ -2130,12 +2131,13 @@ public:
                 return true;
             const uint64_t usedBytes = frameStorageBytes();
             const uint64_t budgetBytes = frameMemoryBudgetBytes();
-            if (usedBytes > budgetBytes ||
-                requiredBytes > budgetBytes - usedBytes ||
-                !screenRollLightingHistory_.configure(
+            configured = usedBytes <= budgetBytes &&
+                requiredBytes <= budgetBytes - usedBytes &&
+                screenRollLightingHistory_.configure(
                     kLogicalWidth, kLogicalHeight,
                     kP3ScreenRollHistorySlotCount,
-                    static_cast<size_t>(budgetBytes - usedBytes))) {
+                    static_cast<size_t>(budgetBytes - usedBytes));
+            if (!configured) {
                 screenRollLightingHistory_.release();
                 p3ScreenRollHistorySceneId_ = 0;
                 return true;
@@ -5036,7 +5038,12 @@ private:
             uint8_t* destination = rgbaOutput_.data() +
                 static_cast<size_t>(y) * kLogicalWidth * 4u;
             for (uint32_t x = 0; x < kLogicalWidth; ++x) {
-                if (hasCameraLightingGeometryAt(x, y)) {
+                /* P3's camera geometry is the source of a lighting response,
+                 * not a display-space silhouette. Its output pixels are
+                 * screen-rolled indexed samples, so use the recorded source
+                 * response below instead of stamping the current mesh mask
+                 * over the historical tunnel image. */
+                if (!recolorP3History && hasCameraLightingGeometryAt(x, y)) {
                     if (cameraProjectionProfile_.scene_id !=
                             VK_RENDER_SCENE_P3 || rasterScale_ == 0 ||
                         pitch_ < width_ || width_ < kLogicalWidth ||
@@ -5107,13 +5114,12 @@ private:
                     screenRollLightingHistory_.copiedPixel(
                         y, x, logicalSlot, copiedPaletteIndex, sourcePixel) &&
                     copiedPaletteIndex == source[x]) {
-                    const lightingMath::PaletteLightingResponse* response =
-                        screenRollLightingHistory_.response(
-                            logicalSlot, sourcePixel);
+                    lightingMath::PaletteLightingResponse response{};
                     std::array<float, 3> linearRadiance{};
-                    if (response &&
+                    if (screenRollLightingHistory_.response(
+                            logicalSlot, sourcePixel, response) &&
                         lightingMath::recomposePaletteLighting(
-                            *response,
+                            response,
                             presentPaletteLinearQ16_.data() + paletteOffset,
                             linearRadiance.data())) {
                         if (recolorP3History) {

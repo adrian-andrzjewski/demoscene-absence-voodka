@@ -4756,3 +4756,42 @@ inputs are absent. All eight enhanced scene render tests, including P3, passed.
 This verifies the current tree on this host; it does not close the outstanding
 P3 visual approval, endpoint-audible synchronization, or representative-CPU
 performance gates recorded above.
+
+### 12.96 P3 screen-roll response storage and current image gate (2026-12-02)
+
+The P3 32-slot screen-roll history now stores only the three base-independent
+float radiance channels required by its specular-only camera-light profile.
+Palette-diffuse response remains supported by the general recomposition
+contract, but is rejected for these P3 history samples rather than silently
+discarded. A per-sample validity bit and one generation per ring slot replace
+the redundant historical diffuse channels and per-sample generation field.
+The full float values preserve HDR radiance without a fixed-point clamp or
+quantization. The history remains optional and does not change the exact
+renderer provider, which remains a no-op.
+
+At 320x200 with 32 slots, the preflighted vector payload requirement is
+26,627,456 bytes (about 25.4 MiB), versus 59,139,456 bytes (about 56.4 MiB)
+for the prior full-response history layout, a 55.0% reduction. This is a
+layout calculation for vector payload, not a process-RSS or frame-time claim.
+The history self-test checks the bound, HDR preservation above 1.0, palette
+independence of specular-only response, diffuse rejection, row mapping,
+transparency, rotation, and generation validity.
+
+The final float-backed Release build replayed P3 from `0x0B40` through `0x0D40`
+with 931 presentations and 2,492 ModPos reads. Exact event replay matched the
+captured bytes, and exact/camera-source presentations had zero sequence and
+palette mismatches. Camera-source rendering depth-tested 773 frames with zero
+fallbacks. At the selected `0x0C37` presented-target readback, however, the
+mean per-pixel maximum-channel difference from exact was 26.0776/255, the
+maximum was 255/255, and 223,296 pixels exceeded 16/255. The camera-source
+frame still contains the large gear-like region absent from the paired exact
+frame. Thus compact storage and deterministic playback pass, but P3 scene
+composition is still visibly wrong; this change does not close L15 visual
+approval. The capture and readback remain in the ignored
+`port/build/lighting_l78_p3_float_history_0c37/` directory.
+
+After correcting a test that reused the cleared output of an expected-negative
+history lookup, the full Release All build and test suite passed 204/204, with
+the documented `cpu_renderer.crosscheck` AVX2/YMM skip and `pal.repro` missing
+OMF-input skip. This validates the current host build, not P3 art quality,
+whole-scene performance, or historical playback parity.
