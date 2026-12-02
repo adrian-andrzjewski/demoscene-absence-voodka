@@ -33,6 +33,8 @@
 
 **Rejected P3 adaptive lighting-rate grouping experiment:** Three one-worker paced 4×4 runs had a lower median renderer p99 than 2×2 runs, but their ranges overlapped and one run still exceeded budget. More importantly, median active-frame lighting evaluations increased 2.6% and reused samples fell 9.3%. The 4×4 change is reverted; the 2×2 grouping remains. See §12.116.
 
+**Latest P3 adaptive surface-reuse trial:** Adaptive cache misses now pass their already interpolated position and oriented normal into BRDF evaluation, avoiding a second perspective interpolation and cull-side calculation. Three paced one-worker P3 runs measured median presentation p99 16.633 ms and renderer p99 17.053 ms, compared with 17.157/17.760 ms in the prior 2×2 set. The ranges overlap, one run remained above 16.667 ms, and all missed entry `0x0C02`; the performance and startup gates remain open (§12.119).
+
 **Latest P3 white-transition recheck:** A one-worker exact/camera event replay aligned all 931 presentations with no sequence, palette, or renderer-fallback mismatches. At `0x0D3B`, both final D3D readbacks were byte-identical solid white. Tail CPU RGBA PNGs are pre-presentation diagnostics and must not be used as evidence for the final displayed frame (§12.115).
 
 **Status note:** The earlier black `0x0D2E` P3 readback was caused by indexed-frame loss across a uniform-to-nonuniform palette transition. The renderer now preserves the indexed frame through that transition. A fresh exact/camera replay and byte-identical D3D readback are recorded in §12.97; the historical black capture remains documented in §12.94.
@@ -1185,7 +1187,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three current 16 W/sr paced P3 camera-source runs reached the pinned `0x0D3E` boundary and matched same-host exact-control metadata/audio endpoints, with zero underruns and fallbacks (§12.107). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
 | L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200, P2 at 0x073E, 0x0900, and 0x0B3F, P3 at seven geometry phases and one forced transition, P4 at 0x0E18, P5 at 0x1620, 0x1A00, and 0x1B3F, and P8 at 0x2600. P3 also has full-range same-run event-trace equality and a byte-identical natural white-palette endpoint (§12.107). Full-scene art approval, broader P2/P3/P4/P5 phase review, and historical comparison remain open (sections 12.99-12.107). |
-| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.116. Three current 16 W/sr paced P3 runs at four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms. Three post-prewarm automatic-worker runs selected eight workers and measured median presentation p99 15.155 ms and renderer p99 15.174 ms; all completed the P3 window with matching exact metadata/audio endpoints. Three two-worker fixed runs all began at `0x0C03`, missing exact entry `0x0C02`, but had median presentation p99 14.994 ms. One-worker adaptive runs after the coarse-response optimization still began at `0x0C04`; their median presentation p99 was 17.409 ms and renderer p99 17.666 ms. Adaptive lighting evaluations per active frame fell 35.6%, but no repeatable frame-time pass was established. The tone-map table reduced median P3 resolve p99 from 3.705 to 3.329 ms over three runs. A 4×4 adaptive grouping experiment increased median active-frame evaluations 2.6%, reduced reused samples 9.3%, and failed consistent p99 and startup gates, so it was reverted. Repeated runs on representative CPU classes remain required. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. A low-worker startup solution and broader scene/CPU qualification remain open. |
+| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.119. Three current 16 W/sr paced P3 runs at four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms. Three post-prewarm automatic-worker runs selected eight workers and measured median presentation p99 15.155 ms and renderer p99 15.174 ms; all completed the P3 window with matching exact metadata/audio endpoints. Three two-worker fixed runs all began at `0x0C03`, missing exact entry `0x0C02`, but had median presentation p99 14.994 ms. One-worker adaptive runs after the coarse-response optimization still began at `0x0C04`; their median presentation p99 was 17.409 ms and renderer p99 17.666 ms. Adaptive lighting evaluations per active frame fell 35.6%, but no repeatable frame-time pass was established. The tone-map table reduced median P3 resolve p99 from 3.705 to 3.329 ms over three runs. A 4×4 adaptive grouping experiment increased median active-frame evaluations 2.6%, reduced reused samples 9.3%, and failed consistent p99 and startup gates, so it was reverted. The adaptive surface-reuse follow-up reduced the three-run median presentation p99 to 16.633 ms and renderer p99 to 17.053 ms, but its run ranges overlapped the prior set and one run still exceeded budget. Repeated runs on representative CPU classes remain required. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. A low-worker startup solution and broader scene/CPU qualification remain open. |
 
 **Release validation and repository cleanup (2026-12-02):** A fresh
 `.\port\build.ps1 -Config Release -Test -TestSuite All` completed successfully:
@@ -5542,3 +5544,81 @@ particular, the 4x4 grouping did not pass the consistent timing or exact-entry
 gates and is not included in the current implementation. This Release All run
 does not close the one-worker P3 entry/performance gaps, cross-CPU qualification,
 historical visual comparisons, or remaining scene review gates.
+
+### 12.118 Rejected two-way adaptive lighting cache (2026-12-03)
+
+A short-lived experiment gave each 2x2 coarse lighting cell two cached surface
+responses with a round-robin replacement cursor. The hypothesis was that
+neighboring triangles overwrote one another in the original one-entry cache.
+Release Unit passed 107/107 tests, with the AVX2-specific renderer check
+skipped. Three paired, paced one-worker P3 adaptive runs used executable
+SHA-256 `720f7289ea52b684323a69d7771c5b7520a06d3c298e3a3ff3210842cf7e94fc`
+on the Ryzen 5 3600:
+
+| Run | First / last ModPos | Presentation p99 | New-renderer p99 |
+|---|---|---:|---:|
+| `r1` | `0x0C04` / `0x0D3E` | 21.922 ms | 23.414 ms |
+| `r2` | `0x0C04` / `0x0D3E` | 22.799 ms | 23.063 ms |
+| `r3` | `0x0C04` / `0x0D3E` | 15.210 ms | 15.281 ms |
+
+The median presentation and renderer p99 were 21.922 and 23.063 ms, compared
+with 17.157 and 17.760 ms for the prior one-entry set. Cache-reuse counters
+rose, but lighting evaluations did not show a reliable reduction, and the
+first two runs had markedly worse tails. All runs missed entry `0x0C02`. The
+two-way cache was reverted; no cache-set code or additional storage remains.
+Raw captures and summaries remain under
+`port/build/lighting_p3_twoway_workers1_adaptive_r1_20261203/` through `r3`.
+
+### 12.119 Reuse interpolated adaptive surface on cache misses (2026-12-03)
+
+When lower-lighting-rate quality is active, each candidate first interpolates
+the perspective-correct position and oriented normal to validate a cached
+response. On a cache miss the BRDF path previously repeated that interpolation
+and two-sided normal orientation. The renderer now passes the already computed
+surface into the lighting evaluator on this narrowly eligible path. Surface
+maps, occlusion, GTAO, environment lighting, shadowing, and mapped coordinates
+continue through their existing paths and are ineligible for this reuse. The
+coarse response, cache key, 2x2 footprint, BRDF, and full-rate path are
+unchanged. The Release executable used for the live runs had SHA-256
+`f61beff5cae7b843680e8305de7c22cee0aaae71db9ecd1fe4eb2780001152b9`.
+
+Three paired, paced, audio-enabled P3 runs used one worker, adaptive quality,
+scale 1, and the same Ryzen 5 3600. Each reached audio terminal `0x0D3E`, with
+zero audio underruns, enhanced frame-ID gaps, or renderer fallbacks. Exact
+control began at `0x0C02`; the enhanced presentations began at `0x0C04`,
+`0x0C05`, and `0x0C04`, so exact-entry metadata did not match.
+
+| Run | Presentation p99 | New-renderer p99 | Material-shading worker p95 / p99 |
+|---|---:|---:|---:|
+| `r1` | 15.234 ms | 15.344 ms | 8.456 / 8.923 ms |
+| `r2` | 16.633 ms | 17.053 ms | 8.428 / 9.025 ms |
+| `r3` | 17.329 ms | 17.436 ms | 8.552 / 8.744 ms |
+
+The median presentation and new-renderer p99 were 16.633 and 17.053 ms versus
+17.157 and 17.760 ms in the previous 2x2 three-run set. The median material
+shading p95/p99 were 8.456/8.923 ms versus 8.605/10.444 ms. The run ranges
+overlap; one new run exceeded the 16.667 ms presentation target, and all three
+missed exact entry. These results justify retaining this mathematically
+equivalent elimination of repeated interpolation as an implementation
+increment, but they do not establish a repeatable frame-time qualification or
+close L15g. The L14 geometry-quality fixture still enforces a maximum two-byte
+RGBA difference and fewer lighting evaluations at its lowest tier. Release
+Unit passed 107/107 tests; `cpu_renderer.crosscheck` skipped AVX2 checks because
+the test reported AVX2 unavailable.
+
+A final Release All rebuild on this source completed 204/204 tests with zero
+failures and two environment skips: `cpu_renderer.crosscheck` reported AVX2
+unavailable, and `pal.repro` lacked archival OMF inputs. The rebuilt Reference
+executable SHA-256 was
+`bd69e0c4b0ecc083a2b14777df1f472ac1830aa21c47d08eb0b16d800a9aafb5`.
+
+For visual evidence, the one-worker P3 exact-capture/event replay aligned all
+930 presentations and 2,498 ModPos reads with zero sequence, palette, or replay
+overrun mismatches and zero camera-source fallbacks. The selected final
+presented white-palette D3D readbacks matched byte-for-byte. That replay uses
+fixed quality, so it does not exercise the adaptive cache-miss optimization;
+the L14 synthetic geometry-quality test exercises the lower-lighting-rate
+path. Human visual review and adaptive-quality direct-readback comparisons
+remain open. Captures and replay outputs remain under
+`port/build/lighting_p3_surface_reuse_workers1_adaptive_r1_20261203/` through
+`r3` and `port/build/lighting_p3_surface_reuse_replay_20261203/`.

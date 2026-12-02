@@ -455,6 +455,12 @@ struct CoarseLightingSample {
 };
 static_assert(sizeof(CoarseLightingSample) == 48);
 
+struct CoarseLightingSurface {
+    lightingMath::Vec3d position{};
+    lightingMath::Vec3d normal{};
+    lightingMath::UnitVec3d unitNormal{};
+};
+
 struct VisibilitySample {
     uint32_t preparedPrimitiveIndex = std::numeric_limits<uint32_t>::max();
     uint16_t barycentric1 = 0;
@@ -7379,7 +7385,8 @@ private:
         size_t pixelIndex, double q, const double weights[3],
         const uint16_t textureLinearQ16[3],
         LightingHdrSample& output,
-        lightingMath::PaletteLightingResponse* responseOutput = nullptr) const {
+        lightingMath::PaletteLightingResponse* responseOutput = nullptr,
+        const CoarseLightingSurface* precomputedCoarseSurface = nullptr) const {
         output = {};
         if (responseOutput) *responseOutput = {};
         if (!lightingFrameActive_ || !(q > 0.0) ||
@@ -7411,7 +7418,12 @@ private:
         const bool needsMappingCoordinates = needsSurfaceMapping ||
             (lightingOcclusionMapsBound_ &&
              attributes.materialIndex < lightingOcclusionMaps_.size());
-        const double reciprocalQ = 1.0 / q;
+        if (precomputedCoarseSurface &&
+            (needsSurfaceMapping || needsMappingCoordinates))
+            return false;
+        const double reciprocalQ =
+            precomputedCoarseSurface && !needsMappingCoordinates
+                ? 0.0 : 1.0 / q;
         lightingMath::Vec3d position{};
         lightingMath::Vec3d normal{};
         lightingMath::Vec3d tangent{};
@@ -7421,23 +7433,30 @@ private:
         double* positionComponents[3]{&position.x, &position.y, &position.z};
         double* normalComponents[3]{&normal.x, &normal.y, &normal.z};
         double* tangentComponents[3]{&tangent.x, &tangent.y, &tangent.z};
-        for (size_t axis = 0; axis < 3; ++axis) {
-            double positionOverDepth = 0.0;
-            double normalOverDepth = 0.0;
-            double tangentOverDepth = 0.0;
-            for (size_t vertex = 0; vertex < 3; ++vertex) {
-                positionOverDepth += weights[vertex] *
-                    attributes.vertex[vertex].positionOverDepth[axis];
-                normalOverDepth += weights[vertex] *
-                    attributes.vertex[vertex].normalOverDepth[axis];
+        if (precomputedCoarseSurface) {
+            position = precomputedCoarseSurface->position;
+            normal = precomputedCoarseSurface->normal;
+        } else {
+            for (size_t axis = 0; axis < 3; ++axis) {
+                double positionOverDepth = 0.0;
+                double normalOverDepth = 0.0;
+                double tangentOverDepth = 0.0;
+                for (size_t vertex = 0; vertex < 3; ++vertex) {
+                    positionOverDepth += weights[vertex] *
+                        attributes.vertex[vertex].positionOverDepth[axis];
+                    normalOverDepth += weights[vertex] *
+                        attributes.vertex[vertex].normalOverDepth[axis];
+                    if (needsSurfaceMapping)
+                        tangentOverDepth += weights[vertex] *
+                            attributes.vertex[vertex].tangentOverDepth[axis];
+                }
+                *positionComponents[axis] =
+                    positionOverDepth * reciprocalQ;
+                *normalComponents[axis] = normalOverDepth * reciprocalQ;
                 if (needsSurfaceMapping)
-                    tangentOverDepth += weights[vertex] *
-                        attributes.vertex[vertex].tangentOverDepth[axis];
+                    *tangentComponents[axis] =
+                        tangentOverDepth * reciprocalQ;
             }
-            *positionComponents[axis] = positionOverDepth * reciprocalQ;
-            *normalComponents[axis] = normalOverDepth * reciprocalQ;
-            if (needsSurfaceMapping)
-                *tangentComponents[axis] = tangentOverDepth * reciprocalQ;
         }
         if (needsMappingCoordinates) {
             for (size_t vertex = 0; vertex < 3; ++vertex) {
@@ -7468,7 +7487,8 @@ private:
             return false;
 
         lightingMath::Vec3d geometricNormal = normal;
-        if (material.cull_mode == VK_ENHANCED_LIGHTING_CULL_NONE) {
+        if (!precomputedCoarseSurface &&
+            material.cull_mode == VK_ENHANCED_LIGHTING_CULL_NONE) {
             /* Two-sided surfaces use the visible hemisphere for BRDF, AO,
              * normal-map, and shadow-bias work. */
             const double normalViewSide =
@@ -8133,7 +8153,7 @@ private:
         const LightingPrimitiveAttributes& attributes,
         const VoodkaEnhancedLightingMaterialV1& material,
         double q, const double weights[3],
-        lightingMath::UnitVec3d& output) const {
+        CoarseLightingSurface& output) const {
         if (!(q > 0.0) || !std::isfinite(q)) return false;
         const double reciprocalQ = 1.0 / q;
         lightingMath::Vec3d position{};
@@ -8174,8 +8194,12 @@ private:
                 normal.z = -normal.z;
             }
         }
-        return lightingMath::makeUnitDirection(normal, output) ==
-               lightingMath::MathResult::Success;
+        if (lightingMath::makeUnitDirection(normal, output.unitNormal) !=
+            lightingMath::MathResult::Success)
+            return false;
+        output.position = position;
+        output.normal = normal;
+        return true;
     }
 
     bool tryEvaluateCoarseLighting(
@@ -8217,10 +8241,10 @@ private:
             return false;
 
         size_t cacheIndex = 0;
-        lightingMath::UnitVec3d sampleNormal{};
+        CoarseLightingSurface coarseSurface{};
         if (!coarseLightingSampleIndex(pixelIndex, cacheIndex) ||
             !coarseLightingSurfaceNormal(attributes, material, q, weights,
-                                         sampleNormal) ||
+                                         coarseSurface) ||
             !(q >= std::numeric_limits<float>::min()) ||
             q > std::numeric_limits<float>::max())
             return false;
@@ -8237,9 +8261,9 @@ private:
             const double relativeDepthDelta = std::abs(q - cachedDepth) /
                 std::max(q, cachedDepth);
             const double normalAgreement =
-                sampleNormal.value.x * cache.normal[0] +
-                sampleNormal.value.y * cache.normal[1] +
-                sampleNormal.value.z * cache.normal[2];
+                coarseSurface.unitNormal.value.x * cache.normal[0] +
+                coarseSurface.unitNormal.value.y * cache.normal[1] +
+                coarseSurface.unitNormal.value.z * cache.normal[2];
             if (relativeDepthDelta >
                     kCoarseLightingMaximumRelativeDepthDelta ||
                 normalAgreement < kCoarseLightingMinimumNormalCosine)
@@ -8277,7 +8301,8 @@ private:
             ++evaluations;
             if (!evaluateLightingRadiance(
                     primitive, tileIndex, pixelIndex, q, weights,
-                    textureLinearQ16, output, &paletteResponse))
+                    textureLinearQ16, output, &paletteResponse,
+                    &coarseSurface))
                 return false;
             for (size_t channel = 0; channel < 3; ++channel) {
                 const double baseIndependent =
@@ -8311,12 +8336,14 @@ private:
             ++evaluations;
             if (!evaluateLightingRadiance(
                     primitive, tileIndex, pixelIndex, q, weights,
-                    kBlackTexture, blackResponse))
+                    kBlackTexture, blackResponse, nullptr,
+                    &coarseSurface))
                 return false;
             ++evaluations;
             if (!evaluateLightingRadiance(
                     primitive, tileIndex, pixelIndex, q, weights,
-                    kWhiteTexture, whiteResponse))
+                    kWhiteTexture, whiteResponse, nullptr,
+                    &coarseSurface))
                 return false;
             for (size_t channel = 0; channel < 3; ++channel) {
                 const double diffuseResponse =
@@ -8341,9 +8368,9 @@ private:
         cache.lightingAttributeIndex = primitive.lightingAttributeIndex;
         cache.generation = lightingSampleGeneration_;
         cache.reciprocalDepth = reciprocalDepth;
-        cache.normal[0] = static_cast<float>(sampleNormal.value.x);
-        cache.normal[1] = static_cast<float>(sampleNormal.value.y);
-        cache.normal[2] = static_cast<float>(sampleNormal.value.z);
+        cache.normal[0] = static_cast<float>(coarseSurface.unitNormal.value.x);
+        cache.normal[1] = static_cast<float>(coarseSurface.unitNormal.value.y);
+        cache.normal[2] = static_cast<float>(coarseSurface.unitNormal.value.z);
         output.generation = lightingSampleGeneration_;
         if (responseOutput)
             responseOutput->generation = lightingSampleGeneration_;
