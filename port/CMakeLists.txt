@@ -924,6 +924,17 @@ target_link_libraries(lighting_math_selftest PRIVATE
     voodka_engine_render_geometry voodka_engine_render)
 add_test(NAME renderer_lighting.math COMMAND lighting_math_selftest)
 
+# P3's indexed screen-roll history keeps row selection and live-palette
+# response semantics outside the renderer's raster hot path.
+add_executable(screen_roll_lighting_history_selftest
+    tools/validate/screen_roll_lighting_history_selftest.cpp)
+target_include_directories(screen_roll_lighting_history_selftest PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/core/render")
+target_link_libraries(screen_roll_lighting_history_selftest PRIVATE
+    voodka_engine_render_geometry)
+add_test(NAME renderer_lighting.screen_roll_history
+    COMMAND screen_roll_lighting_history_selftest)
+
 # LTC rectangle lights and tangent-space surface maps stay in the scalar
 # renderer core and are checked against deterministic integration oracles.
 add_executable(lighting_advanced_math_selftest

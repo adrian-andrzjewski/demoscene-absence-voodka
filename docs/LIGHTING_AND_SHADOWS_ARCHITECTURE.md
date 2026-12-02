@@ -1012,6 +1012,17 @@ Items are ordered by dependency. L0-L14 are complete for the synthetic enhanced 
 | L14 | **[x] P2 — Add configurable frame-time controller and memory fallback ladder (2026-11-30).** | L0, L6–L13 | Fixed p95 windows defer tier changes to the next frame; overload/recovery hysteresis and return to tier 0 pass scripted tests; all five ordered actions apply; and budget pressure selects temporal/GTAO/visibility/lighting-cache/AA/raster fallbacks before explicit mandatory-storage rejection with observable diagnostics. Storage is budgeted before geometry/raster work; geometry is retained or frame startup is rejected. The added lighting-rate tier passes its synthetic image and work gates, but its P2 frame-time gate is not met; it remains explicit opt-in and is not reported as a performance improvement. Validation is in §§12.11 and 12.38. |
 | L15 | **P3 — Integrate scene-by-scene; promote defaults after review except for explicit user direction.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and exact baseline samples. Per explicit user direction, the enhanced renderer defaults to `camera-source-preview`, routing P1/P4/P8 camera-space meshes through flat geometric normals, P3 through smooth per-vertex camera-space normals, and P2/P5 through their scene-tuned camera-light adapters; the point emitter is co-located with the active camera and ambient irradiance remains fill. `--lighting-profile=disabled` retains unlit enhanced output. P6/P7 remain indexed effects, and exact/classic rendering is unchanged. Renderer unit fixtures verify camera-space light origin, P3 normal transforms/interpolation, and camera-following P2/P5 world lights. Captured metadata confirms every lit camera-source renderer frame in P1/P2/P3/P4/P5/P8 uses active per-pixel depth; §12.64 records the invariant. The P3 full paced run reached `0x0D3E` with 787 lit frames and 153 compatibility presentations, zero frame-ID gaps/fallbacks/audio underruns, and matching same-host exact metadata/audio endpoints. Separately, an earlier exact/camera-source event replay aligned 930 presentations across 2,492 ModPos reads, with 772 lit and depth-tested frames, zero sequence mismatch, and zero fallback (§§12.62–12.64). Event-aligned full-scene captures confirm the white uniform-palette transitions resolve to the exact-control RGB result; P3 art approval remains open pending broader review. P1–P5 full paced runs reached their pinned presentation endpoints with no renderer fallback/audio underruns. P8 profile playback matches a same-host current exact Reference control through `0x2706`, and both audio timelines reach `0x2709`; the historical pinned endpoint `0x2708` remains unmatched because its audio backend differs. Per-read ModPos event traces now reproduce every selected P1–P8 current exact capture range byte-for-byte; historical baseline parity remains open. P5 full-scene p99 remained about 42.9 ms in the recorded run, so no frame-time target is claimed. Still required: P2/P5 scene-art approval, P3 camera-source-lit art approval including its indexed 32-frame screen-roll history, per-scene visual sign-off, P8 comparison against a historical baseline captured with compatible audio inputs, endpoint-audible synchronization, historical full P1–P8 exact comparisons against suitable frozen inputs, repeated timing sweeps, and p95/p99 qualification on target CPU classes. The deterministic P1/P3/P4/P8 two-command production fallback parity fixture is validated in §12.59; selected forced-transition checkpoints now cover P1–P5 and P8; broader palette-phase coverage; scene-art review; historical playback parity; endpoint-audible sync; and target-class timing remain open. Current evidence and open gates are in §12.12, §12.15–§12.29, and §§12.31–12.74. |
 
+**Latest P3 integration gate (2026-12-02):** A bounded row/ring history primitive
+was added to the engine core and passes its deterministic Release self-test.
+The candidate renderer/assembly wiring was removed after both
+`render.enhanced_p3_scene` and `render.reference_assembly_p3_scene` crashed in
+the Release integration run. The same two tests still crash with the wiring
+removed in the current build, so this run does not establish whether the fault
+predates the attempt; the P3 runtime gate remains unresolved. The current map
+resolves the reported fault offset to the P3 `tablica` data symbol, which is
+not executable code. No scene integration, visual-quality, performance, or
+classic-path claim is made for the new history primitive. See §12.78.
+
 L6-L14 are synthetic opt-in renderer pilots. The P2 and P5 camera-light
 adapters now serve the enhanced renderer's default unified camera-source
 profile; their separate scene-specific profiles remain selectable. Exact and
@@ -4025,3 +4036,31 @@ WASAPI checks. The build reports MSVC warning C4324 for the intentionally
 aligned internal `RayTileStats` structure; it did not fail the build or tests.
 This verifies the current code and tests, but does not close P3's outstanding
 composition and human visual-approval gates.
+
+### 12.78 P3 screen-roll history primitive and integration gate (2026-12-02)
+
+Added `ScreenRollLightingHistory` as an isolated engine-core component. Its
+byte-budgeted arrays retain per-pixel lighting response per logical ring slot;
+row metadata preserves source spans, destination x, selected slot, and
+transparent palette index zero. Slot rotation changes logical-to-physical
+mapping without copying history. Generation checks prevent stale responses,
+and the dielectric response recomposes against the current linear palette.
+The deterministic Release self-test passes its storage boundary, row/span and
+slot validation, transparency, rotation, stale-generation, and live-palette
+cases.
+
+Production wiring was not retained: the candidate callbacks into the shared
+P3 assembly path failed the scene integration gate, and the same failures
+persist after removing those callbacks and disabling history activation.
+On this Release build, both `render.enhanced_p3_scene` and
+`render.reference_assembly_p3_scene` terminate with access violations; the
+Windows application fault offset maps to `tablica` in the P3 object data
+section. A complete Release All run reported 204 tests, 201 passed, two
+capability/input skips, and three failures: the two P3 access violations and
+an ABI allowlist check for temporary callback declarations. The ABI test passed
+after the temporary declarations were removed; a complete suite has not been
+rerun since. Thus the history component is a tested reusable primitive only,
+not an integrated renderer feature. Do not mark the P3 action complete until
+the existing scene crash is resolved, production wiring passes enhanced and
+reference P3 captures, output passes visual review at entry/motion/flash
+phases, the exact renderer remains unchanged, and timeline/audio checks pass.

@@ -71,6 +71,7 @@ add_library(voodka_engine_render_geometry STATIC
     ${CMAKE_SOURCE_DIR}/engine/core/render/sprite_validation.cpp
     ${CMAKE_SOURCE_DIR}/engine/core/render/sprite_color_q16.cpp
     ${CMAKE_SOURCE_DIR}/engine/core/render/lighting_math.cpp
+    ${CMAKE_SOURCE_DIR}/engine/core/render/screen_roll_lighting_history.cpp
     ${CMAKE_SOURCE_DIR}/engine/core/render/area_light_math.cpp
     ${CMAKE_SOURCE_DIR}/engine/core/render/triangle_bvh.cpp
     ${CMAKE_SOURCE_DIR}/engine/core/render/environment_lighting.cpp
