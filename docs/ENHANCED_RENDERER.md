@@ -347,9 +347,12 @@ indexed-frame hash and produced a visible CPU RGBA image. The selected
 1280×800 exact and camera-source D3D readbacks were byte-identical, and the
 replay harness confirmed that result (SHA-256
 `e1c6a226d697e90e923794a52380b524bb80cc36e9fdb59dd14309e2206a208c`). Full
-phase review, scene-art approval, historical comparison, endpoint-audible
-synchronization, and representative-CPU performance remain open. See
-[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §§12.97–12.98](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1297-p3-uniform-palette-transition-frame-preservation-2026-12-02).
+replays at `0x0C02`, `0x0C1E`, `0x0C37`, and `0x0D20` show mean maximum RGB
+errors below `0.16/255`, with no pixels above `16/255`; the natural white
+palette at `0x0D3E` is solid white and matches exact output. Full-phase review,
+scene-art approval, historical comparison, endpoint-audible synchronization,
+and representative-CPU performance remain open. See
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §§12.97–12.99](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1297-p3-uniform-palette-transition-frame-preservation-2026-12-02).
 
 The P3 mapping correction and current visual checkpoint through ModPos
 `0x0D10`, plus the corrected-build live endpoint evidence, are recorded in

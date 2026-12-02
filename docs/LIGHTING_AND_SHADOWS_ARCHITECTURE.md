@@ -27,7 +27,7 @@
 
 **Status note:** The earlier black `0x0D2E` P3 readback was caused by indexed-frame loss across a uniform-to-nonuniform palette transition. The renderer now preserves the indexed frame through that transition. A fresh exact/camera replay and byte-identical D3D readback are recorded in §12.97; the historical black capture remains documented in §12.94.
 
-**Latest P3 renderer corrections:** The P3 enhanced path restores exact face rasterization to the `scr_tab[0]` rolling-ring head after enhanced-frame setup temporarily redirects the target to the backbuffer. A second correction preserves the current indexed frame when a uniform palette invalidates a camera-source enhanced frame, preventing index-zero replacement from turning black when a nonuniform palette returns before the next draw. A forced nonuniform palette transition at `0x0D2E` now verifies matching exact/camera indexed hashes and byte-identical presented D3D output. Broader phase review, scene-art approval, historical comparison, endpoint-audible sync, and representative-CPU performance remain open. See §§12.94 and 12.97–12.98.
+**Latest P3 renderer corrections:** The P3 enhanced path restores exact face rasterization to the `scr_tab[0]` rolling-ring head after enhanced-frame setup temporarily redirects the target to the backbuffer. A second correction preserves the current indexed frame when a uniform palette invalidates a camera-source enhanced frame, preventing index-zero replacement from turning black when a nonuniform palette returns before the next draw. A forced nonuniform palette transition at `0x0D2E` verifies matching exact/camera indexed hashes and byte-identical presented D3D output. Five current geometry checkpoints have mean maximum-channel errors below 0.16/255, with no pixels above 16/255; a natural white-palette frame at `0x0D3E` is solid white in both routes. Broad phase review, scene-art approval, historical comparison, endpoint-audible sync, and representative-CPU performance remain open. See §§12.94 and 12.97–12.99.
 
 ## 0. Current implementation status
 
@@ -1169,7 +1169,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 |---|---|---|
 | L0-L3 — baselines, source/material audit, contracts, and scalar oracles | **Done** | Acceptance evidence is recorded in the dependency-ordered checklist in §11. |
 | L4-L14 — enhanced lighting, visibility, shadows, materials, indirect light, temporal pilot, and quality control | **Done for the documented synthetic/reference scope** | Each item has its own acceptance evidence in §11. Production-scene and target-class qualification is tracked under L15 and is not implied by these completed items. |
-| L15a — camera-source lighting profiles for supported 3D scenes | **P1/P2/P3/P4/P5/P8 implemented; P3 broad visual validation in progress** | P1/P2/P3/P4/P5/P8 activate the enhanced camera-source profile; P6/P7 remain indexed 2D effects. The selected P3 `0x0D2E` frame is visible and exact/camera D3D readbacks match byte-for-byte after the palette-transition correction (§12.97). Full-phase review, scene-art approval, and historical comparison remain open. |
+| L15a — camera-source lighting profiles for supported 3D scenes | **P1/P2/P3/P4/P5/P8 implemented; P3 broad visual validation in progress** | P1/P2/P3/P4/P5/P8 activate the enhanced camera-source profile; P6/P7 remain indexed 2D effects. Five P3 geometry checkpoints have maximum RGB error ≤7/255 and zero pixels above 16/255; selected captures include the exact-equal palette transition and solid-white flash (§§12.97–12.99). Full-phase review, scene-art approval, and historical comparison remain open. |
 | L15b — P3 indexed screen-roll response history | **Implemented; selected composition and palette-transition checkpoints validated** | The bounded palette-recomposable history is integrated and the exact/classic path retains no-op callbacks (§12.80; `7de45d2`, `ecf5b3f`). The uniform-to-nonuniform palette transition preserves the authoritative indexed frame; the unit regression and forced `0x0D2E` event replay verify index and presented D3D parity (§§12.97–12.98). Broader phase coverage and art approval remain open. |
 | L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Current exact and camera-source D3D target readbacks cover five P3 entry/motion/late-phase checkpoints (§12.94); P3/P4 all-white palette frames are recorded in §§12.83-12.84 (`807bb9c`, `9e33247`). These checks explain selected white captures; they do not sign off non-flash scene art or every palette phase. |
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
@@ -4812,6 +4812,12 @@ the documented `cpu_renderer.crosscheck` AVX2/YMM skip and `pal.repro` missing
 OMF-input skip. This validates the current host build, not P3 art quality,
 whole-scene performance, or historical playback parity.
 
+This `0x0C37` discrepancy is historical and was not reproduced in the later
+current-build replay. The camera-source and exact captures in §12.99 both show
+the same gear-like structure; their selected D3D readback differs by a mean
+maximum-channel error of 0.115906/255, with a maximum of 4/255 and no pixels
+above 16/255. Use §12.99 for the current selected-checkpoint comparison.
+
 ### 12.97 P3 uniform-palette transition frame preservation (2026-12-02)
 
 The remaining black `0x0D2E` output came from the camera-source palette-change
@@ -4888,3 +4894,43 @@ This validates the targeted forced transition and its presented output. It
 does not validate all P3 palette phases, provide historical full-scene parity,
 approve scene art, establish endpoint-audible synchronization, or qualify
 performance on representative CPU classes.
+
+### 12.99 P3 current selected-phase visual comparison (2026-12-02)
+
+Fresh Release exact/camera-source event replays selected D3D target images at
+`0x0C02`, `0x0C1E`, `0x0C37`, and `0x0D20`, using the same executable
+(`ef5771a537eac7183cc5511d27bfeb3effd2798b294b3d4d4c0aefc428c006fc`) and
+four workers. Each replay reproduced its own exact capture byte-for-byte,
+aligned every presentation and DAC palette, reached 772–773 expected
+depth-tested camera-source frames, and recorded zero renderer fallbacks. The
+P3 `0x0D2E` readback was also rechecked in normal and forced-transition replays
+(§§12.97–12.98).
+
+The comparison uses the per-pixel maximum absolute RGB-channel delta across
+the 1280×800 presented D3D targets. The current selected geometry checkpoints
+are:
+
+| ModPos | Mean maximum-channel error | Maximum error | Pixels >16/255 | D3D output |
+|---|---:|---:|---:|---|
+| `0x0C02` | 0.153844/255 | 4/255 | 0 | Visible tunnel/gear geometry in both routes |
+| `0x0C1E` | 0.047688/255 | 7/255 | 0 | Visible tunnel geometry in both routes |
+| `0x0C37` | 0.115906/255 | 4/255 | 0 | Gear-like structure is present in both routes; earlier claim that it was absent from exact is superseded |
+| `0x0D20` | 0.088828/255 | 3/255 | 0 | Visible late-motion geometry in both routes |
+| `0x0D2E` | 0/255 | 0/255 | 0 | Exact and camera-source readbacks are byte-identical after palette fallback |
+
+A separate natural white-palette readback at `0x0D3E` was captured during a
+931-presentation P3 replay. Both exact and camera-source D3D outputs were solid
+white and byte-identical (SHA-256
+`f55a98174df0972266a64aec6e512816f4933b8c235e02e4ad75516ad0c5df55`). The
+exact raw capture and event replay matched byte-for-byte over 2,495 ModPos
+reads; sequence and palette mismatches, overruns, and renderer fallbacks were
+all zero. All raw captures and presented targets are retained under the
+ignored `port/build/lighting_l89_p3_composition_0c37/` through
+`lighting_l93_p3_late_phase_white_palette/` directories.
+
+These measurements supersede prior P3 checkpoint deltas when they conflict.
+They establish close image agreement at the selected positions and explain the
+`0x0D3E` white flash; they do not represent every frame or approve the entire
+P3 sequence. Broad-phase art approval, historical full-scene parity,
+endpoint-audible synchronization, and target-class performance qualification
+remain open.
