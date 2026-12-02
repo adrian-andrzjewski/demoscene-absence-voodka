@@ -4171,3 +4171,24 @@ archival file was changed, and no performance improvement is claimed from the
 single live P3 timing sample. L15 remains in progress pending the visual,
 historical-baseline, endpoint-audio, and target-CPU acceptance gates described
 above.
+
+### 12.82 Repository cleanup and final Release All validation (2026-12-02)
+
+The finalization audit found no tracked build output, scratch capture, backup,
+or obsolete source file that was safe to remove. The ignored `port/build/`
+tree remains because it contains the active Release build and P3 capture and
+readback evidence used by the open review gates. The validation run generated
+`port/tools/validate/__pycache__/`; that disposable cache was removed after the
+run. The original source tree, protected read-only mirror, shipped release,
+historical records, and reference captures were left unchanged.
+
+`.\port\build.ps1 -Config Release -Test -TestSuite All` configured with
+Visual Studio 2026 and the repository-vendored NASM, completed the Release
+build, and ran all 204 registered CTest cases: 202 passed, zero failed, and two
+skipped. `cpu_renderer.crosscheck` skipped its AVX2-only checks because AVX2
+was unavailable; `pal.repro` skipped because archival P3/P4/P8 OMF inputs are
+absent. Renderer lighting/history, Reference and enhanced scene checks, exact
+opt-out, timeline, audio/WASAPI, desktop, and D3D11 integration tests passed.
+`git diff --check` passed after the documentation update. This cleanup pass
+does not claim a performance change or close the open L15 visual, historical
+baseline, endpoint-audio, or target-CPU gates.
