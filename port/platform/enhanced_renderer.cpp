@@ -8145,49 +8145,75 @@ private:
             return true;
         }
 
-        constexpr uint16_t kBlackLinear = 0;
-        constexpr uint16_t kWhiteLinear =
-            std::numeric_limits<uint16_t>::max();
-        constexpr uint16_t kBlackTexture[3]{
-            kBlackLinear, kBlackLinear, kBlackLinear};
-        constexpr uint16_t kWhiteTexture[3]{
-            kWhiteLinear, kWhiteLinear, kWhiteLinear};
-        LightingHdrSample blackResponse{};
-        LightingHdrSample whiteResponse{};
-        ++evaluations;
-        if (!evaluateLightingRadiance(
-                primitive, tileIndex, pixelIndex, q, weights, kBlackTexture,
-                blackResponse))
-            return false;
-        ++evaluations;
-        if (!evaluateLightingRadiance(
-                primitive, tileIndex, pixelIndex, q, weights, kWhiteTexture,
-                whiteResponse))
-            return false;
-        for (size_t channel = 0; channel < 3; ++channel) {
-            const double diffuseResponse =
-                static_cast<double>(whiteResponse.radiance[channel]) -
-                blackResponse.radiance[channel];
-            if (!std::isfinite(diffuseResponse) || diffuseResponse < 0.0)
+        if (responseOutput) {
+            /* The P3 history path already asks the BRDF to return its
+             * palette-independent and diffuse-per-albedo terms. Use those
+             * terms from the actual albedo evaluation instead of evaluating
+             * the same surface twice with black and white textures. */
+            lightingMath::PaletteLightingResponse paletteResponse{};
+            ++evaluations;
+            if (!evaluateLightingRadiance(
+                    primitive, tileIndex, pixelIndex, q, weights,
+                    textureLinearQ16, output, &paletteResponse))
                 return false;
-            cache.baseIndependentRadiance[channel] =
-                blackResponse.radiance[channel];
-            cache.diffuseResponse[channel] =
-                static_cast<float>(diffuseResponse);
-            if (responseOutput) {
+            for (size_t channel = 0; channel < 3; ++channel) {
+                const double baseIndependent =
+                    paletteResponse.base_independent[channel];
+                const double diffuseResponse =
+                    paletteResponse.diffuse_per_palette_albedo[channel];
+                if (!std::isfinite(baseIndependent) ||
+                    !std::isfinite(diffuseResponse) ||
+                    baseIndependent < 0.0 || diffuseResponse < 0.0)
+                    return false;
+                cache.baseIndependentRadiance[channel] =
+                    static_cast<float>(baseIndependent);
+                cache.diffuseResponse[channel] =
+                    static_cast<float>(diffuseResponse);
                 responseOutput->base_independent[channel] =
-                    blackResponse.radiance[channel];
+                    static_cast<float>(baseIndependent);
                 responseOutput->diffuse_per_palette_albedo[channel] =
                     static_cast<float>(diffuseResponse);
             }
-            const double albedo = textureLinearQ16[channel] /
-                static_cast<double>(kWhiteLinear);
-            const double radiance = blackResponse.radiance[channel] +
-                diffuseResponse * albedo;
-            if (!std::isfinite(radiance) || radiance < 0.0 ||
-                radiance > std::numeric_limits<float>::max())
+            responseOutput->generation = lightingSampleGeneration_;
+        } else {
+            constexpr uint16_t kBlackLinear = 0;
+            constexpr uint16_t kWhiteLinear =
+                std::numeric_limits<uint16_t>::max();
+            constexpr uint16_t kBlackTexture[3]{
+                kBlackLinear, kBlackLinear, kBlackLinear};
+            constexpr uint16_t kWhiteTexture[3]{
+                kWhiteLinear, kWhiteLinear, kWhiteLinear};
+            LightingHdrSample blackResponse{};
+            LightingHdrSample whiteResponse{};
+            ++evaluations;
+            if (!evaluateLightingRadiance(
+                    primitive, tileIndex, pixelIndex, q, weights,
+                    kBlackTexture, blackResponse))
                 return false;
-            output.radiance[channel] = static_cast<float>(radiance);
+            ++evaluations;
+            if (!evaluateLightingRadiance(
+                    primitive, tileIndex, pixelIndex, q, weights,
+                    kWhiteTexture, whiteResponse))
+                return false;
+            for (size_t channel = 0; channel < 3; ++channel) {
+                const double diffuseResponse =
+                    static_cast<double>(whiteResponse.radiance[channel]) -
+                    blackResponse.radiance[channel];
+                if (!std::isfinite(diffuseResponse) || diffuseResponse < 0.0)
+                    return false;
+                cache.baseIndependentRadiance[channel] =
+                    blackResponse.radiance[channel];
+                cache.diffuseResponse[channel] =
+                    static_cast<float>(diffuseResponse);
+                const double albedo = textureLinearQ16[channel] /
+                    static_cast<double>(kWhiteLinear);
+                const double radiance = blackResponse.radiance[channel] +
+                    diffuseResponse * albedo;
+                if (!std::isfinite(radiance) || radiance < 0.0 ||
+                    radiance > std::numeric_limits<float>::max())
+                    return false;
+                output.radiance[channel] = static_cast<float>(radiance);
+            }
         }
         cache.lightingAttributeIndex = primitive.lightingAttributeIndex;
         cache.generation = lightingSampleGeneration_;
