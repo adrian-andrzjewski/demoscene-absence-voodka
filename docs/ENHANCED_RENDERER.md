@@ -337,14 +337,17 @@ geometry. Broader art and palette-phase approval remain open. Implementation
 and current evidence are recorded in
 [`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.80](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1280-p3-camera-source-screen-roll-lighting-history-integration-2026-12-02).
 
-**Current P3 limitation:** The ring-target lifecycle correction does not
-resolve every late-phase black output. A current event-trace replay reports
-depth-tested geometry and shaded samples at ModPos `0x0D2E`, but its
-camera-source CPU RGBA and D3D readbacks are entirely black. Treat P3 lighting
-composition as under investigation; earlier nonblack checkpoint images are
-historical and do not close this gate. The exact renderer remains the
-compatibility reference. See
-[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.94](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1294-p3-rolling-ring-target-correction-and-current-visual-checkpoints-2026-12-02).
+**Current P3 validation:** The late-phase black output at ModPos `0x0D2E` was
+caused by loss of the indexed source frame when a uniform palette invalidated
+the camera-source frame. The renderer now snapshots and restores the current
+indexed image; a regression test changes from uniform back to nonuniform
+palette without redrawing and verifies both indexed and RGBA output. A fresh
+P3 event replay produced a visible CPU RGBA sample, and the selected 1280×800
+exact and camera-source D3D readbacks are byte-identical (SHA-256
+`f55410fb6e95ade52f4220498f84cde7fac1df85d283668413e2d9f2f3460cfa`). Full
+phase review, scene-art approval, historical comparison, endpoint-audible
+synchronization, and representative-CPU performance remain open. See
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.97](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1297-p3-uniform-palette-transition-frame-preservation-2026-12-02).
 
 The P3 mapping correction and current visual checkpoint through ModPos
 `0x0D10`, plus the corrected-build live endpoint evidence, are recorded in

@@ -2117,6 +2117,8 @@ bool testP2ProductionLightingProfileRouting() {
         surface.worker.get(), &cameraTriangle, &cameraMaterial,
         &cameraTriangleInput);
     frameReset.end();
+    const std::vector<uint8_t> indexedBeforeUniformPalette =
+        surface.logicalPixels();
     g_palette.fill(63);
     const uint32_t changedPalettePresentationRoute =
         vk_enhanced_prepare_present_frame_v1(
@@ -2129,17 +2131,42 @@ bool testP2ProductionLightingProfileRouting() {
     if (!check(changedPalettePresentationRoute ==
                        VK_ENHANCED_PRESENTATION_COMPATIBILITY &&
                    !changedPaletteHasRgba && g_exactFallbackCalls == 0 &&
-                   surface.at(0, 0) == 0 && surface.at(1, 0) == 0 &&
-                   std::all_of(resolvedUniformPalette.begin(),
-                               resolvedUniformPalette.end(),
-                               [](uint8_t index) { return index == 0; }) &&
+                   resolvedUniformPalette == indexedBeforeUniformPalette &&
                    surface.guardsIntact(),
                "camera-source late-palette indexed fallback",
-               "a uniform palette transition did not resolve every indexed pixel to one index")) {
+               "a uniform palette transition did not preserve the indexed frame")) {
         setGrayPalette();
         return false;
     }
     setGrayPalette();
+    const uint32_t restoredPalettePresentationRoute =
+        vk_enhanced_prepare_present_frame_v1(
+            surface.pixels, kPitch, g_palette.data(), nullptr);
+    VoodkaEnhancedRgbaFrameV1 restoredPaletteRgba{};
+    const bool restoredPaletteHasRgba =
+        vk_enhanced_take_rgba_frame(&restoredPaletteRgba) != 0;
+    const std::vector<uint8_t> restoredIndexedFrame =
+        surface.logicalPixels();
+    const uint8_t expectedRestoredChannel =
+        expandPaletteChannel(
+            g_palette[indexedBeforeUniformPalette.front() * 3u]);
+    const bool restoredPaletteKeepsBase =
+        restoredPaletteRgba.pixels &&
+        restoredPaletteRgba.pixels[0] == expectedRestoredChannel &&
+        restoredPaletteRgba.pixels[1] ==
+            expandPaletteChannel(
+                g_palette[indexedBeforeUniformPalette.front() * 3u + 1u]) &&
+        restoredPaletteRgba.pixels[2] ==
+            expandPaletteChannel(
+                g_palette[indexedBeforeUniformPalette.front() * 3u + 2u]) &&
+        restoredIndexedFrame == indexedBeforeUniformPalette;
+    if (!check(restoredPalettePresentationRoute ==
+                       VK_ENHANCED_PRESENTATION_COMPATIBILITY &&
+                   restoredPaletteHasRgba && restoredPaletteKeepsBase &&
+                   surface.guardsIntact(),
+               "camera-source palette restoration",
+               "the prior indexed frame was lost when the palette became nonuniform again"))
+        return false;
 
     for (uint32_t y = 0; y < kHeight; ++y)
         std::fill_n(surface.pixels + static_cast<size_t>(y) * kPitch,

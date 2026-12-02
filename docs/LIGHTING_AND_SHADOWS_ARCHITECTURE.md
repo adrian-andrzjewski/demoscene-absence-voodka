@@ -25,9 +25,9 @@
 
 **Latest P3 indexed-base correction:** Current Release P3 exact/camera-source replay reaches `0x0D3E` with matching exact-control ModPos/audio endpoints and no fallback or audio underrun in three paced runs. Median presentation p99 was 15.600 ms and median new-renderer interval p99 was 15.605 ms, but one run had a 25.055 ms new-renderer p99 outlier; only one CPU has been measured. Refreshed presented-target comparisons at `0x0C02`, `0x0C1E`, `0x0C37`, and `0x0D20` have mean max-channel errors of 0.0789–0.1393/255, maximum errors of 4–8/255, and no pixels above 16/255. These replace stale pre-composition screenshots; broad phase coverage and scene-art approval remain open. See §§12.90–12.92.
 
-**Status note:** The preceding P3 timing and image deltas predate the rolling-ring target correction. See §12.94 for current images and updated exact/camera deltas.
+**Status note:** The earlier black `0x0D2E` P3 readback was caused by indexed-frame loss across a uniform-to-nonuniform palette transition. The renderer now preserves the indexed frame through that transition. A fresh exact/camera replay and byte-identical D3D readback are recorded in §12.97; the historical black capture remains documented in §12.94.
 
-**Latest P3 renderer correction:** The P3 enhanced path now restores exact face rasterization to the `scr_tab[0]` rolling-ring head after enhanced-frame setup temporarily redirects the target to the backbuffer, then restores the outer target after the faces. This corrects the target lifecycle. A current post-change capture still has an all-black camera-source readback at `0x0D2E`, despite depth-tested geometry and no renderer fallback; the earlier statement that the black output was fixed is withdrawn. P3 camera-source composition remains blocked on diagnosing this lighting/output defect. See §12.94.
+**Latest P3 renderer corrections:** The P3 enhanced path restores exact face rasterization to the `scr_tab[0]` rolling-ring head after enhanced-frame setup temporarily redirects the target to the backbuffer. A second correction preserves the current indexed frame when a uniform palette invalidates a camera-source enhanced frame, preventing index-zero replacement from turning black when a nonuniform palette returns before the next draw. A fresh replay at `0x0D2E` now has visible CPU RGBA output and byte-identical exact/camera D3D target readbacks. Broader phase review, scene-art approval, historical comparison, endpoint-audible sync, and representative-CPU performance remain open. See §§12.94 and 12.97.
 
 ## 0. Current implementation status
 
@@ -86,7 +86,7 @@ behavior and are not evidence of a lighting change.
 |---|---|---:|---|
 | P1 | Full live exact-control match through `0x0400` | 1,452 lit live frames | Endpoint metadata/audio matched the exact control; zero frame gaps, fallbacks, and audio underruns. See §12.42. |
 | P2 | Synchronized `0x0400..0x0502` | 474 | Entry and water-transition replay; full-scene enhanced checkpoints remain open. |
-| P3 | Smooth-normal full live run and full event-trace replay through `0x0D3E`, plus five prior exact/camera target replays and a current `0x0D2E` diagnostic | 787 lit live frames in the earlier full run; 772–774 in prior checkpoint replays; current replay has 772 lit frames | Ring-head target restoration is implemented, but current camera-source CPU/D3D readback at `0x0D2E` is black while the frame reports geometry and shading work. The lighting/output defect is unresolved; prior replay and image measurements do not certify the current output. P3 visual approval, full phase review, and historical image comparison remain open. See §§12.43–12.46 and 12.94. |
+| P3 | Smooth-normal full live run and exact event-trace replay through `0x0D3E`; fresh exact/camera replay with selected `0x0D2E` target readback | 787 lit frames in the earlier full run; latest replay has 773 lit frames | The rolling-ring target and uniform-palette indexed-frame transition fixes are implemented. The latest `0x0D2E` CPU RGBA is visible, and the 1280×800 exact/camera D3D readbacks are byte-identical. Full phase review, scene-art approval, and historical image comparison remain open. See §§12.43–12.46, 12.94, and 12.97. |
 | P4 | Full live exact-control match through `0x133E`; exact event replay plus active sample | 1,759 lit live frames | `0x0E18` shows the faceted sphere; terminal `0x133E` has no new geometry frame after `0x1200`. See §12.42. |
 | P5 | Synchronized `0x1600..0x1620` | 219 of 222 | Main-world entry and water motion replay; mirror and exit checkpoints remain open. |
 | P6 | Entry window | 0 | Indexed 2D effect, as designed; later phase coverage remains open. |
@@ -1169,8 +1169,8 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 |---|---|---|
 | L0-L3 — baselines, source/material audit, contracts, and scalar oracles | **Done** | Acceptance evidence is recorded in the dependency-ordered checklist in §11. |
 | L4-L14 — enhanced lighting, visibility, shadows, materials, indirect light, temporal pilot, and quality control | **Done for the documented synthetic/reference scope** | Each item has its own acceptance evidence in §11. Production-scene and target-class qualification is tracked under L15 and is not implied by these completed items. |
-| L15a — camera-source lighting profiles for supported 3D scenes | **P1/P2/P4/P5/P8 implemented; P3 composition unresolved** | P1/P2/P4/P5/P8 activate the enhanced camera-source profile; P6/P7 remain indexed 2D effects. P3 has smooth-normal camera lighting and indexed screen-roll composition code, but the latest selected `0x0D2E` CPU/D3D output is black. The ring-head target lifecycle fix alone did not resolve it; P3 lighting/output diagnosis and fresh visual validation are required. See §12.94. |
-| L15b — P3 indexed screen-roll response history | **Implemented; P3 composition validation blocked by black output** | The bounded palette-recomposable history is integrated and the exact/classic path retains no-op callbacks (§12.80; `7de45d2`, `ecf5b3f`). A current `0x0D2E` camera-source readback is black despite depth-tested geometry. Revalidate history and palette composition after resolving the P3 output defect; broader phase coverage and art approval remain open. |
+| L15a — camera-source lighting profiles for supported 3D scenes | **P1/P2/P3/P4/P5/P8 implemented; P3 broad visual validation in progress** | P1/P2/P3/P4/P5/P8 activate the enhanced camera-source profile; P6/P7 remain indexed 2D effects. The selected P3 `0x0D2E` frame is visible and exact/camera D3D readbacks match byte-for-byte after the palette-transition correction (§12.97). Full-phase review, scene-art approval, and historical comparison remain open. |
+| L15b — P3 indexed screen-roll response history | **Implemented; selected composition checkpoint validated** | The bounded palette-recomposable history is integrated and the exact/classic path retains no-op callbacks (§12.80; `7de45d2`, `ecf5b3f`). The uniform-to-nonuniform palette transition now preserves the authoritative indexed frame; the unit regression and selected `0x0D2E` readback pass (§12.97). Broader phase coverage and art approval remain open. |
 | L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Current exact and camera-source D3D target readbacks cover five P3 entry/motion/late-phase checkpoints (§12.94); P3/P4 all-white palette frames are recorded in §§12.83-12.84 (`807bb9c`, `9e33247`). These checks explain selected white captures; they do not sign off non-flash scene art or every palette phase. |
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three current-build paced P3 camera-source runs reach the pinned `0x0D3E` boundary and match same-host exact-control ModPos/audio endpoints with zero underruns and fallbacks (§12.91). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
@@ -4811,3 +4811,47 @@ history lookup, the Release All suite reported 202 passed, zero failed, and
 the documented `cpu_renderer.crosscheck` AVX2/YMM skip and `pal.repro` missing
 OMF-input skip. This validates the current host build, not P3 art quality,
 whole-scene performance, or historical playback parity.
+
+### 12.97 P3 uniform-palette transition frame preservation (2026-12-02)
+
+The remaining black `0x0D2E` output came from the camera-source palette-change
+fallback. When a uniform palette invalidated an enhanced frame, the fallback
+filled its indexed snapshot with index zero. If the palette returned to
+nonuniform before another geometry frame, index zero resolved to black. The
+fallback now snapshots the authoritative current indexed framebuffer for both
+uniform and nonuniform palette transitions and restores it without changing
+its contents.
+
+The Release regression test renders a camera-source frame, records its indexed
+pixels, changes to a uniform palette, then returns to a nonuniform palette
+without redrawing. It verifies byte-for-byte indexed preservation and that the
+presented RGBA pixel resolves from the retained index. The Release Unit suite
+passed 107/107 tests. The full Release `All` suite then passed 204/204 tests
+with zero failures; `cpu_renderer.crosscheck` was skipped by the host AVX2/YMM
+feature gate, and `pal.repro` was skipped because the archival OMF inputs are
+absent.
+
+A fresh P3 exact live capture and exact event replay covered `0x0B40..0x0D40`:
+931 presentations, 2,498 ModPos reads, zero replay overruns, and identical raw
+capture/replay SHA-256
+`bbf27ae864a65480b72f85fe35fdeede0b616532d0fb34bfa9abe2d873b61c1f`. The
+camera-source event replay aligned all 931 presentations with the exact
+sequence and palette. At selected ModPos `0x0D2E`, the CPU RGBA and 1280×800
+D3D target captures show the tunnel and ring geometry. Exact and camera-source
+D3D readbacks are byte-identical with SHA-256
+`f55410fb6e95ade52f4220498f84cde7fac1df85d283668413e2d9f2f3460cfa`; all
+1,024,000 RGB pixels contain nonzero color in at least one channel. The
+Reference executable SHA-256 was
+`ef5771a537eac7183cc5511d27bfeb3effd2798b294b3d4d4c0aefc428c006fc`.
+Artifacts are retained under the ignored
+`port/build/lighting_l86_p3_uniform_palette_restore_0d2e/` directory.
+The final cleanup removed the regenerated ignored
+`port/tools/validate/__pycache__/`. A `git clean -ndX` audit then listed only
+`port/build/`; it was retained because it holds the P3 readbacks, raw captures,
+event traces, and test reports used as current review evidence.
+
+This closes the reproduced palette-transition black-frame defect and validates
+the selected `0x0D2E` capture. It does not force the transition through the full
+timeline replay, approve P3 scene art across all phases, establish historical
+full-scene parity, qualify endpoint-audible synchronization, or establish
+performance on representative CPU classes. Those L15 gates remain open.

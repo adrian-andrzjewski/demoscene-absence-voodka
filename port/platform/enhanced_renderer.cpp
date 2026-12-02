@@ -1304,26 +1304,35 @@ public:
             enhancedFrameReady_ = false;
             rgbaFrameReady_ = false;
             bool useIndexedFallbackSnapshot = false;
+            const bool currentFrameIsExactFallbackBase =
+                compatibilityProfile &&
+                (compatibilityProfile->indexed_effect_mask &
+                 VK_RENDER_INDEXED_EFFECT_SCREEN_ROLL) != 0;
+            const auto preserveCurrentIndexedFrame = [this, indexedFrame,
+                                                       rowStride]() {
+                if (!indexedFrame || rowStride < kLogicalWidth ||
+                    indexedFallbackSnapshot_.size() !=
+                        static_cast<size_t>(kLogicalWidth) *
+                            kLogicalHeight)
+                    return false;
+                for (uint32_t y = 0; y < kLogicalHeight; ++y)
+                    std::memcpy(
+                        indexedFallbackSnapshot_.data() +
+                            static_cast<size_t>(y) * kLogicalWidth,
+                        indexedFrame + static_cast<size_t>(y) * rowStride,
+                        kLogicalWidth);
+                return true;
+            };
             if (isUniformPalette(paletteRgb6)) {
-                std::fill(indexedFallbackSnapshot_.begin(),
-                          indexedFallbackSnapshot_.end(), uint8_t{0});
+                if (!preserveCurrentIndexedFrame()) {
+                    retainPendingGenericSprites();
+                    return VK_ENHANCED_PRESENTATION_FALLBACK;
+                }
                 useIndexedFallbackSnapshot = true;
             } else if (!fallback_) {
-                const bool currentFrameIsExactFallbackBase =
-                    compatibilityProfile &&
-                    (compatibilityProfile->indexed_effect_mask &
-                     VK_RENDER_INDEXED_EFFECT_SCREEN_ROLL) != 0;
                 bool replayExactCommands = true;
-                if (currentFrameIsExactFallbackBase && indexedFrame &&
-                    rowStride >= kLogicalWidth &&
-                    indexedFallbackSnapshot_.size() ==
-                        static_cast<size_t>(kLogicalWidth) * kLogicalHeight) {
-                    for (uint32_t y = 0; y < kLogicalHeight; ++y)
-                        std::memcpy(
-                            indexedFallbackSnapshot_.data() +
-                                static_cast<size_t>(y) * kLogicalWidth,
-                            indexedFrame + static_cast<size_t>(y) * rowStride,
-                            kLogicalWidth);
+                if (currentFrameIsExactFallbackBase &&
+                    preserveCurrentIndexedFrame()) {
 #if defined(VOODKA_REFERENCE_BUILD)
                     vk::logPrint(
                         "[render] nonuniform palette uses authoritative current indexed frame\n");
