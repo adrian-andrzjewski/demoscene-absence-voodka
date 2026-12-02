@@ -342,12 +342,14 @@ caused by loss of the indexed source frame when a uniform palette invalidated
 the camera-source frame. The renderer now snapshots and restores the current
 indexed image; a regression test changes from uniform back to nonuniform
 palette without redrawing and verifies both indexed and RGBA output. A fresh
-P3 event replay produced a visible CPU RGBA sample, and the selected 1280×800
-exact and camera-source D3D readbacks are byte-identical (SHA-256
-`f55410fb6e95ade52f4220498f84cde7fac1df85d283668413e2d9f2f3460cfa`). Full
+P3 replay with a forced nonuniform transition at `0x0D2E` preserved the exact
+indexed-frame hash and produced a visible CPU RGBA image. The selected
+1280×800 exact and camera-source D3D readbacks were byte-identical, and the
+replay harness confirmed that result (SHA-256
+`e1c6a226d697e90e923794a52380b524bb80cc36e9fdb59dd14309e2206a208c`). Full
 phase review, scene-art approval, historical comparison, endpoint-audible
 synchronization, and representative-CPU performance remain open. See
-[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.97](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1297-p3-uniform-palette-transition-frame-preservation-2026-12-02).
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §§12.97–12.98](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1297-p3-uniform-palette-transition-frame-preservation-2026-12-02).
 
 The P3 mapping correction and current visual checkpoint through ModPos
 `0x0D10`, plus the corrected-build live endpoint evidence, are recorded in

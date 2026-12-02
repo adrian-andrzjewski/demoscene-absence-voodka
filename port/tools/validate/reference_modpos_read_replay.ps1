@@ -615,6 +615,20 @@ if ($CameraSourceReplay) {
             if (-not $paletteTransitionIndexHashMatched) {
                 throw "$Scene exact fallback index mismatch at ModPos 0x$($paletteTransitionModPos.ToString('X4')): exact=$($exactTransitionRow.index_hash_fnv1a64) camera=$($cameraTransitionRow.index_hash_fnv1a64)"
             }
+            if ($null -ne $readbackTargetModPos -and
+                $readbackTargetModPos -eq $paletteTransitionModPos) {
+                if (-not $presentedReadbackCaptured) {
+                    throw "$Scene forced palette-transition D3D readback is missing at ModPos 0x$($paletteTransitionModPos.ToString('X4'))"
+                }
+                $paletteTransitionPresentedFrameCaptured = $true
+                $paletteTransitionPresentedFrameMatched =
+                    Test-RgbaFrameRangeEqual $exactTargetReadback `
+                        $cameraTargetReadback 0 $targetReadbackWidth `
+                        $targetReadbackHeight
+                if (-not $paletteTransitionPresentedFrameMatched) {
+                    throw "$Scene exact/camera forced-transition D3D frame differs at ModPos 0x$($paletteTransitionModPos.ToString('X4'))"
+                }
+            }
         } elseif ($paletteTransitionRendererRoute -in @(1, 3)) {
             $exactDimensions = [regex]::Match(
                 $captureLog, 'initPresent\([^,]+,([0-9]+),([0-9]+)\)')
