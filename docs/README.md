@@ -48,6 +48,16 @@ holds the reconstruction and validation notes for the active port.
 | [`FLASH_EFFECTS.md`](FLASH_EFFECTS.md) | palette/DAC flash timing |
 | [`RECONSTRUCTION_PLAN.md`](RECONSTRUCTION_PLAN.md) | audit conclusions, decisions, and work ledger |
 
+## Generated validation output
+
+The ignored `port/build/` tree was cleared during repository finalization on
+2026-12-02 after a clean Release All build and test run. Paths to captures and
+reports under `port/build/` in dated validation records are historical output
+locations; those generated files are not currently present. Recreate build and
+validation outputs by following [`BUILDING.md`](BUILDING.md). Shareable
+lighting review images that remain in source control are under
+[`lighting-shadow-captures/`](lighting-shadow-captures/).
+
 ## Historical records
 
 [`history/`](history/) holds superseded migration phases and planning records

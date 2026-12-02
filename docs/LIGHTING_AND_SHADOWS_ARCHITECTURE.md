@@ -3555,28 +3555,32 @@ and stable caster identity; camera-space depth alone does not provide either.
 
 ### 12.65 Repository cleanup and final Release All validation (2026-12-02)
 
-Removed six unreferenced, superseded P2 full-scene retry folders from the
-ignored `port/build/Release/` tree: `p2-lighting-full-scene-live-20261130/`,
+An initial targeted cleanup removed six unreferenced, superseded P2 full-scene
+retry folders from ignored build output: `p2-lighting-full-scene-live-20261130/`,
 `p2-lighting-full-scene-script-20261130/`, and its `r3` through `r6` retries.
-Together they held 1,394,267,551 bytes of raw run outputs. The later P2
-`p2-lighting-live-tuned-*` repeat set, current per-scene event-replay and
-palette-resolved captures, other documentation-cited evidence, and Release
-build products remain available. No tracked source, archive, test fixture, or
-runtime input was removed.
+Together they held 1,394,267,551 bytes of raw run outputs. The final cleanup
+used the guarded `-Clean` option to clear prior output before a fresh build;
+after validation, a target-checked removal deleted the regenerated ignored
+`port/build/` tree, including executables, captures, reports, temporary run
+data, and CMake intermediates. Recreate these outputs with the documented
+build and validation commands. No tracked source, archive, fixture, or runtime
+input was removed.
 
 The L15 summary now distinguishes the earlier full paced P3 run (787 lit
 frames) from the later exact/event/camera-source replay (930 aligned
 presentations, 2,492 ModPos reads, and 772 lit depth-tested frames). These are
 different validation runs and should not be combined into one frame count.
 
-After cleanup and documentation changes, `.\port\build.ps1 -Config Release -Test -TestSuite All` rebuilt Release and passed all 208 registered tests:
-205 passed, three skipped, zero failed. All 88 Integration-labeled checks
-passed. Skips were the AVX2/YMM-gated CPU renderer crosscheck and performance
-tests, plus `pal.repro` because archival P3/P4/P8 OMF inputs are absent. The
-enhanced-renderer performance test duration is test runtime, not a frame-time
-measurement. `git diff --check` also passed. Scene-art approval, historical
-full-scene parity, endpoint-audible synchronization, and target-class timing
-remain open.
+After cleanup, `rtk proxy pwsh -NoLogo -NoProfile -File .\port\build.ps1
+-Config Release -Clean -Test -TestSuite All` completed a fresh Release build and
+the full local matrix: 203 registered tests, 201 passed, two skipped, zero
+failed. All 88 Integration-labeled checks passed. `cpu_renderer.crosscheck`
+skipped because AVX2/YMM is unavailable on this host; `pal.repro` skipped
+because archival P3/P4/P8 OMF inputs are absent. The build emitted existing
+MSVC secure-CRT and aligned-structure warnings. Generated outputs were removed
+again after validation. `git diff --check` passed. Scene-art approval,
+historical full-scene parity, endpoint-audible synchronization, and target
+class timing remain open.
 
 ### 12.66 L15 forced nonuniform full-scene palette transition probe (2026-12-02)
 
@@ -3602,6 +3606,20 @@ before replay was `5be50be1076860a1`. This is a confirmed parity failure,
 not a completed acceptance gate. The P1 probe also failed with the legacy
 transform selected, so scene transform alone does not explain the mismatch.
 
+A later P1 repeat (`lighting-l15-20261202-p1-nonuniform-current-r4`) replayed
+the exact capture deterministically: 1,906 presentations, 5,058 ModPos reads,
+zero replay overruns, and zero exact capture/replay image or palette mismatches.
+At the forced transition, fallback again replayed all 543 eligible commands,
+but its camera-source index hash (`bfcc4bd2bdccdeb8`) still differed from the
+paired exact hash (`dba3442f1daacb4d`). A Reference-only diagnostic fingerprinted
+the one unique fallback texture view and found no texture bytes changed between
+submission and replay. The indexed snapshot changed from
+`c68bf664efa3e525` before the frame's draw commands to
+`786cc9b41f5e18ff` after fallback replay. This rules out mutable texture
+contents as the cause for this run; it does not identify which replay inputs
+or omitted scene operations cause the remaining index mismatch. The diagnostic
+was temporary and has been removed from the working tree.
+
 The just-in-time-snapshot visual samples retain the expected scene backgrounds;
 P1 shows a material color discrepancy and P3 has remaining geometry/detail
 differences. Route and eligible-command telemetry prove fallback selection and
@@ -3615,12 +3633,7 @@ earlier P3 attempts are retained as debugging history. Do not mark the forced
 nonuniform full-scene parity gate complete until these comparisons pass or a
 documented compatibility contract establishes a narrower valid comparison.
 
-After restoring the frame-start snapshot behavior and retaining the
-Reference-only probe, Release All rebuilt and passed all 208 registered tests:
-205 passed, three skipped, zero failed. All 88 Integration-labeled checks
-passed. The skips were the AVX2/YMM-gated CPU renderer crosscheck and
-performance tests, plus `pal.repro` because archival P3/P4/P8 OMF inputs are
-absent. The enhanced-renderer performance test took 120.18 seconds of test
-runtime; that duration is not a frame-time result. The failed full-scene hash
-comparisons above are separate visual/parity gates and are not covered by the
-Release All suite.
+The production exact-kernel fixture still passes with frame-start snapshot
+behavior, but the full-scene hash mismatch is outside that fixture's coverage.
+The latest clean Release All result is recorded in §12.65; neither that suite
+nor the kernel fixture validates the forced nonuniform full-scene parity gate.
