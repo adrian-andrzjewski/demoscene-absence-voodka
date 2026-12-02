@@ -147,6 +147,10 @@ static bool g_recModPosWindow = false;
 static uint32_t g_recModPosFirst = 0;
 static uint32_t g_recModPosLast = 0xffffu;
 static bool g_recStopAfterLast = false;
+static bool g_diagPaletteTransitionArmed = false;
+static bool g_diagPaletteTransitionPendingPresentation = false;
+static uint32_t g_diagPaletteTransitionModPos = 0;
+static uint64_t g_diagPaletteIndexHashBeforeTransition = 0;
 #endif
 
 // ---- presentation readback diagnostic --------------------------------------
@@ -421,6 +425,14 @@ void recSetModPosWindow(uint32_t enabled, uint32_t first, uint32_t last,
     if (g_recStopAfterLast)
         logPrint("[rec] exit after leaving the ModPos window\n");
 }
+
+void diagSetNonuniformPaletteTransition(uint32_t modpos) {
+    g_diagPaletteTransitionModPos = modpos;
+    g_diagPaletteTransitionArmed = true;
+    g_diagPaletteTransitionPendingPresentation = false;
+    logPrint("[diag] armed nonuniform palette transition at ModPos 0x%04x\n",
+             modpos);
+}
 #endif
 void recClose() {
 #if defined(VOODKA_REFERENCE_BUILD)
@@ -672,6 +684,27 @@ void presentFrame() {
     const VoodkaRenderIndexedCompatibilityProfileV1* indexedProfile =
         vk_render_get_indexed_compatibility_profile_v1(
             vk_render_active_scene_id);
+    if (g_diagPaletteTransitionArmed &&
+        currentFrameModPos() == g_diagPaletteTransitionModPos) {
+        constexpr uint8_t kDacMaximumValue = 63;
+        constexpr size_t kFirstPaletteEntry = 0;
+        constexpr size_t kLastPaletteEntry = 255;
+        constexpr size_t kPaletteComponents = 3;
+        const size_t firstOffset = kFirstPaletteEntry * kPaletteComponents;
+        const size_t lastOffset = kLastPaletteEntry * kPaletteComponents;
+        g_pal[firstOffset + 0] = 0;
+        g_pal[firstOffset + 1] = 0;
+        g_pal[firstOffset + 2] = 0;
+        g_pal[lastOffset + 0] = kDacMaximumValue;
+        g_pal[lastOffset + 1] = kDacMaximumValue;
+        g_pal[lastOffset + 2] = kDacMaximumValue;
+        g_diagPaletteTransitionArmed = false;
+        g_diagPaletteTransitionPendingPresentation = true;
+        g_diagPaletteIndexHashBeforeTransition =
+            fnv1a64(frame, kFramebufferBytes);
+        logPrint("[diag] applied nonuniform DAC palette transition at ModPos 0x%04x\n",
+                 g_diagPaletteTransitionModPos);
+    }
     static uint32_t lastReportedCompatibilityScene = 0;
     if (indexedProfile && lastReportedCompatibilityScene !=
                               indexedProfile->scene_id) {
@@ -682,6 +715,16 @@ void presentFrame() {
     }
     const uint32_t enhancedRoute = vk_enhanced_prepare_present_frame_v1(
         frame, kScreenW, g_pal, indexedProfile);
+    if (g_diagPaletteTransitionPendingPresentation) {
+        logPrint("[diag] palette-transition renderer route=%u "
+                 "index-hash-before=%016llx index-hash-after=%016llx\n",
+                 enhancedRoute,
+                 static_cast<unsigned long long>(
+                     g_diagPaletteIndexHashBeforeTransition),
+                 static_cast<unsigned long long>(
+                     fnv1a64(frame, kFramebufferBytes)));
+        g_diagPaletteTransitionPendingPresentation = false;
+    }
     switch (enhancedRoute) {
     case VK_ENHANCED_PRESENTATION_GEOMETRY:
         ++g_enhancedGeometryPresentFrames;

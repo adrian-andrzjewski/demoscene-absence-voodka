@@ -311,6 +311,19 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             recordStopAfterLast = recordModPosWindow &&
                 cmd.find("--record-exit-through-modpos") != std::string::npos;
         }
+        const std::string diagnosticPaletteTransitionToken =
+            optionValue("--diag-nonuniform-palette-modpos");
+        if (!diagnosticPaletteTransitionToken.empty()) {
+            uint32_t diagnosticPaletteTransitionModPos = 0;
+            if (!parseRendererNumber(
+                    "--diag-nonuniform-palette-modpos", 0, 0xffffu,
+                    diagnosticPaletteTransitionModPos)) {
+                vk::logPrint("[app] invalid --diag-nonuniform-palette-modpos value\n");
+                return 2;
+            }
+            vk::diagSetNonuniformPaletteTransition(
+                diagnosticPaletteTransitionModPos);
+        }
         if (replayTimelinePath) {
             vk::logPrint("[timeline] replay input '%s'\n", replayTimelinePath);
             if (replayTimelineFast)

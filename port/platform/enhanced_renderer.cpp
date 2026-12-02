@@ -6699,8 +6699,26 @@ private:
         frame_->flags &= ~VK_RENDER_FLAG_ENHANCED_ACTIVE;
         worker_->frame = frame_;
         backbuffer_ = indexedFallbackSnapshot_.data();
-        for (const Command& command : commands_)
+        uint64_t eligibleCommands = 0;
+        for (const Command& command : commands_) {
+            if (command.kind == PrimitiveKind::Triangle) {
+                if ((command.exactTriangle.flags & 1u) != 0)
+                    ++eligibleCommands;
+            } else {
+                const int32_t x = command.pointScreen[0];
+                const int32_t y = command.pointScreen[1];
+                if (x >= 0 && x < static_cast<int32_t>(frame_->width) &&
+                    y >= 0 && y < static_cast<int32_t>(frame_->height))
+                    ++eligibleCommands;
+            }
             drawExact(command);
+        }
+#if defined(VOODKA_REFERENCE_BUILD)
+        vk::logPrint("[render] nonuniform palette exact replay commands=%llu "
+                     "eligible=%llu\n",
+                     static_cast<unsigned long long>(commands_.size()),
+                     static_cast<unsigned long long>(eligibleCommands));
+#endif
         frame_->backbuffer = savedBackbuffer;
         frame_->current_target = savedCurrentTarget;
         frame_->pitch = savedPitch;

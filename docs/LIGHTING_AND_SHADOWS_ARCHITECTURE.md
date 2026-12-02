@@ -3577,3 +3577,50 @@ enhanced-renderer performance test duration is test runtime, not a frame-time
 measurement. `git diff --check` also passed. Scene-art approval, historical
 full-scene parity, endpoint-audible synchronization, and target-class timing
 remain open.
+
+### 12.66 L15 forced nonuniform full-scene palette transition probe (2026-12-02)
+
+The Reference-only `--diag-nonuniform-palette-modpos=0xNNNN` option and
+`reference_modpos_read_replay.ps1 -NonuniformPaletteTransitionModPos` force a
+nonuniform DAC palette at a selected presentation and require the
+camera-source path to enter the exact-compatibility fallback. The option is
+compiled only into the Reference executable; the shipped exact renderer has
+no such diagnostic path. A just-in-time indexed snapshot was tested to retain
+the latest scene background, then reverted because the enhanced pass had
+already rewritten the indexed target by presentation and the production
+kernel unit parity fixture failed. The current renderer retains its
+frame-start snapshot and passes that fixture; the live-scene background gap
+therefore remains unresolved.
+
+The bounded P1 run at `0x0200` and full-scene P3 run at `0x0C37` both reached
+compatibility route 2 and replayed all eligible commands (543/543 for P1;
+317/317 triangles for P3), but neither produced an indexed frame equal to its
+paired exact capture. P1 camera/exact FNV-1a index hashes were
+`37fd5823f39af14a` / `dba3442f1daacb4d`; P3 hashes were
+`f0d799255bf3a16d` / `1da4b3838925cd7c`. The P3 route's source index hash
+before replay was `5be50be1076860a1`. This is a confirmed parity failure,
+not a completed acceptance gate. The P1 probe also failed with the legacy
+transform selected, so scene transform alone does not explain the mismatch.
+
+The just-in-time-snapshot visual samples retain the expected scene backgrounds;
+P1 shows a material color discrepancy and P3 has remaining geometry/detail
+differences. Route and eligible-command telemetry prove fallback selection and
+replay coverage, not equivalent callback inputs or outputs. The mismatch source
+remains unresolved. The harness deliberately returns failure on the hash
+mismatch. Evidence is
+retained in the ignored
+`port/build/lighting-l15-20261202-p1-nonuniform-fullscene-r1/` and
+`port/build/lighting-l15-20261202-p3-nonuniform-fullscene-r3/` directories;
+earlier P3 attempts are retained as debugging history. Do not mark the forced
+nonuniform full-scene parity gate complete until these comparisons pass or a
+documented compatibility contract establishes a narrower valid comparison.
+
+After restoring the frame-start snapshot behavior and retaining the
+Reference-only probe, Release All rebuilt and passed all 208 registered tests:
+205 passed, three skipped, zero failed. All 88 Integration-labeled checks
+passed. The skips were the AVX2/YMM-gated CPU renderer crosscheck and
+performance tests, plus `pal.repro` because archival P3/P4/P8 OMF inputs are
+absent. The enhanced-renderer performance test took 120.18 seconds of test
+runtime; that duration is not a frame-time result. The failed full-scene hash
+comparisons above are separate visual/parity gates and are not covered by the
+Release All suite.

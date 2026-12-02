@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$OutputDirectory,
     [switch]$CameraSourceReplay,
+    [string]$NonuniformPaletteTransitionModPos,
     [ValidateRange(1, 8)]
     [int]$Workers = 4,
     [ValidateRange(60, 600)]
@@ -70,6 +71,10 @@ $Executable = (Resolve-Path -LiteralPath $Executable).Path
 if ($CameraSourceReplay -and $Scene -notin @("P1", "P2", "P3", "P4", "P5", "P8")) {
     throw "The camera-source lighting profile supports P1, P2, P3, P4, P5, and P8; $Scene has no mesh lighting adapter"
 }
+if (-not [string]::IsNullOrWhiteSpace($NonuniformPaletteTransitionModPos) -and
+    (-not $CameraSourceReplay -or $Scene -notin @("P1", "P3", "P4", "P8"))) {
+    throw "Forced nonuniform palette replay requires camera-source replay for P1, P3, P4, or P8"
+}
 
 $sceneId = [int]$Scene.Substring(1)
 $catalogPath = Join-Path $repoRoot "port\demo\voodka\timeline\scene_catalog.def"
@@ -90,6 +95,22 @@ $sceneSlugMatch = [regex]::Match($catalogLine, '^VK_SCENE\([^,]+,\s*\d+,\s*"([^"
 $sceneSlug = $sceneSlugMatch.Groups[1].Value
 $startModPos = [Convert]::ToUInt32($catalogMatch.Groups[1].Value.Substring(2), 16)
 $endModPos = [Convert]::ToUInt32($catalogMatch.Groups[2].Value.Substring(2), 16)
+$paletteTransitionArguments = @()
+$paletteTransitionModPos = $null
+if (-not [string]::IsNullOrWhiteSpace($NonuniformPaletteTransitionModPos)) {
+    $transitionToken = $NonuniformPaletteTransitionModPos.Trim()
+    if ($transitionToken -notmatch '^0x[0-9A-Fa-f]{1,4}$') {
+        throw "Palette transition ModPos must use 0x-prefixed 16-bit hexadecimal: $transitionToken"
+    }
+    $paletteTransitionModPos = [Convert]::ToUInt32($transitionToken.Substring(2), 16)
+    if ($paletteTransitionModPos -lt $startModPos -or
+        $paletteTransitionModPos -gt $endModPos) {
+        throw "Palette transition ModPos is outside the $Scene scene window"
+    }
+    $paletteTransitionArguments = @(
+        ("--diag-nonuniform-palette-modpos=0x{0:X4}" -f $paletteTransitionModPos)
+    )
+}
 
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $OutputDirectory) {
@@ -156,10 +177,11 @@ function Invoke-ReferenceCapture(
     return Get-Content -LiteralPath $savedLog -Raw
 }
 
-$captureLog = Invoke-ReferenceCapture $captureDirectory @(
+$captureArguments = @(
     "--timeline", $timelinePath,
     "--timeline-modpos-reads", $modPosReadTracePath
-) "live-capture"
+) + $paletteTransitionArguments
+$captureLog = Invoke-ReferenceCapture $captureDirectory $captureArguments "live-capture"
 if ($captureLog -notmatch '\[app\] renderer=exact' -or
     $captureLog -notmatch '\[timeline\] ModPos read trace recorded=([0-9]+) overflow=0 valid=1') {
     throw "Live capture did not select exact mode or complete its ModPos read trace"
@@ -169,12 +191,13 @@ if ($capturedModPosReadCount -eq 0) {
     throw "Live capture recorded no ModPos reads"
 }
 
-$replayLog = Invoke-ReferenceCapture $replayDirectory @(
+$replayArguments = @(
     "--timeline-replay", $timelinePath,
     "--timeline-replay-fast",
     "--timeline-replay-modpos-reads", $modPosReadTracePath,
     "--timeline", (Join-Path $replayDirectory "timeline.txt")
-) "event-replay"
+) + $paletteTransitionArguments
+$replayLog = Invoke-ReferenceCapture $replayDirectory $replayArguments "event-replay"
 if ($replayLog -notmatch '\[timeline\] ModPos read replay consumed=([0-9]+) expected=([0-9]+) overruns=([0-9]+) valid=1') {
     throw "Event replay did not consume the captured ModPos read trace exactly"
 }
@@ -233,6 +256,9 @@ $summary = [ordered]@{
     replay_raw_sha256 = $replayRawHash
     raw_capture_replay_match = $captureRawHash -eq $replayRawHash
     executable_sha256 = Get-Sha256Hex -LiteralPath $Executable
+    forced_nonuniform_palette_transition_modpos = if ($null -ne $paletteTransitionModPos) {
+        "0x$($paletteTransitionModPos.ToString('X4'))"
+    } else { $null }
 }
 $summaryPath = Join-Path $OutputDirectory "replay-summary.json"
 $summary | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $summaryPath -Encoding utf8
@@ -246,7 +272,7 @@ if ($CameraSourceReplay) {
     $cameraSourceDirectory = Join-Path $OutputDirectory "camera-source"
     New-Item -ItemType Directory -Path $cameraSourceDirectory | Out-Null
     $cameraSourceTimelinePath = Join-Path $cameraSourceDirectory "timeline.txt"
-    $cameraSourceLog = Invoke-ReferenceCapture $cameraSourceDirectory @(
+    $cameraSourceArguments = @(
         "--timeline-replay", $timelinePath,
         "--timeline-replay-fast",
         "--timeline-replay-modpos-reads", $modPosReadTracePath,
@@ -260,7 +286,9 @@ if ($CameraSourceReplay) {
         ("--enhanced-workers={0}" -f $Workers),
         "--lighting-profile=camera-source-preview",
         "--diag", $cameraSourceDirectory
-    ) "camera-source-event-replay" "enhanced"
+    ) + $paletteTransitionArguments
+    $cameraSourceLog = Invoke-ReferenceCapture $cameraSourceDirectory `
+        $cameraSourceArguments "camera-source-event-replay" "enhanced"
 
     if ($cameraSourceLog -notmatch '\[app\] renderer=enhanced' -or
         $cameraSourceLog -notmatch '\[lighting\] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point') {
@@ -322,6 +350,35 @@ if ($CameraSourceReplay) {
     }
     if ($paletteByteMismatches -ne 0) {
         throw "$Scene exact/camera-source DAC palettes differ on $paletteByteMismatches presentations"
+    }
+
+    $paletteTransitionPresentationIndex = -1
+    $paletteTransitionIndexHashMatched = $false
+    if ($null -ne $paletteTransitionModPos) {
+        $transitionLogPattern = '\[diag\] applied nonuniform DAC palette transition at ModPos 0x{0:X4}' -f $paletteTransitionModPos
+        if ($cameraSourceLog -notmatch $transitionLogPattern -or
+            $cameraSourceLog -notmatch '\[diag\] palette-transition renderer route=2') {
+            throw "$Scene camera-source replay did not apply the requested nonuniform transition through the compatibility route"
+        }
+        for ($index = 0; $index -lt $captureRows.Count; $index++) {
+            if ([uint32]$captureRows[$index].modpos -eq $paletteTransitionModPos) {
+                $paletteTransitionPresentationIndex = $index
+                break
+            }
+        }
+        if ($paletteTransitionPresentationIndex -lt 0) {
+            throw "$Scene exact capture did not present at the requested palette transition ModPos"
+        }
+        $exactTransitionRow = $captureRows[$paletteTransitionPresentationIndex]
+        $cameraTransitionRow = $cameraRows[$paletteTransitionPresentationIndex]
+        $paletteTransitionIndexHashMatched =
+            $exactTransitionRow.index_hash_fnv1a64 -ceq
+            $cameraTransitionRow.index_hash_fnv1a64
+        if (-not $paletteTransitionIndexHashMatched -or
+            $exactTransitionRow.palette_hash_fnv1a64 -cne
+                $cameraTransitionRow.palette_hash_fnv1a64) {
+            throw "$Scene exact fallback index mismatch at ModPos 0x$($paletteTransitionModPos.ToString('X4')): exact=$($exactTransitionRow.index_hash_fnv1a64) camera=$($cameraTransitionRow.index_hash_fnv1a64)"
+        }
     }
 
     $alignedPresentations = 0
@@ -479,6 +536,13 @@ if ($CameraSourceReplay) {
         replay_overruns = $cameraReplayOverruns
         lit_renderer_frames = $cameraLitFrames
         renderer_fallback_frames = $cameraFallbackFrames
+        forced_nonuniform_palette_transition_modpos = if ($null -ne $paletteTransitionModPos) {
+            "0x$($paletteTransitionModPos.ToString('X4'))"
+        } else { $null }
+        forced_nonuniform_palette_transition_present_index = if ($paletteTransitionPresentationIndex -ge 0) {
+            $paletteTransitionPresentationIndex
+        } else { $null }
+        forced_nonuniform_palette_transition_index_hash_match = $paletteTransitionIndexHashMatched
         depth_tested_renderer_frames = $cameraDepthTestedFrames
         renderer_frames_without_active_depth = $cameraDepthMissingFrames
         aligned_tail_images = $imagePairs.Count
