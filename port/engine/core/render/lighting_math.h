@@ -99,6 +99,18 @@ MathResult evaluateCookTorranceGgxPreparedDielectricResponseCoAligned(
     const PreparedGgxMaterial& material, Vec3d normal,
     UnitVec3d unitLightAndViewDirection, DielectricGgxResponse& output,
     double* normalLightCosine = nullptr) noexcept;
+/* Fused form for shading: returns the current BRDF and the same exact
+ * recolorable response terms from one evaluation. */
+MathResult evaluateCookTorranceGgxPreparedDielectricResponseWithAlbedo(
+    const PreparedGgxMaterial& material, const Rgbd& baseColorLinear,
+    Vec3d normal, UnitVec3d unitLightDirection, Vec3d viewDirection,
+    Rgbd& brdfOutput, DielectricGgxResponse& responseOutput,
+    double* normalLightCosine = nullptr) noexcept;
+MathResult evaluateCookTorranceGgxPreparedDielectricResponseWithAlbedoCoAligned(
+    const PreparedGgxMaterial& material, const Rgbd& baseColorLinear,
+    Vec3d normal, UnitVec3d unitLightAndViewDirection, Rgbd& brdfOutput,
+    DielectricGgxResponse& responseOutput,
+    double* normalLightCosine = nullptr) noexcept;
 
 /* Point/spot geometry term in inverse square meters. Zero range disables the
  * smooth range window. A nonzero range uses max(1-(d/r)^4,0)^2. */

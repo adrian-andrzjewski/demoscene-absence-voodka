@@ -310,6 +310,12 @@ void testPreparedDielectricGgxResponse() {
                             CHECK(evaluateCookTorranceGgxPrepared(
                                       prepared, albedo, normal, light, view,
                                       direct) == MathResult::Success);
+                            Rgbd fused{};
+                            DielectricGgxResponse fusedResponse{};
+                            CHECK(evaluateCookTorranceGgxPreparedDielectricResponseWithAlbedo(
+                                      prepared, albedo, normal, light, view,
+                                      fused, fusedResponse) ==
+                                  MathResult::Success);
                             const Rgbd recomposed{
                                 response.base_independent.r +
                                     response.diffuse_per_unit_albedo.r *
@@ -323,7 +329,22 @@ void testPreparedDielectricGgxResponse() {
                             for (const auto& channel : {
                                      std::pair{recomposed.r, direct.r},
                                      std::pair{recomposed.g, direct.g},
-                                     std::pair{recomposed.b, direct.b}}) {
+                                     std::pair{recomposed.b, direct.b},
+                                     std::pair{fused.r, direct.r},
+                                     std::pair{fused.g, direct.g},
+                                     std::pair{fused.b, direct.b},
+                                     std::pair{fusedResponse.base_independent.r,
+                                               response.base_independent.r},
+                                     std::pair{fusedResponse.base_independent.g,
+                                               response.base_independent.g},
+                                     std::pair{fusedResponse.base_independent.b,
+                                               response.base_independent.b},
+                                     std::pair{fusedResponse.diffuse_per_unit_albedo.r,
+                                               response.diffuse_per_unit_albedo.r},
+                                     std::pair{fusedResponse.diffuse_per_unit_albedo.g,
+                                               response.diffuse_per_unit_albedo.g},
+                                     std::pair{fusedResponse.diffuse_per_unit_albedo.b,
+                                               response.diffuse_per_unit_albedo.b}}) {
                                 maximumAbsoluteError = std::max(
                                     maximumAbsoluteError,
                                     std::abs(channel.first - channel.second));
@@ -345,6 +366,11 @@ void testPreparedDielectricGgxResponse() {
                         CHECK(evaluateCookTorranceGgxPreparedCoAligned(
                                   prepared, albedo, normal, direction,
                                   direct) == MathResult::Success);
+                        Rgbd fused{};
+                        DielectricGgxResponse fusedResponse{};
+                        CHECK(evaluateCookTorranceGgxPreparedDielectricResponseWithAlbedoCoAligned(
+                                  prepared, albedo, normal, direction, fused,
+                                  fusedResponse) == MathResult::Success);
                         const Rgbd recomposed{
                             response.base_independent.r +
                                 response.diffuse_per_unit_albedo.r * albedo.r,
@@ -355,7 +381,22 @@ void testPreparedDielectricGgxResponse() {
                         for (const auto& channel : {
                                  std::pair{recomposed.r, direct.r},
                                  std::pair{recomposed.g, direct.g},
-                                 std::pair{recomposed.b, direct.b}}) {
+                                 std::pair{recomposed.b, direct.b},
+                                 std::pair{fused.r, direct.r},
+                                 std::pair{fused.g, direct.g},
+                                 std::pair{fused.b, direct.b},
+                                 std::pair{fusedResponse.base_independent.r,
+                                           response.base_independent.r},
+                                 std::pair{fusedResponse.base_independent.g,
+                                           response.base_independent.g},
+                                 std::pair{fusedResponse.base_independent.b,
+                                           response.base_independent.b},
+                                 std::pair{fusedResponse.diffuse_per_unit_albedo.r,
+                                           response.diffuse_per_unit_albedo.r},
+                                 std::pair{fusedResponse.diffuse_per_unit_albedo.g,
+                                           response.diffuse_per_unit_albedo.g},
+                                 std::pair{fusedResponse.diffuse_per_unit_albedo.b,
+                                           response.diffuse_per_unit_albedo.b}}) {
                             maximumAbsoluteError = std::max(
                                 maximumAbsoluteError,
                                 std::abs(channel.first - channel.second));
@@ -381,6 +422,13 @@ void testPreparedDielectricGgxResponse() {
               metallic, {0, 0, 1}, direction, {0, 0, 1}, response) ==
           MathResult::OutOfRange);
     CHECK(zero(response.base_independent) &&
+          zero(response.diffuse_per_unit_albedo));
+    Rgbd shaded{1, 1, 1};
+    response = {{1, 1, 1}, {1, 1, 1}};
+    CHECK(evaluateCookTorranceGgxPreparedDielectricResponseWithAlbedoCoAligned(
+              metallic, {0.5, 0.25, 0.75}, {0, 0, 1}, direction,
+              shaded, response) == MathResult::OutOfRange);
+    CHECK(zero(shaded) && zero(response.base_independent) &&
           zero(response.diffuse_per_unit_albedo));
 }
 

@@ -392,6 +392,9 @@ MathResult evaluateCookTorranceGgxPreparedCore(
               material.dielectric_f0, normalLightCosine);
     const double diffuseWeight = (1.0 - material.metallic) *
         viewTransmission * lightTransmission;
+    double fresnelR = 0.0;
+    double fresnelG = 0.0;
+    double fresnelB = 0.0;
     if (dielectricResponseOutput) {
         const double dielectricFresnel = coAlignedUnitViewDirection
             ? material.dielectric_f0
@@ -412,25 +415,25 @@ MathResult evaluateCookTorranceGgxPreparedCore(
             specularResponse, specularResponse, specularResponse};
         dielectricResponseOutput->diffuse_per_unit_albedo = {
             diffuseResponse, diffuseResponse, diffuseResponse};
-        return MathResult::Success;
+        fresnelR = dielectricFresnel;
+        fresnelG = dielectricFresnel;
+        fresnelB = dielectricFresnel;
+    } else {
+        const double fresnelBase = material.dielectric_f0 *
+            (1.0 - material.metallic);
+        fresnelR = coAlignedUnitViewDirection
+            ? fresnelBase + baseColorLinear.r * material.metallic
+            : fresnelChannel(material.dielectric_f0, baseColorLinear.r,
+                             material.metallic, viewHalfCosine);
+        fresnelG = coAlignedUnitViewDirection
+            ? fresnelBase + baseColorLinear.g * material.metallic
+            : fresnelChannel(material.dielectric_f0, baseColorLinear.g,
+                             material.metallic, viewHalfCosine);
+        fresnelB = coAlignedUnitViewDirection
+            ? fresnelBase + baseColorLinear.b * material.metallic
+            : fresnelChannel(material.dielectric_f0, baseColorLinear.b,
+                             material.metallic, viewHalfCosine);
     }
-    const double fresnelBase = material.dielectric_f0 *
-        (1.0 - material.metallic);
-    const double fresnelR = coAlignedUnitViewDirection
-        ? fresnelBase + baseColorLinear.r * material.metallic
-        : fresnelChannel(
-              material.dielectric_f0, baseColorLinear.r, material.metallic,
-              viewHalfCosine);
-    const double fresnelG = coAlignedUnitViewDirection
-        ? fresnelBase + baseColorLinear.g * material.metallic
-        : fresnelChannel(
-              material.dielectric_f0, baseColorLinear.g, material.metallic,
-              viewHalfCosine);
-    const double fresnelB = coAlignedUnitViewDirection
-        ? fresnelBase + baseColorLinear.b * material.metallic
-        : fresnelChannel(
-              material.dielectric_f0, baseColorLinear.b, material.metallic,
-              viewHalfCosine);
     output = {
         baseColorLinear.r * (1.0 - fresnelR) * diffuseWeight / kPi +
             fresnelR * specularScale,
@@ -489,6 +492,29 @@ MathResult evaluateCookTorranceGgxPreparedDielectricResponseCoAligned(
         material, {}, normal, unitLightAndViewDirection,
         unitLightAndViewDirection.value, &unitLightAndViewDirection,
         ignored, normalLightCosineOutput, &output);
+}
+
+MathResult evaluateCookTorranceGgxPreparedDielectricResponseWithAlbedo(
+    const PreparedGgxMaterial& material, const Rgbd& baseColorLinear,
+    Vec3d normal, UnitVec3d unitLightDirection, Vec3d viewDirection,
+    Rgbd& brdfOutput, DielectricGgxResponse& responseOutput,
+    double* normalLightCosineOutput) noexcept {
+    responseOutput = {};
+    return evaluateCookTorranceGgxPreparedCore(
+        material, baseColorLinear, normal, unitLightDirection, viewDirection,
+        nullptr, brdfOutput, normalLightCosineOutput, &responseOutput);
+}
+
+MathResult evaluateCookTorranceGgxPreparedDielectricResponseWithAlbedoCoAligned(
+    const PreparedGgxMaterial& material, const Rgbd& baseColorLinear,
+    Vec3d normal, UnitVec3d unitLightAndViewDirection, Rgbd& brdfOutput,
+    DielectricGgxResponse& responseOutput,
+    double* normalLightCosineOutput) noexcept {
+    responseOutput = {};
+    return evaluateCookTorranceGgxPreparedCore(
+        material, baseColorLinear, normal, unitLightAndViewDirection,
+        unitLightAndViewDirection.value, &unitLightAndViewDirection,
+        brdfOutput, normalLightCosineOutput, &responseOutput);
 }
 
 MathResult pointSpotAttenuation(double distanceMeters,

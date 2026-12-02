@@ -359,16 +359,17 @@ int main() {
             return true;
         });
     const bool dielectricResponseOk = benchmark(
-        "ggx_camera_source_palette_response", kCoAlignedGgxIterations,
+        "ggx_camera_source_palette_response_fused", kCoAlignedGgxIterations,
         [&preparedCameraSourceMaterial, &cameraSourceMaterial,
          &cameraSourceDirections](uint32_t i, double& checksum) {
+            Rgbd shaded{};
             DielectricGgxResponse response{};
-            if (evaluateCookTorranceGgxPreparedDielectricResponseCoAligned(
-                    preparedCameraSourceMaterial, {0.0, 0.0, 1.0},
-                    cameraSourceDirections[i & 255u], response) !=
+            const Rgbd& albedo = cameraSourceMaterial.base_color_linear;
+            if (evaluateCookTorranceGgxPreparedDielectricResponseWithAlbedoCoAligned(
+                    preparedCameraSourceMaterial, albedo, {0.0, 0.0, 1.0},
+                    cameraSourceDirections[i & 255u], shaded, response) !=
                 MathResult::Success)
                 return false;
-            const Rgbd& albedo = cameraSourceMaterial.base_color_linear;
             checksum +=
                 response.base_independent.r +
                 response.diffuse_per_unit_albedo.r * albedo.r +
