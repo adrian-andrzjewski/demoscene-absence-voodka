@@ -31,6 +31,8 @@
 
 **Latest P3 resolve follow-up:** A prewarmed, two-range tone-map table keeps the scalar path above 64 exposed linear radiance. Its dense scalar comparison stays within one final sRGB byte for linear-clamp, Reinhard, and ACES. Three paced one-worker adaptive runs measured median resolve p99 3.329 ms versus 3.705 ms in the prior three-run set; median presentation p99 was 15.591 ms and renderer p99 15.656 ms. One run remained an outlier at 19.977/20.805 ms, and all three still began at `0x0C04`, missing the exact `0x0C02` entry. The performance and entry gates remain open (§12.114).
 
+**Latest P3 white-transition recheck:** A one-worker exact/camera event replay aligned all 931 presentations with no sequence, palette, or renderer-fallback mismatches. At `0x0D3B`, both final D3D readbacks were byte-identical solid white. Tail CPU RGBA PNGs are pre-presentation diagnostics and must not be used as evidence for the final displayed frame (§12.115).
+
 **Status note:** The earlier black `0x0D2E` P3 readback was caused by indexed-frame loss across a uniform-to-nonuniform palette transition. The renderer now preserves the indexed frame through that transition. A fresh exact/camera replay and byte-identical D3D readback are recorded in §12.97; the historical black capture remains documented in §12.94.
 
 **Latest P3 renderer corrections:** The P3 enhanced path restores exact face rasterization to the `scr_tab[0]` rolling-ring head after enhanced-frame setup temporarily redirects the target to the backbuffer. A second correction preserves the current indexed frame when a uniform palette invalidates a camera-source enhanced frame, preventing index-zero replacement from turning black when a nonuniform palette returns before the next draw. Camera-source diffuse response is now retained in the screen-roll history at binary16 precision and recomposed with the current palette; P3 uses a named 16 W/sr camera-light intensity while other camera-source profiles retain their existing settings. Seven current geometry checkpoints plus the forced `0x0D2E` transition have matching event replays and active depth. Lit-phase mean maximum-channel deltas range from 1.061 to 2.789/255, with localized maxima of 21–30/255; the forced transition is byte-identical. Full-phase review, scene-art approval, historical comparison, endpoint-audible sync, and representative-CPU performance remain open. See §12.106.
@@ -5448,3 +5450,40 @@ qualify one-worker P3 or establish a consistent frame-time gain. The exact
 captures and frame metrics remain under the ignored
 `port/build/lighting_l144_tonemap_lut_workers1_adaptive/` through
 `port/build/lighting_l146_tonemap_lut_workers1_adaptive/` directories.
+
+### 12.115 P3 white-palette transition readback and diagnostic alignment (2026-12-03)
+
+A fresh Release exact-capture, deterministic event replay, and camera-source
+replay used one worker and the production timeline/ModPos read trace. Exact
+capture replay reproduced all 931 indexed presentations byte-for-byte; the
+camera-source replay aligned all 931 presentations and consumed all 2,498
+ModPos reads with zero overruns. Presentation sequence and palette byte/hash
+mismatches were zero. All 79 uniform-palette pairs resolved to the same RGB
+output. All 773 lit renderer frames were depth-tested, with zero fallback
+frames.
+
+At the requested white-palette checkpoint `0x0D3B`, the exact and camera-source
+1280x800 D3D readbacks were both solid white and byte-identical. The camera
+readback SHA-256 is
+`f55a98174df0972266a64aec6e512816f4933b8c235e02e4ad75516ad0c5df55`. This
+resolves the apparent black tail image in the earlier `l146` visual check: the
+`frame_cpu_rgba.raw` tail is sampled before the final presentation fallback
+and does not represent the displayed output at that transition. Use paired
+D3D readbacks or indexed frames resolved with their captured palette for this
+visual gate.
+
+The executable SHA-256 was
+`1e049902dd805fc89cd97422b78dd87649d88c01977f490839ad1234960c1438`; the
+exact capture and event replay raw SHA-256 was
+`2d3b0e90390c7c9afa6ab5d7f70e97d4b814c480c30d6f725e92554cccbb7530`. The
+reproducible command was:
+
+```powershell
+.\port\tools\validate\reference_modpos_read_replay.ps1 -Scene P3 -OutputDirectory .\port\build\lighting_p3_white_flash_recheck_20261203 -CameraSourceReplay -PresentedWhitePaletteReadbackModPos 0x0D3B -Workers 1 -TimeoutSeconds 600
+```
+
+This verifies the selected white-palette endpoint on this build and host. It
+does not close the one-worker paced-start entry gap, full-phase P3 art review,
+historical comparison, endpoint-audible synchronization, or broader CPU
+performance gates. The raw captures, D3D readbacks, and paired images remain in
+the ignored `port/build/lighting_p3_white_flash_recheck_20261203/` directory.
