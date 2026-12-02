@@ -56,6 +56,7 @@ void profileInit(const char* dir);       // stage metrics without frame dumps
 void recSetModPosWindow(uint32_t enabled, uint32_t first, uint32_t last,
                         uint32_t stopAfterLast);
 void diagSetNonuniformPaletteTransition(uint32_t modpos);
+void diagSetPresentedReadbackModPos(uint32_t modpos);
 #endif
 void recClose();
 

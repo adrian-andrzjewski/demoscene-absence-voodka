@@ -402,6 +402,8 @@ VOODKA.exe --configure        show startup settings before the selected run
 VOODKA.exe --no-startup-dialog skip startup settings for automation
 VOODKA.exe --record <directory> record each 320x200 frame and its palette
 VOODKA.exe --diag <directory>   enable GPU readback diagnostics
+VOODKA_REFERENCE.exe --diag <dir> --diag-readback-modpos=0xNNNN
+                                capture the actual D3D frame at a ModPos
 VOODKA.exe --audiocheck [sec]   exercise the audio path without the demo
 VOODKA.exe --selftest           show the built-in presentation test pattern
 ```

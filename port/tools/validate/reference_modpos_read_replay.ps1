@@ -8,6 +8,7 @@ param(
     [string]$OutputDirectory,
     [switch]$CameraSourceReplay,
     [string]$NonuniformPaletteTransitionModPos,
+    [string]$PresentedReadbackModPos,
     [ValidateRange(1, 8)]
     [int]$Workers = 4,
     [ValidateRange(60, 600)]
@@ -129,6 +130,10 @@ if (-not [string]::IsNullOrWhiteSpace($NonuniformPaletteTransitionModPos) -and
     -not $CameraSourceReplay) {
     throw "Forced nonuniform palette replay requires camera-source replay"
 }
+if (-not [string]::IsNullOrWhiteSpace($PresentedReadbackModPos) -and
+    -not $CameraSourceReplay) {
+    throw "Presented-frame readback requires camera-source replay"
+}
 
 $sceneId = [int]$Scene.Substring(1)
 $catalogPath = Join-Path $repoRoot "port\demo\voodka\timeline\scene_catalog.def"
@@ -163,6 +168,22 @@ if (-not [string]::IsNullOrWhiteSpace($NonuniformPaletteTransitionModPos)) {
     }
     $paletteTransitionArguments = @(
         ("--diag-nonuniform-palette-modpos=0x{0:X4}" -f $paletteTransitionModPos)
+    )
+}
+$presentedReadbackArguments = @()
+$readbackTargetModPos = $null
+if (-not [string]::IsNullOrWhiteSpace($PresentedReadbackModPos)) {
+    $readbackToken = $PresentedReadbackModPos.Trim()
+    if ($readbackToken -notmatch '^0x[0-9A-Fa-f]{1,4}$') {
+        throw "Presented readback ModPos must use 0x-prefixed 16-bit hexadecimal: $readbackToken"
+    }
+    $readbackTargetModPos = [Convert]::ToUInt32($readbackToken.Substring(2), 16)
+    if ($readbackTargetModPos -lt $startModPos -or
+        $readbackTargetModPos -gt $endModPos) {
+        throw "Presented readback ModPos is outside the $Scene scene window"
+    }
+    $presentedReadbackArguments = @(
+        ("--diag-readback-modpos=0x{0:X4}" -f $readbackTargetModPos)
     )
 }
 
@@ -238,6 +259,7 @@ $captureArguments = @(
     "--timeline", $timelinePath,
     "--timeline-modpos-reads", $modPosReadTracePath
 ) + $paletteTransitionArguments
+$captureArguments += $presentedReadbackArguments
 $captureLog = Invoke-ReferenceCapture $captureDirectory $captureArguments "live-capture"
 if ($captureLog -notmatch '\[app\] renderer=exact' -or
     $captureLog -notmatch '\[timeline\] ModPos read trace recorded=([0-9]+) overflow=0 valid=1') {
@@ -343,9 +365,43 @@ if ($CameraSourceReplay) {
         ("--enhanced-workers={0}" -f $Workers),
         "--lighting-profile=camera-source-preview",
         "--diag", $cameraSourceDirectory
-    ) + $paletteTransitionArguments
+    ) + $paletteTransitionArguments + $presentedReadbackArguments
     $cameraSourceLog = Invoke-ReferenceCapture $cameraSourceDirectory `
         $cameraSourceArguments "camera-source-event-replay" "enhanced"
+
+    $presentedReadbackCaptured = $false
+    $presentedReadbackSha256 = $null
+    if ($null -ne $readbackTargetModPos) {
+        $readbackArmedPattern = '\[diag\] armed presented-frame readback at ModPos 0x{0:X4}' -f $readbackTargetModPos
+        if ($captureLog -notmatch $readbackArmedPattern -or
+            $cameraSourceLog -notmatch $readbackArmedPattern) {
+            throw "$Scene did not arm both exact and camera-source target readbacks at ModPos 0x$($readbackTargetModPos.ToString('X4'))"
+        }
+        $exactDimensions = [regex]::Match(
+            $captureLog, 'initPresent\([^,]+,([0-9]+),([0-9]+)\)')
+        $cameraDimensions = [regex]::Match(
+            $cameraSourceLog, 'initPresent\([^,]+,([0-9]+),([0-9]+)\)')
+        if (-not $exactDimensions.Success -or
+            -not $cameraDimensions.Success -or
+            $exactDimensions.Groups[1].Value -ne
+                $cameraDimensions.Groups[1].Value -or
+            $exactDimensions.Groups[2].Value -ne
+                $cameraDimensions.Groups[2].Value) {
+            throw "$Scene exact/camera target readback dimensions are missing or differ"
+        }
+        $exactTargetReadback = Join-Path $captureDirectory "frame_gpu_modpos.raw"
+        $cameraTargetReadback = Join-Path $cameraSourceDirectory "frame_gpu_modpos.raw"
+        $targetReadbackWidth = [uint32]$exactDimensions.Groups[1].Value
+        $targetReadbackHeight = [uint32]$exactDimensions.Groups[2].Value
+        if (-not (Test-RgbaFrameAvailable $exactTargetReadback `
+                    $targetReadbackWidth $targetReadbackHeight) -or
+            -not (Test-RgbaFrameAvailable $cameraTargetReadback `
+                    $targetReadbackWidth $targetReadbackHeight)) {
+            throw "$Scene exact/camera D3D target readback is missing or malformed at ModPos 0x$($readbackTargetModPos.ToString('X4'))"
+        }
+        $presentedReadbackCaptured = $true
+        $presentedReadbackSha256 = Get-Sha256Hex -LiteralPath $cameraTargetReadback
+    }
 
     if ($cameraSourceLog -notmatch '\[app\] renderer=enhanced' -or
         $cameraSourceLog -notmatch '\[lighting\] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point') {
@@ -460,9 +516,9 @@ if ($CameraSourceReplay) {
                 throw "$Scene exact/camera D3D readback dimensions are missing or differ"
             }
             $exactReadback = Join-Path $captureDirectory `
-                "frame_gpu_palette_transition.raw"
+                "frame_gpu_modpos.raw"
             $cameraReadback = Join-Path $cameraSourceDirectory `
-                "frame_gpu_palette_transition.raw"
+                "frame_gpu_modpos.raw"
             $readbackWidth = [uint32]$exactDimensions.Groups[1].Value
             $readbackHeight = [uint32]$exactDimensions.Groups[2].Value
             $exactReadbackCaptured = Test-RgbaFrameAvailable `
@@ -651,6 +707,11 @@ if ($CameraSourceReplay) {
         forced_nonuniform_palette_transition_presented_frame_captured = $paletteTransitionPresentedFrameCaptured
         forced_nonuniform_palette_transition_presented_frame_match = $paletteTransitionPresentedFrameMatched
         forced_nonuniform_palette_transition_renderer_route = $paletteTransitionRendererRoute
+        presented_frame_readback_modpos = if ($null -ne $readbackTargetModPos) {
+            "0x$($readbackTargetModPos.ToString('X4'))"
+        } else { $null }
+        presented_frame_readback_captured = $presentedReadbackCaptured
+        presented_frame_readback_sha256 = $presentedReadbackSha256
         depth_tested_renderer_frames = $cameraDepthTestedFrames
         renderer_frames_without_active_depth = $cameraDepthMissingFrames
         aligned_tail_images = $imagePairs.Count

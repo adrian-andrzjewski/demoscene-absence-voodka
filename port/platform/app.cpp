@@ -324,6 +324,18 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             vk::diagSetNonuniformPaletteTransition(
                 diagnosticPaletteTransitionModPos);
         }
+        const std::string diagnosticReadbackModPosToken =
+            optionValue("--diag-readback-modpos");
+        if (!diagnosticReadbackModPosToken.empty()) {
+            uint32_t diagnosticReadbackModPos = 0;
+            if (!parseRendererNumber(
+                    "--diag-readback-modpos", 0, 0xffffu,
+                    diagnosticReadbackModPos)) {
+                vk::logPrint("[app] invalid --diag-readback-modpos value\n");
+                return 2;
+            }
+            vk::diagSetPresentedReadbackModPos(diagnosticReadbackModPos);
+        }
         if (replayTimelinePath) {
             vk::logPrint("[timeline] replay input '%s'\n", replayTimelinePath);
             if (replayTimelineFast)
