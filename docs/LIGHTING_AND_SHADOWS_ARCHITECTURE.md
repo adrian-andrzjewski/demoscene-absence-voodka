@@ -4460,3 +4460,30 @@ OMF-dependent `pal.repro` skipped for the documented host/input reasons.
 These results validate the benchmark control and covered output paths; broad
 scene-art approval, historical full-scene parity, endpoint-audible
 synchronization, and cross-CPU sustained performance remain open.
+
+### 12.88 P2 live renderer-stage profile (2026-12-02)
+
+`p2_lighting_live_scene.ps1 -ProfileStages` now asks the Reference executable to
+write stage metrics during the same full, paced P2 playback used for its normal
+timeline and audio checks. The summary records the metrics row count and SHA-256
+so that an analyzed profile can be tied to the captured run. Two verified runs
+on the Ryzen 5 3600 with eight workers used the automatic tile policy and
+reached `0x0B3F`, each with zero renderer fallbacks and audio underruns. The
+latest run recorded 3,531 profile rows (metrics SHA-256
+`c317e547baafaed297320eb7dee8b10ea6ea7e6693f628ef983f01ad117ccd53`) and
+captured presentation intervals of 14.286/14.289/15.810 ms at p50/p95/p99; the
+earlier run's p99 was 19.642 ms. This variation is why one passing p99 sample
+does not qualify sustained performance.
+
+Across the profile rows with a renderer frame, the measured setup, raster,
+resolve, and post-filter wall-time p99 values in the latest profile were 2.426,
+20.889, 2.110, and 0 ms. The p99 of their per-row sum was 22.384 ms. Raster is
+the largest measured stage in these profiles and merits targeted profiling
+before changing scheduler policy. Stage timers and captured presentation
+intervals are separate measurements, so their percentile values must not be
+added or treated as the same frame population. Material worker time is
+aggregate CPU time across workers: its latest p99 was 54.516 ms and is not a
+wall-time estimate. The latest presentation p99 is below 16.667 ms, but its
+variation against the earlier run and the still-high stage timing prevent a
+sustained performance claim. Repeatable raster substage and CPU-class
+comparisons are still required under L15g.

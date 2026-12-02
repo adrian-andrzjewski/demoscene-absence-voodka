@@ -10,6 +10,7 @@ param(
     [switch]$RequireLightingRateAction,
     [switch]$RequireLightingRateReuse,
     [switch]$TimingOnly,
+    [switch]$ProfileStages,
     [string]$Executable,
     [string]$OutputDirectory,
     [ValidateRange(1, 8)]
@@ -117,12 +118,21 @@ if ($Quality -ne "default") {
 if ($TileClaimBatch -ne "auto") {
     $arguments += "--enhanced-tile-batch=$TileClaimBatch"
 }
+if ($ProfileStages) {
+    $arguments += "--profile", $OutputDirectory
+}
 $argumentLine = ($arguments | ForEach-Object {
     ConvertTo-WindowsArgumentLine ([string]$_)
 }) -join " "
 
 $renderMode = if ($DisableLighting) { "unlit enhanced baseline" } else { "$selectedLightingProfile camera-light profile" }
-$captureMode = if ($TimingOnly) { "timeline-only" } else { "recorded diagnostic" }
+$captureMode = if ($TimingOnly) {
+    if ($ProfileStages) { "timeline-only with stage profiling" } else { "timeline-only" }
+} elseif ($ProfileStages) {
+    "recorded diagnostic with stage profiling"
+} else {
+    "recorded diagnostic"
+}
 Write-Host "Running live $Scene $renderMode quality=$Quality mode=$captureMode through ModPos 0x$($sceneConfiguration.LastModPos.ToString('X4')) with audio enabled"
 $process = Start-Process -FilePath $Executable -ArgumentList $argumentLine `
     -WorkingDirectory (Split-Path -Parent $Executable) -PassThru -ErrorAction Stop
@@ -422,6 +432,20 @@ $metadataSha256 = if (Test-Path -LiteralPath $metadataPath -PathType Leaf) {
     Get-Sha256Hex -LiteralPath $metadataPath
 } else { $null }
 $timelineSha256 = Get-Sha256Hex -LiteralPath $timelinePath
+$stageProfileMetricsPath = Join-Path $OutputDirectory "metrics.csv"
+$stageProfileMetricsSha256 = $null
+$stageProfileFrameCount = $null
+if ($ProfileStages) {
+    if (-not (Test-Path -LiteralPath $stageProfileMetricsPath -PathType Leaf)) {
+        throw "Live $Scene playback did not produce stage profile metrics"
+    }
+    $stageProfileRows = @(Import-Csv -LiteralPath $stageProfileMetricsPath)
+    if ($stageProfileRows.Count -eq 0) {
+        throw "Live $Scene stage profile is empty"
+    }
+    $stageProfileFrameCount = $stageProfileRows.Count
+    $stageProfileMetricsSha256 = Get-Sha256Hex -LiteralPath $stageProfileMetricsPath
+}
 $processors = @(Get-CimInstance -ClassName Win32_Processor)
 $cpuName = if ($processors.Count -gt 0) {
     (@($processors | ForEach-Object { $_.Name.Trim() } | Sort-Object -Unique) -join "; ")
@@ -435,7 +459,13 @@ $summary = [ordered]@{
     lighting_profile = if ($DisableLighting) { "disabled" } else { $selectedLightingProfile }
     light_source = if ($DisableLighting) { "none" } else { "camera-point" }
     quality_mode = $Quality
-    capture_mode = if ($TimingOnly) { "timeline-only-unprofiled" } else { "recorded-diagnostic" }
+    capture_mode = if ($TimingOnly) {
+        if ($ProfileStages) { "timeline-only-profiled" } else { "timeline-only-unprofiled" }
+    } elseif ($ProfileStages) {
+        "recorded-diagnostic-profiled"
+    } else {
+        "recorded-diagnostic"
+    }
     enhanced_scale = 1
     quality_transitions = $qualityTransitions
     lighting_rate_action_observed = ($lightingRateTransitions.Count -gt 0)
@@ -451,6 +481,8 @@ $summary = [ordered]@{
     logical_processors = $logicalProcessors
     selected_workers = $Workers
     tile_claim_batch = $TileClaimBatch
+    stage_profile_frames = $stageProfileFrameCount
+    stage_profile_metrics_sha256 = $stageProfileMetricsSha256
     effective_workers = $effectiveWorkers
     modpos_first = "0x$($minimumModPos.ToString('X4'))"
     modpos_last = "0x$($maximumModPos.ToString('X4'))"
