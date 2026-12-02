@@ -19,6 +19,47 @@ $ErrorActionPreference = "Stop"
 $validationModule = Join-Path $PSScriptRoot "p2_lighting_profile_validation.psm1"
 Import-Module -Name $validationModule -Force
 
+$logicalFrameWidth = 320
+$logicalFrameHeight = 200
+$indexedPixelByteLength = [uint64]$logicalFrameWidth * $logicalFrameHeight
+$dacPaletteEntryCount = 256
+$dacColorComponentCount = 3
+$dacPaletteByteLength = $dacPaletteEntryCount * $dacColorComponentCount
+$indexedFrameRecordByteLength =
+    $indexedPixelByteLength + $dacPaletteByteLength
+
+function ReadIndexedFramePalette(
+    [System.IO.FileStream]$Stream,
+    [uint64]$PresentIndex
+) {
+    $paletteOffset = [int64](
+        $PresentIndex * $indexedFrameRecordByteLength +
+        $indexedPixelByteLength)
+    $Stream.Position = $paletteOffset
+    $palette = [byte[]]::new($dacPaletteByteLength)
+    $offset = 0
+    while ($offset -lt $palette.Length) {
+        $read = $Stream.Read($palette, $offset, $palette.Length - $offset)
+        if ($read -le 0) {
+            throw "Indexed capture ended inside presentation $PresentIndex's palette"
+        }
+        $offset += $read
+    }
+    return ,$palette
+}
+
+function TestUniformDacPalette([byte[]]$Palette) {
+    if ($Palette.Length -ne $dacPaletteByteLength) { return $false }
+    for ($offset = 3; $offset -lt $Palette.Length; $offset += 3) {
+        if ($Palette[$offset + 0] -ne $Palette[0] -or
+            $Palette[$offset + 1] -ne $Palette[1] -or
+            $Palette[$offset + 2] -ne $Palette[2]) {
+            return $false
+        }
+    }
+    return $true
+}
+
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 if ([string]::IsNullOrWhiteSpace($Executable)) {
     $Executable = Join-Path $repoRoot "port\build\Release\bin\Release\VOODKA_REFERENCE.exe"
@@ -241,8 +282,50 @@ if ($CameraSourceReplay) {
         throw "$Scene exact/camera-source presentation counts differ ($($captureRows.Count)/$($cameraRows.Count))"
     }
 
+    $exactFramesPath = Join-Path $captureDirectory "frames.raw"
+    $cameraFramesPath = Join-Path $cameraSourceDirectory "frames.raw"
+    $expectedIndexedRawBytes =
+        $indexedFrameRecordByteLength * [uint64]$captureRows.Count
+    foreach ($rawPath in @($exactFramesPath, $cameraFramesPath)) {
+        if (-not (Test-Path -LiteralPath $rawPath -PathType Leaf) -or
+            [uint64](Get-Item -LiteralPath $rawPath).Length -ne
+                $expectedIndexedRawBytes) {
+            throw "$Scene indexed capture has an unexpected size: $rawPath"
+        }
+    }
+    $paletteByteMismatches = 0
+    $uniformPalettePairs = 0
+    $uniformPaletteResolvedRgbMatches = 0
+    $exactIndexedStream = [System.IO.File]::OpenRead($exactFramesPath)
+    $cameraIndexedStream = [System.IO.File]::OpenRead($cameraFramesPath)
+    try {
+        for ($index = 0; $index -lt $captureRows.Count; $index++) {
+            $exactPalette = ReadIndexedFramePalette $exactIndexedStream $index
+            $cameraPalette = ReadIndexedFramePalette $cameraIndexedStream $index
+            $palettesMatch = [Convert]::ToBase64String($exactPalette) -ceq
+                             [Convert]::ToBase64String($cameraPalette)
+            if (-not $palettesMatch) { $paletteByteMismatches++ }
+            if ((TestUniformDacPalette $exactPalette) -and
+                (TestUniformDacPalette $cameraPalette)) {
+                $uniformPalettePairs++
+                if ($palettesMatch) {
+                    # Every byte index resolves to the same captured RGB value
+                    # for a uniform DAC palette, regardless of index surface.
+                    $uniformPaletteResolvedRgbMatches++
+                }
+            }
+        }
+    } finally {
+        $exactIndexedStream.Dispose()
+        $cameraIndexedStream.Dispose()
+    }
+    if ($paletteByteMismatches -ne 0) {
+        throw "$Scene exact/camera-source DAC palettes differ on $paletteByteMismatches presentations"
+    }
+
     $alignedPresentations = 0
     $presentationSequenceMismatches = 0
+    $paletteHashMismatches = 0
     $firstPresentationMismatch = $null
     $cameraRendererFrame = [uint64]0
     $cameraLitFrames = 0
@@ -266,6 +349,10 @@ if ($CameraSourceReplay) {
                 }
             }
         }
+        if ($exactRow.palette_hash_fnv1a64 -ne
+            $cameraRow.palette_hash_fnv1a64) {
+            $paletteHashMismatches++
+        }
 
         $rendererFrame = [uint64]$cameraRow.renderer_frame
         if ($rendererFrame -gt $cameraRendererFrame) {
@@ -278,6 +365,9 @@ if ($CameraSourceReplay) {
     if ($alignedPresentations -ne $captureRows.Count) {
         throw "$Scene exact/camera-source presentations are not fully VBL+ModPos aligned; $alignedPresentations of $($captureRows.Count) rows matched. Captures were retained for diagnosis."
     }
+    if ($paletteHashMismatches -ne 0) {
+        throw "$Scene exact/camera-source palette hashes differ on $paletteHashMismatches aligned presentations"
+    }
     if ($cameraLitFrames -eq 0 -or $cameraFallbackFrames -ne 0) {
         throw "$Scene camera-source replay did not produce lit renderer frames without fallback"
     }
@@ -286,7 +376,8 @@ if ($CameraSourceReplay) {
     }
 
     $rgbaPath = Join-Path $cameraSourceDirectory "frame_cpu_rgba.raw"
-    $expectedRgbaBytes = [uint64](4 * 320 * 200 * 4)
+    $expectedRgbaBytes = [uint64](
+        4 * $logicalFrameWidth * $logicalFrameHeight * 4)
     if (-not (Test-Path -LiteralPath $rgbaPath -PathType Leaf) -or
         (Get-Item -LiteralPath $rgbaPath).Length -ne $expectedRgbaBytes) {
         throw "$Scene camera-source replay did not capture four complete CPU RGBA tail frames"
@@ -294,18 +385,19 @@ if ($CameraSourceReplay) {
 
     $pairedImageDirectory = Join-Path $cameraSourceDirectory "paired-images"
     $exactImageDirectory = Join-Path $pairedImageDirectory "exact"
-    $cameraImageStagingDirectory = Join-Path $pairedImageDirectory "camera-source-staging"
-    $cameraImageDirectory = Join-Path $pairedImageDirectory "camera-source"
+    $cameraRgbaStagingDirectory = Join-Path $pairedImageDirectory "camera-source-rgba-staging"
+    $cameraRgbaDiagnosticDirectory = Join-Path $pairedImageDirectory "camera-source-rgba-diagnostic"
+    $cameraPresentedImageDirectory = Join-Path $pairedImageDirectory "camera-source-presented"
     New-Item -ItemType Directory -Path $exactImageDirectory | Out-Null
-    New-Item -ItemType Directory -Path $cameraImageStagingDirectory | Out-Null
-    New-Item -ItemType Directory -Path $cameraImageDirectory | Out-Null
+    New-Item -ItemType Directory -Path $cameraRgbaStagingDirectory | Out-Null
+    New-Item -ItemType Directory -Path $cameraRgbaDiagnosticDirectory | Out-Null
+    New-Item -ItemType Directory -Path $cameraPresentedImageDirectory | Out-Null
 
     $tailRows = @($cameraRenderedRows | Select-Object -Last 4)
     $frames2img = Join-Path (Split-Path -Parent $Executable) "frames2img.exe"
     if (-not (Test-Path -LiteralPath $frames2img -PathType Leaf)) {
         throw "frames2img is missing next to VOODKA_REFERENCE.exe: $frames2img"
     }
-    $exactFramesPath = Join-Path $captureDirectory "frames.raw"
     $rgbaConverter = Join-Path $repoRoot "port\tools\validate\lighting_profile_rgba_to_png.py"
     $imagePairs = [System.Collections.Generic.List[object]]::new()
     for ($index = 0; $index -lt $tailRows.Count; $index++) {
@@ -316,7 +408,15 @@ if ($CameraSourceReplay) {
             throw "$Scene exact-frame conversion failed for presentation $presentIndex"
         }
         $exactImageName = "frame_{0:D5}.png" -f $presentIndex
-        $cameraImageName = "camera_{0:D5}_modpos_{1:X4}.png" -f $presentIndex, ([uint32]$row.modpos)
+        $cameraPresentedImageName = "camera_{0:D5}_modpos_{1:X4}.png" -f $presentIndex, ([uint32]$row.modpos)
+        $cameraRgbaDiagnosticImageName = "rgba_{0:D5}_modpos_{1:X4}.png" -f $presentIndex, ([uint32]$row.modpos)
+        & $frames2img $cameraFramesPath $cameraPresentedImageDirectory ([string]$presentIndex) "1"
+        if ($LASTEXITCODE -ne 0) {
+            throw "$Scene presented camera-source frame conversion failed for presentation $presentIndex"
+        }
+        $generatedCameraImage = Join-Path $cameraPresentedImageDirectory $exactImageName
+        Move-Item -LiteralPath $generatedCameraImage `
+            -Destination (Join-Path $cameraPresentedImageDirectory $cameraPresentedImageName)
         $imagePairs.Add([pscustomobject]@{
             tail_index = $index
             present_index = $presentIndex
@@ -324,21 +424,23 @@ if ($CameraSourceReplay) {
             modpos = "0x{0:X4}" -f ([uint32]$row.modpos)
             renderer_frame = [uint64]$row.renderer_frame
             exact_image = "exact/$exactImageName"
-            camera_source_image = "camera-source/$cameraImageName"
+            camera_source_image = "camera-source-presented/$cameraPresentedImageName"
+            camera_source_rgba_diagnostic_image = "camera-source-rgba-diagnostic/$cameraRgbaDiagnosticImageName"
         })
     }
-    & python $rgbaConverter $rgbaPath $cameraImageStagingDirectory 320 200
+    & python $rgbaConverter $rgbaPath $cameraRgbaStagingDirectory `
+        $logicalFrameWidth $logicalFrameHeight
     if ($LASTEXITCODE -ne 0) {
         throw "$Scene enhanced CPU RGBA image conversion failed"
     }
-    $stagedImages = @(Get-ChildItem -LiteralPath $cameraImageStagingDirectory -Filter "frame_*.png" | Sort-Object Name)
+    $stagedImages = @(Get-ChildItem -LiteralPath $cameraRgbaStagingDirectory -Filter "frame_*.png" | Sort-Object Name)
     if ($stagedImages.Count -ne $tailRows.Count) {
         throw "$Scene camera-source image count does not match the captured renderer-frame tail"
     }
     for ($index = 0; $index -lt $stagedImages.Count; $index++) {
-        $destinationName = $imagePairs[$index].camera_source_image.Split("/")[-1]
+        $destinationName = $imagePairs[$index].camera_source_rgba_diagnostic_image.Split("/")[-1]
         Move-Item -LiteralPath $stagedImages[$index].FullName `
-            -Destination (Join-Path $cameraImageDirectory $destinationName)
+            -Destination (Join-Path $cameraRgbaDiagnosticDirectory $destinationName)
     }
     $imagePairs | Export-Csv -LiteralPath (Join-Path $pairedImageDirectory "aligned-tail-frames.csv") `
         -NoTypeInformation -Encoding utf8
@@ -353,6 +455,10 @@ if ($CameraSourceReplay) {
         camera_source_presentations = $cameraRows.Count
         vbl_modpos_aligned_presentations = $alignedPresentations
         presentation_sequence_mismatches = $presentationSequenceMismatches
+        palette_hash_mismatches = $paletteHashMismatches
+        palette_byte_mismatches = $paletteByteMismatches
+        uniform_palette_presentation_pairs = $uniformPalettePairs
+        uniform_palette_resolved_rgb_matches = $uniformPaletteResolvedRgbMatches
         first_presentation_mismatch = $firstPresentationMismatch
         modpos_read_events = $capturedModPosReadCount
         replayed_modpos_read_events = $cameraReadCount
@@ -360,6 +466,8 @@ if ($CameraSourceReplay) {
         lit_renderer_frames = $cameraLitFrames
         renderer_fallback_frames = $cameraFallbackFrames
         aligned_tail_images = $imagePairs.Count
+        tail_presentation_images = "indexed camera-source frame resolved with its captured DAC palette"
+        rgba_diagnostic_images = "pre-presentation enhanced CPU RGBA samples; not final presented output"
         exact_capture_sha256 = $captureRawHash
         exact_timeline_sha256 = Get-Sha256Hex -LiteralPath $timelinePath
         modpos_read_trace_sha256 = Get-Sha256Hex -LiteralPath $modPosReadTracePath
