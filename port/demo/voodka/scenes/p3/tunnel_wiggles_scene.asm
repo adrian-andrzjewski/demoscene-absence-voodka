@@ -1386,9 +1386,16 @@ show:
         mov     [rbp - 0x50], edx
         mov     rdx, [rax + RF_CURRENT_TARGET]
         mov     [rbp - 0x48], rdx
-        mov     rdx, [rbp - 0x40]
-        mov     [rax + RF_CURRENT_TARGET], rdx
-        and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
+        ; The pre-enhanced target saved at rbp-0x40 belongs to the outer
+        ; framebuffer. The exact shadow raster must update the P3 rolling ring
+        ; head; reconstruct it because the enhanced begin call temporarily
+        ; redirected RF_CURRENT_TARGET to RF_BACKBUFFER.
+        mov     eax, [rel scr_tab]
+        mov     rdx, [rel Code32_addr]
+        add     rdx, rax
+        mov     rcx, [rbp + 16]
+        mov     [rcx + RF_CURRENT_TARGET], rdx
+        and     dword [rcx + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
         mov     rcx, [rbp + 24]
         mov     rdx, rcx
         add     rdx, RW_SCRATCH + RWS_P3 + P3_TRIANGLE
