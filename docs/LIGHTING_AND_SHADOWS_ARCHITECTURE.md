@@ -4988,9 +4988,10 @@ pairs resolve to matching RGB output. Raw inputs, D3D readbacks, comparison
 images, and summaries are retained in the ignored `port/build/lighting_l94`
 through `port/build/lighting_l101` directories. The selected captures disprove the concern
 that these chosen P4/P5/P8 frames are static 2D images; they do not establish
-scene-wide art approval or historical image parity. P2/P5 mirror and exit
-coverage, broader P3/P4 phase review, all-scene human review, endpoint-audible
-synchronization, and target-class performance qualification remain open.
+scene-wide art approval or historical image parity. Comprehensive P2/P5 mirror
+and exit coverage, broader P3/P4 phase review, all-scene human review,
+endpoint-audible synchronization, and target-class performance qualification
+remain open.
 
 ### 12.101 P3 sampled-phase visual review (2026-12-02)
 

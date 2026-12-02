@@ -58,6 +58,13 @@ source-controlled deliverable; rebuild or recreate them by following
 [`BUILDING.md`](BUILDING.md). Shareable lighting review images in source
 control are under [`lighting-shadow-captures/`](lighting-shadow-captures/).
 
+Cleanup audit (2026-12-02) removed the generated Python validation bytecode
+cache and found no other untracked scratch files outside this ignored build
+tree. Do not prune `port/build/` until the active lighting review gates close:
+the raw captures and replay reports support open scene, historical-parity,
+synchronization, and performance reviews. The build script's `-Clean` option
+removes that evidence as well as generated binaries.
+
 ## Historical records
 
 [`history/`](history/) holds superseded migration phases and planning records
