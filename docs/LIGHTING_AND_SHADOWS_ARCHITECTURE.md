@@ -15,6 +15,7 @@
 - **Latest point/spot hot-path work:** The enhanced renderer now computes local light direction, distance, and inverse-square attenuation in one fused call. Three paired 500,000-sample runs on the Ryzen 5 3600 measured a 6.8–7.6% median kernel reduction against the prior two-call path. Deterministic P2/P5 replays matched prior CPU RGBA and indexed hashes across 1, 4, and 8 workers. Current-build full live runs covered all six lit scenes; each reached its pinned or same-host exact-control endpoint with zero renderer fallbacks and audio underruns. In three repeated P2 runs, new-renderer p99 was 20.355–21.452 ms; three P5 scene-wide p99 values were 42.919–42.928 ms, dominated by compatibility intervals. See §12.36; no whole-scene improvement is claimed.
 - **Latest guarded point/spot length path:** Finite, normal squared lengths now use a direct square root, while zero, subnormal, and overflowed squared lengths retain robust `hypot`. Three paired Release processes measured 14.02–14.21 ns p50 versus 19.36–19.71 ns for the two-call reference with matching checksums. P2/P5 fixed replay hashes remain identical across 1/4/8 workers. Three full live P2 runs still measured new-renderer p99 of 20.321–20.510 ms, overlapping the prior runs and remaining above 16.667 ms; no scene-level gain is claimed. See §12.37.
 - **Latest P2 tile-scheduling comparison:** A corrected, same-executable sweep applied tile claim batches 1/2/4/8 after renderer configuration and measured three full P2 runs per value. Batch 1 had the tightest p99 range (22.008–22.252 ms); batch 2 had the lowest median p99 (20.171 ms) but a 25.988 ms outlier; batch 8 median p99 was 21.427 ms. All options missed the 16.667 ms target. The small-stage default stays at one tile to favor repeatability; the 8-tile large-stage policy remains. A final automatic-policy P2 run reached `0x0B3F` with zero fallback/underruns but measured 27.824 ms p99. See §§12.85 and 12.87; no 60 Hz qualification is claimed.
+- **Latest live raster-stage profile:** Two automatic-policy P2 profiles completed through `0x0B3F` with zero renderer fallbacks and audio underruns. The latest run measured presentation p50/p95/p99 of 14.286/14.289/15.810 ms, while its renderer-stage sum p99 was 22.384 ms and raster-stage p99 was 20.889 ms. The earlier run's presentation p99 was 19.642 ms; the variation and internal stage timings do not establish sustained performance. See §12.88.
 
 **Latest adaptive lighting-rate trial:** The explicit `--enhanced-quality=adaptive` scale-1 camera-source mode activated the lower-rate action at frame 16 in all three one-worker P2 runs, with zero renderer fallbacks and audio underruns. Across three fixed and three adaptive runs on one Ryzen 5 3600, median presentation p50/p95/p99 was 32.916/39.801/51.140 ms fixed and 33.151/39.082/51.418 ms adaptive. These results do not show a reliable frame-time improvement and remain above 16.667 ms at p99. The tier therefore remains explicit opt-in; default scale-1 enhanced rendering keeps full-rate lighting. Its synthetic work and image gates pass. See §12.38.
 
@@ -1168,7 +1169,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Full paced P1-P5 runs and a paired current exact/camera-source P8 run are documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
 | L15f — visual approval across scenes | **In Progress** | Selected captures exist for P1/P3/P4/P8 and P3/P4 white flashes. P2/P5 and broader P3/P4/P8 scene-art review still require approval; selected checkpoints alone do not satisfy this gate. |
-| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.87. The corrected P2 batch sweep found no setting that met the 16.667 ms p99 target; small stages retain batch 1 for the tightest measured repeat range. The automatic-policy check still measured 27.824 ms p99 on this host. P5 scene-wide tails include compatibility presentations. Repeated p95/p99 sweeps on representative CPU classes remain required. |
+| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88. The corrected P2 batch sweep found no setting that met the 16.667 ms p99 target; small stages retain batch 1 for the tightest measured repeat range. The automatic-policy check measured 27.824 ms p99, and the two stage-profile runs varied from 15.810 to 19.642 ms presentation p99 while the latest raster-stage p99 was 20.889 ms. P5 scene-wide tails include compatibility presentations. Repeated p95/p99 sweeps on representative CPU classes remain required. |
 
 The L14 coarse-lighting follow-up passes its synthetic work and image gates, but its three-run live P2 comparison does not establish a frame-time improvement. It remains enabled only by explicit `--enhanced-quality=adaptive`; the scale-1 default preserves full-rate lighting. The camera-source profile remains the enhanced renderer default.
 
@@ -4487,3 +4488,26 @@ wall-time estimate. The latest presentation p99 is below 16.667 ms, but its
 variation against the earlier run and the still-high stage timing prevent a
 sustained performance claim. Repeatable raster substage and CPU-class
 comparisons are still required under L15g.
+
+### 12.89 Repository cleanup and final Release All validation (2026-12-02)
+
+The finalization review found no tracked build products, backups, temporary
+capture files, or obsolete implementation files safe to remove. The generated
+Python bytecode cache under `port/tools/validate/__pycache__/` was removed after
+validation. The current `port/build/Release/` build and ignored lighting
+captures, benchmarks, and reports referenced by open review gates were
+retained, consistent with the evidence-preservation note in `docs/README.md`.
+No source, archival working tree, read-only mirror, shipped release, fixture,
+or reference capture was changed or removed.
+
+After the documentation update and cache cleanup,
+`.\port\build.ps1 -Config Release -Test -TestSuite All` configured and rebuilt
+with Visual Studio 2026 and the vendored NASM, then completed all 204 CTest
+cases: 202 passed, two skipped, and zero failed. The skipped tests were
+`cpu_renderer.crosscheck` because the host does not expose its AVX2/YMM
+validation gate and `pal.repro` because the archival P3/P4/P8 OMF inputs are
+absent. All 88 Integration-labeled checks passed. The test run regenerated the
+ignored Python bytecode cache; it was removed again after the run, and
+`git diff --check` passed. This validates the current build and test closure,
+not the open visual sign-off, historical full-scene parity, endpoint-audible
+synchronization, or representative-CPU performance gates.
