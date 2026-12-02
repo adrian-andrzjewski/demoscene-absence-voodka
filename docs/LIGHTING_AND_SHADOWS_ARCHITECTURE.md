@@ -4963,6 +4963,21 @@ maximum absolute RGB-channel delta.
 | P5 / 0x1620 | 3,421 | 7,403 | 2,629 | 13.716938/255 | 254/255 | 273,920 | Both routes show the 3D village/water scene with matching structure. The earlier 0x1600 target is verified solid white and is unsuitable for judging scene geometry. |
 | P8 / 0x2600 | 2,701 | 5,438 | 2,622 | 25.495438/255 | 234/255 | 577,392 | Both routes show the 3D ship, ring, and planet; camera-source shading is visibly different from exact output. |
 
+The paired full-run indexed captures show camera-source pixel changes in P1,
+P2, P4, P5, and P8 while preserving the scene DAC palette. P3's indexed stream
+is byte-identical across all 931 records. The table counts records with any
+different INDEX8 pixel and reports the mean changed-pixel count among those
+records; it is not a final D3D RGB metric.
+
+| Scene | Changed indexed records / total | Mean changed pixels in changed records | Palette-different records |
+|---|---:|---:|---:|
+| P1 | 1,906 / 1,906 | 57,036 | 0 |
+| P2 | 3,408 / 3,517 | 46,546 | 0 |
+| P3 | 0 / 931 | 0 | 0 |
+| P4 | 2,559 / 2,559 | 30,823 | 0 |
+| P5 | 2,629 / 3,421 | 34,845 | 0 |
+| P8 | 2,667 / 2,701 | 40,112 | 0 |
+
 P4, P5, and P8 had zero presentation-sequence or palette mismatches, replay
 overruns, and renderer fallback frames. P5's 15 uniform-palette presentation
 pairs resolve to matching RGB output. Raw inputs, D3D readbacks, comparison
