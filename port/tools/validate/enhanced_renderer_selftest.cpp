@@ -3,6 +3,7 @@
 #include "enhanced_tile_binner.h"
 #include "scene_geometry_policy.h"
 #include "demo_render_contract.h"
+#include "render_state.h"
 #include "demo_compatibility_abi.h"
 #include "software_sprite_compositor.h"
 #include "enhanced_renderer_test_support.h"
@@ -3912,12 +3913,24 @@ bool testNonuniformPaletteReplayUsesProductionKernels() {
             vk_enhanced_get_last_stats(&stats) != 0 &&
             stats.fallback == 0 && stats.shaded_samples != 0;
 
+        constexpr uint8_t kCurrentFrameBase = 0x35;
+        const uint8_t fallbackBaseValue =
+            sceneId == VK_RENDER_SCENE_P3 ? kCurrentFrameBase : 0x7f;
+        if (sceneId == VK_RENDER_SCENE_P3) {
+            for (uint32_t y = 0; y < kHeight; ++y)
+                std::fill_n(rendered.pixels +
+                                static_cast<size_t>(y) * kPitch,
+                            kWidth, fallbackBaseValue);
+        }
+
         constexpr size_t logicalBytes =
             static_cast<size_t>(kWidth) * kHeight;
         std::vector<uint8_t> expectedStorage(
             kGuardBytes + logicalBytes + kGuardBytes, kGuardValue);
         uint8_t* const expectedPixels = expectedStorage.data() + kGuardBytes;
-        std::fill_n(expectedPixels, logicalBytes, uint8_t{0x7f});
+        std::fill_n(expectedPixels, logicalBytes, fallbackBaseValue);
+        const bool currentFrameIsExactFallbackBase =
+            sceneId == VK_RENDER_SCENE_P3;
         VoodkaRenderFrameContext expectedFrame{};
         expectedFrame.backbuffer = static_cast<uint64_t>(
             reinterpret_cast<uintptr_t>(expectedPixels));
@@ -3930,7 +3943,10 @@ bool testNonuniformPaletteReplayUsesProductionKernels() {
         VoodkaRenderWorkerContext expectedWorker{};
         expectedWorker.frame = &expectedFrame;
         expectedWorker.scratch_bytes = VK_RENDER_WORKER_SCRATCH_BYTES;
-        for (size_t ordinal = 0; ordinal < triangles.size(); ++ordinal) {
+        for (size_t ordinal = 0;
+             !currentFrameIsExactFallbackBase &&
+                 ordinal < triangles.size();
+             ++ordinal) {
             switch (sceneId) {
             case VK_RENDER_SCENE_P1:
                 vk_p1_draw_triangle(&expectedWorker, &triangles[ordinal],
@@ -3955,13 +3971,37 @@ bool testNonuniformPaletteReplayUsesProductionKernels() {
         }
         const bool expectedHasRasterWrites = std::any_of(
             expectedPixels, expectedPixels + logicalBytes,
-            [](uint8_t pixel) { return pixel != 0x7f; });
+            [fallbackBaseValue](uint8_t pixel) {
+                return pixel != fallbackBaseValue;
+            }) || currentFrameIsExactFallbackBase;
         g_palette = changedPalette;
         g_productionExactFallbackDispatches = 0;
-        const uint32_t presentation = vk_enhanced_prepare_present_frame(
-            rendered.pixels, kPitch, changedPalette.data());
+        const VoodkaRenderIndexedCompatibilityProfileV1 p3IndexedProfile{
+            VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_V1_SIZE,
+            VK_RENDER_INDEXED_COMPATIBILITY_PROFILE_VERSION_1,
+            VK_RENDER_SCENE_P3,
+            VK_RENDER_BACKEND_CAP_EXACT |
+                VK_RENDER_BACKEND_CAP_COMPATIBILITY_PRESENTATION,
+            VK_RENDER_OUTPUT_CAP_INDEXED,
+            VK_RENDER_PIXEL_FORMAT_INDEX8,
+            VK_RENDER_PALETTE_FORMAT_DAC_RGB6,
+            VK_RENDER_INDEXED_EFFECT_TUNNEL_LOOKUP |
+                VK_RENDER_INDEXED_EFFECT_CUSTOM_DUAL_TEXTURE_RASTER |
+                VK_RENDER_INDEXED_EFFECT_SUN_SPRITE |
+                VK_RENDER_INDEXED_EFFECT_SCREEN_ROLL |
+                VK_RENDER_INDEXED_EFFECT_PALETTE_EVENTS,
+            0};
+        const auto* indexedProfile = sceneId == VK_RENDER_SCENE_P3
+            ? &p3IndexedProfile : nullptr;
+        const uint32_t presentation = sceneId == VK_RENDER_SCENE_P3
+            ? vk_enhanced_prepare_present_frame_v1(
+                  rendered.pixels, kPitch, changedPalette.data(),
+                  indexedProfile)
+            : vk_enhanced_prepare_present_frame(
+                  rendered.pixels, kPitch, changedPalette.data());
         const bool replayedEachCommand =
-            g_productionExactFallbackDispatches == triangles.size();
+            g_productionExactFallbackDispatches ==
+                (currentFrameIsExactFallbackBase ? 0u : triangles.size());
         bool pixelsMatch = true;
         for (uint32_t y = 0; y < kHeight; ++y) {
             if (std::memcmp(rendered.pixels + static_cast<size_t>(y) * kPitch,

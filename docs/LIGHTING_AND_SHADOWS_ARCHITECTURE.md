@@ -3635,12 +3635,10 @@ earlier P3 attempts are retained as debugging history. Do not mark the forced
 nonuniform full-scene parity gate complete until these comparisons pass or a
 documented compatibility contract establishes a narrower valid comparison.
 
-The production exact-kernel fixture still passes with frame-start snapshot
-behavior, but the full-scene hash mismatch is outside that fixture's coverage.
-The latest clean Release All result is recorded in §12.65. The compositor unit
-fixture validates span ordering and rejection behavior; whole-scene forced
-nonuniform parity remains open outside the specifically passing P1 transition
-checkpoint documented in §12.67.
+At this investigation checkpoint, the production exact-kernel fixture passed
+with frame-start snapshot behavior, but the P3 full-scene hash mismatch was
+outside that fixture's coverage. The later P3 transition result is documented
+in §12.69; broader P3 indexed parity remains open.
 
 ### 12.67 P1 direct indexed-band replay for forced palette transition (2026-12-02)
 
@@ -3701,8 +3699,9 @@ reconstruct P3's exact indexed output. The 203-test Release All suite passed
 unavailable) and `pal.repro` (archival P3/P4/P8 OMF inputs absent). These tests
 show the prototype was build- and unit-compatible; they do not pass the P3
 visual parity gate. The prototype was discarded after this review, leaving the
-last committed renderer implementation in place. P3 forced nonuniform
-transition parity and broad P3 scene parity remain open.
+last committed renderer implementation in place at that point. The bounded
+follow-up implementation and its passing forced-transition result are recorded
+in §12.69; broad P3 scene parity remains open.
 
 After discarding the prototype, the tracked source was rebuilt from the
 remaining tree and Release All was rerun: 203 registered tests, 201 passed,
@@ -3713,3 +3712,60 @@ Four unreferenced ignored experiment directories for this investigation were
 removed after their results were recorded. The active `port/build/Release`
 tree and ignored evidence directories cited by earlier sections were retained;
 no archival assets, runtime inputs, or reference captures were deleted.
+
+### 12.69 P3 screen-roll ownership and forced-transition parity (2026-12-02)
+
+The P3 follow-up retained a bounded compatibility path after identifying the
+screen-roll ring as the missing state. `show` now saves the P3 rolling INDEX8
+target, directs enhanced indexed resolve to the frame-context backbuffer, and
+executes the original P3 face kernel into the rolling ring after enhanced
+triangle submission. At frame end it restores the prior ring target. The
+compatibility fallback recognizes the validated P3 `SCREEN_ROLL` profile and
+uses the incoming exact indexed surface as the fallback base instead of
+replaying triangle callbacks over an incomplete snapshot. Other scene profiles
+keep the existing frame-start snapshot and exact-command replay behavior. The
+P3 state and flags use reserved stack locals; the saved `r14` normal-table
+pointer remains live across faces. The archival DOS source and shipped exact
+renderer are unchanged.
+
+The final Release executable (SHA-256
+`dc53d8f06c0cd8ce7a6b578a55a539202ce25fe21d9e183af4ebc095b91f5307`) passed
+the P3 forced nonuniform transition replay at ModPos `0x0C37`: all 929 exact
+and camera-source presentations aligned, all 2,503 ModPos reads were consumed
+with zero overruns, palette bytes and presentation sequences matched, and the
+forced transition's INDEX8 hash matched. All 773 active renderer frames were
+depth-tested, with zero renderer fallbacks. Exact event replay also matched its
+929-presentation live capture byte-for-byte (SHA-256
+`f74a17bb56d0d5b55a84dc40737f02e980a0a0bac533e27026d900b8107a0b22`). The
+checkpoints and paired output are retained under
+`port/build/lighting-l15-20261202-p3-screen-roll-transition-final-r1/`.
+
+A separate camera-source sample through `0x0C38` aligned 381 presentations to
+the exact capture with no presentation mismatch or renderer fallback. The last
+active geometry sample is ModPos `0x0C37` (presentation 380, renderer frame
+436). Its 320x200 enhanced output shows the 3D copper gear over the tunnel
+background; the reviewed image is
+`port/build/lighting-l15-20261202-p3-screen-roll-active-final-r1/paired-images/enhanced/enhanced_00380_modpos_0C37.png`.
+This is a representative active sample, not full-scene art approval.
+
+The paired live P3 run on the AMD Ryzen 5 3600 used four workers, fixed quality,
+scale 1, and live audio. Exact and camera-source runs reached the pinned
+`0x0C3E` endpoint with matching metadata and audio terminal ModPos. The
+camera-source playback recorded 945 presentations, 792 lit frames, zero frame
+ID gaps, zero renderer fallbacks, and zero audio underruns; presentation
+interval p50/p95/p99 was 14.264/14.450/14.560 ms. This single run is a
+repeatable result for that host and harness, not a before/after performance
+claim or a target-class qualification. Full-scene art review and broader
+P3 indexed parity outside the forced transition remain open.
+
+After the final source correction, Release All rebuilt successfully and passed
+201 of 203 registered tests with zero failures. The two skips were
+`cpu_renderer.crosscheck` (AVX2/YMM unavailable) and `pal.repro` (archival
+P3/P4/P8 OMF inputs absent); all 88 Integration-labeled checks passed,
+including enhanced and exact P3 scene playback. The build emitted the existing
+aligned-structure warning. No performance gain is claimed.
+
+The validator regenerated `port/tools/validate/__pycache__/`; that cache was
+removed after validation. The Release build and the evidence directories cited
+above remain ignored local artifacts so the build is usable and the reported
+captures are reviewable.

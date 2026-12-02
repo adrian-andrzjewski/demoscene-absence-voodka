@@ -1307,7 +1307,29 @@ public:
                           indexedFallbackSnapshot_.end(), uint8_t{0});
                 useIndexedFallbackSnapshot = true;
             } else if (!fallback_) {
-                if (!replaySceneExactFallbackCommands()) {
+                const bool currentFrameIsExactFallbackBase =
+                    compatibilityProfile &&
+                    (compatibilityProfile->indexed_effect_mask &
+                     VK_RENDER_INDEXED_EFFECT_SCREEN_ROLL) != 0;
+                bool replayExactCommands = true;
+                if (currentFrameIsExactFallbackBase && indexedFrame &&
+                    rowStride >= kLogicalWidth &&
+                    indexedFallbackSnapshot_.size() ==
+                        static_cast<size_t>(kLogicalWidth) * kLogicalHeight) {
+                    for (uint32_t y = 0; y < kLogicalHeight; ++y)
+                        std::memcpy(
+                            indexedFallbackSnapshot_.data() +
+                                static_cast<size_t>(y) * kLogicalWidth,
+                            indexedFrame + static_cast<size_t>(y) * rowStride,
+                            kLogicalWidth);
+#if defined(VOODKA_REFERENCE_BUILD)
+                    vk::logPrint(
+                        "[render] nonuniform palette uses authoritative current indexed frame\n");
+#endif
+                    replayExactCommands = false;
+                }
+                if (replayExactCommands &&
+                    !replaySceneExactFallbackCommands()) {
                     retainPendingGenericSprites();
                     return VK_ENHANCED_PRESENTATION_FALLBACK;
                 }

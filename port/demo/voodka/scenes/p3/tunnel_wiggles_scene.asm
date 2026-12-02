@@ -997,6 +997,8 @@ show:
         mov     eax, [rel scr_tab]
         lea     rdi, [rax + r15]
         mov     rax, [rbp + 16]
+        mov     rdx, [rax + RF_CURRENT_TARGET]
+        mov     [rbp - 0x40], rdx
         mov     [rax + RF_CURRENT_TARGET], rdi
         and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
         mov     r10, [rbp + 24]
@@ -1029,6 +1031,12 @@ show:
         mov     eax, 262144
         cvtsi2sd xmm0, eax
         movsd   [r10 + ECP_FAR_DEPTH], xmm0
+        ; Resolve the enhanced frame into the context backbuffer, not into
+        ; scr_tab[0]. The rolling INDEX8 ring remains owned by the exact P3
+        ; rasterizer so screen-roll composition stays deterministic.
+        mov     rax, [rbp + 16]
+        mov     rdx, [rax + RF_BACKBUFFER]
+        mov     [rax + RF_CURRENT_TARGET], rdx
         mov     rcx, [rbp + 16]
         mov     rdx, [rbp + 24]
         mov     r8, r10
@@ -1040,7 +1048,12 @@ show:
         jz      .enhanced_begin_done
         mov     rax, [rbp + 16]
         or      dword [rax + RF_FLAGS], VK_RENDER_FLAG_ENHANCED_ACTIVE
+        jmp     .enhanced_begin_target_done
 .enhanced_begin_done:
+        mov     rax, [rbp + 16]
+        mov     rdx, [rbp - 0x40]
+        mov     [rax + RF_CURRENT_TARGET], rdx
+.enhanced_begin_target_done:
 
         ; arena bases for tables
         mov     rbx, [rel con_a]
@@ -1151,7 +1164,7 @@ show:
         sub     rsp, 0x20
         call    vk_enhanced_submit_projected_triangle_v1
         add     rsp, 0x20
-        jmp     .hide
+        jmp     .exact_shadow_face
 .camera_submit_v3:
         mov     r10, r11
         mov     rax, [rbp + 24]
@@ -1265,7 +1278,7 @@ show:
         sub     rsp, 0x20
         call    vk_enhanced_submit_camera_triangle_v3
         add     rsp, 0x20
-        jmp     .hide
+        jmp     .exact_shadow_face
 .camera_submit:
         mov     rax, [rbp + 24]
         lea     r9, [rax + RW_SCRATCH + RWS_P3 + P3_CAMERA_INPUT]
@@ -1324,6 +1337,30 @@ show:
         sub     rsp, 0x20
         call    vk_enhanced_submit_camera_triangle_v1
         add     rsp, 0x20
+        jmp     .exact_shadow_face
+.exact_shadow_face:
+        ; The enhanced camera pass does not update P3's rolling INDEX8 ring.
+        ; Keep the exact scene history for screen-roll composition by drawing
+        ; the same immutable triangle into scr_tab[0] after command submission.
+        ; Submission is a C ABI call, so rebuild all volatile arguments here.
+        mov     rax, [rbp + 16]
+        mov     edx, [rax + RF_FLAGS]
+        mov     [rbp - 0x50], edx
+        mov     rdx, [rax + RF_CURRENT_TARGET]
+        mov     [rbp - 0x48], rdx
+        mov     rdx, [rbp - 0x40]
+        mov     [rax + RF_CURRENT_TARGET], rdx
+        and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
+        mov     rcx, [rbp + 24]
+        mov     rdx, rcx
+        add     rdx, RW_SCRATCH + RWS_P3 + P3_TRIANGLE
+        lea     r8, [rcx + RW_SCRATCH + RWS_P3 + P3_MATERIAL]
+        call    p3_exact_face_kernel
+        mov     rax, [rbp + 16]
+        mov     rdx, [rbp - 0x48]
+        mov     [rax + RF_CURRENT_TARGET], rdx
+        mov     edx, [rbp - 0x50]
+        mov     [rax + RF_FLAGS], edx
         jmp     .hide
 .exact_face:
         mov     rcx, [rbp + 24]
@@ -1347,6 +1384,8 @@ show:
         call    vk_enhanced_end_frame
         add     rsp, 0x20
         mov     rax, [rbp + 16]
+        mov     rdx, [rbp - 0x40]
+        mov     [rax + RF_CURRENT_TARGET], rdx
         and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
 .enhanced_end_done:
 
