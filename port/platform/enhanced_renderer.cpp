@@ -2151,6 +2151,13 @@ public:
         screenRollLightingHistory_.release();
     }
 
+    bool p3IndexedBaseLightingActive() const noexcept {
+        return lightingFrameActive_ && cameraProjectionActive_ &&
+            cameraProjectionProfile_.scene_id == VK_RENDER_SCENE_P3 &&
+            sceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW;
+    }
+
     int beginFrameWithQualityBudget(VoodkaRenderFrameContext* frame,
                                     VoodkaRenderWorkerContext* worker,
                                     uint64_t additionalProbePixelBudget,
@@ -5029,7 +5036,68 @@ private:
             uint8_t* destination = rgbaOutput_.data() +
                 static_cast<size_t>(y) * kLogicalWidth * 4u;
             for (uint32_t x = 0; x < kLogicalWidth; ++x) {
-                if (hasCameraLightingGeometryAt(x, y)) continue;
+                if (hasCameraLightingGeometryAt(x, y)) {
+                    if (cameraProjectionProfile_.scene_id !=
+                            VK_RENDER_SCENE_P3 || rasterScale_ == 0 ||
+                        pitch_ < width_ || width_ < kLogicalWidth ||
+                        height_ < kLogicalHeight)
+                        continue;
+                    const size_t logicalPixel =
+                        static_cast<size_t>(y) * kLogicalWidth + x;
+                    const uint32_t encodedSlot =
+                        activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE &&
+                                logicalPixel < adaptiveCandidateMap_.size()
+                            ? adaptiveCandidateMap_[logicalPixel] : 0;
+                    const bool refined = encodedSlot != 0;
+                    const uint32_t sampleCount = refined
+                        ? kAdaptiveRefinementSamples
+                        : rasterScale_ * rasterScale_;
+                    const size_t refinementBase = refined
+                        ? static_cast<size_t>(encodedSlot - 1u) *
+                              kAdaptiveRefinementSamples
+                        : 0;
+                    double lightingRadiance[3]{};
+                    for (uint32_t sampleIndex = 0;
+                         sampleIndex < sampleCount; ++sampleIndex) {
+                        const LightingHdrSample* lighting = nullptr;
+                        if (refined) {
+                            const size_t sample = refinementBase + sampleIndex;
+                            if (sample < refinementHdrSamples_.size())
+                                lighting = &refinementHdrSamples_[sample];
+                        } else {
+                            const uint32_t sx = sampleIndex % rasterScale_;
+                            const uint32_t sy = sampleIndex / rasterScale_;
+                            const size_t sample =
+                                static_cast<size_t>(y * rasterScale_ + sy) *
+                                    pitch_ + x * rasterScale_ + sx;
+                            if (sample < lightingHdrSamples_.size())
+                                lighting = &lightingHdrSamples_[sample];
+                        }
+                        if (!lighting || lighting->generation !=
+                                             lightingSampleGeneration_)
+                            continue;
+                        for (uint32_t channel = 0; channel < 3; ++channel)
+                            lightingRadiance[channel] +=
+                                lighting->radiance[channel];
+                    }
+                    const size_t sourcePaletteOffset =
+                        static_cast<size_t>(source[x]) * 3u;
+                    for (uint32_t channel = 0; channel < 3; ++channel) {
+                        const double linearRadiance =
+                            presentPaletteLinearQ16_[sourcePaletteOffset +
+                                                     channel] / 65535.0 +
+                            lightingRadiance[channel] / sampleCount;
+                        const double mapped = toneMapLightingValue(
+                            linearRadiance);
+                        const uint16_t mappedQ16 =
+                            static_cast<uint16_t>(std::lround(
+                                std::clamp(mapped, 0.0, 1.0) * 65535.0));
+                        destination[x * 4u + channel] =
+                            workingComponentToSrgb(mappedQ16);
+                    }
+                    destination[x * 4u + 3u] = 255;
+                    continue;
+                }
                 const size_t paletteOffset =
                     static_cast<size_t>(source[x]) * 3u;
                 uint32_t logicalSlot = 0;
@@ -5048,6 +5116,13 @@ private:
                             *response,
                             presentPaletteLinearQ16_.data() + paletteOffset,
                             linearRadiance.data())) {
+                        if (recolorP3History) {
+                            for (uint32_t channel = 0; channel < 3; ++channel)
+                                linearRadiance[channel] +=
+                                    presentPaletteLinearQ16_[paletteOffset +
+                                                             channel] /
+                                    65535.0f;
+                        }
                         for (uint32_t channel = 0; channel < 3; ++channel) {
                             const double mapped = toneMapLightingValue(
                                 linearRadiance[channel]);
@@ -10741,16 +10816,21 @@ private:
             if (lightingFrameActive_ &&
                 p.lightingAttributeIndex != kNoLightingInput) {
                 uint16_t textureLinearQ16[3]{};
+                uint8_t basePaletteIndex = 0;
                 sampleLightingAlbedo<HasSecondary>(
                     p, u, v, u1OverQ / q, v1OverQ / q, inverseWidth,
                     inverseHeight, sampleStats,
-                    hasFootprint ? &footprint : nullptr, textureLinearQ16);
-                return storeLightingSample(
+                    hasFootprint ? &footprint : nullptr, textureLinearQ16,
+                    p3IndexedBaseLightingActive() && HasSecondary
+                        ? &basePaletteIndex : nullptr);
+                const uint8_t lightingResult = storeLightingSample(
                     p, lightingTileIndex,
                     std::numeric_limits<size_t>::max(), q, edge0, edge1,
                     edge2, inverseArea,
                     textureLinearQ16, refinementHdrSamples_[hdrSample],
                     workingOutput, sampleStats);
+                return p3IndexedBaseLightingActive() && HasSecondary
+                    ? basePaletteIndex : lightingResult;
             }
             if (lightingFrameActive_)
                 refinementHdrSamples_[hdrSample].generation = 0;
@@ -11050,7 +11130,8 @@ private:
         const PreparedPrimitive& primitive, double u, double v,
         double secondaryU, double secondaryV, double inverseWidth,
         double inverseHeight, TileRenderStats* stats,
-        const PerspectiveUv* footprint, uint16_t output[3]) const {
+        const PerspectiveUv* footprint, uint16_t output[3],
+        uint8_t* basePaletteIndexOutput = nullptr) const {
         if constexpr (HasSecondary) {
             const uint8_t primaryIndex = sampleIndexedNearestRaw(
                 primitive.texture, u, v, stats);
@@ -11058,6 +11139,8 @@ private:
                 primitive.secondaryTexture, secondaryU, secondaryV, stats);
             const uint8_t combinedIndex = static_cast<uint8_t>(
                 static_cast<uint32_t>(primaryIndex) + secondaryIndex);
+            if (basePaletteIndexOutput)
+                *basePaletteIndexOutput = combinedIndex;
             storePaletteIndexColor<
                 VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT>(combinedIndex, output);
         } else {
@@ -12952,6 +13035,7 @@ private:
                 const uint32_t sampleCount = refined
                     ? kAdaptiveRefinementSamples
                     : rasterScale_ * rasterScale_;
+                uint8_t p3BasePaletteIndex = 0;
                 double radianceSum[3]{};
                 for (uint32_t sampleIndex = 0;
                      sampleIndex < sampleCount; ++sampleIndex) {
@@ -12970,6 +13054,8 @@ private:
                         hdr = &lightingHdrSamples_[pixel];
                         paletteIndex = color_[pixel];
                     }
+                    if (sampleIndex == 0)
+                        p3BasePaletteIndex = paletteIndex;
                     if (hdr->generation == lightingSampleGeneration_) {
                         for (uint32_t channel = 0; channel < 3; ++channel)
                             radianceSum[channel] += hdr->radiance[channel];
@@ -13055,8 +13141,9 @@ private:
                     mappedLinearQ16[channel] = static_cast<uint32_t>(
                         std::lround(mapped * 65535.0));
                 }
-                uint8_t resolved =
-                    outputMode_ == VK_ENHANCED_OUTPUT_ORDERED_DITHER
+                uint8_t resolved = p3IndexedBaseLightingActive()
+                    ? p3BasePaletteIndex
+                    : outputMode_ == VK_ENHANCED_OUTPUT_ORDERED_DITHER
                         ? orderedDitherPaletteIndex(
                               mappedLinearQ16[0], mappedLinearQ16[1],
                               mappedLinearQ16[2], x, y)

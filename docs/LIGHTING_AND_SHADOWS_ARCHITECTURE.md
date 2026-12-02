@@ -1163,7 +1163,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 |---|---|---|
 | L0-L3 — baselines, source/material audit, contracts, and scalar oracles | **Done** | Acceptance evidence is recorded in the dependency-ordered checklist in §11. |
 | L4-L14 — enhanced lighting, visibility, shadows, materials, indirect light, temporal pilot, and quality control | **Done for the documented synthetic/reference scope** | Each item has its own acceptance evidence in §11. Production-scene and target-class qualification is tracked under L15 and is not implied by these completed items. |
-| L15a — camera-source lighting profiles for supported 3D scenes | **Done** | P1/P2/P3/P4/P5/P8 route through the enhanced camera-source profile; P6/P7 remain indexed 2D effects. Unit and live playback evidence is linked below. |
+| L15a — camera-source lighting profiles for supported 3D scenes | **Implemented; P3 visual acceptance in progress** | P1/P2/P3/P4/P5/P8 activate the enhanced camera-source profile; P6/P7 remain indexed 2D effects. P3 now composes camera-light radiance over the authoritative indexed screen-roll frame and passes the selected 0x0C37 visual gate; entry, motion, palette/flash review and broader scene sign-off remain open (§12.90). |
 | L15b — P3 indexed screen-roll response history | **Implemented; visual acceptance in progress** | The bounded palette-recomposable history is integrated and the exact/classic path retains no-op callbacks (§12.80; `7de45d2`, `ecf5b3f`). Entry, motion, and palette/flash review is recorded in §§12.83-12.84; broader P3 art approval remains open. |
 | L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Actual exact and camera-source D3D target readbacks are recorded for P3 entry/motion/late phase and P3/P4 all-white palette frames (§§12.83-12.84; `807bb9c`, `9e33247`). These checks explain the selected white captures; they do not sign off non-flash scene art or every palette phase. |
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
@@ -4511,3 +4511,47 @@ ignored Python bytecode cache; it was removed again after the run, and
 `git diff --check` passed. This validates the current build and test closure,
 not the open visual sign-off, historical full-scene parity, endpoint-audible
 synchronization, or representative-CPU performance gates.
+
+### 12.90 P3 authoritative indexed-base lighting composition (2026-12-02)
+
+P3's completed indexed frame, after its scene-owned two-map modulo-256 sample,
+rolling copy, palette application, and legacy overlays, is the authoritative
+base image. The P3 mesh UV sample is valid for geometry and depth, but it does
+not reproduce the completed screen-roll composition on its own. Resolving the
+PBR result directly from that mesh texture replaced the tunnel eye with an
+orange gear-like surface even when the light intensity was reduced to zero.
+That earlier attempt is superseded and is not accepted.
+
+The Reference renderer now keeps P3's specular-only HDR response separate from
+the indexed palette base. During presentation, it reads each current P3 base
+index from the completed indexed framebuffer, decodes that palette entry to
+linear RGB, adds the per-pixel camera-light radiance, and performs the selected
+linear-clamp/sRGB resolve once. For adaptive AA and raster scales above one,
+the contribution is averaged over the same selected refinement or raster
+samples. Uncovered and historical screen-roll pixels continue to use the
+indexed base and palette-recomposable response history. The indexed render
+target keeps the two-map base index, so lighting cannot feed back into the
+next P3 roll.
+
+Validation used a fresh Release build and exact P3 event-trace capture. At
+ModPos `0x0C37`, the exact-aligned camera-source sample consumed 1,225 of 2,544
+ModPos events through the target, with no sequence mismatch, trace overrun, or
+renderer fallback. The full exact/camera-source replay matched all 942
+presentations, all 2,544 ModPos reads, and palette hashes, with zero replay
+overruns; it produced 782 lit and depth-tested frames and zero renderer
+fallbacks. Pixel comparison of the selected 320x200 exact and enhanced images
+at the shared 4 W/sr camera-light setting found a 0.1143/255 mean
+maximum-channel delta, 6,092 changed pixels, and zero pixels above 16/255.
+Visual inspection shows the tunnel eye and palette composition retained. A
+zero-intensity diagnostic matched the exact selected image pixel-for-pixel.
+The selected artifacts and machine-readable reports are under
+`port/build/lighting_l43_p3_scale_aware_composition/` and
+`port/build/lighting_l44_p3_scale_aware_sample/`.
+
+The Release Unit suite passed 107/107 tests; `cpu_renderer.crosscheck` was
+skipped by the host AVX2/YMM feature gate. No performance claim is made: the
+additional indexed-base composition has not yet been benchmarked under paced
+full playback. P3's selected `0x0C37` visual checkpoint passes, while entry,
+motion, palette/flash review, endpoint-audible synchronization, historical
+comparison, and target-CPU p95/p99 gates remain open. L15 and the overall
+lighting/shadow architecture remain in progress.

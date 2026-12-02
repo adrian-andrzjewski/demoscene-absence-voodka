@@ -1599,12 +1599,30 @@ bool testP2ProductionLightingProfileRouting() {
                        frame.resolve.camera_position_world_m[0] == 0.0f &&
                        frame.resolve.camera_position_world_m[1] == 0.0f &&
                        frame.resolve.camera_position_world_m[2] == 0.0f &&
+                       frame.resolve.tone_map ==
+                           (cameraScenes[scene] == VK_RENDER_SCENE_P3
+                                ? VK_ENHANCED_LIGHTING_TONE_MAP_LINEAR_CLAMP
+                                : VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED) &&
                        frame.lights[1].type ==
                            VK_ENHANCED_LIGHTING_LIGHT_POINT &&
                        frame.lights[1].casts_shadow == 0 &&
                        frame.lights[1].position_world_m[0] == 0.0f &&
                        frame.lights[1].position_world_m[1] == 0.0f &&
                        frame.lights[1].position_world_m[2] == 0.0f &&
+                       frame.lights[1].radiometric_value ==
+                           sceneLightingProfile::
+                               kCameraGeometryLightIntensityWattsPerSteradianV1 &&
+                       frame.lights[0].radiometric_value ==
+                           (cameraScenes[scene] == VK_RENDER_SCENE_P3
+                                ? sceneLightingProfile::
+                                      kP3CameraGeometryAmbientIrradianceWattsPerSquareMeterV1
+                                : sceneLightingProfile::
+                                      kCameraGeometryAmbientIrradianceWattsPerSquareMeterV1) &&
+                       frame.materials[0].metallic_factor == 0.0f &&
+                       (cameraScenes[scene] != VK_RENDER_SCENE_P3 ||
+                        (frame.materials[0].base_color_linear_rgba[0] == 0.0f &&
+                         frame.materials[0].base_color_linear_rgba[1] == 0.0f &&
+                         frame.materials[0].base_color_linear_rgba[2] == 0.0f)) &&
                        frame.materials[0].shading_model ==
                            VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS,
                    "camera-source scene profile",

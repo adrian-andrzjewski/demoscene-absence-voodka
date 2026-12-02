@@ -62,8 +62,6 @@ constexpr std::array<float, 3> kCameraGeometryAmbientColorLinear{
     0.68f, 0.78f, 1.0f};
 constexpr std::array<float, 3> kCameraGeometryLightColorLinear{
     1.0f, 0.9f, 0.74f};
-constexpr float kCameraGeometryLightIntensityWattsPerSteradian = 4.0f;
-constexpr float kCameraGeometryAmbientIrradianceWattsPerSquareMeter = 2.0f;
 
 uint64_t stableIdBase(uint32_t sceneId) {
     return sceneId == VK_RENDER_SCENE_P2 ? kP2StableIdBase : kP5StableIdBase;
@@ -237,10 +235,16 @@ bool buildCameraGeometrySourcePreviewFrameV1(
             VK_ENHANCED_LIGHTING_MODEL_METALLIC_ROUGHNESS;
         material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
         material.cull_mode = VK_ENHANCED_LIGHTING_CULL_NONE;
+        std::fill_n(material.base_color_linear_rgba, 4, 1.0f);
+        /* P3's lgmap is already a normal-derived diffuse response encoded in
+         * the palette index. Keep only dielectric specular in the additional
+         * camera-light response; the screen-roll history can retain that
+         * base-independent term without applying diffuse twice. */
+        if (sceneId == VK_RENDER_SCENE_P3)
+            std::fill_n(material.base_color_linear_rgba, 3, 0.0f);
         material.stable_id = kCameraGeometryStableIdBase +
                              static_cast<uint64_t>(sceneId) * 256u + index;
         material.revision = 1;
-        std::fill_n(material.base_color_linear_rgba, 4, 1.0f);
         material.roughness_factor = kSurfaceRoughness;
         material.index_of_refraction = kSurfaceIndexOfRefraction;
     }
@@ -256,8 +260,9 @@ bool buildCameraGeometrySourcePreviewFrameV1(
     std::copy(kCameraGeometryAmbientColorLinear.begin(),
               kCameraGeometryAmbientColorLinear.end(),
               ambient.color_linear_rgb);
-    ambient.radiometric_value =
-        kCameraGeometryAmbientIrradianceWattsPerSquareMeter;
+    ambient.radiometric_value = sceneId == VK_RENDER_SCENE_P3
+        ? kP3CameraGeometryAmbientIrradianceWattsPerSquareMeterV1
+        : kCameraGeometryAmbientIrradianceWattsPerSquareMeterV1;
 
     VoodkaEnhancedLightingLightV1& cameraLight = output.lights[1];
     cameraLight.struct_size = sizeof(cameraLight);
@@ -272,7 +277,7 @@ bool buildCameraGeometrySourcePreviewFrameV1(
               kCameraGeometryLightColorLinear.end(),
               cameraLight.color_linear_rgb);
     cameraLight.radiometric_value =
-        kCameraGeometryLightIntensityWattsPerSteradian;
+        kCameraGeometryLightIntensityWattsPerSteradianV1;
     cameraLight.range_m = farDepthMeters;
     cameraLight.source_radius_m = kCameraLightSourceRadiusMeters;
     std::copy(kCameraGeometryCameraPositionWorldMeters.begin(),
@@ -309,7 +314,9 @@ bool buildCameraGeometrySourcePreviewFrameV1(
     VoodkaEnhancedLightingResolveV1& resolve = output.resolve;
     resolve.struct_size = sizeof(resolve);
     resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
-    resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    resolve.tone_map = sceneId == VK_RENDER_SCENE_P3
+        ? VK_ENHANCED_LIGHTING_TONE_MAP_LINEAR_CLAMP
+        : VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
     std::copy(kCameraGeometryCameraPositionWorldMeters.begin(),
               kCameraGeometryCameraPositionWorldMeters.end(),
               resolve.camera_position_world_m);

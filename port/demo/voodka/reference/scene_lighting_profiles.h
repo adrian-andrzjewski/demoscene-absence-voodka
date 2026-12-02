@@ -20,6 +20,13 @@ struct VrWorldCameraLightPreviewFrameV1 {
 };
 using P2DaylightPreviewFrameV1 = VrWorldCameraLightPreviewFrameV1;
 
+inline constexpr float kCameraGeometryLightIntensityWattsPerSteradianV1 =
+    4.0f;
+inline constexpr float kCameraGeometryAmbientIrradianceWattsPerSquareMeterV1 =
+    2.0f;
+inline constexpr float kP3CameraGeometryAmbientIrradianceWattsPerSquareMeterV1 =
+    0.15f;
+
 /* The camera-space mesh adapters do not contain authored metric scale. This
  * preview maps 1,000 historical camera-coordinate units to one meter. Keep
  * the conversion named and documented so preview radiometry can be retuned
