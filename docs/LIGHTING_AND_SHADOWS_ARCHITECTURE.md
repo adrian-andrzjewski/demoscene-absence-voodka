@@ -25,7 +25,7 @@
 
 **Latest P3 camera-source and screen-roll review:** Three current 16 W/sr paced P3 runs reached `0x0D3E`, matched each same-host exact-control metadata/audio endpoint, and had zero underruns and renderer fallbacks. Median presentation p50/p95/p99 was 14.260/14.546/14.969 ms; median new-renderer p99 was 15.047 ms on one Ryzen 5 3600. The seven-checkpoint direct-readback review and the full event-trace replay/byte-identical white-palette endpoint are recorded in §§12.106–12.107. Full-phase coverage, scene-art approval, historical comparison, endpoint-audible sync, and target-class performance remain open.
 
-**Latest P3 low-worker follow-up:** Optional screen-roll history is now preallocated before timeline playback when the selected route reaches P3, avoiding its late 37.11 MiB allocation at P3 entry. One worker still starts at `0x0C04` (exact starts at `0x0C02`); two workers still lack a post-prewarm repeat. A four-worker follow-up completed with matching metadata/audio endpoints and p99 14.745 ms in one run. A trial that forced the adaptive lower-lighting-rate tier at startup did not recover the missing rows and measured p99 27.556 ms, so that policy change was removed. Low-worker P3 completeness and consistent tails remain open (§12.109).
+**Latest P3 worker-scaling follow-up:** The default worker policy selected eight workers on a Ryzen 5 3600. Three paced P3 runs completed `0x0C02..0x0D3E`, matched exact-control metadata/audio endpoints, and had zero fallbacks or underruns. Median presentation p50/p95/p99 was 14.263/14.615/15.155 ms; median new-renderer p99 was 15.174 ms. The one-worker prewarm run still starts at `0x0C04`; two-worker post-prewarm coverage remains open. This qualifies the automatic eight-worker setting for this P3 workload and CPU only (§12.111).
 
 **Status note:** The earlier black `0x0D2E` P3 readback was caused by indexed-frame loss across a uniform-to-nonuniform palette transition. The renderer now preserves the indexed frame through that transition. A fresh exact/camera replay and byte-identical D3D readback are recorded in §12.97; the historical black capture remains documented in §12.94.
 
@@ -1177,7 +1177,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three current 16 W/sr paced P3 camera-source runs reached the pinned `0x0D3E` boundary and matched same-host exact-control metadata/audio endpoints, with zero underruns and fallbacks (§12.107). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
 | L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200, P2 at 0x073E, 0x0900, and 0x0B3F, P3 at seven geometry phases and one forced transition, P4 at 0x0E18, P5 at 0x1620, 0x1A00, and 0x1B3F, and P8 at 0x2600. P3 also has full-range same-run event-trace equality and a byte-identical natural white-palette endpoint (§12.107). Full-scene art approval, broader P2/P3/P4/P5 phase review, and historical comparison remain open (sections 12.99-12.107). |
-| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.109. Three current 16 W/sr paced P3 runs at four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms; a post-prewarm single run measured 14.745 ms p99. One-worker fixed prewarm still started at `0x0C04` and measured 21.983 ms p99; the latest adaptive trial with a forced startup tier measured 27.556 ms and was removed. The two-worker result has not been repeated after prewarm, and eight-worker p99 was 17.153 ms. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. Repeated sweeps on representative CPU classes and a validated low-worker fallback remain required. |
+| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.111. Three current 16 W/sr paced P3 runs at four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms. Three post-prewarm automatic-worker runs selected eight workers and measured median presentation p99 15.155 ms and renderer p99 15.174 ms; all completed the P3 window with matching exact metadata/audio endpoints. One-worker fixed prewarm still started at `0x0C04` and measured 21.983 ms p99; the adaptive startup-tier trial was removed after it failed to recover the entry rows. Two-worker post-prewarm coverage and repeated runs on representative CPU classes remain required. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. A low-worker fallback and broader scene/CPU qualification remain open. |
 
 **Release validation and repository cleanup (2026-12-02):** A fresh
 `.\port\build.ps1 -Config Release -Test -TestSuite All` completed successfully:
@@ -5299,3 +5299,31 @@ padding warning for `RayTileStats`; neither is new to this cleanup. The focused
 P1-P3 integration set also passed 7/7. No performance gain is inferred from
 the cleanup or single-run P3 follow-up. L15 remains in progress as listed
 above.
+
+### 12.111 P3 automatic worker policy repeatability (2026-12-02)
+
+The live P3 validator now accepts `-Workers 0` to exercise the renderer's
+automatic worker policy and confirms that every captured renderer frame keeps
+one nonzero effective worker count. Three paired, paced runs used the same
+Release executable (`e55620ee…9e6ffcc`), AMD Ryzen 5 3600 (6 physical / 12
+logical processors), P3 16 W/sr camera-source profile, scale 1, fixed quality,
+and live audio. Automatic selection chose eight workers in each run.
+
+| Run | First / last ModPos | Exact metadata / audio endpoint | Presentation p50 / p95 / p99 | Renderer p50 / p95 / p99 | Fallbacks / underruns |
+|---|---|---|---|---|---|
+| `l135` | `0x0C02` / `0x0D3E` | Match / match | 14.263 / 14.615 / 15.155 ms | 14.266 / 14.703 / 15.174 ms | 0 / 0 |
+| `l136` | `0x0C02` / `0x0D3E` | Match / match | 14.253 / 14.693 / 15.162 ms | 14.257 / 14.748 / 15.231 ms | 0 / 0 |
+| `l137` | `0x0C02` / `0x0D3E` | Match / match | 14.263 / 14.582 / 15.010 ms | 14.268 / 14.619 / 15.108 ms | 0 / 0 |
+
+The across-run medians are 14.263/14.615/15.155 ms for presentation and
+14.266/14.703/15.174 ms for renderer intervals. Each run had zero frame-ID
+gaps, zero fallback frames, zero audio underruns, and matched exact-control
+metadata and terminal audio ModPos. All three p99 values are below the
+16.667 ms 60 Hz target. This confirms repeatable P3 playback with the current
+automatic policy on this one host; it does not establish cross-CPU or
+all-scene timing. The earlier single manually selected eight-worker run in
+§12.108 measured a higher p99 and is superseded for the current prewarmed
+binary by these three repeats. Run captures and summaries remain under the
+ignored `port/build/lighting_l135_p3_prewarm_auto_workers/` through
+`port/build/lighting_l137_p3_prewarm_auto_workers/` directories. The current
+phase image remains a low-resolution preview, not full-scene art approval.

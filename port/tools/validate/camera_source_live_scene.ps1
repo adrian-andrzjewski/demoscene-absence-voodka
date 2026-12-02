@@ -6,7 +6,7 @@ param(
     [string]$Executable,
     [Parameter(Mandatory = $true)]
     [string]$OutputDirectory,
-    [ValidateRange(1, 8)]
+    [ValidateRange(0, 8)]
     [int]$Workers = 4,
     [ValidateRange(1, 4)]
     [int]$Scale = 1,
@@ -423,8 +423,10 @@ $sceneMetadataTerminalComplete =
 if ($fallbackFrames -ne 0 -or $renderedFrames -eq 0 -or $litFrames -eq 0) {
     throw "$Scene playback had fallback frames or did not shade camera-source samples"
 }
-if ($workerCounts.Count -ne 1 -or $workerCounts.Contains([uint32]0) -or
-    -not $workerCounts.Contains([uint32]$Workers)) {
+if ($workerCounts.Count -ne 1 -or $workerCounts.Contains([uint32]0)) {
+    throw "$Scene playback did not retain one nonzero effective worker count for the full capture"
+}
+if ($Workers -ne 0 -and -not $workerCounts.Contains([uint32]$Workers)) {
     throw "$Scene playback did not retain the selected worker count for the full capture"
 }
 
