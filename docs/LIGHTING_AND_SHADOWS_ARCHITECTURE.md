@@ -23,6 +23,8 @@
 
 **Latest four-worker timing:** Three alternating fixed/adaptive P2 runs per mode measured median presentation p50/p95/p99 of 14.286/15.505/22.565 ms fixed and 14.286/15.573/22.512 ms adaptive on the same Ryzen 5 3600 and Release binary. The p99 medians differ by 0.053 ms and the run ranges overlap; this does not establish a timing win. Both p99 medians exceed 16.667 ms. See §12.39.
 
+**Latest P3 indexed-base correction:** Current Release exact/camera-source playback matched 931 presentations and 2,504 ModPos reads with zero fallbacks; the selected `0x0C37` frame kept the tunnel-eye image, with 0.0686/255 mean max-channel delta and no pixels above 16/255. An unpaced 360-frame comparison reports per-stage CPU costs, but does not establish whole-game FPS. P3 entry lighting and broader review remain open; see §12.90.
+
 ## 0. Current implementation status
 
 L0–L14 are complete for the synthetic, opt-in enhanced renderer. L15 is active:
@@ -4534,19 +4536,20 @@ target keeps the two-map base index, so lighting cannot feed back into the
 next P3 roll.
 
 Validation used a fresh Release build and exact P3 event-trace capture. At
-ModPos `0x0C37`, the exact-aligned camera-source sample consumed 1,225 of 2,544
+ModPos `0x0C37`, the exact-aligned camera-source sample consumed 1,186 of 2,504
 ModPos events through the target, with no sequence mismatch, trace overrun, or
-renderer fallback. The full exact/camera-source replay matched all 942
-presentations, all 2,544 ModPos reads, and palette hashes, with zero replay
-overruns; it produced 782 lit and depth-tested frames and zero renderer
+renderer fallback. The full exact/camera-source replay matched all 931
+presentations, all 2,504 ModPos reads, and palette hashes, with zero replay
+overruns; it produced 773 lit and depth-tested frames and zero renderer
 fallbacks. Pixel comparison of the selected 320x200 exact and enhanced images
-at the shared 4 W/sr camera-light setting found a 0.1143/255 mean
-maximum-channel delta, 6,092 changed pixels, and zero pixels above 16/255.
+at the shared 4 W/sr camera-light setting found a 0.0686/255 mean
+maximum-channel delta, 3,895 changed pixels, and zero pixels above 16/255.
 Visual inspection shows the tunnel eye and palette composition retained. A
 zero-intensity diagnostic matched the exact selected image pixel-for-pixel.
 The selected artifacts and machine-readable reports are under
-`port/build/lighting_l43_p3_scale_aware_composition/` and
-`port/build/lighting_l44_p3_scale_aware_sample/`.
+`port/build/lighting_l55_p3_matched_profile_benchmark/`,
+`port/build/lighting_l56_p3_lit_bench_sample/`, and
+`port/build/lighting_l57_p3_disabled_bench_sample/`.
 
 Additional sequential samples against the same executable-matched capture
 cover the P3 entry and late motion. The first active entry sample at `0x0C1E`
@@ -4563,9 +4566,14 @@ open even though the camera-source path no longer replaces the tunnel with the
 incorrect gear-like texture.
 
 The Release Unit suite passed 107/107 tests; `cpu_renderer.crosscheck` was
-skipped by the host AVX2/YMM feature gate. No performance claim is made: the
-additional indexed-base composition has not yet been benchmarked under paced
-full playback. P3's selected `0x0C37` visual checkpoint passes, while entry,
-motion, palette/flash review, endpoint-audible synchronization, historical
+skipped by the host AVX2/YMM feature gate. A matched, unpaced 360-frame P3
+sample on the Ryzen 5 3600 (four workers, 320x200, scale 1, no AA) measured the
+camera-source and disabled profiles from the same exact capture. Raster wall
+time p50/p95 was 2.231/2.828 ms lit versus 1.068/1.541 ms disabled; resolve
+wall time was 0.861/1.019 ms versus 0.450/0.662 ms. Summed material-worker CPU
+time was 8.664/11.298 ms versus 3.903/5.492 ms. These are one-run subsystem
+measurements, not paced playback or whole-frame FPS qualification. P3's
+selected `0x0C37` visual checkpoint passes, while entry lighting intensity,
+phase-by-phase review, endpoint-audible synchronization, historical
 comparison, and target-CPU p95/p99 gates remain open. L15 and the overall
 lighting/shadow architecture remain in progress.
