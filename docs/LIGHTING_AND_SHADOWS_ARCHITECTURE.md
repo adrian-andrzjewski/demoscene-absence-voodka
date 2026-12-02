@@ -1175,7 +1175,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three current 16 W/sr paced P3 camera-source runs reached the pinned `0x0D3E` boundary and matched same-host exact-control metadata/audio endpoints, with zero underruns and fallbacks (§12.107). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
 | L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200, P2 at 0x073E, 0x0900, and 0x0B3F, P3 at seven geometry phases and one forced transition, P4 at 0x0E18, P5 at 0x1620, 0x1A00, and 0x1B3F, and P8 at 0x2600. P3 also has full-range same-run event-trace equality and a byte-identical natural white-palette endpoint (§12.107). Full-scene art approval, broader P2/P3/P4/P5 phase review, and historical comparison remain open (sections 12.99-12.107). |
-| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88. The corrected P2 batch sweep found no setting that met the 16.667 ms p99 target; small stages retain batch 1 for the tightest measured repeat range. The automatic-policy check measured 27.824 ms p99, and the two stage-profile runs varied from 15.810 to 19.642 ms presentation p99 while the latest raster-stage p99 was 20.889 ms. Three current 16 W/sr paced P3 runs on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms; this is one-host scene evidence, not a cross-CPU claim. P5 scene-wide tails include compatibility presentations. Repeated p95/p99 sweeps on representative CPU classes remain required. |
+| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.108. Three current 16 W/sr paced P3 runs at four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms. The worker sweep found incomplete P3 entry metadata at one and two workers, p99 17.153 ms at eight workers, and one-worker adaptive p99 17.842 ms; the best complete tested setting is four workers on this host. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. Repeated sweeps on representative CPU classes and a validated low-worker fallback remain required. |
 
 **Release validation and repository cleanup (2026-12-02):** A fresh
 `.\port\build.ps1 -Config Release -Test -TestSuite All` completed successfully:
@@ -5211,3 +5211,36 @@ retained in ignored `port/build/lighting_l122_p3_diffuse16_full_live/` through
 current-profile P3 paced-playback and selected endpoint evidence for this
 host; L15 remains open for all-scene visual approval, historical comparison,
 endpoint-audible qualification, and representative-CPU performance.
+
+### 12.108 P3 worker scaling and adaptive-quality limits (2026-12-02)
+
+Additional single-run comparisons used the same Release executable, P3
+16 W/sr profile, AMD Ryzen 5 3600, scale 1, live audio, and exact-control
+comparison. Worker count was the changed setting. These runs are descriptive;
+each was run once and the one/two/eight-worker samples do not establish
+repeatable scaling.
+
+| Workers / quality | First / last presented ModPos | Endpoint and exact metadata | Presentation p50 / p95 / p99 | New-renderer p99 | Audio underruns / fallbacks |
+|---|---|---|---|---:|---|
+| 1 / fixed | `0x0C05` / `0x0D3E` | Audio endpoint matched; exact metadata did not | 15.113 / 21.041 / 23.284 ms | 24.039 ms | 0 / 0 |
+| 1 / adaptive | `0x0C05` / `0x0D3E` | Audio endpoint matched; exact metadata did not | 12.966 / 15.965 / 17.842 ms | 18.345 ms | 0 / 0 |
+| 2 / fixed | `0x0C03` / `0x0D3E` | Audio endpoint matched; exact metadata did not | 14.246 / 14.483 / 14.845 ms | 14.993 ms | 0 / 0 |
+| 4 / fixed | `0x0C02` / `0x0D3E` | Complete; exact metadata and audio endpoints matched in all three repeats | 14.260 / 14.546 / 14.969 ms median | 15.047 ms median | 0 / 0 |
+| 8 / fixed | `0x0C02` / `0x0D3E` | Complete; exact metadata and audio endpoints matched | 14.253 / 14.719 / 17.153 ms | 17.664 ms | 0 / 0 |
+
+At one worker, adaptive quality degraded after frame 16, activating the lower
+lighting-rate action for 145 presentations in the captured run, then recovered
+at frame 176. It reduced measured p95 from 21.041 to 15.965 ms and p99 from
+23.284 to 17.842 ms versus the single fixed-quality sample. It did not recover
+the three missing entry rows or meet p99 target. The scale-2 one-worker run
+started at `0x0C0C` and measured 42.543 ms p99; scale 2 is SSAA upsampling, not
+a reduced-resolution fallback, so this is not a valid low-performance tier.
+
+The current profile is therefore validated for full P3 entry, audio endpoint,
+and sub-16.667 ms p99 in three four-worker runs on this host. One/two-worker
+startup coverage, stronger adaptive relief, useful below-native-resolution
+fallback, and eight-worker tail stability remain open implementation and
+validation work. No scaling speedup or cross-CPU qualification is claimed.
+Run outputs and exact controls are retained in ignored
+`port/build/lighting_l126_p3_diffuse16_workers1/` through
+`port/build/lighting_l130_p3_diffuse16_workers2/` directories.
