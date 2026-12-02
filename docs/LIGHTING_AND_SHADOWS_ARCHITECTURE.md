@@ -1174,7 +1174,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Current exact and camera-source D3D target readbacks cover five P3 entry/motion/late-phase checkpoints (§12.94); P3/P4 all-white palette frames are recorded in §§12.83-12.84 (`807bb9c`, `9e33247`). These checks explain selected white captures; they do not sign off non-flash scene art or every palette phase. |
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three current-build paced P3 camera-source runs reach the pinned `0x0D3E` boundary and match same-host exact-control ModPos/audio endpoints with zero underruns and fallbacks (§12.91). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
-| L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P2 at 0x073E, P4 at 0x0E18, P5 at 0x1620, and P8 at 0x2600. P3 phase captures are documented in sections 12.97-12.99. The current selected frames address white/static checkpoint selection, but full-scene art approval, broader P3/P4 phase review, and historical comparison remain open (section 12.100). |
+| L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P2 at 0x073E, P4 at 0x0E18, P5 at 0x1620, and P8 at 0x2600. P3 phase metrics are in sections 12.97-12.99, with the sampled visual review in section 12.101. The current selected frames address white/static checkpoint selection, but full-scene art approval, broader P3/P4 phase review, and historical comparison remain open (section 12.100). |
 | L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88. The corrected P2 batch sweep found no setting that met the 16.667 ms p99 target; small stages retain batch 1 for the tightest measured repeat range. The automatic-policy check measured 27.824 ms p99, and the two stage-profile runs varied from 15.810 to 19.642 ms presentation p99 while the latest raster-stage p99 was 20.889 ms. Three paced P3 runs had median new-renderer p99 15.605 ms, with a 25.055 ms outlier. P5 scene-wide tails include compatibility presentations. Repeated p95/p99 sweeps on representative CPU classes remain required. |
 
 **Release validation and repository cleanup (2026-12-02):** A fresh
@@ -4972,3 +4972,20 @@ that these chosen P4/P5/P8 frames are static 2D images; they do not establish
 scene-wide art approval or historical image parity. P2/P5 mirror and exit
 coverage, broader P3/P4 phase review, all-scene human review, endpoint-audible
 synchronization, and target-class performance qualification remain open.
+
+### 12.101 P3 sampled-phase visual review (2026-12-02)
+
+I reviewed the current-build exact and camera-source presented frames at
+`0x0C02`, `0x0C1E`, `0x0C37`, and `0x0D20`, plus the forced palette-transition
+frame at `0x0D2E`. The ring, tunnel, and moving 3D geometry are present in both
+routes at all four geometry checkpoints; the earlier gear-like `0x0C37`
+composition is visible in both. The forced `0x0D2E` outputs match exactly.
+This sampled review found no missing geometry or black output in these phases.
+The measured channel deltas are in §12.99.
+
+![P3 selected exact and camera-source phases](lighting-shadow-captures/p3-selected-phase-review-2026-12-02.png)
+
+This review covers five selected presentations only. It does not approve the
+full P3 sequence, establish historical-image parity, or qualify timeline,
+audio, or performance behavior. Broader phase review and scene-art approval
+remain open under L15.
