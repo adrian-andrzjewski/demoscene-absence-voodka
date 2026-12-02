@@ -23,7 +23,7 @@
 
 **Latest four-worker timing:** Three alternating fixed/adaptive P2 runs per mode measured median presentation p50/p95/p99 of 14.286/15.505/22.565 ms fixed and 14.286/15.573/22.512 ms adaptive on the same Ryzen 5 3600 and Release binary. The p99 medians differ by 0.053 ms and the run ranges overlap; this does not establish a timing win. Both p99 medians exceed 16.667 ms. See §12.39.
 
-**Latest P3 indexed-base correction:** Current Release P3 exact/camera-source replay reaches `0x0D3E` with matching exact-control ModPos/audio endpoints and no fallback or audio underrun in three paced runs. Median presentation p99 was 15.600 ms and median new-renderer interval p99 was 15.605 ms, but one run had a 25.055 ms new-renderer p99 outlier; only one CPU has been measured. The selected `0x0C37` frame keeps the tunnel-eye image, with a 0.0686/255 mean max-channel delta and no pixels above 16/255. P3 entry review remains open; see §§12.90–12.91.
+**Latest P3 indexed-base correction:** Current Release P3 exact/camera-source replay reaches `0x0D3E` with matching exact-control ModPos/audio endpoints and no fallback or audio underrun in three paced runs. Median presentation p99 was 15.600 ms and median new-renderer interval p99 was 15.605 ms, but one run had a 25.055 ms new-renderer p99 outlier; only one CPU has been measured. Refreshed presented-target comparisons at `0x0C02`, `0x0C1E`, `0x0C37`, and `0x0D20` have mean max-channel errors of 0.0789–0.1393/255, maximum errors of 4–8/255, and no pixels above 16/255. These replace stale pre-composition screenshots; broad phase coverage and scene-art approval remain open. See §§12.90–12.92.
 
 ## 0. Current implementation status
 
@@ -1165,9 +1165,9 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 |---|---|---|
 | L0-L3 — baselines, source/material audit, contracts, and scalar oracles | **Done** | Acceptance evidence is recorded in the dependency-ordered checklist in §11. |
 | L4-L14 — enhanced lighting, visibility, shadows, materials, indirect light, temporal pilot, and quality control | **Done for the documented synthetic/reference scope** | Each item has its own acceptance evidence in §11. Production-scene and target-class qualification is tracked under L15 and is not implied by these completed items. |
-| L15a — camera-source lighting profiles for supported 3D scenes | **Implemented; P3 visual acceptance in progress** | P1/P2/P3/P4/P5/P8 activate the enhanced camera-source profile; P6/P7 remain indexed 2D effects. P3 now composes camera-light radiance over the authoritative indexed screen-roll frame and passes the selected 0x0C37 visual gate; entry, motion, palette/flash review and broader scene sign-off remain open (§12.90). |
-| L15b — P3 indexed screen-roll response history | **Implemented; visual acceptance in progress** | The bounded palette-recomposable history is integrated and the exact/classic path retains no-op callbacks (§12.80; `7de45d2`, `ecf5b3f`). Entry, motion, and palette/flash review is recorded in §§12.83-12.84; broader P3 art approval remains open. |
-| L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Actual exact and camera-source D3D target readbacks are recorded for P3 entry/motion/late phase and P3/P4 all-white palette frames (§§12.83-12.84; `807bb9c`, `9e33247`). These checks explain the selected white captures; they do not sign off non-flash scene art or every palette phase. |
+| L15a — camera-source lighting profiles for supported 3D scenes | **Implemented; P3 visual acceptance in progress** | P1/P2/P3/P4/P5/P8 activate the enhanced camera-source profile; P6/P7 remain indexed 2D effects. P3 composes camera-light radiance over its authoritative indexed screen-roll frame. Current presented-target readbacks at 0x0C02, 0x0C1E, 0x0C37, and 0x0D20 pass the selected checkpoint comparison (§12.92); broader phase coverage and scene-art approval remain open. |
+| L15b — P3 indexed screen-roll response history | **Implemented; visual acceptance in progress** | The bounded palette-recomposable history is integrated and the exact/classic path retains no-op callbacks (§12.80; `7de45d2`, `ecf5b3f`). Four current post-composition presented-target pairs verify selected entry, first-lit, motion, and palette checkpoints (§12.92); broader P3 phase and art approval remain open. |
+| L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Current exact and camera-source D3D target readbacks cover P3 entry, first-lit, motion, and palette checkpoints (§12.92); P3/P4 all-white palette frames are recorded in §§12.83-12.84 (`807bb9c`, `9e33247`). These checks explain selected white captures; they do not sign off non-flash scene art or every palette phase. |
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three current-build paced P3 camera-source runs reach the pinned `0x0D3E` boundary and match same-host exact-control ModPos/audio endpoints with zero underruns and fallbacks (§12.91). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
 | L15f — visual approval across scenes | **In Progress** | Selected captures exist for P1/P3/P4/P8 and P3/P4 white flashes. P2/P5 and broader P3/P4/P8 scene-art review still require approval; selected checkpoints alone do not satisfy this gate. |
@@ -4211,13 +4211,13 @@ opt-out, timeline, audio/WASAPI, desktop, and D3D11 integration tests passed.
 does not claim a performance change or close the open L15 visual, historical
 baseline, endpoint-audio, or target-CPU gates.
 
-### 12.83 P3 presented-frame visual review at entry, motion, and palette checkpoints (2026-12-02)
+### 12.83 Historical P3 presented-frame review before indexed-base correction (2026-12-02)
 
-I reviewed actual 1280x800 D3D target readbacks from the current Release
-Reference executable at the three previously selected P3 checkpoints. Each
-run pairs the current camera-source replay with a same-build exact-route live
-capture and replays the captured per-read ModPos event trace. All runs used
-four workers and the same executable SHA-256
+The following 1280x800 D3D target readbacks were captured before the
+authoritative indexed-base correction in §12.90. Each run paired a
+camera-source replay with a same-build exact-route live capture and replayed
+the captured per-read ModPos event trace. All runs used four workers and the
+same then-current executable SHA-256
 `555c5db5a379ae0f01e4ab3e184e8e92e6366970f44bcfba372e72e037b9e33d`.
 
 | ModPos | Readback SHA-256 (camera-source D3D target) | Aligned presentations / ModPos reads | Lit, depth-tested frames | Visual checkpoint |
@@ -4229,30 +4229,18 @@ four workers and the same executable SHA-256
 At every checkpoint the exact/camera presentation sequence and palette bytes
 aligned with zero mismatch, the event replay had zero overrun, all 79 uniform
 palette pairs resolved to the same RGB image, and the renderer reported zero
-fallbacks. The presented images visibly differ because the camera-source route
-draws P3's rotating copper gear over the retained indexed tunnel history,
-whereas the exact route presents the tunnel-eye composition. Across the three
-actual target readbacks, the gear changes screen-space pose and the background
-changes with the tunnel roll; the output is neither a frozen 2D capture nor a
-white frame. These images resolve the earlier uncertainty about the large red
-shape: it is the scene's camera-lit 3D gear.
-
-The paired exact and camera-source D3D output images are checked in under
-[`lighting-shadow-captures/`](lighting-shadow-captures/):
-
-| Checkpoint | Exact route | Camera-source route |
-| --- | --- | --- |
-| Entry `0x0C02` | [exact](lighting-shadow-captures/p3-0c02-exact-presented.png) | [camera-source](lighting-shadow-captures/p3-0c02-camera-source-presented.png) |
-| Motion `0x0C37` | [exact](lighting-shadow-captures/p3-0c37-exact-presented.png) | [camera-source](lighting-shadow-captures/p3-0c37-camera-source-presented.png) |
-| Late palette `0x0D20` | [exact](lighting-shadow-captures/p3-0d20-exact-presented.png) | [camera-source](lighting-shadow-captures/p3-0d20-camera-source-presented.png) |
+fallbacks. Those earlier images showed an apparent gear overlay because the
+camera-source route sampled the current mesh instead of the completed P3
+indexed screen-roll composition. The authoritative-base fix in §12.90 corrected
+that defect. The earlier hashes and images remain a record of the diagnosis,
+not evidence of the current output.
 
 Full captures, traces, and summaries remain under the corresponding ignored
 `port/build/lighting_l15_p3_history_readback_*_r1/` directories.
 
-This verifies current-build presentation and motion at the selected checkpoints;
-it does not establish historical image parity or approve the substantially
-different gear/tunnel composition and bright camera-source response. P3 art
-approval, review of other natural-flash phases, endpoint-audible
+The pre-correction output prompted the P3 composition investigation. Current
+selected-checkpoint images and metrics are recorded in §12.92. Historical
+full-scene image parity, broader phase/art approval, endpoint-audible
 synchronization, and repeated target-CPU p95/p99 validation remain open.
 
 ### 12.84 P3/P4 natural white-palette flash readback and exact parity (2026-12-02)
@@ -4551,19 +4539,17 @@ The selected artifacts and machine-readable reports are under
 `port/build/lighting_l56_p3_lit_bench_sample/`, and
 `port/build/lighting_l57_p3_disabled_bench_sample/`.
 
-Additional sequential samples against the same executable-matched capture
-cover the P3 entry and late motion. The first active entry sample at `0x0C1E`
-retains the tunnel-eye composition but has stronger near-camera highlights:
-mean maximum-channel deltas were 16.1–16.9/255 across four frames, with
-22,273–22,590 pixels above 16/255. A lower 0.5 W/sr experiment reduced that
-delta only slightly and was discarded; the shared 4 W/sr profile remains.
-Late motion at `0x0D0F–0x0D10` measured 0.110–0.117/255 with no pixels above
-16/255. The full exact/camera-source capture also matched four white-palette
-frames at `0x0D3B–0x0D3E` pixel-for-pixel; the smaller sample harness can emit a
-stale black tail at this endpoint and was not used for that comparison.
-Entry lighting intensity and phase-by-phase visual review therefore remain
-open even though the camera-source path no longer replaces the tunnel with the
-incorrect gear-like texture.
+Additional sequential samples from the pre-composition executable covered P3
+entry and late motion. Its first active entry sample at `0x0C1E` showed mean
+maximum-channel deltas of 16.1–16.9/255 across four frames, with 22,273–22,590
+pixels above 16/255. A lower 0.5 W/sr experiment reduced that delta only
+slightly and was discarded; the shared 4 W/sr profile remains. These entry
+deltas are superseded by the current post-composition target readback in
+§12.92. The earlier late-motion sample at `0x0D0F–0x0D10` measured
+0.110–0.117/255 with no pixels above 16/255. The full exact/camera-source
+capture also matched four white-palette frames at `0x0D3B–0x0D3E` pixel-for-
+pixel; the smaller sample harness can emit a stale black tail at this endpoint
+and was not used for that comparison.
 
 The Release Unit suite passed 107/107 tests; `cpu_renderer.crosscheck` was
 skipped by the host AVX2/YMM feature gate. A matched, unpaced 360-frame P3
@@ -4572,11 +4558,11 @@ camera-source and disabled profiles from the same exact capture. Raster wall
 time p50/p95 was 2.231/2.828 ms lit versus 1.068/1.541 ms disabled; resolve
 wall time was 0.861/1.019 ms versus 0.450/0.662 ms. Summed material-worker CPU
 time was 8.664/11.298 ms versus 3.903/5.492 ms. These are one-run subsystem
-measurements, not paced playback or whole-frame FPS qualification. P3's
-selected `0x0C37` visual checkpoint passes, while entry lighting intensity,
-phase-by-phase review, endpoint-audible synchronization, historical
-comparison, and target-CPU p95/p99 gates remain open. L15 and the overall
-lighting/shadow architecture remain in progress.
+measurements, not paced playback or whole-frame FPS qualification. Current
+presented-target comparisons at `0x0C02`, `0x0C1E`, `0x0C37`, and `0x0D20` are
+recorded in §12.92. Broader phase-by-phase review, endpoint-audible
+synchronization, historical comparison, and target-CPU p95/p99 gates remain
+open. L15 and the overall lighting/shadow architecture remain in progress.
 
 ### 12.91 P3 post-composition paced playback repeats (2026-12-02)
 
@@ -4612,3 +4598,45 @@ under `port/build/lighting_l58_p3_postcomposition_live/`,
 same-host endpoint/audio-timeline evidence; endpoint-audible qualification,
 entry art review, historical image comparison, and representative-CPU
 performance qualification remain open.
+
+### 12.92 P3 post-composition presented-target checkpoints (2026-12-02)
+
+The earlier checked-in P3 comparison images predated the authoritative indexed-
+base composition correction. I repeated exact live capture plus exact ModPos-
+trace replay with camera-source rendering and a targeted 1280x800 D3D readback
+at each selected checkpoint. All four runs used Release Reference executable
+SHA-256 `2134dccf9ddcc240a74b37441a9416e2775958d2b13b15f27ec0d0a0c8f3aa55`,
+four workers, and the same-host exact/camera comparison. Exact replay matched
+all recorded frame bytes; all targeted runs had zero presentation-sequence,
+palette, or ModPos-trace mismatches, replay overruns, and renderer fallbacks.
+Every camera-source renderer frame was lit and depth-tested.
+
+The image error is the absolute RGB difference at each pixel, reduced to that
+pixel's maximum channel difference, then averaged across the 1280x800 image.
+`Pixels >16` counts pixels whose maximum-channel difference exceeds 16/255.
+
+| ModPos | Presentations / ModPos reads | Lit, depth-tested frames | Mean max-channel error | Maximum error | Pixels >16 | Current presented target images |
+|---|---:|---:|---:|---:|---:|---|
+| `0x0C02` | 930 / 2,501 | 772 / 772 | 0.1383/255 | 5/255 | 0 | [exact](lighting-shadow-captures/p3-0c02-exact-presented.png) / [camera-source](lighting-shadow-captures/p3-0c02-camera-source-presented.png) |
+| `0x0C1E` | 931 / 2,498 | 773 / 773 | 0.1238/255 | 8/255 | 0 | [exact](lighting-shadow-captures/p3-0c1e-exact-presented.png) / [camera-source](lighting-shadow-captures/p3-0c1e-camera-source-presented.png) |
+| `0x0C37` | 930 / 2,501 | 772 / 772 | 0.0789/255 | 5/255 | 0 | [exact](lighting-shadow-captures/p3-0c37-exact-presented.png) / [camera-source](lighting-shadow-captures/p3-0c37-camera-source-presented.png) |
+| `0x0D20` | 929 / 2,518 | 773 / 773 | 0.1393/255 | 4/255 | 0 | [exact](lighting-shadow-captures/p3-0d20-exact-presented.png) / [camera-source](lighting-shadow-captures/p3-0d20-camera-source-presented.png) |
+
+The P3 images in `docs/lighting-shadow-captures/` have been replaced with
+these current exact and camera-source D3D target readbacks. The four camera-
+source PNG SHA-256 values, in table order, are
+`57ad214a21dbe0a9ed4b26894b615326772cedac831cfa33078d1096566ede5b`,
+`512efa4f2443556d1351f050ae516b68c2c8e68bf620e8873cd1d1c6e218b643`,
+`4167767a3a2796715d981c844d8a2c86b7cf689f84bc79384ac8b414819d7400`, and
+`57b579a331299aa41db57a08144b0997198a098431ef2933f362634a904a0189`. Full
+raw capture, replay, timeline, and D3D readback artifacts remain under the
+ignored `port/build/lighting_l61_p3_postcomposition_0c37_capture/`,
+`lighting_l62_p3_postcomposition_0c02_capture/`,
+`lighting_l63_p3_postcomposition_0d20_capture/`, and
+`lighting_l64_p3_postcomposition_0c1e_capture/` directories.
+
+This corrects the former gear-like entry artifact and verifies the selected
+P3 composition at four checkpoints, including the first lit frame. It does not
+approve all P3 animation/palette phases, establish historical full-scene image
+parity, verify endpoint-audible synchronization, or qualify performance on
+other CPU classes. P3 scene-art review and the broader L15 gates remain open.
