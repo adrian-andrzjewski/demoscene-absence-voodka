@@ -33,8 +33,11 @@ void testBoundedStorageAndRows() {
     size_t p3Required = 0;
     check(lighting::ScreenRollLightingHistory::requiredStorageBytes(
               320, 200, 32, p3Required) &&
-              p3Required < 26u * 1024u * 1024u,
-          "P3 float response history fits within its 26 MiB storage budget");
+              p3Required < 38u * 1024u * 1024u,
+          "P3 mixed-precision response history fits within its 38 MiB storage budget");
+    std::printf("P3 32-slot mixed-precision history: %zu bytes (%.2f MiB)\n",
+                p3Required,
+                static_cast<double>(p3Required) / (1024.0 * 1024.0));
 
     const std::array<uint8_t, 4> pixels{{0, 7, 0, 11}};
     history.beginCopy();
@@ -68,9 +71,9 @@ void testRotationGenerationAndLivePalette() {
     lighting::ScreenRollLightingHistory history;
     size_t required = 0;
     check(lighting::ScreenRollLightingHistory::requiredStorageBytes(
-              2, 1, 3, required),
+              3, 1, 3, required),
           "rotation fixture storage size is valid");
-    check(history.configure(2, 1, 3, required),
+    check(history.configure(3, 1, 3, required),
           "rotation fixture configures");
 
     lighting::PaletteLightingResponse* current = history.current(0);
@@ -121,14 +124,22 @@ void testRotationGenerationAndLivePalette() {
 
     current = history.current(0);
     *current = {{0.1f, 0.2f, 0.3f}, {0.4f, 0.5f, 0.6f}, 10};
-    history.commitCurrent(10);
-    check(!history.response(2, 0, 10, response),
-          "nonzero palette-diffuse terms are not stored in P3 history");
-    current = history.current(0);
-    *current = {{0.1f, 0.2f, 0.3f}, {0.0f, 0.0f, 0.0f}, 10};
+    *history.current(1) = {{0.1f, 0.2f, 0.3f},
+                           {65504.0f, 0.0f, 0.0f}, 10};
+    *history.current(2) = {{0.1f, 0.2f, 0.3f},
+                           {65505.0f, 0.0f, 0.0f}, 10};
     history.commitCurrent(10);
     check(history.response(2, 0, 10, response),
-          "new specular response commits for the current generation");
+          "specular and diffuse response commits for the current generation");
+    check(std::abs(response.diffuse_per_palette_albedo[0] - 0.4f) < 0.001f &&
+              std::abs(response.diffuse_per_palette_albedo[1] - 0.5f) < 0.001f &&
+              std::abs(response.diffuse_per_palette_albedo[2] - 0.6f) < 0.001f,
+          "binary16 diffuse history stays within the stated precision bound");
+    check(history.response(2, 1, 10, response) &&
+              response.diffuse_per_palette_albedo[0] == 65504.0f,
+          "maximum finite binary16 diffuse response round-trips exactly");
+    check(!history.response(2, 2, 10, rejectedResponse),
+          "diffuse response above binary16 HDR range is rejected per pixel");
     check(history.response(1, 0, 9, response),
           "older generation remains available in its rotated slot");
 }

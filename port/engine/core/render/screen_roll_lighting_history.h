@@ -66,11 +66,12 @@ private:
     uint32_t slot_count_ = 0;
     size_t pixel_count_ = 0;
     std::vector<PaletteLightingResponse> current_;
-    /* P3 stores only the base-independent camera-light response. The diffuse
-     * palette-albedo term is zero for this profile; a per-pixel validity bit
-     * and three float channels avoid storing redundant generation and diffuse
-     * fields for every historical sample while preserving HDR values. */
+    /* Historical P3 samples keep the specular/emissive term at full float
+     * precision. The diffuse palette-albedo term is stored as IEEE binary16:
+     * it is nonnegative, bounded by the validated HDR range, and is only
+     * recomposed into an 8-bit presentation. */
     std::vector<float> history_base_independent_;
+    std::vector<uint16_t> history_diffuse_palette_albedo_;
     std::vector<uint64_t> history_valid_;
     std::vector<uint32_t> logical_to_physical_;
     std::vector<uint32_t> slot_generation_;

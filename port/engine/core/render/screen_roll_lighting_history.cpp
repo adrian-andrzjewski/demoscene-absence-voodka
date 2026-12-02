@@ -2,10 +2,71 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 
 namespace voodka::render::lighting {
 namespace {
+
+constexpr size_t kRgbChannelCount = 3;
+constexpr float kMaximumFiniteBinary16 = 65504.0f;
+
+uint16_t positiveFloatToBinary16(float value) noexcept {
+    uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    const uint32_t exponent = (bits >> 23u) & 0xffu;
+    uint32_t mantissa = bits & 0x7fffffu;
+    int32_t halfExponent = static_cast<int32_t>(exponent) - 127 + 15;
+    if (halfExponent <= 0) {
+        if (halfExponent < -10) return 0;
+        mantissa |= 0x800000u;
+        const uint32_t shift = static_cast<uint32_t>(14 - halfExponent);
+        const uint32_t rounded = mantissa >> shift;
+        const uint32_t remainder = mantissa & ((uint32_t{1} << shift) - 1u);
+        const uint32_t halfway = uint32_t{1} << (shift - 1u);
+        return static_cast<uint16_t>(rounded +
+            (remainder > halfway ||
+             (remainder == halfway && (rounded & 1u) != 0u)));
+    }
+    if (halfExponent >= 31) return 0x7c00u;
+    uint32_t roundedMantissa = mantissa >> 13u;
+    const uint32_t remainder = mantissa & 0x1fffu;
+    if (remainder > 0x1000u ||
+        (remainder == 0x1000u && (roundedMantissa & 1u) != 0u)) {
+        ++roundedMantissa;
+        if (roundedMantissa == 0x400u) {
+            roundedMantissa = 0;
+            ++halfExponent;
+            if (halfExponent >= 31) return 0x7c00u;
+        }
+    }
+    return static_cast<uint16_t>(
+        (static_cast<uint32_t>(halfExponent) << 10u) | roundedMantissa);
+}
+
+float binary16ToPositiveFloat(uint16_t value) noexcept {
+    const uint32_t exponent = (value >> 10u) & 0x1fu;
+    uint32_t mantissa = value & 0x3ffu;
+    uint32_t floatBits = 0;
+    if (exponent == 0) {
+        if (mantissa == 0) return 0.0f;
+        int32_t floatExponent = 113;
+        while ((mantissa & 0x400u) == 0u) {
+            mantissa <<= 1u;
+            --floatExponent;
+        }
+        mantissa &= 0x3ffu;
+        floatBits = (static_cast<uint32_t>(floatExponent) << 23u) |
+                    (mantissa << 13u);
+    } else if (exponent == 0x1fu) {
+        floatBits = 0x7f800000u | (mantissa << 13u);
+    } else {
+        floatBits = ((exponent + 112u) << 23u) | (mantissa << 13u);
+    }
+    float output = 0.0f;
+    std::memcpy(&output, &floatBits, sizeof(output));
+    return output;
+}
 
 bool multiplySize(size_t left, size_t right, size_t& output) noexcept {
     if (left != 0 && right > std::numeric_limits<size_t>::max() / left)
@@ -34,6 +95,7 @@ bool ScreenRollLightingHistory::requiredStorageBytes(
     size_t currentBytes = 0;
     size_t historyComponentCount = 0;
     size_t historyBytes = 0;
+    size_t diffuseHistoryBytes = 0;
     size_t validityBytes = 0;
     size_t rowBytes = 0;
     size_t slotBytes = 0;
@@ -41,9 +103,12 @@ bool ScreenRollLightingHistory::requiredStorageBytes(
         !multiplySize(pixels, slotCount, sampleCount) ||
         !multiplySize(pixels, sizeof(PaletteLightingResponse),
                       currentBytes) ||
-        !multiplySize(sampleCount, 3u, historyComponentCount) ||
+        !multiplySize(sampleCount, kRgbChannelCount,
+                      historyComponentCount) ||
         !multiplySize(historyComponentCount, sizeof(float),
                       historyBytes) ||
+        !multiplySize(historyComponentCount, sizeof(uint16_t),
+                      diffuseHistoryBytes) ||
         sampleCount > std::numeric_limits<size_t>::max() - 63u ||
         !multiplySize((sampleCount + 63u) / 64u, sizeof(uint64_t),
                       validityBytes) ||
@@ -55,6 +120,7 @@ bool ScreenRollLightingHistory::requiredStorageBytes(
     }
     size_t total = 0;
     if (!addSize(currentBytes, historyBytes, total) ||
+        !addSize(total, diffuseHistoryBytes, total) ||
         !addSize(total, validityBytes, total) ||
         !addSize(total, rowBytes, total) ||
         !addSize(total, slotBytes, output)) {
@@ -85,7 +151,8 @@ bool ScreenRollLightingHistory::configure(
     size_t validityWords = 0;
     if (!multiplySize(width, height, pixels) ||
         !multiplySize(pixels, slotCount, historySamples) ||
-        !multiplySize(historySamples, 3u, historyComponents) ||
+        !multiplySize(historySamples, kRgbChannelCount,
+                      historyComponents) ||
         historySamples > std::numeric_limits<size_t>::max() - 63u) {
         release();
         return false;
@@ -94,6 +161,7 @@ bool ScreenRollLightingHistory::configure(
     try {
         std::vector<PaletteLightingResponse> current(pixels);
         std::vector<float> history(historyComponents);
+        std::vector<uint16_t> diffuseHistory(historyComponents);
         std::vector<uint64_t> historyValid(validityWords, 0);
         std::vector<uint32_t> logicalToPhysical(slotCount);
         std::vector<uint32_t> slotGeneration(slotCount, 0);
@@ -106,6 +174,7 @@ bool ScreenRollLightingHistory::configure(
         pixel_count_ = pixels;
         current_.swap(current);
         history_base_independent_.swap(history);
+        history_diffuse_palette_albedo_.swap(diffuseHistory);
         history_valid_.swap(historyValid);
         logical_to_physical_.swap(logicalToPhysical);
         slot_generation_.swap(slotGeneration);
@@ -128,6 +197,7 @@ void ScreenRollLightingHistory::release() noexcept {
     pixel_count_ = 0;
     std::vector<PaletteLightingResponse>().swap(current_);
     std::vector<float>().swap(history_base_independent_);
+    std::vector<uint16_t>().swap(history_diffuse_palette_albedo_);
     std::vector<uint64_t>().swap(history_valid_);
     std::vector<uint32_t>().swap(logical_to_physical_);
     std::vector<uint32_t>().swap(slot_generation_);
@@ -138,6 +208,8 @@ void ScreenRollLightingHistory::reset() noexcept {
     std::fill(current_.begin(), current_.end(), PaletteLightingResponse{});
     std::fill(history_base_independent_.begin(),
               history_base_independent_.end(), 0.0f);
+    std::fill(history_diffuse_palette_albedo_.begin(),
+              history_diffuse_palette_albedo_.end(), uint16_t{0});
     std::fill(history_valid_.begin(), history_valid_.end(), uint64_t{0});
     std::fill(slot_generation_.begin(), slot_generation_.end(), 0u);
     for (uint32_t slot = 0; slot < logical_to_physical_.size(); ++slot)
@@ -183,27 +255,30 @@ void ScreenRollLightingHistory::commitCurrent(uint32_t generation) noexcept {
     if (!configured() || generation == 0) return;
     const uint32_t physical = logical_to_physical_.back();
     const size_t slotStart = static_cast<size_t>(physical) * pixel_count_;
-    const size_t historyComponentStart = slotStart * 3u;
+    const size_t historyComponentStart = slotStart * kRgbChannelCount;
     for (size_t pixel = 0; pixel < pixel_count_; ++pixel) {
         const size_t validityIndex = slotStart + pixel;
         const uint64_t validityMask =
             uint64_t{1} << (validityIndex % 64u);
         history_valid_[validityIndex / 64u] &= ~validityMask;
         const PaletteLightingResponse& response = current_[pixel];
-        if (response.generation != generation ||
-            response.diffuse_per_palette_albedo[0] != 0.0f ||
-            response.diffuse_per_palette_albedo[1] != 0.0f ||
-            response.diffuse_per_palette_albedo[2] != 0.0f)
-            continue;
+        if (response.generation != generation) continue;
         bool valid = true;
-        for (size_t channel = 0; channel < 3; ++channel) {
-            const float value = response.base_independent[channel];
-            if (!std::isfinite(value) || value < 0.0f) {
+        for (size_t channel = 0; channel < kRgbChannelCount; ++channel) {
+            const float independent = response.base_independent[channel];
+            const float diffuse =
+                response.diffuse_per_palette_albedo[channel];
+            if (!std::isfinite(independent) || independent < 0.0f ||
+                !std::isfinite(diffuse) || diffuse < 0.0f ||
+                diffuse > kMaximumFiniteBinary16) {
                 valid = false;
                 break;
             }
-            history_base_independent_[
-                historyComponentStart + pixel * 3u + channel] = value;
+            const size_t component =
+                historyComponentStart + pixel * kRgbChannelCount + channel;
+            history_base_independent_[component] = independent;
+            history_diffuse_palette_albedo_[component] =
+                positiveFloatToBinary16(diffuse);
         }
         if (valid) {
             history_valid_[validityIndex / 64u] |= validityMask;
@@ -225,10 +300,14 @@ bool ScreenRollLightingHistory::response(
     if ((history_valid_[sample / 64u] &
          (uint64_t{1} << (sample % 64u))) == 0)
         return false;
-    const size_t component = sample * 3u;
-    for (size_t channel = 0; channel < 3; ++channel)
+    const size_t component = sample * kRgbChannelCount;
+    for (size_t channel = 0; channel < kRgbChannelCount; ++channel) {
         output.base_independent[channel] =
             history_base_independent_[component + channel];
+        output.diffuse_per_palette_albedo[channel] =
+            binary16ToPositiveFloat(
+                history_diffuse_palette_albedo_[component + channel]);
+    }
     output.generation = generation;
     return true;
 }
@@ -264,6 +343,7 @@ bool ScreenRollLightingHistory::copiedPixel(
 size_t ScreenRollLightingHistory::storageBytes() const noexcept {
     return current_.capacity() * sizeof(PaletteLightingResponse) +
            history_base_independent_.capacity() * sizeof(float) +
+           history_diffuse_palette_albedo_.capacity() * sizeof(uint16_t) +
            history_valid_.capacity() * sizeof(uint64_t) +
            logical_to_physical_.capacity() * sizeof(uint32_t) +
            slot_generation_.capacity() * sizeof(uint32_t) +
@@ -274,7 +354,7 @@ bool recomposePaletteLighting(
     const PaletteLightingResponse& response,
     const uint16_t paletteLinearQ16[3], float output[3]) noexcept {
     if (!paletteLinearQ16 || !output || response.generation == 0) return false;
-    for (size_t channel = 0; channel < 3; ++channel) {
+    for (size_t channel = 0; channel < kRgbChannelCount; ++channel) {
         const double value = response.base_independent[channel] +
             response.diffuse_per_palette_albedo[channel] *
                 (paletteLinearQ16[channel] / 65535.0);

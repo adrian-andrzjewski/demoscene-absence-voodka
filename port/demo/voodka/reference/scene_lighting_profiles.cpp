@@ -236,12 +236,9 @@ bool buildCameraGeometrySourcePreviewFrameV1(
         material.alpha_mode = VK_ENHANCED_LIGHTING_ALPHA_OPAQUE;
         material.cull_mode = VK_ENHANCED_LIGHTING_CULL_NONE;
         std::fill_n(material.base_color_linear_rgba, 4, 1.0f);
-        /* P3's lgmap is already a normal-derived diffuse response encoded in
-         * the palette index. Keep only dielectric specular in the additional
-         * camera-light response; the screen-roll history can retain that
-         * base-independent term without applying diffuse twice. */
-        if (sceneId == VK_RENDER_SCENE_P3)
-            std::fill_n(material.base_color_linear_rgba, 3, 0.0f);
+        /* P3 keeps its authored indexed map + lgmap result as the scene's
+         * legacy/base layer. The camera-source BRDF uses that resolved color
+         * as reflectance and contributes a separate direct-light response. */
         material.stable_id = kCameraGeometryStableIdBase +
                              static_cast<uint64_t>(sceneId) * 256u + index;
         material.revision = 1;
@@ -277,7 +274,9 @@ bool buildCameraGeometrySourcePreviewFrameV1(
               kCameraGeometryLightColorLinear.end(),
               cameraLight.color_linear_rgb);
     cameraLight.radiometric_value =
-        kCameraGeometryLightIntensityWattsPerSteradianV1;
+        sceneId == VK_RENDER_SCENE_P3
+            ? kP3CameraGeometryLightIntensityWattsPerSteradianV1
+            : kCameraGeometryLightIntensityWattsPerSteradianV1;
     cameraLight.range_m = farDepthMeters;
     cameraLight.source_radius_m = kCameraLightSourceRadiusMeters;
     std::copy(kCameraGeometryCameraPositionWorldMeters.begin(),
