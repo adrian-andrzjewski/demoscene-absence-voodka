@@ -25,6 +25,10 @@ PRODUCT_RENDERER_ADAPTERS = {
         "VOODKA exact": "enhanced_renderer_stub.obj",
         "VOODKA_REFERENCE": "enhanced_renderer.obj",
     },
+    "vk_submit_legacy_indexed_span_batch_v1": {
+        "VOODKA exact": "enhanced_renderer_stub.obj",
+        "VOODKA_REFERENCE": "enhanced_renderer.obj",
+    },
     "vk_submit_sprite_v1": {
         "VOODKA exact": "enhanced_renderer_stub.obj",
         "VOODKA_REFERENCE": "enhanced_renderer.obj",

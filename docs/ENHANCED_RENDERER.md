@@ -330,8 +330,11 @@ alignment first exposed a late-palette mismatch at the P3 fade. The current
 camera-source path handles the reproduced uniform-white palette transition by
 mapping the indexed surface to its sole RGB color; event-aligned P3/P4/P8
 captures resolve to the same RGB image as exact control. Nonuniform late-palette
-changes now replay immutable commands through their scene-specific exact
-callbacks. The P1/P3/P4/P8 callback adapters use the Windows x64 register
+changes replay immutable commands through their scene-specific exact callbacks.
+P1's direct indexed side bands are also submitted as ordered bounded spans; the
+forced `0x0200` transition now matches the exact index hash on the clean Release
+build. P3 forced-transition parity and broader nonuniform full-scene parity
+remain open. The P1/P3/P4/P8 callback adapters use the Windows x64 register
 calling convention and preserve nonvolatile registers used by their assembly
 rasterizers. Full P8 live paired playback passed after this correction. Broader
 nonuniform palette equivalence, scene-art approval, and repeated timing sweeps
@@ -342,8 +345,10 @@ callback ABI validation are in
 callback adapters now each byte-match direct calls to their production raster
 kernels on guarded fixtures; the isolated test and its remaining limits are in
 [`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.57](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1257-l15-all-scene-exact-callback-raster-output-parity-2026-12-01).
-This single-triangle parity evidence does not close forced-nonuniform palette
-equivalence or scene-art review.
+This single-triangle parity evidence does not close broader forced-nonuniform
+palette equivalence or scene-art review. The targeted P1 direct-band transition
+result is documented in
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.67](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#1267-p1-direct-indexed-band-replay-for-forced-palette-transition-2026-12-02).
 
 P1/P4/P8 camera input uses the V2 triangle contract with double camera XYZ and
 double UV lanes. P3 uses V3, which appends three camera-space normal components

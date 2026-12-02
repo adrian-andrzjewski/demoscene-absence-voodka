@@ -14,6 +14,7 @@ extern "C" {
 #endif
 
 struct VoodkaLegacyIndexedSpriteV1;
+struct VoodkaLegacyIndexedSpanBatchV1;
 struct VoodkaSpriteAssetViewV1;
 struct VoodkaSpriteCommandV1;
 struct VoodkaSpriteProjectedPolygonV1;
@@ -56,6 +57,11 @@ uint32_t vk_backbuffer_offset(void);
 // linear-light sprite composition pass.
 uint32_t vk_submit_legacy_indexed_sprite_v1(
     const struct VoodkaLegacyIndexedSpriteV1* command);
+// Deferred, ordered INDEX8 span operations used to replay legacy direct
+// framebuffer effects after exact geometry during enhanced compatibility
+// fallback. Exact builds accept and ignore this capture-only operation.
+uint32_t vk_submit_legacy_indexed_span_batch_v1(
+    const struct VoodkaLegacyIndexedSpanBatchV1* batch);
 // Enhanced-only V1 submissions. Asset pixel and palette storage must remain
 // immutable and alive until matching present-frame preparation completes.
 uint32_t vk_submit_sprite_v1(

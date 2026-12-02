@@ -1171,6 +1171,50 @@ void testIndexedVectorWidthScalarAndAssemblyParity() {
     }
 }
 
+void testIndexedSpanBatchValidationAndOrder() {
+    std::array<uint8_t, 16> target{};
+    for (uint32_t index = 0; index < target.size(); ++index)
+        target[index] = static_cast<uint8_t>(index);
+    const std::array<VoodkaLegacyIndexedSpanV1, 5> spans{{
+        {0, 3, VOODKA_INDEXED_SPAN_ADD_OFFSET, 80},
+        {2, 2, VOODKA_INDEXED_SPAN_SET, 132},
+        {5, 3, VOODKA_INDEXED_SPAN_ADD_OFFSET, 160},
+        {5, 2, VOODKA_INDEXED_SPAN_SET, 212},
+        {15, 1, VOODKA_INDEXED_SPAN_ADD_OFFSET, 2},
+    }};
+    VoodkaLegacyIndexedSpanBatchV1 batch{
+        sizeof(VoodkaLegacyIndexedSpanBatchV1),
+        VOODKA_INDEXED_SPAN_BATCH_VERSION_1,
+        spans.data(), static_cast<uint32_t>(spans.size()), 0};
+    CHECK(voodka::render::validateIndexedSpanBatchV1(target.size(), batch) ==
+          VOODKA_SPRITE_STATUS_DRAWN);
+    CHECK(voodka::render::indexedSpanBatchScalarV1(
+              target.data(), target.size(), batch) ==
+          VOODKA_SPRITE_STATUS_DRAWN);
+    CHECK(target[0] == 80 && target[1] == 81 && target[2] == 132 &&
+          target[3] == 132 && target[4] == 4);
+    CHECK(target[5] == 212 && target[6] == 212 && target[7] == 167);
+    CHECK(target[15] == 17);
+
+    const auto before = target;
+    auto invalidSpans = spans;
+    invalidSpans.back().pixel_offset = 16;
+    batch.spans = invalidSpans.data();
+    CHECK(voodka::render::indexedSpanBatchScalarV1(
+              target.data(), target.size(), batch) ==
+          VOODKA_SPRITE_STATUS_INVALID);
+    CHECK(target == before);
+    invalidSpans = spans;
+    invalidSpans[0].operation = VOODKA_INDEXED_SPAN_ADD_OFFSET + 1;
+    batch.spans = invalidSpans.data();
+    CHECK(voodka::render::validateIndexedSpanBatchV1(target.size(), batch) ==
+          VOODKA_SPRITE_STATUS_INVALID);
+    batch.spans = spans.data();
+    batch.reserved = 1;
+    CHECK(voodka::render::validateIndexedSpanBatchV1(target.size(), batch) ==
+          VOODKA_SPRITE_STATUS_INVALID);
+}
+
 }  // namespace
 
 int main() {
@@ -1189,6 +1233,7 @@ int main() {
     testInvalidDescriptorsAndDeterminism();
     testIndexedScalarAndAssemblyParity();
     testIndexedVectorWidthScalarAndAssemblyParity();
+    testIndexedSpanBatchValidationAndOrder();
     if (g_failures != 0) {
         std::fprintf(stderr, "software sprite compositor: %d failure(s)\n",
                      g_failures);

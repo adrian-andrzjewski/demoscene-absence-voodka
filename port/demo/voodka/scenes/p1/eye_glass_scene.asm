@@ -78,10 +78,13 @@ extern vk_enhanced_submit_camera_triangle_v1
 extern vk_enhanced_submit_camera_triangle_v2
 extern vk_enhanced_transform_scene_vertices_v1
 extern vk_enhanced_end_frame
+extern vk_submit_legacy_indexed_span_batch_v1
 
 p_num   EQU 602
 f_num   EQU 1156
 zoom    EQU 400
+P1_INDEXED_SPANS_PER_ROW EQU 4
+P1_INDEXED_SPAN_COUNT EQU 200*P1_INDEXED_SPANS_PER_ROW
 
 ; --------------------------------------------------------------------- .bss
 section .bss align=16
@@ -109,6 +112,10 @@ camera_xyz_double: resq p_num*3
 camera_uv0_double: resq p_num*2
 camera_transform_request: resb EST_V1_SIZE
 sprite_command: resb LSB1_BYTES
+p1_camera_input_mode: resd 1
+align 16
+indexed_span_commands: resb P1_INDEXED_SPAN_COUNT*LISP1_BYTES
+indexed_span_batch: resb LSBP1_BYTES
 
 l_addr:     resd 1          ; logo index 0..3 (from logo_tab entry)
 l_add:      resd 1
@@ -668,6 +675,59 @@ copy:
         add     rdi, 320
         loop    .lo1
 
+        ; The renderer's frame-start snapshot predates these direct INDEX8
+        ; bands. Capture their ordered span form for exact palette fallback;
+        ; the regular framebuffer loops above remain the visible classic path.
+        cmp     dword [rel p1_camera_input_mode], 2
+        jne     .no_deferred_spans
+        lea     rsi, [rel cut_tab1]
+        lea     rdi, [rel indexed_span_commands]
+        mov     ecx, 200
+.span_row:
+        mov     r12d, 200
+        sub     r12d, ecx
+        imul    r12d, 320
+        movzx   r9d, word [rsi]
+        mov     [rdi + LISP1_PIXEL_OFFSET], r12d
+        lea     eax, [r9d + 1]
+        mov     [rdi + LISP1_PIXEL_COUNT], eax
+        mov     dword [rdi + LISP1_OPERATION], INDEXED_SPAN_ADD_OFFSET
+        mov     dword [rdi + LISP1_OPERAND], 80
+        lea     eax, [r12d + r9d]
+        mov     [rdi + LISP1_BYTES + LISP1_PIXEL_OFFSET], eax
+        mov     dword [rdi + LISP1_BYTES + LISP1_PIXEL_COUNT], 2
+        mov     dword [rdi + LISP1_BYTES + LISP1_OPERATION], INDEXED_SPAN_SET
+        mov     dword [rdi + LISP1_BYTES + LISP1_OPERAND], 132
+
+        movzx   r10d, word [rsi + 2]
+        lea     r11d, [r12d + r10d]
+        mov     [rdi + LISP1_BYTES*2 + LISP1_PIXEL_OFFSET], r11d
+        mov     eax, 320
+        sub     eax, r10d
+        mov     [rdi + LISP1_BYTES*2 + LISP1_PIXEL_COUNT], eax
+        mov     dword [rdi + LISP1_BYTES*2 + LISP1_OPERATION], INDEXED_SPAN_ADD_OFFSET
+        mov     dword [rdi + LISP1_BYTES*2 + LISP1_OPERAND], 160
+        mov     [rdi + LISP1_BYTES*3 + LISP1_PIXEL_OFFSET], r11d
+        mov     dword [rdi + LISP1_BYTES*3 + LISP1_PIXEL_COUNT], 2
+        mov     dword [rdi + LISP1_BYTES*3 + LISP1_OPERATION], INDEXED_SPAN_SET
+        mov     dword [rdi + LISP1_BYTES*3 + LISP1_OPERAND], 212
+
+        add     rsi, 4
+        add     rdi, LISP1_BYTES*P1_INDEXED_SPANS_PER_ROW
+        dec     ecx
+        jnz     .span_row
+        mov     dword [rel indexed_span_batch + LSBP1_SIZE], LSBP1_BYTES
+        mov     dword [rel indexed_span_batch + LSBP1_VERSION], 1
+        lea     rax, [rel indexed_span_commands]
+        mov     [rel indexed_span_batch + LSBP1_SPANS], rax
+        mov     dword [rel indexed_span_batch + LSBP1_SPAN_COUNT], P1_INDEXED_SPAN_COUNT
+        mov     dword [rel indexed_span_batch + LSBP1_RESERVED], 0
+        lea     rcx, [rel indexed_span_batch]
+        sub     rsp, 0x20
+        call    vk_submit_legacy_indexed_span_batch_v1
+        add     rsp, 0x20
+.no_deferred_spans:
+
         ; logo blit
         mov     esi, [rel l_addr]       ; logo index 0..3
         lea     rcx, [rel logo_array+4] ; logo1..4 slots
@@ -930,6 +990,7 @@ show:
         mov     r10d, eax
         mov     rax, [rbp + 24]
         mov     [rax + RW_SCRATCH + RWS_P1 + P1_INPUT_MODE], r10d
+        mov     [rel p1_camera_input_mode], r10d
         test    r10d, r10d
         jz      .enhanced_begin_done
         mov     rax, [rbp + 16]

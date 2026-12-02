@@ -1008,7 +1008,7 @@ Items are ordered by dependency. L0-L14 are complete for the synthetic enhanced 
 | L12 | **[x] P2 — Add diffuse/specular IBL, baked/probe AO, then optional half-resolution GTAO (2026-11-30).** | L3–L5 | SH irradiance differs from the deterministic 32,768-direction convolution oracle by at most 0.0004416 absolute RGB; the 64×64 split-sum GGX DFG table differs from its 32,768-sample oracle by at most 0.0231831 (gate <0.035); roughness mip selection is monotonic; baked AO and GTAO reduce indirect diffuse while preserving direct and specular terms; flat-plane GTAO has no self-occlusion; depth and normal discontinuity fixtures preserve the near-side AO value with no cross-edge bleed; one/four-worker range output is identical; capture, benchmark, exact-path integrity, and Release All pass. Production-scene adoption and frame-time qualification are explicitly not part of L12. |
 | L13 | **[x] P2 — Add stable motion/surface identity and opt-in temporal HDR history (2026-11-30).** | L4, L8, L11, L12 | Reprojection oracles cover camera/object motion, disocclusion, scene/material/light/palette/environment/caller revisions, explicit reset, missing motion input, and unsupported modes; a moving checker has no retained ghost and reproduces a fixed checksum; renderer tests cover static and camera-motion reuse, idempotent configuration, 1/4-worker parity, history invalidation, and preflighted memory; synthetic captures, Release benchmark, and Release All test run are recorded in §12.10. This pilot accumulates final HDR radiance; it does not skip current shading or shadow queries and is not a performance win. |
 | L14 | **[x] P2 — Add configurable frame-time controller and memory fallback ladder (2026-11-30).** | L0, L6–L13 | Fixed p95 windows defer tier changes to the next frame; overload/recovery hysteresis and return to tier 0 pass scripted tests; all five ordered actions apply; and budget pressure selects temporal/GTAO/visibility/lighting-cache/AA/raster fallbacks before explicit mandatory-storage rejection with observable diagnostics. Storage is budgeted before geometry/raster work; geometry is retained or frame startup is rejected. The added lighting-rate tier passes its synthetic image and work gates, but its P2 frame-time gate is not met; it remains explicit opt-in and is not reported as a performance improvement. Validation is in §§12.11 and 12.38. |
-| L15 | **P3 — Integrate scene-by-scene; promote defaults after review except for explicit user direction.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and exact baseline samples. Per explicit user direction, the enhanced renderer defaults to `camera-source-preview`, routing P1/P4/P8 camera-space meshes through flat geometric normals, P3 through smooth per-vertex camera-space normals, and P2/P5 through their scene-tuned camera-light adapters; the point emitter is co-located with the active camera and ambient irradiance remains fill. `--lighting-profile=disabled` retains unlit enhanced output. P6/P7 remain indexed effects, and exact/classic rendering is unchanged. Renderer unit fixtures verify camera-space light origin, P3 normal transforms/interpolation, and camera-following P2/P5 world lights. Captured metadata confirms every lit camera-source renderer frame in P1/P2/P3/P4/P5/P8 uses active per-pixel depth; §12.64 records the invariant. The P3 full paced run reached `0x0D3E` with 787 lit frames and 153 compatibility presentations, zero frame-ID gaps/fallbacks/audio underruns, and matching same-host exact metadata/audio endpoints. Separately, the latest exact/camera-source event replay aligned 930 presentations across 2,492 ModPos reads, with 772 lit and depth-tested frames, zero sequence mismatch, and zero fallback (§§12.62–12.64). Event-aligned full-scene captures confirm the white uniform-palette transitions resolve to the exact-control RGB result; P3 art approval remains open pending broader review. P1–P5 full paced runs reached their pinned presentation endpoints with no renderer fallback/audio underruns. P8 profile playback matches a same-host current exact Reference control through `0x2706`, and both audio timelines reach `0x2709`; the historical pinned endpoint `0x2708` remains unmatched because its audio backend differs. Per-read ModPos event traces now reproduce every selected P1–P8 current exact capture range byte-for-byte; historical baseline parity remains open. P5 full-scene p99 remained about 42.9 ms in the recorded run, so no frame-time target is claimed. Still required: P2/P5 scene-art approval, P3 camera-source-lit art approval, per-scene visual sign-off, P8 comparison against a historical baseline captured with compatible audio inputs, endpoint-audible synchronization, historical full P1–P8 exact comparisons against suitable frozen inputs, repeated timing sweeps, and p95/p99 qualification on target CPU classes. The deterministic P1/P3/P4/P8 two-command production fallback parity fixture is validated in §12.59; forced nonuniform full-scene palette-transition coverage, art review, historical playback parity, endpoint-audible sync, and target-class timing remain open. Current evidence and open gates are in §12.12, §12.15–§12.29, and §§12.31–12.64. |
+| L15 | **P3 — Integrate scene-by-scene; promote defaults after review except for explicit user direction.** | L0–L14 | P1–P8 capability/pass profiles and exact fallback routes are explicit; checked-in P2/P5 replay windows preserve frame order, repeatability, palettes, and exact baseline samples. Per explicit user direction, the enhanced renderer defaults to `camera-source-preview`, routing P1/P4/P8 camera-space meshes through flat geometric normals, P3 through smooth per-vertex camera-space normals, and P2/P5 through their scene-tuned camera-light adapters; the point emitter is co-located with the active camera and ambient irradiance remains fill. `--lighting-profile=disabled` retains unlit enhanced output. P6/P7 remain indexed effects, and exact/classic rendering is unchanged. Renderer unit fixtures verify camera-space light origin, P3 normal transforms/interpolation, and camera-following P2/P5 world lights. Captured metadata confirms every lit camera-source renderer frame in P1/P2/P3/P4/P5/P8 uses active per-pixel depth; §12.64 records the invariant. The P3 full paced run reached `0x0D3E` with 787 lit frames and 153 compatibility presentations, zero frame-ID gaps/fallbacks/audio underruns, and matching same-host exact metadata/audio endpoints. Separately, the latest exact/camera-source event replay aligned 930 presentations across 2,492 ModPos reads, with 772 lit and depth-tested frames, zero sequence mismatch, and zero fallback (§§12.62–12.64). Event-aligned full-scene captures confirm the white uniform-palette transitions resolve to the exact-control RGB result; P3 art approval remains open pending broader review. P1–P5 full paced runs reached their pinned presentation endpoints with no renderer fallback/audio underruns. P8 profile playback matches a same-host current exact Reference control through `0x2706`, and both audio timelines reach `0x2709`; the historical pinned endpoint `0x2708` remains unmatched because its audio backend differs. Per-read ModPos event traces now reproduce every selected P1–P8 current exact capture range byte-for-byte; historical baseline parity remains open. P5 full-scene p99 remained about 42.9 ms in the recorded run, so no frame-time target is claimed. Still required: P2/P5 scene-art approval, P3 camera-source-lit art approval, per-scene visual sign-off, P8 comparison against a historical baseline captured with compatible audio inputs, endpoint-audible synchronization, historical full P1–P8 exact comparisons against suitable frozen inputs, repeated timing sweeps, and p95/p99 qualification on target CPU classes. The deterministic P1/P3/P4/P8 two-command production fallback parity fixture is validated in §12.59; P3 forced nonuniform transition parity and broader palette coverage; scene-art review; historical playback parity; endpoint-audible sync; and target-class timing remain open. Current evidence and open gates are in §12.12, §12.15–§12.29, and §§12.31–12.67. |
 
 L6-L14 are synthetic opt-in renderer pilots. The P2 and P5 camera-light
 adapters now serve the enhanced renderer's default unified camera-source
@@ -3596,10 +3596,10 @@ kernel unit parity fixture failed. The current renderer retains its
 frame-start snapshot and passes that fixture; the live-scene background gap
 therefore remains unresolved.
 
-The bounded P1 run at `0x0200` and full-scene P3 run at `0x0C37` both reached
-compatibility route 2 and replayed all eligible commands (543/543 for P1;
-317/317 triangles for P3), but neither produced an indexed frame equal to its
-paired exact capture. P1 camera/exact FNV-1a index hashes were
+The initial bounded P1 run at `0x0200` and full-scene P3 run at `0x0C37` both
+reached compatibility route 2 and replayed their eligible commands (543/543
+for P1; 317/317 triangles for P3), but neither produced an indexed frame equal
+to its paired exact capture. P1 camera/exact FNV-1a index hashes were
 `37fd5823f39af14a` / `dba3442f1daacb4d`; P3 hashes were
 `f0d799255bf3a16d` / `1da4b3838925cd7c`. The P3 route's source index hash
 before replay was `5be50be1076860a1`. This is a confirmed parity failure,
@@ -3620,12 +3620,14 @@ contents as the cause for this run; it does not identify which replay inputs
 or omitted scene operations cause the remaining index mismatch. The diagnostic
 was temporary and has been removed from the working tree.
 
-The just-in-time-snapshot visual samples retain the expected scene backgrounds;
-P1 shows a material color discrepancy and P3 has remaining geometry/detail
-differences. Route and eligible-command telemetry prove fallback selection and
-replay coverage, not equivalent callback inputs or outputs. The mismatch source
-remains unresolved. The harness deliberately returns failure on the hash
-mismatch. Evidence is
+At the time of those initial probes, the just-in-time-snapshot visual samples
+retained the expected scene backgrounds; P1 showed a material color discrepancy
+and P3 had remaining geometry/detail differences. Route and eligible-command
+telemetry proved fallback selection and replay coverage, not equivalent
+callback inputs or outputs. The later P1 span result resolves only the selected
+`0x0200` index-hash checkpoint; broad P1 indexed parity and P3 remain open
+(§12.67). The harness deliberately returns failure on any hash mismatch.
+Evidence is
 retained in the ignored
 `port/build/lighting-l15-20261202-p1-nonuniform-fullscene-r1/` and
 `port/build/lighting-l15-20261202-p3-nonuniform-fullscene-r3/` directories;
@@ -3635,5 +3637,47 @@ documented compatibility contract establishes a narrower valid comparison.
 
 The production exact-kernel fixture still passes with frame-start snapshot
 behavior, but the full-scene hash mismatch is outside that fixture's coverage.
-The latest clean Release All result is recorded in §12.65; neither that suite
-nor the kernel fixture validates the forced nonuniform full-scene parity gate.
+The latest clean Release All result is recorded in §12.65. The compositor unit
+fixture validates span ordering and rejection behavior; whole-scene forced
+nonuniform parity remains open outside the specifically passing P1 transition
+checkpoint documented in §12.67.
+
+### 12.67 P1 direct indexed-band replay for forced palette transition (2026-12-02)
+
+Source tracing found that P1 `copy()` writes two INDEX8 bands directly into
+the backbuffer after the enhanced frame-start snapshot. Those writes were not
+represented by queued triangle or sprite commands, so the exact compatibility
+replay omitted them. The P1 source now submits a bounded, ordered V1 batch of
+linear INDEX8 spans after retaining its original classic writes: per row, the
+left band applies modulo-256 `ADD_OFFSET`, then a two-pixel border `SET`; the
+right band uses the same ordering with its own offset and color. The enhanced
+renderer copies validated commands into fixed storage and applies them after
+exact geometry replay; exact builds accept the capture-only call as a no-op.
+The batch has at most 800 records and performs no per-frame allocation. Unit
+coverage verifies ordered overlap, modulo wrapping, bounds, and no mutation on
+invalid input.
+
+The clean Release executable
+`9ec294dabf05e06217596047928fdf6b060cb4d098c1996b9766ecc53d9cdc67` passed the
+full P1 exact/camera-source event replay at the forced transition `0x0200`:
+1,906 aligned presentations, 5,052 ModPos reads, zero replay overruns, zero
+presentation-sequence or palette mismatches, and an exact indexed-image hash
+match at the forced transition checkpoint. All 1,452 lit frames were
+depth-tested; the renderer reported zero fallback frames. The whole exact
+capture replay was repeatable (capture/replay SHA-256
+`aae5850cef9936812e18b46324e10acc4c7949e7a565cb5378f16fd7e8a6cc84`). This
+validates the targeted P1 transition and exact replay behavior; it does not
+establish whole-scene P1 indexed parity, P3 transition parity, scene-art
+approval, or a performance improvement. The reproducible command was:
+
+```powershell
+.\port\tools\validate\reference_modpos_read_replay.ps1 -Scene P1 -OutputDirectory .\port\build\lighting-l15-20261202-p1-span-fallback-r2 -CameraSourceReplay -NonuniformPaletteTransitionModPos 0x0200 -Workers 4 -TimeoutSeconds 600
+```
+
+The Release All run on the same source revision completed all 203 registered
+tests: 201 passed, zero failed, and two skipped. `cpu_renderer.crosscheck`
+skipped because AVX2/YMM was unavailable; `pal.repro` skipped because archival
+P3/P4/P8 OMF inputs are absent. All 88 Integration-labeled checks passed.
+`git diff --check` passed after the documentation updates and generated-output
+cleanup. Build products and temporary captures remain reproducible and are
+removed after recording this evidence.

@@ -192,6 +192,8 @@ constexpr size_t kMaximumTileCount =
     ((static_cast<size_t>(kLogicalHeight) * VK_ENHANCED_MAX_SCALE +
       kSmallestSupportedTileSize - 1) / kSmallestSupportedTileSize);
 constexpr size_t kMaximumPendingLegacySprites = 64;
+constexpr size_t kMaximumPendingLegacyIndexedSpans =
+    VOODKA_INDEXED_SPAN_BATCH_MAX_COUNT_V1;
 constexpr uint32_t kSpriteCompositeTileSize = 32;
 constexpr uint32_t kSpriteCompositeTilesX =
     (kLogicalWidth + kSpriteCompositeTileSize - 1) /
@@ -796,6 +798,7 @@ public:
 
     int configure(const VoodkaEnhancedRendererOptions& options) {
         if (activeFrame_ || pendingSpriteCount_ != 0 ||
+            pendingIndexedSpanCount_ != 0 ||
             options.renderer > VK_ENHANCED_RENDERER_TILED ||
             options.scale == 0 || options.scale > VK_ENHANCED_MAX_SCALE ||
             (aaConfig_.mode == VK_ENHANCED_AA_COVERAGE4 &&
@@ -879,6 +882,7 @@ public:
 
     int configureAA(const VoodkaEnhancedAAConfigV1& config) {
         if (activeFrame_ || pendingSpriteCount_ != 0 ||
+            pendingIndexedSpanCount_ != 0 ||
             config.struct_size < sizeof(VoodkaEnhancedAAConfigV1) ||
             config.version != VK_ENHANCED_AA_CONFIG_VERSION_1 ||
             config.mode > VK_ENHANCED_AA_ADAPTIVE ||
@@ -898,6 +902,7 @@ public:
 
     int configurePostFilter(const VoodkaEnhancedPostFilterConfigV1& config) {
         if (activeFrame_ || pendingSpriteCount_ != 0 ||
+            pendingIndexedSpanCount_ != 0 ||
             config.struct_size < sizeof(VoodkaEnhancedPostFilterConfigV1) ||
             config.version != VK_ENHANCED_POST_FILTER_CONFIG_VERSION_1 ||
             config.mode > VK_ENHANCED_POST_FILTER_FXAA ||
@@ -1020,6 +1025,36 @@ public:
             !applyLegacySpriteToExpectedIndexed(pending))
             pendingSpriteFailure_ = true;
         return status;
+    }
+
+    uint32_t submitLegacyIndexedSpanBatch(
+        const VoodkaLegacyIndexedSpanBatchV1* batch) {
+        const bool captureActive =
+            options_.renderer == VK_ENHANCED_RENDERER_TILED &&
+            outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 &&
+            sceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
+            cameraGeometryLightingFrameId_ != 0 &&
+            (activeFrame_ || enhancedFrameReady_);
+        if (!batch || voodka::render::validateIndexedSpanBatchV1(
+                          static_cast<uint64_t>(kLogicalWidth) *
+                              kLogicalHeight,
+                          *batch) != VOODKA_SPRITE_STATUS_DRAWN) {
+            if (captureActive) pendingSpriteFailure_ = true;
+            return VOODKA_SPRITE_STATUS_INVALID;
+        }
+        if (!captureActive)
+            return VOODKA_SPRITE_STATUS_DRAWN;
+        if (batch->span_count > pendingIndexedSpans_.size() -
+                                    pendingIndexedSpanCount_) {
+            pendingSpriteFailure_ = true;
+            return VOODKA_SPRITE_STATUS_INVALID;
+        }
+        std::copy(batch->spans, batch->spans + batch->span_count,
+                  pendingIndexedSpans_.begin() +
+                      static_cast<std::ptrdiff_t>(pendingIndexedSpanCount_));
+        pendingIndexedSpanCount_ += batch->span_count;
+        return VOODKA_SPRITE_STATUS_DRAWN;
     }
 
     uint32_t submitSpriteV1(const VoodkaSpriteAssetViewV1* asset,
@@ -1326,6 +1361,7 @@ public:
                     static_cast<size_t>(kLogicalWidth) * kLogicalHeight * 4u &&
                 cacheCameraLightingBackground(indexedFrame, rowStride) &&
                 applyPendingLegacySprites()) {
+                pendingIndexedSpanCount_ = 0;
                 cameraGeometryLightingFrameId_ = 0;
                 rgbaFrameReady_ = true;
                 return VK_ENHANCED_PRESENTATION_GEOMETRY;
@@ -4892,6 +4928,22 @@ private:
                             kLogicalWidth);
         }
 
+        if (pendingIndexedSpanCount_ != 0) {
+            VoodkaLegacyIndexedSpanBatchV1 batch{
+                sizeof(VoodkaLegacyIndexedSpanBatchV1),
+                VOODKA_INDEXED_SPAN_BATCH_VERSION_1,
+                pendingIndexedSpans_.data(),
+                static_cast<uint32_t>(pendingIndexedSpanCount_), 0};
+            const uint64_t targetByteLength =
+                static_cast<uint64_t>(kLogicalHeight - 1u) * rowStride +
+                kLogicalWidth;
+            if (voodka::render::indexedSpanBatchScalarV1(
+                    target, targetByteLength, batch) !=
+                VOODKA_SPRITE_STATUS_DRAWN)
+                return false;
+            pendingIndexedSpanCount_ = 0;
+        }
+
         if (hasPendingGenericSprites()) {
             constexpr size_t requiredRgbaBytes = requiredBytes * 4u;
             if (outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 ||
@@ -5411,6 +5463,7 @@ private:
 
     void discardPendingLegacySprites() noexcept {
         pendingSpriteCount_ = 0;
+        pendingIndexedSpanCount_ = 0;
         pendingSpriteFailure_ = false;
         expectedIndexedReady_ = false;
     }
@@ -5435,6 +5488,7 @@ private:
             ++retained;
         }
         pendingSpriteCount_ = retained;
+        pendingIndexedSpanCount_ = 0;
         pendingSpriteFailure_ = false;
         expectedIndexedReady_ = false;
     }
@@ -13260,6 +13314,9 @@ private:
     std::array<PendingLegacySprite, kMaximumPendingLegacySprites>
         pendingSprites_{};
     size_t pendingSpriteCount_ = 0;
+    std::array<VoodkaLegacyIndexedSpanV1,
+               kMaximumPendingLegacyIndexedSpans> pendingIndexedSpans_{};
+    size_t pendingIndexedSpanCount_ = 0;
     bool pendingSpriteFailure_ = false;
     std::vector<uint8_t> rgbaPostFilterScratch_;
     std::vector<float> depth_;
@@ -13346,6 +13403,11 @@ extern "C" int vk_enhanced_set_output_mode(uint32_t mode) {
 extern "C" uint32_t vk_submit_legacy_indexed_sprite_v1(
     const VoodkaLegacyIndexedSpriteV1* command) {
     return g_renderer.submitLegacyIndexedSprite(command);
+}
+
+extern "C" uint32_t vk_submit_legacy_indexed_span_batch_v1(
+    const VoodkaLegacyIndexedSpanBatchV1* batch) {
+    return g_renderer.submitLegacyIndexedSpanBatch(batch);
 }
 
 extern "C" uint32_t vk_submit_sprite_v1(

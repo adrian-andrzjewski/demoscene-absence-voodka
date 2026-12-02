@@ -812,6 +812,58 @@ uint32_t indexedSpriteBlitScalarV1(
     return VOODKA_SPRITE_STATUS_DRAWN;
 }
 
+uint32_t validateIndexedSpanBatchV1(
+    uint64_t targetByteLength,
+    const VoodkaLegacyIndexedSpanBatchV1& batch) noexcept {
+    if (batch.struct_size != sizeof(batch) ||
+        batch.version != VOODKA_INDEXED_SPAN_BATCH_VERSION_1 ||
+        !batch.spans || batch.span_count == 0 ||
+        batch.span_count > VOODKA_INDEXED_SPAN_BATCH_MAX_COUNT_V1 ||
+        batch.reserved != 0 || targetByteLength == 0 ||
+        targetByteLength > std::numeric_limits<size_t>::max() ||
+        !validAddressRange(batch.spans,
+                           static_cast<uint64_t>(batch.span_count) *
+                               sizeof(VoodkaLegacyIndexedSpanV1)))
+        return VOODKA_SPRITE_STATUS_INVALID;
+
+    for (uint32_t index = 0; index < batch.span_count; ++index) {
+        const VoodkaLegacyIndexedSpanV1& span = batch.spans[index];
+        if (span.pixel_count == 0 ||
+            span.operation > VOODKA_INDEXED_SPAN_ADD_OFFSET ||
+            span.pixel_offset > targetByteLength ||
+            span.pixel_count > targetByteLength - span.pixel_offset ||
+            (span.operation == VOODKA_INDEXED_SPAN_SET &&
+             (span.operand < 0 || span.operand > 255)))
+            return VOODKA_SPRITE_STATUS_INVALID;
+    }
+    return VOODKA_SPRITE_STATUS_DRAWN;
+}
+
+uint32_t indexedSpanBatchScalarV1(
+    uint8_t* target, uint64_t targetByteLength,
+    const VoodkaLegacyIndexedSpanBatchV1& batch) noexcept {
+    if (!target || !validAddressRange(target, targetByteLength) ||
+        validateIndexedSpanBatchV1(targetByteLength, batch) !=
+            VOODKA_SPRITE_STATUS_DRAWN)
+        return VOODKA_SPRITE_STATUS_INVALID;
+
+    for (uint32_t index = 0; index < batch.span_count; ++index) {
+        const VoodkaLegacyIndexedSpanV1& span = batch.spans[index];
+        uint8_t* pixel = target + span.pixel_offset;
+        if (span.operation == VOODKA_INDEXED_SPAN_SET) {
+            std::memset(pixel, static_cast<uint8_t>(span.operand),
+                        span.pixel_count);
+        } else {
+            const uint8_t offset = static_cast<uint8_t>(span.operand);
+            for (uint32_t pixelIndex = 0; pixelIndex < span.pixel_count;
+                 ++pixelIndex)
+                pixel[pixelIndex] = static_cast<uint8_t>(
+                    pixel[pixelIndex] + offset);
+        }
+    }
+    return VOODKA_SPRITE_STATUS_DRAWN;
+}
+
 void sourceOverPremultiplied(
     const VoodkaRgba16LinearPremultiplied& source,
     VoodkaRgba16LinearPremultiplied& destination) noexcept {

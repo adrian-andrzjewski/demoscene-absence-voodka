@@ -5,6 +5,8 @@
 BITS 64
 DEFAULT REL
 
+%define SPRITE_STATUS_DRAWN 1
+
 extern voodka_indexed_sprite_blit_v1
 
 section .data
@@ -18,6 +20,13 @@ section .text
 global vk_submit_legacy_indexed_sprite_v1
 vk_submit_legacy_indexed_sprite_v1:
         jmp     voodka_indexed_sprite_blit_v1
+
+; Capture-only enhanced fallback metadata. The exact product already executes
+; the legacy direct framebuffer writes and has no deferred renderer replay.
+global vk_submit_legacy_indexed_span_batch_v1
+vk_submit_legacy_indexed_span_batch_v1:
+        mov     eax, SPRITE_STATUS_DRAWN
+        ret
 
 ; Generic RGBA sprite commands belong to the optional reference renderer.
 ; The exact product remains indexed and reports an unsupported submission.

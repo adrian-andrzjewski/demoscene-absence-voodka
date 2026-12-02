@@ -28,10 +28,25 @@
 %define SPRITE_STATUS_INVALID      0
 %define SPRITE_STATUS_DRAWN        1
 %define SPRITE_STATUS_CLIPPED      2
+%define LISP1_PIXEL_OFFSET         0
+%define LISP1_PIXEL_COUNT          4
+%define LISP1_OPERATION             8
+%define LISP1_OPERAND              12
+%define LISP1_BYTES                16
+%define LSBP1_SIZE                  0
+%define LSBP1_VERSION               4
+%define LSBP1_SPANS                 8
+%define LSBP1_SPAN_COUNT           16
+%define LSBP1_RESERVED             20
+%define LSBP1_BYTES                24
+%define INDEXED_SPAN_SET            0
+%define INDEXED_SPAN_ADD_OFFSET     1
+%define INDEXED_SPAN_BATCH_MAX_COUNT 1024
 %define VOODKA_SPRITE_SIMD_BACKEND_SSE2 1
 %define VOODKA_SPRITE_SIMD_BACKEND_AVX2 2
 
 extern vk_submit_legacy_indexed_sprite_v1
+extern vk_submit_legacy_indexed_span_batch_v1
 
 %macro VOODKA_LEGACY_SPRITE_TARGET 1
         mov     dword [rel %1 + LSB1_SIZE], LSB1_BYTES

@@ -76,6 +76,11 @@ enum {
     VOODKA_SPRITE_PROJECTED_POLYGON_V1_SIZE = 368,
     VOODKA_SPRITE_INDEX_COPY = 0,
     VOODKA_SPRITE_INDEX_ADD_OFFSET = 1,
+    VOODKA_INDEXED_SPAN_SET = 0,
+    VOODKA_INDEXED_SPAN_ADD_OFFSET = 1,
+    VOODKA_INDEXED_SPAN_BATCH_VERSION_1 = 1,
+    VOODKA_INDEXED_SPAN_BATCH_V1_SIZE = 24,
+    VOODKA_INDEXED_SPAN_BATCH_MAX_COUNT_V1 = 1024,
     VOODKA_SPRITE_STATUS_INVALID = 0,
     VOODKA_SPRITE_STATUS_DRAWN = 1,
     VOODKA_SPRITE_STATUS_CLIPPED = 2,
@@ -215,6 +220,24 @@ typedef struct VoodkaLegacyIndexedSpriteV1 {
     uint32_t reserved[2];
 } VoodkaLegacyIndexedSpriteV1;
 
+/* Ordered operations over a linear INDEX8 target. This carries exact legacy
+ * framebuffer edits that are authored outside triangle/sprite submission, so
+ * an enhanced frame can replay them after its exact geometry fallback. */
+typedef struct VoodkaLegacyIndexedSpanV1 {
+    uint32_t pixel_offset;
+    uint32_t pixel_count;
+    uint32_t operation;
+    int32_t operand;
+} VoodkaLegacyIndexedSpanV1;
+
+typedef struct VoodkaLegacyIndexedSpanBatchV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    const VoodkaLegacyIndexedSpanV1* spans;
+    uint32_t span_count;
+    uint32_t reserved;
+} VoodkaLegacyIndexedSpanBatchV1;
+
 typedef struct VoodkaRgba16LinearPremultiplied {
     uint16_t r;
     uint16_t g;
@@ -294,6 +317,12 @@ uint32_t compositeIndexedSpriteSrgb8OpaqueV1(
     VoodkaSpriteRgba8SrgbTargetV1& target) noexcept;
 uint32_t indexedSpriteBlitScalarV1(
     const VoodkaLegacyIndexedSpriteV1& command) noexcept;
+uint32_t validateIndexedSpanBatchV1(
+    uint64_t targetByteLength,
+    const VoodkaLegacyIndexedSpanBatchV1& batch) noexcept;
+uint32_t indexedSpanBatchScalarV1(
+    uint8_t* target, uint64_t targetByteLength,
+    const VoodkaLegacyIndexedSpanBatchV1& batch) noexcept;
 
 }  // namespace voodka::render
 
@@ -305,6 +334,13 @@ static_assert(sizeof(VoodkaSpriteTargetV1) == VOODKA_SPRITE_TARGET_V1_SIZE);
 static_assert(sizeof(VoodkaSpriteRgba8SrgbTargetV1) ==
               VOODKA_SPRITE_RGBA8_SRGB_TARGET_V1_SIZE);
 static_assert(sizeof(VoodkaLegacyIndexedSpriteV1) == 96);
+static_assert(sizeof(VoodkaLegacyIndexedSpanV1) == 16);
+static_assert(sizeof(VoodkaLegacyIndexedSpanBatchV1) ==
+              VOODKA_INDEXED_SPAN_BATCH_V1_SIZE);
+static_assert(offsetof(VoodkaLegacyIndexedSpanV1, pixel_offset) == 0);
+static_assert(offsetof(VoodkaLegacyIndexedSpanV1, operation) == 8);
+static_assert(offsetof(VoodkaLegacyIndexedSpanBatchV1, spans) == 8);
+static_assert(offsetof(VoodkaLegacyIndexedSpanBatchV1, span_count) == 16);
 static_assert(sizeof(VoodkaRgba16LinearPremultiplied) == 8);
 static_assert(offsetof(VoodkaSpriteAssetViewV1, pixels) == 8);
 static_assert(offsetof(VoodkaSpriteAssetViewV1, width) == 32);
