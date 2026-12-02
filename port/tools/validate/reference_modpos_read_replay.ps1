@@ -62,6 +62,48 @@ function TestUniformDacPalette([byte[]]$Palette) {
     return $true
 }
 
+function Test-RgbaFrameRangeEqual(
+    [string]$LeftPath,
+    [string]$RightPath,
+    [uint64]$FrameIndex,
+    [uint32]$Width,
+    [uint32]$Height
+) {
+    $frameBytes = [uint64]$Width * $Height * 4
+    $offset = [uint64]$FrameIndex * $frameBytes
+    $left = [System.IO.File]::OpenRead($LeftPath)
+    $right = [System.IO.File]::OpenRead($RightPath)
+    try {
+        if ($left.Length -lt $offset + $frameBytes -or
+            $right.Length -lt $offset + $frameBytes) {
+            return $false
+        }
+        $left.Position = [int64]$offset
+        $right.Position = [int64]$offset
+        $leftChunk = [byte[]]::new(65536)
+        $rightChunk = [byte[]]::new(65536)
+        [uint64]$remaining = $frameBytes
+        while ($remaining -gt 0) {
+            $requested = [int][Math]::Min($leftChunk.Length, $remaining)
+            $leftRead = $left.Read($leftChunk, 0, $requested)
+            $rightRead = $right.Read($rightChunk, 0, $requested)
+            if ($leftRead -ne $requested -or $rightRead -ne $requested) {
+                return $false
+            }
+            for ($index = 0; $index -lt $requested; $index++) {
+                if ($leftChunk[$index] -ne $rightChunk[$index]) {
+                    return $false
+                }
+            }
+            $remaining -= [uint64]$requested
+        }
+        return $true
+    } finally {
+        $left.Dispose()
+        $right.Dispose()
+    }
+}
+
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 if ([string]::IsNullOrWhiteSpace($Executable)) {
     $Executable = Join-Path $repoRoot "port\build\Release\bin\Release\VOODKA_REFERENCE.exe"
@@ -145,6 +187,9 @@ function Invoke-ReferenceCapture(
         ("--renderer={0}" -f $Renderer),
         "--record", $RunDirectory
     ) + $AdditionalArguments
+    if ($AdditionalArguments -notcontains "--diag") {
+        $arguments += @("--diag", $RunDirectory)
+    }
     $argumentLine = ($arguments | ForEach-Object {
         ConvertTo-WindowsArgumentLine ([string]$_)
     }) -join " "
@@ -354,12 +399,18 @@ if ($CameraSourceReplay) {
 
     $paletteTransitionPresentationIndex = -1
     $paletteTransitionIndexHashMatched = $false
+    $paletteTransitionPresentedFrameMatched = $false
+    $paletteTransitionRendererRoute = $null
     if ($null -ne $paletteTransitionModPos) {
         $transitionLogPattern = '\[diag\] applied nonuniform DAC palette transition at ModPos 0x{0:X4}' -f $paletteTransitionModPos
+        $routeMatch = [regex]::Match(
+            $cameraSourceLog,
+            '\[diag\] palette-transition renderer route=([0-9]+)')
         if ($cameraSourceLog -notmatch $transitionLogPattern -or
-            $cameraSourceLog -notmatch '\[diag\] palette-transition renderer route=2') {
-            throw "$Scene camera-source replay did not apply the requested nonuniform transition through the compatibility route"
+            -not $routeMatch.Success) {
+            throw "$Scene camera-source replay did not apply the requested nonuniform transition"
         }
+        $paletteTransitionRendererRoute = [uint32]$routeMatch.Groups[1].Value
         for ($index = 0; $index -lt $captureRows.Count; $index++) {
             if ([uint32]$captureRows[$index].modpos -eq $paletteTransitionModPos) {
                 $paletteTransitionPresentationIndex = $index
@@ -374,10 +425,42 @@ if ($CameraSourceReplay) {
         $paletteTransitionIndexHashMatched =
             $exactTransitionRow.index_hash_fnv1a64 -ceq
             $cameraTransitionRow.index_hash_fnv1a64
-        if (-not $paletteTransitionIndexHashMatched -or
-            $exactTransitionRow.palette_hash_fnv1a64 -cne
-                $cameraTransitionRow.palette_hash_fnv1a64) {
-            throw "$Scene exact fallback index mismatch at ModPos 0x$($paletteTransitionModPos.ToString('X4')): exact=$($exactTransitionRow.index_hash_fnv1a64) camera=$($cameraTransitionRow.index_hash_fnv1a64)"
+        if ($exactTransitionRow.palette_hash_fnv1a64 -cne
+            $cameraTransitionRow.palette_hash_fnv1a64) {
+            throw "$Scene exact/camera palette mismatch at ModPos 0x$($paletteTransitionModPos.ToString('X4'))"
+        }
+        if ($paletteTransitionRendererRoute -eq 2) {
+            if (-not $paletteTransitionIndexHashMatched) {
+                throw "$Scene exact fallback index mismatch at ModPos 0x$($paletteTransitionModPos.ToString('X4')): exact=$($exactTransitionRow.index_hash_fnv1a64) camera=$($cameraTransitionRow.index_hash_fnv1a64)"
+            }
+        } elseif ($paletteTransitionRendererRoute -in @(1, 3)) {
+            $exactDimensions = [regex]::Match(
+                $captureLog, 'initPresent\([^,]+,([0-9]+),([0-9]+)\)')
+            $cameraDimensions = [regex]::Match(
+                $cameraSourceLog, 'initPresent\([^,]+,([0-9]+),([0-9]+)\)')
+            if (-not $exactDimensions.Success -or
+                -not $cameraDimensions.Success -or
+                $exactDimensions.Groups[1].Value -ne
+                    $cameraDimensions.Groups[1].Value -or
+                $exactDimensions.Groups[2].Value -ne
+                    $cameraDimensions.Groups[2].Value) {
+                throw "$Scene exact/camera D3D readback dimensions are missing or differ"
+            }
+            if ($paletteTransitionPresentationIndex -ge 4) {
+                throw "$Scene route $paletteTransitionRendererRoute transition at presentation $paletteTransitionPresentationIndex is outside the four-frame D3D readback window"
+            }
+            $exactReadback = Join-Path $captureDirectory "frame_gpu.raw"
+            $cameraReadback = Join-Path $cameraSourceDirectory "frame_gpu.raw"
+            $paletteTransitionPresentedFrameMatched = Test-RgbaFrameRangeEqual `
+                $exactReadback $cameraReadback `
+                ([uint64]$paletteTransitionPresentationIndex) `
+                ([uint32]$exactDimensions.Groups[1].Value) `
+                ([uint32]$exactDimensions.Groups[2].Value)
+            if (-not $paletteTransitionPresentedFrameMatched) {
+                throw "$Scene exact/camera presented D3D frame differs at ModPos 0x$($paletteTransitionModPos.ToString('X4'))"
+            }
+        } else {
+            throw "$Scene palette transition selected unsupported renderer route $paletteTransitionRendererRoute"
         }
     }
 
@@ -543,6 +626,8 @@ if ($CameraSourceReplay) {
             $paletteTransitionPresentationIndex
         } else { $null }
         forced_nonuniform_palette_transition_index_hash_match = $paletteTransitionIndexHashMatched
+        forced_nonuniform_palette_transition_presented_frame_match = $paletteTransitionPresentedFrameMatched
+        forced_nonuniform_palette_transition_renderer_route = $paletteTransitionRendererRoute
         depth_tested_renderer_frames = $cameraDepthTestedFrames
         renderer_frames_without_active_depth = $cameraDepthMissingFrames
         aligned_tail_images = $imagePairs.Count

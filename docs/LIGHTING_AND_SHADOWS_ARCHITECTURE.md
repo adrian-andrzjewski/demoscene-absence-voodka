@@ -3808,4 +3808,46 @@ That reviewed output is
 `port/build/lighting-l15-20261202-p3-screen-roll-final-r1/gpu-presented-images/frame_03.png`.
 It is a real presented-frame sample, not full-scene art sign-off. P3 scene-art
 approval, broader palette coverage beyond these three checkpoints, and
-cross-scene forced-transition coverage remain open.
+P3 palette checkpoints pass at `0x0C02`, `0x0C37`, and `0x0D20`. Follow-up
+cross-scene probes also pass the selected P1 (`0x0200`), P4 (`0x0E02`), and P8
+(`0x2102`) forced-transition checkpoints; their evidence and comparison rules
+are recorded in §12.71. P2 and P5 forced-transition checkpoints, broader
+within-scene palette coverage, and scene-art approval remain open.
+
+### 12.71 P1/P3/P4/P8 forced-palette checkpoints and output validation (2026-12-02)
+
+The forced nonuniform transition validator now checks the output appropriate
+to the selected renderer route. Route 2 must match the exact INDEX8 transition
+hash. Routes 1 and 3 must match the exact presented D3D readback at the
+transition and have matching readback dimensions. For those routes, the
+current harness can compare transitions in the first four captured frames,
+which are the readback window; later transition points require extending that
+window before they can be validated this way. The validator also captures
+readback diagnostics automatically when the caller has not requested them.
+
+The current Release executable
+`dc53d8f06c0cd8ce7a6b578a55a539202ce25fe21d9e183af4ebc095b91f5307` passed the
+selected P4 transition at `0x0E02` through route 1: 2,559 exact/camera-source
+presentations aligned, all 5,279 ModPos reads were consumed, and there were no
+replay overruns, palette mismatches, or renderer fallback frames. All 1,738
+active renderer frames were depth-tested. Source INDEX8 hashes differed, as
+expected for this route, while the transition's presented D3D frame matched
+byte-for-byte. The later P4 frame 3 readback visibly contains active 3D scene
+geometry. Evidence is retained under
+`port/build/lighting-l15-20261202-p4-screen-roll-transition-entry-E02-verified-r2/`.
+
+The same executable passed the P8 transition at `0x2102` through route 2:
+2,696 presentations aligned, all 5,428 ModPos reads were consumed, and the
+transition INDEX8 hashes matched. No replay overrun, palette mismatch, or
+renderer fallback was reported. Evidence is retained under
+`port/build/lighting-l15-20261202-p8-screen-roll-transition-entry-2102-r1/`.
+A separate active sample through `0x2600` aligned 2,187 presentations with no
+mismatch or fallback; its enhanced CPU diagnostic shows the active metallic
+ring/planet geometry. That diagnostic is not a swapchain capture. Its evidence
+is retained under
+`port/build/lighting-l15-20261202-p8-active-2600-screen-roll-r1/`.
+
+These are targeted checkpoints, not complete palette-phase coverage, broad
+scene parity, full-scene visual approval, endpoint-audible synchronization, or
+cross-CPU performance qualification. No performance gain is claimed. P2/P5
+forced-transition validation and broader P3 coverage remain open L15 work.
