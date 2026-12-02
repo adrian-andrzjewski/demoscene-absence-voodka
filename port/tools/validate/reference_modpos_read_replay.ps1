@@ -27,6 +27,7 @@ $dacColorComponentCount = 3
 $dacPaletteByteLength = $dacPaletteEntryCount * $dacColorComponentCount
 $indexedFrameRecordByteLength =
     $indexedPixelByteLength + $dacPaletteByteLength
+$activeDepthStatus = 2 # VK_ENHANCED_DEPTH_STATUS_ACTIVE
 
 function ReadIndexedFramePalette(
     [System.IO.FileStream]$Stream,
@@ -330,6 +331,8 @@ if ($CameraSourceReplay) {
     $cameraRendererFrame = [uint64]0
     $cameraLitFrames = 0
     $cameraFallbackFrames = 0
+    $cameraDepthTestedFrames = 0
+    $cameraDepthMissingFrames = 0
     $cameraRenderedRows = [System.Collections.Generic.List[object]]::new()
     for ($index = 0; $index -lt $cameraRows.Count; $index++) {
         $exactRow = $captureRows[$index]
@@ -360,6 +363,13 @@ if ($CameraSourceReplay) {
             $cameraRenderedRows.Add($cameraRow)
             if ([uint64]$cameraRow.shaded_samples -gt 0) { $cameraLitFrames++ }
             if ([uint64]$cameraRow.fallback -ne 0) { $cameraFallbackFrames++ }
+            if ([uint32]$cameraRow.depth_status -eq $activeDepthStatus -and
+                [uint64]$cameraRow.depth_prepared_primitives -gt 0 -and
+                [uint64]$cameraRow.depth_effective_primitives -gt 0) {
+                $cameraDepthTestedFrames++
+            } else {
+                $cameraDepthMissingFrames++
+            }
         }
     }
     if ($alignedPresentations -ne $captureRows.Count) {
@@ -370,6 +380,10 @@ if ($CameraSourceReplay) {
     }
     if ($cameraLitFrames -eq 0 -or $cameraFallbackFrames -ne 0) {
         throw "$Scene camera-source replay did not produce lit renderer frames without fallback"
+    }
+    if ($cameraDepthMissingFrames -ne 0 -or
+        $cameraDepthTestedFrames -ne $cameraRenderedRows.Count) {
+        throw "$Scene camera-source renderer frames did not all use active per-pixel depth testing ($cameraDepthTestedFrames active, $cameraDepthMissingFrames missing)"
     }
     if ($cameraRenderedRows.Count -lt 4) {
         throw "$Scene camera-source replay produced fewer than four enhanced frames for matched visual review"
@@ -465,6 +479,8 @@ if ($CameraSourceReplay) {
         replay_overruns = $cameraReplayOverruns
         lit_renderer_frames = $cameraLitFrames
         renderer_fallback_frames = $cameraFallbackFrames
+        depth_tested_renderer_frames = $cameraDepthTestedFrames
+        renderer_frames_without_active_depth = $cameraDepthMissingFrames
         aligned_tail_images = $imagePairs.Count
         tail_presentation_images = "indexed camera-source frame resolved with its captured DAC palette"
         rgba_diagnostic_images = "pre-presentation enhanced CPU RGBA samples; not final presented output"
