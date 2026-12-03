@@ -191,6 +191,25 @@ bool testAccumulationAndReprojection() {
                "history blends linear radiance and shadow terms with bounded weight"))
         return false;
 
+    temporal::FrameContext lookupContext{};
+    const temporal::HistoryPixel* reusable = nullptr;
+    if (!check(temporal::prepareFrame(firstHistory.data(), firstHistory.size(),
+                                      &firstMetadata, key, settings,
+                                      lookupContext) &&
+                   temporal::findReusableHistory(
+                       lookupContext, current[0], 0, 0, reusable) &&
+                   reusable == &firstHistory[0] &&
+                   reusable->shadow_visibility == 0.25f,
+               "history lookup exposes only validated reprojected surface data"))
+        return false;
+    temporal::CurrentPixel changedSurface = current[0];
+    changedSurface.geometry_revision += 1u;
+    if (!check(!temporal::findReusableHistory(
+                   lookupContext, changedSurface, 0, 0, reusable) &&
+                   reusable == nullptr,
+               "history lookup rejects changed geometry revisions"))
+        return false;
+
     std::vector<temporal::CurrentPixel> previousInputs{
         currentPixel(10.0f, 0.1f, 10),
         currentPixel(20.0f, 0.2f, 20),

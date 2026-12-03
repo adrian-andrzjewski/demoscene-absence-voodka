@@ -132,6 +132,15 @@ bool prepareFrame(const HistoryPixel* previous, size_t previousCount,
                   const FrameKey& currentKey, const Settings& settings,
                   FrameContext& outputContext) noexcept;
 
+/* Returns the prior surface record only when it passes the same motion,
+ * frame-key, identity, depth, and normal tests used by temporal accumulation.
+ * The returned pointer is read-only and remains valid for the frame context's
+ * lifetime. Callers may reuse individual history fields, such as visibility,
+ * without duplicating reprojection or disocclusion rules. */
+bool findReusableHistory(const FrameContext& context,
+                         const CurrentPixel& current, uint32_t x, uint32_t y,
+                         const HistoryPixel*& outputHistory) noexcept;
+
 Result processPixelAccumulate(const FrameContext& context,
                               const CurrentPixel& current, uint32_t x,
                               uint32_t y, ResolvedPixel& resolved,

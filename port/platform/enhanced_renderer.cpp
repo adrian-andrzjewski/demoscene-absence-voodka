@@ -2331,6 +2331,9 @@ public:
         lightingRateLightsEligible_ = false;
         temporalMotionMapBound_ = false;
         temporalFrameProcessed_ = false;
+        temporalShadingActive_ = false;
+        temporalFrameContext_ = {};
+        temporalFrameWriteIndex_ = 0;
         temporalFrameStats_ = {};
         temporalRowStats_.fill(temporalLighting::Stats{});
         shadowLightIndex_ = kNoLightingInput;
@@ -2610,6 +2613,7 @@ public:
             temporalHistoryCapacitySamples() != 0) {
             for (auto& history : temporalHistory_)
                 std::vector<temporalLighting::HistoryPixel>().swap(history);
+            std::vector<float>().swap(temporalShadowVisibility_);
             invalidateTemporalHistory();
             temporalMotionMapBound_ = false;
             qualityMemoryActions_ |=
@@ -3052,8 +3056,9 @@ public:
                     (type == VK_ENHANCED_LIGHTING_LIGHT_POINT ||
                      type == VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE);
                 if (selectedShadowLight != kNoLightingInput ||
-                    (!mapShadow && !bvhShadow))
+                    (!mapShadow && !bvhShadow)) {
                     return 0;
+                }
                 if (type == VK_ENHANCED_LIGHTING_LIGHT_SPOT &&
                     (!(frame->lights[light].outer_cone_cos > 0.0f) ||
                      !(frame->lights[light].outer_cone_cos < 1.0f) ||
@@ -3099,6 +3104,14 @@ public:
             visibilityRasterSupported &&
             activeAAMode_ == VK_ENHANCED_AA_NONE && rasterScale_ == 1 &&
             width_ == frame_->width && height_ == frame_->height;
+        const bool temporalShadowVisibilityRequired =
+            temporalHistoryRequired &&
+            selectedShadowLight != kNoLightingInput &&
+            frame->lights[selectedShadowLight].type !=
+                VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE;
+        if (!temporalShadowVisibilityRequired &&
+            !temporalShadowVisibility_.empty())
+            std::vector<float>().swap(temporalShadowVisibility_);
         size_t temporalHistorySampleCount = 0;
         if (temporalHistoryRequired) {
             if (sampleCount > std::numeric_limits<size_t>::max() / 2u)
@@ -3135,6 +3148,9 @@ public:
             storage.coarseLightingSamples, coarseLightingSampleCount);
         storage.temporalHistorySamples = std::max(
             storage.temporalHistorySamples, temporalHistorySampleCount);
+        storage.temporalShadowVisibilitySamples = std::max(
+            storage.temporalShadowVisibilitySamples,
+            temporalShadowVisibilityRequired ? sampleCount : 0u);
         size_t shadowSampleCount = 0;
         uint32_t shadowMapCount = 0;
         if (selectedShadowLight != kNoLightingInput &&
@@ -3195,6 +3211,7 @@ public:
             memoryActionMask |=
                 qualityController::kMemoryDisableTemporalHistory;
             memoryPlan.temporalHistorySamples = 0;
+            memoryPlan.temporalShadowVisibilitySamples = 0;
             memoryCandidates[memoryCandidateCount++] = {
                 0, memoryActionMask, 0};
             if (!frameStorageBytesForPlan(
@@ -3274,8 +3291,10 @@ public:
             temporalHistoryRequired = false;
             temporalHistorySampleCount = 0;
             storage.temporalHistorySamples = 0;
+            storage.temporalShadowVisibilitySamples = 0;
             for (auto& history : temporalHistory_)
                 std::vector<temporalLighting::HistoryPixel>().swap(history);
+            std::vector<float>().swap(temporalShadowVisibility_);
             invalidateTemporalHistory();
             temporalMotionMapBound_ = false;
             qualityFallbackReason_ =
@@ -3423,6 +3442,8 @@ public:
             if (temporalHistoryRequired) {
                 temporalHistory_[0].resize(sampleCount);
                 temporalHistory_[1].resize(sampleCount);
+                if (temporalShadowVisibilityRequired)
+                    temporalShadowVisibility_.resize(sampleCount, 1.0f);
             }
             if (requestedLightingOpaqueMode_ ==
                     VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER &&
@@ -3681,6 +3702,7 @@ public:
         if (settings->enabled == 0) {
             for (auto& buffer : temporalHistory_)
                 std::vector<temporalLighting::HistoryPixel>().swap(buffer);
+            std::vector<float>().swap(temporalShadowVisibility_);
             temporalHistoryMetadata_ = {};
             temporalHistoryReadIndex_ = 0;
             lastTemporalLightingStats_ = {};
@@ -4792,6 +4814,8 @@ public:
                         sortLightingTileReferencesForStableDepthTies();
                     const bool lightingListsReady =
                         binsReady && buildLightingTileLists();
+                    if (lightingListsReady)
+                        prepareTemporalLightingFrameForShading();
                     if (statsEnabled_)
                         frameGeometryProfile_.binning_wall_ns +=
                             elapsedNanoseconds(binStart, RendererClock::now());
@@ -6731,6 +6755,7 @@ private:
         size_t coarseLightingSamples = 0;
         size_t refinementHdrSamples = 0;
         size_t refinementDepth = 0;
+        size_t temporalShadowVisibilitySamples = 0;
         size_t tileCounts = 0;
         size_t tileOffsets = 0;
         size_t tileCursor = 0;
@@ -6791,6 +6816,7 @@ private:
             coarseLightingSamples_.capacity(),
             refinementHdrSamples_.capacity(),
             refinementDepth_.capacity(),
+            temporalShadowVisibility_.capacity(),
             tileCounts_.capacity(),
             tileOffsets_.capacity(),
             tileCursor_.capacity(),
@@ -6870,6 +6896,7 @@ private:
             {plan.coarseLightingSamples, sizeof(CoarseLightingSample)},
             {plan.refinementHdrSamples, sizeof(LightingHdrSample)},
             {plan.refinementDepth, sizeof(float)},
+            {plan.temporalShadowVisibilitySamples, sizeof(float)},
             {plan.tileCounts, sizeof(uint32_t)},
             {plan.tileOffsets, sizeof(uint32_t)},
             {plan.tileCursor, sizeof(uint32_t)},
@@ -7914,27 +7941,39 @@ private:
                 if (!(radiometricScale > 0.0)) continue;
                 double shadowVisibility = 1.0;
                 if (light.casts_shadow != 0) {
+                    float priorVisibility = 1.0f;
+                    const bool reusedVisibility =
+                        lightIndex == shadowLightIndex_ &&
+                        findTemporalShadowVisibility(
+                            pixelIndex, attributes, q, geometricNormal,
+                            priorVisibility);
+                    if (reusedVisibility)
+                        shadowVisibility = priorVisibility;
                     if (rayShadowLightActive_) {
                         if (!rayShadowReady_ ||
                             lightIndex != shadowLightIndex_)
                             return false;
-                        const lightingMath::Vec3d lightPosition{
-                            light.position_world_m[0],
-                            light.position_world_m[1],
-                            light.position_world_m[2]};
-                        if (tileIndex >= rayTileCount_) return false;
-                        ++rayTileStats_[tileIndex].samples;
-                        bool visible = true;
-                        bool budgetExhausted = false;
-                        if (!queryRayVisibility(
-                                tileIndex, position, geometricNormal,
-                                lightPosition, visible, budgetExhausted))
-                            return false;
-                        if (!budgetExhausted && !visible) continue;
+                        if (!reusedVisibility) {
+                            const lightingMath::Vec3d lightPosition{
+                                light.position_world_m[0],
+                                light.position_world_m[1],
+                                light.position_world_m[2]};
+                            if (tileIndex >= rayTileCount_) return false;
+                            ++rayTileStats_[tileIndex].samples;
+                            bool visible = true;
+                            bool budgetExhausted = false;
+                            if (!queryRayVisibility(
+                                    tileIndex, position, geometricNormal,
+                                    lightPosition, visible, budgetExhausted))
+                                return false;
+                            shadowVisibility =
+                                !budgetExhausted && !visible ? 0.0 : 1.0;
+                        }
                     } else {
                     if (!shadowMapActive_ || shadowViewCount_ == 0 ||
                         lightIndex != shadowLightIndex_)
                         return false;
+                    if (!reusedVisibility) {
                     const double worldPosition[3]{
                         position.x, position.y, position.z};
                     const double receiverNormal[3]{
@@ -7962,8 +8001,14 @@ private:
                             queryStats.cascade_blends,
                             std::memory_order_relaxed);
                     }
-                    if (!(shadowVisibility > 0.0)) continue;
                     }
+                    }
+                    if (temporalShadingActive_ &&
+                        pixelIndex < temporalShadowVisibility_.size())
+                        temporalShadowVisibility_[pixelIndex] =
+                            static_cast<float>(std::clamp(
+                                shadowVisibility, 0.0, 1.0));
+                    if (!(shadowVisibility > 0.0)) continue;
                 }
                 const double visibilityScale =
                     radiometricScale * shadowVisibility;
@@ -13232,30 +13277,90 @@ private:
                 temporalLightingSettings_.maximum_motion_pixels};
     }
 
+    bool findTemporalShadowVisibility(
+        size_t pixelIndex, const LightingPrimitiveAttributes& attributes,
+        double q, const lightingMath::Vec3d& geometricNormal,
+        float& outputVisibility) const noexcept {
+        if (!temporalShadingActive_ ||
+            temporalFrameContext_.history_valid == 0 || !frame_ ||
+            temporalShadowVisibility_.size() <
+                static_cast<size_t>(frame_->width) * frame_->height ||
+            shadowLightIndex_ >= lightingLights_.size() ||
+            lightingLights_[shadowLightIndex_].casts_shadow == 0 ||
+            lightingLights_[shadowLightIndex_].type ==
+                VK_ENHANCED_LIGHTING_LIGHT_RECTANGLE ||
+            !(q > 0.0) || !std::isfinite(q))
+            return false;
+        const uint32_t x = static_cast<uint32_t>(pixelIndex % pitch_);
+        const uint32_t y = static_cast<uint32_t>(pixelIndex / pitch_);
+        if (x >= frame_->width || y >= frame_->height) return false;
+        temporalLighting::CurrentPixel current{};
+        current.view_depth_m = static_cast<float>(
+            attributes.cameraDepthScaleToMeters / q);
+        if (!std::isfinite(current.view_depth_m) ||
+            current.view_depth_m <= 0.0f)
+            return false;
+        current.normal_world[0] = static_cast<float>(geometricNormal.x);
+        current.normal_world[1] = static_cast<float>(geometricNormal.y);
+        current.normal_world[2] = static_cast<float>(geometricNormal.z);
+        current.instance_id = attributes.instanceId;
+        current.primitive_id = attributes.primitiveId;
+        current.geometry_revision = attributes.geometryRevision;
+        current.valid = 1;
+        const auto* motionRow = reinterpret_cast<const uint8_t*>(
+            temporalMotionMap_.pixels) +
+            static_cast<size_t>(y) *
+                temporalMotionMap_.row_stride_bytes;
+        VoodkaEnhancedTemporalMotionV1 motion{};
+        std::memcpy(&motion,
+                    motionRow + static_cast<size_t>(x) * sizeof(motion),
+                    sizeof(motion));
+        std::copy_n(motion.motion_to_previous_pixels, 2,
+                    current.motion_to_previous_pixels);
+        const temporalLighting::HistoryPixel* history = nullptr;
+        if (!temporalLighting::findReusableHistory(
+                temporalFrameContext_, current, x, y, history) || !history)
+            return false;
+        outputVisibility = history->shadow_visibility;
+        return true;
+    }
+
+    void prepareTemporalLightingFrameForShading() noexcept {
+        temporalShadingActive_ = false;
+        temporalFrameContext_ = {};
+        temporalFrameWriteIndex_ = 0;
+        if (temporalLightingSettings_.enabled == 0 ||
+            !temporalMotionMapBound_ || !visibilityBufferActive_ ||
+            activeAAMode_ != VK_ENHANCED_AA_NONE || rasterScale_ != 1 ||
+            !frame_ || width_ != frame_->width ||
+            height_ != frame_->height)
+            return;
+        const size_t sampleCount =
+            static_cast<size_t>(frame_->width) * frame_->height;
+        if (temporalHistory_[0].size() < sampleCount ||
+            temporalHistory_[1].size() < sampleCount)
+            return;
+        const temporalLighting::FrameKey key =
+            makeTemporalLightingFrameKey();
+        temporalFrameWriteIndex_ = 1u - temporalHistoryReadIndex_;
+        temporalShadingActive_ = temporalLighting::prepareFrame(
+            temporalHistory_[temporalHistoryReadIndex_].data(),
+            temporalHistory_[temporalHistoryReadIndex_].size(),
+            &temporalHistoryMetadata_[temporalHistoryReadIndex_], key,
+            currentTemporalLightingSettings(), temporalFrameContext_);
+        if (temporalShadingActive_ &&
+            temporalShadowVisibility_.size() >= sampleCount)
+            std::fill_n(temporalShadowVisibility_.data(), sampleCount, 1.0f);
+        if (!temporalShadingActive_)
+            invalidateTemporalHistory();
+    }
+
     void resolveLightingToLogicalFramebuffer() {
         const auto& linearPalette = paletteQuantizer_.linearPaletteQ16();
-        bool temporalActive =
-            temporalLightingSettings_.enabled != 0 &&
-            temporalMotionMapBound_ && visibilityBufferActive_ &&
-            activeAAMode_ == VK_ENHANCED_AA_NONE && rasterScale_ == 1 &&
-            width_ == frame_->width && height_ == frame_->height &&
-            temporalHistory_[0].size() >=
-                static_cast<size_t>(frame_->width) * frame_->height &&
-            temporalHistory_[1].size() >=
-                static_cast<size_t>(frame_->width) * frame_->height;
-        temporalLighting::FrameKey temporalKey{};
-        temporalLighting::FrameContext temporalContext{};
-        uint32_t temporalWriteIndex = 0;
-        if (temporalActive) {
-            temporalKey = makeTemporalLightingFrameKey();
-            temporalWriteIndex = 1u - temporalHistoryReadIndex_;
-            temporalActive = temporalLighting::prepareFrame(
-                temporalHistory_[temporalHistoryReadIndex_].data(),
-                temporalHistory_[temporalHistoryReadIndex_].size(),
-                &temporalHistoryMetadata_[temporalHistoryReadIndex_],
-                temporalKey, currentTemporalLightingSettings(),
-                temporalContext);
-        }
+        const bool temporalActive = temporalShadingActive_;
+        const temporalLighting::FrameContext& temporalContext =
+            temporalFrameContext_;
+        const uint32_t temporalWriteIndex = temporalFrameWriteIndex_;
         temporalFrameStats_ = {};
         temporalRowStats_.fill(temporalLighting::Stats{});
         if (!temporalActive && temporalLightingSettings_.enabled != 0)
@@ -13362,6 +13467,12 @@ private:
                         current.radiance_linear_rgb[channel] =
                             static_cast<float>(radianceSum[channel] /
                                                sampleCount);
+                    const size_t temporalPixel =
+                        static_cast<size_t>(y) * pitch_ + x;
+                    current.shadow_visibility =
+                        temporalPixel < temporalShadowVisibility_.size()
+                            ? temporalShadowVisibility_[temporalPixel]
+                            : 1.0f;
                     temporalLighting::ResolvedPixel temporalResolved{};
                     temporalLighting::HistoryPixel& nextHistory =
                         temporalHistory_[temporalWriteIndex][logicalPixel];
@@ -13411,7 +13522,8 @@ private:
             temporalFrameProcessed_ = true;
             if (temporalActive &&
                 !lightingFailure_.load(std::memory_order_relaxed)) {
-                temporalHistoryMetadata_[temporalWriteIndex].key = temporalKey;
+                temporalHistoryMetadata_[temporalWriteIndex].key =
+                    temporalContext.key;
                 temporalHistoryMetadata_[temporalWriteIndex].valid = 1;
                 temporalHistoryReadIndex_ = temporalWriteIndex;
             } else {
@@ -13815,7 +13927,10 @@ private:
         0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0};
     VoodkaEnhancedTemporalMotionMapV1 temporalMotionMap_{};
     bool temporalMotionMapBound_ = false;
+    bool temporalShadingActive_ = false;
     bool temporalFrameProcessed_ = false;
+    temporalLighting::FrameContext temporalFrameContext_{};
+    uint32_t temporalFrameWriteIndex_ = 0;
     std::array<temporalLighting::HistoryMetadata, 2>
         temporalHistoryMetadata_{};
     uint32_t temporalHistoryReadIndex_ = 0;
@@ -13954,6 +14069,9 @@ private:
     std::vector<LightingHdrSample> lightingHdrSamples_;
     std::vector<CoarseLightingSample> coarseLightingSamples_;
     std::vector<LightingHdrSample> refinementHdrSamples_;
+    // Raster workers own disjoint pixels; each winner writes one visibility
+    // value before the owner-thread temporal resolve reads the completed map.
+    mutable std::vector<float> temporalShadowVisibility_;
     std::array<std::vector<temporalLighting::HistoryPixel>, 2>
         temporalHistory_{};
     std::vector<float> refinementDepth_;

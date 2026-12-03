@@ -87,72 +87,65 @@ void writeInvalid(const CurrentPixel& input, ResolvedPixel& output,
     next = {};
 }
 
-void processSample(const CurrentPixel& input, const HistoryPixel* previous,
-                   bool globalHistoryValid, bool frameKeyChanged,
-                   const FrameKey& currentKey, const Settings& settings,
-                   size_t index, ResolvedPixel& output,
-                   HistoryPixel& nextPixel, Stats& stats) noexcept {
-    ++stats.samples;
-    if (!validCurrent(input)) {
-        writeInvalid(input, output, nextPixel);
-        ++stats.invalid_current;
-        return;
-    }
+enum class HistoryLookup : uint8_t {
+    Reusable,
+    InvalidCurrent,
+    MotionRejected,
+    NoHistory,
+    OutOfBounds,
+    IdentityRejected,
+    DepthRejected,
+    NormalRejected,
+};
+
+HistoryLookup lookupHistory(const FrameContext& context,
+                            const CurrentPixel& input, uint32_t x,
+                            uint32_t y,
+                            const HistoryPixel*& outputHistory) noexcept {
+    outputHistory = nullptr;
+    if (!context.valid || x >= context.key.width || y >= context.key.height ||
+        !validCurrent(input))
+        return HistoryLookup::InvalidCurrent;
 
     const float motionX = input.motion_to_previous_pixels[0];
     const float motionY = input.motion_to_previous_pixels[1];
-    const float maximumMotion = settings.maximum_motion_pixels;
+    const float maximumMotion = context.settings.maximum_motion_pixels;
     const float motionMagnitudeSquared = motionX * motionX + motionY * motionY;
     if (!std::isfinite(motionMagnitudeSquared) ||
-        motionMagnitudeSquared > maximumMotion * maximumMotion) {
-        writeCurrent(input, 1, output, nextPixel);
-        ++stats.motion_rejected;
-        return;
-    }
+        motionMagnitudeSquared > maximumMotion * maximumMotion)
+        return HistoryLookup::MotionRejected;
 
-    if (!globalHistoryValid) {
-        writeCurrent(input, 1, output, nextPixel);
-        if (frameKeyChanged) ++stats.frame_key_reset;
-        return;
-    }
+    if (context.history_valid == 0 || !context.previous)
+        return HistoryLookup::NoHistory;
 
-    const uint32_t width = currentKey.width;
-    const uint32_t height = currentKey.height;
-    const uint32_t x = static_cast<uint32_t>(index % width);
-    const uint32_t y = static_cast<uint32_t>(index / width);
     const double previousX = static_cast<double>(x) + motionX;
     const double previousY = static_cast<double>(y) + motionY;
     if (!std::isfinite(previousX) || !std::isfinite(previousY) ||
         previousX < -0.5 || previousY < -0.5 ||
-        previousX >= static_cast<double>(width) - 0.5 ||
-        previousY >= static_cast<double>(height) - 0.5) {
-        writeCurrent(input, 1, output, nextPixel);
-        ++stats.out_of_bounds;
-        return;
-    }
+        previousX >= static_cast<double>(context.key.width) - 0.5 ||
+        previousY >= static_cast<double>(context.key.height) - 0.5)
+        return HistoryLookup::OutOfBounds;
+
     const uint32_t previousPixelX = static_cast<uint32_t>(
         std::floor(previousX + 0.5));
     const uint32_t previousPixelY = static_cast<uint32_t>(
         std::floor(previousY + 0.5));
     const size_t previousIndex =
-        static_cast<size_t>(previousPixelY) * width + previousPixelX;
-    const HistoryPixel& old = previous[previousIndex];
+        static_cast<size_t>(previousPixelY) * context.key.width +
+        previousPixelX;
+    if (previousIndex >= context.previous_count)
+        return HistoryLookup::NoHistory;
+    const HistoryPixel& old = context.previous[previousIndex];
     if (!validHistory(old) || old.instance_id != input.instance_id ||
         old.primitive_id != input.primitive_id ||
-        old.geometry_revision != input.geometry_revision) {
-        writeCurrent(input, 1, output, nextPixel);
-        ++stats.identity_rejected;
-        return;
-    }
+        old.geometry_revision != input.geometry_revision)
+        return HistoryLookup::IdentityRejected;
 
     const float depthTolerance = std::max(
-        settings.absolute_depth_tolerance_m,
-        settings.relative_depth_tolerance * input.view_depth_m);
-    if (std::abs(old.view_depth_m - input.view_depth_m) > depthTolerance) {
-        writeCurrent(input, 1, output, nextPixel);
-        ++stats.depth_rejected;
-        return;
-    }
+        context.settings.absolute_depth_tolerance_m,
+        context.settings.relative_depth_tolerance * input.view_depth_m);
+    if (std::abs(old.view_depth_m - input.view_depth_m) > depthTolerance)
+        return HistoryLookup::DepthRejected;
 
     float currentNormal[3]{};
     normalizeNormal(input.normal_world, currentNormal);
@@ -161,35 +154,81 @@ void processSample(const CurrentPixel& input, const HistoryPixel* previous,
         old.normal_world[1] * currentNormal[1] +
         old.normal_world[2] * currentNormal[2];
     if (!std::isfinite(normalDot) ||
-        normalDot < settings.minimum_normal_dot) {
+        normalDot < context.settings.minimum_normal_dot)
+        return HistoryLookup::NormalRejected;
+
+    outputHistory = &old;
+    return HistoryLookup::Reusable;
+}
+
+void processSample(const FrameContext& context, const CurrentPixel& input,
+                   uint32_t x, uint32_t y, ResolvedPixel& output,
+                   HistoryPixel& nextPixel, Stats& stats) noexcept {
+    ++stats.samples;
+    const HistoryPixel* old = nullptr;
+    const HistoryLookup lookup =
+        lookupHistory(context, input, x, y, old);
+    if (lookup == HistoryLookup::InvalidCurrent) {
+        writeInvalid(input, output, nextPixel);
+        ++stats.invalid_current;
+        return;
+    }
+    if (lookup == HistoryLookup::MotionRejected) {
+        writeCurrent(input, 1, output, nextPixel);
+        ++stats.motion_rejected;
+        return;
+    }
+    if (lookup == HistoryLookup::NoHistory) {
+        writeCurrent(input, 1, output, nextPixel);
+        if (context.frame_key_changed) ++stats.frame_key_reset;
+        return;
+    }
+    if (lookup == HistoryLookup::OutOfBounds) {
+        writeCurrent(input, 1, output, nextPixel);
+        ++stats.out_of_bounds;
+        return;
+    }
+    if (lookup == HistoryLookup::IdentityRejected) {
+        writeCurrent(input, 1, output, nextPixel);
+        ++stats.identity_rejected;
+        return;
+    }
+    if (lookup == HistoryLookup::DepthRejected) {
+        writeCurrent(input, 1, output, nextPixel);
+        ++stats.depth_rejected;
+        return;
+    }
+    if (lookup == HistoryLookup::NormalRejected || !old) {
         writeCurrent(input, 1, output, nextPixel);
         ++stats.normal_rejected;
         return;
     }
 
-    const float ageWeight = static_cast<float>(old.age) /
-                            static_cast<float>(old.age + 1u);
+    const float ageWeight = static_cast<float>(old->age) /
+                            static_cast<float>(old->age + 1u);
     const float historyWeight = std::min(
-        settings.maximum_history_weight, ageWeight);
+        context.settings.maximum_history_weight, ageWeight);
     for (size_t channel = 0; channel < 3; ++channel) {
         output.radiance_linear_rgb[channel] =
             input.radiance_linear_rgb[channel] * (1.0f - historyWeight) +
-            old.radiance_linear_rgb[channel] * historyWeight;
+            old->radiance_linear_rgb[channel] * historyWeight;
         nextPixel.radiance_linear_rgb[channel] =
             output.radiance_linear_rgb[channel];
     }
     output.shadow_visibility =
         input.shadow_visibility * (1.0f - historyWeight) +
-        old.shadow_visibility * historyWeight;
+        old->shadow_visibility * historyWeight;
     nextPixel.shadow_visibility = output.shadow_visibility;
     nextPixel.view_depth_m = input.view_depth_m;
+    float currentNormal[3]{};
+    normalizeNormal(input.normal_world, currentNormal);
     std::copy_n(currentNormal, 3, nextPixel.normal_world);
     nextPixel.instance_id = input.instance_id;
     nextPixel.primitive_id = input.primitive_id;
     nextPixel.geometry_revision = input.geometry_revision;
     nextPixel.age = static_cast<uint16_t>(std::min<uint32_t>(
-        static_cast<uint32_t>(old.age) + 1u,
-        settings.maximum_history_length));
+        static_cast<uint32_t>(old->age) + 1u,
+        context.settings.maximum_history_length));
     nextPixel.valid = 1;
     nextPixel.reserved = 0;
     ++stats.reused;
@@ -262,12 +301,12 @@ Result processRange(const CurrentPixel* current, size_t currentCount,
     if (!prepareFrame(previous, previousCount, previousMetadata, currentKey,
                       settings, context))
         return Result::InvalidArgument;
-    for (size_t index = begin; index < end; ++index)
-        processSample(current[index], context.previous,
-                      context.history_valid != 0,
-                      context.frame_key_changed != 0, context.key,
-                      context.settings, index,
-                      resolved[index], next[index], outputStats);
+    for (size_t index = begin; index < end; ++index) {
+        const uint32_t x = static_cast<uint32_t>(index % currentKey.width);
+        const uint32_t y = static_cast<uint32_t>(index / currentKey.width);
+        processSample(context, current[index], x, y, resolved[index],
+                      next[index], outputStats);
+    }
     return Result::Success;
 }
 
@@ -283,10 +322,7 @@ Result processPixel(const CurrentPixel& current,
                       settings, context) ||
         x >= currentKey.width || y >= currentKey.height)
         return Result::InvalidArgument;
-    const size_t index = static_cast<size_t>(y) * currentKey.width + x;
-    processSample(current, context.previous, context.history_valid != 0,
-                  context.frame_key_changed != 0, context.key,
-                  context.settings, index, resolved, next, outputStats);
+    processSample(context, current, x, y, resolved, next, outputStats);
     return Result::Success;
 }
 
@@ -322,6 +358,14 @@ bool prepareFrame(const HistoryPixel* previous, size_t previousCount,
     return true;
 }
 
+bool findReusableHistory(const FrameContext& context,
+                         const CurrentPixel& current, uint32_t x,
+                         uint32_t y,
+                         const HistoryPixel*& outputHistory) noexcept {
+    return lookupHistory(context, current, x, y, outputHistory) ==
+           HistoryLookup::Reusable;
+}
+
 Result processPixelAccumulate(const FrameContext& context,
                               const CurrentPixel& current, uint32_t x,
                               uint32_t y, ResolvedPixel& resolved,
@@ -330,11 +374,7 @@ Result processPixelAccumulate(const FrameContext& context,
     if (context.valid != 1 || x >= context.key.width ||
         y >= context.key.height)
         return Result::InvalidArgument;
-    const size_t index = static_cast<size_t>(y) * context.key.width + x;
-    processSample(current, context.previous,
-                  context.history_valid != 0,
-                  context.frame_key_changed != 0, context.key,
-                  context.settings, index, resolved, next,
+    processSample(context, current, x, y, resolved, next,
                   accumulatedStats);
     return Result::Success;
 }

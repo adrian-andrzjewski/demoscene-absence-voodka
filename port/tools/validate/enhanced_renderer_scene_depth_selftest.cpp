@@ -4678,13 +4678,20 @@ bool testBvhAreaLightShadows() {
         sizeof(VoodkaEnhancedRayShadowSettingsV1),
         VK_ENHANCED_RAY_SHADOW_SETTINGS_VERSION_1,
         0, 4, 0, {0, 0, 0}};
+    const VoodkaEnhancedTemporalLightingSettingsV1 disabledTemporalSettings{
+        sizeof(VoodkaEnhancedTemporalLightingSettingsV1),
+        VK_ENHANCED_TEMPORAL_LIGHTING_SETTINGS_VERSION_1,
+        0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0};
     struct ResetSettings {
         VoodkaEnhancedRayShadowSettingsV1 disabled;
+        VoodkaEnhancedTemporalLightingSettingsV1 temporalDisabled;
         ~ResetSettings() {
             vk_enhanced_configure_lighting_ray_shadows_v1(&disabled);
+            vk_enhanced_configure_temporal_lighting_v1(
+                &temporalDisabled);
             vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_INDEXED);
         }
-    } reset{disabledRaySettings};
+    } reset{disabledRaySettings, disabledTemporalSettings};
     if (!check(vk_enhanced_set_output_mode(VK_ENHANCED_OUTPUT_RGBA8) != 0,
                "L11 output setup", "RGBA8 output mode was rejected") ||
         !check(vk_enhanced_configure_aa_v1(&aaConfig) != 0,
@@ -4775,12 +4782,25 @@ bool testBvhAreaLightShadows() {
                             std::vector<uint8_t>& output,
                             VoodkaEnhancedLightingRadianceTestV1& radiance,
                             VoodkaEnhancedRayShadowStatsTestV1& rayStats,
-                            bool writeCapture) {
+                            bool writeCapture,
+                            const VoodkaEnhancedTemporalMotionMapV1*
+                                temporalMotionMap = nullptr) {
+        for (uint32_t y = 0; y < kHeight; ++y)
+            std::fill_n(surface.pixels + static_cast<size_t>(y) * kPitch,
+                        kWidth, 0);
         const uint32_t beginResult = vk_enhanced_begin_scene_input_frame_v1(
             &surface.frame, surface.worker.get(), &projection);
         if (!check(beginResult == 2,
                    "L11 camera frame",
                    "camera setup did not select the enhanced path"))
+            return false;
+        if (temporalMotionMap &&
+            !check(vk_enhanced_set_lighting_opaque_mode_v1(
+                       surface.worker.get(),
+                       VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER) !=
+                       0,
+                   "L13 visibility-buffer mode",
+                   "temporal history requires the visibility-buffer path"))
             return false;
         area.casts_shadow = shadowed ? 1u : 0u;
         lightingFrame.frame_id = frameId;
@@ -4788,6 +4808,12 @@ bool testBvhAreaLightShadows() {
                        surface.worker.get(), &lightingFrame, &resolve) != 0,
                    "L11 ray-shadow light contract",
                    "a configured rectangle light was rejected"))
+            return false;
+        if (temporalMotionMap &&
+            !check(vk_enhanced_set_temporal_motion_map_v1(
+                       surface.worker.get(), temporalMotionMap) != 0,
+                   "L13 motion-map binding",
+                   "valid motion map was rejected before geometry submission"))
             return false;
 
         const auto submit = [&](uint64_t primitiveId,
@@ -4915,6 +4941,149 @@ bool testBvhAreaLightShadows() {
                "L11 per-tile ray budget",
                "low-tier cap was exceeded or tile saturation was not counted"))
         return false;
+
+    const VoodkaEnhancedTemporalLightingSettingsV1 temporalSettings{
+        sizeof(VoodkaEnhancedTemporalLightingSettingsV1),
+        VK_ENHANCED_TEMPORAL_LIGHTING_SETTINGS_VERSION_1,
+        1, 8, 0.875f, 0.01f, 0.01f, 0.85f, 64.0f, 0};
+    std::vector<VoodkaEnhancedTemporalMotionV1> zeroMotion(
+        static_cast<size_t>(VK_RENDER_WIDTH) * VK_RENDER_HEIGHT);
+    const VoodkaEnhancedTemporalMotionMapV1 temporalMotionMap{
+        sizeof(VoodkaEnhancedTemporalMotionMapV1),
+        VK_ENHANCED_TEMPORAL_MOTION_MAP_VERSION_1,
+        VK_RENDER_WIDTH, VK_RENDER_HEIGHT,
+        VK_RENDER_WIDTH * sizeof(VoodkaEnhancedTemporalMotionV1), 0,
+        zeroMotion.data(),
+        static_cast<uint64_t>(zeroMotion.size()) *
+            sizeof(VoodkaEnhancedTemporalMotionV1),
+        1, 1};
+    std::vector<VoodkaEnhancedTemporalMotionV1> disocclusionMotion =
+        zeroMotion;
+    for (VoodkaEnhancedTemporalMotionV1& motion : disocclusionMotion)
+        motion.motion_to_previous_pixels[1] = 60.0f;
+    VoodkaEnhancedTemporalMotionMapV1 disocclusionMotionMap =
+        temporalMotionMap;
+    disocclusionMotionMap.pixels = disocclusionMotion.data();
+    std::vector<uint8_t> temporalPointFirstFrame;
+    std::vector<uint8_t> temporalPointSecondFrame;
+    std::vector<uint8_t> temporalPointSerialFrame;
+    std::vector<uint8_t> temporalPointChangedSceneFrame;
+    std::vector<uint8_t> temporalPointChangedLightFrame;
+    VoodkaEnhancedLightingRadianceTestV1 temporalPointFirstRadiance{};
+    VoodkaEnhancedLightingRadianceTestV1 temporalPointSecondRadiance{};
+    VoodkaEnhancedLightingRadianceTestV1 temporalPointChangedRadiance{};
+    VoodkaEnhancedRayShadowStatsTestV1 temporalPointFirstStats{};
+    VoodkaEnhancedRayShadowStatsTestV1 temporalPointSecondStats{};
+    VoodkaEnhancedRayShadowStatsTestV1 temporalPointChangedStats{};
+    uint64_t temporalReuseSamples = 0;
+    uint64_t temporalSerialReuseSamples = 0;
+    uint64_t temporalDisocclusionRays = 0;
+    uint64_t temporalSceneRevisionRays = 0;
+    uint64_t temporalLightRevisionRays = 0;
+    area.type = VK_ENHANCED_LIGHTING_LIGHT_POINT;
+    area.position_world_m[2] = 100.0f;
+    area.source_radius_m = 0.01f;
+    area.radiometric_value = 10000.0f;
+    std::fill(std::begin(area.axis_u_world), std::end(area.axis_u_world), 0.0f);
+    std::fill(std::begin(area.axis_v_world), std::end(area.axis_v_world), 0.0f);
+    std::fill(std::begin(area.area_size_m), std::end(area.area_size_m), 0.0f);
+    area.revision = 2;
+    lightingFrame.lighting_revision = 2;
+    if (!check(vk_enhanced_configure_temporal_lighting_v1(
+                   &temporalSettings) != 0,
+               "L13 shadow-reuse settings",
+               "temporal shadow reuse settings were rejected") ||
+        !render(6, true, 0, temporalPointFirstFrame,
+                temporalPointFirstRadiance, temporalPointFirstStats, false,
+                &temporalMotionMap))
+        return false;
+    if (!render(7, true, 0, temporalPointSecondFrame,
+                temporalPointSecondRadiance, temporalPointSecondStats, false,
+                &temporalMotionMap))
+        return false;
+    VoodkaEnhancedTemporalLightingStatsV1 temporalPointStats{};
+    if (!check(vk_enhanced_get_last_temporal_lighting_stats_v1(
+                   &temporalPointStats) != 0,
+               "L13 temporal shadow reuse statistics",
+               "temporal reuse statistics were unavailable"))
+        return false;
+    temporalReuseSamples = temporalPointStats.reused;
+    if (!check(temporalPointStats.history_valid == 1 &&
+                   temporalPointStats.reused > 0 &&
+                   temporalPointFirstStats.rays > 0 &&
+                   temporalPointSecondStats.rays == 0 &&
+                   temporalPointFirstFrame == temporalPointSecondFrame &&
+                   temporalPointFirstRadiance.radiance_linear_rgb[0] ==
+                       temporalPointSecondRadiance.radiance_linear_rgb[0],
+               "L13 static point-shadow visibility reuse",
+               "validated temporal history did not preserve the image while eliminating repeated BVH rays"))
+        return false;
+    VoodkaEnhancedRendererOptions serialConfig = config;
+    serialConfig.workers = 1;
+    if (!check(vk_enhanced_configure(&serialConfig) != 0,
+               "L13 serial worker configuration",
+               "the renderer rejected its one-worker parity configuration") ||
+        !render(8, true, 0, temporalPointSerialFrame,
+                temporalPointSecondRadiance, temporalPointSecondStats, false,
+                &temporalMotionMap) ||
+        !check(temporalPointSerialFrame == temporalPointSecondFrame &&
+                   temporalPointSecondStats.rays == 0 &&
+                   vk_enhanced_get_last_temporal_lighting_stats_v1(
+                       &temporalPointStats) != 0 &&
+                   temporalPointStats.history_valid == 1 &&
+                   temporalPointStats.reused > 0,
+               "L13 one/four-worker shadow reuse parity",
+               "serial and four-worker cached-shadow frames differ or reran rays"))
+        return false;
+    temporalSerialReuseSamples = temporalPointStats.reused;
+    if (!check(vk_enhanced_configure(&config) != 0,
+               "L13 parallel worker restore",
+               "the renderer rejected its four-worker configuration"))
+        return false;
+    if (!render(9, true, 0, temporalPointSerialFrame,
+                temporalPointChangedRadiance, temporalPointChangedStats,
+                false, &disocclusionMotionMap) ||
+        !check(vk_enhanced_get_last_temporal_lighting_stats_v1(
+                   &temporalPointStats) != 0 &&
+                   temporalPointStats.history_valid == 1 &&
+                   temporalPointStats.reused < temporalSerialReuseSamples &&
+                   temporalPointStats.out_of_bounds +
+                           temporalPointStats.identity_rejected +
+                           temporalPointStats.depth_rejected +
+                           temporalPointStats.normal_rejected >
+                       0 &&
+                   temporalPointChangedStats.rays > 0,
+               "L13 disoccluded shadow history rejection",
+               "reprojected surface mismatch reused visibility instead of querying the BVH"))
+        return false;
+    temporalDisocclusionRays = temporalPointChangedStats.rays;
+    ++lightingFrame.scene_revision;
+    if (!render(10, true, 3, temporalPointChangedSceneFrame,
+                temporalPointChangedRadiance, temporalPointChangedStats,
+                false, &temporalMotionMap) ||
+        !check(vk_enhanced_get_last_temporal_lighting_stats_v1(
+                   &temporalPointStats) != 0 &&
+                   temporalPointStats.history_valid == 1 &&
+                   temporalPointStats.reused == 0 &&
+                   temporalPointChangedStats.rays > 0,
+               "L13 caster scene revision invalidation",
+               "changed shadow-caster scene revision reused prior visibility"))
+        return false;
+    temporalSceneRevisionRays = temporalPointChangedStats.rays;
+    area.revision = 3;
+    lightingFrame.lighting_revision = 3;
+    if (!render(11, true, 3, temporalPointChangedLightFrame,
+                temporalPointChangedRadiance, temporalPointChangedStats,
+                false, &temporalMotionMap) ||
+        !check(vk_enhanced_get_last_temporal_lighting_stats_v1(
+                   &temporalPointStats) != 0 &&
+                   temporalPointStats.history_valid == 1 &&
+                   temporalPointStats.reused == 0 &&
+                   temporalPointChangedStats.rays > 0,
+               "L13 light revision invalidation",
+               "changed shadow-light revision reused prior visibility"))
+        return false;
+    temporalLightRevisionRays = temporalPointChangedStats.rays;
     std::printf("[enhanced_renderer] L11 area shadow: rays=%llu samples=%llu tiles=%u max/tile=%u, center red shadowed=%.6f unshadowed=%.6f, BVH rebuild/refit/reuse=%llu/%llu/%llu\n",
                 static_cast<unsigned long long>(firstStats.rays),
                 static_cast<unsigned long long>(firstStats.samples),
@@ -4923,6 +5092,14 @@ bool testBvhAreaLightShadows() {
                 static_cast<unsigned long long>(refitStats.bvh_rebuilds),
                 static_cast<unsigned long long>(refitStats.bvh_refits),
                 static_cast<unsigned long long>(refitStats.bvh_reuses));
+    std::printf("[enhanced_renderer] L13b temporal shadow reuse: rays %llu->%llu, reused samples four/one worker %llu/%llu, disocclusion rays=%llu, scene/light revision rays %llu/%llu, RGBA worker parity=identical\n",
+                static_cast<unsigned long long>(temporalPointFirstStats.rays),
+                static_cast<unsigned long long>(temporalPointSecondStats.rays),
+                static_cast<unsigned long long>(temporalReuseSamples),
+                static_cast<unsigned long long>(temporalSerialReuseSamples),
+                static_cast<unsigned long long>(temporalDisocclusionRays),
+                static_cast<unsigned long long>(temporalSceneRevisionRays),
+                static_cast<unsigned long long>(temporalLightRevisionRays));
     return true;
 }
 

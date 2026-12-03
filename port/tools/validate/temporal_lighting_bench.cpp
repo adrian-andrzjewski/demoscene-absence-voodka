@@ -79,6 +79,34 @@ int main() {
         old.valid = 1;
     }
 
+    temporal::FrameContext reusableContext{};
+    if (!temporal::prepareFrame(previous.data(), previous.size(), &metadata,
+                                key, settings, reusableContext)) {
+        std::fputs("temporal shadow-reuse context setup failed\n", stderr);
+        return 1;
+    }
+    Timing reusableTiming{};
+    double reusableChecksum = 0.0;
+    if (!measure([&](double& trialChecksum) {
+            trialChecksum = 0.0;
+            uint64_t reused = 0;
+            for (size_t index = 0; index < count; ++index) {
+                const temporal::HistoryPixel* history = nullptr;
+                if (!temporal::findReusableHistory(
+                        reusableContext, current[index],
+                        static_cast<uint32_t>(index % kWidth),
+                        static_cast<uint32_t>(index / kWidth), history) ||
+                    !history)
+                    return false;
+                ++reused;
+                trialChecksum += history->shadow_visibility;
+            }
+            return reused == count;
+        }, reusableTiming, reusableChecksum)) {
+        std::fputs("temporal shadow-reuse benchmark failed\n", stderr);
+        return 1;
+    }
+
     Timing warmTiming{};
     double warmChecksum = 0.0;
     if (!measure([&](double& trialChecksum) {
@@ -140,6 +168,11 @@ int main() {
         "ns_per_sample=%.1f checksum=%.6f\n",
         kWidth, kHeight, resetTiming.p50Ms, resetTiming.maxMs,
         resetTiming.p50Ms * 1.0e6 / count, resetChecksum);
+    std::printf(
+        "temporal_shadow_history_lookup_%ux%u p50/max=%.3f/%.3f ms "
+        "ns_per_sample=%.1f reused=%zu checksum=%.6f\n",
+        kWidth, kHeight, reusableTiming.p50Ms, reusableTiming.maxMs,
+        reusableTiming.p50Ms * 1.0e6 / count, count, reusableChecksum);
     std::printf("history_bytes_1920x1080=%zu history_bytes_3840x2160=%zu\n",
                 fullHdBytes, fourKBytes);
     return 0;
