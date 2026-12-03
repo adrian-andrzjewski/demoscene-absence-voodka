@@ -1191,6 +1191,14 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200, P2 at 0x073E, 0x0900, and 0x0B3F, P3 at seven geometry phases and one forced transition, P4 at 0x0E18, P5 at 0x1620, 0x1A00, and 0x1B3F, and P8 at 0x2600. P3 also has full-range same-run event-trace equality and a byte-identical natural white-palette endpoint (§12.107). Full-scene art approval, broader P2/P3/P4/P5 phase review, and historical comparison remain open (sections 12.99-12.107). |
 | L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.125. Three current 16 W/sr paced P3 runs at four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms. Three post-prewarm automatic-worker runs selected eight workers and measured median presentation p99 15.155 ms and renderer p99 15.174 ms; all completed the P3 window with matching exact metadata/audio endpoints. Three two-worker fixed runs all began at `0x0C03`, missing exact entry `0x0C02`, but had median presentation p99 14.994 ms. The latest one-worker adaptive runs after the pre-roll change all began at `0x0C02`, reached `0x0D3E`, and matched exact metadata/audio endpoints with zero underruns and fallbacks; initialization measured 7.979–11.848 ms, versus the earlier single-run 449.991 ms measurement. Their presentation p99 values were 16.750/24.222/15.629 ms (median 16.750 ms), so the 16.667 ms target and sustained-performance gate remain open. Adaptive lighting evaluations per active frame fell 35.6%, but no repeatable steady-state frame-time pass was established. The tone-map table reduced median P3 resolve p99 from 3.705 to 3.329 ms over three runs. A 4×4 adaptive grouping experiment increased median active-frame evaluations 2.6%, reduced reused samples 9.3%, and failed consistent p99 and startup gates, so it was reverted. The adaptive surface-reuse follow-up reduced the three-run median presentation p99 to 16.633 ms and renderer p99 to 17.053 ms, but its run ranges overlapped the prior set and one run still exceeded budget. A four-run P2 worker crossover (6/8/8/6) reached the full window with exact metadata/audio matches, zero underruns and fallbacks; p99 results varied too much to change policy (§12.125). Repeated runs on representative CPU classes remain required. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. The P3 entry issue is resolved on this host and worker setting; broader scene/CPU qualification remains open. |
 
+**L15 performance follow-up (2026-12-03):** The three two-worker fixed P3
+startup misses listed in the historical measurements predated the §12.123
+pre-roll optimization. Three fresh same-host runs now begin at exact entry
+`0x0C02`, reach `0x0D3E`, match exact-control presentation metadata and audio
+terminal, and stay below the p99 ceiling; details are in §12.127. This closes
+that startup/timing gate for two-worker fixed playback on the Ryzen 5 3600,
+while one-worker adaptive timing and qualification on other CPUs remain open.
+
 **L15 visual evidence follow-up (2026-12-03):** The selected P4 camera-source
 presented frame at `0x0E18` and the P8 exact/camera-source comparison at
 `0x2600` are now shareable images in `docs/lighting-shadow-captures/`. They
@@ -5819,3 +5827,41 @@ cleanup changed no renderer source, so no new visual comparison or performance
 claim is made. Scene art review, historical playback parity, endpoint-audible
 synchronization, and cross-CPU performance qualification remain open. The
 exact DOS-compatible renderer remains unchanged.
+
+### 12.127 P3 two-worker fixed startup after pre-roll optimization (2026-12-03)
+
+Three sequential paced P3 camera-source runs used two workers, fixed quality,
+scale 1, live audio, and a same-host exact control on the AMD Ryzen 5 3600.
+They used the current Release executable with SHA-256
+`9835ccce1a585f67bfc781085bfe8dbb7d56fdc23eeb9eb2bf492fb40b4a378f`.
+All three began at the exact control's first presented ModPos `0x0C02`, reached
+`0x0D3E`, and matched exact-control presentation metadata and audio terminal.
+Each recorded zero enhanced frame-ID gaps, renderer fallbacks, and audio
+underruns.
+
+Reproduce each run with a fresh output directory by changing the run suffix:
+
+```powershell
+.\port\tools\validate\camera_source_live_scene.ps1 `
+  -Scene P3 `
+  -OutputDirectory port\build\lighting_p3_currentbuild_workers2_fixed_r1_20261203 `
+  -Workers 2 `
+  -Quality fixed `
+  -CompareExactControl `
+  -TimeoutSeconds 180
+```
+
+| Run | Presentations | Lit frames | Presentation p50 / p95 / p99 | New-renderer p50 / p95 / p99 |
+|---|---:|---:|---|---|
+| `lighting_p3_currentbuild_workers2_fixed_r1_20261203` | 926 | 771 | 14.265 / 14.479 / 14.803 ms | 14.267 / 14.488 / 14.867 ms |
+| `lighting_p3_currentbuild_workers2_fixed_r2_20261203` | 927 | 772 | 14.262 / 14.565 / 14.944 ms | 14.263 / 14.617 / 14.979 ms |
+| `lighting_p3_currentbuild_workers2_fixed_r3_20261203` | 925 | 772 | 14.266 / 14.560 / 15.076 ms | 14.270 / 14.605 / 15.109 ms |
+
+The median presentation p99 was 14.944 ms and the median new-renderer p99 was
+14.979 ms, both below the 16.667 ms ceiling. This closes the previously
+observed one-row P3 startup miss for two-worker fixed-quality playback on this
+host after §12.123 skipped discarded enhanced camera work during pre-roll.
+These three repeats do not qualify adaptive quality, other CPU classes, or
+other scenes. All run captures and reports remain under the corresponding
+ignored `port/build/lighting_p3_currentbuild_workers2_fixed_r*_20261203/`
+directories.

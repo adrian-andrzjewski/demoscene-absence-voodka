@@ -65,8 +65,8 @@ current build and evidence still needed for open scene, historical-parity,
 synchronization, and performance reviews. Do not prune it until those gates
 close: the build script's `-Clean` option removes that evidence as well as
 generated binaries. The final cleanup and fresh Release All validation are
-recorded in §12.126 of the lighting record; the P3 startup follow-up is in
-§12.123 and the P2 worker-count measurements are in §§12.124–12.125.
+recorded in §12.126 of the lighting record; the P3 startup follow-ups are in
+§§12.123 and 12.127 and the P2 worker-count measurements are in §§12.124–12.125.
 
 ## Historical records
 
