@@ -1624,54 +1624,96 @@ bool testP2LightingAttributeAdapter() {
                 std::to_string(maximumByteDelta)).c_str()))
         return false;
 
-    constexpr size_t kLightingPairTimingSamples = 11;
-    std::vector<double> pairedRasterFrameMs;
-    std::vector<double> scalarRasterFrameMs;
-    uint64_t pairedTimedBatchTotal = 0;
-    pairedRasterFrameMs.reserve(kLightingPairTimingSamples);
-    scalarRasterFrameMs.reserve(kLightingPairTimingSamples);
-    for (size_t sampleIndex = 0;
-         sampleIndex < kLightingPairTimingSamples; ++sampleIndex) {
-        const bool pairFirst = (sampleIndex & 1u) == 0;
-        for (size_t pass = 0; pass < 2; ++pass) {
-            const bool scalarOracle = (pass == 0) != pairFirst;
-            double elapsedMs = 0.0;
-            uint64_t pairBatches = 0;
-            if (!renderLightingPairMode(scalarOracle, nullptr, &elapsedMs,
-                                       &pairBatches) ||
-                (scalarOracle && pairBatches != 0) ||
-                (!scalarOracle && pairBatches == 0))
-                return check(false, "P2 paired/scalar raster benchmark",
-                             "a timed run selected the wrong shading path");
-            (scalarOracle ? scalarRasterFrameMs : pairedRasterFrameMs)
-                .push_back(elapsedMs);
-            if (!scalarOracle) pairedTimedBatchTotal += pairBatches;
-        }
-    }
     const auto medianMs = [](std::vector<double> values) {
         std::sort(values.begin(), values.end());
         return values[values.size() / 2u];
     };
-    const double pairedMedianMs = medianMs(pairedRasterFrameMs);
-    const double scalarMedianMs = medianMs(scalarRasterFrameMs);
-    const double pairedRatio = pairedMedianMs / scalarMedianMs;
-    if (!check(std::isfinite(pairedRatio) && pairedRatio > 0.0,
-               "P2 paired/scalar raster benchmark",
-               "timing samples were invalid"))
+    const auto benchmarkLightingPairModes = [&](
+        size_t sampleCount, uint32_t workerCount,
+        std::vector<double>& pairedRasterFrameMs,
+        std::vector<double>& scalarRasterFrameMs) {
+        uint64_t pairedTimedBatchTotal = 0;
+        pairedRasterFrameMs.reserve(sampleCount);
+        scalarRasterFrameMs.reserve(sampleCount);
+        for (size_t sampleIndex = 0; sampleIndex < sampleCount; ++sampleIndex) {
+            const bool pairFirst = (sampleIndex & 1u) == 0;
+            for (size_t pass = 0; pass < 2; ++pass) {
+                const bool scalarOracle = (pass == 0) != pairFirst;
+                double elapsedMs = 0.0;
+                uint64_t pairBatches = 0;
+                if (!renderLightingPairMode(scalarOracle, nullptr, &elapsedMs,
+                                            &pairBatches) ||
+                    (scalarOracle && pairBatches != 0) ||
+                    (!scalarOracle && pairBatches == 0))
+                    return check(false, "P2 paired/scalar raster benchmark",
+                                 "a timed run selected the wrong shading path");
+                (scalarOracle ? scalarRasterFrameMs : pairedRasterFrameMs)
+                    .push_back(elapsedMs);
+                if (!scalarOracle) pairedTimedBatchTotal += pairBatches;
+            }
+        }
+        const double pairedMedianMs = medianMs(pairedRasterFrameMs);
+        const double scalarMedianMs = medianMs(scalarRasterFrameMs);
+        const double pairedRatio = pairedMedianMs / scalarMedianMs;
+        if (!check(std::isfinite(pairedRatio) && pairedRatio > 0.0,
+                   "P2 paired/scalar raster benchmark",
+                   "timing samples were invalid"))
+            return false;
+        std::printf(
+            "[enhanced_renderer] P2 paired/scalar identical-frame benchmark: "
+            "workers=%u n=%zu avg_pair_batches=%.1f "
+            "paired/scalar median=%.3f/%.3f ms ratio=%.4f "
+            "paired_max/scalar_max=%.3f/%.3f ms "
+            "(diagnostic fixture, not full-scene FPS)\n",
+            workerCount, sampleCount,
+            static_cast<double>(pairedTimedBatchTotal) /
+                static_cast<double>(sampleCount),
+            pairedMedianMs, scalarMedianMs, pairedRatio,
+            *std::max_element(pairedRasterFrameMs.begin(),
+                              pairedRasterFrameMs.end()),
+            *std::max_element(scalarRasterFrameMs.begin(),
+                              scalarRasterFrameMs.end()));
+        return true;
+    };
+    std::vector<double> pairedRasterFrameMs;
+    std::vector<double> scalarRasterFrameMs;
+    constexpr size_t kLightingPairTimingSamples = 11;
+    if (!benchmarkLightingPairModes(kLightingPairTimingSamples, 1,
+                                    pairedRasterFrameMs,
+                                    scalarRasterFrameMs))
         return false;
-    std::printf(
-        "[enhanced_renderer] P2 paired/scalar identical-frame benchmark: "
-        "n=%zu avg_pair_batches=%.1f paired/scalar median=%.3f/%.3f ms ratio=%.4f "
-        "paired_max/scalar_max=%.3f/%.3f ms (diagnostic fixture, not full-scene FPS)\n",
-        kLightingPairTimingSamples,
-        static_cast<double>(pairedTimedBatchTotal) /
-            static_cast<double>(kLightingPairTimingSamples),
-        pairedMedianMs, scalarMedianMs,
-        pairedRatio,
-        *std::max_element(pairedRasterFrameMs.begin(),
-                          pairedRasterFrameMs.end()),
-        *std::max_element(scalarRasterFrameMs.begin(),
-                          scalarRasterFrameMs.end()));
+
+    VoodkaEnhancedRendererOptions fourWorkerConfig = config;
+    fourWorkerConfig.workers = 4;
+    if (!check(vk_enhanced_configure(&fourWorkerConfig) != 0,
+               "P2 paired/scalar worker scaling",
+               "the renderer rejected a four-worker comparison"))
+        return false;
+    std::vector<uint8_t> pairedFourWorkerImage;
+    std::vector<uint8_t> scalarFourWorkerImage;
+    uint64_t pairedFourWorkerBatches = 0;
+    uint64_t scalarFourWorkerBatches = 0;
+    if (!check(renderLightingPairMode(false, &pairedFourWorkerImage, nullptr,
+                                      &pairedFourWorkerBatches) &&
+                   pairedFourWorkerBatches > 0 &&
+                   renderLightingPairMode(true, &scalarFourWorkerImage,
+                                          nullptr,
+                                          &scalarFourWorkerBatches) &&
+                   scalarFourWorkerBatches == 0 &&
+                   pairedFourWorkerImage == scalarFourWorkerImage,
+               "P2 paired/scalar four-worker parity",
+               "four-worker output differs or selected the wrong shading path"))
+        return false;
+    std::vector<double> pairedFourWorkerRasterFrameMs;
+    std::vector<double> scalarFourWorkerRasterFrameMs;
+    if (!benchmarkLightingPairModes(kLightingPairTimingSamples, 4,
+                                    pairedFourWorkerRasterFrameMs,
+                                    scalarFourWorkerRasterFrameMs))
+        return false;
+    if (!check(vk_enhanced_configure(&config) != 0,
+               "P2 paired/scalar worker scaling",
+               "the renderer failed to restore the single-worker fixture"))
+        return false;
     vk_enhanced_test_set_scalar_lighting_pair_oracle(0);
 
     if (!check(vk_enhanced_begin_scene_frame_v1(

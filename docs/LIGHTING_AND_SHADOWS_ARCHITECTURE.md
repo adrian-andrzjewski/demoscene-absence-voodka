@@ -6455,17 +6455,21 @@ fixture; it does not estimate full-demo FPS.
 
 Three fresh Release self-test processes on the AMD Ryzen 5 3600 reported:
 
-| Process | Paired median | Scalar median | Paired/scalar ratio |
-|---|---:|---:|---:|
-| 1 | 11.923 ms | 13.127 ms | 0.9083 |
-| 2 | 9.361 ms | 10.837 ms | 0.8638 |
-| 3 | 8.855 ms | 11.252 ms | 0.7870 |
+| Workers | Process | Paired median | Scalar median | Paired/scalar ratio |
+|---:|---:|---:|---:|---:|
+| 1 | 1 | 8.877 ms | 10.175 ms | 0.8724 |
+| 1 | 2 | 13.356 ms | 15.981 ms | 0.8357 |
+| 1 | 3 | 8.915 ms | 10.776 ms | 0.8273 |
+| 4 | 1 | 6.205 ms | 7.513 ms | 0.8259 |
+| 4 | 2 | 9.076 ms | 10.783 ms | 0.8417 |
+| 4 | 3 | 6.354 ms | 7.566 ms | 0.8398 |
 
-The median of process ratios is 0.8638; the ratio of the three-process median
-times (9.361/11.252 ms) is 0.8320. Paired medians were lower in all three
-processes, although absolute frame times vary with host load. This is positive
-renderer-fixture evidence for retaining the gated path, not proof of a
-production-scene frame-time gain. Multi-worker scaling, actual full-P2
-paired-versus-scalar playback timing, and full visual approval remain open.
-Do not promote these fixture timings to whole-scene FPS or claim a guaranteed
-60 Hz result.
+For one worker, the median of process ratios is 0.8357 and the ratio of the
+three-process median times (8.915/10.776 ms) is 0.8273. For four workers, the
+corresponding ratios are 0.8398 and 0.8398 (6.354/7.566 ms). Paired medians
+were lower in all six process/worker combinations, though absolute frame
+times vary with host load. This is positive renderer-fixture evidence for
+retaining the gated path, not proof of a production-scene frame-time gain.
+Actual full-P2 paired-versus-scalar playback timing and full visual approval
+remain open. Do not promote these fixture timings to whole-scene FPS or claim
+a guaranteed 60 Hz result.
