@@ -79,6 +79,7 @@ extern vk_enhanced_submit_camera_triangle_v2
 extern vk_enhanced_transform_scene_vertices_v1
 extern vk_enhanced_end_frame
 extern vk_submit_legacy_indexed_span_batch_v1
+extern vk_capture_legacy_indexed_overlay_source_v1
 
 p_num   EQU 602
 f_num   EQU 1156
@@ -630,6 +631,18 @@ copy:
         push    rdi
         push    r12
         sub     rsp, 0x20
+
+        ; Preserve the actual pre-effect image for linear translucent
+        ; composition in the camera-source renderer. The exact product stub
+        ; is a no-op; the classic INDEX8 loops below remain authoritative.
+        cmp     dword [rel p1_camera_input_mode], 2
+        jne     .no_overlay_source_capture
+        mov     edi, [rel scr_addr]
+        add     rdi, qword [rel Code32_addr]
+        mov     rcx, rdi
+        mov     edx, 64000
+        call    vk_capture_legacy_indexed_overlay_source_v1
+.no_overlay_source_capture:
 
         ; frame arms from cut_tab1: left band add 80, right band add 160
         lea     rsi, [rel cut_tab1]

@@ -2156,6 +2156,72 @@ bool testP2ProductionLightingProfileRouting() {
     for (uint32_t y = 0; y < kHeight; ++y)
         std::fill_n(surface.pixels + static_cast<size_t>(y) * kPitch,
                     kWidth, 0x7f);
+    /* P1 captures these source pixels before the indexed effect mutates the
+     * screen. Make the source differ from the frame fallback so this checks
+     * that the exact pre-effect image reaches the translucent compositor. */
+    constexpr uint8_t capturedOverlaySourceIndex = 0x33;
+    std::vector<uint8_t> capturedOverlaySource(
+        static_cast<size_t>(kWidth) * kHeight,
+        capturedOverlaySourceIndex);
+    if (!check(vk_capture_legacy_indexed_overlay_source_v1(
+                   capturedOverlaySource.data(),
+                   static_cast<uint32_t>(capturedOverlaySource.size())) ==
+                   VOODKA_SPRITE_STATUS_DRAWN,
+               "camera-source pre-effect indexed snapshot",
+               "the renderer rejected P1's original indexed source image")) {
+        frameReset.end();
+        return false;
+    }
+    /* P1 builds these screen-space layers before the camera triangles are
+     * submitted. They must survive until presentation and composite over the
+     * later lit geometry. */
+    constexpr uint32_t overlayPixel = 100u * kWidth + 160u;
+    const std::array<VoodkaLegacyIndexedSpanV1, 2> cameraForegroundSpans{{
+        {overlayPixel, 1, VOODKA_INDEXED_SPAN_ADD_OFFSET, 80},
+        {overlayPixel, 1, VOODKA_INDEXED_SPAN_SET,
+         static_cast<int32_t>(capturedOverlaySourceIndex + 80u)}}};
+    const VoodkaLegacyIndexedSpanBatchV1 cameraForegroundBatch{
+        sizeof(VoodkaLegacyIndexedSpanBatchV1),
+        VOODKA_INDEXED_SPAN_BATCH_VERSION_1,
+        cameraForegroundSpans.data(),
+        static_cast<uint32_t>(cameraForegroundSpans.size()), 0};
+    if (!check(vk_submit_legacy_indexed_span_batch_v1(
+                   &cameraForegroundBatch) == VOODKA_SPRITE_STATUS_DRAWN,
+               "camera-source early indexed overlay capture",
+               "the renderer rejected P1's pre-geometry cut effect")) {
+        frameReset.end();
+        return false;
+    }
+
+    constexpr uint32_t earlySpriteOverlayPixel = 100u * kWidth + 161u;
+    const std::array<uint8_t, 1> earlyCameraForegroundSpritePixels{{7}};
+    VoodkaLegacyIndexedSpriteV1 earlyCameraForegroundSprite{};
+    earlyCameraForegroundSprite.struct_size = sizeof(earlyCameraForegroundSprite);
+    earlyCameraForegroundSprite.version = 1;
+    earlyCameraForegroundSprite.source = earlyCameraForegroundSpritePixels.data();
+    earlyCameraForegroundSprite.source_byte_length =
+        earlyCameraForegroundSpritePixels.size();
+    earlyCameraForegroundSprite.target = surface.pixels;
+    earlyCameraForegroundSprite.target_byte_length =
+        static_cast<uint64_t>(kPitch) * kHeight;
+    earlyCameraForegroundSprite.source_width = 1;
+    earlyCameraForegroundSprite.source_height = 1;
+    earlyCameraForegroundSprite.source_row_stride_bytes = 1;
+    earlyCameraForegroundSprite.target_width = kWidth;
+    earlyCameraForegroundSprite.target_height = kHeight;
+    earlyCameraForegroundSprite.target_row_stride_bytes = kPitch;
+    earlyCameraForegroundSprite.destination_x = 163;
+    earlyCameraForegroundSprite.destination_y = 100;
+    earlyCameraForegroundSprite.key_mode = VOODKA_SPRITE_ALPHA_COLOR_KEY;
+    earlyCameraForegroundSprite.index_operation = VOODKA_SPRITE_INDEX_ADD_OFFSET;
+    earlyCameraForegroundSprite.index_offset = 31;
+    if (!check(vk_submit_legacy_indexed_sprite_v1(
+                   &earlyCameraForegroundSprite) == VOODKA_SPRITE_STATUS_DRAWN,
+               "camera-source early sprite overlay capture",
+               "the renderer rejected P1's pre-geometry keyed logo")) {
+        frameReset.end();
+        return false;
+    }
     const int cameraSceneBegin = vk_enhanced_begin_scene_input_frame_v1(
         &surface.frame, surface.worker.get(), &cameraProjection);
     frameReset.active = cameraSceneBegin == 2;
@@ -2169,6 +2235,37 @@ bool testP2ProductionLightingProfileRouting() {
                "P1 camera-space frame did not activate its lighting snapshot")) {
         frameReset.end();
         vk_enhanced_test_capture_lighting_samples(0);
+        return false;
+    }
+
+    constexpr uint32_t spriteOverlayPixel = 100u * kWidth + 161u;
+    const std::array<uint8_t, 1> cameraForegroundSpritePixels{{7}};
+    VoodkaLegacyIndexedSpriteV1 cameraForegroundSprite{};
+    cameraForegroundSprite.struct_size = sizeof(cameraForegroundSprite);
+    cameraForegroundSprite.version = 1;
+    cameraForegroundSprite.source = cameraForegroundSpritePixels.data();
+    cameraForegroundSprite.source_byte_length =
+        cameraForegroundSpritePixels.size();
+    cameraForegroundSprite.target = surface.pixels;
+    cameraForegroundSprite.target_byte_length =
+        static_cast<uint64_t>(kPitch) * kHeight;
+    cameraForegroundSprite.source_width = 1;
+    cameraForegroundSprite.source_height = 1;
+    cameraForegroundSprite.source_row_stride_bytes = 1;
+    cameraForegroundSprite.target_width = kWidth;
+    cameraForegroundSprite.target_height = kHeight;
+    cameraForegroundSprite.target_row_stride_bytes = kPitch;
+    cameraForegroundSprite.destination_x = 161;
+    cameraForegroundSprite.destination_y = 100;
+    cameraForegroundSprite.key_mode = VOODKA_SPRITE_ALPHA_COLOR_KEY;
+    cameraForegroundSprite.key_index = 0;
+    cameraForegroundSprite.index_operation = VOODKA_SPRITE_INDEX_ADD_OFFSET;
+    cameraForegroundSprite.index_offset = 31;
+    if (!check(vk_submit_legacy_indexed_sprite_v1(
+                   &cameraForegroundSprite) == VOODKA_SPRITE_STATUS_DRAWN,
+               "camera-source foreground sprite capture",
+               "the renderer did not retain the P1-style keyed logo")) {
+        frameReset.end();
         return false;
     }
 
@@ -2193,20 +2290,6 @@ bool testP2ProductionLightingProfileRouting() {
     vk_enhanced_submit_camera_triangle_v3(
         surface.worker.get(), &cameraTriangle, &cameraMaterial,
         &cameraTriangleInput);
-    constexpr uint32_t overlayPixel = 100u * kWidth + 160u;
-    const VoodkaLegacyIndexedSpanV1 cameraForegroundSpan{
-        overlayPixel, 1, VOODKA_INDEXED_SPAN_ADD_OFFSET, 80};
-    const VoodkaLegacyIndexedSpanBatchV1 cameraForegroundBatch{
-        sizeof(VoodkaLegacyIndexedSpanBatchV1),
-        VOODKA_INDEXED_SPAN_BATCH_VERSION_1,
-        &cameraForegroundSpan, 1, 0};
-    if (!check(vk_submit_legacy_indexed_span_batch_v1(
-                   &cameraForegroundBatch) == VOODKA_SPRITE_STATUS_DRAWN,
-               "camera-source foreground overlay capture",
-               "the renderer did not retain the post-geometry indexed effect")) {
-        frameReset.end();
-        return false;
-    }
     frameReset.end();
     VoodkaEnhancedLightingSampleTestV1 cameraLightingSample{};
     VoodkaEnhancedLightingRadianceTestV1 cameraLightingRadiance{};
@@ -2277,49 +2360,83 @@ bool testP2ProductionLightingProfileRouting() {
         expandPaletteChannel(g_palette[0x7f * 3u + 0]),
         expandPaletteChannel(g_palette[0x7f * 3u + 1]),
         expandPaletteChannel(g_palette[0x7f * 3u + 2])};
-    const uint8_t foregroundIndex = static_cast<uint8_t>(0x7fu + 80u);
+    const uint8_t foregroundIndex = static_cast<uint8_t>(
+        capturedOverlaySourceIndex + 80u);
     const uint8_t expectedForeground[3]{
         expandPaletteChannel(g_palette[foregroundIndex * 3u + 0]),
         expandPaletteChannel(g_palette[foregroundIndex * 3u + 1]),
         expandPaletteChannel(g_palette[foregroundIndex * 3u + 2])};
+    const uint8_t spriteForegroundIndex = static_cast<uint8_t>(7u + 31u);
+    const uint8_t expectedSpriteForeground[3]{
+        expandPaletteChannel(g_palette[spriteForegroundIndex * 3u + 0]),
+        expandPaletteChannel(g_palette[spriteForegroundIndex * 3u + 1]),
+        expandPaletteChannel(g_palette[spriteForegroundIndex * 3u + 2])};
     bool cameraBackgroundMatches = cameraSourceRgba.pixels != nullptr;
     bool cameraGeometryRemainsLit = false;
-    bool cameraForegroundOverlaysGeometry =
+    bool cameraForegroundIsTranslucent =
+        cameraSourceRgba.pixels != nullptr;
+    bool cameraSpriteOverlaysGeometry = cameraSourceRgba.pixels != nullptr;
+    bool cameraEarlySpriteOverlaysGeometry =
         cameraSourceRgba.pixels != nullptr;
     if (cameraSourceRgba.pixels && cameraSourceRgba.byte_length >=
             static_cast<size_t>(kWidth) * kHeight * 4u) {
         const uint8_t* backgroundPixel = cameraSourceRgba.pixels;
         const uint8_t* foregroundPixel = cameraSourceRgba.pixels +
             static_cast<size_t>(overlayPixel) * 4u;
+        const uint8_t* spriteForegroundPixel = cameraSourceRgba.pixels +
+            static_cast<size_t>(spriteOverlayPixel) * 4u;
+        const uint8_t* earlySpritePixel = cameraSourceRgba.pixels +
+            static_cast<size_t>(earlySpriteOverlayPixel) * 4u;
         const uint8_t* geometryPixel = cameraSourceRgba.pixels +
-            (static_cast<size_t>(100) * kWidth + 161u) * 4u;
+            (static_cast<size_t>(100) * kWidth + 162u) * 4u;
         for (uint32_t channel = 0; channel < 3; ++channel) {
             cameraBackgroundMatches &=
                 backgroundPixel[channel] == expectedBackground[channel];
-            cameraForegroundOverlaysGeometry &=
-                foregroundPixel[channel] == expectedForeground[channel];
+            cameraForegroundIsTranslucent &=
+                foregroundPixel[channel] != expectedForeground[channel] &&
+                foregroundPixel[channel] != expectedBackground[channel];
+            cameraSpriteOverlaysGeometry &=
+                spriteForegroundPixel[channel] ==
+                    expectedSpriteForeground[channel];
+            cameraEarlySpriteOverlaysGeometry &=
+                earlySpritePixel[channel] == expectedSpriteForeground[channel];
             cameraGeometryRemainsLit |=
                 geometryPixel[channel] != expectedBackground[channel];
         }
     } else {
         cameraBackgroundMatches = false;
         cameraGeometryRemainsLit = false;
+        cameraForegroundIsTranslucent = false;
+        cameraSpriteOverlaysGeometry = false;
+        cameraEarlySpriteOverlaysGeometry = false;
     }
     if (!cameraBackgroundMatches || !cameraGeometryRemainsLit ||
-        !cameraForegroundOverlaysGeometry) {
+        !cameraForegroundIsTranslucent || !cameraSpriteOverlaysGeometry ||
+        !cameraEarlySpriteOverlaysGeometry) {
         const uint8_t* foregroundPixel = cameraSourceRgba.pixels
             ? cameraSourceRgba.pixels + static_cast<size_t>(overlayPixel) * 4u
             : nullptr;
+        const uint8_t* spritePixel = cameraSourceRgba.pixels
+            ? cameraSourceRgba.pixels +
+                  static_cast<size_t>(spriteOverlayPixel) * 4u
+            : nullptr;
         std::fprintf(stderr,
-            "[enhanced_renderer] camera composition background=%u lit=%u overlay=%u foreground=(%u,%u,%u) expected=(%u,%u,%u)\n",
+            "[enhanced_renderer] camera composition background=%u lit=%u translucent-span=%u sprite=%u early-sprite=%u foreground=(%u,%u,%u) opaque-source=(%u,%u,%u) sprite-pixel=(%u,%u,%u) sprite-expected=(%u,%u,%u)\n",
             cameraBackgroundMatches ? 1u : 0u,
             cameraGeometryRemainsLit ? 1u : 0u,
-            cameraForegroundOverlaysGeometry ? 1u : 0u,
+            cameraForegroundIsTranslucent ? 1u : 0u,
+            cameraSpriteOverlaysGeometry ? 1u : 0u,
+            cameraEarlySpriteOverlaysGeometry ? 1u : 0u,
             foregroundPixel ? foregroundPixel[0] : 0u,
             foregroundPixel ? foregroundPixel[1] : 0u,
             foregroundPixel ? foregroundPixel[2] : 0u,
             expectedForeground[0], expectedForeground[1],
-            expectedForeground[2]);
+            expectedForeground[2],
+            spritePixel ? spritePixel[0] : 0u,
+            spritePixel ? spritePixel[1] : 0u,
+            spritePixel ? spritePixel[2] : 0u,
+            expectedSpriteForeground[0], expectedSpriteForeground[1],
+            expectedSpriteForeground[2]);
     }
     if (!check(cameraSourcePresentationRoute ==
                        VK_ENHANCED_PRESENTATION_GEOMETRY &&
@@ -2329,9 +2446,11 @@ bool testP2ProductionLightingProfileRouting() {
                    cameraSourceRgba.format ==
                        VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB &&
                    cameraBackgroundMatches && cameraGeometryRemainsLit &&
-                   cameraForegroundOverlaysGeometry,
+                   cameraForegroundIsTranslucent &&
+                   cameraSpriteOverlaysGeometry &&
+                   cameraEarlySpriteOverlaysGeometry,
                "camera-source divergent-color presentation",
-               "the PBR geometry, indexed background, or foreground overlay was not composed in the correct order"))
+               "the PBR geometry, indexed background, or a screen-space overlay was not composed in the correct order"))
         return false;
 
     VoodkaEnhancedCameraTriangleInputV1 cameraTriangleInputV1{};

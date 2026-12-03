@@ -195,6 +195,7 @@ constexpr size_t kMaximumTileCount =
 constexpr size_t kMaximumPendingLegacySprites = 64;
 constexpr size_t kMaximumPendingLegacyIndexedSpans =
     VOODKA_INDEXED_SPAN_BATCH_MAX_COUNT_V1;
+constexpr uint32_t kCameraSourceIndexedEffectOpacityQ16 = 32768u;
 constexpr uint32_t kSpriteCompositeTileSize = 32;
 constexpr uint32_t kSpriteCompositeTilesX =
     (kLogicalWidth + kSpriteCompositeTileSize - 1) /
@@ -1099,9 +1100,16 @@ public:
                 pendingSpriteFailure_ = true;
             return status;
         }
+        const bool cameraSourcePreFrameCapture =
+            sceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
+            options_.renderer == VK_ENHANCED_RENDERER_TILED &&
+            outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 &&
+            !activeFrame_ && !enhancedFrameReady_;
         if (options_.renderer != VK_ENHANCED_RENDERER_TILED ||
             outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 ||
-            (!activeFrame_ && !enhancedFrameReady_))
+            (!activeFrame_ && !enhancedFrameReady_ &&
+             !cameraSourcePreFrameCapture))
             return status;
         if (!command || pendingSpriteCount_ >= pendingSprites_.size()) {
             pendingSpriteFailure_ = true;
@@ -1120,6 +1128,8 @@ public:
         pending.paletteIdentity = identity;
         pending.paletteEpoch = paletteQuantizer_.paletteEpoch();
         ++pendingSpriteCount_;
+        if (cameraSourcePreFrameCapture)
+            pendingCameraSourceOverlaysForNextFrame_ = true;
         if (!activeFrame_ && expectedIndexedReady_ &&
             !pending.generic &&
             !applyLegacySpriteToExpectedIndexed(pending))
@@ -1133,14 +1143,16 @@ public:
             options_.renderer == VK_ENHANCED_RENDERER_TILED &&
             outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 &&
             sceneLightingProfile_ ==
-                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
-            cameraGeometryLightingFrameId_ != 0 &&
-            (activeFrame_ || enhancedFrameReady_);
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW;
         if (!batch || voodka::render::validateIndexedSpanBatchV1(
                           static_cast<uint64_t>(kLogicalWidth) *
                               kLogicalHeight,
                           *batch) != VOODKA_SPRITE_STATUS_DRAWN) {
-            if (captureActive) pendingSpriteFailure_ = true;
+            if (captureActive) {
+                pendingSpriteFailure_ = true;
+                if (!activeFrame_ && !enhancedFrameReady_)
+                    pendingCameraSourceOverlaysForNextFrame_ = true;
+            }
             return VOODKA_SPRITE_STATUS_INVALID;
         }
         if (!captureActive)
@@ -1148,12 +1160,39 @@ public:
         if (batch->span_count > pendingIndexedSpans_.size() -
                                     pendingIndexedSpanCount_) {
             pendingSpriteFailure_ = true;
+            if (!activeFrame_ && !enhancedFrameReady_)
+                pendingCameraSourceOverlaysForNextFrame_ = true;
             return VOODKA_SPRITE_STATUS_INVALID;
         }
         std::copy(batch->spans, batch->spans + batch->span_count,
                   pendingIndexedSpans_.begin() +
                       static_cast<std::ptrdiff_t>(pendingIndexedSpanCount_));
         pendingIndexedSpanCount_ += batch->span_count;
+        if (!activeFrame_ && !enhancedFrameReady_)
+            pendingCameraSourceOverlaysForNextFrame_ = true;
+        return VOODKA_SPRITE_STATUS_DRAWN;
+    }
+
+    uint32_t captureLegacyIndexedOverlaySource(const uint8_t* pixels,
+                                               uint32_t byteLength) {
+        const bool captureActive =
+            options_.renderer == VK_ENHANCED_RENDERER_TILED &&
+            outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 &&
+            sceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW;
+        constexpr size_t logicalPixels =
+            static_cast<size_t>(kLogicalWidth) * kLogicalHeight;
+        if (!captureActive) return VOODKA_SPRITE_STATUS_DRAWN;
+        if (!pixels || byteLength != logicalPixels ||
+            !ensureIndexedOverlayScratch()) {
+            pendingSpriteFailure_ = true;
+            pendingCameraSourceOverlaysForNextFrame_ = true;
+            return VOODKA_SPRITE_STATUS_INVALID;
+        }
+        std::copy(pixels, pixels + logicalPixels,
+                  indexedOverlayScratch_.begin());
+        pendingIndexedOverlaySnapshotReady_ = true;
+        pendingCameraSourceOverlaysForNextFrame_ = true;
         return VOODKA_SPRITE_STATUS_DRAWN;
     }
 
@@ -2353,7 +2392,14 @@ public:
 
         enhancedFrameReady_ = false;
         rgbaFrameReady_ = false;
-        discardPendingLegacySprites();
+        if (sceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
+            pendingCameraSourceOverlaysForNextFrame_) {
+            pendingCameraSourceOverlaysForNextFrame_ = false;
+            expectedIndexedReady_ = false;
+        } else {
+            discardPendingLegacySprites();
+        }
         sceneFrameContractActive_ = false;
         lightingFrameActive_ = false;
         lightingRateLightsEligible_ = false;
@@ -5348,6 +5394,25 @@ private:
         return true;
     }
 
+    bool ensureIndexedOverlayScratch() {
+        constexpr size_t logicalPixels =
+            static_cast<size_t>(kLogicalWidth) * kLogicalHeight;
+        if (indexedOverlayScratch_.size() == logicalPixels) return true;
+        FrameStoragePlan storage = currentFrameStoragePlan();
+        storage.indexedOverlayScratch = logicalPixels;
+        if (!frameStorageWithinBudget(storage)) return false;
+        std::vector<uint8_t> candidate;
+        try {
+            candidate.resize(logicalPixels);
+        } catch (...) {
+            return false;
+        }
+        storage.indexedOverlayScratch = candidate.capacity();
+        if (!frameStorageWithinBudget(storage)) return false;
+        indexedOverlayScratch_.swap(candidate);
+        return true;
+    }
+
     bool applyPendingIndexedSpanOverlays() {
         if (pendingIndexedSpanCount_ == 0) return true;
         constexpr size_t logicalPixels =
@@ -5355,25 +5420,24 @@ private:
         if (indexedFallbackSnapshot_.size() != logicalPixels ||
             !hasPresentPalette_ || rgbaOutput_.size() != logicalPixels * 4u)
             return false;
-
-        if (indexedOverlayScratch_.size() != logicalPixels) {
-            FrameStoragePlan storage = currentFrameStoragePlan();
-            storage.indexedOverlayScratch = logicalPixels;
-            if (!frameStorageWithinBudget(storage)) return false;
-            std::vector<uint8_t> candidate;
-            try {
-                candidate.resize(logicalPixels);
-            } catch (...) {
-                return false;
-            }
-            storage.indexedOverlayScratch = candidate.capacity();
-            if (!frameStorageWithinBudget(storage)) return false;
-            indexedOverlayScratch_.swap(candidate);
+        if (!ensureIndexedOverlayScratch()) return false;
+        if (!pendingIndexedOverlaySnapshotReady_)
+            std::copy(indexedFallbackSnapshot_.begin(),
+                      indexedFallbackSnapshot_.end(),
+                      indexedOverlayScratch_.begin());
+        constexpr size_t coverageWordCount =
+            (logicalPixels + 63u) / 64u;
+        std::array<uint64_t, coverageWordCount> overlayCoverage{};
+        for (size_t spanIndex = 0;
+             spanIndex < pendingIndexedSpanCount_; ++spanIndex) {
+            const VoodkaLegacyIndexedSpanV1& span =
+                pendingIndexedSpans_[spanIndex];
+            const size_t spanEnd =
+                static_cast<size_t>(span.pixel_offset) + span.pixel_count;
+            for (size_t pixel = span.pixel_offset; pixel < spanEnd; ++pixel)
+                overlayCoverage[pixel >> 6] |=
+                    UINT64_C(1) << (pixel & 63u);
         }
-
-        std::copy(indexedFallbackSnapshot_.begin(),
-                  indexedFallbackSnapshot_.end(),
-                  indexedOverlayScratch_.begin());
         const VoodkaLegacyIndexedSpanBatchV1 batch{
             sizeof(VoodkaLegacyIndexedSpanBatchV1),
             VOODKA_INDEXED_SPAN_BATCH_VERSION_1,
@@ -5384,6 +5448,11 @@ private:
             VOODKA_SPRITE_STATUS_DRAWN)
             return false;
 
+        const uint32_t destinationOpacityQ16 =
+            65535u - kCameraSourceIndexedEffectOpacityQ16;
+        const auto& srgbToLinear = srgbToLinearQ16();
+        const auto& linearToSrgb =
+            voodka::render::linearQ16ToSrgb8V1();
         for (size_t spanIndex = 0;
              spanIndex < pendingIndexedSpanCount_; ++spanIndex) {
             const VoodkaLegacyIndexedSpanV1& span =
@@ -5391,19 +5460,33 @@ private:
             const size_t spanEnd =
                 static_cast<size_t>(span.pixel_offset) + span.pixel_count;
             for (size_t pixel = span.pixel_offset; pixel < spanEnd; ++pixel) {
+                const uint64_t pixelMask =
+                    UINT64_C(1) << (pixel & 63u);
+                uint64_t& coverageWord = overlayCoverage[pixel >> 6];
+                if ((coverageWord & pixelMask) == 0) continue;
+                coverageWord &= ~pixelMask;
                 const size_t paletteOffset =
                     static_cast<size_t>(indexedOverlayScratch_[pixel]) * 3u;
                 const size_t outputOffset = pixel * 4u;
-                rgbaOutput_[outputOffset + 0] =
-                    presentPaletteRgb8_[paletteOffset + 0];
-                rgbaOutput_[outputOffset + 1] =
-                    presentPaletteRgb8_[paletteOffset + 1];
-                rgbaOutput_[outputOffset + 2] =
-                    presentPaletteRgb8_[paletteOffset + 2];
+                for (uint32_t channel = 0; channel < 3; ++channel) {
+                    const uint32_t overlayLinear =
+                        presentPaletteLinearQ16_[paletteOffset + channel];
+                    const uint32_t destinationLinear = srgbToLinear[
+                        rgbaOutput_[outputOffset + channel]];
+                    const uint32_t compositeLinear = static_cast<uint32_t>(
+                        (static_cast<uint64_t>(overlayLinear) *
+                             kCameraSourceIndexedEffectOpacityQ16 +
+                         static_cast<uint64_t>(destinationLinear) *
+                             destinationOpacityQ16 + 32767u) /
+                        65535u);
+                    rgbaOutput_[outputOffset + channel] =
+                        linearToSrgb[compositeLinear];
+                }
                 rgbaOutput_[outputOffset + 3] = 255;
             }
         }
         pendingIndexedSpanCount_ = 0;
+        pendingIndexedOverlaySnapshotReady_ = false;
         return true;
     }
 
@@ -5442,6 +5525,7 @@ private:
                 VOODKA_SPRITE_STATUS_DRAWN)
                 return false;
             pendingIndexedSpanCount_ = 0;
+            pendingIndexedOverlaySnapshotReady_ = false;
         }
 
         if (hasPendingGenericSprites()) {
@@ -5966,6 +6050,8 @@ private:
         pendingIndexedSpanCount_ = 0;
         pendingSpriteFailure_ = false;
         expectedIndexedReady_ = false;
+        pendingCameraSourceOverlaysForNextFrame_ = false;
+        pendingIndexedOverlaySnapshotReady_ = false;
     }
 
     bool hasPendingGenericSprites() const noexcept {
@@ -5991,6 +6077,8 @@ private:
         pendingIndexedSpanCount_ = 0;
         pendingSpriteFailure_ = false;
         expectedIndexedReady_ = false;
+        pendingCameraSourceOverlaysForNextFrame_ = false;
+        pendingIndexedOverlaySnapshotReady_ = false;
     }
 
     bool ensureSpriteLinearScratch() {
@@ -14625,7 +14713,9 @@ private:
     std::array<VoodkaLegacyIndexedSpanV1,
                kMaximumPendingLegacyIndexedSpans> pendingIndexedSpans_{};
     size_t pendingIndexedSpanCount_ = 0;
+    bool pendingIndexedOverlaySnapshotReady_ = false;
     bool pendingSpriteFailure_ = false;
+    bool pendingCameraSourceOverlaysForNextFrame_ = false;
     std::vector<uint8_t> rgbaPostFilterScratch_;
     std::vector<float> depth_;
     std::vector<VisibilitySample> visibilitySamples_;
@@ -14719,6 +14809,11 @@ extern "C" uint32_t vk_submit_legacy_indexed_sprite_v1(
 extern "C" uint32_t vk_submit_legacy_indexed_span_batch_v1(
     const VoodkaLegacyIndexedSpanBatchV1* batch) {
     return g_renderer.submitLegacyIndexedSpanBatch(batch);
+}
+
+extern "C" uint32_t vk_capture_legacy_indexed_overlay_source_v1(
+    const uint8_t* pixels, uint32_t byteLength) {
+    return g_renderer.captureLegacyIndexedOverlaySource(pixels, byteLength);
 }
 
 extern "C" uint32_t vk_submit_sprite_v1(

@@ -47,6 +47,7 @@
 
 extern vk_submit_legacy_indexed_sprite_v1
 extern vk_submit_legacy_indexed_span_batch_v1
+extern vk_capture_legacy_indexed_overlay_source_v1
 
 %macro VOODKA_LEGACY_SPRITE_TARGET 1
         mov     dword [rel %1 + LSB1_SIZE], LSB1_BYTES
