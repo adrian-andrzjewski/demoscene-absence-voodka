@@ -1199,7 +1199,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Current exact and camera-source D3D target readbacks cover five P3 entry/motion/late-phase checkpoints (§12.94); P3/P4 all-white palette frames are recorded in §§12.83-12.84 (`807bb9c`, `9e33247`). These checks explain selected white captures; they do not sign off non-flash scene art or every palette phase. |
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three 16 W/sr paced P3 camera-source runs reached the pinned `0x0D3E` boundary and matched same-host exact-control metadata/audio endpoints, with zero underruns and fallbacks (§12.107); the current 32 W/sr profile has three paced two-worker runs and three paced four-worker runs through `0x0D3E`, each matching exact-control presentation/audio endpoints with zero underruns and fallbacks (§§12.129, 12.136). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
-| L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200 and 0x0300, P2 at 0x0700, 0x073E, 0x0900, 0x0A00, and 0x0B3F, P3 at eight current 32 W/sr checkpoints from 0x0C02 through 0x0D3E, P4 at 0x0E18, 0x0F10, 0x100E, plus its white 0x1200 flash, P5 at 0x1620, 0x1900, 0x1A00, and 0x1B3F, and P8 at current 0x2102, 0x240C, and 0x2600. P1/P2/P4/P5/P8 paired images show phase geometry; P3's final two transitions and P4's 0x1200 flash are exact-equal (§§12.130–12.135). Broad phase coverage, full-scene art approval, and historical comparisons remain open (§§12.99-12.107). |
+| L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200 and 0x0300, P2 at 0x0700, 0x073E, 0x0900, 0x0A00, and 0x0B3F, P3 at eight current 32 W/sr checkpoints from 0x0C02 through 0x0D3E, P4 at 0x0E18, 0x0F10, 0x100E, plus its white 0x1200 flash, P5 at 0x1620, 0x1900, 0x1A00, and 0x1B3F, and P8 at current 0x2102, 0x240C, and 0x2600. P1/P2/P4/P5/P8 paired images show phase geometry; P3's final two transitions and P4's 0x1200 flash are exact-equal (§§12.130–12.135). A visual inspection of the six current phase-review composites confirms visible 3D forms in each supported scene; P4's all-white sample is the 0x1200 palette flash. It also records camera-source color/brightness changes in P1 and P8 for art review (§12.138). Broad phase coverage, full-scene art approval, and historical comparisons remain open (§§12.99-12.107). |
 | L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.129, 12.136. Three paced P3 runs at the historical 16 W/sr profile and four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms. Three post-prewarm automatic-worker runs selected eight workers and measured median presentation p99 15.155 ms and renderer p99 15.174 ms; all completed the P3 window with matching exact metadata/audio endpoints. Three later two-worker fixed runs also began at exact entry `0x0C02` and reached `0x0D3E`; their median presentation/new-renderer p99 was 14.944/14.979 ms (§12.127). The latest three-run series on the final Release binary measured median presentation p99 16.779 ms and new-renderer p99 18.124 ms, with two of three samples over 16.667 ms (§12.129). A subsequent current-binary four-worker fixed P3 repeat had median presentation/new-renderer p99 of 14.958/14.985 ms, with all six p99 samples below 16.667 ms on this host (§12.136). Other CPU classes, adaptive quality, and repeated cross-scene performance remain unqualified. The latest one-worker adaptive runs after the pre-roll change all began at `0x0C02`, reached `0x0D3E`, and matched exact metadata/audio endpoints with zero underruns and fallbacks; initialization measured 7.979–11.848 ms, versus the earlier single-run 449.991 ms measurement. Their presentation p99 values were 16.750/24.222/15.629 ms (median 16.750 ms), so the 16.667 ms target and sustained-performance gate remain open. Adaptive lighting evaluations per active frame fell 35.6%, but no repeatable steady-state frame-time pass was established. The tone-map table reduced median P3 resolve p99 from 3.705 to 3.329 ms over three runs. A 4×4 adaptive grouping experiment increased median active-frame evaluations 2.6%, reduced reused samples 9.3%, and failed consistent p99 and startup gates, so it was reverted. The adaptive surface-reuse follow-up reduced the three-run median presentation p99 to 16.633 ms and renderer p99 to 17.053 ms, but its run ranges overlapped the prior set and one run still exceeded budget. A four-run P2 worker crossover (6/8/8/6) reached the full window with exact metadata/audio matches, zero underruns and fallbacks; p99 results varied too much to change policy (§12.125). Repeated runs on representative CPU classes remain required. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. P3 entry is qualified for fixed one-, two-, four-, and automatic-worker runs on this host; adaptive timing and broader scene/CPU qualification remain open. |
 
 **L15 performance follow-up (2026-12-03):** The three two-worker fixed P3
@@ -6192,15 +6192,16 @@ directories.
 
 ### 12.137 Final repository cleanup and validation refresh (2026-12-03)
 
-A final inventory found no tracked or untracked scratch files, obsolete
-implementation files, or safe-to-remove project data. The generated
-`port/tools/validate/__pycache__/` bytecode cache was removed after validation.
-The ignored `port/build/` tree remains because it contains the current Release
-products and raw capture, replay, and benchmark evidence referenced by open
-L15 visual, historical-parity, synchronization, and performance gates. The
-build script's `-Clean` option would delete those records together with the
-products, so it was not used. The archival source, read-only mirror, shipped
-release, reference captures, and assets were left unchanged.
+Final cleanup inventory found 213 generated run directories with no active-doc
+references and removed them from the ignored build tree (about 36.6 GB). The
+generated `port/tools/validate/__pycache__/` bytecode cache was also removed.
+The current Release build and existing documentation-referenced capture,
+replay, and benchmark evidence were retained. Older reports may contain paths
+to generated outputs that were already absent before this cleanup; the README
+now records that generated-evidence retention boundary. The build script's
+`-Clean` option would delete the retained outputs together with the products,
+so it was not used. The archival source, read-only mirror, shipped release,
+reference captures, and assets were left unchanged.
 
 `rtk pwsh -NoProfile -File .\port\build.ps1 -Config Release -Test -TestSuite All`
 completed successfully with Visual Studio 2026 and the vendored NASM. CTest
@@ -6208,7 +6209,28 @@ registered 204 checks: 202 passed, two skipped, and none failed. All 88
 integration checks passed. `cpu_renderer.crosscheck` skipped AVX2-only checks
 because AVX2 is unavailable on this host; `pal.repro` skipped because
 archival P3/P4/P8 OMF inputs are absent. These skips remain explicit coverage
-limits. No renderer source changed, so this cleanup makes no new visual or
-performance claim. Scene-art approval, historical playback parity,
-endpoint-audible synchronization, and cross-CPU performance qualification
-remain open. The exact DOS-compatible renderer remains unchanged.
+limits. L13b's enhanced-renderer shadow-query reuse and synthetic evidence are
+recorded in §12.10a; the cleanup itself makes no whole-frame performance claim.
+The selected-scene visual review is recorded in §12.138, while full-scene art
+approval, historical playback parity, endpoint-audible synchronization, and
+cross-CPU performance qualification remain open. The exact DOS-compatible
+renderer remains unchanged.
+
+### 12.138 L15 selected-scene visual review (2026-12-03)
+
+I inspected the [P1](lighting-shadow-captures/P1-camera-light-phase-review-2026-12-03.png),
+[P2](lighting-shadow-captures/P2-camera-light-phase-review-2026-12-03.png),
+[P3](lighting-shadow-captures/P3-camera-light-32W-phase-review-2026-12-03.png),
+[P4](lighting-shadow-captures/P4-camera-light-phase-review-2026-12-03.png),
+[P5](lighting-shadow-captures/P5-camera-light-phase-review-2026-12-03.png), and
+[P8](lighting-shadow-captures/P8-camera-light-phase-review-2026-12-03.png)
+exact/camera-source phase-review composites. The selected frames show active
+3D geometry in all six supported scenes; the P3 sequence retains its ring,
+tunnel, and moving bar forms across the sampled phases, and P8 shows the ship,
+ring, and planet at multiple viewpoints. P4's all-white `0x1200` image is the
+intentional palette flash. The camera-source profile visibly shifts P1's
+red/blue highlights toward yellow/gold and makes P8's metallic ring darker and
+bluer than the exact image; these are reviewable lighting differences rather
+than evidence of a static or white-frame regression. This is a selected-image
+technical review only. Full-timeline art approval, broad palette/phase
+coverage, and historical full-scene comparison remain open.
