@@ -7435,3 +7435,32 @@ checkpoint, not full-scene art approval or sustained frame-time qualification.
 Replay and D3D readback artifacts are preserved under
 `port/build/p1_reveal_geometry_final_20261203/` and
 `port/build/p1_glass_geometry_final_20261203/`.
+
+### 12.174 P1 pane mask and color refinement (2026-12-03)
+
+The initial 12.173 implementation incorrectly extended blue and red tint by
+screen half across the camera-rendered object. The compositor now applies the
+same per-row coverage encoded by P1's original indexed spans to the background
+and lit geometry. This preserves the authored center gap without pane tint.
+The blend opacity is 40% in display-linear light, with muted sRGB tint values
+`(64, 112, 184)` for blue and `(184, 80, 64)` for red. The exact DOS-compatible
+path and its indexed palette operations are unchanged.
+
+The renderer fixture checks the blue and red pane blend over geometry and
+background, and verifies a center-gap geometry pixel against its uncomposited
+tone-mapped radiance. Release Unit validation passed 107/107 tests; the
+AVX2-only CPU crosscheck was skipped by its feature gate. P1 exact capture and
+camera replay aligned all 1,906 presentations and 5,070 ModPos reads with zero
+palette, sequence, or replay-overrun mismatches. Camera lighting rendered
+1,452 frames with zero renderer fallbacks. The D3D readback at `0x0200` has
+SHA-256 `3380ca92736a6a1f393f88fea70325efea8d42e48756d98a78adc4316f2ab745`.
+
+| Enhanced P1 panes, muted colors and clear center gap at `0x0200` |
+|---|
+| ![Enhanced P1 muted glass panels with untinted center gap](lighting-shadow-captures/P1-glass-panels-camera-source-0200-muted-gap-2026-12-03.png) |
+
+The effect remains a screen-space colored-glass approximation without
+refraction or thickness-dependent absorption. This visual correction does not
+establish a performance improvement or complete P1 art approval. Capture and
+replay artifacts are retained under
+`port/build/p1_glass_muted_20261203/`.

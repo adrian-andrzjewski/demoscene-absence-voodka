@@ -2320,6 +2320,9 @@ bool testP2ProductionLightingProfileRouting() {
         160, 100, &cameraLightingSample) != 0;
     const bool cameraRadianceRead = vk_enhanced_test_get_lighting_radiance(
         160, 100, &cameraLightingRadiance) != 0;
+    VoodkaEnhancedLightingRadianceTestV1 centerGapLightingRadiance{};
+    const bool centerGapRadianceRead = vk_enhanced_test_get_lighting_radiance(
+        159, 100, &centerGapLightingRadiance) != 0;
     VoodkaEnhancedLightingRadianceTestV1 redPaneLightingRadiance{};
     const bool redPaneRadianceRead = vk_enhanced_test_get_lighting_radiance(
         162, 100, &redPaneLightingRadiance) != 0;
@@ -2400,8 +2403,11 @@ bool testP2ProductionLightingProfileRouting() {
     const uint8_t expectedRevealPaletteZero[3]{
         expandPaletteChannel(9), expandPaletteChannel(23),
         expandPaletteChannel(41)};
-    constexpr std::array<uint8_t, 3> blueGlassTintSrgb{24, 80, 224};
-    constexpr std::array<uint8_t, 3> redGlassTintSrgb{224, 40, 16};
+    constexpr std::array<uint8_t, 3> blueGlassTintSrgb{64, 112, 184};
+    constexpr std::array<uint8_t, 3> redGlassTintSrgb{184, 80, 64};
+    constexpr double glassPaneOpacity = 0.4;
+    constexpr double glassPaneDestinationOpacity =
+        1.0 - glassPaneOpacity;
     const auto decodeSrgb = [](uint8_t encoded) {
         const double value = encoded / 255.0;
         return value <= 0.04045
@@ -2422,6 +2428,8 @@ bool testP2ProductionLightingProfileRouting() {
         cameraLightingRadiance.valid == 1;
     bool cameraPanelBlendsSourceWithoutGeometry =
         cameraSourceRgba.pixels != nullptr;
+    bool cameraCenterGapRemainsUntinted = cameraSourceRgba.pixels != nullptr &&
+        centerGapRadianceRead && centerGapLightingRadiance.valid == 1;
     bool cameraRevealMasksGeometry = cameraSourceRgba.pixels != nullptr;
     std::array<uint8_t, 3> expectedSceneLinearForeground{};
     bool cameraSpriteOverlaysGeometry = cameraSourceRgba.pixels != nullptr;
@@ -2446,6 +2454,8 @@ bool testP2ProductionLightingProfileRouting() {
             static_cast<size_t>(earlySpriteOverlayPixel) * 4u;
         const uint8_t* geometryPixel = cameraSourceRgba.pixels +
             (static_cast<size_t>(100) * kWidth + 162u) * 4u;
+        const uint8_t* centerGapPixel = cameraSourceRgba.pixels +
+            (static_cast<size_t>(100) * kWidth + 159u) * 4u;
         for (uint32_t channel = 0; channel < 3; ++channel) {
             cameraBackgroundMatches &=
                 backgroundPixel[channel] == expectedBackground[channel];
@@ -2453,8 +2463,9 @@ bool testP2ProductionLightingProfileRouting() {
             const double redTint = decodeSrgb(redGlassTintSrgb[channel]);
             const double backgroundBlueComposite =
                 decodeSrgb(expandPaletteChannel(
-                    g_palette[0x7f * 3u + channel])) * 0.5 +
-                blueTint * 0.5;
+                    g_palette[0x7f * 3u + channel])) *
+                    glassPaneDestinationOpacity +
+                blueTint * glassPaneOpacity;
             uint8_t expectedBlueBackgroundSrgb = 0;
             cameraPanelBlendsSourceWithoutGeometry &=
                 lighting::encodeSrgb8Reference(
@@ -2489,7 +2500,8 @@ bool testP2ProductionLightingProfileRouting() {
             const double displayLinearGeometry =
                 decodeSrgb(toneMappedGeometrySrgb);
             const double compositedDisplayLinear =
-                displayLinearGeometry * 0.5 + blueTint * 0.5;
+                displayLinearGeometry * glassPaneDestinationOpacity +
+                blueTint * glassPaneOpacity;
             uint8_t expectedCompositeSrgb = 0;
             cameraForegroundMatchesSceneLinearBlend &=
                 geometryToneMapped &&
@@ -2500,10 +2512,28 @@ bool testP2ProductionLightingProfileRouting() {
                          static_cast<int>(expectedCompositeSrgb)) <= 1;
             expectedSceneLinearForeground[channel] = expectedCompositeSrgb;
 
+            const double centerGapRadiance =
+                centerGapLightingRadiance.radiance_linear_rgb[channel] *
+                sceneLightingProfile::
+                    kP1CameraGeometryExposureScaleV1;
+            const double centerGapMapped = std::clamp(
+                (centerGapRadiance * (2.51 * centerGapRadiance + 0.03)) /
+                    (centerGapRadiance *
+                         (2.43 * centerGapRadiance + 0.59) + 0.14),
+                0.0, 1.0);
+            uint8_t centerGapExpected = 0;
+            cameraCenterGapRemainsUntinted &=
+                lighting::encodeSrgb8Reference(
+                    centerGapMapped, centerGapExpected) ==
+                    lighting::MathResult::Success &&
+                std::abs(static_cast<int>(centerGapPixel[channel]) -
+                         static_cast<int>(centerGapExpected)) <= 1;
+
             const double redBackgroundComposite =
                 decodeSrgb(expandPaletteChannel(
-                    g_palette[0x7f * 3u + channel])) * 0.5 +
-                redTint * 0.5;
+                    g_palette[0x7f * 3u + channel])) *
+                    glassPaneDestinationOpacity +
+                redTint * glassPaneOpacity;
             uint8_t expectedRedBackgroundSrgb = 0;
             cameraPanelBlendsSourceWithoutGeometry &=
                 lighting::encodeSrgb8Reference(
@@ -2530,7 +2560,8 @@ bool testP2ProductionLightingProfileRouting() {
             const double redDisplayLinearGeometry =
                 decodeSrgb(redToneMappedGeometrySrgb);
             const double redCompositedDisplayLinear =
-                redDisplayLinearGeometry * 0.5 + redTint * 0.5;
+                redDisplayLinearGeometry * glassPaneDestinationOpacity +
+                redTint * glassPaneOpacity;
             uint8_t expectedRedGeometrySrgb = 0;
             cameraForegroundMatchesSceneLinearBlend &= redPaneRadianceRead &&
                 redPaneLightingRadiance.valid == 1 &&
@@ -2549,6 +2580,7 @@ bool testP2ProductionLightingProfileRouting() {
         cameraGeometryRemainsLit = false;
         cameraForegroundIsTranslucent = false;
         cameraPanelBlendsSourceWithoutGeometry = false;
+        cameraCenterGapRemainsUntinted = false;
         cameraRevealMasksGeometry = false;
         cameraForegroundMatchesSceneLinearBlend = false;
         cameraSpriteOverlaysGeometry = false;
@@ -2558,6 +2590,7 @@ bool testP2ProductionLightingProfileRouting() {
         !cameraForegroundIsTranslucent || !cameraSpriteOverlaysGeometry ||
         !cameraEarlySpriteOverlaysGeometry ||
         !cameraPanelBlendsSourceWithoutGeometry ||
+        !cameraCenterGapRemainsUntinted ||
         !cameraRevealMasksGeometry ||
         !cameraForegroundMatchesSceneLinearBlend) {
         const uint8_t* foregroundPixel = cameraSourceRgba.pixels
@@ -2610,6 +2643,7 @@ bool testP2ProductionLightingProfileRouting() {
                    cameraBackgroundMatches && cameraGeometryRemainsLit &&
                    cameraForegroundIsTranslucent &&
                    cameraPanelBlendsSourceWithoutGeometry &&
+                   cameraCenterGapRemainsUntinted &&
                    cameraRevealMasksGeometry &&
                    cameraForegroundMatchesSceneLinearBlend &&
                    cameraSpriteOverlaysGeometry &&

@@ -195,11 +195,10 @@ constexpr size_t kMaximumTileCount =
 constexpr size_t kMaximumPendingLegacySprites = 64;
 constexpr size_t kMaximumPendingLegacyIndexedSpans =
     VOODKA_INDEXED_SPAN_BATCH_MAX_COUNT_V1;
-constexpr uint32_t kCameraSourceIndexedEffectOpacityQ16 = 32768u;
+constexpr uint32_t kP1GlassPaneOpacityQ16 = 26214u;
 /* Authored transmission colors for P1's two palette-shifted glass panes. */
-constexpr std::array<uint8_t, 3> kP1BlueGlassTintSrgb{24, 80, 224};
-constexpr std::array<uint8_t, 3> kP1RedGlassTintSrgb{224, 40, 16};
-constexpr uint32_t kP1GlassPaneSplitX = kLogicalWidth / 2;
+constexpr std::array<uint8_t, 3> kP1BlueGlassTintSrgb{64, 112, 184};
+constexpr std::array<uint8_t, 3> kP1RedGlassTintSrgb{184, 80, 64};
 constexpr uint32_t kSpriteCompositeTileSize = 32;
 constexpr uint32_t kSpriteCompositeTilesX =
     (kLogicalWidth + kSpriteCompositeTileSize - 1) /
@@ -5487,55 +5486,10 @@ private:
             for (size_t pixel = span.pixel_offset; pixel < spanEnd; ++pixel)
                 paneCoverage[pixel >> 6] |= UINT64_C(1) << (pixel & 63u);
         }
-        /* The original indexed cut bands only cover the side background
-         * regions. In the enhanced scene, let the two glass panes transmit
-         * across the lit object as well: its left screen half is viewed
-         * through blue glass and its right half through red glass. */
-        const auto markGeometryPixel = [&](uint32_t x, uint32_t y) {
-            if (x >= kLogicalWidth || y >= kLogicalHeight) return;
-            const size_t pixel = static_cast<size_t>(y) * kLogicalWidth + x;
-            const uint64_t pixelMask = UINT64_C(1) << (pixel & 63u);
-            const size_t word = pixel >> 6;
-            if (((bluePaneCoverage[word] | redPaneCoverage[word]) &
-                 pixelMask) != 0)
-                return;
-            if (x < kP1GlassPaneSplitX)
-                bluePaneCoverage[word] |= pixelMask;
-            else
-                redPaneCoverage[word] |= pixelMask;
-        };
-        if (activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
-            for (size_t pixel = 0;
-                 pixel < logicalPixels &&
-                     pixel < adaptiveCandidateMap_.size(); ++pixel) {
-                if (adaptiveCandidateMap_[pixel] == 0) continue;
-                const uint32_t x = static_cast<uint32_t>(
-                    pixel % kLogicalWidth);
-                const uint32_t y = static_cast<uint32_t>(
-                    pixel / kLogicalWidth);
-                if (hasCameraLightingGeometryAt(x, y))
-                    markGeometryPixel(x, y);
-            }
-        } else if (rasterScale_ != 0 && pitch_ >= width_ &&
-                   width_ >= kLogicalWidth * rasterScale_ &&
-                   height_ >= kLogicalHeight * rasterScale_) {
-            const uint32_t sampleWidth = kLogicalWidth * rasterScale_;
-            const uint32_t sampleHeight = kLogicalHeight * rasterScale_;
-            for (uint32_t sampleY = 0; sampleY < sampleHeight; ++sampleY) {
-                for (uint32_t sampleX = 0; sampleX < sampleWidth; ++sampleX) {
-                    const size_t sample =
-                        static_cast<size_t>(sampleY) * pitch_ + sampleX;
-                    if (sample >= lightingHdrSamples_.size() ||
-                        lightingHdrSamples_[sample].generation !=
-                            lightingSampleGeneration_)
-                        continue;
-                    markGeometryPixel(sampleX / rasterScale_,
-                                      sampleY / rasterScale_);
-                }
-            }
-        }
+        /* The indexed spans encode the authored pane silhouettes, including
+         * their central gap. Apply those exact masks to lit geometry too. */
         const uint32_t destinationOpacityQ16 =
-            65535u - kCameraSourceIndexedEffectOpacityQ16;
+            65535u - kP1GlassPaneOpacityQ16;
         const auto& linearToSrgb =
             voodka::render::linearQ16ToSrgb8V1();
         const auto& srgbToLinear = srgbToLinearQ16();
@@ -5548,7 +5502,7 @@ private:
                 srgbToLinear[kP1RedGlassTintSrgb[channel]];
         }
         const uint64_t inverseWeight = destinationOpacityQ16;
-        const uint64_t tintWeight = kCameraSourceIndexedEffectOpacityQ16;
+        const uint64_t tintWeight = kP1GlassPaneOpacityQ16;
         for (size_t pixel = 0; pixel < logicalPixels; ++pixel) {
             const uint64_t pixelMask = UINT64_C(1) << (pixel & 63u);
             const size_t word = pixel >> 6;
