@@ -672,9 +672,11 @@ public:
 
     uint32_t getWorkerDiagnosticsForBenchmark(uint64_t* taskCounts,
                                                uint64_t* cpuTime100ns,
+                                               uint64_t* wallTime100ns,
+                                               uint64_t* cpuCycles,
                                                uint32_t capacity) const {
         return executor_.getDiagnosticsForBenchmark(taskCounts,
-                                                    cpuTime100ns, capacity);
+            cpuTime100ns, wallTime100ns, cpuCycles, capacity);
     }
 #endif
 
@@ -14646,9 +14648,10 @@ extern "C" void vk_enhanced_reset_worker_diagnostics_for_benchmark(void) {
 }
 
 extern "C" uint32_t vk_enhanced_get_worker_diagnostics_for_benchmark(
-    uint64_t* taskCounts, uint64_t* cpuTime100ns, uint32_t capacity) {
+    uint64_t* taskCounts, uint64_t* cpuTime100ns, uint64_t* wallTime100ns,
+    uint64_t* cpuCycles, uint32_t capacity) {
     return g_renderer.getWorkerDiagnosticsForBenchmark(
-        taskCounts, cpuTime100ns, capacity);
+        taskCounts, cpuTime100ns, wallTime100ns, cpuCycles, capacity);
 }
 
 extern "C" uint32_t vk_enhanced_benchmark_get_lighting_tile_list_stats(

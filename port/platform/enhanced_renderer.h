@@ -877,14 +877,17 @@ int vk_enhanced_set_perspective_backend(uint32_t backend);
 uint32_t vk_enhanced_filter_backend_available(uint32_t backend);
 #endif
 #if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
-/* Per-thread scheduler diagnostics for the manual Release benchmark. CPU time
- * is returned in Windows 100 ns units and task counts include tile jobs. */
+/* Per-thread scheduler diagnostics for manual Reference profiling. Thread CPU
+ * and elapsed time use Windows 100 ns units; cpu_cycles is the per-thread
+ * cycle counter. Task counts include tile jobs; elapsed time sums each
+ * worker's active dispatch spans. */
 void vk_enhanced_set_scalar_lighting_pairs_for_benchmark(int scalar);
 int vk_enhanced_set_tile_batch_for_benchmark(uint32_t batch_size);
 int vk_enhanced_set_worker_diagnostics_for_benchmark(int enabled);
 void vk_enhanced_reset_worker_diagnostics_for_benchmark(void);
 uint32_t vk_enhanced_get_worker_diagnostics_for_benchmark(
-    uint64_t* task_counts, uint64_t* cpu_time_100ns, uint32_t capacity);
+    uint64_t* task_counts, uint64_t* cpu_time_100ns,
+    uint64_t* wall_time_100ns, uint64_t* cpu_cycles, uint32_t capacity);
 #endif
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 void vk_enhanced_test_fail_next_worker_start(void);

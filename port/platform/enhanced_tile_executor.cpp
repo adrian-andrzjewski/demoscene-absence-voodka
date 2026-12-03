@@ -37,6 +37,28 @@ uint64_t currentThreadCpuTime100ns() {
     return kernelValue.QuadPart + userValue.QuadPart;
 }
 
+uint64_t currentWallTime100ns() {
+    static const uint64_t frequency = [] {
+        LARGE_INTEGER value{};
+        return QueryPerformanceFrequency(&value) && value.QuadPart > 0
+            ? static_cast<uint64_t>(value.QuadPart) : 0u;
+    }();
+    LARGE_INTEGER counter{};
+    if (frequency == 0 || !QueryPerformanceCounter(&counter) ||
+        counter.QuadPart < 0)
+        return 0;
+    const uint64_t ticks = static_cast<uint64_t>(counter.QuadPart);
+    constexpr uint64_t kHundredNanosecondsPerSecond = 10000000u;
+    return (ticks / frequency) * kHundredNanosecondsPerSecond +
+        ((ticks % frequency) * kHundredNanosecondsPerSecond) / frequency;
+}
+
+uint64_t currentThreadCycles() {
+    ULONG64 cycles = 0;
+    return QueryThreadCycleTime(GetCurrentThread(), &cycles)
+        ? static_cast<uint64_t>(cycles) : 0u;
+}
+
 }  // namespace
 #endif
 
@@ -105,14 +127,19 @@ void TileExecutor::resetDiagnosticsForBenchmark() {
 }
 
 uint32_t TileExecutor::getDiagnosticsForBenchmark(
-    uint64_t* taskCounts, uint64_t* cpuTime100ns, uint32_t capacity) const {
-    if (!workerDiagnosticsEnabled_ || !taskCounts || !cpuTime100ns)
+    uint64_t* taskCounts, uint64_t* cpuTime100ns,
+    uint64_t* wallTime100ns, uint64_t* cpuCycles,
+    uint32_t capacity) const {
+    if (!workerDiagnosticsEnabled_ || !taskCounts || !cpuTime100ns ||
+        !wallTime100ns || !cpuCycles)
         return 0;
     const uint32_t count = std::min<uint32_t>(
         static_cast<uint32_t>(workerDiagnostics_.size()), capacity);
     for (uint32_t i = 0; i < count; ++i) {
         taskCounts[i] = workerDiagnostics_[i].task_count;
         cpuTime100ns[i] = workerDiagnostics_[i].cpu_time_100ns;
+        wallTime100ns[i] = workerDiagnostics_[i].wall_time_100ns;
+        cpuCycles[i] = workerDiagnostics_[i].cpu_cycles;
     }
     return count;
 }
@@ -136,11 +163,19 @@ void TileExecutor::run(uint32_t count,
 #if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
         if (workerDiagnosticsEnabled_ && !workerDiagnostics_.empty()) {
             const uint64_t cpuStart = currentThreadCpuTime100ns();
+            const uint64_t wallStart = currentWallTime100ns();
+            const uint64_t cyclesStart = currentThreadCycles();
             for (uint32_t i = 0; i < count; ++i) task(i);
             const uint64_t cpuEnd = currentThreadCpuTime100ns();
+            const uint64_t wallEnd = currentWallTime100ns();
+            const uint64_t cyclesEnd = currentThreadCycles();
             workerDiagnostics_[0].task_count += count;
             if (cpuEnd >= cpuStart)
                 workerDiagnostics_[0].cpu_time_100ns += cpuEnd - cpuStart;
+            if (wallEnd >= wallStart)
+                workerDiagnostics_[0].wall_time_100ns += wallEnd - wallStart;
+            if (cyclesEnd >= cyclesStart)
+                workerDiagnostics_[0].cpu_cycles += cyclesEnd - cyclesStart;
             return;
         }
 #endif
@@ -192,6 +227,8 @@ void TileExecutor::runClaimedTasks(uint32_t workerIndex) {
     const bool trackWorker = workerDiagnosticsEnabled_ &&
                              workerIndex < workerDiagnostics_.size();
     const uint64_t cpuStart = trackWorker ? currentThreadCpuTime100ns() : 0;
+    const uint64_t wallStart = trackWorker ? currentWallTime100ns() : 0;
+    const uint64_t cyclesStart = trackWorker ? currentThreadCycles() : 0;
     uint64_t localTaskCount = 0;
 #else
 void TileExecutor::runClaimedTasks(uint32_t workerIndex) {
@@ -243,10 +280,16 @@ void TileExecutor::runClaimedTasks(uint32_t workerIndex) {
 #if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
     if (trackWorker) {
         const uint64_t cpuEnd = currentThreadCpuTime100ns();
+        const uint64_t wallEnd = currentWallTime100ns();
+        const uint64_t cyclesEnd = currentThreadCycles();
         WorkerDiagnostics& diagnostics = workerDiagnostics_[workerIndex];
         diagnostics.task_count += localTaskCount;
         if (cpuEnd >= cpuStart)
             diagnostics.cpu_time_100ns += cpuEnd - cpuStart;
+        if (wallEnd >= wallStart)
+            diagnostics.wall_time_100ns += wallEnd - wallStart;
+        if (cyclesEnd >= cyclesStart)
+            diagnostics.cpu_cycles += cyclesEnd - cyclesStart;
     }
 #endif
 }

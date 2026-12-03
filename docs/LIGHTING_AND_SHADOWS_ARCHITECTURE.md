@@ -6625,6 +6625,43 @@ imbalance from host scheduling noise before changing the general executor.
 The run summaries were removed during cleanup (§12.151); the measurements above
 remain recorded, while raw timing files must be regenerated for reinspection.
 
+### 12.150a Current-binary P2 per-worker dispatch diagnostics (2026-12-03)
+
+To investigate the unresolved raster tail, `--profile-stages` now optionally
+records per-worker task counts, elapsed wall time, thread CPU time, and thread
+cycle counts for each presentation. These counters are enabled only in the
+Reference benchmark build when stage profiling is requested. The exact/shipped
+renderer and normal enhanced runs do not collect them. Diagnostics reset at
+each frame boundary, including the coordinator's ModPos-window early return.
+
+Two full P2 paired, fixed-quality, eight-worker live-audio profiles completed
+the `0x0402..0x0B3F` playback window on the Ryzen 5 3600. Both had zero renderer
+fallbacks and zero audio underruns. The baseline executable was
+`12cec0c775e35da86a83d44dd78cc562ff5b4c7db1174a484e9766d5b1777848`; the
+barrier experiment executable was
+`5d92b8f5d0f5bf80052a56d3922d746ba46638783a3a11118c098a260af67066`.
+
+| Profile | Presentations | Presentation p50 / p95 / p99 | Raster-stage p99 |
+|---|---:|---:|---:|
+| Baseline dispatcher | 3,528 | 14.283 / 14.414 / 15.198 ms | 19.426 ms |
+| Ready-barrier experiment | 3,523 | 14.283 / 14.409 / 19.342 ms | 17.425 ms |
+
+The barrier lowered this run's raster-stage p99 but did not correct the
+diagnosed task-share imbalance. Among rows at or above each profile's raster
+p99 threshold, the caller executed 74.9% of claimed tasks and 74.3% of worker
+cycles in the baseline; the barrier run measured 75.6% and 72.8%. Presentation
+p99 moved in the opposite direction and the runs were not interleaved or
+repeated, so the results do not establish a performance improvement. The
+barrier was removed; the benchmark-only counters remain available for further
+diagnosis. Do not change the general claim policy from these two samples.
+
+The barrier revision passed the focused `enhanced_renderer.unit` and
+`enhanced_renderer.parallel` tests, then was removed after measurement. The
+final diagnostic-only source passed Release All: 204 tests discovered, 202
+passed, zero failed, and the same two environment skips noted in §12.151.
+P2's 16.667 ms presentation p99 target, repeated controlled scheduler
+comparison, broad visual review, and target-class qualification remain open.
+
 ### 12.151 Repository cleanup and Release validation (2026-12-03)
 
 The finalization pass removed 40 additional ignored experiment directories
@@ -6648,3 +6685,4 @@ it does not close the open L15 art approval, historical full-scene parity,
 endpoint-audible synchronization, other-CPU, or sustained P2 performance
 gates. The retained build tree remains ignored and reproducible; the documented
 `-Clean` option removes it, including local evidence.
+

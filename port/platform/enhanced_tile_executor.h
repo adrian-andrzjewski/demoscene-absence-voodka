@@ -30,6 +30,8 @@ public:
     void resetDiagnosticsForBenchmark();
     uint32_t getDiagnosticsForBenchmark(uint64_t* taskCounts,
                                         uint64_t* cpuTime100ns,
+                                        uint64_t* wallTime100ns,
+                                        uint64_t* cpuCycles,
                                         uint32_t capacity) const;
 #endif
 
@@ -61,6 +63,8 @@ private:
     struct alignas(64) WorkerDiagnostics {
         uint64_t task_count = 0;
         uint64_t cpu_time_100ns = 0;
+        uint64_t wall_time_100ns = 0;
+        uint64_t cpu_cycles = 0;
     };
 #if defined(_MSC_VER)
 #pragma warning(pop)

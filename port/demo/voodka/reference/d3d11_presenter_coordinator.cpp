@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -143,6 +144,7 @@ static FILE* g_rec = nullptr;
 #if defined(VOODKA_REFERENCE_BUILD)
 static FILE* g_recMeta = nullptr;
 static FILE* g_profileMeta = nullptr;
+static bool g_profileWorkerDiagnosticsEnabled = false;
 static uint64_t g_presentIndex = 0;
 static bool g_recModPosWindow = false;
 static uint32_t g_recModPosFirst = 0;
@@ -416,6 +418,23 @@ static void diagCapture(const uint8_t* srcFrame
 }
 
 #if defined(VOODKA_REFERENCE_BUILD)
+template <size_t Capacity>
+static void formatWorkerDiagnosticValues(
+    char (&output)[Capacity], const uint64_t* values, uint32_t count) {
+    size_t offset = 0;
+    output[0] = '\0';
+    for (uint32_t i = 0; i < count; ++i) {
+        const int written = std::snprintf(
+            output + offset, Capacity - offset, "%s%llu", i == 0 ? "" : ";",
+            static_cast<unsigned long long>(values[i]));
+        if (written < 0 || static_cast<size_t>(written) >= Capacity - offset) {
+            output[0] = '\0';
+            return;
+        }
+        offset += static_cast<size_t>(written);
+    }
+}
+
 static void writeFrameMetricsHeader(FILE* output) {
     if (!output) return;
     std::fprintf(output,
@@ -455,7 +474,8 @@ static void writeFrameMetricsHeader(FILE* output) {
         "depth_prepared_primitives,depth_effective_primitives,"
         "depth_buffer_bytes,depth_storage_wall_ns,depth_clear_wall_ns,"
         "lighting_rate_active,lighting_evaluations,"
-        "lighting_reused_samples\n");
+        "lighting_reused_samples,worker_task_counts,worker_cpu_time_100ns,"
+        "worker_wall_time_100ns,worker_cpu_cycles\n");
 }
 #endif
 
@@ -500,6 +520,12 @@ void profileInit(const char* dir) {
     writeFrameMetricsHeader(g_profileMeta);
     g_presentIndex = 0;
     vk_enhanced_set_stats_enabled(1);
+    g_profileWorkerDiagnosticsEnabled =
+        vk_enhanced_set_worker_diagnostics_for_benchmark(1) != 0;
+    if (g_profileWorkerDiagnosticsEnabled)
+        vk_enhanced_reset_worker_diagnostics_for_benchmark();
+    else
+        logPrint("[profile] per-worker timing diagnostics unavailable\n");
     logPrint("[profile] writing metrics to %s (raw frame recording off)\n",
              path.c_str());
 }
@@ -542,6 +568,10 @@ void diagSetPresentedWhitePaletteReadback(uint32_t modpos) {
 void recClose() {
 #if defined(VOODKA_REFERENCE_BUILD)
     vk_enhanced_set_stats_enabled(0);
+    if (g_profileWorkerDiagnosticsEnabled) {
+        vk_enhanced_set_worker_diagnostics_for_benchmark(0);
+        g_profileWorkerDiagnosticsEnabled = false;
+    }
     if (g_recMeta) { fclose(g_recMeta); g_recMeta = nullptr; }
     if (g_profileMeta) { fclose(g_profileMeta); g_profileMeta = nullptr; }
 #endif
@@ -562,9 +592,14 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
         !(g_recModPosWindow && g_recStopAfterLast))
         return;
     const uint32_t modpos = currentFrameModPos();
-    if (g_recModPosWindow && modpos < g_recModPosFirst)
+    if (g_recModPosWindow && modpos < g_recModPosFirst) {
+        if (g_profileWorkerDiagnosticsEnabled)
+            vk_enhanced_reset_worker_diagnostics_for_benchmark();
         return;
+    }
     if (g_recModPosWindow && modpos > g_recModPosLast) {
+        if (g_profileWorkerDiagnosticsEnabled)
+            vk_enhanced_reset_worker_diagnostics_for_benchmark();
         if (g_recStopAfterLast) requestQuit();
         return;
     }
@@ -620,6 +655,31 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
         const uint64_t indexHash = fnv1a64(frame, kFramebufferBytes);
         const uint64_t paletteHash = fnv1a64(g_pal, kPaletteBytes);
         const uint64_t presentIndex = g_presentIndex++;
+        uint64_t workerTaskCounts[VK_ENHANCED_MAX_WORKERS]{};
+        uint64_t workerCpuTime100ns[VK_ENHANCED_MAX_WORKERS]{};
+        uint64_t workerWallTime100ns[VK_ENHANCED_MAX_WORKERS]{};
+        uint64_t workerCpuCycles[VK_ENHANCED_MAX_WORKERS]{};
+        const uint32_t workerDiagnosticCount =
+            g_profileWorkerDiagnosticsEnabled
+            ? vk_enhanced_get_worker_diagnostics_for_benchmark(
+                workerTaskCounts, workerCpuTime100ns, workerWallTime100ns,
+                workerCpuCycles, VK_ENHANCED_MAX_WORKERS)
+            : 0u;
+        constexpr size_t kWorkerMetricTextCapacity =
+            VK_ENHANCED_MAX_WORKERS *
+            (std::numeric_limits<uint64_t>::digits10 + 2u);
+        char workerTaskText[kWorkerMetricTextCapacity]{};
+        char workerCpuText[kWorkerMetricTextCapacity]{};
+        char workerWallText[kWorkerMetricTextCapacity]{};
+        char workerCyclesText[kWorkerMetricTextCapacity]{};
+        formatWorkerDiagnosticValues(workerTaskText, workerTaskCounts,
+                                     workerDiagnosticCount);
+        formatWorkerDiagnosticValues(workerCpuText, workerCpuTime100ns,
+                                     workerDiagnosticCount);
+        formatWorkerDiagnosticValues(workerWallText, workerWallTime100ns,
+                                     workerDiagnosticCount);
+        formatWorkerDiagnosticValues(workerCyclesText, workerCpuCycles,
+                                     workerDiagnosticCount);
         const auto writeMetadata = [&](FILE* output) {
             if (!output) return;
             std::fprintf(output,
@@ -629,7 +689,7 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
             "%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
             "%u,%u,%u,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
-            "%u,%llu,%llu,%llu,%llu,%llu,%u,%llu,%llu\n",
+            "%u,%llu,%llu,%llu,%llu,%llu,%u,%llu,%llu,\"%s\",\"%s\",\"%s\",\"%s\"\n",
             static_cast<unsigned long long>(presentIndex),
             static_cast<unsigned long long>(getFrameCounter()),
             static_cast<unsigned long long>(getQpcUs()),
@@ -753,10 +813,13 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
             static_cast<unsigned long long>(
                 lightingRateStats.lighting_evaluations),
             static_cast<unsigned long long>(
-                lightingRateStats.reused_samples));
+                lightingRateStats.reused_samples),
+            workerTaskText, workerCpuText, workerWallText, workerCyclesText);
         };
         writeMetadata(g_recMeta);
         writeMetadata(g_profileMeta);
+        if (g_profileWorkerDiagnosticsEnabled)
+            vk_enhanced_reset_worker_diagnostics_for_benchmark();
         if (g_recStopAfterLast && modpos >= g_recModPosLast)
             requestQuit();
     }

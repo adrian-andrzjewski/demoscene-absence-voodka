@@ -97,6 +97,8 @@ struct BatchResult {
     uint64_t checksum = 0;
     std::array<uint64_t, VK_ENHANCED_MAX_WORKERS> workerTaskCounts{};
     std::array<uint64_t, VK_ENHANCED_MAX_WORKERS> workerCpuTime100ns{};
+    std::array<uint64_t, VK_ENHANCED_MAX_WORKERS> workerWallTime100ns{};
+    std::array<uint64_t, VK_ENHANCED_MAX_WORKERS> workerCpuCycles{};
     VoodkaEnhancedRendererStats stats{};
     VoodkaEnhancedAAStatsV1 aaStats{};
     VoodkaEnhancedTimingStatsV1 timingStats{};
@@ -1591,6 +1593,7 @@ bool measureBatch(const Workload& workload, uint32_t scale, uint32_t workers,
     result.diagnosticWorkerCount =
         vk_enhanced_get_worker_diagnostics_for_benchmark(
             result.workerTaskCounts.data(), result.workerCpuTime100ns.data(),
+            result.workerWallTime100ns.data(), result.workerCpuCycles.data(),
             static_cast<uint32_t>(result.workerTaskCounts.size()));
     const bool diagnosticOutputMatches =
         diagnosticFrameRendered && checksum(surface.pixels) == result.checksum;
@@ -1841,6 +1844,38 @@ std::string workerCpuDistribution(
     return output;
 }
 
+std::string workerWallDistribution(
+    const std::array<uint64_t, VK_ENHANCED_MAX_WORKERS>& wallTime100ns,
+    uint32_t workerCount, uint64_t frames) {
+    std::string output;
+    for (uint32_t i = 0; i < workerCount; ++i) {
+        if (!output.empty()) output.push_back(';');
+        output += i == 0 ? "caller=" : "worker" + std::to_string(i) + "=";
+        const double milliseconds = frames == 0 ? 0.0
+            : static_cast<double>(wallTime100ns[i]) * 0.0001 / frames;
+        char value[32]{};
+        std::snprintf(value, sizeof(value), "%.4f", milliseconds);
+        output += value;
+    }
+    return output;
+}
+
+std::string workerCycleDistribution(
+    const std::array<uint64_t, VK_ENHANCED_MAX_WORKERS>& cpuCycles,
+    uint32_t workerCount, uint64_t frames) {
+    std::string output;
+    for (uint32_t i = 0; i < workerCount; ++i) {
+        if (!output.empty()) output.push_back(';');
+        output += i == 0 ? "caller=" : "worker" + std::to_string(i) + "=";
+        const double cycles = frames == 0 ? 0.0
+            : static_cast<double>(cpuCycles[i]) / frames;
+        char value[32]{};
+        std::snprintf(value, sizeof(value), "%.0f", cycles);
+        output += value;
+    }
+    return output;
+}
+
 void printCsvRow(const char* cpu, uint32_t logicalProcessors,
                  uint32_t scale, const char* workload,
                  const char* requestedWorkers, uint32_t effectiveWorkers,
@@ -1850,6 +1885,8 @@ void printCsvRow(const char* cpu, uint32_t logicalProcessors,
     uint32_t diagnosticWorkerCount, uint64_t diagnosticSamples,
                  const std::array<uint64_t, VK_ENHANCED_MAX_WORKERS>& workerTasks,
                  const std::array<uint64_t, VK_ENHANCED_MAX_WORKERS>& workerCpu,
+                  const std::array<uint64_t, VK_ENHANCED_MAX_WORKERS>& workerWall,
+                  const std::array<uint64_t, VK_ENHANCED_MAX_WORKERS>& workerCycles,
                  uint64_t hash, const VoodkaEnhancedRendererStats& stats) {
     const double medianMilliseconds = medianNs / 1.0e6;
     const double busyCores = medianMilliseconds > 0.0
@@ -1860,10 +1897,14 @@ void printCsvRow(const char* cpu, uint32_t logicalProcessors,
         workerTaskDistribution(workerTasks, diagnosticWorkerCount);
     const std::string cpuDistribution = workerCpuDistribution(
         workerCpu, diagnosticWorkerCount, diagnosticSamples);
+    const std::string wallDistribution = workerWallDistribution(
+        workerWall, diagnosticWorkerCount, diagnosticSamples);
+    const std::string cycleDistribution = workerCycleDistribution(
+        workerCycles, diagnosticWorkerCount, diagnosticSamples);
     const std::string batchName = g_tileBatch == 0 ? "auto-4or8"
         : std::to_string(g_tileBatch);
     std::printf("\"%s\",%s,%u,%u,%u,%u,%s,%s,%s,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.2f,%.2f,"
-                "\"%s\",\"%s\",%016llx,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
+                "\"%s\",\"%s\",\"%s\",\"%s\",%016llx,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",
         cpu, colorSpaceName(g_colorSpace), logicalProcessors, scale,
         kWidth * scale, kHeight * scale,
         workload, batchName.c_str(),
@@ -1873,6 +1914,7 @@ void printCsvRow(const char* cpu, uint32_t logicalProcessors,
         configureMs,
         processCpuMillisecondsPerFrame, busyCores, cpuUtilization,
         taskDistribution.c_str(), cpuDistribution.c_str(),
+        wallDistribution.c_str(), cycleDistribution.c_str(),
         static_cast<unsigned long long>(hash),
         static_cast<unsigned long long>(stats.primitive_count),
         static_cast<unsigned long long>(stats.tile_count),
@@ -1892,6 +1934,8 @@ bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
     std::vector<double> allSerialCpuMilliseconds;
     std::array<uint64_t, VK_ENHANCED_MAX_WORKERS> serialWorkerTasks{};
     std::array<uint64_t, VK_ENHANCED_MAX_WORKERS> serialWorkerCpu{};
+    std::array<uint64_t, VK_ENHANCED_MAX_WORKERS> serialWorkerWall{};
+    std::array<uint64_t, VK_ENHANCED_MAX_WORKERS> serialWorkerCycles{};
     uint32_t serialDiagnosticWorkerCount = 0;
     uint64_t serialDiagnosticSamples = 0;
     uint64_t expectedChecksum = 0;
@@ -1909,6 +1953,8 @@ bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
         std::vector<double> cpuMilliseconds;
         std::array<uint64_t, VK_ENHANCED_MAX_WORKERS> workerTasks{};
         std::array<uint64_t, VK_ENHANCED_MAX_WORKERS> workerCpu{};
+        std::array<uint64_t, VK_ENHANCED_MAX_WORKERS> workerWall{};
+        std::array<uint64_t, VK_ENHANCED_MAX_WORKERS> workerCycles{};
         uint32_t diagnosticWorkerCount = 0;
         uint64_t diagnosticSamples = 0;
         VoodkaEnhancedRendererStats stats{};
@@ -1992,6 +2038,10 @@ bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
                     serialResult.workerTaskCounts[worker];
                 serialWorkerCpu[worker] +=
                     serialResult.workerCpuTime100ns[worker];
+                serialWorkerWall[worker] +=
+                    serialResult.workerWallTime100ns[worker];
+                serialWorkerCycles[worker] +=
+                    serialResult.workerCpuCycles[worker];
             }
             summary.frameTimes.insert(summary.frameTimes.end(),
                 candidateResult.frameMilliseconds.begin(),
@@ -2007,6 +2057,10 @@ bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
                     candidateResult.workerTaskCounts[worker];
                 summary.workerCpu[worker] +=
                     candidateResult.workerCpuTime100ns[worker];
+                summary.workerWall[worker] +=
+                    candidateResult.workerWallTime100ns[worker];
+                summary.workerCycles[worker] +=
+                    candidateResult.workerCpuCycles[worker];
             }
         }
     }
@@ -2020,7 +2074,9 @@ bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
                 1.0, 0.0, serialSetupMedian,
                 median(allSerialCpuMilliseconds),
                 serialDiagnosticWorkerCount, serialDiagnosticSamples,
-                serialWorkerTasks, serialWorkerCpu, expectedChecksum,
+                serialWorkerTasks, serialWorkerCpu, serialWorkerWall,
+                serialWorkerCycles,
+                expectedChecksum,
                 serialStats);
 
     for (const CandidateSummary& summary : summaries) {
@@ -2038,7 +2094,9 @@ bool runScale(const char* cpu, uint32_t logicalProcessors, uint32_t scale,
                     medianAbsoluteDeviation(summary.speedups, speedupMedian),
                     median(summary.setup), median(summary.cpuMilliseconds),
                     summary.diagnosticWorkerCount, summary.diagnosticSamples,
-                    summary.workerTasks, summary.workerCpu, expectedChecksum,
+                    summary.workerTasks, summary.workerCpu,
+                    summary.workerWall, summary.workerCycles,
+                    expectedChecksum,
                     summary.stats);
     }
     return true;
@@ -3320,7 +3378,7 @@ int main(int argc, char** argv) {
         colorSpaceName(g_colorSpace),
         kWarmupFrames, kPairs,
         static_cast<long long>(g_qpcFrequency.QuadPart));
-    std::puts("cpu,color_space,logical_processors,scale,width,height,workload,tile_batch,requested_workers,effective_workers,median_ms_per_frame,p95_ms_per_frame,mad_ms_per_frame,median_speedup,mad_speedup,configure_ms,process_cpu_ms_per_frame,busy_cores,cpu_util_percent,worker_task_distribution,worker_cpu_ms_per_frame_distribution,checksum,primitive_count,tile_count,covered_samples,shaded_samples,nearest_samples,bilinear_samples,indexed_texel_reads");
+    std::puts("cpu,color_space,logical_processors,scale,width,height,workload,tile_batch,requested_workers,effective_workers,median_ms_per_frame,p95_ms_per_frame,mad_ms_per_frame,median_speedup,mad_speedup,configure_ms,process_cpu_ms_per_frame,busy_cores,cpu_util_percent,worker_task_distribution,worker_cpu_ms_per_frame_distribution,worker_wall_ms_per_frame_distribution,worker_cpu_cycles_per_frame_distribution,checksum,primitive_count,tile_count,covered_samples,shaded_samples,nearest_samples,bilinear_samples,indexed_texel_reads");
 
     bool ok = true;
     for (const uint32_t scale : {1u, 2u, 4u})
