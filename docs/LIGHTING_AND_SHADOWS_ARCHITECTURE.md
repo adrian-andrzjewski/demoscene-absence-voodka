@@ -7039,3 +7039,16 @@ entry/motion-phase checkpoint to P1 review; it does not close broad phase
 coverage, full-scene art approval, historical comparison, or endpoint-audible
 synchronization.
 
+### 12.164 Current versus archived P1 exact snapshots (2026-12-03)
+
+The current exact P1 capture/replay was compared with the two archived single
+frames that share ModPos `0x0300` and `0x0400`. Their palettes match, but the
+indexed image bytes differ at 23,600 and 38,354 pixels, respectively. The
+current capture reaches those rows at presentation/VBL `1226/1384` and
+`1906/1837`; the archived samples are `1227/1365` and `1899/1813`. The
+archived P1 capture has no retained per-read ModPos event trace, so equality of
+ModPos alone does not align its time-dependent scene state. These counts are
+therefore inconclusive for historical parity and do not establish an exact
+renderer regression. Historical full-scene P1 comparison stays open until a
+replayable matching VBL/audio input is available.
+
