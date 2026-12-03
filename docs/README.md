@@ -71,6 +71,12 @@ removes all of `port/build/`, including retained evidence. Release validation
 and cleanup details are recorded in
 [`LIGHTING_AND_SHADOWS_ARCHITECTURE.md`](LIGHTING_AND_SHADOWS_ARCHITECTURE.md).
 
+A final maintenance pass removed one unreferenced generated PNG from the build
+root and cleared the Python bytecode cache regenerated during validation. The
+Release All build/test was rerun on 2026-12-03 with the same result: 202 passed,
+two capability/input skips, and zero failures. Documented local rendering
+evidence remains in place.
+
 Generated evidence paths in older reports describe local run outputs and may
 not be present in a later checkout. Check the path before relying on a capture;
 the recorded test and benchmark results remain in the report text.

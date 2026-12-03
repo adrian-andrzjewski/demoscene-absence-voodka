@@ -6217,6 +6217,13 @@ approval, historical playback parity, endpoint-audible synchronization, and
 cross-CPU performance qualification remain open. The exact DOS-compatible
 renderer remains unchanged.
 
+A final maintenance pass removed one unreferenced generated PNG from the build
+root and removed the validation-regenerated Python bytecode cache. The Release
+All build/test was rerun on 2026-12-03: 202 of 204 tests passed, with only the
+AVX2 capability check and missing archival OMF input check skipped. All 88
+integration checks passed. The cleanup changed no source or renderer output;
+documented captures and benchmark evidence remain retained.
+
 ### 12.138 L15 selected-scene visual review (2026-12-03)
 
 I inspected the [P1](lighting-shadow-captures/P1-camera-light-phase-review-2026-12-03.png),
