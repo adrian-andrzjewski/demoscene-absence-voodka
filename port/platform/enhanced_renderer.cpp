@@ -622,6 +622,13 @@ public:
         tileWorkProfileForBenchmark_ = enabled != 0;
         return 1;
     }
+
+    int setTileRasterProfileForBenchmark(int enabled) {
+        if (activeFrame_ || (enabled != 0 && enabled != 1)) return 0;
+        tileRasterProfileEnabled_ = enabled != 0;
+        hasLastTileRasterProfile_ = false;
+        return 1;
+    }
 #endif
 
 #if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
@@ -1672,6 +1679,13 @@ public:
         *profile = lastTileWorkProfile_;
         return 1;
     }
+
+    uint32_t getLastTileRasterProfile(
+        VoodkaEnhancedTileRasterProfileV1* profile) const {
+        if (!profile || !hasLastTileRasterProfile_) return 0;
+        *profile = lastTileRasterProfile_;
+        return 1;
+    }
 #endif
 
     uint32_t prepareMeshClipOutcodesV1(
@@ -2400,6 +2414,11 @@ public:
         hasLastLightingRateStats_ = false;
         hasLastGeometryProfile_ = false;
         hasLastTileWorkProfile_ = false;
+#if defined(VOODKA_REFERENCE_BUILD) || \
+    defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+        hasLastTileRasterProfile_ = false;
+#endif
 
         rasterScale_ =
             aaConfig_.mode == VK_ENHANCED_AA_COVERAGE4 ||
@@ -2437,6 +2456,14 @@ public:
         frameTileWorkProfile_.struct_size =
             sizeof(VoodkaEnhancedTileWorkProfileV1);
         frameTileWorkProfile_.version = 1;
+#if defined(VOODKA_REFERENCE_BUILD) || \
+    defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+        frameTileRasterProfile_ = {};
+        frameTileRasterProfile_.struct_size =
+            sizeof(VoodkaEnhancedTileRasterProfileV1);
+        frameTileRasterProfile_.version = 1;
+#endif
         visibilityStats_ = {};
         visibilityStats_.struct_size = sizeof(VoodkaEnhancedVisibilityStatsV1);
         visibilityStats_.version = VK_ENHANCED_VISIBILITY_STATS_VERSION_1;
@@ -5050,6 +5077,16 @@ public:
             frameTileWorkProfile_.frame_id = frameStats_.frame_id;
             lastTileWorkProfile_ = frameTileWorkProfile_;
             hasLastTileWorkProfile_ = true;
+#if defined(VOODKA_REFERENCE_BUILD) || \
+    defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+            if (tileRasterProfileEnabled_ &&
+                frameTileRasterProfile_.tile_count != 0) {
+                frameTileRasterProfile_.frame_id = frameStats_.frame_id;
+                lastTileRasterProfile_ = frameTileRasterProfile_;
+                hasLastTileRasterProfile_ = true;
+            }
+#endif
             visibilityStats_.frame_id = frameStats_.frame_id;
             lastVisibilityStats_ = visibilityStats_;
             hasLastGeometryProfile_ = true;
@@ -5073,6 +5110,11 @@ public:
             lastLightingRateStats_ = {};
             hasLastGeometryProfile_ = false;
             hasLastTileWorkProfile_ = false;
+#if defined(VOODKA_REFERENCE_BUILD) || \
+    defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+            hasLastTileRasterProfile_ = false;
+#endif
             hasLastVisibilityStats_ = false;
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
@@ -10897,7 +10939,14 @@ private:
                                       elapsedNanoseconds(
                                           start, RendererClock::now());
                           }, parallel);
-            if (statsEnabled_) accumulateTileStats();
+            if (statsEnabled_) {
+                accumulateTileStats();
+#if defined(VOODKA_REFERENCE_BUILD) || \
+    defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+                captureTileRasterProfile();
+#endif
+            }
             return !lightingFailure_.load(std::memory_order_relaxed);
         }
 
@@ -10919,9 +10968,84 @@ private:
                               elapsedNanoseconds(tileStart,
                                                  RendererClock::now());
                       }, parallel);
-        if (statsEnabled_) accumulateTileStats();
+        if (statsEnabled_) {
+            accumulateTileStats();
+#if defined(VOODKA_REFERENCE_BUILD) || \
+    defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+            captureTileRasterProfile();
+#endif
+        }
         return true;
     }
+
+#if defined(VOODKA_REFERENCE_BUILD) || \
+    defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+    void captureTileRasterProfile() {
+        if (!tileRasterProfileEnabled_ || !statsEnabled_ ||
+            tileStats_.empty())
+            return;
+
+        VoodkaEnhancedTileRasterProfileV1 profile{};
+        profile.struct_size = sizeof(profile);
+        profile.version = 1;
+        profile.tiles_x = tilesX_;
+        profile.tiles_y = tilesY_;
+        profile.tile_count = tileStats_.size();
+        profile.raster_ns_min = std::numeric_limits<uint64_t>::max();
+
+        double meanRasterNs = 0.0;
+        double meanShadedSamples = 0.0;
+        double rasterM2 = 0.0;
+        double shadedM2 = 0.0;
+        double rasterShadedCovariance = 0.0;
+        uint64_t count = 0;
+        for (const TileRenderStats& tile : tileStats_) {
+            const uint64_t rasterNs = tile.rasterWorkerNanoseconds;
+            const uint64_t shadedSamples = tile.shadedSamples;
+            ++count;
+            profile.raster_ns_sum += rasterNs;
+            profile.raster_ns_min =
+                std::min(profile.raster_ns_min, rasterNs);
+            profile.raster_ns_max =
+                std::max(profile.raster_ns_max, rasterNs);
+            profile.shaded_samples_max =
+                std::max(profile.shaded_samples_max, shadedSamples);
+
+            const double rasterDelta =
+                static_cast<double>(rasterNs) - meanRasterNs;
+            meanRasterNs += rasterDelta / static_cast<double>(count);
+            const double shadedDelta =
+                static_cast<double>(shadedSamples) - meanShadedSamples;
+            meanShadedSamples +=
+                shadedDelta / static_cast<double>(count);
+            rasterM2 += rasterDelta *
+                (static_cast<double>(rasterNs) - meanRasterNs);
+            shadedM2 += shadedDelta *
+                (static_cast<double>(shadedSamples) - meanShadedSamples);
+            rasterShadedCovariance += rasterDelta *
+                (static_cast<double>(shadedSamples) - meanShadedSamples);
+        }
+
+        profile.raster_ns_mean =
+            static_cast<uint64_t>(std::llround(meanRasterNs));
+        profile.shaded_samples_mean =
+            static_cast<uint64_t>(std::llround(meanShadedSamples));
+        profile.raster_ns_stddev = static_cast<uint64_t>(std::llround(
+            std::sqrt(rasterM2 / static_cast<double>(count))));
+        profile.shaded_samples_stddev = static_cast<uint64_t>(std::llround(
+            std::sqrt(shadedM2 / static_cast<double>(count))));
+        const double denominator = std::sqrt(rasterM2 * shadedM2);
+        if (denominator > 0.0) {
+            const double correlation = std::clamp(
+                rasterShadedCovariance / denominator, -1.0, 1.0);
+            profile.raster_time_sample_correlation_milli =
+                static_cast<int32_t>(std::llround(correlation * 1000.0));
+        }
+        frameTileRasterProfile_ = profile;
+    }
+#endif
 
     void accumulateTileStats() {
         if (statsEnabled_) {
@@ -14246,6 +14370,14 @@ private:
     bool hasLastTileWorkProfile_ = false;
     VoodkaEnhancedTileWorkProfileV1 frameTileWorkProfile_{};
     VoodkaEnhancedTileWorkProfileV1 lastTileWorkProfile_{};
+#if defined(VOODKA_REFERENCE_BUILD) || \
+    defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+    bool tileRasterProfileEnabled_ = false;
+    bool hasLastTileRasterProfile_ = false;
+    VoodkaEnhancedTileRasterProfileV1 frameTileRasterProfile_{};
+    VoodkaEnhancedTileRasterProfileV1 lastTileRasterProfile_{};
+#endif
     VoodkaEnhancedGeometryProfileV1 pendingSceneGeometryProfile_{};
     bool hasLastVisibilityStats_ = false;
     VoodkaEnhancedVisibilityStatsV1 visibilityStats_{};
@@ -14615,6 +14747,11 @@ extern "C" uint32_t vk_enhanced_get_last_tile_work_profile_v1(
     VoodkaEnhancedTileWorkProfileV1* profile) {
     return g_renderer.getLastTileWorkProfile(profile);
 }
+
+extern "C" uint32_t vk_enhanced_get_last_tile_raster_profile_v1(
+    VoodkaEnhancedTileRasterProfileV1* profile) {
+    return g_renderer.getLastTileRasterProfile(profile);
+}
 #endif
 
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
@@ -14626,6 +14763,11 @@ extern "C" void vk_enhanced_get_last_ewa_stats(
 
 extern "C" uint32_t vk_enhanced_active_workers(void) {
     return g_renderer.activeWorkerCount();
+}
+
+extern "C" int vk_enhanced_set_tile_raster_profile_for_benchmark(
+    int enabled) {
+    return g_renderer.setTileRasterProfileForBenchmark(enabled);
 }
 
 #if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)

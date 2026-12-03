@@ -2169,6 +2169,13 @@ bool testPreparedTriangleSetupTileParity() {
             vk_enhanced_set_tile_work_profile_for_benchmark(0);
         }
     } tileWorkProfileReset;
+    if (!vk_enhanced_set_tile_raster_profile_for_benchmark(1))
+        return false;
+    struct TileRasterProfileReset {
+        ~TileRasterProfileReset() {
+            vk_enhanced_set_tile_raster_profile_for_benchmark(0);
+        }
+    } tileRasterProfileReset;
     setGrayPalette();
     const auto firstTexture = solidTexture(93);
     const auto secondTexture = solidTexture(177);
@@ -2226,6 +2233,7 @@ bool testPreparedTriangleSetupTileParity() {
         }
         VoodkaEnhancedRendererStats stats{};
         VoodkaEnhancedTileWorkProfileV1 tileProfile{};
+        VoodkaEnhancedTileRasterProfileV1 rasterProfile{};
         const uint32_t rasterScale =
             aaMode == VK_ENHANCED_AA_COVERAGE4 ||
                     aaMode == VK_ENHANCED_AA_ADAPTIVE
@@ -2235,7 +2243,9 @@ bool testPreparedTriangleSetupTileParity() {
         const bool gotStats = vk_enhanced_get_last_stats(&stats) != 0;
         const bool gotTileProfile =
             vk_enhanced_get_last_tile_work_profile_v1(&tileProfile) != 0;
-        if (!gotStats || !gotTileProfile ||
+        const bool gotRasterProfile =
+            vk_enhanced_get_last_tile_raster_profile_v1(&rasterProfile) != 0;
+        if (!gotStats || !gotTileProfile || !gotRasterProfile ||
             tileProfile.frame_id != stats.frame_id ||
             tileProfile.tile_size != tileSize ||
             tileProfile.tile_count != expectedTiles ||
@@ -2245,9 +2255,20 @@ bool testPreparedTriangleSetupTileParity() {
             tileProfile.edge_outside_references +
                     tileProfile.edge_intersecting_references +
                     tileProfile.edge_inside_references == 0 ||
-            (coarseReject && tileProfile.coarse_rejected_references == 0)) {
-            std::printf("[enhanced_renderer] tile profile failed stats=%u profile=%u frame=%llu/%llu tile=%u/%u count=%llu/%u empty=%llu occupied=%llu refs=%llu triangles=%llu edge=%llu/%llu/%llu rejected=%llu\n",
+            (coarseReject && tileProfile.coarse_rejected_references == 0) ||
+            rasterProfile.frame_id != stats.frame_id ||
+            rasterProfile.tile_count != expectedTiles ||
+            rasterProfile.tiles_x * rasterProfile.tiles_y != expectedTiles ||
+            rasterProfile.raster_ns_min > rasterProfile.raster_ns_mean ||
+            rasterProfile.raster_ns_mean > rasterProfile.raster_ns_max ||
+            rasterProfile.raster_ns_sum < rasterProfile.raster_ns_max ||
+            rasterProfile.shaded_samples_mean >
+                rasterProfile.shaded_samples_max ||
+            rasterProfile.raster_time_sample_correlation_milli < -1000 ||
+            rasterProfile.raster_time_sample_correlation_milli > 1000) {
+            std::printf("[enhanced_renderer] tile profile failed stats=%u profile=%u raster=%u frame=%llu/%llu tile=%u/%u count=%llu/%u empty=%llu occupied=%llu refs=%llu triangles=%llu edge=%llu/%llu/%llu rejected=%llu raster-ns=%llu/%llu/%llu samples=%llu/%llu corr=%d\n",
                         gotStats ? 1u : 0u, gotTileProfile ? 1u : 0u,
+                        gotRasterProfile ? 1u : 0u,
                         static_cast<unsigned long long>(tileProfile.frame_id),
                         static_cast<unsigned long long>(stats.frame_id),
                         tileProfile.tile_size, tileSize,
@@ -2260,7 +2281,13 @@ bool testPreparedTriangleSetupTileParity() {
                         static_cast<unsigned long long>(tileProfile.edge_outside_references),
                         static_cast<unsigned long long>(tileProfile.edge_intersecting_references),
                         static_cast<unsigned long long>(tileProfile.edge_inside_references),
-                        static_cast<unsigned long long>(tileProfile.coarse_rejected_references));
+                        static_cast<unsigned long long>(tileProfile.coarse_rejected_references),
+                        static_cast<unsigned long long>(rasterProfile.raster_ns_min),
+                        static_cast<unsigned long long>(rasterProfile.raster_ns_mean),
+                        static_cast<unsigned long long>(rasterProfile.raster_ns_max),
+                        static_cast<unsigned long long>(rasterProfile.shaded_samples_mean),
+                        static_cast<unsigned long long>(rasterProfile.shaded_samples_max),
+                        rasterProfile.raster_time_sample_correlation_milli);
             return false;
         }
         pixels = surface.logicalPixels();

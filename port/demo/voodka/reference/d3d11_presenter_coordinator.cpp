@@ -144,7 +144,10 @@ static FILE* g_rec = nullptr;
 #if defined(VOODKA_REFERENCE_BUILD)
 static FILE* g_recMeta = nullptr;
 static FILE* g_profileMeta = nullptr;
+static FILE* g_profileTileRasterMeta = nullptr;
 static bool g_profileWorkerDiagnosticsEnabled = false;
+static bool g_profileTileRasterDiagnosticsEnabled = false;
+static uint64_t g_profileTileRasterLastFrame = 0;
 static uint64_t g_presentIndex = 0;
 static bool g_recModPosWindow = false;
 static uint32_t g_recModPosFirst = 0;
@@ -518,7 +521,28 @@ void profileInit(const char* dir) {
         return;
     }
     writeFrameMetricsHeader(g_profileMeta);
+    const std::string tileRasterPath = std::string(dir) + "\\tile_raster.csv";
+    if (fopen_s(&g_profileTileRasterMeta, tileRasterPath.c_str(), "wb") == 0 &&
+        g_profileTileRasterMeta) {
+        std::fprintf(g_profileTileRasterMeta,
+            "present_index,renderer_frame,modpos,tiles_x,tiles_y,tile_count,"
+            "tile_raster_worker_ns_sum,tile_raster_worker_ns_min,"
+            "tile_raster_worker_ns_mean,tile_raster_worker_ns_stddev,"
+            "tile_raster_worker_ns_max,shaded_samples_mean,"
+            "shaded_samples_stddev,shaded_samples_max,"
+            "raster_time_sample_correlation_milli\n");
+        g_profileTileRasterDiagnosticsEnabled =
+            vk_enhanced_set_tile_raster_profile_for_benchmark(1) != 0;
+    }
+    if (!g_profileTileRasterDiagnosticsEnabled) {
+        if (g_profileTileRasterMeta) {
+            fclose(g_profileTileRasterMeta);
+            g_profileTileRasterMeta = nullptr;
+        }
+        logPrint("[profile] per-tile raster timing diagnostics unavailable\n");
+    }
     g_presentIndex = 0;
+    g_profileTileRasterLastFrame = 0;
     vk_enhanced_set_stats_enabled(1);
     g_profileWorkerDiagnosticsEnabled =
         vk_enhanced_set_worker_diagnostics_for_benchmark(1) != 0;
@@ -568,6 +592,14 @@ void diagSetPresentedWhitePaletteReadback(uint32_t modpos) {
 void recClose() {
 #if defined(VOODKA_REFERENCE_BUILD)
     vk_enhanced_set_stats_enabled(0);
+    if (g_profileTileRasterDiagnosticsEnabled) {
+        vk_enhanced_set_tile_raster_profile_for_benchmark(0);
+        g_profileTileRasterDiagnosticsEnabled = false;
+    }
+    if (g_profileTileRasterMeta) {
+        fclose(g_profileTileRasterMeta);
+        g_profileTileRasterMeta = nullptr;
+    }
     if (g_profileWorkerDiagnosticsEnabled) {
         vk_enhanced_set_worker_diagnostics_for_benchmark(0);
         g_profileWorkerDiagnosticsEnabled = false;
@@ -818,6 +850,31 @@ static void recPush(const uint8_t* frame, uint64_t presentationNs) {
         };
         writeMetadata(g_recMeta);
         writeMetadata(g_profileMeta);
+        if (g_profileTileRasterDiagnosticsEnabled && g_profileTileRasterMeta) {
+            VoodkaEnhancedTileRasterProfileV1 tileRasterProfile{};
+            if (vk_enhanced_get_last_tile_raster_profile_v1(
+                    &tileRasterProfile) &&
+                tileRasterProfile.frame_id == stats.frame_id &&
+                tileRasterProfile.frame_id != g_profileTileRasterLastFrame) {
+                std::fprintf(g_profileTileRasterMeta,
+                    "%llu,%llu,%u,%u,%u,%llu,%llu,%llu,%llu,%llu,%llu,"
+                    "%llu,%llu,%llu,%d\n",
+                    static_cast<unsigned long long>(presentIndex),
+                    static_cast<unsigned long long>(tileRasterProfile.frame_id),
+                    modpos, tileRasterProfile.tiles_x, tileRasterProfile.tiles_y,
+                    static_cast<unsigned long long>(tileRasterProfile.tile_count),
+                    static_cast<unsigned long long>(tileRasterProfile.raster_ns_sum),
+                    static_cast<unsigned long long>(tileRasterProfile.raster_ns_min),
+                    static_cast<unsigned long long>(tileRasterProfile.raster_ns_mean),
+                    static_cast<unsigned long long>(tileRasterProfile.raster_ns_stddev),
+                    static_cast<unsigned long long>(tileRasterProfile.raster_ns_max),
+                    static_cast<unsigned long long>(tileRasterProfile.shaded_samples_mean),
+                    static_cast<unsigned long long>(tileRasterProfile.shaded_samples_stddev),
+                    static_cast<unsigned long long>(tileRasterProfile.shaded_samples_max),
+                    tileRasterProfile.raster_time_sample_correlation_milli);
+                g_profileTileRasterLastFrame = tileRasterProfile.frame_id;
+            }
+        }
         if (g_profileWorkerDiagnosticsEnabled)
             vk_enhanced_reset_worker_diagnostics_for_benchmark();
         if (g_recStopAfterLast && modpos >= g_recModPosLast)

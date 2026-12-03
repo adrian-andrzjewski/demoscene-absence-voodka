@@ -96,6 +96,12 @@ The current binary also completed a full paced P2 exact-control playback
 smoke with 3,402 lit frames, no fallbacks or audio underruns, and inspected
 moving 3D captures; see [§12.145](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12145-p2-playback-smoke-after-paired-ggx-integration-2026-12-03).
 
+Per-frame P2 tile-cost profiling now reports raster-time and shaded-sample
+distribution summaries alongside stage metrics. Three profiled runs and three
+same-binary unprofiled controls still show host-sensitive p99 timing; the
+measurements did not justify changing the tile scheduler. See
+[§12.155](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12155-p2-per-frame-tile-raster-cost-diagnostics-2026-12-03).
+
 Generated evidence paths in older reports describe local run outputs and may
 not be present in a later checkout. Check the path before relying on a capture;
 the recorded test and benchmark results remain in the report text.

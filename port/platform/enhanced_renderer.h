@@ -766,6 +766,28 @@ typedef struct VoodkaEnhancedTileWorkProfileV1 {
     uint64_t coarse_rejected_coverage_samples;
 } VoodkaEnhancedTileWorkProfileV1;
 
+/* Optional per-frame distribution summary of tile raster cost. This is
+ * populated only by explicit Reference benchmark profiling or tests. Times
+ * sum each tile's worker elapsed interval; they are not stage wall time. */
+typedef struct VoodkaEnhancedTileRasterProfileV1 {
+    uint32_t struct_size;
+    uint32_t version;
+    uint64_t frame_id;
+    uint32_t tiles_x;
+    uint32_t tiles_y;
+    uint64_t tile_count;
+    uint64_t raster_ns_sum;
+    uint64_t raster_ns_min;
+    uint64_t raster_ns_mean;
+    uint64_t raster_ns_stddev;
+    uint64_t raster_ns_max;
+    uint64_t shaded_samples_mean;
+    uint64_t shaded_samples_stddev;
+    uint64_t shaded_samples_max;
+    int32_t raster_time_sample_correlation_milli;
+    uint32_t reserved;
+} VoodkaEnhancedTileRasterProfileV1;
+
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
     defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 typedef struct VoodkaEnhancedEwaStatsV1 {
@@ -888,6 +910,16 @@ void vk_enhanced_reset_worker_diagnostics_for_benchmark(void);
 uint32_t vk_enhanced_get_worker_diagnostics_for_benchmark(
     uint64_t* task_counts, uint64_t* cpu_time_100ns,
     uint64_t* wall_time_100ns, uint64_t* cpu_cycles, uint32_t capacity);
+#endif
+#if defined(VOODKA_REFERENCE_BUILD) || \
+    defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+uint32_t vk_enhanced_get_last_tile_raster_profile_v1(
+    VoodkaEnhancedTileRasterProfileV1* profile);
+#endif
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+int vk_enhanced_set_tile_raster_profile_for_benchmark(int enabled);
 #endif
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 void vk_enhanced_test_fail_next_worker_start(void);
@@ -1437,6 +1469,7 @@ static_assert(sizeof(VoodkaEnhancedRendererStats) == 80);
 static_assert(sizeof(VoodkaEnhancedDepthStatsV1) == 64);
 static_assert(sizeof(VoodkaEnhancedGeometryProfileV1) == 168);
 static_assert(sizeof(VoodkaEnhancedTileWorkProfileV1) == 128);
+static_assert(sizeof(VoodkaEnhancedTileRasterProfileV1) == 104);
 #endif
 
 #endif
