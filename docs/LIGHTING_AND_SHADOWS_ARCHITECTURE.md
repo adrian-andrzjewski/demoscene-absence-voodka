@@ -5622,3 +5622,24 @@ path. Human visual review and adaptive-quality direct-readback comparisons
 remain open. Captures and replay outputs remain under
 `port/build/lighting_p3_surface_reuse_workers1_adaptive_r1_20261203/` through
 `r3` and `port/build/lighting_p3_surface_reuse_replay_20261203/`.
+
+### 12.120 Repository cleanup and final validation (2026-12-03)
+
+The cleanup audit found no untracked files outside the ignored `port/build/`
+tree. That tree contains the current Release build and the captures, replay
+outputs, and benchmark reports cited by this record, so it was retained. The
+only disposable cache created by validation,
+`port/tools/validate/__pycache__/`, was removed. No tracked source, archive,
+asset, fixture, or reference material was deleted, and the exact DOS-compatible
+renderer remains unchanged.
+
+A fresh `.\port\build.ps1 -Config Release -Test -TestSuite All` completed
+successfully: all 204 registered tests were reached, 202 passed, zero failed,
+and two were skipped for documented host/input limitations. The AVX2-specific
+portion of `cpu_renderer.crosscheck` was unavailable on this CPU; `pal.repro`
+requires absent archival P3/P4/P8 OMF inputs. All 88 Integration-labeled checks
+passed, including enhanced and Reference assembly rendering for P1-P8. The
+result does not close the documented one-worker P3 entry and timing gates,
+scene-art review, historical image comparison, cross-CPU qualification, or
+endpoint-audible synchronization. `git diff --check` passed after the docs
+update.
