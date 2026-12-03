@@ -29,7 +29,7 @@
 
 **Latest P3 32 W/sr paced playback:** Three two-worker fixed-quality runs on the final Release binary reached `0x0C02..0x0D3E`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, or audio underruns. Median presentation p99 was 16.779 ms and new-renderer p99 was 18.124 ms; two of three runs exceeded 16.667 ms, so the frame-time gate remains open (§12.129).
 
-**Latest P3 camera-light tuning:** The enhanced P3 profile is 32 W/sr, selected from a controlled 16/32/64 W/sr replay at `0x0D10` using one frozen exact timeline and per-read ModPos trace. Against the same exact D3D readback, mean per-pixel max-channel differences were 2.77/4.72/8.17 bytes and pixels with any channel at 254+ were 48,064/53,904/70,704. All candidate indexed frame/palette streams matched exact. The 32 W/sr profile adds a measured response with a smaller near-clipped-pixel increase than 64 W/sr. This is a technical tuning decision, not scene-art approval; exact rendering is unchanged (§12.128).
+**Latest P3 camera-light tuning and phase review:** The enhanced P3 profile is 32 W/sr, selected from a controlled 16/32/64 W/sr replay at `0x0D10` using one frozen exact timeline and per-read ModPos trace. Against the same exact D3D readback, mean per-pixel max-channel differences were 2.77/4.72/8.17 bytes and pixels with any channel at 254+ were 48,064/53,904/70,704. Eight current-build exact/camera D3D checkpoint pairs now cover `0x0C02`, `0x0C1E`, `0x0C37`, `0x0C3D`, `0x0D10`, `0x0D20`, `0x0D2E`, and `0x0D3E`, replayed from the same frozen source trace; the last two are byte-identical at presented D3D output. The 32 W/sr profile adds a measured response with a smaller near-clipped-pixel increase than 64 W/sr. This is a technical tuning and broader visual-evidence update, not scene-art approval; exact rendering is unchanged (§§12.128–12.130).
 
 **Latest P3 worker-scaling follow-up:** The default worker policy selected eight workers on a Ryzen 5 3600. Three paced P3 runs completed `0x0C02..0x0D3E`, matched exact-control metadata/audio endpoints, and had zero fallbacks or underruns. Median presentation p50/p95/p99 was 14.263/14.615/15.155 ms; median new-renderer p99 was 15.174 ms (§12.111). A later three-run fixed-quality, two-worker repeat also completed `0x0C02..0x0D3E` with matching exact-control metadata/audio endpoints and no gaps, fallback, or underruns; its median presentation/new-renderer p99 was 14.944/14.979 ms (§12.127). These results qualify those settings for this P3 workload on this CPU only.
 
@@ -1189,12 +1189,12 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 |---|---|---|
 | L0-L3 — baselines, source/material audit, contracts, and scalar oracles | **Done** | Acceptance evidence is recorded in the dependency-ordered checklist in §11. |
 | L4-L14 — enhanced lighting, visibility, shadows, materials, indirect light, temporal pilot, and quality control | **Done for the documented synthetic/reference scope** | Each item has its own acceptance evidence in §11. Production-scene and target-class qualification is tracked under L15 and is not implied by these completed items. |
-| L15a — camera-source lighting profiles for supported 3D scenes | **P1/P2/P3/P4/P5/P8 implemented; P3 broad visual validation in progress** | P1/P2/P3/P4/P5/P8 activate the enhanced camera-source profile; P6/P7 remain indexed 2D effects. Seven P3 geometry checkpoints have final D3D readbacks from the historical 16 W/sr profile; the current 32 W/sr profile has a full aligned event replay, selected D3D readback, and three paced two-worker playback runs reaching the exact endpoint (§§12.128–12.129). The forced transition in the earlier seven-checkpoint set is exact-equal. Full-phase review, scene-art approval, and historical comparison remain open. |
+| L15a — camera-source lighting profiles for supported 3D scenes | **P1/P2/P3/P4/P5/P8 implemented; P3 broad visual validation in progress** | P1/P2/P3/P4/P5/P8 activate the enhanced camera-source profile; P6/P7 remain indexed 2D effects. The current 32 W/sr P3 profile has a full aligned event replay and eight exact/camera D3D checkpoint pairs from one frozen trace, plus three paced two-worker playback runs reaching the exact endpoint (§§12.128–12.130). Geometry remains present throughout; `0x0D2E` and `0x0D3E` are byte-identical at final D3D output. Human scene-art approval and historical comparison remain open. |
 | L15b — P3 indexed screen-roll response history | **Diffuse history implemented; selected D3D checkpoints validated** | The bounded palette-recomposable history is integrated and the exact/classic path retains no-op callbacks (§§12.80, 12.106; `7de45d2`, `ecf5b3f`). Current history stores base-independent response as float32 and diffuse palette-albedo response as binary16; the 320x200, 32-slot preflight is 38,917,056 bytes (37.11 MiB). The full 931-record indexed stream remains byte-identical (section 12.101); broad-phase final-D3D review, art approval, and sustained performance remain open. |
 | L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Current exact and camera-source D3D target readbacks cover five P3 entry/motion/late-phase checkpoints (§12.94); P3/P4 all-white palette frames are recorded in §§12.83-12.84 (`807bb9c`, `9e33247`). These checks explain selected white captures; they do not sign off non-flash scene art or every palette phase. |
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three 16 W/sr paced P3 camera-source runs reached the pinned `0x0D3E` boundary and matched same-host exact-control metadata/audio endpoints, with zero underruns and fallbacks (§12.107); the current 32 W/sr profile has three paced two-worker runs through `0x0D3E`, matching exact-control metadata/audio endpoints with zero underruns and fallbacks (§12.129). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
-| L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200, P2 at 0x073E, 0x0900, and 0x0B3F, P3 at seven geometry phases and one forced transition, P4 at 0x0E18, P5 at 0x1620, 0x1A00, and 0x1B3F, and P8 at 0x2600. P3 also has full-range same-run event-trace equality and a byte-identical natural white-palette endpoint (§12.107). Full-scene art approval, broader P2/P3/P4/P5 phase review, and historical comparison remain open (sections 12.99-12.107). |
+| L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200, P2 at 0x073E, 0x0900, and 0x0B3F, P3 at eight current 32 W/sr checkpoints from 0x0C02 through 0x0D3E, P4 at 0x0E18, P5 at 0x1620, 0x1A00, and 0x1B3F, and P8 at 0x2600. The P3 final two transition checkpoints are exact-equal; measured per-phase differences are documented with the paired contact sheet (§12.130). Broad P2/P4/P5 phase review, full-scene art approval, and historical comparisons remain open (§§12.99-12.107). |
 | L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.129. Three paced P3 runs at the historical 16 W/sr profile and four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms. Three post-prewarm automatic-worker runs selected eight workers and measured median presentation p99 15.155 ms and renderer p99 15.174 ms; all completed the P3 window with matching exact metadata/audio endpoints. Three later two-worker fixed runs also began at exact entry `0x0C02` and reached `0x0D3E`; their median presentation/new-renderer p99 was 14.944/14.979 ms (§12.127). The latest three-run series on the final Release binary measured median presentation p99 16.779 ms and new-renderer p99 18.124 ms, with two of three samples over 16.667 ms (§12.129). Other CPU classes, adaptive quality, and repeated cross-scene performance remain unqualified. The latest one-worker adaptive runs after the pre-roll change all began at `0x0C02`, reached `0x0D3E`, and matched exact metadata/audio endpoints with zero underruns and fallbacks; initialization measured 7.979–11.848 ms, versus the earlier single-run 449.991 ms measurement. Their presentation p99 values were 16.750/24.222/15.629 ms (median 16.750 ms), so the 16.667 ms target and sustained-performance gate remain open. Adaptive lighting evaluations per active frame fell 35.6%, but no repeatable steady-state frame-time pass was established. The tone-map table reduced median P3 resolve p99 from 3.705 to 3.329 ms over three runs. A 4×4 adaptive grouping experiment increased median active-frame evaluations 2.6%, reduced reused samples 9.3%, and failed consistent p99 and startup gates, so it was reverted. The adaptive surface-reuse follow-up reduced the three-run median presentation p99 to 16.633 ms and renderer p99 to 17.053 ms, but its run ranges overlapped the prior set and one run still exceeded budget. A four-run P2 worker crossover (6/8/8/6) reached the full window with exact metadata/audio matches, zero underruns and fallbacks; p99 results varied too much to change policy (§12.125). Repeated runs on representative CPU classes remain required. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. P3 entry is qualified for fixed one-, two-, four-, and automatic-worker runs on this host; adaptive timing and broader scene/CPU qualification remain open. |
 
 **L15 performance follow-up (2026-12-03):** The three two-worker fixed P3
@@ -5953,3 +5953,45 @@ The current profile is playback/audio-qualified on this host and worker setting,
 but other CPU classes, adaptive quality, and other scenes remain unqualified.
 Run captures and reports are retained in the corresponding ignored
 `port/build/lighting_p3_*workers2_fixed_r*_20261203/` directories.
+
+### 12.130 Current P3 32 W/sr paired phase readbacks (2026-12-03)
+
+Eight final-output D3D readbacks were captured from the current Release
+Reference binary (`c6e7f81be26216239fa7bb9ec14f0dd21fce5b859c907745659e5e6aa49d72dc`).
+Each exact and camera-source run replayed the same frozen P3 timeline and
+per-read ModPos trace. Every replay consumed all 2,498 ModPos reads and 931
+presentations, reported zero presentation-metadata mismatches and zero
+fallback frames, and produced the same indexed frame/palette stream hash
+`2d3b0e90390c7c9afa6ab5d7f70e97d4b814c480c30d6f725e92554cccbb7530`.
+Presented targets are 1280x800 RGBA8. These controls remove timeline drift as
+an explanation for the visual differences.
+
+| ModPos | Mean per-pixel maximum RGB delta | Maximum RGB delta | Pixels >16/255 | Exact and camera D3D readback SHA-256 equal |
+|---|---:|---:|---:|---|
+| `0x0C02` | 3.680281/255 | 32/255 | 123,024 | No |
+| `0x0C1E` | 1.770812/255 | 51/255 | 52,736 | No |
+| `0x0C37` | 3.048344/255 | 38/255 | 76,112 | No |
+| `0x0C3D` | 2.740766/255 | 38/255 | 69,264 | No |
+| `0x0D10` | 4.717656/255 | 37/255 | 152,256 | No |
+| `0x0D20` | 2.315750/255 | 47/255 | 67,760 | No |
+| `0x0D2E` | 0/255 | 0/255 | 0 | Yes |
+| `0x0D3E` | 0/255 | 0/255 | 0 | Yes |
+
+The paired contact sheet shows that the torus, gear, and tunnel remain visible
+through the sampled animation; the camera-source response is localized over
+that geometry. `0x0D2E` is a forced palette transition and `0x0D3E` is a
+natural late endpoint; both final D3D targets are byte-identical to exact
+output. The captures therefore address the previous concern that the enhanced
+P3 view might lose its 3D scene, while not replacing human art review or a
+historical full-scene image comparison.
+
+![Paired exact and camera-source P3 32 W/sr D3D readbacks at eight phases](lighting-shadow-captures/P3-camera-light-32W-phase-review-2026-12-03.png)
+
+The frozen-trace validator accepts `-Renderer exact` or `-Renderer enhanced`;
+the enhanced default adds the camera-source profile options. Phase captures
+and raw targets remain generated evidence under ignored `port/build/` and are
+reproducible with the checked-in validator and the frozen trace. The contact
+sheet and per-phase measurements are the compact committed review artifact.
+The final Release build and complete Unit suite were rerun after these changes:
+107 tests passed and the AVX2-specific `cpu_renderer.crosscheck` was skipped
+because AVX2 is unavailable on the validation host.

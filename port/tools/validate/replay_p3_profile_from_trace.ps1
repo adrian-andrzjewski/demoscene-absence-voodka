@@ -8,6 +8,8 @@ param(
     [string]$TraceDirectory,
     [ValidateRange(1, 8)]
     [int]$Workers = 2,
+    [ValidateSet("exact", "enhanced")]
+    [string]$Renderer = "enhanced",
     [ValidateRange(60, 600)]
     [int]$TimeoutSeconds = 240,
     [ValidateRange(0, 65535)]
@@ -43,19 +45,25 @@ $arguments = @(
     "--record-through-modpos=0x0D40",
     "--record-exit-through-modpos",
     "--auto-close-ms=$($TimeoutSeconds * 1000)",
-    "--renderer=enhanced",
+    "--renderer=$Renderer",
     "--timeline-replay", (Join-Path $TraceDirectory "timeline.txt"),
     "--timeline-replay-fast",
     "--timeline-replay-modpos-reads", (Join-Path $TraceDirectory "modpos-reads.txt"),
-    "--timeline", (Join-Path $OutputDirectory "timeline.txt"),
-    "--enhanced-scale=1",
-    "--enhanced-depth=on",
-    "--enhanced-filter=bilinear",
-    "--enhanced-color-space=linear",
-    "--enhanced-output=rgba",
-    "--enhanced-quality=fixed",
-    "--enhanced-workers=$Workers",
-    "--lighting-profile=camera-source-preview",
+    "--timeline", (Join-Path $OutputDirectory "timeline.txt")
+)
+if ($Renderer -eq "enhanced") {
+    $arguments += @(
+        "--enhanced-scale=1",
+        "--enhanced-depth=on",
+        "--enhanced-filter=bilinear",
+        "--enhanced-color-space=linear",
+        "--enhanced-output=rgba",
+        "--enhanced-quality=fixed",
+        "--enhanced-workers=$Workers",
+        "--lighting-profile=camera-source-preview"
+    )
+}
+$arguments += @(
     ("--diag-readback-modpos=0x{0:X4}" -f $PresentedReadbackModPos),
     "--diag", $OutputDirectory,
     "--record", $OutputDirectory
@@ -74,9 +82,10 @@ if ($process.ExitCode -ne 0) { throw "Profile replay exited $($process.ExitCode)
 
 $logPath = Join-Path (Split-Path -Parent $Executable) "voodka.log"
 $log = Get-Content -LiteralPath $logPath -Raw
-if ($log -notmatch '\[app\] renderer=enhanced' -or
-    $log -notmatch '\[lighting\] profile=camera-source-preview') {
-    throw "Profile replay did not select the enhanced camera-source renderer"
+if ($log -notmatch (('\[app\] renderer={0}' -f [regex]::Escape($Renderer))) -or
+    ($Renderer -eq "enhanced" -and
+        $log -notmatch '\[lighting\] profile=camera-source-preview')) {
+    throw "Profile replay did not select renderer mode $Renderer"
 }
 if ($log -notmatch '\[timeline\] ModPos read replay consumed=([0-9]+) expected=([0-9]+) overruns=0 valid=1') {
     throw "Profile replay did not consume the captured ModPos trace"
@@ -125,6 +134,7 @@ if (-not (Test-Path -LiteralPath $readbackPath -PathType Leaf) -or
 
 $summary = [ordered]@{
     executable_sha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
+    renderer = $Renderer
     trace_read_count = $expected
     presentations = $profileRows.Count
     presentation_metadata_mismatches = $mismatches
