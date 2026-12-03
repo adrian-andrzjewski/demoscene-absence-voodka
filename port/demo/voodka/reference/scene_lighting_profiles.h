@@ -26,10 +26,16 @@ inline constexpr float kP3CameraGeometryLightIntensityWattsPerSteradianV1 =
     32.0f;
 inline constexpr float kCameraGeometryAmbientIrradianceWattsPerSquareMeterV1 =
     2.0f;
-/* P1's late indexed palette has very low linear luminance. This exposure
- * compensates for that authored range while leaving the camera emitter and
- * its radiometry unchanged. */
+/* P1's late indexed palette has very low linear luminance. Its exposure and
+ * palette-calibrated ambient fill target the display-oriented bronze palette;
+ * the camera emitter and its radiometry remain scene-independent. */
 inline constexpr float kP1CameraGeometryExposureScaleV1 = 1.8f;
+inline constexpr float kP1CameraGeometryAmbientIrradianceWattsPerSquareMeterV1 =
+    3.0f;
+inline constexpr std::array<float, 3> kP1CameraGeometryAmbientColorLinearV1{
+    0.60f, 0.96f, 0.75f};
+inline constexpr std::array<float, 3> kCameraGeometryAmbientColorLinearV1{
+    0.68f, 0.78f, 1.0f};
 inline constexpr float kP3CameraGeometryAmbientIrradianceWattsPerSquareMeterV1 =
     0.15f;
 

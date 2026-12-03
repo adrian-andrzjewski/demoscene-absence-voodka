@@ -1842,11 +1842,32 @@ bool testP2ProductionLightingProfileRouting() {
                                 : sceneLightingProfile::
                                       kCameraGeometryLightIntensityWattsPerSteradianV1) &&
                        frame.lights[0].radiometric_value ==
-                           (cameraScenes[scene] == VK_RENDER_SCENE_P3
-                                ? sceneLightingProfile::
-                                      kP3CameraGeometryAmbientIrradianceWattsPerSquareMeterV1
-                                : sceneLightingProfile::
-                                      kCameraGeometryAmbientIrradianceWattsPerSquareMeterV1) &&
+                            (cameraScenes[scene] == VK_RENDER_SCENE_P1
+                                 ? sceneLightingProfile::
+                                       kP1CameraGeometryAmbientIrradianceWattsPerSquareMeterV1
+                             : cameraScenes[scene] == VK_RENDER_SCENE_P3
+                                 ? sceneLightingProfile::
+                                       kP3CameraGeometryAmbientIrradianceWattsPerSquareMeterV1
+                                 : sceneLightingProfile::
+                                       kCameraGeometryAmbientIrradianceWattsPerSquareMeterV1) &&
+                        frame.lights[0].color_linear_rgb[0] ==
+                            (cameraScenes[scene] == VK_RENDER_SCENE_P1
+                                 ? sceneLightingProfile::
+                                       kP1CameraGeometryAmbientColorLinearV1[0]
+                                 : sceneLightingProfile::
+                                       kCameraGeometryAmbientColorLinearV1[0]) &&
+                        frame.lights[0].color_linear_rgb[1] ==
+                            (cameraScenes[scene] == VK_RENDER_SCENE_P1
+                                 ? sceneLightingProfile::
+                                       kP1CameraGeometryAmbientColorLinearV1[1]
+                                 : sceneLightingProfile::
+                                       kCameraGeometryAmbientColorLinearV1[1]) &&
+                        frame.lights[0].color_linear_rgb[2] ==
+                            (cameraScenes[scene] == VK_RENDER_SCENE_P1
+                                 ? sceneLightingProfile::
+                                       kP1CameraGeometryAmbientColorLinearV1[2]
+                                 : sceneLightingProfile::
+                                       kCameraGeometryAmbientColorLinearV1[2]) &&
                        frame.materials[0].metallic_factor == 0.0f &&
                        frame.materials[0].base_color_linear_rgba[0] == 1.0f &&
                        frame.materials[0].base_color_linear_rgba[1] == 1.0f &&
@@ -2623,6 +2644,7 @@ bool testP2ProductionLightingProfileRouting() {
             uint8_t expectedRedGeometrySrgb = 0;
             cameraForegroundMatchesSceneLinearBlend &= redPaneRadianceRead &&
                 redPaneLightingRadiance.valid == 1 &&
+                redGeometryToneMapped &&
                 lighting::encodeSrgb8Reference(
                     redCompositedDisplayLinear, expectedRedGeometrySrgb) ==
                     lighting::MathResult::Success &&

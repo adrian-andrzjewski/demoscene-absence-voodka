@@ -7684,3 +7684,37 @@ Reference executable hash remains
 the P1 replay and D3D readback evidence above. This validates the current
 repository suite and binary; it does not close visual approval, endpoint-
 audible synchronization, or representative-CPU performance qualification.
+
+### 12.183 P1 legacy palette look match (2026-12-03)
+
+P1 camera-source geometry now uses a scene-specific palette-calibrated ambient preview: linear
+color `(0.60, 0.96, 0.75)` at `3.0 W/m²`. The camera point light, exposure,
+pane span mask, 40% linear-light pane blend, reveal, indexed output, and exact
+renderer are unchanged. This tunes the enhanced ring toward the authored
+bronze palette while retaining camera-space lighting and per-pixel shading.
+The warm-fill values are an artist calibration; the archival content has no
+physical radiometry.
+
+The current Release Unit run passed 107/107 tests; the subsequent full Release
+All suite passed 204/204 with two documented skips: `cpu_renderer.crosscheck`
+(AVX2 unavailable) and `pal.repro` (archival P3/P4/P8 OMF inputs absent). A
+fresh exact P1 capture and current-binary camera-source event replay used four
+workers and matched all 1,907 presentations and 5,064 ModPos reads. Exact capture/replay
+bytes matched, palette and presentation sequence mismatches were zero, and all
+1,453 lit frames completed without renderer fallback. At the aligned post-flash
+frame `0x033E`, the indexed-resolved exact/camera pair measured RGB MAE
+`6.87/255` overall and `9.69/255` across the ring ROI. The separately captured
+previous P1 preview measured `8.91/255` overall; because that is not a same-input
+A/B run, it is not evidence that the new fill alone caused the lower error.
+
+| Exact P1 at `0x033E` | Enhanced P1 at `0x033E` |
+|---|---|
+| ![Exact P1 legacy-look sample](lighting-shadow-captures/P1-legacy-look-match-exact-033E-2026-12-03.png) | ![Enhanced P1 legacy-look sample](lighting-shadow-captures/P1-legacy-look-match-camera-source-033E-2026-12-03.png) |
+
+The selected 1280x800 presented readback at `0x0200` was captured with SHA-256
+`16fb869b138ca75922a1963f5d4bed64fa76796cacc14ae183562114e3383fed`. The
+full-run executable SHA-256 is
+`b392b26ec7d24b99eba4b5018e9fa54c9cb8e4b9bcc1b6dc4ba266db73009987`. These
+checks validate the current profile and timeline route; human art approval,
+controlled same-input visual A/B, endpoint-audible sync, and sustained frame
+time qualification remain open L15 gates.

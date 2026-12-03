@@ -58,8 +58,6 @@ constexpr uint64_t kCameraGeometryStableIdBase = 0x43414d0000000000ull;
  * both its view vector and its point-light source are anchored here. */
 constexpr std::array<float, 3> kCameraGeometryCameraPositionWorldMeters{
     0.0f, 0.0f, 0.0f};
-constexpr std::array<float, 3> kCameraGeometryAmbientColorLinear{
-    0.68f, 0.78f, 1.0f};
 constexpr std::array<float, 3> kCameraGeometryLightColorLinear{
     1.0f, 0.9f, 0.74f};
 
@@ -254,12 +252,17 @@ bool buildCameraGeometrySourcePreviewFrameV1(
     ambient.stable_id = kCameraGeometryStableIdBase +
                         static_cast<uint64_t>(sceneId) * 256u + 0x80u;
     ambient.revision = 1;
-    std::copy(kCameraGeometryAmbientColorLinear.begin(),
-              kCameraGeometryAmbientColorLinear.end(),
+    const auto& ambientColor = sceneId == VK_RENDER_SCENE_P1
+        ? kP1CameraGeometryAmbientColorLinearV1
+        : kCameraGeometryAmbientColorLinearV1;
+    std::copy(ambientColor.begin(), ambientColor.end(),
               ambient.color_linear_rgb);
-    ambient.radiometric_value = sceneId == VK_RENDER_SCENE_P3
-        ? kP3CameraGeometryAmbientIrradianceWattsPerSquareMeterV1
-        : kCameraGeometryAmbientIrradianceWattsPerSquareMeterV1;
+    ambient.radiometric_value =
+        sceneId == VK_RENDER_SCENE_P1
+            ? kP1CameraGeometryAmbientIrradianceWattsPerSquareMeterV1
+        : sceneId == VK_RENDER_SCENE_P3
+            ? kP3CameraGeometryAmbientIrradianceWattsPerSquareMeterV1
+            : kCameraGeometryAmbientIrradianceWattsPerSquareMeterV1;
 
     VoodkaEnhancedLightingLightV1& cameraLight = output.lights[1];
     cameraLight.struct_size = sizeof(cameraLight);
