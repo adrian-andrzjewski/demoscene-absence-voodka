@@ -94,6 +94,10 @@ evidence is documented in
 [§12.146](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12146-pairedscalar-p2-adapter-fixture-benchmark-2026-12-03).
 The full P2 profile evidence is recorded in
 [§12.147](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12147-full-p2-pairedscalar-lighting-stage-profile-2026-12-03).
+Three current-binary P3 paired four-worker runs now pass the pinned playback
+and exact-control endpoint checks, with presentation and lit-renderer p99
+below 16.667 ms on the Ryzen 5 3600; this is a single-scene, single-CPU result.
+See [§12.148](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12148-current-binary-p3-paired-four-worker-playback-repeat-2026-12-03).
 The current binary also completed a full paced P2 exact-control playback
 smoke with 3,402 lit frames, no fallbacks or audio underruns, and inspected
 moving 3D captures; see [§12.145](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12145-p2-playback-smoke-after-paired-ggx-integration-2026-12-03).

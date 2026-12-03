@@ -7,6 +7,7 @@
 - **Current milestone:** L0-L14 are implemented in the opt-in enhanced/reference renderer; L15 scene integration is active. The enhanced renderer now defaults to the unified `camera-source-preview` profile when selected, routing all six 3D scenes through a camera-position point source: P1/P4/P8 camera-space meshes use flat geometric normals, P3 now carries smooth per-vertex camera-space normals, and P2/P5 world adapters use the current world camera coordinates. `--lighting-profile=disabled` preserves the previous unlit enhanced mode; exact and shipped classic rendering remain unchanged. Full live playback reached each pinned presentation endpoint for P1-P5 on one Ryzen 5 3600 host, with four workers, lit enhanced frames, zero renderer fallback, and zero audio underruns. In a paired P8 run, current exact and camera-source Reference modes both presented through `0x2706` and both audio timelines reached `0x2709`; this matches current exact-mode behavior but remains two rows short of the historical pinned presentation endpoint `0x2708`. The historical capture used a different audio backend, so exact production parity remains open. Same-run event-trace replay now reproduces every selected P1-P8 exact capture range byte-for-byte, while comparisons against historical full-scene baselines remain open. Three repeated full live P5 runs measured overall presentation p99 of 42.921–42.926 ms; the paired current exact control measured 42.917 ms. The repeated tail clusters on compatibility presentations, while in the latest repeated series, consecutive new-renderer frame p99 ranged from 15.277 to 21.460 ms. A co-aligned camera-light GGX specialization reduced median P2 raster-stage p99 by 6.1% across three runs, but did not establish a whole-frame improvement; see §12.28. No 60 Hz qualification is claimed. Visual sign-off, historical full-scene baseline comparisons, endpoint-audible synchronization, and target-class performance qualification remain incomplete. Temporal shadow-query reuse now passes its synthetic correctness and query-count gates for validated history; BRDF work remains per frame and no whole-frame timing gain is established.
 - **Latest worker-scaling evidence:** On one Ryzen 5 3600, P2 at eight workers had presentation p99 of 14.699–16.269 ms across three full runs; one and two workers were slower. P5 at eight workers still had scene-wide p99 of 42.919–42.936 ms, while new lit frames stayed at 14.416–14.447 ms p99 because 111 of 112 long gaps per run were compatibility presentations. These prior single-host measurements used the build/settings described in §12.29 and do not qualify other CPU classes.
 - **Latest current-binary P2/P5 repeats:** On one Ryzen 5 3600, P2 fixed-quality renderer p99 medians were 23.788 ms at four workers and 20.228 ms at eight workers; all six samples missed 16.667 ms. P5 four-worker new-renderer p99 median/max was 16.037/21.460 ms; overall presentation p99 near 42.9 ms was dominated by compatibility presentations. Every run matched same-host exact presentation/audio endpoints with zero gaps, renderer fallbacks, and audio underruns. See §12.140; no worker policy or 60 Hz qualification is claimed.
+- **Latest current-binary P3 repeat:** Three paired four-worker fixed-quality full-scene runs reached `0x0D3E`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, or underruns. Presentation p99 was 15.103–15.168 ms and lit-renderer p99 was 15.126–15.280 ms on the Ryzen 5 3600. All six p99 values were below 16.667 ms; this qualifies only this P3 profile and CPU. See §12.148.
 - **Latest adaptive P2 playback:** On the current Release executable, three paired full-scene runs used eight workers, scale 1, and live audio. The adaptive controller activated the lower-lighting-rate action for 368–639 frames per run. New-renderer p99 was 16.378, 16.431, and 17.822 ms, versus 21.924, 19.803, and 15.905 ms for the same-binary fixed-quality runs. Adaptive median p99 was 17.0% lower, but one of three samples still exceeded the 16.667 ms target. All runs reached `0x0B3F`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, and underruns. This is one CPU class; the adaptive result does not qualify sustained 60 Hz. See §12.141. Earlier scale-2 startup comparisons remain in §§12.31 and 12.36.
 - **Latest paired lighting-kernel result:** The allocation-free two-lane SSE2 co-aligned GGX evaluator passes 73,728 scalar-oracle math cases with maximum absolute error `1.42e-14`. It is now integrated behind material/light/feature eligibility gates, preserves byte-identical full-frame RGBA against the scalar P2 fixture at one and four workers, and lowers the paired fixture median at both worker counts. Three profiled full P2 paired/scalar runs show 26.9% lower median worker CPU nanoseconds per shaded sample and 14.1% lower median raster wall nanoseconds per shaded sample. Paced presentation p99 remains noisy and no whole-scene frame-time target is claimed. See §§12.143–12.147.
 - **Latest P2 lighting attribution:** At scale 1 with eight workers on one Release build, the matched unlit P2 run measured presentation p50/p95/p99 of 14.283/14.369/14.417 ms; the camera-source run measured 14.283/14.380/20.902 ms. All 39 over-target lit intervals came from new renderer frames; none came from compatibility presentations. Three follow-up camera-source runs after an exact co-aligned GGX simplification measured p99 20.670–20.824 ms. The repeated 38-triangle hot segment remains the frame-time bottleneck; no 60 Hz p99 claim is made. See §12.32.
@@ -6514,3 +6515,31 @@ The earlier unprofiled pair/scalar P2 captures are under
 timing-only runs under the corresponding `*_timing_r{2,3}_20261203/` paths.
 The profile-controlled feature remains **In Progress** pending stable whole-
 scene p95/p99 validation, broader visual approval, and target-class CPU tests.
+
+### 12.148 Current-binary P3 paired four-worker playback repeat (2026-12-03)
+
+After the Release All build and test at commit `5eaabef`, three full P3 runs
+used the same `VOODKA_REFERENCE.exe` (SHA-256
+`bb26243784914b5a038f3994aa9d791ca94e9f4514268726ce309c4f33078cb5`). Each
+run used `camera-source-preview`, paired GGX mode, fixed quality, scale 1, four
+workers, live audio, and the same-host exact-control validator. All started at
+`0x0C02`, reached the pinned `0x0D3E` endpoint, matched exact-control
+presentation metadata and audio terminal position, and reported zero frame-ID
+gaps, renderer fallback presentations, and audio underruns. Each had 775–783
+lit frames.
+
+| Run | Presentations | Lit frames | Presentation p50 / p95 / p99 | Lit-renderer p50 / p95 / p99 |
+|---|---:|---:|---|---|
+| 1 | 938 | 783 | 14.247 / 14.769 / 15.168 ms | 14.250 / 14.808 / 15.264 ms |
+| 2 | 931 | 776 | 14.246 / 14.738 / 15.103 ms | 14.257 / 14.787 / 15.126 ms |
+| 3 | 930 | 775 | 14.257 / 14.693 / 15.167 ms | 14.265 / 14.740 / 15.280 ms |
+
+All six presentation and lit-renderer p99 samples were below 16.667 ms. This
+is a repeatable P3 fixed-quality result for four workers on this Ryzen 5 3600;
+it does not qualify other worker counts, scenes, or CPU classes. The four
+inspected terminal captures show the lit tunnel ring and moving foreground
+object, with no static or all-white output. This is selected-frame technical
+evidence, not full P3 art approval or historical image parity. Broader phase
+review, endpoint-audible synchronization, other target CPUs, and full-scene
+historical comparisons remain L15 gates. Capture summaries and frames are
+retained under `port/build/lighting_l15_p3_current_pairmode_w4_r{1,2,3}_20261203/`.
