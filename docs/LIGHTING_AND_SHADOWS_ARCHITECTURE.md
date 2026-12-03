@@ -1222,6 +1222,13 @@ show the P4 faceted sphere and the P8 ship, ring, and planet in their active
 3D geometry phases. These checkpoints address the earlier static-image capture
 concern for those samples; they do not constitute full-scene art approval.
 
+**L15f P1 flash visual follow-up (2026-12-03):** The current-binary
+palette-hash-selected late flash at `0x033D` is now reviewed using the actual
+1280x800 presented D3D targets. Exact and camera-source images are both
+near-white; RGB MAE is 2.268, and the maximum channel difference is 8
+(§12.181). This verifies that phase for the current palette-derived pane
+compositor; broad flash-phase coverage and scene-art approval remain open.
+
 **L15g P1 palette-pane timing follow-up (2026-12-03):** Three same-host
 four-worker, scale-1, fixed-quality paced P1 runs on executable
 `74a7c8f9c828a3de5605c16292c39272726094b9b884b2fce80071a7a4021636` all
@@ -7628,28 +7635,39 @@ in this capture, and this one phase does not qualify every palette transition
 or provide full-scene art approval. The raw replay and D3D readback remain in
 `port/build/p1_glass_palette_late_20261203/`.
 
-### 12.180 Current P1 palette-derived pane at the late flash checkpoint (2026-12-03)
+### 12.180 P1 repeated ModPos during late flash (2026-12-03)
+
+A readback selected by ModPos `0x033D` alone captured an ordinary dark
+presentation, not the near-white late flash. P1 can present multiple frames
+at the same ModPos, so the ModPos selector does not uniquely identify this
+phase. Its D3D readback remains useful as a non-flash frame check, but is
+superseded for flash review by the palette-hash-selected result in §12.181.
+The current-binary capture and replay still aligned 1,907 presentations and
+5,058 ModPos reads, with zero sequence/palette mismatches, replay overruns, or
+renderer fallbacks. Its raw artifacts are under
+`port/build/p1_glass_palette_flash_20261203/`.
+
+### 12.181 Current P1 palette-hash-selected late flash (2026-12-03)
 
 The current Release Reference executable
 (`74a7c8f9c828a3de5605c16292c39272726094b9b884b2fce80071a7a4021636`) was
-replayed through P1 `0x033D`, the palette-hash-selected late flash checkpoint.
-The exact capture and replay matched byte-for-byte; all 1,907 presentations
-and 5,058 ModPos reads aligned in camera replay, with zero sequence, palette,
-or replay-overrun mismatches and zero renderer fallbacks. The replay has no
-uniform-palette presentations, so `0x033D` is the bright authored flash phase,
-not an all-white palette frame. Both 1280x800 presented D3D targets preserve
-the logo, ring/eye geometry, and red/blue cut bands. RGB MAE between exact and
-camera-source targets is 8.885; per-channel MAE is 11.661, 9.231, and 5.761.
-The exact and camera-source target hashes are respectively
-`ade7398f82d5b0a92a38b4a481e07a522991679b9b031a1a5daee58eef337914` and
-`72f112d430c607223a000b5e1334637a2f9fe332eb93fcd2d133fceb24e4bd0e`.
+replayed with D3D readback selected by the actual late-flash palette hash
+`0xf5eae5f634d97a8e`. Exact capture and replay matched byte-for-byte; all
+1,906 presentations and 5,058 ModPos reads aligned in camera replay, with zero
+sequence, palette-byte, or replay-overrun mismatches and zero renderer
+fallbacks. The selected exact and camera-source 1280x800 targets both show the
+near-white flash. RGB MAE is 2.268 (per-channel 2.376, 2.003, 2.426); maximum
+per-channel difference is 8, and no pixel differs by more than 16. The exact
+and camera-source raw target hashes are
+`c55a56b383f6701776bce113c7f201f6ddb49a9d6db4741a9f8d41d06620e71b` and
+`aaa9d06c7eb51c7ad40d963e6d2b85abba2204be8318eb7977e3512d6cb4ca49`.
 
-| Exact P1 presented late flash at `0x033D` | Enhanced P1 presented late flash at `0x033D` |
+| Exact P1 palette-hash-selected flash | Enhanced P1 palette-hash-selected flash |
 |---|---|
-| ![Exact P1 late flash D3D target](lighting-shadow-captures/P1-flash-presented-exact-033D-palette-2026-12-03.png) | ![Enhanced P1 late flash D3D target](lighting-shadow-captures/P1-flash-presented-camera-source-033D-palette-2026-12-03.png) |
+| ![Exact P1 late-flash D3D target](lighting-shadow-captures/P1-late-flash-hash-exact-2026-12-03.png) | ![Enhanced P1 late-flash D3D target](lighting-shadow-captures/P1-late-flash-hash-camera-source-2026-12-03.png) |
 
-This verifies the current pane compositor against one bright late-flash D3D
-frame. It does not replace the palette-hash-targeted transition test, qualify
-every flash phase, or constitute scene-art approval. Raw paired replay and
-readbacks are retained under
-`port/build/p1_glass_palette_flash_20261203/`.
+The current pane compositor therefore preserves this flash presentation's
+near-white appearance and matches the exact target within eight RGB levels.
+This verifies one hash-selected phase only; it does not qualify every flash
+state or constitute full-scene art approval. Capture and readback artifacts
+are retained under `port/build/p1_glass_palette_flashhash_20261203/`.
