@@ -1481,7 +1481,7 @@ public:
          * from the legacy indexed framebuffer. Preserve the exact indexed
          * comparison for every other enhanced route, while allowing this
          * explicitly selected P1/P3/P4/P8 profile to present its PBR result
-         * and composite queued legacy sprites over it. */
+         * before composing the submitted indexed effects and legacy sprites. */
         if (enhancedFrameReady_ && cameraGeometryLightingFrameId_ != 0) {
             enhancedFrameReady_ = false;
             const bool validPresentationInputs =
@@ -1491,8 +1491,8 @@ public:
                 rgbaOutput_.size() ==
                     static_cast<size_t>(kLogicalWidth) * kLogicalHeight * 4u &&
                 cacheCameraLightingBackground(indexedFrame, rowStride) &&
+                applyPendingIndexedSpanOverlays() &&
                 applyPendingLegacySprites()) {
-                pendingIndexedSpanCount_ = 0;
                 cameraGeometryLightingFrameId_ = 0;
                 rgbaFrameReady_ = true;
                 return VK_ENHANCED_PRESENTATION_GEOMETRY;
@@ -5348,6 +5348,65 @@ private:
         return true;
     }
 
+    bool applyPendingIndexedSpanOverlays() {
+        if (pendingIndexedSpanCount_ == 0) return true;
+        constexpr size_t logicalPixels =
+            static_cast<size_t>(kLogicalWidth) * kLogicalHeight;
+        if (indexedFallbackSnapshot_.size() != logicalPixels ||
+            !hasPresentPalette_ || rgbaOutput_.size() != logicalPixels * 4u)
+            return false;
+
+        if (indexedOverlayScratch_.size() != logicalPixels) {
+            FrameStoragePlan storage = currentFrameStoragePlan();
+            storage.indexedOverlayScratch = logicalPixels;
+            if (!frameStorageWithinBudget(storage)) return false;
+            std::vector<uint8_t> candidate;
+            try {
+                candidate.resize(logicalPixels);
+            } catch (...) {
+                return false;
+            }
+            storage.indexedOverlayScratch = candidate.capacity();
+            if (!frameStorageWithinBudget(storage)) return false;
+            indexedOverlayScratch_.swap(candidate);
+        }
+
+        std::copy(indexedFallbackSnapshot_.begin(),
+                  indexedFallbackSnapshot_.end(),
+                  indexedOverlayScratch_.begin());
+        const VoodkaLegacyIndexedSpanBatchV1 batch{
+            sizeof(VoodkaLegacyIndexedSpanBatchV1),
+            VOODKA_INDEXED_SPAN_BATCH_VERSION_1,
+            pendingIndexedSpans_.data(),
+            static_cast<uint32_t>(pendingIndexedSpanCount_), 0};
+        if (voodka::render::indexedSpanBatchScalarV1(
+                indexedOverlayScratch_.data(), logicalPixels, batch) !=
+            VOODKA_SPRITE_STATUS_DRAWN)
+            return false;
+
+        for (size_t spanIndex = 0;
+             spanIndex < pendingIndexedSpanCount_; ++spanIndex) {
+            const VoodkaLegacyIndexedSpanV1& span =
+                pendingIndexedSpans_[spanIndex];
+            const size_t spanEnd =
+                static_cast<size_t>(span.pixel_offset) + span.pixel_count;
+            for (size_t pixel = span.pixel_offset; pixel < spanEnd; ++pixel) {
+                const size_t paletteOffset =
+                    static_cast<size_t>(indexedOverlayScratch_[pixel]) * 3u;
+                const size_t outputOffset = pixel * 4u;
+                rgbaOutput_[outputOffset + 0] =
+                    presentPaletteRgb8_[paletteOffset + 0];
+                rgbaOutput_[outputOffset + 1] =
+                    presentPaletteRgb8_[paletteOffset + 1];
+                rgbaOutput_[outputOffset + 2] =
+                    presentPaletteRgb8_[paletteOffset + 2];
+                rgbaOutput_[outputOffset + 3] = 255;
+            }
+        }
+        pendingIndexedSpanCount_ = 0;
+        return true;
+    }
+
     bool restoreExactFallbackSnapshot(const uint8_t* indexedFrame,
                                       uint32_t rowStride,
                                       const uint8_t* paletteRgb6,
@@ -6819,6 +6878,7 @@ private:
         size_t tileStats = 0;
         size_t expectedIndexedOutput = 0;
         size_t indexedFallbackSnapshot = 0;
+        size_t indexedOverlayScratch = 0;
         size_t paletteFallbackWorkerContext = 0;
         size_t spriteLinearScratch = 0;
         size_t spriteDepthScratch = 0;
@@ -6880,6 +6940,7 @@ private:
             tileStats_.capacity(),
             expectedIndexedOutput_.capacity(),
             indexedFallbackSnapshot_.capacity(),
+            indexedOverlayScratch_.capacity(),
             sceneLightingProfile_ ==
                     VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW
                 ? sizeof(VoodkaRenderWorkerContext) : 0u,
@@ -6960,6 +7021,7 @@ private:
             {plan.tileStats, sizeof(TileRenderStats)},
             {plan.expectedIndexedOutput, sizeof(uint8_t)},
             {plan.indexedFallbackSnapshot, sizeof(uint8_t)},
+            {plan.indexedOverlayScratch, sizeof(uint8_t)},
             {plan.paletteFallbackWorkerContext, sizeof(uint8_t)},
             {plan.spriteLinearScratch, sizeof(VoodkaRgba16LinearPremultiplied)},
             {plan.spriteDepthScratch, sizeof(float)},
@@ -14554,6 +14616,7 @@ private:
     std::vector<uint8_t> rgbaOutput_;
     std::vector<uint8_t> expectedIndexedOutput_;
     std::vector<uint8_t> indexedFallbackSnapshot_;
+    std::vector<uint8_t> indexedOverlayScratch_;
     std::vector<VoodkaRgba16LinearPremultiplied> spriteLinearScratch_;
     std::vector<float> spriteDepthScratch_;
     std::array<PendingLegacySprite, kMaximumPendingLegacySprites>

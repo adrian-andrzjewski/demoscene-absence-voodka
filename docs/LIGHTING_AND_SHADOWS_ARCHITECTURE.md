@@ -6962,3 +6962,36 @@ repository cleanup and the clean build/test workflow, but is not a new visual
 approval, performance qualification, or closure of the open L15 synchronization
 and parity gates.
 
+### 12.161 L15 P1 camera-light 2D foreground composition (2026-12-03)
+
+Fixed the camera-source present order for P1's deferred indexed cut-band spans.
+The enhanced geometry is resolved first; the retained frame-start indexed
+snapshot is then copied into reusable, storage-budgeted scratch, the span batch
+is applied with the existing scalar indexed-span kernel, and only its covered
+pixels are palette-expanded over the lit RGBA image. Queued legacy logo sprites
+are still composited afterward. This keeps the exact indexed renderer and its
+direct framebuffer loops intact, uses no per-frame allocation after scratch is
+created, and leaves other presentation profiles unchanged.
+
+`enhanced_renderer.unit` now asserts the intended order with a synthetic
+camera-lit triangle and a foreground `ADD_OFFSET` span: the affected pixel must
+match the expanded indexed effect while adjacent geometry remains lit and the
+background retains its palette color. The test presents that frame before
+starting the next input frame, matching the actual frame lifetime. The Release
+Validation build and focused test passed. A rebuilt Release Reference playback
+then ran P1 through `0x0400` at fixed quality, scale 1, and four workers with
+live audio plus a same-host exact control. Both runs started at `0x0011` and
+matched their terminal metadata/audio position; camera-source playback reported
+1,452 lit frames, zero renderer fallbacks, zero renderer frame-ID gaps, and
+zero audio underruns. Presentation p99 was 16.168 ms and new-renderer p99 was
+16.272 ms on an AMD Ryzen 5 3600. These measurements validate this run only and
+do not establish a performance improvement or cross-CPU frame-time guarantee.
+
+The selected camera-source frame shows the keyed logo in front of the 3D ring:
+
+![P1 camera-source rendering with its 2D logo over the 3D ring](lighting-shadow-captures/P1-camera-overlay-order-2026-12-03.png)
+
+This closes the P1 foreground-composition defect for the camera-source path.
+Full-scene art approval, historical visual parity, broader CPU qualification,
+and endpoint-audible synchronization remain open L15 gates.
+
