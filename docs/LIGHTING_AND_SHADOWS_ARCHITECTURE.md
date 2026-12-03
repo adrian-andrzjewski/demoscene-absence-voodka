@@ -7336,3 +7336,42 @@ captures resolve the reported P1 brightness and palette appearance at the
 selected phases; broader P1 art review and full-scene timing qualification
 remain open. Replay artifacts are retained under
 `port/build/p1_exposure_18_{overlay_replay,flash_replay_rerun,flashhash_replay}_20261203/`.
+
+### 12.172 P1 glass-panel background compositing correction (2026-12-03)
+
+The enhanced renderer was applying the 50% red/blue cut-band blend even when
+the depth/light buffers had no current camera-rendered surface under a panel.
+That composited half of the authored palette color over the camera clear and
+made the large, empty panel regions look muddy. The compositor now uses the
+scene-linear 50% blend only where a current HDR geometry sample exists; where
+there is no enhanced surface, it presents the effect's palette color directly.
+This keeps the authored color over empty background while retaining the
+translucent panel over the lit P1 head/ring. The indexed exact path, source
+palette and logo ordering are unchanged.
+
+The renderer unit fixture now checks both paths: the covered geometry pixel
+matches the analytic 50% scene-linear HDR blend within one output byte, and a
+panel pixel without geometry retains its palette-resolved color within one
+byte. `.\port\build.ps1 -Config Release -Test` rebuilt the Release targets
+and passed 107/107 tests; `cpu_renderer.crosscheck` was skipped by the existing
+AVX2 feature gate. No performance gain is claimed from this visual correction.
+
+A fresh exact-capture/event-replay and camera-source replay used the patched
+Release Reference executable (`0e3df52e50b672effdd2297cb966a97990c7e53f5b24d320b2dded72123c8e4f`).
+All 1,907 presentations and 5,061 ModPos reads aligned; exact capture/replay
+was byte-identical, palette/sequence mismatches and replay overruns were zero,
+and the camera renderer reported 1,453 lit frames with zero fallbacks. Exact
+and camera D3D readbacks were selected at `0x0200`; their SHA-256 values are
+`4477c52c5efcbc16a70c96849c22e411ba6a54cb277fcc7704ea2473dfa77c5f` and
+`5e488dcfce21c964a70b41c6825c4853042b1e8a8d88e6efaaf230a6a74789cc`.
+
+| Exact P1 at `0x0200` | Camera-source P1 at `0x0200` after panel fix |
+|---|---|
+| ![Exact P1 glass panels](lighting-shadow-captures/P1-glass-panels-exact-0200-2026-12-03.png) | ![Camera-source P1 glass panels](lighting-shadow-captures/P1-glass-panels-camera-source-0200-2026-12-03.png) |
+
+The camera-source readback restores saturated panel colors in regions with no
+enhanced surface and retains the translucent mix where lit geometry lies
+behind the effect. This is a focused P1 checkpoint, not full-scene art approval
+or a new sustained-frame-time qualification. Raw paired replay and D3D
+readbacks are preserved under
+`port/build/p1_glass_panels_fix_20261203/`.

@@ -5520,7 +5520,6 @@ private:
 
         const uint32_t destinationOpacityQ16 =
             65535u - kCameraSourceIndexedEffectOpacityQ16;
-        const auto& srgbToLinear = srgbToLinearQ16();
         const auto& linearToSrgb =
             voodka::render::linearQ16ToSrgb8V1();
         for (size_t spanIndex = 0;
@@ -5560,17 +5559,13 @@ private:
                         rgbaOutput_[outputOffset + channel] =
                             workingComponentToSrgb(mappedQ16);
                     } else {
-                        const uint32_t destinationLinear = srgbToLinear[
-                            rgbaOutput_[outputOffset + channel]];
-                        const uint32_t compositeLinear =
-                            static_cast<uint32_t>(
-                                (static_cast<uint64_t>(overlayLinear) *
-                                     kCameraSourceIndexedEffectOpacityQ16 +
-                                 static_cast<uint64_t>(destinationLinear) *
-                                     destinationOpacityQ16 + 32767u) /
-                                65535u);
+                        /* The camera renderer has no surface to transmit
+                         * through at this pixel. Preserve the authored
+                         * indexed panel color instead of fading it over the
+                         * camera clear/background; translucency applies only
+                         * where current lit geometry supplies a destination. */
                         rgbaOutput_[outputOffset + channel] =
-                            linearToSrgb[compositeLinear];
+                            linearToSrgb[overlayLinear];
                     }
                 }
                 rgbaOutput_[outputOffset + 3] = 255;

@@ -2181,9 +2181,13 @@ bool testP2ProductionLightingProfileRouting() {
      * submitted. They must survive until presentation and composite over the
      * later lit geometry. */
     constexpr uint32_t overlayPixel = 100u * kWidth + 160u;
-    const std::array<VoodkaLegacyIndexedSpanV1, 2> cameraForegroundSpans{{
+    constexpr uint32_t cameraBackgroundOverlayPixel = 100u * kWidth + 10u;
+    const std::array<VoodkaLegacyIndexedSpanV1, 4> cameraForegroundSpans{{
         {overlayPixel, 1, VOODKA_INDEXED_SPAN_ADD_OFFSET, 80},
         {overlayPixel, 1, VOODKA_INDEXED_SPAN_SET,
+         static_cast<int32_t>(capturedOverlaySourceIndex + 80u)},
+        {cameraBackgroundOverlayPixel, 1, VOODKA_INDEXED_SPAN_ADD_OFFSET, 80},
+        {cameraBackgroundOverlayPixel, 1, VOODKA_INDEXED_SPAN_SET,
          static_cast<int32_t>(capturedOverlaySourceIndex + 80u)}}};
     const VoodkaLegacyIndexedSpanBatchV1 cameraForegroundBatch{
         sizeof(VoodkaLegacyIndexedSpanBatchV1),
@@ -2387,6 +2391,8 @@ bool testP2ProductionLightingProfileRouting() {
     bool cameraForegroundMatchesSceneLinearBlend =
         cameraSourceRgba.pixels != nullptr && cameraRadianceRead &&
         cameraLightingRadiance.valid == 1;
+    bool cameraPanelRetainsPaletteColorWithoutGeometry =
+        cameraSourceRgba.pixels != nullptr;
     std::array<uint8_t, 3> expectedSceneLinearForeground{};
     bool cameraSpriteOverlaysGeometry = cameraSourceRgba.pixels != nullptr;
     bool cameraEarlySpriteOverlaysGeometry =
@@ -2396,6 +2402,8 @@ bool testP2ProductionLightingProfileRouting() {
         const uint8_t* backgroundPixel = cameraSourceRgba.pixels;
         const uint8_t* foregroundPixel = cameraSourceRgba.pixels +
             static_cast<size_t>(overlayPixel) * 4u;
+        const uint8_t* backgroundPanelPixel = cameraSourceRgba.pixels +
+            static_cast<size_t>(cameraBackgroundOverlayPixel) * 4u;
         const uint8_t* spriteForegroundPixel = cameraSourceRgba.pixels +
             static_cast<size_t>(spriteOverlayPixel) * 4u;
         const uint8_t* earlySpritePixel = cameraSourceRgba.pixels +
@@ -2408,6 +2416,9 @@ bool testP2ProductionLightingProfileRouting() {
             cameraForegroundIsTranslucent &=
                 foregroundPixel[channel] != expectedForeground[channel] &&
                 foregroundPixel[channel] != expectedBackground[channel];
+            cameraPanelRetainsPaletteColorWithoutGeometry &=
+                std::abs(static_cast<int>(backgroundPanelPixel[channel]) -
+                         static_cast<int>(expectedForeground[channel])) <= 1;
             cameraSpriteOverlaysGeometry &=
                 spriteForegroundPixel[channel] ==
                     expectedSpriteForeground[channel];
@@ -2440,6 +2451,7 @@ bool testP2ProductionLightingProfileRouting() {
         cameraBackgroundMatches = false;
         cameraGeometryRemainsLit = false;
         cameraForegroundIsTranslucent = false;
+        cameraPanelRetainsPaletteColorWithoutGeometry = false;
         cameraForegroundMatchesSceneLinearBlend = false;
         cameraSpriteOverlaysGeometry = false;
         cameraEarlySpriteOverlaysGeometry = false;
@@ -2447,6 +2459,7 @@ bool testP2ProductionLightingProfileRouting() {
     if (!cameraBackgroundMatches || !cameraGeometryRemainsLit ||
         !cameraForegroundIsTranslucent || !cameraSpriteOverlaysGeometry ||
         !cameraEarlySpriteOverlaysGeometry ||
+        !cameraPanelRetainsPaletteColorWithoutGeometry ||
         !cameraForegroundMatchesSceneLinearBlend) {
         const uint8_t* foregroundPixel = cameraSourceRgba.pixels
             ? cameraSourceRgba.pixels + static_cast<size_t>(overlayPixel) * 4u
@@ -2456,10 +2469,11 @@ bool testP2ProductionLightingProfileRouting() {
                   static_cast<size_t>(spriteOverlayPixel) * 4u
             : nullptr;
         std::fprintf(stderr,
-            "[enhanced_renderer] camera composition background=%u lit=%u translucent-span=%u sprite=%u early-sprite=%u foreground=(%u,%u,%u) opaque-source=(%u,%u,%u) sprite-pixel=(%u,%u,%u) sprite-expected=(%u,%u,%u)\n",
+            "[enhanced_renderer] camera composition background=%u lit=%u translucent-span=%u opaque-panel=%u sprite=%u early-sprite=%u foreground=(%u,%u,%u) opaque-source=(%u,%u,%u) sprite-pixel=(%u,%u,%u) sprite-expected=(%u,%u,%u)\n",
             cameraBackgroundMatches ? 1u : 0u,
             cameraGeometryRemainsLit ? 1u : 0u,
             cameraForegroundIsTranslucent ? 1u : 0u,
+            cameraPanelRetainsPaletteColorWithoutGeometry ? 1u : 0u,
             cameraSpriteOverlaysGeometry ? 1u : 0u,
             cameraEarlySpriteOverlaysGeometry ? 1u : 0u,
             foregroundPixel ? foregroundPixel[0] : 0u,
@@ -2494,6 +2508,7 @@ bool testP2ProductionLightingProfileRouting() {
                        VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB &&
                    cameraBackgroundMatches && cameraGeometryRemainsLit &&
                    cameraForegroundIsTranslucent &&
+                   cameraPanelRetainsPaletteColorWithoutGeometry &&
                    cameraForegroundMatchesSceneLinearBlend &&
                    cameraSpriteOverlaysGeometry &&
                    cameraEarlySpriteOverlaysGeometry,
