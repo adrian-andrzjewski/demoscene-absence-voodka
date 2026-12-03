@@ -1204,7 +1204,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three 16 W/sr paced P3 camera-source runs reached the pinned `0x0D3E` boundary and matched same-host exact-control metadata/audio endpoints, with zero underruns and fallbacks (§12.107); the current 32 W/sr profile has repeated paced two- and four-worker runs, plus a current-binary four-worker repeat through `0x0D3E`, each matching exact-control presentation/audio endpoints with zero underruns and fallbacks (§§12.129, 12.136, 12.148). The current P1/P4 repeated runs reached their pinned scene windows with zero fallbacks and audio underruns; P8 completed the current exact-control range with zero fallbacks and audio underruns. All P4 runs and the P8 runs match exact-control presentation/audio endpoints. One P1 run began one ModPos row earlier than its same-host control while still completing the pinned baseline. P8 presentation ends at `0x2706` versus historical `0x2708`, while audio reaches `0x2709` (§12.139). P2 and P5 completed repeated current-binary full windows with matching exact-control metadata/audio endpoints, zero fallbacks, and zero audio underruns (§12.140); the additional current P2 six-worker repeat is in §12.149. Endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. Current repeated P1/P4/P8 comparisons are in §12.139. |
 | L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200 and 0x0300, P2 at 0x0700, 0x073E, 0x0900, 0x0A00, and 0x0B3F, P3 at eight current 32 W/sr checkpoints from 0x0C02 through 0x0D3E, P4 at 0x0E18, 0x0F10, 0x100E, plus its white 0x1200 flash, P5 at 0x1620, 0x1900, 0x1A00, and 0x1B3F, and P8 at current 0x2102, 0x240C, and 0x2600. P1/P2/P4/P5/P8 paired images show phase geometry; P3's final two transitions and P4's 0x1200 flash are exact-equal (§§12.130–12.135). A visual inspection of the six current phase-review composites confirms visible 3D forms in each supported scene; P4's all-white sample is the 0x1200 palette flash. It also records camera-source color/brightness changes in P1 and P8 for art review (§12.138). Broad phase coverage, full-scene art approval, and historical comparisons remain open (§§12.99-12.107); the six-composite review was recorded in commit 1b4b8bf. |
-| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.129, 12.136, 12.148-12.149. Three current-binary four-worker fixed P3 runs reached `0x0D3E` with exact-control metadata/audio endpoints and zero gaps, fallbacks, or underruns; median presentation/new-renderer p99 was 15.167/15.264 ms and all six samples were below 16.667 ms (§12.148). This qualifies only P3 on the Ryzen 5 3600. The current-binary P2 six-worker fixed repeat matched exact controls but all renderer p99 samples were 19.352–20.887 ms. Three recording-free adaptive eight-worker P2 runs activated the lighting-rate action but measured presentation p99 23.702–26.231 ms; recording-based adaptive captures are not mixed into that timing result (§12.149). Earlier P2 four/eight-worker, P5 four-worker and P1/P4/P8 repeats remain in §§12.139–12.141; P2 still misses its target and P5 has one of three renderer p99 samples above it. Other CPU classes, full-scene visual approval, historical comparison, and endpoint-audible synchronization remain open. |
+| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.129, 12.136, 12.148-12.150. Three current-binary four-worker fixed P3 runs reached `0x0D3E` with exact-control metadata/audio endpoints and zero gaps, fallbacks, or underruns; median presentation/new-renderer p99 was 15.167/15.264 ms and all six samples were below 16.667 ms (§12.148). This qualifies only P3 on the Ryzen 5 3600. The current-binary P2 six-worker fixed repeat matched exact controls but all renderer p99 samples were 19.352–20.887 ms. Three recording-free adaptive eight-worker P2 runs activated the lighting-rate action but measured presentation p99 23.702–26.231 ms; recording-based adaptive captures are not mixed into that timing result (§12.149). The current P2 batch-size sweep did not establish a stable scheduler improvement or qualify any setting at 16.667 ms (§12.150). Earlier P2 four/eight-worker, P5 four-worker and P1/P4/P8 repeats remain in §§12.139–12.141; P2 still misses its target and P5 has one of three renderer p99 samples above it. Other CPU classes, full-scene visual approval, historical comparison, and endpoint-audible synchronization remain open. |
 
 **L15 performance follow-up (2026-12-03):** The three two-worker fixed P3
 startup misses listed in the historical measurements predated the §12.123
@@ -6594,3 +6594,33 @@ The fixed six-worker captures and exact controls are retained under
 `port/build/lighting_l15_p2_current_pairmode_w6_r{1,2,3}_20261203/`. The
 adaptive timing-only summaries are under
 `port/build/lighting_l15_p2_current_adaptive_w8_timing_r{1,2,3}_20261203/`.
+
+### 12.150 Current-binary P2 tile-claim batch sweep (2026-12-03)
+
+The paired Release Reference binary (`bb26243784914b5a038f3994aa9d791ca94e9f4514268726ce309c4f33078cb5`)
+was run with P2 camera-source lighting, fixed quality, eight workers, live
+audio, and the unrecorded `TimingOnly` harness. Each completed the P2 scene
+and audio terminal with zero renderer fallbacks and zero audio underruns. The
+only scheduler variable was `--enhanced-tile-batch`; `auto` selects a claim of
+one task for the 260-tile raster stage.
+
+| Batch | Run 1 p99 | Run 2 p99 | Run 3 p99 | Three-run median |
+|---|---:|---:|---:|---:|
+| 2 | 19.582 ms | 19.646 ms | 26.150 ms | 19.646 ms |
+| 8 | 19.251 ms | 19.377 ms | 15.214 ms | 19.251 ms |
+| auto (1 for this stage) | 19.333 ms | 19.410 ms | 30.680 ms | 19.410 ms |
+
+The first three batch-8 runs were lower than the matching batch-2 runs, and
+the batch-8 median was 0.159 ms below auto. This is too small to justify a
+default change by itself. Subsequent batch-8 and auto runs produced p99 values
+of 60.594 and 62.511 ms, with 2,945 and 2,459 presentations respectively;
+both still reached the scene/audio terminal. Their extreme tails show
+substantial run sensitivity on this host and are retained rather than merged
+into the initial three-run table. There is no exact-control or recorded visual
+comparison in the timing-only sweep.
+
+Do not promote a batch policy from this evidence. The raster-stage p99 remains
+the target, but profiling must distinguish scheduler contention and task
+imbalance from host scheduling noise before changing the general executor.
+Run summaries are retained under
+`port/build/lighting_l15_p2_pair_batch{2,8,auto}_r*_20261203/`.

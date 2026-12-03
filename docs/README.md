@@ -100,7 +100,9 @@ below 16.667 ms on the Ryzen 5 3600; this is a single-scene, single-CPU result.
 See [§12.148](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12148-current-binary-p3-paired-four-worker-playback-repeat-2026-12-03).
 Current-binary P2 six-worker fixed and eight-worker adaptive repeats still miss
 the 16.667 ms p99 goal; the adaptive lighting-rate action was active in all
-three timing-only runs. See [§12.149](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12149-current-binary-p2-worker-and-adaptive-follow-up-2026-12-03).
+three timing-only runs. The current-binary tile-claim sweep did not establish
+a stable scheduler change. See [§12.149](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12149-current-binary-p2-worker-and-adaptive-follow-up-2026-12-03) and
+[§12.150](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12150-current-binary-p2-tile-claim-batch-sweep-2026-12-03).
 The current binary also completed a full paced P2 exact-control playback
 smoke with 3,402 lit frames, no fallbacks or audio underruns, and inspected
 moving 3D captures; see [§12.145](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12145-p2-playback-smoke-after-paired-ggx-integration-2026-12-03).
