@@ -6933,3 +6933,32 @@ they do not establish scalar superiority across CPU classes. Keep the paired
 path capability-gated; its production selection policy remains unqualified.
 Do not claim a whole-frame paired speedup or a 16.667 ms qualification.
 
+### 12.160 Repository cleanup and clean Release All verification (2026-12-03)
+
+At source revision `e569d54`, the checkout had no tracked or untracked changes,
+and `git clean -ndX` found no ignored files before validation. A clean Release
+configure/build completed with the vendored NASM and Visual Studio 2026. The
+build emitted existing MSVC warnings (`C4996` unsafe CRT calls, `C4005` macro
+redefinitions, and alignment/conversion warnings); none failed the build.
+
+`.\port\build.ps1 -Config Release -Test -TestSuite All` discovered 204 tests.
+The first full run passed 201, skipped `cpu_renderer.crosscheck` (AVX2
+unavailable) and `pal.repro` (archival P3/P4/P8 OMF inputs absent), and had
+three timeouts: `demo.timeline_modpos_read_trace`, `toolset.world_archive`,
+and `water.shading`. Running those same three checks individually with
+`ctest --test-dir port\build\Release -C Release --output-on-failure --rerun-failed`
+passed all three. Thus every available test passed across the complete run and
+rerun, with the two documented skips. Exact, enhanced, and Reference P1–P8
+scene checks, playback and audio integration checks all passed in the full
+run. The first-run timeouts did not reproduce in isolation.
+
+The audit found no obsolete tracked sources, build products, backups, or
+unreferenced checked-in captures safe to remove. After verification, the
+regenerated ignored `port/build/` tree and
+`port/tools/validate/__pycache__/` were removed; a final status and ignored-file
+preview confirmed a clean working tree with no remaining generated build or
+Python cache artifacts. No source or renderer behavior changed. This validates
+repository cleanup and the clean build/test workflow, but is not a new visual
+approval, performance qualification, or closure of the open L15 synchronization
+and parity gates.
+

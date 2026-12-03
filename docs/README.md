@@ -59,14 +59,15 @@ ignored tree, including captures and reports. Shareable lighting review images
 are checked in under
 [`lighting-shadow-captures/`](lighting-shadow-captures/).
 
-The 2026-12-03 finalization removed the accumulated 38.8 GB ignored run/build
-tree, rebuilt Release from a clean state, then removed the resulting 98.3 MB
-build tree and generated Python bytecode. The Release All suite discovered 204
-tests: 202 passed, zero failed, and two skipped (`cpu_renderer.crosscheck`
-because AVX2 is unavailable; `pal.repro` because archival P3/P4/P8 OMF inputs
-are absent). Exact, enhanced, and Reference P1–P8 scene tests passed. The
-recorded test results and cleanup inventory are in
-[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.154](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12154-repository-finalization-and-release-validation-2026-12-03).
+The 2026-12-03 cleanup audit found no tracked or untracked scratch files and
+removed the ignored Release build and generated Python bytecode after a fresh
+build. The Release All suite discovered 204 tests: 201 passed in the full run,
+three timed out, and two were skipped (`cpu_renderer.crosscheck` because AVX2
+is unavailable; `pal.repro` because archival P3/P4/P8 OMF inputs are absent).
+All three timeouts passed when rerun individually, so every available test
+passed across the full run and rerun. Exact, enhanced, and Reference P1–P8
+scene checks passed. The latest cleanup inventory and results are in
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.160](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12160-repository-cleanup-and-clean-release-all-verification-2026-12-03).
 This verifies the clean build and test workflow, but does not close the open
 L15 visual, historical-parity, synchronization, or target-CPU performance
 gates. Raw local run summaries/captures described by older report paths must
