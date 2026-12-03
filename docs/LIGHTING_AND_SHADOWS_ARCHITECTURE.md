@@ -7438,32 +7438,34 @@ Replay and D3D readback artifacts are preserved under
 
 ### 12.174 P1 pane mask and color refinement (2026-12-03)
 
-The initial 12.173 implementation incorrectly extended blue and red tint by
-screen half across the camera-rendered object. The compositor now applies the
-same per-row coverage encoded by P1's original indexed spans to the background
-and lit geometry. This preserves the authored center gap without pane tint.
-The blend opacity is 40% in display-linear light, with muted sRGB tint values
-`(64, 112, 184)` for blue and `(184, 80, 64)` for red. The exact DOS-compatible
-path and its indexed palette operations are unchanged.
+The initial 12.173 compositor extended tint by screen half across the
+camera-rendered object; 12.174 then used fixed sRGB tint swatches. Both are
+superseded. The current compositor consumes the original P1 indexed span
+operations in order: ADD wraps the palette index as an 8-bit value, and SET
+uses the authored edge indices 132 (blue) and 212 (red). The active DAC palette
+therefore supplies the tint color for each affected pixel. The same row-span
+coverage is applied over the background and lit geometry, preserving the
+authored center gap. The source and derived tint are blended at 40% opacity in
+linear light. The exact DOS-compatible renderer and its indexed palette path
+are unchanged.
 
-The renderer fixture checks the blue and red pane blend over geometry and
-background, and verifies a center-gap geometry pixel against its uncomposited
-tone-mapped radiance. Release Unit validation passed 107/107 tests; the
-AVX2-only CPU crosscheck was skipped by its feature gate. P1 exact capture and
-camera replay aligned all 1,906 presentations and 5,070 ModPos reads with zero
-palette, sequence, or replay-overrun mismatches. Camera lighting rendered
-1,452 frames with zero renderer fallbacks. The D3D readback at `0x0200` has
-SHA-256 `3380ca92736a6a1f393f88fea70325efea8d42e48756d98a78adc4316f2ab745`.
+The renderer fixture checks palette-derived blue and red blends over geometry
+and background, verifies authored edge SET behavior, and compares a center-gap
+geometry pixel with its uncomposited tone-mapped radiance. A fresh 1280x800 D3D
+presented readback at `0x0200` is compared with the aligned exact frame: RGB
+MAE is 9.036 (per-channel 12.53, 9.29, 5.29), versus 44.697 for the preceding
+fixed-swatch image using the same readback comparison. The readback SHA-256 is
+`4773f99e7af527617a66b1b30223f50d508edbff30cf3f384e68345d422cde82`.
 
-| Enhanced P1 panes, muted colors and clear center gap at `0x0200` |
+| Enhanced P1 panes using active legacy palette colors, with clear center gap |
 |---|
-| ![Enhanced P1 muted glass panels with untinted center gap](lighting-shadow-captures/P1-glass-panels-camera-source-0200-muted-gap-2026-12-03.png) |
+| ![Enhanced P1 palette-derived glass panels](lighting-shadow-captures/P1-glass-panels-camera-source-0200-palette-match-2026-12-03.png) |
 
 The effect remains a screen-space colored-glass approximation without
 refraction or thickness-dependent absorption. This visual correction does not
-establish a performance improvement or complete P1 art approval. Capture and
+establish a performance improvement or complete P1 art approval. Readback and
 replay artifacts are retained under
-`port/build/p1_glass_muted_20261203/`.
+`port/build/p1_glass_palette_legacy_match_20261203/`.
 
 ### 12.175 Reference camera-source GTAO opt-in (2026-12-03)
 
@@ -7526,3 +7528,45 @@ fast path was removed; the correctness fixture remains. These serially
 collected samples have substantial run-to-run variance and are not a frame-time
 qualification or evidence of a regression. The GTAO cost remains open for a
 better isolated profile and a controlled paired benchmark.
+
+### 12.176 Current-binary P1 playback after pane refinement (2026-12-03)
+
+The final Release Reference executable
+(`88a6fdf99613bd1fb6af864f21467a490f120954bf2dc55e249ba344c1a6763c`)
+completed one four-worker, scale-1, fixed-quality live P1 run with audio and a
+same-host exact control. Both reached `0x0400`; exact-control presentation
+metadata and audio terminal positions matched. The camera-source run recorded
+1,906 presentations, 1,452 lit renderer frames, zero frame-ID gaps, zero
+fallback presentations, and zero audio underruns. Presentation p50/p95/p99 was
+14.120/15.421/16.455 ms; new-renderer p50/p95/p99 was
+14.327/15.553/16.955 ms on a Ryzen 5 3600.
+
+The pane change did not prevent full scene playback or the endpoint/audio
+checks. This is one current-binary run, and the new-renderer p99 remains above
+16.667 ms; it does not qualify P1 for the frame-time target or establish
+endpoint-audible synchronization. Run summaries and CPU RGBA diagnostic tails
+are retained under `port/build/p1_glass_final_full_live_20261203/`. The D3D
+readback and muted panel/center-gap review remain in §12.174.
+
+### 12.177 Current-binary P1 playback with legacy palette-derived panes (2026-12-03)
+
+The Release Reference executable
+(`74a7c8f9c828a3de5605c16292c39272726094b9b884b2fce80071a7a4021636`)
+completed a four-worker, scale-1, fixed-quality P1 run with audio and a same-host
+exact control. Both reached `0x0400`; exact-control presentation metadata and
+audio terminal positions matched. The camera-source run recorded 1,907
+presentations, 1,453 lit and depth-tested renderer frames, zero frame-ID gaps,
+zero renderer fallbacks, and zero audio underruns. Presentation p50/p95/p99
+was 14.137/15.283/16.152 ms; new-renderer p50/p95/p99 was
+14.309/15.409/16.249 ms on a Ryzen 5 3600. This is a single run, so it is not
+frame-time qualification or proof of a performance improvement.
+
+Exact capture and camera replay aligned 1,905 presentations and 5,063 ModPos
+reads with zero palette, sequence, or replay-overrun mismatches. The D3D
+presented readback at `0x0200` was captured from that executable. The visual
+comparison and hashes are recorded in §12.174; artifacts are retained under
+`port/build/p1_glass_palette_final_live_20261203/` and
+`port/build/p1_glass_palette_legacy_match_20261203/`. Endpoint checks do not
+establish physical DOS timing or endpoint-audible synchronization, and the
+screen-space glass still does not model refraction or thickness-dependent
+absorption.

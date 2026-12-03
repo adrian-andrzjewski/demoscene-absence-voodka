@@ -196,9 +196,11 @@ constexpr size_t kMaximumPendingLegacySprites = 64;
 constexpr size_t kMaximumPendingLegacyIndexedSpans =
     VOODKA_INDEXED_SPAN_BATCH_MAX_COUNT_V1;
 constexpr uint32_t kP1GlassPaneOpacityQ16 = 26214u;
-/* Authored transmission colors for P1's two palette-shifted glass panes. */
-constexpr std::array<uint8_t, 3> kP1BlueGlassTintSrgb{64, 112, 184};
-constexpr std::array<uint8_t, 3> kP1RedGlassTintSrgb{184, 80, 64};
+/* P1's glass transmission is authored as INDEX8 operations. */
+constexpr uint32_t kP1BluePanePaletteOffset = 80u;
+constexpr uint32_t kP1RedPanePaletteOffset = 160u;
+constexpr uint32_t kP1BluePaneEdgePaletteIndex = 132u;
+constexpr uint32_t kP1RedPaneEdgePaletteIndex = 212u;
 constexpr uint32_t kSpriteCompositeTileSize = 32;
 constexpr uint32_t kSpriteCompositeTilesX =
     (kLogicalWidth + kSpriteCompositeTileSize - 1) /
@@ -5471,60 +5473,82 @@ private:
         constexpr size_t logicalPixels =
             static_cast<size_t>(kLogicalWidth) * kLogicalHeight;
         if (indexedFallbackSnapshot_.size() != logicalPixels ||
+            indexedOverlayScratch_.size() != logicalPixels ||
             !hasPresentPalette_ || rgbaOutput_.size() != logicalPixels * 4u)
             return false;
         constexpr size_t coverageWordCount =
             (logicalPixels + 63u) / 64u;
-        std::array<uint64_t, coverageWordCount> bluePaneCoverage{};
-        std::array<uint64_t, coverageWordCount> redPaneCoverage{};
+        std::array<uint64_t, coverageWordCount> paneCoverage{};
+        uint8_t* const targetPaletteIndices = indexedOverlayScratch_.data();
         for (size_t spanIndex = 0;
              spanIndex < pendingIndexedSpanCount_; ++spanIndex) {
             const VoodkaLegacyIndexedSpanV1& span =
                 pendingIndexedSpans_[spanIndex];
-            uint32_t pane = 0;
+            uint32_t paletteOffset = 0;
             if (span.operation == VOODKA_INDEXED_SPAN_ADD_OFFSET) {
-                if (span.operand == 80) pane = 1;
-                else if (span.operand == 160) pane = 2;
-            } else if (span.operation == VOODKA_INDEXED_SPAN_SET) {
-                if (span.operand == 132) pane = 1;
-                else if (span.operand == 212) pane = 2;
+                if (span.operand ==
+                    static_cast<int32_t>(kP1BluePanePaletteOffset))
+                    paletteOffset = kP1BluePanePaletteOffset;
+                else if (span.operand ==
+                         static_cast<int32_t>(kP1RedPanePaletteOffset))
+                    paletteOffset = kP1RedPanePaletteOffset;
             }
-            if (pane == 0) continue;
+            const bool blueSpan =
+                (span.operation == VOODKA_INDEXED_SPAN_ADD_OFFSET &&
+                 span.operand ==
+                     static_cast<int32_t>(kP1BluePanePaletteOffset)) ||
+                (span.operation == VOODKA_INDEXED_SPAN_SET &&
+                 span.operand ==
+                     static_cast<int32_t>(kP1BluePaneEdgePaletteIndex));
+            const bool redSpan =
+                (span.operation == VOODKA_INDEXED_SPAN_ADD_OFFSET &&
+                 span.operand ==
+                     static_cast<int32_t>(kP1RedPanePaletteOffset)) ||
+                (span.operation == VOODKA_INDEXED_SPAN_SET &&
+                 span.operand ==
+                     static_cast<int32_t>(kP1RedPaneEdgePaletteIndex));
+            if (!blueSpan && !redSpan) continue;
             const size_t spanEnd =
                 static_cast<size_t>(span.pixel_offset) + span.pixel_count;
-            std::array<uint64_t, coverageWordCount>& paneCoverage =
-                pane == 1 ? bluePaneCoverage : redPaneCoverage;
-            for (size_t pixel = span.pixel_offset; pixel < spanEnd; ++pixel)
-                paneCoverage[pixel >> 6] |= UINT64_C(1) << (pixel & 63u);
+            const uint8_t edgeIndex = static_cast<uint8_t>(span.operand);
+            for (size_t pixel = span.pixel_offset; pixel < spanEnd; ++pixel) {
+                const uint64_t pixelMask =
+                    UINT64_C(1) << (pixel & 63u);
+                uint64_t& coverage = paneCoverage[pixel >> 6];
+                uint8_t& targetIndex = targetPaletteIndices[pixel];
+                if (span.operation == VOODKA_INDEXED_SPAN_SET) {
+                    targetIndex = edgeIndex;
+                } else {
+                    const uint8_t sourceIndex =
+                        (coverage & pixelMask) != 0
+                            ? targetIndex : indexedFallbackSnapshot_[pixel];
+                    targetIndex = static_cast<uint8_t>(
+                        sourceIndex + paletteOffset);
+                }
+                coverage |= pixelMask;
+            }
         }
         /* The indexed spans encode the authored pane silhouettes, including
-         * their central gap. Apply those exact masks to lit geometry too. */
+         * their central gap. Their INDEX8 color transform selects a palette
+         * color per pixel; blend that transmission over the lit image. */
         const uint32_t destinationOpacityQ16 =
             65535u - kP1GlassPaneOpacityQ16;
         const auto& linearToSrgb =
             voodka::render::linearQ16ToSrgb8V1();
         const auto& srgbToLinear = srgbToLinearQ16();
-        std::array<uint16_t, 3> blueTintLinear{};
-        std::array<uint16_t, 3> redTintLinear{};
-        for (uint32_t channel = 0; channel < 3; ++channel) {
-            blueTintLinear[channel] =
-                srgbToLinear[kP1BlueGlassTintSrgb[channel]];
-            redTintLinear[channel] =
-                srgbToLinear[kP1RedGlassTintSrgb[channel]];
-        }
         const uint64_t inverseWeight = destinationOpacityQ16;
         const uint64_t tintWeight = kP1GlassPaneOpacityQ16;
         for (size_t pixel = 0; pixel < logicalPixels; ++pixel) {
             const uint64_t pixelMask = UINT64_C(1) << (pixel & 63u);
             const size_t word = pixel >> 6;
-            const bool bluePane = (bluePaneCoverage[word] & pixelMask) != 0;
-            const bool redPane = (redPaneCoverage[word] & pixelMask) != 0;
-            if (!bluePane && !redPane) continue;
+            if ((paneCoverage[word] & pixelMask) == 0) continue;
 
             const size_t outputOffset = pixel * 4u;
+            const size_t paletteOffset =
+                static_cast<size_t>(targetPaletteIndices[pixel]) * 3u;
             for (uint32_t channel = 0; channel < 3; ++channel) {
-                const uint32_t tintLinear = bluePane
-                    ? blueTintLinear[channel] : redTintLinear[channel];
+                const uint32_t tintLinear =
+                    presentPaletteLinearQ16_[paletteOffset + channel];
                 const uint32_t destinationLinear =
                     srgbToLinear[rgbaOutput_[outputOffset + channel]];
                 const uint32_t compositeLinear =
