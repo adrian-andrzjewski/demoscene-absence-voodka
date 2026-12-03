@@ -108,6 +108,12 @@ profiled median worker cost fell 2.2% in the measured runs, but P2 frame-time
 tails remain above target and no stable whole-frame gain is claimed. See
 [§12.156](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12156-reuse-camera-point-attenuation-in-paired-p2-lighting-2026-12-03).
 
+A current-binary P3 ModPos replay now aligns all 932 exact and camera-source
+presentations with no palette mismatch or fallback. A same-trace final D3D
+readback at `0x0C02` shows the tunnel ring and lighting response; broad visual
+approval remains open. See
+[§12.157](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12157-current-binary-p3-event-replay-and-final-output-readback-2026-12-03).
+
 Generated evidence paths in older reports describe local run outputs and may
 not be present in a later checkout. Check the path before relying on a capture;
 the recorded test and benchmark results remain in the report text.

@@ -1204,7 +1204,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Current exact and camera-source D3D target readbacks cover five P3 entry/motion/late-phase checkpoints (§12.94); P3/P4 all-white palette frames are recorded in §§12.83-12.84 (`807bb9c`, `9e33247`). These checks explain selected white captures; they do not sign off non-flash scene art or every palette phase. |
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three 16 W/sr paced P3 camera-source runs reached the pinned `0x0D3E` boundary and matched same-host exact-control metadata/audio endpoints, with zero underruns and fallbacks (§12.107); the current 32 W/sr profile has repeated paced two- and four-worker runs, plus a current-binary four-worker repeat through `0x0D3E`, each matching exact-control presentation/audio endpoints with zero underruns and fallbacks (§§12.129, 12.136, 12.148). The current P1/P4 repeated runs reached their pinned scene windows with zero fallbacks and audio underruns; P8 completed the current exact-control range with zero fallbacks and audio underruns. All P4 runs and the P8 runs match exact-control presentation/audio endpoints. One P1 run began one ModPos row earlier than its same-host control while still completing the pinned baseline. P8 presentation ends at `0x2706` versus historical `0x2708`, while audio reaches `0x2709` (§12.139). P2 and P5 completed repeated current-binary full windows with matching exact-control metadata/audio endpoints, zero fallbacks, and zero audio underruns (§12.140); the additional current P2 six-worker repeat is in §12.149. Endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. Current repeated P1/P4/P8 comparisons are in §12.139. |
-| L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200 and 0x0300, P2 at 0x0700, 0x073E, 0x0900, 0x0A00, and 0x0B3F, P3 at eight current 32 W/sr checkpoints from 0x0C02 through 0x0D3E, P4 at 0x0E18, 0x0F10, 0x100E, plus its white 0x1200 flash, P5 at 0x1620, 0x1900, 0x1A00, and 0x1B3F, and P8 at current 0x2102, 0x240C, and 0x2600. P1/P2/P4/P5/P8 paired images show phase geometry; P3's final two transitions and P4's 0x1200 flash are exact-equal (§§12.130–12.135). A visual inspection of the six current phase-review composites confirms visible 3D forms in each supported scene; P4's all-white sample is the 0x1200 palette flash. It also records camera-source color/brightness changes in P1 and P8 for art review (§12.138). Broad phase coverage, full-scene art approval, and historical comparisons remain open (§§12.99-12.107); the six-composite review was recorded in commit 1b4b8bf. |
+| L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200 and 0x0300, P2 at 0x0700, 0x073E, 0x0900, 0x0A00, and 0x0B3F, P3 at eight current 32 W/sr checkpoints from 0x0C02 through 0x0D3E plus a fresh current-binary `0x0C02` final D3D readback (§12.157), P4 at 0x0E18, 0x0F10, 0x100E, plus its white 0x1200 flash, P5 at 0x1620, 0x1900, 0x1A00, and 0x1B3F, and P8 at current 0x2102, 0x240C, and 0x2600. A fresh current-binary P3 ModPos replay aligned all 932 presentations and 2,519 reads with zero palette/presentation mismatches or renderer fallbacks. P1/P2/P4/P5/P8 paired images show phase geometry; P3's final two transitions and P4's 0x1200 flash are exact-equal (§§12.130–12.135). A visual inspection of the six current phase-review composites confirms visible 3D forms in each supported scene; P4's all-white sample is the 0x1200 palette flash. It also records camera-source color/brightness changes in P1 and P8 for art review (§12.138). Broad phase coverage, full-scene art approval, and historical comparisons remain open (§§12.99-12.107); the six-composite review was recorded in commit 1b4b8bf. |
 | L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27–12.39 and §§12.85–12.88, 12.107–12.129, 12.136, 12.148–12.150, 12.155, and 12.156. Three current-binary four-worker fixed P3 runs reached `0x0D3E` with exact-control metadata/audio endpoints and zero gaps, fallbacks, or underruns; median presentation/new-renderer p99 was 15.167/15.264 ms and all six samples were below 16.667 ms (§12.148). This qualifies only P3 on the Ryzen 5 3600. The current-binary P2 six-worker fixed repeat matched exact controls but all renderer p99 samples were 19.352–20.887 ms. Three recording-free adaptive eight-worker P2 runs activated the lighting-rate action but measured presentation p99 23.702–26.231 ms; recording-based adaptive captures are not mixed into that timing result (§12.149). The current P2 batch-size sweep did not establish a stable scheduler improvement or qualify any setting at 16.667 ms (§12.150). The per-frame tile-cost diagnostic found no repeatable tile-imbalance cause (§12.155). Reusing the camera-coincident point-light attenuation reduced median P2 material-worker cost from 471.6 to 461.1 ns/shaded-sample in sequential profiled runs, but p95 worker cost and whole-frame p99 did not improve consistently; this does not qualify P2 or justify a frame-time gain claim (§12.156). Earlier P2 four/eight-worker, P5 four-worker and P1/P4/P8 repeats remain in §§12.139–12.141; P2 still misses its target and P5 has one of three renderer p99 samples above it. Other CPU classes, full-scene visual approval, historical comparison, and endpoint-audible synchronization remain open. |
 
 **L15 performance follow-up (2026-12-03):** The three two-worker fixed P3
@@ -6854,4 +6854,34 @@ interleaved; host scheduling affected several tails. The measurement supports
 retaining the duplicate-work removal, but does not establish a stable whole-
 frame improvement or qualify P2 at 16.667 ms. Repeated interleaved timing on
 representative CPUs and visual/art review remain outstanding.
+
+### 12.157 Current-binary P3 event replay and final-output readback (2026-12-03)
+
+The current Release Reference executable (`46e2d7ddcd82bdcbb2bdb0bbd01eec73a2208929a68a6ac5850770e365fd47af`)
+captured and replayed the full P3 ModPos read trace with four workers. The exact
+live capture and exact event replay both consumed 2,519 reads and emitted 932
+presentations with identical indexed frame/palette bytes. The paired
+camera-source event replay then aligned all 932 presentations and 2,519 reads;
+it reported zero presentation-sequence or palette mismatches, zero replay
+overruns, 774 lit and depth-tested renderer frames, and zero fallback frames.
+The exact and camera-source indexed stream hashes match, while selected final
+D3D targets are read separately because the indexed/palette capture does not
+represent the enhanced renderer's RGBA D3D presentation target.
+
+At `0x0C02`, same-trace exact and camera-source 1280x800 RGBA8 D3D readbacks
+have SHA-256 values `533328cd363a366875ff660c46fd9c5d1a395dca02b367c6da472f404379a383`
+and `5879c5923d889ccaf97f2f182bbdb4a9e67a2c04c390aa575f9aa0aa6770ec7e`.
+The paired images show the same three-dimensional ring/tunnel geometry; the
+camera-source result changes the highlights. Across 1,024,000 pixels, mean
+per-pixel maximum-channel delta was 4.791/255, maximum delta 35/255, and
+152,608 pixels differed by more than 16/255. The captured camera-source image
+is retained at
+[0x0C02 current camera-source D3D readback](lighting-shadow-captures/p3-0c02-current-camera-source-2026-12-03.png),
+with its [exact control](lighting-shadow-captures/p3-0c02-current-exact-2026-12-03.png).
+
+This verifies current P3 event/palette alignment and one active 3D presentation
+after the latest renderer build. It does not replace full-phase final-D3D
+readbacks, art approval, historical full-scene parity, or endpoint-audible
+synchronization; the indexed stream's equality must not be interpreted as
+equality of the final enhanced D3D color output.
 
