@@ -1249,11 +1249,15 @@ bool testP2LightingAttributeAdapter() {
     VoodkaEnhancedLightingLightV1 p2Light{};
     p2Light.struct_size = sizeof(p2Light);
     p2Light.version = VK_ENHANCED_LIGHTING_LIGHT_VERSION_1;
-    p2Light.type = VK_ENHANCED_LIGHTING_LIGHT_DIRECTIONAL;
-    p2Light.mobility = VK_ENHANCED_LIGHTING_MOBILITY_STATIC;
+    p2Light.type = VK_ENHANCED_LIGHTING_LIGHT_POINT;
+    p2Light.mobility = VK_ENHANCED_LIGHTING_MOBILITY_DYNAMIC;
     p2Light.stable_id = 1;
     p2Light.revision = 1;
-    p2Light.direction_world[2] = 1.0f;
+    p2Light.position_world_m[0] = cameraPositionMeters[0];
+    p2Light.position_world_m[1] = cameraPositionMeters[1];
+    p2Light.position_world_m[2] = cameraPositionMeters[2];
+    p2Light.range_m = 1000.0f;
+    p2Light.source_radius_m = 1.0f;
     p2Light.color_linear_rgb[0] = 1.0f;
     p2Light.color_linear_rgb[1] = 1.0f;
     p2Light.color_linear_rgb[2] = 1.0f;
@@ -1286,6 +1290,8 @@ bool testP2LightingAttributeAdapter() {
     p2Resolve.struct_size = sizeof(p2Resolve);
     p2Resolve.version = VK_ENHANCED_LIGHTING_RESOLVE_VERSION_1;
     p2Resolve.tone_map = VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED;
+    std::copy_n(cameraPositionMeters, 3,
+                p2Resolve.camera_position_world_m);
     p2Resolve.exposure_scale = 1.0f;
     if (!check(vk_enhanced_set_lighting_frame_v1(
                    surface.worker.get(), &p2LightingFrame, &p2Resolve) != 0,
@@ -1344,9 +1350,12 @@ bool testP2LightingAttributeAdapter() {
     VoodkaEnhancedTriangleInputV2 camera{};
     camera.struct_size = sizeof(camera);
     camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
-    camera.vertex[0] = {-32, -24, 32, 0};
-    camera.vertex[1] = {0, 24, 32, 0};
-    camera.vertex[2] = {32, -24, 32, 0};
+    constexpr int32_t kPairCoverageScale = 4;
+    camera.vertex[0] = {-32 * kPairCoverageScale,
+                        -24 * kPairCoverageScale, 32, 0};
+    camera.vertex[1] = {0, 24 * kPairCoverageScale, 32, 0};
+    camera.vertex[2] = {32 * kPairCoverageScale,
+                        -24 * kPairCoverageScale, 32, 0};
     VoodkaEnhancedVrWorldLightingTriangleV1 p2Lighting{};
     p2Lighting.struct_size = sizeof(p2Lighting);
     p2Lighting.version =
@@ -1362,6 +1371,8 @@ bool testP2LightingAttributeAdapter() {
     VoodkaRenderTriangle exactTriangle{};
     exactTriangle.material_index = 0;
     exactTriangle.flags = 1;
+    const uint64_t cameraPairBatchesBefore =
+        vk_enhanced_test_lighting_pair_batches();
     vk_enhanced_submit_vr_world_lighting_triangle_v1(
         surface.worker.get(), &exactTriangle, &material, &camera, &p2Lighting);
     vk_enhanced_end_frame(&surface.frame, surface.worker.get());
@@ -1394,6 +1405,7 @@ bool testP2LightingAttributeAdapter() {
         vk_enhanced_get_last_visibility_stats_v1(&visibilityStats) != 0;
     const double expectedWorldX =
         (160.5 - 160.0) * 2992.0 / 185.0 /
+        static_cast<double>(kPairCoverageScale) /
         VK_ENHANCED_VR_WORLD_SOURCE_UNITS_PER_METER;
     const bool valid = sampleRead && sample.valid == 1 &&
                    sample.primitive_id == p2Lighting.primitive_id &&
@@ -1453,9 +1465,10 @@ bool testP2LightingAttributeAdapter() {
          paletteLinearQ16[2] / 65535.0 * p2Material.base_color_linear_rgba[2]},
         p2Material.metallic_factor, p2Material.roughness_factor,
         p2Material.index_of_refraction};
-    double p2View[3]{-sample.position_world_m[0],
-                     -sample.position_world_m[1],
-                     -sample.position_world_m[2]};
+    double p2View[3]{
+        cameraPositionMeters[0] - sample.position_world_m[0],
+        cameraPositionMeters[1] - sample.position_world_m[1],
+        cameraPositionMeters[2] - sample.position_world_m[2]};
     const double p2ViewLength = std::sqrt(
         p2View[0] * p2View[0] + p2View[1] * p2View[1] +
         p2View[2] * p2View[2]);
@@ -1474,10 +1487,44 @@ bool testP2LightingAttributeAdapter() {
                "P2 linear HDR scalar oracle",
                "the adapted P2 surface was rejected by the GGX reference"))
         return false;
+    voodka::render::lighting::UnitVec3d cameraLightDirection{};
+    double cameraLightDistance = 0.0;
+    double cameraLightAttenuation = 0.0;
+    voodka::render::lighting::PreparedGgxMaterial preparedP2Material{};
+    double normalLightCosine = 0.0;
+    if (!check(voodka::render::lighting::prepareCookTorranceGgx(
+                   p2BrdfMaterial, preparedP2Material) ==
+                   voodka::render::lighting::MathResult::Success &&
+                   voodka::render::lighting::evaluatePointSpotLightSample(
+                       {p2Light.position_world_m[0] - sample.position_world_m[0],
+                        p2Light.position_world_m[1] - sample.position_world_m[1],
+                        p2Light.position_world_m[2] - sample.position_world_m[2]},
+                       p2Light.source_radius_m, p2Light.range_m,
+                       cameraLightDirection, cameraLightDistance,
+                       cameraLightAttenuation) ==
+                       voodka::render::lighting::MathResult::Success &&
+                   voodka::render::lighting::evaluateCookTorranceGgxPreparedCoAligned(
+                       preparedP2Material,
+                       p2BrdfMaterial.base_color_linear,
+                       {faceForwardedP2Normal[0], faceForwardedP2Normal[1],
+                        faceForwardedP2Normal[2]},
+                       cameraLightDirection, p2Brdf,
+                       &normalLightCosine) ==
+                       voodka::render::lighting::MathResult::Success,
+               "P2 camera-source scalar oracle",
+               "the camera-coincident point source or co-aligned GGX oracle failed"))
+        return false;
+    const double radiometricScale = p2Light.radiometric_value *
+        cameraLightAttenuation * normalLightCosine;
     const double expectedRadiance[3]{
-        p2Brdf.r * p2Light.radiometric_value,
-        p2Brdf.g * p2Light.radiometric_value,
-        p2Brdf.b * p2Light.radiometric_value};
+        p2Brdf.r * radiometricScale,
+        p2Brdf.g * radiometricScale,
+        p2Brdf.b * radiometricScale};
+    if (!check(vk_enhanced_test_lighting_pair_batches() >
+                   cameraPairBatchesBefore,
+               "P2 paired co-aligned GGX",
+               "eligible adjacent camera-source pixels did not use the pair kernel"))
+        return false;
     for (size_t channel = 0; channel < 3; ++channel) {
         if (!check(std::abs(radiance.radiance_linear_rgb[channel] -
                             expectedRadiance[channel]) <=
@@ -1526,7 +1573,7 @@ bool testP2LightingAttributeAdapter() {
                "the shared camera query succeeded or wrote output after frame end"))
         return false;
 
-    std::puts("[enhanced_renderer] P2 two-sided camera-facing shading flips an opposing smooth normal and matches the linear HDR GGX oracle");
+    std::puts("[enhanced_renderer] P2 camera-source shading flips an opposing smooth normal, exercises paired SSE2 GGX, and matches the scalar linear HDR oracle");
     return true;
 }
 

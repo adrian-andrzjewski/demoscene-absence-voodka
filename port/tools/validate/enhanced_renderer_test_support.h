@@ -83,11 +83,17 @@ struct Options {
     bool failWorkerStart = false;
     bool scalarUvOracle = false;
     uint32_t colorSpace = VK_ENHANCED_COLOR_SPACE_COMPATIBILITY;
+    bool scalarLightingPairOracle = false;
 };
 
 struct ScalarUvOracleScope {
     explicit ScalarUvOracleScope(bool enabled);
     ~ScalarUvOracleScope();
+};
+
+struct ScalarLightingPairOracleScope {
+    explicit ScalarLightingPairOracleScope(bool enabled);
+    ~ScalarLightingPairOracleScope();
 };
 
 struct RendererStatsScope {

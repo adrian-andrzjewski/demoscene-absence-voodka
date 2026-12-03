@@ -24,6 +24,14 @@ ScalarUvOracleScope::~ScalarUvOracleScope() {
     vk_enhanced_test_set_scalar_uv_oracle(0);
 }
 
+ScalarLightingPairOracleScope::ScalarLightingPairOracleScope(bool enabled) {
+    vk_enhanced_test_set_scalar_lighting_pair_oracle(enabled ? 1 : 0);
+}
+
+ScalarLightingPairOracleScope::~ScalarLightingPairOracleScope() {
+    vk_enhanced_test_set_scalar_lighting_pair_oracle(0);
+}
+
 RendererStatsScope::RendererStatsScope() {
     vk_enhanced_set_stats_enabled(1);
 }
@@ -132,6 +140,8 @@ bool render(const std::vector<TriangleJob>& triangles,
             Surface& surface, bool configureRenderer, uint32_t aaMode,
             uint32_t refinementBudget) {
     ScalarUvOracleScope scalarOracleScope(options.scalarUvOracle);
+    ScalarLightingPairOracleScope scalarLightingPairOracleScope(
+        options.scalarLightingPairOracle);
     if (configureRenderer) {
         if (options.failWorkerStart)
             vk_enhanced_test_fail_next_worker_start();

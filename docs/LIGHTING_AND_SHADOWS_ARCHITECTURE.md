@@ -6393,3 +6393,31 @@ open. Do not claim a frame-time improvement until a material/light-capability
 gated adjacent-pixel path demonstrates one against the same-binary scalar
 control while preserving exact fallback behavior. The exact DOS and shipped
 paths remain unchanged.
+
+### 12.144 Capability-gated paired GGX raster integration (2026-12-03)
+
+The paired SSE2 co-aligned GGX evaluator is now integrated into the enhanced
+renderer’s perspective raster loop. It is selected only for opaque metallic-
+roughness materials with no normal/height or per-material occlusion map, no
+environment, GTAO, temporal shading, shadow, or AA path, and a tile light list
+containing only ambient irradiance plus camera-coincident point sources. Other
+materials and features keep the existing scalar evaluator. Each eligible pair
+uses the rasterizer’s perspective-correct depth and barycentric weights and
+the existing Q16 linear albedo samples; uncovered or depth-rejected lanes are
+flushed through the scalar path. The source is in the enhanced renderer only;
+the exact DOS and shipped targets are not changed.
+
+The P2 camera-source renderer test now uses a sufficiently broad triangle to
+exercise adjacent covered samples. It asserts that the paired evaluator ran,
+then checks the captured linear-HDR sample against the scalar GGX oracle. The
+Release build succeeded and focused `enhanced_renderer.unit` and
+`renderer_lighting.math` tests passed (2/2). The enhanced-renderer suite also
+reported the P2 paired-path assertion and the existing clipping, filter,
+worker-parity, scene-adapter, shadow, AO, and temporal-lighting checks passing.
+
+This establishes a correctness path and fallback boundary, not a measured
+renderer speedup. The previous §12.143 measurement covers the math kernel
+alone. A same-binary scalar-versus-paired P2 scene benchmark, deterministic
+full-frame image comparison, and visual review are still required before
+claiming a scene-level gain or marking the optimization complete. The
+integration remains **In Progress** pending those gates.

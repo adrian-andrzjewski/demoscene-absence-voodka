@@ -899,6 +899,8 @@ uint32_t vk_enhanced_test_verify_tone_map_resolve_table_v1(
     uint32_t tone_map, uint32_t* maximum_srgb_byte_delta);
 uint32_t vk_enhanced_test_active_tasks(void);
 void vk_enhanced_test_set_scalar_uv_oracle(int enabled);
+void vk_enhanced_test_set_scalar_lighting_pair_oracle(int enabled);
+uint64_t vk_enhanced_test_lighting_pair_batches(void);
 uint64_t vk_enhanced_test_perspective_pair_batches(void);
 void vk_enhanced_test_get_palette_entry(uint32_t index, uint8_t display_rgb[3],
                                         uint16_t linear_rgb[3]);
