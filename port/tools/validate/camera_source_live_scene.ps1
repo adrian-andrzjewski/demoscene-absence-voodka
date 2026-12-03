@@ -12,6 +12,7 @@ param(
     [int]$Scale = 1,
     [ValidateSet("fixed", "adaptive")]
     [string]$Quality = "fixed",
+    [switch]$ProfileStages,
     [switch]$RequireScaleReduction,
     [ValidateRange(30, 240)]
     [int]$TimeoutSeconds = 180,
@@ -253,6 +254,9 @@ $arguments = @(
     "--timeline", $timelinePath,
     "--diag", $OutputDirectory
 )
+if ($ProfileStages) {
+    $arguments += "--profile", $OutputDirectory
+}
 $argumentLine = ($arguments | ForEach-Object {
     ConvertTo-WindowsArgumentLine ([string]$_)
 }) -join " "
@@ -334,6 +338,10 @@ foreach ($requiredPath in @($framesPath, $metadataPath, $timelinePath, $rgbaPath
     if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
         throw "Live $Scene playback did not produce $(Split-Path -Leaf $requiredPath)"
     }
+}
+if ($ProfileStages -and
+    -not (Test-Path -LiteralPath (Join-Path $OutputDirectory "metrics.csv") -PathType Leaf)) {
+    throw "Profile-stage capture did not produce metrics.csv"
 }
 $frameBytes = [uint64](320 * 200 + 768)
 $rawBytes = [uint64](Get-Item -LiteralPath $framesPath).Length

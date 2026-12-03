@@ -989,6 +989,7 @@ public:
         vk_enhanced_profile_enabled = enabled ? 1u : 0u;
         if (!enabled) {
             sceneProfileStageActive_.fill(false);
+            p3StartupProfileStageActive_.fill(false);
             pendingSceneGeometryProfile_ = {};
             p4SceneSubmitStageActive_ = false;
             p4SceneSubmitWallNs_ = 0;
@@ -997,6 +998,31 @@ public:
 
     void profileStage(uint32_t stage, uint32_t begin) {
         if (!statsEnabled_ || stage == 0) return;
+        if (stage >= VK_ENHANCED_PROFILE_STAGE_P3_INITIALIZATION &&
+            stage <= VK_ENHANCED_PROFILE_STAGE_P3_GEOMETRY_PREP) {
+            const size_t index = static_cast<size_t>(
+                stage - VK_ENHANCED_PROFILE_STAGE_P3_INITIALIZATION);
+            if (begin) {
+                p3StartupProfileStageStarts_[index] = RendererClock::now();
+                p3StartupProfileStageActive_[index] = true;
+            } else if (p3StartupProfileStageActive_[index]) {
+                const uint64_t elapsed = elapsedNanoseconds(
+                    p3StartupProfileStageStarts_[index], RendererClock::now());
+                p3StartupProfileStageActive_[index] = false;
+#if defined(VOODKA_REFERENCE_BUILD)
+                static constexpr const char* stageNames[] = {
+                    "initialization", "first-present-setup", "asset-load",
+                    "texture-adjust", "geometry-prep"};
+                vk::logPrint(
+                    "[profile] p3-startup %s wall_ns=%llu\n",
+                    stageNames[index],
+                    static_cast<unsigned long long>(elapsed));
+#else
+                (void)elapsed;
+#endif
+            }
+            return;
+        }
         if (stage == VK_ENHANCED_PROFILE_STAGE_P4_SCENE_SUBMIT) {
             if (begin) {
                 p4SceneSubmitStageStart_ = RendererClock::now();
@@ -13744,6 +13770,8 @@ private:
     std::array<RendererClock::time_point, 5> sceneProfileStageStarts_{};
     std::array<bool, 5> sceneProfileStageActive_{};
     std::array<bool, 5> sceneProfileStageInFrame_{};
+    std::array<RendererClock::time_point, 5> p3StartupProfileStageStarts_{};
+    std::array<bool, 5> p3StartupProfileStageActive_{};
     RendererClock::time_point p4SceneSubmitStageStart_{};
     bool p4SceneSubmitStageActive_ = false;
     uint64_t p4SceneSubmitWallNs_ = 0;

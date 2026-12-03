@@ -218,6 +218,7 @@ scene_tunel_wygibasy:
         push    r15
         sub     rsp, 0x38
         VK_RENDER_SAVE_STACK_CONTEXT
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_P3_INITIALIZATION
 
         mov     eax, [rel _scr_Addr]
         mov     [rel _screen], eax
@@ -228,10 +229,13 @@ scene_tunel_wygibasy:
 
         AllocateMemory 320*200, skrin
 
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_P3_ASSET_LOAD
         vodka   VOODKA_ASSET_4TOONEL_DAT, _yayo
         vodka   VOODKA_ASSET_S2_DAT, sun
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_P3_ASSET_LOAD
 
         ; brightness-boost _yayo by adding 256-16
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_P3_TEXTURE_ADJUST
         mov     rsi, [rel _yayo]
         add     rsi, qword [rel Code32_addr]
         xor     rdi, rdi
@@ -243,8 +247,10 @@ scene_tunel_wygibasy:
         inc     rdi
         dec     ecx
         jnz     .makl
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_P3_TEXTURE_ADJUST
 
         ; engine tables + texture selectors + anim pre-roll
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_P3_GEOMETRY_PREP
         mov     rcx, [rsp + 0x20]
         mov     rdx, [rsp + 0x28]
         call    prepare_twist
@@ -262,9 +268,12 @@ scene_tunel_wygibasy:
         call    prep_pos
         mov     dword [rel len], 72
         call    n_calc
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_P3_GEOMETRY_PREP
 
         mov     dword [rel znacznik], 0
         mov     dword [rel znacznik2], 0
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_P3_INITIALIZATION
+        VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_P3_FIRST_PRESENT
 
 .main_loop:
         WaitVbl
@@ -317,6 +326,10 @@ scene_tunel_wygibasy:
         rep movsd
         ; present the just-blitted frame
         extern vk_present_frame
+        cmp     dword [rel znacznik], 0
+        jne     .p3_startup_profile_done
+        VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_P3_FIRST_PRESENT
+.p3_startup_profile_done:
         sub     rsp, 0x20
         call    vk_present_frame
         add     rsp, 0x20

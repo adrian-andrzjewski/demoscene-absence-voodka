@@ -5663,3 +5663,35 @@ reaches `0x0C02`, but does not exercise paced startup. Keep the L15g entry gate
 open; the next useful measurement is stage attribution between the P3 scene
 entry and its first recorded presentation, before further steady-state cache
 experiments.
+
+### 12.122 P3 startup stage attribution (2026-12-03)
+
+Opt-in profile stages were added around P3 initialization, asset loading, the
+texture brightness adjustment, geometry preparation, and first-present setup.
+They are inactive unless renderer profiling is enabled. The existing
+`camera_source_live_scene.ps1 -ProfileStages` option enables profiling and
+requires the resulting `metrics.csv` so an incomplete diagnostic run is not
+mistaken for a measured run.
+
+A current-build one-worker diagnostic in
+`port/build/lighting_p3_startup_stages_20261203/` measured asset loading at 300 ns,
+texture adjustment at 30,700 ns, geometry preparation at 448,627,600 ns,
+total scene initialization at 449,990,600 ns, and first-present setup at
+109,600 ns. These are single-run wall-clock observations, not benchmark
+qualification. Geometry preparation includes the 32 `prepare_twist` pre-roll
+iterations and their VBL waits; the 32-frame renderer counter at the first
+camera capture is consistent with that loop. The current trace therefore
+localizes almost all measured initialization time to pre-roll, but does not yet
+separate exact rolling-ring work from enhanced work performed for frames that
+are never displayed.
+
+That paced diagnostic did not satisfy the exact-control entry check: the first
+camera row was `0x0C04` while the exact control began at `0x0C02`. The captured
+profile is useful for attribution only and is not a startup-parity pass.
+
+The next candidate is to retain all 32 exact ring updates and waits while
+avoiding enhanced camera-frame work during pre-roll. It remains an experiment:
+acceptance requires byte-identical exact ring output, repeated paced startup at
+`0x0C02`, unchanged audio/timeline behavior, full Release All tests, and
+before/after frame-time measurements. No startup or parity gate is closed by
+the diagnostic instrumentation alone.
