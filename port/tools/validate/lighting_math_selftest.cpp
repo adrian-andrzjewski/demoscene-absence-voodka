@@ -275,6 +275,90 @@ void testPreparedGgxCoAlignedAgainstReference() {
     CHECK(maximumAbsoluteError <= kPreparedGgxMaximumAbsoluteError);
 }
 
+void testPreparedGgxCoAlignedPair() {
+    uint32_t comparisons = 0;
+    double maximumAbsoluteError = 0.0;
+    for (double metallic : {0.0, 0.35, 1.0}) {
+        for (double roughness : {0.0, 0.08, 0.25, 0.5, 0.9, 1.0}) {
+            PreparedGgxMaterial prepared{};
+            CHECK(prepareCookTorranceGgx(
+                      material(metallic, roughness, 1.5), prepared) ==
+                  MathResult::Success);
+            for (uint32_t iteration = 0; iteration < 4096; iteration += 2) {
+                CoAlignedGgxSample samples[2]{};
+                for (uint32_t lane = 0; lane < 2; ++lane) {
+                    const uint32_t seed = iteration + lane;
+                    const Vec3d directionInput{
+                        static_cast<double>(static_cast<int>(seed % 43u) - 21) / 23.0,
+                        static_cast<double>(static_cast<int>((seed * 7u) % 47u) - 23) / 25.0,
+                        0.15 + static_cast<double>((seed * 11u) % 83u) / 37.0};
+                    CHECK(makeUnitDirection(
+                              directionInput,
+                              samples[lane].unit_light_and_view_direction) ==
+                          MathResult::Success);
+                    samples[lane].normal = {
+                        static_cast<double>(static_cast<int>((seed * 13u) % 61u) - 30) / 19.0,
+                        static_cast<double>(static_cast<int>((seed * 17u) % 67u) - 33) / 21.0,
+                        static_cast<double>(static_cast<int>((seed * 19u) % 71u) - 35) / 18.0};
+                    samples[lane].base_color_linear = {
+                        static_cast<double>((seed * 23u) % 101u) / 100.0,
+                        static_cast<double>((seed * 29u) % 97u) / 96.0,
+                        static_cast<double>((seed * 31u) % 89u) / 88.0};
+                }
+                Rgbd pairOutput[2]{};
+                double pairNoL[2]{};
+                MathResult pairResults[2]{};
+                evaluateCookTorranceGgxPreparedCoAlignedPair(
+                    prepared, samples, pairOutput, pairNoL, pairResults);
+                for (uint32_t lane = 0; lane < 2; ++lane) {
+                    Rgbd scalarOutput{};
+                    double scalarNoL = 0.0;
+                    const MathResult scalarResult =
+                        evaluateCookTorranceGgxPreparedCoAligned(
+                            prepared, samples[lane].base_color_linear,
+                            samples[lane].normal,
+                            samples[lane].unit_light_and_view_direction,
+                            scalarOutput, &scalarNoL);
+                    CHECK(pairResults[lane] == scalarResult);
+                    CHECK(std::abs(pairNoL[lane] - scalarNoL) <= 1.0e-12);
+                    for (const auto& channel : {
+                             std::pair{pairOutput[lane].r, scalarOutput.r},
+                             std::pair{pairOutput[lane].g, scalarOutput.g},
+                             std::pair{pairOutput[lane].b, scalarOutput.b}}) {
+                        maximumAbsoluteError = std::max(
+                            maximumAbsoluteError,
+                            std::abs(channel.first - channel.second));
+                    }
+                    ++comparisons;
+                }
+            }
+        }
+    }
+    CHECK(comparisons == 3u * 6u * 4096u);
+    CHECK(maximumAbsoluteError <= kPreparedGgxMaximumAbsoluteError);
+
+    PreparedGgxMaterial prepared{};
+    CHECK(prepareCookTorranceGgx(material(0.0, 0.5, 1.5), prepared) ==
+          MathResult::Success);
+    UnitVec3d direction{};
+    CHECK(makeUnitDirection({0.0, 0.0, 1.0}, direction) ==
+          MathResult::Success);
+    CoAlignedGgxSample invalidSamples[2]{};
+    invalidSamples[0] = {{0.5, 0.5, 0.5}, {0.0, 0.0, 1.0}, direction};
+    invalidSamples[1] = {{0.5, 0.5, 0.5},
+                         {std::numeric_limits<double>::quiet_NaN(),
+                          0.0, 1.0}, direction};
+    Rgbd invalidOutput[2]{};
+    double invalidNoL[2]{};
+    MathResult invalidResults[2]{};
+    evaluateCookTorranceGgxPreparedCoAlignedPair(
+        prepared, invalidSamples, invalidOutput, invalidNoL, invalidResults);
+    CHECK(invalidResults[0] == MathResult::Success);
+    CHECK(invalidResults[1] == MathResult::NonFinite);
+    std::printf("[lighting_math] paired co-aligned GGX: %u cases, max absolute error=%.9g\n",
+                comparisons, maximumAbsoluteError);
+}
+
 void testPreparedDielectricGgxResponse() {
     const std::array<Vec3d, 3> normals = {{
         {0.0, 0.0, 1.0}, {0.2, -0.4, 0.89}, {-0.35, 0.22, 0.91},
@@ -819,6 +903,7 @@ int main() {
     testGgxReciprocity();
     testPreparedGgxAgainstReference();
     testPreparedGgxCoAlignedAgainstReference();
+    testPreparedGgxCoAlignedPair();
     testPreparedDielectricGgxResponse();
     testBrdfEnergy();
     testLocalLightMath();

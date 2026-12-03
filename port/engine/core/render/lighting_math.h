@@ -22,6 +22,12 @@ struct Rgbd {
     double b;
 };
 
+struct CoAlignedGgxSample {
+    Rgbd base_color_linear;
+    Vec3d normal;
+    UnitVec3d unit_light_and_view_direction;
+};
+
 struct BrdfMaterial {
     Rgbd base_color_linear;
     double metallic;
@@ -87,6 +93,12 @@ MathResult evaluateCookTorranceGgxPreparedCoAligned(
     const PreparedGgxMaterial& material, const Rgbd& baseColorLinear,
     Vec3d normal, UnitVec3d unitLightAndViewDirection, Rgbd& output,
     double* normalLightCosine = nullptr) noexcept;
+/* Two-sample co-aligned GGX kernel. The scalar function above is the
+ * correctness oracle and is used as the portable fallback. */
+void evaluateCookTorranceGgxPreparedCoAlignedPair(
+    const PreparedGgxMaterial& material,
+    const CoAlignedGgxSample samples[2], Rgbd output[2],
+    double normalLightCosine[2], MathResult results[2]) noexcept;
 /* Computes the base-independent specular and unit-albedo diffuse terms for a
  * prepared dielectric GGX material. Recompose with
  * base_independent + diffuse_per_unit_albedo * baseColorLinear. */

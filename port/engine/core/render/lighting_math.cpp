@@ -5,7 +5,7 @@
 #include <limits>
 
 #if defined(_M_X64)
-#include <xmmintrin.h>
+#include <emmintrin.h>
 #endif
 
 namespace voodka::render::lighting {
@@ -468,6 +468,175 @@ MathResult evaluateCookTorranceGgxPreparedCoAligned(
         material, baseColorLinear, normal, unitLightAndViewDirection,
         unitLightAndViewDirection.value, &unitLightAndViewDirection, output,
         normalLightCosineOutput);
+}
+
+void evaluateCookTorranceGgxPreparedCoAlignedPair(
+    const PreparedGgxMaterial& material,
+    const CoAlignedGgxSample samples[2], Rgbd output[2],
+    double normalLightCosine[2], MathResult results[2]) noexcept {
+    if (!samples || !output || !normalLightCosine || !results) return;
+    const auto scalarFallback = [&]() noexcept {
+        for (size_t lane = 0; lane < 2; ++lane) {
+            results[lane] = evaluateCookTorranceGgxPreparedCoAligned(
+                material, samples[lane].base_color_linear,
+                samples[lane].normal,
+                samples[lane].unit_light_and_view_direction,
+                output[lane], &normalLightCosine[lane]);
+        }
+    };
+#if defined(_M_X64)
+    const bool validMaterial =
+        finite(material.metallic) && finite(material.alpha) &&
+        finite(material.alpha_squared) && finite(material.dielectric_f0) &&
+        material.metallic >= 0.0 && material.metallic <= 1.0 &&
+        material.alpha >= kMinimumGgxAlpha && material.alpha <= 1.0 &&
+        material.alpha_squared > 0.0 && material.alpha_squared <= 1.0 &&
+        material.dielectric_f0 >= 0.0 && material.dielectric_f0 <= 0.25;
+    if (!validMaterial) {
+        scalarFallback();
+        return;
+    }
+
+    double normalLengthSquared[2]{};
+    for (size_t lane = 0; lane < 2; ++lane) {
+        output[lane] = {};
+        normalLightCosine[lane] = 0.0;
+        if (!unitRange(samples[lane].base_color_linear) ||
+            !finite(samples[lane].normal) ||
+            !finite(samples[lane].unit_light_and_view_direction.value)) {
+            scalarFallback();
+            return;
+        }
+        const Vec3d& n = samples[lane].normal;
+        normalLengthSquared[lane] = dot(n, n);
+        if (!finite(normalLengthSquared[lane]) ||
+            !(normalLengthSquared[lane] > 0.0) ||
+            normalLengthSquared[lane] < std::numeric_limits<float>::min() ||
+            normalLengthSquared[lane] > std::numeric_limits<float>::max()) {
+            scalarFallback();
+            return;
+        }
+    }
+
+    const auto lanes = [](double lane0, double lane1) noexcept {
+        return _mm_set_pd(lane1, lane0);
+    };
+    const __m128d zero = _mm_setzero_pd();
+    const __m128d one = _mm_set1_pd(1.0);
+    const __m128d normalLength2 =
+        lanes(normalLengthSquared[0], normalLengthSquared[1]);
+    __m128 floatLengthEstimate = _mm_rsqrt_ps(_mm_cvtpd_ps(normalLength2));
+    const __m128 squaredLengthEstimate = _mm_mul_ps(
+        floatLengthEstimate, floatLengthEstimate);
+    const __m128 correction = _mm_sub_ps(
+        _mm_set1_ps(static_cast<float>(kRsqrtNewtonInitialScale)),
+        _mm_mul_ps(
+            _mm_set1_ps(static_cast<float>(kRsqrtNewtonHalfInputScale)),
+            _mm_mul_ps(_mm_cvtpd_ps(normalLength2), squaredLengthEstimate)));
+    floatLengthEstimate = _mm_mul_ps(floatLengthEstimate, correction);
+    const __m128d inverseNormalLength = _mm_cvtps_pd(floatLengthEstimate);
+
+    const Vec3d& n0 = samples[0].normal;
+    const Vec3d& n1 = samples[1].normal;
+    const Vec3d& d0 = samples[0].unit_light_and_view_direction.value;
+    const Vec3d& d1 = samples[1].unit_light_and_view_direction.value;
+    const __m128d normalX = _mm_mul_pd(lanes(n0.x, n1.x), inverseNormalLength);
+    const __m128d normalY = _mm_mul_pd(lanes(n0.y, n1.y), inverseNormalLength);
+    const __m128d normalZ = _mm_mul_pd(lanes(n0.z, n1.z), inverseNormalLength);
+    const __m128d directionX = lanes(d0.x, d1.x);
+    const __m128d directionY = lanes(d0.y, d1.y);
+    const __m128d directionZ = lanes(d0.z, d1.z);
+    const __m128d rawCosine = _mm_add_pd(
+        _mm_add_pd(_mm_mul_pd(normalX, directionX),
+                   _mm_mul_pd(normalY, directionY)),
+        _mm_mul_pd(normalZ, directionZ));
+    const __m128d activeMask = _mm_cmpgt_pd(rawCosine, zero);
+    const __m128d normalCosine = _mm_max_pd(zero, rawCosine);
+    const __m128d clampedNormalCosine = _mm_min_pd(
+        one, _mm_max_pd(zero, rawCosine));
+    const __m128d safeCosine = _mm_max_pd(
+        rawCosine, _mm_set1_pd(kMinimumCosine));
+    const __m128d alphaSquared = _mm_set1_pd(material.alpha_squared);
+    const __m128d oneMinusAlphaSquared = _mm_sub_pd(one, alphaSquared);
+    const __m128d cosineSquared = _mm_mul_pd(
+        clampedNormalCosine, clampedNormalCosine);
+    const __m128d rawCosineSquared = _mm_mul_pd(rawCosine, rawCosine);
+    const __m128d denominatorBase = _mm_add_pd(
+        _mm_mul_pd(cosineSquared,
+                   _mm_set1_pd(material.alpha_squared - 1.0)),
+        one);
+    const __m128d distribution = _mm_div_pd(
+        alphaSquared,
+        _mm_mul_pd(_mm_set1_pd(kPi),
+                   _mm_mul_pd(denominatorBase, denominatorBase)));
+    const __m128d rootArgument = _mm_add_pd(
+        alphaSquared,
+        _mm_mul_pd(oneMinusAlphaSquared, rawCosineSquared));
+    __m128 rootInverseEstimate = _mm_rsqrt_ps(_mm_cvtpd_ps(rootArgument));
+    const __m128 rootInverseSquared = _mm_mul_ps(
+        rootInverseEstimate, rootInverseEstimate);
+    const __m128 rootCorrection = _mm_sub_ps(
+        _mm_set1_ps(static_cast<float>(kRsqrtNewtonInitialScale)),
+        _mm_mul_ps(
+            _mm_set1_ps(static_cast<float>(kRsqrtNewtonHalfInputScale)),
+            _mm_mul_ps(_mm_cvtpd_ps(rootArgument), rootInverseSquared)));
+    rootInverseEstimate = _mm_mul_ps(rootInverseEstimate, rootCorrection);
+    const __m128d lightRoot = _mm_div_pd(
+        one, _mm_cvtps_pd(rootInverseEstimate));
+    const __m128d geometryDenominator = _mm_mul_pd(
+        _mm_set1_pd(4.0), _mm_mul_pd(safeCosine, lightRoot));
+    const __m128d specularScale =
+        _mm_div_pd(distribution, geometryDenominator);
+
+    const __m128d oneMinusCosine = _mm_sub_pd(
+        one, clampedNormalCosine);
+    const __m128d cosine2 = _mm_mul_pd(oneMinusCosine, oneMinusCosine);
+    const __m128d cosine4 = _mm_mul_pd(cosine2, cosine2);
+    const __m128d fresnel = _mm_add_pd(
+        _mm_set1_pd(material.dielectric_f0),
+        _mm_mul_pd(_mm_set1_pd(1.0 - material.dielectric_f0),
+                   _mm_mul_pd(cosine4, oneMinusCosine)));
+    const __m128d viewTransmission = _mm_sub_pd(one, fresnel);
+    const __m128d diffuseWeight = _mm_mul_pd(
+        _mm_set1_pd(1.0 - material.metallic),
+        _mm_mul_pd(viewTransmission, viewTransmission));
+    const __m128d fresnelBase = _mm_set1_pd(
+        material.dielectric_f0 * (1.0 - material.metallic));
+    const __m128d metallic = _mm_set1_pd(material.metallic);
+    const auto evaluateChannel = [&](double base0, double base1) noexcept {
+        const __m128d base = lanes(base0, base1);
+        const __m128d channelFresnel = _mm_add_pd(
+            fresnelBase, _mm_mul_pd(base, metallic));
+        const __m128d diffuse = _mm_div_pd(
+            _mm_mul_pd(_mm_mul_pd(base,
+                _mm_sub_pd(one, channelFresnel)), diffuseWeight),
+            _mm_set1_pd(kPi));
+        const __m128d specular = _mm_mul_pd(channelFresnel, specularScale);
+        return _mm_and_pd(activeMask, _mm_add_pd(diffuse, specular));
+    };
+    const Rgbd& color0 = samples[0].base_color_linear;
+    const Rgbd& color1 = samples[1].base_color_linear;
+    const __m128d red = evaluateChannel(color0.r, color1.r);
+    const __m128d green = evaluateChannel(color0.g, color1.g);
+    const __m128d blue = evaluateChannel(color0.b, color1.b);
+    alignas(16) double cosineValues[2]{};
+    alignas(16) double redValues[2]{};
+    alignas(16) double greenValues[2]{};
+    alignas(16) double blueValues[2]{};
+    _mm_store_pd(cosineValues, normalCosine);
+    _mm_store_pd(redValues, red);
+    _mm_store_pd(greenValues, green);
+    _mm_store_pd(blueValues, blue);
+    for (size_t lane = 0; lane < 2; ++lane) {
+        output[lane] = {redValues[lane], greenValues[lane], blueValues[lane]};
+        normalLightCosine[lane] = cosineValues[lane];
+        results[lane] = finite(output[lane])
+            ? MathResult::Success : MathResult::OutOfRange;
+        if (results[lane] != MathResult::Success) output[lane] = {};
+    }
+#else
+    scalarFallback();
+#endif
 }
 
 MathResult evaluateCookTorranceGgxPreparedDielectricResponse(
