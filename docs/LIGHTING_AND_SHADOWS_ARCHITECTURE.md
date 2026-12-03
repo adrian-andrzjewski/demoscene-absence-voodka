@@ -6439,5 +6439,33 @@ foreground geometry with camera-source shading; no white or static-frame
 failure was observed. This is a playback smoke review, not a full visual
 approval. The capture bundle is under
 `port/build/lighting_l15_p2_paired_sse2_review_20261203/` and remains ignored
-build evidence. The paired GGX integration stays **In Progress** until the
-scalar image/timing controls and full visual review are completed.
+build evidence. Full-scene paired/scalar timing and full visual review remain
+open.
+
+### 12.146 Paired/scalar P2 adapter fixture benchmark (2026-12-03)
+
+I added a same-binary control to `enhanced_renderer.unit`. It renders the same
+broad P2 VR-world triangle and camera-coincident light through both the paired
+SSE2 path and the forced-scalar oracle. The measured interval starts at
+submission and ends after frame completion. Each process collects 11
+alternating paired/scalar timing samples; each paired frame averages 11,970
+two-pixel batches (23,940 shaded samples). The entire resolved 320x200 RGBA
+frame matches byte-for-byte between paths. The test only times the renderer
+fixture; it does not estimate full-demo FPS.
+
+Three fresh Release self-test processes on the AMD Ryzen 5 3600 reported:
+
+| Process | Paired median | Scalar median | Paired/scalar ratio |
+|---|---:|---:|---:|
+| 1 | 11.923 ms | 13.127 ms | 0.9083 |
+| 2 | 9.361 ms | 10.837 ms | 0.8638 |
+| 3 | 8.855 ms | 11.252 ms | 0.7870 |
+
+The median of process ratios is 0.8638; the ratio of the three-process median
+times (9.361/11.252 ms) is 0.8320. Paired medians were lower in all three
+processes, although absolute frame times vary with host load. This is positive
+renderer-fixture evidence for retaining the gated path, not proof of a
+production-scene frame-time gain. Multi-worker scaling, actual full-P2
+paired-versus-scalar playback timing, and full visual approval remain open.
+Do not promote these fixture timings to whole-scene FPS or claim a guaranteed
+60 Hz result.

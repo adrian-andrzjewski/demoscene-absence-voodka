@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -1350,7 +1351,8 @@ bool testP2LightingAttributeAdapter() {
     VoodkaEnhancedTriangleInputV2 camera{};
     camera.struct_size = sizeof(camera);
     camera.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
-    constexpr int32_t kPairCoverageScale = 4;
+    // Cover most of the output so timing emphasizes pixel lighting work.
+    constexpr int32_t kPairCoverageScale = 64;
     camera.vertex[0] = {-32 * kPairCoverageScale,
                         -24 * kPairCoverageScale, 32, 0};
     camera.vertex[1] = {0, 24 * kPairCoverageScale, 32, 0};
@@ -1542,6 +1544,135 @@ bool testP2LightingAttributeAdapter() {
                "P2 linear HDR output",
                "the P2 adapter did not resolve an opaque linear-HDR frame"))
         return false;
+
+    vk_enhanced_test_capture_lighting_samples(0);
+    const auto renderLightingPairMode = [&](bool scalarOracle,
+                                            std::vector<uint8_t>* image,
+                                            double* rasterFrameMs,
+                                            uint64_t* pairBatches) {
+        if (!vk_enhanced_begin_scene_frame_v1(
+                &surface.frame, surface.worker.get(), VK_RENDER_SCENE_P2,
+                0x0400, 1, textureBases.data(),
+                static_cast<uint32_t>(textureBases.size()),
+                &vk_vr_world_profile_p2) ||
+            !vk_enhanced_set_lighting_frame_v1(
+                surface.worker.get(), &p2LightingFrame, &p2Resolve))
+            return false;
+        vk_enhanced_test_set_scalar_lighting_pair_oracle(
+            scalarOracle ? 1 : 0);
+        const uint64_t batchesBefore =
+            vk_enhanced_test_lighting_pair_batches();
+        const auto start = std::chrono::steady_clock::now();
+        vk_enhanced_submit_vr_world_lighting_triangle_v1(
+            surface.worker.get(), &exactTriangle, &material, &camera,
+            &p2Lighting);
+        vk_enhanced_end_frame(&surface.frame, surface.worker.get());
+        const auto end = std::chrono::steady_clock::now();
+        if (rasterFrameMs)
+            *rasterFrameMs = std::chrono::duration<double, std::milli>(
+                end - start).count();
+        const uint64_t batchesAfter =
+            vk_enhanced_test_lighting_pair_batches();
+        if (pairBatches) *pairBatches = batchesAfter - batchesBefore;
+        if (image) {
+            VoodkaEnhancedRgbaFrameV1 frame{};
+            if (!vk_enhanced_take_rgba_frame(&frame) || !frame.pixels ||
+                frame.width != kWidth || frame.height != kHeight ||
+                frame.format != VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB)
+                return false;
+            image->assign(frame.pixels,
+                          frame.pixels + static_cast<size_t>(frame.width) *
+                                             frame.height * 4u);
+        }
+        return true;
+    };
+    struct LightingPairOracleReset {
+        ~LightingPairOracleReset() {
+            vk_enhanced_test_set_scalar_lighting_pair_oracle(0);
+        }
+    } lightingPairOracleReset;
+    std::vector<uint8_t> pairedReferenceImage;
+    std::vector<uint8_t> scalarReferenceImage;
+    uint64_t pairedReferenceBatches = 0;
+    uint64_t scalarReferenceBatches = 0;
+    if (!check(renderLightingPairMode(false, &pairedReferenceImage, nullptr,
+                                      &pairedReferenceBatches) &&
+                   pairedReferenceBatches > 0,
+               "P2 paired/scalar full-frame parity",
+               "the paired control frame did not use the pair kernel") ||
+        !check(renderLightingPairMode(true, &scalarReferenceImage, nullptr,
+                                      &scalarReferenceBatches),
+               "P2 paired/scalar full-frame parity",
+               "the scalar control frame failed to render") ||
+        !check(scalarReferenceBatches == 0,
+               "P2 paired/scalar full-frame parity",
+               "the scalar control unexpectedly used the pair kernel"))
+        return false;
+    size_t differingBytes = 0;
+    uint32_t maximumByteDelta = 0;
+    for (size_t byte = 0; byte < pairedReferenceImage.size(); ++byte) {
+        const uint32_t delta = static_cast<uint32_t>(std::abs(
+            static_cast<int>(pairedReferenceImage[byte]) -
+            static_cast<int>(scalarReferenceImage[byte])));
+        if (delta != 0) ++differingBytes;
+        maximumByteDelta = std::max(maximumByteDelta, delta);
+    }
+    if (!check(differingBytes == 0,
+               "P2 paired/scalar full-frame parity",
+               ("paired and scalar RGBA differ in " +
+                std::to_string(differingBytes) + " bytes; max delta=" +
+                std::to_string(maximumByteDelta)).c_str()))
+        return false;
+
+    constexpr size_t kLightingPairTimingSamples = 11;
+    std::vector<double> pairedRasterFrameMs;
+    std::vector<double> scalarRasterFrameMs;
+    uint64_t pairedTimedBatchTotal = 0;
+    pairedRasterFrameMs.reserve(kLightingPairTimingSamples);
+    scalarRasterFrameMs.reserve(kLightingPairTimingSamples);
+    for (size_t sampleIndex = 0;
+         sampleIndex < kLightingPairTimingSamples; ++sampleIndex) {
+        const bool pairFirst = (sampleIndex & 1u) == 0;
+        for (size_t pass = 0; pass < 2; ++pass) {
+            const bool scalarOracle = (pass == 0) != pairFirst;
+            double elapsedMs = 0.0;
+            uint64_t pairBatches = 0;
+            if (!renderLightingPairMode(scalarOracle, nullptr, &elapsedMs,
+                                       &pairBatches) ||
+                (scalarOracle && pairBatches != 0) ||
+                (!scalarOracle && pairBatches == 0))
+                return check(false, "P2 paired/scalar raster benchmark",
+                             "a timed run selected the wrong shading path");
+            (scalarOracle ? scalarRasterFrameMs : pairedRasterFrameMs)
+                .push_back(elapsedMs);
+            if (!scalarOracle) pairedTimedBatchTotal += pairBatches;
+        }
+    }
+    const auto medianMs = [](std::vector<double> values) {
+        std::sort(values.begin(), values.end());
+        return values[values.size() / 2u];
+    };
+    const double pairedMedianMs = medianMs(pairedRasterFrameMs);
+    const double scalarMedianMs = medianMs(scalarRasterFrameMs);
+    const double pairedRatio = pairedMedianMs / scalarMedianMs;
+    if (!check(std::isfinite(pairedRatio) && pairedRatio > 0.0,
+               "P2 paired/scalar raster benchmark",
+               "timing samples were invalid"))
+        return false;
+    std::printf(
+        "[enhanced_renderer] P2 paired/scalar identical-frame benchmark: "
+        "n=%zu avg_pair_batches=%.1f paired/scalar median=%.3f/%.3f ms ratio=%.4f "
+        "paired_max/scalar_max=%.3f/%.3f ms (diagnostic fixture, not full-scene FPS)\n",
+        kLightingPairTimingSamples,
+        static_cast<double>(pairedTimedBatchTotal) /
+            static_cast<double>(kLightingPairTimingSamples),
+        pairedMedianMs, scalarMedianMs,
+        pairedRatio,
+        *std::max_element(pairedRasterFrameMs.begin(),
+                          pairedRasterFrameMs.end()),
+        *std::max_element(scalarRasterFrameMs.begin(),
+                          scalarRasterFrameMs.end()));
+    vk_enhanced_test_set_scalar_lighting_pair_oracle(0);
 
     if (!check(vk_enhanced_begin_scene_frame_v1(
                    &surface.frame, surface.worker.get(), VK_RENDER_SCENE_P5,
