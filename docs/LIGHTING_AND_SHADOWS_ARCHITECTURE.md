@@ -8,7 +8,7 @@
 - **Latest worker-scaling evidence:** On one Ryzen 5 3600, P2 at eight workers had presentation p99 of 14.699–16.269 ms across three full runs; one and two workers were slower. P5 at eight workers still had scene-wide p99 of 42.919–42.936 ms, while new lit frames stayed at 14.416–14.447 ms p99 because 111 of 112 long gaps per run were compatibility presentations. These prior single-host measurements used the build/settings described in §12.29 and do not qualify other CPU classes.
 - **Latest current-binary P2/P5 repeats:** On one Ryzen 5 3600, P2 fixed-quality renderer p99 medians were 23.788 ms at four workers and 20.228 ms at eight workers; all six samples missed 16.667 ms. P5 four-worker new-renderer p99 median/max was 16.037/21.460 ms; overall presentation p99 near 42.9 ms was dominated by compatibility presentations. Every run matched same-host exact presentation/audio endpoints with zero gaps, renderer fallbacks, and audio underruns. See §12.140; no worker policy or 60 Hz qualification is claimed.
 - **Latest adaptive P2 playback:** On the current Release executable, three paired full-scene runs used eight workers, scale 1, and live audio. The adaptive controller activated the lower-lighting-rate action for 368–639 frames per run. New-renderer p99 was 16.378, 16.431, and 17.822 ms, versus 21.924, 19.803, and 15.905 ms for the same-binary fixed-quality runs. Adaptive median p99 was 17.0% lower, but one of three samples still exceeded the 16.667 ms target. All runs reached `0x0B3F`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, and underruns. This is one CPU class; the adaptive result does not qualify sustained 60 Hz. See §12.141. Earlier scale-2 startup comparisons remain in §§12.31 and 12.36.
-- **Latest paired lighting-kernel experiment:** An allocation-free two-lane SSE2 co-aligned GGX evaluator passes 73,728 scalar-oracle cases with maximum absolute error `1.42e-14`. Across three independent nine-trial Release processes on the Ryzen 5 3600, the median of run medians was 34.57 ns/sample versus 52.58 ns/sample for two scalar calls; run medians ranged 30.02–35.52 and 47.26–52.99 ns/sample, respectively. This kernel is validated as a math component but is not yet integrated into rasterization; it establishes no frame-time gain. See §12.143.
+- **Latest paired lighting-kernel result:** The allocation-free two-lane SSE2 co-aligned GGX evaluator passes 73,728 scalar-oracle math cases with maximum absolute error `1.42e-14`. It is now integrated behind material/light/feature eligibility gates, preserves byte-identical full-frame RGBA against the scalar P2 fixture at one and four workers, and lowers the paired fixture median at both worker counts. Three profiled full P2 paired/scalar runs show 26.9% lower median worker CPU nanoseconds per shaded sample and 14.1% lower median raster wall nanoseconds per shaded sample. Paced presentation p99 remains noisy and no whole-scene frame-time target is claimed. See §§12.143–12.147.
 - **Latest P2 lighting attribution:** At scale 1 with eight workers on one Release build, the matched unlit P2 run measured presentation p50/p95/p99 of 14.283/14.369/14.417 ms; the camera-source run measured 14.283/14.380/20.902 ms. All 39 over-target lit intervals came from new renderer frames; none came from compatibility presentations. Three follow-up camera-source runs after an exact co-aligned GGX simplification measured p99 20.670–20.824 ms. The repeated 38-triangle hot segment remains the frame-time bottleneck; no 60 Hz p99 claim is made. See §12.32.
 - **Latest P2 attribute-work measurement:** The camera-source pixel path now skips tangent and UV interpolation when no bound surface or occlusion map consumes those attributes. Across three before/after full P2 runs at scale 1 and eight workers, median-of-run aggregate material-worker p95/p99 fell from 38.331/44.007 ms to 36.339/40.078 ms. Presentation p99 stayed effectively unchanged at 20.723/20.721 ms, above the 16.667 ms target. See §12.33; no whole-frame performance claim is made.
 - **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and paired exact/profile P8 playback plus a mid-scene checkpoint on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, art review, or endpoint-audible qualification.
@@ -6473,3 +6473,44 @@ retaining the gated path, not proof of a production-scene frame-time gain.
 Actual full-P2 paired-versus-scalar playback timing and full visual approval
 remain open. Do not promote these fixture timings to whole-scene FPS or claim
 a guaranteed 60 Hz result.
+
+### 12.147 Full P2 paired/scalar lighting-stage profile (2026-12-03)
+
+The Reference benchmark build now accepts `--lighting-pair-mode=paired|scalar`;
+the shipped exact executable does not expose or link this control. The P2 live
+validation scripts record the selected mode and reject a run whose app log
+selects a different mode. Three profiled paired runs and three profiled scalar
+runs used the same Release executable (SHA-256
+`bb26243784914b5a038f3994aa9d791ca94e9f4514268726ce309c4f33078cb5`), P2
+`camera-source-preview`, fixed quality, scale 1, eight workers, and live audio.
+Each run reached ModPos `0x0B3F`; all had zero renderer fallbacks and zero audio
+underruns. Each timing profile contained over 3,400 lit frames. Paired and
+scalar replays are paced independently, so presentation tails are not treated
+as frame-matched samples.
+
+The profile reports summed worker CPU time for material/sampling work. I
+normalized that value and raster wall time by each frame's `shaded_samples`,
+then calculated nearest-rank percentiles across lit frames:
+
+| Run | Paired worker CPU ns/sample p50/p95 | Scalar worker CPU ns/sample p50/p95 | Paired raster wall ns/sample p50 | Scalar raster wall ns/sample p50 |
+|---|---:|---:|---:|---:|
+| 4 | 421.5 / 489.2 | 590.6 / 684.7 | 60.5 | 72.6 |
+| 5 | 446.7 / 541.7 | 605.0 / 726.5 | 63.9 | 74.4 |
+| 6 | 442.2 / 494.9 | 606.2 / 676.3 | 64.0 | 75.6 |
+
+The median of the three run medians is 442.2 versus 605.0 worker ns/sample
+(paired/scalar ratio 0.7312, 26.9% lower), and 63.9 versus 74.4 raster wall
+ns/sample (ratio 0.8589, 14.1% lower). The paired p50 and p95 worker costs were
+lower in every profiled run; lit sample counts had similar distributions.
+This verifies the paired path is used by the live P2 profile and reduces its
+lighting-heavy worker cost. The profiled presentation p99 varied substantially
+between runs and did not show a stable frame-time improvement. This evidence
+does not qualify the 16.667 ms frame budget or other CPU classes.
+
+Run summaries and metrics are retained under
+`port/build/lighting_l15_p2_pairmode_{paired,scalar}_profile_r{4,5,6}_20261203/`.
+The earlier unprofiled pair/scalar P2 captures are under
+`port/build/lighting_l15_p2_pairmode_{paired,scalar}_r1_20261203/`, with
+timing-only runs under the corresponding `*_timing_r{2,3}_20261203/` paths.
+The profile-controlled feature remains **In Progress** pending stable whole-
+scene p95/p99 validation, broader visual approval, and target-class CPU tests.

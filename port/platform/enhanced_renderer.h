@@ -879,6 +879,7 @@ uint32_t vk_enhanced_filter_backend_available(uint32_t backend);
 #if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
 /* Per-thread scheduler diagnostics for the manual Release benchmark. CPU time
  * is returned in Windows 100 ns units and task counts include tile jobs. */
+void vk_enhanced_set_scalar_lighting_pairs_for_benchmark(int scalar);
 int vk_enhanced_set_tile_batch_for_benchmark(uint32_t batch_size);
 int vk_enhanced_set_worker_diagnostics_for_benchmark(int enabled);
 void vk_enhanced_reset_worker_diagnostics_for_benchmark(void);

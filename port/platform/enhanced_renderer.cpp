@@ -323,8 +323,11 @@ const std::array<uint16_t, 256>& srgbToLinearQ16() {
 #if defined(VOODKA_ENHANCED_RENDERER_TESTING)
 std::atomic<bool> g_scalarUvOracle{false};
 std::atomic<uint64_t> g_perspectivePairBatchCount{0};
-std::atomic<bool> g_scalarLightingPairOracle{false};
 std::atomic<uint64_t> g_lightingPairBatchCount{0};
+#endif
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+std::atomic<bool> g_scalarLightingPairOracle{false};
 #endif
 
 enum class PrimitiveKind : uint32_t {
@@ -12994,8 +12997,6 @@ private:
         const int64_t stepY2 = setup.edgeStepY[2];
         const bool scalarUvOracle =
             g_scalarUvOracle.load(std::memory_order_acquire);
-        const bool scalarLightingPairOracle =
-            g_scalarLightingPairOracle.load(std::memory_order_acquire);
         const double dw0dx = stepX0 * invArea;
         const double dw1dx = stepX1 * invArea;
         const double dw2dx = stepX2 * invArea;
@@ -13004,6 +13005,12 @@ private:
         const double dw2dy = stepY2 * invArea;
 #else
         constexpr bool scalarUvOracle = false;
+#endif
+#if defined(VOODKA_ENHANCED_RENDERER_TESTING) || \
+    defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+        const bool scalarLightingPairOracle =
+            g_scalarLightingPairOracle.load(std::memory_order_acquire);
+#else
         constexpr bool scalarLightingPairOracle = false;
 #endif
         CameraSourceLightingPairPlan cameraPairPlan{};
@@ -14620,6 +14627,12 @@ extern "C" uint32_t vk_enhanced_active_workers(void) {
 }
 
 #if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+extern "C" void vk_enhanced_set_scalar_lighting_pairs_for_benchmark(
+    int scalar) {
+    g_scalarLightingPairOracle.store(scalar != 0,
+                                    std::memory_order_release);
+}
+
 extern "C" int vk_enhanced_set_tile_batch_for_benchmark(uint32_t batchSize) {
     return g_renderer.setTileBatchForBenchmark(batchSize);
 }

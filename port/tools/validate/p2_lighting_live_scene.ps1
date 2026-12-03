@@ -5,6 +5,8 @@ param(
     [switch]$DisableLighting,
     [ValidateSet("default", "p2-daylight-preview", "p5-camera-light-preview", "camera-source-preview")]
     [string]$LightingProfile = "default",
+    [ValidateSet("paired", "scalar")]
+    [string]$LightingPairMode = "paired",
     [ValidateSet("default", "fixed", "adaptive")]
     [string]$Quality = "default",
     [switch]$RequireLightingRateAction,
@@ -67,6 +69,9 @@ if ($RequireLightingRateReuse -and
     ($DisableLighting -or $Quality -ne "adaptive")) {
     throw "-RequireLightingRateReuse requires lit adaptive playback"
 }
+if ($DisableLighting -and $LightingPairMode -ne "paired") {
+    throw "-LightingPairMode scalar requires lighting to be enabled"
+}
 if ($TimingOnly -and $RequireLightingRateReuse) {
     throw "-RequireLightingRateReuse needs per-frame recording; omit -TimingOnly"
 }
@@ -104,6 +109,7 @@ if (-not $TimingOnly) {
     $arguments += "--record", $OutputDirectory
 }
 if (-not $DisableLighting) {
+    $arguments += "--lighting-pair-mode=$LightingPairMode"
     if (-not $useDefaultLightingProfile) {
         $arguments += "--lighting-profile=$selectedLightingProfile"
     }
@@ -134,6 +140,9 @@ $captureMode = if ($TimingOnly) {
     "recorded diagnostic"
 }
 Write-Host "Running live $Scene $renderMode quality=$Quality mode=$captureMode through ModPos 0x$($sceneConfiguration.LastModPos.ToString('X4')) with audio enabled"
+if (-not $DisableLighting) {
+    Write-Host "Lighting pair mode: $LightingPairMode"
+}
 $process = Start-Process -FilePath $Executable -ArgumentList $argumentLine `
     -WorkingDirectory (Split-Path -Parent $Executable) -PassThru -ErrorAction Stop
 if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
@@ -159,6 +168,11 @@ $expectedLightingLog = if ($selectedLightingProfile -eq "camera-source-preview")
 }
 if (-not $DisableLighting -and $logText -notmatch $expectedLightingLog) {
     throw "The $Scene camera-light profile was not selected"
+}
+if (-not $DisableLighting -and
+    $logText -notmatch ("\[lighting\] pair_mode={0}" -f
+        [Regex]::Escape($LightingPairMode))) {
+    throw "The renderer did not select lighting pair mode $LightingPairMode"
 }
 if ($TileClaimBatch -ne "auto" -and
     $logText -notmatch ("\[renderer-benchmark\] tile-claim-batch=" +
@@ -457,6 +471,7 @@ $logicalProcessors = [uint32](($processors | Measure-Object -Property NumberOfLo
 $summary = [ordered]@{
     scene = $Scene
     lighting_profile = if ($DisableLighting) { "disabled" } else { $selectedLightingProfile }
+    lighting_pair_mode = if ($DisableLighting) { "not-applicable" } else { $LightingPairMode }
     light_source = if ($DisableLighting) { "none" } else { "camera-point" }
     quality_mode = $Quality
     capture_mode = if ($TimingOnly) {

@@ -363,6 +363,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         const std::string enhancedOutput = optionValue("--enhanced-output");
         const std::string lightingProfileOption =
             optionValue("--lighting-profile");
+        const std::string lightingPairModeOption =
+            optionValue("--lighting-pair-mode");
         const std::string enhancedQualityOption =
             optionValue("--enhanced-quality");
         const std::string enhancedTileBatchOption =
@@ -391,6 +393,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             vk::logPrint("[app] renderer=exact\n");
             if (!lightingProfileOption.empty())
                 vk::logPrint("[lighting] --lighting-profile requires --renderer enhanced; exact output remains selected\n");
+            if (!lightingPairModeOption.empty())
+                vk::logPrint("[lighting] --lighting-pair-mode requires --renderer enhanced; exact output remains selected\n");
             if (!enhancedQualityOption.empty())
                 vk::logPrint("[quality] --enhanced-quality requires --renderer enhanced; exact output remains selected\n");
             if (!enhancedOutput.empty() && enhancedOutput != "indexed")
@@ -432,6 +436,22 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             }
             uint32_t sceneLightingProfile =
                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW;
+            if (!lightingPairModeOption.empty() &&
+                lightingPairModeOption != "paired" &&
+                lightingPairModeOption != "scalar")
+                valid = false;
+#if defined(VOODKA_ENHANCED_RENDERER_BENCHMARKING)
+            if (valid && !lightingPairModeOption.empty()) {
+                const bool scalarLightingPairs =
+                    lightingPairModeOption == "scalar";
+                vk_enhanced_set_scalar_lighting_pairs_for_benchmark(
+                    scalarLightingPairs ? 1 : 0);
+                vk::logPrint("[lighting] pair_mode=%s\n",
+                             scalarLightingPairs ? "scalar" : "paired");
+            }
+#else
+            if (!lightingPairModeOption.empty()) valid = false;
+#endif
             if (!lightingProfileOption.empty()) {
                 if (lightingProfileOption == "disabled")
                     sceneLightingProfile =

@@ -12,6 +12,8 @@ param(
     [int]$Scale = 1,
     [ValidateSet("fixed", "adaptive")]
     [string]$Quality = "fixed",
+    [ValidateSet("paired", "scalar")]
+    [string]$LightingPairMode = "paired",
     [switch]$ProfileStages,
     [switch]$RequireScaleReduction,
     [ValidateRange(30, 240)]
@@ -248,6 +250,7 @@ $arguments = @(
     "--enhanced-color-space=linear",
     "--enhanced-output=rgba",
     "--lighting-profile=camera-source-preview",
+    ("--lighting-pair-mode={0}" -f $LightingPairMode),
     ("--enhanced-quality={0}" -f $Quality),
     ("--enhanced-workers={0}" -f $Workers),
     "--record", $OutputDirectory,
@@ -263,6 +266,7 @@ $argumentLine = ($arguments | ForEach-Object {
 
 Write-Host ("Running full live {0} camera-source playback through ModPos 0x{1:X4} with audio enabled (scale {2}, {3} quality, {4} workers)" -f `
     $Scene, $sceneConfiguration.ThroughModPos, $Scale, $Quality, $Workers)
+Write-Host "Lighting pair mode: $LightingPairMode"
 $process = Start-Process -FilePath $Executable -ArgumentList $argumentLine `
     -WorkingDirectory (Split-Path -Parent $Executable) -PassThru -ErrorAction Stop
 if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
@@ -283,6 +287,10 @@ Copy-Item -LiteralPath $logPath -Destination $savedLogPath -Force
 $logText = Get-Content -LiteralPath $savedLogPath -Raw
 if ($logText -notmatch '\[lighting\] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point') {
     throw "The unified camera-source profile was not selected"
+}
+if ($logText -notmatch ("\[lighting\] pair_mode={0}" -f
+        [Regex]::Escape($LightingPairMode))) {
+    throw "The requested lighting pair mode was not selected"
 }
 if ($logText -notmatch '\[render\] enhanced presentation routes geometry=([0-9]+) compatibility=([0-9]+) fallback=([0-9]+)') {
     throw "Enhanced presentation route counters are missing"
@@ -500,6 +508,7 @@ $summary = [ordered]@{
     scene = $Scene
     scene_slug = $sceneConfiguration.Slug
     lighting_profile = "camera-source-preview"
+    lighting_pair_mode = $LightingPairMode
     playback = "live-paced-audio-enabled"
     selected_quality = $Quality
     selected_scale = $Scale
