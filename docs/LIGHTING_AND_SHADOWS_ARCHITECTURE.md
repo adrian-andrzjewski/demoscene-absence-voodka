@@ -5758,3 +5758,30 @@ worker-policy change or a general performance claim. Preserve the captures and
 profiles under the ignored `port/build/lighting_p2_current_6w_adaptive_profile_*_20261203/`
 directories. P2 performance qualification and broader worker-policy review
 remain open.
+
+### 12.125 Balanced P2 worker-count crossover (2026-12-03)
+
+To check the six-worker signal, four paced P2 runs used the same Release
+executable SHA-256 `9835ccce1a585f67bfc781085bfe8dbb7d56fdc23eeb9eb2bf492fb40b4a378f`,
+adaptive quality, scale 1, stage profiling, and paired exact controls on the
+Ryzen 5 3600. The order was six, eight, eight, then six workers. Every run
+completed `0x0402..0x0B3F`, matched exact-control presentation metadata and
+audio terminal position, and recorded zero audio underruns and renderer
+fallbacks.
+
+| Run | Workers | Presentation p99 | New-renderer p99 |
+|---|---:|---:|---:|
+| `lighting_p2_balanced_workers6_adaptive_r3_20261203` | 6 | 15.417 ms | 15.562 ms |
+| `lighting_p2_balanced_workers8_adaptive_r3_20261203` | 8 | 14.684 ms | 14.707 ms |
+| `lighting_p2_balanced_workers8_adaptive_r4_20261203` | 8 | 14.775 ms | 15.470 ms |
+| `lighting_p2_balanced_workers6_adaptive_r4_20261203` | 6 | 18.309 ms | 21.928 ms |
+
+Both eight-worker runs in this block were below the 16.667 ms p99 target;
+one of the two six-worker runs exceeded it. Earlier eight-worker profiles had
+new-renderer p99 tails above 21 ms, while the two initial six-worker profiles
+were below 15 ms. The spread across these runs does not isolate a repeatable
+worker-count effect or qualify sustained performance. No worker policy was
+changed. Additional alternating runs and qualification across other scenes and
+CPU classes remain required. Captures and profiles are preserved
+under the matching ignored `port/build/lighting_p2_balanced_workers*_adaptive_r*_20261203/`
+directories.
