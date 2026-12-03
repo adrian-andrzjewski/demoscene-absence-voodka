@@ -1222,6 +1222,20 @@ show the P4 faceted sphere and the P8 ship, ring, and planet in their active
 3D geometry phases. These checkpoints address the earlier static-image capture
 concern for those samples; they do not constitute full-scene art approval.
 
+**L15g P1 palette-pane timing follow-up (2026-12-03):** Three same-host
+four-worker, scale-1, fixed-quality paced P1 runs on executable
+`74a7c8f9c828a3de5605c16292c39272726094b9b884b2fce80071a7a4021636` all
+reached `0x0400`, with zero frame-ID gaps, renderer fallbacks, or audio
+underruns. Presentation p99 was 15.569, 15.899, and 19.027 ms; lit-renderer
+p99 was 15.682, 15.985, and 19.989 ms. One run exceeds the 16.667 ms renderer
+ceiling, so this set does not qualify P1 timing or show a stable improvement.
+Exact-control audio terminal positions matched in all three runs, but
+presentation metadata matched only in the second: the camera run began at
+`0x0010` in runs one and three while the exact control began at `0x0011`.
+Startup alignment and endpoint-audible synchronization remain open. Raw runs
+are retained under `port/build/p1_glass_palette_repeat_20261203_r1/` through
+`r3/`.
+
 **Release validation and repository cleanup (2026-12-02):** A fresh
 `.\port\build.ps1 -Config Release -Test -TestSuite All` completed successfully:
 204 tests discovered, 202 passed, zero failed, and two skipped. The skips are
