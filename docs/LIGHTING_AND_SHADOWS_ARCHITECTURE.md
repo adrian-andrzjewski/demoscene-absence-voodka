@@ -5627,13 +5627,12 @@ remain open. Captures and replay outputs remain under
 
 ### 12.120 Repository cleanup and final validation (2026-12-03)
 
-The cleanup audit found no untracked files outside the ignored `port/build/`
-tree. That tree contains the current Release build and the captures, replay
-outputs, and benchmark reports cited by this record, so it was retained. The
-only disposable cache created by validation,
-`port/tools/validate/__pycache__/`, was removed. No tracked source, archive,
-asset, fixture, or reference material was deleted, and the exact DOS-compatible
-renderer remains unchanged.
+The finalization audit found no tracked or untracked scratch files. The ignored
+cleanup preview reported only `port/build/`; it contains the current Release
+build and captures, replay outputs, and benchmark reports cited by this record,
+so it was retained. The ignored preservation archive under `.git/` was also
+left intact. No source, archive, asset, fixture, reference material, or build
+evidence was deleted, and the exact DOS-compatible renderer remains unchanged.
 
 A fresh `.\port\build.ps1 -Config Release -Test -TestSuite All` completed
 successfully: all 204 registered tests were reached, 202 passed, zero failed,
@@ -5736,3 +5735,26 @@ tests reached, 202 passed, zero failed, and two host/input skips; all 88
 Integration checks passed, including exact and enhanced P3 rendering. Detailed
 run artifacts remain under the ignored `port/build/lighting_p3_preroll_*_20261203/`
 directories.
+
+### 12.124 P2 six-worker adaptive repeat (2026-12-03)
+
+A second profiled, paced P2 run used the current Release executable
+(`9835ccce1a585f67bfc781085bfe8dbb7d56fdc23eeb9eb2bf492fb40b4a378f`), six
+workers, adaptive quality, scale 1, and a live audio-enabled exact control on
+the Ryzen 5 3600. It completed the pinned `0x0402..0x0B3F` interval. Exact
+control presentation metadata and audio terminal position matched; there were
+zero audio underruns, renderer fallbacks, enhanced-frame ID gaps, or zero-
+shading frames. Presentation p50/p95/p99 was 14.283/14.374/14.606 ms; the
+new-renderer interval p99 was 14.745 ms. The run made six adaptive quality
+transitions.
+
+This repeat is consistent with the first six-worker run (presentation p99
+14.950 ms; new-renderer p99 15.162 ms), but the measurements are only two
+runs, one CPU, one scene, and one quality configuration. Previous eight-worker
+P2 runs ranged from 15.092 to 16.174 ms presentation p99, with new-renderer
+p99 ranging from 15.824 to 21.896 ms. The run sets are too small and have
+not been alternated under a controlled protocol, so they do not justify a
+worker-policy change or a general performance claim. Preserve the captures and
+profiles under the ignored `port/build/lighting_p2_current_6w_adaptive_profile_*_20261203/`
+directories. P2 performance qualification and broader worker-policy review
+remain open.

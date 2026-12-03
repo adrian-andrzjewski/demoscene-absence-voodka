@@ -51,21 +51,22 @@ holds the reconstruction and validation notes for the active port.
 ## Generated validation output
 
 The ignored `port/build/` tree currently contains the Release build and dated
-L15 capture and validation evidence, including the presented-frame readbacks
-referenced by the lighting record. Preserve those outputs while the lighting
-review gates remain open. They are generated locally and are not part of the
-source-controlled deliverable; rebuild or recreate them by following
+L15 capture, replay, and validation evidence, including the presented-frame
+readbacks and P2 worker-scaling measurements referenced by the lighting
+record. Preserve those outputs while the lighting review gates remain open.
+They are generated locally and are not part of the source-controlled
+deliverable; rebuild or recreate them by following
 [`BUILDING.md`](BUILDING.md). Shareable lighting review images in source
 control are under [`lighting-shadow-captures/`](lighting-shadow-captures/).
 
-Finalization audit (2026-12-02) found no tracked or untracked scratch files to
-remove beyond the regenerated Python validation bytecode cache, which was
-removed after testing. The Release All suite completed 202/204 tests with two
-environment-dependent skips; details are in §12.110 of the lighting record.
-Do not prune `port/build/` until the active lighting review gates close: the
-raw captures and replay reports support open scene, historical-parity,
-synchronization, and performance reviews. The build script's `-Clean` option
-removes that evidence as well as generated binaries.
+Finalization audit (2026-12-03) found no tracked or untracked scratch files to
+remove. The only ignored build output is `port/build/`, which contains the
+current build and evidence still needed for open scene, historical-parity,
+synchronization, and performance reviews. Do not prune it until those gates
+close: the build script's `-Clean` option removes that evidence as well as
+generated binaries. The latest Release All validation is recorded in
+§12.120 of the lighting record; the P3 startup follow-up is in §12.123 and the
+P2 worker-count measurement is in §12.124.
 
 ## Historical records
 
