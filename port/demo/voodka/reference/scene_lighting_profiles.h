@@ -26,6 +26,10 @@ inline constexpr float kP3CameraGeometryLightIntensityWattsPerSteradianV1 =
     32.0f;
 inline constexpr float kCameraGeometryAmbientIrradianceWattsPerSquareMeterV1 =
     2.0f;
+/* P1's late indexed palette has very low linear luminance. This exposure
+ * compensates for that authored range while leaving the camera emitter and
+ * its radiometry unchanged. */
+inline constexpr float kP1CameraGeometryExposureScaleV1 = 1.8f;
 inline constexpr float kP3CameraGeometryAmbientIrradianceWattsPerSquareMeterV1 =
     0.15f;
 

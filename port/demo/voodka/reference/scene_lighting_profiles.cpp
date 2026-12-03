@@ -319,7 +319,9 @@ bool buildCameraGeometrySourcePreviewFrameV1(
     std::copy(kCameraGeometryCameraPositionWorldMeters.begin(),
               kCameraGeometryCameraPositionWorldMeters.end(),
               resolve.camera_position_world_m);
-    resolve.exposure_scale = kPreviewExposureScale;
+    resolve.exposure_scale = sceneId == VK_RENDER_SCENE_P1
+        ? kP1CameraGeometryExposureScaleV1
+        : kPreviewExposureScale;
 
     return vk_enhanced_lighting_validate_frame_v1(&frame) ==
                VK_ENHANCED_LIGHTING_VALID &&

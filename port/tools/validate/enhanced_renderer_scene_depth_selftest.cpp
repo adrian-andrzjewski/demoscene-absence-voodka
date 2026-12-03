@@ -1820,6 +1820,11 @@ bool testP2ProductionLightingProfileRouting() {
                        frame.resolve.camera_position_world_m[0] == 0.0f &&
                        frame.resolve.camera_position_world_m[1] == 0.0f &&
                        frame.resolve.camera_position_world_m[2] == 0.0f &&
+                       frame.resolve.exposure_scale ==
+                           (cameraScenes[scene] == VK_RENDER_SCENE_P1
+                                ? sceneLightingProfile::
+                                      kP1CameraGeometryExposureScaleV1
+                                : 1.0f) &&
                        frame.resolve.tone_map ==
                            (cameraScenes[scene] == VK_RENDER_SCENE_P3
                                 ? VK_ENHANCED_LIGHTING_TONE_MAP_LINEAR_CLAMP
@@ -2413,10 +2418,14 @@ bool testP2ProductionLightingProfileRouting() {
             const double compositeRadiance =
                 (foregroundPaletteLinearQ16[channel] / 65535.0) * 0.5 +
                 cameraLightingRadiance.radiance_linear_rgb[channel] * 0.5;
+            const double exposedCompositeRadiance = compositeRadiance *
+                sceneLightingProfile::
+                    kP1CameraGeometryExposureScaleV1;
             const double mapped = std::clamp(
-                (compositeRadiance * (2.51 * compositeRadiance + 0.03)) /
-                    (compositeRadiance *
-                         (2.43 * compositeRadiance + 0.59) + 0.14),
+                (exposedCompositeRadiance *
+                 (2.51 * exposedCompositeRadiance + 0.03)) /
+                    (exposedCompositeRadiance *
+                         (2.43 * exposedCompositeRadiance + 0.59) + 0.14),
                 0.0, 1.0);
             uint8_t expectedCompositeSrgb = 0;
             cameraForegroundMatchesSceneLinearBlend &=

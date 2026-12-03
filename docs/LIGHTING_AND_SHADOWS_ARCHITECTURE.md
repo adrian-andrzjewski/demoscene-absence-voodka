@@ -7291,3 +7291,48 @@ The repeated run artifacts are under
 `port/build/lighting_l15_p1_sync_paired{,_run2,_run3}_20261203/`. The timing
 result is from the current executable and does not replace the earlier
 unpaced event replay or establish synchronization at the audio device output.
+
+### 12.171 P1 camera-light exposure and flash-color follow-up (2026-12-03)
+
+The paired captures confirm the palette stream itself remains correct, but
+the previous post-flash camera-source image was too dark to preserve the
+authored late-scene colors clearly. P1's camera-source profile now uses a
+scene-specific exposure scale of `1.8`; the camera point light, its radiometry,
+the scene-linear overlay blend, and the exact/classic renderer are unchanged.
+This is a display-preview calibration for P1's low-luminance authored palette,
+not a claim that the legacy art has physically calibrated exposure data.
+
+The red/blue cut bands still blend once at 50% opacity in scene-linear HDR
+before tone mapping. The selected `0x0200` exact/camera D3D images retain the
+foreground geometry and logo while allowing the band colors through:
+
+| Exact P1 at `0x0200` | Camera-source P1 at `0x0200`, exposure 1.8 |
+|---|---|
+| ![Exact P1 overlay at 0x0200](lighting-shadow-captures/P1-exposure18-overlay-0200-exact-2026-12-03.png) | ![Camera-source P1 translucent overlay at 0x0200](lighting-shadow-captures/P1-exposure18-overlay-0200-camera-source-2026-12-03.png) |
+
+At the end of the scene, exposure 1.8 restores visibility to the ring and the
+blue/red scene colors on the frame immediately after the flash (`0x033E`):
+
+| Exact P1 after flash | Camera-source P1 after flash, exposure 1.8 |
+|---|---|
+| ![Exact P1 after the flash](lighting-shadow-captures/P1-exposure18-postflash-033E-exact-2026-12-03.png) | ![Camera-source P1 after the flash, exposure 1.8](lighting-shadow-captures/P1-exposure18-postflash-033E-camera-source-2026-12-03.png) |
+
+`0x033D` alone does not uniquely identify the near-white flash: the palette
+changes during that ModPos. The replay therefore selected the known flash by
+palette hash `f5eae5f634d97a8e`. Exact and camera-source D3D targets both show
+the authored near-white flash; all 1,907 presentations and 5,067 ModPos reads
+aligned, exact capture/replay was byte-identical, and palette-byte mismatches,
+replay overruns, and renderer fallbacks were zero. The post-flash replay also
+aligned 1,907 presentations and 5,064 reads with the same zero-error counts.
+
+| Exact P1 flash | Camera-source P1 flash, exposure 1.8 |
+|---|---|
+| ![Exact P1 palette-hash-selected flash](lighting-shadow-captures/P1-exposure18-flash-exact-2026-12-03.png) | ![Camera-source P1 palette-hash-selected flash](lighting-shadow-captures/P1-exposure18-flash-camera-source-2026-12-03.png) |
+
+The analytic renderer fixture now includes the profile exposure in its
+scene-linear blend oracle, and the full Release Unit suite passes 107/107
+(the AVX2-only CPU crosscheck is skipped by its existing feature gate). These
+captures resolve the reported P1 brightness and palette appearance at the
+selected phases; broader P1 art review and full-scene timing qualification
+remain open. Replay artifacts are retained under
+`port/build/p1_exposure_18_{overlay_replay,flash_replay_rerun,flashhash_replay}_20261203/`.
