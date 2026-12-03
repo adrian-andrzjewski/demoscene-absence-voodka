@@ -6323,3 +6323,38 @@ median on this host, but its worst renderer p99 still misses the target. SIMD
 or batch shading, stable behavior through repeated heavy segments, full-scene
 visual approval, historical playback parity, endpoint-audible synchronization,
 and target-class CPU qualification remain open.
+
+### 12.142 Rejected P2 reciprocal-depth reuse experiment (2026-12-03)
+
+The P2 raster profile identified per-sample lighting as the current hot path
+(§12.141). I tested passing the reciprocal depth already produced by
+perspective-UV recovery or the paired-UV kernel into lighting and coarse-surface
+interpolation, avoiding a second `1/q` in the lighting evaluator. Texture UV
+calculations were left unchanged to isolate this experiment. The candidate
+Reference executable SHA-256 was
+`43cfd4fe21289147b357bdebe29b64bbbce3ceaeeea5f472be31ed250a95c071`.
+
+The candidate Release build succeeded and six focused enhanced-renderer,
+lighting-math, temporal-lighting, P2 scene, and exact-opt-out tests passed.
+After reverting the candidate and rebuilding current source, the same six tests
+passed again. Three matched live P2 runs used the existing
+`camera_source_live_scene.ps1 -CompareExactControl` harness on the Ryzen 5
+3600, with eight workers, scale 1, fixed quality, live audio, and exact control:
+
+| Run | New-renderer p99 | Presentation p99 | Endpoint and runtime checks |
+|---|---:|---:|---|
+| 1 | 15.084 ms | 14.944 ms | Exact metadata/audio endpoints matched; zero gaps, fallbacks, and underruns |
+| 2 | 22.633 ms | 21.334 ms | Exact metadata/audio endpoints matched; zero gaps, fallbacks, and underruns |
+| 3 | 22.303 ms | 20.964 ms | Exact metadata/audio endpoints matched; zero gaps, fallbacks, and underruns |
+
+The candidate's median new-renderer p99 was 22.303 ms, compared with 19.803 ms
+for the prior same-host fixed-eight-worker baseline in §12.141.
+The range was wide and the median did not improve, so the change was reverted.
+The selected capture shows the expected P2 three-dimensional scene without a
+blank or pure-white frame; this sample is not art approval. Live capture hashes
+vary with playback timing and are not used as deterministic image-parity proof.
+Raw capture records and the inspected image remain under
+`port/build/lighting_l15_p2_inverseq_after_matched_r1_20261203/` through
+`r3`. The next performance step must batch or vectorize shading work and prove
+a same-method scene-level gain before it is retained; no SIMD implementation
+is claimed by this experiment.
