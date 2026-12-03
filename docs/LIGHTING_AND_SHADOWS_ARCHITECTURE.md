@@ -6671,6 +6671,26 @@ changing the dispatcher; no performance result is attributed to it. Any future
 startup-fairness design needs a dedicated bounded concurrency test before a
 scene playback attempt.
 
+### 12.150b Nonblocking initial tile reservation trial (2026-12-03)
+
+A second experiment reserved the scheduler's existing claim-batch-sized work
+for each participant before the dynamic queue. The reserved tile IDs were
+striped by participant to preserve exclusive tile ownership without waiting
+for worker startup. A follow-up used one quarter of each participant's fair
+share (at least one configured claim batch), with all remaining tasks still
+claimed dynamically.
+
+Three paired, fixed-quality, eight-worker P2 live-audio runs reached
+`0x0B3F`; each had zero renderer fallbacks and audio underruns. Presentation
+p99 was 19.607, 19.347, and 22.296 ms (median 19.607 ms). Raster-stage p99 was
+16.810, 22.904, and 19.589 ms; caller task share in those p99 tails was 75.6%,
+75.2%, and 72.2%. The single low raster tail did not repeat, while the median
+presentation p99 overlapped prior current-binary results and remained above
+16.667 ms. The reservation change was reverted. Focused renderer tests passed
+while the trial was active; no whole-suite result or performance gain is
+attributed to it. Do not retain a reservation policy without a same-binary,
+interleaved comparison and deterministic full-frame parity evidence.
+
 ### 12.151 Repository cleanup and Release validation (2026-12-03)
 
 The finalization pass removed 40 additional ignored experiment directories
