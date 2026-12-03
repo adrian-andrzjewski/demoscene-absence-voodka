@@ -5796,3 +5796,26 @@ changed. Additional alternating runs and qualification across other scenes and
 CPU classes remain required. Captures and profiles are preserved
 under the matching ignored `port/build/lighting_p2_balanced_workers*_adaptive_r*_20261203/`
 directories.
+
+### 12.126 Repository cleanup and final Release All validation (2026-12-03)
+
+The repository cleanup removed the generated
+`port/tools/validate/__pycache__/` bytecode cache. The full validation run
+regenerated it, so it was removed again after testing. The inventory found no
+tracked or untracked scratch files and no other safe deletion candidates.
+The ignored `port/build/` tree was retained because it contains the current
+Release build and capture, replay, and benchmark evidence cited by the open
+L15 visual, historical-parity, synchronization, and performance gates. The
+archival original, read-only source mirror, shipped release, and scene assets
+were left untouched.
+
+The current source rebuilt successfully with
+`port/build.ps1 -Config Release -Test -TestSuite All`. CTest registered 204
+tests: 202 passed, two were skipped, and none failed. All 88 Integration
+checks passed. `cpu_renderer.crosscheck` completed its scalar/oracle checks
+and skipped AVX2-only checks because AVX2 is unavailable on this host;
+`pal.repro` skipped because archival P3/P4/P8 OMF inputs are absent. This
+cleanup changed no renderer source, so no new visual comparison or performance
+claim is made. Scene art review, historical playback parity, endpoint-audible
+synchronization, and cross-CPU performance qualification remain open. The
+exact DOS-compatible renderer remains unchanged.

@@ -64,9 +64,9 @@ remove. The only ignored build output is `port/build/`, which contains the
 current build and evidence still needed for open scene, historical-parity,
 synchronization, and performance reviews. Do not prune it until those gates
 close: the build script's `-Clean` option removes that evidence as well as
-generated binaries. The latest Release All validation is recorded in
-§12.120 of the lighting record; the P3 startup follow-up is in §12.123 and the
-P2 worker-count measurements are in §§12.124–12.125.
+generated binaries. The final cleanup and fresh Release All validation are
+recorded in §12.126 of the lighting record; the P3 startup follow-up is in
+§12.123 and the P2 worker-count measurements are in §§12.124–12.125.
 
 ## Historical records
 
