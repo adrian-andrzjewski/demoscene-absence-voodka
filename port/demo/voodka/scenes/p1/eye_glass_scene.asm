@@ -80,12 +80,26 @@ extern vk_enhanced_transform_scene_vertices_v1
 extern vk_enhanced_end_frame
 extern vk_submit_legacy_indexed_span_batch_v1
 extern vk_capture_legacy_indexed_overlay_source_v1
+extern vk_capture_legacy_indexed_reveal_mask_v1
 
 p_num   EQU 602
 f_num   EQU 1156
 zoom    EQU 400
+P1_SCREEN_BYTES EQU 320*200
 P1_INDEXED_SPANS_PER_ROW EQU 4
 P1_INDEXED_SPAN_COUNT EQU 200*P1_INDEXED_SPANS_PER_ROW
+
+%macro P1_CAPTURE_REVEAL_MASK 0
+        cmp     dword [rel p1_camera_input_mode], 2
+        jne     %%done
+        mov     edi, [rel scr_addr]
+        add     rdi, qword [rel Code32_addr]
+        mov     edx, P1_SCREEN_BYTES
+        sub     rsp, 0x20
+        call    vk_capture_legacy_indexed_reveal_mask_v1
+        add     rsp, 0x20
+%%done:
+%endmacro
 
 ; --------------------------------------------------------------------- .bss
 section .bss align=16
@@ -463,6 +477,7 @@ scene_oko_szklo:
 .endfck:
         add     [rel _ZnikL], al
 .fuc1:
+        P1_CAPTURE_REVEAL_MASK
         jmp     .i_nie_znika
 
 ; -------------------------------------------------------------- znika2 ----
@@ -508,6 +523,7 @@ scene_oko_szklo:
 .endfcka:
         add     [rel _ZnikL2], al
 .fuc1a:
+        P1_CAPTURE_REVEAL_MASK
         jmp     .i_nie_znika
 
 ; -------------------------------------------------------------- znika3 ----
@@ -551,6 +567,7 @@ scene_oko_szklo:
 .endfck3:
         add     [rel _ZnikL3], al
 .fuc13:
+        P1_CAPTURE_REVEAL_MASK
         jmp     .i_nie_znika
 
 ; -------------------------------------------------------- p1_copy_tables ----

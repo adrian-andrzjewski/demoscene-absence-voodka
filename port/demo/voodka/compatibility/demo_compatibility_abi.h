@@ -66,6 +66,10 @@ uint32_t vk_submit_legacy_indexed_span_batch_v1(
 // The reference renderer uses this source when replaying the submitted spans.
 uint32_t vk_capture_legacy_indexed_overlay_source_v1(
     const uint8_t* pixels, uint32_t byte_length);
+// Mark the next camera-source presentation as using the current indexed frame
+// as a binary reveal mask; exact rendering already applied that mask directly.
+uint32_t vk_capture_legacy_indexed_reveal_mask_v1(
+    const uint8_t* revealed_frame, uint32_t byte_length);
 // Enhanced-only V1 submissions. Asset pixel and palette storage must remain
 // immutable and alive until matching present-frame preparation completes.
 uint32_t vk_submit_sprite_v1(

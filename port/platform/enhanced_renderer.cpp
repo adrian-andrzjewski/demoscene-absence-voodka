@@ -196,6 +196,10 @@ constexpr size_t kMaximumPendingLegacySprites = 64;
 constexpr size_t kMaximumPendingLegacyIndexedSpans =
     VOODKA_INDEXED_SPAN_BATCH_MAX_COUNT_V1;
 constexpr uint32_t kCameraSourceIndexedEffectOpacityQ16 = 32768u;
+/* Authored transmission colors for P1's two palette-shifted glass panes. */
+constexpr std::array<uint8_t, 3> kP1BlueGlassTintSrgb{24, 80, 224};
+constexpr std::array<uint8_t, 3> kP1RedGlassTintSrgb{224, 40, 16};
+constexpr uint32_t kP1GlassPaneSplitX = kLogicalWidth / 2;
 constexpr uint32_t kSpriteCompositeTileSize = 32;
 constexpr uint32_t kSpriteCompositeTilesX =
     (kLogicalWidth + kSpriteCompositeTileSize - 1) /
@@ -1196,6 +1200,26 @@ public:
         return VOODKA_SPRITE_STATUS_DRAWN;
     }
 
+    uint32_t captureLegacyIndexedRevealMask(const uint8_t* revealedFrame,
+                                            uint32_t byteLength) {
+        const bool captureActive =
+            options_.renderer == VK_ENHANCED_RENDERER_TILED &&
+            outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 &&
+            sceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW;
+        constexpr size_t logicalPixels =
+            static_cast<size_t>(kLogicalWidth) * kLogicalHeight;
+        if (!captureActive) return VOODKA_SPRITE_STATUS_DRAWN;
+        if (!revealedFrame || byteLength != logicalPixels) {
+            pendingSpriteFailure_ = true;
+            pendingCameraSourceOverlaysForNextFrame_ = true;
+            return VOODKA_SPRITE_STATUS_INVALID;
+        }
+        pendingCameraRevealMask_ = true;
+        pendingCameraSourceOverlaysForNextFrame_ = true;
+        return VOODKA_SPRITE_STATUS_DRAWN;
+    }
+
     uint32_t submitSpriteV1(const VoodkaSpriteAssetViewV1* asset,
                             const VoodkaSpriteCommandV1* command) {
         if (!asset || !command ||
@@ -1523,18 +1547,37 @@ public:
          * before composing the submitted indexed effects and legacy sprites. */
         if (enhancedFrameReady_ && cameraGeometryLightingFrameId_ != 0) {
             enhancedFrameReady_ = false;
+            bool overlaySourceReady = true;
+            if (pendingIndexedOverlaySnapshotReady_) {
+                constexpr size_t logicalPixels =
+                    static_cast<size_t>(kLogicalWidth) * kLogicalHeight;
+                overlaySourceReady =
+                    indexedOverlayScratch_.size() == logicalPixels &&
+                    indexedFallbackSnapshot_.size() == logicalPixels;
+                if (overlaySourceReady)
+                    std::copy(indexedOverlayScratch_.begin(),
+                              indexedOverlayScratch_.end(),
+                              indexedFallbackSnapshot_.begin());
+            }
             const bool validPresentationInputs =
                 indexedFrame && paletteRgb6 && rowStride >= kLogicalWidth;
-            if (validPresentationInputs &&
+            const bool cameraRevealMaskPending =
+                pendingCameraRevealMask_;
+            if (validPresentationInputs && overlaySourceReady &&
                 outputMode_ == VK_ENHANCED_OUTPUT_RGBA8 &&
                 rgbaOutput_.size() ==
                     static_cast<size_t>(kLogicalWidth) * kLogicalHeight * 4u &&
                 cacheCameraLightingBackground(indexedFrame, rowStride) &&
                 applyPendingIndexedSpanOverlays() &&
                 applyPendingLegacySprites()) {
-                cameraGeometryLightingFrameId_ = 0;
-                rgbaFrameReady_ = true;
-                return VK_ENHANCED_PRESENTATION_GEOMETRY;
+                /* Sprite cleanup also clears generic indexed-effect state;
+                 * retain the independent P1 reveal signal through its pass. */
+                pendingCameraRevealMask_ = cameraRevealMaskPending;
+                if (applyPendingCameraRevealMask(indexedFrame, rowStride)) {
+                    cameraGeometryLightingFrameId_ = 0;
+                    rgbaFrameReady_ = true;
+                    return VK_ENHANCED_PRESENTATION_GEOMETRY;
+                }
             }
             cameraGeometryLightingFrameId_ = 0;
             retainPendingGenericSprites();
@@ -5413,76 +5456,6 @@ private:
         return true;
     }
 
-    bool cameraLightingRadianceForOverlay(
-        size_t logicalPixel, std::array<double, 3>& output) const {
-        if (width_ != kLogicalWidth || height_ != kLogicalHeight ||
-            rasterScale_ == 0 ||
-            pitch_ < width_ || indexedFallbackSnapshot_.size() !=
-                static_cast<size_t>(kLogicalWidth) * kLogicalHeight)
-            return false;
-        const uint32_t x = static_cast<uint32_t>(logicalPixel % kLogicalWidth);
-        const uint32_t y = static_cast<uint32_t>(logicalPixel / kLogicalWidth);
-        bool hasCurrentHdrSample = false;
-        if (temporalFrameProcessed_ && temporalHistoryReadIndex_ <
-                temporalHistory_.size() &&
-            logicalPixel < temporalHistory_[temporalHistoryReadIndex_].size() &&
-            hasCameraLightingGeometryAt(x, y)) {
-            const temporalLighting::HistoryPixel& history =
-                temporalHistory_[temporalHistoryReadIndex_][logicalPixel];
-            if (history.valid != 0) {
-                for (uint32_t channel = 0; channel < 3; ++channel)
-                    output[channel] = history.radiance_linear_rgb[channel];
-                return true;
-            }
-        }
-
-        const uint32_t encodedSlot =
-            activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE &&
-                    logicalPixel < adaptiveCandidateMap_.size()
-                ? adaptiveCandidateMap_[logicalPixel] : 0;
-        const bool refined = encodedSlot != 0;
-        const uint32_t sampleCount = refined
-            ? kAdaptiveRefinementSamples : rasterScale_ * rasterScale_;
-        const size_t refinementBase = refined
-            ? static_cast<size_t>(encodedSlot - 1u) *
-                  kAdaptiveRefinementSamples
-            : 0;
-        const uint8_t fallbackIndex = indexedFallbackSnapshot_[logicalPixel];
-        const size_t fallbackPaletteOffset =
-            static_cast<size_t>(fallbackIndex) * 3u;
-        for (uint32_t channel = 0; channel < 3; ++channel)
-            output[channel] = 0.0;
-        for (uint32_t sampleIndex = 0; sampleIndex < sampleCount;
-             ++sampleIndex) {
-            const LightingHdrSample* hdr = nullptr;
-            if (refined) {
-                const size_t sample = refinementBase + sampleIndex;
-                if (sample < refinementHdrSamples_.size())
-                    hdr = &refinementHdrSamples_[sample];
-            } else {
-                const uint32_t sx = sampleIndex % rasterScale_;
-                const uint32_t sy = sampleIndex / rasterScale_;
-                const size_t sample =
-                    static_cast<size_t>(y * rasterScale_ + sy) * pitch_ +
-                    x * rasterScale_ + sx;
-                if (sample < lightingHdrSamples_.size())
-                    hdr = &lightingHdrSamples_[sample];
-            }
-            const bool sampleHasHdr = hdr &&
-                hdr->generation == lightingSampleGeneration_;
-            hasCurrentHdrSample |= sampleHasHdr;
-            for (uint32_t channel = 0; channel < 3; ++channel) {
-                output[channel] += sampleHasHdr
-                    ? hdr->radiance[channel]
-                    : presentPaletteLinearQ16_[fallbackPaletteOffset + channel] /
-                          65535.0;
-            }
-        }
-        if (!hasCurrentHdrSample) return false;
-        for (double& channel : output) channel /= sampleCount;
-        return true;
-    }
-
     bool applyPendingIndexedSpanOverlays() {
         if (pendingIndexedSpanCount_ == 0) return true;
         constexpr size_t logicalPixels =
@@ -5490,89 +5463,148 @@ private:
         if (indexedFallbackSnapshot_.size() != logicalPixels ||
             !hasPresentPalette_ || rgbaOutput_.size() != logicalPixels * 4u)
             return false;
-        if (!ensureIndexedOverlayScratch()) return false;
-        if (!pendingIndexedOverlaySnapshotReady_)
-            std::copy(indexedFallbackSnapshot_.begin(),
-                      indexedFallbackSnapshot_.end(),
-                      indexedOverlayScratch_.begin());
         constexpr size_t coverageWordCount =
             (logicalPixels + 63u) / 64u;
-        std::array<uint64_t, coverageWordCount> overlayCoverage{};
+        std::array<uint64_t, coverageWordCount> bluePaneCoverage{};
+        std::array<uint64_t, coverageWordCount> redPaneCoverage{};
         for (size_t spanIndex = 0;
              spanIndex < pendingIndexedSpanCount_; ++spanIndex) {
             const VoodkaLegacyIndexedSpanV1& span =
                 pendingIndexedSpans_[spanIndex];
+            uint32_t pane = 0;
+            if (span.operation == VOODKA_INDEXED_SPAN_ADD_OFFSET) {
+                if (span.operand == 80) pane = 1;
+                else if (span.operand == 160) pane = 2;
+            } else if (span.operation == VOODKA_INDEXED_SPAN_SET) {
+                if (span.operand == 132) pane = 1;
+                else if (span.operand == 212) pane = 2;
+            }
+            if (pane == 0) continue;
             const size_t spanEnd =
                 static_cast<size_t>(span.pixel_offset) + span.pixel_count;
+            std::array<uint64_t, coverageWordCount>& paneCoverage =
+                pane == 1 ? bluePaneCoverage : redPaneCoverage;
             for (size_t pixel = span.pixel_offset; pixel < spanEnd; ++pixel)
-                overlayCoverage[pixel >> 6] |=
-                    UINT64_C(1) << (pixel & 63u);
+                paneCoverage[pixel >> 6] |= UINT64_C(1) << (pixel & 63u);
         }
-        const VoodkaLegacyIndexedSpanBatchV1 batch{
-            sizeof(VoodkaLegacyIndexedSpanBatchV1),
-            VOODKA_INDEXED_SPAN_BATCH_VERSION_1,
-            pendingIndexedSpans_.data(),
-            static_cast<uint32_t>(pendingIndexedSpanCount_), 0};
-        if (voodka::render::indexedSpanBatchScalarV1(
-                indexedOverlayScratch_.data(), logicalPixels, batch) !=
-            VOODKA_SPRITE_STATUS_DRAWN)
-            return false;
-
+        /* The original indexed cut bands only cover the side background
+         * regions. In the enhanced scene, let the two glass panes transmit
+         * across the lit object as well: its left screen half is viewed
+         * through blue glass and its right half through red glass. */
+        const auto markGeometryPixel = [&](uint32_t x, uint32_t y) {
+            if (x >= kLogicalWidth || y >= kLogicalHeight) return;
+            const size_t pixel = static_cast<size_t>(y) * kLogicalWidth + x;
+            const uint64_t pixelMask = UINT64_C(1) << (pixel & 63u);
+            const size_t word = pixel >> 6;
+            if (((bluePaneCoverage[word] | redPaneCoverage[word]) &
+                 pixelMask) != 0)
+                return;
+            if (x < kP1GlassPaneSplitX)
+                bluePaneCoverage[word] |= pixelMask;
+            else
+                redPaneCoverage[word] |= pixelMask;
+        };
+        if (activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE) {
+            for (size_t pixel = 0;
+                 pixel < logicalPixels &&
+                     pixel < adaptiveCandidateMap_.size(); ++pixel) {
+                if (adaptiveCandidateMap_[pixel] == 0) continue;
+                const uint32_t x = static_cast<uint32_t>(
+                    pixel % kLogicalWidth);
+                const uint32_t y = static_cast<uint32_t>(
+                    pixel / kLogicalWidth);
+                if (hasCameraLightingGeometryAt(x, y))
+                    markGeometryPixel(x, y);
+            }
+        } else if (rasterScale_ != 0 && pitch_ >= width_ &&
+                   width_ >= kLogicalWidth * rasterScale_ &&
+                   height_ >= kLogicalHeight * rasterScale_) {
+            const uint32_t sampleWidth = kLogicalWidth * rasterScale_;
+            const uint32_t sampleHeight = kLogicalHeight * rasterScale_;
+            for (uint32_t sampleY = 0; sampleY < sampleHeight; ++sampleY) {
+                for (uint32_t sampleX = 0; sampleX < sampleWidth; ++sampleX) {
+                    const size_t sample =
+                        static_cast<size_t>(sampleY) * pitch_ + sampleX;
+                    if (sample >= lightingHdrSamples_.size() ||
+                        lightingHdrSamples_[sample].generation !=
+                            lightingSampleGeneration_)
+                        continue;
+                    markGeometryPixel(sampleX / rasterScale_,
+                                      sampleY / rasterScale_);
+                }
+            }
+        }
         const uint32_t destinationOpacityQ16 =
             65535u - kCameraSourceIndexedEffectOpacityQ16;
         const auto& linearToSrgb =
             voodka::render::linearQ16ToSrgb8V1();
-        for (size_t spanIndex = 0;
-             spanIndex < pendingIndexedSpanCount_; ++spanIndex) {
-            const VoodkaLegacyIndexedSpanV1& span =
-                pendingIndexedSpans_[spanIndex];
-            const size_t spanEnd =
-                static_cast<size_t>(span.pixel_offset) + span.pixel_count;
-            for (size_t pixel = span.pixel_offset; pixel < spanEnd; ++pixel) {
-                const uint64_t pixelMask =
-                    UINT64_C(1) << (pixel & 63u);
-                uint64_t& coverageWord = overlayCoverage[pixel >> 6];
-                if ((coverageWord & pixelMask) == 0) continue;
-                coverageWord &= ~pixelMask;
-                const size_t paletteOffset =
-                    static_cast<size_t>(indexedOverlayScratch_[pixel]) * 3u;
-                const size_t outputOffset = pixel * 4u;
-                std::array<double, 3> destinationRadiance{};
-                const bool blendInSceneLinear =
-                    cameraLightingRadianceForOverlay(pixel,
-                                                     destinationRadiance);
-                for (uint32_t channel = 0; channel < 3; ++channel) {
-                    const uint32_t overlayLinear =
-                        presentPaletteLinearQ16_[paletteOffset + channel];
-                    if (blendInSceneLinear) {
-                        const double compositeRadiance =
-                            (overlayLinear / 65535.0) *
-                                (kCameraSourceIndexedEffectOpacityQ16 /
-                                 65535.0) +
-                            destinationRadiance[channel] *
-                                (destinationOpacityQ16 / 65535.0);
-                        const double mapped = toneMapLightingValue(
-                            compositeRadiance);
-                        const uint16_t mappedQ16 = static_cast<uint16_t>(
-                            std::lround(std::clamp(mapped, 0.0, 1.0) *
-                                        65535.0));
-                        rgbaOutput_[outputOffset + channel] =
-                            workingComponentToSrgb(mappedQ16);
-                    } else {
-                        /* The camera renderer has no surface to transmit
-                         * through at this pixel. Preserve the authored
-                         * indexed panel color instead of fading it over the
-                         * camera clear/background; translucency applies only
-                         * where current lit geometry supplies a destination. */
-                        rgbaOutput_[outputOffset + channel] =
-                            linearToSrgb[overlayLinear];
-                    }
-                }
-                rgbaOutput_[outputOffset + 3] = 255;
+        const auto& srgbToLinear = srgbToLinearQ16();
+        std::array<uint16_t, 3> blueTintLinear{};
+        std::array<uint16_t, 3> redTintLinear{};
+        for (uint32_t channel = 0; channel < 3; ++channel) {
+            blueTintLinear[channel] =
+                srgbToLinear[kP1BlueGlassTintSrgb[channel]];
+            redTintLinear[channel] =
+                srgbToLinear[kP1RedGlassTintSrgb[channel]];
+        }
+        const uint64_t inverseWeight = destinationOpacityQ16;
+        const uint64_t tintWeight = kCameraSourceIndexedEffectOpacityQ16;
+        for (size_t pixel = 0; pixel < logicalPixels; ++pixel) {
+            const uint64_t pixelMask = UINT64_C(1) << (pixel & 63u);
+            const size_t word = pixel >> 6;
+            const bool bluePane = (bluePaneCoverage[word] & pixelMask) != 0;
+            const bool redPane = (redPaneCoverage[word] & pixelMask) != 0;
+            if (!bluePane && !redPane) continue;
+
+            const size_t outputOffset = pixel * 4u;
+            for (uint32_t channel = 0; channel < 3; ++channel) {
+                const uint32_t tintLinear = bluePane
+                    ? blueTintLinear[channel] : redTintLinear[channel];
+                const uint32_t destinationLinear =
+                    srgbToLinear[rgbaOutput_[outputOffset + channel]];
+                const uint32_t compositeLinear =
+                    static_cast<uint32_t>(
+                        (static_cast<uint64_t>(destinationLinear) *
+                             inverseWeight +
+                         static_cast<uint64_t>(tintLinear) * tintWeight +
+                         32767u) / 65535u);
+                rgbaOutput_[outputOffset + channel] =
+                    linearToSrgb[compositeLinear];
             }
+            rgbaOutput_[outputOffset + 3] = 255;
         }
         pendingIndexedSpanCount_ = 0;
         pendingIndexedOverlaySnapshotReady_ = false;
+        return true;
+    }
+
+    bool applyPendingCameraRevealMask(const uint8_t* indexedFrame,
+                                      uint32_t rowStride) noexcept {
+        if (!pendingCameraRevealMask_) return true;
+        if (!indexedFrame || rowStride < kLogicalWidth ||
+            rgbaOutput_.size() !=
+                static_cast<size_t>(kLogicalWidth) * kLogicalHeight * 4u ||
+            !hasPresentPalette_)
+            return false;
+        const auto& linearToSrgb =
+            voodka::render::linearQ16ToSrgb8V1();
+        const std::array<uint8_t, 3> paletteZeroSrgb{
+            linearToSrgb[presentPaletteLinearQ16_[0]],
+            linearToSrgb[presentPaletteLinearQ16_[1]],
+            linearToSrgb[presentPaletteLinearQ16_[2]]};
+        for (uint32_t y = 0; y < kLogicalHeight; ++y) {
+            const uint8_t* const maskRow =
+                indexedFrame + static_cast<size_t>(y) * rowStride;
+            uint8_t* const outputRow = rgbaOutput_.data() +
+                static_cast<size_t>(y) * kLogicalWidth * 4u;
+            for (uint32_t x = 0; x < kLogicalWidth; ++x) {
+                if (maskRow[x] != 0) continue;
+                outputRow[x * 4u + 0] = paletteZeroSrgb[0];
+                outputRow[x * 4u + 1] = paletteZeroSrgb[1];
+                outputRow[x * 4u + 2] = paletteZeroSrgb[2];
+            }
+        }
+        pendingCameraRevealMask_ = false;
         return true;
     }
 
@@ -6138,6 +6170,7 @@ private:
         expectedIndexedReady_ = false;
         pendingCameraSourceOverlaysForNextFrame_ = false;
         pendingIndexedOverlaySnapshotReady_ = false;
+        pendingCameraRevealMask_ = false;
     }
 
     bool hasPendingGenericSprites() const noexcept {
@@ -6165,6 +6198,7 @@ private:
         expectedIndexedReady_ = false;
         pendingCameraSourceOverlaysForNextFrame_ = false;
         pendingIndexedOverlaySnapshotReady_ = false;
+        pendingCameraRevealMask_ = false;
     }
 
     bool ensureSpriteLinearScratch() {
@@ -14800,6 +14834,7 @@ private:
                kMaximumPendingLegacyIndexedSpans> pendingIndexedSpans_{};
     size_t pendingIndexedSpanCount_ = 0;
     bool pendingIndexedOverlaySnapshotReady_ = false;
+    bool pendingCameraRevealMask_ = false;
     bool pendingSpriteFailure_ = false;
     bool pendingCameraSourceOverlaysForNextFrame_ = false;
     std::vector<uint8_t> rgbaPostFilterScratch_;
@@ -14900,6 +14935,12 @@ extern "C" uint32_t vk_submit_legacy_indexed_span_batch_v1(
 extern "C" uint32_t vk_capture_legacy_indexed_overlay_source_v1(
     const uint8_t* pixels, uint32_t byteLength) {
     return g_renderer.captureLegacyIndexedOverlaySource(pixels, byteLength);
+}
+
+extern "C" uint32_t vk_capture_legacy_indexed_reveal_mask_v1(
+    const uint8_t* revealedFrame, uint32_t byteLength) {
+    return g_renderer.captureLegacyIndexedRevealMask(revealedFrame,
+                                                     byteLength);
 }
 
 extern "C" uint32_t vk_submit_sprite_v1(

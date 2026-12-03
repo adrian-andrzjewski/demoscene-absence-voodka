@@ -35,6 +35,12 @@ vk_capture_legacy_indexed_overlay_source_v1:
         mov     eax, SPRITE_STATUS_DRAWN
         ret
 
+; The exact renderer already applied P1's reveal mask to INDEX8 pixels.
+global vk_capture_legacy_indexed_reveal_mask_v1
+vk_capture_legacy_indexed_reveal_mask_v1:
+        mov     eax, SPRITE_STATUS_DRAWN
+        ret
+
 ; Generic RGBA sprite commands belong to the optional reference renderer.
 ; The exact product remains indexed and reports an unsupported submission.
 global vk_submit_sprite_v1

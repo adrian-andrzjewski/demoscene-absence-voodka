@@ -7337,7 +7337,11 @@ selected phases; broader P1 art review and full-scene timing qualification
 remain open. Replay artifacts are retained under
 `port/build/p1_exposure_18_{overlay_replay,flash_replay_rerun,flashhash_replay}_20261203/`.
 
-### 12.172 P1 glass-panel background compositing correction (2026-12-03)
+### 12.172 Initial P1 glass-panel composite attempt (superseded, 2026-12-03)
+
+This checkpoint is historical. Its opaque uncovered-pixel fallback did not
+meet the requested translucent tint on both the enhanced object and the
+background; section 12.173 records the corrected behavior and current evidence.
 
 The enhanced renderer was applying the 50% red/blue cut-band blend even when
 the depth/light buffers had no current camera-rendered surface under a panel.
@@ -7375,3 +7379,59 @@ behind the effect. This is a focused P1 checkpoint, not full-scene art approval
 or a new sustained-frame-time qualification. Raw paired replay and D3D
 readbacks are preserved under
 `port/build/p1_glass_panels_fix_20261203/`.
+
+### 12.173 P1 pane tint and dissolve reveal (2026-12-03)
+
+The enhanced camera-source P1 path now maps the authored left/right cut spans
+to named blue and red pane tints. It applies a 50% alpha composite in linear
+display light after the lit image has been tone-mapped, so the same pane pass
+tints both camera-lit pixels and indexed background pixels. The lit object's
+left screen half receives the blue tint and its right screen half receives the
+red tint; the background retains the original animated P1 cut contours. The
+tint colors are sRGB `(24, 80, 224)` and `(224, 40, 16)`. Pane coverage comes
+from the existing P1 indexed-span operations and current geometry sample
+generations. No per-frame allocations are added. The exact DOS-compatible
+renderer, indexed palette operations, and sprite ordering remain unchanged.
+
+P1's three `_wlk` reveal stages also reach the enhanced path. At each original
+`.znika` stage, the scene submits the current 64,000-byte indexed image as its
+reveal mask. After camera geometry, pane overlays, and legacy sprites are
+composed, zero-indexed pixels resolve through the current palette entry 0.
+This preserves palette changes during the flash and reveal sequence. The exact
+product callback is a no-op, so the archival output path is untouched.
+
+The focused renderer fixture verifies blue and red tint independently over
+geometry and background, the 50% linear-light blend, and reveal behavior with
+a non-black palette entry 0. `.\port\build.ps1 -Config Release -Test` passed
+107/107 tests; `cpu_renderer.crosscheck` was skipped by its existing AVX2
+feature gate. No frame-time improvement is claimed; the full P1 replay is
+visual and timeline evidence, not sustained performance qualification.
+
+Release Reference replays at `0x0018` (reveal) and `0x0200` (panes) used
+executable SHA-256
+`daef314f11ff6d02d686fe3d825a986329cc9ec4e94d4108ae71c9b3db18d39f`. The
+reveal replay aligned 1,907 exact/camera presentations and 5,073 ModPos reads;
+the panel replay aligned 1,906 presentations and 5,076 reads. Both exact
+capture/replays were byte-identical, with zero presentation-sequence,
+palette-byte, or replay-overrun mismatches. Camera lighting rendered 1,453
+reveal-run frames and 1,452 panel-run frames, with zero renderer fallbacks.
+Camera presented-readback SHA-256 values are
+`3f057bcccf9d4885f2f3dead92a8002b8ccd32d067ee7e6f7464ef5aba6a2cd2` at
+`0x0018` and
+`3a6cdfb628beb00718d119631070db77d526160aa3e9bd3fc1f91d1fad071e50` at
+`0x0200`.
+
+| Exact P1 reveal at `0x0018` | Enhanced P1 reveal at `0x0018` |
+|---|---|
+| ![Exact P1 reveal](lighting-shadow-captures/P1-reveal-exact-0018-2026-12-03.png) | ![Enhanced P1 reveal](lighting-shadow-captures/P1-reveal-camera-source-0018-2026-12-03.png) |
+
+| Exact P1 panes at `0x0200` | Enhanced P1 pane tint at `0x0200` |
+|---|---|
+| ![Exact P1 glass panes](lighting-shadow-captures/P1-glass-panels-exact-0200-2026-12-03.png) | ![Enhanced P1 glass panes](lighting-shadow-captures/P1-glass-panels-camera-source-0200-2026-12-03.png) |
+
+This implements a screen-space colored-glass approximation; it does not model
+refraction or thickness-dependent absorption. It is a focused P1 visual
+checkpoint, not full-scene art approval or sustained frame-time qualification.
+Replay and D3D readback artifacts are preserved under
+`port/build/p1_reveal_geometry_final_20261203/` and
+`port/build/p1_glass_geometry_final_20261203/`.
