@@ -77,6 +77,12 @@ Release All build/test was rerun on 2026-12-03 with the same result: 202 passed,
 two capability/input skips, and zero failures. Documented local rendering
 evidence remains in place.
 
+Finalization validation after the paired lighting-kernel work rebuilt Release
+All and passed 202 of 204 tests. The only skips remain the AVX2-only renderer
+crosscheck and archival OMF repro with unavailable inputs. The paired GGX
+microbenchmark and its renderer-integration limitation are recorded in
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md`](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12.143).
+
 Generated evidence paths in older reports describe local run outputs and may
 not be present in a later checkout. Check the path before relying on a capture;
 the recorded test and benchmark results remain in the report text.
