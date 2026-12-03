@@ -33,7 +33,9 @@
 
 **Rejected P3 adaptive lighting-rate grouping experiment:** Three one-worker paced 4×4 runs had a lower median renderer p99 than 2×2 runs, but their ranges overlapped and one run still exceeded budget. More importantly, median active-frame lighting evaluations increased 2.6% and reused samples fell 9.3%. The 4×4 change is reverted; the 2×2 grouping remains. See §12.116.
 
-**Latest P3 adaptive surface-reuse trial:** Adaptive cache misses now pass their already interpolated position and oriented normal into BRDF evaluation, avoiding a second perspective interpolation and cull-side calculation. Three paced one-worker P3 runs measured median presentation p99 16.633 ms and renderer p99 17.053 ms, compared with 17.157/17.760 ms in the prior 2×2 set. The ranges overlap, one run remained above 16.667 ms, and all missed entry `0x0C02`; the performance and startup gates remain open (§12.119).
+**Latest P3 adaptive surface-reuse trial:** Adaptive cache misses now pass their already interpolated position and oriented normal into BRDF evaluation, avoiding a second perspective interpolation and cull-side calculation. Three paced one-worker P3 runs measured median presentation p99 16.633 ms and renderer p99 17.053 ms, compared with 17.157/17.760 ms in the prior 2×2 set. The ranges overlap, one run remained above 16.667 ms, and all missed entry `0x0C02` (§12.119). A subsequent pre-roll change restored the entry on three repeated runs; steady-state timing remains unqualified (§12.123).
+
+**Latest P3 pre-roll startup trial:** The 32 exact rolling-ring updates and waits remain, while enhanced camera transform/frame setup is skipped for their discarded frames. Three one-worker paced runs all began at `0x0C02`, reached `0x0D3E`, matched exact-control metadata/audio endpoints, and had zero underruns or renderer fallbacks. Initialization measured 7.979–11.848 ms versus a prior single-run 449.991 ms measurement. Presentation p99 was 16.750/24.222/15.629 ms; this does not establish a sustained frame-time gain, and representative-CPU qualification remains open (§12.123).
 
 **Latest P3 white-transition recheck:** A one-worker exact/camera event replay aligned all 931 presentations with no sequence, palette, or renderer-fallback mismatches. At `0x0D3B`, both final D3D readbacks were byte-identical solid white. Tail CPU RGBA PNGs are pre-presentation diagnostics and must not be used as evidence for the final displayed frame (§12.115).
 
@@ -1187,7 +1189,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three current 16 W/sr paced P3 camera-source runs reached the pinned `0x0D3E` boundary and matched same-host exact-control metadata/audio endpoints, with zero underruns and fallbacks (§12.107). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
 | L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200, P2 at 0x073E, 0x0900, and 0x0B3F, P3 at seven geometry phases and one forced transition, P4 at 0x0E18, P5 at 0x1620, 0x1A00, and 0x1B3F, and P8 at 0x2600. P3 also has full-range same-run event-trace equality and a byte-identical natural white-palette endpoint (§12.107). Full-scene art approval, broader P2/P3/P4/P5 phase review, and historical comparison remain open (sections 12.99-12.107). |
-| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.119. Three current 16 W/sr paced P3 runs at four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms. Three post-prewarm automatic-worker runs selected eight workers and measured median presentation p99 15.155 ms and renderer p99 15.174 ms; all completed the P3 window with matching exact metadata/audio endpoints. Three two-worker fixed runs all began at `0x0C03`, missing exact entry `0x0C02`, but had median presentation p99 14.994 ms. One-worker adaptive runs after the coarse-response optimization still began at `0x0C04`; their median presentation p99 was 17.409 ms and renderer p99 17.666 ms. Adaptive lighting evaluations per active frame fell 35.6%, but no repeatable frame-time pass was established. The tone-map table reduced median P3 resolve p99 from 3.705 to 3.329 ms over three runs. A 4×4 adaptive grouping experiment increased median active-frame evaluations 2.6%, reduced reused samples 9.3%, and failed consistent p99 and startup gates, so it was reverted. The adaptive surface-reuse follow-up reduced the three-run median presentation p99 to 16.633 ms and renderer p99 to 17.053 ms, but its run ranges overlapped the prior set and one run still exceeded budget. Repeated runs on representative CPU classes remain required. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. A low-worker startup solution and broader scene/CPU qualification remain open. |
+| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.123. Three current 16 W/sr paced P3 runs at four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms. Three post-prewarm automatic-worker runs selected eight workers and measured median presentation p99 15.155 ms and renderer p99 15.174 ms; all completed the P3 window with matching exact metadata/audio endpoints. Three two-worker fixed runs all began at `0x0C03`, missing exact entry `0x0C02`, but had median presentation p99 14.994 ms. The latest one-worker adaptive runs after the pre-roll change all began at `0x0C02`, reached `0x0D3E`, and matched exact metadata/audio endpoints with zero underruns and fallbacks; initialization measured 7.979–11.848 ms, versus the earlier single-run 449.991 ms measurement. Their presentation p99 values were 16.750/24.222/15.629 ms (median 16.750 ms), so the 16.667 ms target and sustained-performance gate remain open. Adaptive lighting evaluations per active frame fell 35.6%, but no repeatable steady-state frame-time pass was established. The tone-map table reduced median P3 resolve p99 from 3.705 to 3.329 ms over three runs. A 4×4 adaptive grouping experiment increased median active-frame evaluations 2.6%, reduced reused samples 9.3%, and failed consistent p99 and startup gates, so it was reverted. The adaptive surface-reuse follow-up reduced the three-run median presentation p99 to 16.633 ms and renderer p99 to 17.053 ms, but its run ranges overlapped the prior set and one run still exceeded budget. Repeated runs on representative CPU classes remain required. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. The P3 entry issue is resolved on this host and worker setting; broader scene/CPU qualification remains open. |
 
 **Release validation and repository cleanup (2026-12-02):** A fresh
 `.\port\build.ps1 -Config Release -Test -TestSuite All` completed successfully:
@@ -5659,10 +5661,9 @@ This localizes the recorded entry miss before the first camera presentation,
 not to the steady-state cache-miss shading measured in section 12.119. The data
 does not identify whether scene setup, the first presentation setup, or another
 one-time operation accounts for the delay. Fixed-quality event replay still
-reaches `0x0C02`, but does not exercise paced startup. Keep the L15g entry gate
-open; the next useful measurement is stage attribution between the P3 scene
-entry and its first recorded presentation, before further steady-state cache
-experiments.
+reaches `0x0C02`, but does not exercise paced startup. Section 12.122 attributes
+the delay to P3 pre-roll; section 12.123 records the paced startup fix and its
+remaining performance limits.
 
 ### 12.122 P3 startup stage attribution (2026-12-03)
 
@@ -5689,9 +5690,49 @@ That paced diagnostic did not satisfy the exact-control entry check: the first
 camera row was `0x0C04` while the exact control began at `0x0C02`. The captured
 profile is useful for attribution only and is not a startup-parity pass.
 
-The next candidate is to retain all 32 exact ring updates and waits while
-avoiding enhanced camera-frame work during pre-roll. It remains an experiment:
-acceptance requires byte-identical exact ring output, repeated paced startup at
-`0x0C02`, unchanged audio/timeline behavior, full Release All tests, and
-before/after frame-time measurements. No startup or parity gate is closed by
-the diagnostic instrumentation alone.
+That candidate was implemented and validated in section 12.123. The diagnostic
+instrumentation alone did not close the startup or parity gate.
+
+### 12.123 Skip discarded enhanced camera work during P3 pre-roll (2026-12-03)
+
+`prepare_twist` still performs all 32 source iterations: each rotates and sorts
+the original geometry, rasterizes faces into the exact rolling-ring head,
+rolls the indexed history, and waits for VBL. A P3 state flag now bypasses only
+the enhanced camera vertex transform and enhanced-frame setup during those
+unpresented iterations. Material selectors and shared face/table setup remain
+available to the exact rasterizer. The flag is enabled after geometry
+preparation and before the main loop, so normal enhanced rendering continues
+there. The exact product uses the same scene code and retains the original
+indexed output.
+
+For the same 2,498-event P3 trace, the pre-change and post-change exact replay
+each produced 930 presentations and identical `frames.raw` SHA-256
+`67a55d52a22e40ac7388027a404b63ba5bb7547e48ff3c95a850122c63d2629a`. The
+post-change replay consumed the complete trace with zero overruns. A fresh
+current-build exact/camera event replay also aligned all 932 presentations with
+zero sequence or palette mismatches, recorded 774 lit depth-tested frames, and
+captured the presented camera-source frame at entry `0x0C02`. Visual review of
+that 1280×800 presented readback confirms the tunnel, ring, and gear are visible;
+the matched exact entry readback retains the original indexed image.
+
+Three one-worker adaptive paced runs with audio enabled all began at `0x0C02`,
+reached `0x0D3E`, matched exact-control presentation metadata and audio terminal
+ModPos, and recorded zero audio underruns and renderer fallbacks. P3
+initialization measured 9.016, 11.848, and 7.979 ms; geometry preparation
+measured 7.218, 9.428, and 6.681 ms. The previous instrumented single-run
+baseline measured 449.991 ms initialization and 448.628 ms geometry
+preparation. This is a large same-host startup reduction, with a single-run
+before baseline. It is not a general performance claim.
+
+Presentation p99 was 16.750, 24.222, and 15.629 ms; new-renderer p99 was
+16.889, 24.543, and 15.670 ms. The presentation-p99 median is 16.750 ms,
+slightly above the 16.667 ms target, with a large outlier. The startup entry
+gate is resolved for this Ryzen 5 3600 / one-worker setup; sustained timing,
+representative CPU coverage, full P3 art review, historical image comparison,
+and endpoint-audible synchronization remain open.
+
+The change passed `port/build.ps1 -Config Release -Test -TestSuite All`: 204
+tests reached, 202 passed, zero failed, and two host/input skips; all 88
+Integration checks passed, including exact and enhanced P3 rendering. Detailed
+run artifacts remain under the ignored `port/build/lighting_p3_preroll_*_20261203/`
+directories.

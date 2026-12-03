@@ -165,6 +165,7 @@ ramki:   dd 0
 _mulek:  dd 0
 znacznik: dd 0
 znacznik2: dd 0
+p3_enhanced_camera_enabled: dd 0
 licznik: dw 0
 _yayo:   dq 0
 map:     dq 0
@@ -219,6 +220,7 @@ scene_tunel_wygibasy:
         sub     rsp, 0x38
         VK_RENDER_SAVE_STACK_CONTEXT
         VK_PROFILE_STAGE_BEGIN VK_ENHANCED_PROFILE_STAGE_P3_INITIALIZATION
+        mov     dword [rel p3_enhanced_camera_enabled], 0
 
         mov     eax, [rel _scr_Addr]
         mov     [rel _screen], eax
@@ -268,6 +270,7 @@ scene_tunel_wygibasy:
         call    prep_pos
         mov     dword [rel len], 72
         call    n_calc
+        mov     dword [rel p3_enhanced_camera_enabled], 1
         VK_PROFILE_STAGE_END VK_ENHANCED_PROFILE_STAGE_P3_GEOMETRY_PREP
 
         mov     dword [rel znacznik], 0
@@ -983,6 +986,9 @@ show:
         sub     rsp, 0x28
         VK_RENDER_SAVE_CONTEXT
 
+        cmp     dword [rel p3_enhanced_camera_enabled], 0
+        je      .resolve_material
+
         ; Compute high-precision camera positions, normal-derived UVs, and
         ; camera-space shading normals from the source mesh and current pose.
         lea     r10, [rel camera_transform_request]
@@ -1028,6 +1034,7 @@ show:
         mov     r10, [rbp + 24]
         mov     [r10 + RW_SCRATCH + RWS_P3 + P3_FLOAT_TRANSFORM], eax
 
+.resolve_material:
         ; Resolve both texture inputs into this worker's material record.
         mov     rax, [rbp + 24]
         lea     r10, [rax + RW_SCRATCH + RWS_P3]
@@ -1052,6 +1059,9 @@ show:
         mov     [rbp - 0x40], rdx
         mov     [rax + RF_CURRENT_TARGET], rdi
         and     dword [rax + RF_FLAGS], ~VK_RENDER_FLAG_ENHANCED_ACTIVE
+        cmp     dword [rel p3_enhanced_camera_enabled], 0
+        je      .setup_tables
+
         mov     r10, [rbp + 24]
         lea     r10, [r10 + RW_SCRATCH + RWS_P3 + P3_CAMERA_PROFILE]
         mov     dword [r10 + ECP_SIZE], ECP_V1_SIZE
@@ -1111,6 +1121,7 @@ show:
         mov     [r10 + RF_CURRENT_TARGET], rdx
 .enhanced_begin_target_done:
 
+.setup_tables:
         ; arena bases for tables
         mov     rbx, [rel con_a]
         add     rbx, r15
