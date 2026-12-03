@@ -6662,6 +6662,15 @@ passed, zero failed, and the same two environment skips noted in §12.151.
 P2's 16.667 ms presentation p99 target, repeated controlled scheduler
 comparison, broad visual review, and target-class qualification remain open.
 
+A follow-up experiment delayed caller participation until every background
+worker claimed its first task. The first live P2 process failed to complete
+within the harness's three-minute limit, and the focused renderer unit test
+timed out at 90 seconds. Correcting a condition-variable notification race in
+that experiment did not clear the timeout. The experiment was reverted without
+changing the dispatcher; no performance result is attributed to it. Any future
+startup-fairness design needs a dedicated bounded concurrency test before a
+scene playback attempt.
+
 ### 12.151 Repository cleanup and Release validation (2026-12-03)
 
 The finalization pass removed 40 additional ignored experiment directories
