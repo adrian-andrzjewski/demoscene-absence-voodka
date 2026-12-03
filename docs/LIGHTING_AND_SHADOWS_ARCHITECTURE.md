@@ -1185,7 +1185,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 
 ## 15. Review status
 
-### Tracker status rollup (2026-12-02)
+### Tracker status rollup (2026-12-03)
 
 | Work item | Status | Evidence and remaining work |
 |---|---|---|
@@ -6176,3 +6176,26 @@ Other scenes, adaptive mode, and representative lower-performance CPU classes
 remain unqualified. The full reports are retained in the corresponding
 ignored `port/build/lighting_p3_current32wsr_workers4_fixed_r*_20261203/`
 directories.
+
+### 12.137 Final repository cleanup and validation refresh (2026-12-03)
+
+A final inventory found no tracked or untracked scratch files, obsolete
+implementation files, or safe-to-remove project data. The generated
+`port/tools/validate/__pycache__/` bytecode cache was removed after validation.
+The ignored `port/build/` tree remains because it contains the current Release
+products and raw capture, replay, and benchmark evidence referenced by open
+L15 visual, historical-parity, synchronization, and performance gates. The
+build script's `-Clean` option would delete those records together with the
+products, so it was not used. The archival source, read-only mirror, shipped
+release, reference captures, and assets were left unchanged.
+
+`rtk pwsh -NoProfile -File .\port\build.ps1 -Config Release -Test -TestSuite All`
+completed successfully with Visual Studio 2026 and the vendored NASM. CTest
+registered 204 checks: 202 passed, two skipped, and none failed. All 88
+integration checks passed. `cpu_renderer.crosscheck` skipped AVX2-only checks
+because AVX2 is unavailable on this host; `pal.repro` skipped because
+archival P3/P4/P8 OMF inputs are absent. These skips remain explicit coverage
+limits. No renderer source changed, so this cleanup makes no new visual or
+performance claim. Scene-art approval, historical playback parity,
+endpoint-audible synchronization, and cross-CPU performance qualification
+remain open. The exact DOS-compatible renderer remains unchanged.
