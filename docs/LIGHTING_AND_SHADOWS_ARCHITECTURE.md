@@ -1236,6 +1236,23 @@ Startup alignment and endpoint-audible synchronization remain open. Raw runs
 are retained under `port/build/p1_glass_palette_repeat_20261203_r1/` through
 `r3/`.
 
+**L15g P5 cadence follow-up (2026-12-03):** A current-binary four-worker
+same-host exact-control/camera-source run reached `0x1B3F`; exact presentation
+metadata and audio terminal matched, with zero frame-ID gaps, camera renderer
+fallbacks, or audio underruns. Presentation p50/p95/p99 was
+14.283/14.451/42.889 ms in exact and 14.280/14.585/42.922 ms in camera-source
+playback. The camera-source lit-renderer interval p50/p95/p99 was
+14.284/14.420/15.314 ms. Exact and camera each contain 111–112 intervals over
+40 ms, localizing the long presentation tail to cadence shared with the exact
+route rather than the lighting pass. A separate instrumented stage-profile
+run measured 14.558 ms camera lit-renderer p99 and the same 42.892 ms overall
+presentation p99. This identifies the source of the observed tail but does
+not qualify the full P5 presentation cadence against the 60 Hz budget. Both
+runs used the Release Reference executable
+`74a7c8f9c828a3de5605c16292c39272726094b9b884b2fce80071a7a4021636`; artifacts
+are retained under `port/build/lighting_p5_exact_control_repeat_20261203/`
+and `port/build/lighting_p5_stage_profile_20261203/`.
+
 **Release validation and repository cleanup (2026-12-02):** A fresh
 `.\port\build.ps1 -Config Release -Test -TestSuite All` completed successfully:
 204 tests discovered, 202 passed, zero failed, and two skipped. The skips are
