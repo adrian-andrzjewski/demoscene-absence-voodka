@@ -5643,3 +5643,23 @@ result does not close the documented one-worker P3 entry and timing gates,
 scene-art review, historical image comparison, cross-CPU qualification, or
 endpoint-audible synchronization. `git diff --check` passed after the docs
 update.
+
+### 12.121 P3 startup-entry gap localization (2026-12-03)
+
+The three one-worker adaptive runs in section 12.119 were rechecked against
+their per-run A/V timeline traces. The first sampled `0x0C02` row precedes the first
+recorded camera presentation by 213,283 us (`r1`), 254,844 us (`r2`), and
+212,826 us (`r3`). The first camera presentation was `0x0C04`, `0x0C05`, and
+`0x0C04`; each paired exact control's first recorded presentation was
+`0x0C02`. These are independently launched processes, so their absolute QPC
+values are not compared across runs. The per-run delay is measured within the
+camera process from its timeline sample to its first presentation row.
+
+This localizes the recorded entry miss before the first camera presentation,
+not to the steady-state cache-miss shading measured in section 12.119. The data
+does not identify whether scene setup, the first presentation setup, or another
+one-time operation accounts for the delay. Fixed-quality event replay still
+reaches `0x0C02`, but does not exercise paced startup. Keep the L15g entry gate
+open; the next useful measurement is stage attribution between the P3 scene
+entry and its first recorded presentation, before further steady-state cache
+experiments.
