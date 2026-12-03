@@ -7225,3 +7225,29 @@ The current Reference executable SHA-256 is
 The rerun addresses the reported P1 overlay and late-flash appearance. Broad
 scene art approval, historical full-scene parity, endpoint-audible
 synchronization, and performance qualification on other CPUs remain open.
+
+### 12.169 P1 post-flash final-output check (2026-12-03)
+
+A fresh current-binary P1 replay captured the actual presented D3D target at
+ModPos `0x033E`, immediately after the bright `0x033D` flash. The end-window
+capture shows the ring and authored blue/red scene colors back at their normal
+late-scene levels. The preceding bright frame is a short authored palette
+flash: exact and camera-source playback supplied identical palette bytes at
+all aligned presentations, and the flash checkpoint matches the exact-control
+appearance. The late-scene capture therefore provides no evidence of a
+persistent palette upload or conversion fault.
+
+The paired event replay aligned all 1,907 presentations and 5,088 ModPos reads,
+with zero sequence or palette-byte mismatches, replay overruns, or renderer
+fallbacks. It rendered 1,453 lit, depth-tested frames. The selected final
+1280x800 camera-source D3D readback at `0x033E` has SHA-256
+`4a3a318c1c62c0ea00058f5c506cc7d8b69ec6e0ca91f6113c8f10a47a1f84ac`; the
+archived PNG conversion has SHA-256
+`043ef7b6adcea88d5b1cef00122cf185bc4d139424bb2ab9b5d0e2a5592a8d65`.
+
+![P1 camera-source final D3D target immediately after the late flash](lighting-shadow-captures/P1-post-flash-033E-camera-source-2026-12-03.png)
+
+The replay artifacts remain under
+`port/build/p1_late_flash_recheck_20261203/`. The cut-band path continues to
+blend at 50% opacity in scene-linear HDR as recorded in §12.168; this selected
+late frame is a palette/flash diagnostic, not a full-scene visual sign-off.
