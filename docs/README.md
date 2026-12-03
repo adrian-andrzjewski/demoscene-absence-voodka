@@ -50,24 +50,30 @@ holds the reconstruction and validation notes for the active port.
 
 ## Generated validation output
 
-The ignored `port/build/` tree currently contains the Release build and dated
-L15 capture, replay, and validation evidence, including the presented-frame
-readbacks and P2 worker-scaling measurements referenced by the lighting
-record. Preserve those outputs while the lighting review gates remain open.
-They are generated locally and are not part of the source-controlled
-deliverable; rebuild or recreate them by following
-[`BUILDING.md`](BUILDING.md). Shareable lighting review images in source
-control are under [`lighting-shadow-captures/`](lighting-shadow-captures/).
+The ignored `port/build/` tree contains the current Release build and generated
+evidence whose paths are recorded in active documentation, including selected
+L15 capture/replay readbacks and P2 worker-scaling measurements. Preserve that
+documented evidence while the associated lighting review gates remain open.
+It is generated locally and is not part of the source-controlled deliverable;
+rebuild or recreate it by following [`BUILDING.md`](BUILDING.md). Shareable
+lighting review images in source control are under
+[`lighting-shadow-captures/`](lighting-shadow-captures/).
 
-Finalization audit (2026-12-03) found no tracked or untracked scratch files to
-remove. The generated Python bytecode cache was removed after validation. The
-only remaining ignored build output is `port/build/`, which contains the
-current build and evidence still needed for open scene, historical-parity,
-synchronization, and performance reviews. Do not prune it until those gates
-close: the build script's `-Clean` option removes that evidence as well as
-generated binaries. The fresh Release All validation and cleanup record are in
-§§12.126 and 12.137 of the lighting record; the P3 startup follow-ups are in
-§§12.123 and 12.127 and the P2 worker-count measurements are in §§12.124–12.125.
+Finalization audit (2026-12-03) removed 213 generated run directories that
+were not referenced by active documentation (about 36.6 GB), along with the
+generated Python bytecode cache. The current Release build and existing
+documentation-referenced generated evidence were retained. A fresh Release
+All build/test after cleanup passed 202 of 204 tests; the two skips were the
+AVX2-only renderer crosscheck and the archival OMF repro, whose inputs are
+unavailable. The cleanup does not close the open L15 visual, historical-parity,
+synchronization, or performance gates. The build script's `-Clean` option
+removes all of `port/build/`, including retained evidence. Release validation
+and cleanup details are recorded in
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md`](LIGHTING_AND_SHADOWS_ARCHITECTURE.md).
+
+Generated evidence paths in older reports describe local run outputs and may
+not be present in a later checkout. Check the path before relying on a capture;
+the recorded test and benchmark results remain in the report text.
 
 ## Historical records
 
