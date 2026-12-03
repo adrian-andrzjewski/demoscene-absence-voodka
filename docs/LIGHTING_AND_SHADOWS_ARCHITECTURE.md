@@ -6509,11 +6509,11 @@ lighting-heavy worker cost. The profiled presentation p99 varied substantially
 between runs and did not show a stable frame-time improvement. This evidence
 does not qualify the 16.667 ms frame budget or other CPU classes.
 
-Run summaries and metrics are retained under
-`port/build/lighting_l15_p2_pairmode_{paired,scalar}_profile_r{4,5,6}_20261203/`.
-The earlier unprofiled pair/scalar P2 captures are under
-`port/build/lighting_l15_p2_pairmode_{paired,scalar}_r1_20261203/`, with
-timing-only runs under the corresponding `*_timing_r{2,3}_20261203/` paths.
+The run summaries and metrics were originally written under
+`port/build/lighting_l15_p2_pairmode_{paired,scalar}_profile_r{4,5,6}_20261203/`;
+the profile and timing output directories were removed during cleanup (§12.151).
+The result table remains the recorded measurement; recreate the runs to inspect
+their raw metrics or captures.
 The profile-controlled feature remains **In Progress** pending stable whole-
 scene p95/p99 validation, broader visual approval, and target-class CPU tests.
 
@@ -6542,8 +6542,9 @@ inspected terminal captures show the lit tunnel ring and moving foreground
 object, with no static or all-white output. This is selected-frame technical
 evidence, not full P3 art approval or historical image parity. Broader phase
 review, endpoint-audible synchronization, other target CPUs, and full-scene
-historical comparisons remain L15 gates. Capture summaries and frames are
-retained under `port/build/lighting_l15_p3_current_pairmode_w4_r{1,2,3}_20261203/`.
+historical comparisons remain L15 gates. The three capture directories were
+removed during cleanup (§12.151); the timing table and visual findings remain
+recorded, but the raw summaries and frames must be regenerated for reinspection.
 
 ### 12.149 Current-binary P2 worker and adaptive follow-up (2026-12-03)
 
@@ -6590,10 +6591,9 @@ causes the tail. The next performance work should collect per-worker/tile
 completion timing, then target the measured source while preserving the exact
 route and audio schedule.
 
-The fixed six-worker captures and exact controls are retained under
-`port/build/lighting_l15_p2_current_pairmode_w6_r{1,2,3}_20261203/`. The
-adaptive timing-only summaries are under
-`port/build/lighting_l15_p2_current_adaptive_w8_timing_r{1,2,3}_20261203/`.
+The fixed six-worker captures, exact controls, and adaptive timing-only
+summaries were removed during cleanup (§12.151). The tables above preserve the
+measured results; rerun the documented harnesses to inspect raw output.
 
 ### 12.150 Current-binary P2 tile-claim batch sweep (2026-12-03)
 
@@ -6622,5 +6622,29 @@ comparison in the timing-only sweep.
 Do not promote a batch policy from this evidence. The raster-stage p99 remains
 the target, but profiling must distinguish scheduler contention and task
 imbalance from host scheduling noise before changing the general executor.
-Run summaries are retained under
-`port/build/lighting_l15_p2_pair_batch{2,8,auto}_r*_20261203/`.
+The run summaries were removed during cleanup (§12.151); the measurements above
+remain recorded, while raw timing files must be regenerated for reinspection.
+
+### 12.151 Repository cleanup and Release validation (2026-12-03)
+
+The finalization pass removed 40 additional ignored experiment directories
+whose literal directory names were not present in active docs (4.41 GiB total),
+18 similarly unreferenced build-root PNG/log outputs (1.57 MiB), and the
+generated `port/tools/validate/__pycache__/`. This also removed some raw run
+directories described by brace-style path patterns in §§12.147–12.150; their
+results remain in the tables, but the raw metrics/captures need to be
+regenerated for reinspection. The current `port/build/Release/` build and
+generated outputs referenced by literal names were retained. Cleanup targets
+were restricted to generated/ignored content; no source, fixtures, reference
+trees, or tracked assets were removed.
+
+After cleanup, `.\port\build.ps1 -Config Release -Test -TestSuite All` reconfigured
+and rebuilt the Release targets, then discovered 204 tests: 202 passed, zero
+failed, and two skipped. `cpu_renderer.crosscheck` skipped its AVX2-only check
+because AVX2 is unavailable on this host; `pal.repro` skipped because the
+archival P3/P4/P8 OMF inputs are absent. Exact and enhanced P1-P8 scene tests,
+including P2/P5 integration playback, passed. This is host build/test evidence;
+it does not close the open L15 art approval, historical full-scene parity,
+endpoint-audible synchronization, other-CPU, or sustained P2 performance
+gates. The retained build tree remains ignored and reproducible; the documented
+`-Clean` option removes it, including local evidence.

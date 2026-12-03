@@ -50,38 +50,31 @@ holds the reconstruction and validation notes for the active port.
 
 ## Generated validation output
 
-The ignored `port/build/` tree contains the current Release build and generated
-evidence whose paths are recorded in active documentation, including selected
-L15 capture/replay readbacks and P2 worker-scaling measurements. Preserve that
-documented evidence while the associated lighting review gates remain open.
-It is generated locally and is not part of the source-controlled deliverable;
-rebuild or recreate it by following [`BUILDING.md`](BUILDING.md). Shareable
-lighting review images in source control are under
+The ignored `port/build/` tree contains the current Release build and selected
+local validation evidence. Generated outputs can be removed during cleanup or
+recreated while investigating open gates; check each documented path before
+using it. The tree is not part of the source-controlled deliverable; rebuild or
+recreate outputs by following [`BUILDING.md`](BUILDING.md). Shareable lighting
+review images in source control are under
 [`lighting-shadow-captures/`](lighting-shadow-captures/).
 
-Finalization audit (2026-12-03) removed 213 generated run directories that
-were not referenced by active documentation (about 36.6 GB), along with the
-generated Python bytecode cache. The current Release build and existing
-documentation-referenced generated evidence were retained. A fresh Release
-All build/test after cleanup passed 202 of 204 tests; the two skips were the
-AVX2-only renderer crosscheck and the archival OMF repro, whose inputs are
-unavailable. The cleanup does not close the open L15 visual, historical-parity,
-synchronization, or performance gates. The build script's `-Clean` option
-removes all of `port/build/`, including retained evidence. Release validation
-and cleanup details are recorded in
-[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md`](LIGHTING_AND_SHADOWS_ARCHITECTURE.md).
-
-A final maintenance pass removed one unreferenced generated PNG from the build
-root and cleared the Python bytecode cache regenerated during validation. The
-Release All build/test was rerun on 2026-12-03 with the same result: 202 passed,
-two capability/input skips, and zero failures. Documented local rendering
-evidence remains in place.
-
-Finalization validation after the paired lighting-kernel work rebuilt Release
-All and passed 202 of 204 tests. The only skips remain the AVX2-only renderer
-crosscheck and archival OMF repro with unavailable inputs. The paired GGX
-microbenchmark and its renderer-integration limitation are recorded in
-[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md`](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12.143).
+The 2026-12-03 cleanup removed 213 generated run directories in the first
+audit (about 36.6 GB), then 40 additional directories not matched by literal
+directory name in the docs (about 4.41 GB), plus 18 build-root outputs and
+generated Python bytecode. A few removed experiment directories were
+referenced by brace-style path patterns in §§12.147–12.150; those local raw
+metrics/capture files are no longer available, though their measured results
+remain recorded. Check or recreate a path before relying on its artifacts. A
+fresh Release All build/test after cleanup discovered 204 tests: 202 passed,
+zero failed, and two skipped (`cpu_renderer.crosscheck` because AVX2 is
+unavailable; `pal.repro` because archival P3/P4/P8 OMF inputs are absent). The
+exact and enhanced scene integration tests passed. This validates
+repository/build health; it does not close the open L15 visual,
+historical-parity, synchronization, or performance gates. Cleanup and
+validation evidence is in
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.151](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12151-repository-cleanup-and-release-validation-2026-12-03).
+The build script's `-Clean` option still removes the entire ignored
+`port/build/` tree, including retained local evidence.
 
 The paired GGX evaluator now has a capability-gated enhanced-raster path. Its
 P2 correctness gate and focused renderer/math tests pass. Same-binary full P2
