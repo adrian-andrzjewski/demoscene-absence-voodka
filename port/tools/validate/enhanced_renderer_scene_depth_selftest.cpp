@@ -6525,6 +6525,36 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
     const auto brighterThan = [](lighting::Rgbd a, lighting::Rgbd b) {
         return a.r > b.r && a.g > b.g && a.b > b.b;
     };
+    std::vector<uint8_t> fourWorkerGtaoImage;
+    lighting::Rgbd fourWorkerGtaoRadiance{};
+    const bool fourWorkerGtaoRendered = render(
+        35, true, nullptr, false, 16, false, fourWorkerGtaoRadiance,
+        nullptr, nullptr, 0.0, nullptr, nullptr,
+        VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER,
+        VK_ENHANCED_VISIBILITY_FALLBACK_NONE_TEST,
+        &fourWorkerGtaoImage);
+    VoodkaEnhancedRendererOptions serialConfig = config;
+    serialConfig.workers = 1;
+    const bool serialConfigReady =
+        vk_enhanced_configure(&serialConfig) != 0;
+    std::vector<uint8_t> oneWorkerGtaoImage;
+    lighting::Rgbd oneWorkerGtaoRadiance{};
+    const bool oneWorkerGtaoRendered = serialConfigReady && render(
+        36, true, nullptr, false, 16, false, oneWorkerGtaoRadiance,
+        nullptr, nullptr, 0.0, nullptr, nullptr,
+        VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER,
+        VK_ENHANCED_VISIBILITY_FALLBACK_NONE_TEST,
+        &oneWorkerGtaoImage);
+    const bool fourWorkerConfigRestored =
+        vk_enhanced_configure(&config) != 0;
+    if (!check(fourWorkerGtaoRendered && serialConfigReady &&
+                   oneWorkerGtaoRendered && fourWorkerConfigRestored &&
+                   oneWorkerGtaoImage == fourWorkerGtaoImage &&
+                   nearRgb(oneWorkerGtaoRadiance,
+                           fourWorkerGtaoRadiance, 1.0e-6),
+               "L12 GTAO worker-count determinism",
+               "serial and four-worker surface reconstruction changed output"))
+        return false;
     lighting::Rgbd negativeFocalGtao{};
     if (!check(render(26, true, nullptr, false, 16, false,
                       negativeFocalGtao, nullptr, nullptr, 0.0, nullptr,
