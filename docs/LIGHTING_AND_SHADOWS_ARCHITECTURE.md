@@ -7671,3 +7671,16 @@ near-white appearance and matches the exact target within eight RGB levels.
 This verifies one hash-selected phase only; it does not qualify every flash
 state or constitute full-scene art approval. Capture and readback artifacts
 are retained under `port/build/p1_glass_palette_flashhash_20261203/`.
+
+### 12.182 Current-tree Release All validation (2026-12-03)
+
+After the P1 palette-derived pane implementation and current flash-readback
+review, `.\port\build.ps1 -Config Release -Test -TestSuite All` completed with
+204 tests discovered, 204 passed, zero failed, and two feature/input skips:
+`cpu_renderer.crosscheck` (AVX2 unavailable to the test process) and
+`pal.repro` (archival P3/P4/P8 OMF inputs absent). The rebuilt Release
+Reference executable hash remains
+`74a7c8f9c828a3de5605c16292c39272726094b9b884b2fce80071a7a4021636`, matching
+the P1 replay and D3D readback evidence above. This validates the current
+repository suite and binary; it does not close visual approval, endpoint-
+audible synchronization, or representative-CPU performance qualification.
