@@ -7480,7 +7480,9 @@ line and validation workflow are documented in `ENHANCED_RENDERER.md`.
 
 The renderer fixture now checks both negative focal lengths with GTAO active
 and an unsupported visibility frame where AO must be skipped while forward
-radiance remains unchanged. Release Unit passed 107/107 tests; the AVX2-only
+radiance remains unchanged. It also checks byte-identical AO output with one
+and four workers, plus normal-power-two reconstruction against a `std::pow`
+reference. Release Unit passed 107/107 tests; the AVX2-only
 CPU cross-check was skipped by its feature gate.
 
 Three alternating paced P1 runs per `off` and `low` used the same Release
@@ -7514,3 +7516,13 @@ enhanced rendering; it is not shipped in the exact executable. The live host
 endpoint and underrun checks do not establish physical DOS timing or
 endpoint-audible synchronization. Live runs and aligned replay artifacts are
 preserved under `port/build/gtao_p1_*_20261203/`.
+
+A local optimization trial replaced `pow(normalAgreement, 2)` with a square in
+the depth/normal-aware upsampler. Three diagnostic runs before the trial
+reported GTAO16 raster p50/p95 values of 19.265/21.164, 17.965/23.489, and
+18.095/18.590 ms. Three candidate runs reported 18.330/23.382, 21.846/23.599,
+and 22.273/27.152 ms. The candidate did not show a repeatable reduction, so the
+fast path was removed; the correctness fixture remains. These serially
+collected samples have substantial run-to-run variance and are not a frame-time
+qualification or evidence of a regression. The GTAO cost remains open for a
+better isolated profile and a controlled paired benchmark.

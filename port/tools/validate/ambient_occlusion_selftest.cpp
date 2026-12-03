@@ -138,7 +138,25 @@ bool run() {
                "normal-aware upsample does not bleed across a normal edge"))
         return false;
 
-    std::puts("[ambient_occlusion] flat-plane self-occlusion, elevated blocker, deterministic ranges, and depth/normal-aware upsample checks passed");
+    const std::array<GtaoSurfacePoint, 2> squaredWeightSurfaces{
+        point(0.0f, 0.0f, 5.0f, 0.0f, 1.0f, 0.0f, 5.0f),
+        point(0.0f, 0.0f, 5.0f, 0.8660254037844386f, 0.5f, 0.0f, 5.0f)};
+    const std::array<uint8_t, 2> squaredWeightFactors{0, 255};
+    GtaoSettings squaredWeightSettings = edgeSettings;
+    squaredWeightSettings.normal_power = 2.0;
+    const double squaredNormalAgreement = std::pow(0.5, 2.0);
+    const double expectedSquaredWeight =
+        (0.5 * squaredNormalAgreement) /
+        (0.5 + 0.5 * squaredNormalAgreement);
+    if (!check(voodka::render::lighting::upsampleGtaoAtPixel(
+                   squaredWeightSurfaces[0], squaredWeightSurfaces.data(),
+                   squaredWeightFactors.data(), 2, 1, 2, 0,
+                   squaredWeightSettings, upsampled) &&
+                   std::abs(upsampled - expectedSquaredWeight) < 1.0e-15,
+               "normal-power-two reconstruction matches pow oracle"))
+        return false;
+
+    std::puts("[ambient_occlusion] flat-plane self-occlusion, elevated blocker, deterministic ranges, depth/normal-aware upsample, and squared-weight oracle checks passed");
     return true;
 }
 
