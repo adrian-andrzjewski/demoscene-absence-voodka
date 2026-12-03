@@ -6421,3 +6421,23 @@ alone. A same-binary scalar-versus-paired P2 scene benchmark, deterministic
 full-frame image comparison, and visual review are still required before
 claiming a scene-level gain or marking the optimization complete. The
 integration remains **In Progress** pending those gates.
+
+### 12.145 P2 playback smoke after paired GGX integration (2026-12-03)
+
+The rebuilt Release reference executable completed the live P2
+`camera-source-preview` playback at scale 1, fixed quality, eight workers, and
+audio enabled. It rendered 3,535 presentations, including 3,402 lit geometry
+frames, and reached the pinned terminal ModPos `0x0B3F`. The exact control and
+enhanced replay used matching first/last ModPos and terminal audio markers.
+The enhanced run reported zero fallback presentations, zero frame-id gaps, and
+zero audio underruns. Its renderer interval p50/p95/p99 was 14.282/14.430/22.071
+ms. This is one paced run, with no same-binary scalar-pair control, so it does
+not establish a paired-kernel speedup or a steady-state 60 Hz guarantee.
+
+The captured 320x200 frames show the moving P2 platform, central object, and
+foreground geometry with camera-source shading; no white or static-frame
+failure was observed. This is a playback smoke review, not a full visual
+approval. The capture bundle is under
+`port/build/lighting_l15_p2_paired_sse2_review_20261203/` and remains ignored
+build evidence. The paired GGX integration stays **In Progress** until the
+scalar image/timing controls and full visual review are completed.

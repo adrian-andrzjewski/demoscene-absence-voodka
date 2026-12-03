@@ -87,6 +87,9 @@ The paired GGX evaluator now has a capability-gated enhanced-raster path. Its
 P2 correctness gate and focused renderer/math tests pass; same-binary scene
 timing, full-frame scalar image comparison, and visual review remain open.
 See [§12.144](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12144-capability-gated-paired-ggx-raster-integration-2026-12-03).
+The current binary also completed a full paced P2 exact-control playback
+smoke with 3,402 lit frames, no fallbacks or audio underruns, and inspected
+moving 3D captures; see [§12.145](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12145-p2-playback-smoke-after-paired-ggx-integration-2026-12-03).
 
 Generated evidence paths in older reports describe local run outputs and may
 not be present in a later checkout. Check the path before relying on a capture;
