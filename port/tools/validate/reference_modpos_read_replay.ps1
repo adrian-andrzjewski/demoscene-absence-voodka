@@ -9,6 +9,8 @@ param(
     [switch]$CameraSourceReplay,
     [string]$NonuniformPaletteTransitionModPos,
     [string]$PresentedReadbackModPos,
+    [string]$PresentedReadbackPresentIndex,
+    [string]$PresentedReadbackPaletteHash,
     [string]$PresentedWhitePaletteReadbackModPos,
     [ValidateRange(1, 8)]
     [int]$Workers = 4,
@@ -166,13 +168,25 @@ if (-not [string]::IsNullOrWhiteSpace($PresentedReadbackModPos) -and
     -not $CameraSourceReplay) {
     throw "Presented-frame readback requires camera-source replay"
 }
+if (-not [string]::IsNullOrWhiteSpace($PresentedReadbackPresentIndex) -and
+    -not $CameraSourceReplay) {
+    throw "Presented-index readback requires camera-source replay"
+}
+if (-not [string]::IsNullOrWhiteSpace($PresentedReadbackPaletteHash) -and
+    -not $CameraSourceReplay) {
+    throw "Palette-hash readback requires camera-source replay"
+}
 if (-not [string]::IsNullOrWhiteSpace($PresentedWhitePaletteReadbackModPos) -and
     -not $CameraSourceReplay) {
     throw "White-palette readback requires camera-source replay"
 }
-if (-not [string]::IsNullOrWhiteSpace($PresentedReadbackModPos) -and
-    -not [string]::IsNullOrWhiteSpace($PresentedWhitePaletteReadbackModPos)) {
-    throw "Choose either a ModPos readback or a white-palette readback"
+if (@(
+        -not [string]::IsNullOrWhiteSpace($PresentedReadbackModPos),
+        -not [string]::IsNullOrWhiteSpace($PresentedReadbackPresentIndex),
+        -not [string]::IsNullOrWhiteSpace($PresentedReadbackPaletteHash),
+        -not [string]::IsNullOrWhiteSpace($PresentedWhitePaletteReadbackModPos)
+    ).Where({ $_ }).Count -gt 1) {
+    throw "Choose only one presented-frame readback selector"
 }
 
 $sceneId = [int]$Scene.Substring(1)
@@ -212,6 +226,8 @@ if (-not [string]::IsNullOrWhiteSpace($NonuniformPaletteTransitionModPos)) {
 }
 $presentedReadbackArguments = @()
 $readbackTargetModPos = $null
+$readbackTargetPresentIndex = $null
+$readbackTargetPaletteHash = $null
 if (-not [string]::IsNullOrWhiteSpace($PresentedReadbackModPos)) {
     $readbackToken = $PresentedReadbackModPos.Trim()
     if ($readbackToken -notmatch '^0x[0-9A-Fa-f]{1,4}$') {
@@ -224,6 +240,33 @@ if (-not [string]::IsNullOrWhiteSpace($PresentedReadbackModPos)) {
     }
     $presentedReadbackArguments = @(
         ("--diag-readback-modpos=0x{0:X4}" -f $readbackTargetModPos)
+    )
+}
+if (-not [string]::IsNullOrWhiteSpace($PresentedReadbackPresentIndex)) {
+    $readbackIndexToken = $PresentedReadbackPresentIndex.Trim()
+    if ($readbackIndexToken -notmatch '^[0-9]+$') {
+        throw "Presented readback index must be an unsigned decimal integer: $readbackIndexToken"
+    }
+    try {
+        $readbackTargetPresentIndex = [uint32]::Parse($readbackIndexToken)
+    } catch {
+        throw "Presented readback index is outside the 32-bit range: $readbackIndexToken"
+    }
+    $presentedReadbackArguments = @(
+        ("--diag-readback-present-index={0}" -f $readbackTargetPresentIndex)
+    )
+}
+if (-not [string]::IsNullOrWhiteSpace($PresentedReadbackPaletteHash)) {
+    $readbackPaletteHashToken = $PresentedReadbackPaletteHash.Trim()
+    if ($readbackPaletteHashToken -notmatch '^0x[0-9A-Fa-f]{16}$') {
+        throw "Presented readback palette hash must be 16 hexadecimal digits with a 0x prefix: $readbackPaletteHashToken"
+    }
+    $readbackTargetPaletteHash = [uint64]::Parse(
+        $readbackPaletteHashToken.Substring(2),
+        [Globalization.NumberStyles]::HexNumber)
+    $presentedReadbackArguments = @(
+        ("--diag-readback-palette-hash=0x{0:X16}" -f
+            $readbackTargetPaletteHash)
     )
 }
 $whitePaletteReadbackArguments = @()
@@ -431,11 +474,26 @@ if ($CameraSourceReplay) {
 
     $presentedReadbackCaptured = $false
     $presentedReadbackSha256 = $null
-    if ($null -ne $readbackTargetModPos) {
-        $readbackArmedPattern = '\[diag\] armed presented-frame readback at ModPos 0x{0:X4}' -f $readbackTargetModPos
+    if ($null -ne $readbackTargetModPos -or
+        $null -ne $readbackTargetPresentIndex -or
+        $null -ne $readbackTargetPaletteHash) {
+        if ($null -ne $readbackTargetPresentIndex) {
+            $readbackArmedPattern = '\[diag\] armed presented-frame readback at index {0}' -f $readbackTargetPresentIndex
+            $readbackDescription = "presentation index $readbackTargetPresentIndex"
+            $readbackFileName = "frame_gpu_modpos.raw"
+        } elseif ($null -ne $readbackTargetPaletteHash) {
+            $readbackArmedPattern = '\[diag\] armed presented-frame readback at palette hash {0}' -f
+                $readbackTargetPaletteHash.ToString('x16')
+            $readbackDescription = "palette hash 0x$($readbackTargetPaletteHash.ToString('x16'))"
+            $readbackFileName = "frame_gpu_modpos.raw"
+        } else {
+            $readbackArmedPattern = '\[diag\] armed presented-frame readback at ModPos 0x{0:X4}' -f $readbackTargetModPos
+            $readbackDescription = "ModPos 0x$($readbackTargetModPos.ToString('X4'))"
+            $readbackFileName = "frame_gpu_modpos.raw"
+        }
         if ($captureLog -notmatch $readbackArmedPattern -or
             $cameraSourceLog -notmatch $readbackArmedPattern) {
-            throw "$Scene did not arm both exact and camera-source target readbacks at ModPos 0x$($readbackTargetModPos.ToString('X4'))"
+            throw "$Scene did not arm both exact and camera-source target readbacks at $readbackDescription"
         }
         $exactDimensions = [regex]::Match(
             $captureLog, 'initPresent\([^,]+,([0-9]+),([0-9]+)\)')
@@ -449,15 +507,15 @@ if ($CameraSourceReplay) {
                 $cameraDimensions.Groups[2].Value) {
             throw "$Scene exact/camera target readback dimensions are missing or differ"
         }
-        $exactTargetReadback = Join-Path $captureDirectory "frame_gpu_modpos.raw"
-        $cameraTargetReadback = Join-Path $cameraSourceDirectory "frame_gpu_modpos.raw"
+        $exactTargetReadback = Join-Path $captureDirectory $readbackFileName
+        $cameraTargetReadback = Join-Path $cameraSourceDirectory $readbackFileName
         $targetReadbackWidth = [uint32]$exactDimensions.Groups[1].Value
         $targetReadbackHeight = [uint32]$exactDimensions.Groups[2].Value
         if (-not (Test-RgbaFrameAvailable $exactTargetReadback `
                     $targetReadbackWidth $targetReadbackHeight) -or
             -not (Test-RgbaFrameAvailable $cameraTargetReadback `
                     $targetReadbackWidth $targetReadbackHeight)) {
-            throw "$Scene exact/camera D3D target readback is missing or malformed at ModPos 0x$($readbackTargetModPos.ToString('X4'))"
+            throw "$Scene exact/camera D3D target readback is missing or malformed at $readbackDescription"
         }
         $presentedReadbackCaptured = $true
         $presentedReadbackSha256 = Get-Sha256Hex -LiteralPath $cameraTargetReadback
@@ -836,6 +894,10 @@ if ($CameraSourceReplay) {
         forced_nonuniform_palette_transition_renderer_route = $paletteTransitionRendererRoute
         presented_frame_readback_modpos = if ($null -ne $readbackTargetModPos) {
             "0x$($readbackTargetModPos.ToString('X4'))"
+        } else { $null }
+        presented_frame_readback_present_index = $readbackTargetPresentIndex
+        presented_frame_readback_palette_hash = if ($null -ne $readbackTargetPaletteHash) {
+            "0x$($readbackTargetPaletteHash.ToString('x16'))"
         } else { $null }
         presented_frame_readback_captured = $presentedReadbackCaptured
         presented_frame_readback_sha256 = $presentedReadbackSha256

@@ -7119,14 +7119,35 @@ shown above. Raw exact and camera-source D3D readback SHA-256 values are
 
 The late P1 replay contains changing DAC palette states during the flash
 sequence. Exact and camera-source replay palettes match byte-for-byte across
-all aligned presentations, so this run provides no evidence of palette
-corruption in the indexed/palette stream. A diagnostic configured to require
-every DAC component to be 63 did not arm at 0x033E; that phase is not a
-uniform-white palette. A final D3D readback of a particular bright flash
-presentation remains unverified, so the visual report is limited to the
-palette-stream integrity and the selected 0x0200 composition. The complete
-replay outputs are under
-`port/build/p1_overlay_palette_validation_final_20261203/`.
+all aligned presentations. A D3D readback selected by the recorded palette
+hash `f5eae5f634d97a8e` captured presentation 1869 at ModPos `0x033D` in both
+routes; both final frames resolve near-white:
+
+| Exact P1 flash | Camera-source P1 flash |
+|---|---|
+| ![Exact P1 late palette flash](lighting-shadow-captures/P1-late-flash-f5eae-exact-2026-12-03.png) | ![Camera-source P1 late palette flash](lighting-shadow-captures/P1-late-flash-f5eae-camera-source-2026-12-03.png) |
+
+Because the exact/classic control shows the same near-white flash and the
+camera replay uses identical palette bytes at that presentation, this capture
+does not indicate palette-stream corruption. The white-palette diagnostic did
+not arm at `0x033E` because that phase is not a uniform all-63 palette; the
+palette-hash selector provided a precise capture instead. PNG SHA-256 values
+are `9b4da62e3c7f33a8892fa9c8fa550ff6b0136bf3f4821f2b0fe708467dc8a31a` and
+`f9aaf626bf3d8c3f471fdb33b7870b1c6af4dc28e4eb858a9e134cbb6d54bf10`.
+The replay outputs are under
+`port/build/p1_flash_d3d_palettehash_20261203/`.
+
+To reproduce the palette-selected exact/camera target capture:
+
+```powershell
+.\port\tools\validate\reference_modpos_read_replay.ps1 `
+  -Scene P1 `
+  -OutputDirectory .\port\build\p1_flash_d3d_palettehash_20261203 `
+  -CameraSourceReplay `
+  -PresentedReadbackPaletteHash 0xf5eae5f634d97a8e `
+  -Workers 4 `
+  -TimeoutSeconds 600
+```
 
 This fixes the stale-source compositing defect for P1's copied cut bands. It
 does not establish complete phase coverage, historical image parity, art

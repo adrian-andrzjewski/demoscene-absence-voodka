@@ -159,6 +159,10 @@ static uint32_t g_diagPaletteTransitionModPos = 0;
 static uint64_t g_diagPaletteIndexHashBeforeTransition = 0;
 static bool g_diagReadbackModPosArmed = false;
 static uint32_t g_diagReadbackModPos = 0;
+static bool g_diagReadbackPresentIndexArmed = false;
+static uint32_t g_diagReadbackPresentIndex = 0;
+static bool g_diagReadbackPaletteHashArmed = false;
+static uint64_t g_diagReadbackPaletteHash = 0;
 static bool g_diagWhitePaletteReadbackArmed = false;
 static uint32_t g_diagWhitePaletteReadbackModPos = 0;
 static bool g_diagTargetReadbackPendingPresentation = false;
@@ -266,6 +270,8 @@ void diagReadbackShutdown() {
     g_diagPaletteTransitionArmed = false;
     g_diagPaletteTransitionPendingPresentation = false;
     g_diagReadbackModPosArmed = false;
+    g_diagReadbackPresentIndexArmed = false;
+    g_diagReadbackPaletteHashArmed = false;
     g_diagWhitePaletteReadbackArmed = false;
     g_diagTargetReadbackPendingPresentation = false;
 #endif
@@ -580,6 +586,20 @@ void diagSetPresentedReadbackModPos(uint32_t modpos) {
     g_diagReadbackModPosArmed = true;
     logPrint("[diag] requested presented-frame readback at ModPos 0x%04x\n",
              modpos);
+}
+
+void diagSetPresentedReadbackPresentIndex(uint32_t presentIndex) {
+    g_diagReadbackPresentIndex = presentIndex;
+    g_diagReadbackPresentIndexArmed = true;
+    logPrint("[diag] requested presented-frame readback at index %u\n",
+             presentIndex);
+}
+
+void diagSetPresentedReadbackPaletteHash(uint64_t paletteHash) {
+    g_diagReadbackPaletteHash = paletteHash;
+    g_diagReadbackPaletteHashArmed = true;
+    logPrint("[diag] requested presented-frame readback at palette hash %016llx\n",
+             static_cast<unsigned long long>(paletteHash));
 }
 
 void diagSetPresentedWhitePaletteReadback(uint32_t modpos) {
@@ -909,6 +929,20 @@ void presentFrame() {
     const VoodkaRenderIndexedCompatibilityProfileV1* indexedProfile =
         vk_render_get_indexed_compatibility_profile_v1(
             vk_render_active_scene_id);
+    if (g_diagReadbackPresentIndexArmed &&
+        g_presentIndex == g_diagReadbackPresentIndex) {
+        g_diagReadbackPresentIndexArmed = false;
+        g_diagTargetReadbackPendingPresentation = true;
+        logPrint("[diag] armed presented-frame readback at index %u\n",
+                 g_diagReadbackPresentIndex);
+    }
+    if (g_diagReadbackPaletteHashArmed &&
+        fnv1a64(g_pal, kPaletteBytes) == g_diagReadbackPaletteHash) {
+        g_diagReadbackPaletteHashArmed = false;
+        g_diagTargetReadbackPendingPresentation = true;
+        logPrint("[diag] armed presented-frame readback at palette hash %016llx\n",
+                 static_cast<unsigned long long>(g_diagReadbackPaletteHash));
+    }
     if (g_diagReadbackModPosArmed &&
         currentFrameModPos() == g_diagReadbackModPos) {
         g_diagReadbackModPosArmed = false;

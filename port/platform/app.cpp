@@ -27,6 +27,7 @@
 #include <cstdlib>
 
 #if defined(VOODKA_REFERENCE_BUILD)
+#include <limits>
 #include <string>
 #include <vector>
 #endif
@@ -335,6 +336,34 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 return 2;
             }
             vk::diagSetPresentedReadbackModPos(diagnosticReadbackModPos);
+        }
+        const std::string diagnosticReadbackPresentIndexToken =
+            optionValue("--diag-readback-present-index");
+        if (!diagnosticReadbackPresentIndexToken.empty()) {
+            uint32_t diagnosticReadbackPresentIndex = 0;
+            if (!parseRendererNumber(
+                    "--diag-readback-present-index", 0,
+                    std::numeric_limits<uint32_t>::max(),
+                    diagnosticReadbackPresentIndex)) {
+                vk::logPrint("[app] invalid --diag-readback-present-index value\n");
+                return 2;
+            }
+            vk::diagSetPresentedReadbackPresentIndex(
+                diagnosticReadbackPresentIndex);
+        }
+        const std::string diagnosticReadbackPaletteHashToken =
+            optionValue("--diag-readback-palette-hash");
+        if (!diagnosticReadbackPaletteHashToken.empty()) {
+            char* end = nullptr;
+            const unsigned long long parsed = std::strtoull(
+                diagnosticReadbackPaletteHashToken.c_str(), &end, 0);
+            if (end == diagnosticReadbackPaletteHashToken.c_str() ||
+                !end || *end != '\0') {
+                vk::logPrint("[app] invalid --diag-readback-palette-hash value\n");
+                return 2;
+            }
+            vk::diagSetPresentedReadbackPaletteHash(
+                static_cast<uint64_t>(parsed));
         }
         const std::string diagnosticWhitePaletteReadbackToken =
             optionValue("--diag-readback-white-palette-modpos");
