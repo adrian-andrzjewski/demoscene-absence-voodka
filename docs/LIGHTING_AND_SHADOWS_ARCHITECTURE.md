@@ -7596,6 +7596,9 @@ palette-byte, or replay-overrun mismatches. Camera lighting rendered 1,452
 frames, all depth-tested, with zero renderer fallbacks. The selected camera
 presented readback SHA-256 is
 `28d6788beffbde04f8a67f5086593d1a82578d558bbcff749f7ebc48c5ae4d5d`.
+Against the paired 320x200 exact indexed frame, the readback has RGB MAE 8.911
+(per-channel 11.360, 9.499, 5.874); 20,401 pixels have a maximum-channel
+absolute difference greater than 16.
 
 | Exact indexed P1 at `0x033E` | Enhanced camera-source presented P1 at `0x033E` |
 |---|---|
