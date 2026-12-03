@@ -12,6 +12,8 @@ param(
     [string]$PresentedReadbackPresentIndex,
     [string]$PresentedReadbackPaletteHash,
     [string]$PresentedWhitePaletteReadbackModPos,
+    [ValidateSet("off", "low", "high")]
+    [string]$LightingGtao = "off",
     [ValidateRange(1, 8)]
     [int]$Workers = 4,
     [ValidateRange(60, 600)]
@@ -159,6 +161,9 @@ $Executable = (Resolve-Path -LiteralPath $Executable).Path
 
 if ($CameraSourceReplay -and $Scene -notin @("P1", "P2", "P3", "P4", "P5", "P8")) {
     throw "The camera-source lighting profile supports P1, P2, P3, P4, P5, and P8; $Scene has no mesh lighting adapter"
+}
+if ($LightingGtao -ne "off" -and -not $CameraSourceReplay) {
+    throw "GTAO replay requires -CameraSourceReplay"
 }
 if (-not [string]::IsNullOrWhiteSpace($NonuniformPaletteTransitionModPos) -and
     -not $CameraSourceReplay) {
@@ -468,6 +473,9 @@ if ($CameraSourceReplay) {
         "--lighting-profile=camera-source-preview",
         "--diag", $cameraSourceDirectory
     ) + $paletteTransitionArguments + $presentedReadbackArguments
+    if ($LightingGtao -ne "off") {
+        $cameraSourceArguments += "--lighting-gtao=$LightingGtao"
+    }
     $cameraSourceArguments += $whitePaletteReadbackArguments
     $cameraSourceLog = Invoke-ReferenceCapture $cameraSourceDirectory `
         $cameraSourceArguments "camera-source-event-replay" "enhanced"
@@ -577,6 +585,11 @@ if ($CameraSourceReplay) {
     if ($cameraSourceLog -notmatch '\[app\] renderer=enhanced' -or
         $cameraSourceLog -notmatch '\[lighting\] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point') {
         throw "$Scene aligned replay did not select the enhanced camera-source profile"
+    }
+    if ($LightingGtao -ne "off" -and
+        $cameraSourceLog -notmatch ("\[lighting\] gtao={0} samples=" -f
+            [Regex]::Escape($LightingGtao))) {
+        throw "$Scene aligned replay did not select GTAO quality $LightingGtao"
     }
     if ($cameraSourceLog -notmatch '\[timeline\] ModPos read replay consumed=([0-9]+) expected=([0-9]+) overruns=([0-9]+) valid=1') {
         throw "$Scene camera-source replay did not consume the captured ModPos read trace exactly"
@@ -867,6 +880,7 @@ if ($CameraSourceReplay) {
         comparison = "exact-live-capture versus camera-source replay from identical timeline and per-read ModPos trace"
         renderer = "enhanced"
         lighting_profile = "camera-source-preview"
+        lighting_gtao = $LightingGtao
         worker_count = $Workers
         exact_presentations = $captureRows.Count
         camera_source_presentations = $cameraRows.Count

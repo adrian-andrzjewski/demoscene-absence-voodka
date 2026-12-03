@@ -2277,10 +2277,19 @@ public:
             : sceneLighting::buildP5CameraLightPreviewFrameV1(
                   textureCount, frameId, cameraPositionMeters.data(),
                   profileFrame);
-        if (!built)
+        if (!built || !selectGtaoVisibilityModeForSceneV1(worker))
             return false;
         return setLightingFrameV1(worker, &profileFrame.frame,
                                   &profileFrame.resolve) != 0;
+    }
+
+    bool selectGtaoVisibilityModeForSceneV1(
+        VoodkaRenderWorkerContext* worker) {
+        if (lightingGtaoSettings_.enabled == 0) return true;
+        const uint32_t selected = setLightingOpaqueModeV1(
+            worker, VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER);
+        return selected != 0 && requestedLightingOpaqueMode_ ==
+            VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER;
     }
 
     bool activateCameraGeometrySourcePreviewV1(
@@ -2315,8 +2324,10 @@ public:
                 projection.scene_id,
                 projectedSceneProfile_->material_count, frameId,
                 static_cast<float>(nearMeters), static_cast<float>(farMeters),
-                profileFrame) ||
-            !setLightingFrameV1(worker, &profileFrame.frame,
+                profileFrame))
+            return false;
+        if (!selectGtaoVisibilityModeForSceneV1(worker)) return false;
+        if (!setLightingFrameV1(worker, &profileFrame.frame,
                                 &profileFrame.resolve))
             return false;
         cameraDepthScaleToMeters_ = sourceUnitsToMeters;
@@ -3158,8 +3169,8 @@ public:
                  VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER ||
              !visibilityBufferRasterConfigurationSupported() ||
              width_ != frame_->width || height_ != frame_->height ||
-             !(cameraProjection_.focalX > 0.0) ||
-             !(cameraProjection_.focalY > 0.0) ||
+             cameraProjection_.focalX == 0.0 ||
+             cameraProjection_.focalY == 0.0 ||
              !std::isfinite(cameraProjection_.focalX) ||
              !std::isfinite(cameraProjection_.focalY)))
             return 0;
@@ -3651,8 +3662,8 @@ public:
             lightingGtaoSettings_.bias_m,
             lightingGtaoSettings_.depth_sigma_m,
             lightingGtaoSettings_.normal_power,
-            cameraProjection_.focalX,
-            cameraProjection_.focalY,
+            std::abs(cameraProjection_.focalX),
+            std::abs(cameraProjection_.focalY),
             lightingGtaoSettings_.sample_count};
         shadowLightIndex_ = selectedShadowLight;
         rayShadowLightActive_ = selectedShadowUsesBvh;
@@ -11103,8 +11114,17 @@ private:
         const bool parallel = shouldParallelizeTiles(tileCount);
         if (statsEnabled_)
             std::fill(tileStats_.begin(), tileStats_.end(), TileRenderStats{});
-        if (lightingGtaoSettings_.enabled != 0 && !visibilityBufferActive_)
-            return false;
+        if (lightingGtaoSettings_.enabled != 0 && !visibilityBufferActive_) {
+#if defined(VOODKA_REFERENCE_BUILD)
+            if (!gtaoUnsupportedVisibilityReported_) {
+                gtaoUnsupportedVisibilityReported_ = true;
+                vk::logPrint(
+                    "[lighting] GTAO skipped for unsupported frame; preserving forward lighting (visibility-fallback=%u)\n",
+                    frameVisibilityBufferStats_.fallbackReason);
+            }
+#endif
+            lightingGtaoSettings_.enabled = 0;
+        }
 
         if (visibilityBufferActive_ && lightingGtaoSettings_.enabled != 0) {
             executor_.run(tileCount,
@@ -14511,6 +14531,7 @@ private:
     uint32_t sceneLightingProfile_ =
         VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED;
     bool sceneLightingProfileActivationFailed_ = false;
+    bool gtaoUnsupportedVisibilityReported_ = false;
     const VoodkaEnhancedProjectedSceneProfileV1* projectedSceneProfile_ = nullptr;
     uint32_t sceneInputMode_ = VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED;
     uint32_t sceneTransformMode_ =

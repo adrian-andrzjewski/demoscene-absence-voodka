@@ -6354,7 +6354,9 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
                                 VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER,
                             uint32_t expectedVisibilityFallback =
                                 VK_ENHANCED_VISIBILITY_FALLBACK_NONE_TEST,
-                            std::vector<uint8_t>* imageOutput = nullptr) {
+                            std::vector<uint8_t>* imageOutput = nullptr,
+                            bool negativeFocal = false,
+                            bool addUnsupportedTriangle = false) {
         outputRadiance = {};
         if (rasterWallNanoseconds) *rasterWallNanoseconds = 0;
         if (resolveWallNanoseconds) *resolveWallNanoseconds = 0;
@@ -6366,6 +6368,10 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
                       ? &gtaoEnabled32 : &gtaoDisabled;
         VoodkaEnhancedCameraProjectionV1 frameProjection = projection;
         frameProjection.center_x += projectionShiftX;
+        if (negativeFocal) {
+            frameProjection.focal_x = -frameProjection.focal_x;
+            frameProjection.focal_y = -frameProjection.focal_y;
+        }
         if (!vk_enhanced_configure_lighting_gtao_v1(profile)) {
             std::fprintf(stderr, "[enhanced_renderer] render frame=%llu GTAO configure failed\n",
                          static_cast<unsigned long long>(frameId));
@@ -6415,6 +6421,24 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
             vk_enhanced_submit_lighting_triangle_v1(
                 surface.worker.get(), &exact, &renderMaterial,
                 &triangle.camera, &triangle.lighting);
+        if (addUnsupportedTriangle) {
+            const std::array<std::array<int32_t, 2>, 3> screen{{
+                {{40, 30}}, {{280, 30}}, {{160, 170}},
+            }};
+            VoodkaEnhancedTriangleInputV2 unsupported{};
+            unsupported.struct_size = sizeof(unsupported);
+            unsupported.version = VK_ENHANCED_TRIANGLE_INPUT_VERSION_2;
+            for (uint32_t vertex = 0; vertex < 3; ++vertex) {
+                constexpr int32_t depth = 500;
+                unsupported.vertex[vertex].camera_x =
+                    (screen[vertex][0] - 160) * depth / 100;
+                unsupported.vertex[vertex].camera_y =
+                    (screen[vertex][1] - 100) * depth / 100;
+                unsupported.vertex[vertex].camera_z = depth;
+            }
+            vk_enhanced_submit_triangle_v3(
+                surface.worker.get(), &exact, &renderMaterial, &unsupported);
+        }
         vk_enhanced_end_frame(&surface.frame, surface.worker.get());
         VoodkaEnhancedRendererStats rendererStats{};
         VoodkaEnhancedLightingRadianceTestV1 sample{};
@@ -6501,6 +6525,30 @@ bool testEnvironmentAndAmbientOcclusionResolve() {
     const auto brighterThan = [](lighting::Rgbd a, lighting::Rgbd b) {
         return a.r > b.r && a.g > b.g && a.b > b.b;
     };
+    lighting::Rgbd negativeFocalGtao{};
+    if (!check(render(26, true, nullptr, false, 16, false,
+                      negativeFocalGtao, nullptr, nullptr, 0.0, nullptr,
+                      nullptr, VK_ENHANCED_LIGHTING_OPAQUE_MODE_VISIBILITY_BUFFER,
+                      VK_ENHANCED_VISIBILITY_FALLBACK_NONE_TEST, nullptr,
+                      true) &&
+                   negativeFocalGtao.r < directAmbient.r &&
+                   negativeFocalGtao.g < directAmbient.g &&
+                   negativeFocalGtao.b < directAmbient.b &&
+                   brighterThan(negativeFocalGtao, directOnly),
+               "L12 GTAO negative camera focal",
+               "GTAO did not run with signed camera focal values"))
+        return false;
+    lighting::Rgbd unsupportedGtaoFallback{};
+    if (!check(render(27, true, nullptr, false, 16, false,
+                      unsupportedGtaoFallback, nullptr, nullptr, 0.0, nullptr,
+                      nullptr,
+                      VK_ENHANCED_LIGHTING_OPAQUE_MODE_FORWARD_PLUS,
+                      VK_ENHANCED_VISIBILITY_FALLBACK_UNSUPPORTED_TEST,
+                      nullptr, false, true) &&
+                   nearRgb(unsupportedGtaoFallback, directAmbient, 1.0e-6),
+               "L12 GTAO unsupported-frame fallback",
+               "an unsupported visibility frame failed to retain forward lighting"))
+        return false;
     if (!check(nearRgb(directOnly, directWithBlackAo, 1.0e-6),
                "L12 baked AO direct-light isolation",
                "a zero baked AO factor changed direct illumination") ||

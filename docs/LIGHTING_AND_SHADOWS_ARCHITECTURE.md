@@ -7464,3 +7464,53 @@ refraction or thickness-dependent absorption. This visual correction does not
 establish a performance improvement or complete P1 art approval. Capture and
 replay artifacts are retained under
 `port/build/p1_glass_muted_20261203/`.
+
+### 12.175 Reference camera-source GTAO opt-in (2026-12-03)
+
+The enhanced Reference host now exposes optional half-resolution GTAO through
+`--lighting-gtao=off|low|high` (off by default; 16 samples for low and 32 for
+high). The runtime currently accepts enabled GTAO only with the camera-source
+lighting profile, scale 1, fixed quality, depth testing enabled, and AA off.
+Those constraints select the single-sample visibility buffer needed for AO
+surface reconstruction. Existing forward-plus frames that contain unsupported
+or mixed primitives disable GTAO for that frame and retain forward lighting.
+P1's signed camera focal values are valid; AO setup uses their magnitudes for
+view-space sampling. The exact DOS-compatible path is unchanged. The command
+line and validation workflow are documented in `ENHANCED_RENDERER.md`.
+
+The renderer fixture now checks both negative focal lengths with GTAO active
+and an unsupported visibility frame where AO must be skipped while forward
+radiance remains unchanged. Release Unit passed 107/107 tests; the AVX2-only
+CPU cross-check was skipped by its feature gate.
+
+Three alternating paced P1 runs per `off` and `low` used the same Release
+executable (`50d35891c0a1a876b465f04b1496bd470cb227ac8b3fee93a7e6e6c8cdefbbf1`),
+Ryzen 5 3600, four workers, scale 1, fixed quality, and audio enabled. Every
+run reached `0x0400`, reported zero audio underruns, zero frame-ID gaps, and
+zero renderer fallbacks. P1 exact/camera event replay also aligned 1,907
+presentations and 5,058 ModPos reads with zero palette, sequence, or replay
+mismatches; 1,453 frames were lit and depth-tested. The final D3D readback at
+`0x0200` has SHA-256
+`10e4ff2a61072501ec0ecad0a97e6fedeb402558cf91e91c83f80cbe07c5ea5b`.
+
+| Enhanced P1 with low GTAO at `0x0200` |
+|---|
+| ![Enhanced P1 low GTAO D3D readback](lighting-shadow-captures/P1-gtao-low-camera-source-0200-2026-12-03.png) |
+
+| Setting | Presentation p99 per run | New-renderer p99 per run | Median new-renderer p99 |
+|---|---:|---:|---:|
+| GTAO off | 16.518, 16.029, 16.219 ms | 16.893, 16.097, 16.318 ms | 16.318 ms |
+| GTAO low | 27.125, 17.590, 19.273 ms | 28.388, 18.660, 19.942 ms | 19.942 ms |
+| GTAO high (one run) | 19.242 ms | 19.455 ms | Single run |
+
+The low and high sample counts are functionally validated, but the measured
+low-GTAO renderer p99 exceeded the 16.667 ms target in all three runs. GTAO
+therefore remains opt-in and is not qualified for real-time P1 playback on
+this CPU. One low-GTAO run had a much larger tail, so these results do not
+support a speedup or a stable deadline claim. High has one run only and needs
+repeated timing validation. The off control also missed its renderer p99
+target once, so the baseline itself is borderline. This remains Reference-only
+enhanced rendering; it is not shipped in the exact executable. The live host
+endpoint and underrun checks do not establish physical DOS timing or
+endpoint-audible synchronization. Live runs and aligned replay artifacts are
+preserved under `port/build/gtao_p1_*_20261203/`.

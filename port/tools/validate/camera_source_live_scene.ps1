@@ -14,6 +14,8 @@ param(
     [string]$Quality = "fixed",
     [ValidateSet("paired", "scalar")]
     [string]$LightingPairMode = "paired",
+    [ValidateSet("off", "low", "high")]
+    [string]$LightingGtao = "off",
     [switch]$ProfileStages,
     [switch]$RequireScaleReduction,
     [ValidateRange(30, 240)]
@@ -27,6 +29,10 @@ $ErrorActionPreference = "Stop"
 if ($RequireScaleReduction -and
     ($Quality -ne "adaptive" -or $Scale -le 1)) {
     throw "-RequireScaleReduction needs -Quality adaptive and -Scale above 1"
+}
+if ($LightingGtao -ne "off" -and
+    ($Scale -ne 1 -or $Quality -ne "fixed")) {
+    throw "GTAO live playback requires scale 1 and fixed quality"
 }
 
 $validationModule = Join-Path $PSScriptRoot "p2_lighting_profile_validation.psm1"
@@ -257,6 +263,9 @@ $arguments = @(
     "--timeline", $timelinePath,
     "--diag", $OutputDirectory
 )
+if ($LightingGtao -ne "off") {
+    $arguments += "--lighting-gtao=$LightingGtao"
+}
 if ($ProfileStages) {
     $arguments += "--profile", $OutputDirectory
 }
@@ -291,6 +300,11 @@ if ($logText -notmatch '\[lighting\] profile=camera-source-preview scenes=P1,P2,
 if ($logText -notmatch ("\[lighting\] pair_mode={0}" -f
         [Regex]::Escape($LightingPairMode))) {
     throw "The requested lighting pair mode was not selected"
+}
+if ($LightingGtao -ne "off" -and
+    $logText -notmatch ("\[lighting\] gtao={0} samples=" -f
+        [Regex]::Escape($LightingGtao))) {
+    throw "The requested GTAO quality was not selected"
 }
 if ($logText -notmatch '\[render\] enhanced presentation routes geometry=([0-9]+) compatibility=([0-9]+) fallback=([0-9]+)') {
     throw "Enhanced presentation route counters are missing"
@@ -509,6 +523,7 @@ $summary = [ordered]@{
     scene_slug = $sceneConfiguration.Slug
     lighting_profile = "camera-source-preview"
     lighting_pair_mode = $LightingPairMode
+    lighting_gtao = $LightingGtao
     playback = "live-paced-audio-enabled"
     selected_quality = $Quality
     selected_scale = $Scale

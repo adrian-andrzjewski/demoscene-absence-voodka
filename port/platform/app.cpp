@@ -64,6 +64,11 @@ constexpr uint32_t kAdaptiveQualityRecoveryWindows = 8;
 constexpr uint32_t kAdaptiveQualityOverloadThresholdPpm = 1'100'000;
 constexpr uint32_t kAdaptiveQualityRecoveryThresholdPpm = 800'000;
 constexpr uint32_t kAdaptiveQualityRatioScalePpm = 1'000'000;
+constexpr float kCameraSourceGtaoRadiusMeters = 0.25f;
+constexpr float kCameraSourceGtaoIntensity = 1.0f;
+constexpr float kCameraSourceGtaoBiasMeters = 0.02f;
+constexpr float kCameraSourceGtaoDepthSigmaMeters = 0.1f;
+constexpr float kCameraSourceGtaoNormalPower = 2.0f;
 HWND g_hwnd = nullptr;
 volatile LONG g_shutdownStarted = 0;
 #endif
@@ -392,6 +397,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
         const std::string enhancedOutput = optionValue("--enhanced-output");
         const std::string lightingProfileOption =
             optionValue("--lighting-profile");
+        const std::string lightingGtaoOption =
+            optionValue("--lighting-gtao");
         const std::string lightingPairModeOption =
             optionValue("--lighting-pair-mode");
         const std::string enhancedQualityOption =
@@ -422,6 +429,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             vk::logPrint("[app] renderer=exact\n");
             if (!lightingProfileOption.empty())
                 vk::logPrint("[lighting] --lighting-profile requires --renderer enhanced; exact output remains selected\n");
+            if (!lightingGtaoOption.empty())
+                vk::logPrint("[lighting] --lighting-gtao requires --renderer enhanced; exact output remains selected\n");
             if (!lightingPairModeOption.empty())
                 vk::logPrint("[lighting] --lighting-pair-mode requires --renderer enhanced; exact output remains selected\n");
             if (!enhancedQualityOption.empty())
@@ -453,7 +462,14 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 VK_ENHANCED_POST_FILTER_CONFIG_VERSION_1,
                 VK_ENHANCED_POST_FILTER_NONE, 0};
             uint32_t outputMode = VK_ENHANCED_OUTPUT_INDEXED;
-            bool valid = enhancedQualityValid;
+            const bool lightingGtaoValid =
+                lightingGtaoOption.empty() || lightingGtaoOption == "off" ||
+                lightingGtaoOption == "low" ||
+                lightingGtaoOption == "high";
+            const bool lightingGtaoEnabled =
+                lightingGtaoOption == "low" ||
+                lightingGtaoOption == "high";
+            bool valid = enhancedQualityValid && lightingGtaoValid;
             if (!enhancedTileBatchOption.empty()) {
                 uint32_t tileBatch = 0;
                 const bool validTileBatch = parseRendererNumber(
@@ -589,6 +605,11 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 else if (depth == "off") options.zbuffer = 0;
                 else valid = false;
             }
+            if (lightingGtaoEnabled &&
+                (options.scale != 1 || !options.zbuffer ||
+                 aaConfig.mode != VK_ENHANCED_AA_NONE ||
+                 enhancedQualityOption != "fixed"))
+                valid = false;
             if (!filter.empty()) {
                 if (filter == "nearest") options.filter = VK_ENHANCED_FILTER_NEAREST;
                 else if (filter == "bilinear") options.filter = VK_ENHANCED_FILTER_BILINEAR;
@@ -639,6 +660,10 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 options.color_space = VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT;
                 outputMode = VK_ENHANCED_OUTPUT_RGBA8;
             }
+            if (lightingGtaoEnabled &&
+                sceneLightingProfile ==
+                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED)
+                valid = false;
             if (outputMode != VK_ENHANCED_OUTPUT_INDEXED && asmPresenter) {
                 vk::logPrint("[app] enhanced color output requires the C++ presenter\n");
                 valid = false;
@@ -660,6 +685,20 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 else if (waterFft == "128") waterConfig.fft_resolution = 128;
                 else valid = false;
             }
+            VoodkaEnhancedLightingGtaoSettingsV1 gtaoSettings{
+                sizeof(VoodkaEnhancedLightingGtaoSettingsV1),
+                VK_ENHANCED_LIGHTING_GTAO_SETTINGS_VERSION_1,
+                lightingGtaoEnabled ? 1u : 0u,
+                lightingGtaoOption == "high"
+                    ? VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_32
+                    : lightingGtaoEnabled
+                        ? VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_16 : 0u,
+                lightingGtaoEnabled ? kCameraSourceGtaoRadiusMeters : 0.0f,
+                lightingGtaoEnabled ? kCameraSourceGtaoIntensity : 0.0f,
+                lightingGtaoEnabled ? kCameraSourceGtaoBiasMeters : 0.0f,
+                lightingGtaoEnabled ? kCameraSourceGtaoDepthSigmaMeters : 0.0f,
+                lightingGtaoEnabled ? kCameraSourceGtaoNormalPower : 0.0f,
+                {0, 0, 0}};
             const uint32_t adaptiveQualityRasterScale =
                 aaConfig.mode == VK_ENHANCED_AA_COVERAGE4 ||
                         aaConfig.mode == VK_ENHANCED_AA_ADAPTIVE
@@ -708,6 +747,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 vk_enhanced_set_output_mode(outputMode) &&
                 vk_enhanced_configure_post_filter_v1(&postFilterConfig) &&
                 vk_enhanced_configure_water_v1(&waterConfig) &&
+                vk_enhanced_configure_lighting_gtao_v1(&gtaoSettings) &&
                 (sceneLightingProfile ==
                          VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED ||
                  vk_enhanced_set_scene_lighting_profile_v1(
@@ -813,6 +853,12 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 else if (sceneLightingProfile ==
                          VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW)
                     vk::logPrint("[lighting] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point normal=flat-geometric(P1/P4/P8),smooth-vertex(P3) output=rgba color-space=linear shadows=off-camera-coincident units=scene-profiled\n");
+                if (lightingGtaoEnabled)
+                    vk::logPrint("[lighting] gtao=%s samples=%u radius_m=%.3f intensity=%.3f opaque-mode=visibility-buffer\n",
+                                 lightingGtaoOption.c_str(),
+                                 gtaoSettings.sample_count,
+                                 gtaoSettings.radius_m,
+                                 gtaoSettings.intensity);
                 if (geometryTileSize != 0 || coarseTilePolicySpecified ||
                     geometryTileProfile)
                     vk::logPrint("[app] geometry benchmark tile-size=%u coarse-reject=%s tile-profile=%u\n",
