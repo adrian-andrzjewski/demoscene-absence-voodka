@@ -16,7 +16,7 @@ param(
     [string]$EnhancedTransformMode = "floating",
     [ValidateSet("on", "off")]
     [string]$EnhancedDepthMode = "on",
-    [ValidateSet("disabled", "camera-source-preview")]
+    [ValidateSet("disabled", "camera-source-preview", "camera-source-legacy-p1-preview")]
     [string]$LightingProfile = "camera-source-preview",
     [ValidateRange(1, 8)]
     [int]$Workers = 4,
@@ -37,7 +37,7 @@ if ([string]::IsNullOrWhiteSpace($Executable)) {
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
 $ExactCaptureDirectory = (Resolve-Path -LiteralPath $ExactCaptureDirectory).Path
 
-if ($LightingProfile -eq "camera-source-preview" -and
+if ($LightingProfile -in @("camera-source-preview", "camera-source-legacy-p1-preview") -and
     $EnhancedInputMode -ne "camera") {
     throw "camera-source-preview requires camera-space scene input"
 }
@@ -127,7 +127,7 @@ if (Test-Path -LiteralPath $OutputDirectory) {
 }
 
 $outputTimelinePath = Join-Path $OutputDirectory "timeline.txt"
-$colorSpace = if ($LightingProfile -eq "camera-source-preview") { "linear" } else { "display" }
+$colorSpace = if ($LightingProfile -in @("camera-source-preview", "camera-source-legacy-p1-preview")) { "linear" } else { "display" }
 $arguments = @(
     "--scene", $sceneSlug,
     ("--record-from-modpos=0x{0:X4}" -f $sceneStartModPos),
@@ -179,6 +179,10 @@ if ($logText -notmatch '\[app\] renderer=enhanced') {
 if ($LightingProfile -eq "camera-source-preview" -and
     $logText -notmatch '\[lighting\] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point') {
     throw "$Scene sample did not select the enhanced camera-source profile"
+}
+if ($LightingProfile -eq "camera-source-legacy-p1-preview" -and
+    $logText -notmatch '\[lighting\] profile=camera-source-legacy-p1-preview P1=legacy-palette P2/P3/P4/P5/P8=camera-source') {
+    throw "$Scene sample did not select the P1 legacy-look camera-source profile"
 }
 if ($logText -notmatch ("renderer=enhanced[^\r\n]*input={0}" -f
         [Regex]::Escape($EnhancedInputMode))) {

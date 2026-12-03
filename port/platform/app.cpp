@@ -480,7 +480,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 if (validTileBatch) requestedTileBatch = tileBatch;
             }
             uint32_t sceneLightingProfile =
-                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW;
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW;
             if (!lightingPairModeOption.empty() &&
                 lightingPairModeOption != "paired" &&
                 lightingPairModeOption != "scalar")
@@ -511,6 +511,10 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 else if (lightingProfileOption == "camera-source-preview")
                     sceneLightingProfile =
                         VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW;
+                else if (lightingProfileOption ==
+                         "camera-source-legacy-p1-preview")
+                    sceneLightingProfile =
+                        VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW;
                 else
                     valid = false;
             }
@@ -650,11 +654,15 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 sceneLightingProfile ==
                     VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW ||
                 sceneLightingProfile ==
-                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW) {
+                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW ||
+                sceneLightingProfile ==
+                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW) {
                 if ((!colorSpace.empty() && colorSpace != "linear") ||
                     (!enhancedOutput.empty() && enhancedOutput != "rgba") ||
-                    (sceneLightingProfile ==
-                         VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
+                    ((sceneLightingProfile ==
+                          VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW ||
+                      sceneLightingProfile ==
+                          VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW) &&
                      enhancedInput == "projected"))
                     valid = false;
                 options.color_space = VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT;
@@ -788,8 +796,10 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 }
             }
             if (configured && p3HistoryPrewarmRequired &&
-                sceneLightingProfile ==
-                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW) {
+                (sceneLightingProfile ==
+                     VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW ||
+                 sceneLightingProfile ==
+                     VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW)) {
                 if (vk_enhanced_prepare_scene_v1(VK_RENDER_SCENE_P3)) {
                     vk::logPrint(
                         "[lighting] P3 screen-roll history prewarmed before timeline playback\n");
@@ -853,6 +863,9 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 else if (sceneLightingProfile ==
                          VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW)
                     vk::logPrint("[lighting] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point normal=flat-geometric(P1/P4/P8),smooth-vertex(P3) output=rgba color-space=linear shadows=off-camera-coincident units=scene-profiled\n");
+                else if (sceneLightingProfile ==
+                         VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW)
+                    vk::logPrint("[lighting] profile=camera-source-legacy-p1-preview P1=legacy-palette P2/P3/P4/P5/P8=camera-source\n");
                 if (lightingGtaoEnabled)
                     vk::logPrint("[lighting] gtao=%s samples=%u radius_m=%.3f intensity=%.3f opaque-mode=visibility-buffer\n",
                                  lightingGtaoOption.c_str(),

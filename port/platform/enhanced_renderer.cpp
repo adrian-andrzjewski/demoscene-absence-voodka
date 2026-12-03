@@ -2005,12 +2005,16 @@ public:
                 projection->version !=
                     VK_ENHANCED_CAMERA_PROJECTION_VERSION_1)
                 return 0;
+            if (!selectSceneLightingProfileForSceneV1(
+                    projection->scene_id))
+                return 0;
             return beginProjectedSceneFrameV1(
                        frame, worker, projection->scene_id)
                 ? 1 : 0;
         }
 
         if (!isValidCameraProjectionV1(projection) ||
+            !selectSceneLightingProfileForSceneV1(projection->scene_id) ||
             !beginProjectedSceneFrameV1(
                 frame, worker, projection->scene_id))
             return 0;
@@ -2131,6 +2135,16 @@ public:
     }
 
     uint32_t setSceneLightingProfileV1(uint32_t profile) {
+        if (!applySceneLightingProfileV1(profile)) return 0;
+        requestedSceneLightingProfile_ = profile;
+        if (profile ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW ||
+            profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW)
+            requestedCameraSourceColorSpace_ = options_.color_space;
+        return 1;
+    }
+
+    uint32_t applySceneLightingProfileV1(uint32_t profile) {
         if (activeFrame_ ||
             (profile != VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED &&
              profile !=
@@ -2138,7 +2152,9 @@ public:
              profile !=
                  VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW &&
              profile !=
-                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW))
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
+             profile !=
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW))
             return 0;
         if (profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) {
             clearP3ScreenRollLightingHistoryV1();
@@ -2163,7 +2179,8 @@ public:
         if (options_.renderer != VK_ENHANCED_RENDERER_TILED ||
             options_.color_space != VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT ||
             outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 ||
-            (profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
+            ((profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW ||
+              profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW) &&
              sceneInputMode_ != VK_ENHANCED_SCENE_INPUT_MODE_CAMERA))
             return 0;
         /* A camera-coincident point source has no useful opaque shadow query:
@@ -2174,17 +2191,46 @@ public:
         ensureToneMapResolveTable(
             VK_ENHANCED_LIGHTING_TONE_MAP_ACES_FITTED);
         if (profile !=
-            VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW)
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
+            profile !=
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW)
             clearP3ScreenRollLightingHistoryV1();
         sceneLightingProfile_ = profile;
         sceneLightingProfileActivationFailed_ = false;
         return 1;
     }
 
+    bool selectSceneLightingProfileForSceneV1(uint32_t sceneId) {
+        const bool requestedCameraSource =
+            requestedSceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW ||
+            requestedSceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW;
+        uint32_t effectiveProfile = requestedSceneLightingProfile_;
+        if (requestedSceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW &&
+            sceneId == VK_RENDER_SCENE_P1) {
+            /* P1's palette, glass spans, and face shading are already
+             * authored together. Keep that palette intact, then restore the
+             * requested camera lighting at the next 3D scene. */
+            effectiveProfile =
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED;
+            options_.color_space = VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB;
+        } else if (requestedCameraSource) {
+            effectiveProfile =
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW;
+            options_.color_space = requestedCameraSourceColorSpace_;
+        }
+        return sceneLightingProfile_ == effectiveProfile ||
+               applySceneLightingProfileV1(effectiveProfile) != 0;
+    }
+
     uint32_t prepareSceneV1(uint32_t sceneId) {
         if (activeFrame_ || sceneId != VK_RENDER_SCENE_P3 ||
-            sceneLightingProfile_ !=
-                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW)
+            (sceneLightingProfile_ !=
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
+             sceneLightingProfile_ !=
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW))
             return 0;
         if (!configureP3ScreenRollLightingHistoryV1() ||
             !p3ScreenRollHistoryEnabled_ ||
@@ -2221,6 +2267,7 @@ public:
             !frame->backbuffer || frame->width != kLogicalWidth ||
             frame->height != kLogicalHeight || frame->pitch < frame->width)
             return 0;
+        if (!selectSceneLightingProfileForSceneV1(sceneId)) return 0;
 
         clearP3ScreenRollLightingHistoryV1();
 
@@ -14554,6 +14601,10 @@ private:
     bool sceneFrameContractActive_ = false;
     uint32_t sceneLightingProfile_ =
         VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED;
+    uint32_t requestedSceneLightingProfile_ =
+        VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED;
+    uint32_t requestedCameraSourceColorSpace_ =
+        VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT;
     bool sceneLightingProfileActivationFailed_ = false;
     bool gtaoUnsupportedVisibilityReported_ = false;
     const VoodkaEnhancedProjectedSceneProfileV1* projectedSceneProfile_ = nullptr;

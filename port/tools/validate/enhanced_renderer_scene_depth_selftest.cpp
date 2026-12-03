@@ -2138,7 +2138,7 @@ bool testP2ProductionLightingProfileRouting() {
                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) != 0 &&
                    vk_enhanced_set_scene_lighting_profile_v1(
                        VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW +
-                       2u) == 0,
+                       3u) == 0,
                "P2 lighting profile reset",
                "profile reset failed or an unsupported profile was accepted"))
         return false;
@@ -2168,6 +2168,41 @@ bool testP2ProductionLightingProfileRouting() {
         0,
         100.0, 100.0, 160.0, 100.0,
         1.0, 0.0, 1.0, 1000.0};
+    if (!check(vk_enhanced_set_scene_lighting_profile_v1(
+                   VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW) != 0,
+               "legacy-look camera-source profile selection",
+               "the default P1 palette-preserving profile was rejected"))
+        return false;
+    const int legacyP1SceneBegin = vk_enhanced_begin_scene_input_frame_v1(
+        &surface.frame, surface.worker.get(), &cameraProjection);
+    frameReset.active = legacyP1SceneBegin == 2;
+    const uint32_t legacyP1LightingActive =
+        vk_enhanced_lighting_frame_active_v1(surface.worker.get());
+    frameReset.end();
+    if (!check(legacyP1SceneBegin == 2 && legacyP1LightingActive == 0,
+               "legacy P1 palette-preserving route",
+               "P1 applied a second HDR lighting pass to its authored palette"))
+        return false;
+    if (!check(beginScene(VK_RENDER_SCENE_P2, 0x0400,
+                          &vk_vr_world_profile_p2),
+               "legacy-look profile camera-light restoration",
+               "the P2 scene failed to begin after P1"))
+        return false;
+    const uint32_t legacyLookP2LightingActive =
+        vk_enhanced_lighting_frame_active_v1(surface.worker.get());
+    const uint32_t legacyLookP2ActivationFailed =
+        vk_enhanced_scene_lighting_profile_activation_failed_v1();
+    frameReset.end();
+    if (!check(legacyLookP2LightingActive == 1 &&
+                   legacyLookP2ActivationFailed == 0,
+               "legacy-look profile camera-light restoration",
+               "P2 did not restore camera-source lighting after P1"))
+        return false;
+    if (!check(vk_enhanced_set_scene_lighting_profile_v1(
+                   VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW) != 0,
+               "explicit camera-source profile selection",
+               "the full lit preview could not be restored for the fixture"))
+        return false;
     const bool cameraSampleCaptureEnabled =
         vk_enhanced_test_capture_lighting_samples(1) != 0;
     if (!check(cameraSampleCaptureEnabled,

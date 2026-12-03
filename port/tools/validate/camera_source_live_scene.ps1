@@ -14,6 +14,8 @@ param(
     [string]$Quality = "fixed",
     [ValidateSet("paired", "scalar")]
     [string]$LightingPairMode = "paired",
+    [ValidateSet("camera-source-preview", "camera-source-legacy-p1-preview")]
+    [string]$LightingProfile = "camera-source-preview",
     [ValidateSet("off", "low", "high")]
     [string]$LightingGtao = "off",
     [switch]$ProfileStages,
@@ -33,6 +35,10 @@ if ($RequireScaleReduction -and
 if ($LightingGtao -ne "off" -and
     ($Scale -ne 1 -or $Quality -ne "fixed")) {
     throw "GTAO live playback requires scale 1 and fixed quality"
+}
+if ($LightingGtao -ne "off" -and $Scene -eq "P1" -and
+    $LightingProfile -eq "camera-source-legacy-p1-preview") {
+    throw "P1's legacy-palette profile does not run GTAO"
 }
 
 $validationModule = Join-Path $PSScriptRoot "p2_lighting_profile_validation.psm1"
@@ -255,7 +261,7 @@ $arguments = @(
     "--enhanced-filter=bilinear",
     "--enhanced-color-space=linear",
     "--enhanced-output=rgba",
-    "--lighting-profile=camera-source-preview",
+    ("--lighting-profile={0}" -f $LightingProfile),
     ("--lighting-pair-mode={0}" -f $LightingPairMode),
     ("--enhanced-quality={0}" -f $Quality),
     ("--enhanced-workers={0}" -f $Workers),
@@ -294,8 +300,13 @@ if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) {
 }
 Copy-Item -LiteralPath $logPath -Destination $savedLogPath -Force
 $logText = Get-Content -LiteralPath $savedLogPath -Raw
-if ($logText -notmatch '\[lighting\] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point') {
+if ($LightingProfile -eq "camera-source-preview" -and
+    $logText -notmatch '\[lighting\] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point') {
     throw "The unified camera-source profile was not selected"
+}
+if ($LightingProfile -eq "camera-source-legacy-p1-preview" -and
+    $logText -notmatch '\[lighting\] profile=camera-source-legacy-p1-preview P1=legacy-palette P2/P3/P4/P5/P8=camera-source') {
+    throw "The P1 legacy-look camera-source profile was not selected"
 }
 if ($logText -notmatch ("\[lighting\] pair_mode={0}" -f
         [Regex]::Escape($LightingPairMode))) {
@@ -312,8 +323,11 @@ if ($logText -notmatch '\[render\] enhanced presentation routes geometry=([0-9]+
 $geometryPresentations = [uint64]$Matches[1]
 $compatibilityPresentations = [uint64]$Matches[2]
 $rendererFallbackPresentations = [uint64]$Matches[3]
-if ($geometryPresentations -eq 0 -or $rendererFallbackPresentations -ne 0) {
-    throw "$Scene playback did not present camera-source geometry or used renderer fallback"
+$p1UsesLegacyPalette = $Scene -eq "P1" -and
+    $LightingProfile -eq "camera-source-legacy-p1-preview"
+if ((-not $p1UsesLegacyPalette -and $geometryPresentations -eq 0) -or
+    $rendererFallbackPresentations -ne 0) {
+    throw "$Scene playback did not present the selected enhanced scene route or used renderer fallback"
 }
 if ($logText -notmatch '\[audio-asm\] stopped: device_frames=([0-9]+) underruns=([0-9]+) markers=([0-9]+)') {
     throw "Audio shutdown counters are missing"
@@ -413,7 +427,10 @@ foreach ($row in $frameRows) {
         $renderedFrames++
         [void]$workerCounts.Add([uint32]$row.worker_count)
         if ([uint64]$row.fallback -ne 0) { $fallbackFrames++ }
-        if ([uint64]$row.shaded_samples -gt 0) { $litFrames++ }
+        # shaded_samples also counts indexed compatibility raster work. Use
+        # the explicit lighting counter so palette-authored P1 frames are not
+        # mistaken for camera-source lighting evaluations.
+        if ([uint64]$row.lighting_evaluations -gt 0) { $litFrames++ }
         $previousRendererFrameId = $rendererFrameId
     } else {
         $presentationsWithoutNewRendererStats++
@@ -450,8 +467,14 @@ $sceneMetadataTerminalComplete =
     $minimumModPos -ge $baselineFirstModPos -and
     $minimumModPos -le $baselineFirstModPos + $maximumFirstModPosAdvance -and
     $maximumModPos -eq $sceneConfiguration.ThroughModPos
-if ($fallbackFrames -ne 0 -or $renderedFrames -eq 0 -or $litFrames -eq 0) {
-    throw "$Scene playback had fallback frames or did not shade camera-source samples"
+if ($fallbackFrames -ne 0 -or $renderedFrames -eq 0) {
+    throw "$Scene playback had renderer fallback frames or no enhanced renderer frames"
+}
+$p1UsesLegacyPalette = $Scene -eq "P1" -and
+    $LightingProfile -eq "camera-source-legacy-p1-preview"
+if ((-not $p1UsesLegacyPalette -and $litFrames -eq 0) -or
+    ($p1UsesLegacyPalette -and $litFrames -ne 0)) {
+    throw "$Scene shading count does not match the selected lighting profile"
 }
 if ($workerCounts.Count -ne 1 -or $workerCounts.Contains([uint32]0)) {
     throw "$Scene playback did not retain one nonzero effective worker count for the full capture"
@@ -521,7 +544,7 @@ $logicalProcessors = [uint32](($processors | Measure-Object -Property NumberOfLo
 $summary = [ordered]@{
     scene = $Scene
     scene_slug = $sceneConfiguration.Slug
-    lighting_profile = "camera-source-preview"
+    lighting_profile = $LightingProfile
     lighting_pair_mode = $LightingPairMode
     lighting_gtao = $LightingGtao
     playback = "live-paced-audio-enabled"
