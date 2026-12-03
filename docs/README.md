@@ -50,31 +50,27 @@ holds the reconstruction and validation notes for the active port.
 
 ## Generated validation output
 
-The ignored `port/build/` tree contains the current Release build and selected
-local validation evidence. Generated outputs can be removed during cleanup or
-recreated while investigating open gates; check each documented path before
-using it. The tree is not part of the source-controlled deliverable; rebuild or
-recreate outputs by following [`BUILDING.md`](BUILDING.md). Shareable lighting
-review images in source control are under
+The ignored `port/build/` tree holds disposable build products and local
+validation output. The path names in architecture reports record where a run
+wrote its output at the time; they do not promise that those ignored files are
+still present. `port\build.ps1 -Config Release -Clean -Test -TestSuite All`
+recreates the Release build and runs the full suite. `-Clean` removes the whole
+ignored tree, including captures and reports. Shareable lighting review images
+are checked in under
 [`lighting-shadow-captures/`](lighting-shadow-captures/).
 
-The 2026-12-03 cleanup removed 213 generated run directories in the first
-audit (about 36.6 GB), then 40 additional directories not matched by literal
-directory name in the docs (about 4.41 GB), plus 18 build-root outputs and
-generated Python bytecode. A few removed experiment directories were
-referenced by brace-style path patterns in §§12.147–12.150; those local raw
-metrics/capture files are no longer available, though their measured results
-remain recorded. Check or recreate a path before relying on its artifacts. A
-fresh Release All build/test after cleanup discovered 204 tests: 202 passed,
-zero failed, and two skipped (`cpu_renderer.crosscheck` because AVX2 is
-unavailable; `pal.repro` because archival P3/P4/P8 OMF inputs are absent). The
-exact and enhanced scene integration tests passed. This validates
-repository/build health; it does not close the open L15 visual,
-historical-parity, synchronization, or performance gates. Cleanup and
-validation evidence is in
-[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.151](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12151-repository-cleanup-and-release-validation-2026-12-03).
-The build script's `-Clean` option still removes the entire ignored
-`port/build/` tree, including retained local evidence.
+The 2026-12-03 finalization removed the accumulated 38.8 GB ignored run/build
+tree, rebuilt Release from a clean state, then removed the resulting 98.3 MB
+build tree and generated Python bytecode. The Release All suite discovered 204
+tests: 202 passed, zero failed, and two skipped (`cpu_renderer.crosscheck`
+because AVX2 is unavailable; `pal.repro` because archival P3/P4/P8 OMF inputs
+are absent). Exact, enhanced, and Reference P1–P8 scene tests passed. The
+recorded test results and cleanup inventory are in
+[`LIGHTING_AND_SHADOWS_ARCHITECTURE.md` §12.154](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12154-repository-finalization-and-release-validation-2026-12-03).
+This verifies the clean build and test workflow, but does not close the open
+L15 visual, historical-parity, synchronization, or target-CPU performance
+gates. Raw local run summaries/captures described by older report paths must
+be regenerated for reinspection.
 
 The paired GGX evaluator now has a capability-gated enhanced-raster path. Its
 P2 correctness gate and focused renderer/math tests pass. Same-binary full P2

@@ -4,6 +4,7 @@
 - **Review date:** 2026-12-03.
 - **Scope:** optional enhanced CPU renderer and future reusable software-rendering core.
 - **Compatibility boundary:** the DOS renderer and shipped exact VOODKA product remain unchanged. New physically based lighting belongs to the enhanced/reference path.
+- **Local artifact availability:** `port/build/...` paths below identify provenance at the time of capture. They are ignored, disposable outputs and are not guaranteed to remain in a checkout; the 2026-12-03 finalization removed the entire local build tree (§12.154). Checked-in review images remain under `docs/lighting-shadow-captures/`.
 - **Current milestone:** L0-L14 are implemented in the opt-in enhanced/reference renderer; L15 scene integration is active. The enhanced renderer now defaults to the unified `camera-source-preview` profile when selected, routing all six 3D scenes through a camera-position point source: P1/P4/P8 camera-space meshes use flat geometric normals, P3 now carries smooth per-vertex camera-space normals, and P2/P5 world adapters use the current world camera coordinates. `--lighting-profile=disabled` preserves the previous unlit enhanced mode; exact and shipped classic rendering remain unchanged. Full live playback reached each pinned presentation endpoint for P1-P5 on one Ryzen 5 3600 host, with four workers, lit enhanced frames, zero renderer fallback, and zero audio underruns. In a paired P8 run, current exact and camera-source Reference modes both presented through `0x2706` and both audio timelines reached `0x2709`; this matches current exact-mode behavior but remains two rows short of the historical pinned presentation endpoint `0x2708`. The historical capture used a different audio backend, so exact production parity remains open. Same-run event-trace replay now reproduces every selected P1-P8 exact capture range byte-for-byte, while comparisons against historical full-scene baselines remain open. Three repeated full live P5 runs measured overall presentation p99 of 42.921–42.926 ms; the paired current exact control measured 42.917 ms. The repeated tail clusters on compatibility presentations, while in the latest repeated series, consecutive new-renderer frame p99 ranged from 15.277 to 21.460 ms. A co-aligned camera-light GGX specialization reduced median P2 raster-stage p99 by 6.1% across three runs, but did not establish a whole-frame improvement; see §12.28. No 60 Hz qualification is claimed. Visual sign-off, historical full-scene baseline comparisons, endpoint-audible synchronization, and target-class performance qualification remain incomplete. Temporal shadow-query reuse now passes its synthetic correctness and query-count gates for validated history; BRDF work remains per frame and no whole-frame timing gain is established.
 - **Latest worker-scaling evidence:** On one Ryzen 5 3600, P2 at eight workers had presentation p99 of 14.699–16.269 ms across three full runs; one and two workers were slower. P5 at eight workers still had scene-wide p99 of 42.919–42.936 ms, while new lit frames stayed at 14.416–14.447 ms p99 because 111 of 112 long gaps per run were compatibility presentations. These prior single-host measurements used the build/settings described in §12.29 and do not qualify other CPU classes.
 - **Earlier P2/P5 full-scene repeat (pre-paired-GGX binary):** On one Ryzen 5 3600, P2 fixed-quality renderer p99 medians were 23.788 ms at four workers and 20.228 ms at eight workers; all six samples missed 16.667 ms. P5 four-worker new-renderer p99 median/max was 16.037/21.460 ms; overall presentation p99 near 42.9 ms was dominated by compatibility presentations. Every run matched same-host exact presentation/audio endpoints with zero gaps, renderer fallbacks, and audio underruns. See §12.140; newer P2 measurements are in §12.149.
@@ -6729,10 +6730,37 @@ presentation p50/p95/p99 was 14.253/14.867/15.357 ms; new-renderer p99 was
 
 This is one-host, one-run playback evidence for the rebuilt source, not a
 repeatability or art-approval result. The four PNGs in the ignored run's
-`images/` directory come from the pre-presentation CPU RGBA diagnostic tail;
+`images/` directory came from the pre-presentation CPU RGBA diagnostic tail;
 they are not the final indexed/palette presentation. The raw presented
-capture, palette, exact-control capture, and timing summary are retained under
-`port/build/lighting_l15_p3_baseline_source_final_visual_20261203/` for review.
-P3 camera-source art approval, broad phase review, historical image comparison,
-and endpoint-audible synchronization remain open.
+capture, palette, exact-control capture, and timing summary were removed with
+the ignored build tree during finalization (§12.154). The checked-in phase
+composites remain available for review. P3 camera-source art approval, broad
+phase review, historical image comparison, and endpoint-audible synchronization
+remain open.
+
+### 12.154 Repository finalization and Release validation (2026-12-03)
+
+The cleanup inventory found an ignored `port/build/` tree containing 7,803
+files and 38,844,187,611 bytes of accumulated build output, captures, and run
+reports. The root also contained generated Python bytecode under
+`port/tools/validate/__pycache__/`. The full ignored build tree and bytecode
+were removed; source, tests, archival/reference trees, and checked-in review
+images were preserved.
+
+To validate from the clean state, `.\port\build.ps1 -Config Release -Clean -Test -TestSuite All` configured with the vendored NASM and Visual Studio 2026,
+rebuilt Release, and ran all 204 registered tests. Result: 202 passed, zero
+failed, and two skipped (`cpu_renderer.crosscheck` because AVX2 is unavailable;
+`pal.repro` because archival P3/P4/P8 OMF inputs are absent). Enhanced renderer,
+lighting/math/AO/temporal/BVH, timeline/audio, and exact/enhanced/Reference
+P1–P8 scene tests passed. The two skips are environment limitations, not
+failures.
+
+After validation, the newly generated 98,346,566-byte build tree and generated
+Python bytecode were removed again. The repository is ready for a clean
+rebuild using `docs/BUILDING.md`; run-specific ignored summaries and captures
+must be regenerated for raw inspection. The checked-in lighting review
+composites remain available. No performance gain or new visual sign-off is
+claimed by this cleanup. L15 remains In Progress: scene art approval,
+historical full-scene parity, endpoint-audible synchronization, and
+representative target-CPU performance qualification remain open.
 
