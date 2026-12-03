@@ -5413,6 +5413,76 @@ private:
         return true;
     }
 
+    bool cameraLightingRadianceForOverlay(
+        size_t logicalPixel, std::array<double, 3>& output) const {
+        if (width_ != kLogicalWidth || height_ != kLogicalHeight ||
+            rasterScale_ == 0 ||
+            pitch_ < width_ || indexedFallbackSnapshot_.size() !=
+                static_cast<size_t>(kLogicalWidth) * kLogicalHeight)
+            return false;
+        const uint32_t x = static_cast<uint32_t>(logicalPixel % kLogicalWidth);
+        const uint32_t y = static_cast<uint32_t>(logicalPixel / kLogicalWidth);
+        bool hasCurrentHdrSample = false;
+        if (temporalFrameProcessed_ && temporalHistoryReadIndex_ <
+                temporalHistory_.size() &&
+            logicalPixel < temporalHistory_[temporalHistoryReadIndex_].size() &&
+            hasCameraLightingGeometryAt(x, y)) {
+            const temporalLighting::HistoryPixel& history =
+                temporalHistory_[temporalHistoryReadIndex_][logicalPixel];
+            if (history.valid != 0) {
+                for (uint32_t channel = 0; channel < 3; ++channel)
+                    output[channel] = history.radiance_linear_rgb[channel];
+                return true;
+            }
+        }
+
+        const uint32_t encodedSlot =
+            activeAAMode_ == VK_ENHANCED_AA_ADAPTIVE &&
+                    logicalPixel < adaptiveCandidateMap_.size()
+                ? adaptiveCandidateMap_[logicalPixel] : 0;
+        const bool refined = encodedSlot != 0;
+        const uint32_t sampleCount = refined
+            ? kAdaptiveRefinementSamples : rasterScale_ * rasterScale_;
+        const size_t refinementBase = refined
+            ? static_cast<size_t>(encodedSlot - 1u) *
+                  kAdaptiveRefinementSamples
+            : 0;
+        const uint8_t fallbackIndex = indexedFallbackSnapshot_[logicalPixel];
+        const size_t fallbackPaletteOffset =
+            static_cast<size_t>(fallbackIndex) * 3u;
+        for (uint32_t channel = 0; channel < 3; ++channel)
+            output[channel] = 0.0;
+        for (uint32_t sampleIndex = 0; sampleIndex < sampleCount;
+             ++sampleIndex) {
+            const LightingHdrSample* hdr = nullptr;
+            if (refined) {
+                const size_t sample = refinementBase + sampleIndex;
+                if (sample < refinementHdrSamples_.size())
+                    hdr = &refinementHdrSamples_[sample];
+            } else {
+                const uint32_t sx = sampleIndex % rasterScale_;
+                const uint32_t sy = sampleIndex / rasterScale_;
+                const size_t sample =
+                    static_cast<size_t>(y * rasterScale_ + sy) * pitch_ +
+                    x * rasterScale_ + sx;
+                if (sample < lightingHdrSamples_.size())
+                    hdr = &lightingHdrSamples_[sample];
+            }
+            const bool sampleHasHdr = hdr &&
+                hdr->generation == lightingSampleGeneration_;
+            hasCurrentHdrSample |= sampleHasHdr;
+            for (uint32_t channel = 0; channel < 3; ++channel) {
+                output[channel] += sampleHasHdr
+                    ? hdr->radiance[channel]
+                    : presentPaletteLinearQ16_[fallbackPaletteOffset + channel] /
+                          65535.0;
+            }
+        }
+        if (!hasCurrentHdrSample) return false;
+        for (double& channel : output) channel /= sampleCount;
+        return true;
+    }
+
     bool applyPendingIndexedSpanOverlays() {
         if (pendingIndexedSpanCount_ == 0) return true;
         constexpr size_t logicalPixels =
@@ -5468,19 +5538,40 @@ private:
                 const size_t paletteOffset =
                     static_cast<size_t>(indexedOverlayScratch_[pixel]) * 3u;
                 const size_t outputOffset = pixel * 4u;
+                std::array<double, 3> destinationRadiance{};
+                const bool blendInSceneLinear =
+                    cameraLightingRadianceForOverlay(pixel,
+                                                     destinationRadiance);
                 for (uint32_t channel = 0; channel < 3; ++channel) {
                     const uint32_t overlayLinear =
                         presentPaletteLinearQ16_[paletteOffset + channel];
-                    const uint32_t destinationLinear = srgbToLinear[
-                        rgbaOutput_[outputOffset + channel]];
-                    const uint32_t compositeLinear = static_cast<uint32_t>(
-                        (static_cast<uint64_t>(overlayLinear) *
-                             kCameraSourceIndexedEffectOpacityQ16 +
-                         static_cast<uint64_t>(destinationLinear) *
-                             destinationOpacityQ16 + 32767u) /
-                        65535u);
-                    rgbaOutput_[outputOffset + channel] =
-                        linearToSrgb[compositeLinear];
+                    if (blendInSceneLinear) {
+                        const double compositeRadiance =
+                            (overlayLinear / 65535.0) *
+                                (kCameraSourceIndexedEffectOpacityQ16 /
+                                 65535.0) +
+                            destinationRadiance[channel] *
+                                (destinationOpacityQ16 / 65535.0);
+                        const double mapped = toneMapLightingValue(
+                            compositeRadiance);
+                        const uint16_t mappedQ16 = static_cast<uint16_t>(
+                            std::lround(std::clamp(mapped, 0.0, 1.0) *
+                                        65535.0));
+                        rgbaOutput_[outputOffset + channel] =
+                            workingComponentToSrgb(mappedQ16);
+                    } else {
+                        const uint32_t destinationLinear = srgbToLinear[
+                            rgbaOutput_[outputOffset + channel]];
+                        const uint32_t compositeLinear =
+                            static_cast<uint32_t>(
+                                (static_cast<uint64_t>(overlayLinear) *
+                                     kCameraSourceIndexedEffectOpacityQ16 +
+                                 static_cast<uint64_t>(destinationLinear) *
+                                     destinationOpacityQ16 + 32767u) /
+                                65535u);
+                        rgbaOutput_[outputOffset + channel] =
+                            linearToSrgb[compositeLinear];
+                    }
                 }
                 rgbaOutput_[outputOffset + 3] = 255;
             }

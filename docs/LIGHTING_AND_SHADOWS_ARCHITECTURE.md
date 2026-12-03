@@ -1203,9 +1203,9 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15b — P3 indexed screen-roll response history | **Diffuse history implemented; selected D3D checkpoints validated** | The bounded palette-recomposable history is integrated and the exact/classic path retains no-op callbacks (§§12.80, 12.106; `7de45d2`, `ecf5b3f`). Current history stores base-independent response as float32 and diffuse palette-albedo response as binary16; the 320x200, 32-slot preflight is 38,917,056 bytes (37.11 MiB). The full 931-record indexed stream remains byte-identical (section 12.101); broad-phase final-D3D review, art approval, and sustained performance remain open. |
 | L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Current exact and camera-source D3D target readbacks cover five P3 entry/motion/late-phase checkpoints (§12.94); P3/P4 all-white palette frames are recorded in §§12.83-12.84 (`807bb9c`, `9e33247`). These checks explain selected white captures; they do not sign off non-flash scene art or every palette phase. |
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
-| L15e — full-scene timeline and audio qualification | **In Progress** | Three 16 W/sr paced P3 camera-source runs reached the pinned `0x0D3E` boundary and matched same-host exact-control metadata/audio endpoints, with zero underruns and fallbacks (§12.107); the current 32 W/sr profile has repeated paced two- and four-worker runs, plus a current-binary four-worker repeat through `0x0D3E`, each matching exact-control presentation/audio endpoints with zero underruns and fallbacks (§§12.129, 12.136, 12.148). The current P1/P4 repeated runs reached their pinned scene windows with zero fallbacks and audio underruns; P8 completed the current exact-control range with zero fallbacks and audio underruns. All P4 runs and the P8 runs match exact-control presentation/audio endpoints. One P1 run began one ModPos row earlier than its same-host control while still completing the pinned baseline. P8 presentation ends at `0x2706` versus historical `0x2708`, while audio reaches `0x2709` (§12.139). P2 and P5 completed repeated current-binary full windows with matching exact-control metadata/audio endpoints, zero fallbacks, and zero audio underruns (§12.140); the additional current P2 six-worker repeat is in §12.149. A current-binary paired eight-worker P2 run also matched exact-control presentation metadata and audio terminal through `0x0B3F` (§12.158). Endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. Current repeated P1/P4/P8 comparisons are in §12.139. |
-| L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0100, 0x0200, and 0x0300, P2 at 0x0700, 0x073E, 0x0900, 0x0A00, and 0x0B3F, P3 at eight current 32 W/sr checkpoints from 0x0C02 through 0x0D3E plus a fresh current-binary `0x0C02` final D3D readback (§12.157), P4 at 0x0E18, 0x0F10, 0x100E, plus its white 0x1200 flash, P5 at 0x1620, 0x1900, 0x1A00, and 0x1B3F, and P8 at current 0x2102, 0x240C, and 0x2600. A fresh current-binary P3 ModPos replay aligned all 932 presentations and 2,519 reads with zero palette/presentation mismatches or renderer fallbacks. P1/P2/P4/P5/P8 paired images show phase geometry; P3's final two transitions and P4's 0x1200 flash are exact-equal (§§12.130–12.135). A visual inspection of the six current phase-review composites confirms visible 3D forms in each supported scene; a fresh current-binary P1 0x0200 final D3D pair confirms the NUKE CODE logo stays in front of camera-lit ring geometry (§12.166); P4's all-white sample is the 0x1200 palette flash. It also records camera-source color/brightness changes in P1 and P8 for art review (§12.138). The P1 cut-band foreground-order correction is recorded with a current live capture (§12.161), its forced `0x0200` exact-fallback transition passes the indexed hash check on the current binary (§12.162), and a current `0x0100` head-phase exact/camera D3D pair is recorded in §12.163. Broad phase coverage, full-scene art approval, and historical comparisons remain open (§§12.99-12.107); the six-composite review was recorded in commit 1b4b8bf. |
-| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27–12.39 and §§12.85–12.88, 12.107–12.129, 12.136, 12.148–12.150, and 12.155–12.159. Three current-binary four-worker fixed P3 runs reached `0x0D3E` with exact-control metadata/audio endpoints and zero gaps, fallbacks, or underruns; median presentation/new-renderer p99 was 15.167/15.264 ms and all six samples were below 16.667 ms (§12.148). This qualifies only P3 on the Ryzen 5 3600. The current-binary P2 six-worker fixed repeat matched exact controls but all renderer p99 samples were 19.352–20.887 ms. Three recording-free adaptive eight-worker P2 runs activated the lighting-rate action but measured presentation p99 23.702–26.231 ms; recording-based adaptive captures are not mixed into that timing result (§12.149). The current P2 batch-size sweep did not establish a stable scheduler improvement or qualify any setting at 16.667 ms (§12.150). The per-frame tile-cost diagnostic found no repeatable tile-imbalance cause (§12.155). Reusing the camera-coincident point-light attenuation reduced median P2 material-worker cost from 471.6 to 461.1 ns/shaded-sample in sequential profiled runs, but p95 worker cost and whole-frame p99 did not improve consistently (§12.156). A current uninstrumented paired/scalar P2 comparison reached the endpoint in all six runs, but paired-mode renderer p95/p99 medians were 17.623/25.802 ms versus scalar's 14.558/21.629 ms; this host-sensitive series does not qualify either mode or support a paired whole-frame gain (§12.159). Three current-binary P1 four-worker full-playback repeats all matched exact-control presentation/audio endpoints, had zero gaps/fallbacks/underruns, and measured lit-renderer p99 from 16.044 to 16.477 ms (§12.165). Earlier P2 four/eight-worker, P5 four-worker and P1/P4/P8 results remain in §§12.139–12.141; P2 still misses its target and P5 has one of three renderer p99 samples above it. Other CPU classes, full-scene visual approval, historical comparison, and endpoint-audible synchronization remain open. |
+| L15e — full-scene timeline and audio qualification | **In Progress** | Three 16 W/sr paced P3 camera-source runs reached the pinned `0x0D3E` boundary and matched same-host exact-control metadata/audio endpoints, with zero underruns and fallbacks (§12.107); the current 32 W/sr profile has repeated paced two- and four-worker runs, plus a current-binary four-worker repeat through `0x0D3E`, each matching exact-control presentation/audio endpoints with zero underruns and fallbacks (§§12.129, 12.136, 12.148). The current P1/P4 repeated runs reached their pinned scene windows with zero fallbacks and audio underruns; P8 completed the current exact-control range with zero fallbacks and audio underruns. All P4 runs and the P8 runs match exact-control presentation/audio endpoints. One earlier P1 run began one ModPos row earlier than its same-host control while still completing the pinned baseline. The new post-HDR-overlay P1 timing series reached `0x0400` in all runs with no underruns, but one camera-source audio timeline ended 19,524 us before the exact control while the other two matched it (§12.168); endpoint audio agreement remains inconsistent and audible sync is not verified. P8 presentation ends at `0x2706` versus historical `0x2708`, while audio reaches `0x2709` (§12.139). P2 and P5 completed repeated current-binary full windows with matching exact-control metadata/audio endpoints, zero fallbacks, and zero audio underruns (§12.140); the additional current P2 six-worker repeat is in §12.149. A current-binary paired eight-worker P2 run also matched exact-control presentation metadata and audio terminal through `0x0B3F` (§12.158). Endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. Current repeated P1/P4/P8 comparisons are in §12.139. |
+| L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0100, 0x0200, and 0x0300, P2 at 0x0700, 0x073E, 0x0900, 0x0A00, and 0x0B3F, P3 at eight current 32 W/sr checkpoints from 0x0C02 through 0x0D3E plus a fresh current-binary `0x0C02` final D3D readback (§12.157), P4 at 0x0E18, 0x0F10, 0x100E, plus its white 0x1200 flash, P5 at 0x1620, 0x1900, 0x1A00, and 0x1B3F, and P8 at current 0x2102, 0x240C, and 0x2600. A fresh current-binary P3 ModPos replay aligned all 932 presentations and 2,519 reads with zero palette/presentation mismatches or renderer fallbacks. P1/P2/P4/P5/P8 paired images show phase geometry; P3's final two transitions and P4's 0x1200 flash are exact-equal (§§12.130–12.135). A visual inspection of the six current phase-review composites confirms visible 3D forms in each supported scene; a fresh current-binary P1 0x0200 final D3D pair confirms the NUKE CODE logo stays in front of camera-lit ring geometry (§12.166), and the new 0x0200 D3D pair checks P1's red/blue cut bands after scene-linear HDR composition (§12.168); P4's all-white sample is the 0x1200 palette flash. It also records camera-source color/brightness changes in P1 and P8 for art review (§12.138). The P1 cut-band foreground-order correction is recorded with a current live capture (§12.161), its forced `0x0200` exact-fallback transition passes the indexed hash check on the current binary (§12.162), and a current `0x0100` head-phase exact/camera D3D pair is recorded in §12.163. Broad phase coverage, full-scene art approval, and historical comparisons remain open (§§12.99-12.107); the six-composite review was recorded in commit 1b4b8bf. |
+| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27–12.39 and §§12.85–12.88, 12.107–12.129, 12.136, 12.148–12.150, and 12.155–12.159. Three current-binary four-worker fixed P3 runs reached `0x0D3E` with exact-control metadata/audio endpoints and zero gaps, fallbacks, or underruns; median presentation/new-renderer p99 was 15.167/15.264 ms and all six samples were below 16.667 ms (§12.148). This qualifies only P3 on the Ryzen 5 3600. The current-binary P2 six-worker fixed repeat matched exact controls but all renderer p99 samples were 19.352–20.887 ms. Three recording-free adaptive eight-worker P2 runs activated the lighting-rate action but measured presentation p99 23.702–26.231 ms; recording-based adaptive captures are not mixed into that timing result (§12.149). The current P2 batch-size sweep did not establish a stable scheduler improvement or qualify any setting at 16.667 ms (§12.150). The per-frame tile-cost diagnostic found no repeatable tile-imbalance cause (§12.155). Reusing the camera-coincident point-light attenuation reduced median P2 material-worker cost from 471.6 to 461.1 ns/shaded-sample in sequential profiled runs, but p95 worker cost and whole-frame p99 did not improve consistently (§12.156). A current uninstrumented paired/scalar P2 comparison reached the endpoint in all six runs, but paired-mode renderer p95/p99 medians were 17.623/25.802 ms versus scalar's 14.558/21.629 ms; this host-sensitive series does not qualify either mode or support a paired whole-frame gain (§12.159). Three current-binary P1 four-worker full-playback repeats all matched exact-control presentation/audio endpoints, had zero gaps/fallbacks/underruns, and measured lit-renderer p99 from 16.044 to 16.477 ms (§12.165). After P1 scene-linear overlay composition, three new paced four-worker repeats reached `0x0400` with zero fallbacks/underruns and presentation p99 15.937–16.175 ms (§12.168); this is a single-CPU P1 result, while other CPU classes, full-scene visual approval, historical comparison, and endpoint-audible synchronization remain open. Earlier P2 four/eight-worker, P5 four-worker and P1/P4/P8 results remain in §§12.139–12.141; P2 still misses its target and P5 has one of three renderer p99 samples above it. |
 
 **L15 performance follow-up (2026-12-03):** The three two-worker fixed P3
 startup misses listed in the historical measurements predated the §12.123
@@ -7096,14 +7096,18 @@ phase review, not full-scene art approval or historical image parity.
 ### 12.167 P1 pre-effect overlay source and palette replay (2026-12-03)
 
 P1's red/blue cut bands are generated by modifying the indexed screen before
-the enhanced frame begins. The Reference renderer now receives a bounded
-capture of that 320x200 pre-effect source at the start of `copy()`, then
-replays the ordered INDEX8 spans over camera-lit geometry at 50% opacity in
-linear light. Span operations are resolved before blending and a compact
-stack bitset ensures overlapping operations blend each output pixel once.
-The original loops and exact indexed presentation are unchanged; the exact
-build's capture symbol is a no-op. The source capture reuses the renderer-owned
-overlay buffer and sets the existing pre-frame handoff flag.
+the enhanced frame begins. The Reference renderer receives a bounded capture
+of that 320x200 pre-effect source at the start of `copy()`, then replays the
+ordered INDEX8 spans over camera-lit geometry at 50% opacity after the first
+lighting resolve. That initial implementation decoded the tone-mapped RGBA
+destination for linear-light composition; §12.168 corrects the order by
+compositing into retained HDR radiance before tone mapping. Span operations are
+resolved before blending and a compact stack bitset ensures overlapping
+operations blend each output pixel once. Pixels without a current HDR geometry
+sample retain the indexed background composition path. The original loops and
+exact indexed presentation are unchanged; the exact build's capture symbol is
+a no-op. The source capture reuses the renderer-owned overlay buffer and sets
+the existing pre-frame handoff flag.
 
 The unit fixture deliberately captures an indexed source whose pixel differs
 from the later frame-start fallback and checks that the output is distinct
@@ -7152,3 +7156,72 @@ To reproduce the palette-selected exact/camera target capture:
 This fixes the stale-source compositing defect for P1's copied cut bands. It
 does not establish complete phase coverage, historical image parity, art
 approval, or broad CPU performance qualification.
+
+### 12.168 P1 cut-band HDR composition and late-flash replay (2026-12-03)
+
+Review of the P1 output path found that the initial 50% linear-light blend
+decoded the already tone-mapped RGBA destination. The cut bands were
+translucent, but the operation did not follow the architecture's HDR
+compositing order. The compositor now reconstructs each covered camera-lit
+pixel's current linear radiance from the retained lighting samples (or the
+validated temporal resolve history), blends the palette-resolved effect color
+at 50% opacity, then applies the selected exposure/tone map once. It uses the
+existing raster/refinement/history buffers and overlay scratch; it adds no
+per-frame allocation. Indexed background pixels without HDR geometry keep
+their palette presentation behavior.
+
+The focused renderer fixture now checks the output against the analytic
+scene-linear blend and ACES/sRGB reference to within one final sRGB byte, in
+addition to proving the result differs from the opaque effect color and the
+unmodified geometry. Release `enhanced_renderer.unit` passed after rebuilding
+the test target. The Reference Release target also rebuilt successfully.
+
+A current-binary P1 event replay captured 1,906 presentations and 5,061
+ModPos reads. Exact capture/replay was byte-identical; exact/camera presentation
+sequences and palette bytes matched on every aligned frame; replay overruns
+and enhanced renderer fallbacks were zero. The selected `0x0200` final D3D
+images show the red/blue bands over the lit ring and foreground logo:
+
+| Exact P1 at `0x0200` | Camera-source P1 at `0x0200` |
+|---|---|
+| ![Exact P1 HDR overlay checkpoint](lighting-shadow-captures/P1-HDR-overlay-0200-exact-2026-12-03.png) | ![Camera-source P1 HDR overlay checkpoint](lighting-shadow-captures/P1-HDR-overlay-0200-camera-source-2026-12-03.png) |
+
+The exact/camera PNG SHA-256 values are
+`4477c52c5efcbc16a70c96849c22e411ba6a54cb277fcc7704ea2473dfa77c5f` and
+`c6718558953cb6b7920caecef76d36ea3c750e39055a7e3ac33cedaab1f5d58`.
+
+A second full replay selected the late P1 palette hash
+`f5eae5f634d97a8e` (presentation 1869, ModPos `0x033D`). It again aligned all
+1,906 presentations and 5,052 ModPos reads with zero palette-byte mismatches,
+replay overruns, or fallbacks. Classic and camera-source D3D outputs both show
+the authored near-white flash; the enhanced image retains lighting contrast
+within the flash rather than indicating a corrupted DAC stream:
+
+| Exact P1 flash | Camera-source P1 flash |
+|---|---|
+| ![Exact P1 HDR flash checkpoint](lighting-shadow-captures/P1-HDR-flash-exact-2026-12-03.png) | ![Camera-source P1 HDR flash checkpoint](lighting-shadow-captures/P1-HDR-flash-camera-source-2026-12-03.png) |
+
+PNG SHA-256 values are
+`0fd4ec21e9327f5762a431b674aea8ed837ebe491722067aef4eb26f238796d` and
+`9172c55645c3f37e8964d1117f58307be567adfaff78745358464805458feb13`.
+The raw readback inputs and replay summaries remain in ignored
+`port/build/p1_linear_overlay_validation_20261203/` and
+`port/build/p1_linear_flash_validation_20261203/`.
+
+Three sequential paced P1 camera-source runs used the current Release
+Reference binary, fixed quality, scale 1, four workers, and live audio on an
+AMD Ryzen 5 3600. All reached ModPos `0x0400`; each reported zero renderer
+fallbacks and audio underruns. Presentation p99 values were 16.175, 16.020,
+and 15.937 ms (median 16.020 ms; maximum 16.175 ms). A same-binary exact
+control also reached `0x0400`, reported zero audio underruns, and ended its
+audio timeline at 25,678,095 us. Two camera-source timelines ended at the same
+audio position; the first ended at 25,658,571 us, 19,524 us earlier. The
+presentation endpoint is consistent, but audio-timeline endpoint agreement is
+not yet consistent. This is a P1 four-worker result for this CPU and capture
+setup, not an audible synchronization check or cross-CPU guarantee.
+The current Reference executable SHA-256 is
+`938276e91e01bc1f0078240784f7276b18e8caca47efdb5e050a2b4ce3e3e301`.
+
+The rerun addresses the reported P1 overlay and late-flash appearance. Broad
+scene art approval, historical full-scene parity, endpoint-audible
+synchronization, and performance qualification on other CPUs remain open.

@@ -2366,6 +2366,10 @@ bool testP2ProductionLightingProfileRouting() {
         expandPaletteChannel(g_palette[foregroundIndex * 3u + 0]),
         expandPaletteChannel(g_palette[foregroundIndex * 3u + 1]),
         expandPaletteChannel(g_palette[foregroundIndex * 3u + 2])};
+    uint8_t ignoredDisplayRgb[3]{};
+    uint16_t foregroundPaletteLinearQ16[3]{};
+    vk_enhanced_test_get_palette_entry(foregroundIndex, ignoredDisplayRgb,
+                                       foregroundPaletteLinearQ16);
     const uint8_t spriteForegroundIndex = static_cast<uint8_t>(7u + 31u);
     const uint8_t expectedSpriteForeground[3]{
         expandPaletteChannel(g_palette[spriteForegroundIndex * 3u + 0]),
@@ -2375,6 +2379,10 @@ bool testP2ProductionLightingProfileRouting() {
     bool cameraGeometryRemainsLit = false;
     bool cameraForegroundIsTranslucent =
         cameraSourceRgba.pixels != nullptr;
+    bool cameraForegroundMatchesSceneLinearBlend =
+        cameraSourceRgba.pixels != nullptr && cameraRadianceRead &&
+        cameraLightingRadiance.valid == 1;
+    std::array<uint8_t, 3> expectedSceneLinearForeground{};
     bool cameraSpriteOverlaysGeometry = cameraSourceRgba.pixels != nullptr;
     bool cameraEarlySpriteOverlaysGeometry =
         cameraSourceRgba.pixels != nullptr;
@@ -2402,17 +2410,35 @@ bool testP2ProductionLightingProfileRouting() {
                 earlySpritePixel[channel] == expectedSpriteForeground[channel];
             cameraGeometryRemainsLit |=
                 geometryPixel[channel] != expectedBackground[channel];
+            const double compositeRadiance =
+                (foregroundPaletteLinearQ16[channel] / 65535.0) * 0.5 +
+                cameraLightingRadiance.radiance_linear_rgb[channel] * 0.5;
+            const double mapped = std::clamp(
+                (compositeRadiance * (2.51 * compositeRadiance + 0.03)) /
+                    (compositeRadiance *
+                         (2.43 * compositeRadiance + 0.59) + 0.14),
+                0.0, 1.0);
+            uint8_t expectedCompositeSrgb = 0;
+            cameraForegroundMatchesSceneLinearBlend &=
+                lighting::encodeSrgb8Reference(
+                    mapped, expectedCompositeSrgb) ==
+                    lighting::MathResult::Success &&
+                std::abs(static_cast<int>(foregroundPixel[channel]) -
+                         static_cast<int>(expectedCompositeSrgb)) <= 1;
+            expectedSceneLinearForeground[channel] = expectedCompositeSrgb;
         }
     } else {
         cameraBackgroundMatches = false;
         cameraGeometryRemainsLit = false;
         cameraForegroundIsTranslucent = false;
+        cameraForegroundMatchesSceneLinearBlend = false;
         cameraSpriteOverlaysGeometry = false;
         cameraEarlySpriteOverlaysGeometry = false;
     }
     if (!cameraBackgroundMatches || !cameraGeometryRemainsLit ||
         !cameraForegroundIsTranslucent || !cameraSpriteOverlaysGeometry ||
-        !cameraEarlySpriteOverlaysGeometry) {
+        !cameraEarlySpriteOverlaysGeometry ||
+        !cameraForegroundMatchesSceneLinearBlend) {
         const uint8_t* foregroundPixel = cameraSourceRgba.pixels
             ? cameraSourceRgba.pixels + static_cast<size_t>(overlayPixel) * 4u
             : nullptr;
@@ -2437,6 +2463,18 @@ bool testP2ProductionLightingProfileRouting() {
             spritePixel ? spritePixel[2] : 0u,
             expectedSpriteForeground[0], expectedSpriteForeground[1],
             expectedSpriteForeground[2]);
+        if (!cameraForegroundMatchesSceneLinearBlend)
+            std::fprintf(stderr,
+                "[enhanced_renderer] scene-linear span expected=(%u,%u,%u) radiance=(%.7f,%.7f,%.7f) palette_linear=(%u,%u,%u)\n",
+                expectedSceneLinearForeground[0],
+                expectedSceneLinearForeground[1],
+                expectedSceneLinearForeground[2],
+                cameraLightingRadiance.radiance_linear_rgb[0],
+                cameraLightingRadiance.radiance_linear_rgb[1],
+                cameraLightingRadiance.radiance_linear_rgb[2],
+                foregroundPaletteLinearQ16[0],
+                foregroundPaletteLinearQ16[1],
+                foregroundPaletteLinearQ16[2]);
     }
     if (!check(cameraSourcePresentationRoute ==
                        VK_ENHANCED_PRESENTATION_GEOMETRY &&
@@ -2447,6 +2485,7 @@ bool testP2ProductionLightingProfileRouting() {
                        VK_ENHANCED_OUTPUT_FORMAT_RGBA8_SRGB &&
                    cameraBackgroundMatches && cameraGeometryRemainsLit &&
                    cameraForegroundIsTranslucent &&
+                   cameraForegroundMatchesSceneLinearBlend &&
                    cameraSpriteOverlaysGeometry &&
                    cameraEarlySpriteOverlaysGeometry,
                "camera-source divergent-color presentation",
