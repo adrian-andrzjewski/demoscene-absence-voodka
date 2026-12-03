@@ -7584,3 +7584,26 @@ comparison and hashes are recorded in §12.174; artifacts are retained under
 establish physical DOS timing or endpoint-audible synchronization, and the
 screen-space glass still does not model refraction or thickness-dependent
 absorption.
+
+### 12.178 Current P1 post-flash palette and pane checkpoint (2026-12-03)
+
+A current-binary exact capture and per-read event replay at the P1 `0x033E`
+post-flash checkpoint used Release Reference executable
+`74a7c8f9c828a3de5605c16292c39272726094b9b884b2fce80071a7a4021636`. Exact
+capture and replay matched byte-for-byte; all 1,906 presentations and 5,058
+ModPos reads aligned in the camera replay, with zero presentation-sequence,
+palette-byte, or replay-overrun mismatches. Camera lighting rendered 1,452
+frames, all depth-tested, with zero renderer fallbacks. The selected camera
+presented readback SHA-256 is
+`28d6788beffbde04f8a67f5086593d1a82578d558bbcff749f7ebc48c5ae4d5d`.
+
+| Exact indexed P1 at `0x033E` | Enhanced camera-source presented P1 at `0x033E` |
+|---|---|
+| ![Exact P1 post-flash frame](lighting-shadow-captures/P1-post-flash-exact-033E-2026-12-03.png) | ![Enhanced P1 post-flash presented frame](lighting-shadow-captures/P1-post-flash-camera-source-033E-2026-12-03.png) |
+
+This checkpoint shows the scene colors restored after the flash and preserves
+the blue/red pane character around the central eye geometry. It is not a
+uniform-palette flash frame: the replay found no uniform-palette presentations
+in this capture, and this one phase does not qualify every palette transition
+or provide full-scene art approval. The raw replay and D3D readback remain in
+`port/build/p1_glass_palette_late_20261203/`.
