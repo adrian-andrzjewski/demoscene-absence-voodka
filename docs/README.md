@@ -107,6 +107,10 @@ for its camera-coincident point light. Full-frame paired/scalar parity passes;
 profiled median worker cost fell 2.2% in the measured runs, but P2 frame-time
 tails remain above target and no stable whole-frame gain is claimed. See
 [§12.156](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12156-reuse-camera-point-attenuation-in-paired-p2-lighting-2026-12-03).
+A current uninstrumented paired/scalar P2 comparison had similar p50 but
+higher paired p95/p99 medians, so the stage-cost reduction still does not show
+a stable whole-frame win. See
+[§12.159](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12159-current-binary-p2-pairedscalar-playback-comparison-2026-12-03).
 A current-binary eight-worker paired P2 run also matched its exact-control
 presentation and audio endpoints through `0x0B3F`; its p99 remains 21.390 ms.
 See
