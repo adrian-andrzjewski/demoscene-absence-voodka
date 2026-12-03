@@ -102,6 +102,12 @@ same-binary unprofiled controls still show host-sensitive p99 timing; the
 measurements did not justify changing the tile scheduler. See
 [§12.155](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12155-p2-per-frame-tile-raster-cost-diagnostics-2026-12-03).
 
+The paired P2 camera-light path now reuses the already computed attenuation
+for its camera-coincident point light. Full-frame paired/scalar parity passes;
+profiled median worker cost fell 2.2% in the measured runs, but P2 frame-time
+tails remain above target and no stable whole-frame gain is claimed. See
+[§12.156](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12156-reuse-camera-point-attenuation-in-paired-p2-lighting-2026-12-03).
+
 Generated evidence paths in older reports describe local run outputs and may
 not be present in a later checkout. Check the path before relying on a capture;
 the recorded test and benchmark results remain in the report text.

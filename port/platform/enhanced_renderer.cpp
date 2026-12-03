@@ -8227,6 +8227,7 @@ private:
         lightingMath::CoAlignedGgxSample brdfSamples[2]{};
         lightingMath::Vec3d positions[2]{};
         lightingMath::Vec3d viewDirections[2]{};
+        double cameraPointAttenuation[2]{};
         const double camera[3]{
             lightingResolve_.camera_position_world_m[0],
             lightingResolve_.camera_position_world_m[1],
@@ -8279,15 +8280,14 @@ private:
                 camera[0] - positions[lane].x,
                 camera[1] - positions[lane].y,
                 camera[2] - positions[lane].z};
-            double unusedDistance = 0.0;
-            double unusedAttenuation = 0.0;
+            double sourceDistance = 0.0;
             const VoodkaEnhancedLightingLightV1& source =
                 lightingLights_[plan.firstCameraPoint];
             if (lightingMath::evaluatePointSpotLightSample(
                     viewDirections[lane], source.source_radius_m,
                     source.range_m,
                     brdfSamples[lane].unit_light_and_view_direction,
-                    unusedDistance, unusedAttenuation) !=
+                    sourceDistance, cameraPointAttenuation[lane]) !=
                 lightingMath::MathResult::Success)
                 return false;
             brdfSamples[lane].base_color_linear = {
@@ -8340,14 +8340,19 @@ private:
                 continue;
             }
             for (size_t lane = 0; lane < 2; ++lane) {
-                lightingMath::UnitVec3d incoming{};
-                double distance = 0.0;
-                double attenuation = 0.0;
-                if (lightingMath::evaluatePointSpotLightSample(
-                        viewDirections[lane], light.source_radius_m,
-                        light.range_m, incoming, distance, attenuation) !=
-                    lightingMath::MathResult::Success)
-                    return false;
+                // The first camera-coincident point light was already
+                // evaluated to build this lane's co-aligned GGX input.
+                double attenuation = cameraPointAttenuation[lane];
+                if (lightIndex != plan.firstCameraPoint) {
+                    lightingMath::UnitVec3d incoming{};
+                    double distance = 0.0;
+                    if (lightingMath::evaluatePointSpotLightSample(
+                            viewDirections[lane], light.source_radius_m,
+                            light.range_m, incoming, distance,
+                            attenuation) !=
+                        lightingMath::MathResult::Success)
+                        return false;
+                }
                 const double radiometricScale =
                     static_cast<double>(light.radiometric_value) *
                     attenuation * normalLightCosine[lane];

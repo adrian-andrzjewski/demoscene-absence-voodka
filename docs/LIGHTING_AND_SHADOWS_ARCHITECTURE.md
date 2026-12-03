@@ -1205,7 +1205,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three 16 W/sr paced P3 camera-source runs reached the pinned `0x0D3E` boundary and matched same-host exact-control metadata/audio endpoints, with zero underruns and fallbacks (§12.107); the current 32 W/sr profile has repeated paced two- and four-worker runs, plus a current-binary four-worker repeat through `0x0D3E`, each matching exact-control presentation/audio endpoints with zero underruns and fallbacks (§§12.129, 12.136, 12.148). The current P1/P4 repeated runs reached their pinned scene windows with zero fallbacks and audio underruns; P8 completed the current exact-control range with zero fallbacks and audio underruns. All P4 runs and the P8 runs match exact-control presentation/audio endpoints. One P1 run began one ModPos row earlier than its same-host control while still completing the pinned baseline. P8 presentation ends at `0x2706` versus historical `0x2708`, while audio reaches `0x2709` (§12.139). P2 and P5 completed repeated current-binary full windows with matching exact-control metadata/audio endpoints, zero fallbacks, and zero audio underruns (§12.140); the additional current P2 six-worker repeat is in §12.149. Endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. Current repeated P1/P4/P8 comparisons are in §12.139. |
 | L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200 and 0x0300, P2 at 0x0700, 0x073E, 0x0900, 0x0A00, and 0x0B3F, P3 at eight current 32 W/sr checkpoints from 0x0C02 through 0x0D3E, P4 at 0x0E18, 0x0F10, 0x100E, plus its white 0x1200 flash, P5 at 0x1620, 0x1900, 0x1A00, and 0x1B3F, and P8 at current 0x2102, 0x240C, and 0x2600. P1/P2/P4/P5/P8 paired images show phase geometry; P3's final two transitions and P4's 0x1200 flash are exact-equal (§§12.130–12.135). A visual inspection of the six current phase-review composites confirms visible 3D forms in each supported scene; P4's all-white sample is the 0x1200 palette flash. It also records camera-source color/brightness changes in P1 and P8 for art review (§12.138). Broad phase coverage, full-scene art approval, and historical comparisons remain open (§§12.99-12.107); the six-composite review was recorded in commit 1b4b8bf. |
-| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27–12.39 and §§12.85–12.88, 12.107–12.129, 12.136, 12.148–12.150, and 12.155. Three current-binary four-worker fixed P3 runs reached `0x0D3E` with exact-control metadata/audio endpoints and zero gaps, fallbacks, or underruns; median presentation/new-renderer p99 was 15.167/15.264 ms and all six samples were below 16.667 ms (§12.148). This qualifies only P3 on the Ryzen 5 3600. The current-binary P2 six-worker fixed repeat matched exact controls but all renderer p99 samples were 19.352–20.887 ms. Three recording-free adaptive eight-worker P2 runs activated the lighting-rate action but measured presentation p99 23.702–26.231 ms; recording-based adaptive captures are not mixed into that timing result (§12.149). The current P2 batch-size sweep did not establish a stable scheduler improvement or qualify any setting at 16.667 ms (§12.150). The new per-frame tile-cost diagnostic is validated but its three current P2 repeats contain one large host-sensitive outlier; the two lower-tail repeats do not show a stable increase in tile skew or tile-cost/sample correlation in raster p99 frames. Paired unprofiled P2 controls also vary, so no scheduler change or whole-frame performance gain is justified (§12.155). Earlier P2 four/eight-worker, P5 four-worker and P1/P4/P8 repeats remain in §§12.139–12.141; P2 still misses its target and P5 has one of three renderer p99 samples above it. Other CPU classes, full-scene visual approval, historical comparison, and endpoint-audible synchronization remain open. |
+| L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27–12.39 and §§12.85–12.88, 12.107–12.129, 12.136, 12.148–12.150, 12.155, and 12.156. Three current-binary four-worker fixed P3 runs reached `0x0D3E` with exact-control metadata/audio endpoints and zero gaps, fallbacks, or underruns; median presentation/new-renderer p99 was 15.167/15.264 ms and all six samples were below 16.667 ms (§12.148). This qualifies only P3 on the Ryzen 5 3600. The current-binary P2 six-worker fixed repeat matched exact controls but all renderer p99 samples were 19.352–20.887 ms. Three recording-free adaptive eight-worker P2 runs activated the lighting-rate action but measured presentation p99 23.702–26.231 ms; recording-based adaptive captures are not mixed into that timing result (§12.149). The current P2 batch-size sweep did not establish a stable scheduler improvement or qualify any setting at 16.667 ms (§12.150). The per-frame tile-cost diagnostic found no repeatable tile-imbalance cause (§12.155). Reusing the camera-coincident point-light attenuation reduced median P2 material-worker cost from 471.6 to 461.1 ns/shaded-sample in sequential profiled runs, but p95 worker cost and whole-frame p99 did not improve consistently; this does not qualify P2 or justify a frame-time gain claim (§12.156). Earlier P2 four/eight-worker, P5 four-worker and P1/P4/P8 repeats remain in §§12.139–12.141; P2 still misses its target and P5 has one of three renderer p99 samples above it. Other CPU classes, full-scene visual approval, historical comparison, and endpoint-audible synchronization remain open. |
 
 **L15 performance follow-up (2026-12-03):** The three two-worker fixed P3
 startup misses listed in the historical measurements predated the §12.123
@@ -6812,4 +6812,46 @@ correlation, and grid count are the more useful signals. Raw summaries were
 local ignored build outputs and were removed after recording the results here.
 They can be regenerated with the documented P2 profiling command. No visual
 behavior changed.
+
+### 12.156 Reuse camera-point attenuation in paired P2 lighting (2026-12-03)
+
+The paired camera-source path evaluated the camera-coincident point-light
+sample once to prepare the light/view direction for GGX, then repeated the same
+distance and attenuation evaluation when accumulating that light's radiance.
+The paired-path eligibility check guarantees that this first light is a
+camera-coincident point light and the lane's view vector is the same input in
+both places. The renderer now retains each lane's attenuation from the GGX
+setup and reuses it for that light's contribution. Additional eligible point
+lights continue through the general evaluator. This removes one redundant
+point-light distance/attenuation evaluation per lane without changing light
+selection, BRDF inputs, or output arithmetic; it adds only two stack doubles
+per active pair and no heap allocation. The exact/shipped route is untouched.
+
+The Release Unit fixture passed 106 tests with one AVX2-only skip. Its P2
+paired/scalar full-frame comparison remains byte exact, including the scalar
+HDR lighting oracle. Release All then passed 202 of 204 tests with two skips:
+the AVX2-only renderer cross-check and archival P3/P4/P8 OMF repro inputs.
+Exact, enhanced, and Reference P1–P8 scene tests passed. Three same-binary
+full P2 paired, fixed-quality, eight-worker, scale-1 live-audio profiles were
+collected before and after the change on the Ryzen 5 3600, using
+`camera_source_live_scene.ps1 -Scene P2 -Workers 8 -ProfileStages` with unique
+output directories. The before/after executable SHA-256 values were
+`62c2c7d59f9576bcc6de7026ca15c86a878a5eab62ba24c6e952bc222cd93ca2` and
+`46e2d7ddcd82bdcbb2bdb0bbd01eec73a2208929a68a6ac5850770e365fd47af`. Each run
+reached the pinned `0x0B3F` endpoint with zero renderer fallbacks, frame-ID
+gaps, or audio underruns. This series did not run a same-session exact-control
+comparison.
+
+| Series | Material worker ns/shaded-sample p50 per run | Median of run p50s | p95 median of run p95s | Presentation p99 per run |
+|---|---|---:|---:|---|
+| Before | 471.6, 475.0, 463.2 | 471.6 | 561.5 | 24.053, 38.617, 22.610 ms |
+| After | 461.1, 470.5, 455.3 | 461.1 | 597.7 | 24.615, 26.998, 39.050 ms |
+
+The median per-sample worker cost decreased 2.2%, but the p95 median increased
+6.4%; presentation p99 medians were 24.053 ms before and 26.998 ms after, and
+raster-stage p99 medians were 23.38 ms and 23.22 ms. Runs were sequential, not
+interleaved; host scheduling affected several tails. The measurement supports
+retaining the duplicate-work removal, but does not establish a stable whole-
+frame improvement or qualify P2 at 16.667 ms. Repeated interleaved timing on
+representative CPUs and visual/art review remain outstanding.
 
