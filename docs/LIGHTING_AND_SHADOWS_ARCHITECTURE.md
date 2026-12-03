@@ -4997,6 +4997,10 @@ maximum absolute RGB-channel delta.
 
 ![P5 final active exact and camera-source D3D readbacks](lighting-shadow-captures/p5-exit-1b3f-exact-vs-camera-source-2026-12-02.png)
 
+![P4 presented camera-source frame at 0x0E18 showing the faceted sphere](lighting-shadow-captures/p4-0e18-camera-source-presented.png)
+
+![P8 exact and camera-source presented frames at 0x2600 showing the 3D ship, ring, and planet](lighting-shadow-captures/p8-2600-exact-vs-camera-source.png)
+
 The paired full-run indexed captures show camera-source pixel changes in P1,
 P2, P4, P5, and P8 while preserving the scene DAC palette. P3's indexed stream
 is byte-identical across all 931 records. The table counts records with any
