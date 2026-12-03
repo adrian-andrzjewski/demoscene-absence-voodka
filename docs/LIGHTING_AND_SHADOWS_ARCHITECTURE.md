@@ -113,7 +113,7 @@ behavior and are not evidence of a lighting change.
 | P5 | Full current exact/camera replay through 0x1B3F; paired presented-frame readbacks at 0x1620, 0x1900, 0x1A00, and 0x1B3F | 2,628 lit/depth-tested frames in the new 0x1900 event replay | 0x1600 is a solid-white, unsuitable art checkpoint; 0x1620 shows village/water, 0x1900 shows the torus over a red textured surface, 0x1A00 shows the mirror ring, and 0x1B3F shows final tunnel/ring geometry. New 0x1900 mean max-channel delta is 17.163/255. Broader P5 phase and art review remains open (§§12.100, 12.103, 12.134). |
 | P6 | Entry window | 0 | Indexed 2D effect, as designed; later phase coverage remains open. |
 | P7 | Entry window | 0 | Indexed 2D effect, as designed; later phase coverage remains open. |
-| P8 | Full live exact-control match through 0x2706; paired phase readbacks at 0x2102 and 0x240C plus the existing late 0x2600 checkpoint | 2,615–2,618 lit/depth-tested enhanced frames in the new event replays | The entry target 0x2102 shows the 3D ring and planet in both routes; the later 0x240C frame has substantially different scene geometry and camera-source shading. The final 0x2600 sample shows the ship, ring, and planet. Historical endpoint remains two rows later (sections 12.42, 12.100, and 12.132). |
+| P8 | Full live exact-control match through 0x2706; current-binary paired phase readbacks at 0x2102, 0x240C, and 0x2600 | 2,615–2,618 lit/depth-tested enhanced frames in the phase replays | The entry target 0x2102 shows the 3D ring and planet in both routes; 0x240C and 0x2600 show changing ring/planet geometry with visible camera-source shading. Historical endpoint remains two rows later (§§12.42, 12.100, 12.132). |
 
 The recorded P1/P4/P8 live runs used Release executable SHA-256
 `30b974ae6eb78ccf88d35cb86be7c15080823e439d946af896a364d7ad899851`. The
@@ -1196,7 +1196,7 @@ If the selected CPU class cannot meet a target, adjust quality presets and discl
 | L15c — selected presented-frame captures and transient white-flash diagnosis | **Done for selected checkpoints** | Current exact and camera-source D3D target readbacks cover five P3 entry/motion/late-phase checkpoints (§12.94); P3/P4 all-white palette frames are recorded in §§12.83-12.84 (`807bb9c`, `9e33247`). These checks explain selected white captures; they do not sign off non-flash scene art or every palette phase. |
 | L15d — exact-path safety and same-run deterministic replay | **Done for the covered fixtures/ranges** | Exact renderer integrity, production callback parity fixtures, and current-run P1-P8 event-trace replay pass (§§12.59, 12.62-12.64; `59fa84e`). Historical full-scene image parity remains open. |
 | L15e — full-scene timeline and audio qualification | **In Progress** | Three 16 W/sr paced P3 camera-source runs reached the pinned `0x0D3E` boundary and matched same-host exact-control metadata/audio endpoints, with zero underruns and fallbacks (§12.107); the current 32 W/sr profile has three paced two-worker runs and three paced four-worker runs through `0x0D3E`, each matching exact-control presentation/audio endpoints with zero underruns and fallbacks (§§12.129, 12.136). Full paced P1-P5 runs and a paired current exact/camera-source P8 run are also documented (§§12.35, 12.80). P8 remains short of the historical pinned endpoint; endpoint-audible synchronization and compatible historical-baseline comparisons remain unqualified. |
-| L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200 and 0x0300, P2 at 0x0700, 0x073E, 0x0900, 0x0A00, and 0x0B3F, P3 at eight current 32 W/sr checkpoints from 0x0C02 through 0x0D3E, P4 at 0x0E18, 0x0F10, 0x100E, plus its white 0x1200 flash, P5 at 0x1620, 0x1900, 0x1A00, and 0x1B3F, and P8 at current 0x2102 and 0x240C plus the existing 0x2600 checkpoint. P1/P2/P4/P5/P8 paired images show phase geometry; P3's final two transitions and P4's 0x1200 flash are exact-equal (§§12.130–12.135). Broad phase coverage, full-scene art approval, and historical comparisons remain open (§§12.99-12.107). |
+| L15f — visual approval across scenes | **In Progress** | Current exact/camera D3D readbacks confirm 3D geometry in P1 at 0x0200 and 0x0300, P2 at 0x0700, 0x073E, 0x0900, 0x0A00, and 0x0B3F, P3 at eight current 32 W/sr checkpoints from 0x0C02 through 0x0D3E, P4 at 0x0E18, 0x0F10, 0x100E, plus its white 0x1200 flash, P5 at 0x1620, 0x1900, 0x1A00, and 0x1B3F, and P8 at current 0x2102, 0x240C, and 0x2600. P1/P2/P4/P5/P8 paired images show phase geometry; P3's final two transitions and P4's 0x1200 flash are exact-equal (§§12.130–12.135). Broad phase coverage, full-scene art approval, and historical comparisons remain open (§§12.99-12.107). |
 | L15g — sustained performance qualification | **In Progress** | Same-host profiling and paired runs are recorded in §§12.27-12.39 and §§12.85-12.88, 12.107-12.129, 12.136. Three paced P3 runs at the historical 16 W/sr profile and four workers on one Ryzen 5 3600 measured median presentation p99 14.969 ms and median new-renderer p99 15.047 ms. Three post-prewarm automatic-worker runs selected eight workers and measured median presentation p99 15.155 ms and renderer p99 15.174 ms; all completed the P3 window with matching exact metadata/audio endpoints. Three later two-worker fixed runs also began at exact entry `0x0C02` and reached `0x0D3E`; their median presentation/new-renderer p99 was 14.944/14.979 ms (§12.127). The latest three-run series on the final Release binary measured median presentation p99 16.779 ms and new-renderer p99 18.124 ms, with two of three samples over 16.667 ms (§12.129). A subsequent current-binary four-worker fixed P3 repeat had median presentation/new-renderer p99 of 14.958/14.985 ms, with all six p99 samples below 16.667 ms on this host (§12.136). Other CPU classes, adaptive quality, and repeated cross-scene performance remain unqualified. The latest one-worker adaptive runs after the pre-roll change all began at `0x0C02`, reached `0x0D3E`, and matched exact metadata/audio endpoints with zero underruns and fallbacks; initialization measured 7.979–11.848 ms, versus the earlier single-run 449.991 ms measurement. Their presentation p99 values were 16.750/24.222/15.629 ms (median 16.750 ms), so the 16.667 ms target and sustained-performance gate remain open. Adaptive lighting evaluations per active frame fell 35.6%, but no repeatable steady-state frame-time pass was established. The tone-map table reduced median P3 resolve p99 from 3.705 to 3.329 ms over three runs. A 4×4 adaptive grouping experiment increased median active-frame evaluations 2.6%, reduced reused samples 9.3%, and failed consistent p99 and startup gates, so it was reverted. The adaptive surface-reuse follow-up reduced the three-run median presentation p99 to 16.633 ms and renderer p99 to 17.053 ms, but its run ranges overlapped the prior set and one run still exceeded budget. A four-run P2 worker crossover (6/8/8/6) reached the full window with exact metadata/audio matches, zero underruns and fallbacks; p99 results varied too much to change policy (§12.125). Repeated runs on representative CPU classes remain required. P2's corrected batch sweep found no setting meeting the 16.667 ms p99 target; P5 scene-wide tails include compatibility presentations. P3 entry is qualified for fixed one-, two-, four-, and automatic-worker runs on this host; adaptive timing and broader scene/CPU qualification remain open. |
 
 **L15 performance follow-up (2026-12-03):** The three two-worker fixed P3
@@ -6033,8 +6033,8 @@ cross-run determinism evidence.
 
 ### 12.132 Current P8 entry and moving-scene phase readbacks (2026-12-03)
 
-Two current Release Reference runs captured exact P8 presentation streams and
-replayed each stream with the camera-source profile at four workers. Both used
+Three current Release Reference runs captured exact P8 presentation streams
+and replayed each stream with the camera-source profile at four workers. All used
 executable SHA-256
 `c6e7f81be26216239fa7bb9ec14f0dd21fce5b859c907745659e5e6aa49d72dc`. The
 exact playback event replay reproduced each source's full indexed stream
@@ -6047,21 +6047,21 @@ readback.
 |---|---:|---:|---:|---:|---:|---:|---|
 | `0x2102` | 2,696 | 5,430 | 2,618 | 0/255 | 0/255 | 0 | Yes |
 | `0x240C` | 2,694 | 5,426 | 2,615 | 22.477812/255 | 254/255 | 541,424 | No |
+| `0x2600` | 2,695 | 5,426 | 2,617 | 26.087594/255 | 241/255 | 582,800 | No |
 
 The entry frame at `0x2102` already shows the 3D ring and planet composition;
 its exact and enhanced presented outputs happen to be equal at this sample.
 At `0x240C` the ring/planet geometry has moved and changed orientation, and
-the camera-source response visibly changes its shading. These paired current
-frames establish a changing 3D scene rather than a static 2D image. The
-existing `0x2600` late-phase image remains useful supplemental evidence, but
-the old capture binary is not included in the two-run measurements above. The
-full P8 visual sign-off and comparison to a compatible historical baseline
-remain open.
+the camera-source response visibly changes its shading. The later `0x2600`
+target shows the ring and planet from another camera angle with a strong
+camera-source response. All three samples use the same current binary, though
+each comes from its own exact live source run. The full P8 visual sign-off and
+comparison to a compatible historical baseline remain open.
 
-![Paired exact and camera-source P8 presented targets at entry 0x2102 and moving phase 0x240C](lighting-shadow-captures/P8-camera-light-phase-review-2026-12-03.png)
+![Paired exact and camera-source P8 presented targets at 0x2102, 0x240C, and 0x2600](lighting-shadow-captures/P8-camera-light-phase-review-2026-12-03.png)
 
 Replay summaries, input traces, and D3D readbacks are retained in ignored
-`port/build/lighting_p8_current_phase_{2102,240c}_20261203/` directories. The
+`port/build/lighting_p8_current_phase_{2102,240c,2600}_20261203/` directories. The
 different exact source hashes between the two runs are expected live-capture
 variation and are not compared as cross-run determinism evidence.
 
