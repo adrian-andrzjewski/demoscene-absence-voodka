@@ -6715,3 +6715,24 @@ endpoint-audible synchronization, other-CPU, or sustained P2 performance
 gates. The retained build tree remains ignored and reproducible; the documented
 `-Clean` option removes it, including local evidence.
 
+### 12.153 Current-source P3 full playback and exact-control run (2026-12-03)
+
+After restoring the committed dispatcher and rebuilding Release, the current
+Reference executable (`d3c44eaa4292994677207166a7d4ecb958c3b6a692f34561bfce11f7ed2bae67`)
+completed one four-worker, scale-1, fixed-quality P3 `camera-source-preview`
+run with live audio and a same-host exact control. Both runs reached
+`0x0D3E`; presentation metadata and audio terminal positions matched. The
+camera-source run recorded 927 presentations, 772 lit renderer frames, zero
+frame-ID gaps, zero fallback presentations, and zero audio underruns. Its
+presentation p50/p95/p99 was 14.253/14.867/15.357 ms; new-renderer p99 was
+15.449 ms.
+
+This is one-host, one-run playback evidence for the rebuilt source, not a
+repeatability or art-approval result. The four PNGs in the ignored run's
+`images/` directory come from the pre-presentation CPU RGBA diagnostic tail;
+they are not the final indexed/palette presentation. The raw presented
+capture, palette, exact-control capture, and timing summary are retained under
+`port/build/lighting_l15_p3_baseline_source_final_visual_20261203/` for review.
+P3 camera-source art approval, broad phase review, historical image comparison,
+and endpoint-audible synchronization remain open.
+
