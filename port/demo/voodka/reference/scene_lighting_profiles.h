@@ -23,7 +23,7 @@ using P2DaylightPreviewFrameV1 = VrWorldCameraLightPreviewFrameV1;
 inline constexpr float kCameraGeometryLightIntensityWattsPerSteradianV1 =
     4.0f;
 inline constexpr float kP3CameraGeometryLightIntensityWattsPerSteradianV1 =
-    16.0f;
+    32.0f;
 inline constexpr float kCameraGeometryAmbientIrradianceWattsPerSquareMeterV1 =
     2.0f;
 inline constexpr float kP3CameraGeometryAmbientIrradianceWattsPerSquareMeterV1 =
