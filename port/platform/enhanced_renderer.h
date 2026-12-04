@@ -978,10 +978,11 @@ int vk_enhanced_begin_projected_scene_frame_v1(
     uint32_t scene_id);
 /* Selects the per-frame scene input adapter. The API-level default remains
  * PROJECTED for compatibility; VOODKA_REFERENCE selects CAMERA by default.
- * CAMERA uses the common double-precision clip/project path for P1/P3/P4/P8. */
+ * CAMERA uses shared clip/project for P1/P3/P4/P8; transform policy is
+ * selected separately per scene. */
 int vk_enhanced_set_scene_input_mode_v1(uint32_t mode);
-/* The reference application selects FLOATING by default for camera input.
- * LEGACY retains the integer/fixed-point scene transform and V1 attributes. */
+/* VOODKA_REFERENCE selects SCENE_AWARE by default (P1/P8 legacy; P3/P4
+ * floating). LEGACY retains the integer/fixed-point transform and V1 attrs. */
 int vk_enhanced_set_scene_transform_mode_v1(uint32_t mode);
 /* Transforms one scene's source vertices into double camera-space output.
  * Returns 1 when applied, 0 when the selected route uses legacy transforms. */

@@ -542,7 +542,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 valid = false;
             if (enhancedTransform.empty() ||
                 enhancedTransform == "scene-aware")
-                vk::logPrint("[enhanced] scene-aware transform: P1 legacy, other camera scenes floating; override with --enhanced-transform=floating|legacy\n");
+                vk::logPrint("[enhanced] scene-aware transform: P1/P8 legacy, P3/P4 floating, P2/P5 independent; override with --enhanced-transform=floating|legacy\n");
             const std::string depth = optionValue("--enhanced-depth");
             const std::string filter = optionValue("--enhanced-filter");
             const std::string colorSpace = optionValue("--enhanced-color-space");

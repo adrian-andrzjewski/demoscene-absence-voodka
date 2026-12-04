@@ -23,13 +23,15 @@ materials, order-sensitive effects, and exact replay. The architecture should
 share stable data contracts and reusable kernels without forcing every scene
 or effect through one generalized shader.
 
-Implementation update (2026-11-22): all six 3D geometry routes now submit
-camera-space input to shared double-precision clipping/projection in
-VOODKA_REFERENCE. P1/P3/P4/P8 use a shared double Euler transform and V2 double
-camera XYZ/UV input by default. Their original transforms still run for
-visibility, ordering, scene decisions, and exact recovery; `--enhanced-transform=legacy`
-selects the older transform, while `--enhanced-input=projected` selects their
-previous integer-XY adapter. P2/P5 continue to use Q15 scene transforms, so
+Implementation update (2026-11-22; transform defaults updated 2026-12-04): all
+six 3D geometry routes submit camera-space input to shared clipping/projection
+in VOODKA_REFERENCE. P1/P3/P4/P8 use the camera adapter; P1/P8 default to
+their legacy integer/fixed-point transform and P3/P4 use the shared double
+Euler transform. Scene-aware mode preserves original transforms for
+visibility, ordering, scene decisions, and exact recovery; explicit
+`--enhanced-transform=floating|legacy` forces one transform, while
+`--enhanced-input=projected` selects the older integer-XY adapter. P2/P5
+continue to use Q15 scene transforms, so
 the shared double pose path does not yet cover those two scenes. P6/P7 remain
 indexed 2D effects. See the current
 [renderer inventory](RENDERER_ARCHITECTURE.md#current-renderer-inventory) and

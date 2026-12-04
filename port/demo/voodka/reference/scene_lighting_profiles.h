@@ -36,6 +36,10 @@ inline constexpr std::array<float, 3> kP1CameraGeometryAmbientColorLinearV1{
     0.60f, 0.96f, 0.75f};
 inline constexpr std::array<float, 3> kCameraGeometryAmbientColorLinearV1{
     0.68f, 0.78f, 1.0f};
+/* P8's legacy ring palette is neutral gray. Keep the camera-source fill
+ * neutral too, so the preview adds form without recoloring authored metal. */
+inline constexpr std::array<float, 3> kP8CameraGeometryAmbientColorLinearV1{
+    1.0f, 1.0f, 1.0f};
 inline constexpr float kP3CameraGeometryAmbientIrradianceWattsPerSquareMeterV1 =
     0.15f;
 

@@ -175,15 +175,27 @@ bool testFloatingSceneTransformAndCameraInput() {
                "scene-aware transform policy",
                "P3 did not retain the floating transform route"))
         return false;
+    sceneAwareTransform.scene_id = VK_RENDER_SCENE_P4;
+    transformV2.scene_id = VK_RENDER_SCENE_P4;
+    if (!check(vk_enhanced_transform_scene_vertices_v1(
+                   &sceneAwareTransform) != 0 &&
+                   vk_enhanced_transform_scene_vertices_v2(
+                       &transformV2) != 0,
+               "scene-aware transform policy",
+               "P4 did not retain the floating transform route"))
+        return false;
     transformV2.scene_id = VK_RENDER_SCENE_P1;
     if (!check(vk_enhanced_transform_scene_vertices_v2(&transformV2) == 0,
                "scene-aware transform policy",
                "P1 V2 transform did not retain its legacy route"))
         return false;
     transformV2.scene_id = VK_RENDER_SCENE_P8;
-    if (!check(vk_enhanced_transform_scene_vertices_v2(&transformV2) != 0,
+    sceneAwareTransform.scene_id = VK_RENDER_SCENE_P8;
+    if (!check(vk_enhanced_transform_scene_vertices_v1(
+                   &sceneAwareTransform) == 0 &&
+                   vk_enhanced_transform_scene_vertices_v2(&transformV2) == 0,
                "scene-aware transform policy",
-               "P8 V2 transform did not retain the floating route"))
+               "P8 V1/V2 did not retain the legacy transform route"))
         return false;
     if (!check(vk_enhanced_set_scene_transform_mode_v1(
                    VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING) != 0,
@@ -1884,18 +1896,27 @@ bool testP2ProductionLightingProfileRouting() {
                             (cameraScenes[scene] == VK_RENDER_SCENE_P1
                                  ? sceneLightingProfile::
                                        kP1CameraGeometryAmbientColorLinearV1[0]
+                             : cameraScenes[scene] == VK_RENDER_SCENE_P8
+                                 ? sceneLightingProfile::
+                                       kP8CameraGeometryAmbientColorLinearV1[0]
                                  : sceneLightingProfile::
                                        kCameraGeometryAmbientColorLinearV1[0]) &&
                         frame.lights[0].color_linear_rgb[1] ==
                             (cameraScenes[scene] == VK_RENDER_SCENE_P1
                                  ? sceneLightingProfile::
                                        kP1CameraGeometryAmbientColorLinearV1[1]
+                             : cameraScenes[scene] == VK_RENDER_SCENE_P8
+                                 ? sceneLightingProfile::
+                                       kP8CameraGeometryAmbientColorLinearV1[1]
                                  : sceneLightingProfile::
                                        kCameraGeometryAmbientColorLinearV1[1]) &&
                         frame.lights[0].color_linear_rgb[2] ==
                             (cameraScenes[scene] == VK_RENDER_SCENE_P1
                                  ? sceneLightingProfile::
                                        kP1CameraGeometryAmbientColorLinearV1[2]
+                             : cameraScenes[scene] == VK_RENDER_SCENE_P8
+                                 ? sceneLightingProfile::
+                                       kP8CameraGeometryAmbientColorLinearV1[2]
                                  : sceneLightingProfile::
                                        kCameraGeometryAmbientColorLinearV1[2]) &&
                        frame.materials[0].metallic_factor == 0.0f &&

@@ -17,13 +17,13 @@ Audio-route note: historical playback runs below that specify
 exists; the current Reference host uses the project-owned tracker shared with
 the exact product. See [`AUDIO_ENGINE_IMPLEMENTATION.md`](AUDIO_ENGINE_IMPLEMENTATION.md).
 
-P1, P3, P4, and P8 submit double camera-space triangles to the common clipping
-and projection path by default. Their enhanced route uses a shared double
-Euler transform; the NASM scene code still runs its original integer transform
-for visibility, painter order, other scene decisions, and exact recovery.
-`--enhanced-transform=legacy` selects the previous integer/fixed-point scene
-transform while retaining camera-space clipping. `--enhanced-input=projected`
-selects the earlier projected-triangle adapter for compatibility;
+P1, P3, P4, and P8 use the camera-space clipping and projection path by
+default. Scene-aware transforms use the original integer/fixed-point route for
+P1/P8 and the shared double Euler transform for P3/P4; the NASM scene code
+continues to own visibility, painter order, other scene decisions, and exact
+recovery. `--enhanced-transform=floating` or `legacy` forces one transform
+across these camera-input scenes. `--enhanced-input=projected` selects the
+earlier projected-triangle adapter for compatibility;
 `--renderer=exact` selects the scene's exact path. P2/P5 use their shared
 VR-world geometry adapter and retain Q15 scene transforms. P6/P7 are indexed 2D effects
 and keep their scene-owned bump-map and water kernels. Logos, tunnel copies,
@@ -43,7 +43,7 @@ Use `--renderer=exact` to opt out, or set `--renderer=enhanced` explicitly.
 |---|---|---|---|
 | `--renderer` | `exact`, `enhanced` | `enhanced` | Select the renderer in the reference executable. |
 | `--enhanced-input` | `camera`, `projected` | `camera` | Select the camera-space clip/project contract or the previous projected input for P1/P3/P4/P8. P2/P5 and indexed scenes are unaffected. |
-| `--enhanced-transform` | `scene-aware`, `floating`, `legacy` | `scene-aware` | Select the scene-aware policy, shared double-precision transform, or previous integer/fixed-point transform for camera-input P1/P3/P4/P8. The default uses the legacy transform for P1 to better match the classic silhouette and floating transforms for P3/P4/P8. `floating` or `legacy` explicitly forces that transform across those scenes. The option has no effect with `--enhanced-input=projected`; P2/P5 use their own transform path. |
+| `--enhanced-transform` | `scene-aware`, `floating`, `legacy` | `scene-aware` | Select the scene-aware policy, shared double-precision transform, or previous integer/fixed-point transform for camera-input P1/P3/P4/P8. The default uses legacy transforms for P1/P8 and floating transforms for P3/P4. `floating` or `legacy` explicitly forces that transform across those scenes. The option has no effect with `--enhanced-input=projected`; P2/P5 use their own transform path. |
 | `--enhanced-scale` | `1` to `4` | `2` | Internal supersampling scale before palette-aware resolve. |
 | `--enhanced-quality` | `adaptive`, `fixed` | `adaptive` | Enable or disable the enhanced renderer's frame-time controller. Adaptive mode can lower the raster scale to 1; `fixed` keeps the configured scale and AA mode. Requires `--renderer=enhanced`. |
 | `--enhanced-depth` | `on`, `off` | `on` | Enable inverse-depth testing for opaque camera-space and world-space triangles; legacy projected input retains painter ordering. |
@@ -311,7 +311,7 @@ validator correction are recorded in
 | [P5, torus ustep village](../port/demo/voodka/scenes/p5/torus_village_scene.asm) | Native enhanced VR-world geometry. Uses conservative exact tile rejection. The torus, mirror bake, water polygon, ripple update, and palette passes retain scene order. | World adapter uses configured filter, output, and depth policy. | The default profile activates camera-source lighting at P5 entry and lights world texture slots 1–3 with an omnidirectional point source at the current camera position and ambient fill; `p5-camera-light-preview` remains selectable. Point shadow queries are disabled as redundant with camera visibility. Water and later slots remain unlit; `disabled` restores palette output. | Setup failure keeps the exact route. Later preparation/bin failure replays exact-eligible faces once in painter order before committing any enhanced pixels. |
 | [P6, gratki](../port/demo/voodka/scenes/p6/bump_mapped_face_scene.asm) | Indexed bump-map effect; it has no 3D geometry. | Scene-owned lookup, index banks, and palette timing remain unchanged. | Indexed effect; no BRDF, light, or shadow pass. | Indexed compatibility presentation keeps the completed indexed frame if conversion or RGBA output is unavailable. |
 | [P7, gratki + woda](../port/demo/voodka/scenes/p7/water_ripple_scene.asm) | Indexed phase mixer and ripple renderer; it has no 3D geometry. | Scene-owned source sampling, page swap, palette phases, and frame order remain unchanged. | Indexed effect; water shading and ripple passes remain scene-owned. | Indexed compatibility presentation keeps the completed indexed frame if conversion or RGBA output is unavailable. |
-| [P8, nad czerwonym lampa](../port/demo/voodka/scenes/p8/red_lamp_scene.asm) | Double camera triangles use common clipping/projection by default. Original transforms, painter sort, environment lookup, sun, flashes, and outro still run; `legacy` and `projected` preserve the prior routes. | Two material selectors describe 256x172 and 256x200 textures. V2 UVs use `attr0`; authored 8.8 values promote to double and normal-derived UVs can be double; each material applies its face palette-index offset. | The default profile activates camera-source lighting at P8 entry, lighting the resolved surface with flat geometric normals; legacy environment and sun overlays remain ordered scene effects. `disabled` restores unlit output. | Setup failure uses P8's exact face rasterizer. Later failure replays worker-scratch copies through the exact callback. |
+| [P8, nad czerwonym lampa](../port/demo/voodka/scenes/p8/red_lamp_scene.asm) | Camera triangles use common clipping/projection. The scene-aware transform defaults to the legacy integer projection, which better preserves the classic ring alignment; explicit `floating` restores the shared double transform. Original transforms, painter sort, environment lookup, sun, flashes, and outro still run. | Two material selectors describe 256x172 and 256x200 textures. V2 UVs use `attr0`; authored 8.8 values promote to double and normal-derived UVs can be double; each material applies its face palette-index offset. | The default profile activates camera-source lighting at P8 entry, lighting the resolved surface with flat geometric normals and neutral ambient fill to preserve authored gray metal; legacy environment and sun overlays remain ordered scene effects. `disabled` restores unlit output. | Setup failure uses P8's exact face rasterizer. Later failure replays worker-scratch copies through the exact callback. |
 
 P3's exact face mapper swaps each packed 8.8 U/V word and then builds the
 row-major byte address `V * 256 + U`. The enhanced texture sampler receives the

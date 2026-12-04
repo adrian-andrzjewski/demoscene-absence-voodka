@@ -254,7 +254,9 @@ bool buildCameraGeometrySourcePreviewFrameV1(
     ambient.revision = 1;
     const auto& ambientColor = sceneId == VK_RENDER_SCENE_P1
         ? kP1CameraGeometryAmbientColorLinearV1
-        : kCameraGeometryAmbientColorLinearV1;
+        : sceneId == VK_RENDER_SCENE_P8
+            ? kP8CameraGeometryAmbientColorLinearV1
+            : kCameraGeometryAmbientColorLinearV1;
     std::copy(ambientColor.begin(), ambientColor.end(),
               ambient.color_linear_rgb);
     ambient.radiometric_value =

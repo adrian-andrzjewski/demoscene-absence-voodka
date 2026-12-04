@@ -1925,7 +1925,8 @@ public:
             return true;
         return sceneTransformMode_ ==
                    VK_ENHANCED_SCENE_TRANSFORM_MODE_SCENE_AWARE &&
-               sceneId != VK_RENDER_SCENE_P1;
+               sceneId != VK_RENDER_SCENE_P1 &&
+               sceneId != VK_RENDER_SCENE_P8;
     }
 
     int transformSceneVerticesV1(

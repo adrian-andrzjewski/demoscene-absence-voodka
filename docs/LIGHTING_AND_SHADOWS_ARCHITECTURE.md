@@ -5,7 +5,7 @@
 - **Scope:** optional enhanced CPU renderer and future reusable software-rendering core.
 - **Compatibility boundary:** the DOS renderer and shipped exact VOODKA product remain unchanged. New physically based lighting belongs to the enhanced/reference path.
 - **Local artifact availability:** `port/build/...` paths below identify provenance at the time of capture. They are ignored, disposable outputs and are not guaranteed to remain in a checkout; the 2026-12-03 finalization removed the entire local build tree (§12.154). Checked-in review images remain under `docs/lighting-shadow-captures/`.
-- **Current milestone:** L0-L14 are implemented in the opt-in enhanced/reference renderer; L15 scene integration is active. The default `camera-source-legacy-p1-preview` preserves P1's palette-authored ring and glass treatment while applying camera-source lighting to P2/P3/P4/P5/P8; explicit `camera-source-preview` opts P1 into the prior lit preview, and `disabled` keeps the global unlit enhanced path. The exact and shipped classic renderers are unchanged. Full live playback has reached the pinned P1-P5 endpoints on one Ryzen 5 3600 host with zero renderer fallback/audio underruns; P8 same-host exact comparison, historical full-scene parity, endpoint-audible synchronization, visual sign-off, and representative-CPU frame-time qualification remain open. Recorded P5 overall p99 near 42.9 ms and the P2 GGX specialization's raster-stage win are not whole-frame 60 Hz qualifications; see §§12.28-12.29 and the current P1 checkpoint in §12.184. Temporal shadow-query reuse passes synthetic correctness/query-count gates; BRDF work remains per frame and no whole-frame timing gain is established.
+- **Current milestone:** L0-L14 are implemented in the opt-in enhanced/reference renderer; L15 scene integration is active. The default `camera-source-legacy-p1-preview` preserves P1's palette-authored ring and glass treatment while applying camera-source lighting to P2/P3/P4/P5/P8; explicit `camera-source-preview` opts P1 into the prior lit preview, and `disabled` keeps the global unlit enhanced path. P1 and P8 use the legacy camera transform by default; P3/P4 keep the floating transform. The exact and shipped classic renderers are unchanged. Full live playback has reached the pinned P1-P5 endpoints and the P8 same-host exact-control endpoint on one Ryzen 5 3600 host with zero renderer fallback/audio underruns. Historical full-scene parity, endpoint-audible synchronization, visual sign-off, and representative-CPU frame-time qualification remain open. Recorded P5 overall p99 near 42.9 ms and the P2 GGX specialization's raster-stage win are not whole-frame 60 Hz qualifications; see §§12.28-12.29 and current P1/P8 checkpoints in §§12.184 and 12.194. Temporal shadow-query reuse passes synthetic correctness/query-count gates; BRDF work remains per frame and no whole-frame timing gain is established.
 - **Latest worker-scaling evidence:** On one Ryzen 5 3600, P2 at eight workers had presentation p99 of 14.699–16.269 ms across three full runs; one and two workers were slower. P5 at eight workers still had scene-wide p99 of 42.919–42.936 ms, while new lit frames stayed at 14.416–14.447 ms p99 because 111 of 112 long gaps per run were compatibility presentations. These prior single-host measurements used the build/settings described in §12.29 and do not qualify other CPU classes.
 - **Earlier P2/P5 full-scene repeat (pre-paired-GGX binary):** On one Ryzen 5 3600, P2 fixed-quality renderer p99 medians were 23.788 ms at four workers and 20.228 ms at eight workers; all six samples missed 16.667 ms. P5 four-worker new-renderer p99 median/max was 16.037/21.460 ms; overall presentation p99 near 42.9 ms was dominated by compatibility presentations. Every run matched same-host exact presentation/audio endpoints with zero gaps, renderer fallbacks, and audio underruns. See §12.140; newer P2 measurements are in §12.149.
 - **Latest current-binary P3 repeat:** Three paired four-worker fixed-quality full-scene runs reached `0x0D3E`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, or underruns. Presentation p99 was 15.103–15.168 ms and lit-renderer p99 was 15.126–15.280 ms on the Ryzen 5 3600. All six p99 values were below 16.667 ms; this qualifies only this P3 profile and CPU. See §12.148.
@@ -17,8 +17,8 @@
 - **Latest paced P2 pair/scalar repeat:** Three four-worker audio-enabled runs per mode all completed `0x0B3F` with zero gaps, fallbacks, or underruns. Median presentation/new-renderer p99 was 18.669/18.786 ms paired and 16.830/16.951 ms scalar; the run ranges overlap and both modes remain above the renderer p99 budget. This does not support a scene-level paired speedup or a 60 Hz P2 qualification. See §12.189.
 - **Latest P2 lighting attribution:** At scale 1 with eight workers on one Release build, the matched unlit P2 run measured presentation p50/p95/p99 of 14.283/14.369/14.417 ms; the camera-source run measured 14.283/14.380/20.902 ms. All 39 over-target lit intervals came from new renderer frames; none came from compatibility presentations. Three follow-up camera-source runs after an exact co-aligned GGX simplification measured p99 20.670–20.824 ms. The repeated 38-triangle hot segment remains the frame-time bottleneck; no 60 Hz p99 claim is made. See §12.32.
 - **Latest P2 attribute-work measurement:** The camera-source pixel path now skips tangent and UV interpolation when no bound surface or occlusion map consumes those attributes. Across three before/after full P2 runs at scale 1 and eight workers, median-of-run aggregate material-worker p95/p99 fell from 38.331/44.007 ms to 36.339/40.078 ms. Presentation p99 stayed effectively unchanged at 20.723/20.721 ms, above the 16.667 ms target. See §12.33; no whole-frame performance claim is made.
-- **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and paired exact/profile P8 playback plus a mid-scene checkpoint on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, art review, or endpoint-audible qualification.
-- **Latest selected P1 look-parity result:** Enhanced P1 now defaults to its classic integer transform during selected-scene and full-demo playback while keeping enhanced tiled rasterization, palette-authored materials, nearest texture sampling, and exact red/blue pane spans. Same-binary A/B across four checkpoints reduced mean RGB MAE from 2.333 to 1.130/255 (51.5%). Four current Release live P1 runs reached `0x0400`, matched exact-control audio endpoints, and had zero renderer fallbacks or audio underruns; presentation p99 stayed 15.085–15.305 ms on one Ryzen 5 3600. Scene-aware policy retains floating transforms for P3/P4/P8. See §§12.191–12.192.
+- **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5/P8, and paired exact/profile replays for P1/P3/P8 on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, full-phase art review, or endpoint-audible qualification.
+- **Latest selected-scene look-parity results:** P1 defaults to its classic integer transform and retains its palette-authored materials, nearest texture sampling, and ordered red/blue pane spans. P8 defaults to its classic integer transform and uses neutral camera-source ambient fill to preserve its authored gray metal. On a matched P8 trace at `0x240C`, the scene-aware transform reduced RGB MAE from 12.82/255 to 11.78/255 versus explicit floating transform (8.1% lower overall; 20.2% lower in the ring ROI). P1's four-checkpoint same-trace A/B reduced MAE from 2.333 to 1.130/255 (51.5%). Four P1 live runs and the final current-binary P8 live run matched same-host exact-control audio terminals with zero fallbacks/underruns; P8 presentation p99 was 14.514 ms on one Ryzen 5 3600. P3/P4 retain floating transforms. See §§12.191–12.194.
 - **Latest camera-source determinism:** Fixed P2/P5 replays using the unified camera-source profile produced identical CPU RGBA and indexed-stream hashes across 1, 4, and automatic worker selections, with zero fallbacks or audio underruns. See §12.34.
 - **Latest current-build scene playback:** One full live, audio-enabled run of every supported lit scene used the same Release binary and four workers. All six reached their pinned endpoint or the paired exact-control endpoint with zero renderer fallbacks and audio underruns. P2's and P5's interval breakdowns show different tail sources; no 60 Hz qualification is claimed. See §12.35.
 - **Latest point/spot hot-path work:** The enhanced renderer now computes local light direction, distance, and inverse-square attenuation in one fused call. Three paired 500,000-sample runs on the Ryzen 5 3600 measured a 6.8–7.6% median kernel reduction against the prior two-call path. Deterministic P2/P5 replays matched prior CPU RGBA and indexed hashes across 1, 4, and 8 workers. Current-build full live runs covered all six lit scenes; each reached its pinned or same-host exact-control endpoint with zero renderer fallbacks and audio underruns. In three repeated P2 runs, new-renderer p99 was 20.355–21.452 ms; three P5 scene-wide p99 values were 42.919–42.928 ms, dominated by compatibility intervals. See §12.36; no whole-scene improvement is claimed.
@@ -8080,7 +8080,7 @@ global filter. Captures used above are retained in
 
 The enhanced reference executable now uses a scene-aware camera-input
 transform policy by default: P1 uses the original integer/fixed-point
-projection in selected-scene and full-demo playback; P3/P4/P8 keep the shared
+projection in selected-scene and full-demo playback; P3/P4 keep the shared
 double-precision projection. Enhanced tiled rasterization, palette-authored
 materials, nearest P1 texture sampling, and the ordered red/blue glass spans
 remain active. The exact/shipped renderer is unchanged. Explicit
@@ -8126,17 +8126,18 @@ full-demo visual capture and final scene-art sign-off remain open L15 gates.
 
 ### 12.192 Scene-aware transform default (2026-12-04)
 
-The default transform policy is now evaluated from each transform request's
-scene ID. P1 retains its integer/fixed-point route, while P3/P4/P8 retain the
-shared floating transform. This makes P1's selected-scene and full-demo
-geometry use the same policy without changing other camera scenes. Explicit
+The default transform policy is evaluated from each transform request's scene
+ID. P1 and P8 retain their integer/fixed-point route, while P3/P4 retain the
+shared floating transform. This makes selected-scene and full-demo geometry
+use the same policy. Explicit
 `--enhanced-transform=floating` and `--enhanced-transform=legacy` remain global
 overrides. P2/P5 use independent paths, projected-input mode bypasses the
 camera transform, and the exact/shipped target remains unchanged.
 
 `enhanced_renderer_scene_depth_selftest` now checks both V1/V2 transform
-contracts: scene-aware mode rejects enhanced transformation for P1 but accepts
-P3/P8, while explicit floating and legacy modes retain their prior behavior.
+contracts: scene-aware mode rejects enhanced transformation for P1/P8 but
+accepts P3/P4, while explicit floating and legacy modes retain their prior
+behavior.
 
 A fresh Release exact P1 capture and ModPos event replay covered `0x0000` to
 `0x0400`: 1,906 presentations and 5,052 ModPos reads matched byte-for-byte,
@@ -8214,3 +8215,47 @@ they do not qualify other CPU classes or the rest of the lighting workload.
 Endpoint-audible synchronization and representative-CPU performance remain
 open L15 gates. Source data and run summaries are under
 `port/build/Release/validation/p3-scene-aware-{live-current,live-repeat-02,live-repeat-03,event-current}/`.
+
+### 12.194 P8 legacy-look alignment (2026-12-04)
+
+P8's gray metallic ring was visibly blue under the shared cool camera-source
+ambient fill, and its floating transform diverged from the legacy projection.
+The enhanced-only P8 profile now uses neutral white ambient fill while keeping
+the camera-point light active. Scene-aware transform selection now uses the
+legacy integer projection for P1 and P8; P3/P4 continue using the shared
+floating projection. Explicit `--enhanced-transform=floating|legacy` overrides
+remain available. The exact/shipped route and its palette are unchanged.
+
+A same-binary exact capture and deterministic event replay covered P8
+`0x2040..0x2708`: 2,693 presentations and 5,424 ModPos reads matched byte for
+byte with zero replay overruns. On that exact trace, enhanced sample replay
+through `0x240C` aligned 1,392 presentations with no sequence mismatches,
+fallbacks, or trace overruns. The scene-aware transform reduced RGB MAE at
+`0x240C` from 12.824/255 with explicit floating projection to 11.783/255
+(8.1% lower over the full 320x200 frame and 20.2% lower over the inspected ring
+region). At `0x2600`, scene-aware output measured 13.947/255 MAE. These two
+checkpoints show improved geometry and a neutral metal appearance; they do not
+constitute full-phase art approval or historical parity.
+
+| Checkpoint | Exact P8 | Enhanced P8, scene-aware legacy transform |
+|---|---|---|
+| Ring/planet `0x240C` | ![Exact P8 at 0x240C](lighting-shadow-captures/P8-parity-exact-240C-2026-12-04.png) | ![Enhanced P8 at 0x240C](lighting-shadow-captures/P8-parity-enhanced-240C-2026-12-04.png) |
+| Ring/planet `0x2600` | ![Exact P8 at 0x2600](lighting-shadow-captures/P8-parity-exact-2600-2026-12-04.png) | ![Enhanced P8 at 0x2600](lighting-shadow-captures/P8-parity-enhanced-2600-2026-12-04.png) |
+
+One live-paced, four-worker, scale-1 fixed-quality run reached the same-host
+exact-control endpoint at `0x2706`; presentation metadata and audio terminal
+matched, with zero renderer fallbacks, frame-ID gaps, or audio underruns.
+The final same-binary run matched metadata and audio terminal with zero gaps,
+fallbacks, or underruns; presentation p50/p95/p99 was 14.281/14.420/14.514 ms
+and new-renderer p99 was 14.514 ms on the Ryzen 5 3600. The historical scene
+endpoint is two rows later than this same-host control. This is a single-run,
+single-CPU result, not a repeatable performance or endpoint-audible
+qualification.
+
+Release CTest passed the enhanced renderer unit test, enhanced P1/P3/P4/P8
+scene smokes, Reference assembly P8 scene, and exact opt-out (7/7). Exact and
+shipped renderers were not modified. Full P8 phase coverage, visual/art
+approval, historical playback parity, endpoint-audible synchronization, and
+target-class qualification remain open. Current captures and summaries are under
+`port/build/voodka-look-parity-p8-final-20261204/` and
+`port/build/voodka-look-parity-p8-live-final-20261204/`.
