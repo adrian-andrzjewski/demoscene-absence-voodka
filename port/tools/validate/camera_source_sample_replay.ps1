@@ -16,6 +16,8 @@ param(
     [string]$EnhancedTransformMode = "floating",
     [ValidateSet("on", "off")]
     [string]$EnhancedDepthMode = "on",
+    [ValidateSet("nearest", "bilinear")]
+    [string]$EnhancedFilterMode = "bilinear",
     [ValidateSet("disabled", "camera-source-preview", "camera-source-legacy-p1-preview")]
     [string]$LightingProfile = "camera-source-preview",
     [ValidateSet("paired", "scalar")]
@@ -141,7 +143,7 @@ $arguments = @(
     ("--enhanced-transform={0}" -f $EnhancedTransformMode),
     "--enhanced-scale=1",
     ("--enhanced-depth={0}" -f $EnhancedDepthMode),
-    "--enhanced-filter=bilinear",
+    ("--enhanced-filter={0}" -f $EnhancedFilterMode),
     ("--enhanced-color-space={0}" -f $colorSpace),
     "--enhanced-output=rgba",
     "--enhanced-quality=fixed",
@@ -358,6 +360,7 @@ $summary = [ordered]@{
     scene = $Scene
     scene_slug = $sceneSlug
     enhanced_input = $EnhancedInputMode
+    enhanced_filter = $EnhancedFilterMode
     lighting_profile = $LightingProfile
     lighting_pair_mode = if ($LightingProfile -eq "disabled") {
         "not-applicable"

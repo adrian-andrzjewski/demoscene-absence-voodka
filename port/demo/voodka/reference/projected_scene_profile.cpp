@@ -45,12 +45,14 @@ const MaterialProfile kP1Materials[] = {
     // UVs from attr0 after its legacy transform, visibility, and ordering.
     // That adapter stays viewport-clipped and painter-ordered. The camera
     // adapter uses the shared six-plane clipper and per-pixel depth path.
-    // Repeat wrapping preserves the mapper's address contract.
+    // Repeat wrapping and nearest sampling preserve the mapper's indexed
+    // texel-selection contract. Same-input P1 comparisons also show lower
+    // legacy-frame RGB error than inherited bilinear filtering.
     materialProfile(256, 200, 0, 0,
                     VK_ENHANCED_PROJECTED_UV_ATTR0,
                     VK_ENHANCED_PROJECTED_UV_ATTR0,
                     VK_ENHANCED_PROJECTED_MATERIAL_INDEXED,
-                    VK_ENHANCED_PROJECTED_FILTER_INHERIT),
+                    VK_ENHANCED_PROJECTED_FILTER_NEAREST),
 };
 
 const MaterialProfile kP3Materials[] = {

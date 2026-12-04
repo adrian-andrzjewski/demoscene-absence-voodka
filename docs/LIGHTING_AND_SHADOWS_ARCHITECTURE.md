@@ -8024,3 +8024,51 @@ under `port/build/p2_pair_attenuation_scalar_live_20261204/` and
 `port/build/p2_pair_attenuation_scalar_live_r{2,3}_20261204/`. All six used
 executable SHA-256
 `bd0a813da6e0f49ab9341c8e0a75125b2a53767b2022494379dafa44d23977f4`.
+
+### 12.190 P1 legacy texel sampling parity (2026-12-04)
+
+P1's enhanced material now fixes texture sampling to nearest, matching its
+indexed legacy texel selection. Other scenes and the global inherited filter
+setting remain unchanged. The selection followed a same-executable,
+same-captured-timeline A/B at P1 ModPos `0x0018`, `0x0100`, `0x0200`, and
+`0x033E`: mean RGB MAE against aligned exact frames fell from 2.519/255 with
+bilinear filtering to 2.364/255 with nearest filtering (6.2% lower). Nearest
+won at all four checkpoints; per-checkpoint MAEs were
+0.659/2.726/3.414/2.658 versus 0.720/3.037/3.449/2.870. This is a visual
+parity result, not a performance claim.
+
+The built Release profile was then checked with the sample-replay validator
+while the global CLI filter remained at its default `bilinear`; the P1 material
+override produced nearest-sampled frames. A fresh exact capture/replay matched
+all 1,907 indexed/palette presentations and consumed 5,061 ModPos reads with
+zero mismatches or overruns. Four aligned P1 sample replays reached each
+checkpoint with zero presentation mismatches and zero fallback frames. Their
+post-change exact/enhanced RGB MAEs were 0.719, 2.599, 3.433, and 2.515/255.
+Visual review confirms the ring texture and red/blue panes retain the authored
+palette treatment and more closely match legacy texel selection. Enhanced
+geometry and subpixel raster coverage still differ from the exact renderer;
+this does not claim pixel identity or complete art approval.
+
+The Release build succeeded. Focused CTest passed 5/5: enhanced renderer unit
+and parallel tests, enhanced P1 scene, Reference assembly P1 scene, and exact
+opt-out. The exact/shipped route therefore remains covered and unchanged by the
+P1 enhanced material rule. Full-suite and broader scene-art gates remain open.
+The current executable SHA-256 is
+`18bda2889ff3fc5e81b57758c0d8c958fbb8da7add616f00605eb40ae67ddd1c`; the exact
+capture/replay raw SHA-256 is
+`6fbc20f0fc38fb445ab71ac611920de581792f681be10e0c384443e43073c238`.
+
+| Checkpoint | Exact P1 | Enhanced P1, nearest material sampler |
+|---|---|---|
+| Reveal `0x0018` | ![Exact P1 nearest parity reveal](lighting-shadow-captures/P1-nearest-exact-0018-2026-12-04.png) | ![Enhanced P1 nearest parity reveal](lighting-shadow-captures/P1-nearest-enhanced-0018-2026-12-04.png) |
+| Head/ring `0x0100` | ![Exact P1 nearest parity head](lighting-shadow-captures/P1-nearest-exact-0100-2026-12-04.png) | ![Enhanced P1 nearest parity head](lighting-shadow-captures/P1-nearest-enhanced-0100-2026-12-04.png) |
+| Ring/panes `0x0200` | ![Exact P1 nearest parity ring](lighting-shadow-captures/P1-nearest-exact-0200-2026-12-04.png) | ![Enhanced P1 nearest parity ring](lighting-shadow-captures/P1-nearest-enhanced-0200-2026-12-04.png) |
+| Post-flash `0x033E` | ![Exact P1 nearest parity post-flash](lighting-shadow-captures/P1-nearest-exact-033E-2026-12-04.png) | ![Enhanced P1 nearest parity post-flash](lighting-shadow-captures/P1-nearest-enhanced-033E-2026-12-04.png) |
+
+Reproduce the exact input with `reference_modpos_read_replay.ps1 -Scene P1
+-CameraSourceReplay`, then run `camera_source_sample_replay.ps1` for the four
+ModPos checkpoints against the generated `capture` directory. The validator's
+`-EnhancedFilterMode nearest|bilinear` parameter supports same-input sampler
+A/B; P1's scene-authored material sampler takes precedence over that inherited
+global filter. Captures used above are retained in
+`port/build/Release/validation/p1-nearest-final/`.
