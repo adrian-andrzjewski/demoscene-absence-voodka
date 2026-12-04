@@ -10,6 +10,7 @@
 - **Earlier P2/P5 full-scene repeat (pre-paired-GGX binary):** On one Ryzen 5 3600, P2 fixed-quality renderer p99 medians were 23.788 ms at four workers and 20.228 ms at eight workers; all six samples missed 16.667 ms. P5 four-worker new-renderer p99 median/max was 16.037/21.460 ms; overall presentation p99 near 42.9 ms was dominated by compatibility presentations. Every run matched same-host exact presentation/audio endpoints with zero gaps, renderer fallbacks, and audio underruns. See §12.140; newer P2 measurements are in §12.149.
 - **Latest current-binary P3 repeat:** Three paired four-worker fixed-quality full-scene runs reached `0x0D3E`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, or underruns. Presentation p99 was 15.103–15.168 ms and lit-renderer p99 was 15.126–15.280 ms on the Ryzen 5 3600. All six p99 values were below 16.667 ms; this qualifies only this P3 profile and CPU. See §12.148.
 - **Latest current-binary P2 repeat:** Three paired six-worker fixed runs all reached `0x0B3F` and matched exact-control presentation/audio endpoints with zero gaps, fallbacks, or underruns; lit-renderer p99 was 19.352–20.887 ms. Three recording-free eight-worker adaptive runs did activate the lighting-rate action and complete the P2/audio window, but presentation p99 was 23.702–26.231 ms. Neither setting meets the 16.667 ms target on this run series; see §12.149.
+- **Latest current-binary P2 pair-mode repeat:** On the Ryzen 5 3600, an alternating four-worker series measured median presentation p99 of 18.966 ms paired and 20.810 ms scalar; every run missed 16.667 ms. The current eight-worker series favored scalar instead (14.435 ms median versus 17.973 ms paired). These worker-dependent results do not support a universal mode switch; see §§12.185–12.186.
 - **Earlier adaptive P2 playback (pre-paired-GGX binary):** Three paired full-scene runs used eight workers, scale 1, and live audio. The adaptive controller activated the lower-lighting-rate action for 368–639 frames per run. New-renderer p99 was 16.378, 16.431, and 17.822 ms, versus 21.924, 19.803, and 15.905 ms for the same-binary fixed-quality runs. Adaptive median p99 was 17.0% lower, but one of three samples still exceeded the 16.667 ms target. All runs reached `0x0B3F`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, and underruns. This is historical one-CPU evidence; the current paired-GGX binary results are in §12.149 and still miss the target. Earlier scale-2 startup comparisons remain in §§12.31 and 12.36.
 - **Latest paired lighting-kernel result:** The allocation-free two-lane SSE2 co-aligned GGX evaluator passes 73,728 scalar-oracle math cases with maximum absolute error `1.42e-14`. It is now integrated behind material/light/feature eligibility gates, preserves byte-identical full-frame RGBA against the scalar P2 fixture at one and four workers, and lowers the paired fixture median at both worker counts. Three profiled full P2 paired/scalar runs show 26.9% lower median worker CPU nanoseconds per shaded sample and 14.1% lower median raster wall nanoseconds per shaded sample. Paced presentation p99 remains noisy and no whole-scene frame-time target is claimed. See §§12.143–12.147.
 - **Latest P2 lighting attribution:** At scale 1 with eight workers on one Release build, the matched unlit P2 run measured presentation p50/p95/p99 of 14.283/14.369/14.417 ms; the camera-source run measured 14.283/14.380/20.902 ms. All 39 over-target lit intervals came from new renderer frames; none came from compatibility presentations. Three follow-up camera-source runs after an exact co-aligned GGX simplification measured p99 20.670–20.824 ms. The repeated 38-triangle hot segment remains the frame-time bottleneck; no 60 Hz p99 claim is made. See §12.32.
@@ -7825,3 +7826,33 @@ capability-gated and its Reference-only mode override for further
 CPU/workload qualification; do not claim a whole-scene speedup. P2's current
 paired default misses the frame-tail target on this host. The DOS and shipped
 exact renderers are unaffected.
+
+### 12.186 Current-binary P2 four-worker pair-mode repeat (2026-12-04)
+
+To separate the eight-worker result from worker-count effects, the same
+Release Reference executable (`e500e1b08dd827628a3477a95185f26bd01e4395aa7a39ef8c15f6fbc1e2f4ef`)
+ran six alternating, timing-only P2 playbacks at four workers. All used
+`camera-source-preview`, fixed quality, scale 1, live audio, and reached the
+pinned `0x0B3F` playback endpoint. Every run reported zero renderer fallbacks
+and zero audio underruns. Presentation timing included compatibility frames;
+this harness did not run an exact-control capture.
+
+| Mode / run | Presentation p50 / p95 / p99 (ms) | Endpoint / fallback / audio result |
+|---|---:|---|
+| Paired 1 | 14.286 / 14.288 / 18.849 | `0x0B3F`; 0 / 0 |
+| Scalar 1 | 14.286 / 14.293 / 20.810 | `0x0B3F`; 0 / 0 |
+| Paired 2 | 14.286 / 14.289 / 18.966 | `0x0B3F`; 0 / 0 |
+| Scalar 2 | 14.285 / 19.534 / 25.322 | `0x0B3F`; 0 / 0 |
+| Paired 3 | 14.286 / 14.287 / 20.096 | `0x0B3F`; 0 / 0 |
+| Scalar 3 | 14.286 / 15.497 / 20.268 | `0x0B3F`; 0 / 0 |
+
+The run medians were 18.966 ms paired and 20.810 ms scalar for presentation
+p99; paired p99 samples ranged 18.849–20.096 ms and scalar samples ranged
+20.268–25.322 ms. All six p99 values missed the 16.667 ms target. This
+four-worker result differs from the eight-worker series in §12.185, where
+scalar's p99 median was lower. It also does not qualify four-worker playback
+or identify a mode that meets the budget. Keep mode selection explicit and
+capability-gated while investigating worker scheduling and collecting other
+CPU/workload results; do not infer a global pair-mode win from this host.
+Per-run capture summaries and timing-only timeline traces are retained under
+`port/build/lighting_p2_4w_{paired,scalar}{,_r2,_r3}_20261204/`.
