@@ -18,6 +18,8 @@ param(
     [string]$LightingProfile = "camera-source-preview",
     [ValidateSet("off", "low", "high")]
     [string]$LightingGtao = "off",
+    [ValidateRange(0.01, 100.0)]
+    [float]$LightingGtaoRadiusMeters = 0.25,
     [switch]$ProfileStages,
     [switch]$RequireScaleReduction,
     [ValidateRange(30, 240)]
@@ -271,6 +273,9 @@ $arguments = @(
 )
 if ($LightingGtao -ne "off") {
     $arguments += "--lighting-gtao=$LightingGtao"
+    $radiusToken = $LightingGtaoRadiusMeters.ToString(
+        "R", [System.Globalization.CultureInfo]::InvariantCulture)
+    $arguments += "--lighting-gtao-radius-meters=$radiusToken"
 }
 if ($ProfileStages) {
     $arguments += "--profile", $OutputDirectory
@@ -312,10 +317,15 @@ if ($logText -notmatch ("\[lighting\] pair_mode={0}" -f
         [Regex]::Escape($LightingPairMode))) {
     throw "The requested lighting pair mode was not selected"
 }
-if ($LightingGtao -ne "off" -and
-    $logText -notmatch ("\[lighting\] gtao={0} samples=" -f
-        [Regex]::Escape($LightingGtao))) {
-    throw "The requested GTAO quality was not selected"
+if ($LightingGtao -ne "off") {
+    $expectedGtaoRadiusLog = $LightingGtaoRadiusMeters.ToString(
+        "F3", [System.Globalization.CultureInfo]::InvariantCulture)
+    $expectedGtaoLogPattern = "\[lighting\] gtao={0} samples=\d+ radius_m={1} " -f `
+        [Regex]::Escape($LightingGtao),
+        [Regex]::Escape($expectedGtaoRadiusLog)
+    if ($logText -notmatch $expectedGtaoLogPattern) {
+        throw "The requested GTAO profile was not selected at $expectedGtaoRadiusLog m"
+    }
 }
 if ($logText -notmatch '\[render\] enhanced presentation routes geometry=([0-9]+) compatibility=([0-9]+) fallback=([0-9]+)') {
     throw "Enhanced presentation route counters are missing"
@@ -547,6 +557,7 @@ $summary = [ordered]@{
     lighting_profile = $LightingProfile
     lighting_pair_mode = $LightingPairMode
     lighting_gtao = $LightingGtao
+    lighting_gtao_radius_m = $LightingGtaoRadiusMeters
     playback = "live-paced-audio-enabled"
     selected_quality = $Quality
     selected_scale = $Scale

@@ -20,6 +20,10 @@ param(
     [string]$EnhancedFilterMode = "bilinear",
     [ValidateSet("disabled", "camera-source-preview", "camera-source-legacy-p1-preview")]
     [string]$LightingProfile = "camera-source-preview",
+    [ValidateSet("off", "low", "high")]
+    [string]$LightingGtao = "off",
+    [ValidateRange(0.01, 100.0)]
+    [float]$LightingGtaoRadiusMeters = 0.25,
     [ValidateSet("paired", "scalar")]
     [string]$LightingPairMode = "paired",
     [ValidateRange(1, 8)]
@@ -44,6 +48,13 @@ $ExactCaptureDirectory = (Resolve-Path -LiteralPath $ExactCaptureDirectory).Path
 if ($LightingProfile -in @("camera-source-preview", "camera-source-legacy-p1-preview") -and
     $EnhancedInputMode -ne "camera") {
     throw "camera-source-preview requires camera-space scene input"
+}
+if ($LightingGtao -ne "off" -and $LightingProfile -eq "disabled") {
+    throw "GTAO requires an enabled lighting profile"
+}
+if ($LightingGtao -ne "off" -and $Scene -eq "P1" -and
+    $LightingProfile -eq "camera-source-legacy-p1-preview") {
+    throw "P1's legacy-palette profile does not run GTAO"
 }
 
 $sceneId = [int]$Scene.Substring(1)
@@ -161,6 +172,12 @@ if ($EnhancedTransformMode -ne "automatic") {
 if ($LightingProfile -ne "disabled") {
     $arguments += "--lighting-pair-mode=$LightingPairMode"
 }
+if ($LightingGtao -ne "off") {
+    $arguments += "--lighting-gtao=$LightingGtao"
+    $radiusToken = $LightingGtaoRadiusMeters.ToString(
+        "R", [System.Globalization.CultureInfo]::InvariantCulture)
+    $arguments += "--lighting-gtao-radius-meters=$radiusToken"
+}
 $argumentLine = ($arguments | ForEach-Object {
     ConvertTo-WindowsArgumentLine ([string]$_)
 }) -join " "
@@ -195,6 +212,16 @@ if ($LightingProfile -eq "camera-source-preview" -and
 if ($LightingProfile -eq "camera-source-legacy-p1-preview" -and
     $logText -notmatch '\[lighting\] profile=camera-source-legacy-p1-preview P1=legacy-palette P2/P3/P4/P5/P8=camera-source') {
     throw "$Scene sample did not select the P1 legacy-look camera-source profile"
+}
+if ($LightingGtao -ne "off") {
+    $expectedGtaoRadiusLog = $LightingGtaoRadiusMeters.ToString(
+        "F3", [System.Globalization.CultureInfo]::InvariantCulture)
+    $expectedGtaoLogPattern = "\[lighting\] gtao={0} samples=\d+ radius_m={1} " -f `
+        [regex]::Escape($LightingGtao),
+        [regex]::Escape($expectedGtaoRadiusLog)
+    if ($logText -notmatch $expectedGtaoLogPattern) {
+        throw "$Scene sample did not select GTAO profile $LightingGtao at $expectedGtaoRadiusLog m"
+    }
 }
 if ($LightingProfile -ne "disabled" -and
     $logText -notmatch ("\[lighting\] pair_mode={0}" -f
@@ -374,6 +401,8 @@ $summary = [ordered]@{
     } else { "scene-aware (P1/P8 legacy; P3/P4 floating; P2/P5 independent)" }
     enhanced_filter = $EnhancedFilterMode
     lighting_profile = $LightingProfile
+    lighting_gtao = $LightingGtao
+    lighting_gtao_radius_m = $LightingGtaoRadiusMeters
     lighting_pair_mode = if ($LightingProfile -eq "disabled") {
         "not-applicable"
     } else { $LightingPairMode }

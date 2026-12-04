@@ -19,6 +19,7 @@
 - **Latest P2 attribute-work measurement:** The camera-source pixel path now skips tangent and UV interpolation when no bound surface or occlusion map consumes those attributes. Across three before/after full P2 runs at scale 1 and eight workers, median-of-run aggregate material-worker p95/p99 fell from 38.331/44.007 ms to 36.339/40.078 ms. Presentation p99 stayed effectively unchanged at 20.723/20.721 ms, above the 16.667 ms target. See §12.33; no whole-frame performance claim is made.
 - **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5/P8, and paired exact/profile replays for P1/P3/P8 on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, full-phase art review, or endpoint-audible qualification.
 - **Latest selected-scene look-parity results:** P1 defaults to its classic integer transform and retains its palette-authored materials, nearest texture sampling, and ordered red/blue pane spans. P8 defaults to its classic integer transform and uses neutral camera-source ambient fill to preserve its authored gray metal. On a matched P8 trace at `0x240C`, the scene-aware transform reduced RGB MAE from 12.82/255 to 11.78/255 versus explicit floating transform (8.1% lower overall; 20.2% lower in the ring ROI). P1's four-checkpoint same-trace A/B reduced MAE from 2.333 to 1.130/255 (51.5%). Four P1 live runs and the final current-binary P8 live run matched same-host exact-control audio terminals with zero fallbacks/underruns; P8 presentation p99 was 14.514 ms on one Ryzen 5 3600. P3/P4 retain floating transforms. See §§12.191–12.194.
+- **P5 GTAO scale diagnostic:** A bounded `--lighting-gtao-radius-meters` control now tunes the existing opt-in GTAO radius from 0.01 to 100 m; it does not change the default 0.25 m or enable GTAO. On the same current P5 trace at `0x1A00`, low GTAO at 0.25 m changed 1,222 pixels by at most one channel value and left exact-image MAE effectively unchanged (16.2172 vs 16.2171/255). A 50 m radius raised MAE to 16.2656/255. Keep GTAO off for P5 legacy-look matching until a radius and sample policy demonstrates repeatable visual benefit and acceptable timing. See §12.196.
 - **Latest P5 look-parity check:** The P5-only enhanced camera-light energy is reduced eightfold; same-trace active, mirror, water/ring, and gold-exit checkpoints are captured at `0x1620`, `0x1900`, `0x1A00`, and `0x1B3F` (§12.195). The gold focal surface now retains its authored ochre tone, but full-frame parity and scene-art approval remain open.
 - **Latest camera-source determinism:** Fixed P2/P5 replays using the unified camera-source profile produced identical CPU RGBA and indexed-stream hashes across 1, 4, and automatic worker selections, with zero fallbacks or audio underruns. See §12.34.
 - **Latest current-build scene playback:** One full live, audio-enabled run of every supported lit scene used the same Release binary and four workers. All six reached their pinned endpoint or the paired exact-control endpoint with zero renderer fallbacks and audio underruns. P2's and P5's interval breakdowns show different tail sources; no 60 Hz qualification is claimed. See §12.35.
@@ -8317,3 +8318,34 @@ change or qualify consistent 60 Hz playback. Full P5 art review, representative
 CPU qualification, and endpoint-audible synchronization remain open. Source
 captures and benchmark logs are under
 `port/build/voodka-p5-look-parity-20261204-tuned-retry/`.
+
+### 12.196 P5 GTAO scene-scale diagnostic (2026-12-04)
+
+The enhanced Reference executable and same-trace validation harness now accept
+`--lighting-gtao-radius-meters` / `-LightingGtaoRadiusMeters`, bounded to
+0.01–100 m. The override is valid only when GTAO is explicitly set to `low` or
+`high`; it defaults to 0.25 m and does not change the exact renderer. The
+profile scales depth bias below the chosen radius so the lower bound remains
+well-formed. The harness records the selected radius in its replay summary.
+
+The current Release executable (`17c919aee1df6971a6f0ae2a7ab7a161aee1f31aa03394b1d725d10981f81827`)
+captured and replayed the full P5 exact input with 3,423/3,423 presentations,
+7,409/7,409 ModPos-read events, zero mismatches/overruns, and identical raw
+capture/replay hashes. Same-trace four-worker camera-source samples then
+replayed through `0x1A00` with 2,549/2,549 aligned presentations and zero
+fallbacks for GTAO off, low at 0.25 m, and low at 50 m. The terminal requested
+sample was captured as an active renderer frame in all three runs.
+
+At `0x1A00`, default 0.25 m GTAO changed 1,222 pixels against the no-GTAO image
+by at most one channel value (mean absolute delta 0.00654/255); exact-image MAE
+was 16.21723/255 with GTAO and 16.21708/255 without. At 50 m, 8,472 pixels
+changed by at most four channel values (mean delta 0.07446/255), and exact-image
+MAE increased to 16.26556/255. Neither tested radius provided a visible
+legacy-match improvement. Keep GTAO off for P5 look alignment; retain the
+radius override as a diagnostic control for future scene-scale evaluation.
+
+This is one camera angle and one P5 phase, not full-scene visual approval.
+No GTAO frame-time benchmark was made, so no performance claim is made. Scene
+art approval, broader radius/sample tuning, and target-CPU p95/p99 qualification
+remain open. Inputs and summaries are under
+`port/build/voodka-p5-gtao-final-20261204/`.

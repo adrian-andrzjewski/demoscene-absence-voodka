@@ -14,6 +14,8 @@ param(
     [string]$PresentedWhitePaletteReadbackModPos,
     [ValidateSet("off", "low", "high")]
     [string]$LightingGtao = "off",
+    [ValidateRange(0.01, 100.0)]
+    [float]$LightingGtaoRadiusMeters = 0.25,
     [ValidateRange(1, 8)]
     [int]$Workers = 4,
     [ValidateRange(60, 600)]
@@ -475,6 +477,9 @@ if ($CameraSourceReplay) {
     ) + $paletteTransitionArguments + $presentedReadbackArguments
     if ($LightingGtao -ne "off") {
         $cameraSourceArguments += "--lighting-gtao=$LightingGtao"
+        $radiusToken = $LightingGtaoRadiusMeters.ToString(
+            "R", [System.Globalization.CultureInfo]::InvariantCulture)
+        $cameraSourceArguments += "--lighting-gtao-radius-meters=$radiusToken"
     }
     $cameraSourceArguments += $whitePaletteReadbackArguments
     $cameraSourceLog = Invoke-ReferenceCapture $cameraSourceDirectory `
@@ -586,10 +591,15 @@ if ($CameraSourceReplay) {
         $cameraSourceLog -notmatch '\[lighting\] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point') {
         throw "$Scene aligned replay did not select the enhanced camera-source profile"
     }
-    if ($LightingGtao -ne "off" -and
-        $cameraSourceLog -notmatch ("\[lighting\] gtao={0} samples=" -f
-            [Regex]::Escape($LightingGtao))) {
-        throw "$Scene aligned replay did not select GTAO quality $LightingGtao"
+    if ($LightingGtao -ne "off") {
+        $expectedGtaoRadiusLog = $LightingGtaoRadiusMeters.ToString(
+            "F3", [System.Globalization.CultureInfo]::InvariantCulture)
+        $expectedGtaoLogPattern = "\[lighting\] gtao={0} samples=\d+ radius_m={1} " -f `
+            [Regex]::Escape($LightingGtao),
+            [Regex]::Escape($expectedGtaoRadiusLog)
+        if ($cameraSourceLog -notmatch $expectedGtaoLogPattern) {
+            throw "$Scene aligned replay did not select GTAO quality $LightingGtao at $expectedGtaoRadiusLog m"
+        }
     }
     if ($cameraSourceLog -notmatch '\[timeline\] ModPos read replay consumed=([0-9]+) expected=([0-9]+) overruns=([0-9]+) valid=1') {
         throw "$Scene camera-source replay did not consume the captured ModPos read trace exactly"
@@ -881,6 +891,7 @@ if ($CameraSourceReplay) {
         renderer = "enhanced"
         lighting_profile = "camera-source-preview"
         lighting_gtao = $LightingGtao
+        lighting_gtao_radius_m = $LightingGtaoRadiusMeters
         worker_count = $Workers
         exact_presentations = $captureRows.Count
         camera_source_presentations = $cameraRows.Count

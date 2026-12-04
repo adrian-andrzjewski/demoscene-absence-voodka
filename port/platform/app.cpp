@@ -27,6 +27,7 @@
 #include <cstdlib>
 
 #if defined(VOODKA_REFERENCE_BUILD)
+#include <cmath>
 #include <limits>
 #include <string>
 #include <vector>
@@ -65,6 +66,7 @@ constexpr uint32_t kAdaptiveQualityOverloadThresholdPpm = 1'100'000;
 constexpr uint32_t kAdaptiveQualityRecoveryThresholdPpm = 800'000;
 constexpr uint32_t kAdaptiveQualityRatioScalePpm = 1'000'000;
 constexpr float kCameraSourceGtaoRadiusMeters = 0.25f;
+constexpr float kGtaoBiasRadiusFraction = 0.5f;
 constexpr float kCameraSourceGtaoIntensity = 1.0f;
 constexpr float kCameraSourceGtaoBiasMeters = 0.02f;
 constexpr float kCameraSourceGtaoDepthSigmaMeters = 0.1f;
@@ -303,6 +305,23 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             value = static_cast<uint32_t>(parsed);
             return true;
         };
+        auto parseRendererFloat = [&](const char* flag, float fallback,
+                                      float minimum, float maximum,
+                                      float& value) {
+            const std::string token = optionValue(flag);
+            if (token.empty()) {
+                value = fallback;
+                return true;
+            }
+            char* end = nullptr;
+            const float parsed = std::strtof(token.c_str(), &end);
+            if (end == token.c_str() || *end != '\0' ||
+                !std::isfinite(parsed) || parsed < minimum ||
+                parsed > maximum)
+                return false;
+            value = parsed;
+            return true;
+        };
         const std::string recordFromToken = optionValue("--record-from-modpos");
         const std::string recordThroughToken = optionValue("--record-through-modpos");
         if (!recordFromToken.empty() || !recordThroughToken.empty()) {
@@ -399,6 +418,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             optionValue("--lighting-profile");
         const std::string lightingGtaoOption =
             optionValue("--lighting-gtao");
+        const std::string lightingGtaoRadiusOption =
+            optionValue("--lighting-gtao-radius-meters");
         const std::string lightingPairModeOption =
             optionValue("--lighting-pair-mode");
         const std::string enhancedQualityOption =
@@ -431,6 +452,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                 vk::logPrint("[lighting] --lighting-profile requires --renderer enhanced; exact output remains selected\n");
             if (!lightingGtaoOption.empty())
                 vk::logPrint("[lighting] --lighting-gtao requires --renderer enhanced; exact output remains selected\n");
+            if (!lightingGtaoRadiusOption.empty())
+                vk::logPrint("[lighting] --lighting-gtao-radius-meters requires --renderer enhanced; exact output remains selected\n");
             if (!lightingPairModeOption.empty())
                 vk::logPrint("[lighting] --lighting-pair-mode requires --renderer enhanced; exact output remains selected\n");
             if (!enhancedQualityOption.empty())
@@ -469,7 +492,18 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             const bool lightingGtaoEnabled =
                 lightingGtaoOption == "low" ||
                 lightingGtaoOption == "high";
+            float lightingGtaoRadiusMeters =
+                kCameraSourceGtaoRadiusMeters;
             bool valid = enhancedQualityValid && lightingGtaoValid;
+            if (!lightingGtaoRadiusOption.empty() &&
+                (!lightingGtaoEnabled ||
+                 !parseRendererFloat(
+                     "--lighting-gtao-radius-meters",
+                     kCameraSourceGtaoRadiusMeters,
+                     VK_ENHANCED_LIGHTING_GTAO_MIN_RADIUS_M,
+                     VK_ENHANCED_LIGHTING_GTAO_MAX_RADIUS_M,
+                     lightingGtaoRadiusMeters)))
+                valid = false;
             if (!enhancedTileBatchOption.empty()) {
                 uint32_t tileBatch = 0;
                 const bool validTileBatch = parseRendererNumber(
@@ -710,9 +744,16 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                     ? VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_32
                     : lightingGtaoEnabled
                         ? VK_ENHANCED_LIGHTING_GTAO_SAMPLE_COUNT_16 : 0u,
-                lightingGtaoEnabled ? kCameraSourceGtaoRadiusMeters : 0.0f,
+                lightingGtaoEnabled ? lightingGtaoRadiusMeters : 0.0f,
                 lightingGtaoEnabled ? kCameraSourceGtaoIntensity : 0.0f,
-                lightingGtaoEnabled ? kCameraSourceGtaoBiasMeters : 0.0f,
+                lightingGtaoEnabled
+                    ? (kCameraSourceGtaoBiasMeters <
+                               lightingGtaoRadiusMeters *
+                                   kGtaoBiasRadiusFraction
+                           ? kCameraSourceGtaoBiasMeters
+                           : lightingGtaoRadiusMeters *
+                                 kGtaoBiasRadiusFraction)
+                    : 0.0f,
                 lightingGtaoEnabled ? kCameraSourceGtaoDepthSigmaMeters : 0.0f,
                 lightingGtaoEnabled ? kCameraSourceGtaoNormalPower : 0.0f,
                 {0, 0, 0}};
