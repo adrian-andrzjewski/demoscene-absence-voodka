@@ -41,7 +41,10 @@ constexpr std::array<float, 3> kP5CameraLightColorLinear{1.0f, 0.9f, 0.74f};
  * 1996 demo has no authored radiometry, exposure, or world-space sun record. */
 constexpr float kCameraLightSourceRadiusMeters = 1.0f;
 constexpr float kP2CameraLightIntensityWattsPerSteradian = 4.0f;
-constexpr float kP5CameraLightIntensityWattsPerSteradian = 8388608.0f;
+/* P5's legacy indexed palette is already brightly authored. Keep the
+ * camera-source preview restrained so it adds surface form without lifting
+ * its gold and warm stone materials toward pale yellow. */
+constexpr float kP5CameraLightIntensityWattsPerSteradian = 1048576.0f;
 constexpr float kWorldCameraLightRangeMeters = static_cast<float>(
     sceneGeometry::kVoodkaFarDepth /
     VK_ENHANCED_VR_WORLD_SOURCE_UNITS_PER_METER);

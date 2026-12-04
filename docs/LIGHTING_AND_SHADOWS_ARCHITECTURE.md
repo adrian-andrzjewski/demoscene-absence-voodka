@@ -8259,3 +8259,46 @@ approval, historical playback parity, endpoint-audible synchronization, and
 target-class qualification remain open. Current captures and summaries are under
 `port/build/voodka-look-parity-p8-final-20261204/` and
 `port/build/voodka-look-parity-p8-live-final-20261204/`.
+
+### 12.195 P5 camera-light look alignment (2026-12-04)
+
+The enhanced P5 camera-point preview lifted the legacy gold surface toward
+pale yellow. The P5-only preview intensity is now 1,048,576 W/sr (one eighth
+of its previous 8,388,608 W/sr); P2 and the camera-geometry scene profiles are
+unchanged. This remains an opt-in enhanced/reference lighting profile. The
+indexed exact renderer and its authored palette path were not edited.
+
+A same-binary exact capture and event replay covered P5 through `0x1B40`:
+3,423 presentations and 7,406 ModPos reads matched byte-for-byte, with zero
+replay overruns. The enhanced camera-source sample through `0x1B3F` aligned
+3,417 presentations with no presentation or palette mismatches, no renderer
+fallbacks, and active depth-tested frames. Against the aligned exact frame at
+`0x1B3F`, the tuned image measured 11.36/255 global RGB MAE. On a gold-surface
+sample, the mean RGB moved from `[45.53, 33.77, 8.26]` unlit to
+`[61.05, 46.89, 8.81]` with lighting, close to exact `[63.18, 47.30, 9.04]`.
+The captured enhanced image preserves a visible gold highlight and darker
+surface relief without the previous pale wash:
+
+| Exact P5 at `0x1B3F` | Enhanced P5 at `0x1B3F`, tuned camera light |
+|---|---|
+| ![Exact P5 at 0x1B3F](lighting-shadow-captures/P5-parity-exact-1B3F-2026-12-04.png) | ![Enhanced P5 at 0x1B3F with tuned camera light](lighting-shadow-captures/P5-parity-enhanced-1B3F-2026-12-04.png) |
+
+This is a look-alignment improvement on the gold focal surface, not full-frame
+pixel parity: the unlit sample's global MAE was 9.40/255 versus 11.36/255 for
+the lit sample, and the water, lighting response, and some texture detail
+still differ from the indexed renderer. The separate captures previously used
+to identify the brighter wash had different exact geometry states, so their
+global MAE values are not used as a before/after claim.
+
+Release CTest passed 19/19 focused tests, including enhanced renderer and
+lighting math/contract suites, P5 bounds and mirror-sequence tests, enhanced
+P5 scene and exit playback, Reference P5 playback, and exact opt-out. A
+three-run, four-worker P5 camera-light diagnostic produced 222 presentations
+per run, zero renderer fallbacks, and zero audio underruns. Median-of-run
+presentation p50/p95/p99 was 11.256/14.536/17.081 ms; renderer-stage p95/p99
+was 12.495/13.787 ms on the Ryzen 5 3600. Presentation p99 exceeded 16.667 ms
+in two of three runs. This profile-only sample does not establish a performance
+change or qualify consistent 60 Hz playback. Full P5 art review, representative
+CPU qualification, and endpoint-audible synchronization remain open. Source
+captures and benchmark logs are under
+`port/build/voodka-p5-look-parity-20261204-tuned-retry/`.
