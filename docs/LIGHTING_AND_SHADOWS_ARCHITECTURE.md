@@ -19,6 +19,7 @@
 - **Latest P2 attribute-work measurement:** The camera-source pixel path now skips tangent and UV interpolation when no bound surface or occlusion map consumes those attributes. Across three before/after full P2 runs at scale 1 and eight workers, median-of-run aggregate material-worker p95/p99 fell from 38.331/44.007 ms to 36.339/40.078 ms. Presentation p99 stayed effectively unchanged at 20.723/20.721 ms, above the 16.667 ms target. See §12.33; no whole-frame performance claim is made.
 - **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5/P8, and paired exact/profile replays for P1/P3/P8 on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, full-phase art review, or endpoint-audible qualification.
 - **Latest selected-scene look-parity results:** P1 defaults to its classic integer transform and retains its palette-authored materials, nearest texture sampling, and ordered red/blue pane spans. P8 defaults to its classic integer transform and uses neutral camera-source ambient fill to preserve its authored gray metal. On a matched P8 trace at `0x240C`, the scene-aware transform reduced RGB MAE from 12.82/255 to 11.78/255 versus explicit floating transform (8.1% lower overall; 20.2% lower in the ring ROI). P1's four-checkpoint same-trace A/B reduced MAE from 2.333 to 1.130/255 (51.5%). Four P1 live runs and the final current-binary P8 live run matched same-host exact-control audio terminals with zero fallbacks/underruns; P8 presentation p99 was 14.514 ms on one Ryzen 5 3600. P3/P4 retain floating transforms. See §§12.191–12.194.
+- **Latest P5 look-parity check:** The P5-only enhanced camera-light energy is reduced eightfold; same-trace active, mirror, water/ring, and gold-exit checkpoints are captured at `0x1620`, `0x1900`, `0x1A00`, and `0x1B3F` (§12.195). The gold focal surface now retains its authored ochre tone, but full-frame parity and scene-art approval remain open.
 - **Latest camera-source determinism:** Fixed P2/P5 replays using the unified camera-source profile produced identical CPU RGBA and indexed-stream hashes across 1, 4, and automatic worker selections, with zero fallbacks or audio underruns. See §12.34.
 - **Latest current-build scene playback:** One full live, audio-enabled run of every supported lit scene used the same Release binary and four workers. All six reached their pinned endpoint or the paired exact-control endpoint with zero renderer fallbacks and audio underruns. P2's and P5's interval breakdowns show different tail sources; no 60 Hz qualification is claimed. See §12.35.
 - **Latest point/spot hot-path work:** The enhanced renderer now computes local light direction, distance, and inverse-square attenuation in one fused call. Three paired 500,000-sample runs on the Ryzen 5 3600 measured a 6.8–7.6% median kernel reduction against the prior two-call path. Deterministic P2/P5 replays matched prior CPU RGBA and indexed hashes across 1, 4, and 8 workers. Current-build full live runs covered all six lit scenes; each reached its pinned or same-host exact-control endpoint with zero renderer fallbacks and audio underruns. In three repeated P2 runs, new-renderer p99 was 20.355–21.452 ms; three P5 scene-wide p99 values were 42.919–42.928 ms, dominated by compatibility intervals. See §12.36; no whole-scene improvement is claimed.
@@ -8282,6 +8283,20 @@ surface relief without the previous pale wash:
 | Exact P5 at `0x1B3F` | Enhanced P5 at `0x1B3F`, tuned camera light |
 |---|---|
 | ![Exact P5 at 0x1B3F](lighting-shadow-captures/P5-parity-exact-1B3F-2026-12-04.png) | ![Enhanced P5 at 0x1B3F with tuned camera light](lighting-shadow-captures/P5-parity-enhanced-1B3F-2026-12-04.png) |
+
+The same exact trace was also sampled at earlier P5 phases. All replays had
+zero presentation/palette mismatches, zero renderer fallbacks, and active
+depth-tested frames. Each captured the final presentation at its requested
+ModPos; the varying prefix lengths are shown with full-frame RGB MAE for
+context. Because the phases contain different imagery, these MAE values are
+not directly comparable across rows.
+
+| Checkpoint | Exact P5 | Enhanced P5, tuned camera light | RGB MAE |
+|---|---|---|---:|
+| `0x1620`, active torus | ![Exact P5 active torus at 0x1620](lighting-shadow-captures/P5-parity-exact-1620-2026-12-04.png) | ![Enhanced P5 active torus at 0x1620](lighting-shadow-captures/P5-parity-enhanced-1620-2026-12-04.png) | 8.981/255 |
+| `0x1900`, mirror | ![Exact P5 mirror at 0x1900](lighting-shadow-captures/P5-parity-exact-1900-2026-12-04.png) | ![Enhanced P5 mirror at 0x1900](lighting-shadow-captures/P5-parity-enhanced-1900-2026-12-04.png) | 10.098/255 |
+| `0x1A00`, water/ring | ![Exact P5 water and ring at 0x1A00](lighting-shadow-captures/P5-parity-exact-1A00-2026-12-04.png) | ![Enhanced P5 water and ring at 0x1A00](lighting-shadow-captures/P5-parity-enhanced-1A00-2026-12-04.png) | 16.218/255 |
+| `0x1B3F`, gold exit | ![Exact P5 gold exit at 0x1B3F](lighting-shadow-captures/P5-parity-exact-1B3F-2026-12-04.png) | ![Enhanced P5 gold exit at 0x1B3F](lighting-shadow-captures/P5-parity-enhanced-1B3F-2026-12-04.png) | 11.359/255 |
 
 This is a look-alignment improvement on the gold focal surface, not full-frame
 pixel parity: the unlit sample's global MAE was 9.40/255 versus 11.36/255 for
