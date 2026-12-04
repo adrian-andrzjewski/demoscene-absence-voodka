@@ -7795,26 +7795,33 @@ The paired GGX Reference executable
 (`VOODKA_REFERENCE.exe`, SHA-256
 `e500e1b08dd827628a3477a95185f26bd01e4395aa7a39ef8c15f6fbc1e2f4ef`) was
 measured in alternating, unprofiled, audio-enabled runs on the Ryzen 5 3600.
-All runs used scale 1, fixed quality, eight workers for P2 and four for P3.
-Each P3 run also used a same-host exact control. The P2 timing validator now
+All runs used scale 1 and fixed quality: eight workers for P2 and four for
+P3/P5. P3/P5 runs used a same-host exact control. The P2 timing validator now
 accepts the new default profile startup log and still validates explicit
 `camera-source-preview` selection; both branches completed a current live P2
 run without fallback or audio underrun.
 
-| Scene/mode | Presentation p99 per run (ms) | Median (ms) | Endpoint/fallback/audio result |
-|---|---:|---:|---|
-| P2 paired, 8 workers | 18.544, 17.883, 17.973 | 17.973 | All reached `0x0B3F`; zero fallback presentations and audio underruns. |
-| P2 scalar, 8 workers | 14.423, 14.618, 14.435 | 14.435 | All reached `0x0B3F`; zero fallback presentations and audio underruns. |
-| P3 paired, 4 workers | 15.107, 15.199, 15.001 | 15.107 | All matched exact-control presentation/audio endpoints through `0x0D3E`; zero fallback and underruns. |
-| P3 scalar, 4 workers | 31.587, 15.171, 15.228 | 15.228 | All matched exact-control presentation/audio endpoints through `0x0D3E`; zero fallback and underruns. |
+| Scene/mode | Interval set | p99 per run (ms) | Median (ms) | Endpoint/fallback/audio result |
+|---|---|---:|---:|---|
+| P2 paired, 8 workers | Presentation | 18.544, 17.883, 17.973 | 17.973 | All reached `0x0B3F`; zero fallback presentations and audio underruns. |
+| P2 scalar, 8 workers | Presentation | 14.423, 14.618, 14.435 | 14.435 | All reached `0x0B3F`; zero fallback presentations and audio underruns. |
+| P5 paired, 4 workers | New-renderer frames | 14.512, 14.493, 18.660 | 14.512 | All matched exact-control presentation/audio endpoints through `0x1B3F`; zero fallback and underruns. |
+| P5 scalar, 4 workers | New-renderer frames | 15.422, 16.309, 15.848 | 15.848 | All matched exact-control presentation/audio endpoints through `0x1B3F`; zero fallback and underruns. |
 
 P2's paired median p99 exceeded the scalar median by 3.538 ms (24.5%) and all
 paired samples missed the 16.667 ms target, while the three scalar samples
-were below it. On P3 the paired and scalar medians were close, but scalar had
-one 31.587 ms presentation p99 outlier. This repeat does not justify a global
-scalar dispatch change or a scene-specific override: results cover one CPU,
-and P3's scalar tail is inconsistent. Keep the paired kernel capability-gated
-and its Reference-only mode override for further CPU/workload qualification;
-do not claim a whole-scene speedup. This does, however, confirm that P2's
-current paired default does not meet the frame-tail target on the tested host.
-The DOS and shipped exact renderers are unaffected.
+were below it. P5's paired new-renderer p99 median was 1.336 ms lower than
+scalar's, but one paired run reached 18.660 ms. P5's overall presentation p99
+remained about 42.9 ms in both modes because 793–796 of roughly 3,420
+presentations had no new-renderer interval; compatibility presentations
+dominated that tail. P3 was also run in both modes, but its indexed screen-roll
+history makes paired GGX ineligible, so those timings are not evidence about the
+paired kernel.
+
+These results do not justify a global scalar dispatch change or a
+scene-specific override: P2 and P5 move in opposite directions, P5 has one
+paired outlier, and only one CPU was tested. Keep the paired kernel
+capability-gated and its Reference-only mode override for further
+CPU/workload qualification; do not claim a whole-scene speedup. P2's current
+paired default misses the frame-tail target on this host. The DOS and shipped
+exact renderers are unaffected.
