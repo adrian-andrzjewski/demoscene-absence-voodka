@@ -7752,9 +7752,15 @@ of 3.52/255 overall, 3.95/255 in the ring ROI,
 and 3.27/255 across the pane ROIs at `0x0200`; at `0x033E`, overall MAE is
 2.86/255 and the ring/post-flash ROI is 2.62/255. These are close image
 comparisons, not exact pixel equality or human art approval. The sample replay
-had zero route fallback and sequence mismatch. Full live playback confirms
-timeline/audio continuity through the P1 endpoint; endpoint-audible sync and
-cross-CPU timing remain open.
+had zero route fallback and sequence mismatch. The current-binary full P1
+prefix replay aligned 1,878/1,878 exact-control presentations through the final
+P1 presentation at `0x033E`, consuming 5,027/5,064 ModPos reads with zero
+overruns, sequence mismatches, or fallback frames. All 1,878 aligned palette
+hashes matched the exact control; 1,862 indexed-frame hashes differed, as
+expected from the enhanced geometry rasterizer. This confirms palette stability
+through the full P1 scene prefix without claiming pixel-identical geometry.
+Full live playback confirms timeline/audio continuity through the P1 endpoint;
+endpoint-audible sync and cross-CPU timing remain open.
 
 | Exact P1 reveal at `0x0018` | Enhanced default P1 reveal at `0x0018` |
 |---|---|
