@@ -8182,9 +8182,15 @@ measured:
 | 4 | 14.243 ms | 14.821 ms | 15.218 ms | 15.276 ms | No; startup ModPos differed |
 | Median | 14.245 ms | 14.813 ms | 15.171 ms | 15.245 ms | 3/4 |
 
-All four presentation p99 samples were below 16.667 ms on the Ryzen 5 3600;
-this is a P1 single-host qualification only, not a representative-CPU or
-whole-demo performance claim. Matching audio terminal positions do not prove
-endpoint-audible synchronization. Whole-demo playback, target-class timing,
-and final scene-art sign-off remain open. Captures are under
-`port/build/Release/validation/p1-scene-aware-live-{current,repeat-02,repeat-03,repeat-04}/`.
+All four presentation p99 samples were below 16.667 ms on the Ryzen 5 3600.
+Additional single-run worker-count diagnostics also reached the endpoint with
+matching exact-control audio terminals, zero underruns, and zero fallbacks:
+one worker measured presentation/new-renderer p99 of 16.145/16.321 ms, and
+eight workers measured 15.003/15.045 ms. These are one run per worker count;
+the one-worker result is close to the 16.667 ms ceiling, and the measurements
+do not establish repeatable scaling. This is a P1 single-host qualification
+only, not a representative-CPU or whole-demo performance claim. Matching audio
+terminal positions do not prove endpoint-audible synchronization. Whole-demo
+playback, target-class timing, and final scene-art sign-off remain open.
+Captures are under
+`port/build/Release/validation/p1-scene-aware-live-{current,repeat-02,repeat-03,repeat-04,w1,w8}/`.
