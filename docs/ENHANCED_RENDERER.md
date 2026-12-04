@@ -95,13 +95,17 @@ The profile selects the linear-light path and RGBA output. It assigns a
 dielectric metallic-roughness material to P2 world texture slots 1–4
 (roughness 0.76, IOR 1.5), cool ambient fill, and a warm dynamic point source
 at the active frame camera position. The current world profile uses 2 W/m²
-ambient irradiance, 4 W/sr point intensity, a 1 m attenuation radius, and a
-smooth range equal to the camera far plane (16,384 m under the current P2 depth
-policy). Six earlier full-scene runs used a 96 m range; those timings do not
-qualify this range. The current three-repeat, four-worker bounded benchmark
-measured median QPC p50/p95/p99 intervals of 10.994/12.233/15.306 ms on a
-Ryzen 5 3600. The live P2 run reached the pinned `0x0B3F` endpoint, with zero
-fallbacks and audio underruns; its presentation interval p99 was 14.836 ms.
+ambient irradiance, 1,048,576 W/sr point intensity, a 1 m attenuation radius,
+and a smooth range equal to the camera far plane (16,384 m under the current P2
+depth policy). A matched-trace calibration found 4 and 32 W/sr produced a
+negligible endpoint response, while 8,388,608 W/sr over-brightened
+the cave. The selected value lowered RGB MAE at both `0x0900` and `0x0B3F`;
+see [the calibration record](LIGHTING_AND_SHADOWS_ARCHITECTURE.md#12201-p2-camera-light-intensity-calibration-and-live-playback-2026-12-04).
+A current eight-worker live run reached `0x0B3F`, matched exact-control
+presentation/audio endpoints, and had zero fallbacks or audio underruns; its
+new-renderer p99 was 19.965 ms, above the 16.667 ms target. The earlier
+three-repeat bounded benchmark at 4 W/sr measured median QPC p50/p95/p99
+intervals of 10.994/12.233/15.306 ms and does not qualify the current value.
 Visual sign-off and cross-CPU performance qualification remain open. The light follows camera
 translation; the current camera contract has no orientation basis, so the
 emitter is omnidirectional. Shadows are disabled for this light: an opaque
@@ -259,7 +263,7 @@ with the current depth policy), and a 1 m source radius; surfaces use
 dielectric metallic-roughness materials (roughness 0.76, IOR 1.5) and ACES
 fitted tone mapping. These SI values are preview controls, not recovered
 radiometry. P2/P5 dispatch through their existing world-space adapters with
-scene-specific camera-following lights: P2 uses 4 W/sr and P5 uses
+scene-specific camera-following lights: P2 uses 1,048,576 W/sr and P5 uses
 8,388,608 W/sr; both use 2 W/m² ambient, 1 m source radius, and a range equal
 to the world camera far plane. Camera-space scenes use
 the camera origin for both the view position and the point emitter; world-space

@@ -10,6 +10,7 @@
 - **Earlier P2/P5 full-scene repeat (pre-paired-GGX binary):** On one Ryzen 5 3600, P2 fixed-quality renderer p99 medians were 23.788 ms at four workers and 20.228 ms at eight workers; all six samples missed 16.667 ms. P5 four-worker new-renderer p99 median/max was 16.037/21.460 ms; overall presentation p99 near 42.9 ms was dominated by compatibility presentations. Every run matched same-host exact presentation/audio endpoints with zero gaps, renderer fallbacks, and audio underruns. See §12.140; newer P2 measurements are in §12.149.
 - **Latest current-binary P3 repeat:** Three paired four-worker fixed-quality full-scene runs reached `0x0D3E`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, or underruns. Presentation p99 was 15.103–15.168 ms and lit-renderer p99 was 15.126–15.280 ms on the Ryzen 5 3600. All six p99 values were below 16.667 ms; this qualifies only this P3 profile and CPU. See §12.148.
 - **Latest current-binary P2 repeat:** Three paired six-worker fixed runs all reached `0x0B3F` and matched exact-control presentation/audio endpoints with zero gaps, fallbacks, or underruns; lit-renderer p99 was 19.352–20.887 ms. Three recording-free eight-worker adaptive runs did activate the lighting-rate action and complete the P2/audio window, but presentation p99 was 23.702–26.231 ms. Neither setting meets the 16.667 ms target on this run series; see §12.149.
+- **Latest P2 camera-light calibration (2026-12-04):** The world camera-point light now uses 1,048,576 W/sr. Against the same exact trace, its raw RGB MAE improved at both `0x0900` (24.472→22.058) and `0x0B3F` (23.326→21.843); 8,388,608 W/sr over-brightened the endpoint. A full live eight-worker run matched exact-control presentation/audio endpoints and had no fallback or underrun, but its new-renderer p99 was 19.965 ms. Visual sign-off and 16.667 ms performance qualification remain open (§12.201).
 - **Latest current-binary P2 pair-mode evidence:** A same-trace eight-worker unpaced replay produced byte-identical full presentation streams in paired and scalar modes; median QPC presentation-interval p99 was 18.678 ms paired and 23.265 ms scalar. Both still miss 16.667 ms. Paced live runs vary with worker count and scheduling (four-worker p99 medians 18.966/20.810 ms paired/scalar; eight-worker 17.973/14.435 ms), so the paired advantage is workload-specific and does not qualify live playback. See §§12.185–12.187.
 - **Earlier adaptive P2 playback (pre-paired-GGX binary):** Three paired full-scene runs used eight workers, scale 1, and live audio. The adaptive controller activated the lower-lighting-rate action for 368–639 frames per run. New-renderer p99 was 16.378, 16.431, and 17.822 ms, versus 21.924, 19.803, and 15.905 ms for the same-binary fixed-quality runs. Adaptive median p99 was 17.0% lower, but one of three samples still exceeded the 16.667 ms target. All runs reached `0x0B3F`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, and underruns. This is historical one-CPU evidence; the current paired-GGX binary results are in §12.149 and still miss the target. Earlier scale-2 startup comparisons remain in §§12.31 and 12.36.
 - **Latest paired lighting-kernel result:** The allocation-free two-lane SSE2 co-aligned GGX evaluator passes 73,728 scalar-oracle math cases with maximum absolute error `1.42e-14`. It is now integrated behind material/light/feature eligibility gates, preserves byte-identical full-frame RGBA against the scalar P2 fixture at one and four workers, and lowers the paired fixture median at both worker counts. Three profiled full P2 paired/scalar runs show 26.9% lower median worker CPU nanoseconds per shaded sample and 14.1% lower median raster wall nanoseconds per shaded sample. Paced presentation p99 remains noisy and no whole-scene frame-time target is claimed. See §§12.143–12.147.
@@ -1846,9 +1847,10 @@ selection for all six 3D scenes. P2/P5 dispatch through their existing
 scene-tuned world-space adapters. P1/P3/P4/P8 attach camera-space positions,
 flat geometric normals facing the camera, and UVs to the existing clipped,
 depth-tested raster path. Their preview scale is 1,000 source units per meter;
-profile inputs use 4 W/sr point intensity, 2 W/m² ambient irradiance, a smooth
-range equal to the camera far plane (262.144 m with the current depth policy),
-1 m source radius, dielectric roughness 0.76, IOR 1.5, linear HDR, and ACES
+profile inputs at the time used 4 W/sr point intensity, 2 W/m² ambient
+irradiance, a smooth range equal to the camera far plane (262.144 m with the
+current depth policy), 1 m source radius, dielectric roughness 0.76, IOR 1.5,
+linear HDR, and ACES
 fitted output. These are art-directed inputs, since the archive has no metric
 calibration or authored radiometry. Point sources are omnidirectional because
 the frame contract carries no camera orientation. Opaque camera-source shadow
@@ -8462,7 +8464,7 @@ ranking or a substitute for art review.
 | Scene | Matched checkpoints and captures | Mean RGB MAE | Raw color agreement |
 |---|---|---:|---:|
 | P1 | `0x0018` 0.849, `0x0100` 2.720, `0x0200` 3.522, `0x033E` 2.856 ([exact](lighting-shadow-captures/P1-legacy-look-default-exact-0200-2026-12-04.png), [enhanced](lighting-shadow-captures/P1-legacy-look-default-enhanced-0200-2026-12-04.png); see §12.197 for all pairs) | 2.487/255 | 99.02 |
-| P2 | `0x0900` 24.472, `0x0B3F` 23.326 ([exact 0x0900](lighting-shadow-captures/P2-scene-score-exact-0900-2026-12-04.png), [enhanced 0x0900](lighting-shadow-captures/P2-scene-score-enhanced-0900-2026-12-04.png), [exact 0x0B3F](lighting-shadow-captures/P2-scene-score-exact-0B3F-2026-12-04.png), [enhanced 0x0B3F](lighting-shadow-captures/P2-scene-score-enhanced-0B3F-2026-12-04.png)) | 23.899/255 | 90.63 |
+| P2 | `0x0900` 22.058, `0x0B3F` 21.843 ([exact 0x0900](lighting-shadow-captures/P2-scene-score-exact-0900-2026-12-04.png), [enhanced 0x0900](lighting-shadow-captures/P2-scene-score-enhanced-0900-2026-12-04.png), [exact 0x0B3F](lighting-shadow-captures/P2-scene-score-exact-0B3F-2026-12-04.png), [enhanced 0x0B3F](lighting-shadow-captures/P2-scene-score-enhanced-0B3F-2026-12-04.png)) | 21.951/255 | 91.39 |
 | P3 | `0x0D10` 3.441 ([exact](lighting-shadow-captures/P3-scene-score-exact-0D10-2026-12-04.png), [enhanced](lighting-shadow-captures/P3-scene-score-enhanced-0D10-2026-12-04.png)) | 3.441/255 | 98.65 |
 | P4 | `0x0F10` 16.628 ([exact](lighting-shadow-captures/P4-scene-score-exact-0F10-2026-12-04.png), [enhanced](lighting-shadow-captures/P4-scene-score-enhanced-0F10-2026-12-04.png)) | 16.628/255 | 93.48 |
 | P5 | `0x1620` 7.843, `0x1900` 8.386, `0x1A00` 13.207, `0x1B3F` 9.416 ([exact](lighting-shadow-captures/P5-default-legacy-exact-1620-2026-12-04.png), [enhanced](lighting-shadow-captures/P5-default-legacy-enhanced-1620-2026-12-04.png); see §12.197 for all pairs) | 9.713/255 | 96.19 |
@@ -8499,7 +8501,7 @@ checkpoint report, not a completion claim for lighting architecture gates.
 
 ### 12.200 P2 matched-trace intensity check and cross-build exact control (2026-12-04)
 
-The P2 `0x0900` score is the largest current checkpoint gap, so the 4 W/sr
+The P2 `0x0900` score was the largest current checkpoint gap, so the 4 W/sr
 camera-point value was checked against a 2 W/sr candidate using one exact event
 trace. The candidate runs used four workers, scale 1, fixed quality, linear
 resolve, and the same exact capture SHA-256
@@ -8520,15 +8522,17 @@ profile control from the score refresh, disabling P2 lighting measured
 20.333/255 at `0x0900`, lower than the lit preview's 23.697/255. That confirms
 the camera light increases raw image error at this checkpoint, even though its
 visible surface response is an explicit product requirement. The score remains
-a parity diagnostic, not the sole lighting-quality objective. Wider phase
-sampling and art review are still required before any P2 tuning decision.
+a parity diagnostic, not the sole lighting-quality objective. The later
+controlled intensity calibration and profile selection are recorded in §12.201;
+broader phase sampling and art review remain required before final P2 approval.
 
-The current 4 W/sr profile was also replayed through the P2 endpoint `0x0B3F`
+The then-current 4 W/sr profile was also replayed through the P2 endpoint `0x0B3F`
 on the same exact trace. It aligned 3,516 presentations with zero mismatch,
 overrun, or renderer fallback and measured 23.326/255 RGB MAE (90.85 agreement).
-The two matched P2 samples therefore average 23.899/255 MAE (90.63 agreement),
-as reflected in §12.199. The exit pair shows that geometry and lighting remain
-present at the endpoint; no full-scene art approval is implied.
+Those then-current P2 samples averaged 23.899/255 MAE (90.63 agreement). The
+later calibrated profile and updated scores are recorded in §§12.199 and
+12.201. The exit pair shows that geometry and lighting remain present at the
+endpoint; no full-scene art approval is implied.
 
 `camera_source_sample_replay.ps1 -ValidateCrossExecutableExactControl` now
 supports these comparisons without trusting an exact capture merely because
@@ -8549,3 +8553,43 @@ successfully and the full CTest run passed 202/204 tests with zero failures.
 integration-labeled tests passed. This host run does not close historical
 parity, endpoint-audible synchronization, scene-art approval, or target-class
 performance gates.
+
+### 12.201 P2 camera-light intensity calibration and live playback (2026-12-04)
+
+The 4 W/sr P2 point source was too weak to produce a visible endpoint response;
+raising it to 32 W/sr changed the matched `0x0B3F` image by only
+0.000141/255 mean absolute RGB error relative to the 4 W/sr output. A much higher
+8,388,608 W/sr diagnostic visibly over-brightened the cave and raised endpoint
+exact-image MAE from 23.326 to 30.979/255. The selected 1,048,576 W/sr value
+produced a restrained visible camera-source response and reduced MAE at both
+scorecard checkpoints:
+
+| Checkpoint | 4 W/sr MAE | 1,048,576 W/sr MAE | Change |
+|---|---:|---:|---:|
+| `0x0900` | 24.472/255 | 22.058/255 | -2.414/255 |
+| `0x0B3F` | 23.326/255 | 21.843/255 | -1.483/255 |
+
+These are raw RGB comparisons to the aligned exact frames, not a perceptual
+quality score or complete scene-art approval. Eight-worker live audio-paced
+playback on an AMD Ryzen 5 3600 reached `0x0B3F`, matched exact-control
+presentation and audio terminal metadata, and had zero renderer fallbacks,
+frame-ID gaps, or audio underruns. Presentation p99 was 19.860 ms and
+new-renderer p99 was 19.965 ms, both above the 16.667 ms target; this change
+does not qualify real-time performance. Endpoint-audible synchronization,
+additional P2 phases, other CPU classes, and human art approval remain open.
+
+The calibration candidates were built in an isolated Release tree. Exact
+cross-executable controls reproduced the full indexed/palette stream hash; the
+enhanced prefixes aligned 2,210 presentations through `0x0900` and 3,516 through
+`0x0B3F`, with zero presentation mismatches, ModPos trace overruns, or renderer
+fallback frames. The selected executable SHA-256 was
+`f581592e7bc8703782b36d4d213d70cbc4148738a3a867b15b1c2d70b9104476`. Full
+Release CTest passed 202/204 with zero failures; `cpu_renderer.crosscheck`
+skipped because AVX2/YMM was unavailable and `pal.repro` skipped because
+archival P3/P4/P8 OMF inputs are absent. The live run reports separate
+full-scene metadata and is not mixed with the unpaced screenshot replay.
+Captures and machine-readable summaries are under
+`port/build/voodka-p2-light1048576-diagnostic-0900-20261204/`,
+`port/build/voodka-p2-light1048576-default-0900-20261204/`,
+`port/build/voodka-p2-light1048576-default-0B3F-20261204/`, and
+`port/build/voodka-p2-light1048576-live-20261204/`.

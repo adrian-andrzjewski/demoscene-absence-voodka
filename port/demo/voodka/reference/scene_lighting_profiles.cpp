@@ -40,7 +40,11 @@ constexpr std::array<float, 3> kP5CameraLightColorLinear{1.0f, 0.9f, 0.74f};
 /* Preview values use SI units but are display-oriented artist inputs. The
  * 1996 demo has no authored radiometry, exposure, or world-space sun record. */
 constexpr float kCameraLightSourceRadiusMeters = 1.0f;
-constexpr float kP2CameraLightIntensityWattsPerSteradian = 4.0f;
+/* P2's world-space camera distances need a stronger point source: matched
+ * captures showed negligible quantized response at 4 or 32 W/sr, while
+ * 8,388,608 W/sr over-brightened the scene. The selected art-directed value
+ * improves both the 0x0900 and 0x0B3F exact-trace color comparisons. */
+constexpr float kP2CameraLightIntensityWattsPerSteradian = 1048576.0f;
 /* P5's legacy indexed palette is already brightly authored. Keep the
  * camera-source preview restrained so it adds surface form without lifting
  * its gold and warm stone materials toward pale yellow. */
