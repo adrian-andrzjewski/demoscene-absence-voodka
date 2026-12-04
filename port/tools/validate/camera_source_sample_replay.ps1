@@ -18,7 +18,7 @@ param(
     [string]$EnhancedDepthMode = "on",
     [ValidateSet("nearest", "bilinear")]
     [string]$EnhancedFilterMode = "bilinear",
-    [ValidateSet("disabled", "camera-source-preview", "camera-source-legacy-p1-preview")]
+    [ValidateSet("disabled", "camera-source-preview", "camera-source-legacy-p1-preview", "camera-source-legacy-look-preview")]
     [string]$LightingProfile = "camera-source-preview",
     [ValidateSet("off", "low", "high")]
     [string]$LightingGtao = "off",
@@ -45,7 +45,7 @@ if ([string]::IsNullOrWhiteSpace($Executable)) {
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
 $ExactCaptureDirectory = (Resolve-Path -LiteralPath $ExactCaptureDirectory).Path
 
-if ($LightingProfile -in @("camera-source-preview", "camera-source-legacy-p1-preview") -and
+if ($LightingProfile -in @("camera-source-preview", "camera-source-legacy-p1-preview", "camera-source-legacy-look-preview") -and
     $EnhancedInputMode -ne "camera") {
     throw "camera-source-preview requires camera-space scene input"
 }
@@ -55,6 +55,11 @@ if ($LightingGtao -ne "off" -and $LightingProfile -eq "disabled") {
 if ($LightingGtao -ne "off" -and $Scene -eq "P1" -and
     $LightingProfile -eq "camera-source-legacy-p1-preview") {
     throw "P1's legacy-palette profile does not run GTAO"
+}
+if ($LightingGtao -ne "off" -and
+    (($Scene -eq "P1" -or $Scene -eq "P5") -and
+     $LightingProfile -eq "camera-source-legacy-look-preview")) {
+    throw "$Scene's legacy-look profile does not run GTAO"
 }
 
 $sceneId = [int]$Scene.Substring(1)
@@ -142,7 +147,7 @@ if (Test-Path -LiteralPath $OutputDirectory) {
 }
 
 $outputTimelinePath = Join-Path $OutputDirectory "timeline.txt"
-$colorSpace = if ($LightingProfile -in @("camera-source-preview", "camera-source-legacy-p1-preview")) { "linear" } else { "display" }
+$colorSpace = if ($LightingProfile -in @("camera-source-preview", "camera-source-legacy-p1-preview", "camera-source-legacy-look-preview")) { "linear" } else { "display" }
 $arguments = @(
     "--scene", $sceneSlug,
     ("--record-from-modpos=0x{0:X4}" -f $sceneStartModPos),
@@ -212,6 +217,10 @@ if ($LightingProfile -eq "camera-source-preview" -and
 if ($LightingProfile -eq "camera-source-legacy-p1-preview" -and
     $logText -notmatch '\[lighting\] profile=camera-source-legacy-p1-preview P1=legacy-palette P2/P3/P4/P5/P8=camera-source') {
     throw "$Scene sample did not select the P1 legacy-look camera-source profile"
+}
+if ($LightingProfile -eq "camera-source-legacy-look-preview" -and
+    $logText -notmatch '\[lighting\] profile=camera-source-legacy-look-preview P1/P5=legacy-palette P2/P3/P4/P8=camera-source') {
+    throw "$Scene sample did not select the scene-aware legacy-look profile"
 }
 if ($LightingGtao -ne "off") {
     $expectedGtaoRadiusLog = $LightingGtaoRadiusMeters.ToString(

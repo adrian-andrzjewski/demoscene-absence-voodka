@@ -14,7 +14,7 @@ param(
     [string]$Quality = "fixed",
     [ValidateSet("paired", "scalar")]
     [string]$LightingPairMode = "paired",
-    [ValidateSet("camera-source-preview", "camera-source-legacy-p1-preview")]
+    [ValidateSet("camera-source-preview", "camera-source-legacy-p1-preview", "camera-source-legacy-look-preview")]
     [string]$LightingProfile = "camera-source-preview",
     [ValidateSet("off", "low", "high")]
     [string]$LightingGtao = "off",
@@ -41,6 +41,11 @@ if ($LightingGtao -ne "off" -and
 if ($LightingGtao -ne "off" -and $Scene -eq "P1" -and
     $LightingProfile -eq "camera-source-legacy-p1-preview") {
     throw "P1's legacy-palette profile does not run GTAO"
+}
+if ($LightingGtao -ne "off" -and
+    (($Scene -eq "P1" -or $Scene -eq "P5") -and
+     $LightingProfile -eq "camera-source-legacy-look-preview")) {
+    throw "$Scene's legacy-look profile does not run GTAO"
 }
 
 $validationModule = Join-Path $PSScriptRoot "p2_lighting_profile_validation.psm1"
@@ -313,6 +318,10 @@ if ($LightingProfile -eq "camera-source-legacy-p1-preview" -and
     $logText -notmatch '\[lighting\] profile=camera-source-legacy-p1-preview P1=legacy-palette P2/P3/P4/P5/P8=camera-source') {
     throw "The P1 legacy-look camera-source profile was not selected"
 }
+if ($LightingProfile -eq "camera-source-legacy-look-preview" -and
+    $logText -notmatch '\[lighting\] profile=camera-source-legacy-look-preview P1/P5=legacy-palette P2/P3/P4/P8=camera-source') {
+    throw "The scene-aware legacy-look profile was not selected"
+}
 if ($logText -notmatch ("\[lighting\] pair_mode={0}" -f
         [Regex]::Escape($LightingPairMode))) {
     throw "The requested lighting pair mode was not selected"
@@ -334,7 +343,8 @@ $geometryPresentations = [uint64]$Matches[1]
 $compatibilityPresentations = [uint64]$Matches[2]
 $rendererFallbackPresentations = [uint64]$Matches[3]
 $p1UsesLegacyPalette = $Scene -eq "P1" -and
-    $LightingProfile -eq "camera-source-legacy-p1-preview"
+    $LightingProfile -in @(
+        "camera-source-legacy-p1-preview", "camera-source-legacy-look-preview")
 if ((-not $p1UsesLegacyPalette -and $geometryPresentations -eq 0) -or
     $rendererFallbackPresentations -ne 0) {
     throw "$Scene playback did not present the selected enhanced scene route or used renderer fallback"
@@ -480,10 +490,12 @@ $sceneMetadataTerminalComplete =
 if ($fallbackFrames -ne 0 -or $renderedFrames -eq 0) {
     throw "$Scene playback had renderer fallback frames or no enhanced renderer frames"
 }
-$p1UsesLegacyPalette = $Scene -eq "P1" -and
-    $LightingProfile -eq "camera-source-legacy-p1-preview"
-if ((-not $p1UsesLegacyPalette -and $litFrames -eq 0) -or
-    ($p1UsesLegacyPalette -and $litFrames -ne 0)) {
+$sceneUsesLegacyPalette =
+    ($Scene -eq "P1" -and $LightingProfile -in @(
+        "camera-source-legacy-p1-preview", "camera-source-legacy-look-preview")) -or
+    ($Scene -eq "P5" -and $LightingProfile -eq "camera-source-legacy-look-preview")
+if ((-not $sceneUsesLegacyPalette -and $litFrames -eq 0) -or
+    ($sceneUsesLegacyPalette -and $litFrames -ne 0)) {
     throw "$Scene shading count does not match the selected lighting profile"
 }
 if ($workerCounts.Count -ne 1 -or $workerCounts.Contains([uint32]0)) {

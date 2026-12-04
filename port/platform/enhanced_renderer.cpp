@@ -2150,7 +2150,8 @@ public:
         requestedSceneLightingProfile_ = profile;
         if (profile ==
                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW ||
-            profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW)
+            profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW ||
+            profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_LOOK_PREVIEW)
             requestedCameraSourceColorSpace_ = options_.color_space;
         return 1;
     }
@@ -2165,7 +2166,9 @@ public:
              profile !=
                  VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
              profile !=
-                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW))
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW &&
+             profile !=
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_LOOK_PREVIEW))
             return 0;
         if (profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) {
             clearP3ScreenRollLightingHistoryV1();
@@ -2191,7 +2194,8 @@ public:
             options_.color_space != VK_ENHANCED_COLOR_SPACE_LINEAR_LIGHT ||
             outputMode_ != VK_ENHANCED_OUTPUT_RGBA8 ||
             ((profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW ||
-              profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW) &&
+              profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW ||
+              profile == VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_LOOK_PREVIEW) &&
              sceneInputMode_ != VK_ENHANCED_SCENE_INPUT_MODE_CAMERA))
             return 0;
         /* A camera-coincident point source has no useful opaque shadow query:
@@ -2204,7 +2208,9 @@ public:
         if (profile !=
                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
             profile !=
-                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW)
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW &&
+            profile !=
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_LOOK_PREVIEW)
             clearP3ScreenRollLightingHistoryV1();
         sceneLightingProfile_ = profile;
         sceneLightingProfileActivationFailed_ = false;
@@ -2216,14 +2222,21 @@ public:
             requestedSceneLightingProfile_ ==
                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW ||
             requestedSceneLightingProfile_ ==
-                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW;
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW ||
+            requestedSceneLightingProfile_ ==
+                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_LOOK_PREVIEW;
+        const bool preserveLegacyPaletteForScene =
+            (requestedSceneLightingProfile_ ==
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW &&
+             sceneId == VK_RENDER_SCENE_P1) ||
+            (requestedSceneLightingProfile_ ==
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_LOOK_PREVIEW &&
+             (sceneId == VK_RENDER_SCENE_P1 || sceneId == VK_RENDER_SCENE_P5));
         uint32_t effectiveProfile = requestedSceneLightingProfile_;
-        if (requestedSceneLightingProfile_ ==
-                VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW &&
-            sceneId == VK_RENDER_SCENE_P1) {
-            /* P1's palette, glass spans, and face shading are already
-             * authored together. Keep that palette intact, then restore the
-             * requested camera lighting at the next 3D scene. */
+        if (preserveLegacyPaletteForScene) {
+            /* Keep authored palette shading for scenes where same-trace
+             * comparisons show that a second HDR lighting pass moves the
+             * enhanced image away from the legacy render. */
             effectiveProfile =
                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED;
             options_.color_space = VK_ENHANCED_COLOR_SPACE_DISPLAY_RGB;
@@ -2241,7 +2254,9 @@ public:
             (sceneLightingProfile_ !=
                  VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW &&
              sceneLightingProfile_ !=
-                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW))
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_P1_PREVIEW &&
+             sceneLightingProfile_ !=
+                 VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_LOOK_PREVIEW))
             return 0;
         if (!configureP3ScreenRollLightingHistoryV1() ||
             !p3ScreenRollHistoryEnabled_ ||

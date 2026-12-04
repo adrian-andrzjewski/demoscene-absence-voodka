@@ -114,7 +114,7 @@ if (-not $DisableLighting) {
         $arguments += "--lighting-profile=$selectedLightingProfile"
     }
 } else {
-    # Enhanced mode defaults to camera-source-legacy-p1-preview. Select
+    # Enhanced mode defaults to camera-source-legacy-look-preview. Select
     # disabled explicitly so the baseline remains unlit as defaults evolve.
     $arguments += "--lighting-profile=disabled"
 }
@@ -162,7 +162,7 @@ if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) {
 Copy-Item -LiteralPath $logPath -Destination $savedLogPath -Force
 $logText = Get-Content -LiteralPath $savedLogPath -Raw
 $expectedLightingLog = if ($useDefaultLightingProfile) {
-    '\[lighting\] profile=camera-source-legacy-p1-preview P1=legacy-palette P2/P3/P4/P5/P8=camera-source'
+    '\[lighting\] profile=camera-source-legacy-look-preview P1/P5=legacy-palette P2/P3/P4/P8=camera-source'
 } elseif ($selectedLightingProfile -eq "camera-source-preview") {
     '\[lighting\] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point'
 } else {

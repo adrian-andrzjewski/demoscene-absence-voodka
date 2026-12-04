@@ -2152,6 +2152,38 @@ bool testP2ProductionLightingProfileRouting() {
         return false;
 
     if (!check(vk_enhanced_set_scene_lighting_profile_v1(
+                   VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_LOOK_PREVIEW) != 0 &&
+                   beginScene(VK_RENDER_SCENE_P5, 0x1600,
+                              &vk_vr_world_profile_p5),
+               "P5 legacy-look profile activation",
+               "the palette-preserving profile was rejected or P5 frame startup failed"))
+        return false;
+    const uint32_t legacyLookP5LightingActive =
+        vk_enhanced_lighting_frame_active_v1(surface.worker.get());
+    const uint32_t legacyLookP5ActivationFailed =
+        vk_enhanced_scene_lighting_profile_activation_failed_v1();
+    frameReset.end();
+    if (!check(legacyLookP5LightingActive == 0 &&
+                   legacyLookP5ActivationFailed == 0,
+               "P5 legacy-look palette preservation",
+               "the default legacy-look profile added a second HDR lighting pass to P5"))
+        return false;
+    if (!check(beginScene(VK_RENDER_SCENE_P2, 0x0400,
+                          &vk_vr_world_profile_p2),
+               "P5 legacy-look profile scene restoration",
+               "P2 failed to begin after the unlit P5 scene"))
+        return false;
+    const uint32_t legacyLookP2Restored =
+        vk_enhanced_lighting_frame_active_v1(surface.worker.get());
+    const uint32_t legacyLookP2RestoreFailed =
+        vk_enhanced_scene_lighting_profile_activation_failed_v1();
+    frameReset.end();
+    if (!check(legacyLookP2Restored == 1 && legacyLookP2RestoreFailed == 0,
+               "P5 legacy-look profile scene restoration",
+               "P2 did not restore camera-source lighting after P5"))
+        return false;
+
+    if (!check(vk_enhanced_set_scene_lighting_profile_v1(
                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_PREVIEW) !=
                        0 &&
                    beginScene(VK_RENDER_SCENE_P2, 0x0400,
@@ -2188,7 +2220,7 @@ bool testP2ProductionLightingProfileRouting() {
     if (!check(vk_enhanced_set_scene_lighting_profile_v1(
                    VK_ENHANCED_SCENE_LIGHTING_PROFILE_DISABLED) != 0 &&
                    vk_enhanced_set_scene_lighting_profile_v1(
-                       VK_ENHANCED_SCENE_LIGHTING_PROFILE_P5_CAMERA_PREVIEW +
+                       VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_LOOK_PREVIEW +
                        3u) == 0,
                "P2 lighting profile reset",
                "profile reset failed or an unsupported profile was accepted"))
