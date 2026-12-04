@@ -206,8 +206,8 @@ if ($logText -notmatch ("renderer=enhanced[^\r\n]*input={0}" -f
     throw "$Scene sample did not select input mode $EnhancedInputMode"
 }
 if ($EnhancedTransformMode -eq "automatic" -and $Scene -eq "P1" -and
-    $logText -notmatch '\[enhanced\] selected P1 legacy transform for closer legacy-look parity') {
-    throw "P1 sample did not select its measured legacy-look transform default"
+    $logText -notmatch '\[enhanced\] scene-aware transform: P1 legacy, other camera scenes floating') {
+    throw "P1 sample did not select the scene-aware legacy-look transform default"
 }
 if ($logText -notmatch '\[timeline\] ModPos read replay consumed=([0-9]+) expected=([0-9]+) overruns=([0-9]+) valid=([01])') {
     throw "$Scene sample ModPos read replay summary is missing"
@@ -371,9 +371,7 @@ $summary = [ordered]@{
         "not-applicable"
     } elseif ($EnhancedTransformMode -ne "automatic") {
         $EnhancedTransformMode
-    } elseif ($Scene -eq "P1") {
-        "legacy (selected-scene default)"
-    } else { "floating" }
+    } else { "scene-aware (P1 legacy; P3/P4/P8 floating)" }
     enhanced_filter = $EnhancedFilterMode
     lighting_profile = $LightingProfile
     lighting_pair_mode = if ($LightingProfile -eq "disabled") {

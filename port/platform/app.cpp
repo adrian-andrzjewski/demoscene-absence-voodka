@@ -520,38 +520,29 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             }
             uint32_t sceneInputMode =
                 VK_ENHANCED_SCENE_INPUT_MODE_CAMERA;
-            const std::string selectedSceneToken = optionValue("--scene");
-            int selectedDemoScene = selectedSceneToken.empty()
-                ? 0 : vk::scenePartFromToken(selectedSceneToken.c_str());
-            if (selectedDemoScene == 0 && selectedSceneToken.empty()) {
-                uint32_t selectedPart = 0;
-                if (!optionValue("--part").empty() &&
-                    parseRendererNumber(
-                        "--part", 1,
-                        static_cast<uint32_t>(vk::kSceneCatalogCount),
-                        selectedPart))
-                    selectedDemoScene = static_cast<int>(selectedPart);
-            }
-            const bool useP1LegacyTransformByDefault =
-                enhancedTransform.empty() &&
-                selectedDemoScene == vk::scenePart(vk::SceneId::OkoSzklo);
-            uint32_t sceneTransformMode = useP1LegacyTransformByDefault
-                ? VK_ENHANCED_SCENE_TRANSFORM_MODE_LEGACY
-                : VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING;
+            uint32_t sceneTransformMode =
+                VK_ENHANCED_SCENE_TRANSFORM_MODE_SCENE_AWARE;
             if (enhancedInput == "camera")
                 sceneInputMode = VK_ENHANCED_SCENE_INPUT_MODE_CAMERA;
             else if (enhancedInput == "projected")
                 sceneInputMode = VK_ENHANCED_SCENE_INPUT_MODE_PROJECTED;
             else if (!enhancedInput.empty())
                 valid = false;
-            if (enhancedTransform == "legacy")
+            if (enhancedTransform == "floating")
+                sceneTransformMode =
+                    VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING;
+            else if (enhancedTransform == "legacy")
                 sceneTransformMode =
                     VK_ENHANCED_SCENE_TRANSFORM_MODE_LEGACY;
+            else if (enhancedTransform == "scene-aware")
+                sceneTransformMode =
+                    VK_ENHANCED_SCENE_TRANSFORM_MODE_SCENE_AWARE;
             else if (!enhancedTransform.empty() &&
                      enhancedTransform != "floating")
                 valid = false;
-            if (useP1LegacyTransformByDefault)
-                vk::logPrint("[enhanced] selected P1 legacy transform for closer legacy-look parity; override with --enhanced-transform=floating\n");
+            if (enhancedTransform.empty() ||
+                enhancedTransform == "scene-aware")
+                vk::logPrint("[enhanced] scene-aware transform: P1 legacy, other camera scenes floating; override with --enhanced-transform=floating|legacy\n");
             const std::string depth = optionValue("--enhanced-depth");
             const std::string filter = optionValue("--enhanced-filter");
             const std::string colorSpace = optionValue("--enhanced-color-space");
@@ -852,7 +843,10 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                                  ? "camera" : "projected",
                              sceneTransformMode ==
                                      VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING
-                                 ? "floating" : "legacy",
+                                 ? "floating"
+                                 : sceneTransformMode ==
+                                       VK_ENHANCED_SCENE_TRANSFORM_MODE_LEGACY
+                                     ? "legacy" : "scene-aware",
                              aaName,
                              postFilterConfig.mode == VK_ENHANCED_POST_FILTER_FXAA
                                  ? "fxaa" : "none",

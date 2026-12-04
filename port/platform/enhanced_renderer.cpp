@@ -1912,21 +1912,31 @@ public:
     int setSceneTransformModeV1(uint32_t mode) {
         if (activeFrame_ ||
             (mode != VK_ENHANCED_SCENE_TRANSFORM_MODE_LEGACY &&
-             mode != VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING))
+             mode != VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING &&
+             mode != VK_ENHANCED_SCENE_TRANSFORM_MODE_SCENE_AWARE))
             return 0;
         sceneTransformMode_ = mode;
         return 1;
     }
 
+    bool useFloatingSceneTransform(uint32_t sceneId) const {
+        if (sceneTransformMode_ ==
+            VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING)
+            return true;
+        return sceneTransformMode_ ==
+                   VK_ENHANCED_SCENE_TRANSFORM_MODE_SCENE_AWARE &&
+               sceneId != VK_RENDER_SCENE_P1;
+    }
+
     int transformSceneVerticesV1(
         const VoodkaEnhancedSceneTransformInputV1* input) {
         if (sceneInputMode_ != VK_ENHANCED_SCENE_INPUT_MODE_CAMERA ||
-            sceneTransformMode_ != VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING ||
+            !input || !useFloatingSceneTransform(input->scene_id) ||
             options_.renderer != VK_ENHANCED_RENDERER_TILED || activeFrame_)
             return 0;
         const uint32_t allowedFlags =
             VK_ENHANCED_SCENE_TRANSFORM_FLAG_NORMAL_UV0;
-        if (!input || input->struct_size !=
+        if (input->struct_size !=
                           sizeof(VoodkaEnhancedSceneTransformInputV1) ||
             input->version != VK_ENHANCED_SCENE_TRANSFORM_VERSION_1 ||
             (input->scene_id != VK_RENDER_SCENE_P1 &&
@@ -1958,13 +1968,13 @@ public:
     int transformSceneVerticesV2(
         const VoodkaEnhancedSceneTransformInputV2* input) {
         if (sceneInputMode_ != VK_ENHANCED_SCENE_INPUT_MODE_CAMERA ||
-            sceneTransformMode_ != VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING ||
+            !input || !useFloatingSceneTransform(input->scene_id) ||
             options_.renderer != VK_ENHANCED_RENDERER_TILED || activeFrame_)
             return 0;
         const uint32_t allowedFlags =
             VK_ENHANCED_SCENE_TRANSFORM_FLAG_NORMAL_UV0 |
             VK_ENHANCED_SCENE_TRANSFORM_FLAG_CAMERA_NORMALS;
-        if (!input || input->struct_size !=
+        if (input->struct_size !=
                           sizeof(VoodkaEnhancedSceneTransformInputV2) ||
             input->version != VK_ENHANCED_SCENE_TRANSFORM_VERSION_2 ||
             (input->scene_id != VK_RENDER_SCENE_P1 &&

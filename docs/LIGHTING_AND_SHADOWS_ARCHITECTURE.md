@@ -18,7 +18,8 @@
 - **Latest P2 lighting attribution:** At scale 1 with eight workers on one Release build, the matched unlit P2 run measured presentation p50/p95/p99 of 14.283/14.369/14.417 ms; the camera-source run measured 14.283/14.380/20.902 ms. All 39 over-target lit intervals came from new renderer frames; none came from compatibility presentations. Three follow-up camera-source runs after an exact co-aligned GGX simplification measured p99 20.670–20.824 ms. The repeated 38-triangle hot segment remains the frame-time bottleneck; no 60 Hz p99 claim is made. See §12.32.
 - **Latest P2 attribute-work measurement:** The camera-source pixel path now skips tangent and UV interpolation when no bound surface or occlusion map consumes those attributes. Across three before/after full P2 runs at scale 1 and eight workers, median-of-run aggregate material-worker p95/p99 fell from 38.331/44.007 ms to 36.339/40.078 ms. Presentation p99 stayed effectively unchanged at 20.723/20.721 ms, above the 16.667 ms target. See §12.33; no whole-frame performance claim is made.
 - **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and paired exact/profile P8 playback plus a mid-scene checkpoint on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, art review, or endpoint-audible qualification.
-- **Latest selected P1 look-parity result:** Explicitly selected enhanced P1 playback now defaults to its classic integer transform while keeping enhanced tiled rasterization, palette-authored materials, nearest texture sampling, and exact red/blue pane spans. Same-binary A/B across four checkpoints reduced mean RGB MAE from 2.333 to 1.130/255 (51.5%). The complete P1 replay aligned 1,877 presentations with no mismatch or fallback; exact capture/replay aligned 1,906/1,906 presentations. This policy does not alter full-demo playback without a P1 selector, where floating transforms remain in use. See §12.191.\n- **Latest camera-source determinism:** Fixed P2/P5 replays using the unified camera-source profile produced identical CPU RGBA and indexed-stream hashes across 1, 4, and automatic worker selections, with zero fallbacks or audio underruns. See §12.34.
+- **Latest selected P1 look-parity result:** Enhanced P1 now defaults to its classic integer transform during selected-scene and full-demo playback while keeping enhanced tiled rasterization, palette-authored materials, nearest texture sampling, and exact red/blue pane spans. Same-binary A/B across four checkpoints reduced mean RGB MAE from 2.333 to 1.130/255 (51.5%). The initial selected-scene replay aligned 1,877 presentations with no mismatch or fallback; exact capture/replay aligned 1,906/1,906 presentations. Scene-aware policy retains floating transforms for P3/P4/P8. See §§12.191–12.192.
+- **Latest camera-source determinism:** Fixed P2/P5 replays using the unified camera-source profile produced identical CPU RGBA and indexed-stream hashes across 1, 4, and automatic worker selections, with zero fallbacks or audio underruns. See §12.34.
 - **Latest current-build scene playback:** One full live, audio-enabled run of every supported lit scene used the same Release binary and four workers. All six reached their pinned endpoint or the paired exact-control endpoint with zero renderer fallbacks and audio underruns. P2's and P5's interval breakdowns show different tail sources; no 60 Hz qualification is claimed. See §12.35.
 - **Latest point/spot hot-path work:** The enhanced renderer now computes local light direction, distance, and inverse-square attenuation in one fused call. Three paired 500,000-sample runs on the Ryzen 5 3600 measured a 6.8–7.6% median kernel reduction against the prior two-call path. Deterministic P2/P5 replays matched prior CPU RGBA and indexed hashes across 1, 4, and 8 workers. Current-build full live runs covered all six lit scenes; each reached its pinned or same-host exact-control endpoint with zero renderer fallbacks and audio underruns. In three repeated P2 runs, new-renderer p99 was 20.355–21.452 ms; three P5 scene-wide p99 values were 42.919–42.928 ms, dominated by compatibility intervals. See §12.36; no whole-scene improvement is claimed.
 - **Latest guarded point/spot length path:** Finite, normal squared lengths now use a direct square root, while zero, subnormal, and overflowed squared lengths retain robust `hypot`. Three paired Release processes measured 14.02–14.21 ns p50 versus 19.36–19.71 ns for the two-call reference with matching checksums. P2/P5 fixed replay hashes remain identical across 1/4/8 workers. Three full live P2 runs still measured new-renderer p99 of 20.321–20.510 ms, overlapping the prior runs and remaining above 16.667 ms; no scene-level gain is claimed. See §12.37.
@@ -8075,17 +8076,16 @@ global filter. Captures used above are retained in
 
 ### 12.191 Selected P1 enhanced look parity (2026-12-04)
 
-Explicitly selecting P1 in the enhanced reference executable now defaults the
-camera-input transform to the original integer/fixed-point projection while
-keeping enhanced tiled rasterization, palette-authored materials, nearest P1
-texture sampling, and the ordered red/blue glass spans. The exact/shipped
-renderer remains unchanged. `--enhanced-transform=floating` explicitly
-restores the prior double-precision transform for comparison. Other scene
-defaults are unchanged. A full-demo run without `--scene oko-szklo` or
-`--part 1` still uses floating transforms for P1; this focused default is
-currently scoped to explicitly selected P1 playback.
+The enhanced reference executable now uses a scene-aware camera-input
+transform policy by default: P1 uses the original integer/fixed-point
+projection in selected-scene and full-demo playback; P3/P4/P8 keep the shared
+double-precision projection. Enhanced tiled rasterization, palette-authored
+materials, nearest P1 texture sampling, and the ordered red/blue glass spans
+remain active. The exact/shipped renderer is unchanged. Explicit
+`--enhanced-transform=floating` or `--enhanced-transform=legacy` forces one
+transform across all camera-input scenes for comparison.
 
-The choice follows a same-executable, same-captured-timeline comparison with
+The P1 choice follows a same-executable, same-captured-timeline comparison with
 four workers and P1's `disabled` lighting profile, which isolates geometry and
 the palette-authored render. At the reveal, head/ring, pane, and post-flash
 checkpoints, mean RGB absolute error fell from 2.333/255 with the floating
@@ -8118,6 +8118,52 @@ reached `0x0400` with zero renderer fallbacks and audio underruns. New-renderer
 presentation p99 was 15.293 ms on the Ryzen 5 3600. The paired exact control's
 audio terminal matched, but its metadata-match flag was false (the initial
 ModPos differed), so this run does not establish exact presentation sequence,
-historical parity, or endpoint-audible synchronization. Cross-CPU timing,
-full-demo P1 transform consistency, and final scene-art sign-off remain open
-L15 gates.
+historical parity, or endpoint-audible synchronization. The new scene-aware
+default removes the selected-scene/full-demo transform-policy difference;
+full-demo visual capture and final scene-art sign-off remain open L15 gates.
+
+### 12.192 Scene-aware transform default (2026-12-04)
+
+The default transform policy is now evaluated from each transform request's
+scene ID. P1 retains its integer/fixed-point route, while P3/P4/P8 retain the
+shared floating transform. This makes P1's selected-scene and full-demo
+geometry use the same policy without changing other camera scenes. Explicit
+`--enhanced-transform=floating` and `--enhanced-transform=legacy` remain global
+overrides. P2/P5 use independent paths, projected-input mode bypasses the
+camera transform, and the exact/shipped target remains unchanged.
+
+`enhanced_renderer_scene_depth_selftest` now checks both V1/V2 transform
+contracts: scene-aware mode rejects enhanced transformation for P1 but accepts
+P3/P8, while explicit floating and legacy modes retain their prior behavior.
+
+A fresh Release exact P1 capture and ModPos event replay covered `0x0000` to
+`0x0400`: 1,906 presentations and 5,052 ModPos reads matched byte-for-byte,
+with zero sequence/palette mismatches and zero replay overruns. A camera-source
+event replay using the scene-aware default aligned 1,877 presentations and
+5,015/5,052 reads through `0x033E`; there were zero presentation mismatches,
+zero renderer fallbacks, and 1,443 active enhanced frames. The requested
+checkpoint was rendered and the log reported the expected scene-aware policy.
+The displayed frame comparison is retained below.
+
+| Exact P1 at `0x033E` | Enhanced scene-aware P1 at `0x033E` |
+|---|---|
+| ![Exact P1 scene-aware replay at 0x033E](lighting-shadow-captures/P1-scene-aware-exact-033E-2026-12-04.png) | ![Enhanced P1 scene-aware replay at 0x033E](lighting-shadow-captures/P1-scene-aware-default-033E-2026-12-04.png) |
+
+Three matched, four-worker, unpaced event replays per mode produced a stable
+but different enhanced sample hash for the scene-aware default
+(`08489e1869c634f861f50c853e4a06cfc43ab584d77d92b42c47390c40cd7c0f`) and the
+explicit floating override
+(`709bdd562157a067560d4f08f3e728347ca7bbc9ec7ce8e5b611e6c0b0a8e614`). Each
+run aligned all 1,877 presentations. The recorded presentation-stage
+distribution was effectively unchanged:
+
+| Transform | Median p50 | Median p95 | Median p99 | Replays |
+|---|---:|---:|---:|---:|
+| Scene-aware | 3.96 ms | 6.82 ms | 6.84 ms | 3 × 1,877 presentations |
+| Explicit floating | 3.97 ms | 6.82 ms | 6.84 ms | 3 × 1,877 presentations |
+
+These are replay-stage diagnostics, not live frame-rate qualification; no
+performance gain is claimed. Release build and focused CTest passed, including
+the V1/V2 transform contract, enhanced P1–P8 scene smokes, Reference P1, and
+exact opt-out (12/12). A full live enhanced playback and final art sign-off
+remain open for broader qualification.
