@@ -18,7 +18,7 @@
 - **Latest P2 lighting attribution:** At scale 1 with eight workers on one Release build, the matched unlit P2 run measured presentation p50/p95/p99 of 14.283/14.369/14.417 ms; the camera-source run measured 14.283/14.380/20.902 ms. All 39 over-target lit intervals came from new renderer frames; none came from compatibility presentations. Three follow-up camera-source runs after an exact co-aligned GGX simplification measured p99 20.670–20.824 ms. The repeated 38-triangle hot segment remains the frame-time bottleneck; no 60 Hz p99 claim is made. See §12.32.
 - **Latest P2 attribute-work measurement:** The camera-source pixel path now skips tangent and UV interpolation when no bound surface or occlusion map consumes those attributes. Across three before/after full P2 runs at scale 1 and eight workers, median-of-run aggregate material-worker p95/p99 fell from 38.331/44.007 ms to 36.339/40.078 ms. Presentation p99 stayed effectively unchanged at 20.723/20.721 ms, above the 16.667 ms target. See §12.33; no whole-frame performance claim is made.
 - **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and paired exact/profile P8 playback plus a mid-scene checkpoint on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, art review, or endpoint-audible qualification.
-- **Latest camera-source determinism:** Fixed P2/P5 replays using the unified camera-source profile produced identical CPU RGBA and indexed-stream hashes across 1, 4, and automatic worker selections, with zero fallbacks or audio underruns. See §12.34.
+- **Latest selected P1 look-parity result:** Explicitly selected enhanced P1 playback now defaults to its classic integer transform while keeping enhanced tiled rasterization, palette-authored materials, nearest texture sampling, and exact red/blue pane spans. Same-binary A/B across four checkpoints reduced mean RGB MAE from 2.333 to 1.130/255 (51.5%). The complete P1 replay aligned 1,877 presentations with no mismatch or fallback; exact capture/replay aligned 1,906/1,906 presentations. This policy does not alter full-demo playback without a P1 selector, where floating transforms remain in use. See §12.191.\n- **Latest camera-source determinism:** Fixed P2/P5 replays using the unified camera-source profile produced identical CPU RGBA and indexed-stream hashes across 1, 4, and automatic worker selections, with zero fallbacks or audio underruns. See §12.34.
 - **Latest current-build scene playback:** One full live, audio-enabled run of every supported lit scene used the same Release binary and four workers. All six reached their pinned endpoint or the paired exact-control endpoint with zero renderer fallbacks and audio underruns. P2's and P5's interval breakdowns show different tail sources; no 60 Hz qualification is claimed. See §12.35.
 - **Latest point/spot hot-path work:** The enhanced renderer now computes local light direction, distance, and inverse-square attenuation in one fused call. Three paired 500,000-sample runs on the Ryzen 5 3600 measured a 6.8–7.6% median kernel reduction against the prior two-call path. Deterministic P2/P5 replays matched prior CPU RGBA and indexed hashes across 1, 4, and 8 workers. Current-build full live runs covered all six lit scenes; each reached its pinned or same-host exact-control endpoint with zero renderer fallbacks and audio underruns. In three repeated P2 runs, new-renderer p99 was 20.355–21.452 ms; three P5 scene-wide p99 values were 42.919–42.928 ms, dominated by compatibility intervals. See §12.36; no whole-scene improvement is claimed.
 - **Latest guarded point/spot length path:** Finite, normal squared lengths now use a direct square root, while zero, subnormal, and overflowed squared lengths retain robust `hypot`. Three paired Release processes measured 14.02–14.21 ns p50 versus 19.36–19.71 ns for the two-call reference with matching checksums. P2/P5 fixed replay hashes remain identical across 1/4/8 workers. Three full live P2 runs still measured new-renderer p99 of 20.321–20.510 ms, overlapping the prior runs and remaining above 16.667 ms; no scene-level gain is claimed. See §12.37.
@@ -8072,3 +8072,52 @@ ModPos checkpoints against the generated `capture` directory. The validator's
 A/B; P1's scene-authored material sampler takes precedence over that inherited
 global filter. Captures used above are retained in
 `port/build/Release/validation/p1-nearest-final/`.
+
+### 12.191 Selected P1 enhanced look parity (2026-12-04)
+
+Explicitly selecting P1 in the enhanced reference executable now defaults the
+camera-input transform to the original integer/fixed-point projection while
+keeping enhanced tiled rasterization, palette-authored materials, nearest P1
+texture sampling, and the ordered red/blue glass spans. The exact/shipped
+renderer remains unchanged. `--enhanced-transform=floating` explicitly
+restores the prior double-precision transform for comparison. Other scene
+defaults are unchanged. A full-demo run without `--scene oko-szklo` or
+`--part 1` still uses floating transforms for P1; this focused default is
+currently scoped to explicitly selected P1 playback.
+
+The choice follows a same-executable, same-captured-timeline comparison with
+four workers and P1's `disabled` lighting profile, which isolates geometry and
+the palette-authored render. At the reveal, head/ring, pane, and post-flash
+checkpoints, mean RGB absolute error fell from 2.333/255 with the floating
+transform to 1.130/255 with the selected-scene default (51.5% lower). All four
+checkpoint replays shared the same exact capture, timeline, and ModPos-read
+trace. The default profile `camera-source-legacy-p1-preview` was separately
+replayed through `0x033E`; its enhanced sample hash matched the disabled-profile
+sample, confirming that P1 retains the same authored palette output.
+
+| Checkpoint | MAE, selected P1 default | MAE, floating transform | Exact P1 | Selected P1 default | Floating transform |
+|---|---:|---:|---|---|---|
+| Reveal `0x0018` | 0.323/255 | 0.745/255 | ![Exact P1 reveal](lighting-shadow-captures/P1-look-exact-0018-2026-12-04.png) | ![Selected P1 default reveal](lighting-shadow-captures/P1-look-default-0018-2026-12-04.png) | ![Floating P1 reveal](lighting-shadow-captures/P1-look-floating-0018-2026-12-04.png) |
+| Head/ring `0x0100` | 1.583/255 | 2.599/255 | ![Exact P1 head ring](lighting-shadow-captures/P1-look-exact-0100-2026-12-04.png) | ![Selected P1 default head ring](lighting-shadow-captures/P1-look-default-0100-2026-12-04.png) | ![Floating P1 head ring](lighting-shadow-captures/P1-look-floating-0100-2026-12-04.png) |
+| Ring/panes `0x0200` | 1.130/255 | 3.402/255 | ![Exact P1 ring panes](lighting-shadow-captures/P1-look-exact-0200-2026-12-04.png) | ![Selected P1 default ring panes](lighting-shadow-captures/P1-look-default-0200-2026-12-04.png) | ![Floating P1 ring panes](lighting-shadow-captures/P1-look-floating-0200-2026-12-04.png) |
+| Post-flash `0x033E` | 1.485/255 | 2.584/255 | ![Exact P1 post flash](lighting-shadow-captures/P1-look-exact-033E-2026-12-04.png) | ![Selected P1 default post flash](lighting-shadow-captures/P1-look-default-033E-2026-12-04.png) | ![Floating P1 post flash](lighting-shadow-captures/P1-look-floating-033E-2026-12-04.png) |
+
+The verified exact trace contained 1,906 presentations and 5,058 ModPos reads;
+its live capture and deterministic event replay matched byte-for-byte, with
+zero mismatches. The enhanced default replay through `0x033E` aligned 1,877
+presentations with zero sequence mismatch, fallback, or trace overrun. Focused
+Release CTest passed 12/12: enhanced renderer unit/parallel coverage, all P1-P8
+scene smokes, Reference assembly P1, and exact opt-out. The Release build
+succeeded. Three unpaced same-trace replays per transform, at four workers,
+measured median-of-run presentation p99 of 6.841 ms for the selected-scene
+default and 6.843 ms for floating. This is a replay-stage diagnostic, not a
+live frame-rate qualification; no performance gain is claimed.
+
+A separate live-paced, audio-enabled run with the actual default P1 profile
+reached `0x0400` with zero renderer fallbacks and audio underruns. New-renderer
+presentation p99 was 15.293 ms on the Ryzen 5 3600. The paired exact control's
+audio terminal matched, but its metadata-match flag was false (the initial
+ModPos differed), so this run does not establish exact presentation sequence,
+historical parity, or endpoint-audible synchronization. Cross-CPU timing,
+full-demo P1 transform consistency, and final scene-art sign-off remain open
+L15 gates.

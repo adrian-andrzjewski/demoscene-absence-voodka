@@ -12,8 +12,8 @@ param(
     [string]$Executable,
     [ValidateSet("camera", "projected")]
     [string]$EnhancedInputMode = "camera",
-    [ValidateSet("floating", "legacy")]
-    [string]$EnhancedTransformMode = "floating",
+    [ValidateSet("automatic", "floating", "legacy")]
+    [string]$EnhancedTransformMode = "automatic",
     [ValidateSet("on", "off")]
     [string]$EnhancedDepthMode = "on",
     [ValidateSet("nearest", "bilinear")]
@@ -140,7 +140,6 @@ $arguments = @(
     ("--auto-close-ms={0}" -f ($TimeoutSeconds * 1000)),
     "--renderer=enhanced",
     ("--enhanced-input={0}" -f $EnhancedInputMode),
-    ("--enhanced-transform={0}" -f $EnhancedTransformMode),
     "--enhanced-scale=1",
     ("--enhanced-depth={0}" -f $EnhancedDepthMode),
     ("--enhanced-filter={0}" -f $EnhancedFilterMode),
@@ -156,6 +155,9 @@ $arguments = @(
     "--record", $OutputDirectory,
     "--diag", $OutputDirectory
 )
+if ($EnhancedTransformMode -ne "automatic") {
+    $arguments += ("--enhanced-transform={0}" -f $EnhancedTransformMode)
+}
 if ($LightingProfile -ne "disabled") {
     $arguments += "--lighting-pair-mode=$LightingPairMode"
 }
@@ -202,6 +204,10 @@ if ($LightingProfile -ne "disabled" -and
 if ($logText -notmatch ("renderer=enhanced[^\r\n]*input={0}" -f
         [Regex]::Escape($EnhancedInputMode))) {
     throw "$Scene sample did not select input mode $EnhancedInputMode"
+}
+if ($EnhancedTransformMode -eq "automatic" -and $Scene -eq "P1" -and
+    $logText -notmatch '\[enhanced\] selected P1 legacy transform for closer legacy-look parity') {
+    throw "P1 sample did not select its measured legacy-look transform default"
 }
 if ($logText -notmatch '\[timeline\] ModPos read replay consumed=([0-9]+) expected=([0-9]+) overruns=([0-9]+) valid=([01])') {
     throw "$Scene sample ModPos read replay summary is missing"
@@ -360,6 +366,14 @@ $summary = [ordered]@{
     scene = $Scene
     scene_slug = $sceneSlug
     enhanced_input = $EnhancedInputMode
+    enhanced_transform_request = $EnhancedTransformMode
+    enhanced_transform_effective = if ($EnhancedInputMode -eq "projected") {
+        "not-applicable"
+    } elseif ($EnhancedTransformMode -ne "automatic") {
+        $EnhancedTransformMode
+    } elseif ($Scene -eq "P1") {
+        "legacy (selected-scene default)"
+    } else { "floating" }
     enhanced_filter = $EnhancedFilterMode
     lighting_profile = $LightingProfile
     lighting_pair_mode = if ($LightingProfile -eq "disabled") {

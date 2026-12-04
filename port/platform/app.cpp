@@ -520,8 +520,24 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             }
             uint32_t sceneInputMode =
                 VK_ENHANCED_SCENE_INPUT_MODE_CAMERA;
-            uint32_t sceneTransformMode =
-                VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING;
+            const std::string selectedSceneToken = optionValue("--scene");
+            int selectedDemoScene = selectedSceneToken.empty()
+                ? 0 : vk::scenePartFromToken(selectedSceneToken.c_str());
+            if (selectedDemoScene == 0 && selectedSceneToken.empty()) {
+                uint32_t selectedPart = 0;
+                if (!optionValue("--part").empty() &&
+                    parseRendererNumber(
+                        "--part", 1,
+                        static_cast<uint32_t>(vk::kSceneCatalogCount),
+                        selectedPart))
+                    selectedDemoScene = static_cast<int>(selectedPart);
+            }
+            const bool useP1LegacyTransformByDefault =
+                enhancedTransform.empty() &&
+                selectedDemoScene == vk::scenePart(vk::SceneId::OkoSzklo);
+            uint32_t sceneTransformMode = useP1LegacyTransformByDefault
+                ? VK_ENHANCED_SCENE_TRANSFORM_MODE_LEGACY
+                : VK_ENHANCED_SCENE_TRANSFORM_MODE_FLOATING;
             if (enhancedInput == "camera")
                 sceneInputMode = VK_ENHANCED_SCENE_INPUT_MODE_CAMERA;
             else if (enhancedInput == "projected")
@@ -534,6 +550,8 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
             else if (!enhancedTransform.empty() &&
                      enhancedTransform != "floating")
                 valid = false;
+            if (useP1LegacyTransformByDefault)
+                vk::logPrint("[enhanced] selected P1 legacy transform for closer legacy-look parity; override with --enhanced-transform=floating\n");
             const std::string depth = optionValue("--enhanced-depth");
             const std::string filter = optionValue("--enhanced-filter");
             const std::string colorSpace = optionValue("--enhanced-color-space");
