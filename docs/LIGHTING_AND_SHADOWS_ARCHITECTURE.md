@@ -7735,12 +7735,14 @@ are authored by the original palette and glass spans.
 
 The current Release Unit suite passed 107/107 tests (one platform-dependent
 AVX2 check skipped). The full Release Integration suite passed 88/88 tests;
-`pal.repro` was skipped because archival OMF inputs are absent. A four-worker,
-audio-enabled live P1 run reached `0x0400` with 1,906 presentations, 1,452
-enhanced renderer frame events, zero fallback frames, zero camera-light
-evaluations, and zero WASAPI underruns. It reported presentation p50/p95/p99 of
-14.233/14.863/15.360 ms on a Ryzen 5 3600. This is one host run, not a
-repeatable performance qualification. The renderer validator now uses the
+`pal.repro` was skipped because archival OMF inputs are absent. The latest
+four-worker, audio-enabled P1 run matched a same-host exact control at both
+presentation endpoints and the audio terminal `0x0400`; each reported 1,158,948
+device frames and zero underruns. The enhanced run had 1,906 presentations,
+1,452 renderer-frame events, zero fallback frames, and zero camera-light
+evaluations. Presentation p50/p95/p99 was 14.184/15.017/15.535 ms on a Ryzen 5
+3600. This is a single run, not a repeatable performance qualification or
+endpoint-audible synchronization check. The renderer validator now uses the
 explicit `lighting_evaluations` counter instead of `shaded_samples`, which also
 counts palette/index raster work.
 
@@ -7759,8 +7761,9 @@ overruns, sequence mismatches, or fallback frames. All 1,878 aligned palette
 hashes matched the exact control; 1,862 indexed-frame hashes differed, as
 expected from the enhanced geometry rasterizer. This confirms palette stability
 through the full P1 scene prefix without claiming pixel-identical geometry.
-Full live playback confirms timeline/audio continuity through the P1 endpoint;
-endpoint-audible sync and cross-CPU timing remain open.
+Full live playback confirms same-host timeline/audio terminal alignment through
+the P1 endpoint; endpoint-audible sync, repeated timing, and cross-CPU timing
+remain open.
 
 | Exact P1 reveal at `0x0018` | Enhanced default P1 reveal at `0x0018` |
 |---|---|
