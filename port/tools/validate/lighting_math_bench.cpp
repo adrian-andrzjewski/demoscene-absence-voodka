@@ -168,6 +168,100 @@ bool benchmarkLocalPointSpotPair() {
     return true;
 }
 
+bool benchmarkPointSpotSamplePair() {
+    constexpr uint32_t iterations = 500000;
+    constexpr size_t pairCount = 128;
+    std::array<Vec3d, pairCount * 2u> deltas{};
+    for (size_t sample = 0; sample < pairCount; ++sample) {
+        const double offset = static_cast<double>(sample) / 512.0;
+        deltas[sample * 2u] = {0.25 + offset, 0.4, 1.0 + offset * 0.5};
+        deltas[sample * 2u + 1u] =
+            {-0.75 - offset * 0.25, 0.3 + offset, 0.8};
+    }
+
+    std::array<double, kTrialCount> pairedMilliseconds{};
+    std::array<double, kTrialCount> scalarMilliseconds{};
+    double pairedChecksum = 0.0;
+    double scalarChecksum = 0.0;
+    const auto time = [&](bool paired, double& checksum,
+                          double& milliseconds) {
+        const auto start = Clock::now();
+        for (uint32_t iteration = 0; iteration < iterations; ++iteration) {
+            const Vec3d* pair =
+                deltas.data() + (static_cast<size_t>(iteration & 127u) * 2u);
+            UnitVec3d directions[2]{};
+            double distances[2]{};
+            double attenuations[2]{};
+            MathResult results[2]{};
+            if (paired) {
+                evaluatePointSpotLightSamplePair(
+                    pair, 0.12, 80.0, directions, distances, attenuations,
+                    results);
+            } else {
+                for (size_t lane = 0; lane < 2; ++lane) {
+                    results[lane] = evaluatePointSpotLightSample(
+                        pair[lane], 0.12, 80.0, directions[lane],
+                        distances[lane], attenuations[lane]);
+                }
+            }
+            for (size_t lane = 0; lane < 2; ++lane) {
+                if (results[lane] != MathResult::Success) return false;
+                checksum += directions[lane].value.x +
+                            directions[lane].value.y +
+                            directions[lane].value.z + distances[lane] +
+                            attenuations[lane];
+            }
+        }
+        milliseconds = std::chrono::duration<double, std::milli>(
+            Clock::now() - start).count();
+        return true;
+    };
+
+    double warmupChecksum = 0.0;
+    double warmupMilliseconds = 0.0;
+    if (!time(true, warmupChecksum, warmupMilliseconds) ||
+        !time(false, warmupChecksum, warmupMilliseconds)) {
+        std::fprintf(stderr, "paired point/spot warmup failed\n");
+        return false;
+    }
+    for (uint32_t trial = 0; trial < kTrialCount; ++trial) {
+        if ((trial & 1u) == 0) {
+            if (!time(true, pairedChecksum, pairedMilliseconds[trial]) ||
+                !time(false, scalarChecksum, scalarMilliseconds[trial]))
+                return false;
+        } else if (!time(false, scalarChecksum, scalarMilliseconds[trial]) ||
+                   !time(true, pairedChecksum,
+                         pairedMilliseconds[trial])) {
+            return false;
+        }
+    }
+    const double checksumDifference =
+        std::abs(pairedChecksum - scalarChecksum);
+    if (checksumDifference > 2.0e-12 *
+            std::max(1.0, std::abs(scalarChecksum))) {
+        std::fprintf(stderr,
+            "paired point/spot checksum mismatch: paired=%.12f scalar=%.12f\n",
+            pairedChecksum, scalarChecksum);
+        return false;
+    }
+    std::sort(pairedMilliseconds.begin(), pairedMilliseconds.end());
+    std::sort(scalarMilliseconds.begin(), scalarMilliseconds.end());
+    const double pairedMedian = pairedMilliseconds[kTrialCount / 2];
+    const double scalarMedian = scalarMilliseconds[kTrialCount / 2];
+    std::printf(
+        "point_spot_sample_pair samples=%u trials=%u paired_p50=%.2f ns/sample "
+        "paired_max=%.2f ns/sample scalar_p50=%.2f ns/sample "
+        "scalar_max=%.2f ns/sample paired_ratio=%.4f checksum_paired=%.12f "
+        "checksum_scalar=%.12f\n",
+        iterations * 2u, kTrialCount,
+        pairedMedian * 1000000.0 / (iterations * 2u),
+        pairedMilliseconds.back() * 1000000.0 / (iterations * 2u),
+        scalarMedian * 1000000.0 / (iterations * 2u),
+        scalarMilliseconds.back() * 1000000.0 / (iterations * 2u),
+        pairedMedian / scalarMedian, pairedChecksum, scalarChecksum);
+    return true;
+}
+
 bool benchmarkCoAlignedGgxPair(const PreparedGgxMaterial& material) {
     constexpr uint32_t iterations = 500000;
     std::array<double, kTrialCount> pairMilliseconds{};
@@ -500,6 +594,7 @@ int main() {
             return true;
         });
     const bool localLightPairOk = benchmarkLocalPointSpotPair();
+    const bool localLightSamplePairOk = benchmarkPointSpotSamplePair();
     const bool coAlignedGgxPairOk =
         benchmarkCoAlignedGgxPair(preparedCameraSourceMaterial);
     const bool shOk = benchmark("diffuse_sh9", kShIterations,
@@ -540,7 +635,8 @@ int main() {
         });
     return ggxOk && coAlignedGgxGeneralOk && coAlignedGgxSpecializedOk &&
            dielectricResponseOk &&
-           attenuationOk && localLightPairOk && coAlignedGgxPairOk &&
+           attenuationOk && localLightPairOk && localLightSamplePairOk &&
+           coAlignedGgxPairOk &&
            shOk && srgbOk && areaLtcOk &&
            surfaceMapOk ? 0 : 1;
 }

@@ -137,6 +137,15 @@ MathResult evaluatePointSpotLightSample(
     Vec3d lightToSurfaceDelta, double sourceRadiusMeters,
     double rangeMeters, UnitVec3d& incomingDirection,
     double& distanceMeters, double& attenuation) noexcept;
+
+/* Evaluates the same local-light sample for two adjacent shading lanes.
+ * SSE2 is used for ordinary finite magnitudes on x64; inputs outside that
+ * safe range are evaluated by the scalar oracle independently per lane. */
+void evaluatePointSpotLightSamplePair(
+    const Vec3d lightToSurfaceDelta[2], double sourceRadiusMeters,
+    double rangeMeters, UnitVec3d incomingDirection[2],
+    double distanceMeters[2], double attenuation[2],
+    MathResult results[2]) noexcept;
 MathResult spotConeResponse(double cosineTheta, double innerCosine,
                             double outerCosine,
                             double& output) noexcept;

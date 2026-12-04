@@ -780,6 +780,114 @@ MathResult evaluatePointSpotLightSample(
     return MathResult::Success;
 }
 
+void evaluatePointSpotLightSamplePair(
+    const Vec3d lightToSurfaceDelta[2], double sourceRadiusMeters,
+    double rangeMeters, UnitVec3d incomingDirection[2],
+    double distanceMeters[2], double attenuation[2],
+    MathResult results[2]) noexcept {
+    if (!lightToSurfaceDelta || !incomingDirection || !distanceMeters ||
+        !attenuation || !results)
+        return;
+
+    const auto scalarFallback = [&]() noexcept {
+        for (size_t lane = 0; lane < 2; ++lane) {
+            results[lane] = evaluatePointSpotLightSample(
+                lightToSurfaceDelta[lane], sourceRadiusMeters, rangeMeters,
+                incomingDirection[lane], distanceMeters[lane],
+                attenuation[lane]);
+        }
+    };
+
+#if defined(_M_X64)
+    if (!(sourceRadiusMeters > 0.0) || rangeMeters < 0.0 ||
+        !finite(sourceRadiusMeters) || !finite(rangeMeters) ||
+        !finite(lightToSurfaceDelta[0]) ||
+        !finite(lightToSurfaceDelta[1])) {
+        scalarFallback();
+        return;
+    }
+
+    const auto lanes = [](double lane0, double lane1) noexcept {
+        return _mm_set_pd(lane1, lane0);
+    };
+    const __m128d dx = lanes(lightToSurfaceDelta[0].x,
+                             lightToSurfaceDelta[1].x);
+    const __m128d dy = lanes(lightToSurfaceDelta[0].y,
+                             lightToSurfaceDelta[1].y);
+    const __m128d dz = lanes(lightToSurfaceDelta[0].z,
+                             lightToSurfaceDelta[1].z);
+    const __m128d squared = _mm_add_pd(
+        _mm_add_pd(_mm_mul_pd(dx, dx), _mm_mul_pd(dy, dy)),
+        _mm_mul_pd(dz, dz));
+    alignas(16) double squaredValues[2]{};
+    _mm_store_pd(squaredValues, squared);
+    const double minimumSafeSquared =
+        std::numeric_limits<double>::min();
+    if (!finite(squaredValues[0]) || !finite(squaredValues[1]) ||
+        squaredValues[0] < minimumSafeSquared ||
+        squaredValues[1] < minimumSafeSquared) {
+        scalarFallback();
+        return;
+    }
+
+    const __m128d magnitude = _mm_sqrt_pd(squared);
+    const __m128d inverseMagnitude = _mm_div_pd(
+        _mm_set1_pd(1.0), magnitude);
+    alignas(16) double magnitudeValues[2]{};
+    alignas(16) double inverseMagnitudeValues[2]{};
+    _mm_store_pd(magnitudeValues, magnitude);
+    _mm_store_pd(inverseMagnitudeValues, inverseMagnitude);
+    if (!(magnitudeValues[0] > 0.0) || !(magnitudeValues[1] > 0.0) ||
+        !finite(magnitudeValues[0]) || !finite(magnitudeValues[1]) ||
+        magnitudeValues[0] < kMinimumMagnitudeWithFiniteReciprocal ||
+        magnitudeValues[1] < kMinimumMagnitudeWithFiniteReciprocal ||
+        !finite(inverseMagnitudeValues[0]) ||
+        !finite(inverseMagnitudeValues[1])) {
+        scalarFallback();
+        return;
+    }
+
+    alignas(16) double directionX[2]{};
+    alignas(16) double directionY[2]{};
+    alignas(16) double directionZ[2]{};
+    _mm_store_pd(directionX, _mm_mul_pd(dx, inverseMagnitude));
+    _mm_store_pd(directionY, _mm_mul_pd(dy, inverseMagnitude));
+    _mm_store_pd(directionZ, _mm_mul_pd(dz, inverseMagnitude));
+    for (size_t lane = 0; lane < 2; ++lane) {
+        incomingDirection[lane].value = {
+            directionX[lane], directionY[lane], directionZ[lane]};
+        distanceMeters[lane] = magnitudeValues[lane];
+        attenuation[lane] = 0.0;
+        results[lane] = MathResult::Success;
+        if (rangeMeters > 0.0 && magnitudeValues[lane] >= rangeMeters)
+            continue;
+
+        const double effectiveDistance =
+            std::max(magnitudeValues[lane], sourceRadiusMeters);
+        if (magnitudeValues[lane] >= sourceRadiusMeters) {
+            attenuation[lane] = inverseMagnitudeValues[lane] *
+                                inverseMagnitudeValues[lane];
+        } else {
+            attenuation[lane] =
+                1.0 / effectiveDistance / effectiveDistance;
+        }
+        if (rangeMeters > 0.0) {
+            const double normalizedDistance =
+                magnitudeValues[lane] / rangeMeters;
+            const double square = normalizedDistance * normalizedDistance;
+            const double window = std::max(1.0 - square * square, 0.0);
+            attenuation[lane] *= window * window;
+        }
+        if (!finite(attenuation[lane])) {
+            attenuation[lane] = 0.0;
+            results[lane] = MathResult::OutOfRange;
+        }
+    }
+#else
+    scalarFallback();
+#endif
+}
+
 MathResult spotConeResponse(double cosineTheta, double innerCosine,
                             double outerCosine,
                             double& output) noexcept {

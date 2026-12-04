@@ -8586,16 +8586,6 @@ private:
                 camera[0] - positions[lane].x,
                 camera[1] - positions[lane].y,
                 camera[2] - positions[lane].z};
-            double sourceDistance = 0.0;
-            const VoodkaEnhancedLightingLightV1& source =
-                lightingLights_[plan.firstCameraPoint];
-            if (lightingMath::evaluatePointSpotLightSample(
-                    viewDirections[lane], source.source_radius_m,
-                    source.range_m,
-                    brdfSamples[lane].unit_light_and_view_direction,
-                    sourceDistance, cameraPointAttenuation[lane]) !=
-                lightingMath::MathResult::Success)
-                return false;
             brdfSamples[lane].base_color_linear = {
                 (textureLinearQ16[lane][0] / 65535.0) *
                     material.base_color_linear_rgba[0],
@@ -8603,6 +8593,25 @@ private:
                     material.base_color_linear_rgba[1],
                 (textureLinearQ16[lane][2] / 65535.0) *
                     material.base_color_linear_rgba[2]};
+        }
+
+        const VoodkaEnhancedLightingLightV1& cameraPointSource =
+            lightingLights_[plan.firstCameraPoint];
+        lightingMath::UnitVec3d cameraPointDirections[2]{};
+        double cameraPointDistances[2]{};
+        lightingMath::MathResult cameraPointResults[2]{};
+        lightingMath::evaluatePointSpotLightSamplePair(
+            viewDirections, cameraPointSource.source_radius_m,
+            cameraPointSource.range_m, cameraPointDirections,
+            cameraPointDistances, cameraPointAttenuation,
+            cameraPointResults);
+        (void)cameraPointDistances;
+        for (size_t lane = 0; lane < 2; ++lane) {
+            if (cameraPointResults[lane] !=
+                lightingMath::MathResult::Success)
+                return false;
+            brdfSamples[lane].unit_light_and_view_direction =
+                cameraPointDirections[lane];
         }
 
         lightingMath::Rgbd brdf[2]{};
@@ -8645,23 +8654,30 @@ private:
                 }
                 continue;
             }
-            for (size_t lane = 0; lane < 2; ++lane) {
-                // The first camera-coincident point light was already
-                // evaluated to build this lane's co-aligned GGX input.
-                double attenuation = cameraPointAttenuation[lane];
-                if (lightIndex != plan.firstCameraPoint) {
-                    lightingMath::UnitVec3d incoming{};
-                    double distance = 0.0;
-                    if (lightingMath::evaluatePointSpotLightSample(
-                            viewDirections[lane], light.source_radius_m,
-                            light.range_m, incoming, distance,
-                            attenuation) !=
+            double attenuation[2]{};
+            if (lightIndex == plan.firstCameraPoint) {
+                attenuation[0] = cameraPointAttenuation[0];
+                attenuation[1] = cameraPointAttenuation[1];
+            } else {
+                lightingMath::UnitVec3d unusedDirections[2]{};
+                double unusedDistances[2]{};
+                lightingMath::MathResult localLightResults[2]{};
+                lightingMath::evaluatePointSpotLightSamplePair(
+                    viewDirections, light.source_radius_m, light.range_m,
+                    unusedDirections, unusedDistances, attenuation,
+                    localLightResults);
+                (void)unusedDirections;
+                (void)unusedDistances;
+                if (localLightResults[0] !=
+                        lightingMath::MathResult::Success ||
+                    localLightResults[1] !=
                         lightingMath::MathResult::Success)
-                        return false;
-                }
+                    return false;
+            }
+            for (size_t lane = 0; lane < 2; ++lane) {
                 const double radiometricScale =
                     static_cast<double>(light.radiometric_value) *
-                    attenuation * normalLightCosine[lane];
+                    attenuation[lane] * normalLightCosine[lane];
                 if (!(radiometricScale > 0.0)) continue;
                 radiance[lane][0] += brdf[lane].r *
                     light.color_linear_rgb[0] * radiometricScale;

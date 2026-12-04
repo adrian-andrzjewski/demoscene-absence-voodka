@@ -706,6 +706,68 @@ void testLocalLightMath() {
     }
     CHECK(comparisons == distances.size() * radii.size() * ranges.size());
 
+    uint32_t pairComparisons = 0;
+    for (double radius : radii) {
+        for (double range : ranges) {
+            for (size_t index = 0; index < distances.size(); ++index) {
+                const double pairDistance[2]{
+                    distances[index],
+                    distances[(index + distances.size() / 2u) %
+                              distances.size()]};
+                const Vec3d pairDelta[2]{
+                    {pairDistance[0] * 0.36, pairDistance[0] * 0.48,
+                     pairDistance[0] * 0.8},
+                    {pairDistance[1] * -0.48, pairDistance[1] * 0.36,
+                     pairDistance[1] * 0.8}};
+                UnitVec3d pairDirections[2]{};
+                double pairDistances[2]{};
+                double pairAttenuations[2]{};
+                MathResult pairResults[2]{};
+                evaluatePointSpotLightSamplePair(
+                    pairDelta, radius, range, pairDirections, pairDistances,
+                    pairAttenuations, pairResults);
+                for (size_t lane = 0; lane < 2; ++lane) {
+                    UnitVec3d scalarDirection{};
+                    double scalarDistance = 0.0;
+                    double scalarAttenuation = 0.0;
+                    const MathResult scalarResult =
+                        evaluatePointSpotLightSample(
+                            pairDelta[lane], radius, range, scalarDirection,
+                            scalarDistance, scalarAttenuation);
+                    CHECK(pairResults[lane] == scalarResult);
+                    CHECK(close(pairDistances[lane], scalarDistance,
+                                1.0e-15, 2.0e-14));
+                    CHECK(close(pairAttenuations[lane], scalarAttenuation,
+                                1.0e-15, 2.0e-14));
+                    CHECK(close(pairDirections[lane].value.x,
+                                scalarDirection.value.x, 1.0e-15, 2.0e-14));
+                    CHECK(close(pairDirections[lane].value.y,
+                                scalarDirection.value.y, 1.0e-15, 2.0e-14));
+                    CHECK(close(pairDirections[lane].value.z,
+                                scalarDirection.value.z, 1.0e-15, 2.0e-14));
+                    ++pairComparisons;
+                }
+            }
+        }
+    }
+    CHECK(pairComparisons == distances.size() * radii.size() * ranges.size() *
+                                 2u);
+
+    const Vec3d exceptionalPair[2]{
+        {std::numeric_limits<double>::quiet_NaN(), 1.0, 0.0},
+        {3.0, 4.0, 12.0}};
+    UnitVec3d exceptionalDirections[2]{};
+    double exceptionalDistances[2]{};
+    double exceptionalAttenuations[2]{};
+    MathResult exceptionalResults[2]{};
+    evaluatePointSpotLightSamplePair(
+        exceptionalPair, 0.1, 0.0, exceptionalDirections,
+        exceptionalDistances, exceptionalAttenuations, exceptionalResults);
+    CHECK(exceptionalResults[0] == MathResult::NonFinite);
+    CHECK(exceptionalResults[1] == MathResult::Success);
+    CHECK(exceptionalDistances[1] == 13.0);
+    CHECK(close(exceptionalAttenuations[1], 1.0 / 169.0, 1.0e-15));
+
     UnitVec3d sampleDirection{};
     double sampleDistance = -1.0;
     double sampleAttenuation = -1.0;

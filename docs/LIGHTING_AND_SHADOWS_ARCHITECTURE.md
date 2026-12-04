@@ -13,6 +13,7 @@
 - **Latest current-binary P2 pair-mode evidence:** A same-trace eight-worker unpaced replay produced byte-identical full presentation streams in paired and scalar modes; median QPC presentation-interval p99 was 18.678 ms paired and 23.265 ms scalar. Both still miss 16.667 ms. Paced live runs vary with worker count and scheduling (four-worker p99 medians 18.966/20.810 ms paired/scalar; eight-worker 17.973/14.435 ms), so the paired advantage is workload-specific and does not qualify live playback. See §§12.185–12.187.
 - **Earlier adaptive P2 playback (pre-paired-GGX binary):** Three paired full-scene runs used eight workers, scale 1, and live audio. The adaptive controller activated the lower-lighting-rate action for 368–639 frames per run. New-renderer p99 was 16.378, 16.431, and 17.822 ms, versus 21.924, 19.803, and 15.905 ms for the same-binary fixed-quality runs. Adaptive median p99 was 17.0% lower, but one of three samples still exceeded the 16.667 ms target. All runs reached `0x0B3F`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, and underruns. This is historical one-CPU evidence; the current paired-GGX binary results are in §12.149 and still miss the target. Earlier scale-2 startup comparisons remain in §§12.31 and 12.36.
 - **Latest paired lighting-kernel result:** The allocation-free two-lane SSE2 co-aligned GGX evaluator passes 73,728 scalar-oracle math cases with maximum absolute error `1.42e-14`. It is now integrated behind material/light/feature eligibility gates, preserves byte-identical full-frame RGBA against the scalar P2 fixture at one and four workers, and lowers the paired fixture median at both worker counts. Three profiled full P2 paired/scalar runs show 26.9% lower median worker CPU nanoseconds per shaded sample and 14.1% lower median raster wall nanoseconds per shaded sample. Paced presentation p99 remains noisy and no whole-scene frame-time target is claimed. See §§12.143–12.147.
+- **Latest paired local-light kernel:** The two-lane SSE2 point/spot sampler is integrated into the eligible camera-source pair path, with scalar fallback for invalid or numerically unsafe inputs. Across three alternating Release microbenchmark processes on a Ryzen 5 3600, paired sampling measured 10.81–11.07 ns/sample versus 13.20–13.59 ns/sample for two scalar calls (median-of-process medians 10.85/13.54 ns, 19.9% lower). A same-binary P2 exact-trace A/B aligned 3,511 presentations through `0x0B3F`, with zero mismatches/fallbacks and identical enhanced sample hashes. The paced four-worker P2 replay matched exact presentation/audio endpoints with zero gaps, fallbacks, or underruns, but presentation p99 was 18.243 ms, above 16.667 ms. Release All passed 202 tests and skipped the AVX2-only and absent-OMF checks. See §12.188.
 - **Latest P2 lighting attribution:** At scale 1 with eight workers on one Release build, the matched unlit P2 run measured presentation p50/p95/p99 of 14.283/14.369/14.417 ms; the camera-source run measured 14.283/14.380/20.902 ms. All 39 over-target lit intervals came from new renderer frames; none came from compatibility presentations. Three follow-up camera-source runs after an exact co-aligned GGX simplification measured p99 20.670–20.824 ms. The repeated 38-triangle hot segment remains the frame-time bottleneck; no 60 Hz p99 claim is made. See §12.32.
 - **Latest P2 attribute-work measurement:** The camera-source pixel path now skips tangent and UV interpolation when no bound surface or occlusion map consumes those attributes. Across three before/after full P2 runs at scale 1 and eight workers, median-of-run aggregate material-worker p95/p99 fell from 38.331/44.007 ms to 36.339/40.078 ms. Presentation p99 stayed effectively unchanged at 20.723/20.721 ms, above the 16.667 ms target. See §12.33; no whole-frame performance claim is made.
 - **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and paired exact/profile P8 playback plus a mid-scene checkpoint on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, art review, or endpoint-audible qualification.
@@ -7918,3 +7919,71 @@ exact-prefix check with the same exact capture directory and add
 capture outputs are disposable. `.\port\build.ps1 -Config Release -Test
 -TestSuite All` completed with 202 passes and two skips: the AVX2-only CPU
 crosscheck and `pal.repro`, whose archival P3/P4/P8 OMF inputs are absent.
+
+### 12.188 Paired SSE2 point-light sampling in the camera-source hot path (2026-12-04)
+
+The enhanced renderer now evaluates local point-light direction, length, and
+attenuation for two adjacent shaded samples with one allocation-free SSE2
+operation. The pair path uses the same squared-distance, square-root,
+normalization, source-radius clamp, inverse-square attenuation, and range-window
+formulas as `evaluatePointSpotLightSample`. Non-finite, degenerate, subnormal,
+or otherwise unsafe inputs go through the scalar evaluator lane by lane. The
+camera-source paired GGX path uses this operation for its first camera-coincident
+light, reusing both lane attenuations for radiance accumulation; additional
+eligible point sources use the same paired sampler. Feature-ineligible raster
+work continues through the scalar path. The exact/shipped route and NASM scene
+sources are untouched.
+
+The math self-test compares pair and scalar results over 208 distance/radius/
+range pairs (416 output lanes), including range cutoffs and source-radius
+clamping. It also checks a mixed pair containing a NaN lane and a valid lane,
+confirming that per-lane scalar fallback preserves the error result without
+discarding the valid sample. The `renderer_lighting.math` and
+`enhanced_renderer.unit` tests passed; the latter includes paired/scalar
+byte-identical full-frame RGBA checks at one and four workers. Release All then
+passed 202/204 tests with zero failures. The two skips are the host-gated AVX2
+crosscheck and `pal.repro`, which requires unavailable archival OMF files.
+Exact, enhanced, and Reference P1–P8 scene integration checks passed.
+
+Three sequential Release microbenchmark processes on an AMD Ryzen 5 3600 each
+ran 500,000 two-lane iterations (one million samples) over a deterministic
+128-pair set, with nine alternating paired/scalar timed trials after warm-up.
+Paired p50 was 11.07, 10.81, and 10.85 ns/sample; scalar p50 was 13.54, 13.20,
+and 13.59 ns/sample. The median-of-process medians was 10.85 versus 13.54
+ns/sample (19.9% lower); the median per-process ratio was 0.8173. Each process
+produced identical paired and scalar checksums (`25645206.765566710383`). This
+measures the local-light math kernel and does
+not establish whole-frame or paced-playback improvement.
+
+For visual/deterministic validation, the rebuilt Release Reference binary
+(`BD0A813DA6E0F49AB9341C8E0A75125B2A53767B2022494379DAFA44D23977F4`) captured
+and replayed a current exact P2 trace with 3,517 presentations and 10,483
+ModPos reads; exact capture and replay indexed/palette hashes matched. Paired
+and scalar lighting sample replays from that same trace each aligned 3,511
+prefix presentations through `0x0B3F`, with zero presentation mismatches,
+zero renderer fallbacks, and zero trace overruns. Both produced enhanced sample
+SHA-256
+`4fd16f807a713071e008c8e505c6ab1b9bf196ee3d724ceef604ff97816b26e9`. The
+terminal 320×200 frames were visually inspected and were identical. The paired
+sample stops at the P2 boundary by design, so it consumes 10,463 of 10,483
+ModPos events and correctly reports an incomplete trace prefix. This does not
+qualify live audio synchronization or the 16.667 ms frame-time target; P2's
+sustained performance gate remains open.
+
+A separate four-worker scale-1 fixed-quality live run used the same binary and
+the exact-control comparison. Both reached presentation and audio terminal
+`0x0B3F`; exact presentation metadata matched. The paired run had 3,526
+presentations, 3,396 lit renderer frames, zero frame-ID gaps, zero fallbacks,
+and zero audio underruns. Presentation p50/p95/p99 was 14.283/14.379/18.243 ms;
+new-renderer p50/p95/p99 was 14.283/14.379/18.280 ms. This protects the
+timeline/audio gate for that run, but its p99 remains above the 16.667 ms budget
+and a single run does not establish sustained frame-time qualification.
+
+Reproduce the P2 visual/scalar A/B with
+`reference_modpos_read_replay.ps1 -Scene P2 -CameraSourceReplay` to generate a
+current-binary exact trace, then run `camera_source_sample_replay.ps1` twice
+against its `capture` directory, selecting `-LightingPairMode paired` and
+`scalar` respectively. The ignored current-binary capture and sample artifacts
+are retained under `port/build/p2_pair_attenuation_trace_20261204/`,
+`port/build/p2_pair_attenuation_paired_20261204/`, and
+`port/build/p2_pair_attenuation_scalar_20261204/`.
