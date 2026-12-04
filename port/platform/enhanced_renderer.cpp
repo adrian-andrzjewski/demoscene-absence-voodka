@@ -2231,7 +2231,8 @@ public:
              sceneId == VK_RENDER_SCENE_P1) ||
             (requestedSceneLightingProfile_ ==
                  VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_LOOK_PREVIEW &&
-             (sceneId == VK_RENDER_SCENE_P1 || sceneId == VK_RENDER_SCENE_P5));
+             (sceneId == VK_RENDER_SCENE_P1 || sceneId == VK_RENDER_SCENE_P5 ||
+              sceneId == VK_RENDER_SCENE_P8));
         uint32_t effectiveProfile = requestedSceneLightingProfile_;
         if (preserveLegacyPaletteForScene) {
             /* Keep authored palette shading for scenes where same-trace

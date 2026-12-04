@@ -162,7 +162,7 @@ if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) {
 Copy-Item -LiteralPath $logPath -Destination $savedLogPath -Force
 $logText = Get-Content -LiteralPath $savedLogPath -Raw
 $expectedLightingLog = if ($useDefaultLightingProfile) {
-    '\[lighting\] profile=camera-source-legacy-look-preview P1/P5=legacy-palette P2/P3/P4/P8=camera-source'
+    '\[lighting\] profile=camera-source-legacy-look-preview P1/P5/P8=legacy-palette P2/P3/P4=camera-source'
 } elseif ($selectedLightingProfile -eq "camera-source-preview") {
     '\[lighting\] profile=camera-source-preview scenes=P1,P2,P3,P4,P5,P8 light=camera-point'
 } else {

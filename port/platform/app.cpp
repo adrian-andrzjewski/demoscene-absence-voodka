@@ -931,7 +931,7 @@ extern "C" int vk_voodka_host_main(HINSTANCE hInst, LPSTR lpCmd, int) {
                     vk::logPrint("[lighting] profile=camera-source-legacy-p1-preview P1=legacy-palette P2/P3/P4/P5/P8=camera-source\n");
                 else if (sceneLightingProfile ==
                          VK_ENHANCED_SCENE_LIGHTING_PROFILE_CAMERA_SOURCE_LEGACY_LOOK_PREVIEW)
-                    vk::logPrint("[lighting] profile=camera-source-legacy-look-preview P1/P5=legacy-palette P2/P3/P4/P8=camera-source\n");
+                    vk::logPrint("[lighting] profile=camera-source-legacy-look-preview P1/P5/P8=legacy-palette P2/P3/P4=camera-source\n");
                 if (lightingGtaoEnabled)
                     vk::logPrint("[lighting] gtao=%s samples=%u radius_m=%.3f intensity=%.3f opaque-mode=visibility-buffer\n",
                                  lightingGtaoOption.c_str(),

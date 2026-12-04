@@ -2168,10 +2168,34 @@ bool testP2ProductionLightingProfileRouting() {
                "P5 legacy-look palette preservation",
                "the default legacy-look profile added a second HDR lighting pass to P5"))
         return false;
+    const VoodkaEnhancedCameraProjectionV1 legacyLookP8Projection{
+        sizeof(VoodkaEnhancedCameraProjectionV1),
+        VK_ENHANCED_CAMERA_PROJECTION_VERSION_1,
+        VK_RENDER_SCENE_P8,
+        0,
+        100.0, 100.0, 160.0, 100.0,
+        1.0, 0.0, 1.0, 1000.0};
+    const int legacyLookP8SceneBegin = vk_enhanced_begin_scene_input_frame_v1(
+        &surface.frame, surface.worker.get(), &legacyLookP8Projection);
+    frameReset.active = legacyLookP8SceneBegin == 2;
+    if (!check(legacyLookP8SceneBegin == 2,
+               "P8 legacy-look profile activation",
+               "P8 camera-space scene startup failed with the legacy-look profile selected"))
+        return false;
+    const uint32_t legacyLookP8LightingActive =
+        vk_enhanced_lighting_frame_active_v1(surface.worker.get());
+    const uint32_t legacyLookP8ActivationFailed =
+        vk_enhanced_scene_lighting_profile_activation_failed_v1();
+    frameReset.end();
+    if (!check(legacyLookP8LightingActive == 0 &&
+                   legacyLookP8ActivationFailed == 0,
+               "P8 legacy-look palette preservation",
+               "the default legacy-look profile added a second HDR lighting pass to P8"))
+        return false;
     if (!check(beginScene(VK_RENDER_SCENE_P2, 0x0400,
                           &vk_vr_world_profile_p2),
-               "P5 legacy-look profile scene restoration",
-               "P2 failed to begin after the unlit P5 scene"))
+               "legacy-look profile scene restoration",
+               "P2 failed to begin after a legacy-palette scene"))
         return false;
     const uint32_t legacyLookP2Restored =
         vk_enhanced_lighting_frame_active_v1(surface.worker.get());
@@ -2179,8 +2203,8 @@ bool testP2ProductionLightingProfileRouting() {
         vk_enhanced_scene_lighting_profile_activation_failed_v1();
     frameReset.end();
     if (!check(legacyLookP2Restored == 1 && legacyLookP2RestoreFailed == 0,
-               "P5 legacy-look profile scene restoration",
-               "P2 did not restore camera-source lighting after P5"))
+               "legacy-look profile scene restoration",
+               "P2 did not restore camera-source lighting after a legacy-palette scene"))
         return false;
 
     if (!check(vk_enhanced_set_scene_lighting_profile_v1(

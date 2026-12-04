@@ -43,7 +43,7 @@ if ($LightingGtao -ne "off" -and $Scene -eq "P1" -and
     throw "P1's legacy-palette profile does not run GTAO"
 }
 if ($LightingGtao -ne "off" -and
-    (($Scene -eq "P1" -or $Scene -eq "P5") -and
+    (($Scene -eq "P1" -or $Scene -eq "P5" -or $Scene -eq "P8") -and
      $LightingProfile -eq "camera-source-legacy-look-preview")) {
     throw "$Scene's legacy-look profile does not run GTAO"
 }
@@ -319,7 +319,7 @@ if ($LightingProfile -eq "camera-source-legacy-p1-preview" -and
     throw "The P1 legacy-look camera-source profile was not selected"
 }
 if ($LightingProfile -eq "camera-source-legacy-look-preview" -and
-    $logText -notmatch '\[lighting\] profile=camera-source-legacy-look-preview P1/P5=legacy-palette P2/P3/P4/P8=camera-source') {
+    $logText -notmatch '\[lighting\] profile=camera-source-legacy-look-preview P1/P5/P8=legacy-palette P2/P3/P4=camera-source') {
     throw "The scene-aware legacy-look profile was not selected"
 }
 if ($logText -notmatch ("\[lighting\] pair_mode={0}" -f
@@ -493,7 +493,8 @@ if ($fallbackFrames -ne 0 -or $renderedFrames -eq 0) {
 $sceneUsesLegacyPalette =
     ($Scene -eq "P1" -and $LightingProfile -in @(
         "camera-source-legacy-p1-preview", "camera-source-legacy-look-preview")) -or
-    ($Scene -eq "P5" -and $LightingProfile -eq "camera-source-legacy-look-preview")
+    (($Scene -eq "P5" -or $Scene -eq "P8") -and
+     $LightingProfile -eq "camera-source-legacy-look-preview")
 if ((-not $sceneUsesLegacyPalette -and $litFrames -eq 0) -or
     ($sceneUsesLegacyPalette -and $litFrames -ne 0)) {
     throw "$Scene shading count does not match the selected lighting profile"
