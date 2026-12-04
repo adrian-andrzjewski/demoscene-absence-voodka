@@ -8462,7 +8462,7 @@ ranking or a substitute for art review.
 | Scene | Matched checkpoints and captures | Mean RGB MAE | Raw color agreement |
 |---|---|---:|---:|
 | P1 | `0x0018` 0.849, `0x0100` 2.720, `0x0200` 3.522, `0x033E` 2.856 ([exact](lighting-shadow-captures/P1-legacy-look-default-exact-0200-2026-12-04.png), [enhanced](lighting-shadow-captures/P1-legacy-look-default-enhanced-0200-2026-12-04.png); see §12.197 for all pairs) | 2.487/255 | 99.02 |
-| P2 | `0x0900` 23.697 ([exact](lighting-shadow-captures/P2-scene-score-exact-0900-2026-12-04.png), [enhanced](lighting-shadow-captures/P2-scene-score-enhanced-0900-2026-12-04.png)) | 23.697/255 | 90.71 |
+| P2 | `0x0900` 24.472, `0x0B3F` 23.326 ([exact 0x0900](lighting-shadow-captures/P2-scene-score-exact-0900-2026-12-04.png), [enhanced 0x0900](lighting-shadow-captures/P2-scene-score-enhanced-0900-2026-12-04.png), [exact 0x0B3F](lighting-shadow-captures/P2-scene-score-exact-0B3F-2026-12-04.png), [enhanced 0x0B3F](lighting-shadow-captures/P2-scene-score-enhanced-0B3F-2026-12-04.png)) | 23.899/255 | 90.63 |
 | P3 | `0x0D10` 3.441 ([exact](lighting-shadow-captures/P3-scene-score-exact-0D10-2026-12-04.png), [enhanced](lighting-shadow-captures/P3-scene-score-enhanced-0D10-2026-12-04.png)) | 3.441/255 | 98.65 |
 | P4 | `0x0F10` 16.628 ([exact](lighting-shadow-captures/P4-scene-score-exact-0F10-2026-12-04.png), [enhanced](lighting-shadow-captures/P4-scene-score-enhanced-0F10-2026-12-04.png)) | 16.628/255 | 93.48 |
 | P5 | `0x1620` 7.843, `0x1900` 8.386, `0x1A00` 13.207, `0x1B3F` 9.416 ([exact](lighting-shadow-captures/P5-default-legacy-exact-1620-2026-12-04.png), [enhanced](lighting-shadow-captures/P5-default-legacy-enhanced-1620-2026-12-04.png); see §12.197 for all pairs) | 9.713/255 | 96.19 |
@@ -8480,8 +8480,12 @@ P2/P3/P4 evidence was captured by replaying the current exact Reference build's
 ModPos event trace into exact and enhanced outputs. Each exact trace/replay
 matched all presentations and ModPos reads with zero hash mismatch or overrun;
 the enhanced selected-prefix replay reached its requested checkpoint with zero
-presentation mismatch or renderer fallback. The P2 trace matched 3,515/3,515
-presentations and 10,482/10,482 ModPos reads; P3 matched 929/929 and
+presentation mismatch or renderer fallback. P2 exact capture/replay matched
+3,522/3,522 presentations and 10,499/10,499 ModPos reads. Its default-profile
+replays from that same trace aligned 2,210 presentations through `0x0900` and
+3,516 through `0x0B3F`, with zero presentation mismatches, ModPos overruns, or
+renderer fallbacks; both current-binary exact controls reproduced the full
+indexed/palette stream hash. P3 matched 929/929 and
 2,494/2,494; P4 matched 2,559/2,559 and 5,274/5,274. P1, P5, and P8 trace and
 replay evidence is recorded in §§12.197–12.198. These deterministic capture
 checks establish comparable sample inputs and reproducibility on this host;
@@ -8519,6 +8523,13 @@ visible surface response is an explicit product requirement. The score remains
 a parity diagnostic, not the sole lighting-quality objective. Wider phase
 sampling and art review are still required before any P2 tuning decision.
 
+The current 4 W/sr profile was also replayed through the P2 endpoint `0x0B3F`
+on the same exact trace. It aligned 3,516 presentations with zero mismatch,
+overrun, or renderer fallback and measured 23.326/255 RGB MAE (90.85 agreement).
+The two matched P2 samples therefore average 23.899/255 MAE (90.63 agreement),
+as reflected in §12.199. The exit pair shows that geometry and lighting remain
+present at the endpoint; no full-scene art approval is implied.
+
 `camera_source_sample_replay.ps1 -ValidateCrossExecutableExactControl` now
 supports these comparisons without trusting an exact capture merely because
 its metadata names another executable. The option runs the current executable's
@@ -8528,7 +8539,8 @@ the enhanced sample is run. Without the switch, the existing same-executable
 identity requirement remains in force. Candidate binaries, exact trace, paired
 images, and summaries are under
 `port/build/voodka-scene-score-refresh-20261204/P2/light2-current-trace/`,
-`sample-light2-matchedtrace-0900/`, and `sample-light4-cross-0900/`.
+`sample-light2-matchedtrace-0900/`, `sample-light4-cross-0900/`, and
+`sample-light4-matchedtrace-exit-0B3F/`.
 
 After the validator change, the isolated current-source Release tree built
 successfully and the full CTest run passed 202/204 tests with zero failures.
