@@ -14,6 +14,7 @@
 - **Earlier adaptive P2 playback (pre-paired-GGX binary):** Three paired full-scene runs used eight workers, scale 1, and live audio. The adaptive controller activated the lower-lighting-rate action for 368–639 frames per run. New-renderer p99 was 16.378, 16.431, and 17.822 ms, versus 21.924, 19.803, and 15.905 ms for the same-binary fixed-quality runs. Adaptive median p99 was 17.0% lower, but one of three samples still exceeded the 16.667 ms target. All runs reached `0x0B3F`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, and underruns. This is historical one-CPU evidence; the current paired-GGX binary results are in §12.149 and still miss the target. Earlier scale-2 startup comparisons remain in §§12.31 and 12.36.
 - **Latest paired lighting-kernel result:** The allocation-free two-lane SSE2 co-aligned GGX evaluator passes 73,728 scalar-oracle math cases with maximum absolute error `1.42e-14`. It is now integrated behind material/light/feature eligibility gates, preserves byte-identical full-frame RGBA against the scalar P2 fixture at one and four workers, and lowers the paired fixture median at both worker counts. Three profiled full P2 paired/scalar runs show 26.9% lower median worker CPU nanoseconds per shaded sample and 14.1% lower median raster wall nanoseconds per shaded sample. Paced presentation p99 remains noisy and no whole-scene frame-time target is claimed. See §§12.143–12.147.
 - **Latest paired local-light kernel:** The two-lane SSE2 point/spot sampler is integrated into the eligible camera-source pair path, with scalar fallback for invalid or numerically unsafe inputs. Across three alternating Release microbenchmark processes on a Ryzen 5 3600, paired sampling measured 10.81–11.07 ns/sample versus 13.20–13.59 ns/sample for two scalar calls (median-of-process medians 10.85/13.54 ns, 19.9% lower). A same-binary P2 exact-trace A/B aligned 3,511 presentations through `0x0B3F`, with zero mismatches/fallbacks and identical enhanced sample hashes. The paced four-worker P2 replay matched exact presentation/audio endpoints with zero gaps, fallbacks, or underruns, but presentation p99 was 18.243 ms, above 16.667 ms. Release All passed 202 tests and skipped the AVX2-only and absent-OMF checks. See §12.188.
+- **Latest paced P2 pair/scalar repeat:** Three four-worker audio-enabled runs per mode all completed `0x0B3F` with zero gaps, fallbacks, or underruns. Median presentation/new-renderer p99 was 18.669/18.786 ms paired and 16.830/16.951 ms scalar; the run ranges overlap and both modes remain above the renderer p99 budget. This does not support a scene-level paired speedup or a 60 Hz P2 qualification. See §12.189.
 - **Latest P2 lighting attribution:** At scale 1 with eight workers on one Release build, the matched unlit P2 run measured presentation p50/p95/p99 of 14.283/14.369/14.417 ms; the camera-source run measured 14.283/14.380/20.902 ms. All 39 over-target lit intervals came from new renderer frames; none came from compatibility presentations. Three follow-up camera-source runs after an exact co-aligned GGX simplification measured p99 20.670–20.824 ms. The repeated 38-triangle hot segment remains the frame-time bottleneck; no 60 Hz p99 claim is made. See §12.32.
 - **Latest P2 attribute-work measurement:** The camera-source pixel path now skips tangent and UV interpolation when no bound surface or occlusion map consumes those attributes. Across three before/after full P2 runs at scale 1 and eight workers, median-of-run aggregate material-worker p95/p99 fell from 38.331/44.007 ms to 36.339/40.078 ms. Presentation p99 stayed effectively unchanged at 20.723/20.721 ms, above the 16.667 ms target. See §12.33; no whole-frame performance claim is made.
 - **Evidence boundary:** measurements below include synthetic pilots, full live camera-source playback for P1-P5, and paired exact/profile P8 playback plus a mid-scene checkpoint on one host. They establish implementation and same-host timeline comparison, not historical-baseline parity, cross-CPU performance, art review, or endpoint-audible qualification.
@@ -7987,3 +7988,39 @@ against its `capture` directory, selecting `-LightingPairMode paired` and
 are retained under `port/build/p2_pair_attenuation_trace_20261204/`,
 `port/build/p2_pair_attenuation_paired_20261204/`, and
 `port/build/p2_pair_attenuation_scalar_20261204/`.
+
+### 12.189 Current-binary P2 paced pair/scalar repeat after local-light SIMD (2026-12-04)
+
+To check whether the paired local-light kernel changes live P2 timing, six
+audio-enabled scale-1 fixed-quality runs used the same Release Reference binary,
+four workers, and scene endpoint `0x0B3F` on the Ryzen 5 3600. Each mode completed
+the pinned scene window with zero frame-ID gaps, renderer fallbacks, and audio
+underruns. The first paired and scalar runs also enabled same-host exact control;
+both matched exact presentation metadata and audio terminal ModPos. The other
+four runs used the pinned scene endpoint check without the extra exact-control
+playback. All six audio timelines reached `0x0B3F`.
+
+| Mode / run | Presentation p99 (ms) | New-renderer p99 (ms) | Presentations | Lit frames |
+|---|---:|---:|---:|---:|
+| Paired 1 (exact control) | 18.243 | 18.280 | 3,526 | 3,396 |
+| Paired 2 | 18.750 | 18.786 | 3,533 | 3,401 |
+| Paired 3 | 18.669 | 18.824 | 3,526 | 3,395 |
+| Scalar 1 (exact control) | 21.428 | 21.912 | 3,530 | 3,397 |
+| Scalar 2 | 16.402 | 16.802 | 3,530 | 3,399 |
+| Scalar 3 | 16.830 | 16.951 | 3,530 | 3,399 |
+
+The median-of-run p99 was 18.669/18.786 ms paired and 16.830/16.951 ms scalar
+for presentation/new-renderer intervals. The scalar presentation p99 range
+(16.402–21.428 ms) spans both sides of the paired range (18.243–18.750 ms),
+showing substantial run-to-run variance. The paired mode's kernel microbenchmark
+is faster, but this paced series does not establish a full-scene timing benefit;
+the paired presentation and renderer medians miss 16.667 ms. Do not mark the P2
+performance gate complete or claim a scene-level gain from these results.
+
+The paired runs are retained in
+`port/build/p2_pair_attenuation_paired_live_20261204/` and
+`port/build/p2_pair_attenuation_paired_live_r{2,3}_20261204/`; scalar runs are
+under `port/build/p2_pair_attenuation_scalar_live_20261204/` and
+`port/build/p2_pair_attenuation_scalar_live_r{2,3}_20261204/`. All six used
+executable SHA-256
+`bd0a813da6e0f49ab9341c8e0a75125b2a53767b2022494379dafa44d23977f4`.
