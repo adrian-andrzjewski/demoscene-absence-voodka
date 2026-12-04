@@ -26,6 +26,7 @@ param(
     [float]$LightingGtaoRadiusMeters = 0.25,
     [ValidateSet("paired", "scalar")]
     [string]$LightingPairMode = "paired",
+    [switch]$ValidateCrossExecutableExactControl,
     [ValidateRange(1, 8)]
     [int]$Workers = 4,
     [ValidateRange(60, 600)]
@@ -111,9 +112,14 @@ $exactSummary = Get-Content -LiteralPath $exactSummaryPath -Raw | ConvertFrom-Js
 $executableHash = Get-Sha256Hex -LiteralPath $Executable
 $exactFramesHash = Get-Sha256Hex -LiteralPath $capturePaths.Frames
 if (-not $exactSummary.raw_capture_replay_match -or
-    $exactSummary.executable_sha256 -ne $executableHash -or
     $exactSummary.capture_raw_sha256 -ne $exactFramesHash) {
-    throw "The exact input capture does not match its successful replay summary or current executable"
+    throw "The exact input capture does not match its successful replay summary"
+}
+$exactCaptureExecutableHash = [string]$exactSummary.executable_sha256
+$crossExecutableExactControlValidated = $false
+if ($exactCaptureExecutableHash -ne $executableHash -and
+    -not $ValidateCrossExecutableExactControl) {
+    throw "The exact input capture came from a different executable; opt in to cross-executable exact-control validation to compare safely"
 }
 
 $exactRows = @(Import-Csv -LiteralPath $capturePaths.Metadata)
@@ -144,6 +150,64 @@ if (Test-Path -LiteralPath $OutputDirectory) {
     }
 } else {
     New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
+}
+
+if ($exactCaptureExecutableHash -ne $executableHash) {
+    $exactControlDirectory = Join-Path $OutputDirectory "exact-cross-executable-control"
+    New-Item -ItemType Directory -Path $exactControlDirectory | Out-Null
+    $exactControlTimelinePath = Join-Path $exactControlDirectory "timeline.txt"
+    $exactControlArguments = @(
+        "--scene", $sceneSlug,
+        ("--record-from-modpos=0x{0:X4}" -f $sceneStartModPos),
+        ("--record-through-modpos=0x{0:X4}" -f $sceneEndModPos),
+        "--record-exit-through-modpos",
+        ("--auto-close-ms={0}" -f ($TimeoutSeconds * 1000)),
+        "--renderer=exact",
+        "--timeline-replay", $capturePaths.Timeline,
+        "--timeline-replay-fast",
+        "--timeline-replay-modpos-reads", $capturePaths.ModPosReads,
+        "--timeline", $exactControlTimelinePath,
+        "--record", $exactControlDirectory,
+        "--diag", $exactControlDirectory
+    )
+    $exactControlArgumentLine = ($exactControlArguments | ForEach-Object {
+        ConvertTo-WindowsArgumentLine ([string]$_)
+    }) -join " "
+    $exactControlProcess = Start-Process -FilePath $Executable `
+        -ArgumentList $exactControlArgumentLine `
+        -WorkingDirectory (Split-Path -Parent $Executable) `
+        -PassThru -ErrorAction Stop
+    if (-not $exactControlProcess.WaitForExit($TimeoutSeconds * 1000)) {
+        Stop-Process -Id $exactControlProcess.Id -Force -ErrorAction SilentlyContinue
+        throw "Cross-executable exact control exceeded $TimeoutSeconds seconds"
+    }
+    $exactControlProcess.Refresh()
+    if ($exactControlProcess.ExitCode -ne 0) {
+        throw "Cross-executable exact control exited with code $($exactControlProcess.ExitCode)"
+    }
+    $exactControlLogPath = Join-Path $exactControlDirectory "voodka.log"
+    $runtimeLogPath = Join-Path (Split-Path -Parent $Executable) "voodka.log"
+    if (-not (Test-Path -LiteralPath $runtimeLogPath -PathType Leaf)) {
+        throw "Cross-executable exact control log is missing"
+    }
+    Copy-Item -LiteralPath $runtimeLogPath -Destination $exactControlLogPath -Force
+    $exactControlLog = Get-Content -LiteralPath $exactControlLogPath -Raw
+    if ($exactControlLog -notmatch '\[app\] renderer=exact' -or
+        $exactControlLog -notmatch '\[timeline\] ModPos read replay consumed=([0-9]+) expected=([0-9]+) overruns=([0-9]+) valid=1') {
+        throw "Cross-executable exact control did not complete the exact route and ModPos replay"
+    }
+    $exactControlConsumedReads = [uint64]$Matches[1]
+    $exactControlExpectedReads = [uint64]$Matches[2]
+    $exactControlOverruns = [uint64]$Matches[3]
+    $exactControlFramesPath = Join-Path $exactControlDirectory "frames.raw"
+    if ($exactControlConsumedReads -ne $expectedModPosReads -or
+        $exactControlExpectedReads -ne $expectedModPosReads -or
+        $exactControlOverruns -ne 0 -or
+        -not (Test-Path -LiteralPath $exactControlFramesPath -PathType Leaf) -or
+        (Get-Sha256Hex -LiteralPath $exactControlFramesPath) -ne $exactFramesHash) {
+        throw "Cross-executable exact control did not reproduce the complete exact frame/palette stream"
+    }
+    $crossExecutableExactControlValidated = $true
 }
 
 $outputTimelinePath = Join-Path $OutputDirectory "timeline.txt"
@@ -438,6 +502,9 @@ $summary = [ordered]@{
     renderer_fallback_frames = $cameraFallbackFrames
     paired_tail_images = $imagePairs.Count
     exact_capture_sha256 = $exactFramesHash
+    exact_capture_executable_sha256 = $exactCaptureExecutableHash
+    cross_executable_exact_control_validated = $crossExecutableExactControlValidated
+    replay_executable_sha256 = $executableHash
     exact_timeline_sha256 = Get-Sha256Hex -LiteralPath $capturePaths.Timeline
     modpos_read_trace_sha256 = Get-Sha256Hex -LiteralPath $capturePaths.ModPosReads
     enhanced_sample_sha256 = Get-Sha256Hex -LiteralPath (Join-Path $OutputDirectory "frames.raw")

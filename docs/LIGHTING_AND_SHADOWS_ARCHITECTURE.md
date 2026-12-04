@@ -8492,3 +8492,48 @@ timeline sampling remain open.
 The current-source sample files and trace summaries are under
 `port/build/voodka-scene-score-refresh-20261204/`. This scorecard is a
 checkpoint report, not a completion claim for lighting architecture gates.
+
+### 12.200 P2 matched-trace intensity check and cross-build exact control (2026-12-04)
+
+The P2 `0x0900` score is the largest current checkpoint gap, so the 4 W/sr
+camera-point value was checked against a 2 W/sr candidate using one exact event
+trace. The candidate runs used four workers, scale 1, fixed quality, linear
+resolve, and the same exact capture SHA-256
+`ca7936c202f3ff8652f751c1fe47d42ec4285c600e96195c16dc13bbe49ed8be`. The
+cross-build validator first replayed the full exact route in each candidate and
+required its complete frame-and-palette stream to match that capture; it then
+replayed the enhanced prefix through `0x0900`. Both prefixes aligned all 2,210
+presentations through the checkpoint with zero presentation mismatches, ModPos
+read-trace overruns, or renderer fallbacks. Each summary records both actual
+executable hashes and `cross_executable_exact_control_validated=true`.
+
+At the matched `0x0900` terminal frame, 2 W/sr and 4 W/sr produced identical
+8-bit enhanced PNG output and each measured 24.472/255 RGB MAE (90.40 raw color
+agreement) against the shared exact frame. The 2 W/sr candidate therefore did
+not improve this checkpoint after output quantization; the profile remains at
+4 W/sr. This is not a full-scene lighting calibration. In a separate same-trace
+profile control from the score refresh, disabling P2 lighting measured
+20.333/255 at `0x0900`, lower than the lit preview's 23.697/255. That confirms
+the camera light increases raw image error at this checkpoint, even though its
+visible surface response is an explicit product requirement. The score remains
+a parity diagnostic, not the sole lighting-quality objective. Wider phase
+sampling and art review are still required before any P2 tuning decision.
+
+`camera_source_sample_replay.ps1 -ValidateCrossExecutableExactControl` now
+supports these comparisons without trusting an exact capture merely because
+its metadata names another executable. The option runs the current executable's
+exact renderer against the input timeline and per-read ModPos tape and requires
+the complete indexed frame/palette stream hash and read count to match before
+the enhanced sample is run. Without the switch, the existing same-executable
+identity requirement remains in force. Candidate binaries, exact trace, paired
+images, and summaries are under
+`port/build/voodka-scene-score-refresh-20261204/P2/light2-current-trace/`,
+`sample-light2-matchedtrace-0900/`, and `sample-light4-cross-0900/`.
+
+After the validator change, the isolated current-source Release tree built
+successfully and the full CTest run passed 202/204 tests with zero failures.
+`cpu_renderer.crosscheck` skipped because AVX2/YMM is unavailable on this host;
+`pal.repro` skipped because archival P3/P4/P8 OMF inputs are absent. All 88
+integration-labeled tests passed. This host run does not close historical
+parity, endpoint-audible synchronization, scene-art approval, or target-class
+performance gates.
