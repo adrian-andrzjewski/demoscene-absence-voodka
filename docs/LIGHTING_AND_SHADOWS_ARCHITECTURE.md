@@ -36,7 +36,7 @@
 
 **Latest P3 full event replay at 32 W/sr:** Final Release Reference build `c6e7f81be26216239fa7bb9ec14f0dd21fce5b859c907745659e5e6aa49d72dc` replayed the frozen exact trace through 931 presentations and 2,498 ModPos reads, with zero presentation metadata mismatches and byte-identical indexed frame/palette stream SHA-256 `2d3b0e90390c7c9afa6ab5d7f70e97d4b814c480c30d6f725e92554cccbb7530`. The paired exact/camera D3D readback at `0x0D10` is retained under `port/build/lighting_p3_current_32wsr_validate_0d10_20261203/`; this validates replay and presentation alignment, not visual approval or performance qualification.
 
-**Latest current-build P3 recheck (2026-12-04):** The exact live run and its ModPos event replay matched byte-for-byte across 932 presentations and 2,501 reads. A same-binary four-worker live camera-source run reached `0x0D3E`, matched exact-control presentation/audio endpoints, and had 774 lit/depth-tested frames with zero gaps, fallbacks, or underruns. A separate exact/camera event replay aligned the full 932-presentation sequence and captured the 1280x800 D3D target at `0x0D10`; its full-frame RGB MAE was 3.44/255 (maximum channel delta 37). Both images and details are in §12.193. This is a current-host check, not full-phase art approval or target-class qualification.
+**Latest current-build P3 recheck (2026-12-04):** The exact live run and its ModPos event replay matched byte-for-byte across 932 presentations and 2,501 reads. Three same-binary, four-worker live camera-source runs reached `0x0D3E`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, or underruns; presentation p99 median/range was 15.183/14.856–15.209 ms. A separate exact/camera event replay aligned the full 932-presentation sequence and captured the 1280x800 D3D target at `0x0D10`; its full-frame RGB MAE was 3.44/255 (maximum channel delta 37). Both images and details are in §12.193. This is a current-host check, not full-phase art approval or target-class qualification.
 
 **Latest P3 32 W/sr paced playback:** Three two-worker fixed-quality runs on the final Release binary reached `0x0C02..0x0D3E`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, or audio underruns. Median presentation p99 was 16.779 ms and new-renderer p99 was 18.124 ms; two of three runs exceeded 16.667 ms, so the frame-time gate remains open (§12.129).
 
@@ -8199,7 +8199,7 @@ Captures are under
 
 ### 12.193 Current P3 live and event-replay recheck (2026-12-04)
 
-The current Release executable (`7ec3ce0ad15ae0615712333a913250673db7d2652f2d42713042c7efd5e375d1`) was exercised through the complete P3 scene window. A live-paced four-worker, fixed-quality camera-source run reached `0x0D3E`, matched same-host exact-control presentation metadata and audio terminal, and reported zero renderer fallbacks, frame-ID gaps, or audio underruns. It emitted 772 lit frames; presentation p50/p95/p99 was 14.270/14.483/14.856 ms and new-renderer p50/p95/p99 was 14.273/14.503/14.899 ms. This is one run, not timing qualification.
+The current Release executable (`7ec3ce0ad15ae0615712333a913250673db7d2652f2d42713042c7efd5e375d1`) was exercised through the complete P3 scene window. Three live-paced four-worker, fixed-quality camera-source runs reached `0x0D3E`, matched same-host exact-control presentation metadata and audio terminal, and reported zero renderer fallbacks, frame-ID gaps, or audio underruns. They emitted 772–778 lit frames. Median-of-run presentation p50/p95/p99 was 14.260/14.825/15.183 ms; median new-renderer p99 was 15.233 ms. Presentation p99 ranged from 14.856 to 15.209 ms, below 16.667 ms on this Ryzen 5 3600.
 
 A separate exact capture and per-read ModPos event replay covered `0x0B40..0x0D40`: all 932 presentations and 2,501 reads matched with zero replay overruns. The camera-source replay used the same trace and aligned all 932 presentations, with zero presentation-sequence or palette mismatches, 774 lit/depth-tested frames, and zero fallback frames. The D3D-presented 1280x800 frame readback at `0x0D10` had global RGB mean absolute error 3.44/255 and a maximum channel difference of 37 against exact. The P3 structure, authored overlay, and corner emblem are visible in both captures.
 
@@ -8209,6 +8209,8 @@ A separate exact capture and per-read ModPos event replay covered `0x0B40..0x0D4
 
 This checkpoint shows the active camera-source path close to exact at this
 phase; it does not close P3 full-phase visual review or scene-art approval.
+The three timing runs qualify this P3 profile/worker setting on this host only;
+they do not qualify other CPU classes or the rest of the lighting workload.
 Endpoint-audible synchronization and representative-CPU performance remain
 open L15 gates. Source data and run summaries are under
-`port/build/Release/validation/p3-scene-aware-{live-current,event-current}/`.
+`port/build/Release/validation/p3-scene-aware-{live-current,live-repeat-02,live-repeat-03,event-current}/`.
