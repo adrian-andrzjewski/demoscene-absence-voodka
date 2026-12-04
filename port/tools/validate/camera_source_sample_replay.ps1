@@ -18,6 +18,8 @@ param(
     [string]$EnhancedDepthMode = "on",
     [ValidateSet("disabled", "camera-source-preview", "camera-source-legacy-p1-preview")]
     [string]$LightingProfile = "camera-source-preview",
+    [ValidateSet("paired", "scalar")]
+    [string]$LightingPairMode = "paired",
     [ValidateRange(1, 8)]
     [int]$Workers = 4,
     [ValidateRange(60, 600)]
@@ -152,11 +154,17 @@ $arguments = @(
     "--record", $OutputDirectory,
     "--diag", $OutputDirectory
 )
+if ($LightingProfile -ne "disabled") {
+    $arguments += "--lighting-pair-mode=$LightingPairMode"
+}
 $argumentLine = ($arguments | ForEach-Object {
     ConvertTo-WindowsArgumentLine ([string]$_)
 }) -join " "
 Write-Host ("Replaying {0} enhanced {1} input with {2} lighting through active-geometry ModPos 0x{3:X4}" -f `
     $Scene, $EnhancedInputMode, $LightingProfile, $sampleModPos)
+if ($LightingProfile -ne "disabled") {
+    Write-Host "Lighting pair mode: $LightingPairMode"
+}
 $process = Start-Process -FilePath $Executable -ArgumentList $argumentLine `
     -WorkingDirectory (Split-Path -Parent $Executable) -PassThru -ErrorAction Stop
 if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
@@ -183,6 +191,11 @@ if ($LightingProfile -eq "camera-source-preview" -and
 if ($LightingProfile -eq "camera-source-legacy-p1-preview" -and
     $logText -notmatch '\[lighting\] profile=camera-source-legacy-p1-preview P1=legacy-palette P2/P3/P4/P5/P8=camera-source') {
     throw "$Scene sample did not select the P1 legacy-look camera-source profile"
+}
+if ($LightingProfile -ne "disabled" -and
+    $logText -notmatch ("\[lighting\] pair_mode={0}" -f
+        [Regex]::Escape($LightingPairMode))) {
+    throw "$Scene sample did not select lighting pair mode $LightingPairMode"
 }
 if ($logText -notmatch ("renderer=enhanced[^\r\n]*input={0}" -f
         [Regex]::Escape($EnhancedInputMode))) {
@@ -346,6 +359,9 @@ $summary = [ordered]@{
     scene_slug = $sceneSlug
     enhanced_input = $EnhancedInputMode
     lighting_profile = $LightingProfile
+    lighting_pair_mode = if ($LightingProfile -eq "disabled") {
+        "not-applicable"
+    } else { $LightingPairMode }
     comparison = "enhanced replay versus the aligned prefix of the verified exact full-scene capture"
     requested_sample_modpos = "0x{0:X4}" -f $sampleModPos
     requested_modpos_was_presented = $targetModPosPresent
