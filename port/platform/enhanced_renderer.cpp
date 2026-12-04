@@ -173,6 +173,10 @@ constexpr size_t kMaximumCommandCapacity = 131072;
 constexpr size_t kMaximumPreparedPrimitiveCapacity = 262144;
 constexpr uint32_t kMaximumClipOutcodeVertices =
     VK_ENHANCED_P2_OUTCODE_CAPACITY;
+constexpr uint32_t kMinimumTilesForParallelRaster = 32;
+/* P2's 38-primitive camera-light span covers 63,982 pixels. Keep it on the
+ * tile executor; primitive count alone should not force this work serial. */
+constexpr size_t kMinimumPreparedPrimitivesForParallelRaster = 32;
 constexpr int32_t kMaximumSafeTriangleCoordinate =
     geometry::kMaximumSafeTriangleCoordinate;
 constexpr size_t kMaximumTileReferences = 8u * 1024u * 1024u;
@@ -10242,7 +10246,8 @@ private:
     }
 
     bool shouldParallelizeTiles(uint32_t tileCount) const {
-        return tileCount >= 32 && prepared_.size() >= 48 &&
+        return tileCount >= kMinimumTilesForParallelRaster &&
+               prepared_.size() >= kMinimumPreparedPrimitivesForParallelRaster &&
                executor_.workerCount() > 1;
     }
 

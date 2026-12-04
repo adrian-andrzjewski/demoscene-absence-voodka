@@ -10,7 +10,7 @@
 - **Earlier P2/P5 full-scene repeat (pre-paired-GGX binary):** On one Ryzen 5 3600, P2 fixed-quality renderer p99 medians were 23.788 ms at four workers and 20.228 ms at eight workers; all six samples missed 16.667 ms. P5 four-worker new-renderer p99 median/max was 16.037/21.460 ms; overall presentation p99 near 42.9 ms was dominated by compatibility presentations. Every run matched same-host exact presentation/audio endpoints with zero gaps, renderer fallbacks, and audio underruns. See §12.140; newer P2 measurements are in §12.149.
 - **Latest current-binary P3 repeat:** Three paired four-worker fixed-quality full-scene runs reached `0x0D3E`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, or underruns. Presentation p99 was 15.103–15.168 ms and lit-renderer p99 was 15.126–15.280 ms on the Ryzen 5 3600. All six p99 values were below 16.667 ms; this qualifies only this P3 profile and CPU. See §12.148.
 - **Latest current-binary P2 repeat:** Three paired six-worker fixed runs all reached `0x0B3F` and matched exact-control presentation/audio endpoints with zero gaps, fallbacks, or underruns; lit-renderer p99 was 19.352–20.887 ms. Three recording-free eight-worker adaptive runs did activate the lighting-rate action and complete the P2/audio window, but presentation p99 was 23.702–26.231 ms. Neither setting meets the 16.667 ms target on this run series; see §12.149.
-- **Latest P2 camera-light calibration (2026-12-04):** The world camera-point light now uses 1,048,576 W/sr. Against the same exact trace, its raw RGB MAE improved at both `0x0900` (24.472→22.058) and `0x0B3F` (23.326→21.843); 8,388,608 W/sr over-brightened the endpoint. A full live eight-worker run matched exact-control presentation/audio endpoints and had no fallback or underrun, but its new-renderer p99 was 19.965 ms. Visual sign-off and 16.667 ms performance qualification remain open (§12.201).
+- **Latest P2 camera-light scheduler check (2026-12-04):** Lowering the generic tile-parallel primitive threshold from 48 to 32 allows the 38-primitive P2 camera-light span to use the tile executor. Three eight-worker live runs reached `0x0B3F`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, or audio underruns; renderer p99 was 16.152, 14.557, and 14.870 ms. An eight-worker unpaced replay produced the same enhanced sample hash as the earlier four-worker replay, and full Release CTest passed 202/204 with zero failures and two environment-dependent skips. This meets the 16.667 ms renderer p99 target on one Ryzen 5 3600, but no alternating same-binary baseline repeats or other-CPU validation are available, so no frame-time improvement or general performance qualification is claimed (§12.202).
 - **Latest current-binary P2 pair-mode evidence:** A same-trace eight-worker unpaced replay produced byte-identical full presentation streams in paired and scalar modes; median QPC presentation-interval p99 was 18.678 ms paired and 23.265 ms scalar. Both still miss 16.667 ms. Paced live runs vary with worker count and scheduling (four-worker p99 medians 18.966/20.810 ms paired/scalar; eight-worker 17.973/14.435 ms), so the paired advantage is workload-specific and does not qualify live playback. See §§12.185–12.187.
 - **Earlier adaptive P2 playback (pre-paired-GGX binary):** Three paired full-scene runs used eight workers, scale 1, and live audio. The adaptive controller activated the lower-lighting-rate action for 368–639 frames per run. New-renderer p99 was 16.378, 16.431, and 17.822 ms, versus 21.924, 19.803, and 15.905 ms for the same-binary fixed-quality runs. Adaptive median p99 was 17.0% lower, but one of three samples still exceeded the 16.667 ms target. All runs reached `0x0B3F`, matched exact-control presentation/audio endpoints, and had zero gaps, fallbacks, and underruns. This is historical one-CPU evidence; the current paired-GGX binary results are in §12.149 and still miss the target. Earlier scale-2 startup comparisons remain in §§12.31 and 12.36.
 - **Latest paired lighting-kernel result:** The allocation-free two-lane SSE2 co-aligned GGX evaluator passes 73,728 scalar-oracle math cases with maximum absolute error `1.42e-14`. It is now integrated behind material/light/feature eligibility gates, preserves byte-identical full-frame RGBA against the scalar P2 fixture at one and four workers, and lowers the paired fixture median at both worker counts. Three profiled full P2 paired/scalar runs show 26.9% lower median worker CPU nanoseconds per shaded sample and 14.1% lower median raster wall nanoseconds per shaded sample. Paced presentation p99 remains noisy and no whole-scene frame-time target is claimed. See §§12.143–12.147.
@@ -8593,3 +8593,48 @@ Captures and machine-readable summaries are under
 `port/build/voodka-p2-light1048576-default-0900-20261204/`,
 `port/build/voodka-p2-light1048576-default-0B3F-20261204/`, and
 `port/build/voodka-p2-light1048576-live-20261204/`.
+
+### 12.202 P2 medium-span tile parallelism and live timing (2026-12-04)
+
+The P2 camera-light hotspot has 38 prepared primitives covering 63,982 pixels
+across 260 16-pixel tiles. The previous generic scheduler required at least 48
+prepared primitives before dispatching tile rasterization, so this substantial
+span ran serially even with eight workers. The threshold is now a named
+configuration constant set to 32; the existing minimum tile count and
+multi-worker requirements remain in force. This is a general scheduler
+threshold, not a P2-only branch.
+
+Three paced, audio-enabled P2 runs used the same Release executable, AMD Ryzen 5
+3600, eight workers, scale 1, fixed quality, and exact-control comparison. All
+reached `0x0B3F`, matched exact-control presentation and audio terminal metadata,
+and reported zero frame gaps, renderer fallbacks, and audio underruns.
+
+| Run | Renderer p99 | Presentation p99 |
+|---|---:|---:|
+| 1 | 16.152 ms | 15.822 ms |
+| 2 | 14.557 ms | 14.555 ms |
+| 3 | 14.870 ms | 14.813 ms |
+
+All three renderer p99 samples are below the 16.667 ms target on this host. The
+three-run series does not establish a causal improvement over the previous
+19.965 ms single-run result: the previous sample used a different executable,
+and an alternating same-binary baseline series has not been run. Other worker
+counts and CPU classes also remain unqualified.
+
+An unpaced eight-worker replay used the same exact P2 capture and ModPos trace
+as the prior four-worker replay. Both aligned 3,516 presentations with zero
+presentation mismatches and zero renderer fallback frames, and their enhanced
+sample SHA-256 values were identical:
+`a7a33ffe7f571947b26af58158a46bc731f12e7da3ba0dfc9329b8d21cdfdbea`.
+The ModPos read trace was not fully consumed by the capture and reports 20
+remaining events; the presentation prefix itself was aligned through `0x0B3F`.
+
+The complete Release CTest suite passed 202/204 with zero failures. The
+`cpu_renderer.crosscheck` test skipped because AVX2/YMM is unavailable on this
+host, and `pal.repro` skipped because archival P3/P4/P8 OMF inputs are absent.
+The changed source is `port/platform/enhanced_renderer.cpp`; its build produced
+`VOODKA_REFERENCE.exe` SHA-256
+`87b205feb95acade7fa8cee63635e75cc93e1a7319e26c28d39f44d01a333232`.
+This checkpoint validates deterministic replay and the single-host timing
+target, not overall lighting completion, visual approval, or broad CPU
+performance.
